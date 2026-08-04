@@ -1576,7 +1576,7 @@ private fun VideoMetadataOverlay(video: CompareVideo, onRoleChange: (String, Sou
         ?: ""
     val roleLabel = if (video.isReference) "REF" else "CMP"
     Row(
-        Modifier.fillMaxWidth().padding(10.dp),
+        Modifier.fillMaxWidth().padding(start = 10.dp, top = 6.dp, end = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 左侧信息徽章：◆ 角色标签 + 源视频 + 参数；点击可分配角色（原右上角角色 chip 已移除）
