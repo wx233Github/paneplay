@@ -1,0 +1,298 @@
+package com.example.videocompare.playback
+
+class PlaybackCoordinator(
+    players: List<PlayerController>,
+    private val onDiagnostic: (String) -> Unit = {},
+) {
+    private val playersById = players.associateBy { it.sourceId }
+    private val offsetsMs = mutableMapOf<String, Long>()
+    private var audioSourceId: String? = null
+    private var isMuted = false
+    private var audioVolume = 1f
+    private var basePlaybackSpeed = 1f
+    private var activeSourceIds: Set<String> = playersById.keys
+    private val pendingReseekTargets = mutableMapOf<String, Long>()
+    private val lastReseekAtMs = mutableMapOf<String, Long>()
+    private val lastExplicitSeekAtMs = mutableMapOf<String, Long>()
+    private var inFlightSeek: SeekRequest? = null
+    private var queuedSeek: SeekRequest? = null
+    private var seekStartedAtMs: Long = 0L
+    private var seekResumePending = false
+
+    val hasPendingSeek: Boolean
+        get() = inFlightSeek != null
+
+    val isSeekResumePending: Boolean
+        get() = seekResumePending
+
+    fun clearSeekResumePending() {
+        seekResumePending = false
+    }
+
+    val hasPendingPositionCorrection: Boolean
+        get() = inFlightSeek != null || pendingReseekTargets.isNotEmpty()
+
+    fun updatePendingPositionCorrection() {
+        pendingReseekTargets.toMap().forEach { (sourceId, targetPosition) ->
+            val player = playersById[sourceId]
+            if (player?.isReady == true && kotlin.math.abs(player.positionMs - targetPosition) <= SEEK_TOLERANCE_MS) {
+                pendingReseekTargets.remove(sourceId)
+            }
+        }
+    }
+
+    private data class SeekRequest(
+        val logicalPositionMs: Long,
+        val resume: Boolean,
+        val dispatchedSourceIds: MutableSet<String> = mutableSetOf(),
+    )
+
+    fun setActiveSources(sourceIds: Set<String>) {
+        activeSourceIds = sourceIds
+        pendingReseekTargets.clear()
+        if (sourceIds.isEmpty()) {
+            inFlightSeek = null
+            queuedSeek = null
+            seekResumePending = false
+        }
+    }
+
+    fun playSourceAt(sourceId: String, logicalPositionMs: Long) {
+        playersById[sourceId]?.let { player ->
+            if (!player.isReady) {
+                return
+            }
+            val targetPosition = LogicalTime.playerPosition(
+                logicalPositionMs,
+                offsetsMs[sourceId] ?: 0L,
+                player.durationMs,
+            )
+            if (kotlin.math.abs(player.positionMs - targetPosition) > SEEK_JUMP_THRESHOLD_MS) {
+                if (pendingReseekTargets[sourceId] != targetPosition) {
+                    pendingReseekTargets[sourceId] = targetPosition
+                    player.seekTo(targetPosition)
+                }
+            } else {
+                pendingReseekTargets.remove(sourceId)
+            }
+            player.play()
+        }
+    }
+
+    fun setOffset(sourceId: String, offsetMs: Long) {
+        offsetsMs[sourceId] = offsetMs
+    }
+
+    fun playAt(logicalPositionMs: Long, nowMs: Long = 0L) {
+        if (inFlightSeek != null) return
+        if (activePlayers().isEmpty()) return
+        activePlayers().forEach { player ->
+            if (!player.isReady && !player.isEnded) return@forEach
+            val targetPosition = LogicalTime.playerPosition(
+                logicalPositionMs,
+                offsetsMs[player.sourceId] ?: 0L,
+                player.durationMs,
+            )
+            if (kotlin.math.abs(player.positionMs - targetPosition) > SEEK_JUMP_THRESHOLD_MS) {
+                if (pendingReseekTargets[player.sourceId] != targetPosition) {
+                    pendingReseekTargets[player.sourceId] = targetPosition
+                    lastExplicitSeekAtMs[player.sourceId] = nowMs
+                    player.seekTo(targetPosition)
+                }
+            } else {
+                pendingReseekTargets.remove(player.sourceId)
+            }
+            player.play()
+        }
+    }
+
+    /** Pause peers during a temporary buffer without discarding a pending seek. */
+    fun pauseForStall() {
+        activePlayers().forEach { player ->
+            player.playbackSpeed = basePlaybackSpeed
+            player.pause()
+        }
+    }
+
+    fun seekTo(logicalPositionMs: Long, resume: Boolean, nowMs: Long = 0L) {
+        if (activePlayers().isEmpty()) return
+        val request = SeekRequest(logicalPositionMs.coerceAtLeast(0L), resume)
+        if (inFlightSeek != null) {
+            queuedSeek = request
+            seekResumePending = seekResumePending || resume
+            return
+        }
+        inFlightSeek = request
+        seekStartedAtMs = nowMs
+        seekResumePending = resume
+        // 显式 seek 后各路位置仍在收敛，统一记录节流时间：2 秒内 correctDrift 不做
+        // reseek（用速度微调平滑追上），避免“刚跳完又跳”的画面来回抽动。
+        activePlayers().forEach { lastExplicitSeekAtMs[it.sourceId] = nowMs }
+        // ENDED 的路也必须参与 seek（seekTo 会让它离开 ENDED 状态），否则短视频
+        // 播完后拉到长视频位置再拉回，短视频永远无法恢复播放。
+        if (activePlayers().all { it.isReady || it.isEnded }) {
+            dispatchSeek(request)
+        }
+    }
+
+    fun updateSeekProgress(nowMs: Long = 0L) {
+        val request = inFlightSeek ?: return
+        // 超时检查必须先行：若 seek 后所有路都进入 BUFFERING，readyPlayers 为空时
+        // 下面的逻辑会直接 return，inFlightSeek 将永久挂着（hasPendingSeek=true），
+        // 导致统一恢复播放永远不触发，表现即"进度条无限加载"。
+        if (nowMs - seekStartedAtMs > SEEK_SETTLE_TIMEOUT_MS) {
+            abandonPendingSeek()
+            return
+        }
+        val readyPlayers = activePlayers().filter { it.isReady || it.isEnded }
+        if (readyPlayers.isEmpty()) return
+        dispatchSeek(request)
+        if (request.dispatchedSourceIds.size < readyPlayers.size) return
+        val settled = readyPlayers.all { player ->
+            val expected = LogicalTime.playerPosition(
+                request.logicalPositionMs,
+                offsetsMs[player.sourceId] ?: 0L,
+                player.durationMs,
+            )
+            // ENDED 路 seekTo 后位置未更新前不算 settle，等下一轮；seekTo 后它已离开 ENDED。
+            if (player.isEnded) return@all false
+            kotlin.math.abs(player.positionMs - expected) <= SEEK_TOLERANCE_MS
+        }
+        if (!settled) return
+        inFlightSeek = queuedSeek
+        queuedSeek = null
+        inFlightSeek?.let(::dispatchSeek)
+    }
+
+    fun playSource(sourceId: String, logicalPositionMs: Long, nowMs: Long = 0L) {
+        val player = playersById[sourceId] ?: return
+        if (!player.isReady && !player.isEnded) return
+        val targetPosition = LogicalTime.playerPosition(
+            logicalPositionMs,
+            offsetsMs[sourceId] ?: 0L,
+            player.durationMs,
+        )
+        // 就绪迟的路若与逻辑位置差在纠偏阈值内直接播，靠速度微调追齐；
+        // 超过阈值才 seek，避免就绪路反复小跳造成画面抽动。
+        if (kotlin.math.abs(player.positionMs - targetPosition) > SEEK_JUMP_THRESHOLD_MS) {
+            onDiagnostic("playSource-seek src=$sourceId pos=${player.positionMs} target=$targetPosition")
+            lastExplicitSeekAtMs[sourceId] = nowMs
+            player.seekTo(targetPosition)
+        }
+        player.play()
+    }
+
+    private fun abandonPendingSeek() {
+        inFlightSeek = null
+        queuedSeek = null
+    }
+
+    fun pause() {
+        inFlightSeek = null
+        queuedSeek = null
+        seekResumePending = false
+        activePlayers().forEach { player ->
+            player.playbackSpeed = basePlaybackSpeed
+            player.pause()
+        }
+    }
+
+    fun correctDrift(logicalPositionMs: Long, allowReseek: Boolean = true, nowMs: Long = 0L) {
+        if (inFlightSeek != null) return
+        activePlayers().forEach { player ->
+            if (!player.isReady && !player.isEnded) return@forEach
+            val pendingTarget = pendingReseekTargets[player.sourceId]
+            if (pendingTarget != null) {
+                if (kotlin.math.abs(player.positionMs - pendingTarget) <= SEEK_TOLERANCE_MS) {
+                    pendingReseekTargets.remove(player.sourceId)
+                } else {
+                    player.playbackSpeed = basePlaybackSpeed
+                    return@forEach
+                }
+            }
+            val expectedPosition = LogicalTime.playerPosition(logicalPositionMs, offsetsMs[player.sourceId] ?: 0L, player.durationMs)
+            if (kotlin.math.abs(player.positionMs - expectedPosition) <= SEEK_TOLERANCE_MS) {
+                pendingReseekTargets.remove(player.sourceId)
+            }
+            when (val correction = SyncCorrection.forDrift(player.positionMs - expectedPosition)) {
+                SyncCorrection.None -> player.playbackSpeed = basePlaybackSpeed
+                is SyncCorrection.Speed -> player.playbackSpeed = correction.value * basePlaybackSpeed
+                SyncCorrection.Reseek -> if (allowReseek && canReseek(player.sourceId, nowMs)) {
+                    if (pendingReseekTargets[player.sourceId] != expectedPosition) {
+                        onDiagnostic("reseeek src=${player.sourceId} drift=${player.positionMs - expectedPosition} target=$expectedPosition")
+                        player.playbackSpeed = basePlaybackSpeed
+                        player.seekTo(expectedPosition)
+                        pendingReseekTargets[player.sourceId] = expectedPosition
+                        lastReseekAtMs[player.sourceId] = nowMs
+                    }
+                } else {
+                    player.playbackSpeed = basePlaybackSpeed
+                }
+            }
+        }
+    }
+
+    private fun canReseek(sourceId: String, nowMs: Long): Boolean {
+        // 显式 seek/playAt/playSource 之后各路位置仍在收敛，2 秒内不做 reseek
+        // （用速度微调平滑追上），避免“刚跳完又跳”的画面来回抽动；
+        // 未显式 seek 过的路（如持续漂移）不受此限制，仅受 reseek 自身节流约束。
+        val lastExplicit = lastExplicitSeekAtMs[sourceId]
+        if (lastExplicit != null && (nowMs - lastExplicit).coerceAtLeast(0L) < RESEEK_INTERVAL_MS) return false
+        val last = lastReseekAtMs[sourceId] ?: return true
+        return (nowMs - last).coerceAtLeast(0L) >= RESEEK_INTERVAL_MS
+    }
+
+    fun selectAudioSource(sourceId: String?) {
+        audioSourceId = sourceId
+        applyAudioSelection()
+    }
+
+    fun setMuted(muted: Boolean) {
+        isMuted = muted
+        applyAudioSelection()
+    }
+
+    fun setAudioVolume(volume: Float) {
+        audioVolume = volume.coerceIn(0f, 1f)
+        applyAudioSelection()
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        basePlaybackSpeed = speed.coerceIn(0.25f, 2f)
+        playersById.values.forEach { it.playbackSpeed = basePlaybackSpeed }
+    }
+
+    private fun applyAudioSelection() {
+        playersById.values.forEach { player ->
+            player.setAudioRenderingEnabled(player.sourceId == audioSourceId)
+            player.volume = if (!isMuted && player.sourceId == audioSourceId) audioVolume else 0f
+        }
+    }
+
+    private fun activePlayers(): Collection<PlayerController> =
+        activeSourceIds.mapNotNull(playersById::get)
+
+    private fun dispatchSeek(request: SeekRequest) {
+        activePlayers().forEach { player ->
+            if (!player.isReady && !player.isEnded) return@forEach
+            if (player.sourceId in request.dispatchedSourceIds) return@forEach
+            pendingReseekTargets.remove(player.sourceId)
+            player.pause()
+            player.seekTo(
+                LogicalTime.playerPosition(
+                    request.logicalPositionMs,
+                    offsetsMs[player.sourceId] ?: 0L,
+                    player.durationMs,
+                ),
+            )
+        }
+        request.dispatchedSourceIds += activePlayers().filter { it.isReady }.map { it.sourceId }
+    }
+
+    private companion object {
+        const val SEEK_TOLERANCE_MS = 100L
+        const val SEEK_JUMP_THRESHOLD_MS = 250L
+        const val SEEK_SETTLE_TIMEOUT_MS = 800L
+        const val RESEEK_INTERVAL_MS = 2_000L
+    }
+}

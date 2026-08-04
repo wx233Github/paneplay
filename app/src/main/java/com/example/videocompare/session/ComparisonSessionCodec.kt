@@ -1,0 +1,66 @@
+package com.example.videocompare.session
+
+import java.util.Base64
+
+object ComparisonSessionCodec {
+    fun encode(session: ComparisonSession): String = listOf(
+        session.id.encodeField(),
+        session.name.encodeField(),
+        session.updatedAtMs.toString(),
+        session.videoUris.joinToString(",") { it.encodeField() },
+        session.referenceSource.encodeField(),
+        session.audioSource.encodeField(),
+        session.offsetsMs.joinToString(","),
+        session.stepMs.toString(),
+        session.audioVolumePercent.toString(),
+        session.analysisTarget?.encodeField().orEmpty(),
+        session.sourceRoles.joinToString(",") { it.encodeField() },
+        session.playbackSpeed.toString(),
+        session.markers.joinToString(";") { "${it.positionMs},${it.label.encodeField()},${it.note.encodeField()}" },
+        session.frameStepMode.toString(),
+        session.performanceOverlayEnabled.toString(),
+        session.roi?.joinToString(",").orEmpty(),
+        session.inspectionMode.encodeField(),
+        session.alignmentMode.encodeField(),
+        session.advancedMetricsExpanded.toString(),
+    ).joinToString("|")
+
+    fun decode(raw: String): ComparisonSession {
+        val parts = raw.split("|")
+        require(parts.size in 6..19) { "Invalid comparison session." }
+        val hasMetadata = parts.size >= 9
+        val offset = if (hasMetadata) 3 else 0
+        return ComparisonSession(
+            id = if (hasMetadata) parts[0].decodeField() else "latest",
+            name = if (hasMetadata) parts[1].decodeField() else "视频对比",
+            updatedAtMs = if (hasMetadata) parts[2].toLong() else System.currentTimeMillis(),
+            videoUris = parts[offset].split(",").filter(String::isNotEmpty).map { it.decodeField() },
+            referenceSource = parts[offset + 1].decodeField(),
+            audioSource = parts[offset + 2].decodeField(),
+            offsetsMs = parts[offset + 3].split(",").filter(String::isNotEmpty).map(String::toLong),
+            stepMs = parts[offset + 4].toLong(),
+            audioVolumePercent = parts[offset + 5].toLong(),
+            analysisTarget = parts.getOrNull(offset + 6)?.takeIf(String::isNotEmpty)?.decodeField(),
+            sourceRoles = parts.getOrNull(offset + 7)?.split(",")?.filter(String::isNotEmpty)?.map { it.decodeField() } ?: emptyList(),
+            playbackSpeed = parts.getOrNull(offset + 8)?.toFloatOrNull() ?: 1f,
+            markers = parts.getOrNull(offset + 9)?.split(";")?.filter(String::isNotEmpty)?.map { entry ->
+                val fields = entry.split(",", limit = 3)
+                ObservationMarker(
+                    positionMs = fields.getOrNull(0)?.toLongOrNull() ?: 0L,
+                    label = fields.getOrNull(1)?.decodeField().orEmpty(),
+                    note = fields.getOrNull(2)?.decodeField().orEmpty(),
+                )
+            } ?: emptyList(),
+            frameStepMode = parts.getOrNull(offset + 10)?.toBooleanStrictOrNull() ?: false,
+            performanceOverlayEnabled = parts.getOrNull(offset + 11)?.toBooleanStrictOrNull() ?: false,
+            roi = parts.getOrNull(offset + 12)?.takeIf(String::isNotEmpty)?.split(",")?.mapNotNull(String::toFloatOrNull)
+                ?.takeIf { it.size == 4 },
+            inspectionMode = parts.getOrNull(offset + 13)?.takeIf(String::isNotEmpty)?.decodeField() ?: "SPLIT",
+            alignmentMode = parts.getOrNull(offset + 14)?.takeIf(String::isNotEmpty)?.decodeField() ?: "STRICT",
+            advancedMetricsExpanded = parts.getOrNull(offset + 15)?.toBooleanStrictOrNull() ?: false,
+        )
+    }
+
+    private fun String.encodeField(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(toByteArray())
+    private fun String.decodeField(): String = String(Base64.getUrlDecoder().decode(this))
+}

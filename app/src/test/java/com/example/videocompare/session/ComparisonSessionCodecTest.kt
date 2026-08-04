@@ -1,0 +1,49 @@
+package com.example.videocompare.session
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ComparisonSessionCodecTest {
+    @Test
+    fun encodeThenDecodeKeepsAllComparisonSettings() {
+        val session = ComparisonSession(
+            videoUris = listOf("content://video/1", "content://video/2"),
+            referenceSource = "video-1",
+            audioSource = "video-0",
+            offsetsMs = listOf(0L, 320L),
+            stepMs = 100L,
+            audioVolumePercent = 35L,
+            frameStepMode = true,
+            performanceOverlayEnabled = true,
+            roi = listOf(0.1f, 0.2f, 0.8f, 0.9f),
+            inspectionMode = "HEATMAP",
+            alignmentMode = "AUTOMATIC",
+            advancedMetricsExpanded = true,
+        )
+
+        assertEquals(session, ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session)))
+    }
+
+    @Test
+    fun legacySessionWithoutFocusedFieldsUsesDefaults() {
+        val legacy = ComparisonSession(
+            videoUris = listOf("content://video/1", "content://video/2"),
+            referenceSource = "video-0",
+            audioSource = "video-0",
+            offsetsMs = listOf(0L, 0L),
+            stepMs = 500L,
+            audioVolumePercent = 100L,
+        )
+
+        val decoded = ComparisonSessionCodec.decode(
+            ComparisonSessionCodec.encode(legacy).substringBeforeLast("|")
+                .substringBeforeLast("|"),
+        )
+
+        assertEquals(false, decoded.performanceOverlayEnabled)
+        assertEquals(null, decoded.roi)
+        assertEquals("SPLIT", decoded.inspectionMode)
+        assertEquals("STRICT", decoded.alignmentMode)
+        assertEquals(false, decoded.advancedMetricsExpanded)
+    }
+}

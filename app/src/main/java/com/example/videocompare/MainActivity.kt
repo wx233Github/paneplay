@@ -1,0 +1,1554 @@
+package com.example.videocompare
+
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.os.Bundle
+import android.os.Build
+import android.os.SystemClock
+import android.util.Log
+import android.view.Display
+import android.hardware.display.DisplayManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
+import com.example.videocompare.feature.compare.CompareScreen
+import com.example.videocompare.feature.compare.CompareVideo
+import com.example.videocompare.feature.compare.InspectionMode
+import com.example.videocompare.feature.compare.InspectionSessionState
+import com.example.videocompare.feature.home.HomeScreen
+import com.example.videocompare.analysis.FrameCapture
+import com.example.videocompare.analysis.FrameQualityAnalysis
+import com.example.videocompare.analysis.FramePair
+import com.example.videocompare.analysis.FramePairExtractor
+import com.example.videocompare.analysis.DifferenceFrameCapture
+import com.example.videocompare.analysis.DifferenceImageGenerator
+import com.example.videocompare.analysis.HeatmapGenerator
+import com.example.videocompare.analysis.SeekPreviewExtractor
+import com.example.videocompare.analysis.SeekPreviewPair
+import com.example.videocompare.analysis.SeekPreviewCache
+import com.example.videocompare.analysis.SeekPreviewKey
+import com.example.videocompare.analysis.NormalizedRoi
+import com.example.videocompare.export.ObservationPngComposer
+import com.example.videocompare.export.ObservationEvidenceMetadata
+import com.example.videocompare.export.ObservationMetricSnapshot
+import com.example.videocompare.analysis.AnalysisOperation
+import com.example.videocompare.analysis.AnalysisTarget
+import com.example.videocompare.analysis.AlignmentMode
+import com.example.videocompare.playback.Media3PlayerController
+import com.example.videocompare.playback.DecoderInfo
+import com.example.videocompare.playback.DecoderMode
+import com.example.videocompare.playback.videoRenderersFactory
+import com.example.videocompare.playback.PlaybackAction
+import com.example.videocompare.playback.PlaybackCoordinator
+import com.example.videocompare.playback.FrameStepPolicy
+import com.example.videocompare.playback.StepMode
+import com.example.videocompare.playback.InspectionSettings
+import com.example.videocompare.playback.ReferenceTimeline
+import com.example.videocompare.playback.ReferencePosition
+import com.example.videocompare.playback.PlaybackTelemetry
+import com.example.videocompare.playback.PlaybackPerformanceTracker
+import com.example.videocompare.playback.PlaybackSessionState
+import com.example.videocompare.playback.PerformanceSessionState
+import com.example.videocompare.playback.PerformanceSample
+import com.example.videocompare.playback.BufferingStats
+import com.example.videocompare.playback.SyncTelemetry
+import com.example.videocompare.playback.SyncTelemetryCalculator
+import com.example.videocompare.playback.SourceRole
+import com.example.videocompare.playback.SourceRolePolicy
+import com.example.videocompare.selection.VideoSelection
+import com.example.videocompare.ui.theme.VideoCompareTheme
+import com.example.videocompare.ui.theme.ThemeMode
+import com.example.videocompare.feedback.MarkerFeedback
+import com.example.videocompare.session.ComparisonSession
+import com.example.videocompare.session.ComparisonSessionStore
+import com.example.videocompare.session.ObservationMarker
+import com.example.videocompare.session.SessionRestorePolicy
+import com.example.videocompare.navigation.WorkspaceNavigation
+import com.example.videocompare.navigation.WorkspaceDestination
+import com.example.videocompare.media.VideoMetadata
+import com.example.videocompare.media.VideoMetadataReader
+import com.example.videocompare.media.VideoMetadataLabel
+import com.example.videocompare.media.VideoPlaybackProfile
+import com.example.videocompare.media.VideoContainerMime
+import com.example.videocompare.playback.VideoDynamicRange
+import com.example.videocompare.playback.VideoPlaybackDecision
+import com.example.videocompare.playback.VideoPlaybackDecisionPolicy
+import com.example.videocompare.session.SessionPresentation
+import com.example.videocompare.session.SessionUriAccess
+import com.example.videocompare.feedback.OperationFeedback
+import com.example.videocompare.diagnostics.CrashReporter
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.channels.Channel
+
+@OptIn(ExperimentalMaterial3Api::class)
+class MainActivity : ComponentActivity() {
+    private companion object {
+        const val VIDEO_URIS_KEY = "video_uris"
+        const val POSITION_KEY = "logical_position"
+        const val AUDIO_SOURCE_KEY = "audio_source"
+        const val REFERENCE_SOURCE_KEY = "reference_source"
+        const val OFFSET_VALUES_KEY = "offset_values"
+        const val STEP_MS_KEY = "step_ms"
+        const val MUTED_KEY = "muted"
+        const val FOLLOWS_REFERENCE_KEY = "follows_reference"
+        const val AUDIO_VOLUME_KEY = "audio_volume"
+        const val VIDEO_OVERLAY_KEY = "video_overlay"
+        const val PERFORMANCE_OVERLAY_KEY = "performance_overlay"
+        const val ANALYSIS_TARGET_KEY = "analysis_target"
+        const val STALL_THRESHOLD_MS = 1_500L
+        const val SEEK_RESUME_TIMEOUT_MS = 1_500L
+        const val TELEMETRY_UPDATE_INTERVAL_MS = 500L
+        /** seek 提交后参考路位置收敛窗口：窗口内不回写逻辑位置，避免进度条倒退 */
+        const val SEEK_STABLE_WINDOW_MS = 1_500L
+        /** 与漂移纠偏 reseek 阈值一致的参考路收敛判断 */
+        const val RESEEK_DRIFT_MS = 250L
+    }
+
+    private val players = mutableListOf<ExoPlayer>()
+    private lateinit var coordinator: PlaybackCoordinator
+    private lateinit var sessionStore: ComparisonSessionStore
+    private lateinit var crashReporter: CrashReporter
+    private val selectedUris = mutableStateListOf<Uri>()
+    private val offsetsMs = mutableStateMapOf<String, Long>()
+    private val videoMetadata = mutableStateMapOf<String, VideoMetadata>()
+    private val playbackTelemetry = mutableStateMapOf<String, PlaybackTelemetry>()
+    private val syncTelemetry = mutableStateMapOf<String, SyncTelemetry>()
+    private val bufferingStats = mutableStateMapOf<String, BufferingStats>()
+    private val readyStates = mutableStateMapOf<String, Boolean>()
+    private val blockedStates = mutableStateMapOf<String, String>()
+    private val renderTrackers = mutableMapOf<String, PlaybackPerformanceTracker>()
+    private var playbackSession by mutableStateOf(PlaybackSessionState(isPlaying = false, positionMs = 0L))
+    private var seekPreview by mutableStateOf<SeekPreviewPair?>(null)
+    private var showSeekPreview by mutableStateOf(false)
+    private var seekPreviewJob: Job? = null
+    private var seekPreviewRequestId = 0L
+    private var seekGestureId = 0L
+    private var lastSeekCommitAtMs = 0L
+    private val seekPreviewCache = SeekPreviewCache()
+    private val seekPreviewRequests = Channel<SeekPreviewRequest>(Channel.CONFLATED)
+    private var seekPreviewSession: SeekPreviewExtractor.Session? = null
+    private var seekPreviewSessionKey: String? = null
+    private var durationMs by mutableLongStateOf(0L)
+    private var audioSource by mutableStateOf("video-0")
+    private var referenceSource: String
+        get() = inspectionSession.referenceSource
+        set(value) {
+            inspectionSession = inspectionSession.copy(referenceSource = value)
+        }
+    private var followsReference by mutableStateOf(true)
+    private var isMuted by mutableStateOf(false)
+    private var stepMs by mutableLongStateOf(500L)
+    private var stepMode by mutableStateOf(StepMode.TIME)
+    private var audioVolumePercent by mutableLongStateOf(100L)
+    private var playbackSpeed by mutableStateOf(1f)
+    /** A-B 循环：起点/终点，-1 表示未设置；两者都有效且 end > start 时循环触发 */
+    private var loopStartMs by mutableLongStateOf(-1L)
+    private var loopEndMs by mutableLongStateOf(-1L)
+    private var sourceRoles by mutableStateOf(SourceRolePolicy.defaults(0))
+    private var analysisMessage by mutableStateOf<String?>(null)
+    private var analysisMetricSnapshot by mutableStateOf<ObservationMetricSnapshot?>(null)
+    private var statusMessage by mutableStateOf<String?>(null)
+    private var inspectionSession by mutableStateOf(
+        InspectionSessionState(referenceSource = "video-0", analysisTargetSource = null),
+    )
+    private var isFrameOperationRunning by mutableStateOf(false)
+    private var overlayOpacity by mutableLongStateOf(50L)
+    private var wipePosition by mutableLongStateOf(50L)
+    private var frameInspectionPair by mutableStateOf<FramePair?>(null)
+    private var frameInspectionPositionMs by mutableLongStateOf(0L)
+    private var showMoreActions by mutableStateOf(false)
+    private var isVideoOverlayEnabled by mutableStateOf(true)
+    private var performanceOverlayEnabled by mutableStateOf(false)
+    private val performanceStates = mutableStateMapOf<String, PerformanceSessionState>()
+    private var playableSourceIds: Set<String> = emptySet()
+    private var activeOperation by mutableStateOf<OperationFeedback?>(null)
+    private val markers = mutableStateListOf<ObservationMarker>()
+    private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
+    private var decoderMode by mutableStateOf(DecoderMode.HARDWARE)
+    private var positionJob: Job? = null
+    private var mediaLoadJob: Job? = null
+    private var mediaLoadGeneration = 0L
+    private var mediaPreparationPending by mutableStateOf(false)
+    private var lastTelemetryUpdateAtMs = 0L
+
+    private var userWantsPlaying: Boolean
+        get() = playbackSession.isPlaying
+        set(value) { playbackSession = playbackSession.copy(isPlaying = value) }
+
+    private var isPlaying: Boolean
+        get() = userWantsPlaying
+        set(value) { userWantsPlaying = value }
+    private var playCommandIssued = false
+    private val bufferStartsAtMs = mutableMapOf<String, Long>()
+    private val degradedSources = mutableSetOf<String>()
+    private var seekResumePendingAtMs = 0L
+    private val readySourcesRequiredForPlay: Set<String>
+        get() = playableSourceIds.minus(degradedSources).ifEmpty { playableSourceIds }
+
+    private var isSeeking: Boolean
+        get() = playbackSession.isSeeking || coordinator.hasPendingSeek || coordinator.isSeekResumePending
+        set(value) {
+            playbackSession = if (value) playbackSession.beginSeek() else playbackSession.cancelSeek()
+        }
+
+    private var logicalPositionMs: Long
+        get() = playbackSession.positionMs
+        set(value) { playbackSession = playbackSession.copy(positionMs = value.coerceAtLeast(0L)) }
+
+    private var seekPreviewPositionMs: Long
+        get() = playbackSession.displayPositionMs
+        set(value) {
+            playbackSession = if (playbackSession.isSeeking) {
+                playbackSession.updateSeek(value)
+            } else {
+                playbackSession.copy(positionMs = value.coerceAtLeast(0L))
+            }
+        }
+
+    private var analysisTargetSource: String?
+        get() = inspectionSession.analysisTargetSource
+        set(value) {
+            inspectionSession = inspectionSession.copy(analysisTargetSource = value)
+        }
+
+    private var blinkIntervalMs: Long
+        get() = inspectionSession.blinkIntervalMs
+        set(value) {
+            inspectionSession = inspectionSession.copy(blinkIntervalMs = value)
+        }
+
+    private var inspectionMode: InspectionMode
+        get() = inspectionSession.mode
+        set(value) {
+            inspectionSession = inspectionSession.copy(mode = value)
+        }
+
+    private var alignmentMode: AlignmentMode
+        get() = inspectionSession.alignmentMode
+        set(value) {
+            if (inspectionSession.alignmentMode != value) {
+                analysisMessage = null
+                analysisMetricSnapshot = null
+            }
+            inspectionSession = inspectionSession.copy(alignmentMode = value)
+        }
+
+    private var advancedMetricsExpanded: Boolean
+        get() = inspectionSession.advancedMetricsExpanded
+        set(value) {
+            inspectionSession = inspectionSession.copy(advancedMetricsExpanded = value)
+        }
+
+    private var roiRect: android.graphics.RectF?
+        get() = inspectionSession.roi?.let { android.graphics.RectF(it.left, it.top, it.right, it.bottom) }
+        set(value) {
+            inspectionSession = inspectionSession.copy(roi = value?.toNormalizedRoi())
+        }
+
+    private data class SeekPreviewRequest(
+        val requestId: Long,
+        val gestureId: Long,
+        val referenceUri: Uri,
+        val compareUri: Uri,
+        val positionMs: Long,
+    )
+
+    private val createCrashReport = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        val report = crashReporter.read()
+        if (uri == null || report == null) return@registerForActivityResult
+        val saved = runCatching {
+            contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(report) } ?: error("无法写入报告")
+        }.isSuccess
+        statusMessage = if (saved) "崩溃报告已导出" else "崩溃报告导出失败"
+        if (saved) crashReporter.clear()
+    }
+
+    private val pickVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        crashReporter.record("picker:return count=${uris.size}")
+        val videos = VideoSelection.limitForComparison(uris)
+        if (!VideoSelection.canStartComparison(videos.size)) {
+            if (uris.isNotEmpty()) statusMessage = "至少需要选择 2 个视频"
+            return@registerForActivityResult
+        }
+        videos.forEach { uri ->
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }.onFailure { crashReporter.record("uri:persist-failed ${it.javaClass.simpleName}") }
+        }
+        statusMessage = "已加载 ${videos.size} 个视频"
+        loadVideos(videos)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        crashReporter = CrashReporter(this).also { it.install() }
+        sessionStore = ComparisonSessionStore(this)
+        themeMode = ThemeMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString("theme_mode", null))
+        decoderMode = DecoderMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString(DecoderMode.PREF_KEY, null))
+        repeat(4) {
+            players += createExoPlayer()
+        }
+        coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
+            Media3PlayerController("video-$index", player)
+        }) { message ->
+            Log.d("VideoCompare", message)
+        }
+        attachPlayerListeners()
+        startPositionUpdates()
+        startSeekPreviewWorker()
+
+        handleShareIntent(intent)
+
+        savedInstanceState?.getStringArrayList(VIDEO_URIS_KEY)
+            ?.map(Uri::parse)
+            ?.takeIf { VideoSelection.canStartComparison(it.size) }
+            ?.let(::loadVideos)
+        logicalPositionMs = savedInstanceState?.getLong(POSITION_KEY) ?: 0L
+        savedInstanceState?.getLongArray(OFFSET_VALUES_KEY)?.forEachIndexed { index, offset ->
+            updateOffset("video-$index", offset)
+        }
+        audioSource = savedInstanceState?.getString(AUDIO_SOURCE_KEY) ?: "video-0"
+        referenceSource = savedInstanceState?.getString(REFERENCE_SOURCE_KEY) ?: "video-0"
+        followsReference = savedInstanceState?.getBoolean(FOLLOWS_REFERENCE_KEY) ?: true
+        isMuted = savedInstanceState?.getBoolean(MUTED_KEY) ?: false
+        stepMs = savedInstanceState?.getLong(STEP_MS_KEY) ?: 500L
+        playbackSpeed = savedInstanceState?.getFloat("playback_speed") ?: 1f
+        audioVolumePercent = savedInstanceState?.getLong(AUDIO_VOLUME_KEY) ?: 100L
+        isVideoOverlayEnabled = savedInstanceState?.getBoolean(VIDEO_OVERLAY_KEY) ?: true
+        performanceOverlayEnabled = savedInstanceState?.getBoolean(PERFORMANCE_OVERLAY_KEY) ?: false
+        analysisTargetSource = savedInstanceState?.getString(ANALYSIS_TARGET_KEY)
+            ?.let { AnalysisTarget.resolve(referenceSource, it, selectedUris.indices.map { "video-$it" }) }
+            ?: AnalysisTarget.resolve(
+                referenceSource,
+                sessionStore.loadLatest()?.analysisTarget,
+                selectedUris.indices.map { "video-$it" },
+            )
+        coordinator.selectAudioSource(audioSource)
+        coordinator.setMuted(isMuted)
+        coordinator.setAudioVolume(ReferenceTimeline.playerVolume(audioVolumePercent.toInt()))
+        refreshReferenceTimeline()
+        saveSession()
+
+        setContent {
+            VideoCompareTheme(themeMode = themeMode) {
+                BackHandler(enabled = selectedUris.size >= 2) {
+                    if (WorkspaceNavigation.onSystemBack(isWorkspaceOpen = true) == WorkspaceDestination.HOME) {
+                        coordinator.pause()
+                        selectedUris.clear()
+                        isPlaying = false
+                    }
+                }
+                if (selectedUris.size >= 2) {
+                    CompareScreen(
+                        videos = selectedUris.mapIndexed { index, uri ->
+                            CompareVideo("video-$index", uri, players[index], "video-$index" == referenceSource, videoMetadata[uri.toString()], sourceRoles.getOrElse(index) { SourceRole.REF })
+                        },
+                        isPlaying = isPlaying,
+                        isSeeking = isSeeking,
+                        logicalPositionMs = logicalPositionMs,
+                        durationMs = durationMs,
+                        audioSource = audioSource,
+                        isMuted = isMuted,
+                        stepMs = stepMs,
+                        stepMode = stepMode,
+                         referenceFrameRate = referenceFrameRate(),
+                        onStepModeChange = { mode -> stepMode = mode; saveSession() },
+                         onChooseVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
+                        onReturnHome = {
+                            coordinator.pause()
+                            selectedUris.clear()
+                            isPlaying = false
+                        },
+                        inspectionMode = inspectionMode,
+                        onInspectionModeChange = { inspectionMode = it },
+                        blinkIntervalMs = blinkIntervalMs,
+                        onBlinkIntervalChange = { blinkIntervalMs = it; saveSession() },
+                        decoderMode = decoderMode,
+                        onDecoderModeChange = ::applyDecoderMode,
+                        overlayOpacity = overlayOpacity,
+                        onOverlayOpacityChange = { overlayOpacity = it },
+                        wipePosition = wipePosition,
+                        onWipePositionChange = { wipePosition = it },
+                        onPlayPause = ::togglePlayback,
+                        onStep = ::step,
+                        onSeek = ::seek,
+                         onSeekStart = {
+                             playbackSession = playbackSession.beginSeek()
+                             seekGestureId += 1L
+                             // 点击/拖动都可能触发 onSeekStart；预览条只在拖动
+                             // （位移超阈值触发 onSeekPreview）时显示
+                             showSeekPreview = false
+                             seekPreview = null
+                         },
+                        onSeekPreview = ::previewSeek,
+                        onSeekCommit = { position ->
+                            val resume = playbackSession.isPlaying
+                            lastSeekCommitAtMs = SystemClock.elapsedRealtime()
+                            seek(position, resume)
+                        },
+                        onSeekEnd = {
+                            playbackSession = playbackSession.commitSeek()
+                            // 手势结束立即清预览：预览图只在滑动过程中出现
+                            showSeekPreview = false
+                            seekPreview = null
+                        },
+                        loopStartMs = loopStartMs,
+                        loopEndMs = loopEndMs,
+                        onSetLoopStart = {
+                            loopStartMs = logicalPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+                            statusMessage = "循环起点已设"
+                        },
+                        onSetLoopEnd = {
+                            loopEndMs = logicalPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+                            if (loopEndMs > loopStartMs) {
+                                statusMessage = "循环终点已设"
+                            } else {
+                                loopEndMs = -1L
+                                statusMessage = "终点需在起点之后（当前 ${formatTimeMs(logicalPositionMs)}）"
+                            }
+                        },
+                        onClearLoop = {
+                            loopStartMs = -1L
+                            loopEndMs = -1L
+                        },
+                         onSeekCancel = {
+                             playbackSession = playbackSession.cancelSeek()
+                             seekGestureId += 1L
+                             seekPreviewRequestId++
+                             showSeekPreview = false
+                             seekPreview = null
+                         },
+                        seekPreview = seekPreview,
+                        showSeekPreview = showSeekPreview,
+                        seekPreviewPositionMs = seekPreviewPositionMs,
+                        onAudioSourceChange = { sourceId ->
+                            audioSource = sourceId
+                            followsReference = sourceId == referenceSource
+                            coordinator.selectAudioSource(sourceId)
+                            saveSession()
+                        },
+                         onReferenceSourceChange = { sourceId ->
+                             analysisMessage = null
+                             analysisMetricSnapshot = null
+                             referenceSource = sourceId
+                            refreshReferenceTimeline()
+                            analysisTargetSource = AnalysisTarget.resolve(
+                                sourceId,
+                                analysisTargetSource,
+                                selectedUris.indices.map { "video-$it" },
+                            )
+                            audioSource = InspectionSettings.audioSourceAfterReferenceChange(
+                                audioSource,
+                                sourceId,
+                                followsReference,
+                            )
+                            coordinator.selectAudioSource(audioSource)
+                            saveSession()
+                        },
+                        offsetsMs = offsetsMs,
+                        onOffsetChange = ::updateOffset,
+                         onStepChange = { stepMs = it; saveSession() },
+                         playbackSpeed = playbackSpeed,
+                         onPlaybackSpeedChange = { playbackSpeed = it; coordinator.setPlaybackSpeed(it); saveSession() },
+                        onMuteChange = { muted ->
+                            isMuted = muted
+                            coordinator.setMuted(muted)
+                        },
+                        audioVolumePercent = audioVolumePercent,
+                        onAudioVolumeChange = { percent ->
+                            audioVolumePercent = percent
+                            coordinator.setAudioVolume(ReferenceTimeline.playerVolume(percent.toInt()))
+                            saveSession()
+                        },
+                        activeOperationMessage = activeOperation?.progress,
+                        analysisMessage = analysisMessage,
+                        onAnalyzeFrame = ::analyzeCurrentFrame,
+                        onDismissAnalysis = { analysisMessage = null },
+                        statusMessage = statusMessage,
+                        onDismissStatus = { statusMessage = null },
+                        onOpenFrameInspection = ::openFrameInspection,
+                         frameInspectionPair = frameInspectionPair,
+                         onDismissFrameInspection = {
+                             frameInspectionPair = null
+                             frameInspectionPositionMs = 0L
+                         },
+                         onSaveObservation = ::saveObservation,
+                         onMoreActions = { showMoreActions = true },
+                         isVideoOverlayEnabled = isVideoOverlayEnabled,
+                         onVideoOverlayEnabledChange = { isVideoOverlayEnabled = it },
+                         performanceOverlayEnabled = performanceOverlayEnabled,
+                         onPerformanceOverlayEnabledChange = { enabled ->
+                             performanceOverlayEnabled = enabled
+                             saveSession()
+                         },
+                         performanceStates = performanceStates,
+                         bufferingStats = bufferingStats,
+                         readyStates = readyStates,
+                         blockedStates = blockedStates,
+                         onResetPerformance = {
+                             performanceStates.clear()
+                             bufferingStats.clear()
+                         },
+                         advancedMetricsExpanded = advancedMetricsExpanded,
+                         onAdvancedMetricsExpandedChange = { expanded ->
+                             advancedMetricsExpanded = expanded
+                             saveSession()
+                         },
+                        onRoleChange = { sourceId, role ->
+                            sourceRoles = sourceRoles.toMutableList().also {
+                                val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return@also
+                                if (index in it.indices) it[index] = role
+                            }
+                            saveSession()
+                        },
+                        alignmentMode = alignmentMode,
+                         onAlignmentModeChange = { alignmentMode = it },
+                         isFrameOperationRunning = isFrameOperationRunning,
+                         playbackTelemetry = playbackTelemetry,
+                         syncTelemetry = syncTelemetry,
+                         analysisTargetSource = analysisTargetSource,
+                         onAnalysisTargetChange = { target ->
+                             analysisMessage = null
+                             analysisMetricSnapshot = null
+                             analysisTargetSource = target
+                            saveSession()
+                        },
+                        markers = markers,
+                        onAddMarker = { label ->
+                            markers += ObservationMarker(logicalPositionMs, label)
+                            statusMessage = MarkerFeedback.added
+                            saveSession()
+                        },
+                        onDeleteMarker = { index ->
+                            if (index in markers.indices) markers.removeAt(index)
+                            saveSession()
+                        },
+                        onUpdateMarkerNote = { index, note ->
+                            if (index in markers.indices) {
+                                markers[index] = markers[index].copy(note = note.trim())
+                                saveSession()
+                            }
+                        },
+                        onSeekMarker = { positionMs -> seek(positionMs) },
+                        roiRect = roiRect,
+                         onRoiChange = {
+                             analysisMessage = null
+                             analysisMetricSnapshot = null
+                             roiRect = it
+                         },
+                      )
+                    if (showMoreActions) {
+                        androidx.compose.material3.ModalBottomSheet(
+                            onDismissRequest = { showMoreActions = false },
+                        ) {
+                            androidx.compose.material3.Text(
+                                "更多操作",
+                                style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                                modifier = androidx.compose.ui.Modifier.padding(24.dp, 8.dp),
+                            )
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    showMoreActions = false
+                                    captureReferenceFrame()
+                                },
+                                modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            ) {
+                                androidx.compose.material3.Text("保存参考帧", modifier = androidx.compose.ui.Modifier.fillMaxWidth())
+                            }
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    showMoreActions = false
+                                    saveDifferenceFrame()
+                                },
+                                modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            ) {
+                                androidx.compose.material3.Text("保存差异图", modifier = androidx.compose.ui.Modifier.fillMaxWidth())
+                            }
+                            androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(24.dp))
+                        }
+                    }
+                } else {
+                    HomeScreen(
+                         onSelectVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
+                        sessions = sessionStore.loadAll(),
+                        crashReportAvailable = crashReporter.hasReport(),
+                        onExportCrashReport = { createCrashReport.launch("video-compare-crash.txt") },
+                        onRestoreRecentSession = { session ->
+                            if (SessionRestorePolicy.restoreAfterUserSelection()) restoreSession(session)
+                        },
+                        onDeleteSession = { session ->
+                            sessionStore.delete(session.id)
+                        },
+                        onRenameSession = { session, name ->
+                            sessionStore.rename(session.id, name)
+                        },
+                        themeMode = themeMode,
+                        onThemeModeChange = { mode ->
+                            themeMode = mode
+                            getPreferences(MODE_PRIVATE).edit().putString("theme_mode", mode.name).apply()
+                        },
+                        decoderMode = decoderMode,
+                        onDecoderModeChange = ::applyDecoderMode,
+                        statusMessage = statusMessage,
+                        onDismissStatus = { statusMessage = null },
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putStringArrayList(VIDEO_URIS_KEY, ArrayList(selectedUris.map(Uri::toString)))
+        outState.putLong(POSITION_KEY, logicalPositionMs)
+        outState.putString(AUDIO_SOURCE_KEY, audioSource)
+        outState.putString(REFERENCE_SOURCE_KEY, referenceSource)
+        outState.putLongArray(OFFSET_VALUES_KEY, selectedUris.indices.map { offsetsMs["video-$it"] ?: 0L }.toLongArray())
+        outState.putLong(STEP_MS_KEY, stepMs)
+        outState.putBoolean("frame_step_mode", stepMode == StepMode.FRAME)
+        outState.putBoolean(MUTED_KEY, isMuted)
+        outState.putBoolean(FOLLOWS_REFERENCE_KEY, followsReference)
+        outState.putLong(AUDIO_VOLUME_KEY, audioVolumePercent)
+        outState.putBoolean(VIDEO_OVERLAY_KEY, isVideoOverlayEnabled)
+        outState.putBoolean(PERFORMANCE_OVERLAY_KEY, performanceOverlayEnabled)
+        outState.putFloat("playback_speed", playbackSpeed)
+        outState.putString(ANALYSIS_TARGET_KEY, analysisTargetSource)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onDestroy() {
+        positionJob?.cancel()
+        seekPreviewRequests.close()
+        seekPreviewJob?.cancel()
+        seekPreviewSession?.close()
+        seekPreviewSession = null
+        seekPreviewSessionKey = null
+        players.forEach(ExoPlayer::release)
+        super.onDestroy()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShareIntent(intent)
+    }
+
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent == null) return
+        val videos = intent.shareStreamUris()?.takeIf { it.isNotEmpty() } ?: return
+        val limited = VideoSelection.limitForComparison(videos)
+        if (VideoSelection.canStartComparison(limited.size)) {
+            loadVideos(limited)
+        }
+    }
+
+    /** 读取分享意图中的视频 URI。API 33+ 走新签名，低版本保留旧签名。 */
+    private fun Intent.shareStreamUris(): List<Uri>? {
+        val stream: List<Uri>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            when (action) {
+                Intent.ACTION_SEND -> getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let(::listOf)
+                Intent.ACTION_SEND_MULTIPLE -> getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else -> null
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            when (action) {
+                Intent.ACTION_SEND -> getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let(::listOf)
+                Intent.ACTION_SEND_MULTIPLE -> getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+                else -> null
+            }
+        }
+        return stream?.filterNotNull()?.filter { isVideoUri(it) }
+    }
+
+    private fun loadVideos(uris: List<Uri>) {
+        val generation = ++mediaLoadGeneration
+        crashReporter.record("load:start count=${uris.size}")
+        coordinator.pause()
+        mediaLoadJob?.cancel()
+        playbackSession = PlaybackSessionState(isPlaying = false, positionMs = 0L)
+        selectedUris.clear()
+        selectedUris.addAll(uris)
+        mediaPreparationPending = true
+        coordinator.setActiveSources(emptySet())
+        seekPreviewCache.clear()
+        seekPreviewSession?.close()
+        seekPreviewSession = null
+        sourceRoles = SourceRolePolicy.defaults(uris.size)
+        inspectionSession = InspectionSessionState(referenceSource = "video-0", analysisTargetSource = null)
+        videoMetadata.clear()
+        playbackTelemetry.clear()
+        syncTelemetry.clear()
+        readyStates.clear()
+        blockedStates.clear()
+        playableSourceIds = emptySet()
+        degradedSources.clear()
+        playCommandIssued = false
+        bufferStartsAtMs.clear()
+        renderTrackers.clear()
+        uris.indices.forEach { index ->
+            renderTrackers["video-$index"] = PlaybackPerformanceTracker()
+        }
+        performanceStates.clear()
+        bufferingStats.clear()
+        offsetsMs.clear()
+        players.forEachIndexed { index, player ->
+            if (player.isReleased) return@forEachIndexed
+            player.stop()
+            player.clearMediaItems()
+        }
+        mediaLoadJob = lifecycleScope.launch {
+            val metadataByUri = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                uris.associateWith { uri -> VideoMetadataReader.read(this@MainActivity, uri) }
+            }
+            if (generation != mediaLoadGeneration) return@launch
+            metadataByUri.forEach { (uri, metadata) ->
+                metadata?.let { videoMetadata[uri.toString()] = it }
+            }
+            val profiles = uris.map { uri ->
+                val metadata = metadataByUri[uri]
+                if (metadata == null) {
+                    VideoPlaybackProfile(0, 0, VideoDynamicRange.UNKNOWN)
+                } else {
+                    VideoPlaybackProfile(metadata.width, metadata.height, metadata.dynamicRange, metadata.decoderAvailable)
+                }
+            }
+            val displaySupportsDolbyVision = supportsDolbyVisionDisplay()
+            window.colorMode = if (
+                displaySupportsHdr() && profiles.any {
+                    it.dynamicRange == VideoDynamicRange.HDR || it.dynamicRange == VideoDynamicRange.DOLBY_VISION
+                }
+            ) {
+                ActivityInfo.COLOR_MODE_HDR
+            } else {
+                ActivityInfo.COLOR_MODE_DEFAULT
+            }
+            playableSourceIds = profiles.mapIndexedNotNull { index, profile ->
+                val decision = VideoPlaybackDecisionPolicy.forDevice(
+                    profile.dynamicRange,
+                    profile.decoderAvailable,
+                    displaySupportsDolbyVision,
+                )
+                if (decision != VideoPlaybackDecision.BLOCK_DOLBY_VISION) "video-$index" else null
+            }.toSet()
+            coordinator.setActiveSources(playableSourceIds)
+            if (playableSourceIds.isEmpty()) {
+                mediaPreparationPending = false
+                statusMessage = "没有可在当前设备上正确解码的视频"
+            }
+            players.forEachIndexed { index, player ->
+                uris.getOrNull(index)?.let { uri ->
+                    runCatching {
+                        val profile = profiles[index]
+                        val decision = VideoPlaybackDecisionPolicy.forDevice(
+                            profile.dynamicRange,
+                            profile.decoderAvailable,
+                            displaySupportsDolbyVision,
+                        )
+                        if (decision == VideoPlaybackDecision.BLOCK_DOLBY_VISION) {
+                            blockedStates["video-$index"] = "设备不支持 Dolby Vision 正确输出"
+                            playbackTelemetry["video-$index"] = PlaybackTelemetry(
+                                errorMessage = "设备不支持 Dolby Vision 正确输出，无法可靠显示颜色",
+                            )
+                            return@runCatching
+                        }
+                        if ("video-$index" !in playableSourceIds) return@runCatching
+                        blockedStates.remove("video-$index")
+                        player.setMediaItem(mediaItemFor(uri))
+                        player.prepare()
+                    }.onFailure { crashReporter.record("load:video-$index ${it.stackTraceToString()}") }
+                }
+            }
+            if (uris.size >= 3) {
+                if (decoderMode == DecoderMode.HARDWARE) {
+                    val maxDecoders = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        VideoMetadataReader.maxConcurrentHardwareDecoders()
+                    }
+                    if (maxDecoders < uris.size) {
+                        statusMessage = "设备硬件解码器数量（$maxDecoders）少于视频路数（${uris.size}），部分视频可能使用软解或黑屏"
+                    }
+                } else {
+                    // 软解不受硬件解码器数量限制，但多路同时软解依赖 CPU，提示资源面
+                    statusMessage = "软解模式：多路同时软解较耗 CPU，高码率视频可能卡顿"
+                }
+            }
+        }
+        logicalPositionMs = 0L
+        loopStartMs = -1L
+        loopEndMs = -1L
+        audioSource = "video-0"
+        referenceSource = "video-0"
+        followsReference = true
+        isMuted = false
+        stepMs = 500L
+        stepMode = StepMode.TIME
+        audioVolumePercent = 100L
+        playbackSpeed = 1f
+        analysisTargetSource = AnalysisTarget.resolve("video-0", null, uris.indices.map { "video-$it" })
+        coordinator.selectAudioSource(audioSource)
+        coordinator.setMuted(false)
+        coordinator.setAudioVolume(1f)
+        saveSession()
+    }
+
+    private fun createExoPlayer(): ExoPlayer {
+        // 缓冲策略参考 ExoPlayer 官方 issue #4014 与 Akamai 分析：
+        // 1) min == max（drip-style）避免 bursty 反复装满/耗尽导致的 rebuffer；
+        // 2) max ≥ 2 个 GOP（720p GOP 常见 2~4 秒），否则 seek 后一个 GOP 都放不下会无限停滞；
+        // 3) 本地多路场景 targetBufferBytes 给足（largeHeap 已开）。
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(10_000, 10_000, 1_000, 5_000)
+            .setTargetBufferBytes(16 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+        // 多路加载检查间隔调小：默认 1MB 的检查粒度在并发加载时反应迟钝，官方建议降到 KB 级
+        val dataSourceFactory = DefaultDataSource.Factory(this)
+        val mediaSourceFactory = ProgressiveMediaSource.Factory(dataSourceFactory)
+            .setContinueLoadingCheckIntervalBytes(32 * 1024)
+        return ExoPlayer.Builder(this)
+            .setLoadControl(loadControl)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setRenderersFactory(videoRenderersFactory(this, decoderMode))
+            .build()
+    }
+
+    /** 切换解码方式：持久化偏好，并立即按新模式重建播放器（decoder 选择不可热替换）。 */
+    private fun applyDecoderMode(mode: DecoderMode) {
+        if (mode == decoderMode) return
+        decoderMode = mode
+        getPreferences(MODE_PRIVATE).edit().putString(DecoderMode.PREF_KEY, mode.prefValue).apply()
+        val resumePosition = logicalPositionMs
+        coordinator.pause()
+        seekPreviewCache.clear()
+        players.forEach { runCatching { it.release() }.onFailure { crashReporter.record("decoder:release ${it.javaClass.simpleName}") } }
+        players.clear()
+        repeat(4) { players += createExoPlayer() }
+        coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
+            Media3PlayerController("video-$index", player)
+        }) { message ->
+            Log.d("VideoCompare", message)
+        }
+        attachPlayerListeners()
+        if (selectedUris.size >= 2) {
+            // 工作区切换：保留观察状态（标记/ROI/偏移/角色/分析目标），仅重建播放器重载当前视频
+            readyStates.clear()
+            bufferStartsAtMs.clear()
+            bufferingStats.clear()
+            degradedSources.clear()
+            renderTrackers.clear()
+            playCommandIssued = false
+            coordinator.setActiveSources(playableSourceIds)
+            offsetsMs.forEach { (sourceId, offset) -> coordinator.setOffset(sourceId, offset) }
+            coordinator.setPlaybackSpeed(playbackSpeed)
+            coordinator.selectAudioSource(audioSource)
+            coordinator.setMuted(isMuted)
+            coordinator.setAudioVolume(ReferenceTimeline.playerVolume(audioVolumePercent.toInt()))
+            players.forEachIndexed { index, player ->
+                selectedUris.getOrNull(index)?.let { uri ->
+                    runCatching {
+                        player.setMediaItem(mediaItemFor(uri))
+                        player.prepare()
+                    }.onFailure { crashReporter.record("decoder:reload-video-$index ${it.stackTraceToString()}") }
+                }
+            }
+            val hasDolbyVision = videoMetadata.values.any { it.dynamicRange == VideoDynamicRange.DOLBY_VISION }
+            statusMessage = when {
+                mode == DecoderMode.SOFTWARE && hasDolbyVision -> "已切换软解：Dolby Vision 无软解码器，该路可能无法播放"
+                else -> "已切换${mode.label}，正在重新加载"
+            }
+            restorePositionAfterReload(resumePosition)
+        } else {
+            val hasDolbyVision = videoMetadata.values.any { it.dynamicRange == VideoDynamicRange.DOLBY_VISION }
+            statusMessage = when {
+                mode == DecoderMode.SOFTWARE && hasDolbyVision -> "已切换软解：Dolby Vision 无软解码器，该路可能无法播放"
+                else -> "已切换${mode.label}，下次打开视频时生效"
+            }
+        }
+    }
+
+    /** 播放器重建后等所有路 READY，再 seek 回原位置；后续统一恢复由位置循环接管。 */
+    private fun restorePositionAfterReload(positionMs: Long) {
+        if (selectedUris.isEmpty()) return
+        lifecycleScope.launch {
+            val deadline = SystemClock.elapsedRealtime() + 5_000L
+            while (SystemClock.elapsedRealtime() < deadline) {
+                val allReady = players.take(selectedUris.size).all { it.playbackState == Player.STATE_READY }
+                if (allReady) {
+                    coordinator.seekTo(positionMs, resume = isPlaying, nowMs = SystemClock.elapsedRealtime())
+                    return@launch
+                }
+                delay(50L)
+            }
+        }
+    }
+
+    private fun attachPlayerListeners() {
+        players.forEachIndexed { index, player ->
+            val sourceId = "video-$index"
+            renderTrackers[sourceId] = PlaybackPerformanceTracker()
+            player.addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(playing: Boolean) {
+                    if (isSeeking) return
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    Log.d("VideoCompare", "state src=$sourceId state=$playbackState")
+                    crashReporter.record("player:$sourceId state=$playbackState")
+                    readyStates[sourceId] = playbackState == Player.STATE_READY
+                    if (playbackState == Player.STATE_READY && allActiveSourcesReady()) {
+                        mediaPreparationPending = false
+                    }
+                    if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) {
+                        val bufferingStartedAt = bufferStartsAtMs.remove(sourceId)
+                        if (bufferingStartedAt != null) {
+                            // 一次缓冲结束：累计次数与时长（仅真实播放缓冲，seek 对齐期不含）
+                            val duration = (SystemClock.elapsedRealtime() - bufferingStartedAt).coerceAtLeast(0L)
+                            val current = bufferingStats[sourceId] ?: BufferingStats()
+                            bufferingStats[sourceId] = BufferingStats(current.count + 1, current.totalMs + duration)
+                        }
+                    } else if (playbackState == Player.STATE_BUFFERING) {
+                        bufferStartsAtMs.getOrPut(sourceId) { SystemClock.elapsedRealtime() }
+                    }
+                    val sustainedBuffer = playbackState == Player.STATE_BUFFERING &&
+                        userWantsPlaying &&
+                        !isSeeking &&
+                        !coordinator.hasPendingSeek &&
+                        (SystemClock.elapsedRealtime() - (bufferStartsAtMs[sourceId] ?: Long.MAX_VALUE)) >= STALL_THRESHOLD_MS &&
+                        players.take(selectedUris.size).any { it !== player && it.isPlaying }
+                    if (sustainedBuffer) {
+                        if (sourceId != referenceSource) {
+                            degradedSources.add(sourceId)
+                        }
+                    }
+                    if (playbackState == Player.STATE_READY && userWantsPlaying) {
+                        degradedSources.remove(sourceId)
+                        if (!playCommandIssued && allActiveSourcesReady()) {
+                            playCommandIssued = true
+                            coordinator.playAt(logicalPositionMs, SystemClock.elapsedRealtime())
+                        } else if (
+                            playCommandIssued &&
+                            !player.isPlaying &&
+                            !coordinator.hasPendingSeek &&
+                            !coordinator.isSeekResumePending
+                        ) {
+                            // 仅在非 seek 对齐期才单路重入：seek 后各路就绪时间不同，若先就绪的路
+                            // 用 playSource 去追“此刻逻辑位置”（移动目标）会反复 seek → 转圈。
+                            // seek 对齐期统一由位置循环在全部就绪后 playAt。
+                            coordinator.playSource(sourceId, logicalPositionMs, SystemClock.elapsedRealtime())
+                        }
+                    }
+                    refreshReferenceTimeline()
+                    updatePlaybackState(sourceId, playbackState == Player.STATE_BUFFERING, null)
+                    if (playbackState == Player.STATE_ENDED && selectedUris.size >= 2) {
+                        val allEnded = players.take(selectedUris.size).all { it.playbackState == Player.STATE_ENDED }
+                        if (allEnded) userWantsPlaying = false
+                    }
+                }
+
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    crashReporter.record("player:$sourceId error=${error.message}")
+                    readyStates[sourceId] = false
+                    mediaPreparationPending = false
+                    degradedSources.add(sourceId)
+                    updatePlaybackState(sourceId, false, error.message ?: "解码失败")
+                }
+            })
+            player.setVideoFrameMetadataListener(VideoFrameMetadataListener { _, _, _, _ ->
+                renderTrackers[sourceId]?.record(SystemClock.elapsedRealtime())
+            })
+            player.addAnalyticsListener(object : AnalyticsListener {
+                override fun onDroppedVideoFrames(
+                    eventTime: AnalyticsListener.EventTime,
+                    droppedFrames: Int,
+                    elapsedMs: Long,
+                ) {
+                    renderTrackers[sourceId]?.setDroppedFrames(droppedFrames.toLong())
+                }
+
+                override fun onVideoDecoderInitialized(
+                    eventTime: AnalyticsListener.EventTime,
+                    decoderName: String,
+                    decoderInitializationDurationMs: Long,
+                ) {
+                    val current = playbackTelemetry[sourceId] ?: PlaybackTelemetry()
+                    playbackTelemetry[sourceId] = current.copy(
+                        decoderName = decoderName,
+                        isHardwareDecoder = DecoderInfo.isHardware(decoderName),
+                    )
+                }
+            })
+        }
+    }
+
+    private fun startPositionUpdates() {
+        positionJob = lifecycleScope.launch {
+            while (isActive) {
+                if (selectedUris.size < 2) {
+                    delay(50L)
+                    continue
+                }
+                coordinator.updateSeekProgress(SystemClock.elapsedRealtime())
+                coordinator.updatePendingPositionCorrection()
+                if (!coordinator.hasPendingSeek && coordinator.isSeekResumePending) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (seekResumePendingAtMs == 0L) seekResumePendingAtMs = now
+                    if (allActiveSourcesReady()) {
+                        coordinator.clearSeekResumePending()
+                        seekResumePendingAtMs = 0L
+                        coordinator.playAt(logicalPositionMs, now)
+                    } else if (now - seekResumePendingAtMs >= SEEK_RESUME_TIMEOUT_MS) {
+                        // 恢复等待超时：把未就绪的非参考路降级，避免"等待统一播放 vs 降级需有路在播"
+                        // 互相等待导致进度条无限加载；参考路保留等待（产品原则：参考路永不降级）。
+                        playableSourceIds
+                            .filter { it != referenceSource && readyStates[it] != true }
+                            .forEach { degradedSources.add(it) }
+                        seekResumePendingAtMs = 0L
+                        if (allActiveSourcesReady()) {
+                            coordinator.clearSeekResumePending()
+                            coordinator.playAt(logicalPositionMs, now)
+                        }
+                    }
+                } else {
+                    seekResumePendingAtMs = 0L
+                }
+                val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: 0
+                if (referenceIndex !in 0 until selectedUris.size || referenceIndex >= players.size) {
+                    delay(50L)
+                    continue
+                }
+                val seekApplying = isSeeking || coordinator.hasPendingPositionCorrection
+                if (!seekApplying) {
+                    val refLogical = ReferencePosition.logicalPosition(
+                        runCatching { players[referenceIndex].currentPosition }.getOrDefault(0L),
+                        offsetsMs[referenceSource] ?: 0L,
+                        durationMs,
+                    )
+                    // seek 刚提交时参考路位置仍在收敛（seekTo 后缓冲/解码中），此时沿用
+                    // 目标逻辑位置，等参考路位置逼近到纠偏阈值内再回写，避免进度条跳到
+                    // 目标后又被回写拉回旧位置造成来回抽动；超时窗口后强制回写防卡死。
+                    val justSeeked = SystemClock.elapsedRealtime() - lastSeekCommitAtMs < SEEK_STABLE_WINDOW_MS
+                    if (!(justSeeked && kotlin.math.abs(refLogical - logicalPositionMs) > RESEEK_DRIFT_MS)) {
+                        logicalPositionMs = refLogical
+                    }
+                }
+                // UI 遥测状态降频更新：每 100ms 全量写入 mutableStateMap 会强制 Compose 重组，
+                // 拖累 UI 线程 → TextureView 渲染延迟 → ExoPlayer 判定渲染停滞 → 频繁缓冲。
+                // 显示刷新 500ms 足够，同步核心逻辑（correctDrift/seek）不依赖这些值。
+                val tickNowMs = SystemClock.elapsedRealtime()
+                if (tickNowMs - lastTelemetryUpdateAtMs >= TELEMETRY_UPDATE_INTERVAL_MS) {
+                    lastTelemetryUpdateAtMs = tickNowMs
+                    players.take(selectedUris.size).forEachIndexed { index, player ->
+                    val sourceId = "video-$index"
+                    val isReady = readyStates[sourceId] == true
+                    val safePosition = runCatching { player.currentPosition }.getOrDefault(0L)
+                    val safeDuration = runCatching { player.duration }.getOrDefault(0L)
+                    val expected = com.example.videocompare.playback.LogicalTime.playerPosition(
+                        logicalPositionMs,
+                        offsetsMs[sourceId] ?: 0L,
+                        safeDuration,
+                    )
+                    val syncActive = !seekApplying && isReady && player.isPlaying && sourceId in playableSourceIds
+                    val drift = if (syncActive) safePosition - expected else 0L
+                    val previousPeak = syncTelemetry[sourceId]?.peakDriftMs ?: 0L
+                    if (syncActive) {
+                        syncTelemetry[sourceId] = SyncTelemetryCalculator.update(drift, logicalPositionMs, previousPeak)
+                    } else if (!isReady) {
+                        syncTelemetry[sourceId] = SyncTelemetry()
+                    }
+                    playbackTelemetry[sourceId] = runCatching {
+                        renderTrackers[sourceId]?.snapshot(
+                            SystemClock.elapsedRealtime(),
+                            player.videoDecoderCounters,
+                            playbackTelemetry[sourceId]?.isBuffering ?: false,
+                            playbackTelemetry[sourceId]?.errorMessage,
+                            playbackTelemetry[sourceId]?.decoderName,
+                            playbackTelemetry[sourceId]?.isHardwareDecoder,
+                        ) ?: PlaybackTelemetry()
+                    }.getOrElse {
+                        crashReporter.record("telemetry:$sourceId ${it.javaClass.simpleName}")
+                        PlaybackTelemetry()
+                    }
+                    if (isPlaying && isReady && sourceId in playableSourceIds) {
+                        val currentPerformance = performanceStates[sourceId] ?: PerformanceSessionState()
+                        performanceStates[sourceId] = currentPerformance.record(
+                            PerformanceSample(
+                                atMs = SystemClock.elapsedRealtime(),
+                                actualFps = playbackTelemetry[sourceId]?.renderedFps,
+                                sourceFps = videoMetadata[selectedUris.getOrNull(index)?.toString()]?.frameRate,
+                                renderedFrames = playbackTelemetry[sourceId]?.renderedFrames ?: 0L,
+                                droppedFrames = playbackTelemetry[sourceId]?.droppedFrames ?: 0L,
+                                driftMs = kotlin.math.abs(drift),
+                                buffering = playbackTelemetry[sourceId]?.isBuffering == true,
+                                error = playbackTelemetry[sourceId]?.errorMessage != null,
+                            ),
+                        )
+                    }
+                    }
+                }
+                val activePlayersReady = readySourcesRequiredForPlay.isNotEmpty() && readySourcesRequiredForPlay.all { sourceId ->
+                    val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return@all false
+                    readyStates[sourceId] == true && players.getOrNull(index)?.isPlaying == true
+                }
+                // A-B 循环：播放到终点自动跳回起点（seek 对齐 → 统一恢复，状态机复用）
+                if (isPlaying && loopStartMs >= 0L && loopEndMs > loopStartMs && logicalPositionMs >= loopEndMs) {
+                    seek(loopStartMs, resume = true)
+                } else if (isPlaying && !seekApplying && activePlayersReady) {
+                    coordinator.correctDrift(logicalPositionMs, nowMs = SystemClock.elapsedRealtime())
+                }
+                delay(50L)
+            }
+        }
+    }
+
+    private fun updatePlaybackState(sourceId: String, isBuffering: Boolean, errorMessage: String?) {
+        val current = playbackTelemetry[sourceId] ?: PlaybackTelemetry()
+        playbackTelemetry[sourceId] = current.copy(isBuffering = isBuffering, errorMessage = errorMessage)
+    }
+
+    private fun togglePlayback() {
+        if (mediaPreparationPending) {
+            statusMessage = "视频仍在准备，请稍候"
+            return
+        }
+        val shouldPlay = !isPlaying
+        isPlaying = shouldPlay
+        if (!shouldPlay) {
+            playCommandIssued = false
+            coordinator.pause()
+        } else {
+            logicalPositionMs = PlaybackAction.playPosition(logicalPositionMs, durationMs)
+            if (allActiveSourcesReady()) {
+                playCommandIssued = true
+                coordinator.playAt(logicalPositionMs, SystemClock.elapsedRealtime())
+            } else {
+                statusMessage = "等待所有视频准备完成"
+            }
+        }
+    }
+
+    private fun allActiveSourcesReady(): Boolean =
+        com.example.videocompare.playback.PlaybackStartPolicy.canStart(readySourcesRequiredForPlay, readyStates)
+
+    private fun step(direction: Long) = seek(
+        (logicalPositionMs + direction * effectiveStepMs()).coerceAtLeast(0L),
+    )
+
+    private fun effectiveStepMs(): Long = when (stepMode) {
+        StepMode.TIME -> stepMs
+        StepMode.FRAME -> FrameStepPolicy.stepMs(referenceFrameRate())
+    }
+
+    private fun referenceFrameRate(): Float? {
+        val index = referenceSource.substringAfterLast('-').toIntOrNull() ?: return null
+        return videoMetadata[selectedUris.getOrNull(index)?.toString()]?.frameRate
+    }
+
+    private fun mediaItemFor(uri: Uri): MediaItem {
+        val name = displayNameFor(uri)
+        val mimeType = VideoContainerMime.preferFor(name, contentResolver.getType(uri))
+        return MediaItem.Builder()
+            .setUri(uri)
+            .apply { mimeType?.let(::setMimeType) }
+            .build()
+    }
+
+    private fun isVideoUri(uri: Uri): Boolean {
+        val name = displayNameFor(uri)
+        val resolverMime = contentResolver.getType(uri)
+        return VideoContainerMime.fromFileName(name) != null || resolverMime?.startsWith("video/") == true
+    }
+
+    private fun supportsDolbyVisionDisplay(): Boolean {
+        val display = getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+            ?: return false
+        return Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION in display.mode.supportedHdrTypes
+    }
+
+    private fun displaySupportsHdr(): Boolean {
+        val display = getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+            ?: return false
+        return display.mode.supportedHdrTypes.isNotEmpty()
+    }
+
+    private fun seek(positionMs: Long) {
+        seek(positionMs, isPlaying)
+    }
+
+    private fun seek(positionMs: Long, resume: Boolean) {
+        logicalPositionMs = positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+        coordinator.seekTo(logicalPositionMs, resume = resume, nowMs = SystemClock.elapsedRealtime())
+    }
+
+    private fun previewSeek(positionMs: Long) {
+        val requestId = ++seekPreviewRequestId
+        seekPreviewPositionMs = positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+        // 只有拖动（位移超阈值）会走到这里，此刻才亮出预览条
+        showSeekPreview = true
+        val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
+        val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull()
+            ?: selectedUris.indices.firstOrNull { it != referenceIndex }
+            ?: return
+        val referenceUri = selectedUris.getOrNull(referenceIndex) ?: return
+        val targetUri = selectedUris.getOrNull(targetIndex) ?: return
+        // 缓存命中立即显示，拖过/点过的位置秒出预览，不等异步提取
+        seekPreviewCache.get(
+            SeekPreviewKey.from(referenceUri.toString(), targetUri.toString(), seekPreviewPositionMs),
+        )?.let { seekPreview = it }
+        seekPreviewRequests.trySend(
+            SeekPreviewRequest(requestId, seekGestureId, referenceUri, targetUri, seekPreviewPositionMs),
+        )
+    }
+
+    private fun startSeekPreviewWorker() {
+        seekPreviewJob = lifecycleScope.launch(Dispatchers.IO) {
+            for (request in seekPreviewRequests) {
+                var currentRequest = request
+                while (true) {
+                    val newerRequest = seekPreviewRequests.tryReceive().getOrNull() ?: break
+                    currentRequest = newerRequest
+                }
+                val sessionKey = "${currentRequest.referenceUri}|${currentRequest.compareUri}"
+                if (seekPreviewSession == null || seekPreviewSessionKey != sessionKey) {
+                    seekPreviewSession?.close()
+                    seekPreviewSession = runCatching {
+                        SeekPreviewExtractor.Session(
+                            this@MainActivity,
+                            currentRequest.referenceUri,
+                            currentRequest.compareUri,
+                            maxWidth = 160,
+                        )
+                    }.getOrNull()
+                    seekPreviewSessionKey = sessionKey
+                }
+                val key = SeekPreviewKey.from(
+                    currentRequest.referenceUri.toString(),
+                    currentRequest.compareUri.toString(),
+                    currentRequest.positionMs,
+                )
+                val preview = seekPreviewCache.get(key) ?: seekPreviewSession?.extract(currentRequest.positionMs)
+                    ?.also { seekPreviewCache.put(key, it) }
+                withContext(Dispatchers.Main) {
+                    // 只在拖动中（showSeekPreview）且手势未取消时显示提取结果；
+                    // 手势结束或点击场景不写状态，避免预览图一闪而逝。
+                    if (showSeekPreview && currentRequest.gestureId == seekGestureId && preview != null) {
+                        seekPreview = preview
+                    }
+                }
+            }
+        }
+    }
+
+    private fun updateOffset(sourceId: String, offsetMs: Long) {
+        offsetsMs[sourceId] = offsetMs
+        coordinator.setOffset(sourceId, offsetMs)
+        saveSession()
+    }
+
+    private fun refreshReferenceTimeline() {
+        if (selectedUris.isEmpty()) {
+            durationMs = 0L
+            return
+        }
+        val durations = players.take(selectedUris.size).mapIndexed { index, player ->
+            "video-$index" to player.duration
+        }.toMap()
+        durationMs = ReferenceTimeline.durationMs(referenceSource, durations)
+    }
+
+    private fun captureReferenceFrame() {
+        if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
+        val index = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
+        val uri = selectedUris.getOrNull(index) ?: return
+        isFrameOperationRunning = true
+        activeOperation = OperationFeedback.REFERENCE_FRAME
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val saved = FrameCapture.saveReferenceFrame(this@MainActivity, uri, logicalPositionMs)
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    statusMessage = if (saved) OperationFeedback.REFERENCE_FRAME.success else OperationFeedback.REFERENCE_FRAME.failure
+                }
+            } finally {
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    isFrameOperationRunning = false
+                    activeOperation = null
+                }
+            }
+        }
+    }
+
+    private fun analyzeCurrentFrame() {
+        if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
+        val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
+        val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: return
+        val referenceUri = selectedUris[referenceIndex]
+        val targetUri = selectedUris[targetIndex]
+        val positionMs = logicalPositionMs
+        val selectedReferenceSource = referenceSource
+        val selectedTargetSource = analysisTargetSource ?: return
+        val selectedAlignmentMode = alignmentMode
+        val selectedRoi = roiRect?.toNormalizedRoi()
+        isFrameOperationRunning = true
+        activeOperation = OperationFeedback.ANALYSIS
+        lifecycleScope.launch {
+            try {
+                val result = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    FrameQualityAnalysis.analyze(this@MainActivity, referenceUri, targetUri, positionMs, selectedAlignmentMode, selectedRoi)
+                }
+                analysisMessage = result?.let {
+                    analysisMetricSnapshot = ObservationMetricSnapshot(
+                        positionMs = positionMs,
+                        referenceSource = selectedReferenceSource,
+                        compareSource = selectedTargetSource,
+                        roi = selectedRoi?.let(::roiKey),
+                        psnrDb = it.psnrDb,
+                        ssim = it.ssim,
+                        alignmentMode = it.alignmentMode.name,
+                    )
+                    val psnr = if (it.psnrDb.isInfinite()) "∞" else "%.2f dB".format(it.psnrDb)
+                    "PSNR：$psnr\nSSIM：%.4f\n尺寸：${it.width}×${it.height}\n对齐：${it.alignmentMode.displayName}\n时间：${formatTimeMs(positionMs)}".format(it.ssim)
+                } ?: "无法分析：两路视频必须可抽帧；严格模式还要求分辨率完全一致。"
+            } finally {
+                isFrameOperationRunning = false
+                activeOperation = null
+            }
+        }
+    }
+
+    private fun saveDifferenceFrame() {
+        if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
+        val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
+        val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: return
+        isFrameOperationRunning = true
+        activeOperation = OperationFeedback.DIFFERENCE_FRAME
+        lifecycleScope.launch {
+            try {
+                val saved = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    DifferenceFrameCapture.saveDifference(
+                        this@MainActivity,
+                        selectedUris[referenceIndex],
+                        selectedUris[targetIndex],
+                        logicalPositionMs,
+                        alignmentMode,
+                        roiRect?.toNormalizedRoi(),
+                    )
+                }
+                statusMessage = if (saved) OperationFeedback.DIFFERENCE_FRAME.success else OperationFeedback.DIFFERENCE_FRAME.failure
+            } finally {
+                isFrameOperationRunning = false
+                activeOperation = null
+            }
+        }
+    }
+
+    private fun saveObservation() {
+        val pair = frameInspectionPair ?: return
+        if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
+        isFrameOperationRunning = true
+        activeOperation = OperationFeedback.OBSERVATION
+        lifecycleScope.launch(Dispatchers.IO) {
+            val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: 0
+            val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: 1
+            val referenceMetadata = videoMetadata[selectedUris.getOrNull(referenceIndex)?.toString()]
+            val targetMetadata = videoMetadata[selectedUris.getOrNull(targetIndex)?.toString()]
+            val matchingMetrics = analysisMetricSnapshot?.forObservation(
+                positionMs = frameInspectionPositionMs,
+                referenceSource = referenceSource,
+                compareSource = analysisTargetSource ?: "",
+                roi = roiRect?.toNormalizedRoi()?.let(::roiKey),
+                alignmentMode = alignmentMode.name,
+            )
+            val performanceLabel = if (performanceOverlayEnabled) {
+                val referenceState = performanceStates[referenceSource]
+                val targetState = performanceStates[analysisTargetSource]
+                "REF 平均 ${referenceState?.averageActualFps?.let { "%.1f".format(it) } ?: "--"}fps / 掉帧 ${referenceState?.totalDroppedFrames ?: 0} · " +
+                    "CMP 平均 ${targetState?.averageActualFps?.let { "%.1f".format(it) } ?: "--"}fps / 掉帧 ${targetState?.totalDroppedFrames ?: 0}"
+            } else {
+                null
+            }
+            val exportReference = ObservationPngComposer.downscale(pair.reference)
+            val exportTarget = ObservationPngComposer.downscale(pair.target)
+            val composed = ObservationPngComposer.compose(
+                reference = exportReference,
+                compare = exportTarget,
+                roi = roiRect,
+                difference = if (inspectionMode == InspectionMode.HEATMAP) {
+                    // 热力图模式：证据差异区用热力图；其余模式用逐像素绝对差（降采样图生成，省内存）
+                    HeatmapGenerator.create(exportReference, exportTarget, roiRect?.toNormalizedRoi())
+                } else {
+                    DifferenceImageGenerator.create(exportReference, exportTarget)
+                },
+                metadata = ObservationEvidenceMetadata.summary(
+                    positionMs = frameInspectionPositionMs,
+                    referenceLabel = "${referenceMetadata?.displayName ?: "未命名视频"} · ${VideoMetadataLabel.format(referenceMetadata?.width ?: 0, referenceMetadata?.height ?: 0, referenceMetadata?.mimeType, referenceMetadata?.frameRate, referenceMetadata?.bitrateBps)}",
+                    compareLabel = "${targetMetadata?.displayName ?: "未命名视频"} · ${VideoMetadataLabel.format(targetMetadata?.width ?: 0, targetMetadata?.height ?: 0, targetMetadata?.mimeType, targetMetadata?.frameRate, targetMetadata?.bitrateBps)}",
+                    mode = inspectionMode.label,
+                    roiLabel = roiRect?.toNormalizedRoi()?.let(::roiKey),
+                    metrics = matchingMetrics,
+                    performanceLabel = performanceLabel,
+                    decoderLabel = decoderMode.label,
+                ),
+            )
+            val saved = composed?.let {
+                ObservationPngComposer.save(this@MainActivity, it, frameInspectionPositionMs, referenceMetadata?.displayName)
+            } == true
+            withContext(Dispatchers.Main) {
+                statusMessage = if (saved) OperationFeedback.OBSERVATION.success else OperationFeedback.OBSERVATION.failure
+                isFrameOperationRunning = false
+                activeOperation = null
+            }
+        }
+    }
+
+    private fun openFrameInspection() {
+        if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
+        val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
+        val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: return
+        val positionMs = logicalPositionMs
+        frameInspectionPositionMs = positionMs
+        coordinator.pause()
+        isPlaying = false
+        isFrameOperationRunning = true
+        lifecycleScope.launch {
+            frameInspectionPair = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                FramePairExtractor.extract(
+                    this@MainActivity,
+                    selectedUris[referenceIndex],
+                    selectedUris[targetIndex],
+                    positionMs,
+                    alignmentMode,
+                )
+            }
+            if (frameInspectionPair == null) {
+                statusMessage = "无法打开帧检查：两路视频必须可抽帧；严格模式还要求分辨率一致"
+            }
+            isFrameOperationRunning = false
+        }
+    }
+
+    private fun restoreSession(session: ComparisonSession) {
+        val uris = session.videoUris.map(Uri::parse)
+        if (!VideoSelection.canStartComparison(uris.size)) return
+        lifecycleScope.launch {
+            // 访问性检查涉及打开内容流，放 IO 线程避免主线程卡顿（ANR 风险）
+            val accessible = withContext(Dispatchers.IO) {
+                uris.map { uri ->
+                    runCatching { contentResolver.openInputStream(uri)?.use { } != null }.getOrDefault(false)
+                }
+            }
+            if (!SessionUriAccess.canRestore(accessible)) {
+                statusMessage = "视频文件无法访问，请重新选择文件后再创建对比"
+                return@launch
+            }
+            loadVideos(uris)
+        referenceSource = session.referenceSource.takeIf { it in uris.indices.map { index -> "video-$index" } } ?: "video-0"
+        audioSource = session.audioSource.takeIf { it in uris.indices.map { index -> "video-$index" } } ?: "video-0"
+        stepMs = session.stepMs
+        stepMode = if (session.frameStepMode) StepMode.FRAME else StepMode.TIME
+        audioVolumePercent = session.audioVolumePercent
+        playbackSpeed = session.playbackSpeed.coerceIn(0.25f, 2f)
+        sourceRoles = session.sourceRoles.mapNotNull { value -> SourceRole.entries.find { it.name == value } }
+            .ifEmpty { SourceRolePolicy.defaults(uris.size) }
+        analysisTargetSource = AnalysisTarget.resolve(
+            referenceSource,
+            session.analysisTarget,
+            uris.indices.map { "video-$it" },
+        )
+        session.offsetsMs.forEachIndexed { index, offset -> updateOffset("video-$index", offset) }
+        coordinator.selectAudioSource(audioSource)
+        coordinator.setAudioVolume(ReferenceTimeline.playerVolume(audioVolumePercent.toInt()))
+        coordinator.setPlaybackSpeed(playbackSpeed)
+        markers.clear()
+        markers.addAll(session.markers)
+        performanceOverlayEnabled = session.performanceOverlayEnabled
+        roiRect = session.roi?.takeIf { it.size == 4 }?.let { values ->
+            android.graphics.RectF(values[0], values[1], values[2], values[3])
+        }
+        inspectionMode = runCatching { InspectionMode.valueOf(session.inspectionMode) }.getOrDefault(InspectionMode.SPLIT)
+        alignmentMode = runCatching { AlignmentMode.valueOf(session.alignmentMode) }.getOrDefault(AlignmentMode.STRICT)
+        advancedMetricsExpanded = session.advancedMetricsExpanded
+        blinkIntervalMs = session.blinkIntervalMs.coerceIn(200L, 2_000L)
+        refreshReferenceTimeline()
+        }
+    }
+
+    private fun saveSession() {
+        if (selectedUris.size < 2 || !::sessionStore.isInitialized) return
+            sessionStore.save(
+            ComparisonSession(
+                id = selectedUris.joinToString("|") { it.toString() },
+                name = SessionPresentation.referenceVideoName(
+                    selectedUris.getOrNull(referenceSource.substringAfterLast('-').toIntOrNull() ?: 0)
+                        ?.let(::displayNameFor),
+                ),
+                updatedAtMs = System.currentTimeMillis(),
+                videoUris = selectedUris.map(Uri::toString),
+                referenceSource = referenceSource,
+                audioSource = audioSource,
+                offsetsMs = selectedUris.indices.map { offsetsMs["video-$it"] ?: 0L },
+                stepMs = stepMs,
+                frameStepMode = stepMode == StepMode.FRAME,
+                audioVolumePercent = audioVolumePercent,
+                analysisTarget = analysisTargetSource,
+                sourceRoles = sourceRoles.map(SourceRole::name),
+                playbackSpeed = playbackSpeed,
+                markers = markers.toList(),
+                performanceOverlayEnabled = performanceOverlayEnabled,
+                roi = roiRect?.let { listOf(it.left, it.top, it.right, it.bottom) },
+                inspectionMode = inspectionMode.name,
+                alignmentMode = alignmentMode.name,
+                advancedMetricsExpanded = advancedMetricsExpanded,
+                blinkIntervalMs = blinkIntervalMs,
+            ),
+        )
+    }
+
+    private fun displayNameFor(uri: Uri): String? = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull() ?: uri.lastPathSegment
+
+    private fun formatTimeMs(ms: Long): String {
+        val totalSeconds = ms / 1000
+        val minutes = totalSeconds / 60
+        val seconds = totalSeconds % 60
+        val millis = ms % 1000
+        return "%02d:%02d.%03d".format(minutes, seconds, millis)
+    }
+
+    private fun android.graphics.RectF.toNormalizedRoi(): NormalizedRoi =
+        NormalizedRoi(left, top, right, bottom)
+
+    private fun roiKey(roi: NormalizedRoi): String =
+        listOf(roi.left, roi.top, roi.right, roi.bottom).joinToString(",") { "%.4f".format(it) }
+}

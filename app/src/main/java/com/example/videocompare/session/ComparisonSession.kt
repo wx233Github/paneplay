@@ -1,0 +1,30 @@
+package com.example.videocompare.session
+
+data class ComparisonSession(
+    val id: String = "",
+    val name: String = "视频对比",
+    val updatedAtMs: Long = System.currentTimeMillis(),
+    val videoUris: List<String>,
+    val referenceSource: String,
+    val audioSource: String,
+    val offsetsMs: List<Long>,
+    val stepMs: Long,
+    val audioVolumePercent: Long,
+    val analysisTarget: String? = null,
+    val sourceRoles: List<String> = emptyList(),
+    val playbackSpeed: Float = 1f,
+    val markers: List<ObservationMarker> = emptyList(),
+    val frameStepMode: Boolean = false,
+    val performanceOverlayEnabled: Boolean = false,
+    val roi: List<Float>? = null,
+    val inspectionMode: String = "SPLIT",
+    val alignmentMode: String = "STRICT",
+    val advancedMetricsExpanded: Boolean = false,
+    val blinkIntervalMs: Long = 500L,
+)
+
+data class ObservationMarker(
+    val positionMs: Long,
+    val label: String,
+    val note: String = "",
+)

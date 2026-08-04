@@ -1,0 +1,412 @@
+package com.example.videocompare.playback
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlaybackCoordinatorTest {
+    @Test
+    fun playSeeksEachPlayerUsingItsOffset() {
+        val first = FakePlayer("first", 10_000L)
+        val second = FakePlayer("second", 10_000L)
+        val coordinator = PlaybackCoordinator(listOf(first, second))
+
+        coordinator.setOffset("second", 320L)
+        coordinator.playAt(1_000L)
+
+        assertEquals(1_000L, first.positionMs)
+        assertEquals(1_320L, second.positionMs)
+        assertTrue(first.isPlaying)
+        assertTrue(second.isPlaying)
+    }
+
+    @Test
+    fun pauseStopsEveryPlayer() {
+        val first = FakePlayer("first", 10_000L, isPlaying = true)
+        val second = FakePlayer("second", 10_000L, isPlaying = true)
+        val coordinator = PlaybackCoordinator(listOf(first, second))
+
+        coordinator.pause()
+
+        assertFalse(first.isPlaying)
+        assertFalse(second.isPlaying)
+    }
+
+    @Test
+    fun seekWhilePausedDoesNotStartPlayers() {
+        val first = FakePlayer("first", 10_000L)
+        val second = FakePlayer("second", 10_000L)
+        val coordinator = PlaybackCoordinator(listOf(first, second))
+
+        coordinator.seekTo(2_000L, resume = false)
+
+        assertFalse(first.isPlaying)
+        assertFalse(second.isPlaying)
+        assertEquals(2_000L, first.positionMs)
+        assertEquals(2_000L, second.positionMs)
+    }
+
+    @Test
+    fun seekWhilePlayingPausesThenResumesTogether() {
+        val first = FakePlayer("first", 10_000L)
+        val second = FakePlayer("second", 10_000L)
+        val coordinator = PlaybackCoordinator(listOf(first, second))
+        coordinator.playAt(500L)
+
+        coordinator.seekTo(2_000L, resume = true)
+
+        assertTrue(coordinator.isSeekResumePending)
+        assertFalse(first.isPlaying)
+        assertFalse(second.isPlaying)
+
+        coordinator.updateSeekProgress()
+        assertFalse(coordinator.hasPendingSeek)
+
+        coordinator.playAt(2_000L)
+
+        assertTrue(first.isPlaying)
+        assertTrue(second.isPlaying)
+        assertEquals(2_000L, first.positionMs)
+        assertEquals(2_000L, second.positionMs)
+    }
+
+    @Test
+    fun playbackCommandsIgnoreInactivePlayers() {
+        val first = FakePlayer("video-0", 10_000L)
+        val second = FakePlayer("video-1", 10_000L)
+        val unused = FakePlayer("video-2", 10_000L)
+        val coordinator = PlaybackCoordinator(listOf(first, second, unused))
+
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+        coordinator.playAt(1_000L)
+
+        assertTrue(first.isPlaying)
+        assertTrue(second.isPlaying)
+        assertFalse(unused.isPlaying)
+        assertEquals(0L, unused.positionMs)
+    }
+
+    @Test
+    fun readySourceCanJoinAnAlreadyPlayingSession() {
+        val first = FakePlayer("video-0", 10_000L, isPlaying = true, positionMs = 2_000L)
+        val second = FakePlayer("video-1", 10_000L)
+        val coordinator = PlaybackCoordinator(listOf(first, second))
+
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+        coordinator.playSourceAt("video-1", 2_000L)
+
+        assertTrue(second.isPlaying)
+        assertEquals(2_000L, second.positionMs)
+    }
+
+    @Test
+    fun conservativeCorrectionDoesNotReseekLargeDrift() {
+        val first = FakePlayer("video-0", 10_000L, positionMs = 5_000L)
+        val coordinator = PlaybackCoordinator(listOf(first))
+
+        coordinator.correctDrift(logicalPositionMs = 0L, allowReseek = false)
+
+        assertEquals(5_000L, first.positionMs)
+    }
+
+    @Test
+    fun seekAppliesToReadyPlayersWithoutBlockingOnNotReadyOnes() {
+        val first = FakePlayer("video-0", 10_000L, isReady = false)
+        val second = FakePlayer("video-1", 10_000L, isReady = true)
+        val coordinator = PlaybackCoordinator(listOf(first, second))
+
+        coordinator.seekTo(2_000L, resume = false)
+        coordinator.updateSeekProgress()
+
+        assertEquals(0L, first.positionMs)
+        assertEquals(2_000L, second.positionMs)
+        assertEquals(false, coordinator.hasPendingSeek)
+
+        first.isReady = true
+        coordinator.playSource("video-0", 2_000L)
+
+        assertEquals(2_000L, first.positionMs)
+    }
+
+    @Test
+    fun automaticReseekIsNotQueuedAgainUntilPlayerCatchesUp() {
+        val first = FakePlayer("video-0", 10_000L, positionMs = 5_000L)
+        val coordinator = PlaybackCoordinator(listOf(first))
+
+        coordinator.correctDrift(logicalPositionMs = 0L)
+        coordinator.correctDrift(logicalPositionMs = 0L)
+
+        assertEquals(1, first.seekCount)
+    }
+
+    @Test
+    fun repeatedPlayAtDoesNotReseekTheSameUnsettledTarget() {
+        val first = FakePlayer("video-0", 10_000L, positionMs = 0L, settleSeek = false)
+        val coordinator = PlaybackCoordinator(listOf(first))
+
+        coordinator.playAt(2_000L)
+        coordinator.playAt(2_000L)
+
+        assertEquals(1, first.seekCount)
+    }
+
+    @Test
+    fun pendingPlayTargetIsClearedAfterPlayerReachesIt() {
+        val first = FakePlayer("video-0", 10_000L, positionMs = 0L)
+        val coordinator = PlaybackCoordinator(listOf(first))
+
+        coordinator.playAt(2_000L)
+
+        assertEquals(true, coordinator.hasPendingPositionCorrection)
+        coordinator.updatePendingPositionCorrection()
+
+        assertEquals(false, coordinator.hasPendingPositionCorrection)
+    }
+
+    @Test
+    fun explicitSeeksKeepOnlyTheLatestRequestUntilTheCurrentOneSettles() {
+        val first = FakePlayer("video-0", 10_000L)
+        val coordinator = PlaybackCoordinator(listOf(first))
+
+        coordinator.seekTo(2_000L, resume = false)
+        coordinator.seekTo(4_000L, resume = false)
+
+        assertEquals(2_000L, first.positionMs)
+        assertEquals(1, first.seekCount)
+
+        coordinator.updateSeekProgress()
+
+        assertEquals(4_000L, first.positionMs)
+        assertEquals(2, first.seekCount)
+    }
+
+    @Test
+    fun driftReseekIsThrottledToAvoidBufferingLoops() {
+        val first = FakePlayer("video-0", 10_000L, positionMs = 5_000L)
+        val coordinator = PlaybackCoordinator(listOf(first))
+
+        coordinator.correctDrift(logicalPositionMs = 0L, nowMs = 100L)
+        assertEquals(1, first.seekCount)
+        // reseek 到逻辑位置本身（无前瞻，避免画面超前跳动）
+        assertEquals(0L, first.positionMs)
+
+        coordinator.correctDrift(logicalPositionMs = 0L, nowMs = 200L)
+        assertEquals(1, first.seekCount)
+
+        first.positionMs = 500L
+        coordinator.correctDrift(logicalPositionMs = 0L, nowMs = 1_500L)
+        assertEquals(1, first.seekCount)
+
+        first.positionMs = 500L
+        coordinator.correctDrift(logicalPositionMs = 0L, nowMs = 2_300L)
+        assertEquals(2, first.seekCount)
+    }
+
+    @Test
+    fun seekRecoversEndedPlayer() {
+        // 两路时长不同：短视频已播完（ENDED），seek 到长视频位置再拉回，短视频必须能恢复
+        val ref = FakePlayer("video-0", 10_000L, positionMs = 5_000L)
+        val short = FakePlayer("video-1", 3_000L, positionMs = 3_000L, isEnded = true)
+        val coordinator = PlaybackCoordinator(listOf(ref, short))
+
+        coordinator.seekTo(1_000L, resume = true)
+
+        // ENDED 的短视频也参与 seek，seekTo 让它离开 ENDED 状态
+        assertEquals(1, short.seekCount)
+        assertEquals(1_000L, short.positionMs)
+
+        coordinator.updateSeekProgress()
+        assertFalse(coordinator.hasPendingSeek)
+    }
+
+    @Test
+    fun endedPlayerReseekIsAllowedByDriftCorrection() {
+        val short = FakePlayer("video-1", 3_000L, positionMs = 3_000L, isEnded = true)
+        val coordinator = PlaybackCoordinator(listOf(short))
+
+        // ENDED 路 drift 纠偏不应被 isReady 门槛跳过
+        coordinator.correctDrift(logicalPositionMs = 1_000L, nowMs = 100L)
+
+        assertEquals(1, short.seekCount)
+        assertEquals(1_000L, short.positionMs)
+    }
+
+    @Test
+    fun pendingSeekIsAbandonedAfterSettleTimeout() {
+        val stuck = FakePlayer("video-0", 10_000L, settleSeek = false)
+        val coordinator = PlaybackCoordinator(listOf(stuck))
+
+        coordinator.seekTo(4_000L, resume = false, nowMs = 100L)
+        assertEquals(true, coordinator.hasPendingSeek)
+
+        coordinator.updateSeekProgress(nowMs = 3_000L)
+        assertEquals(false, coordinator.hasPendingSeek)
+
+        val fresh = FakePlayer("video-1", 10_000L)
+        val next = PlaybackCoordinator(listOf(fresh))
+        next.seekTo(5_000L, resume = false, nowMs = 3_100L)
+        next.updateSeekProgress(nowMs = 3_200L)
+
+        assertEquals(5_000L, fresh.positionMs)
+        assertEquals(false, next.hasPendingSeek)
+    }
+
+    @Test
+    fun pendingSeekIsAbandonedWhenNoPlayerIsReady() {
+        val first = FakePlayer("video-0", 10_000L, isReady = false)
+        val second = FakePlayer("video-1", 10_000L, isReady = false)
+        val coordinator = PlaybackCoordinator(listOf(first, second))
+
+        coordinator.seekTo(2_000L, resume = true, nowMs = 100L)
+        assertTrue(coordinator.hasPendingSeek)
+
+        // 全部未就绪时 updateSeekProgress 无路可 dispatch，但超时后 inFlightSeek
+        // 必须被清除：否则 hasPendingSeek 永久为 true，统一恢复播放永不触发（无限加载）。
+        coordinator.updateSeekProgress(nowMs = 500L)
+        assertTrue(coordinator.hasPendingSeek)
+
+        coordinator.updateSeekProgress(nowMs = 1_000L)
+        assertFalse(coordinator.hasPendingSeek)
+    }
+
+    @Test
+    fun explicitSeekSuppressesImmediateDriftReseek() {
+        val first = FakePlayer("video-0", 10_000L, positionMs = 5_000L)
+        val coordinator = PlaybackCoordinator(listOf(first))
+
+        // 显式 seek 后 2 秒内：即使漂移巨大也不 reseek（画面不来回跳），用速度微调追上
+        coordinator.seekTo(0L, resume = false, nowMs = 100L)
+        coordinator.updateSeekProgress(nowMs = 200L)
+        first.positionMs = 4_000L // 模拟 seek 后位置又偏离（未完全对齐）
+        coordinator.correctDrift(logicalPositionMs = 0L, nowMs = 300L)
+
+        assertEquals(1, first.seekCount) // 只有 seekTo 的那一次，无额外 reseek
+    }
+
+    @Test
+    fun driftReseekIsAllowedAfterExplicitSeekWindow() {
+        val first = FakePlayer("video-0", 10_000L, positionMs = 4_000L)
+        val coordinator = PlaybackCoordinator(listOf(first))
+
+        coordinator.seekTo(0L, resume = false, nowMs = 100L)
+        coordinator.updateSeekProgress(nowMs = 200L)
+        first.positionMs = 4_000L
+        coordinator.correctDrift(logicalPositionMs = 0L, nowMs = 2_300L)
+
+        assertEquals(2, first.seekCount)
+        assertEquals(0L, first.positionMs)
+    }
+
+    @Test
+    fun playAtWithinCorrectionRangeDoesNotSeek() {
+        val first = FakePlayer("video-0", 10_000L, positionMs = 1_150L)
+        val coordinator = PlaybackCoordinator(listOf(first))
+
+        // 与逻辑位置差 150ms：在纠偏阈值内直接播，不 seek（画面不跳）
+        coordinator.playAt(1_000L)
+
+        assertTrue(first.isPlaying)
+        assertEquals(0, first.seekCount)
+        assertEquals(1_150L, first.positionMs)
+    }
+
+    @Test
+    fun playAtBeyondCorrectionRangeSeeks() {
+        val first = FakePlayer("video-0", 10_000L, positionMs = 500L)
+        val coordinator = PlaybackCoordinator(listOf(first))
+
+        // 与逻辑位置差 500ms：超过阈值才 seek
+        coordinator.playAt(1_000L)
+
+        assertTrue(first.isPlaying)
+        assertEquals(1, first.seekCount)
+        assertEquals(1_000L, first.positionMs)
+    }
+
+    @Test
+    fun smallDriftJoinDoesNotSeek() {
+        val first = FakePlayer("video-0", 10_000L, positionMs = 1_150L, isPlaying = true)
+        val second = FakePlayer("video-1", 10_000L, positionMs = 1_150L)
+        val coordinator = PlaybackCoordinator(listOf(first, second))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+
+        // 与逻辑位置差 150ms：直接加入播放，不 seek
+        coordinator.playSourceAt("video-1", 1_000L)
+
+        assertTrue(second.isPlaying)
+        assertEquals(0, second.seekCount)
+    }
+
+    @Test
+    fun largeDriftJoinSeeksToLogicalPosition() {
+        val first = FakePlayer("video-0", 10_000L, positionMs = 1_000L, isPlaying = true)
+        val second = FakePlayer("video-1", 10_000L)
+        val coordinator = PlaybackCoordinator(listOf(first, second))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+
+        // 与逻辑位置差 400ms：超过阈值才 seek
+        coordinator.playSourceAt("video-1", 1_000L)
+
+        assertTrue(second.isPlaying)
+        assertEquals(1, second.seekCount)
+        assertEquals(1_000L, second.positionMs)
+    }
+
+    @Test
+    fun selectedAudioSourceIsOnlyAudiblePlayer() {
+        val first = FakePlayer("first", 10_000L)
+        val second = FakePlayer("second", 10_000L)
+        val coordinator = PlaybackCoordinator(listOf(first, second))
+
+        coordinator.selectAudioSource("second")
+
+        assertEquals(0f, first.volume)
+        assertEquals(1f, second.volume)
+    }
+
+    @Test
+    fun muteSilencesSelectedAudioSource() {
+        val first = FakePlayer("first", 10_000L)
+        val second = FakePlayer("second", 10_000L)
+        val coordinator = PlaybackCoordinator(listOf(first, second))
+
+        coordinator.selectAudioSource("second")
+        coordinator.setMuted(true)
+
+        assertEquals(0f, first.volume)
+        assertEquals(0f, second.volume)
+    }
+
+    private class FakePlayer(
+        override val sourceId: String,
+        override val durationMs: Long,
+        override var isPlaying: Boolean = false,
+        override var positionMs: Long = 0L,
+        override var volume: Float = 0f,
+        override var playbackSpeed: Float = 1f,
+        override var isReady: Boolean = true,
+        override var isEnded: Boolean = false,
+        private val settleSeek: Boolean = true,
+        var seekCount: Int = 0,
+        private var audioRenderingEnabled: Boolean = true,
+    ) : PlayerController {
+        override fun setAudioRenderingEnabled(enabled: Boolean) {
+            audioRenderingEnabled = enabled
+        }
+
+        override fun seekTo(positionMs: Long) {
+            seekCount += 1
+            if (settleSeek) this.positionMs = positionMs
+            isEnded = false
+        }
+
+        override fun play() {
+            isPlaying = true
+        }
+
+        override fun pause() {
+            isPlaying = false
+        }
+    }
+}

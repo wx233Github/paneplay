@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="noir">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VideoCompare · 对比工作区 UI 重构方案 v2</title>
+<style>
+/* ================= 设计令牌 ================= */
+:root, [data-theme="noir"] {
+  --bg: #f4f3f1;
+  --surface: rgba(255,255,255,.82);
+  --surface-solid: #ffffff;
+  --surface-container: rgba(232,230,225,.75);
+  --surface-container-high: #e4e1dc;
+  --surface-variant: #cbc6bf;
+  --on-surface: #1d1b1a;
+  --on-surface-variant: #5c564f;
+  --primary: #00639b;
+  --on-primary: #ffffff;
+  --primary-container: #cfe8ff;
+  --on-primary-container: #003a5e;
+  --secondary: #8a9488;
+  --tertiary: #c96f00;
+  --error: #ba1a1a;
+  --outline: #8a8680;
+  --outline-variant: #ddd8d2;
+  --shadow-strong: 0 18px 48px rgba(60,50,40,.22), 0 2px 8px rgba(60,50,40,.14);
+  --shadow-soft: 0 6px 20px rgba(60,50,40,.12);
+  --radius-lg: 24px;
+  --radius-md: 18px;
+  --radius-sm: 12px;
+  --density: 1;
+  --transport-float: -30px;
+  --transport-bg: rgba(255,255,255,.92);
+  --transport-border: none;
+  --card-border: none;
+  --card-accent: none;
+  --num-font: "Roboto Mono", ui-monospace, "SF Mono", Consolas, monospace;
+  --blur: 14px;
+}
+[data-theme="air"] {
+  --bg: #faf8f5;
+  --surface: #ffffff;
+  --surface-solid: #ffffff;
+  --surface-container: #f4f0ea;
+  --surface-container-high: #eae4dc;
+  --surface-variant: #ddd6cd;
+  --on-surface: #201a17;
+  --on-surface-variant: #6b625b;
+  --primary: #2e7d5b;
+  --on-primary: #ffffff;
+  --primary-container: #b7f2cd;
+  --secondary: #5d6b63;
+  --tertiary: #c96f00;
+  --error: #ba1a1a;
+  --outline: #a39a92;
+  --outline-variant: #e6e0d8;
+  --shadow-strong: 0 10px 30px rgba(32,26,23,.12);
+  --shadow-soft: 0 3px 12px rgba(32,26,23,.08);
+  --radius-lg: 20px;
+  --radius-md: 16px;
+  --radius-sm: 12px;
+  --transport-float: 0px;
+  --transport-bg: #ffffff;
+  --transport-border: 1px solid var(--outline-variant);
+  --card-border: 1px solid var(--outline-variant);
+  --card-accent: none;
+  --blur: 0px;
+}
+[data-theme="navy"] {
+  --bg: #eef1f7;
+  --surface: #f8fafc;
+  --surface-solid: #ffffff;
+  --surface-container: #e4e9f2;
+  --surface-container-high: #d7deea;
+  --surface-variant: #b9c3d4;
+  --on-surface: #1a2233;
+  --on-surface-variant: #4c576b;
+  --primary: #0b6bc2;
+  --on-primary: #ffffff;
+  --primary-container: #d3e8ff;
+  --on-primary-container: #003a68;
+  --secondary: #7d8aa3;
+  --tertiary: #b35e00;
+  --error: #ba1a1a;
+  --outline: #7f8aa1;
+  --outline-variant: #cdd6e4;
+  --shadow-strong: 0 12px 32px rgba(30,45,80,.18);
+  --shadow-soft: 0 4px 14px rgba(30,45,80,.12);
+  --radius-lg: 14px;
+  --radius-md: 10px;
+  --radius-sm: 8px;
+  --transport-float: 0px;
+  --transport-bg: #ffffff;
+  --transport-border: 1px solid var(--outline-variant);
+  --card-border: 1px solid var(--outline-variant);
+  --card-accent: 2px solid var(--primary);
+  --density: .88;
+  --num-font: "Roboto Mono", ui-monospace, "SF Mono", Consolas, monospace;
+  --blur: 0px;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: "Roboto", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; background: #0b0a08; color: var(--on-surface); min-height: 100vh; }
+::selection { background: var(--primary); color: var(--on-primary); }
+
+/* ============ 页面骨架 ============ */
+.stage { max-width: 1220px; margin: 0 auto; padding: 26px 20px 60px; }
+.stage-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin-bottom: 22px; }
+.stage-head h1 { font-size: 25px; font-weight: 700; }
+.stage-head .sub { color: #9aa0a6; font-size: 12.5px; margin-top: 4px; }
+.head-actions { display: flex; gap: 8px; align-items: center; }
+.scheme-tabs { display: flex; gap: 6px; background: #1c1b19; padding: 5px; border-radius: 999px; border: 1px solid #2e2d2a; }
+.scheme-tabs button { border: 0; background: transparent; color: #b9b6b1; font-family: inherit; font-size: 12.5px; font-weight: 600; padding: 7px 16px; border-radius: 999px; cursor: pointer; display: flex; align-items: center; gap: 7px; transition: all .2s; }
+.scheme-tabs button .dot { width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); }
+.scheme-tabs button.active { background: var(--primary); color: var(--on-primary); }
+.scheme-tabs button.active .dot { border-color: currentColor; }
+.view-switch { display: flex; background: #1c1b19; border: 1px solid #2e2d2a; border-radius: 10px; padding: 3px; }
+.view-switch button { border: 0; background: transparent; color: #9aa0a6; font-family: inherit; font-size: 12px; padding: 6px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+.view-switch button.active { background: #2e2d2a; color: #fff; }
+
+/* ============ 手机框 ============ */
+.layout { display: grid; grid-template-columns: 390px 1fr; gap: 26px; align-items: start; justify-content: center; }
+.phone { width: 390px; height: 790px; background: var(--bg); border-radius: 38px; border: 1px solid var(--outline); overflow: hidden; position: relative; box-shadow: 0 24px 60px rgba(0,0,0,.55); display: flex; flex-direction: column; transition: background .3s; }
+.phone::before { content: ""; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: 100px; height: 22px; background: #000; border-radius: 999px; opacity: .8; z-index: 40; }
+.view { display: none; flex-direction: column; height: 100%; }
+.view.active { display: flex; }
+
+/* ============ 顶栏 ============ */
+.topbar { display: flex; align-items: center; gap: 6px; padding: 46px 14px 10px; background: transparent; position: relative; z-index: 5; }
+.brand { display: flex; align-items: center; gap: 9px; margin-right: auto; }
+.brand .logo { width: 32px; height: 32px; border-radius: 10px; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; font-size: 13px; font-weight: 800; box-shadow: 0 2px 6px var(--shadow-soft); }
+.brand .titles b { font-size: 14.5px; display: block; line-height: 1.15; }
+.brand .titles span { font-size: 10px; color: var(--on-surface-variant); }
+.icon-btn { width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; color: var(--on-surface); display: grid; place-items: center; cursor: pointer; position: relative; transition: background .15s; flex-shrink: 0; }
+[data-theme="noir"] .icon-btn, [data-theme="navy"] .icon-btn { background: color-mix(in srgb, var(--surface-solid) 72%, transparent); backdrop-filter: blur(var(--blur)); }
+.icon-btn:hover { background: var(--surface-container-high); }
+.icon-btn svg { width: 20px; height: 20px; }
+.icon-btn .tip { position: absolute; bottom: -28px; left: 50%; transform: translateX(-50%) scale(.9); background: var(--surface-container-high); color: var(--on-surface); font-size: 10px; padding: 3px 9px; border-radius: 7px; white-space: nowrap; opacity: 0; pointer-events: none; transition: all .15s; z-index: 60; }
+.icon-btn:hover .tip { opacity: 1; transform: translateX(-50%) scale(1); }
+.decoder-pill { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; padding: 7px 11px; border-radius: 999px; background: color-mix(in srgb, var(--surface-solid) 75%, transparent); color: var(--on-surface); cursor: pointer; border: 1px solid var(--outline-variant); backdrop-filter: blur(var(--blur)); }
+.decoder-pill .sw { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
+
+/* ============ 首页视图 ============ */
+.home-scroll { flex: 1; overflow-y: auto; padding: 10px 14px 20px; }
+.hero-card { border-radius: var(--radius-lg); padding: 20px; background: linear-gradient(135deg, var(--primary-container), color-mix(in srgb, var(--primary-container) 60%, var(--surface-solid))); color: var(--on-primary-container); cursor: pointer; margin-bottom: 18px; box-shadow: var(--shadow-soft); transition: transform .15s; }
+.hero-card:hover { transform: translateY(-2px); }
+.hero-card .plus { width: 42px; height: 42px; border-radius: 13px; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; font-size: 24px; font-weight: 400; margin-bottom: 12px; }
+.hero-card b { font-size: 17px; display: block; margin-bottom: 3px; }
+.hero-card span { font-size: 12px; opacity: .8; }
+.sec-title { font-size: 14px; font-weight: 700; margin: 16px 0 10px; display: flex; align-items: center; gap: 6px; }
+.sec-title svg { width: 16px; height: 16px; color: var(--primary); }
+.session-row { display: flex; align-items: center; gap: 12px; padding: 10px 4px; cursor: pointer; border-radius: var(--radius-md); transition: background .15s; }
+.session-row:hover { background: var(--surface-container); }
+.session-row + .session-row { border-top: 1px solid var(--outline-variant); }
+.thumb { width: 84px; height: 52px; border-radius: var(--radius-sm); flex-shrink: 0; position: relative; overflow: hidden; }
+.session-row .info { flex: 1; min-width: 0; }
+.session-row .info b { font-size: 13.5px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-row .info .meta { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--on-surface-variant); margin-top: 3px; }
+.session-row .info .meta svg { width: 12px; height: 12px; }
+.session-row .go { color: var(--primary); }
+.empty-state { text-align: center; padding: 30px 0; color: var(--on-surface-variant); font-size: 12px; }
+
+/* ============ 视频区 ============ */
+.videos { flex: 1; display: flex; flex-direction: column; gap: 9px; padding: 6px 14px 0; overflow: hidden; position: relative; }
+.pane { position: relative; border-radius: var(--radius-lg); overflow: hidden; aspect-ratio: 16/9; background: #000; box-shadow: 0 2px 6px rgba(0,0,0,.4); flex-shrink: 0; }
+.pane .scene { position: absolute; inset: 0; }
+.scene .sky { position: absolute; inset: 0; }
+.pane .badge { position: absolute; top: 9px; left: 9px; display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,.55); backdrop-filter: blur(6px); padding: 4px 9px; border-radius: 8px; font-size: 10px; font-weight: 700; color: #fff; z-index: 3; }
+.pane .badge .ref { color: #7fc8ff; }
+.pane .badge .cmp { color: #ffd28a; }
+.pane .role-chip { position: absolute; top: 9px; right: 9px; padding: 4px 10px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: .6px; cursor: pointer; z-index: 3; }
+.pane .role-chip.ref { background: #7fc8ff; color: #00293f; }
+.pane .role-chip.cmp { background: #ffd28a; color: #4a2e00; }
+.pane .perf { position: absolute; left: 9px; right: 9px; bottom: 9px; display: flex; gap: 5px; flex-wrap: wrap; pointer-events: none; z-index: 3; }
+.pane .perf .cap { background: rgba(0,0,0,.55); backdrop-filter: blur(6px); color: #d5e2ec; font-size: 9.5px; padding: 3px 8px; border-radius: 6px; display: flex; align-items: center; gap: 4px; font-family: var(--num-font); font-variant-numeric: tabular-nums; }
+.pane .perf .cap .ok { color: #7ee2a8; }
+.pane .perf .cap .warn { color: #ffd28a; }
+.pane .perf .cap .err { color: #ff9c9c; }
+.pane.paused .perf .cap { opacity: .65; }
+/* ROI */
+.roi-box { position: absolute; border: 2px solid #ffc107; border-radius: 4px; cursor: move; display: none; z-index: 6; touch-action: none; }
+.roi-box.show { display: block; }
+.roi-box::after { content: "ROI"; position: absolute; top: -18px; left: -2px; font-size: 9px; font-weight: 800; color: #ffc107; background: rgba(0,0,0,.5); padding: 1px 6px; border-radius: 4px; }
+.scene-ref .sky { background: linear-gradient(180deg, #1a2340 0%, #3a2f52 42%, #b05f3f 68%, #e8a06a 100%); }
+.scene-ref .mountain { position: absolute; left: -10%; right: -10%; bottom: 22%; height: 42%; background: linear-gradient(180deg, #2b2340 30%, #171226 100%); clip-path: polygon(0 62%, 14% 34%, 28% 58%, 44% 12%, 58% 46%, 74% 20%, 88% 52%, 100% 30%, 100% 100%, 0 100%); }
+.scene-ref .sun { position: absolute; top: 34%; left: 22%; width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle, #ffe9b8 0%, #ffb45e 60%, transparent 72%); filter: blur(1px); }
+.scene-cmp .sky { background: linear-gradient(180deg, #141c30 0%, #2a2340 45%, #7a3d33 70%, #c88050 100%); }
+.scene-cmp .mountain { position: absolute; left: -10%; right: -10%; bottom: 22%; height: 42%; background: linear-gradient(180deg, #201a33 30%, #0f0c1c 100%); clip-path: polygon(0 62%, 14% 34%, 28% 58%, 44% 12%, 58% 46%, 74% 20%, 88% 52%, 100% 30%, 100% 100%, 0 100%); }
+.scene-cmp .sun { position: absolute; top: 34%; left: 22%; width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle, #fff3cf 0%, #ffbe6e 55%, transparent 70%); filter: blur(2px); }
+.pane.playing .scene { animation: breathe 4s ease-in-out infinite; }
+@keyframes breathe { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.06); } }
+
+/* ============ 传输条（三套差异关键点） ============ */
+.transport { margin: 0 14px; background: var(--transport-bg); border-radius: var(--radius-lg); border: var(--transport-border); padding: 10px 14px 8px; position: relative; z-index: 4; }
+[data-theme="noir"] .transport { margin-top: var(--transport-float); box-shadow: var(--shadow-strong); backdrop-filter: blur(16px); }
+[data-theme="air"] .transport { box-shadow: none; }
+[data-theme="navy"] .transport { border-left: var(--card-accent); box-shadow: var(--shadow-soft); padding: 8px 12px; }
+.time-row { display: flex; align-items: baseline; gap: 6px; }
+.time-now { font-size: 19px; font-weight: 700; font-family: var(--num-font); font-variant-numeric: tabular-nums; }
+.time-total { font-size: 11px; color: var(--on-surface-variant); font-family: var(--num-font); }
+.time-step { margin-left: auto; font-size: 10.5px; color: var(--on-surface-variant); }
+.seek { position: relative; height: 26px; margin: 2px 0; display: flex; align-items: center; cursor: pointer; }
+.seek .track { position: absolute; left: 0; right: 0; height: 5px; border-radius: 999px; background: var(--surface-variant); }
+.seek .fill { position: absolute; left: 0; height: 5px; border-radius: 999px; background: var(--primary); }
+.seek .loop { position: absolute; height: 5px; border-radius: 999px; background: var(--tertiary); opacity: .38; }
+.seek .thumb { position: absolute; width: 15px; height: 15px; border-radius: 50%; background: var(--primary); border: 2px solid var(--surface-solid); transform: translateX(-50%); top: 50%; margin-top: -7.5px; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.seek .mark { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--tertiary); top: 50%; margin-top: -3.5px; transform: translateX(-50%); cursor: pointer; }
+.seek .mark.active { width: 11px; height: 11px; margin-top: -5.5px; }
+.seek .loop-edge { position: absolute; width: 2px; height: 12px; top: 50%; margin-top: -6px; background: var(--tertiary); }
+.ctrl-row { display: flex; align-items: center; gap: 2px; margin-top: 2px; }
+.play-btn { width: 46px; height: 46px; border-radius: 50%; background: var(--primary); color: var(--on-primary); border: 0; display: grid; place-items: center; cursor: pointer; box-shadow: 0 3px 10px var(--shadow-soft); transition: transform .15s; }
+.play-btn:hover { transform: scale(1.06); }
+.play-btn svg { width: 25px; height: 25px; }
+.ctrl-row .grow { flex: 1; }
+.ctrl-text-btn { border: 0; background: transparent; color: var(--on-surface); font-family: inherit; font-size: 12px; font-weight: 700; padding: 8px 10px; border-radius: 10px; cursor: pointer; display: flex; align-items: center; gap: 4px; }
+.ctrl-text-btn:hover { background: var(--surface-container-high); }
+[data-theme="navy"] .ctrl-text-btn { font-size: 11px; padding: 6px 8px; }
+.ctrl-text-btn .m { font-weight: 900; font-size: 13px; color: var(--tertiary); }
+
+/* 预览浮层 */
+.preview { position: absolute; left: 50%; top: -4px; transform: translate(-50%, -100%); width: 210px; background: var(--surface-solid); border-radius: var(--radius-md); box-shadow: var(--shadow-strong); overflow: hidden; display: none; z-index: 50; }
+.preview.show { display: block; }
+.preview .row { display: flex; }
+.preview .f { flex: 1; aspect-ratio: 16/9; position: relative; }
+.preview .f .lab { position: absolute; top: 3px; left: 3px; font-size: 8px; font-weight: 800; background: rgba(0,0,0,.6); color: #fff; padding: 1px 5px; border-radius: 4px; }
+
+/* ============ 控制面板（三套差异） ============ */
+.side { background: var(--surface-solid); border: 1px solid var(--outline-variant); border-radius: var(--radius-lg); padding: 16px; max-height: 790px; overflow-y: auto; }
+[data-theme="noir"] .side { backdrop-filter: blur(14px); box-shadow: var(--shadow-soft); }
+[data-theme="air"] .side { background: transparent; border: none; padding: 4px 10px; }
+[data-theme="navy"] .side { padding: 12px; }
+.side h3 { font-size: 15px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.side h3 svg { width: 18px; height: 18px; color: var(--primary); }
+.card { background: var(--surface-container); border-radius: var(--radius-md); padding: 12px; margin-bottom: 10px; border: var(--card-border); border-left: var(--card-accent); }
+[data-theme="air"] .card { background: var(--surface); padding: 14px; }
+[data-theme="navy"] .card { padding: 10px; }
+.card .t { font-size: 11px; font-weight: 700; letter-spacing: .5px; color: var(--on-surface-variant); margin-bottom: 8px; text-transform: uppercase; }
+[data-theme="air"] .card .t { border-bottom: 1px solid var(--outline-variant); padding-bottom: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 11px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--outline); background: transparent; color: var(--on-surface); cursor: pointer; font-family: inherit; transition: all .15s; }
+.chip.sel { background: var(--primary); color: var(--on-primary); border-color: transparent; font-weight: 600; }
+[data-theme="navy"] .chip { font-size: 10.5px; padding: 5px 10px; border-radius: 6px; }
+[data-theme="air"] .chip { padding: 7px 14px; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; font-size: 12.5px; cursor: pointer; }
+.switch { width: 40px; height: 22px; border-radius: 999px; background: var(--surface-variant); position: relative; cursor: pointer; transition: background .2s; border: 0; flex-shrink: 0; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface-solid); transition: left .2s; }
+.switch.on { background: var(--primary); }
+.switch.on::after { left: 21px; }
+.slider-row { display: flex; align-items: center; gap: 10px; font-size: 12px; padding: 4px 0; }
+.slider-row .val { font-family: var(--num-font); color: var(--on-surface-variant); width: 36px; }
+.slider { flex: 1; height: 4px; border-radius: 999px; background: var(--surface-variant); position: relative; }
+.slider::after { content: ""; position: absolute; left: 0; top: 0; height: 100%; width: var(--fill, 50%); border-radius: 999px; background: var(--primary); }
+.stat-line { font-size: 11.5px; color: var(--on-surface-variant); padding: 3px 0; font-family: var(--num-font); }
+.stat-line b { color: var(--on-surface); font-weight: 600; }
+.action-btn { width: 100%; border: 0; border-radius: var(--radius-md); padding: 11px; font-family: inherit; font-size: 13px; font-weight: 700; background: var(--primary-container); color: var(--on-primary-container); cursor: pointer; margin-top: 6px; transition: filter .15s; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.action-btn:hover { filter: brightness(1.08); }
+.action-btn svg { width: 17px; height: 17px; }
+.note { font-size: 10.5px; color: var(--on-surface-variant); margin-top: 12px; line-height: 1.7; }
+
+/* ============ 底部工具栏 + 控制面板 sheet ============ */
+.bottom-bar { display: flex; padding: 4px 14px 14px; gap: 6px; position: relative; z-index: 5; }
+.bb-btn { flex: 1; border: 0; background: color-mix(in srgb, var(--surface-solid) 82%, transparent); color: var(--on-surface); border-radius: var(--radius-md); padding: 8px 0; font-family: inherit; font-size: 10.5px; font-weight: 600; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; border: 1px solid var(--outline-variant); backdrop-filter: blur(var(--blur)); transition: filter .15s; }
+.bb-btn:hover { filter: brightness(.96); }
+.bb-btn svg { width: 17px; height: 17px; color: var(--primary); }
+.bb-btn.bb-main { background: var(--primary); color: var(--on-primary); border-color: transparent; }
+.bb-btn.bb-main svg { color: var(--on-primary); }
+.sheet-mask { position: absolute; inset: 0; background: rgba(0,0,0,.45); display: none; z-index: 30; border-radius: 38px; }
+.sheet-mask.show { display: block; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 80%; background: var(--surface-solid); border-top: 1px solid var(--outline-variant); border-radius: 26px 26px 0 0; overflow-y: auto; padding: 10px 16px 20px; box-shadow: 0 -8px 30px rgba(0,0,0,.28); }
+.sheet-handle { width: 36px; height: 4px; border-radius: 999px; background: var(--surface-variant); margin: 2px auto 12px; }
+.sheet .side-note { font-size: 10.5px; color: var(--on-surface-variant); margin-top: 10px; line-height: 1.7; }
+
+/* ============ 弹窗 ============ */
+.modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.6); backdrop-filter: blur(3px); display: none; place-items: center; z-index: 100; }
+.modal-mask.show { display: grid; }
+.modal { width: 340px; max-height: 84vh; overflow-y: auto; background: var(--surface-solid); border: 1px solid var(--outline-variant); border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow-strong); }
+.modal h4 { font-size: 15px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.modal h4 svg { width: 18px; height: 18px; color: var(--primary); }
+.modal .frame { border-radius: var(--radius-md); overflow: hidden; background: #000; aspect-ratio: 16/9; position: relative; margin-bottom: 12px; }
+.modal .frame .half { position: absolute; top: 0; bottom: 0; width: 50%; }
+.modal .frame .half.left { left: 0; }
+.modal .frame .half.right { right: 0; }
+.modal .frame.overlay .half.right { opacity: .55; }
+.modal .frame.wipe .half.right { left: 50%; width: 50%; right: auto; }
+.modal .frame .cap { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); font-size: 9px; color: #fff; background: rgba(0,0,0,.55); padding: 2px 8px; border-radius: 5px; }
+.modal .m-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.modal .m-chips .chip { font-size: 10.5px; }
+.modal .row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.modal .row .grow { flex: 1; }
+.metric-box { display: flex; gap: 8px; margin-bottom: 12px; }
+.metric { flex: 1; border: 1px solid var(--outline-variant); border-radius: var(--radius-md); padding: 12px; text-align: center; }
+.metric .v { font-size: 22px; font-weight: 800; font-family: var(--num-font); color: var(--primary); }
+.metric .k { font-size: 10px; color: var(--on-surface-variant); margin-top: 2px; }
+
+/* ============ Toast ============ */
+.toast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--surface-container-high); color: var(--on-surface); padding: 10px 18px; border-radius: 999px; font-size: 12.5px; font-weight: 600; box-shadow: var(--shadow-strong); opacity: 0; pointer-events: none; transition: all .25s; z-index: 200; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ============ 方案说明 ============ */
+.scheme-notes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 30px; }
+.note-card { background: #171614; border: 1px solid #2a2926; border-radius: var(--radius-md); padding: 15px; }
+.note-card .name { font-size: 13.5px; font-weight: 700; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+.note-card ul { list-style: none; }
+.note-card li { font-size: 11.5px; color: #a8a49e; padding: 3px 0 3px 14px; position: relative; line-height: 1.55; }
+.note-card li::before { content: "·"; position: absolute; left: 2px; color: var(--primary); font-weight: 700; }
+
+@media (max-width: 880px) { .layout { grid-template-columns: 390px; } .side { max-height: none; } .scheme-notes { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="stage-head">
+    <div>
+      <h1>VideoCompare · 对比工作区 UI 重构方案 v2</h1>
+      <div class="sub">Material 3 三套风格（布局/组件/密度均有差异）· 首页 → 工作区 → 功能子界面完整演示</div>
+    </div>
+    <div class="head-actions">
+      <div class="view-switch">
+        <button data-view="home">首页</button>
+        <button data-view="workspace" class="active">对比工作区</button>
+      </div>
+      <div class="scheme-tabs">
+        <button class="tab-noir" data-theme-btn="noir"><span class="dot"></span>石墨</button>
+        <button class="tab-air" data-theme-btn="air"><span class="dot"></span>晨光</button>
+        <button class="tab-navy" data-theme-btn="navy"><span class="dot"></span>夜色</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="layout">
+    <div class="phone" id="phone">
+      <!-- ========== 首页视图 ========== -->
+      <div class="view" id="viewHome">
+        <div class="topbar">
+          <div class="brand"><div class="logo">VC</div><div class="titles"><b>视频对比</b><span>项目导航</span></div></div>
+          <button class="icon-btn" id="homeSettings" data-tip="设置"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.61 3.61 0 0 1 8.4 12c0-1.98 1.62-3.6 3.6-3.6s3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg><span class="tip">设置</span></button>
+        </div>
+        <div class="home-scroll">
+          <div class="hero-card" id="newProject">
+            <div class="plus">+</div>
+            <b>新建对比</b>
+            <span>选择 2 至 4 个视频开始</span>
+          </div>
+          <div class="sec-title"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 7 7v2a9 9 0 1 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg> 最近会话</div>
+          <div class="session-row" data-open-workspace>
+            <div class="thumb" style="background:linear-gradient(135deg,#2b2340,#b05f3f)"></div>
+            <div class="info"><b>城市夜景_超分4x</b><div class="meta"><span>2 路</span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 7 7v2a9 9 0 1 0 0-18z"/></svg><span>3 分钟前</span></div></div>
+            <svg class="go" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>
+          </div>
+          <div class="session-row" data-open-workspace>
+            <div class="thumb" style="background:linear-gradient(135deg,#17334d,#4fc3f7)"></div>
+            <div class="info"><b>人像_补帧对比</b><div class="meta"><span>2 路</span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 7 7v2a9 9 0 1 0 0-18z"/></svg><span>昨天</span></div></div>
+            <svg class="go" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>
+          </div>
+          <div class="session-row" data-open-workspace>
+            <div class="thumb" style="background:linear-gradient(135deg,#4a2e00,#ffd28a)"></div>
+            <div class="info"><b>夜景运动_伪影观察</b><div class="meta"><span>3 路</span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 7 7v2a9 9 0 1 0 0-18z"/></svg><span>2 天前</span></div></div>
+            <svg class="go" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>
+          </div>
+          <div class="empty-state" style="display:none">还没有对比项目<br>选择视频后会在这里显示</div>
+        </div>
+      </div>
+
+      <!-- ========== 工作区视图 ========== -->
+      <div class="view active" id="viewWorkspace">
+        <div class="topbar">
+          <button class="icon-btn" id="backHome" data-tip="返回首页"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg><span class="tip">返回首页</span></button>
+          <div class="brand"><div class="logo">VC</div><div class="titles"><b>双视频对比</b><span>城市夜景_超分4x</span></div></div>
+          <button class="decoder-pill" id="decoderPill"><span class="sw"></span><span id="decoderLabel">硬解</span></button>
+          <button class="icon-btn" data-tip="重新选择视频"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z"/></svg><span class="tip">重新选择视频</span></button>
+        </div>
+
+        <div class="videos">
+          <div class="pane playing" id="paneRef">
+            <div class="scene scene-ref"><div class="sky"></div><div class="sun"></div><div class="mountain"></div></div>
+            <div class="badge"><span class="ref">◆</span> REF 源视频</div>
+            <div class="role-chip ref" data-role>REF</div>
+            <div class="perf">
+              <span class="cap"><span class="ok">●</span> 59.8 fps</span>
+              <span class="cap">掉帧 0</span>
+              <span class="cap">漂移 <span class="ok">+4ms</span></span>
+              <span class="cap">无纠偏</span>
+            </div>
+            <div class="roi-box" id="roiBox" style="left:30%;top:24%;width:40%;height:52%"></div>
+          </div>
+          <div class="pane playing" id="paneCmp">
+            <div class="scene scene-cmp"><div class="sky"></div><div class="sun"></div><div class="mountain"></div></div>
+            <div class="badge"><span class="cmp">◆</span> CMP 超分 4x</div>
+            <div class="role-chip cmp" data-role>CMP</div>
+            <div class="perf">
+              <span class="cap"><span class="warn">●</span> 57.2 fps</span>
+              <span class="cap">掉帧 12</span>
+              <span class="cap">漂移 <span class="warn">+86ms</span></span>
+              <span class="cap">减速纠偏</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="transport">
+          <div class="time-row">
+            <span class="time-now" id="timeNow">00:00</span>
+            <span class="time-total">/ 03:45</span>
+            <span class="time-step">逐帧 · 500ms · 帧 12</span>
+          </div>
+          <div class="seek" id="seek">
+            <div class="loop" id="loopBand" style="left:22%;width:34%"></div>
+            <div class="loop-edge" id="loopStart" style="left:22%"></div>
+            <div class="loop-edge" id="loopEnd" style="left:56%"></div>
+            <div class="track"></div>
+            <div class="fill" id="seekFill" style="width:5%"></div>
+            <div class="mark" data-mark style="left:68%"></div>
+            <div class="mark" data-mark style="left:83%"></div>
+            <div class="thumb" id="seekThumb" style="left:5%"></div>
+            <div class="preview" id="preview">
+              <div class="row">
+                <div class="f" style="background:linear-gradient(135deg,#3a2f52,#b05f3f)"><span class="lab">REF</span></div>
+                <div class="f" style="background:linear-gradient(135deg,#2a2340,#c88050)"><span class="lab">CMP</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="ctrl-row">
+            <button class="icon-btn" data-tip="后退 500ms"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg><span class="tip">后退 500ms</span></button>
+            <button class="play-btn" id="playBtn"><svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+            <button class="icon-btn" data-tip="前进 500ms"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg><span class="tip">前进 500ms</span></button>
+            <div class="grow"></div>
+            <button class="ctrl-text-btn" id="muteBtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg><span id="muteLabel">静音</span></button>
+            <button class="ctrl-text-btn" id="speedBtn">1.0x</button>
+            <button class="ctrl-text-btn" id="addMarker"><span class="m">M</span>标记</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== 底部工具栏（手机端控制面板入口） ========== -->
+    <div class="bottom-bar">
+      <button class="bb-btn" data-sheet-open><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg>同步</button>
+      <button class="bb-btn" data-sheet-open><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>检查</button>
+      <button class="bb-btn" data-sheet-open><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 14h-2v-4H6v-2h4V7h2v4h4v2h-4v4z"/></svg>分析</button>
+      <button class="bb-btn bb-main" data-sheet-open><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2zm12 14H5V5h10v14zm4 0h-2V5h2v14z"/></svg>控制面板</button>
+    </div>
+
+    <!-- ========== 控制面板 sheet（手机端） ========== -->
+    <div class="sheet-mask" id="sheetMask">
+      <div class="sheet">
+        <div class="sheet-handle"></div>
+        <h3 style="font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px;margin-bottom:12px"><svg viewBox="0 0 24 24" fill="currentColor" style="width:18px;height:18px;color:var(--primary)"><path d="M3 5v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2z"/></svg>控制面板</h3>
+        <div class="card"><div class="t">参考路</div><div class="chips"><button class="chip sel">视频 1</button><button class="chip">视频 2</button><button class="chip">视频 3</button></div><div class="t" style="margin-top:10px">视频 2 偏移</div><div class="chips"><button class="chip">提前 100ms</button><button class="chip">延后 100ms</button></div><div class="stat-line">当前偏移 <b>+320ms</b></div></div>
+        <div class="card"><div class="t">循环播放</div><div class="stat-line">循环 <b>00:49 → 02:10</b></div><div class="chips" style="margin-top:6px"><button class="chip sel">设起点</button><button class="chip">设终点</button><button class="chip">清除</button></div></div>
+        <div class="card"><div class="t">实时播放</div><div class="chips"><button class="chip sel">分屏</button><button class="chip">闪烁</button></div><div class="t" style="margin-top:10px">闪烁频率</div><div class="chips"><button class="chip">300ms</button><button class="chip sel">500ms</button><button class="chip">800ms</button></div><div class="switch-row">视频标识与参数<span class="switch on" data-switch></span></div><div class="switch-row">性能覆盖<span class="switch on" data-switch></span></div><div class="stat-line" style="margin-top:8px">缓冲统计</div><div class="stat-line">视频 1 · <b>0 次</b></div><div class="stat-line">视频 2 · <b>2 次 / 4s</b></div></div>
+        <div class="card"><button class="action-btn js-frame"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>暂停帧检查</button><button class="action-btn js-analysis" style="background:transparent;border:1px solid var(--outline);color:var(--on-surface);margin-top:8px"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg>分析当前帧</button><div class="switch-row" style="margin-top:8px">框选 ROI<span class="switch" data-switch></span></div><div class="switch-row">高级指标<span class="switch on" data-switch></span></div></div>
+        <div class="card"><div class="t">监听音频源</div><div class="chips"><button class="chip sel">视频 1</button><button class="chip">视频 2</button></div><div class="slider-row"><span>音量</span><div class="slider" style="--fill:70%"></div><span class="val">70%</span></div></div>
+        <div class="card"><div class="t">观察标记 · 3</div><div class="stat-line">01:12 · 边缘振铃</div><div class="stat-line">02:03 · 色带</div><div class="stat-line">03:15 · 运动模糊</div><button class="action-btn js-save-obs" style="background:transparent;border:1px solid var(--outline);color:var(--on-surface);margin-top:10px"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4z"/></svg>保存观察</button></div>
+        <button class="action-btn" id="closeSheet" style="margin-top:4px">完成</button>
+        <div class="side-note">手机端：控制面板为底部滑出面板，分区与右侧一致；点击遮罩或「完成」关闭。</div>
+      </div>
+    </div>
+
+    <!-- ========== 控制面板 ========== -->
+    <div class="side">
+      <h3><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg> 同步与偏移</h3>
+      <div class="card">
+        <div class="t">参考路</div>
+        <div class="chips"><button class="chip sel">视频 1</button><button class="chip">视频 2</button><button class="chip">视频 3</button></div>
+        <div class="t" style="margin-top:10px">视频 2 偏移</div>
+        <div class="chips"><button class="chip">提前 100ms</button><button class="chip">延后 100ms</button></div>
+        <div class="stat-line">当前偏移 <b>+320ms</b></div>
+      </div>
+      <div class="card">
+        <div class="t">循环播放</div>
+        <div class="stat-line">循环 <b>00:49 → 02:10</b></div>
+        <div class="chips" style="margin-top:6px"><button class="chip sel">设起点</button><button class="chip">设终点</button><button class="chip">清除</button></div>
+      </div>
+
+      <h3><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg> 检查模式</h3>
+      <div class="card">
+        <div class="t">实时播放</div>
+        <div class="chips"><button class="chip sel">分屏</button><button class="chip">闪烁</button></div>
+        <div class="t" style="margin-top:10px">闪烁频率</div>
+        <div class="chips"><button class="chip">300ms</button><button class="chip sel">500ms</button><button class="chip">800ms</button></div>
+        <div class="switch-row">视频标识与参数<span class="switch on" data-switch></span></div>
+        <div class="switch-row">性能覆盖<span class="switch on" data-switch></span></div>
+        <div class="stat-line" style="margin-top:8px">缓冲统计</div>
+        <div class="stat-line">视频 1 · <b>0 次</b></div>
+        <div class="stat-line">视频 2 · <b>2 次 / 4s</b></div>
+      </div>
+
+      <h3><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 14h-2v-4H6v-2h4V7h2v4h4v2h-4v4z"/></svg> 帧检查</h3>
+      <div class="card">
+        <button class="action-btn js-frame" id="openFrameInspect"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>暂停帧检查</button>
+        <div class="stat-line" style="margin-top:8px">模式：分屏 / 叠加 / 擦除 / 闪烁 / 热力图</div>
+        <button class="action-btn js-analysis" id="openAnalysis" style="background:transparent;border:1px solid var(--outline);color:var(--on-surface)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg>分析当前帧</button>
+        <div class="switch-row" style="margin-top:8px">框选 ROI<span class="switch" id="roiSwitch"></span></div>
+        <div class="switch-row">高级指标（PSNR/SSIM）<span class="switch on" data-switch></span></div>
+      </div>
+
+      <h3><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg> 音频与标记</h3>
+      <div class="card">
+        <div class="t">监听音频源</div>
+        <div class="chips"><button class="chip sel">视频 1</button><button class="chip">视频 2</button></div>
+        <div class="slider-row"><span>音量</span><div class="slider" style="--fill:70%"></div><span class="val">70%</span></div>
+      </div>
+      <div class="card">
+        <div class="t">观察标记 · 3</div>
+        <div class="stat-line">01:12 · 边缘振铃 <b style="color:var(--tertiary);cursor:pointer" data-mark-edit>✎</b></div>
+        <div class="stat-line">02:03 · 色带</div>
+        <div class="stat-line">03:15 · 运动模糊</div>
+        <button class="action-btn js-save-obs" id="saveObserve" style="background:transparent;border:1px solid var(--outline);color:var(--on-surface);margin-top:10px"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/></svg>保存观察</button>
+      </div>
+
+      <div class="note" id="themeNote"></div>
+    </div>
+  </div>
+
+  <div class="scheme-notes">
+    <div class="note-card"><div class="name"><span class="dot" style="width:9px;height:9px;border-radius:50%;background:#7fc8ff"></span>石墨 Noir</div>
+      <ul><li>亮色悬浮玻璃：传输条上浮覆盖视频底部，卡片半透明 + 模糊</li><li>大圆角强阴影，青蓝强调，画面最突出</li><li>布局差异：控制面板浮动卡片、传输条悬浮层</li></ul>
+    </div>
+    <div class="note-card"><div class="name"><span class="dot" style="width:9px;height:9px;border-radius:50%;background:#2e7d5b"></span>晨光 Air</div>
+      <ul><li>线性内嵌：组件嵌面板、分隔线分区，无重阴影</li><li>浅色大留白，卡片化宽松，分区标题带下划线</li><li>布局差异：常规流式传输条、内嵌面板</li></ul>
+    </div>
+    <div class="note-card"><div class="name"><span class="dot" style="width:9px;height:9px;border-radius:50%;background:#7cd3ff"></span>夜色 Navy</div>
+      <ul><li>亮色仪表盘：等宽数字、紧凑密度、卡片左色条</li><li>小圆角/近直角、边框分明，冷蓝强调</li><li>布局差异：紧凑控制条、面板化分组</li></ul>
+    </div>
+  </div>
+</div>
+
+<!-- 帧检查弹窗 -->
+<div class="modal-mask" id="maskFrame">
+  <div class="modal">
+    <h4><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> 暂停帧检查</h4>
+    <div class="m-chips" id="frameModes">
+      <button class="chip sel" data-mode="split">分屏</button>
+      <button class="chip" data-mode="blink">闪烁</button>
+      <button class="chip" data-mode="overlay">叠加</button>
+      <button class="chip" data-mode="wipe">擦除</button>
+      <button class="chip" data-mode="heat">热力图</button>
+    </div>
+    <div class="frame" id="frameView">
+      <div class="half left" style="background:linear-gradient(135deg,#3a2f52,#b05f3f)"></div>
+      <div class="half right" style="background:linear-gradient(135deg,#2a2340,#c88050)"></div>
+      <div class="cap">REF ↔ CMP</div>
+    </div>
+    <div class="row" id="overlayRow" style="display:none">
+      <span>透明度</span><div class="slider grow" style="--fill:55%"></div><span class="val" style="width:36px">55%</span>
+    </div>
+    <div class="row" id="wipeRow" style="display:none">
+      <span>擦除位置</span><div class="slider grow" style="--fill:50%"></div><span class="val" style="width:36px">50%</span>
+    </div>
+    <div class="row" id="blinkRow" style="display:none">
+      <span>闪烁频率</span><div class="chips"><button class="chip">300</button><button class="chip sel">500</button><button class="chip">800</button></div>
+    </div>
+    <div class="row">
+      <button class="action-btn" id="saveFromFrame" style="flex:1;margin:0"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4z"/></svg>保存观察</button>
+      <button class="action-btn" id="closeFrame" style="flex:1;margin:0;background:transparent;border:1px solid var(--outline);color:var(--on-surface)">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 分析弹窗 -->
+<div class="modal-mask" id="maskAnalysis">
+  <div class="modal">
+    <h4><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 14h-2v-4H6v-2h4V7h2v4h4v2h-4v4z"/></svg> 当前帧分析</h4>
+    <div class="metric-box">
+      <div class="metric"><div class="v">42.8</div><div class="k">PSNR (dB)</div></div>
+      <div class="metric"><div class="v">0.987</div><div class="k">SSIM</div></div>
+    </div>
+    <div class="stat-line">位置：<b>00:32</b> · 对齐：STRICT · ROI：30%→70%</div>
+    <div class="stat-line">说明：PSNR/SSIM 仅作参考，不代表完整感知质量</div>
+    <button class="action-btn" id="closeAnalysis" style="margin-top:12px">关闭</button>
+  </div>
+</div>
+
+<!-- 设置弹窗（首页） -->
+<div class="modal-mask" id="maskSettings">
+  <div class="modal">
+    <h4><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.61 3.61 0 0 1 8.4 12c0-1.98 1.62-3.6 3.6-3.6s3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg> 设置</h4>
+    <div class="t" style="font-size:11px;font-weight:700;letter-spacing:.5px;color:var(--on-surface-variant);text-transform:uppercase;margin-bottom:6px">解码方式</div>
+    <div class="chips"><button class="chip sel" id="setHw">硬解优先</button><button class="chip" id="setSw">软解</button></div>
+    <div class="t" style="font-size:11px;font-weight:700;letter-spacing:.5px;color:var(--on-surface-variant);text-transform:uppercase;margin:14px 0 6px">主题模式</div>
+    <div class="chips"><button class="chip sel">跟随系统</button><button class="chip">浅色</button><button class="chip">深色</button></div>
+    <button class="action-btn" id="closeSettings" style="margin-top:14px">完成</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const root = document.documentElement;
+let playing = false, progress = 5, roiMode = false;
+
+/* ---------- 方案切换 ---------- */
+document.querySelectorAll('[data-theme-btn]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    root.dataset.theme = btn.dataset.themeBtn;
+    document.querySelectorAll('[data-theme-btn]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    updateNote();
+  });
+});
+document.querySelector('.tab-noir').classList.add('active');
+function updateNote() {
+  const t = root.dataset.theme;
+  const notes = {
+    noir: '石墨：亮色悬浮玻璃——传输条上浮覆盖、卡片半透明模糊、大圆角强阴影。',
+    air: '晨光：亮色线性内嵌——组件嵌面板、分隔线分区、浅色留白、无重阴影。',
+    navy: '夜色：亮色仪表盘——等宽数字、紧凑密度、卡片左色条、小圆角。'
+  };
+  document.getElementById('themeNote').textContent = '当前方案 · ' + notes[t];
+}
+updateNote();
+
+/* ---------- 视图切换 ---------- */
+function switchView(name) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById(name === 'home' ? 'viewHome' : 'viewWorkspace').classList.add('active');
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+}
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
+document.getElementById('backHome').addEventListener('click', () => switchView('home'));
+document.querySelectorAll('[data-open-workspace]').forEach(r => r.addEventListener('click', () => switchView('workspace')));
+document.getElementById('newProject').addEventListener('click', () => switchView('workspace'));
+document.getElementById('homeSettings').addEventListener('click', () => openModal('maskSettings'));
+
+/* ---------- 播放演示 ---------- */
+const playBtn = document.getElementById('playBtn');
+const playIcon = document.getElementById('playIcon');
+const seekFill = document.getElementById('seekFill');
+const seekThumb = document.getElementById('seekThumb');
+const timeNow = document.getElementById('timeNow');
+const total = 225;
+function fmt(s) { const m = Math.floor(s / 60), sec = Math.floor(s % 60); return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0'); }
+function renderProgress() { seekFill.style.width = progress + '%'; seekThumb.style.left = progress + '%'; timeNow.textContent = fmt(progress / 100 * total); }
+setInterval(() => { if (!playing) return; progress = Math.min(100, progress + 0.12); if (progress >= 100) progress = 0; renderProgress(); }, 100);
+playBtn.addEventListener('click', () => {
+  playing = !playing;
+  playIcon.innerHTML = playing ? '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('playing', playing));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('paused', !playing));
+});
+
+/* ---------- 进度条 + 预览 ---------- */
+const seek = document.getElementById('seek');
+const preview = document.getElementById('preview');
+seek.addEventListener('pointerdown', e => {
+  const rect = seek.getBoundingClientRect();
+  const move = ev => { progress = Math.max(0, Math.min(100, (ev.clientX - rect.left) / rect.width * 100)); renderProgress(); };
+  move(e); preview.classList.add('show');
+  const up = () => { preview.classList.remove('show'); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+});
+
+/* ---------- 标记 ---------- */
+document.getElementById('addMarker').addEventListener('click', () => {
+  const mark = document.createElement('div');
+  mark.className = 'mark';
+  mark.style.left = progress + '%';
+  seek.appendChild(mark);
+  toast('已在 ' + fmt(progress / 100 * total) + ' 添加标记');
+});
+document.querySelectorAll('[data-mark]').forEach(m => m.addEventListener('click', e => { e.stopPropagation(); toast('定位到标记位置'); }));
+
+/* ---------- 解码方式 / 静音 / 速度 ---------- */
+let hw = true;
+document.getElementById('decoderPill').addEventListener('click', () => { hw = !hw; document.getElementById('decoderLabel').textContent = hw ? '硬解' : '软解'; toast('已切换' + (hw ? '硬解' : '软解')); });
+document.getElementById('muteBtn').addEventListener('click', function () { const muted = this.classList.toggle('muted'); this.querySelector('span').textContent = muted ? '取消静音' : '静音'; toast(muted ? '已静音' : '已取消静音'); });
+const speeds = [1.0, 0.5, 1.5, 2.0, 0.25];
+let si = 0;
+document.getElementById('speedBtn').addEventListener('click', function () { si = (si + 1) % speeds.length; this.textContent = speeds[si].toFixed(speeds[si] < 1 ? 2 : 1) + 'x'; });
+
+/* ---------- 开关 ---------- */
+document.querySelectorAll('[data-switch]').forEach(s => s.addEventListener('click', () => s.classList.toggle('on')));
+
+/* ---------- ROI ---------- */
+const roiSwitch = document.getElementById('roiSwitch');
+const roiBox = document.getElementById('roiBox');
+roiSwitch.addEventListener('click', () => {
+  roiMode = roiSwitch.classList.toggle('on');
+  roiBox.classList.toggle('show', roiMode);
+});
+let dragging = null;
+roiBox.addEventListener('pointerdown', e => { dragging = { x: e.clientX, y: e.clientY, l: parseFloat(roiBox.style.left), t: parseFloat(roiBox.style.top) }; e.stopPropagation(); });
+window.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const rect = document.getElementById('paneRef').getBoundingClientRect();
+  const dl = (e.clientX - dragging.x) / rect.width * 100;
+  const dt = (e.clientY - dragging.y) / rect.height * 100;
+  roiBox.style.left = Math.max(0, Math.min(70, dragging.l + dl)) + '%';
+  roiBox.style.top = Math.max(0, Math.min(45, dragging.t + dt)) + '%';
+});
+window.addEventListener('pointerup', () => dragging = null);
+
+/* ---------- 弹窗 ---------- */
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+document.querySelectorAll('.modal-mask').forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('show'); }));
+document.getElementById('closeFrame').addEventListener('click', () => closeModal('maskFrame'));
+document.getElementById('closeAnalysis').addEventListener('click', () => closeModal('maskAnalysis'));
+document.getElementById('closeSettings').addEventListener('click', () => closeModal('maskSettings'));
+document.querySelectorAll('.js-frame').forEach(b => b.addEventListener('click', () => openModal('maskFrame')));
+document.querySelectorAll('.js-analysis').forEach(b => b.addEventListener('click', () => openModal('maskAnalysis')));
+document.querySelectorAll('.js-save-obs').forEach(b => b.addEventListener('click', () => toast('观察证据已保存（相册 Pictures/VideoCompare）')));
+
+/* 帧检查模式 */
+const frameView = document.getElementById('frameView');
+document.querySelectorAll('#frameModes .chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('#frameModes .chip').forEach(c => c.classList.remove('sel'));
+    chip.classList.add('sel');
+    const mode = chip.dataset.mode;
+    frameView.className = 'frame';
+    document.getElementById('overlayRow').style.display = mode === 'overlay' ? '' : 'none';
+    document.getElementById('wipeRow').style.display = mode === 'wipe' ? '' : 'none';
+    document.getElementById('blinkRow').style.display = mode === 'blink' ? '' : 'none';
+    if (mode === 'overlay') frameView.classList.add('overlay');
+    if (mode === 'wipe') frameView.classList.add('wipe');
+  });
+});
+
+/* ---------- 控制面板 sheet ---------- */
+const sheetMask = document.getElementById('sheetMask');
+document.querySelectorAll('[data-sheet-open]').forEach(b => b.addEventListener('click', () => sheetMask.classList.add('show')));
+document.getElementById('closeSheet').addEventListener('click', () => sheetMask.classList.remove('show'));
+sheetMask.addEventListener('click', e => { if (e.target === sheetMask) sheetMask.classList.remove('show'); });
+
+/* ---------- Toast ---------- */
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+document.getElementById('saveFromFrame').addEventListener('click', () => { toast('观察证据已保存'); closeModal('maskFrame'); });
+document.getElementById('setHw').addEventListener('click', function () { this.classList.add('sel'); document.getElementById('setSw').classList.remove('sel'); });
+document.getElementById('setSw').addEventListener('click', function () { this.classList.add('sel'); document.getElementById('setHw').classList.remove('sel'); });
+</script>
+</body>
+</html>
