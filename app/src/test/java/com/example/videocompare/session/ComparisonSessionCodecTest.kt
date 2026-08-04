@@ -22,6 +22,7 @@ class ComparisonSessionCodecTest {
             blinkIntervalMs = 800L,
             loopStartMs = 5_000L,
             loopEndMs = 12_000L,
+            muted = true,
         )
 
         assertEquals(session, ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session)))
@@ -51,5 +52,6 @@ class ComparisonSessionCodecTest {
         assertEquals(500L, decoded.blinkIntervalMs)
         assertEquals(-1L, decoded.loopStartMs)
         assertEquals(-1L, decoded.loopEndMs)
+        assertEquals(false, decoded.muted)
     }
 }

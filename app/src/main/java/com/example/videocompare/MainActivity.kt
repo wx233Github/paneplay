@@ -1499,6 +1499,7 @@ class MainActivity : ComponentActivity() {
         blinkIntervalMs = session.blinkIntervalMs.coerceIn(200L, 2_000L)
         loopStartMs = session.loopStartMs
         loopEndMs = session.loopEndMs
+        isMuted = session.muted
         refreshReferenceTimeline()
         }
     }
@@ -1532,6 +1533,7 @@ class MainActivity : ComponentActivity() {
                 blinkIntervalMs = blinkIntervalMs,
                 loopStartMs = loopStartMs,
                 loopEndMs = loopEndMs,
+                muted = isMuted,
             ),
         )
     }

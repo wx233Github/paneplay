@@ -23,6 +23,7 @@ data class ComparisonSession(
     val blinkIntervalMs: Long = 500L,
     val loopStartMs: Long = -1L,
     val loopEndMs: Long = -1L,
+    val muted: Boolean = false,
 )
 
 data class ObservationMarker(

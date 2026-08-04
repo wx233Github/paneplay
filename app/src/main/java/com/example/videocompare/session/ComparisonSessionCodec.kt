@@ -26,11 +26,12 @@ object ComparisonSessionCodec {
         session.blinkIntervalMs.toString(),
         session.loopStartMs.toString(),
         session.loopEndMs.toString(),
+        session.muted.toString(),
     ).joinToString("|")
 
     fun decode(raw: String): ComparisonSession {
         val parts = raw.split("|")
-        require(parts.size in 6..22) { "Invalid comparison session." }
+        require(parts.size in 6..23) { "Invalid comparison session." }
         val hasMetadata = parts.size >= 9
         val offset = if (hasMetadata) 3 else 0
         return ComparisonSession(
@@ -64,6 +65,7 @@ object ComparisonSessionCodec {
             blinkIntervalMs = parts.getOrNull(offset + 16)?.toLongOrNull()?.coerceIn(200L, 2_000L) ?: 500L,
             loopStartMs = parts.getOrNull(offset + 17)?.toLongOrNull() ?: -1L,
             loopEndMs = parts.getOrNull(offset + 18)?.toLongOrNull() ?: -1L,
+            muted = parts.getOrNull(offset + 19)?.toBooleanStrictOrNull() ?: false,
         )
     }
 
