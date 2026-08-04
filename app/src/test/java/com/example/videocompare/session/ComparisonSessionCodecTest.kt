@@ -19,6 +19,9 @@ class ComparisonSessionCodecTest {
             inspectionMode = "HEATMAP",
             alignmentMode = "AUTOMATIC",
             advancedMetricsExpanded = true,
+            blinkIntervalMs = 800L,
+            loopStartMs = 5_000L,
+            loopEndMs = 12_000L,
         )
 
         assertEquals(session, ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session)))
@@ -45,5 +48,8 @@ class ComparisonSessionCodecTest {
         assertEquals("SPLIT", decoded.inspectionMode)
         assertEquals("STRICT", decoded.alignmentMode)
         assertEquals(false, decoded.advancedMetricsExpanded)
+        assertEquals(500L, decoded.blinkIntervalMs)
+        assertEquals(-1L, decoded.loopStartMs)
+        assertEquals(-1L, decoded.loopEndMs)
     }
 }
