@@ -568,6 +568,80 @@ fun CompareScreen(
 
 
 @Composable
+private fun PanelCard(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun CardLabel(text: String, top: androidx.compose.ui.unit.Dp = 0.dp) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        modifier = if (top > 0.dp) Modifier.padding(top = top) else Modifier,
+    )
+}
+
+@Composable
+private fun PanelChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = label,
+        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        ),
+    )
+}
+
+@Composable
+private fun StatLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, top: androidx.compose.ui.unit.Dp = 0.dp) {
+    Row(
+        Modifier.fillMaxWidth().then(if (top > 0.dp) Modifier.padding(top = top) else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun ActionButton(onClick: () -> Unit, enabled: Boolean, filled: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val bg = if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer
+    val fg = if (filled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(10.dp),
+        color = bg,
+        border = if (filled) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(vertical = 11.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            content()
+        }
+    }
+}
+
+@Composable
 private fun ControlSectionTitle(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
@@ -1053,238 +1127,142 @@ private fun ControlPanel(
             Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelLarge)
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
+        /* ============ 同步与偏移 ============ */
         if (showAllSections || section == ControlSection.SYNC) {
             ControlSectionTitle(Icons.Default.Sync, "同步与偏移")
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("参考路", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        videos.forEach { video ->
-                            val number = video.id.substringAfterLast('-').toInt() + 1
-                            FilterChip(selected = video.isReference, onClick = { onReferenceSourceChange(video.id) }, label = { Text(if (video.isReference) "参考：视频 $number" else "视频 $number") }, colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
-                        }
-                    }
-                    Text("偏移", style = MaterialTheme.typography.labelLarge)
+            PanelCard {
+                CardLabel("参考路")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     videos.forEach { video ->
                         val number = video.id.substringAfterLast('-').toInt() + 1
-                        val offset = offsetsMs[video.id] ?: 0L
-                        if (!video.isReference) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("视频 $number", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                                AssistChip(onClick = { onOffsetChange(video.id, offset - 100L) }, label = { Text("提前") })
-                                AssistChip(onClick = { onOffsetChange(video.id, offset + 100L) }, label = { Text("延后") })
-                                Text("${if (offset >= 0) "+" else ""}$offset 毫秒", fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-                            }
-                            var offsetInput by remember(video.id, offset) { mutableStateOf(offset.toString()) }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
-                                    value = offsetInput,
-                                    onValueChange = { offsetInput = it },
-                                    modifier = Modifier.weight(1f),
-                                    label = { Text("精确偏移（毫秒）") },
-                                    singleLine = true,
-                                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                                )
-                                TextButton(onClick = {
-                                    offsetInput.toLongOrNull()?.let { onOffsetChange(video.id, it) }
-                                }) { Text("应用") }
-                            }
-                        }
+                        PanelChip(selected = video.isReference, onClick = { onReferenceSourceChange(video.id) }) { Text("视频 $number") }
                     }
                 }
+                CardLabel("偏移", top = 10.dp)
+                videos.filter { !it.isReference }.forEach { video ->
+                    val number = video.id.substringAfterLast('-').toInt() + 1
+                    val offset = offsetsMs[video.id] ?: 0L
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("视频 $number", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        AssistChip(onClick = { onOffsetChange(video.id, offset - 100L) }, label = { Text("提前 100ms") })
+                        AssistChip(onClick = { onOffsetChange(video.id, offset + 100L) }, label = { Text("延后 100ms") })
+                    }
+                    StatLine("当前偏移", "${if (offset >= 0) "+" else ""}$offset ms")
+                }
             }
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("循环播放", style = MaterialTheme.typography.labelLarge)
-                    when {
-                        loopStartMs >= 0L && loopEndMs > loopStartMs ->
-                            Text("循环 ${formatTime(loopStartMs)} → ${formatTime(loopEndMs)}", style = MaterialTheme.typography.bodyMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                        loopStartMs >= 0L ->
-                            Text("起点已设 ${formatTime(loopStartMs)}，播放到目标位置后设终点", style = MaterialTheme.typography.bodyMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                        else -> Text("未设置循环", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onSetLoopStart) { Text("设起点") }
-                        TextButton(onClick = onSetLoopEnd) { Text("设终点") }
-                        TextButton(onClick = onClearLoop) { Text("清除") }
-                    }
+            PanelCard {
+                CardLabel("循环播放")
+                when {
+                    loopStartMs >= 0L && loopEndMs > loopStartMs ->
+                        Text("循环 ${formatTime(loopStartMs)} → ${formatTime(loopEndMs)}", style = MaterialTheme.typography.bodyMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    loopStartMs >= 0L ->
+                        Text("起点已设 ${formatTime(loopStartMs)}，播放到目标位置后设终点", style = MaterialTheme.typography.bodyMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    else -> Text("未设置循环", style = MaterialTheme.typography.bodyMedium)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    PanelChip(selected = loopStartMs >= 0L && loopEndMs <= loopStartMs, onClick = onSetLoopStart) { Text("设起点") }
+                    PanelChip(selected = loopStartMs >= 0L && loopEndMs > loopStartMs, onClick = onSetLoopEnd) { Text("设终点") }
+                    PanelChip(selected = false, onClick = onClearLoop) { Text("清除") }
                 }
             }
         }
+        /* ============ 检查模式 ============ */
         if (showAllSections || section == ControlSection.INSPECT) {
             ControlSectionTitle(Icons.Default.Visibility, "检查模式")
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("实时播放", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(InspectionMode.SPLIT, InspectionMode.BLINK).forEach { mode ->
-                            FilterChip(selected = inspectionMode == mode, onClick = { onInspectionModeChange(mode) }, label = { Text(mode.label) }, colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
-                        }
-                    }
-                    if (inspectionMode == InspectionMode.BLINK) {
-                        Text("闪烁频率", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(300L, 500L, 800L, 1_200L).forEach { interval ->
-                                FilterChip(
-                                    selected = blinkIntervalMs == interval,
-                                    onClick = { onBlinkIntervalChange(interval) },
-                                    label = { Text("${interval}ms") },
-                                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary),
-                                )
-                            }
-                        }
-                    }
-                    Text("步进", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = stepMode == StepMode.TIME,
-                            onClick = { onStepModeChange(StepMode.TIME) },
-                            label = { Text("时间") },
-                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary),
-                        )
-                        FilterChip(
-                            selected = stepMode == StepMode.FRAME,
-                            onClick = { onStepModeChange(StepMode.FRAME) },
-                            label = { Text("逐帧${referenceFrameRate?.let { " · ${it.toInt()}fps" } ?: ""}") },
-                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary),
-                        )
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        InspectionSettings.stepOptionsMs.forEach { option ->
-                            FilterChip(selected = stepMs == option, onClick = { onStepChange(option) }, label = { Text(formatStep(option)) }, colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("视频标识与参数", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Switch(checked = isVideoOverlayEnabled, onCheckedChange = onVideoOverlayEnabledChange)
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("性能覆盖", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Switch(checked = performanceOverlayEnabled, onCheckedChange = onPerformanceOverlayEnabledChange)
-                    }
-                    TextButton(onClick = onResetPerformance) { Text("重置统计") }
-                    Text("缓冲统计", style = MaterialTheme.typography.labelLarge)
-                    videos.forEach { video ->
-                        val telemetry = playbackTelemetry[video.id] ?: com.example.videocompare.playback.PlaybackTelemetry()
-                        val sync = syncTelemetry[video.id] ?: com.example.videocompare.playback.SyncTelemetry()
-                        val bufferStat = bufferingStats[video.id]
-                        val bufferText = bufferStat?.let { "缓冲 ${it.count} 次/${it.totalSeconds}s" }
-                        val state = when {
-                            telemetry.errorMessage != null -> "错误"
-                            telemetry.isBuffering -> "缓冲"
-                            else -> "正常"
-                        }
-                        Text(
-                            buildString {
-                                append("${video.metadata?.displayName ?: video.id} · $state")
-                                bufferText?.let { append(" · $it") }
-                                append(" · 解码 ${telemetry.decoderLabel} · 实际 ${telemetry.renderedFps?.let { "%.1f fps".format(it) } ?: "--"} · 掉帧 ${telemetry.totalLostFrames}")
-                                append(" · 漂移 ${formatSignedMs(sync.driftMs)} · 峰值 ${formatSignedMs(sync.peakDriftMs)}")
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                        )
-                    }
-                    Text("监听音频", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        videos.forEachIndexed { index, video ->
-                            FilterChip(selected = audioSource == video.id, onClick = { onAudioSourceChange(video.id) }, label = { Text(video.metadata?.displayName ?: "未命名视频") }, colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("音量", style = MaterialTheme.typography.bodyMedium)
-                        Slider(audioVolumePercent.toFloat(), { onAudioVolumeChange(it.toLong()) }, valueRange = 0f..100f, modifier = Modifier.weight(1f))
-                        Text("$audioVolumePercent%", style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            PanelCard {
+                CardLabel("实时播放")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(InspectionMode.SPLIT, InspectionMode.BLINK).forEach { mode ->
+                        PanelChip(selected = inspectionMode == mode, onClick = { onInspectionModeChange(mode) }) { Text(mode.label) }
                     }
                 }
+                CardLabel("闪烁频率", top = 10.dp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(300L, 500L, 800L, 1_200L).forEach { interval ->
+                        PanelChip(selected = blinkIntervalMs == interval, onClick = { onBlinkIntervalChange(interval) }) { Text("${interval}ms") }
+                    }
+                }
+                CardLabel("步进", top = 10.dp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PanelChip(selected = stepMode == StepMode.TIME, onClick = { onStepModeChange(StepMode.TIME) }) { Text("时间") }
+                    PanelChip(selected = stepMode == StepMode.FRAME, onClick = { onStepModeChange(StepMode.FRAME) }) { Text("逐帧${referenceFrameRate?.let { " · ${it.toInt()}fps" } ?: ""}") }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    InspectionSettings.stepOptionsMs.forEach { option ->
+                        PanelChip(selected = stepMs == option, onClick = { onStepChange(option) }) { Text(formatStep(option)) }
+                    }
+                }
+                SwitchRow("视频标识与参数", isVideoOverlayEnabled, onVideoOverlayEnabledChange)
+                SwitchRow("性能覆盖", performanceOverlayEnabled, onPerformanceOverlayEnabledChange)
+                CardLabel("缓冲统计", top = 6.dp)
+                videos.forEach { video ->
+                    val bufferStat = bufferingStats[video.id]
+                    val count = bufferStat?.count ?: 0
+                    val seconds = bufferStat?.totalSeconds ?: 0L
+                    StatLine("视频 ${video.id.substringAfterLast('-').toInt() + 1}", if (count > 0) "$count 次 / ${seconds}s" else "0 次")
+                }
+                TextButton(onClick = onResetPerformance, modifier = Modifier.padding(top = 2.dp)) { Text("重置统计", style = MaterialTheme.typography.labelSmall) }
             }
         }
+        /* ============ 帧检查（含音频与标记，分散并入） ============ */
         if (showAllSections || section == ControlSection.ANALYZE) {
             ControlSectionTitle(Icons.Default.Analytics, "帧检查")
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FunctionIconButton("暂停帧检查", onOpenFrameInspection, !isFrameOperationRunning) { Icon(Icons.Default.Compare, null) }
+            PanelCard {
+                ActionButton(onClick = onOpenFrameInspection, enabled = !isFrameOperationRunning, filled = true) { Icon(Icons.Default.Compare, "暂停帧检查", modifier = Modifier.size(17.dp)); Text(" 暂停帧检查") }
+                Text("模式：分屏 / 叠加 / 擦除 / 闪烁 / 热力图", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                ActionButton(onClick = onAnalyzeFrame, enabled = !isFrameOperationRunning, filled = false, modifier = Modifier.padding(top = 8.dp)) { Icon(Icons.Default.Analytics, "分析当前帧", modifier = Modifier.size(17.dp)); Text(" 分析当前帧") }
+                CardLabel("对齐模式", top = 10.dp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AlignmentMode.entries.forEach { mode ->
+                        PanelChip(selected = alignmentMode == mode, onClick = { onAlignmentModeChange(mode) }) { Text(mode.displayName) }
                     }
-                    Text("模式：分屏 / 叠加 / 擦除 / 闪烁 / 热力图", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AlignmentMode.entries.forEach { mode ->
-                            FilterChip(selected = alignmentMode == mode, onClick = { onAlignmentModeChange(mode) }, label = { Text(mode.displayName) }, colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
+                }
+                CardLabel("分析目标", top = 10.dp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    videos.filter { !it.isReference }.forEach { video ->
+                        val number = video.id.substringAfterLast('-').toInt() + 1
+                        PanelChip(selected = analysisTargetSource == video.id, onClick = { onAnalysisTargetChange(video.id) }) { Text("视频 $number") }
+                    }
+                }
+                SwitchRow("框选 ROI", isRoiMode, onRoiModeChange, top = 8.dp)
+                if (roiRect != null) {
+                    Text("ROI: ${"%.0f".format(roiRect.left * 100)}%,${"%.0f".format(roiRect.top * 100)}% → ${"%.0f".format(roiRect.right * 100)}%,${"%.0f".format(roiRect.bottom * 100)}%", style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    TextButton(onClick = { onRoiChange(null); onRoiModeChange(false) }) { Text("清除 ROI", style = MaterialTheme.typography.labelSmall) }
+                }
+                SwitchRow("高级指标（PSNR/SSIM）", advancedMetricsExpanded, onAdvancedMetricsExpandedChange)
+                if (advancedMetricsExpanded) {
+                    Text("PSNR/SSIM 仅作为参考，不代表完整感知质量。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                CardLabel("监听音频源", top = 10.dp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    videos.forEachIndexed { index, video ->
+                        PanelChip(selected = audioSource == video.id, onClick = { onAudioSourceChange(video.id) }) { Text(video.metadata?.displayName ?: "未命名视频") }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    Text("音量", style = MaterialTheme.typography.bodyMedium)
+                    Slider(audioVolumePercent.toFloat(), { onAudioVolumeChange(it.toLong()) }, valueRange = 0f..100f, modifier = Modifier.weight(1f))
+                    Text("$audioVolumePercent%", style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                }
+                CardLabel("观察标记（${markers.size}）", top = 10.dp)
+                if (markers.isEmpty()) {
+                    Text("暂无标记", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                markers.forEachIndexed { index, marker ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        AssistChip(
+                            onClick = { onSeekMarker(marker.positionMs) },
+                            label = { Text("${formatTime(marker.positionMs)} · ${marker.label}${marker.note.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", style = MaterialTheme.typography.labelSmall) },
+                        )
+                        IconButton(onClick = { editingMarker = index to marker.note }, modifier = Modifier.size(24.dp)) {
+                            Text("✎", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
-                    }
-                    Text("分析目标", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        videos.filter { !it.isReference }.forEach { video ->
-                            val number = video.id.substringAfterLast('-').toInt() + 1
-                            FilterChip(selected = analysisTargetSource == video.id, onClick = { onAnalysisTargetChange(video.id) }, label = { Text("视频 $number") }, colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("框选 ROI", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Switch(checked = isRoiMode, onCheckedChange = { onRoiModeChange(it) })
-                    }
-                    if (roiRect != null) {
-                        Text("ROI: ${"%.0f".format(roiRect.left * 100)}%,${"%.0f".format(roiRect.top * 100)}% → ${"%.0f".format(roiRect.right * 100)}%,${"%.0f".format(roiRect.bottom * 100)}%", style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                        TextButton(onClick = { onRoiChange(null); onRoiModeChange(false) }) { Text("清除 ROI") }
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("高级指标（PSNR/SSIM）", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Switch(checked = advancedMetricsExpanded, onCheckedChange = onAdvancedMetricsExpandedChange)
-                    }
-                    if (advancedMetricsExpanded) {
-                        Text("PSNR/SSIM 仅作为参考，不代表完整感知质量。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FunctionIconButton("分析当前帧", onAnalyzeFrame, !isFrameOperationRunning) { Icon(Icons.Default.Analytics, null) }
-                        }
-                    }
-                    if (markers.isNotEmpty()) {
-                        Text("观察标记（${markers.size}）", style = MaterialTheme.typography.labelLarge)
-                        markers.forEachIndexed { index, marker ->
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                AssistChip(
-                                    onClick = { onSeekMarker(marker.positionMs) },
-                                    label = { Text("${formatTime(marker.positionMs)} · ${marker.label}${marker.note.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}") },
-                                )
-                                IconButton(onClick = { editingMarker = index to marker.note }, modifier = Modifier.size(24.dp)) {
-                                    Text("✎", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                }
-                                IconButton(onClick = { onDeleteMarker(index) }, modifier = Modifier.size(24.dp)) {
-                                    Text("×", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
-                                }
-                            }
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onSaveObservation),
-                    ) {
-                        Row(Modifier.padding(vertical = 11.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Check, "保存观察", tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(17.dp))
-                            Text(" 保存观察", style = MaterialTheme.typography.labelLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        IconButton(onClick = { onDeleteMarker(index) }, modifier = Modifier.size(24.dp)) {
+                            Text("×", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
+                ActionButton(onClick = onSaveObservation, enabled = true, filled = false, modifier = Modifier.padding(top = 10.dp)) { Icon(Icons.Default.Check, "保存观察", modifier = Modifier.size(17.dp)); Text(" 保存观察") }
             }
         }
     }
