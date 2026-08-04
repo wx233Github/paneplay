@@ -30,7 +30,7 @@ object ComparisonSessionCodec {
 
     fun decode(raw: String): ComparisonSession {
         val parts = raw.split("|")
-        require(parts.size in 6..21) { "Invalid comparison session." }
+        require(parts.size in 6..22) { "Invalid comparison session." }
         val hasMetadata = parts.size >= 9
         val offset = if (hasMetadata) 3 else 0
         return ComparisonSession(
