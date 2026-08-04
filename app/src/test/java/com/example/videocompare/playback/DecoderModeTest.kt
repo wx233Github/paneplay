@@ -19,7 +19,7 @@ class DecoderModeTest {
 
     @Test
     fun labelsAreStableForUi() {
-        assertEquals("硬解优先", DecoderMode.HARDWARE.label)
+        assertEquals("硬解", DecoderMode.HARDWARE.label)
         assertEquals("软解", DecoderMode.SOFTWARE.label)
     }
 }

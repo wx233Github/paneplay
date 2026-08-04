@@ -28,10 +28,10 @@ class ObservationEvidenceTest {
             mode = "分屏",
             roiLabel = null,
             metrics = null,
-            decoderLabel = "硬解优先",
+            decoderLabel = "硬解",
         )
 
-        assertTrue(metadata.contains("解码：硬解优先"))
+        assertTrue(metadata.contains("解码：硬解"))
     }
 
     @Test
