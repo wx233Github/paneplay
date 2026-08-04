@@ -1148,6 +1148,20 @@ private fun ControlPanel(
                         AssistChip(onClick = { onOffsetChange(video.id, offset + 100L) }, label = { Text("延后 100ms") })
                     }
                     StatLine("当前偏移", "${if (offset >= 0) "+" else ""}$offset ms")
+                    var offsetInput by remember(video.id, offset) { mutableStateOf(offset.toString()) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = offsetInput,
+                            onValueChange = { offsetInput = it },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("精确偏移（毫秒）") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        )
+                        TextButton(onClick = {
+                            offsetInput.toLongOrNull()?.let { onOffsetChange(video.id, it) }
+                        }) { Text("应用") }
+                    }
                 }
             }
             PanelCard {
