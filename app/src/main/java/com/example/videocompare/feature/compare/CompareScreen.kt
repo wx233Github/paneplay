@@ -1579,8 +1579,12 @@ private fun VideoMetadataOverlay(video: CompareVideo, onRoleChange: (String, Sou
         Modifier.fillMaxWidth().padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 左上：信息徽章（◆ 角色标签 + 源视频 + 参数）
-        Surface(shape = RoundedCornerShape(6.dp), color = Color.Black.copy(alpha = 0.55f)) {
+        // 左侧信息徽章：◆ 角色标签 + 源视频 + 参数；点击可分配角色（原右上角角色 chip 已移除）
+        Surface(
+            onClick = { showRoleDialog = true },
+            shape = RoundedCornerShape(6.dp),
+            color = Color.Black.copy(alpha = 0.55f),
+        ) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("◆", color = if (video.isReference) Color(0xFF7FC8FF) else Color(0xFFFFD28A), style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Text(" " + (if (video.isReference) "REF 源视频" else "CMP 对比"), color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
@@ -1588,21 +1592,6 @@ private fun VideoMetadataOverlay(video: CompareVideo, onRoleChange: (String, Sou
                     Text(" · $details", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
                 }
             }
-        }
-        Spacer(Modifier.weight(1f))
-        // 右上：角色 chip（点击切换角色）
-        Surface(
-            onClick = { showRoleDialog = true },
-            shape = RoundedCornerShape(50),
-            color = if (video.isReference) Color(0xFF7FC8FF) else Color(0xFFFFD28A),
-        ) {
-            Text(
-                roleLabel,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                color = if (video.isReference) Color(0xFF00293F) else Color(0xFF4A2E00),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-            )
         }
     }
     if (showRoleDialog) {
