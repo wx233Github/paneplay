@@ -458,6 +458,11 @@ fun CompareScreen(
                 onMuteChange = onMuteChange,
                 onAddMarker = { onAddMarker("标记") },
                 markers = markers,
+                audioSource = audioSource,
+                audioVolumePercent = audioVolumePercent,
+                onAudioSourceChange = onAudioSourceChange,
+                onAudioVolumeChange = onAudioVolumeChange,
+                videos = videos,
             )
         }
         if (layout == WorkspaceLayout.SIDE_CONTROLS) {
@@ -788,6 +793,11 @@ private fun TransportBar(
     onMuteChange: (Boolean) -> Unit,
     onAddMarker: () -> Unit,
     markers: List<com.example.videocompare.session.ObservationMarker>,
+    audioSource: String,
+    audioVolumePercent: Long,
+    onAudioSourceChange: (String) -> Unit,
+    onAudioVolumeChange: (Long) -> Unit,
+    videos: List<CompareVideo>,
 ) {
     Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Surface(
@@ -867,6 +877,23 @@ private fun TransportBar(
                         }
                     }
                 }
+            }
+            // 音频行：源切换 + 音量（晨光轻量紧凑行）
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("音频", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                videos.forEach { video ->
+                    val sourceName = video.metadata?.displayName ?: "视频 ${video.id.substringAfterLast('-').toInt() + 1}"
+                    PanelChip(selected = audioSource == video.id, onClick = { onAudioSourceChange(video.id) }) { Text(sourceName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+                Spacer(Modifier.weight(1f))
+                Icon(if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, "音量", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
+                Slider(
+                    audioVolumePercent.toFloat(),
+                    { onAudioVolumeChange(it.toLong()) },
+                    valueRange = 0f..100f,
+                    modifier = Modifier.width(110.dp),
+                )
+                Text("$audioVolumePercent%", style = MaterialTheme.typography.labelSmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         }
@@ -1149,13 +1176,14 @@ private fun ControlPanel(
                     }
                     StatLine("当前偏移", "${if (offset >= 0) "+" else ""}$offset ms")
                     var offsetInput by remember(video.id, offset) { mutableStateOf(offset.toString()) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedTextField(
                             value = offsetInput,
                             onValueChange = { offsetInput = it },
                             modifier = Modifier.weight(1f),
-                            label = { Text("精确偏移（毫秒）") },
+                            label = { Text("精确 ms") },
                             singleLine = true,
+                            textStyle = MaterialTheme.typography.bodySmall,
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                         )
                         TextButton(onClick = {
@@ -1246,17 +1274,6 @@ private fun ControlPanel(
                 SwitchRow("高级指标（PSNR/SSIM）", advancedMetricsExpanded, onAdvancedMetricsExpandedChange)
                 if (advancedMetricsExpanded) {
                     Text("PSNR/SSIM 仅作为参考，不代表完整感知质量。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                CardLabel("监听音频源", top = 10.dp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    videos.forEachIndexed { index, video ->
-                        PanelChip(selected = audioSource == video.id, onClick = { onAudioSourceChange(video.id) }) { Text(video.metadata?.displayName ?: "未命名视频") }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    Text("音量", style = MaterialTheme.typography.bodyMedium)
-                    Slider(audioVolumePercent.toFloat(), { onAudioVolumeChange(it.toLong()) }, valueRange = 0f..100f, modifier = Modifier.weight(1f))
-                    Text("$audioVolumePercent%", style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 }
                 CardLabel("观察标记（${markers.size}）", top = 10.dp)
                 if (markers.isEmpty()) {

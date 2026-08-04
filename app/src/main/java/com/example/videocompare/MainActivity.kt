@@ -1497,6 +1497,8 @@ class MainActivity : ComponentActivity() {
         alignmentMode = runCatching { AlignmentMode.valueOf(session.alignmentMode) }.getOrDefault(AlignmentMode.STRICT)
         advancedMetricsExpanded = session.advancedMetricsExpanded
         blinkIntervalMs = session.blinkIntervalMs.coerceIn(200L, 2_000L)
+        loopStartMs = session.loopStartMs
+        loopEndMs = session.loopEndMs
         refreshReferenceTimeline()
         }
     }
@@ -1528,6 +1530,8 @@ class MainActivity : ComponentActivity() {
                 alignmentMode = alignmentMode.name,
                 advancedMetricsExpanded = advancedMetricsExpanded,
                 blinkIntervalMs = blinkIntervalMs,
+                loopStartMs = loopStartMs,
+                loopEndMs = loopEndMs,
             ),
         )
     }

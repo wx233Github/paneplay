@@ -21,6 +21,8 @@ data class ComparisonSession(
     val alignmentMode: String = "STRICT",
     val advancedMetricsExpanded: Boolean = false,
     val blinkIntervalMs: Long = 500L,
+    val loopStartMs: Long = -1L,
+    val loopEndMs: Long = -1L,
 )
 
 data class ObservationMarker(

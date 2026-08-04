@@ -23,11 +23,14 @@ object ComparisonSessionCodec {
         session.inspectionMode.encodeField(),
         session.alignmentMode.encodeField(),
         session.advancedMetricsExpanded.toString(),
+        session.blinkIntervalMs.toString(),
+        session.loopStartMs.toString(),
+        session.loopEndMs.toString(),
     ).joinToString("|")
 
     fun decode(raw: String): ComparisonSession {
         val parts = raw.split("|")
-        require(parts.size in 6..19) { "Invalid comparison session." }
+        require(parts.size in 6..21) { "Invalid comparison session." }
         val hasMetadata = parts.size >= 9
         val offset = if (hasMetadata) 3 else 0
         return ComparisonSession(
@@ -58,6 +61,9 @@ object ComparisonSessionCodec {
             inspectionMode = parts.getOrNull(offset + 13)?.takeIf(String::isNotEmpty)?.decodeField() ?: "SPLIT",
             alignmentMode = parts.getOrNull(offset + 14)?.takeIf(String::isNotEmpty)?.decodeField() ?: "STRICT",
             advancedMetricsExpanded = parts.getOrNull(offset + 15)?.toBooleanStrictOrNull() ?: false,
+            blinkIntervalMs = parts.getOrNull(offset + 16)?.toLongOrNull()?.coerceIn(200L, 2_000L) ?: 500L,
+            loopStartMs = parts.getOrNull(offset + 17)?.toLongOrNull() ?: -1L,
+            loopEndMs = parts.getOrNull(offset + 18)?.toLongOrNull() ?: -1L,
         )
     }
 
