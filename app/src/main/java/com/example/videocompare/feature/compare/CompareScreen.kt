@@ -41,6 +41,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Difference
@@ -56,6 +57,9 @@ import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Switch
@@ -573,6 +577,24 @@ fun CompareScreen(
 
 
 @Composable
+private fun ParamRow(label: String, value: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        Icon(Icons.Default.ArrowDropDown, "切换", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+    }
+}
+
+private fun stepValue(stepMode: StepMode, stepMs: Long, referenceFrameRate: Float?): String = when (stepMode) {
+    StepMode.TIME -> "时间 · ${formatStep(stepMs)}"
+    StepMode.FRAME -> "逐帧${referenceFrameRate?.let { " · ${it.toInt()}fps" } ?: ""}"
+}
+
+@Composable
 private fun PanelCard(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -799,6 +821,8 @@ private fun TransportBar(
     onAudioVolumeChange: (Long) -> Unit,
     videos: List<CompareVideo>,
 ) {
+    var audioSourceMenuOpen by remember { mutableStateOf(false) }
+    var volumeMenuOpen by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -878,22 +902,31 @@ private fun TransportBar(
                     }
                 }
             }
-            // 音频行：源切换 + 音量（晨光轻量紧凑行）
+            // 音频行：源按键 + 音量按键（点按弹菜单，晨光无边框按钮）
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("音频", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                videos.forEach { video ->
-                    val sourceName = video.metadata?.displayName ?: "视频 ${video.id.substringAfterLast('-').toInt() + 1}"
-                    PanelChip(selected = audioSource == video.id, onClick = { onAudioSourceChange(video.id) }) { Text(sourceName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                val audioSourceName = videos.firstOrNull { it.id == audioSource }?.metadata?.displayName
+                    ?: "视频 ${audioSource.substringAfterLast('-').toIntOrNull()?.plus(1) ?: 1}"
+                Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { audioSourceMenuOpen = true }.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    Text("音频源 · $audioSourceName", style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                }
+                DropdownMenu(expanded = audioSourceMenuOpen, onDismissRequest = { audioSourceMenuOpen = false }) {
+                    videos.forEach { video ->
+                        val name = video.metadata?.displayName ?: "视频 ${video.id.substringAfterLast('-').toInt() + 1}"
+                        DropdownMenuItem(text = { Text(name) }, onClick = { onAudioSourceChange(video.id); audioSourceMenuOpen = false })
+                    }
                 }
                 Spacer(Modifier.weight(1f))
-                Icon(if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, "音量", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
-                Slider(
-                    audioVolumePercent.toFloat(),
-                    { onAudioVolumeChange(it.toLong()) },
-                    valueRange = 0f..100f,
-                    modifier = Modifier.width(110.dp),
-                )
-                Text("$audioVolumePercent%", style = MaterialTheme.typography.labelSmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { volumeMenuOpen = true }.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, "音量", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
+                        Text("${if (isMuted) "静音" else "$audioVolumePercent%"}", style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    }
+                }
+                DropdownMenu(expanded = volumeMenuOpen, onDismissRequest = { volumeMenuOpen = false }) {
+                    listOf(0L, 25L, 50L, 75L, 100L).forEach { level ->
+                        DropdownMenuItem(text = { Text(if (level == 0L) "静音" else "$level%") }, onClick = { onAudioVolumeChange(level); volumeMenuOpen = false })
+                    }
+                }
             }
         }
         }
@@ -1149,6 +1182,13 @@ private fun ControlPanel(
     showAllSections: Boolean = false,
 ) {
     var editingMarker by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var refMenuOpen by remember { mutableStateOf(false) }
+    var loopMenuOpen by remember { mutableStateOf(false) }
+    var modeMenuOpen by remember { mutableStateOf(false) }
+    var blinkMenuOpen by remember { mutableStateOf(false) }
+    var stepMenuOpen by remember { mutableStateOf(false) }
+    var alignMenuOpen by remember { mutableStateOf(false) }
+    var targetMenuOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (isFrameOperationRunning || activeOperationMessage != null) {
             Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelLarge)
@@ -1158,53 +1198,47 @@ private fun ControlPanel(
         if (showAllSections || section == ControlSection.SYNC) {
             ControlSectionTitle(Icons.Default.Sync, "同步与偏移")
             PanelCard {
-                CardLabel("参考路")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val refNumber = videos.indexOfFirst { it.isReference }.let { if (it >= 0) it + 1 else 1 }
+                ParamRow("参考路", "视频 $refNumber") { refMenuOpen = true }
+                DropdownMenu(expanded = refMenuOpen, onDismissRequest = { refMenuOpen = false }) {
                     videos.forEach { video ->
-                        val number = video.id.substringAfterLast('-').toInt() + 1
-                        PanelChip(selected = video.isReference, onClick = { onReferenceSourceChange(video.id) }) { Text("视频 $number") }
+                        val n = video.id.substringAfterLast('-').toInt() + 1
+                        DropdownMenuItem(text = { Text("视频 $n") }, onClick = { onReferenceSourceChange(video.id); refMenuOpen = false })
                     }
                 }
-                CardLabel("偏移", top = 10.dp)
                 videos.filter { !it.isReference }.forEach { video ->
                     val number = video.id.substringAfterLast('-').toInt() + 1
                     val offset = offsetsMs[video.id] ?: 0L
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("视频 $number", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        AssistChip(onClick = { onOffsetChange(video.id, offset - 100L) }, label = { Text("提前 100ms") })
-                        AssistChip(onClick = { onOffsetChange(video.id, offset + 100L) }, label = { Text("延后 100ms") })
-                    }
-                    StatLine("当前偏移", "${if (offset >= 0) "+" else ""}$offset ms")
+                    var offsetMenuOpen by remember(video.id) { mutableStateOf(false) }
+                    var customOffsetVisible by remember(video.id) { mutableStateOf(false) }
                     var offsetInput by remember(video.id, offset) { mutableStateOf(offset.toString()) }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            value = offsetInput,
-                            onValueChange = { offsetInput = it },
-                            modifier = Modifier.weight(1f),
-                            label = { Text("精确 ms") },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodySmall,
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    ParamRow("视频 $number 偏移", "${if (offset >= 0) "+" else ""}$offset ms") { offsetMenuOpen = true }
+                    DropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
+                        listOf(-500L, -100L, -50L, 50L, 100L, 500L).forEach { delta ->
+                            DropdownMenuItem(text = { Text(if (delta > 0) "延后 ${delta}ms" else "提前 ${-delta}ms") }, onClick = { onOffsetChange(video.id, offset + delta); offsetMenuOpen = false })
+                        }
+                        DropdownMenuItem(text = { Text("自定义…") }, onClick = { offsetMenuOpen = false; customOffsetVisible = true })
+                    }
+                    if (customOffsetVisible) {
+                        AlertDialog(
+                            onDismissRequest = { customOffsetVisible = false },
+                            title = { Text("视频 $number 偏移") },
+                            text = { OutlinedTextField(value = offsetInput, onValueChange = { offsetInput = it }, label = { Text("毫秒（正=延后）") }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)) },
+                            confirmButton = { TextButton(onClick = { offsetInput.toLongOrNull()?.let { onOffsetChange(video.id, it) }; customOffsetVisible = false }) { Text("应用") } },
+                            dismissButton = { TextButton(onClick = { customOffsetVisible = false }) { Text("取消") } },
                         )
-                        TextButton(onClick = {
-                            offsetInput.toLongOrNull()?.let { onOffsetChange(video.id, it) }
-                        }) { Text("应用") }
                     }
                 }
-            }
-            PanelCard {
-                CardLabel("循环播放")
-                when {
-                    loopStartMs >= 0L && loopEndMs > loopStartMs ->
-                        Text("循环 ${formatTime(loopStartMs)} → ${formatTime(loopEndMs)}", style = MaterialTheme.typography.bodyMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                    loopStartMs >= 0L ->
-                        Text("起点已设 ${formatTime(loopStartMs)}，播放到目标位置后设终点", style = MaterialTheme.typography.bodyMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                    else -> Text("未设置循环", style = MaterialTheme.typography.bodyMedium)
+                val loopValue = when {
+                    loopStartMs >= 0L && loopEndMs > loopStartMs -> "循环 ${formatTime(loopStartMs)} → ${formatTime(loopEndMs)}"
+                    loopStartMs >= 0L -> "起点 ${formatTime(loopStartMs)}"
+                    else -> "未设置"
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    PanelChip(selected = loopStartMs >= 0L && loopEndMs <= loopStartMs, onClick = onSetLoopStart) { Text("设起点") }
-                    PanelChip(selected = loopStartMs >= 0L && loopEndMs > loopStartMs, onClick = onSetLoopEnd) { Text("设终点") }
-                    PanelChip(selected = false, onClick = onClearLoop) { Text("清除") }
+                ParamRow("循环播放", loopValue) { loopMenuOpen = true }
+                DropdownMenu(expanded = loopMenuOpen, onDismissRequest = { loopMenuOpen = false }) {
+                    DropdownMenuItem(text = { Text("设起点（当前位置）") }, onClick = { onSetLoopStart(); loopMenuOpen = false })
+                    DropdownMenuItem(text = { Text("设终点（当前位置）") }, onClick = { onSetLoopEnd(); loopMenuOpen = false })
+                    DropdownMenuItem(text = { Text("清除循环") }, onClick = { onClearLoop(); loopMenuOpen = false })
                 }
             }
         }
@@ -1212,31 +1246,46 @@ private fun ControlPanel(
         if (showAllSections || section == ControlSection.INSPECT) {
             ControlSectionTitle(Icons.Default.Visibility, "检查模式")
             PanelCard {
-                CardLabel("实时播放")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ParamRow("播放模式", inspectionMode.label) { modeMenuOpen = true }
+                DropdownMenu(expanded = modeMenuOpen, onDismissRequest = { modeMenuOpen = false }) {
                     listOf(InspectionMode.SPLIT, InspectionMode.BLINK).forEach { mode ->
-                        PanelChip(selected = inspectionMode == mode, onClick = { onInspectionModeChange(mode) }) { Text(mode.label) }
+                        DropdownMenuItem(text = { Text(mode.label) }, onClick = { onInspectionModeChange(mode); modeMenuOpen = false })
                     }
                 }
-                CardLabel("闪烁频率", top = 10.dp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(300L, 500L, 800L, 1_200L).forEach { interval ->
-                        PanelChip(selected = blinkIntervalMs == interval, onClick = { onBlinkIntervalChange(interval) }) { Text("${interval}ms") }
+                if (inspectionMode == InspectionMode.BLINK) {
+                    ParamRow("闪烁频率", "${blinkIntervalMs}ms") { blinkMenuOpen = true }
+                    DropdownMenu(expanded = blinkMenuOpen, onDismissRequest = { blinkMenuOpen = false }) {
+                        listOf(300L, 500L, 800L, 1_200L).forEach { interval ->
+                            DropdownMenuItem(text = { Text("${interval}ms") }, onClick = { onBlinkIntervalChange(interval); blinkMenuOpen = false })
+                        }
                     }
                 }
-                CardLabel("步进", top = 10.dp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PanelChip(selected = stepMode == StepMode.TIME, onClick = { onStepModeChange(StepMode.TIME) }) { Text("时间") }
-                    PanelChip(selected = stepMode == StepMode.FRAME, onClick = { onStepModeChange(StepMode.FRAME) }) { Text("逐帧${referenceFrameRate?.let { " · ${it.toInt()}fps" } ?: ""}") }
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ParamRow("步进", stepValue(stepMode, stepMs, referenceFrameRate)) { stepMenuOpen = true }
+                DropdownMenu(expanded = stepMenuOpen, onDismissRequest = { stepMenuOpen = false }) {
+                    DropdownMenuItem(text = { Text("时间模式") }, onClick = { onStepModeChange(StepMode.TIME); stepMenuOpen = false })
+                    DropdownMenuItem(text = { Text("逐帧模式") }, onClick = { onStepModeChange(StepMode.FRAME); stepMenuOpen = false })
+                    HorizontalDivider()
                     InspectionSettings.stepOptionsMs.forEach { option ->
-                        PanelChip(selected = stepMs == option, onClick = { onStepChange(option) }) { Text(formatStep(option)) }
+                        DropdownMenuItem(text = { Text("步长 ${formatStep(option)}") }, onClick = { onStepChange(option); stepMenuOpen = false })
                     }
                 }
                 SwitchRow("视频标识与参数", isVideoOverlayEnabled, onVideoOverlayEnabledChange)
                 SwitchRow("性能覆盖", performanceOverlayEnabled, onPerformanceOverlayEnabledChange)
-                CardLabel("缓冲统计", top = 6.dp)
+            }
+            PanelCard {
+                CardLabel("媒体信息")
+                videos.forEach { video ->
+                    val number = video.id.substringAfterLast('-').toInt() + 1
+                    val metadata = video.metadata
+                    val info = metadata?.let {
+                        "${it.width}×${it.height} · ${VideoMetadataLabel.format(it.width, it.height, it.mimeType, it.frameRate, it.bitrateBps)}"
+                    } ?: "未知"
+                    val decoder = playbackTelemetry[video.id]?.decoderLabel ?: "--"
+                    StatLine("视频 $number", "$info · 解码 $decoder")
+                }
+            }
+            PanelCard {
+                CardLabel("缓冲统计")
                 videos.forEach { video ->
                     val bufferStat = bufferingStats[video.id]
                     val count = bufferStat?.count ?: 0
@@ -1246,24 +1295,25 @@ private fun ControlPanel(
                 TextButton(onClick = onResetPerformance, modifier = Modifier.padding(top = 2.dp)) { Text("重置统计", style = MaterialTheme.typography.labelSmall) }
             }
         }
-        /* ============ 帧检查（含音频与标记，分散并入） ============ */
+        /* ============ 帧检查 ============ */
         if (showAllSections || section == ControlSection.ANALYZE) {
             ControlSectionTitle(Icons.Default.Analytics, "帧检查")
             PanelCard {
                 ActionButton(onClick = onOpenFrameInspection, enabled = !isFrameOperationRunning, filled = true) { Icon(Icons.Default.Compare, "暂停帧检查", modifier = Modifier.size(17.dp)); Text(" 暂停帧检查") }
                 Text("模式：分屏 / 叠加 / 擦除 / 闪烁 / 热力图", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
                 ActionButton(onClick = onAnalyzeFrame, enabled = !isFrameOperationRunning, filled = false, modifier = Modifier.padding(top = 8.dp)) { Icon(Icons.Default.Analytics, "分析当前帧", modifier = Modifier.size(17.dp)); Text(" 分析当前帧") }
-                CardLabel("对齐模式", top = 10.dp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ParamRow("对齐模式", alignmentMode.displayName) { alignMenuOpen = true }
+                DropdownMenu(expanded = alignMenuOpen, onDismissRequest = { alignMenuOpen = false }) {
                     AlignmentMode.entries.forEach { mode ->
-                        PanelChip(selected = alignmentMode == mode, onClick = { onAlignmentModeChange(mode) }) { Text(mode.displayName) }
+                        DropdownMenuItem(text = { Text(mode.displayName) }, onClick = { onAlignmentModeChange(mode); alignMenuOpen = false })
                     }
                 }
-                CardLabel("分析目标", top = 10.dp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val targetNumber = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull()?.let { it + 1 } ?: 1
+                ParamRow("分析目标", "视频 $targetNumber") { targetMenuOpen = true }
+                DropdownMenu(expanded = targetMenuOpen, onDismissRequest = { targetMenuOpen = false }) {
                     videos.filter { !it.isReference }.forEach { video ->
-                        val number = video.id.substringAfterLast('-').toInt() + 1
-                        PanelChip(selected = analysisTargetSource == video.id, onClick = { onAnalysisTargetChange(video.id) }) { Text("视频 $number") }
+                        val n = video.id.substringAfterLast('-').toInt() + 1
+                        DropdownMenuItem(text = { Text("视频 $n") }, onClick = { onAnalysisTargetChange(video.id); targetMenuOpen = false })
                     }
                 }
                 SwitchRow("框选 ROI", isRoiMode, onRoiModeChange, top = 8.dp)
