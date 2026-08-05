@@ -599,18 +599,20 @@ private fun ParamRow(label: String, value: String, onTap: (Offset) -> Unit) {
 private fun ParamRowMenu(
     label: String,
     value: String,
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    content: @Composable () -> Unit,
+    content: @Composable (dismiss: () -> Unit) -> Unit,
 ) {
     Box(Modifier.fillMaxWidth()) {
+        var open by remember { mutableStateOf(false) }
         var tapOffset by remember { mutableStateOf(Offset.Zero) }
-        ParamRow(label, value) { tapOffset = it }
-        if (expanded) {
+        ParamRow(label, value) {
+            tapOffset = it
+            open = true
+        }
+        if (open) {
             Popup(
                 alignment = Alignment.TopStart,
                 offset = IntOffset(0, (tapOffset.y + 28f).toInt()),
-                onDismissRequest = onDismiss,
+                onDismissRequest = { open = false },
             ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -619,7 +621,7 @@ private fun ParamRowMenu(
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                        content()
+                        content { open = false }
                     }
                 }
             }
@@ -919,7 +921,7 @@ private fun TransportBar(
                 }
                 IconButton(onClick = { onStep(1L) }, modifier = Modifier.size(42.dp)) { Icon(Icons.Default.SkipNext, "前进 $effectiveStep 毫秒", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.fillMaxWidth().wrapContentWidth(Alignment.End)) {
+                Box {
                     Box(
                         Modifier.clip(RoundedCornerShape(8.dp)).clickable { volumeMenuOpen = true }.padding(horizontal = 6.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center,
@@ -1241,27 +1243,24 @@ private fun ControlPanel(
             ControlSectionTitle(Icons.Default.Sync, "同步与偏移")
             PanelCard {
                 val refNumber = videos.indexOfFirst { it.isReference }.let { if (it >= 0) it + 1 else 1 }
-                ParamRowMenu("参考路", "视频 $refNumber", expanded = refMenuOpen, onDismiss = { refMenuOpen = false }) {
-                                    videos.forEach { video ->
-                                        val n = video.id.substringAfterLast('-').toInt() + 1
-                                        DropdownMenuItem(text = { Text("视频 $n") }, onClick = { onReferenceSourceChange(video.id); refMenuOpen = false })
-                                    }
-            }
-            }
-            videos.filter { !it.isReference }.forEach { video ->
+                ParamRowMenu("参考路", "视频 $refNumber") { dismiss ->
+                    videos.forEach { video ->
+                        val n = video.id.substringAfterLast('-').toInt() + 1
+                        DropdownMenuItem(text = { Text("视频 $n") }, onClick = { onReferenceSourceChange(video.id); dismiss() })
+                    }
+                }
+                videos.filter { !it.isReference }.forEach { video ->
                 val number = video.id.substringAfterLast('-').toInt() + 1
                 val offset = offsetsMs[video.id] ?: 0L
                 var offsetMenuOpen by remember(video.id) { mutableStateOf(false) }
                 var customOffsetVisible by remember(video.id) { mutableStateOf(false) }
                 var offsetInput by remember(video.id, offset) { mutableStateOf(offset.toString()) }
-                Box(Modifier.fillMaxWidth()) {
-                    ParamRow("视频 $number 偏移", "${if (offset >= 0) "+" else ""}$offset ms") { offsetMenuOpen = true }
-                    DropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
-                                            listOf(-500L, -100L, -50L, 50L, 100L, 500L).forEach { delta ->
-                                                DropdownMenuItem(text = { Text(if (delta > 0) "延后 ${delta}ms" else "提前 ${-delta}ms") }, onClick = { onOffsetChange(video.id, offset + delta); offsetMenuOpen = false })
-                                            }
-                                            DropdownMenuItem(text = { Text("自定义…") }, onClick = { offsetMenuOpen = false; customOffsetVisible = true })
-}
+                ParamRowMenu("视频 $number 偏移", "${if (offset >= 0) "+" else ""}$offset ms") { dismiss ->
+                    listOf(-500L, -100L, -50L, 50L, 100L, 500L).forEach { delta ->
+                        DropdownMenuItem(text = { Text(if (delta > 0) "延后 ${delta}ms" else "提前 ${-delta}ms") }, onClick = { onOffsetChange(video.id, offset + delta); dismiss() })
+                    }
+                    DropdownMenuItem(text = { Text("自定义…") }, onClick = { dismiss(); customOffsetVisible = true })
+                }
                     if (customOffsetVisible) {
                         AlertDialog(
                             onDismissRequest = { customOffsetVisible = false },
@@ -1277,11 +1276,11 @@ private fun ControlPanel(
                     loopStartMs >= 0L -> "起点 ${formatTime(loopStartMs)}"
                     else -> "未设置"
                 }
-                ParamRowMenu("循环播放", loopValue, expanded = loopMenuOpen, onDismiss = { loopMenuOpen = false }) {
-                                    DropdownMenuItem(text = { Text("设起点（当前位置）") }, onClick = { onSetLoopStart(); loopMenuOpen = false })
-                                    DropdownMenuItem(text = { Text("设终点（当前位置）") }, onClick = { onSetLoopEnd(); loopMenuOpen = false })
-                                    DropdownMenuItem(text = { Text("清除循环") }, onClick = { onClearLoop(); loopMenuOpen = false })
-            }
+                ParamRowMenu("循环播放", loopValue) { dismiss ->
+                    DropdownMenuItem(text = { Text("设起点（当前位置）") }, onClick = { onSetLoopStart(); dismiss() })
+                    DropdownMenuItem(text = { Text("设终点（当前位置）") }, onClick = { onSetLoopEnd(); dismiss() })
+                    DropdownMenuItem(text = { Text("清除循环") }, onClick = { onClearLoop(); dismiss() })
+                }
             }
         }
     }
@@ -1289,23 +1288,23 @@ private fun ControlPanel(
     if (showAllSections || section == ControlSection.INSPECT) {
         ControlSectionTitle(Icons.Default.Visibility, "检查模式")
         PanelCard {
-            ParamRowMenu("播放模式", inspectionMode.label, expanded = modeMenuOpen, onDismiss = { modeMenuOpen = false }) {
+            ParamRowMenu("播放模式", inspectionMode.label) { dismiss ->
                 listOf(InspectionMode.SPLIT, InspectionMode.BLINK).forEach { mode ->
-                    DropdownMenuItem(text = { Text(mode.label) }, onClick = { onInspectionModeChange(mode); modeMenuOpen = false })
+                    DropdownMenuItem(text = { Text(mode.label) }, onClick = { onInspectionModeChange(mode); dismiss() })
                 }
         }
         if (inspectionMode == InspectionMode.BLINK) {
-            ParamRowMenu("闪烁频率", "${blinkIntervalMs}ms", expanded = blinkMenuOpen, onDismiss = { blinkMenuOpen = false }) {
+            ParamRowMenu("闪烁频率", "${blinkIntervalMs}ms") { dismiss ->
                 listOf(300L, 500L, 800L, 1_200L).forEach { interval ->
-                    DropdownMenuItem(text = { Text("${interval}ms") }, onClick = { onBlinkIntervalChange(interval); blinkMenuOpen = false })
+                    DropdownMenuItem(text = { Text("${interval}ms") }, onClick = { onBlinkIntervalChange(interval); dismiss() })
                 }
             }
-            ParamRowMenu("步进", stepValue(stepMode, stepMs, referenceFrameRate), expanded = stepMenuOpen, onDismiss = { stepMenuOpen = false }) {
-                DropdownMenuItem(text = { Text("时间模式") }, onClick = { onStepModeChange(StepMode.TIME); stepMenuOpen = false })
-                DropdownMenuItem(text = { Text("逐帧模式") }, onClick = { onStepModeChange(StepMode.FRAME); stepMenuOpen = false })
+            ParamRowMenu("步进", stepValue(stepMode, stepMs, referenceFrameRate)) { dismiss ->
+                DropdownMenuItem(text = { Text("时间模式") }, onClick = { onStepModeChange(StepMode.TIME); dismiss() })
+                DropdownMenuItem(text = { Text("逐帧模式") }, onClick = { onStepModeChange(StepMode.FRAME); dismiss() })
                 HorizontalDivider()
                 InspectionSettings.stepOptionsMs.forEach { option ->
-                    DropdownMenuItem(text = { Text("步长 ${formatStep(option)}") }, onClick = { onStepChange(option); stepMenuOpen = false })
+                    DropdownMenuItem(text = { Text("步长 ${formatStep(option)}") }, onClick = { onStepChange(option); dismiss() })
                 }
             }
                 SwitchRow("视频标识与参数", isVideoOverlayEnabled, onVideoOverlayEnabledChange)
@@ -1341,16 +1340,16 @@ private fun ControlPanel(
                 ActionButton(onClick = onOpenFrameInspection, enabled = !isFrameOperationRunning, filled = true) { Icon(Icons.Default.Compare, "暂停帧检查", modifier = Modifier.size(17.dp)); Text(" 暂停帧检查") }
                 Text("模式：分屏 / 叠加 / 擦除 / 闪烁 / 热力图", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
                 ActionButton(onClick = onAnalyzeFrame, enabled = !isFrameOperationRunning, filled = false, modifier = Modifier.padding(top = 8.dp)) { Icon(Icons.Default.Analytics, "分析当前帧", modifier = Modifier.size(17.dp)); Text(" 分析当前帧") }
-                ParamRowMenu("对齐模式", alignmentMode.displayName, expanded = alignMenuOpen, onDismiss = { alignMenuOpen = false }) {
+                ParamRowMenu("对齐模式", alignmentMode.displayName) { dismiss ->
                     AlignmentMode.entries.forEach { mode ->
-                        DropdownMenuItem(text = { Text(mode.displayName) }, onClick = { onAlignmentModeChange(mode); alignMenuOpen = false })
+                        DropdownMenuItem(text = { Text(mode.displayName) }, onClick = { onAlignmentModeChange(mode); dismiss() })
                     }
                 }
                 val targetNumber = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull()?.let { it + 1 } ?: 1
-                ParamRowMenu("分析目标", "视频 $targetNumber", expanded = targetMenuOpen, onDismiss = { targetMenuOpen = false }) {
+                ParamRowMenu("分析目标", "视频 $targetNumber") { dismiss ->
                     videos.filter { !it.isReference }.forEach { video ->
                         val n = video.id.substringAfterLast('-').toInt() + 1
-                        DropdownMenuItem(text = { Text("视频 $n") }, onClick = { onAnalysisTargetChange(video.id); targetMenuOpen = false })
+                        DropdownMenuItem(text = { Text("视频 $n") }, onClick = { onAnalysisTargetChange(video.id); dismiss() })
                     }
                 }
                 SwitchRow("框选 ROI", isRoiMode, onRoiModeChange, top = 8.dp)
