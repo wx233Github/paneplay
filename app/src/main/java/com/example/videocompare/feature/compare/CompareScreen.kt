@@ -120,6 +120,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
+import kotlin.math.roundToInt
 import com.example.videocompare.analysis.AlignmentMode
 import com.example.videocompare.analysis.FramePair
 import com.example.videocompare.analysis.SeekPreviewPair
@@ -583,10 +584,10 @@ fun CompareScreen(
 
 
 @Composable
-private fun ParamRow(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun ParamRow(label: String, value: String, modifier: Modifier = Modifier, onTap: (Offset) -> Unit) {
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).pointerInput(label) {
-            detectTapGestures { offset -> onClick() }
+            detectTapGestures { offset -> onTap(offset) }
         }.padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -606,20 +607,34 @@ private fun ParamRowMenu(
 ) {
     Box(Modifier.fillMaxWidth()) {
         var open by remember { mutableStateOf(false) }
+        var tapOffset by remember { mutableStateOf(Offset.Zero) }
         var rowHeightPx by remember { mutableStateOf(0f) }
         ParamRow(
             label,
             value,
             modifier = Modifier.onGloballyPositioned { rowHeightPx = it.size.height.toFloat() },
-        ) { open = true }
+        ) {
+            tapOffset = it
+            open = true
+        }
         if (open) {
             val density = LocalDensity.current
-            val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
-            // 自适应：行下方空间不足时弹到选项上方，避免遮挡
-            val below = rowHeightPx + 220f < screenHeightPx
+            val cfg = LocalConfiguration.current
+            val screenW = with(density) { cfg.screenWidthDp.dp.toPx() }
+            val screenH = with(density) { cfg.screenHeightDp.dp.toPx() }
+            // 估算菜单尺寸（菜单项 4~6 行）
+            val estW = 220f
+            val estH = 260f
+            // 自适应定位：优先弹在点击点下方/右侧，空间不足则翻转，确保不遮点击处且不出屏
+            val offsetX = when {
+                tapOffset.x + estW < screenW -> tapOffset.x
+                tapOffset.x - estW > 0f -> tapOffset.x - estW
+                else -> 0f
+            }
+            val offsetY = if (tapOffset.y + estH < screenH) tapOffset.y + 8f else tapOffset.y - estH + rowHeightPx
             Popup(
-                alignment = if (below) Alignment.TopStart else Alignment.BottomStart,
-                offset = if (below) IntOffset(0, rowHeightPx.toInt() + 4) else IntOffset(0, -8),
+                alignment = Alignment.TopStart,
+                offset = IntOffset(offsetX.roundToInt(), offsetY.roundToInt()),
                 onDismissRequest = { open = false },
             ) {
                 Surface(
@@ -628,7 +643,10 @@ private fun ParamRowMenu(
                     shadowElevation = 8.dp,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
-                    Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    Column(
+                        Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
+                    ) {
                         content { open = false }
                     }
                 }
@@ -979,8 +997,8 @@ private fun TransportBar(
                     }
                     if (volumeMenuOpen) {
                         Popup(
-                            alignment = Alignment.BottomEnd,
-                            offset = IntOffset(0, -10),
+                            alignment = Alignment.TopEnd,
+                            offset = IntOffset(0, 6),
                             onDismissRequest = { volumeMenuOpen = false },
                         ) {
                             Surface(
@@ -988,7 +1006,7 @@ private fun TransportBar(
                                 color = MaterialTheme.colorScheme.surface,
                                 shadowElevation = 6.dp,
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(horizontal = 10.dp, vertical = 5.dp)) {
                                     Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { onMuteChange(!isMuted) }.padding(2.dp)) {
                                         Icon(
                                             if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
@@ -1004,7 +1022,7 @@ private fun TransportBar(
                                             if (v > 0f && isMuted) onMuteChange(false)
                                         },
                                         valueRange = 0f..100f,
-                                        modifier = Modifier.width(140.dp),
+                                        modifier = Modifier.width(130.dp),
                                     )
                                     Text("$audioVolumePercent%", style = MaterialTheme.typography.labelSmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                                 }
