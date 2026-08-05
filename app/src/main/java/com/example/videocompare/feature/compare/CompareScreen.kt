@@ -106,10 +106,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
@@ -611,7 +613,8 @@ private fun ParamRowMenu(
             modifier = Modifier.onGloballyPositioned { rowHeightPx = it.size.height.toFloat() },
         ) { open = true }
         if (open) {
-            val screenHeightPx = LocalConfiguration.current.screenHeightDp.dp.toPx()
+            val density = LocalDensity.current
+            val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
             // 自适应：行下方空间不足时弹到选项上方，避免遮挡
             val below = rowHeightPx + 220f < screenHeightPx
             Popup(
@@ -625,7 +628,7 @@ private fun ParamRowMenu(
                     shadowElevation = 8.dp,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
-                    Column(Modifier.width(androidx.compose.ui.unit.IntrinsicSize.Min).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                         content { open = false }
                     }
                 }
