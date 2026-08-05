@@ -586,15 +586,22 @@ fun CompareScreen(
 @Composable
 private fun ParamRow(label: String, value: String, modifier: Modifier = Modifier, onTap: (Offset) -> Unit) {
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).pointerInput(label) {
-            detectTapGestures { offset -> onTap(offset) }
-        }.padding(vertical = 9.dp),
+        modifier.fillMaxWidth().padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-        Icon(Icons.Default.ArrowDropDown, "切换", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        // 只有右侧选项区（当前值 + 箭头）可点击触发，label 区域不触发
+        Box(
+            Modifier.clip(RoundedCornerShape(8.dp)).pointerInput(label) {
+                detectTapGestures { offset -> onTap(offset) }
+            }.padding(horizontal = 6.dp, vertical = 2.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(value, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Icon(Icons.Default.ArrowDropDown, "切换", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            }
+        }
     }
 }
 
@@ -664,7 +671,7 @@ private fun CompactMenuItem(text: String, onClick: () -> Unit, selected: Boolean
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp),
-        style = MaterialTheme.typography.bodyMedium,
+        fontSize = 13.sp,
         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
     )
 }
@@ -692,7 +699,9 @@ private fun PanelCard(content: @Composable () -> Unit) {
 private fun CardLabel(text: String, top: androidx.compose.ui.unit.Dp = 0.dp) {
     Text(
         text,
-        style = MaterialTheme.typography.labelLarge,
+        fontSize = 11.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = if (top > 0.dp) Modifier.padding(top = top) else Modifier,
     )
 }
@@ -725,7 +734,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
         Modifier.fillMaxWidth().then(if (top > 0.dp) Modifier.padding(top = top) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(label, Modifier.weight(1f), fontSize = 13.sp)
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
@@ -751,8 +760,8 @@ private fun ActionButton(onClick: () -> Unit, enabled: Boolean, filled: Boolean,
 @Composable
 private fun ControlSectionTitle(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-        Text(" " + label, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+        Text(" " + label, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
     }
 }
 
@@ -993,9 +1002,10 @@ private fun TransportBar(
                         )
                     }
                     if (volumeMenuOpen) {
+                        // 传输条在屏幕底部，弹下方会出屏/遮挡：弹图标上方，向上展开
                         Popup(
-                            alignment = Alignment.TopEnd,
-                            offset = IntOffset(0, 6),
+                            alignment = Alignment.BottomEnd,
+                            offset = IntOffset(0, -40),
                             onDismissRequest = { volumeMenuOpen = false },
                         ) {
                             Surface(
