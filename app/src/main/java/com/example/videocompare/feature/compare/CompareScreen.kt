@@ -581,10 +581,10 @@ fun CompareScreen(
 
 
 @Composable
-private fun ParamRow(label: String, value: String, onTap: (Offset) -> Unit) {
+private fun ParamRow(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).pointerInput(label) {
-            detectTapGestures { offset -> onTap(offset) }
+        modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).pointerInput(label) {
+            detectTapGestures { offset -> onClick() }
         }.padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -604,15 +604,19 @@ private fun ParamRowMenu(
 ) {
     Box(Modifier.fillMaxWidth()) {
         var open by remember { mutableStateOf(false) }
-        var tapOffset by remember { mutableStateOf(Offset.Zero) }
-        ParamRow(label, value) {
-            tapOffset = it
-            open = true
-        }
+        var rowHeightPx by remember { mutableStateOf(0f) }
+        ParamRow(
+            label,
+            value,
+            modifier = Modifier.onGloballyPositioned { rowHeightPx = it.size.height.toFloat() },
+        ) { open = true }
         if (open) {
+            val screenHeightPx = LocalConfiguration.current.screenHeightDp.dp.toPx()
+            // 自适应：行下方空间不足时弹到选项上方，避免遮挡
+            val below = rowHeightPx + 220f < screenHeightPx
             Popup(
-                alignment = Alignment.TopStart,
-                offset = IntOffset(0, (tapOffset.y + 28f).toInt()),
+                alignment = if (below) Alignment.TopStart else Alignment.BottomStart,
+                offset = if (below) IntOffset(0, rowHeightPx.toInt() + 4) else IntOffset(0, -8),
                 onDismissRequest = { open = false },
             ) {
                 Surface(
@@ -621,13 +625,30 @@ private fun ParamRowMenu(
                     shadowElevation = 8.dp,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
-                    Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    Column(Modifier.width(androidx.compose.ui.unit.IntrinsicSize.Min).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                         content { open = false }
                     }
                 }
             }
         }
     }
+}
+
+/** 紧凑菜单项：宽度随内容自适应，不占多余空间 */
+@Composable
+private fun CompactMenuItem(text: String, onClick: () -> Unit, selected: Boolean = false) {
+    Text(
+        text,
+        modifier = Modifier
+            .wrapContentWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 private fun stepValue(stepMode: StepMode, stepMs: Long, referenceFrameRate: Float?): String = when (stepMode) {
@@ -955,8 +976,8 @@ private fun TransportBar(
                     }
                     if (volumeMenuOpen) {
                         Popup(
-                            alignment = Alignment.TopEnd,
-                            offset = IntOffset(0, 8),
+                            alignment = Alignment.BottomEnd,
+                            offset = IntOffset(0, -10),
                             onDismissRequest = { volumeMenuOpen = false },
                         ) {
                             Surface(
@@ -1282,9 +1303,9 @@ private fun ControlPanel(
                     var offsetInput by remember(video.id, offset) { mutableStateOf(offset.toString()) }
                     ParamRowMenu("视频 $number 偏移", "${if (offset >= 0) "+" else ""}$offset ms") { dismiss ->
                         listOf(-100L, -500L, 100L, 500L).forEach { delta ->
-                            DropdownMenuItem(text = { Text(if (delta > 0) "延后 ${delta}ms" else "提前 ${-delta}ms") }, onClick = { onOffsetChange(video.id, offset + delta); dismiss() })
+                            CompactMenuItem(if (delta > 0) "延后 ${delta}ms" else "提前 ${-delta}ms", { onOffsetChange(video.id, offset + delta); dismiss() })
                         }
-                        DropdownMenuItem(text = { Text("自定义…") }, onClick = { dismiss(); customOffsetVisible = true })
+                        CompactMenuItem("自定义…", { dismiss(); customOffsetVisible = true })
                     }
                     if (customOffsetVisible) {
                         AlertDialog(
@@ -1316,22 +1337,22 @@ private fun ControlPanel(
             PanelCard {
                 ParamRowMenu("播放模式", inspectionMode.label) { dismiss ->
                     listOf(InspectionMode.SPLIT, InspectionMode.BLINK).forEach { mode ->
-                        DropdownMenuItem(text = { Text(mode.label) }, onClick = { onInspectionModeChange(mode); dismiss() })
+                        CompactMenuItem(mode.label, { onInspectionModeChange(mode); dismiss() })
                     }
                 }
                 if (inspectionMode == InspectionMode.BLINK) {
                     ParamRowMenu("闪烁频率", "${blinkIntervalMs}ms") { dismiss ->
                         listOf(300L, 500L, 800L, 1_200L).forEach { interval ->
-                            DropdownMenuItem(text = { Text("${interval}ms") }, onClick = { onBlinkIntervalChange(interval); dismiss() })
+                            CompactMenuItem("${interval}ms", { onBlinkIntervalChange(interval); dismiss() })
                         }
                     }
                 }
                 ParamRowMenu("步进", stepValue(stepMode, stepMs, referenceFrameRate)) { dismiss ->
-                    DropdownMenuItem(text = { Text("时间模式") }, onClick = { onStepModeChange(StepMode.TIME); dismiss() })
-                    DropdownMenuItem(text = { Text("逐帧模式") }, onClick = { onStepModeChange(StepMode.FRAME); dismiss() })
+                    CompactMenuItem("时间模式", { onStepModeChange(StepMode.TIME); dismiss() })
+                    CompactMenuItem("逐帧模式", { onStepModeChange(StepMode.FRAME); dismiss() })
                     HorizontalDivider()
                     InspectionSettings.stepOptionsMs.forEach { option ->
-                        DropdownMenuItem(text = { Text("步长 ${formatStep(option)}") }, onClick = { onStepChange(option); dismiss() })
+                        CompactMenuItem("步长 ${formatStep(option)}", { onStepChange(option); dismiss() })
                     }
                 }
                 SwitchRow("视频标识与参数", isVideoOverlayEnabled, onVideoOverlayEnabledChange)
@@ -1373,14 +1394,14 @@ private fun ControlPanel(
                 ActionButton(onClick = onAnalyzeFrame, enabled = !isFrameOperationRunning, filled = false) { Icon(Icons.Default.Analytics, "分析当前帧", modifier = Modifier.size(17.dp)); Text(" 分析当前帧（PSNR/SSIM）") }
                 ParamRowMenu("对齐模式", alignmentMode.displayName) { dismiss ->
                     AlignmentMode.entries.forEach { mode ->
-                        DropdownMenuItem(text = { Text(mode.displayName) }, onClick = { onAlignmentModeChange(mode); dismiss() })
+                        CompactMenuItem(mode.displayName, { onAlignmentModeChange(mode); dismiss() })
                     }
                 }
-                val targetNumber = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull()?.let { it + 1 } ?: 1
-                ParamRowMenu("分析目标", "视频 $targetNumber") { dismiss ->
+                CardLabel("分析目标", top = 10.dp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     videos.filter { !it.isReference }.forEach { video ->
                         val n = video.id.substringAfterLast('-').toInt() + 1
-                        DropdownMenuItem(text = { Text("视频 $n") }, onClick = { onAnalysisTargetChange(video.id); dismiss() })
+                        PanelChip(selected = analysisTargetSource == video.id, onClick = { onAnalysisTargetChange(video.id) }) { Text("视频 $n") }
                     }
                 }
                 SwitchRow("框选 ROI", isRoiMode, onRoiModeChange, top = 8.dp)
