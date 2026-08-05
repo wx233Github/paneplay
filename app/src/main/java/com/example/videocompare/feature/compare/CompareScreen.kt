@@ -622,16 +622,18 @@ private fun ParamRowMenu(
             val cfg = LocalConfiguration.current
             val screenW = with(density) { cfg.screenWidthDp.dp.toPx() }
             val screenH = with(density) { cfg.screenHeightDp.dp.toPx() }
-            // 估算菜单尺寸（菜单项 4~6 行）
-            val estW = 220f
-            val estH = 260f
-            // 自适应定位：优先弹在点击点下方/右侧，空间不足则翻转，确保不遮点击处且不出屏
+            // 估算菜单尺寸
+            val estW = 240f
+            val estH = 280f
+            // 定位：x 对齐点击点；y 锚定在整行下方（或空间不足时整行上方），绝不再从行中间盖住选项
             val offsetX = when {
                 tapOffset.x + estW < screenW -> tapOffset.x
                 tapOffset.x - estW > 0f -> tapOffset.x - estW
                 else -> 0f
             }
-            val offsetY = if (tapOffset.y + estH < screenH) tapOffset.y + 8f else tapOffset.y - estH + rowHeightPx
+            // 行下方的点击点是否还有足够空间放菜单
+            val below = tapOffset.y + estH < screenH
+            val offsetY = if (below) rowHeightPx + 4f else -estH - 4f
             Popup(
                 alignment = Alignment.TopStart,
                 offset = IntOffset(offsetX.roundToInt(), offsetY.roundToInt()),
@@ -643,10 +645,8 @@ private fun ParamRowMenu(
                     shadowElevation = 8.dp,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
-                    Column(
-                        Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                    ) {
+                    // 不设 IntrinsicSize.Min / 固定宽：内容自然撑开，永不截断
+                    Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                         content { open = false }
                     }
                 }
@@ -655,20 +655,17 @@ private fun ParamRowMenu(
     }
 }
 
-/** 紧凑菜单项：宽度随内容自适应，不占多余空间 */
+/** 菜单项：宽度随内容自然撑开（去掉 wrapContentWidth/截断，不再出现 "..."） */
 @Composable
 private fun CompactMenuItem(text: String, onClick: () -> Unit, selected: Boolean = false) {
     Text(
         text,
         modifier = Modifier
-            .wrapContentWidth()
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         style = MaterialTheme.typography.bodyMedium,
         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -1006,7 +1003,7 @@ private fun TransportBar(
                                 color = MaterialTheme.colorScheme.surface,
                                 shadowElevation = 6.dp,
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(horizontal = 10.dp, vertical = 5.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
                                     Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { onMuteChange(!isMuted) }.padding(2.dp)) {
                                         Icon(
                                             if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
