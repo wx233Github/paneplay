@@ -48,14 +48,16 @@ svg { display: block; width: 18px; height: 18px; }
 .top-context { min-width: 0; margin-left: 10px; padding-left: 16px; border-left: 1px solid var(--line); }
 .top-context strong { display: block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .top-context span { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 11px; }
-.top-actions { display: flex; align-items: center; gap: 7px; margin-left: auto; }
-.top-control { min-height: 36px; padding: 0 11px; }
+.top-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.top-control { height: 34px; min-height: 34px; border: 0; border-radius: 9px; padding: 0 9px; color: var(--ink-soft); background: transparent; }
+.top-control:hover { color: var(--primary); background: var(--surface-soft); }
+.top-control svg { width: 17px; height: 17px; }
 .top-more { position: relative; }
 .top-more-menu { position: absolute; z-index: 80; top: calc(100% + 8px); right: 0; display: none; min-width: 148px; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
 .top-more-menu.open { display: grid; gap: 2px; }
 .top-more-menu button { display: flex; align-items: center; gap: 7px; min-height: 38px; border: 0; border-radius: 7px; padding: 0 9px; color: var(--ink); background: transparent; text-align: left; font-size: 11px; font-weight: 800; }
 .top-more-menu button:hover { color: var(--primary); background: var(--surface-soft); }
-.status-pill, .decoder-pill { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 999px; padding: 8px 11px; color: var(--ink-soft); background: var(--surface-soft); font-size: 11px; font-weight: 800; white-space: nowrap; }
+.status-pill, .decoder-pill { display: inline-flex; align-items: center; gap: 7px; height: 34px; border: 0; border-radius: 9px; padding: 0 8px; color: var(--ink-soft); background: var(--surface-soft); font-size: 11px; font-weight: 800; white-space: nowrap; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--primary); }
 .icon-button { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 9px; color: var(--ink-soft); background: transparent; }
 .icon-button:hover { background: var(--surface-soft); color: var(--ink); }
@@ -168,10 +170,6 @@ svg { display: block; width: 18px; height: 18px; }
 .play-button:hover { background: var(--primary-dark); }
 .transport-text { min-height: 33px; border: 0; border-radius: 8px; padding: 0 8px; color: var(--ink); background: transparent; font-size: 11px; font-weight: 900; }
 .transport-text:hover { background: var(--surface-soft); }
-.workspace-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
-.summary-item { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: var(--surface-soft); }
-.summary-item span { display: block; color: var(--ink-soft); font-size: 10px; }
-.summary-item strong { display: block; margin-top: 7px; font: 800 14px var(--mono); }
 .drawer-backdrop { position: fixed; z-index: 30; inset: 0; display: none; background: rgba(12, 25, 19, .32); }
 .drawer-backdrop.open { display: block; }
 .control-drawer { position: fixed; z-index: 40; top: 72px; right: 0; bottom: 0; width: min(440px, 100vw); overflow: auto; border-left: 1px solid var(--line); padding: 22px 20px 34px; background: var(--surface); box-shadow: -18px 0 40px rgba(24,55,42,.16); transform: translateX(102%); transition: transform .22s ease; }
@@ -324,9 +322,6 @@ svg { display: block; width: 18px; height: 18px; }
   .timeline-panel { padding: 11px; }
   .transport-row { gap: 1px; }
   .transport-row .transport-text { padding: 0 5px; font-size: 10px; }
-  .workspace-summary { grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
-  .summary-item { padding: 9px 7px; }
-  .summary-item strong { font-size: 11px; }
   .control-drawer { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 84vh; padding: 17px 14px 28px; border: 0; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; box-shadow: 0 -16px 40px rgba(24,55,42,.18); transform: translateY(105%); }
   .control-drawer.open { transform: translateY(0); }
   .drawer-group { padding: 13px 0; }
@@ -340,7 +335,6 @@ svg { display: block; width: 18px; height: 18px; }
   .bottom-nav button.active { color: var(--primary); background: var(--primary-soft); }
   .inspect-visual-head { align-items: start; }
   .inspect-visual-head span { max-width: 150px; text-align: right; line-height: 1.4; }
-  .workspace-summary { margin-bottom: 4px; }
 }
 </style>
 </head>
@@ -449,7 +443,7 @@ function timeline() {
 function comparePage() {
   const same = state.display === 'canvas';
   const cards = demoSources.slice(0, state.sourceCount).map((source, index) => videoCard(source[0], source[1], state.sourceRoles[index], source[3], source[4], source[5], index)).join('');
-  return `<div class="page"><section class="compare-board"><div class="board-topline"><strong>同时观察 · ${same ? '统一画布' : '独立分屏'} · ${state.sourceCount} 路</strong><span>每路独立播放器，共享播放与 seek 控制</span><div class="display-switch"><button class="${!same?'active':''}" data-display="split">分屏</button><button class="${same?'active':''}" data-display="canvas">同画布</button></div></div><div class="video-grid ${same ? 'same-canvas' : ''}">${cards}</div>${timeline()}</section><div class="workspace-summary"><div class="summary-item"><span>同步状态</span><strong>稳定 · 峰值 8ms</strong></div><div class="summary-item"><span>观察标记</span><strong>${state.markerCount} 个位置</strong></div><div class="summary-item"><span>循环区间</span><strong>${loopText()}</strong></div></div></div>`;
+  return `<div class="page"><section class="compare-board"><div class="board-topline"><strong>同时观察 · ${same ? '统一画布' : '独立分屏'} · ${state.sourceCount} 路</strong><span>每路独立播放器，共享播放与 seek 控制</span><div class="display-switch"><button class="${!same?'active':''}" data-display="split">分屏</button><button class="${same?'active':''}" data-display="canvas">同画布</button></div></div><div class="video-grid ${same ? 'same-canvas' : ''}">${cards}</div>${timeline()}</section></div>`;
 }
 function inspectPage() {
   const saveLabel = state.saveStatus === 'running' ? '正在生成…' : state.saveStatus === 'done' ? '已保存观察' : '保存观察';
