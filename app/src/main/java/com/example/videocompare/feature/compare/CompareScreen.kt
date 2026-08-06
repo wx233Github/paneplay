@@ -112,6 +112,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
@@ -584,7 +585,13 @@ fun CompareScreen(
 
 
 @Composable
-private fun ParamRow(label: String, value: String, modifier: Modifier = Modifier, onTap: (Offset) -> Unit) {
+private fun ParamRow(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    onRightBoxPosition: (Offset) -> Unit = {},
+    onTap: (Offset) -> Unit,
+) {
     Row(
         modifier.fillMaxWidth().padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -593,9 +600,13 @@ private fun ParamRow(label: String, value: String, modifier: Modifier = Modifier
         Spacer(Modifier.weight(1f))
         // 只有右侧选项区（当前值 + 箭头）可点击触发，label 区域不触发
         Box(
-            Modifier.clip(RoundedCornerShape(8.dp)).pointerInput(label) {
-                detectTapGestures { offset -> onTap(offset) }
-            }.padding(horizontal = 6.dp, vertical = 2.dp),
+            Modifier
+                .onGloballyPositioned { onRightBoxPosition(it.positionInParent()) }
+                .clip(RoundedCornerShape(8.dp))
+                .pointerInput(label) {
+                    detectTapGestures { offset -> onTap(offset) }
+                }
+                .padding(horizontal = 6.dp, vertical = 2.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(value, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
@@ -615,11 +626,13 @@ private fun ParamRowMenu(
     Box(Modifier.fillMaxWidth()) {
         var open by remember { mutableStateOf(false) }
         var tapOffset by remember { mutableStateOf(Offset.Zero) }
+        var rightBoxPos by remember { mutableStateOf(Offset.Zero) }
         var rowHeightPx by remember { mutableStateOf(0f) }
         ParamRow(
             label,
             value,
             modifier = Modifier.onGloballyPositioned { rowHeightPx = it.size.height.toFloat() },
+            onRightBoxPosition = { rightBoxPos = it },
         ) {
             tapOffset = it
             open = true
@@ -632,10 +645,11 @@ private fun ParamRowMenu(
             // 估算菜单尺寸
             val estW = 240f
             val estH = 280f
-            // 定位：x 对齐点击点；y 锚定在整行下方（或空间不足时整行上方），绝不再从行中间盖住选项
+            // 定位：x = 右侧选项区位置 + 点击点相对偏移（不再偏到左侧）；y 锚定整行下方/上方
+            val clickX = rightBoxPos.x + tapOffset.x
             val offsetX = when {
-                tapOffset.x + estW < screenW -> tapOffset.x
-                tapOffset.x - estW > 0f -> tapOffset.x - estW
+                clickX + estW < screenW -> clickX
+                clickX - estW > 0f -> clickX - estW
                 else -> 0f
             }
             // 行下方的点击点是否还有足够空间放菜单
@@ -990,8 +1004,17 @@ private fun TransportBar(
                 IconButton(onClick = { onStep(1L) }, modifier = Modifier.size(42.dp)) { Icon(Icons.Default.SkipNext, "前进 $effectiveStep 毫秒", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Spacer(Modifier.weight(1f))
                 Box {
+                    var volBoxPos by remember { mutableStateOf(Offset.Zero) }
+                    var volBoxHeight by remember { mutableStateOf(0f) }
                     Box(
-                        Modifier.clip(RoundedCornerShape(8.dp)).clickable { volumeMenuOpen = true }.padding(horizontal = 6.dp, vertical = 6.dp),
+                        Modifier
+                            .onGloballyPositioned {
+                                volBoxPos = it.positionInParent()
+                                volBoxHeight = it.size.height.toFloat()
+                            }
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { volumeMenuOpen = true }
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -1002,10 +1025,10 @@ private fun TransportBar(
                         )
                     }
                     if (volumeMenuOpen) {
-                        // 传输条在屏幕底部，弹下方会出屏/遮挡：弹图标上方，向上展开
+                        // 绝对定位：x 对齐按钮，y 在按钮正上方（传输条在屏幕底部，弹下方出屏）
                         Popup(
-                            alignment = Alignment.BottomEnd,
-                            offset = IntOffset(0, -40),
+                            alignment = Alignment.TopStart,
+                            offset = IntOffset(volBoxPos.x.roundToInt(), volBoxPos.y.roundToInt() - volBoxHeight.roundToInt() - 8),
                             onDismissRequest = { volumeMenuOpen = false },
                         ) {
                             Surface(
