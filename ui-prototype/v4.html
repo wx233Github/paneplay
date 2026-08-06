@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <link rel="icon" href="data:,">
-<title>VideoCompare · 观察工作台 v4</title>
+<title>VideoCompare · 观察工作台 v4.1</title>
 <style>
 :root {
   --bg: #f4f7f4;
@@ -167,6 +167,7 @@ svg { display: block; width: 18px; height: 18px; }
 .drawer-backdrop.open { display: block; }
 .control-drawer { position: fixed; z-index: 40; top: 72px; right: 0; bottom: 0; width: min(440px, 100vw); overflow: auto; border-left: 1px solid var(--line); padding: 22px 20px 34px; background: var(--surface); box-shadow: -18px 0 40px rgba(24,55,42,.16); transform: translateX(102%); transition: transform .22s ease; }
 .control-drawer.open { transform: translateX(0); }
+.control-drawer.closing { transition: none !important; }
 .drawer-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .drawer-head h2 { margin: 0; font-size: 19px; }
 .drawer-head p { margin: 5px 0 0; color: var(--ink-soft); font-size: 11px; }
@@ -185,10 +186,28 @@ svg { display: block; width: 18px; height: 18px; }
 .switch.active::after { left: 19px; }
 .range-control { width: 150px; accent-color: var(--primary); }
 .marker-list { display: grid; gap: 6px; }
-.marker-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; }
-.marker-row strong { font: 12px var(--mono); }
-.marker-row span { flex: 1; color: var(--ink-soft); font-size: 11px; }
-.marker-row button { border: 0; color: var(--primary); background: transparent; font-size: 11px; font-weight: 800; }
+.marker-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+.marker-row strong { flex: 0 0 42px; font: 12px var(--mono); }
+.marker-row span { color: var(--ink-soft); font-size: 11px; }
+.marker-row button { flex: 0 0 auto; border: 0; color: var(--primary); background: transparent; font-size: 11px; font-weight: 800; }
+.marker-note { min-width: 0; flex: 1; border: 1px solid var(--line); border-radius: 7px; padding: 6px 7px; color: var(--ink); background: var(--surface-soft); font-size: 10px; }
+.inline-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 5px; }
+.mini-input { width: 84px; min-height: 32px; border: 1px solid var(--line); border-radius: 7px; padding: 0 7px; color: var(--ink); background: var(--surface-soft); font: 11px var(--mono); }
+.small-control { min-height: 32px; border: 1px solid var(--line); border-radius: 7px; padding: 0 8px; color: var(--ink-soft); background: var(--surface); font-size: 10px; font-weight: 800; }
+.small-control:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+.analysis-status { margin-top: 10px; border-radius: 8px; padding: 9px; color: var(--ink-soft); background: var(--surface-soft); font-size: 10px; line-height: 1.5; }
+.analysis-status.running { color: var(--primary); }
+.analysis-status.error { color: var(--danger); background: #fbe9e7; }
+.roi-box { position: absolute; z-index: 3; left: 25%; top: 21%; width: 43%; height: 51%; border: 2px solid #ffd179; border-radius: 5px; box-shadow: 0 0 0 999px rgba(8,16,15,.16); cursor: move; touch-action: none; }
+.roi-box.dragging { border-color: #fff; box-shadow: 0 0 0 999px rgba(8,16,15,.2), 0 0 0 4px rgba(255,209,121,.2); }
+.roi-box span { position: absolute; right: 4px; top: 4px; border-radius: 4px; padding: 3px 5px; color: #2a2011; background: #ffd179; font: 9px var(--mono); font-weight: 900; }
+.frame-stage.mode-overlay { display: block; }
+.frame-stage.mode-overlay .frame-half, .frame-stage.mode-wipe .frame-half, .frame-stage.mode-heatmap .frame-half { position: absolute; inset: 0; }
+.frame-stage.mode-overlay .frame-half.cmp { opacity: .48; }
+.frame-stage.mode-wipe .frame-half.cmp { clip-path: inset(0 0 0 52%); }
+.frame-stage.mode-heatmap .frame-half.cmp { filter: hue-rotate(135deg) saturate(1.8); opacity: .9; }
+.frame-stage.mode-blink .frame-half.cmp { animation: inspection-blink 1000ms steps(1, end) infinite; }
+@keyframes inspection-blink { 0%, 47% { opacity: 1; } 48%, 100% { opacity: 0; } }
 .bottom-nav { display: none; }
 .inspect-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(320px, .6fr); gap: 15px; align-items: start; }
 .inspect-visual { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 12px; background: var(--surface); box-shadow: var(--shadow); }
@@ -202,8 +221,16 @@ svg { display: block; width: 18px; height: 18px; }
 .frame-half::after { content: ""; position: absolute; left: 24%; top: 23%; width: 64px; height: 64px; border-radius: 50%; background: #f0c881; box-shadow: 0 0 30px #efa966; }
 .frame-half.cmp::after { filter: blur(3px); background: #e4b370; }
 .frame-label { position: absolute; z-index: 2; left: 10px; top: 10px; border-radius: 6px; padding: 5px 7px; color: #fff; background: rgba(7,16,18,.75); font: 10px var(--mono); font-weight: 900; }
-.roi-box { position: absolute; z-index: 3; left: 25%; top: 21%; width: 43%; height: 51%; border: 2px solid #ffd179; border-radius: 5px; box-shadow: 0 0 0 999px rgba(8,16,15,.16); cursor: move; }
+.roi-box { position: absolute; z-index: 3; left: 25%; top: 21%; width: 43%; height: 51%; border: 2px solid #ffd179; border-radius: 5px; box-shadow: 0 0 0 999px rgba(8,16,15,.16); cursor: move; touch-action: none; }
+.roi-box.dragging { border-color: #fff; box-shadow: 0 0 0 999px rgba(8,16,15,.2), 0 0 0 4px rgba(255,209,121,.2); }
 .roi-box span { position: absolute; right: 4px; top: 4px; border-radius: 4px; padding: 3px 5px; color: #2a2011; background: #ffd179; font: 9px var(--mono); font-weight: 900; }
+.frame-stage.mode-overlay { display: block; }
+.frame-stage.mode-overlay .frame-half, .frame-stage.mode-wipe .frame-half, .frame-stage.mode-heatmap .frame-half { position: absolute; inset: 0; }
+.frame-stage.mode-overlay .frame-half.cmp { opacity: .48; }
+.frame-stage.mode-wipe .frame-half.cmp { clip-path: inset(0 0 0 52%); }
+.frame-stage.mode-heatmap .frame-half.cmp { filter: hue-rotate(135deg) saturate(1.8); opacity: .9; }
+.frame-stage.mode-blink .frame-half.cmp { animation: inspection-blink 1000ms steps(1, end) infinite; }
+@keyframes inspection-blink { 0%, 47% { opacity: 1; } 48%, 100% { opacity: 0; } }
 .inspect-tools { display: grid; gap: 11px; }
 .tool-card { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 15px; background: var(--surface); box-shadow: var(--shadow-sm); }
 .tool-card h2 { margin: 0 0 12px; font-size: 15px; }
@@ -323,7 +350,44 @@ const icons = {
   plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>',
   download:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>'
 };
-const state = { view: new URLSearchParams(location.search).get('view') || 'projects', playing: false, seconds: 195, display: 'split', inspectMode: 'split', drawer: false, modal: null, volume: 70, speed: 1, muted: false, markerCount: 4, roi: false };
+const state = {
+  view: new URLSearchParams(location.search).get('view') || 'projects',
+  playing: false,
+  seconds: 195,
+  display: 'split',
+  inspectMode: 'split',
+  drawer: false,
+  modal: null,
+  volume: 70,
+  speed: 1,
+  muted: false,
+  markerCount: 4,
+  markers: [
+    { position: 187, label: '卡顿', note: '人物边缘短暂抖动' },
+    { position: 248, label: '细节', note: '发丝细节更完整' },
+    { position: 316, label: '运动', note: '镜头转向时观察' },
+    { position: 418, label: '颜色', note: '高光区域无明显偏色' },
+  ],
+  offsets: { 2: 100, 3: -50 },
+  loopStart: 180,
+  loopEnd: 270,
+  roi: false,
+  roiRect: { left: 25, top: 21, width: 43, height: 51 },
+  sourceCount: 3,
+  sourceRoles: ['参考', '超分', '补帧', '补帧'],
+  liveMode: 'split',
+  blinkMs: 500,
+  stepMode: 'time',
+  stepMs: 500,
+  analysisStatus: 'ready',
+  saveStatus: 'idle',
+};
+const demoSources = [
+  ['ref', '旬花搜陶 第一集.mp4', '参考', '24.0', '+3ms', false],
+  ['cmp', '旬花搜陶 第一集·处理版.mp4', '超分', '25.0', '+5ms', true],
+  ['cmp', '旬花搜陶 第一集·补帧版.mp4', '补帧', '48.0', '+8ms', false],
+  ['cmp', '旬花搜陶 第一集·软解版.mp4', '补帧', '24.0', '+12ms', true],
+];
 const sessions = [
   ['夜景补帧对比', '3 路 · 12 分钟前 · 4 个标记', 'night_reference_1080p.mp4'],
   ['动画超分检查', '2 路 · 昨天 · 2 个标记', 'animation_reference_720p.mp4'],
@@ -332,14 +396,23 @@ const sessions = [
 function route(view) { state.view = view; history.replaceState(null, '', `?view=${view}`); render(); }
 function toast(message) { const el = $('#toast'); el.textContent = message; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 1700); }
 function formatTime(seconds) { const m = Math.floor(seconds / 60).toString().padStart(2, '0'); const s = Math.floor(seconds % 60).toString().padStart(2, '0'); return `${m}:${s}`; }
+function formatOffset(value) { return `${value >= 0 ? '+' : ''}${value}ms`; }
+function loopText() { return state.loopStart >= 0 && state.loopEnd > state.loopStart ? `${formatTime(state.loopStart)} → ${formatTime(state.loopEnd)}` : '未设置'; }
+function roiStyle() { const r = state.roiRect; return `left:${r.left}%;top:${r.top}%;width:${r.width}%;height:${r.height}%;`; }
+function modeLabel(mode) { return ({ split: '分屏', blink: '闪烁', overlay: '叠加', wipe: '擦除', heatmap: '热力图' })[mode] || '分屏'; }
+function analysisCopy() {
+  if (state.analysisStatus === 'running') return '<div class="analysis-status running">正在提取当前帧并计算 PSNR / SSIM…</div>';
+  if (state.analysisStatus === 'error') return '<div class="analysis-status error">分析失败：当前两路视频无法在严格模式下匹配。请切换对齐模式后重试。</div>';
+  return '<div class="analysis-status">分析结果已生成。指标只辅助暂停帧检查，最终观察依据仍然是同步播放中的实际画面表现。</div>';
+}
 function shell(title, subtitle, content) {
   return `<div class="app-shell"><header class="app-topbar"><div class="brand-mark">VC</div><div class="brand-copy"><strong>VideoCompare</strong><span>多路视频同步观察工具</span></div><div class="top-context"><strong>${title}</strong><span>${subtitle}</span></div><div class="top-actions"><span class="status-pill"><i class="status-dot"></i>同步正常</span><span class="decoder-pill"><i class="status-dot"></i>硬解</span><button class="icon-button" data-action="settings" aria-label="设置">${icons.settings}</button></div></header><aside class="side-nav"><div class="side-label">工作区</div><button class="nav-button ${state.view==='projects'?'active':''}" data-view="projects">${icons.folder}<span>项目</span></button><button class="nav-button ${state.view==='compare'?'active':''}" data-view="compare">${icons.compare}<span>对比</span></button><button class="nav-button ${state.view==='inspect'?'active':''}" data-view="inspect">${icons.inspect}<span>检查</span></button><div class="side-divider"></div><div class="side-label">当前项目</div><div class="side-session"><span>最近打开</span><strong>夜景补帧对比</strong><span style="margin-top:5px">3 路 · 03:15 · 本地文件</span></div></aside><main class="main"><div id="page-content">${content}</div></main><nav class="bottom-nav"><button class="${state.view==='projects'?'active':''}" data-view="projects">${icons.folder}<span>项目</span></button><button class="${state.view==='compare'?'active':''}" data-view="compare">${icons.compare}<span>对比</span></button><button class="${state.view==='inspect'?'active':''}" data-view="inspect">${icons.inspect}<span>检查</span></button></nav></div>`;
 }
 function projectsPage() {
   return `<div class="page"><div class="page-head"><div><div class="eyebrow">Local sessions</div><h1>项目库</h1><p>从最近的观察继续，或创建一个新的多路视频对比项目。</p></div><div class="page-actions"><button class="action-button" data-action="settings">${icons.settings}设置</button><button class="action-button primary" data-action="import">${icons.plus}新建对比</button></div></div><div class="project-grid"><button class="new-project" data-action="import"><span class="large-icon">${icons.plus}</span><span><strong>新建对比项目</strong><span>选择参考路与处理版本，建立共享时间轴。</span></span></button><div class="stat-card"><small>最近一次观察位置</small><strong>03:15</strong><small>夜景补帧对比 · 3 路同步</small></div></div><div class="section-head"><h2>最近会话</h2><button data-action="sort">按最近更新排序</button></div><div class="session-list">${sessions.map((item, i) => `<button class="session-row" data-action="open-session" data-session="${i}"><span class="session-thumb"></span><span class="session-info"><strong>${item[0]}</strong><span><span class="route-tag">${item[1].split(' · ')[0]}</span> · ${item[1].split(' · ').slice(1).join(' · ')}</span></span><span class="session-arrow">›</span></button>`).join('')}</div></div>`;
 }
-function videoCard(kind, name, role, fps, drift, warning = false) {
-  return `<article class="video-card ${kind}"><div class="video-card-head"><strong>${kind === 'ref' ? 'REF · 参考' : `CMP · ${role}`}</strong><span>${name}</span></div><div class="video-scene scene-${kind}"><span class="video-badge"><i class="${kind === 'ref' ? 'blue-dot' : 'gold-dot'}"></i>${kind === 'ref' ? 'REF' : 'CMP'} · ${kind === 'ref' ? '1280×720 · H.264' : '1280×720 · H.264'}</span><div class="performance-strip"><span>${fps} fps</span><span>漂移 ${drift}</span><span class="${warning ? 'warning' : ''}">${warning ? '掉帧 1' : '正常'}</span></div></div><div class="video-card-foot"><span>${warning ? '缓冲 2 次 / 4s' : '缓冲 0 次'} · ${kind === 'ref' ? 'READY' : 'READY'}</span><button class="role-button" data-action="role">${role}</button></div></article>`;
+function videoCard(kind, name, role, fps, drift, warning = false, index = 0) {
+  return `<article class="video-card ${kind}"><div class="video-card-head"><strong>${kind === 'ref' ? 'REF · 参考' : `CMP · ${role}`}</strong><span>${name}</span></div><div class="video-scene scene-${kind}"><span class="video-badge"><i class="${kind === 'ref' ? 'blue-dot' : 'gold-dot'}"></i>${kind === 'ref' ? 'REF' : 'CMP'} · 1280×720 · H.264</span><div class="performance-strip"><span>${fps} fps</span><span>漂移 ${drift}</span><span class="${warning ? 'warning' : ''}">${warning ? '掉帧 1' : '正常'}</span></div></div><div class="video-card-foot"><span>${warning ? '缓冲 2 次 / 4s' : '缓冲 0 次'} · READY</span><button class="role-button" data-action="role" data-role-index="${index}">${role}</button></div></article>`;
 }
 function timeline() {
   const percent = Math.round((state.seconds / 982) * 100);
@@ -347,29 +420,94 @@ function timeline() {
 }
 function comparePage() {
   const same = state.display === 'canvas';
-  return `<div class="page"><div class="workspace-head"><div><div class="eyebrow">Observation workspace</div><h1>夜景补帧对比</h1><p>参考路与 2 个处理版本 · 共享逻辑时间轴 · 当前 ${formatTime(state.seconds)}</p></div><div class="workspace-actions"><button class="action-button" data-action="control">${icons.control}控制</button><button class="action-button" data-view="inspect">${icons.inspect}检查</button><button class="action-button" data-action="import">${icons.folder}重新选择</button></div></div><section class="compare-board"><div class="board-topline"><strong>同时观察 · ${same ? '统一画布' : '独立分屏'}</strong><span>每路独立播放器，共享播放与 seek 控制</span><div class="display-switch"><button class="${!same?'active':''}" data-display="split">分屏</button><button class="${same?'active':''}" data-display="canvas">同画布</button></div></div><div class="video-grid ${same ? 'same-canvas' : ''}">${videoCard('ref','旬花搜陶 第一集.mp4','参考','24.0','+3ms')}${videoCard('cmp','旬花搜陶 第一集·处理版.mp4','超分','25.0','+5ms', true)}${same ? videoCard('cmp','旬花搜陶 第一集·补帧版.mp4','补帧','48.0','+8ms') : ''}</div>${timeline()}</section><div class="workspace-summary"><div class="summary-item"><span>同步状态</span><strong>稳定 · 峰值 8ms</strong></div><div class="summary-item"><span>观察标记</span><strong>${state.markerCount} 个位置</strong></div><div class="summary-item"><span>循环区间</span><strong>03:00 → 04:30</strong></div></div></div>`;
+  const cards = demoSources.slice(0, state.sourceCount).map((source, index) => videoCard(source[0], source[1], state.sourceRoles[index], source[3], source[4], source[5], index)).join('');
+  return `<div class="page"><div class="workspace-head"><div><div class="eyebrow">Observation workspace</div><h1>夜景补帧对比</h1><p>参考路与 ${state.sourceCount - 1} 个处理版本 · 共享逻辑时间轴 · 当前 ${formatTime(state.seconds)}</p></div><div class="workspace-actions"><button class="action-button" data-action="control">${icons.control}控制</button><button class="action-button" data-view="inspect">${icons.inspect}检查</button><button class="action-button" data-action="import">${icons.folder}重新选择</button></div></div><section class="compare-board"><div class="board-topline"><strong>同时观察 · ${same ? '统一画布' : '独立分屏'} · ${state.sourceCount} 路</strong><span>每路独立播放器，共享播放与 seek 控制</span><div class="display-switch"><button class="${!same?'active':''}" data-display="split">分屏</button><button class="${same?'active':''}" data-display="canvas">同画布</button></div></div><div class="video-grid ${same ? 'same-canvas' : ''}">${cards}</div>${timeline()}</section><div class="workspace-summary"><div class="summary-item"><span>同步状态</span><strong>稳定 · 峰值 8ms</strong></div><div class="summary-item"><span>观察标记</span><strong>${state.markerCount} 个位置</strong></div><div class="summary-item"><span>循环区间</span><strong>${loopText()}</strong></div></div></div>`;
 }
 function inspectPage() {
-  return `<div class="page"><div class="workspace-head"><div><div class="eyebrow">Frame evidence</div><h1>检查与分析</h1><p>暂停在 ${formatTime(state.seconds)}，检查画面差异并保存可追溯观察证据。</p></div><div class="workspace-actions"><button class="action-button" data-view="compare">${icons.back}返回对比</button><button class="action-button primary" data-action="save">${icons.save}保存观察</button></div></div><div class="inspect-layout"><section class="inspect-visual"><div class="inspect-visual-head"><strong>当前帧 · REF ↔ CMP</strong><span>1280×720 · 对齐：严格</span></div><div class="frame-stage"><div class="frame-half"><span class="frame-label">REF · 参考</span></div><div class="frame-half cmp"><span class="frame-label">CMP · 超分</span></div>${state.roi ? '<div class="roi-box"><span>ROI</span></div>' : ''}</div><div class="evidence-preview"><div class="evidence-tile"><span>参考帧</span></div><div class="evidence-tile cmp"><span>处理帧</span></div><div class="evidence-tile diff"><span>差异 / 热力图</span></div></div></section><aside class="inspect-tools"><section class="tool-card"><h2>检查方式</h2><div class="mode-row">${['split','blink','overlay','wipe','heatmap'].map((mode, i) => `<button class="mode-button ${state.inspectMode===mode?'active':''}" data-inspect-mode="${mode}">${['分屏','闪烁','叠加','擦除','热力图'][i]}</button>`).join('')}</div><h3>分析目标</h3><div class="mode-row"><button class="mode-button active">视频 2 · 超分</button><button class="mode-button">视频 3 · 补帧</button></div><h3>ROI</h3><button class="action-button ${state.roi?'primary':''}" style="width:100%" data-action="roi">${state.roi ? '已启用 ROI · 拖动调整' : '框选 ROI'}</button></section><section class="tool-card"><h2>当前帧指标</h2><div class="metric-grid"><div class="metric"><strong>42.8</strong><span>PSNR · REF / CMP</span></div><div class="metric"><strong>0.981</strong><span>SSIM · 当前帧</span></div></div><h3>分析说明</h3><p style="margin:0;color:var(--ink-soft);font-size:11px;line-height:1.6">指标只辅助暂停帧检查；最终观察依据仍然是同步播放中的实际画面表现。</p><button class="action-button primary" style="width:100%;margin-top:13px" data-action="save">${icons.save}保存复合观察 PNG</button></section></aside></div></div>`;
+  const saveLabel = state.saveStatus === 'running' ? '正在生成证据…' : state.saveStatus === 'done' ? '已保存观察证据' : '保存复合观察 PNG';
+  const metrics = state.analysisStatus === 'ready' ? '<div class="metric-grid"><div class="metric"><strong>42.8</strong><span>PSNR · REF / CMP</span></div><div class="metric"><strong>0.981</strong><span>SSIM · 当前帧</span></div></div>' : '<div class="analysis-status">尚未生成指标。分析将在当前暂停帧上执行。</div>';
+  return `<div class="page"><div class="workspace-head"><div><div class="eyebrow">Frame evidence</div><h1>检查与分析</h1><p>暂停在 ${formatTime(state.seconds)}，检查画面差异并保存可追溯观察证据。</p></div><div class="workspace-actions"><button class="action-button" data-view="compare">${icons.back}返回对比</button><button class="action-button primary" data-action="save" ${state.saveStatus === 'running' ? 'disabled' : ''}>${icons.save}${saveLabel}</button></div></div><div class="inspect-layout"><section class="inspect-visual"><div class="inspect-visual-head"><strong>当前帧 · REF ↔ CMP</strong><span>1280×720 · 对齐：严格 · ${modeLabel(state.inspectMode)}</span></div><div class="frame-stage mode-${state.inspectMode}"><div class="frame-half"><span class="frame-label">REF · 参考</span></div><div class="frame-half cmp"><span class="frame-label">CMP · 超分</span></div>${state.roi ? `<div class="roi-box" style="${roiStyle()}"><span>ROI · 拖动调整</span></div>` : ''}</div><div class="evidence-preview"><div class="evidence-tile"><span>参考帧</span></div><div class="evidence-tile cmp"><span>处理帧</span></div><div class="evidence-tile diff"><span>差异 / 热力图</span></div></div></section><aside class="inspect-tools"><section class="tool-card"><h2>检查方式</h2><div class="mode-row">${['split','blink','overlay','wipe','heatmap'].map((mode, i) => `<button class="mode-button ${state.inspectMode===mode?'active':''}" data-inspect-mode="${mode}">${['分屏','闪烁','叠加','擦除','热力图'][i]}</button>`).join('')}</div><h3>分析目标</h3><div class="mode-row"><button class="mode-button active">视频 2 · 超分</button><button class="mode-button">视频 3 · 补帧</button></div><h3>ROI</h3><button class="action-button ${state.roi?'primary':''}" style="width:100%" data-action="roi">${state.roi ? '已启用 ROI · 拖动调整' : '框选 ROI'}</button><button class="action-button" style="width:100%;margin-top:8px" data-action="analyze" ${state.analysisStatus === 'running' ? 'disabled' : ''}>${icons.inspect}${state.analysisStatus === 'running' ? '正在分析当前帧…' : '分析当前帧 · PSNR / SSIM'}</button>${analysisCopy()}</section><section class="tool-card"><h2>当前帧指标</h2>${metrics}<h3>分析说明</h3><p style="margin:0;color:var(--ink-soft);font-size:11px;line-height:1.6">指标只辅助暂停帧检查；最终观察依据仍然是同步播放中的实际画面表现。</p><button class="action-button primary" style="width:100%;margin-top:13px" data-action="save" ${state.saveStatus === 'running' ? 'disabled' : ''}>${icons.save}${saveLabel}</button></section></aside></div></div>`;
 }
 function controlDrawer() {
-  return `<div class="drawer-head"><div><h2>控制面板</h2><p>当前工作区的同步、播放、性能和证据设置</p></div><button class="icon-button" data-action="close-control" aria-label="关闭控制面板">${icons.close}</button></div><section class="drawer-group"><h3>${icons.compare}同步与偏移</h3><div class="control-row"><label>参考路</label><select class="value-select"><option>视频 1 · REF</option><option>视频 2</option><option>视频 3</option></select></div><div class="control-row"><label>视频 2 偏移</label><button class="value-select">+100ms⌄</button></div><div class="control-row"><label>视频 3 偏移</label><button class="value-select">-50ms⌄</button></div><div class="control-row"><label>循环播放</label><button class="value-select">03:00 → 04:30⌄</button></div></section><section class="drawer-group"><h3>${icons.control}播放与画面</h3><div class="control-row"><label>画布布局</label><div class="choice-row"><button class="choice-chip ${state.display==='split'?'active':''}" data-display="split">分屏</button><button class="choice-chip ${state.display==='canvas'?'active':''}" data-display="canvas">同画布</button></div></div><div class="control-row"><label>实时播放</label><div class="choice-row"><button class="choice-chip active">分屏</button><button class="choice-chip">闪烁</button></div></div><div class="control-row"><label>闪烁频率</label><select class="mini-select"><option>500ms</option><option>300ms</option><option>800ms</option><option>1200ms</option></select></div><div class="control-row"><label>步进</label><select class="mini-select"><option>500 毫秒</option><option>逐帧</option><option>100 毫秒</option></select></div></section><section class="drawer-group"><h3>${icons.inspect}媒体与性能</h3><div class="control-row"><label>视频标识与参数</label><button class="switch active" data-switch></button></div><div class="control-row"><label>性能覆盖</label><button class="switch active" data-switch></button></div><div class="control-row"><label>视频 1 缓冲</label><span style="font:11px var(--mono)">0 次</span></div><div class="control-row"><label>视频 2 缓冲</label><span style="font:11px var(--mono)">2 次 / 4s</span></div></section><section class="drawer-group"><h3>${icons.volume}音频与证据</h3><div class="control-row"><label>监听音频源</label><select class="value-select"><option>视频 1 · REF</option><option>视频 2 · 超分</option><option>视频 3 · 补帧</option></select></div><div class="control-row"><label>音量 ${state.volume}%</label><input class="range-control" type="range" min="0" max="100" value="${state.volume}"></div><div class="control-row"><label>观察标记</label><span style="font:11px var(--mono)">${state.markerCount} 个</span></div><button class="action-button primary" style="width:100%;margin-top:13px" data-action="save">${icons.save}保存当前观察</button></section>`;
+  const offsetRow = (index, label) => `<div class="control-row"><label>${label} · ${formatOffset(state.offsets[index])}</label><div class="inline-controls"><button class="small-control" data-offset-delta="${index}:-100">提前 100ms</button><button class="small-control" data-offset-delta="${index}:100">延后 100ms</button></div></div>`;
+  const markerRows = state.markers.map((marker, index) => `<div class="marker-row"><strong>${formatTime(marker.position)}</strong><input class="marker-note" data-marker-note="${index}" value="${marker.note}" aria-label="${formatTime(marker.position)}备注"><button data-marker-seek="${marker.position}">定位</button></div>`).join('');
+  return `<div class="drawer-head"><div><h2>控制面板</h2><p>当前工作区的同步、播放、性能和证据设置</p></div><button class="icon-button" data-action="close-control" aria-label="关闭控制面板">${icons.close}</button></div><section class="drawer-group"><h3>${icons.compare}同步与偏移</h3><div class="control-row"><label>参考路</label><select class="value-select"><option>视频 1 · REF</option><option>视频 2</option><option>视频 3</option><option>视频 4</option></select></div>${offsetRow(2, '视频 2')}${offsetRow(3, '视频 3')}<div class="control-row"><label>自定义偏移</label><div class="inline-controls"><input class="mini-input" data-offset-input="2" type="number" value="${state.offsets[2]}" aria-label="视频2自定义偏移"><button class="small-control" data-offset-apply="2">应用</button></div></div><div class="control-row"><label>循环播放</label><div class="inline-controls"><button class="small-control" data-loop="start">设起点</button><button class="small-control" data-loop="end">设终点</button><button class="small-control" data-loop="clear">清除</button><span style="font:10px var(--mono)">${loopText()}</span></div></div></section><section class="drawer-group"><h3>${icons.control}播放与画面</h3><div class="control-row"><label>画布布局</label><div class="choice-row"><button class="choice-chip ${state.display==='split'?'active':''}" data-display="split">分屏</button><button class="choice-chip ${state.display==='canvas'?'active':''}" data-display="canvas">同画布</button></div></div><div class="control-row"><label>实时播放</label><div class="choice-row"><button class="choice-chip ${state.liveMode==='split'?'active':''}" data-live-mode="split">分屏</button><button class="choice-chip ${state.liveMode==='blink'?'active':''}" data-live-mode="blink">闪烁</button></div></div><div class="control-row"><label>闪烁频率</label><select class="mini-select" data-blink-rate><option ${state.blinkMs===500?'selected':''}>500ms</option><option ${state.blinkMs===300?'selected':''}>300ms</option><option ${state.blinkMs===800?'selected':''}>800ms</option><option ${state.blinkMs===1200?'selected':''}>1200ms</option></select></div><div class="control-row"><label>步进</label><div class="inline-controls"><select class="mini-select" data-step-mode><option value="time" ${state.stepMode==='time'?'selected':''}>时间模式</option><option value="frame" ${state.stepMode==='frame'?'selected':''}>逐帧模式</option></select><input class="mini-input" data-step-input type="number" value="${state.stepMs}" aria-label="自定义步长"><button class="small-control" data-action="apply-step">应用</button></div></div></section><section class="drawer-group"><h3>${icons.inspect}媒体与性能</h3><div class="control-row"><label>视频标识与参数</label><button class="switch active" data-switch aria-label="视频标识与参数"></button></div><div class="control-row"><label>性能覆盖</label><button class="switch active" data-switch aria-label="性能覆盖"></button></div><div class="control-row"><label>视频 1 缓冲</label><span style="font:11px var(--mono)">0 次</span></div><div class="control-row"><label>视频 2 缓冲</label><span style="font:11px var(--mono)">2 次 / 4s</span></div><div class="control-row"><label>视频 3 缓冲</label><span style="font:11px var(--mono)">0 次</span></div></section><section class="drawer-group"><h3>${icons.volume}音频与证据</h3><div class="control-row"><label>监听音频源</label><select class="value-select"><option>视频 1 · REF</option><option>视频 2 · 超分</option><option>视频 3 · 补帧</option></select></div><div class="control-row"><label>音量 ${state.volume}%</label><input class="range-control" data-volume-range type="range" min="0" max="100" value="${state.volume}"></div><div class="control-row"><label>观察标记</label><span style="font:11px var(--mono)">${state.markerCount} 个</span></div><div class="marker-list">${markerRows}</div><button class="action-button primary" style="width:100%;margin-top:13px" data-action="save">${icons.save}保存当前观察</button></section>`;
+}
+function sourceSlot(index) {
+  const source = demoSources[index];
+  const available = index < state.sourceCount;
+  const name = source?.[1] || '尚未添加视频';
+  const detail = available ? `${source[3]}fps · 1280×720 · H.264` : '可选 · 添加后才会进入时间轴';
+  return `<div class="source-slot"><span class="source-number">${String(index + 1).padStart(2, '0')}</span><span><strong>${available ? name : '处理版本'}</strong><span>${detail}</span></span><span class="inline-controls"><select class="mini-select" data-role-select="${index}" ${available ? '' : 'disabled'}>${['参考','超分','补帧'].map(role => `<option ${state.sourceRoles[index]===role?'selected':''}>${role}</option>`).join('')}</select><button class="action-button" data-action="${available ? 'replace-source' : 'add-source'}" data-source-index="${index}">${available ? '更换' : '添加'}</button></span></div>`;
 }
 function importModal() {
-  return `<div class="modal-card"><div class="modal-head"><div><h2>新建对比项目</h2><p>选择参考路和处理版本，视频只读取本地 URI，不复制原文件。</p></div><button class="icon-button" data-action="close-modal">${icons.close}</button></div><div class="source-list"><div class="source-slot"><span class="source-number">01</span><span><strong>参考路 · REF</strong><span>旬花搜陶 第一集.mp4 · 1280×720 · 24fps</span></span><button class="action-button">更换</button></div><div class="source-slot"><span class="source-number">02</span><span><strong>处理版本 · 超分</strong><span>旬花搜陶 第一集·处理版.mp4 · 1280×720 · 25fps</span></span><button class="action-button">更换</button></div><div class="source-slot"><span class="source-number">03</span><span><strong>处理版本 · 补帧</strong><span>可选 · 尚未添加</span></span><button class="action-button">添加</button></div></div><div class="modal-foot"><button class="action-button" data-action="close-modal">取消</button><button class="action-button primary" data-action="start-project">进入对比工作区</button></div></div>`;
+  return `<div class="modal-card"><div class="modal-head"><div><h2>新建对比项目</h2><p>先确认视频顺序和角色，再进入共享时间轴；原始视频仍只读取本地 URI。</p></div><button class="icon-button" data-action="close-modal">${icons.close}</button></div><div class="source-list">${[0,1,2,3].map(sourceSlot).join('')}</div><div class="analysis-status">参考路只能有一个；处理版本可添加到 2~4 路。角色改变后会同步到视频标识和观察证据元数据。</div><div class="modal-foot"><button class="action-button" data-action="close-modal">取消</button><button class="action-button primary" data-action="start-project">进入对比工作区</button></div></div>`;
 }
 function settingsModal() {
   return `<div class="modal-card"><div class="modal-head"><div><h2>设置</h2><p>影响整个 VideoCompare 工作区的显示和播放偏好。</p></div><button class="icon-button" data-action="close-modal">${icons.close}</button></div><section class="drawer-group"><h3>播放</h3><div class="control-row"><label>解码方式</label><div class="choice-row"><button class="choice-chip active">硬解</button><button class="choice-chip">软解</button></div></div><div class="control-row"><label>主题</label><select class="value-select"><option>系统</option><option>纯白</option><option>深色</option></select></div></section><section class="drawer-group"><h3>诊断</h3><div class="control-row"><label>本地崩溃报告</label><button class="action-button">${icons.download}导出</button></div><div class="control-row"><label>应用版本</label><span style="font:11px var(--mono)">0.1.0 · arm64</span></div></section><div class="modal-foot"><button class="action-button primary" data-action="close-modal">完成</button></div></div>`;
 }
 function render() {
   let content = state.view === 'projects' ? projectsPage() : state.view === 'compare' ? comparePage() : inspectPage();
-  $('#app').innerHTML = shell(state.view === 'projects' ? '项目库' : state.view === 'compare' ? '夜景补帧对比' : '检查与分析', state.view === 'projects' ? '本地会话 · 最近更新' : state.view === 'compare' ? '3 路 · 共享逻辑时间轴' : `当前帧 · ${formatTime(state.seconds)}`, content);
+  $('#app').innerHTML = shell(state.view === 'projects' ? '项目库' : state.view === 'compare' ? '夜景补帧对比' : '检查与分析', state.view === 'projects' ? '本地会话 · 最近更新' : state.view === 'compare' ? `${state.sourceCount} 路 · 共享逻辑时间轴` : `当前帧 · ${formatTime(state.seconds)}`, content);
   bind();
 }
 function openControl() { $('#control-drawer').innerHTML = controlDrawer(); $('#control-drawer').classList.add('open'); $('#drawer-backdrop').classList.add('open'); bind(); }
-function closeControl() { const drawer = $('#control-drawer'); drawer.classList.remove('open'); drawer.innerHTML = ''; $('#drawer-backdrop').classList.remove('open'); }
+function closeControl() { const drawer = $('#control-drawer'); drawer.classList.add('closing'); drawer.classList.remove('open'); drawer.innerHTML = ''; $('#drawer-backdrop').classList.remove('open'); requestAnimationFrame(() => drawer.classList.remove('closing')); }
 function openModal(kind) { const target = kind === 'import' ? $('#import-overlay') : $('#settings-overlay'); target.innerHTML = kind === 'import' ? importModal() : settingsModal(); target.classList.add('open'); bind(); }
 function closeModal() { $$('.import-overlay,.settings-overlay').forEach(el => { el.classList.remove('open'); el.innerHTML = ''; }); }
+function beginAnalyze() {
+  if (state.analysisStatus === 'running') return;
+  state.analysisStatus = 'running';
+  render();
+  setTimeout(() => {
+    state.analysisStatus = 'ready';
+    render();
+    toast('当前帧分析完成');
+  }, 850);
+}
+function beginSave() {
+  if (state.saveStatus === 'running') return;
+  closeControl();
+  if (state.view !== 'inspect') {
+    state.view = 'inspect';
+    history.replaceState(null, '', '?view=inspect');
+  }
+  state.saveStatus = 'running';
+  render();
+  setTimeout(() => {
+    state.saveStatus = 'done';
+    render();
+    toast('观察证据已保存');
+  }, 950);
+}
+function bindRoi() {
+  const box = $('.roi-box');
+  const stage = $('.frame-stage');
+  if (!box || !stage) return;
+  let drag = null;
+  const finish = () => {
+    if (!drag) return;
+    drag = null;
+    box.classList.remove('dragging');
+    toast('ROI 位置已更新');
+  };
+  box.onpointerdown = event => {
+    event.preventDefault();
+    box.setPointerCapture(event.pointerId);
+    drag = { x: event.clientX, y: event.clientY, left: state.roiRect.left, top: state.roiRect.top };
+    box.classList.add('dragging');
+  };
+  box.onpointermove = event => {
+    if (!drag) return;
+    const rect = stage.getBoundingClientRect();
+    state.roiRect.left = Math.max(0, Math.min(100 - state.roiRect.width, drag.left + (event.clientX - drag.x) / rect.width * 100));
+    state.roiRect.top = Math.max(0, Math.min(100 - state.roiRect.height, drag.top + (event.clientY - drag.y) / rect.height * 100));
+    box.style.left = `${state.roiRect.left}%`;
+    box.style.top = `${state.roiRect.top}%`;
+  };
+  box.onpointerup = finish;
+  box.onpointercancel = finish;
+}
 function bind() {
   $$('[data-view]').forEach(el => el.onclick = () => route(el.dataset.view));
   $$('[data-action="import"]').forEach(el => el.onclick = () => openModal('import'));
@@ -378,25 +516,74 @@ function bind() {
   $$('[data-action="close-control"]').forEach(el => el.onclick = closeControl);
   $$('[data-action="close-modal"]').forEach(el => el.onclick = closeModal);
   $$('[data-action="start-project"]').forEach(el => el.onclick = () => { closeModal(); route('compare'); toast('已进入对比工作区'); });
+  $$('[data-action="add-source"]').forEach(el => el.onclick = () => { state.sourceCount = Math.min(4, Math.max(state.sourceCount, Number(el.dataset.sourceIndex) + 1)); openModal('import'); });
+  $$('[data-action="replace-source"]').forEach(el => el.onclick = () => toast(`已选择视频 ${Number(el.dataset.sourceIndex) + 1}`));
+  $$('[data-role-select]').forEach(el => el.onchange = () => {
+    const index = Number(el.dataset.roleSelect);
+    const role = el.value;
+    if (role === '参考' && index !== 0) {
+      el.value = state.sourceRoles[index];
+      toast('参考路只能有一个，请先修改视频 1');
+      return;
+    }
+    state.sourceRoles[index] = role;
+  });
   $$('[data-display]').forEach(el => el.onclick = () => { state.display = el.dataset.display; if (el.closest('#control-drawer')) closeControl(); render(); });
+  $$('[data-live-mode]').forEach(el => el.onclick = () => { state.liveMode = el.dataset.liveMode; openControl(); });
+  $$('[data-blink-rate]').forEach(el => el.onchange = () => { state.blinkMs = Number(el.value.replace('ms', '')); openControl(); });
+  $$('[data-step-mode]').forEach(el => el.onchange = () => { state.stepMode = el.value; openControl(); });
+  $$('[data-action="apply-step"]').forEach(el => el.onclick = () => {
+    const input = $('[data-step-input]');
+    const value = Number(input?.value);
+    if (value > 0) state.stepMs = value;
+    openControl();
+  });
+  $$('[data-offset-delta]').forEach(el => el.onclick = () => {
+    const [index, delta] = el.dataset.offsetDelta.split(':').map(Number);
+    state.offsets[index] += delta;
+    openControl();
+  });
+  $$('[data-offset-apply]').forEach(el => el.onclick = () => {
+    const index = Number(el.dataset.offsetApply);
+    const input = $(`[data-offset-input="${index}"]`);
+    const value = Number(input?.value);
+    if (Number.isFinite(value)) state.offsets[index] = value;
+    openControl();
+  });
+  $$('[data-loop]').forEach(el => el.onclick = () => {
+    if (el.dataset.loop === 'start') state.loopStart = state.seconds;
+    if (el.dataset.loop === 'end') {
+      if (state.seconds > state.loopStart) state.loopEnd = state.seconds;
+      else toast('终点必须在起点之后');
+    }
+    if (el.dataset.loop === 'clear') { state.loopStart = -1; state.loopEnd = -1; }
+    openControl();
+  });
   $$('[data-inspect-mode]').forEach(el => el.onclick = () => { state.inspectMode = el.dataset.inspectMode; render(); });
-  $$('[data-action="roi"]').forEach(el => el.onclick = () => { state.roi = !state.roi; render(); toast(state.roi ? 'ROI 已启用' : 'ROI 已关闭'); });
+  $$('[data-action="roi"]').forEach(el => el.onclick = () => { state.roi = !state.roi; render(); toast(state.roi ? 'ROI 已启用，可拖动黄色框' : 'ROI 已关闭'); });
+  $$('[data-action="analyze"]').forEach(el => el.onclick = beginAnalyze);
   $$('[data-action="play"]').forEach(el => el.onclick = () => { state.playing = !state.playing; render(); toast(state.playing ? '开始同步播放' : '已暂停'); });
   $$('[data-action="step-back"]').forEach(el => el.onclick = () => { state.seconds = Math.max(0, state.seconds - 1); render(); });
   $$('[data-action="step-next"]').forEach(el => el.onclick = () => { state.seconds = Math.min(982, state.seconds + 1); render(); });
   $$('[data-action="volume"]').forEach(el => el.onclick = () => { state.muted = !state.muted; render(); toast(state.muted ? '已静音' : `音量 ${state.volume}%`); });
   $$('[data-action="speed"]').forEach(el => el.onclick = () => { state.speed = state.speed >= 2 ? .5 : state.speed + .5; render(); toast(`播放速度 ${state.speed.toFixed(1)}×`); });
-  $$('[data-action="mark"]').forEach(el => el.onclick = () => { state.markerCount++; render(); toast('已添加观察标记'); });
+  $$('[data-action="mark"]').forEach(el => el.onclick = () => { state.markerCount++; state.markers.push({ position: state.seconds, label: '标记', note: '' }); render(); toast('已添加观察标记'); });
   $$('[data-action="audio"]').forEach(el => el.onclick = () => toast('监听源：视频 1 · REF'));
-  $$('[data-action="save"]').forEach(el => el.onclick = () => toast('观察证据已保存'));
-  $$('[data-action="role"]').forEach(el => el.onclick = () => { const next = el.textContent === '参考' ? '超分' : el.textContent === '超分' ? '补帧' : '参考'; el.textContent = next; toast(`角色已切换为${next}`); });
+  $$('[data-action="save"]').forEach(el => el.onclick = beginSave);
+  $$('[data-action="sort"]').forEach(el => el.onclick = () => toast('已按最近更新排序'));
+  $$('[data-action="open-session"]').forEach(el => el.onclick = () => { state.sourceCount = [3, 2, 4][Number(el.dataset.session)] || 3; route('compare'); });
+  $$('[data-action="role"]').forEach(el => el.onclick = () => { const index = Number(el.dataset.roleIndex); const current = state.sourceRoles[index]; const next = current === '参考' ? '超分' : current === '超分' ? '补帧' : '参考'; if (next === '参考' && index !== 0) { toast('参考路只能有一个'); return; } state.sourceRoles[index] = next; render(); toast(`视频 ${index + 1} 已切换为${next}`); });
+  $$('[data-marker-seek]').forEach(el => el.onclick = () => { state.seconds = Number(el.dataset.markerSeek); closeControl(); render(); toast(`已定位到 ${formatTime(state.seconds)}`); });
+  $$('[data-marker-note]').forEach(el => el.oninput = () => { state.markers[Number(el.dataset.markerNote)].note = el.value; });
   const seek = $('#seek');
   if (seek) {
     seek.oninput = () => { state.seconds = Number(seek.value); const percent = state.seconds / 982 * 100; $('#clock').textContent = formatTime(state.seconds); $('#seek-fill').style.width = `${percent}%`; $('#seek-thumb').style.left = `calc(${percent}% - 9px)`; $('#seek-preview').classList.add('visible'); };
     seek.onchange = () => $('#seek-preview').classList.remove('visible');
   }
+  $$('[data-volume-range]').forEach(el => el.oninput = () => { state.volume = Number(el.value); const label = el.closest('.control-row')?.querySelector('label'); if (label) label.textContent = `音量 ${state.volume}%`; });
   $$('.switch').forEach(el => el.onclick = () => { el.classList.toggle('active'); });
-  $$('.choice-chip:not([data-display])').forEach(el => el.onclick = () => { el.parentElement.querySelectorAll('.choice-chip').forEach(x => x.classList.remove('active')); el.classList.add('active'); });
+  $$('.choice-chip:not([data-display]):not([data-live-mode])').forEach(el => el.onclick = () => { el.parentElement.querySelectorAll('.choice-chip').forEach(x => x.classList.remove('active')); el.classList.add('active'); });
+  bindRoi();
   $('#drawer-backdrop').onclick = closeControl;
 }
 setInterval(() => { if (!state.playing || state.view !== 'compare') return; state.seconds = state.seconds >= 982 ? 0 : state.seconds + 1; const clock = $('#clock'); if (clock) { clock.textContent = formatTime(state.seconds); const percent = state.seconds / 982 * 100; $('#seek-fill').style.width = `${percent}%`; $('#seek-thumb').style.left = `calc(${percent}% - 9px)`; } }, 1000);
