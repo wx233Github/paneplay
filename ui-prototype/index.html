@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <link rel="icon" href="data:,">
-<title>VideoCompare · 观察工作台 v4.1</title>
+<title>VideoCompare · 观察工作台 v4.2</title>
 <style>
 :root {
   --bg: #f4f7f4;
@@ -37,15 +37,20 @@ button { cursor: pointer; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid rgba(23, 107, 80, .28); outline-offset: 2px; }
 svg { display: block; width: 18px; height: 18px; }
 .app-shell { min-height: 100vh; display: grid; grid-template-columns: 224px minmax(0, 1fr); grid-template-rows: 72px minmax(0, 1fr); }
-.app-topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 0 28px; background: var(--surface); border-bottom: 1px solid var(--line); }
-.brand-mark { width: 38px; height: 38px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 11px; background: var(--primary); color: #fff; font-weight: 900; letter-spacing: .04em; }
+.app-topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 0 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .brand-copy { min-width: 0; }
-.brand-copy strong { display: block; font-size: 15px; line-height: 1.1; }
-.brand-copy span { display: block; margin-top: 4px; color: var(--ink-soft); font-size: 11px; }
-.top-context { min-width: 0; margin-left: 22px; padding-left: 22px; border-left: 1px solid var(--line); }
+.brand-copy strong { display: block; font-size: 16px; line-height: 1.1; }
+.brand-copy span { display: none; }
+.top-context { min-width: 0; margin-left: 10px; padding-left: 16px; border-left: 1px solid var(--line); }
 .top-context strong { display: block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .top-context span { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 11px; }
 .top-actions { display: flex; align-items: center; gap: 7px; margin-left: auto; }
+.top-control { min-height: 36px; padding: 0 11px; }
+.top-more { position: relative; }
+.top-more-menu { position: absolute; z-index: 80; top: calc(100% + 8px); right: 0; display: none; min-width: 148px; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
+.top-more-menu.open { display: grid; gap: 2px; }
+.top-more-menu button { display: flex; align-items: center; gap: 7px; min-height: 38px; border: 0; border-radius: 7px; padding: 0 9px; color: var(--ink); background: transparent; text-align: left; font-size: 11px; font-weight: 800; }
+.top-more-menu button:hover { color: var(--primary); background: var(--surface-soft); }
 .status-pill, .decoder-pill { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 999px; padding: 8px 11px; color: var(--ink-soft); background: var(--surface-soft); font-size: 11px; font-weight: 800; white-space: nowrap; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--primary); }
 .icon-button { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 9px; color: var(--ink-soft); background: transparent; }
@@ -66,21 +71,21 @@ svg { display: block; width: 18px; height: 18px; }
 .side-session span { display: block; color: var(--ink-soft); font-size: 10px; }
 .side-session strong { display: block; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .main { min-width: 0; min-height: 0; overflow: auto; }
-.page { max-width: 1440px; margin: 0 auto; padding: 28px 34px 46px; }
-.page-head { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
-.eyebrow { color: var(--primary); font-size: 10px; font-weight: 900; letter-spacing: .16em; text-transform: uppercase; }
-.page-head h1 { margin: 7px 0 0; font-size: clamp(25px, 3vw, 34px); line-height: 1.1; letter-spacing: -.025em; }
-.page-head p { max-width: 620px; margin: 8px 0 0; color: var(--ink-soft); font-size: 12px; line-height: 1.6; }
+.page { max-width: 1440px; margin: 0 auto; padding: 26px 32px 42px; }
+.page-head { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 18px; }
+.eyebrow { color: var(--primary); font-size: 10px; font-weight: 900; letter-spacing: .08em; }
+.page-head h1 { margin: 5px 0 0; font-size: clamp(25px, 3vw, 32px); line-height: 1.1; letter-spacing: 0; }
+.page-head p { max-width: 620px; margin: 7px 0 0; color: var(--ink-soft); font-size: 12px; line-height: 1.55; }
 .page-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
 .project-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(220px, .5fr); gap: 14px; }
-.new-project { min-height: 190px; display: flex; flex-direction: column; justify-content: space-between; border: 0; border-radius: var(--radius-lg); padding: 22px; color: #fff; background: var(--primary); text-align: left; box-shadow: var(--shadow); }
+.new-project { min-height: 118px; display: flex; flex-direction: row; align-items: center; gap: 15px; border: 0; border-radius: var(--radius-lg); padding: 19px; color: #fff; background: var(--primary); text-align: left; box-shadow: var(--shadow); }
 .new-project:hover { background: var(--primary-dark); }
-.new-project .large-icon { width: 42px; height: 42px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.36); border-radius: 11px; }
-.new-project strong { display: block; font-size: 22px; }
+.new-project .large-icon { width: 42px; height: 42px; display: grid; place-items: center; flex: 0 0 auto; border: 1px solid rgba(255,255,255,.36); border-radius: 11px; }
+.new-project strong { display: block; font-size: 19px; }
 .new-project span { display: block; margin-top: 5px; color: rgba(255,255,255,.75); font-size: 11px; }
-.stat-card { min-height: 190px; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 19px; background: var(--surface); box-shadow: var(--shadow-sm); }
+.stat-card { min-height: 118px; display: flex; flex-direction: column; justify-content: center; gap: 7px; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 17px; background: var(--surface); box-shadow: var(--shadow-sm); }
 .stat-card small { color: var(--ink-soft); font-size: 11px; }
-.stat-card strong { font-family: var(--mono); font-size: 28px; }
+.stat-card strong { font-family: var(--mono); font-size: 24px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 30px 0 10px; }
 .section-head h2 { margin: 0; font-size: 17px; }
 .section-head button { border: 0; color: var(--primary); background: transparent; font-size: 11px; font-weight: 800; }
@@ -94,10 +99,10 @@ svg { display: block; width: 18px; height: 18px; }
 .session-info span { display: block; margin-top: 5px; color: var(--ink-soft); font-size: 11px; }
 .route-tag { color: var(--primary); font-weight: 900; }
 .session-arrow { color: var(--ink-soft); font-size: 23px; }
-.workspace-head { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 15px; }
-.workspace-head h1 { margin: 6px 0 0; font-size: 24px; }
+.workspace-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 13px; }
+.workspace-head h1 { margin: 5px 0 0; font-size: 23px; }
 .workspace-head p { margin: 5px 0 0; color: var(--ink-soft); font-size: 11px; }
-.workspace-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.workspace-meta { color: var(--ink-soft); font: 11px var(--mono); white-space: nowrap; }
 .compare-board { position: relative; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 12px; background: var(--surface); box-shadow: var(--shadow); }
 .board-topline { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; margin-bottom: 10px; }
 .board-topline strong { font-size: 12px; }
@@ -269,28 +274,37 @@ svg { display: block; width: 18px; height: 18px; }
   .inspect-tools { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 700px) {
-  .app-shell { display: block; min-height: 100vh; padding-bottom: 75px; }
+  .app-shell { display: block; min-height: 100dvh; padding-bottom: 0; }
   .app-topbar { min-height: 64px; padding: 0 13px; gap: 9px; }
-  .brand-mark { width: 34px; height: 34px; }
-  .brand-copy span { display: none; }
-  .top-context { min-width: 0; margin-left: 4px; padding-left: 10px; }
-  .top-context strong { max-width: 150px; font-size: 12px; }
-  .top-context span { font-size: 10px; }
-  .top-actions { gap: 2px; }
+  .brand-copy strong { font-size: 16px; }
+  .brand-copy { display: none; }
+  .top-context { min-width: 0; flex: 1; margin-left: 0; padding-left: 0; border-left: 0; }
+  .top-context strong { max-width: 170px; font-size: 13px; }
+  .top-context span { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
+  .top-actions { gap: 3px; }
   .top-actions .status-pill { display: none; }
-  .top-actions .action-button { min-height: 34px; padding: 0 8px; font-size: 10px; }
+  .top-actions .top-control { min-height: 34px; padding: 0 8px; font-size: 10px; }
+  .top-actions .decoder-pill { padding: 7px 8px; font-size: 10px; }
+  .top-actions .icon-button { width: 34px; height: 34px; }
+  .top-more-menu { top: calc(100% + 6px); }
   .side-nav { display: none; }
-  .main { overflow: visible; }
-  .page { padding: 19px 12px 28px; }
-  .page-head { display: block; margin-bottom: 17px; }
-  .page-head h1 { font-size: 25px; }
-  .page-actions { justify-content: flex-start; margin-top: 13px; }
-  .project-grid { grid-template-columns: 1fr; }
-  .new-project, .stat-card { min-height: 138px; }
+  .main { height: calc(100dvh - 64px - 78px); min-height: 0; overflow: auto; }
+  .page { padding: 18px 12px 24px; }
+  .page-head { display: block; margin-bottom: 15px; }
+  .page-head h1 { font-size: 27px; }
+  .page-head p { margin-top: 6px; font-size: 13px; }
+  .page-actions { justify-content: flex-start; margin-top: 11px; }
+  .page-actions .action-button { min-height: 42px; }
+  .project-grid { grid-template-columns: 1fr; gap: 10px; }
+  .new-project, .stat-card { min-height: 112px; }
+  .new-project { padding: 16px; }
+  .new-project strong { font-size: 18px; }
   .session-row { grid-template-columns: 78px minmax(0, 1fr) auto; gap: 9px; min-height: 75px; }
   .session-thumb { height: 49px; }
-  .workspace-head { display: block; }
-  .workspace-actions { justify-content: flex-start; margin-top: 12px; }
+  .workspace-head { display: block; margin-bottom: 12px; }
+  .workspace-head h1 { font-size: 26px; }
+  .workspace-head p { font-size: 12px; }
+  .workspace-meta { display: block; margin-top: 8px; font-size: 10px; }
   .board-topline { align-items: start; }
   .board-topline > span { display: none; }
   .video-grid { grid-template-columns: 1fr; }
@@ -317,9 +331,12 @@ svg { display: block; width: 18px; height: 18px; }
   .frame-half::after { width: 42px; height: 42px; }
   .inspect-visual { padding: 9px; }
   .modal-card { padding: 17px; }
-  .bottom-nav { position: fixed; z-index: 50; left: 10px; right: 10px; bottom: 10px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 5px; border: 1px solid var(--line); border-radius: 15px; background: rgba(255,255,255,.96); box-shadow: var(--shadow); }
+  .bottom-nav { position: fixed; z-index: 50; left: 10px; right: 10px; bottom: calc(8px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 5px; border: 1px solid var(--line); border-radius: 15px; background: rgba(255,255,255,.96); box-shadow: var(--shadow); }
   .bottom-nav button { min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; border-radius: 10px; color: var(--ink-soft); background: transparent; font-size: 10px; font-weight: 900; }
   .bottom-nav button.active { color: var(--primary); background: var(--primary-soft); }
+  .inspect-visual-head { align-items: start; }
+  .inspect-visual-head span { max-width: 150px; text-align: right; line-height: 1.4; }
+  .workspace-summary { margin-bottom: 4px; }
 }
 </style>
 </head>
@@ -338,7 +355,7 @@ const icons = {
   compare:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="7" height="14" rx="1"/><rect x="14" y="5" width="7" height="14" rx="1"/><path d="M10 12h4"/></svg>',
   inspect:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4M8 11h6M11 8v6"/></svg>',
   control:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="17" r="2" fill="currentColor"/></svg>',
-  settings:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a2 2 0 1 0 0-6M4.6 9a2 2 0 1 0 0 6M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3"/></svg>',
+  settings:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.43 12.98c.04-.32.07-.65.07-.98s-.02-.66-.07-.98l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.6-.22l-2.49 1a7.1 7.1 0 0 0-1.69-.98L14.5 2.42A.5.5 0 0 0 14 2h-4a.5.5 0 0 0-.5.42L9.12 5.07c-.61.25-1.18.58-1.69.98l-2.49-1a.5.5 0 0 0-.6.22l-2 3.46a.5.5 0 0 0 .12.64l2.11 1.65c-.04.32-.08.65-.08.98s.03.66.08.98l-2.11 1.65a.5.5 0 0 0-.12.64l2 3.46a.5.5 0 0 0 .6.22l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65A.5.5 0 0 0 10 22h4a.5.5 0 0 0 .5-.42l.38-2.65c.61-.25 1.18-.58 1.69-.98l2.49 1a.5.5 0 0 0 .6-.22l2-3.46a.5.5 0 0 0-.12-.64zM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5z"/></svg>',
   play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="m8 5 11 7-11 7z"/></svg>',
   pause:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>',
   back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>',
@@ -348,7 +365,8 @@ const icons = {
   save:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h12l2 2v14H5zM8 4v6h8V4M8 20v-6h8v6"/></svg>',
   close:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 6 12 12M18 6 6 18"/></svg>',
   plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>',
-  download:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>'
+  download:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>',
+  more:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>'
 };
 const state = {
   view: new URLSearchParams(location.search).get('view') || 'projects',
@@ -406,10 +424,13 @@ function analysisCopy() {
   return '<div class="analysis-status">分析结果已生成。指标只辅助暂停帧检查，最终观察依据仍然是同步播放中的实际画面表现。</div>';
 }
 function shell(title, subtitle, content) {
-  return `<div class="app-shell"><header class="app-topbar"><div class="brand-mark">VC</div><div class="brand-copy"><strong>VideoCompare</strong><span>多路视频同步观察工具</span></div><div class="top-context"><strong>${title}</strong><span>${subtitle}</span></div><div class="top-actions"><span class="status-pill"><i class="status-dot"></i>同步正常</span><span class="decoder-pill"><i class="status-dot"></i>硬解</span><button class="icon-button" data-action="settings" aria-label="设置">${icons.settings}</button></div></header><aside class="side-nav"><div class="side-label">工作区</div><button class="nav-button ${state.view==='projects'?'active':''}" data-view="projects">${icons.folder}<span>项目</span></button><button class="nav-button ${state.view==='compare'?'active':''}" data-view="compare">${icons.compare}<span>对比</span></button><button class="nav-button ${state.view==='inspect'?'active':''}" data-view="inspect">${icons.inspect}<span>检查</span></button><div class="side-divider"></div><div class="side-label">当前项目</div><div class="side-session"><span>最近打开</span><strong>夜景补帧对比</strong><span style="margin-top:5px">3 路 · 03:15 · 本地文件</span></div></aside><main class="main"><div id="page-content">${content}</div></main><nav class="bottom-nav"><button class="${state.view==='projects'?'active':''}" data-view="projects">${icons.folder}<span>项目</span></button><button class="${state.view==='compare'?'active':''}" data-view="compare">${icons.compare}<span>对比</span></button><button class="${state.view==='inspect'?'active':''}" data-view="inspect">${icons.inspect}<span>检查</span></button></nav></div>`;
+  const isCompare = state.view === 'compare';
+  const control = isCompare ? `<button class="action-button top-control" data-action="control">${icons.control}<span>控制</span></button>` : '';
+  const actions = isCompare ? `<div class="top-more"><button class="icon-button" data-action="more" aria-label="更多操作">${icons.more}</button><div class="top-more-menu" id="top-more-menu"><button data-action="import">${icons.folder}重新选择视频</button><button data-action="settings">${icons.settings}设置</button></div></div>` : `<button class="icon-button" data-action="settings" aria-label="设置">${icons.settings}</button>`;
+  return `<div class="app-shell"><header class="app-topbar"><div class="brand-copy"><strong>VideoCompare</strong></div><div class="top-context"><strong>${title}</strong><span>${subtitle}</span></div><div class="top-actions">${control}<span class="decoder-pill"><i class="status-dot"></i>硬解</span>${actions}</div></header><aside class="side-nav"><div class="side-label">工作区</div><button class="nav-button ${state.view==='projects'?'active':''}" data-view="projects">${icons.folder}<span>项目</span></button><button class="nav-button ${state.view==='compare'?'active':''}" data-view="compare">${icons.compare}<span>对比</span></button><button class="nav-button ${state.view==='inspect'?'active':''}" data-view="inspect">${icons.inspect}<span>检查</span></button><div class="side-divider"></div><div class="side-label">当前项目</div><div class="side-session"><span>最近打开</span><strong>夜景补帧对比</strong><span style="margin-top:5px">3 路 · 03:15 · 本地文件</span></div></aside><main class="main"><div id="page-content">${content}</div></main><nav class="bottom-nav"><button class="${state.view==='projects'?'active':''}" data-view="projects">${icons.folder}<span>项目</span></button><button class="${state.view==='compare'?'active':''}" data-view="compare">${icons.compare}<span>对比</span></button><button class="${state.view==='inspect'?'active':''}" data-view="inspect">${icons.inspect}<span>检查</span></button></nav></div>`;
 }
 function projectsPage() {
-  return `<div class="page"><div class="page-head"><div><div class="eyebrow">Local sessions</div><h1>项目库</h1><p>从最近的观察继续，或创建一个新的多路视频对比项目。</p></div><div class="page-actions"><button class="action-button" data-action="settings">${icons.settings}设置</button><button class="action-button primary" data-action="import">${icons.plus}新建对比</button></div></div><div class="project-grid"><button class="new-project" data-action="import"><span class="large-icon">${icons.plus}</span><span><strong>新建对比项目</strong><span>选择参考路与处理版本，建立共享时间轴。</span></span></button><div class="stat-card"><small>最近一次观察位置</small><strong>03:15</strong><small>夜景补帧对比 · 3 路同步</small></div></div><div class="section-head"><h2>最近会话</h2><button data-action="sort">按最近更新排序</button></div><div class="session-list">${sessions.map((item, i) => `<button class="session-row" data-action="open-session" data-session="${i}"><span class="session-thumb"></span><span class="session-info"><strong>${item[0]}</strong><span><span class="route-tag">${item[1].split(' · ')[0]}</span> · ${item[1].split(' · ').slice(1).join(' · ')}</span></span><span class="session-arrow">›</span></button>`).join('')}</div></div>`;
+  return `<div class="page"><div class="page-head"><div><div class="eyebrow">本地会话</div><h1>项目库</h1><p>从最近的观察继续，或创建一个新的多路视频对比项目。</p></div></div><div class="project-grid"><button class="new-project" data-action="import"><span class="large-icon">${icons.plus}</span><span><strong>新建对比项目</strong><span>选择参考路与处理版本，建立共享时间轴。</span></span></button><div class="stat-card"><small>最近一次观察位置</small><strong>03:15</strong><small>夜景补帧对比 · 3 路同步</small></div></div><div class="section-head"><h2>最近会话</h2><button data-action="sort">按最近更新排序</button></div><div class="session-list">${sessions.map((item, i) => `<button class="session-row" data-action="open-session" data-session="${i}"><span class="session-thumb"></span><span class="session-info"><strong>${item[0]}</strong><span><span class="route-tag">${item[1].split(' · ')[0]}</span> · ${item[1].split(' · ').slice(1).join(' · ')}</span></span><span class="session-arrow">›</span></button>`).join('')}</div></div>`;
 }
 function videoCard(kind, name, role, fps, drift, warning = false, index = 0) {
   return `<article class="video-card ${kind}"><div class="video-card-head"><strong>${kind === 'ref' ? 'REF · 参考' : `CMP · ${role}`}</strong><span>${name}</span></div><div class="video-scene scene-${kind}"><span class="video-badge"><i class="${kind === 'ref' ? 'blue-dot' : 'gold-dot'}"></i>${kind === 'ref' ? 'REF' : 'CMP'} · 1280×720 · H.264</span><div class="performance-strip"><span>${fps} fps</span><span>漂移 ${drift}</span><span class="${warning ? 'warning' : ''}">${warning ? '掉帧 1' : '正常'}</span></div></div><div class="video-card-foot"><span>${warning ? '缓冲 2 次 / 4s' : '缓冲 0 次'} · READY</span><button class="role-button" data-action="role" data-role-index="${index}">${role}</button></div></article>`;
@@ -421,12 +442,12 @@ function timeline() {
 function comparePage() {
   const same = state.display === 'canvas';
   const cards = demoSources.slice(0, state.sourceCount).map((source, index) => videoCard(source[0], source[1], state.sourceRoles[index], source[3], source[4], source[5], index)).join('');
-  return `<div class="page"><div class="workspace-head"><div><div class="eyebrow">Observation workspace</div><h1>夜景补帧对比</h1><p>参考路与 ${state.sourceCount - 1} 个处理版本 · 共享逻辑时间轴 · 当前 ${formatTime(state.seconds)}</p></div><div class="workspace-actions"><button class="action-button" data-action="control">${icons.control}控制</button><button class="action-button" data-view="inspect">${icons.inspect}检查</button><button class="action-button" data-action="import">${icons.folder}重新选择</button></div></div><section class="compare-board"><div class="board-topline"><strong>同时观察 · ${same ? '统一画布' : '独立分屏'} · ${state.sourceCount} 路</strong><span>每路独立播放器，共享播放与 seek 控制</span><div class="display-switch"><button class="${!same?'active':''}" data-display="split">分屏</button><button class="${same?'active':''}" data-display="canvas">同画布</button></div></div><div class="video-grid ${same ? 'same-canvas' : ''}">${cards}</div>${timeline()}</section><div class="workspace-summary"><div class="summary-item"><span>同步状态</span><strong>稳定 · 峰值 8ms</strong></div><div class="summary-item"><span>观察标记</span><strong>${state.markerCount} 个位置</strong></div><div class="summary-item"><span>循环区间</span><strong>${loopText()}</strong></div></div></div>`;
+  return `<div class="page"><div class="workspace-head"><div><div class="eyebrow">实时对比</div><h1>夜景补帧对比</h1><p>${state.sourceCount} 路 · 共享逻辑时间轴 · 当前 ${formatTime(state.seconds)}</p></div><span class="workspace-meta">本地文件 · ${state.display === 'canvas' ? '同画布' : '分屏'}</span></div><section class="compare-board"><div class="board-topline"><strong>同时观察 · ${same ? '统一画布' : '独立分屏'} · ${state.sourceCount} 路</strong><span>每路独立播放器，共享播放与 seek 控制</span><div class="display-switch"><button class="${!same?'active':''}" data-display="split">分屏</button><button class="${same?'active':''}" data-display="canvas">同画布</button></div></div><div class="video-grid ${same ? 'same-canvas' : ''}">${cards}</div>${timeline()}</section><div class="workspace-summary"><div class="summary-item"><span>同步状态</span><strong>稳定 · 峰值 8ms</strong></div><div class="summary-item"><span>观察标记</span><strong>${state.markerCount} 个位置</strong></div><div class="summary-item"><span>循环区间</span><strong>${loopText()}</strong></div></div></div>`;
 }
 function inspectPage() {
-  const saveLabel = state.saveStatus === 'running' ? '正在生成证据…' : state.saveStatus === 'done' ? '已保存观察证据' : '保存复合观察 PNG';
+  const saveLabel = state.saveStatus === 'running' ? '正在生成…' : state.saveStatus === 'done' ? '已保存观察' : '保存观察';
   const metrics = state.analysisStatus === 'ready' ? '<div class="metric-grid"><div class="metric"><strong>42.8</strong><span>PSNR · REF / CMP</span></div><div class="metric"><strong>0.981</strong><span>SSIM · 当前帧</span></div></div>' : '<div class="analysis-status">尚未生成指标。分析将在当前暂停帧上执行。</div>';
-  return `<div class="page"><div class="workspace-head"><div><div class="eyebrow">Frame evidence</div><h1>检查与分析</h1><p>暂停在 ${formatTime(state.seconds)}，检查画面差异并保存可追溯观察证据。</p></div><div class="workspace-actions"><button class="action-button" data-view="compare">${icons.back}返回对比</button><button class="action-button primary" data-action="save" ${state.saveStatus === 'running' ? 'disabled' : ''}>${icons.save}${saveLabel}</button></div></div><div class="inspect-layout"><section class="inspect-visual"><div class="inspect-visual-head"><strong>当前帧 · REF ↔ CMP</strong><span>1280×720 · 对齐：严格 · ${modeLabel(state.inspectMode)}</span></div><div class="frame-stage mode-${state.inspectMode}"><div class="frame-half"><span class="frame-label">REF · 参考</span></div><div class="frame-half cmp"><span class="frame-label">CMP · 超分</span></div>${state.roi ? `<div class="roi-box" style="${roiStyle()}"><span>ROI · 拖动调整</span></div>` : ''}</div><div class="evidence-preview"><div class="evidence-tile"><span>参考帧</span></div><div class="evidence-tile cmp"><span>处理帧</span></div><div class="evidence-tile diff"><span>差异 / 热力图</span></div></div></section><aside class="inspect-tools"><section class="tool-card"><h2>检查方式</h2><div class="mode-row">${['split','blink','overlay','wipe','heatmap'].map((mode, i) => `<button class="mode-button ${state.inspectMode===mode?'active':''}" data-inspect-mode="${mode}">${['分屏','闪烁','叠加','擦除','热力图'][i]}</button>`).join('')}</div><h3>分析目标</h3><div class="mode-row"><button class="mode-button active">视频 2 · 超分</button><button class="mode-button">视频 3 · 补帧</button></div><h3>ROI</h3><button class="action-button ${state.roi?'primary':''}" style="width:100%" data-action="roi">${state.roi ? '已启用 ROI · 拖动调整' : '框选 ROI'}</button><button class="action-button" style="width:100%;margin-top:8px" data-action="analyze" ${state.analysisStatus === 'running' ? 'disabled' : ''}>${icons.inspect}${state.analysisStatus === 'running' ? '正在分析当前帧…' : '分析当前帧 · PSNR / SSIM'}</button>${analysisCopy()}</section><section class="tool-card"><h2>当前帧指标</h2>${metrics}<h3>分析说明</h3><p style="margin:0;color:var(--ink-soft);font-size:11px;line-height:1.6">指标只辅助暂停帧检查；最终观察依据仍然是同步播放中的实际画面表现。</p><button class="action-button primary" style="width:100%;margin-top:13px" data-action="save" ${state.saveStatus === 'running' ? 'disabled' : ''}>${icons.save}${saveLabel}</button></section></aside></div></div>`;
+  return `<div class="page"><div class="workspace-head"><div><div class="eyebrow">暂停帧证据</div><h1>检查与分析</h1><p>暂停在 ${formatTime(state.seconds)}，检查画面差异并保存可追溯观察证据。</p></div><span class="workspace-meta">${formatTime(state.seconds)} · 1280×720 · 严格对齐</span></div><div class="inspect-layout"><section class="inspect-visual"><div class="inspect-visual-head"><strong>当前帧 · REF ↔ CMP</strong><span>1280×720 · 对齐：严格 · ${modeLabel(state.inspectMode)}</span></div><div class="frame-stage mode-${state.inspectMode}"><div class="frame-half"><span class="frame-label">REF · 参考</span></div><div class="frame-half cmp"><span class="frame-label">CMP · 超分</span></div>${state.roi ? `<div class="roi-box" style="${roiStyle()}"><span>ROI · 拖动调整</span></div>` : ''}</div><div class="evidence-preview"><div class="evidence-tile"><span>参考帧</span></div><div class="evidence-tile cmp"><span>处理帧</span></div><div class="evidence-tile diff"><span>差异 / 热力图</span></div></div></section><aside class="inspect-tools"><section class="tool-card"><h2>检查方式</h2><div class="mode-row">${['split','blink','overlay','wipe','heatmap'].map((mode, i) => `<button class="mode-button ${state.inspectMode===mode?'active':''}" data-inspect-mode="${mode}">${['分屏','闪烁','叠加','擦除','热力图'][i]}</button>`).join('')}</div><h3>分析目标</h3><div class="mode-row"><button class="mode-button active">视频 2 · 超分</button><button class="mode-button">视频 3 · 补帧</button></div><h3>ROI</h3><button class="action-button ${state.roi?'primary':''}" style="width:100%" data-action="roi">${state.roi ? '已启用 ROI · 拖动调整' : '框选 ROI'}</button><button class="action-button" style="width:100%;margin-top:8px" data-action="analyze" ${state.analysisStatus === 'running' ? 'disabled' : ''}>${icons.inspect}${state.analysisStatus === 'running' ? '正在分析当前帧…' : '分析当前帧 · PSNR / SSIM'}</button>${analysisCopy()}</section><section class="tool-card"><h2>当前帧指标</h2>${metrics}<h3>分析说明</h3><p style="margin:0;color:var(--ink-soft);font-size:11px;line-height:1.6">指标只辅助暂停帧检查；最终观察依据仍然是同步播放中的实际画面表现。</p><button class="action-button primary" style="width:100%;margin-top:13px" data-action="save" ${state.saveStatus === 'running' ? 'disabled' : ''}>${icons.save}${saveLabel}</button></section></aside></div></div>`;
 }
 function controlDrawer() {
   const offsetRow = (index, label) => `<div class="control-row"><label>${label} · ${formatOffset(state.offsets[index])}</label><div class="inline-controls"><button class="small-control" data-offset-delta="${index}:-100">提前 100ms</button><button class="small-control" data-offset-delta="${index}:100">延后 100ms</button></div></div>`;
@@ -451,9 +472,11 @@ function render() {
   $('#app').innerHTML = shell(state.view === 'projects' ? '项目库' : state.view === 'compare' ? '夜景补帧对比' : '检查与分析', state.view === 'projects' ? '本地会话 · 最近更新' : state.view === 'compare' ? `${state.sourceCount} 路 · 共享逻辑时间轴` : `当前帧 · ${formatTime(state.seconds)}`, content);
   bind();
 }
-function openControl() { $('#control-drawer').innerHTML = controlDrawer(); $('#control-drawer').classList.add('open'); $('#drawer-backdrop').classList.add('open'); bind(); }
+function openControl() { closeMore(); $('#control-drawer').innerHTML = controlDrawer(); $('#control-drawer').classList.add('open'); $('#drawer-backdrop').classList.add('open'); bind(); }
 function closeControl() { const drawer = $('#control-drawer'); drawer.classList.add('closing'); drawer.classList.remove('open'); drawer.innerHTML = ''; $('#drawer-backdrop').classList.remove('open'); requestAnimationFrame(() => drawer.classList.remove('closing')); }
-function openModal(kind) { const target = kind === 'import' ? $('#import-overlay') : $('#settings-overlay'); target.innerHTML = kind === 'import' ? importModal() : settingsModal(); target.classList.add('open'); bind(); }
+function closeMore() { $('#top-more-menu')?.classList.remove('open'); }
+function toggleMore() { $('#top-more-menu')?.classList.toggle('open'); }
+function openModal(kind) { closeMore(); const target = kind === 'import' ? $('#import-overlay') : $('#settings-overlay'); target.innerHTML = kind === 'import' ? importModal() : settingsModal(); target.classList.add('open'); bind(); }
 function closeModal() { $$('.import-overlay,.settings-overlay').forEach(el => { el.classList.remove('open'); el.innerHTML = ''; }); }
 function beginAnalyze() {
   if (state.analysisStatus === 'running') return;
@@ -513,6 +536,7 @@ function bind() {
   $$('[data-action="import"]').forEach(el => el.onclick = () => openModal('import'));
   $$('[data-action="settings"]').forEach(el => el.onclick = () => openModal('settings'));
   $$('[data-action="control"]').forEach(el => el.onclick = openControl);
+  $$('[data-action="more"]').forEach(el => el.onclick = toggleMore);
   $$('[data-action="close-control"]').forEach(el => el.onclick = closeControl);
   $$('[data-action="close-modal"]').forEach(el => el.onclick = closeModal);
   $$('[data-action="start-project"]').forEach(el => el.onclick = () => { closeModal(); route('compare'); toast('已进入对比工作区'); });
