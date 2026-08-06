@@ -48,10 +48,15 @@ svg { display: block; width: 18px; height: 18px; }
 .top-context { min-width: 0; margin-left: 10px; padding-left: 16px; border-left: 1px solid var(--line); }
 .top-context strong { display: block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .top-context span { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 11px; }
-.top-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
-.top-control { height: 34px; min-height: 34px; border: 0; border-radius: 9px; padding: 0 9px; color: var(--ink-soft); background: transparent; }
-.top-control:hover { color: var(--primary); background: var(--surface-soft); }
+.top-actions { display: flex; align-items: center; gap: 0; margin-left: auto; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
+.top-actions > * + * { border-left: 1px solid var(--line); }
+.top-control { height: 32px; min-height: 32px; border: 0; border-radius: 8px; padding: 0 10px; color: var(--ink); background: transparent; }
+.top-actions .top-control { border: 0; }
+.top-control:hover { color: var(--primary); background: rgba(255,255,255,.72); }
 .top-control svg { width: 17px; height: 17px; }
+.top-actions .decoder-pill { height: 32px; border: 0; border-radius: 8px; padding: 0 10px; color: var(--ink-soft); background: transparent; }
+.top-actions .top-more { display: flex; align-items: center; padding-left: 3px; }
+.top-actions .icon-button { width: 32px; height: 32px; }
 .top-more { position: relative; }
 .top-more-menu { position: absolute; z-index: 80; top: calc(100% + 8px); right: 0; display: none; min-width: 148px; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
 .top-more-menu.open { display: grid; gap: 2px; }
@@ -66,6 +71,8 @@ svg { display: block; width: 18px; height: 18px; }
 .action-button.primary { border-color: var(--primary); color: #fff; background: var(--primary); }
 .action-button.primary:hover { background: var(--primary-dark); }
 .action-button.danger { color: var(--danger); }
+.top-actions .top-control { height: 32px; min-height: 32px; border: 0; background: transparent; }
+.top-actions .top-control:hover { border: 0; color: var(--primary); background: rgba(255,255,255,.72); }
 .side-nav { grid-row: 2; display: flex; flex-direction: column; padding: 22px 13px; background: var(--surface); border-right: 1px solid var(--line); }
 .side-label { margin: 4px 10px 8px; color: var(--ink-soft); font-size: 10px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; }
 .nav-button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; margin-bottom: 4px; border: 0; border-radius: 9px; padding: 0 11px; color: var(--ink-soft); background: transparent; text-align: left; font-size: 12px; font-weight: 800; }
@@ -283,11 +290,11 @@ svg { display: block; width: 18px; height: 18px; }
   .top-context { min-width: 0; flex: 1; margin-left: 0; padding-left: 0; border-left: 0; }
   .top-context strong { max-width: 170px; font-size: 13px; }
   .top-context span { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
-  .top-actions { gap: 3px; }
+  .top-actions { gap: 0; }
   .top-actions .status-pill { display: none; }
-  .top-actions .top-control { min-height: 34px; padding: 0 8px; font-size: 10px; }
-  .top-actions .decoder-pill { padding: 7px 8px; font-size: 10px; }
-  .top-actions .icon-button { width: 34px; height: 34px; }
+  .top-actions .top-control { height: 32px; min-height: 32px; padding: 0 8px; font-size: 10px; }
+  .top-actions .decoder-pill { height: 32px; padding: 0 8px; font-size: 10px; }
+  .top-actions .icon-button { width: 32px; height: 32px; }
   .top-more-menu { top: calc(100% + 6px); }
   .side-nav { display: none; }
   .main { height: calc(100dvh - 64px - 78px); min-height: 0; overflow: auto; }
