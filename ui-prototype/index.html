@@ -48,15 +48,13 @@ svg { display: block; width: 18px; height: 18px; }
 .top-context { min-width: 0; margin-left: 10px; padding-left: 16px; border-left: 1px solid var(--line); }
 .top-context strong { display: block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .top-context span { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 11px; }
-.top-actions { display: flex; align-items: center; gap: 0; margin-left: auto; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
-.top-actions > * + * { border-left: 1px solid var(--line); }
-.top-control { height: 32px; min-height: 32px; border: 0; border-radius: 8px; padding: 0 10px; color: var(--ink); background: transparent; }
-.top-actions .top-control { border: 0; }
-.top-control:hover { color: var(--primary); background: rgba(255,255,255,.72); }
+.top-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.top-control { height: 34px; min-height: 34px; border: 0; border-radius: 9px; padding: 0 10px; color: var(--primary); background: var(--primary-soft); }
+.top-control:hover { color: var(--primary-dark); background: #c8e7d7; }
 .top-control svg { width: 17px; height: 17px; }
-.top-actions .decoder-pill { height: 32px; border: 0; border-radius: 8px; padding: 0 10px; color: var(--ink-soft); background: transparent; }
-.top-actions .top-more { display: flex; align-items: center; padding-left: 3px; }
-.top-actions .icon-button { width: 32px; height: 32px; }
+.top-actions .decoder-pill { height: 32px; border: 0; border-radius: 0; padding: 0; color: var(--ink-soft); background: transparent; }
+.top-actions .top-more { display: flex; align-items: center; }
+.top-actions .icon-button { width: 36px; height: 36px; }
 .top-more { position: relative; }
 .top-more-menu { position: absolute; z-index: 80; top: calc(100% + 8px); right: 0; display: none; min-width: 148px; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
 .top-more-menu.open { display: grid; gap: 2px; }
@@ -71,8 +69,8 @@ svg { display: block; width: 18px; height: 18px; }
 .action-button.primary { border-color: var(--primary); color: #fff; background: var(--primary); }
 .action-button.primary:hover { background: var(--primary-dark); }
 .action-button.danger { color: var(--danger); }
-.top-actions .top-control { height: 32px; min-height: 32px; border: 0; background: transparent; }
-.top-actions .top-control:hover { border: 0; color: var(--primary); background: rgba(255,255,255,.72); }
+.top-actions .top-control { height: 34px; min-height: 34px; border: 0; background: var(--primary-soft); }
+.top-actions .top-control:hover { border: 0; color: var(--primary-dark); background: #c8e7d7; }
 .side-nav { grid-row: 2; display: flex; flex-direction: column; padding: 22px 13px; background: var(--surface); border-right: 1px solid var(--line); }
 .side-label { margin: 4px 10px 8px; color: var(--ink-soft); font-size: 10px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; }
 .nav-button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; margin-bottom: 4px; border: 0; border-radius: 9px; padding: 0 11px; color: var(--ink-soft); background: transparent; text-align: left; font-size: 12px; font-weight: 800; }
@@ -290,10 +288,10 @@ svg { display: block; width: 18px; height: 18px; }
   .top-context { min-width: 0; flex: 1; margin-left: 0; padding-left: 0; border-left: 0; }
   .top-context strong { max-width: 170px; font-size: 13px; }
   .top-context span { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
-  .top-actions { gap: 0; }
+  .top-actions { gap: 8px; }
   .top-actions .status-pill { display: none; }
   .top-actions .top-control { height: 32px; min-height: 32px; padding: 0 8px; font-size: 10px; }
-  .top-actions .decoder-pill { height: 32px; padding: 0 8px; font-size: 10px; }
+  .top-actions .decoder-pill { height: 30px; padding: 0; font-size: 10px; }
   .top-actions .icon-button { width: 32px; height: 32px; }
   .top-more-menu { top: calc(100% + 6px); }
   .side-nav { display: none; }
@@ -434,8 +432,9 @@ function shell(title, subtitle, content) {
   const brand = isProjects ? `<div class="brand-home"><span class="brand-logo" aria-hidden="true">${icons.compare}</span><strong>VideoCompare</strong></div>` : `<div class="brand-copy"><strong>VideoCompare</strong></div>`;
   const context = isProjects ? '' : `<div class="top-context"><strong>${title}</strong><span>${subtitle}</span></div>`;
   const control = isCompare ? `<button class="action-button top-control" data-action="control">${icons.control}<span>控制</span></button>` : '';
+  const decoder = isCompare ? `<span class="decoder-pill"><i class="status-dot"></i>硬解</span>` : '';
   const actions = isCompare ? `<div class="top-more"><button class="icon-button" data-action="more" aria-label="更多操作">${icons.more}</button><div class="top-more-menu" id="top-more-menu"><button data-action="import">${icons.folder}重新选择视频</button><button data-action="settings">${icons.settings}设置</button></div></div>` : `<button class="icon-button" data-action="settings" aria-label="设置">${icons.settings}</button>`;
-  return `<div class="app-shell"><header class="app-topbar">${brand}${context}<div class="top-actions">${control}<span class="decoder-pill"><i class="status-dot"></i>硬解</span>${actions}</div></header><aside class="side-nav"><div class="side-label">工作区</div><button class="nav-button ${state.view==='projects'?'active':''}" data-view="projects">${icons.folder}<span>项目</span></button><button class="nav-button ${state.view==='compare'?'active':''}" data-view="compare">${icons.compare}<span>对比</span></button><button class="nav-button ${state.view==='inspect'?'active':''}" data-view="inspect">${icons.inspect}<span>检查</span></button><div class="side-divider"></div><div class="side-label">当前项目</div><div class="side-session"><span>最近打开</span><strong>夜景补帧对比</strong><span style="margin-top:5px">3 路 · 03:15 · 本地文件</span></div></aside><main class="main"><div id="page-content">${content}</div></main><nav class="bottom-nav"><button class="${state.view==='projects'?'active':''}" data-view="projects">${icons.folder}<span>项目</span></button><button class="${state.view==='compare'?'active':''}" data-view="compare">${icons.compare}<span>对比</span></button><button class="${state.view==='inspect'?'active':''}" data-view="inspect">${icons.inspect}<span>检查</span></button></nav></div>`;
+  return `<div class="app-shell"><header class="app-topbar">${brand}${context}<div class="top-actions">${control}${decoder}${actions}</div></header><aside class="side-nav"><div class="side-label">工作区</div><button class="nav-button ${state.view==='projects'?'active':''}" data-view="projects">${icons.folder}<span>项目</span></button><button class="nav-button ${state.view==='compare'?'active':''}" data-view="compare">${icons.compare}<span>对比</span></button><button class="nav-button ${state.view==='inspect'?'active':''}" data-view="inspect">${icons.inspect}<span>检查</span></button><div class="side-divider"></div><div class="side-label">当前项目</div><div class="side-session"><span>最近打开</span><strong>夜景补帧对比</strong><span style="margin-top:5px">3 路 · 03:15 · 本地文件</span></div></aside><main class="main"><div id="page-content">${content}</div></main><nav class="bottom-nav"><button class="${state.view==='projects'?'active':''}" data-view="projects">${icons.folder}<span>项目</span></button><button class="${state.view==='compare'?'active':''}" data-view="compare">${icons.compare}<span>对比</span></button><button class="${state.view==='inspect'?'active':''}" data-view="inspect">${icons.inspect}<span>检查</span></button></nav></div>`;
 }
 function projectsPage() {
   return `<div class="page"><div class="page-head"><div><h1>项目库</h1><p>从最近的观察继续，或创建一个新的多路视频对比项目。</p></div></div><div class="project-grid"><button class="new-project" data-action="import"><span class="large-icon">${icons.plus}</span><span><strong>新建对比项目</strong><span>选择参考路与处理版本，建立共享时间轴。</span></span></button><div class="stat-card"><small>最近一次观察位置</small><strong>03:15</strong><small>夜景补帧对比 · 3 路同步</small></div></div><div class="section-head"><h2>最近会话</h2><button data-action="sort">按最近更新排序</button></div><div class="session-list">${sessions.map((item, i) => `<button class="session-row" data-action="open-session" data-session="${i}"><span class="session-thumb"></span><span class="session-info"><strong>${item[0]}</strong><span><span class="route-tag">${item[1].split(' · ')[0]}</span> · ${item[1].split(' · ').slice(1).join(' · ')}</span></span><span class="session-arrow">›</span></button>`).join('')}</div></div>`;
