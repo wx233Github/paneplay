@@ -645,19 +645,17 @@ private fun ParamRowMenu(
             // 估算菜单尺寸
             val estW = 240f
             val estH = 280f
-            // 定位：x = 右侧选项区位置 + 点击点相对偏移（不再偏到左侧）；y 锚定整行下方/上方
+            // 定位：统一弹在选项上方（不遮选项）；x 对齐点击处
             val clickX = rightBoxPos.x + tapOffset.x
             val offsetX = when {
                 clickX + estW < screenW -> clickX
                 clickX - estW > 0f -> clickX - estW
                 else -> 0f
             }
-            // 行下方的点击点是否还有足够空间放菜单
-            val below = tapOffset.y + estH < screenH
-            val offsetY = if (below) rowHeightPx + 4f else -estH - 4f
             Popup(
-                alignment = Alignment.TopStart,
-                offset = IntOffset(offsetX.roundToInt(), offsetY.roundToInt()),
+                // BottomStart：Popup 底边贴整行底，再上移行高+8 → Popup 底在行顶上方 8px，向上展开不遮选项
+                alignment = Alignment.BottomStart,
+                offset = IntOffset(offsetX.roundToInt(), -(rowHeightPx.roundToInt() + 8)),
                 onDismissRequest = { open = false },
             ) {
                 Surface(
@@ -1025,10 +1023,10 @@ private fun TransportBar(
                         )
                     }
                     if (volumeMenuOpen) {
-                        // 绝对定位：x 对齐按钮，y 在按钮正上方（传输条在屏幕底部，弹下方出屏）
+                        // BottomEnd：Popup 底边贴按钮底，再上移按钮高+8 → Popup 底在按钮顶上方 8px，向上展开不覆盖按钮
                         Popup(
-                            alignment = Alignment.TopStart,
-                            offset = IntOffset(volBoxPos.x.roundToInt(), volBoxPos.y.roundToInt() - volBoxHeight.roundToInt() - 8),
+                            alignment = Alignment.BottomEnd,
+                            offset = IntOffset(0, -volBoxHeight.roundToInt() - 8),
                             onDismissRequest = { volumeMenuOpen = false },
                         ) {
                             Surface(
@@ -1330,6 +1328,7 @@ private fun ControlPanel(
     showAllSections: Boolean = false,
 ) {
     var editingMarker by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var customStepVisible by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (isFrameOperationRunning || activeOperationMessage != null) {
             Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelLarge)
@@ -1405,6 +1404,17 @@ private fun ControlPanel(
                     InspectionSettings.stepOptionsMs.forEach { option ->
                         CompactMenuItem("步长 ${formatStep(option)}", { onStepChange(option); dismiss() })
                     }
+                    CompactMenuItem("自定义步长…", { dismiss(); customStepVisible = true })
+                }
+                if (customStepVisible) {
+                    var stepInputText by remember { mutableStateOf(stepMs.toString()) }
+                    AlertDialog(
+                        onDismissRequest = { customStepVisible = false },
+                        title = { Text("自定义步长（毫秒）") },
+                        text = { OutlinedTextField(value = stepInputText, onValueChange = { stepInputText = it }, label = { Text("毫秒") }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)) },
+                        confirmButton = { TextButton(onClick = { stepInputText.toLongOrNull()?.takeIf { it > 0 }?.let { onStepChange(it) }; customStepVisible = false }) { Text("应用") } },
+                        dismissButton = { TextButton(onClick = { customStepVisible = false }) { Text("取消") } },
+                    )
                 }
                 SwitchRow("视频标识与参数", isVideoOverlayEnabled, onVideoOverlayEnabledChange)
                 SwitchRow("性能覆盖", performanceOverlayEnabled, onPerformanceOverlayEnabledChange)
@@ -1713,19 +1723,20 @@ private fun VideoMetadataOverlay(video: CompareVideo, onRoleChange: (String, Sou
     }
         ?: video.player.videoSize.height.takeIf { it > 0 }?.let { "${it}p" }
         ?: ""
-    val roleLabel = video.role.label
+    // 参考路固定 REF；非参考路显示实际角色（超分/补帧），未设置时显示 CMP
+    val roleLabel = if (video.isReference) "REF" else video.role.takeIf { it != SourceRole.REF }?.label ?: "CMP"
     Row(
         Modifier.fillMaxWidth().padding(start = 10.dp, top = 6.dp, end = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 左侧信息徽章：◆ 实际角色 + 参数；点击可分配角色（跟随角色变化，参考路青点）
+        // 左侧信息徽章：● 圆点 + 角色 + 参数；点击可分配角色（跟随角色变化，参考路青点）
         Surface(
             onClick = { showRoleDialog = true },
             shape = RoundedCornerShape(6.dp),
             color = Color.Black.copy(alpha = 0.55f),
         ) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("◆", color = if (video.isReference) Color(0xFF7FC8FF) else Color(0xFFFFD28A), style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text("●", color = if (video.isReference) Color(0xFF7FC8FF) else Color(0xFFFFD28A), style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Text(" $roleLabel", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 if (details.isNotEmpty()) {
                     Text(" · $details", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
