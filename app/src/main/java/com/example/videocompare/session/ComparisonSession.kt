@@ -24,6 +24,7 @@ data class ComparisonSession(
     val loopStartMs: Long = -1L,
     val loopEndMs: Long = -1L,
     val muted: Boolean = false,
+    val displayMode: String = "SPLIT",
 )
 
 data class ObservationMarker(

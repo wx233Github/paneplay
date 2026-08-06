@@ -39,6 +39,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import com.example.videocompare.feature.compare.CompareScreen
 import com.example.videocompare.feature.compare.CompareVideo
+import com.example.videocompare.feature.compare.ComparisonDisplayMode
 import com.example.videocompare.feature.compare.InspectionMode
 import com.example.videocompare.feature.compare.InspectionSessionState
 import com.example.videocompare.feature.home.HomeScreen
@@ -125,6 +126,7 @@ class MainActivity : ComponentActivity() {
         const val AUDIO_VOLUME_KEY = "audio_volume"
         const val VIDEO_OVERLAY_KEY = "video_overlay"
         const val PERFORMANCE_OVERLAY_KEY = "performance_overlay"
+        const val DISPLAY_MODE_KEY = "display_mode"
         const val ANALYSIS_TARGET_KEY = "analysis_target"
         const val STALL_THRESHOLD_MS = 1_500L
         const val SEEK_RESUME_TIMEOUT_MS = 1_500L
@@ -196,6 +198,7 @@ class MainActivity : ComponentActivity() {
     private val markers = mutableStateListOf<ObservationMarker>()
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
     private var decoderMode by mutableStateOf(DecoderMode.HARDWARE)
+    private var displayMode by mutableStateOf(ComparisonDisplayMode.SPLIT)
     private var positionJob: Job? = null
     private var mediaLoadJob: Job? = null
     private var mediaLoadGeneration = 0L
@@ -348,6 +351,7 @@ class MainActivity : ComponentActivity() {
         audioVolumePercent = savedInstanceState?.getLong(AUDIO_VOLUME_KEY) ?: 100L
         isVideoOverlayEnabled = savedInstanceState?.getBoolean(VIDEO_OVERLAY_KEY) ?: true
         performanceOverlayEnabled = savedInstanceState?.getBoolean(PERFORMANCE_OVERLAY_KEY) ?: false
+        displayMode = savedInstanceState?.getString(DISPLAY_MODE_KEY)?.let { value -> runCatching { ComparisonDisplayMode.valueOf(value) }.getOrNull() } ?: ComparisonDisplayMode.SPLIT
         analysisTargetSource = savedInstanceState?.getString(ANALYSIS_TARGET_KEY)
             ?.let { AnalysisTarget.resolve(referenceSource, it, selectedUris.indices.map { "video-$it" }) }
             ?: AnalysisTarget.resolve(
@@ -396,6 +400,8 @@ class MainActivity : ComponentActivity() {
                         blinkIntervalMs = blinkIntervalMs,
                         onBlinkIntervalChange = { blinkIntervalMs = it; saveSession() },
                         decoderMode = decoderMode,
+                        displayMode = displayMode,
+                        onDisplayModeChange = { displayMode = it; saveSession() },
                         onDecoderModeChange = ::applyDecoderMode,
                         overlayOpacity = overlayOpacity,
                         onOverlayOpacityChange = { overlayOpacity = it },
@@ -642,6 +648,7 @@ class MainActivity : ComponentActivity() {
         outState.putLong(AUDIO_VOLUME_KEY, audioVolumePercent)
         outState.putBoolean(VIDEO_OVERLAY_KEY, isVideoOverlayEnabled)
         outState.putBoolean(PERFORMANCE_OVERLAY_KEY, performanceOverlayEnabled)
+        outState.putString(DISPLAY_MODE_KEY, displayMode.name)
         outState.putFloat("playback_speed", playbackSpeed)
         outState.putString(ANALYSIS_TARGET_KEY, analysisTargetSource)
         super.onSaveInstanceState(outState)
@@ -1500,6 +1507,7 @@ class MainActivity : ComponentActivity() {
         loopStartMs = session.loopStartMs
         loopEndMs = session.loopEndMs
         isMuted = session.muted
+        displayMode = runCatching { ComparisonDisplayMode.valueOf(session.displayMode) }.getOrDefault(ComparisonDisplayMode.SPLIT)
         refreshReferenceTimeline()
         }
     }
@@ -1534,6 +1542,7 @@ class MainActivity : ComponentActivity() {
                 loopStartMs = loopStartMs,
                 loopEndMs = loopEndMs,
                 muted = isMuted,
+                displayMode = displayMode.name,
             ),
         )
     }

@@ -144,6 +144,11 @@ data class CompareVideo(
     val role: SourceRole,
 )
 
+private enum class ComparePage(val label: String) {
+    WORKSPACE("对比工作区"),
+    INSPECT("检查与分析"),
+}
+
 private enum class ControlSection(val label: String) {
     SYNC("同步"),
     INSPECT("检查"),
@@ -173,6 +178,8 @@ fun CompareScreen(
     blinkIntervalMs: Long,
     onBlinkIntervalChange: (Long) -> Unit,
     decoderMode: com.example.videocompare.playback.DecoderMode,
+    displayMode: ComparisonDisplayMode,
+    onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     onDecoderModeChange: (com.example.videocompare.playback.DecoderMode) -> Unit,
     overlayOpacity: Long,
     onOverlayOpacityChange: (Long) -> Unit,
@@ -245,6 +252,7 @@ fun CompareScreen(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val snackbarHostState = remember { SnackbarHostState() }
     var openSection by remember { mutableStateOf<ControlSection?>(null) }
+    var page by remember { mutableStateOf(ComparePage.WORKSPACE) }
     var isRoiMode by remember { mutableStateOf(false) }
 
     LaunchedEffect(statusMessage) {
@@ -313,6 +321,8 @@ fun CompareScreen(
                  playbackSpeed = playbackSpeed,
                 onPlaybackSpeedChange = onPlaybackSpeedChange,
                 inspectionMode = inspectionMode,
+                displayMode = displayMode,
+                onDisplayModeChange = onDisplayModeChange,
                 alignmentMode = alignmentMode,
                 analysisTargetSource = analysisTargetSource,
                  offsetsMs = offsetsMs,
@@ -376,7 +386,12 @@ fun CompareScreen(
         },
         bottomBar = {
             if (layout == WorkspaceLayout.BOTTOM_CONTROLS) {
-                CompactToolBar(openSection) { openSection = it }
+                Column {
+                    FocusPageBar(page) { page = it }
+                    if (page == ComparePage.WORKSPACE) {
+                        CompactToolBar(openSection) { openSection = it }
+                    }
+                }
             }
         },
         topBar = {
@@ -418,6 +433,29 @@ fun CompareScreen(
             )
         },
     ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (layout != WorkspaceLayout.BOTTOM_CONTROLS) {
+                FocusPageBar(page) { page = it }
+            }
+            if (page == ComparePage.INSPECT) {
+                FocusInspectionPage(
+                    modifier = Modifier.weight(1f),
+                    videos = videos,
+                    inspectionMode = inspectionMode,
+                    onInspectionModeChange = onInspectionModeChange,
+                    blinkIntervalMs = blinkIntervalMs,
+                    onBlinkIntervalChange = onBlinkIntervalChange,
+                    analysisTargetSource = analysisTargetSource,
+                    onAnalysisTargetChange = onAnalysisTargetChange,
+                    roiRect = roiRect,
+                    isRoiMode = isRoiMode,
+                    onRoiModeChange = { isRoiMode = it; if (!it) onRoiChange(null) },
+                    onOpenFrameInspection = onOpenFrameInspection,
+                    onAnalyzeFrame = onAnalyzeFrame,
+                    analysisMessage = analysisMessage,
+                    isFrameOperationRunning = isFrameOperationRunning,
+                )
+            } else {
         val workspace: @Composable () -> Unit = {
             VideoWorkspace(
                 videos = videos,
@@ -425,6 +463,7 @@ fun CompareScreen(
                 isPlaying = isPlaying,
                 isSeeking = isSeeking,
                 isVideoOverlayEnabled = isVideoOverlayEnabled,
+                displayMode = displayMode,
                 inspectionMode = inspectionMode,
                 onReferenceSourceChange = onReferenceSourceChange,
                 onRoleChange = onRoleChange,
@@ -478,7 +517,7 @@ fun CompareScreen(
             )
         }
         if (layout == WorkspaceLayout.SIDE_CONTROLS) {
-            Row(Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp)) {
+            Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     workspace()
                     transport()
@@ -498,6 +537,8 @@ fun CompareScreen(
                          playbackSpeed = playbackSpeed,
                         onPlaybackSpeedChange = onPlaybackSpeedChange,
                         inspectionMode = inspectionMode,
+                        displayMode = displayMode,
+                        onDisplayModeChange = onDisplayModeChange,
                         alignmentMode = alignmentMode,
                         analysisTargetSource = analysisTargetSource,
                          offsetsMs = offsetsMs,
@@ -547,11 +588,13 @@ fun CompareScreen(
             }
         } else {
             Column(
-                Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp)
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
                     .padding(bottom = 4.dp),
             ) {
                 workspace()
                 transport()
+            }
+        }
             }
         }
     }
@@ -784,6 +827,7 @@ private fun VideoWorkspace(
     isPlaying: Boolean,
     isSeeking: Boolean,
     isVideoOverlayEnabled: Boolean,
+    displayMode: ComparisonDisplayMode,
     inspectionMode: InspectionMode,
     onReferenceSourceChange: (String) -> Unit,
     onRoleChange: (String, SourceRole) -> Unit,
@@ -800,7 +844,51 @@ private fun VideoWorkspace(
     syncTelemetry: Map<String, com.example.videocompare.playback.SyncTelemetry>,
     blockedStates: Map<String, String>,
 ) {
+    @Composable
+    fun sameCanvasPane(video: CompareVideo, modifier: Modifier) {
+        VideoPane(
+            video = video,
+            modifier = modifier,
+            onReferenceSourceChange = onReferenceSourceChange,
+            onRoleChange = onRoleChange,
+            offsetMs = offsetsMs[video.id] ?: 0L,
+            onOffsetChange = onOffsetChange,
+            isPlaying = isPlaying,
+            isSeeking = isSeeking,
+            isGrid = true,
+            isVideoOverlayEnabled = isVideoOverlayEnabled,
+            roiRect = roiRect,
+            onRoiChange = onRoiChange,
+            isRoiMode = isRoiMode,
+            errorMessage = playbackTelemetry[video.id]?.errorMessage,
+            performanceOverlayEnabled = performanceOverlayEnabled,
+            performanceState = performanceStates[video.id],
+            isReady = readyStates[video.id] == true,
+            blockedMessage = blockedStates[video.id],
+            telemetry = playbackTelemetry[video.id] ?: com.example.videocompare.playback.PlaybackTelemetry(),
+            syncTelemetry = syncTelemetry[video.id] ?: com.example.videocompare.playback.SyncTelemetry(),
+        )
+    }
     when {
+        displayMode == ComparisonDisplayMode.SAME_CANVAS -> Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Compare, "同画布", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                    Text(" 同画布 · ${videos.size} 路同时播放", fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                }
+                videos.chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { video -> sameCanvasPane(video, Modifier.weight(1f)) }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
         videos.size == 2 && inspectionMode == InspectionMode.BLINK -> BlinkWorkspace(videos, blinkIntervalMs)
         videos.size > 2 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             videos.chunked(2).forEach { row ->
@@ -1209,6 +1297,151 @@ private fun PreviewFrame(bitmap: android.graphics.Bitmap, label: String, modifie
 }
 
 @Composable
+private fun FocusPageBar(selected: ComparePage, onSelect: (ComparePage) -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ComparePage.entries.forEach { page ->
+                Surface(
+                    onClick = { onSelect(page) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (selected == page) MaterialTheme.colorScheme.primary else Color.Transparent,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            if (page == ComparePage.WORKSPACE) Icons.Default.Compare else Icons.Default.Visibility,
+                            page.label,
+                            tint = if (selected == page) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Text(
+                            " ${page.label}",
+                            fontSize = 12.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            color = if (selected == page) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FocusInspectionPage(
+    modifier: Modifier = Modifier,
+    videos: List<CompareVideo>,
+    inspectionMode: InspectionMode,
+    onInspectionModeChange: (InspectionMode) -> Unit,
+    blinkIntervalMs: Long,
+    onBlinkIntervalChange: (Long) -> Unit,
+    analysisTargetSource: String?,
+    onAnalysisTargetChange: (String) -> Unit,
+    roiRect: RectF?,
+    isRoiMode: Boolean,
+    onRoiModeChange: (Boolean) -> Unit,
+    onOpenFrameInspection: () -> Unit,
+    onAnalyzeFrame: () -> Unit,
+    analysisMessage: String?,
+    isFrameOperationRunning: Boolean,
+) {
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ControlSectionTitle(Icons.Default.Visibility, "当前帧检查")
+        PanelCard {
+            Text("在同一位置检查参考路与处理版本的画面关系", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                videos.take(2).forEach { video ->
+                    Surface(
+                        Modifier.weight(1f).aspectRatio(16f / 9f),
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.Black,
+                    ) {
+                        Box {
+                            VideoPreview(video, Modifier.fillMaxSize())
+                            Text(
+                                if (video.isReference) "REF · 参考" else "CMP · ${video.role.label}",
+                                Modifier.padding(6.dp),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
+            }
+            ActionButton(onOpenFrameInspection, enabled = !isFrameOperationRunning, filled = true, modifier = Modifier.padding(top = 12.dp)) {
+                Icon(Icons.Default.Visibility, null, modifier = Modifier.size(17.dp))
+                Text(if (isFrameOperationRunning) "正在提取当前帧…" else "打开暂停帧检查")
+            }
+        }
+        PanelCard {
+            CardLabel("检查模式")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(InspectionMode.SPLIT, InspectionMode.BLINK, InspectionMode.OVERLAY, InspectionMode.WIPE, InspectionMode.HEATMAP).forEach { mode ->
+                    PanelChip(selected = inspectionMode == mode, onClick = { onInspectionModeChange(mode) }) { Text(mode.label) }
+                }
+            }
+            if (inspectionMode == InspectionMode.BLINK) {
+                ParamRowMenu("闪烁频率", "${blinkIntervalMs}ms") { dismiss ->
+                    listOf(300L, 500L, 800L, 1_200L).forEach { interval ->
+                        CompactMenuItem("${interval}ms", { onBlinkIntervalChange(interval); dismiss() })
+                    }
+                }
+            }
+        }
+        PanelCard {
+            CardLabel("分析与 ROI")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("分析目标", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                videos.filter { !it.isReference }.forEach { video ->
+                    val selected = video.id == analysisTargetSource
+                    PanelChip(selected = selected, onClick = { onAnalysisTargetChange(video.id) }) {
+                        Text("视频 ${video.id.substringAfterLast('-').toIntOrNull()?.plus(1) ?: "?"}")
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("ROI", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                Text(if (roiRect != null) "已设置" else if (isRoiMode) "拖动框选中" else "未设置", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Switch(checked = isRoiMode, onCheckedChange = onRoiModeChange)
+            }
+            ActionButton(onAnalyzeFrame, enabled = !isFrameOperationRunning, filled = false, modifier = Modifier.padding(top = 10.dp)) {
+                Icon(Icons.Default.Analytics, null, modifier = Modifier.size(17.dp))
+                Text("分析当前帧")
+            }
+            if (analysisMessage != null) {
+                Surface(
+                    Modifier.fillMaxWidth().padding(top = 10.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Text(analysisMessage, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                }
+            }
+            ActionButton(onOpenFrameInspection, enabled = !isFrameOperationRunning, filled = true, modifier = Modifier.padding(top = 8.dp)) {
+                Icon(Icons.Default.PhotoCamera, null, modifier = Modifier.size(17.dp))
+                Text("打开帧检查并保存观察")
+            }
+        }
+    }
+}
+
+@Composable
 private fun CompactToolBar(selected: ControlSection?, onSelect: (ControlSection) -> Unit) {
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).clip(RoundedCornerShape(14.dp)),
@@ -1282,6 +1515,8 @@ private fun ControlPanel(
     playbackSpeed: Float,
     onPlaybackSpeedChange: (Float) -> Unit,
     inspectionMode: InspectionMode,
+    displayMode: ComparisonDisplayMode,
+    onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     blinkIntervalMs: Long,
     onBlinkIntervalChange: (Long) -> Unit,
     alignmentMode: AlignmentMode,
@@ -1385,6 +1620,11 @@ private fun ControlPanel(
         if (showAllSections || section == ControlSection.INSPECT) {
             ControlSectionTitle(Icons.Default.Visibility, "检查模式")
             PanelCard {
+                ParamRowMenu("画布布局", displayMode.label) { dismiss ->
+                    ComparisonDisplayMode.entries.forEach { mode ->
+                        CompactMenuItem(mode.label, { onDisplayModeChange(mode); dismiss() }, selected = mode == displayMode)
+                    }
+                }
                 ParamRowMenu("播放模式", inspectionMode.label) { dismiss ->
                     listOf(InspectionMode.SPLIT, InspectionMode.BLINK).forEach { mode ->
                         CompactMenuItem(mode.label, { onInspectionModeChange(mode); dismiss() })
