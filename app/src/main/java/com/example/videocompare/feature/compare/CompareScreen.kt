@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Difference
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
@@ -109,6 +111,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -123,6 +127,9 @@ import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
 import kotlin.math.roundToInt
 import com.example.videocompare.analysis.AlignmentMode
+import com.example.videocompare.navigation.AppDestination
+import com.example.videocompare.navigation.WorkspaceNavigationBar
+import com.example.videocompare.navigation.WorkspaceNavigationRail
 import com.example.videocompare.analysis.FramePair
 import com.example.videocompare.analysis.SeekPreviewPair
 import com.example.videocompare.playback.BufferingIndicatorPolicy
@@ -158,6 +165,10 @@ private enum class ControlSection(val label: String) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CompareScreen(
+    destination: AppDestination,
+    onNavigate: (AppDestination) -> Unit,
+    controlDrawerOpen: Boolean,
+    onControlDrawerOpenChange: (Boolean) -> Unit,
     videos: List<CompareVideo>,
     isPlaying: Boolean,
     isSeeking: Boolean,
@@ -175,6 +186,8 @@ fun CompareScreen(
     onReturnHome: () -> Unit,
     inspectionMode: InspectionMode,
     onInspectionModeChange: (InspectionMode) -> Unit,
+    liveComparisonMode: LiveComparisonMode,
+    onLiveComparisonModeChange: (LiveComparisonMode) -> Unit,
     blinkIntervalMs: Long,
     onBlinkIntervalChange: (Long) -> Unit,
     decoderMode: com.example.videocompare.playback.DecoderMode,
@@ -211,6 +224,8 @@ fun CompareScreen(
     onAudioVolumeChange: (Long) -> Unit,
     activeOperationMessage: String?,
     analysisMessage: String?,
+    analysisMetricSnapshot: com.example.videocompare.export.ObservationMetricSnapshot?,
+    inspectionPositionMs: Long,
     onAnalyzeFrame: () -> Unit,
     onDismissAnalysis: () -> Unit,
     statusMessage: String?,
@@ -251,8 +266,7 @@ fun CompareScreen(
     val layout = WorkspaceLayout.forWidth(configuration.screenWidthDp)
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val snackbarHostState = remember { SnackbarHostState() }
-    var openSection by remember { mutableStateOf<ControlSection?>(null) }
-    var page by remember { mutableStateOf(ComparePage.WORKSPACE) }
+    val page = if (destination == AppDestination.INSPECT) ComparePage.INSPECT else ComparePage.WORKSPACE
     var isRoiMode by remember { mutableStateOf(false) }
 
     LaunchedEffect(statusMessage) {
@@ -303,70 +317,64 @@ fun CompareScreen(
             onDismiss = onDismissFrameInspection,
             roi = roiRect?.let { com.example.videocompare.analysis.NormalizedRoi(it.left, it.top, it.right, it.bottom) },
             blinkIntervalMs = blinkIntervalMs,
-            onSaveObservation = onSaveObservation,
             onMoreActions = onMoreActions,
         )
     }
-    if (layout == WorkspaceLayout.BOTTOM_CONTROLS && openSection != null) {
-        ModalBottomSheet(onDismissRequest = { openSection = null }) {
-            ControlPanel(
-                section = openSection!!,
-                 videos = videos,
-                 audioSource = audioSource,
-                 audioVolumePercent = audioVolumePercent,
-                 stepMs = stepMs,
-                 stepMode = stepMode,
-                 referenceFrameRate = referenceFrameRate,
-                 onStepModeChange = onStepModeChange,
-                 playbackSpeed = playbackSpeed,
-                onPlaybackSpeedChange = onPlaybackSpeedChange,
-                inspectionMode = inspectionMode,
-                displayMode = displayMode,
-                onDisplayModeChange = onDisplayModeChange,
-                alignmentMode = alignmentMode,
-                analysisTargetSource = analysisTargetSource,
-                 offsetsMs = offsetsMs,
-                 onAudioSourceChange = onAudioSourceChange,
-                onAudioVolumeChange = onAudioVolumeChange,
-                onStepChange = onStepChange,
-                onInspectionModeChange = onInspectionModeChange,
-                blinkIntervalMs = blinkIntervalMs,
-                onBlinkIntervalChange = onBlinkIntervalChange,
-                onReferenceSourceChange = onReferenceSourceChange,
-                onOffsetChange = onOffsetChange,
-                onAlignmentModeChange = onAlignmentModeChange,
-                onAnalysisTargetChange = onAnalysisTargetChange,
-                onAnalyzeFrame = onAnalyzeFrame,
-                onOpenFrameInspection = onOpenFrameInspection,
-                        onSaveObservation = onSaveObservation,
-                 activeOperationMessage = activeOperationMessage,
-                 isFrameOperationRunning = isFrameOperationRunning,
-                 isVideoOverlayEnabled = isVideoOverlayEnabled,
-                 onVideoOverlayEnabledChange = onVideoOverlayEnabledChange,
-                 performanceOverlayEnabled = performanceOverlayEnabled,
-                 onPerformanceOverlayEnabledChange = onPerformanceOverlayEnabledChange,
-                 performanceStates = performanceStates,
-                 bufferingStats = bufferingStats,
-                 onResetPerformance = onResetPerformance,
-                 advancedMetricsExpanded = advancedMetricsExpanded,
-                 onAdvancedMetricsExpandedChange = onAdvancedMetricsExpandedChange,
-                 onRoleChange = onRoleChange,
-                 markers = markers,
-                 onDeleteMarker = onDeleteMarker,
-                 onUpdateMarkerNote = onUpdateMarkerNote,
-                 onSeekMarker = onSeekMarker,
-                 loopStartMs = loopStartMs,
-                 loopEndMs = loopEndMs,
-                 onSetLoopStart = onSetLoopStart,
-                 onSetLoopEnd = onSetLoopEnd,
-                 onClearLoop = onClearLoop,
-                 roiRect = roiRect,
-                 onRoiChange = onRoiChange,
-                 isRoiMode = isRoiMode,
-                 onRoiModeChange = { isRoiMode = it; if (!it) onRoiChange(null) },
-                 playbackTelemetry = playbackTelemetry,
-                 syncTelemetry = syncTelemetry,
-            )
+    val controlPanelContent: @Composable () -> Unit = {
+        ControlDrawerPanel(
+            videos = videos,
+            audioSource = audioSource,
+            audioVolumePercent = audioVolumePercent,
+            stepMs = stepMs,
+            stepMode = stepMode,
+            referenceFrameRate = referenceFrameRate,
+            onStepModeChange = onStepModeChange,
+            liveComparisonMode = liveComparisonMode,
+            onLiveComparisonModeChange = onLiveComparisonModeChange,
+            blinkIntervalMs = blinkIntervalMs,
+            onBlinkIntervalChange = onBlinkIntervalChange,
+            displayMode = displayMode,
+            onDisplayModeChange = onDisplayModeChange,
+            offsetsMs = offsetsMs,
+            loopStartMs = loopStartMs,
+            loopEndMs = loopEndMs,
+            onSetLoopStart = onSetLoopStart,
+            onSetLoopEnd = onSetLoopEnd,
+            onClearLoop = onClearLoop,
+            onAudioSourceChange = onAudioSourceChange,
+            onAudioVolumeChange = onAudioVolumeChange,
+            onStepChange = onStepChange,
+            onReferenceSourceChange = onReferenceSourceChange,
+            onOffsetChange = onOffsetChange,
+            performanceStates = performanceStates,
+            bufferingStats = bufferingStats,
+            playbackTelemetry = playbackTelemetry,
+            onResetPerformance = onResetPerformance,
+            isVideoOverlayEnabled = isVideoOverlayEnabled,
+            onVideoOverlayEnabledChange = onVideoOverlayEnabledChange,
+            performanceOverlayEnabled = performanceOverlayEnabled,
+            onPerformanceOverlayEnabledChange = onPerformanceOverlayEnabledChange,
+            isFrameOperationRunning = isFrameOperationRunning,
+            activeOperationMessage = activeOperationMessage,
+        )
+    }
+    val controlDrawerContent: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("控制面板", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                IconButton(onClick = { onControlDrawerOpenChange(false) }) {
+                    Icon(Icons.Default.Close, "关闭控制面板")
+                }
+            }
+            controlPanelContent()
+        }
+    }
+    if (layout == WorkspaceLayout.BOTTOM_CONTROLS && controlDrawerOpen) {
+        ModalBottomSheet(onDismissRequest = { onControlDrawerOpenChange(false) }) {
+            controlDrawerContent()
         }
     }
 
@@ -386,25 +394,19 @@ fun CompareScreen(
         },
         bottomBar = {
             if (layout == WorkspaceLayout.BOTTOM_CONTROLS) {
-                Column {
-                    FocusPageBar(page) { page = it }
-                    if (page == ComparePage.WORKSPACE) {
-                        CompactToolBar(openSection) { openSection = it }
-                    }
-                }
+                WorkspaceNavigationBar(
+                    current = destination,
+                    hasWorkspace = true,
+                    onNavigate = onNavigate,
+                )
             }
         },
         topBar = {
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(34.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.primary),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("VC", color = MaterialTheme.colorScheme.onPrimary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 13.sp)
-                        }
-                        Column(Modifier.padding(start = 10.dp)) {
+                        Icon(Icons.Default.Compare, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                        Column(Modifier.padding(start = 8.dp)) {
                             Text(if (videos.size > 2) "${videos.size} 路视频对比" else "双视频对比", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                             Text(
                                 videos.firstOrNull { it.isReference }?.metadata?.displayName ?: "本地观察工作区",
@@ -417,43 +419,77 @@ fun CompareScreen(
                     }
                 },
                 actions = {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.padding(end = 4.dp).clip(RoundedCornerShape(50)).clickable { showDecoderSheet = true },
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                            Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)))
-                            Text(" " + decoderMode.label, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    if (page == ComparePage.WORKSPACE) {
+                        TextButton(onClick = { onControlDrawerOpenChange(true) }) {
+                            Icon(Icons.Default.Tune, "控制", modifier = Modifier.size(19.dp))
+                            Text("控制")
                         }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.padding(end = 4.dp).clip(RoundedCornerShape(50)).clickable { showDecoderSheet = true },
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)))
+                                Text(" " + decoderMode.label, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                            }
+                        }
+                        IconButton(onClick = onChooseVideos) { Icon(Icons.Default.FolderOpen, "重新选择视频") }
+                    } else {
+                        IconButton(onClick = onMoreActions) { Icon(Icons.Default.Difference, "更多操作") }
                     }
-                    IconButton(onClick = onReturnHome) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回首页") }
-                    IconButton(onClick = onChooseVideos) { Icon(Icons.Default.FolderOpen, "重新选择视频") }
                 },
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            if (layout != WorkspaceLayout.BOTTOM_CONTROLS) {
-                FocusPageBar(page) { page = it }
+        Row(Modifier.fillMaxSize().padding(padding)) {
+            if (layout == WorkspaceLayout.SIDE_CONTROLS) {
+                WorkspaceNavigationRail(
+                    current = destination,
+                    hasWorkspace = true,
+                    onNavigate = onNavigate,
+                )
             }
+            Column(Modifier.weight(1f).fillMaxHeight()) {
             if (page == ComparePage.INSPECT) {
-                FocusInspectionPage(
+                InspectionPage(
                     modifier = Modifier.weight(1f),
                     videos = videos,
+                    isPlaying = isPlaying,
+                    isSeeking = isSeeking,
+                    displayMode = displayMode,
                     inspectionMode = inspectionMode,
                     onInspectionModeChange = onInspectionModeChange,
                     blinkIntervalMs = blinkIntervalMs,
                     onBlinkIntervalChange = onBlinkIntervalChange,
+                    isVideoOverlayEnabled = isVideoOverlayEnabled,
+                    performanceOverlayEnabled = performanceOverlayEnabled,
+                    performanceStates = performanceStates,
+                    readyStates = readyStates,
+                    playbackTelemetry = playbackTelemetry,
+                    syncTelemetry = syncTelemetry,
+                    blockedStates = blockedStates,
+                    offsetsMs = offsetsMs,
+                    onReferenceSourceChange = onReferenceSourceChange,
+                    onRoleChange = onRoleChange,
+                    onOffsetChange = onOffsetChange,
                     analysisTargetSource = analysisTargetSource,
                     onAnalysisTargetChange = onAnalysisTargetChange,
                     roiRect = roiRect,
                     isRoiMode = isRoiMode,
                     onRoiModeChange = { isRoiMode = it; if (!it) onRoiChange(null) },
+                    onRoiChange = onRoiChange,
                     onOpenFrameInspection = onOpenFrameInspection,
                     onAnalyzeFrame = onAnalyzeFrame,
                     analysisMessage = analysisMessage,
+                    analysisMetricSnapshot = analysisMetricSnapshot,
+                    inspectionPositionMs = inspectionPositionMs,
                     isFrameOperationRunning = isFrameOperationRunning,
+                    markers = markers,
+                    onDeleteMarker = onDeleteMarker,
+                    onUpdateMarkerNote = onUpdateMarkerNote,
+                    onSeekMarker = onSeekMarker,
+                    onSaveObservation = onSaveObservation,
                 )
             } else {
         val workspace: @Composable () -> Unit = {
@@ -464,6 +500,7 @@ fun CompareScreen(
                 isSeeking = isSeeking,
                 isVideoOverlayEnabled = isVideoOverlayEnabled,
                 displayMode = displayMode,
+                liveComparisonMode = liveComparisonMode,
                 inspectionMode = inspectionMode,
                 onReferenceSourceChange = onReferenceSourceChange,
                 onRoleChange = onRoleChange,
@@ -475,6 +512,7 @@ fun CompareScreen(
                 blinkIntervalMs = blinkIntervalMs,
                 playbackTelemetry = playbackTelemetry,
                 performanceOverlayEnabled = performanceOverlayEnabled,
+                analysisTargetSource = analysisTargetSource,
                 performanceStates = performanceStates,
                 readyStates = readyStates,
                 syncTelemetry = syncTelemetry,
@@ -516,85 +554,32 @@ fun CompareScreen(
                 videos = videos,
             )
         }
-        if (layout == WorkspaceLayout.SIDE_CONTROLS) {
-            Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    workspace()
-                    transport()
-                }
-                Column(
-                    Modifier.width(300.dp).fillMaxHeight().padding(start = 12.dp).verticalScroll(rememberScrollState()),
-                ) {
-                    ControlPanel(
-                        section = ControlSection.SYNC,
-                        videos = videos,
-                        audioSource = audioSource,
-                        audioVolumePercent = audioVolumePercent,
-                         stepMs = stepMs,
-                         stepMode = stepMode,
-                         referenceFrameRate = referenceFrameRate,
-                         onStepModeChange = onStepModeChange,
-                         playbackSpeed = playbackSpeed,
-                        onPlaybackSpeedChange = onPlaybackSpeedChange,
-                        inspectionMode = inspectionMode,
-                        displayMode = displayMode,
-                        onDisplayModeChange = onDisplayModeChange,
-                        alignmentMode = alignmentMode,
-                        analysisTargetSource = analysisTargetSource,
-                         offsetsMs = offsetsMs,
-                         onAudioSourceChange = onAudioSourceChange,
-                        onAudioVolumeChange = onAudioVolumeChange,
-                        onStepChange = onStepChange,
-                        onInspectionModeChange = onInspectionModeChange,
-                        blinkIntervalMs = blinkIntervalMs,
-                        onBlinkIntervalChange = onBlinkIntervalChange,
-                        onReferenceSourceChange = onReferenceSourceChange,
-                        onOffsetChange = onOffsetChange,
-                        onAlignmentModeChange = onAlignmentModeChange,
-                        onAnalysisTargetChange = onAnalysisTargetChange,
-                        onAnalyzeFrame = onAnalyzeFrame,
-                        onOpenFrameInspection = onOpenFrameInspection,
-                        onSaveObservation = onSaveObservation,
-                         activeOperationMessage = activeOperationMessage,
-                         isFrameOperationRunning = isFrameOperationRunning,
-                          isVideoOverlayEnabled = isVideoOverlayEnabled,
-                         onVideoOverlayEnabledChange = onVideoOverlayEnabledChange,
-                         performanceOverlayEnabled = performanceOverlayEnabled,
-                         onPerformanceOverlayEnabledChange = onPerformanceOverlayEnabledChange,
-                         performanceStates = performanceStates,
-                         bufferingStats = bufferingStats,
-                         onResetPerformance = onResetPerformance,
-                         advancedMetricsExpanded = advancedMetricsExpanded,
-                         onAdvancedMetricsExpandedChange = onAdvancedMetricsExpandedChange,
-                         onRoleChange = onRoleChange,
-                         markers = markers,
-                         onDeleteMarker = onDeleteMarker,
-                         onUpdateMarkerNote = onUpdateMarkerNote,
-                         onSeekMarker = onSeekMarker,
-                         loopStartMs = loopStartMs,
-                         loopEndMs = loopEndMs,
-                         onSetLoopStart = onSetLoopStart,
-                         onSetLoopEnd = onSetLoopEnd,
-                         onClearLoop = onClearLoop,
-                         roiRect = roiRect,
-                         onRoiChange = onRoiChange,
-                         isRoiMode = isRoiMode,
-                         onRoiModeChange = { isRoiMode = it; if (!it) onRoiChange(null) },
-                         playbackTelemetry = playbackTelemetry,
-                         syncTelemetry = syncTelemetry,
-                        showAllSections = true,
-                    )
-                }
-            }
-        } else {
-            Column(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
-                    .padding(bottom = 4.dp),
-            ) {
-                workspace()
-                transport()
+        Column(
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
+                .padding(bottom = 4.dp),
+        ) {
+            workspace()
+            transport()
+        }
             }
         }
+        }
+    }
+    if (layout == WorkspaceLayout.SIDE_CONTROLS && controlDrawerOpen) {
+        Dialog(
+            onDismissRequest = { onControlDrawerOpenChange(false) },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                Surface(
+                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(380.dp),
+                    color = MaterialTheme.colorScheme.background,
+                    shadowElevation = 12.dp,
+                ) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        controlDrawerContent()
+                    }
+                }
             }
         }
     }
@@ -828,6 +813,7 @@ private fun VideoWorkspace(
     isSeeking: Boolean,
     isVideoOverlayEnabled: Boolean,
     displayMode: ComparisonDisplayMode,
+    liveComparisonMode: LiveComparisonMode,
     inspectionMode: InspectionMode,
     onReferenceSourceChange: (String) -> Unit,
     onRoleChange: (String, SourceRole) -> Unit,
@@ -839,141 +825,36 @@ private fun VideoWorkspace(
     blinkIntervalMs: Long,
     playbackTelemetry: Map<String, com.example.videocompare.playback.PlaybackTelemetry>,
     performanceOverlayEnabled: Boolean,
+    analysisTargetSource: String?,
     performanceStates: Map<String, com.example.videocompare.playback.PerformanceSessionState>,
     readyStates: Map<String, Boolean>,
     syncTelemetry: Map<String, com.example.videocompare.playback.SyncTelemetry>,
     blockedStates: Map<String, String>,
 ) {
-    @Composable
-    fun sameCanvasPane(video: CompareVideo, modifier: Modifier) {
-        VideoPane(
-            video = video,
-            modifier = modifier,
-            onReferenceSourceChange = onReferenceSourceChange,
-            onRoleChange = onRoleChange,
-            offsetMs = offsetsMs[video.id] ?: 0L,
-            onOffsetChange = onOffsetChange,
-            isPlaying = isPlaying,
-            isSeeking = isSeeking,
-            isGrid = true,
-            isVideoOverlayEnabled = isVideoOverlayEnabled,
-            roiRect = roiRect,
-            onRoiChange = onRoiChange,
-            isRoiMode = isRoiMode,
-            errorMessage = playbackTelemetry[video.id]?.errorMessage,
-            performanceOverlayEnabled = performanceOverlayEnabled,
-            performanceState = performanceStates[video.id],
-            isReady = readyStates[video.id] == true,
-            blockedMessage = blockedStates[video.id],
-            telemetry = playbackTelemetry[video.id] ?: com.example.videocompare.playback.PlaybackTelemetry(),
-            syncTelemetry = syncTelemetry[video.id] ?: com.example.videocompare.playback.SyncTelemetry(),
-        )
-    }
-    when {
-        displayMode == ComparisonDisplayMode.SAME_CANVAS -> Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Compare, "同画布", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                    Text(" 同画布 · ${videos.size} 路同时播放", fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                }
-                videos.chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { video -> sameCanvasPane(video, Modifier.weight(1f)) }
-                        if (row.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-        videos.size == 2 && inspectionMode == InspectionMode.BLINK -> BlinkWorkspace(videos, blinkIntervalMs)
-        videos.size > 2 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            videos.chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { video ->
-                        VideoPane(
-                            video = video,
-                            modifier = Modifier.weight(1f),
-                            onReferenceSourceChange = onReferenceSourceChange,
-                            onRoleChange = onRoleChange,
-                            offsetMs = offsetsMs[video.id] ?: 0L,
-                            onOffsetChange = onOffsetChange,
-                            isPlaying = isPlaying,
-                            isSeeking = isSeeking,
-                            isGrid = true,
-                            isVideoOverlayEnabled = isVideoOverlayEnabled,
-                            roiRect = roiRect,
-                            onRoiChange = onRoiChange,
-                            isRoiMode = isRoiMode,
-                            errorMessage = playbackTelemetry[video.id]?.errorMessage,
-                             performanceOverlayEnabled = performanceOverlayEnabled,
-                             performanceState = performanceStates[video.id],
-                             isReady = readyStates[video.id] == true,
-                             blockedMessage = blockedStates[video.id],
-                             telemetry = playbackTelemetry[video.id] ?: com.example.videocompare.playback.PlaybackTelemetry(),
-                             syncTelemetry = syncTelemetry[video.id] ?: com.example.videocompare.playback.SyncTelemetry(),
-                        )
-                    }
-                    if (row.size == 1) Box(Modifier.weight(1f))
-                }
-            }
-        }
-        isLandscape -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            videos.forEach { video ->
-                VideoPane(
-                    video = video,
-                    modifier = Modifier.weight(1f),
-                    onReferenceSourceChange = onReferenceSourceChange,
-                    onRoleChange = onRoleChange,
-                    offsetMs = offsetsMs[video.id] ?: 0L,
-                    onOffsetChange = onOffsetChange,
-                    isPlaying = isPlaying,
-                    isSeeking = isSeeking,
-                    isGrid = false,
-                    isVideoOverlayEnabled = isVideoOverlayEnabled,
-                    roiRect = roiRect,
-                    onRoiChange = onRoiChange,
-                    isRoiMode = isRoiMode,
-                    errorMessage = playbackTelemetry[video.id]?.errorMessage,
-                    performanceOverlayEnabled = performanceOverlayEnabled,
-                    performanceState = performanceStates[video.id],
-                    isReady = readyStates[video.id] == true,
-                    blockedMessage = blockedStates[video.id],
-                    telemetry = playbackTelemetry[video.id] ?: com.example.videocompare.playback.PlaybackTelemetry(),
-                    syncTelemetry = syncTelemetry[video.id] ?: com.example.videocompare.playback.SyncTelemetry(),
-                )
-            }
-        }
-        else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            videos.forEach { video ->
-                VideoPane(
-                    video = video,
-                    modifier = Modifier.fillMaxWidth(),
-                    onReferenceSourceChange = onReferenceSourceChange,
-                    onRoleChange = onRoleChange,
-                    offsetMs = offsetsMs[video.id] ?: 0L,
-                    onOffsetChange = onOffsetChange,
-                    isPlaying = isPlaying,
-                    isSeeking = isSeeking,
-                    isGrid = false,
-                    isVideoOverlayEnabled = isVideoOverlayEnabled,
-                    roiRect = roiRect,
-                    onRoiChange = onRoiChange,
-                    isRoiMode = isRoiMode,
-                    errorMessage = playbackTelemetry[video.id]?.errorMessage,
-                    performanceOverlayEnabled = performanceOverlayEnabled,
-                    performanceState = performanceStates[video.id],
-                    isReady = readyStates[video.id] == true,
-                    blockedMessage = blockedStates[video.id],
-                    telemetry = playbackTelemetry[video.id] ?: com.example.videocompare.playback.PlaybackTelemetry(),
-                    syncTelemetry = syncTelemetry[video.id] ?: com.example.videocompare.playback.SyncTelemetry(),
-                )
-            }
-        }
-    }
+    SharedComparisonSurface(
+        videos = videos,
+        isPlaying = isPlaying,
+        isSeeking = isSeeking,
+        displayMode = displayMode,
+        inspectionMode = null,
+        liveComparisonMode = liveComparisonMode,
+        blinkIntervalMs = blinkIntervalMs,
+        isVideoOverlayEnabled = isVideoOverlayEnabled,
+        performanceOverlayEnabled = performanceOverlayEnabled,
+        performanceStates = performanceStates,
+        readyStates = readyStates,
+        playbackTelemetry = playbackTelemetry,
+        syncTelemetry = syncTelemetry,
+        blockedStates = blockedStates,
+        offsetsMs = offsetsMs,
+        onReferenceSourceChange = onReferenceSourceChange,
+        onRoleChange = onRoleChange,
+        onOffsetChange = onOffsetChange,
+        roiRect = roiRect,
+        analysisTargetSource = analysisTargetSource,
+        isRoiMode = isRoiMode,
+        onRoiChange = onRoiChange,
+    )
 }
 
 @Composable
@@ -1515,6 +1396,7 @@ private fun ControlPanel(
     playbackSpeed: Float,
     onPlaybackSpeedChange: (Float) -> Unit,
     inspectionMode: InspectionMode,
+    liveComparisonMode: LiveComparisonMode,
     displayMode: ComparisonDisplayMode,
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     blinkIntervalMs: Long,
@@ -1526,6 +1408,7 @@ private fun ControlPanel(
     onAudioVolumeChange: (Long) -> Unit,
     onStepChange: (Long) -> Unit,
     onInspectionModeChange: (InspectionMode) -> Unit,
+    onLiveComparisonModeChange: (LiveComparisonMode) -> Unit,
     onReferenceSourceChange: (String) -> Unit,
     onOffsetChange: (String, Long) -> Unit,
     onAlignmentModeChange: (AlignmentMode) -> Unit,
@@ -1625,12 +1508,12 @@ private fun ControlPanel(
                         CompactMenuItem(mode.label, { onDisplayModeChange(mode); dismiss() }, selected = mode == displayMode)
                     }
                 }
-                ParamRowMenu("播放模式", inspectionMode.label) { dismiss ->
-                    listOf(InspectionMode.SPLIT, InspectionMode.BLINK).forEach { mode ->
-                        CompactMenuItem(mode.label, { onInspectionModeChange(mode); dismiss() })
+                ParamRowMenu("播放模式", liveComparisonMode.label) { dismiss ->
+                    LiveComparisonMode.entries.forEach { mode ->
+                        CompactMenuItem(mode.label, { onLiveComparisonModeChange(mode); dismiss() })
                     }
                 }
-                if (inspectionMode == InspectionMode.BLINK) {
+                if (liveComparisonMode == LiveComparisonMode.BLINK) {
                     ParamRowMenu("闪烁频率", "${blinkIntervalMs}ms") { dismiss ->
                         listOf(300L, 500L, 800L, 1_200L).forEach { interval ->
                             CompactMenuItem("${interval}ms", { onBlinkIntervalChange(interval); dismiss() })
@@ -1765,24 +1648,9 @@ private object PlaybackSpeedPolicy {
     }
 }
 
-@Composable
-private fun BlinkWorkspace(videos: List<CompareVideo>, blinkIntervalMs: Long) {
-    var shownIndex by remember { mutableStateOf(0) }
-    LaunchedEffect(videos[0].id, videos[1].id, blinkIntervalMs) {
-        while (true) {
-            delay(blinkIntervalMs)
-            shownIndex = 1 - shownIndex
-        }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        VideoPreview(videos[shownIndex], Modifier.fillMaxWidth())
-        Text("A/B 闪烁检查", style = MaterialTheme.typography.labelLarge)
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun VideoPane(
+internal fun VideoPane(
     video: CompareVideo,
     modifier: Modifier,
     onReferenceSourceChange: (String) -> Unit,
@@ -1803,6 +1671,9 @@ private fun VideoPane(
     blockedMessage: String? = null,
     telemetry: com.example.videocompare.playback.PlaybackTelemetry = com.example.videocompare.playback.PlaybackTelemetry(),
     syncTelemetry: com.example.videocompare.playback.SyncTelemetry = com.example.videocompare.playback.SyncTelemetry(),
+    forceTextureView: Boolean = false,
+    isInspectionTarget: Boolean = false,
+    inspectionMode: InspectionMode? = null,
 ) {
     var zoomScale by remember(video.id) { mutableStateOf(1f) }
     var zoomOffset by remember(video.id) { mutableStateOf(Offset.Zero) }
@@ -1813,7 +1684,10 @@ private fun VideoPane(
         if (zoomScale > 1f) zoomOffset += panChange else zoomOffset = Offset.Zero
     }
     Surface(
-        modifier = modifier.clip(RoundedCornerShape(14.dp)),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .then(if (isInspectionTarget) Modifier.border(2.dp, Color(0xFFFFD179), RoundedCornerShape(14.dp)) else Modifier)
+            .then(if (isInspectionTarget && inspectionMode == InspectionMode.OVERLAY) Modifier.graphicsLayer(alpha = 0.55f) else Modifier),
         shape = RoundedCornerShape(14.dp),
          color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 1.dp,
@@ -1870,6 +1744,7 @@ private fun VideoPane(
                             translationX = zoomOffset.x,
                             translationY = zoomOffset.y,
                         ),
+                        forceTextureView = forceTextureView,
                     )
                     if (VideoOverlayPolicy.shouldShow(isEnabled = isVideoOverlayEnabled)) {
                         VideoMetadataOverlay(video, onRoleChange)
@@ -1956,7 +1831,7 @@ private fun VideoPane(
 }
 
 @Composable
-private fun VideoMetadataOverlay(video: CompareVideo, onRoleChange: (String, SourceRole) -> Unit) {
+internal fun VideoMetadataOverlay(video: CompareVideo, onRoleChange: (String, SourceRole) -> Unit) {
     var showRoleDialog by remember(video.id) { mutableStateOf(false) }
     val details = video.metadata?.let {
         VideoMetadataLabel.format(it.width, it.height, it.mimeType, it.frameRate, it.bitrateBps)
@@ -2004,7 +1879,7 @@ private fun VideoMetadataOverlay(video: CompareVideo, onRoleChange: (String, Sou
 }
 
 @Composable
-private fun PerformanceStrip(
+internal fun PerformanceStrip(
     performance: com.example.videocompare.playback.PerformanceSessionState?,
     telemetry: com.example.videocompare.playback.PlaybackTelemetry,
     sync: com.example.videocompare.playback.SyncTelemetry,
@@ -2060,23 +1935,24 @@ private fun statusLabel(status: com.example.videocompare.playback.PerformanceSta
 }
 
 @Composable
-private fun VideoPreview(video: CompareVideo, modifier: Modifier) {
+internal fun VideoPreview(
+    video: CompareVideo,
+    modifier: Modifier,
+    forceTextureView: Boolean = false,
+) {
     Box(modifier.background(Color.Black, RectangleShape)) {
         AndroidView(
                 factory = { context ->
+                    val layout = when {
+                        forceTextureView -> com.example.videocompare.R.layout.view_player_texture
+                        video.metadata?.dynamicRange != com.example.videocompare.playback.VideoDynamicRange.SDR -> com.example.videocompare.R.layout.view_player_surface
+                        else -> com.example.videocompare.R.layout.view_player_texture
+                    }
                     android.view.LayoutInflater.from(context)
-                    .inflate(
-                        if (video.metadata?.dynamicRange != com.example.videocompare.playback.VideoDynamicRange.SDR) {
-                            com.example.videocompare.R.layout.view_player_surface
-                        } else {
-                            com.example.videocompare.R.layout.view_player_texture
-                        },
-                        null,
-                        false,
-                    )
-                    .let { it as PlayerView }
-                    .apply { player = video.player }
-            },
+                        .inflate(layout, null, false)
+                        .let { it as PlayerView }
+                        .apply { player = video.player }
+                },
             update = { it.player = video.player },
             modifier = Modifier.fillMaxSize(),
         )

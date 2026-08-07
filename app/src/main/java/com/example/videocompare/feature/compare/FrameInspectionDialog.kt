@@ -9,9 +9,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FrameInspectionDialog(
     reference: Bitmap,
@@ -58,7 +62,6 @@ fun FrameInspectionDialog(
     onDismiss: () -> Unit,
     roi: NormalizedRoi? = null,
     blinkIntervalMs: Long = 500L,
-    onSaveObservation: () -> Unit = {},
     onMoreActions: () -> Unit = {},
 ) {
     AlertDialog(
@@ -66,7 +69,6 @@ fun FrameInspectionDialog(
         confirmButton = {
             Row {
                 TextButton(onClick = onMoreActions) { Text("更多操作") }
-                TextButton(onClick = onSaveObservation) { Text("保存观察") }
                 TextButton(onClick = onDismiss) { Text("关闭") }
             }
         },
@@ -84,7 +86,7 @@ fun FrameInspectionDialog(
         shape = RoundedCornerShape(14.dp),
         text = {
             Column {
-                Row {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(InspectionMode.SPLIT, InspectionMode.BLINK, InspectionMode.OVERLAY, InspectionMode.WIPE, InspectionMode.HEATMAP).forEach { option ->
                         FilterChip(
                             selected = mode == option,

@@ -7,5 +7,11 @@ enum class SourceRole(val label: String) {
 }
 
 object SourceRolePolicy {
-    fun defaults(count: Int): List<SourceRole> = emptyList()
+    fun defaults(count: Int): List<SourceRole> = List(count.coerceIn(0, 4)) { index ->
+        when (index) {
+            0 -> SourceRole.REF
+            1 -> SourceRole.UPSCALE
+            else -> SourceRole.INTERPOLATED
+        }
+    }
 }

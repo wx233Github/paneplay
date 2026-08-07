@@ -25,6 +25,7 @@ data class ComparisonSession(
     val loopEndMs: Long = -1L,
     val muted: Boolean = false,
     val displayMode: String = "SPLIT",
+    val liveComparisonMode: String = "SYNC",
 )
 
 data class ObservationMarker(

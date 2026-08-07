@@ -1,5 +1,6 @@
 package com.example.videocompare.feature.home
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
@@ -54,10 +57,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.videocompare.navigation.AppDestination
+import com.example.videocompare.navigation.WorkspaceNavigationBar
+import com.example.videocompare.navigation.WorkspaceNavigationRail
+import com.example.videocompare.feature.compare.WorkspaceLayout
 import com.example.videocompare.ui.theme.ThemeMode
 import com.example.videocompare.session.ComparisonSession
 import com.example.videocompare.media.VideoThumbnailReader
@@ -83,7 +91,11 @@ fun HomeScreen(
     onDecoderModeChange: (com.example.videocompare.playback.DecoderMode) -> Unit,
     statusMessage: String?,
     onDismissStatus: () -> Unit,
+    showWorkspaceNavigation: Boolean = false,
+    hasWorkspace: Boolean = false,
+    onNavigate: (AppDestination) -> Unit = {},
 ) {
+    val layout = WorkspaceLayout.forWidth(LocalConfiguration.current.screenWidthDp)
     val snackbarHostState = remember { SnackbarHostState() }
     var showThemeSheet by remember { mutableStateOf(false) }
     LaunchedEffect(statusMessage) {
@@ -105,32 +117,68 @@ fun HomeScreen(
                 )
             }
         },
+        bottomBar = {
+            if (showWorkspaceNavigation && layout == WorkspaceLayout.BOTTOM_CONTROLS) {
+                WorkspaceNavigationBar(
+                    current = AppDestination.PROJECTS,
+                    hasWorkspace = hasWorkspace,
+                    onNavigate = onNavigate,
+                )
+            }
+        },
         topBar = {
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(40.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.primary),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("VC", color = Color.White, fontSize = 17.sp)
-                        }
-                        Column(Modifier.padding(start = 12.dp)) {
-                            Text("视频对比", style = MaterialTheme.typography.titleLarge)
-                            Text("项目导航", style = MaterialTheme.typography.labelSmall)
-                        }
+                        Icon(
+                            Icons.Default.Compare,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Text(
+                            "VideoCompare",
+                            modifier = Modifier.padding(start = 8.dp),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        )
                     }
                 },
                 actions = { IconButton(onClick = { showThemeSheet = true }) { Icon(Icons.Default.Settings, "设置") } },
             )
         },
     ) { insets ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(top = 38.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-        ) {
-            item { NewProjectEntry(onSelectVideos) }
+        Row(Modifier.fillMaxSize().padding(insets)) {
+            if (showWorkspaceNavigation && layout == WorkspaceLayout.SIDE_CONTROLS) {
+                WorkspaceNavigationRail(
+                    current = AppDestination.PROJECTS,
+                    hasWorkspace = hasWorkspace,
+                    onNavigate = onNavigate,
+                )
+            }
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 38.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+            item { ProjectPageHeader() }
+            item {
+                if (layout == WorkspaceLayout.BOTTOM_CONTROLS) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NewProjectEntry(onSelectVideos = onSelectVideos)
+                        sessions.firstOrNull()?.let { session ->
+                            ContinueProjectEntry(session, onOpen = { onRestoreRecentSession(session) })
+                        }
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        NewProjectEntry(Modifier.weight(1f), onSelectVideos)
+                        sessions.firstOrNull()?.let { session ->
+                            ContinueProjectEntry(session, Modifier.weight(1f), onOpen = { onRestoreRecentSession(session) })
+                        }
+                    }
+                }
+            }
             if (crashReportAvailable) {
                 item {
                     TextButton(onClick = onExportCrashReport, modifier = Modifier.padding(top = 8.dp)) {
@@ -152,6 +200,7 @@ fun HomeScreen(
                 }
             }
         }
+    }
     }
     if (showThemeSheet) {
         ModalBottomSheet(onDismissRequest = { showThemeSheet = false }) {
@@ -197,35 +246,67 @@ fun HomeScreen(
 }
 
 @Composable
-private fun NewProjectEntry(onSelectVideos: () -> Unit) {
+private fun ProjectPageHeader() {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)) {
+        Text("项目库", style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        Text(
+            "继续最近的观察，或创建新的多路视频对比项目。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun NewProjectEntry(
+    modifier: Modifier = Modifier,
+    onSelectVideos: () -> Unit,
+) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(top = 20.dp, bottom = 28.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-                ),
-            )
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer)
             .clickable(onClick = onSelectVideos)
-            .padding(horizontal = 20.dp, vertical = 20.dp),
+            .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+        Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text("新建对比", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text("导入 2~4 路视频并确认角色", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-            Text("新建对比", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-            Text("选择 2 至 4 个视频开始", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, "新建对比", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun ContinueProjectEntry(
+    session: ComparisonSession,
+    modifier: Modifier = Modifier,
+    onOpen: () -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text("继续观察", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(session.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${session.videoUris.size} 路 · ${SessionPresentation.lastOpenedAt(session.updatedAtMs)} · ${session.markers.size} 个标记",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        Icon(Icons.AutoMirrored.Filled.ArrowForward, "新建对比", tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, "继续观察", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
     }
 }
 

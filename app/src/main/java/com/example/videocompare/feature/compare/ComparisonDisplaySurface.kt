@@ -1,0 +1,470 @@
+package com.example.videocompare.feature.compare
+
+import android.graphics.RectF
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.Canvas
+import com.example.videocompare.analysis.NormalizedRoi
+import com.example.videocompare.playback.BufferingIndicatorPolicy
+import com.example.videocompare.playback.PerformanceSessionState
+import com.example.videocompare.playback.PlaybackTelemetry
+import com.example.videocompare.playback.SourceRole
+import com.example.videocompare.playback.SyncTelemetry
+import kotlinx.coroutines.delay
+
+@Composable
+internal fun SharedComparisonSurface(
+    videos: List<CompareVideo>,
+    isPlaying: Boolean,
+    isSeeking: Boolean,
+    displayMode: ComparisonDisplayMode,
+    inspectionMode: InspectionMode?,
+    liveComparisonMode: LiveComparisonMode,
+    blinkIntervalMs: Long,
+    isVideoOverlayEnabled: Boolean,
+    performanceOverlayEnabled: Boolean,
+    performanceStates: Map<String, PerformanceSessionState>,
+    readyStates: Map<String, Boolean>,
+    playbackTelemetry: Map<String, PlaybackTelemetry>,
+    syncTelemetry: Map<String, SyncTelemetry>,
+    blockedStates: Map<String, String>,
+    offsetsMs: Map<String, Long>,
+    onReferenceSourceChange: (String) -> Unit,
+    onRoleChange: (String, SourceRole) -> Unit,
+    onOffsetChange: (String, Long) -> Unit,
+    roiRect: RectF?,
+    analysisTargetSource: String?,
+    isRoiMode: Boolean,
+    onRoiChange: (RectF?) -> Unit,
+) {
+    if (videos.isEmpty()) return
+    if ((liveComparisonMode == LiveComparisonMode.BLINK || inspectionMode == InspectionMode.BLINK) && videos.size == 2) {
+        LiveBlinkComparisonSurface(
+            videos = videos,
+            blinkIntervalMs = blinkIntervalMs,
+            isPlaying = isPlaying,
+            isSeeking = isSeeking,
+            isVideoOverlayEnabled = isVideoOverlayEnabled,
+            performanceOverlayEnabled = performanceOverlayEnabled,
+            performanceStates = performanceStates,
+            readyStates = readyStates,
+            playbackTelemetry = playbackTelemetry,
+            syncTelemetry = syncTelemetry,
+            blockedStates = blockedStates,
+            offsetsMs = offsetsMs,
+            onReferenceSourceChange = onReferenceSourceChange,
+            onRoleChange = onRoleChange,
+            onOffsetChange = onOffsetChange,
+            roiRect = roiRect,
+            analysisTargetSource = analysisTargetSource,
+            isRoiMode = isRoiMode,
+            onRoiChange = onRoiChange,
+        )
+        return
+    }
+    if (displayMode == ComparisonDisplayMode.SAME_CANVAS) {
+        CroppedComparisonSurface(
+            videos = videos,
+            isPlaying = isPlaying,
+            isSeeking = isSeeking,
+            inspectionMode = inspectionMode,
+            isVideoOverlayEnabled = isVideoOverlayEnabled,
+            performanceOverlayEnabled = performanceOverlayEnabled,
+            performanceStates = performanceStates,
+            readyStates = readyStates,
+            playbackTelemetry = playbackTelemetry,
+            syncTelemetry = syncTelemetry,
+            blockedStates = blockedStates,
+            offsetsMs = offsetsMs,
+            onReferenceSourceChange = onReferenceSourceChange,
+            onRoleChange = onRoleChange,
+            onOffsetChange = onOffsetChange,
+            roiRect = roiRect,
+            analysisTargetSource = analysisTargetSource,
+            isRoiMode = isRoiMode,
+            onRoiChange = onRoiChange,
+        )
+    } else {
+        SplitComparisonSurface(
+            videos = videos,
+            isPlaying = isPlaying,
+            isSeeking = isSeeking,
+            inspectionMode = inspectionMode,
+            isVideoOverlayEnabled = isVideoOverlayEnabled,
+            performanceOverlayEnabled = performanceOverlayEnabled,
+            performanceStates = performanceStates,
+            readyStates = readyStates,
+            playbackTelemetry = playbackTelemetry,
+            syncTelemetry = syncTelemetry,
+            blockedStates = blockedStates,
+            offsetsMs = offsetsMs,
+            onReferenceSourceChange = onReferenceSourceChange,
+            onRoleChange = onRoleChange,
+            onOffsetChange = onOffsetChange,
+            roiRect = roiRect,
+            analysisTargetSource = analysisTargetSource,
+            isRoiMode = isRoiMode,
+            onRoiChange = onRoiChange,
+        )
+    }
+}
+
+@Composable
+private fun LiveBlinkComparisonSurface(
+    videos: List<CompareVideo>,
+    blinkIntervalMs: Long,
+    isPlaying: Boolean,
+    isSeeking: Boolean,
+    isVideoOverlayEnabled: Boolean,
+    performanceOverlayEnabled: Boolean,
+    performanceStates: Map<String, PerformanceSessionState>,
+    readyStates: Map<String, Boolean>,
+    playbackTelemetry: Map<String, PlaybackTelemetry>,
+    syncTelemetry: Map<String, SyncTelemetry>,
+    blockedStates: Map<String, String>,
+    offsetsMs: Map<String, Long>,
+    onReferenceSourceChange: (String) -> Unit,
+    onRoleChange: (String, SourceRole) -> Unit,
+    onOffsetChange: (String, Long) -> Unit,
+    roiRect: RectF?,
+    analysisTargetSource: String?,
+    isRoiMode: Boolean,
+    onRoiChange: (RectF?) -> Unit,
+) {
+    var shownIndex by remember(videos.map { it.id }) { mutableStateOf(0) }
+    LaunchedEffect(videos.map { it.id }, blinkIntervalMs) {
+        while (true) {
+            delay(blinkIntervalMs.coerceAtLeast(100L))
+            shownIndex = 1 - shownIndex
+        }
+    }
+    val video = videos[shownIndex]
+    val isTarget = video.id == analysisTargetSource
+    VideoPane(
+        video = video,
+        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+        onReferenceSourceChange = onReferenceSourceChange,
+        onRoleChange = onRoleChange,
+        offsetMs = offsetsMs[video.id] ?: 0L,
+        onOffsetChange = onOffsetChange,
+        isPlaying = isPlaying,
+        isSeeking = isSeeking,
+        isGrid = false,
+        isVideoOverlayEnabled = isVideoOverlayEnabled,
+        roiRect = if (isTarget) roiRect else null,
+        onRoiChange = onRoiChange,
+        isRoiMode = isRoiMode && isTarget,
+        errorMessage = playbackTelemetry[video.id]?.errorMessage,
+        performanceOverlayEnabled = performanceOverlayEnabled,
+        performanceState = performanceStates[video.id],
+        isReady = readyStates[video.id] == true,
+        blockedMessage = blockedStates[video.id],
+        telemetry = playbackTelemetry[video.id] ?: PlaybackTelemetry(),
+        syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
+    )
+}
+
+@Composable
+private fun SplitComparisonSurface(
+    videos: List<CompareVideo>,
+    isPlaying: Boolean,
+    isSeeking: Boolean,
+    inspectionMode: InspectionMode?,
+    isVideoOverlayEnabled: Boolean,
+    performanceOverlayEnabled: Boolean,
+    performanceStates: Map<String, PerformanceSessionState>,
+    readyStates: Map<String, Boolean>,
+    playbackTelemetry: Map<String, PlaybackTelemetry>,
+    syncTelemetry: Map<String, SyncTelemetry>,
+    blockedStates: Map<String, String>,
+    offsetsMs: Map<String, Long>,
+    onReferenceSourceChange: (String) -> Unit,
+    onRoleChange: (String, SourceRole) -> Unit,
+    onOffsetChange: (String, Long) -> Unit,
+    roiRect: RectF?,
+    analysisTargetSource: String?,
+    isRoiMode: Boolean,
+    onRoiChange: (RectF?) -> Unit,
+) {
+    val rows = if (videos.size == 4) videos.chunked(2) else listOf(videos)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        rows.forEach { rowVideos ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                rowVideos.forEach { video ->
+                    val isTarget = video.id == analysisTargetSource
+                    VideoPane(
+                        video = video,
+                        modifier = Modifier.weight(1f),
+                        onReferenceSourceChange = onReferenceSourceChange,
+                        onRoleChange = onRoleChange,
+                        offsetMs = offsetsMs[video.id] ?: 0L,
+                        onOffsetChange = onOffsetChange,
+                        isPlaying = isPlaying,
+                        isSeeking = isSeeking,
+                        isGrid = videos.size > 2,
+                        isVideoOverlayEnabled = isVideoOverlayEnabled,
+                        roiRect = if (isTarget) roiRect else null,
+                        onRoiChange = onRoiChange,
+                        isRoiMode = isRoiMode && isTarget,
+                        isInspectionTarget = isTarget && inspectionMode != null,
+                        inspectionMode = if (isTarget) inspectionMode else null,
+                        errorMessage = playbackTelemetry[video.id]?.errorMessage,
+                        performanceOverlayEnabled = performanceOverlayEnabled,
+                        performanceState = performanceStates[video.id],
+                        isReady = readyStates[video.id] == true,
+                        blockedMessage = blockedStates[video.id],
+                        telemetry = playbackTelemetry[video.id] ?: PlaybackTelemetry(),
+                        syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
+                    )
+                }
+                if (rowVideos.size == 1) Box(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CroppedComparisonSurface(
+    videos: List<CompareVideo>,
+    isPlaying: Boolean,
+    isSeeking: Boolean,
+    inspectionMode: InspectionMode?,
+    isVideoOverlayEnabled: Boolean,
+    performanceOverlayEnabled: Boolean,
+    performanceStates: Map<String, PerformanceSessionState>,
+    readyStates: Map<String, Boolean>,
+    playbackTelemetry: Map<String, PlaybackTelemetry>,
+    syncTelemetry: Map<String, SyncTelemetry>,
+    blockedStates: Map<String, String>,
+    offsetsMs: Map<String, Long>,
+    onReferenceSourceChange: (String) -> Unit,
+    onRoleChange: (String, SourceRole) -> Unit,
+    onOffsetChange: (String, Long) -> Unit,
+    roiRect: RectF?,
+    analysisTargetSource: String?,
+    isRoiMode: Boolean,
+    onRoiChange: (RectF?) -> Unit,
+) {
+    val regions = ComparisonDisplayGeometry.regions(videos.size)
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        val canvasWidth = maxWidth
+        val canvasHeight = maxHeight
+        videos.forEachIndexed { index, video ->
+            val region = regions.getOrNull(index) ?: return@forEachIndexed
+            val isTarget = video.id == analysisTargetSource
+            val projectedRoi = ComparisonDisplayGeometry.projectRoi(
+                roi = roiRect?.let { NormalizedRoi(it.left, it.top, it.right, it.bottom) },
+                sourceCount = videos.size,
+                sourceIndex = index,
+                displayMode = ComparisonDisplayMode.SAME_CANVAS,
+            )
+            CroppedVideoPane(
+                video = video,
+                modifier = Modifier
+                    .offset(canvasWidth * region.left, canvasHeight * region.top)
+                    .width(canvasWidth * region.width)
+                    .height(canvasHeight * region.height),
+                region = region,
+                canvasWidth = canvasWidth,
+                canvasHeight = canvasHeight,
+                isPlaying = isPlaying,
+                isSeeking = isSeeking,
+                isInspectionTarget = isTarget && inspectionMode != null,
+                inspectionMode = if (isTarget) inspectionMode else null,
+                isVideoOverlayEnabled = isVideoOverlayEnabled,
+                performanceOverlayEnabled = performanceOverlayEnabled,
+                performanceState = performanceStates[video.id],
+                isReady = readyStates[video.id] == true,
+                telemetry = playbackTelemetry[video.id] ?: PlaybackTelemetry(),
+                syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
+                blockedMessage = blockedStates[video.id],
+                errorMessage = playbackTelemetry[video.id]?.errorMessage,
+                roiRect = if (isTarget) projectedRoi?.toRectF() else null,
+                isRoiMode = isRoiMode && isTarget,
+                onRoiChange = onRoiChange,
+                onRoleChange = onRoleChange,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CroppedVideoPane(
+    video: CompareVideo,
+    modifier: Modifier,
+    region: DisplayRegion,
+    canvasWidth: androidx.compose.ui.unit.Dp,
+    canvasHeight: androidx.compose.ui.unit.Dp,
+    isPlaying: Boolean,
+    isSeeking: Boolean,
+    isInspectionTarget: Boolean,
+    inspectionMode: InspectionMode?,
+    isVideoOverlayEnabled: Boolean,
+    performanceOverlayEnabled: Boolean,
+    performanceState: PerformanceSessionState?,
+    isReady: Boolean,
+    telemetry: PlaybackTelemetry,
+    syncTelemetry: SyncTelemetry,
+    blockedMessage: String?,
+    errorMessage: String?,
+    roiRect: RectF?,
+    isRoiMode: Boolean,
+    onRoiChange: (RectF?) -> Unit,
+    onRoleChange: (String, SourceRole) -> Unit,
+) {
+    var roiStart by remember(video.id) { mutableStateOf<Offset?>(null) }
+    var roiEnd by remember(video.id) { mutableStateOf<Offset?>(null) }
+    Box(
+        modifier
+            .clip(RoundedCornerShape(1.dp))
+            .background(Color.Black)
+            .then(if (isInspectionTarget) Modifier.border(2.dp, Color(0xFFFFD179), RoundedCornerShape(1.dp)) else Modifier)
+            .then(if (isInspectionTarget && inspectionMode == InspectionMode.OVERLAY) Modifier.graphicsLayer(alpha = 0.55f) else Modifier)
+            .pointerInput(video.id, isRoiMode) {
+                if (isRoiMode) {
+                    detectDragGestures(
+                        onDragStart = { offset -> roiStart = offset; roiEnd = offset },
+                        onDrag = { change, _ -> change.consume(); roiEnd = change.position },
+                        onDragEnd = {
+                            val start = roiStart
+                            val end = roiEnd
+                            if (start != null && end != null && size.width > 0 && size.height > 0) {
+                                val local = RectF(
+                                    minOf(start.x, end.x) / size.width,
+                                    minOf(start.y, end.y) / size.height,
+                                    maxOf(start.x, end.x) / size.width,
+                                    maxOf(start.y, end.y) / size.height,
+                                )
+                                if (local.width() > 0.02f && local.height() > 0.02f) {
+                                    onRoiChange(
+                                        RectF(
+                                            region.left + local.left * region.width,
+                                            region.top + local.top * region.height,
+                                            region.left + local.right * region.width,
+                                            region.top + local.bottom * region.height,
+                                        ),
+                                    )
+                                }
+                            }
+                            roiStart = null
+                            roiEnd = null
+                        },
+                    )
+                }
+            },
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .requiredWidth(canvasWidth)
+                    .requiredHeight(canvasHeight)
+                    .offset(
+                        x = -(canvasWidth * region.left / region.width),
+                        y = -(canvasHeight * region.top / region.height),
+                    ),
+            ) {
+                VideoPreview(video, Modifier.fillMaxSize(), forceTextureView = true)
+            }
+        }
+        if (VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled)) {
+            VideoMetadataOverlay(video, onRoleChange)
+        }
+        if (blockedMessage != null || errorMessage != null) {
+            Surface(Modifier.fillMaxSize(), color = Color(0xCC000000)) {
+                Column(
+                    Modifier.fillMaxSize().padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    androidx.compose.material3.Text("无法播放", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        } else if (BufferingIndicatorPolicy.shouldShow(isPlaying, isSeeking, video.player.playbackState)) {
+            CircularProgressIndicator(
+                Modifier.size(20.dp).align(Alignment.Center),
+                color = MaterialTheme.colorScheme.primary,
+                strokeWidth = 2.dp,
+            )
+        }
+        if (roiRect != null) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(
+                    color = Color(0xFFFFC107),
+                    topLeft = Offset(roiRect.left * size.width, roiRect.top * size.height),
+                    size = androidx.compose.ui.geometry.Size(roiRect.width() * size.width, roiRect.height() * size.height),
+                    style = Stroke(2.dp.toPx()),
+                )
+            }
+        }
+        if (roiStart != null && roiEnd != null) {
+            Canvas(Modifier.fillMaxSize()) {
+                val start = roiStart ?: return@Canvas
+                val end = roiEnd ?: return@Canvas
+                drawRect(
+                    color = Color(0xFFFFC107),
+                    topLeft = Offset(minOf(start.x, end.x), minOf(start.y, end.y)),
+                    size = androidx.compose.ui.geometry.Size(kotlin.math.abs(end.x - start.x), kotlin.math.abs(end.y - start.y)),
+                    style = Stroke(2.dp.toPx()),
+                )
+            }
+        }
+        if (performanceOverlayEnabled) {
+            PerformanceStrip(
+                performance = performanceState,
+                telemetry = telemetry,
+                sync = syncTelemetry,
+                sourceFrameRate = video.metadata?.frameRate,
+                isReady = isReady,
+                isPlaying = isPlaying,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(2.dp),
+            )
+        }
+    }
+}
+
+private fun NormalizedRoi.toRectF(): RectF = RectF(left, top, right, bottom)

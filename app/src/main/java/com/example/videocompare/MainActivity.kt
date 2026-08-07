@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,7 +43,9 @@ import com.example.videocompare.feature.compare.CompareVideo
 import com.example.videocompare.feature.compare.ComparisonDisplayMode
 import com.example.videocompare.feature.compare.InspectionMode
 import com.example.videocompare.feature.compare.InspectionSessionState
+import com.example.videocompare.feature.compare.LiveComparisonMode
 import com.example.videocompare.feature.home.HomeScreen
+import com.example.videocompare.feature.home.VideoImportConfirmationSheet
 import com.example.videocompare.analysis.FrameCapture
 import com.example.videocompare.analysis.FrameQualityAnalysis
 import com.example.videocompare.analysis.FramePair
@@ -90,6 +93,7 @@ import com.example.videocompare.session.ComparisonSession
 import com.example.videocompare.session.ComparisonSessionStore
 import com.example.videocompare.session.ObservationMarker
 import com.example.videocompare.session.SessionRestorePolicy
+import com.example.videocompare.navigation.AppDestination
 import com.example.videocompare.navigation.WorkspaceNavigation
 import com.example.videocompare.navigation.WorkspaceDestination
 import com.example.videocompare.media.VideoMetadata
@@ -127,6 +131,11 @@ class MainActivity : ComponentActivity() {
         const val VIDEO_OVERLAY_KEY = "video_overlay"
         const val PERFORMANCE_OVERLAY_KEY = "performance_overlay"
         const val DISPLAY_MODE_KEY = "display_mode"
+        const val DESTINATION_KEY = "app_destination"
+        const val LIVE_COMPARISON_MODE_KEY = "live_comparison_mode"
+        const val PENDING_IMPORT_URIS_KEY = "pending_import_uris"
+        const val PENDING_IMPORT_ROLES_KEY = "pending_import_roles"
+        const val SHOW_IMPORT_CONFIRMATION_KEY = "show_import_confirmation"
         const val ANALYSIS_TARGET_KEY = "analysis_target"
         const val STALL_THRESHOLD_MS = 1_500L
         const val SEEK_RESUME_TIMEOUT_MS = 1_500L
@@ -142,6 +151,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var sessionStore: ComparisonSessionStore
     private lateinit var crashReporter: CrashReporter
     private val selectedUris = mutableStateListOf<Uri>()
+    private val pendingImportUris = mutableStateListOf<Uri>()
+    private val pendingImportRoles = mutableStateListOf<SourceRole>()
+    private var showImportConfirmation by mutableStateOf(false)
     private val offsetsMs = mutableStateMapOf<String, Long>()
     private val videoMetadata = mutableStateMapOf<String, VideoMetadata>()
     private val playbackTelemetry = mutableStateMapOf<String, PlaybackTelemetry>()
@@ -189,6 +201,7 @@ class MainActivity : ComponentActivity() {
     private var wipePosition by mutableLongStateOf(50L)
     private var frameInspectionPair by mutableStateOf<FramePair?>(null)
     private var frameInspectionPositionMs by mutableLongStateOf(0L)
+    private var inspectionPositionMs by mutableLongStateOf(0L)
     private var showMoreActions by mutableStateOf(false)
     private var isVideoOverlayEnabled by mutableStateOf(true)
     private var performanceOverlayEnabled by mutableStateOf(false)
@@ -199,6 +212,10 @@ class MainActivity : ComponentActivity() {
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
     private var decoderMode by mutableStateOf(DecoderMode.HARDWARE)
     private var displayMode by mutableStateOf(ComparisonDisplayMode.SPLIT)
+    private var liveComparisonMode by mutableStateOf(LiveComparisonMode.SYNC)
+    private var appDestination by mutableStateOf(AppDestination.PROJECTS)
+    private var controlDrawerOpen by mutableStateOf(false)
+    private var sessionRevision by mutableStateOf(0)
     private var positionJob: Job? = null
     private var mediaLoadJob: Job? = null
     private var mediaLoadGeneration = 0L
@@ -309,8 +326,8 @@ class MainActivity : ComponentActivity() {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }.onFailure { crashReporter.record("uri:persist-failed ${it.javaClass.simpleName}") }
         }
-        statusMessage = "已加载 ${videos.size} 个视频"
-        loadVideos(videos)
+        statusMessage = "已选择 ${videos.size} 个视频，请确认角色"
+        beginImportDraft(videos)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -339,6 +356,7 @@ class MainActivity : ComponentActivity() {
             ?.takeIf { VideoSelection.canStartComparison(it.size) }
             ?.let(::loadVideos)
         logicalPositionMs = savedInstanceState?.getLong(POSITION_KEY) ?: 0L
+        inspectionPositionMs = savedInstanceState?.getLong("inspection_position") ?: logicalPositionMs
         savedInstanceState?.getLongArray(OFFSET_VALUES_KEY)?.forEachIndexed { index, offset ->
             updateOffset("video-$index", offset)
         }
@@ -352,6 +370,20 @@ class MainActivity : ComponentActivity() {
         isVideoOverlayEnabled = savedInstanceState?.getBoolean(VIDEO_OVERLAY_KEY) ?: true
         performanceOverlayEnabled = savedInstanceState?.getBoolean(PERFORMANCE_OVERLAY_KEY) ?: false
         displayMode = savedInstanceState?.getString(DISPLAY_MODE_KEY)?.let { value -> runCatching { ComparisonDisplayMode.valueOf(value) }.getOrNull() } ?: ComparisonDisplayMode.SPLIT
+        liveComparisonMode = savedInstanceState?.getString(LIVE_COMPARISON_MODE_KEY)?.let { value -> runCatching { LiveComparisonMode.valueOf(value) }.getOrNull() } ?: LiveComparisonMode.SYNC
+        appDestination = savedInstanceState?.getString(DESTINATION_KEY)?.let { value -> runCatching { AppDestination.valueOf(value) }.getOrNull() }
+            ?: if (selectedUris.size >= 2) AppDestination.COMPARE else AppDestination.PROJECTS
+        val restoredPendingUris = savedInstanceState?.getStringArrayList(PENDING_IMPORT_URIS_KEY).orEmpty().map(Uri::parse)
+        val restoredPendingRoles = savedInstanceState?.getStringArrayList(PENDING_IMPORT_ROLES_KEY).orEmpty()
+            .mapNotNull { value -> SourceRole.entries.find { it.name == value } }
+        if (VideoSelection.canStartComparison(restoredPendingUris.size)) {
+            pendingImportUris.addAll(restoredPendingUris)
+            pendingImportRoles.addAll(
+                restoredPendingRoles.take(restoredPendingUris.size) +
+                    SourceRolePolicy.defaults(restoredPendingUris.size).drop(restoredPendingRoles.size),
+            )
+            showImportConfirmation = savedInstanceState?.getBoolean(SHOW_IMPORT_CONFIRMATION_KEY) == true
+        }
         analysisTargetSource = savedInstanceState?.getString(ANALYSIS_TARGET_KEY)
             ?.let { AnalysisTarget.resolve(referenceSource, it, selectedUris.indices.map { "video-$it" }) }
             ?: AnalysisTarget.resolve(
@@ -367,18 +399,37 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             VideoCompareTheme(themeMode = themeMode) {
-                BackHandler(enabled = selectedUris.size >= 2) {
-                    if (WorkspaceNavigation.onSystemBack(isWorkspaceOpen = true) == WorkspaceDestination.HOME) {
-                        coordinator.pause()
-                        selectedUris.clear()
-                        isPlaying = false
+                BackHandler(enabled = true) {
+                    when {
+                        controlDrawerOpen -> controlDrawerOpen = false
+                        appDestination == AppDestination.INSPECT -> appDestination = AppDestination.COMPARE
+                        appDestination == AppDestination.COMPARE -> {
+                            coordinator.pause()
+                            isPlaying = false
+                            appDestination = AppDestination.PROJECTS
+                        }
+                        else -> finish()
                     }
                 }
-                if (selectedUris.size >= 2) {
+                if (selectedUris.size >= 2 && appDestination != AppDestination.PROJECTS) {
                     CompareScreen(
+                        destination = appDestination,
+                        onNavigate = { destination ->
+                            if (destination == AppDestination.PROJECTS || destination == AppDestination.INSPECT) {
+                                coordinator.pause()
+                                isPlaying = false
+                            }
+                            if (destination == AppDestination.INSPECT) {
+                                inspectionPositionMs = logicalPositionMs
+                            }
+                            controlDrawerOpen = false
+                            appDestination = destination
+                        },
                         videos = selectedUris.mapIndexed { index, uri ->
                             CompareVideo("video-$index", uri, players[index], "video-$index" == referenceSource, videoMetadata[uri.toString()], sourceRoles.getOrElse(index) { SourceRole.REF })
                         },
+                        controlDrawerOpen = controlDrawerOpen,
+                        onControlDrawerOpenChange = { controlDrawerOpen = it },
                         isPlaying = isPlaying,
                         isSeeking = isSeeking,
                         logicalPositionMs = logicalPositionMs,
@@ -392,11 +443,13 @@ class MainActivity : ComponentActivity() {
                          onChooseVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
                         onReturnHome = {
                             coordinator.pause()
-                            selectedUris.clear()
                             isPlaying = false
+                            appDestination = AppDestination.PROJECTS
                         },
                         inspectionMode = inspectionMode,
                         onInspectionModeChange = { inspectionMode = it },
+                        liveComparisonMode = liveComparisonMode,
+                        onLiveComparisonModeChange = { liveComparisonMode = it; saveSession() },
                         blinkIntervalMs = blinkIntervalMs,
                         onBlinkIntervalChange = { blinkIntervalMs = it; saveSession() },
                         decoderMode = decoderMode,
@@ -500,6 +553,8 @@ class MainActivity : ComponentActivity() {
                         },
                         activeOperationMessage = activeOperation?.progress,
                         analysisMessage = analysisMessage,
+                        analysisMetricSnapshot = analysisMetricSnapshot,
+                        inspectionPositionMs = inspectionPositionMs,
                         onAnalyzeFrame = ::analyzeCurrentFrame,
                         onDismissAnalysis = { analysisMessage = null },
                         statusMessage = statusMessage,
@@ -608,7 +663,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     HomeScreen(
                          onSelectVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
-                        sessions = sessionStore.loadAll(),
+                        sessions = remember(sessionRevision) { sessionStore.loadAll() },
                         crashReportAvailable = crashReporter.hasReport(),
                         onExportCrashReport = { createCrashReport.launch("video-compare-crash.txt") },
                         onRestoreRecentSession = { session ->
@@ -616,9 +671,11 @@ class MainActivity : ComponentActivity() {
                         },
                         onDeleteSession = { session ->
                             sessionStore.delete(session.id)
+                            sessionRevision++
                         },
                         onRenameSession = { session, name ->
                             sessionStore.rename(session.id, name)
+                            sessionRevision++
                         },
                         themeMode = themeMode,
                         onThemeModeChange = { mode ->
@@ -629,6 +686,29 @@ class MainActivity : ComponentActivity() {
                         onDecoderModeChange = ::applyDecoderMode,
                         statusMessage = statusMessage,
                         onDismissStatus = { statusMessage = null },
+                        showWorkspaceNavigation = true,
+                        hasWorkspace = selectedUris.size >= 2,
+                        onNavigate = { destination ->
+                            if (destination == AppDestination.PROJECTS) {
+                                coordinator.pause()
+                                isPlaying = false
+                            } else if (selectedUris.size >= 2) {
+                                appDestination = destination
+                            }
+                        },
+                    )
+                }
+                if (showImportConfirmation) {
+                    VideoImportConfirmationSheet(
+                        uris = pendingImportUris,
+                        roles = pendingImportRoles,
+                        onRoleChange = ::updateImportRole,
+                        onConfirm = ::commitImport,
+                        onDismiss = {
+                            showImportConfirmation = false
+                            pendingImportUris.clear()
+                            pendingImportRoles.clear()
+                        },
                     )
                 }
             }
@@ -638,6 +718,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putStringArrayList(VIDEO_URIS_KEY, ArrayList(selectedUris.map(Uri::toString)))
         outState.putLong(POSITION_KEY, logicalPositionMs)
+        outState.putLong("inspection_position", inspectionPositionMs)
         outState.putString(AUDIO_SOURCE_KEY, audioSource)
         outState.putString(REFERENCE_SOURCE_KEY, referenceSource)
         outState.putLongArray(OFFSET_VALUES_KEY, selectedUris.indices.map { offsetsMs["video-$it"] ?: 0L }.toLongArray())
@@ -649,6 +730,11 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean(VIDEO_OVERLAY_KEY, isVideoOverlayEnabled)
         outState.putBoolean(PERFORMANCE_OVERLAY_KEY, performanceOverlayEnabled)
         outState.putString(DISPLAY_MODE_KEY, displayMode.name)
+        outState.putString(DESTINATION_KEY, appDestination.name)
+        outState.putString(LIVE_COMPARISON_MODE_KEY, liveComparisonMode.name)
+        outState.putStringArrayList(PENDING_IMPORT_URIS_KEY, ArrayList(pendingImportUris.map(Uri::toString)))
+        outState.putStringArrayList(PENDING_IMPORT_ROLES_KEY, ArrayList(pendingImportRoles.map(SourceRole::name)))
+        outState.putBoolean(SHOW_IMPORT_CONFIRMATION_KEY, showImportConfirmation)
         outState.putFloat("playback_speed", playbackSpeed)
         outState.putString(ANALYSIS_TARGET_KEY, analysisTargetSource)
         super.onSaveInstanceState(outState)
@@ -675,8 +761,35 @@ class MainActivity : ComponentActivity() {
         val videos = intent.shareStreamUris()?.takeIf { it.isNotEmpty() } ?: return
         val limited = VideoSelection.limitForComparison(videos)
         if (VideoSelection.canStartComparison(limited.size)) {
-            loadVideos(limited)
+            beginImportDraft(limited)
         }
+    }
+
+    private fun beginImportDraft(uris: List<Uri>) {
+        pendingImportUris.clear()
+        pendingImportUris.addAll(uris)
+        pendingImportRoles.clear()
+        pendingImportRoles.addAll(SourceRolePolicy.defaults(uris.size))
+        showImportConfirmation = true
+    }
+
+    private fun updateImportRole(index: Int, role: SourceRole) {
+        if (index !in pendingImportRoles.indices) return
+        if (role == SourceRole.REF && index != 0) {
+            statusMessage = "参考路只能有一个，请保留视频 1 为参考路"
+            return
+        }
+        pendingImportRoles[index] = role
+    }
+
+    private fun commitImport() {
+        if (!VideoSelection.canStartComparison(pendingImportUris.size)) return
+        val uris = pendingImportUris.toList()
+        val roles = pendingImportRoles.toList()
+        showImportConfirmation = false
+        pendingImportUris.clear()
+        pendingImportRoles.clear()
+        loadVideos(uris, roles)
     }
 
     /** 读取分享意图中的视频 URI。API 33+ 走新签名，低版本保留旧签名。 */
@@ -698,7 +811,7 @@ class MainActivity : ComponentActivity() {
         return stream?.filterNotNull()?.filter { isVideoUri(it) }
     }
 
-    private fun loadVideos(uris: List<Uri>) {
+    private fun loadVideos(uris: List<Uri>, initialRoles: List<SourceRole>? = null) {
         val generation = ++mediaLoadGeneration
         crashReporter.record("load:start count=${uris.size}")
         coordinator.pause()
@@ -706,12 +819,15 @@ class MainActivity : ComponentActivity() {
         playbackSession = PlaybackSessionState(isPlaying = false, positionMs = 0L)
         selectedUris.clear()
         selectedUris.addAll(uris)
+        appDestination = AppDestination.COMPARE
         mediaPreparationPending = true
         coordinator.setActiveSources(emptySet())
         seekPreviewCache.clear()
         seekPreviewSession?.close()
         seekPreviewSession = null
-        sourceRoles = SourceRolePolicy.defaults(uris.size)
+        sourceRoles = initialRoles?.take(uris.size).orEmpty().let { roles ->
+            roles + SourceRolePolicy.defaults(uris.size).drop(roles.size)
+        }
         inspectionSession = InspectionSessionState(referenceSource = "video-0", analysisTargetSource = null)
         videoMetadata.clear()
         playbackTelemetry.clear()
@@ -813,6 +929,7 @@ class MainActivity : ComponentActivity() {
         logicalPositionMs = 0L
         loopStartMs = -1L
         loopEndMs = -1L
+        liveComparisonMode = LiveComparisonMode.SYNC
         audioSource = "video-0"
         referenceSource = "video-0"
         followsReference = true
@@ -1319,7 +1436,7 @@ class MainActivity : ComponentActivity() {
         val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: return
         val referenceUri = selectedUris[referenceIndex]
         val targetUri = selectedUris[targetIndex]
-        val positionMs = logicalPositionMs
+        val positionMs = if (appDestination == AppDestination.INSPECT) inspectionPositionMs else logicalPositionMs
         val selectedReferenceSource = referenceSource
         val selectedTargetSource = analysisTargetSource ?: return
         val selectedAlignmentMode = alignmentMode
@@ -1378,56 +1495,75 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveObservation() {
-        val pair = frameInspectionPair ?: return
         if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
+        val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
+        val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: return
+        val referenceUri = selectedUris.getOrNull(referenceIndex) ?: return
+        val targetUri = selectedUris.getOrNull(targetIndex) ?: return
+        val positionMs = if (frameInspectionPair != null) frameInspectionPositionMs else inspectionPositionMs
+        frameInspectionPositionMs = positionMs
+        val selectedReferenceSource = referenceSource
+        val selectedTargetSource = analysisTargetSource ?: return
+        val selectedAlignmentMode = alignmentMode
+        val selectedRoi = roiRect?.toNormalizedRoi()
+        val cachedPair = frameInspectionPair
         isFrameOperationRunning = true
         activeOperation = OperationFeedback.OBSERVATION
         lifecycleScope.launch(Dispatchers.IO) {
-            val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: 0
-            val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: 1
-            val referenceMetadata = videoMetadata[selectedUris.getOrNull(referenceIndex)?.toString()]
-            val targetMetadata = videoMetadata[selectedUris.getOrNull(targetIndex)?.toString()]
-            val matchingMetrics = analysisMetricSnapshot?.forObservation(
-                positionMs = frameInspectionPositionMs,
-                referenceSource = referenceSource,
-                compareSource = analysisTargetSource ?: "",
-                roi = roiRect?.toNormalizedRoi()?.let(::roiKey),
-                alignmentMode = alignmentMode.name,
-            )
-            val performanceLabel = if (performanceOverlayEnabled) {
-                val referenceState = performanceStates[referenceSource]
-                val targetState = performanceStates[analysisTargetSource]
-                "REF 平均 ${referenceState?.averageActualFps?.let { "%.1f".format(it) } ?: "--"}fps / 掉帧 ${referenceState?.totalDroppedFrames ?: 0} · " +
-                    "CMP 平均 ${targetState?.averageActualFps?.let { "%.1f".format(it) } ?: "--"}fps / 掉帧 ${targetState?.totalDroppedFrames ?: 0}"
-            } else {
-                null
-            }
-            val exportReference = ObservationPngComposer.downscale(pair.reference)
-            val exportTarget = ObservationPngComposer.downscale(pair.target)
-            val composed = ObservationPngComposer.compose(
-                reference = exportReference,
-                compare = exportTarget,
-                roi = roiRect,
-                difference = if (inspectionMode == InspectionMode.HEATMAP) {
-                    // 热力图模式：证据差异区用热力图；其余模式用逐像素绝对差（降采样图生成，省内存）
-                    HeatmapGenerator.create(exportReference, exportTarget, roiRect?.toNormalizedRoi())
+            val saved = runCatching {
+                val pair = cachedPair ?: FramePairExtractor.extract(
+                    this@MainActivity,
+                    referenceUri,
+                    targetUri,
+                    positionMs,
+                    selectedAlignmentMode,
+                ) ?: return@runCatching false
+                val referenceMetadata = videoMetadata[referenceUri.toString()]
+                val targetMetadata = videoMetadata[targetUri.toString()]
+                val matchingMetrics = analysisMetricSnapshot?.forObservation(
+                    positionMs = positionMs,
+                    referenceSource = selectedReferenceSource,
+                    compareSource = selectedTargetSource,
+                    roi = selectedRoi?.let(::roiKey),
+                    alignmentMode = selectedAlignmentMode.name,
+                )
+                val performanceLabel = if (performanceOverlayEnabled) {
+                    val referenceState = performanceStates[selectedReferenceSource]
+                    val targetState = performanceStates[selectedTargetSource]
+                    "REF 平均 ${referenceState?.averageActualFps?.let { "%.1f".format(it) } ?: "--"}fps / 掉帧 ${referenceState?.totalDroppedFrames ?: 0} · " +
+                        "CMP 平均 ${targetState?.averageActualFps?.let { "%.1f".format(it) } ?: "--"}fps / 掉帧 ${targetState?.totalDroppedFrames ?: 0}"
                 } else {
-                    DifferenceImageGenerator.create(exportReference, exportTarget)
-                },
-                metadata = ObservationEvidenceMetadata.summary(
-                    positionMs = frameInspectionPositionMs,
-                    referenceLabel = "${referenceMetadata?.displayName ?: "未命名视频"} · ${VideoMetadataLabel.format(referenceMetadata?.width ?: 0, referenceMetadata?.height ?: 0, referenceMetadata?.mimeType, referenceMetadata?.frameRate, referenceMetadata?.bitrateBps)}",
-                    compareLabel = "${targetMetadata?.displayName ?: "未命名视频"} · ${VideoMetadataLabel.format(targetMetadata?.width ?: 0, targetMetadata?.height ?: 0, targetMetadata?.mimeType, targetMetadata?.frameRate, targetMetadata?.bitrateBps)}",
-                    mode = inspectionMode.label,
-                    roiLabel = roiRect?.toNormalizedRoi()?.let(::roiKey),
-                    metrics = matchingMetrics,
-                    performanceLabel = performanceLabel,
-                    decoderLabel = decoderMode.label,
-                ),
-            )
-            val saved = composed?.let {
-                ObservationPngComposer.save(this@MainActivity, it, frameInspectionPositionMs, referenceMetadata?.displayName)
-            } == true
+                    null
+                }
+                val exportReference = ObservationPngComposer.downscale(pair.reference)
+                val exportTarget = ObservationPngComposer.downscale(pair.target)
+                val composed = ObservationPngComposer.compose(
+                    reference = exportReference,
+                    compare = exportTarget,
+                    roi = roiRect,
+                    difference = if (inspectionMode == InspectionMode.HEATMAP) {
+                        HeatmapGenerator.create(exportReference, exportTarget, selectedRoi)
+                    } else {
+                        DifferenceImageGenerator.create(exportReference, exportTarget)
+                    },
+                    metadata = ObservationEvidenceMetadata.summary(
+                        positionMs = positionMs,
+                        referenceLabel = "${referenceMetadata?.displayName ?: "未命名视频"} · ${VideoMetadataLabel.format(referenceMetadata?.width ?: 0, referenceMetadata?.height ?: 0, referenceMetadata?.mimeType, referenceMetadata?.frameRate, referenceMetadata?.bitrateBps)}",
+                        compareLabel = "${targetMetadata?.displayName ?: "未命名视频"} · ${VideoMetadataLabel.format(targetMetadata?.width ?: 0, targetMetadata?.height ?: 0, targetMetadata?.mimeType, targetMetadata?.frameRate, targetMetadata?.bitrateBps)}",
+                        mode = inspectionMode.label,
+                        roiLabel = selectedRoi?.let(::roiKey),
+                        metrics = matchingMetrics,
+                        performanceLabel = performanceLabel,
+                        decoderLabel = decoderMode.label,
+                    ),
+                )
+                composed?.let {
+                    ObservationPngComposer.save(this@MainActivity, it, positionMs, referenceMetadata?.displayName)
+                } == true
+            }.getOrElse { error ->
+                crashReporter.record("observation:save ${error.stackTraceToString()}")
+                false
+            }
             withContext(Dispatchers.Main) {
                 statusMessage = if (saved) OperationFeedback.OBSERVATION.success else OperationFeedback.OBSERVATION.failure
                 isFrameOperationRunning = false
@@ -1440,7 +1576,7 @@ class MainActivity : ComponentActivity() {
         if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
         val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
         val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: return
-        val positionMs = logicalPositionMs
+        val positionMs = if (appDestination == AppDestination.INSPECT) inspectionPositionMs else logicalPositionMs
         frameInspectionPositionMs = positionMs
         coordinator.pause()
         isPlaying = false
@@ -1508,6 +1644,8 @@ class MainActivity : ComponentActivity() {
         loopEndMs = session.loopEndMs
         isMuted = session.muted
         displayMode = runCatching { ComparisonDisplayMode.valueOf(session.displayMode) }.getOrDefault(ComparisonDisplayMode.SPLIT)
+        liveComparisonMode = runCatching { LiveComparisonMode.valueOf(session.liveComparisonMode) }.getOrDefault(LiveComparisonMode.SYNC)
+        appDestination = AppDestination.COMPARE
         refreshReferenceTimeline()
         }
     }
@@ -1543,8 +1681,10 @@ class MainActivity : ComponentActivity() {
                 loopEndMs = loopEndMs,
                 muted = isMuted,
                 displayMode = displayMode.name,
+                liveComparisonMode = liveComparisonMode.name,
             ),
         )
+        sessionRevision++
     }
 
     private fun displayNameFor(uri: Uri): String? = runCatching {

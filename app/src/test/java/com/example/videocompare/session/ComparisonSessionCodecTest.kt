@@ -24,6 +24,7 @@ class ComparisonSessionCodecTest {
             loopEndMs = 12_000L,
             muted = true,
             displayMode = "SAME_CANVAS",
+            liveComparisonMode = "BLINK",
         )
 
         assertEquals(session, ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session)))
@@ -55,5 +56,6 @@ class ComparisonSessionCodecTest {
         assertEquals(-1L, decoded.loopEndMs)
         assertEquals(false, decoded.muted)
         assertEquals("SPLIT", decoded.displayMode)
+        assertEquals("SYNC", decoded.liveComparisonMode)
     }
 }
