@@ -131,7 +131,7 @@ import com.example.videocompare.navigation.AppDestination
 import com.example.videocompare.navigation.WorkspaceNavigationBar
 import com.example.videocompare.navigation.WorkspaceNavigationRail
 import com.example.videocompare.analysis.FramePair
-import com.example.videocompare.analysis.SeekPreviewPair
+import com.example.videocompare.analysis.SeekPreviewFrames
 import com.example.videocompare.playback.BufferingIndicatorPolicy
 import com.example.videocompare.playback.FrameStepPolicy
 import com.example.videocompare.playback.InspectionSettings
@@ -156,11 +156,6 @@ private enum class ComparePage(val label: String) {
     INSPECT("检查与分析"),
 }
 
-private enum class ControlSection(val label: String) {
-    SYNC("同步"),
-    INSPECT("检查"),
-    ANALYZE("分析"),
-}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -168,6 +163,7 @@ fun CompareScreen(
     destination: AppDestination,
     onNavigate: (AppDestination) -> Unit,
     controlDrawerOpen: Boolean,
+    sessionName: String = "",
     onControlDrawerOpenChange: (Boolean) -> Unit,
     videos: List<CompareVideo>,
     isPlaying: Boolean,
@@ -211,7 +207,7 @@ fun CompareScreen(
     onSetLoopStart: () -> Unit,
     onSetLoopEnd: () -> Unit,
     onClearLoop: () -> Unit,
-    seekPreview: SeekPreviewPair?,
+    seekPreview: SeekPreviewFrames?,
     showSeekPreview: Boolean,
     seekPreviewPositionMs: Long,
     onAudioSourceChange: (String) -> Unit,
@@ -372,7 +368,7 @@ fun CompareScreen(
             controlPanelContent()
         }
     }
-    if (layout == WorkspaceLayout.BOTTOM_CONTROLS && controlDrawerOpen) {
+    if (layout == WorkspaceLayout.MOBILE && controlDrawerOpen) {
         ModalBottomSheet(onDismissRequest = { onControlDrawerOpenChange(false) }) {
             controlDrawerContent()
         }
@@ -393,7 +389,7 @@ fun CompareScreen(
             }
         },
         bottomBar = {
-            if (layout == WorkspaceLayout.BOTTOM_CONTROLS) {
+            if (layout == WorkspaceLayout.MOBILE) {
                 WorkspaceNavigationBar(
                     current = destination,
                     hasWorkspace = true,
@@ -407,9 +403,15 @@ fun CompareScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Compare, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                         Column(Modifier.padding(start = 8.dp)) {
-                            Text(if (videos.size > 2) "${videos.size} 路视频对比" else "双视频对比", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                             Text(
-                                videos.firstOrNull { it.isReference }?.metadata?.displayName ?: "本地观察工作区",
+                                sessionName.ifBlank { if (videos.size > 2) "${videos.size} 路视频对比" else "双视频对比" },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                if (videos.size > 2) "${videos.size} 路 · ${videos.firstOrNull { it.isReference }?.metadata?.displayName ?: "本地观察工作区"}" else videos.firstOrNull { it.isReference }?.metadata?.displayName ?: "本地观察工作区",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -443,7 +445,7 @@ fun CompareScreen(
         },
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
-            if (layout == WorkspaceLayout.SIDE_CONTROLS) {
+            if (layout == WorkspaceLayout.DESKTOP) {
                 WorkspaceNavigationRail(
                     current = destination,
                     hasWorkspace = true,
@@ -462,6 +464,7 @@ fun CompareScreen(
                     onInspectionModeChange = onInspectionModeChange,
                     blinkIntervalMs = blinkIntervalMs,
                     onBlinkIntervalChange = onBlinkIntervalChange,
+                    wipePosition = wipePosition,
                     isVideoOverlayEnabled = isVideoOverlayEnabled,
                     performanceOverlayEnabled = performanceOverlayEnabled,
                     performanceStates = performanceStates,
@@ -565,7 +568,7 @@ fun CompareScreen(
         }
         }
     }
-    if (layout == WorkspaceLayout.SIDE_CONTROLS && controlDrawerOpen) {
+    if (layout == WorkspaceLayout.DESKTOP && controlDrawerOpen) {
         Dialog(
             onDismissRequest = { onControlDrawerOpenChange(false) },
             properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -722,90 +725,6 @@ private fun stepValue(stepMode: StepMode, stepMs: Long, referenceFrameRate: Floa
 }
 
 @Composable
-private fun PanelCard(content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun CardLabel(text: String, top: androidx.compose.ui.unit.Dp = 0.dp) {
-    Text(
-        text,
-        fontSize = 11.sp,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = if (top > 0.dp) Modifier.padding(top = top) else Modifier,
-    )
-}
-
-@Composable
-private fun PanelChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = label,
-        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.primary,
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-        ),
-    )
-}
-
-@Composable
-private fun StatLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, top: androidx.compose.ui.unit.Dp = 0.dp) {
-    Row(
-        Modifier.fillMaxWidth().then(if (top > 0.dp) Modifier.padding(top = top) else Modifier),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, Modifier.weight(1f), fontSize = 13.sp)
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
-
-@Composable
-private fun ActionButton(onClick: () -> Unit, enabled: Boolean, filled: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val bg = if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer
-    val fg = if (filled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(10.dp),
-        color = bg,
-        border = if (filled) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(Modifier.padding(vertical = 11.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun ControlSectionTitle(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-        Text(" " + label, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-    }
-}
-
-@Composable
 private fun VideoWorkspace(
     videos: List<CompareVideo>,
     isLandscape: Boolean,
@@ -879,7 +798,7 @@ private fun TransportBar(
     onSeekCancel: () -> Unit,
     loopStartMs: Long,
     loopEndMs: Long,
-    seekPreview: SeekPreviewPair?,
+    seekPreview: SeekPreviewFrames?,
     showSeekPreview: Boolean,
     seekPreviewPositionMs: Long,
     onMuteChange: (Boolean) -> Unit,
@@ -1143,9 +1062,10 @@ private fun ProgressTrack(
 }
 
 @Composable
-private fun SeekPreviewStrip(preview: SeekPreviewPair, modifier: Modifier = Modifier) {
+private fun SeekPreviewStrip(preview: SeekPreviewFrames, modifier: Modifier = Modifier) {
+    val frames = preview.frames
     Surface(
-        modifier = modifier.width(300.dp).height(78.dp),
+        modifier = modifier.height(78.dp),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
@@ -1153,8 +1073,9 @@ private fun SeekPreviewStrip(preview: SeekPreviewPair, modifier: Modifier = Modi
             Modifier.fillMaxWidth().padding(6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            PreviewFrame(preview.reference, "REF", Modifier.weight(1f))
-            PreviewFrame(preview.compare, "CMP", Modifier.weight(1f))
+            frames.forEach { frame ->
+                PreviewFrame(frame.bitmap, frame.label, Modifier.weight(1f))
+            }
         }
     }
 }
@@ -1218,427 +1139,6 @@ private fun FocusPageBar(selected: ComparePage, onSelect: (ComparePage) -> Unit)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun FocusInspectionPage(
-    modifier: Modifier = Modifier,
-    videos: List<CompareVideo>,
-    inspectionMode: InspectionMode,
-    onInspectionModeChange: (InspectionMode) -> Unit,
-    blinkIntervalMs: Long,
-    onBlinkIntervalChange: (Long) -> Unit,
-    analysisTargetSource: String?,
-    onAnalysisTargetChange: (String) -> Unit,
-    roiRect: RectF?,
-    isRoiMode: Boolean,
-    onRoiModeChange: (Boolean) -> Unit,
-    onOpenFrameInspection: () -> Unit,
-    onAnalyzeFrame: () -> Unit,
-    analysisMessage: String?,
-    isFrameOperationRunning: Boolean,
-) {
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        ControlSectionTitle(Icons.Default.Visibility, "当前帧检查")
-        PanelCard {
-            Text("在同一位置检查参考路与处理版本的画面关系", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                videos.take(2).forEach { video ->
-                    Surface(
-                        Modifier.weight(1f).aspectRatio(16f / 9f),
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color.Black,
-                    ) {
-                        Box {
-                            VideoPreview(video, Modifier.fillMaxSize())
-                            Text(
-                                if (video.isReference) "REF · 参考" else "CMP · ${video.role.label}",
-                                Modifier.padding(6.dp),
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                    }
-                }
-            }
-            ActionButton(onOpenFrameInspection, enabled = !isFrameOperationRunning, filled = true, modifier = Modifier.padding(top = 12.dp)) {
-                Icon(Icons.Default.Visibility, null, modifier = Modifier.size(17.dp))
-                Text(if (isFrameOperationRunning) "正在提取当前帧…" else "打开暂停帧检查")
-            }
-        }
-        PanelCard {
-            CardLabel("检查模式")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(InspectionMode.SPLIT, InspectionMode.BLINK, InspectionMode.OVERLAY, InspectionMode.WIPE, InspectionMode.HEATMAP).forEach { mode ->
-                    PanelChip(selected = inspectionMode == mode, onClick = { onInspectionModeChange(mode) }) { Text(mode.label) }
-                }
-            }
-            if (inspectionMode == InspectionMode.BLINK) {
-                ParamRowMenu("闪烁频率", "${blinkIntervalMs}ms") { dismiss ->
-                    listOf(300L, 500L, 800L, 1_200L).forEach { interval ->
-                        CompactMenuItem("${interval}ms", { onBlinkIntervalChange(interval); dismiss() })
-                    }
-                }
-            }
-        }
-        PanelCard {
-            CardLabel("分析与 ROI")
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("分析目标", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.weight(1f))
-                videos.filter { !it.isReference }.forEach { video ->
-                    val selected = video.id == analysisTargetSource
-                    PanelChip(selected = selected, onClick = { onAnalysisTargetChange(video.id) }) {
-                        Text("视频 ${video.id.substringAfterLast('-').toIntOrNull()?.plus(1) ?: "?"}")
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("ROI", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.weight(1f))
-                Text(if (roiRect != null) "已设置" else if (isRoiMode) "拖动框选中" else "未设置", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Switch(checked = isRoiMode, onCheckedChange = onRoiModeChange)
-            }
-            ActionButton(onAnalyzeFrame, enabled = !isFrameOperationRunning, filled = false, modifier = Modifier.padding(top = 10.dp)) {
-                Icon(Icons.Default.Analytics, null, modifier = Modifier.size(17.dp))
-                Text("分析当前帧")
-            }
-            if (analysisMessage != null) {
-                Surface(
-                    Modifier.fillMaxWidth().padding(top = 10.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Text(analysisMessage, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                }
-            }
-            ActionButton(onOpenFrameInspection, enabled = !isFrameOperationRunning, filled = true, modifier = Modifier.padding(top = 8.dp)) {
-                Icon(Icons.Default.PhotoCamera, null, modifier = Modifier.size(17.dp))
-                Text("打开帧检查并保存观察")
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompactToolBar(selected: ControlSection?, onSelect: (ControlSection) -> Unit) {
-    Surface(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).clip(RoundedCornerShape(14.dp)),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ControlSection.entries.forEach { section ->
-                val selectedItem = selected == section
-                Surface(
-                    onClick = { onSelect(section) },
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selectedItem) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Icon(
-                            imageVector = when (section) {
-                                ControlSection.SYNC -> Icons.Default.Sync
-                                ControlSection.INSPECT -> Icons.Default.Visibility
-                                ControlSection.ANALYZE -> Icons.Default.Analytics
-                            },
-                            contentDescription = section.label,
-                            tint = if (selectedItem) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(section.label, style = MaterialTheme.typography.labelSmall, color = if (selectedItem) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FunctionIconButton(
-    name: String,
-    onClick: () -> Unit,
-    enabled: Boolean,
-    content: @Composable () -> Unit,
-) {
-    TooltipBox(
-        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-        tooltip = { PlainTooltip { Text(name) } },
-        state = rememberTooltipState(),
-    ) {
-        Box(
-            Modifier.size(52.dp).clickable(enabled = enabled, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { content() }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ControlPanel(
-    section: ControlSection,
-    videos: List<CompareVideo>,
-    audioSource: String,
-    audioVolumePercent: Long,
-    stepMs: Long,
-    stepMode: StepMode,
-    referenceFrameRate: Float?,
-    onStepModeChange: (StepMode) -> Unit,
-    playbackSpeed: Float,
-    onPlaybackSpeedChange: (Float) -> Unit,
-    inspectionMode: InspectionMode,
-    liveComparisonMode: LiveComparisonMode,
-    displayMode: ComparisonDisplayMode,
-    onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
-    blinkIntervalMs: Long,
-    onBlinkIntervalChange: (Long) -> Unit,
-    alignmentMode: AlignmentMode,
-    analysisTargetSource: String?,
-    offsetsMs: Map<String, Long>,
-    onAudioSourceChange: (String) -> Unit,
-    onAudioVolumeChange: (Long) -> Unit,
-    onStepChange: (Long) -> Unit,
-    onInspectionModeChange: (InspectionMode) -> Unit,
-    onLiveComparisonModeChange: (LiveComparisonMode) -> Unit,
-    onReferenceSourceChange: (String) -> Unit,
-    onOffsetChange: (String, Long) -> Unit,
-    onAlignmentModeChange: (AlignmentMode) -> Unit,
-    onAnalysisTargetChange: (String) -> Unit,
-    onAnalyzeFrame: () -> Unit,
-    onOpenFrameInspection: () -> Unit,
-    onSaveObservation: () -> Unit,
-    activeOperationMessage: String?,
-    isFrameOperationRunning: Boolean,
-    isVideoOverlayEnabled: Boolean,
-    onVideoOverlayEnabledChange: (Boolean) -> Unit,
-    performanceOverlayEnabled: Boolean,
-    onPerformanceOverlayEnabledChange: (Boolean) -> Unit,
-    performanceStates: Map<String, com.example.videocompare.playback.PerformanceSessionState>,
-    bufferingStats: Map<String, com.example.videocompare.playback.BufferingStats>,
-    onResetPerformance: () -> Unit,
-    advancedMetricsExpanded: Boolean,
-    onAdvancedMetricsExpandedChange: (Boolean) -> Unit,
-    onRoleChange: (String, SourceRole) -> Unit,
-    markers: List<com.example.videocompare.session.ObservationMarker>,
-    onDeleteMarker: (Int) -> Unit,
-    onUpdateMarkerNote: (Int, String) -> Unit,
-    onSeekMarker: (Long) -> Unit,
-    loopStartMs: Long,
-    loopEndMs: Long,
-    onSetLoopStart: () -> Unit,
-    onSetLoopEnd: () -> Unit,
-    onClearLoop: () -> Unit,
-    roiRect: RectF?,
-    onRoiChange: (RectF?) -> Unit,
-    isRoiMode: Boolean,
-    onRoiModeChange: (Boolean) -> Unit,
-    playbackTelemetry: Map<String, com.example.videocompare.playback.PlaybackTelemetry>,
-    syncTelemetry: Map<String, com.example.videocompare.playback.SyncTelemetry>,
-    showAllSections: Boolean = false,
-) {
-    var editingMarker by remember { mutableStateOf<Pair<Int, String>?>(null) }
-    var customStepVisible by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (isFrameOperationRunning || activeOperationMessage != null) {
-            Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelLarge)
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-        /* ============ 同步与偏移 ============ */
-        if (showAllSections || section == ControlSection.SYNC) {
-            ControlSectionTitle(Icons.Default.Sync, "同步与偏移")
-            PanelCard {
-                CardLabel("参考路")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    videos.forEach { video ->
-                        val n = video.id.substringAfterLast('-').toInt() + 1
-                        PanelChip(selected = video.isReference, onClick = { onReferenceSourceChange(video.id) }) { Text("视频 $n") }
-                    }
-                }
-                CardLabel("偏移", top = 10.dp)
-                videos.filter { !it.isReference }.forEach { video ->
-                    val number = video.id.substringAfterLast('-').toInt() + 1
-                    val offset = offsetsMs[video.id] ?: 0L
-                    var customOffsetVisible by remember(video.id) { mutableStateOf(false) }
-                    var offsetInput by remember(video.id, offset) { mutableStateOf(offset.toString()) }
-                    ParamRowMenu("视频 $number 偏移", "${if (offset >= 0) "+" else ""}$offset ms") { dismiss ->
-                        listOf(-100L, -500L, 100L, 500L).forEach { delta ->
-                            CompactMenuItem(if (delta > 0) "延后 ${delta}ms" else "提前 ${-delta}ms", { onOffsetChange(video.id, offset + delta); dismiss() })
-                        }
-                        CompactMenuItem("自定义…", { dismiss(); customOffsetVisible = true })
-                    }
-                    if (customOffsetVisible) {
-                        AlertDialog(
-                            onDismissRequest = { customOffsetVisible = false },
-                            title = { Text("视频 $number 偏移") },
-                            text = { OutlinedTextField(value = offsetInput, onValueChange = { offsetInput = it }, label = { Text("毫秒（正=延后）") }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)) },
-                            confirmButton = { TextButton(onClick = { offsetInput.toLongOrNull()?.let { onOffsetChange(video.id, it) }; customOffsetVisible = false }) { Text("应用") } },
-                            dismissButton = { TextButton(onClick = { customOffsetVisible = false }) { Text("取消") } },
-                        )
-                    }
-                }
-                CardLabel("循环播放", top = 10.dp)
-                val loopValue = when {
-                    loopStartMs >= 0L && loopEndMs > loopStartMs -> "循环 ${formatTime(loopStartMs)} → ${formatTime(loopEndMs)}"
-                    loopStartMs >= 0L -> "起点 ${formatTime(loopStartMs)}"
-                    else -> "未设置"
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PanelChip(selected = loopStartMs >= 0L, onClick = onSetLoopStart) { Text("设起点") }
-                    PanelChip(selected = loopStartMs >= 0L && loopEndMs > loopStartMs, onClick = onSetLoopEnd) { Text("设终点") }
-                    PanelChip(selected = false, onClick = onClearLoop) { Text("清除") }
-                    Text(loopValue, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                }
-            }
-        }
-        /* ============ 检查模式 ============ */
-        if (showAllSections || section == ControlSection.INSPECT) {
-            ControlSectionTitle(Icons.Default.Visibility, "检查模式")
-            PanelCard {
-                ParamRowMenu("画布布局", displayMode.label) { dismiss ->
-                    ComparisonDisplayMode.entries.forEach { mode ->
-                        CompactMenuItem(mode.label, { onDisplayModeChange(mode); dismiss() }, selected = mode == displayMode)
-                    }
-                }
-                ParamRowMenu("播放模式", liveComparisonMode.label) { dismiss ->
-                    LiveComparisonMode.entries.forEach { mode ->
-                        CompactMenuItem(mode.label, { onLiveComparisonModeChange(mode); dismiss() })
-                    }
-                }
-                if (liveComparisonMode == LiveComparisonMode.BLINK) {
-                    ParamRowMenu("闪烁频率", "${blinkIntervalMs}ms") { dismiss ->
-                        listOf(300L, 500L, 800L, 1_200L).forEach { interval ->
-                            CompactMenuItem("${interval}ms", { onBlinkIntervalChange(interval); dismiss() })
-                        }
-                    }
-                }
-                ParamRowMenu("步进", stepValue(stepMode, stepMs, referenceFrameRate)) { dismiss ->
-                    CompactMenuItem("时间模式", { onStepModeChange(StepMode.TIME); dismiss() })
-                    CompactMenuItem("逐帧模式", { onStepModeChange(StepMode.FRAME); dismiss() })
-                    HorizontalDivider()
-                    InspectionSettings.stepOptionsMs.forEach { option ->
-                        CompactMenuItem("步长 ${formatStep(option)}", { onStepChange(option); dismiss() })
-                    }
-                    CompactMenuItem("自定义步长…", { dismiss(); customStepVisible = true })
-                }
-                if (customStepVisible) {
-                    var stepInputText by remember { mutableStateOf(stepMs.toString()) }
-                    AlertDialog(
-                        onDismissRequest = { customStepVisible = false },
-                        title = { Text("自定义步长（毫秒）") },
-                        text = { OutlinedTextField(value = stepInputText, onValueChange = { stepInputText = it }, label = { Text("毫秒") }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)) },
-                        confirmButton = { TextButton(onClick = { stepInputText.toLongOrNull()?.takeIf { it > 0 }?.let { onStepChange(it) }; customStepVisible = false }) { Text("应用") } },
-                        dismissButton = { TextButton(onClick = { customStepVisible = false }) { Text("取消") } },
-                    )
-                }
-                SwitchRow("视频标识与参数", isVideoOverlayEnabled, onVideoOverlayEnabledChange)
-                SwitchRow("性能覆盖", performanceOverlayEnabled, onPerformanceOverlayEnabledChange)
-            }
-            PanelCard {
-                CardLabel("媒体信息")
-                videos.forEach { video ->
-                    val number = video.id.substringAfterLast('-').toInt() + 1
-                    val metadata = video.metadata
-                    val name = metadata?.displayName?.takeIf { it.isNotBlank() } ?: "视频 $number"
-                    val info = metadata?.let {
-                        "${it.width}×${it.height} · ${VideoMetadataLabel.format(it.width, it.height, it.mimeType, it.frameRate, it.bitrateBps)}"
-                    } ?: "未知"
-                    val decoder = playbackTelemetry[video.id]?.decoderLabel ?: "--"
-                    StatLine(name, "$info · 解码 $decoder")
-                }
-            }
-            PanelCard {
-                CardLabel("缓冲统计")
-                videos.forEach { video ->
-                    val bufferStat = bufferingStats[video.id]
-                    val count = bufferStat?.count ?: 0
-                    val seconds = bufferStat?.totalSeconds ?: 0L
-                    StatLine("视频 ${video.id.substringAfterLast('-').toInt() + 1}", if (count > 0) "$count 次 / ${seconds}s" else "0 次")
-                }
-                TextButton(onClick = onResetPerformance, modifier = Modifier.padding(top = 2.dp)) { Text("重置统计", style = MaterialTheme.typography.labelSmall) }
-            }
-            PanelCard {
-                CardLabel("暂停帧检查")
-                ActionButton(onClick = onOpenFrameInspection, enabled = !isFrameOperationRunning, filled = true) { Icon(Icons.Default.Compare, "暂停帧检查", modifier = Modifier.size(17.dp)); Text(" 打开暂停帧检查") }
-                Text("模式：分屏 / 叠加 / 擦除 / 闪烁 / 热力图", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-            }
-        }
-        /* ============ 帧检查 ============ */
-        if (showAllSections || section == ControlSection.ANALYZE) {
-            ControlSectionTitle(Icons.Default.Analytics, "帧检查")
-            PanelCard {
-                ActionButton(onClick = onAnalyzeFrame, enabled = !isFrameOperationRunning, filled = false) { Icon(Icons.Default.Analytics, "分析当前帧", modifier = Modifier.size(17.dp)); Text(" 分析当前帧（PSNR/SSIM）") }
-                ParamRowMenu("对齐模式", alignmentMode.displayName) { dismiss ->
-                    AlignmentMode.entries.forEach { mode ->
-                        CompactMenuItem(mode.displayName, { onAlignmentModeChange(mode); dismiss() })
-                    }
-                }
-                CardLabel("分析目标", top = 10.dp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    videos.filter { !it.isReference }.forEach { video ->
-                        val n = video.id.substringAfterLast('-').toInt() + 1
-                        PanelChip(selected = analysisTargetSource == video.id, onClick = { onAnalysisTargetChange(video.id) }) { Text("视频 $n") }
-                    }
-                }
-                SwitchRow("框选 ROI", isRoiMode, onRoiModeChange, top = 8.dp)
-                if (roiRect != null) {
-                    Text("ROI: ${"%.0f".format(roiRect.left * 100)}%,${"%.0f".format(roiRect.top * 100)}% → ${"%.0f".format(roiRect.right * 100)}%,${"%.0f".format(roiRect.bottom * 100)}%", style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                    TextButton(onClick = { onRoiChange(null); onRoiModeChange(false) }) { Text("清除 ROI", style = MaterialTheme.typography.labelSmall) }
-                }
-                SwitchRow("高级指标（PSNR/SSIM）", advancedMetricsExpanded, onAdvancedMetricsExpandedChange)
-                if (advancedMetricsExpanded) {
-                    Text("PSNR/SSIM 仅作为参考，不代表完整感知质量。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                CardLabel("观察标记（${markers.size}）", top = 10.dp)
-                if (markers.isEmpty()) {
-                    Text("暂无标记", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                markers.forEachIndexed { index, marker ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        AssistChip(
-                            onClick = { onSeekMarker(marker.positionMs) },
-                            label = { Text("${formatTime(marker.positionMs)} · ${marker.label}${marker.note.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", style = MaterialTheme.typography.labelSmall) },
-                        )
-                        IconButton(onClick = { editingMarker = index to marker.note }, modifier = Modifier.size(24.dp)) {
-                            Text("✎", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                        IconButton(onClick = { onDeleteMarker(index) }, modifier = Modifier.size(24.dp)) {
-                            Text("×", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                }
-                ActionButton(onClick = onSaveObservation, enabled = true, filled = false, modifier = Modifier.padding(top = 10.dp)) { Icon(Icons.Default.Check, "保存观察", modifier = Modifier.size(17.dp)); Text(" 保存观察") }
-            }
-        }
-    }
-    editingMarker?.let { (index, initialNote) ->
-        var note by remember(index) { mutableStateOf(initialNote) }
-        AlertDialog(
-            onDismissRequest = { editingMarker = null },
-            title = { Text("标记备注") },
-            text = {
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    placeholder = { Text("记录该位置观察到的问题…") },
-                    minLines = 2,
-                )
-            },
-            confirmButton = { TextButton(onClick = { onUpdateMarkerNote(index, note); editingMarker = null }) { Text("保存") } },
-            dismissButton = { TextButton(onClick = { editingMarker = null }) { Text("取消") } },
-        )
-    }
-}
-
-private fun formatSignedMs(value: Long): String = if (value >= 0L) "+${value}ms" else "${value}ms"
 
 private object PlaybackSpeedPolicy {
     private val speeds = listOf(0.25f, 0.5f, 1f, 1.5f, 2f)
@@ -1674,6 +1174,7 @@ internal fun VideoPane(
     forceTextureView: Boolean = false,
     isInspectionTarget: Boolean = false,
     inspectionMode: InspectionMode? = null,
+    wipePosition: Long = 50L,
 ) {
     var zoomScale by remember(video.id) { mutableStateOf(1f) }
     var zoomOffset by remember(video.id) { mutableStateOf(Offset.Zero) }
@@ -1812,6 +1313,43 @@ internal fun VideoPane(
                                 style = Stroke(2.dp.toPx()),
                             )
                         }
+                    }
+                    if (isInspectionTarget && inspectionMode == InspectionMode.WIPE) {
+                        val wipeX = wipePosition.coerceIn(0L, 100L) / 100f
+                        Canvas(Modifier.fillMaxSize()) {
+                            val x = size.width * wipeX
+                            drawLine(
+                                color = Color(0xFFFFD179),
+                                start = Offset(x, 0f),
+                                end = Offset(x, size.height),
+                                strokeWidth = 3.dp.toPx(),
+                            )
+                        }
+                        Text(
+                            "擦除对比 ${wipePosition}%",
+                            modifier = Modifier.align(Alignment.TopCenter).padding(6.dp),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    if (isInspectionTarget && inspectionMode == InspectionMode.HEATMAP) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            drawRect(
+                                brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0x3300C8FF),
+                                        Color(0x33FF8C00),
+                                        Color(0x66FF3B30),
+                                    ),
+                                ),
+                            )
+                        }
+                        Text(
+                            "热力图 · 打开暂停帧检查查看像素级差异",
+                            modifier = Modifier.align(Alignment.TopCenter).padding(6.dp),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
                     }
                     if (performanceOverlayEnabled) {
                         PerformanceStrip(

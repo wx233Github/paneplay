@@ -54,6 +54,7 @@ internal fun SharedComparisonSurface(
     isSeeking: Boolean,
     displayMode: ComparisonDisplayMode,
     inspectionMode: InspectionMode?,
+    wipePosition: Long = 50L,
     liveComparisonMode: LiveComparisonMode,
     blinkIntervalMs: Long,
     isVideoOverlayEnabled: Boolean,
@@ -103,6 +104,7 @@ internal fun SharedComparisonSurface(
             isPlaying = isPlaying,
             isSeeking = isSeeking,
             inspectionMode = inspectionMode,
+            wipePosition = wipePosition,
             isVideoOverlayEnabled = isVideoOverlayEnabled,
             performanceOverlayEnabled = performanceOverlayEnabled,
             performanceStates = performanceStates,
@@ -125,6 +127,7 @@ internal fun SharedComparisonSurface(
             isPlaying = isPlaying,
             isSeeking = isSeeking,
             inspectionMode = inspectionMode,
+            wipePosition = wipePosition,
             isVideoOverlayEnabled = isVideoOverlayEnabled,
             performanceOverlayEnabled = performanceOverlayEnabled,
             performanceStates = performanceStates,
@@ -205,6 +208,7 @@ private fun SplitComparisonSurface(
     isPlaying: Boolean,
     isSeeking: Boolean,
     inspectionMode: InspectionMode?,
+    wipePosition: Long,
     isVideoOverlayEnabled: Boolean,
     performanceOverlayEnabled: Boolean,
     performanceStates: Map<String, PerformanceSessionState>,
@@ -249,6 +253,7 @@ private fun SplitComparisonSurface(
                         isRoiMode = isRoiMode && isTarget,
                         isInspectionTarget = isTarget && inspectionMode != null,
                         inspectionMode = if (isTarget) inspectionMode else null,
+                        wipePosition = wipePosition,
                         errorMessage = playbackTelemetry[video.id]?.errorMessage,
                         performanceOverlayEnabled = performanceOverlayEnabled,
                         performanceState = performanceStates[video.id],
@@ -270,6 +275,7 @@ private fun CroppedComparisonSurface(
     isPlaying: Boolean,
     isSeeking: Boolean,
     inspectionMode: InspectionMode?,
+    wipePosition: Long,
     isVideoOverlayEnabled: Boolean,
     performanceOverlayEnabled: Boolean,
     performanceStates: Map<String, PerformanceSessionState>,
@@ -316,6 +322,7 @@ private fun CroppedComparisonSurface(
                 isSeeking = isSeeking,
                 isInspectionTarget = isTarget && inspectionMode != null,
                 inspectionMode = if (isTarget) inspectionMode else null,
+                wipePosition = wipePosition,
                 isVideoOverlayEnabled = isVideoOverlayEnabled,
                 performanceOverlayEnabled = performanceOverlayEnabled,
                 performanceState = performanceStates[video.id],
@@ -344,6 +351,7 @@ private fun CroppedVideoPane(
     isSeeking: Boolean,
     isInspectionTarget: Boolean,
     inspectionMode: InspectionMode?,
+    wipePosition: Long = 50L,
     isVideoOverlayEnabled: Boolean,
     performanceOverlayEnabled: Boolean,
     performanceState: PerformanceSessionState?,
@@ -450,6 +458,37 @@ private fun CroppedVideoPane(
                     topLeft = Offset(minOf(start.x, end.x), minOf(start.y, end.y)),
                     size = androidx.compose.ui.geometry.Size(kotlin.math.abs(end.x - start.x), kotlin.math.abs(end.y - start.y)),
                     style = Stroke(2.dp.toPx()),
+                )
+            }
+        }
+        if (isInspectionTarget && inspectionMode == InspectionMode.WIPE) {
+            val wipeX = wipePosition.coerceIn(0L, 100L) / 100f
+            Canvas(Modifier.fillMaxSize()) {
+                val x = size.width * wipeX
+                drawLine(
+                    color = Color(0xFFFFD179),
+                    start = Offset(x, 0f),
+                    end = Offset(x, size.height),
+                    strokeWidth = 3.dp.toPx(),
+                )
+            }
+            androidx.compose.material3.Text(
+                "擦除 ${wipePosition}%",
+                modifier = Modifier.align(Alignment.TopCenter).padding(4.dp),
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+        if (isInspectionTarget && inspectionMode == InspectionMode.HEATMAP) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(
+                    brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                        colors = listOf(
+                            Color(0x3300C8FF),
+                            Color(0x33FF8C00),
+                            Color(0x66FF3B30),
+                        ),
+                    ),
                 )
             }
         }

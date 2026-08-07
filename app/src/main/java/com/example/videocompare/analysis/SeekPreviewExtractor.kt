@@ -10,54 +10,63 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
-data class SeekPreviewPair(
-    val reference: Bitmap,
-    val compare: Bitmap,
+data class SeekPreviewFrame(
+    val uri: String,
+    val label: String,
+    val bitmap: Bitmap,
+)
+
+/** 拖动进度条时按当前路数提取的多路预览帧集合（2~4 路） */
+data class SeekPreviewFrames(
+    val frames: List<SeekPreviewFrame>,
 )
 
 object SeekPreviewExtractor {
     fun extract(
         context: Context,
-        referenceUri: Uri,
-        compareUri: Uri,
+        uris: List<Uri>,
+        labels: List<String>,
         positionMs: Long,
         maxWidth: Int = 320,
-    ): SeekPreviewPair? {
-        val reference = extractFrame(context, referenceUri, positionMs, maxWidth) ?: return null
-        val compare = extractFrame(context, compareUri, positionMs, maxWidth) ?: return null
-        return SeekPreviewPair(reference, compare)
+    ): SeekPreviewFrames? {
+        if (uris.isEmpty()) return null
+        val frames = uris.mapIndexed { index, uri ->
+            extractFrame(context, uri, positionMs, maxWidth)
+                ?.let { SeekPreviewFrame(uri.toString(), labels.getOrElse(index) { "视频 ${index + 1}" }, it) }
+        }
+        if (frames.any { it == null }) return null
+        @Suppress("UNCHECKED_CAST")
+        return SeekPreviewFrames(frames as List<SeekPreviewFrame>)
     }
 
     class Session(
         private val context: Context,
-        private val referenceUri: Uri,
-        private val compareUri: Uri,
+        private val uris: List<Uri>,
+        private val labels: List<String>,
         private val maxWidth: Int = 320,
     ) : AutoCloseable {
-        private val referenceRetriever = MediaMetadataRetriever()
-        private val compareRetriever = MediaMetadataRetriever()
-
-        init {
-            referenceRetriever.setDataSource(context, referenceUri)
-            compareRetriever.setDataSource(context, compareUri)
+        private val retrievers = uris.map { uri ->
+            MediaMetadataRetriever().apply { setDataSource(context, uri) }
         }
 
         @Synchronized
-        private fun extractFramePair(positionMs: Long): SeekPreviewPair? = runCatching {
-            val referenceFrame = scaledFrame(referenceRetriever, positionMs) ?: return null
-            val compareFrame = scaledFrame(compareRetriever, positionMs) ?: return null
-            SeekPreviewPair(referenceFrame, compareFrame)
+        private fun extractFrames(positionMs: Long): SeekPreviewFrames? = runCatching {
+            if (retrievers.isEmpty()) return null
+            val frames = retrievers.mapIndexed { index, retriever ->
+                val frame = scaledFrame(retriever, positionMs) ?: return null
+                SeekPreviewFrame(uris[index].toString(), labels.getOrElse(index) { "视频 ${index + 1}" }, frame)
+            }
+            SeekPreviewFrames(frames)
         }.getOrNull()
 
-        suspend fun extract(positionMs: Long): SeekPreviewPair? = runCatching {
+        suspend fun extract(positionMs: Long): SeekPreviewFrames? = runCatching {
             coroutineScope {
-                async(Dispatchers.IO) { extractFramePair(positionMs) }.await()
+                async(Dispatchers.IO) { extractFrames(positionMs) }.await()
             }
         }.getOrNull()
 
         override fun close() {
-            referenceRetriever.release()
-            compareRetriever.release()
+            retrievers.forEach { runCatching { it.release() } }
         }
 
         private fun scaledFrame(retriever: MediaMetadataRetriever, positionMs: Long): Bitmap? {

@@ -54,7 +54,8 @@ import com.example.videocompare.analysis.DifferenceFrameCapture
 import com.example.videocompare.analysis.DifferenceImageGenerator
 import com.example.videocompare.analysis.HeatmapGenerator
 import com.example.videocompare.analysis.SeekPreviewExtractor
-import com.example.videocompare.analysis.SeekPreviewPair
+import com.example.videocompare.analysis.SeekPreviewFrames
+import com.example.videocompare.analysis.SeekPreviewFrame
 import com.example.videocompare.analysis.SeekPreviewCache
 import com.example.videocompare.analysis.SeekPreviewKey
 import com.example.videocompare.analysis.NormalizedRoi
@@ -163,7 +164,8 @@ class MainActivity : ComponentActivity() {
     private val blockedStates = mutableStateMapOf<String, String>()
     private val renderTrackers = mutableMapOf<String, PlaybackPerformanceTracker>()
     private var playbackSession by mutableStateOf(PlaybackSessionState(isPlaying = false, positionMs = 0L))
-    private var seekPreview by mutableStateOf<SeekPreviewPair?>(null)
+    private var seekPreview by mutableStateOf<SeekPreviewFrames?>(null)
+    private var currentSessionName by mutableStateOf("")
     private var showSeekPreview by mutableStateOf(false)
     private var seekPreviewJob: Job? = null
     private var seekPreviewRequestId = 0L
@@ -299,8 +301,8 @@ class MainActivity : ComponentActivity() {
     private data class SeekPreviewRequest(
         val requestId: Long,
         val gestureId: Long,
-        val referenceUri: Uri,
-        val compareUri: Uri,
+        val uris: List<Uri>,
+        val labels: List<String>,
         val positionMs: Long,
     )
 
@@ -430,6 +432,7 @@ class MainActivity : ComponentActivity() {
                         },
                         controlDrawerOpen = controlDrawerOpen,
                         onControlDrawerOpenChange = { controlDrawerOpen = it },
+                        sessionName = currentSessionName,
                         isPlaying = isPlaying,
                         isSeeking = isSeeking,
                         logicalPositionMs = logicalPositionMs,
@@ -814,6 +817,9 @@ class MainActivity : ComponentActivity() {
     private fun loadVideos(uris: List<Uri>, initialRoles: List<SourceRole>? = null) {
         val generation = ++mediaLoadGeneration
         crashReporter.record("load:start count=${uris.size}")
+        currentSessionName = SessionPresentation.referenceVideoName(
+            uris.getOrNull(referenceSource.substringAfterLast('-').toIntOrNull() ?: 0)?.let(::displayNameFor),
+        )
         coordinator.pause()
         mediaLoadJob?.cancel()
         playbackSession = PlaybackSessionState(isPlaying = false, positionMs = 0L)
@@ -1339,17 +1345,18 @@ class MainActivity : ComponentActivity() {
         // 只有拖动（位移超阈值）会走到这里，此刻才亮出预览条
         showSeekPreview = true
         val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
-        val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull()
-            ?: selectedUris.indices.firstOrNull { it != referenceIndex }
-            ?: return
-        val referenceUri = selectedUris.getOrNull(referenceIndex) ?: return
-        val targetUri = selectedUris.getOrNull(targetIndex) ?: return
+        if (selectedUris.isEmpty()) return
+        // 预览按当前路数显示全部视频帧：参考路 + 各处理路（角色作标签）
+        val previewUris = selectedUris.toList()
+        val previewLabels = selectedUris.indices.map { index ->
+            if (index == referenceIndex) "REF" else sourceRoles.getOrNull(index)?.label ?: "视频 ${index + 1}"
+        }
         // 缓存命中立即显示，拖过/点过的位置秒出预览，不等异步提取
         seekPreviewCache.get(
-            SeekPreviewKey.from(referenceUri.toString(), targetUri.toString(), seekPreviewPositionMs),
+            SeekPreviewKey.from(previewUris.map { it.toString() }, seekPreviewPositionMs),
         )?.let { seekPreview = it }
         seekPreviewRequests.trySend(
-            SeekPreviewRequest(requestId, seekGestureId, referenceUri, targetUri, seekPreviewPositionMs),
+            SeekPreviewRequest(requestId, seekGestureId, previewUris, previewLabels, seekPreviewPositionMs),
         )
     }
 
@@ -1361,22 +1368,21 @@ class MainActivity : ComponentActivity() {
                     val newerRequest = seekPreviewRequests.tryReceive().getOrNull() ?: break
                     currentRequest = newerRequest
                 }
-                val sessionKey = "${currentRequest.referenceUri}|${currentRequest.compareUri}"
+                val sessionKey = currentRequest.uris.joinToString("|")
                 if (seekPreviewSession == null || seekPreviewSessionKey != sessionKey) {
                     seekPreviewSession?.close()
                     seekPreviewSession = runCatching {
                         SeekPreviewExtractor.Session(
                             this@MainActivity,
-                            currentRequest.referenceUri,
-                            currentRequest.compareUri,
+                            currentRequest.uris,
+                            currentRequest.labels,
                             maxWidth = 160,
                         )
                     }.getOrNull()
                     seekPreviewSessionKey = sessionKey
                 }
                 val key = SeekPreviewKey.from(
-                    currentRequest.referenceUri.toString(),
-                    currentRequest.compareUri.toString(),
+                    currentRequest.uris.map { it.toString() },
                     currentRequest.positionMs,
                 )
                 val preview = seekPreviewCache.get(key) ?: seekPreviewSession?.extract(currentRequest.positionMs)
@@ -1652,13 +1658,14 @@ class MainActivity : ComponentActivity() {
 
     private fun saveSession() {
         if (selectedUris.size < 2 || !::sessionStore.isInitialized) return
-            sessionStore.save(
+        currentSessionName = SessionPresentation.referenceVideoName(
+            selectedUris.getOrNull(referenceSource.substringAfterLast('-').toIntOrNull() ?: 0)
+                ?.let(::displayNameFor),
+        )
+        sessionStore.save(
             ComparisonSession(
                 id = selectedUris.joinToString("|") { it.toString() },
-                name = SessionPresentation.referenceVideoName(
-                    selectedUris.getOrNull(referenceSource.substringAfterLast('-').toIntOrNull() ?: 0)
-                        ?.let(::displayNameFor),
-                ),
+                name = currentSessionName,
                 updatedAtMs = System.currentTimeMillis(),
                 videoUris = selectedUris.map(Uri::toString),
                 referenceSource = referenceSource,

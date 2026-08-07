@@ -98,6 +98,13 @@ fun HomeScreen(
     val layout = WorkspaceLayout.forWidth(LocalConfiguration.current.screenWidthDp)
     val snackbarHostState = remember { SnackbarHostState() }
     var showThemeSheet by remember { mutableStateOf(false) }
+    var sessionSort by remember { mutableStateOf(SessionSort.RECENT) }
+    val sortedSessions = remember(sessions, sessionSort) {
+        when (sessionSort) {
+            SessionSort.RECENT -> sessions.sortedByDescending { it.updatedAtMs }
+            SessionSort.NAME -> sessions.sortedBy { it.name.lowercase() }
+        }
+    }
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
             snackbarHostState.showSnackbar(it)
@@ -118,7 +125,7 @@ fun HomeScreen(
             }
         },
         bottomBar = {
-            if (showWorkspaceNavigation && layout == WorkspaceLayout.BOTTOM_CONTROLS) {
+            if (showWorkspaceNavigation && layout == WorkspaceLayout.MOBILE) {
                 WorkspaceNavigationBar(
                     current = AppDestination.PROJECTS,
                     hasWorkspace = hasWorkspace,
@@ -149,7 +156,7 @@ fun HomeScreen(
         },
     ) { insets ->
         Row(Modifier.fillMaxSize().padding(insets)) {
-            if (showWorkspaceNavigation && layout == WorkspaceLayout.SIDE_CONTROLS) {
+            if (showWorkspaceNavigation && layout == WorkspaceLayout.DESKTOP) {
                 WorkspaceNavigationRail(
                     current = AppDestination.PROJECTS,
                     hasWorkspace = hasWorkspace,
@@ -163,17 +170,17 @@ fun HomeScreen(
             ) {
             item { ProjectPageHeader() }
             item {
-                if (layout == WorkspaceLayout.BOTTOM_CONTROLS) {
+                if (layout == WorkspaceLayout.MOBILE) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NewProjectEntry(onSelectVideos = onSelectVideos)
-                        sessions.firstOrNull()?.let { session ->
+                        sortedSessions.firstOrNull()?.let { session ->
                             ContinueProjectEntry(session, onOpen = { onRestoreRecentSession(session) })
                         }
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         NewProjectEntry(Modifier.weight(1f), onSelectVideos)
-                        sessions.firstOrNull()?.let { session ->
+                        sortedSessions.firstOrNull()?.let { session ->
                             ContinueProjectEntry(session, Modifier.weight(1f), onOpen = { onRestoreRecentSession(session) })
                         }
                     }
@@ -186,11 +193,11 @@ fun HomeScreen(
                     }
                 }
             }
-            item { SessionsHeading() }
-            if (sessions.isEmpty()) {
+            item { SessionsHeading(sessionSort, onSortChange = { sessionSort = it }) }
+            if (sortedSessions.isEmpty()) {
                 item { EmptyProjects() }
             } else {
-                items(sessions, key = { it.id }) { session ->
+                items(sortedSessions, key = { it.id }) { session ->
                     ProjectRow(
                         session,
                         onOpen = { onRestoreRecentSession(session) },
@@ -310,14 +317,26 @@ private fun ContinueProjectEntry(
     }
 }
 
+enum class SessionSort {
+    RECENT,
+    NAME,
+}
+
 @Composable
-private fun SessionsHeading() {
+private fun SessionsHeading(sort: SessionSort, onSortChange: (SessionSort) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-        Text(" 最近会话", style = MaterialTheme.typography.headlineSmall)
+        Text(" 最近会话", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+        TextButton(onClick = { onSortChange(if (sort == SessionSort.RECENT) SessionSort.NAME else SessionSort.RECENT) }) {
+            Text(
+                if (sort == SessionSort.RECENT) "最近更新 ▾" else "名称 ▾",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

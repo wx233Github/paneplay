@@ -5,12 +5,12 @@ import org.junit.Test
 
 class WorkspaceLayoutTest {
     @Test
-    fun compactWidthUsesBottomControls() {
-        assertEquals(WorkspaceLayout.BOTTOM_CONTROLS, WorkspaceLayout.forWidth(599))
+    fun compactWidthUsesMobileLayout() {
+        assertEquals(WorkspaceLayout.MOBILE, WorkspaceLayout.forWidth(599))
     }
 
     @Test
-    fun expandedWidthUsesSideControls() {
-        assertEquals(WorkspaceLayout.SIDE_CONTROLS, WorkspaceLayout.forWidth(600))
+    fun expandedWidthUsesDesktopLayout() {
+        assertEquals(WorkspaceLayout.DESKTOP, WorkspaceLayout.forWidth(600))
     }
 }
