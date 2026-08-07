@@ -297,7 +297,7 @@ fun CompareScreen(
                     )
                 }
             },
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
         )
     }
     frameInspectionPair?.let { pair ->
@@ -405,7 +405,7 @@ fun CompareScreen(
                         Column(Modifier.padding(start = 8.dp)) {
                             Text(
                                 sessionName.ifBlank { if (videos.size > 2) "${videos.size} 路视频对比" else "双视频对比" },
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -815,15 +815,15 @@ private fun TransportBar(
     Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
             val displayPositionMs = if (isSeeking) seekPreviewPositionMs else logicalPositionMs
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(formatTime(displayPositionMs), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                Text(" / ${formatTime(durationMs)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                Text(formatTime(displayPositionMs), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                Text(" / ${formatTime(durationMs)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { audioSourceMenuOpen = true }.padding(horizontal = 6.dp, vertical = 4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1102,7 +1102,7 @@ private fun PreviewFrame(bitmap: android.graphics.Bitmap, label: String, modifie
 private fun FocusPageBar(selected: ComparePage, onSelect: (ComparePage) -> Unit) {
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
@@ -1186,10 +1186,10 @@ internal fun VideoPane(
     }
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .then(if (isInspectionTarget) Modifier.border(2.dp, Color(0xFFFFD179), RoundedCornerShape(14.dp)) else Modifier)
+            .clip(RoundedCornerShape(16.dp))
+            .then(if (isInspectionTarget) Modifier.border(2.dp, Color(0xFFFFD179), RoundedCornerShape(16.dp)) else Modifier)
             .then(if (isInspectionTarget && inspectionMode == InspectionMode.OVERLAY) Modifier.graphicsLayer(alpha = 0.55f) else Modifier),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
          color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 1.dp,
     ) {

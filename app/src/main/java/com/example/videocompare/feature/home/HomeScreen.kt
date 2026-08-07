@@ -255,10 +255,10 @@ fun HomeScreen(
 @Composable
 private fun ProjectPageHeader() {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)) {
-        Text("项目库", style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        Text("项目库", fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         Text(
             "继续最近的观察，或创建新的多路视频对比项目。",
-            style = MaterialTheme.typography.bodyMedium,
+            fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
         )
@@ -281,7 +281,7 @@ private fun NewProjectEntry(
     ) {
         Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text("新建对比", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text("新建对比", fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             Text("导入 2~4 路视频并确认角色", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Icon(Icons.AutoMirrored.Filled.ArrowForward, "新建对比", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
@@ -306,7 +306,7 @@ private fun ContinueProjectEntry(
         Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             Text("继续观察", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(session.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(session.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 "${session.videoUris.size} 路 · ${SessionPresentation.lastOpenedAt(session.updatedAtMs)} · ${session.markers.size} 个标记",
                 style = MaterialTheme.typography.bodySmall,

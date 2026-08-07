@@ -7,41 +7,41 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-/** 白色主题亮色色板：纯白底 + 极浅灰层次 + 清新绿强调 + 琥珀辅助 */
+/** 对齐 v4.2 原型的亮色色板：浅灰绿底 + 浅绿层次 + 深森林绿强调 + 琥珀辅助 */
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF1B7A4B),
+    primary = Color(0xFF176B50),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFB8F0CD),
-    onPrimaryContainer = Color(0xFF00391F),
+    primaryContainer = Color(0xFFD9EEE3),
+    onPrimaryContainer = Color(0xFF0F523C),
     secondary = Color(0xFF5D6B63),
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFE4F1E7),
     onSecondaryContainer = Color(0xFF1B3C2E),
-    tertiary = Color(0xFFC96F00),
+    tertiary = Color(0xFFC87918),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFFDCC2),
+    tertiaryContainer = Color(0xFFF5E4C8),
     onTertiaryContainer = Color(0xFF4A2E00),
-    background = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF1B1C1E),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1B1C1E),
-    surfaceVariant = Color(0xFFE2E3E7),
-    onSurfaceVariant = Color(0xFF5F6065),
-    surfaceContainer = Color(0xFFF5F5F7),
-    surfaceContainerHigh = Color(0xFFEBECF0),
-    surfaceContainerHighest = Color(0xFFE1E2E8),
-    outline = Color(0xFFA3A4AA),
-    outlineVariant = Color(0xFFE4E5E9),
+    background = Color(0xFFF4F7F4),
+    onBackground = Color(0xFF17231D),
+    surface = Color(0xFFF4F7F4),
+    onSurface = Color(0xFF17231D),
+    surfaceVariant = Color(0xFFE4ECE6),
+    onSurfaceVariant = Color(0xFF54635A),
+    surfaceContainer = Color(0xFFEEF4EF),
+    surfaceContainerHigh = Color(0xFFE4ECE6),
+    surfaceContainerHighest = Color(0xFFD9E2DB),
+    outline = Color(0xFF8FA396),
+    outlineVariant = Color(0xFFD4DED7),
     error = Color(0xFFBA1A1A),
     onError = Color.White,
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
 )
 
-/** 与晨光配套的深色色板（跟随系统/深色模式时保持一致的产品语言） */
+/** 与浅灰绿晨光配套的深色色板（跟随系统/深色模式时保持一致的产品语言） */
 private val DarkColors = darkColorScheme(
     primary = Color(0xFF8FD6B2),
-    onPrimary = Color(0xFF00391F),
+    onPrimary = Color(0xFF0F523C),
     primaryContainer = Color(0xFF1B4A35),
     onPrimaryContainer = Color(0xFFB7F2CD),
     secondary = Color(0xFFC2D4C6),

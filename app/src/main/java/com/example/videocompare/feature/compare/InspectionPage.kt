@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.videocompare.export.ObservationMetricSnapshot
 import com.example.videocompare.playback.BufferingStats
 import com.example.videocompare.playback.PerformanceSessionState
@@ -110,7 +111,7 @@ internal fun InspectionPage(
                 }
                 Text(
                     "分析目标：$targetLabel · ${target?.metadata?.width ?: "--"}×${target?.metadata?.height ?: "--"} · 检查方式：${inspectionMode.label}",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -146,7 +147,7 @@ internal fun InspectionPage(
 
         Surface(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("检查方式", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("检查方式", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     InspectionMode.entries.forEach { mode ->
                         FilterChip(
@@ -167,7 +168,7 @@ internal fun InspectionPage(
                         }
                     }
                 }
-                Text("分析目标", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                Text("分析目标", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp), modifier = Modifier.padding(top = 4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     videos.filterNot { it.isReference }.forEach { video ->
                         FilterChip(
@@ -178,14 +179,14 @@ internal fun InspectionPage(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("ROI", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                    Text("ROI", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp))
                     Text(
                         when {
                             roiRect != null -> "已设置 · 拖动调整"
                             isRoiMode -> "拖动框选中"
                             else -> "未设置"
                         },
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     TextButton(onClick = { onRoiModeChange(!isRoiMode) }) {
@@ -209,7 +210,7 @@ internal fun InspectionPage(
         Surface(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("当前帧指标", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("当前帧指标", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Text(targetLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 when {
@@ -219,10 +220,10 @@ internal fun InspectionPage(
                             MetricValue("PSNR", if (analysisMetricSnapshot.psnrDb.isInfinite()) "∞" else "%.2f dB".format(analysisMetricSnapshot.psnrDb), Modifier.weight(1f))
                             MetricValue("SSIM", "%.4f".format(analysisMetricSnapshot.ssim), Modifier.weight(1f))
                         }
-                        Text("分析结果已生成，可保存当前观察证据。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("分析结果已生成，可保存当前观察证据。", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    analysisMessage != null -> Text(analysisMessage, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                    else -> Text("尚未生成指标。选择分析目标后执行当前帧分析。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    analysisMessage != null -> Text(analysisMessage, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), fontFamily = FontFamily.Monospace)
+                    else -> Text("尚未生成指标。选择分析目标后执行当前帧分析。", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Button(onClick = onSaveObservation, enabled = !isFrameOperationRunning, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Check, null, modifier = Modifier.size(17.dp))
@@ -234,21 +235,21 @@ internal fun InspectionPage(
         Surface(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("观察标记", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("观察标记", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Text("${markers.size} 个", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (markers.isEmpty()) {
-                    Text("暂无标记", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("暂无标记", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 markers.forEachIndexed { index, marker ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(formatInspectionTime(marker.positionMs), style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
+                        Text(formatInspectionTime(marker.positionMs), style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp), fontFamily = FontFamily.Monospace)
                         Text(
                             marker.note.ifBlank { marker.label },
                             Modifier.weight(1f).padding(horizontal = 8.dp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                         )
                         TextButton(onClick = { onSeekMarker(marker.positionMs) }) { Text("定位") }
                         TextButton(onClick = { editingMarker = index to marker.note }) { Text("编辑") }
@@ -274,7 +275,7 @@ internal fun InspectionPage(
 private fun MetricValue(label: String, value: String, modifier: Modifier) {
     Surface(modifier) {
         Column(Modifier.padding(10.dp)) {
-            Text(value, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace)
+            Text(value, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), fontFamily = FontFamily.Monospace)
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

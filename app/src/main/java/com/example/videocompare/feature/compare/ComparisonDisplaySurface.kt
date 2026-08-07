@@ -295,7 +295,7 @@ private fun CroppedComparisonSurface(
     val regions = ComparisonDisplayGeometry.regions(videos.size)
     BoxWithConstraints(
         Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer),
     ) {
         val canvasWidth = maxWidth

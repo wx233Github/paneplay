@@ -43,6 +43,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.videocompare.media.VideoMetadataLabel
 import com.example.videocompare.playback.BufferingStats
 import com.example.videocompare.playback.FrameStepPolicy
@@ -102,7 +103,7 @@ internal fun ControlDrawerPanel(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (isFrameOperationRunning || activeOperationMessage != null) {
-            Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelLarge)
+            Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp))
         }
         DrawerGroup(Icons.Default.Sync, "同步") {
             DrawerChoiceRow(
@@ -137,7 +138,7 @@ internal fun ControlDrawerPanel(
                 else -> "未设置"
             }
             Text("循环播放", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
-            Text(loopValue, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)
+            Text(loopValue, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterChip(selected = loopStartMs >= 0L, onClick = onSetLoopStart, label = { Text("设起点") })
                 FilterChip(selected = loopEndMs > loopStartMs && loopStartMs >= 0L, onClick = onSetLoopEnd, label = { Text("设终点") })
@@ -281,7 +282,7 @@ private fun DrawerGroup(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
         }
         HorizontalDivider()
         content()
@@ -301,8 +302,8 @@ private fun <T> DrawerChoiceRow(
             Modifier.fillMaxWidth().clickable { expanded = true }.padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(label, Modifier.weight(1f), fontSize = 13.sp)
+            Text(value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(" ▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -319,7 +320,7 @@ private fun <T> DrawerChoiceRow(
 @Composable
 private fun DrawerSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(label, Modifier.weight(1f), fontSize = 13.sp)
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
@@ -327,8 +328,8 @@ private fun DrawerSwitchRow(label: String, checked: Boolean, onChange: (Boolean)
 @Composable
 private fun DrawerStatRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+        Text(label, Modifier.weight(1f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
     }
 }
 
