@@ -278,7 +278,7 @@ svg { display: block; width: 18px; height: 18px; }
 @keyframes inspection-blink { 0%, 47% { opacity: 1; } 48%, 100% { opacity: 0; } }
 .bottom-nav { display: none; }
 .inspect-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(320px, .6fr); gap: 15px; align-items: start; }
-.inspect-visual { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 12px; background: var(--surface); box-shadow: var(--shadow); }
+.inspect-visual { position: sticky; top: 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 12px; background: var(--surface); box-shadow: var(--shadow); }
 .inspect-visual-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .inspect-visual-head strong { font-size: 13px; }
 .inspect-visual-head span { color: var(--ink-soft); font-size: 10px; }
@@ -312,12 +312,6 @@ svg { display: block; width: 18px; height: 18px; }
 .metric { border-radius: 9px; padding: 11px; background: var(--surface-soft); }
 .metric strong { display: block; color: var(--primary); font: 800 21px var(--mono); }
 .metric span { display: block; margin-top: 4px; color: var(--ink-soft); font-size: 10px; }
-.evidence-preview { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; margin-top: 10px; }
-.evidence-tile { position: relative; aspect-ratio: 1 / .7; overflow: hidden; border-radius: 6px; background: #2d5b5c; }
-.evidence-tile.cmp { background: #284e54; }
-.evidence-tile.diff { background: #d09245; }
-.evidence-tile::after { content: ""; position: absolute; left: 32%; top: 27%; width: 26px; height: 26px; border-radius: 50%; background: #f0c881; }
-.evidence-tile span { position: absolute; z-index: 1; left: 5px; bottom: 4px; color: #fff; font: 8px var(--mono); font-weight: 800; }
 .import-overlay, .settings-overlay { position: fixed; z-index: 60; inset: 0; display: none; place-items: center; padding: 18px; background: rgba(12,25,19,.38); }
 .import-overlay.open, .settings-overlay.open { display: grid; }
 .modal-card { width: min(650px, 100%); max-height: min(760px, 92vh); overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 21px; background: var(--surface); box-shadow: 0 28px 70px rgba(0,0,0,.22); }
@@ -415,17 +409,17 @@ svg { display: block; width: 18px; height: 18px; }
   .inspect-tools { grid-template-columns: 1fr; }
   .frame-stage { aspect-ratio: 16 / 10; }
   .frame-half::after { width: 42px; height: 42px; }
-  .inspect-visual { padding: 9px; }
+  .inspect-visual { position: static; padding: 9px; }
   .modal-card { padding: 17px; }
   .bottom-nav { position: fixed; z-index: 50; left: 10px; right: 10px; bottom: calc(8px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 5px; border: 1px solid var(--line); border-radius: 15px; background: rgba(255,255,255,.96); box-shadow: var(--shadow); }
   .bottom-nav button { min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; border-radius: 10px; color: var(--ink-soft); background: transparent; font-size: 10px; font-weight: 900; }
   .bottom-nav button.active { color: var(--primary); background: var(--primary-soft); }
-  .inspect-shell .page { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .inspect-shell .page { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
   .inspect-page .inspect-layout, .inspect-page .inspect-visual, .inspect-page .inspect-tools, .inspect-page .tool-card { min-width: 0; width: 100%; }
   .inspect-page .inspect-visual-head { flex-wrap: wrap; gap: 4px 10px; }
   .inspect-page .inspect-visual-head strong { min-width: 0; }
   .inspect-page .inspect-visual-head span { flex: 1 0 100%; max-width: none; min-width: 0; text-align: left; line-height: 1.4; }
-  .inspect-page .frame-stage, .inspect-page .evidence-preview { width: 100%; min-width: 0; }
+  .inspect-page .frame-stage { width: 100%; min-width: 0; }
 }
 </style>
 </head>
@@ -465,6 +459,7 @@ const state = {
   seconds: 195,
   display: 'split',
   inspectMode: 'split',
+  analysisTargetIndex: 1,
   drawer: false,
   customOffsetIndex: -1,
   modal: null,
@@ -514,8 +509,21 @@ function roiStyle() { const r = state.roiRect; return `left:${r.left}%;top:${r.t
 function modeLabel(mode) { return ({ split: '分屏', blink: '闪烁', overlay: '叠加', wipe: '擦除', heatmap: '热力图' })[mode] || '分屏'; }
 function analysisCopy() {
   if (state.analysisStatus === 'running') return '<div class="analysis-status running">正在提取当前帧并计算 PSNR / SSIM…</div>';
-  if (state.analysisStatus === 'error') return '<div class="analysis-status error">分析失败：当前两路视频无法在严格模式下匹配。请切换对齐模式后重试。</div>';
+  if (state.analysisStatus === 'error') return '<div class="analysis-status error">分析失败：参考路与当前目标视频无法在严格模式下匹配。请切换对齐模式后重试。</div>';
+  if (state.analysisStatus === 'idle') return '<div class="analysis-status">尚未生成指标。选择分析目标后执行当前帧分析。</div>';
   return '<div class="analysis-status">分析结果已生成。指标只辅助暂停帧检查，最终观察依据仍然是同步播放中的实际画面表现。</div>';
+}
+function analysisTarget() {
+  const index = Math.min(Math.max(1, state.analysisTargetIndex), state.sourceCount - 1);
+  const source = demoSources[index] || demoSources[1];
+  return { index, role: state.sourceRoles[index] || source[2], label: `视频 ${index + 1} · ${state.sourceRoles[index] || source[2]}` };
+}
+function analysisTargetOptions(target) {
+  return demoSources.slice(1, state.sourceCount).map((source, offset) => {
+    const index = offset + 1;
+    const role = state.sourceRoles[index] || source[2];
+    return `<button class="mode-button ${target.index === index ? 'active' : ''}" data-analysis-target="${index}">视频 ${index + 1} · ${role}</button>`;
+  }).join('');
 }
 function shell(title, subtitle, content) {
   const isProjects = state.view === 'projects';
@@ -571,9 +579,10 @@ function markerSection() {
   return `<section class="tool-card marker-card"><div class="tool-card-head"><h2>观察标记</h2><span class="value-summary">${state.markerCount} 个</span></div><div class="marker-list">${markerRowsMarkup()}</div></section>`;
 }
 function inspectPage() {
+  const target = analysisTarget();
   const saveLabel = state.saveStatus === 'running' ? '正在生成…' : state.saveStatus === 'done' ? '已保存观察' : '保存观察';
-  const metrics = state.analysisStatus === 'ready' ? '<div class="metric-grid"><div class="metric"><strong>42.8</strong><span>PSNR · REF / CMP</span></div><div class="metric"><strong>0.981</strong><span>SSIM · 当前帧</span></div></div>' : '<div class="analysis-status">尚未生成指标。分析将在当前暂停帧上执行。</div>';
-  return `<div class="page inspect-page"><div class="inspect-layout"><section class="inspect-visual"><div class="inspect-visual-head"><strong>当前帧 · REF ↔ CMP</strong><span>1280×720 · 对齐：严格 · ${modeLabel(state.inspectMode)}</span></div><div class="frame-stage mode-${state.inspectMode}"><div class="frame-half"><span class="frame-label">REF · 参考</span></div><div class="frame-half cmp"><span class="frame-label">CMP · 超分</span></div>${state.roi ? `<div class="roi-box" style="${roiStyle()}"><span>ROI · 拖动调整</span></div>` : ''}</div><div class="evidence-preview"><div class="evidence-tile"><span>参考帧</span></div><div class="evidence-tile cmp"><span>处理帧</span></div><div class="evidence-tile diff"><span>差异 / 热力图</span></div></div></section><aside class="inspect-tools"><section class="tool-card"><h2>检查方式</h2><div class="mode-row">${['split','blink','overlay','wipe','heatmap'].map((mode, i) => `<button class="mode-button ${state.inspectMode===mode?'active':''}" data-inspect-mode="${mode}">${['分屏','闪烁','叠加','擦除','热力图'][i]}</button>`).join('')}</div><h3>分析目标</h3><div class="mode-row"><button class="mode-button active">视频 2 · 超分</button><button class="mode-button">视频 3 · 补帧</button></div><h3>ROI</h3><button class="action-button ${state.roi?'primary':''}" style="width:100%" data-action="roi">${state.roi ? '已启用 ROI · 拖动调整' : '框选 ROI'}</button><button class="action-button" style="width:100%;margin-top:8px" data-action="analyze" ${state.analysisStatus === 'running' ? 'disabled' : ''}>${icons.inspect}${state.analysisStatus === 'running' ? '正在分析当前帧…' : '分析当前帧 · PSNR / SSIM'}</button>${analysisCopy()}</section><section class="tool-card"><h2>当前帧指标</h2>${metrics}<h3>分析说明</h3><p style="margin:0;color:var(--ink-soft);font-size:11px;line-height:1.6">指标只辅助暂停帧检查；最终观察依据仍然是同步播放中的实际画面表现。</p><button class="action-button primary" style="width:100%;margin-top:13px" data-action="save" ${state.saveStatus === 'running' ? 'disabled' : ''}>${icons.save}${saveLabel}</button></section>${markerSection()}</aside></div></div>`;
+  const metrics = state.analysisStatus === 'ready' ? `<div class="metric-grid"><div class="metric"><strong>42.8</strong><span>PSNR · REF / ${target.role}</span></div><div class="metric"><strong>0.981</strong><span>SSIM · 当前帧</span></div></div>` : '';
+  return `<div class="page inspect-page"><div class="inspect-layout"><section class="inspect-visual"><div class="inspect-visual-head"><strong>当前帧 · REF ↔ ${target.role}</strong><span>1280×720 · 对齐：严格 · ${modeLabel(state.inspectMode)}</span></div><div class="frame-stage mode-${state.inspectMode}"><div class="frame-half"><span class="frame-label">REF · 参考</span></div><div class="frame-half cmp"><span class="frame-label">视频 ${target.index + 1} · ${target.role}</span></div>${state.roi ? `<div class="roi-box" style="${roiStyle()}"><span>ROI · 拖动调整</span></div>` : ''}</div></section><aside class="inspect-tools"><section class="tool-card"><h2>检查方式</h2><div class="mode-row">${['split','blink','overlay','wipe','heatmap'].map((mode, i) => `<button class="mode-button ${state.inspectMode===mode?'active':''}" data-inspect-mode="${mode}">${['分屏','闪烁','叠加','擦除','热力图'][i]}</button>`).join('')}</div><h3>分析目标</h3><div class="mode-row">${analysisTargetOptions(target)}</div><h3>ROI</h3><button class="action-button ${state.roi?'primary':''}" style="width:100%" data-action="roi">${state.roi ? '已启用 ROI · 拖动调整' : '框选 ROI'}</button><button class="action-button" style="width:100%;margin-top:8px" data-action="analyze" ${state.analysisStatus === 'running' ? 'disabled' : ''}>${icons.inspect}${state.analysisStatus === 'running' ? '正在分析当前帧…' : '分析当前帧 · PSNR / SSIM'}</button></section><section class="tool-card result-card"><div class="tool-card-head"><h2>当前帧指标</h2><span class="value-summary">${target.label}</span></div>${metrics}${analysisCopy()}<h3>分析说明</h3><p style="margin:0;color:var(--ink-soft);font-size:11px;line-height:1.6">指标只辅助暂停帧检查；最终观察依据仍然是同步播放中的实际画面表现。</p><button class="action-button primary" style="width:100%;margin-top:13px" data-action="save" ${state.saveStatus === 'running' ? 'disabled' : ''}>${icons.save}${saveLabel}</button></section>${markerSection()}</aside></div></div>`;
 }
 function controlDrawer() {
   const offsetRow = index => {
@@ -720,6 +729,7 @@ function bind() {
     openControl();
   });
   $$('[data-inspect-mode]').forEach(el => el.onclick = () => { state.inspectMode = el.dataset.inspectMode; render(); });
+  $$('[data-analysis-target]').forEach(el => el.onclick = () => { state.analysisTargetIndex = Number(el.dataset.analysisTarget); state.analysisStatus = 'idle'; state.saveStatus = 'idle'; render(); });
   $$('[data-action="roi"]').forEach(el => el.onclick = () => { state.roi = !state.roi; render(); toast(state.roi ? 'ROI 已启用，可拖动黄色框' : 'ROI 已关闭'); });
   $$('[data-action="analyze"]').forEach(el => el.onclick = beginAnalyze);
   $$('[data-action="play"]').forEach(el => el.onclick = () => { state.playing = !state.playing; render(); toast(state.playing ? '开始同步播放' : '已暂停'); });
