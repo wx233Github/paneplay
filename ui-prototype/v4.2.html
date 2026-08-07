@@ -127,18 +127,6 @@ svg { display: block; width: 18px; height: 18px; }
 .display-switch { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); }
 .display-switch button { border: 0; border-radius: 6px; padding: 6px 9px; color: var(--ink-soft); background: transparent; font-size: 10px; font-weight: 900; }
 .display-switch button.active { color: #fff; background: var(--primary); }
-.video-grid { display: grid; gap: 10px; }
-.video-grid.routes-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.video-grid.routes-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.video-grid.routes-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.video-card { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-top: 3px solid var(--primary); border-radius: 9px; background: var(--surface); }
-.video-card.cmp { border-top-color: var(--accent); }
-.video-scene { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #204047; }
-.video-scene.scene-ref { background: #2c5b5b; }
-.video-scene.scene-cmp { background: #284e54; }
-.video-scene::before { content: ""; position: absolute; inset: 42% -5% 0; background: #18343a; clip-path: polygon(0 62%, 18% 25%, 36% 61%, 53% 10%, 72% 52%, 87% 28%, 100% 45%, 100% 100%, 0 100%); }
-.video-scene::after { content: ""; position: absolute; left: 23%; top: 23%; width: 48px; height: 48px; border-radius: 50%; background: #f0c881; box-shadow: 0 0 28px #eea865; }
-.video-scene.scene-cmp::after { filter: blur(2px); background: #e6b875; }
 .video-info-overlay { position: absolute; z-index: 2; top: 8px; left: 8px; right: 8px; display: flex; align-items: center; gap: 7px; width: fit-content; max-width: calc(100% - 16px); min-width: 0; padding: 5px 8px; border-radius: 7px; color: #fff; background: rgba(7,16,18,.72); pointer-events: none; }
 .video-info-overlay .role-button { flex: 0 0 auto; pointer-events: auto; }
 .video-info-overlay .video-tech { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255,255,255,.9); font: 9px var(--mono); text-shadow: 0 1px 3px rgba(0,0,0,.7); }
@@ -153,22 +141,44 @@ svg { display: block; width: 18px; height: 18px; }
 .performance-overlay .warning { color: #ffd790; }
 .performance-overlay .caution { color: #ffd790; }
 .performance-overlay .good { color: #a8e7c4; }
-.canvas-surface { display: grid; aspect-ratio: 16 / 9; overflow: hidden; gap: 2px; border: 2px solid var(--primary-soft); border-radius: 12px; background: #16343a; }
-.canvas-surface.routes-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.canvas-surface.routes-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
-.canvas-surface.routes-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
 .canvas-tile { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #204047; }
 .canvas-tile.scene-ref { background: #2c5b5b; }
 .canvas-tile.scene-cmp { background: #284e54; }
 .canvas-tile::before { content: ""; position: absolute; inset: 42% -5% 0; background: #18343a; clip-path: polygon(0 62%, 18% 25%, 36% 61%, 53% 10%, 72% 52%, 87% 28%, 100% 45%, 100% 100%, 0 100%); }
 .canvas-tile::after { content: ""; position: absolute; left: 23%; top: 23%; width: 48px; height: 48px; border-radius: 50%; background: #f0c881; box-shadow: 0 0 28px #eea865; }
 .canvas-tile.scene-cmp::after { filter: blur(2px); background: #e6b875; }
-.canvas-surface.routes-3 .canvas-tile:first-child { grid-row: 1 / span 2; }
 .canvas-tile .video-info-overlay { top: 7px; left: 7px; right: 7px; gap: 4px; padding: 3px 5px; }
 .canvas-tile .role-button { font-size: 9px; }
 .canvas-tile .video-info-overlay .video-tech { font-size: 7px; }
 .canvas-tile .performance-overlay { left: 7px; right: 7px; bottom: 6px; gap: 2px; }
 .canvas-tile .performance-overlay span { padding: 2px 4px; font-size: 7px; }
+.split-surface, .crop-surface { display: grid; aspect-ratio: 16 / 9; overflow: hidden; gap: 2px; border: 2px solid var(--primary-soft); border-radius: 12px; background: #16343a; }
+.split-surface.routes-2, .crop-surface.routes-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.split-surface.routes-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.split-surface.routes-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.crop-surface.routes-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.crop-surface.routes-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.crop-region { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #204047; }
+.crop-video { position: absolute; z-index: 0; min-width: 0; min-height: 0; background: #204047; }
+.crop-video.scene-ref { background: #2c5b5b; }
+.crop-video.scene-cmp { background: #284e54; }
+.crop-video::before { content: ""; position: absolute; inset: 42% -5% 0; background: #18343a; clip-path: polygon(0 62%, 18% 25%, 36% 61%, 53% 10%, 72% 52%, 87% 28%, 100% 45%, 100% 100%, 0 100%); }
+.crop-video::after { content: ""; position: absolute; left: 23%; top: 23%; width: 48px; height: 48px; border-radius: 50%; background: #f0c881; box-shadow: 0 0 28px #eea865; }
+.crop-video.scene-cmp::after { filter: blur(2px); background: #e6b875; }
+.crop-surface.routes-2 .crop-video { width: 200%; height: 100%; top: 0; }
+.crop-surface.routes-2 .region-0 .crop-video { left: 0; }
+.crop-surface.routes-2 .region-1 .crop-video { left: -100%; }
+.crop-surface.routes-3 .crop-video { width: 300%; height: 100%; top: 0; }
+.crop-surface.routes-3 .region-0 .crop-video { left: 0; }
+.crop-surface.routes-3 .region-1 .crop-video { left: -100%; }
+.crop-surface.routes-3 .region-2 .crop-video { left: -200%; }
+.crop-surface.routes-4 .crop-video { width: 200%; height: 200%; }
+.crop-surface.routes-4 .region-0 .crop-video { left: 0; top: 0; }
+.crop-surface.routes-4 .region-1 .crop-video { left: -100%; top: 0; }
+.crop-surface.routes-4 .region-2 .crop-video { left: 0; top: -100%; }
+.crop-surface.routes-4 .region-3 .crop-video { left: -100%; top: -100%; }
+.crop-region .video-info-overlay { top: 7px; left: 7px; right: 7px; }
+.crop-region .performance-overlay { left: 7px; right: 7px; bottom: 6px; }
 .timeline-panel { margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 14px; background: var(--surface); box-shadow: var(--shadow-sm); }
 .time-line-head { display: flex; align-items: baseline; gap: 7px; }
 .time-line-head strong { font: 800 22px var(--mono); }
@@ -348,15 +358,18 @@ svg { display: block; width: 18px; height: 18px; }
   .workspace-meta { display: block; margin-top: 8px; font-size: 10px; }
   .board-topline { align-items: start; }
   .board-topline > span { display: none; }
-  .video-grid, .video-grid.routes-2, .video-grid.routes-3, .video-grid.routes-4 { grid-template-columns: 1fr; gap: 8px; }
-  .video-card { border-top-width: 2px; border-radius: 8px; }
   .video-info-overlay { top: 6px; left: 6px; right: 6px; gap: 6px; max-width: calc(100% - 12px); padding: 4px 6px; }
   .video-info-overlay .role-button { font-size: 8px; }
   .video-info-overlay .video-tech { font-size: 8px; }
   .performance-overlay { left: 6px; right: 6px; bottom: 6px; gap: 3px; }
   .performance-overlay span { padding: 3px 5px; font-size: 8px; }
-  .canvas-surface { gap: 1px; border-width: 1px; border-radius: 9px; }
-  .canvas-tile::after { width: 30px; height: 30px; }
+  .split-surface, .crop-surface { gap: 1px; border-width: 1px; border-radius: 9px; }
+  .crop-region .video-info-overlay { top: 4px; left: 4px; right: 4px; gap: 3px; padding: 2px 4px; }
+  .crop-region .video-info-overlay .role-button { font-size: 7px; }
+  .crop-region .video-info-overlay .video-tech { font-size: 6px; }
+  .crop-region .performance-overlay { left: 4px; right: 4px; bottom: 4px; gap: 2px; }
+  .crop-region .performance-overlay span { padding: 2px 3px; font-size: 6px; }
+  .canvas-tile::after, .crop-video::after { width: 30px; height: 30px; }
   .canvas-tile .video-info-overlay { top: 4px; left: 4px; right: 4px; gap: 3px; padding: 2px 4px; }
   .canvas-tile .role-button { font-size: 7px; }
   .canvas-tile .video-info-overlay .video-tech { font-size: 6px; }
@@ -489,11 +502,17 @@ function performanceOverlay(fps, drift, warning) {
   if (!state.performanceOverlayEnabled) return '';
   return `<div class="performance-overlay"><span>${fps} fps</span><span class="${warning ? 'warning' : 'good'}">${warning ? '掉帧 1' : '掉帧 0'}</span><span class="${warning ? 'caution' : 'good'}">漂移 ${drift}</span><span class="${warning ? 'caution' : 'good'}">${warning ? '注意' : '正常'}</span></div>`;
 }
-function splitVideoCard(kind, name, role, fps, drift, warning = false, bitrate = '2.8Mbps', index = 0) {
-  return `<article class="video-card ${kind}"><div class="video-scene scene-${kind}">${videoInfoOverlay(kind, name, role, fps, bitrate, index)}${performanceOverlay(fps, drift, warning)}</div></article>`;
-}
 function canvasTile(kind, name, role, fps, drift, warning = false, bitrate = '2.8Mbps', index = 0) {
   return `<div class="canvas-tile scene-${kind}">${videoInfoOverlay(kind, name, role, fps, bitrate, index)}${performanceOverlay(fps, drift, warning)}</div>`;
+}
+function splitCanvas(sources) {
+  return `<div class="split-surface routes-${sources.length}">${sources.map((source, index) => canvasTile(source[0], source[1], state.sourceRoles[index], source[3], source[4], source[5], source[6], index)).join('')}</div>`;
+}
+function cropRegion(source, index) {
+  return `<div class="crop-region region-${index}"><div class="crop-video scene-${source[0]}"></div>${videoInfoOverlay(source[0], source[1], state.sourceRoles[index], source[3], source[6], index)}${performanceOverlay(source[3], source[4], source[5])}</div>`;
+}
+function cropCanvas(sources) {
+  return `<div class="crop-surface routes-${sources.length}">${sources.map(cropRegion).join('')}</div>`;
 }
 function timeline() {
   const percent = Math.round((state.seconds / 982) * 100);
@@ -503,10 +522,8 @@ function timeline() {
 function comparePage() {
   const same = state.display === 'canvas';
   const sources = demoSources.slice(0, state.sourceCount);
-  const videoArea = same
-    ? `<div class="canvas-surface routes-${state.sourceCount}">${sources.map((source, index) => canvasTile(source[0], source[1], state.sourceRoles[index], source[3], source[4], source[5], source[6], index)).join('')}</div>`
-    : `<div class="video-grid routes-${state.sourceCount}">${sources.map((source, index) => splitVideoCard(source[0], source[1], state.sourceRoles[index], source[3], source[4], source[5], source[6], index)).join('')}</div>`;
-  return `<div class="page compare-page"><section class="compare-board"><div class="board-topline"><strong>同时观察</strong><span>${state.sourceCount} 路 · ${same ? '同画布' : '分屏'}</span><div class="display-switch"><button class="${!same?'active':''}" data-display="split">分屏</button><button class="${same?'active':''}" data-display="canvas">同画布</button></div></div>${videoArea}${timeline()}</section></div>`;
+  const videoArea = same ? cropCanvas(sources) : splitCanvas(sources);
+  return `<div class="page compare-page"><section class="compare-board"><div class="board-topline"><strong>同时观察</strong><span>${state.sourceCount} 路 · ${same ? '同画布裁剪' : '分屏画布'}</span><div class="display-switch"><button class="${!same?'active':''}" data-display="split">分屏</button><button class="${same?'active':''}" data-display="canvas">同画布</button></div></div>${videoArea}${timeline()}</section></div>`;
 }
 function inspectPage() {
   const saveLabel = state.saveStatus === 'running' ? '正在生成…' : state.saveStatus === 'done' ? '已保存观察' : '保存观察';
