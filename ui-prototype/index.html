@@ -239,12 +239,12 @@ svg { display: block; width: 18px; height: 18px; }
 .switch.active { background: var(--primary); }
 .switch.active::after { left: 19px; }
 .range-control { width: 140px; accent-color: var(--primary); }
-.marker-list { display: grid; gap: 6px; }
-.marker-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
-.marker-row strong { flex: 0 0 42px; font: 12px var(--mono); }
+.marker-list { display: grid; gap: 6px; min-width: 0; }
+.marker-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; padding: 8px 0; }
+.marker-row strong { min-width: 0; font: 12px var(--mono); }
 .marker-row span { color: var(--ink-soft); font-size: 11px; }
 .marker-row button { flex: 0 0 auto; border: 0; color: var(--primary); background: transparent; font-size: 11px; font-weight: 800; }
-.marker-note { min-width: 0; flex: 1; border: 1px solid var(--line); border-radius: 7px; padding: 6px 7px; color: var(--ink); background: var(--surface-soft); font-size: 10px; }
+.marker-note { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--line); border-radius: 7px; padding: 6px 7px; color: var(--ink); background: var(--surface-soft); font-size: 10px; }
 .mini-input { width: 70px; min-height: 29px; border: 1px solid var(--line); border-radius: 6px; padding: 0 7px; color: var(--ink); background: var(--surface-soft); font: 11px var(--mono); }
 .unit-label { color: var(--ink-soft); font: 10px var(--mono); }
 .offset-route-number { display: inline; }
@@ -283,12 +283,12 @@ svg { display: block; width: 18px; height: 18px; }
 .inspect-visual-head strong { font-size: 13px; }
 .inspect-visual-head span { color: var(--ink-soft); font-size: 10px; }
 .frame-stage { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; aspect-ratio: 16 / 8; overflow: hidden; border-radius: 11px; background: #11282d; }
-.frame-half { position: relative; overflow: hidden; background: #2d5b5c; }
+.frame-half { position: relative; min-width: 0; overflow: hidden; background: #2d5b5c; }
 .frame-half.cmp { background: #284e54; }
 .frame-half::before { content: ""; position: absolute; inset: 42% -7% 0; background: #18343a; clip-path: polygon(0 65%, 18% 25%, 38% 61%, 57% 12%, 73% 53%, 100% 28%, 100% 100%, 0 100%); }
 .frame-half::after { content: ""; position: absolute; left: 24%; top: 23%; width: 64px; height: 64px; border-radius: 50%; background: #f0c881; box-shadow: 0 0 30px #efa966; }
 .frame-half.cmp::after { filter: blur(3px); background: #e4b370; }
-.frame-label { position: absolute; z-index: 2; left: 10px; top: 10px; border-radius: 6px; padding: 5px 7px; color: #fff; background: rgba(7,16,18,.75); font: 10px var(--mono); font-weight: 900; }
+.frame-label { position: absolute; z-index: 2; left: 10px; top: 10px; max-width: calc(100% - 20px); overflow-wrap: anywhere; border-radius: 6px; padding: 5px 7px; color: #fff; background: rgba(7,16,18,.75); font: 10px var(--mono); font-weight: 900; }
 .roi-box { position: absolute; z-index: 3; left: 25%; top: 21%; width: 43%; height: 51%; border: 2px solid #ffd179; border-radius: 5px; box-shadow: 0 0 0 999px rgba(8,16,15,.16); cursor: move; touch-action: none; }
 .roi-box.dragging { border-color: #fff; box-shadow: 0 0 0 999px rgba(8,16,15,.2), 0 0 0 4px rgba(255,209,121,.2); }
 .roi-box span { position: absolute; right: 4px; top: 4px; border-radius: 4px; padding: 3px 5px; color: #2a2011; background: #ffd179; font: 9px var(--mono); font-weight: 900; }
@@ -302,14 +302,14 @@ svg { display: block; width: 18px; height: 18px; }
 .inspect-tools { display: grid; gap: 11px; }
 .tool-card { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 15px; background: var(--surface); box-shadow: var(--shadow-sm); }
 .tool-card h2 { margin: 0 0 12px; font-size: 15px; }
-.tool-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.tool-card-head h2 { margin-bottom: 0; }
+.tool-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.tool-card-head h2 { margin-bottom: 0; min-width: 0; }
 .tool-card h3 { margin: 15px 0 8px; color: var(--primary); font-size: 12px; }
 .mode-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .mode-button { border: 1px solid var(--line); border-radius: 999px; padding: 7px 10px; color: var(--ink-soft); background: var(--surface); font-size: 11px; font-weight: 800; }
 .mode-button.active { border-color: var(--primary); color: #fff; background: var(--primary); }
-.metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.metric { border-radius: 9px; padding: 11px; background: var(--surface-soft); }
+.metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0; }
+.metric { min-width: 0; border-radius: 9px; padding: 11px; background: var(--surface-soft); }
 .metric strong { display: block; color: var(--primary); font: 800 21px var(--mono); }
 .metric span { display: block; margin-top: 4px; color: var(--ink-soft); font-size: 10px; }
 .import-overlay, .settings-overlay { position: fixed; z-index: 60; inset: 0; display: none; place-items: center; padding: 18px; background: rgba(12,25,19,.38); }
@@ -406,8 +406,13 @@ svg { display: block; width: 18px; height: 18px; }
   .control-drawer.open { transform: translateY(0); }
   .drawer-head { top: -12px; padding-top: 2px; }
   .drawer-group { padding: 10px 0; }
-  .inspect-tools { grid-template-columns: 1fr; }
-  .frame-stage { aspect-ratio: 16 / 10; }
+  .inspect-tools { grid-template-columns: 1fr; gap: 8px; }
+  .inspect-page .tool-card { padding: 12px; }
+  .inspect-page .tool-card h2 { margin-bottom: 8px; }
+  .inspect-page .tool-card h3 { margin: 12px 0 6px; }
+  .inspect-page .tool-card-head { align-items: start; flex-wrap: wrap; }
+  .inspect-page .result-card .value-summary { max-width: 100%; overflow-wrap: anywhere; }
+  .frame-stage { aspect-ratio: 16 / 9; }
   .frame-half::after { width: 42px; height: 42px; }
   .inspect-visual { position: static; padding: 9px; }
   .modal-card { padding: 17px; }
@@ -486,7 +491,7 @@ const state = {
   blinkMs: 500,
   stepMode: 'time',
   stepMs: 500,
-  analysisStatus: 'ready',
+  analysisStatus: 'idle',
   saveStatus: 'idle',
 };
 const demoSources = [
@@ -511,7 +516,7 @@ function analysisCopy() {
   if (state.analysisStatus === 'running') return '<div class="analysis-status running">正在提取当前帧并计算 PSNR / SSIM…</div>';
   if (state.analysisStatus === 'error') return '<div class="analysis-status error">分析失败：参考路与当前目标视频无法在严格模式下匹配。请切换对齐模式后重试。</div>';
   if (state.analysisStatus === 'idle') return '<div class="analysis-status">尚未生成指标。选择分析目标后执行当前帧分析。</div>';
-  return '<div class="analysis-status">分析结果已生成。指标只辅助暂停帧检查，最终观察依据仍然是同步播放中的实际画面表现。</div>';
+  return '<div class="analysis-status">分析结果已生成，可保存当前观察证据。</div>';
 }
 function analysisTarget() {
   const index = Math.min(Math.max(1, state.analysisTargetIndex), state.sourceCount - 1);
@@ -582,7 +587,7 @@ function inspectPage() {
   const target = analysisTarget();
   const saveLabel = state.saveStatus === 'running' ? '正在生成…' : state.saveStatus === 'done' ? '已保存观察' : '保存观察';
   const metrics = state.analysisStatus === 'ready' ? `<div class="metric-grid"><div class="metric"><strong>42.8</strong><span>PSNR · REF / ${target.role}</span></div><div class="metric"><strong>0.981</strong><span>SSIM · 当前帧</span></div></div>` : '';
-  return `<div class="page inspect-page"><div class="inspect-layout"><section class="inspect-visual"><div class="inspect-visual-head"><strong>当前帧 · REF ↔ ${target.role}</strong><span>1280×720 · 对齐：严格 · ${modeLabel(state.inspectMode)}</span></div><div class="frame-stage mode-${state.inspectMode}"><div class="frame-half"><span class="frame-label">REF · 参考</span></div><div class="frame-half cmp"><span class="frame-label">视频 ${target.index + 1} · ${target.role}</span></div>${state.roi ? `<div class="roi-box" style="${roiStyle()}"><span>ROI · 拖动调整</span></div>` : ''}</div></section><aside class="inspect-tools"><section class="tool-card"><h2>检查方式</h2><div class="mode-row">${['split','blink','overlay','wipe','heatmap'].map((mode, i) => `<button class="mode-button ${state.inspectMode===mode?'active':''}" data-inspect-mode="${mode}">${['分屏','闪烁','叠加','擦除','热力图'][i]}</button>`).join('')}</div><h3>分析目标</h3><div class="mode-row">${analysisTargetOptions(target)}</div><h3>ROI</h3><button class="action-button ${state.roi?'primary':''}" style="width:100%" data-action="roi">${state.roi ? '已启用 ROI · 拖动调整' : '框选 ROI'}</button><button class="action-button" style="width:100%;margin-top:8px" data-action="analyze" ${state.analysisStatus === 'running' ? 'disabled' : ''}>${icons.inspect}${state.analysisStatus === 'running' ? '正在分析当前帧…' : '分析当前帧 · PSNR / SSIM'}</button></section><section class="tool-card result-card"><div class="tool-card-head"><h2>当前帧指标</h2><span class="value-summary">${target.label}</span></div>${metrics}${analysisCopy()}<h3>分析说明</h3><p style="margin:0;color:var(--ink-soft);font-size:11px;line-height:1.6">指标只辅助暂停帧检查；最终观察依据仍然是同步播放中的实际画面表现。</p><button class="action-button primary" style="width:100%;margin-top:13px" data-action="save" ${state.saveStatus === 'running' ? 'disabled' : ''}>${icons.save}${saveLabel}</button></section>${markerSection()}</aside></div></div>`;
+  return `<div class="page inspect-page"><div class="inspect-layout"><section class="inspect-visual"><div class="inspect-visual-head"><strong>当前帧 · REF ↔ ${target.role}</strong><span>1280×720 · 对齐：严格 · ${modeLabel(state.inspectMode)}</span></div><div class="frame-stage mode-${state.inspectMode}"><div class="frame-half"><span class="frame-label">REF · 参考</span></div><div class="frame-half cmp"><span class="frame-label">视频 ${target.index + 1} · ${target.role}</span></div>${state.roi ? `<div class="roi-box" style="${roiStyle()}"><span>ROI · 拖动调整</span></div>` : ''}</div></section><aside class="inspect-tools"><section class="tool-card"><h2>检查方式</h2><div class="mode-row">${['split','blink','overlay','wipe','heatmap'].map((mode, i) => `<button class="mode-button ${state.inspectMode===mode?'active':''}" data-inspect-mode="${mode}">${['分屏','闪烁','叠加','擦除','热力图'][i]}</button>`).join('')}</div><h3>分析目标</h3><div class="mode-row">${analysisTargetOptions(target)}</div><h3>ROI</h3><button class="action-button ${state.roi?'primary':''}" style="width:100%" data-action="roi">${state.roi ? '已启用 ROI · 拖动调整' : '框选 ROI'}</button><button class="action-button" style="width:100%;margin-top:8px" data-action="analyze" ${state.analysisStatus === 'running' ? 'disabled' : ''}>${icons.inspect}${state.analysisStatus === 'running' ? '正在分析当前帧…' : '分析当前帧 · PSNR / SSIM'}</button></section><section class="tool-card result-card"><div class="tool-card-head"><h2>当前帧指标</h2><span class="value-summary">${target.label}</span></div>${metrics}${analysisCopy()}<button class="action-button primary" style="width:100%;margin-top:13px" data-action="save" ${state.saveStatus === 'running' ? 'disabled' : ''}>${icons.save}${saveLabel}</button></section>${markerSection()}</aside></div></div>`;
 }
 function controlDrawer() {
   const offsetRow = index => {
