@@ -210,38 +210,51 @@ svg { display: block; width: 18px; height: 18px; }
 .play-button:hover { background: var(--primary-dark); }
 .transport-text { min-height: 33px; border: 0; border-radius: 8px; padding: 0 8px; color: var(--ink); background: transparent; font-size: 11px; font-weight: 900; }
 .transport-text:hover { background: var(--surface-soft); }
-.drawer-backdrop { position: fixed; z-index: 30; inset: 0; display: none; background: rgba(12, 25, 19, .32); }
+.drawer-backdrop { position: fixed; z-index: 55; inset: 0; display: none; background: rgba(12, 25, 19, .32); }
 .drawer-backdrop.open { display: block; }
-.control-drawer { position: fixed; z-index: 40; top: 64px; right: 0; bottom: 0; width: min(440px, 100vw); overflow: auto; border-left: 1px solid var(--line); padding: 22px 20px 34px; background: var(--surface); box-shadow: -18px 0 40px rgba(24,55,42,.16); transform: translateX(102%); transition: transform .22s ease; }
+.control-drawer { position: fixed; z-index: 60; top: 64px; right: 0; bottom: 0; width: min(440px, 100vw); overflow: auto; border-left: 1px solid var(--line); padding: 16px 18px 24px; background: var(--surface); box-shadow: -18px 0 40px rgba(24,55,42,.16); transform: translateX(102%); transition: transform .22s ease; }
 .control-drawer.open { transform: translateX(0); }
 .control-drawer.closing { transition: none !important; }
-.drawer-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-.drawer-head h2 { margin: 0; font-size: 19px; }
-.drawer-head p { margin: 5px 0 0; color: var(--ink-soft); font-size: 11px; }
-.drawer-group { padding: 17px 0; border-bottom: 1px solid var(--line); }
-.drawer-group h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 12px; color: var(--primary); font-size: 14px; }
-.control-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; border-bottom: 1px solid var(--line); }
+.drawer-head { position: sticky; z-index: 3; top: -16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.drawer-kicker { display: block; margin-bottom: 3px; color: var(--primary); font: 10px var(--mono); font-weight: 800; letter-spacing: .04em; }
+.drawer-head h2 { margin: 0; font-size: 18px; }
+.drawer-head p { margin: 3px 0 0; color: var(--ink-soft); font-size: 10px; }
+.drawer-group { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.drawer-group h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 7px; color: var(--primary); font-size: 13px; }
+.control-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; border-bottom: 1px solid var(--line); }
 .control-row:last-child { border-bottom: 0; }
-.control-row > label { color: var(--ink-soft); font-size: 12px; }
-.value-select, .mini-select { min-width: 92px; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; color: var(--ink); background: var(--surface-soft); font-size: 11px; font-weight: 800; }
-.choice-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.choice-chip { border: 1px solid var(--line); border-radius: 999px; padding: 7px 10px; color: var(--ink-soft); background: var(--surface); font-size: 11px; font-weight: 800; }
+.control-row > label { color: var(--ink-soft); font-size: 11px; }
+.value-summary { color: var(--ink); font: 11px var(--mono); font-weight: 800; }
+.value-select, .mini-select { min-width: 92px; border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; color: var(--ink); background: var(--surface-soft); font-size: 10px; font-weight: 800; }
+.choice-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.choice-chip { border: 1px solid var(--line); border-radius: 999px; padding: 6px 9px; color: var(--ink-soft); background: var(--surface); font-size: 10px; font-weight: 800; }
 .choice-chip.active { border-color: var(--primary); color: #fff; background: var(--primary); }
-.switch { position: relative; width: 38px; height: 22px; border: 0; border-radius: 99px; background: var(--surface-muted); }
-.switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .16s ease; }
+.inline-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
+.small-control { min-height: 29px; border: 1px solid var(--line); border-radius: 6px; padding: 0 7px; color: var(--ink-soft); background: var(--surface); font-size: 10px; font-weight: 800; }
+.small-control:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+.switch { position: relative; width: 36px; height: 20px; border: 0; border-radius: 99px; background: var(--surface-muted); }
+.switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .16s ease; }
 .switch.active { background: var(--primary); }
 .switch.active::after { left: 19px; }
-.range-control { width: 150px; accent-color: var(--primary); }
+.range-control { width: 140px; accent-color: var(--primary); }
 .marker-list { display: grid; gap: 6px; }
 .marker-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
 .marker-row strong { flex: 0 0 42px; font: 12px var(--mono); }
 .marker-row span { color: var(--ink-soft); font-size: 11px; }
 .marker-row button { flex: 0 0 auto; border: 0; color: var(--primary); background: transparent; font-size: 11px; font-weight: 800; }
 .marker-note { min-width: 0; flex: 1; border: 1px solid var(--line); border-radius: 7px; padding: 6px 7px; color: var(--ink); background: var(--surface-soft); font-size: 10px; }
-.inline-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 5px; }
-.mini-input { width: 84px; min-height: 32px; border: 1px solid var(--line); border-radius: 7px; padding: 0 7px; color: var(--ink); background: var(--surface-soft); font: 11px var(--mono); }
-.small-control { min-height: 32px; border: 1px solid var(--line); border-radius: 7px; padding: 0 8px; color: var(--ink-soft); background: var(--surface); font-size: 10px; font-weight: 800; }
-.small-control:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+.mini-input { width: 70px; min-height: 29px; border: 1px solid var(--line); border-radius: 6px; padding: 0 7px; color: var(--ink); background: var(--surface-soft); font: 11px var(--mono); }
+.unit-label { color: var(--ink-soft); font: 10px var(--mono); }
+.diagnostic-details { margin-top: 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-soft); }
+.diagnostic-details summary { cursor: pointer; list-style: none; padding: 8px 9px; color: var(--ink-soft); font-size: 11px; font-weight: 800; }
+.diagnostic-details summary::-webkit-details-marker { display: none; }
+.diagnostic-details summary::after { content: "+"; float: right; color: var(--primary); font: 14px var(--mono); }
+.diagnostic-details[open] summary::after { content: "−"; }
+.diagnostic-details .control-row { padding: 0 9px; }
+.marker-card .marker-list { margin-top: 8px; }
+.marker-card .marker-row { border-bottom: 1px solid var(--line); }
+.marker-card .marker-row:last-child { border-bottom: 0; }
+.marker-empty { margin: 8px 0 0; color: var(--ink-soft); font-size: 11px; }
 .analysis-status { margin-top: 10px; border-radius: 8px; padding: 9px; color: var(--ink-soft); background: var(--surface-soft); font-size: 10px; line-height: 1.5; }
 .analysis-status.running { color: var(--primary); }
 .analysis-status.error { color: var(--danger); background: #fbe9e7; }
@@ -281,6 +294,8 @@ svg { display: block; width: 18px; height: 18px; }
 .inspect-tools { display: grid; gap: 11px; }
 .tool-card { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 15px; background: var(--surface); box-shadow: var(--shadow-sm); }
 .tool-card h2 { margin: 0 0 12px; font-size: 15px; }
+.tool-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tool-card-head h2 { margin-bottom: 0; }
 .tool-card h3 { margin: 15px 0 8px; color: var(--primary); font-size: 12px; }
 .mode-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .mode-button { border: 1px solid var(--line); border-radius: 999px; padding: 7px 10px; color: var(--ink-soft); background: var(--surface); font-size: 11px; font-weight: 800; }
@@ -379,9 +394,10 @@ svg { display: block; width: 18px; height: 18px; }
   .timeline-panel { padding: 11px; }
   .transport-row { gap: 1px; }
   .transport-row .transport-text { padding: 0 5px; font-size: 10px; }
-  .control-drawer { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 84vh; padding: 17px 14px 28px; border: 0; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; box-shadow: 0 -16px 40px rgba(24,55,42,.18); transform: translateY(105%); }
+  .control-drawer { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 86vh; padding: 12px 14px calc(28px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; box-shadow: 0 -16px 40px rgba(24,55,42,.18); transform: translateY(105%); }
   .control-drawer.open { transform: translateY(0); }
-  .drawer-group { padding: 13px 0; }
+  .drawer-head { top: -12px; padding-top: 2px; }
+  .drawer-group { padding: 10px 0; }
   .inspect-tools { grid-template-columns: 1fr; }
   .frame-stage { aspect-ratio: 16 / 10; }
   .frame-half::after { width: 42px; height: 42px; }
@@ -441,7 +457,7 @@ const state = {
     { position: 316, label: '运动', note: '镜头转向时观察' },
     { position: 418, label: '颜色', note: '高光区域无明显偏色' },
   ],
-  offsets: { 2: 100, 3: -50 },
+  offsets: { 2: 100, 3: -50, 4: 0 },
   loopStart: 180,
   loopEnd: 270,
   roi: false,
@@ -525,15 +541,28 @@ function comparePage() {
   const videoArea = same ? cropCanvas(sources) : splitCanvas(sources);
   return `<div class="page compare-page"><section class="compare-board"><div class="board-topline"><strong>同时观察</strong><span>${state.sourceCount} 路 · ${same ? '同画布裁剪' : '分屏画布'}</span><div class="display-switch"><button class="${!same?'active':''}" data-display="split">分屏</button><button class="${same?'active':''}" data-display="canvas">同画布</button></div></div>${videoArea}${timeline()}</section></div>`;
 }
+function markerRowsMarkup() {
+  if (!state.markers.length) return '<p class="marker-empty">还没有观察标记。播放时点击时间轴下方的“标记”即可添加。</p>';
+  return state.markers.map((marker, index) => `<div class="marker-row"><strong>${formatTime(marker.position)}</strong><input class="marker-note" data-marker-note="${index}" value="${marker.note}" aria-label="${formatTime(marker.position)}备注"><button data-marker-seek="${marker.position}">定位</button></div>`).join('');
+}
+function markerSection() {
+  return `<section class="tool-card marker-card"><div class="tool-card-head"><h2>观察标记</h2><span class="value-summary">${state.markerCount} 个</span></div><div class="marker-list">${markerRowsMarkup()}</div></section>`;
+}
 function inspectPage() {
   const saveLabel = state.saveStatus === 'running' ? '正在生成…' : state.saveStatus === 'done' ? '已保存观察' : '保存观察';
   const metrics = state.analysisStatus === 'ready' ? '<div class="metric-grid"><div class="metric"><strong>42.8</strong><span>PSNR · REF / CMP</span></div><div class="metric"><strong>0.981</strong><span>SSIM · 当前帧</span></div></div>' : '<div class="analysis-status">尚未生成指标。分析将在当前暂停帧上执行。</div>';
-  return `<div class="page"><div class="inspect-layout"><section class="inspect-visual"><div class="inspect-visual-head"><strong>当前帧 · REF ↔ CMP</strong><span>1280×720 · 对齐：严格 · ${modeLabel(state.inspectMode)}</span></div><div class="frame-stage mode-${state.inspectMode}"><div class="frame-half"><span class="frame-label">REF · 参考</span></div><div class="frame-half cmp"><span class="frame-label">CMP · 超分</span></div>${state.roi ? `<div class="roi-box" style="${roiStyle()}"><span>ROI · 拖动调整</span></div>` : ''}</div><div class="evidence-preview"><div class="evidence-tile"><span>参考帧</span></div><div class="evidence-tile cmp"><span>处理帧</span></div><div class="evidence-tile diff"><span>差异 / 热力图</span></div></div></section><aside class="inspect-tools"><section class="tool-card"><h2>检查方式</h2><div class="mode-row">${['split','blink','overlay','wipe','heatmap'].map((mode, i) => `<button class="mode-button ${state.inspectMode===mode?'active':''}" data-inspect-mode="${mode}">${['分屏','闪烁','叠加','擦除','热力图'][i]}</button>`).join('')}</div><h3>分析目标</h3><div class="mode-row"><button class="mode-button active">视频 2 · 超分</button><button class="mode-button">视频 3 · 补帧</button></div><h3>ROI</h3><button class="action-button ${state.roi?'primary':''}" style="width:100%" data-action="roi">${state.roi ? '已启用 ROI · 拖动调整' : '框选 ROI'}</button><button class="action-button" style="width:100%;margin-top:8px" data-action="analyze" ${state.analysisStatus === 'running' ? 'disabled' : ''}>${icons.inspect}${state.analysisStatus === 'running' ? '正在分析当前帧…' : '分析当前帧 · PSNR / SSIM'}</button>${analysisCopy()}</section><section class="tool-card"><h2>当前帧指标</h2>${metrics}<h3>分析说明</h3><p style="margin:0;color:var(--ink-soft);font-size:11px;line-height:1.6">指标只辅助暂停帧检查；最终观察依据仍然是同步播放中的实际画面表现。</p><button class="action-button primary" style="width:100%;margin-top:13px" data-action="save" ${state.saveStatus === 'running' ? 'disabled' : ''}>${icons.save}${saveLabel}</button></section></aside></div></div>`;
+  return `<div class="page"><div class="inspect-layout"><section class="inspect-visual"><div class="inspect-visual-head"><strong>当前帧 · REF ↔ CMP</strong><span>1280×720 · 对齐：严格 · ${modeLabel(state.inspectMode)}</span></div><div class="frame-stage mode-${state.inspectMode}"><div class="frame-half"><span class="frame-label">REF · 参考</span></div><div class="frame-half cmp"><span class="frame-label">CMP · 超分</span></div>${state.roi ? `<div class="roi-box" style="${roiStyle()}"><span>ROI · 拖动调整</span></div>` : ''}</div><div class="evidence-preview"><div class="evidence-tile"><span>参考帧</span></div><div class="evidence-tile cmp"><span>处理帧</span></div><div class="evidence-tile diff"><span>差异 / 热力图</span></div></div></section><aside class="inspect-tools"><section class="tool-card"><h2>检查方式</h2><div class="mode-row">${['split','blink','overlay','wipe','heatmap'].map((mode, i) => `<button class="mode-button ${state.inspectMode===mode?'active':''}" data-inspect-mode="${mode}">${['分屏','闪烁','叠加','擦除','热力图'][i]}</button>`).join('')}</div><h3>分析目标</h3><div class="mode-row"><button class="mode-button active">视频 2 · 超分</button><button class="mode-button">视频 3 · 补帧</button></div><h3>ROI</h3><button class="action-button ${state.roi?'primary':''}" style="width:100%" data-action="roi">${state.roi ? '已启用 ROI · 拖动调整' : '框选 ROI'}</button><button class="action-button" style="width:100%;margin-top:8px" data-action="analyze" ${state.analysisStatus === 'running' ? 'disabled' : ''}>${icons.inspect}${state.analysisStatus === 'running' ? '正在分析当前帧…' : '分析当前帧 · PSNR / SSIM'}</button>${analysisCopy()}</section><section class="tool-card"><h2>当前帧指标</h2>${metrics}<h3>分析说明</h3><p style="margin:0;color:var(--ink-soft);font-size:11px;line-height:1.6">指标只辅助暂停帧检查；最终观察依据仍然是同步播放中的实际画面表现。</p><button class="action-button primary" style="width:100%;margin-top:13px" data-action="save" ${state.saveStatus === 'running' ? 'disabled' : ''}>${icons.save}${saveLabel}</button></section>${markerSection()}</aside></div></div>`;
 }
 function controlDrawer() {
-  const offsetRow = (index, label) => `<div class="control-row"><label>${label} · ${formatOffset(state.offsets[index])}</label><div class="inline-controls"><button class="small-control" data-offset-delta="${index}:-100">提前 100ms</button><button class="small-control" data-offset-delta="${index}:100">延后 100ms</button></div></div>`;
-  const markerRows = state.markers.map((marker, index) => `<div class="marker-row"><strong>${formatTime(marker.position)}</strong><input class="marker-note" data-marker-note="${index}" value="${marker.note}" aria-label="${formatTime(marker.position)}备注"><button data-marker-seek="${marker.position}">定位</button></div>`).join('');
-  return `<div class="drawer-head"><div><h2>控制面板</h2><p>当前工作区的同步、播放、性能和证据设置</p></div><button class="icon-button" data-action="close-control" aria-label="关闭控制面板">${icons.close}</button></div><section class="drawer-group"><h3>${icons.compare}同步与偏移</h3><div class="control-row"><label>参考路</label><select class="value-select"><option>视频 1 · REF</option><option>视频 2</option><option>视频 3</option><option>视频 4</option></select></div>${offsetRow(2, '视频 2')}${offsetRow(3, '视频 3')}<div class="control-row"><label>自定义偏移</label><div class="inline-controls"><input class="mini-input" data-offset-input="2" type="number" value="${state.offsets[2]}" aria-label="视频2自定义偏移"><button class="small-control" data-offset-apply="2">应用</button></div></div><div class="control-row"><label>循环播放</label><div class="inline-controls"><button class="small-control" data-loop="start">设起点</button><button class="small-control" data-loop="end">设终点</button><button class="small-control" data-loop="clear">清除</button><span style="font:10px var(--mono)">${loopText()}</span></div></div></section><section class="drawer-group"><h3>${icons.control}播放与画面</h3><div class="control-row"><label>画布布局</label><div class="choice-row"><button class="choice-chip ${state.display==='split'?'active':''}" data-display="split">分屏</button><button class="choice-chip ${state.display==='canvas'?'active':''}" data-display="canvas">同画布</button></div></div><div class="control-row"><label>实时播放</label><div class="choice-row"><button class="choice-chip ${state.liveMode==='split'?'active':''}" data-live-mode="split">分屏</button><button class="choice-chip ${state.liveMode==='blink'?'active':''}" data-live-mode="blink">闪烁</button></div></div><div class="control-row"><label>闪烁频率</label><select class="mini-select" data-blink-rate><option ${state.blinkMs===500?'selected':''}>500ms</option><option ${state.blinkMs===300?'selected':''}>300ms</option><option ${state.blinkMs===800?'selected':''}>800ms</option><option ${state.blinkMs===1200?'selected':''}>1200ms</option></select></div><div class="control-row"><label>步进</label><div class="inline-controls"><select class="mini-select" data-step-mode><option value="time" ${state.stepMode==='time'?'selected':''}>时间模式</option><option value="frame" ${state.stepMode==='frame'?'selected':''}>逐帧模式</option></select><input class="mini-input" data-step-input type="number" value="${state.stepMs}" aria-label="自定义步长"><button class="small-control" data-action="apply-step">应用</button></div></div></section><section class="drawer-group"><h3>${icons.inspect}媒体与性能</h3><div class="control-row"><label>视频标识与参数</label><button class="switch ${state.videoInfoEnabled ? 'active' : ''}" data-switch="video-info" aria-label="视频标识与参数"></button></div><div class="control-row"><label>性能覆盖</label><button class="switch ${state.performanceOverlayEnabled ? 'active' : ''}" data-switch="performance" aria-label="性能覆盖"></button></div>${demoSources.slice(0, state.sourceCount).map((source, index) => `<div class="control-row"><label>视频 ${index + 1} 缓冲</label><span style="font:11px var(--mono)">${source[5] ? '2 次 / 4s' : '0 次'}</span></div>`).join('')}</section><section class="drawer-group"><h3>${icons.volume}音频与证据</h3><div class="control-row"><label>监听音频源</label><select class="value-select"><option>视频 1 · REF</option><option>视频 2 · 超分</option><option>视频 3 · 补帧</option></select></div><div class="control-row"><label>音量 ${state.volume}%</label><input class="range-control" data-volume-range type="range" min="0" max="100" value="${state.volume}"></div><div class="control-row"><label>观察标记</label><span style="font:11px var(--mono)">${state.markerCount} 个</span></div><div class="marker-list">${markerRows}</div><button class="action-button primary" style="width:100%;margin-top:13px" data-action="save">${icons.save}保存当前观察</button></section>`;
+  const offsetRow = (index, label) => `<div class="control-row"><label>${label} · ${formatOffset(state.offsets[index] ?? 0)}</label><div class="inline-controls"><button class="small-control" title="提前 100ms" data-offset-delta="${index}:-100">−100</button><button class="small-control" title="延后 100ms" data-offset-delta="${index}:100">+100</button></div></div>`;
+  const customOffsetRows = Array.from({ length: Math.max(0, state.sourceCount - 1) }, (_, index) => {
+    const sourceIndex = index + 2;
+    return `<div class="control-row"><label>视频 ${sourceIndex} 自定义</label><div class="inline-controls"><input class="mini-input" data-offset-input="${sourceIndex}" type="number" value="${state.offsets[sourceIndex] ?? 0}" aria-label="视频${sourceIndex}自定义偏移"><span class="unit-label">ms</span><button class="small-control" data-offset-apply="${sourceIndex}">应用</button></div></div>`;
+  }).join('');
+  const bufferRows = demoSources.slice(0, state.sourceCount).map((source, index) => `<div class="control-row"><label>视频 ${index + 1}</label><span class="value-summary">${source[5] ? '缓冲 2 次 / 4s' : 'READY · 缓冲 0 次'}</span></div>`).join('');
+  const blinkRate = state.liveMode === 'blink' ? `<div class="control-row"><label>闪烁频率</label><select class="mini-select" data-blink-rate><option ${state.blinkMs===500?'selected':''}>500ms</option><option ${state.blinkMs===300?'selected':''}>300ms</option><option ${state.blinkMs===800?'selected':''}>800ms</option><option ${state.blinkMs===1200?'selected':''}>1200ms</option></select></div>` : '';
+  const layoutLabel = state.display === 'canvas' ? '同画布裁剪' : '分屏画布';
+  return `<div class="drawer-head"><div><span class="drawer-kicker">播放设置</span><h2>控制面板</h2><p>同步、播放和画面设置</p></div><button class="icon-button" data-action="close-control" aria-label="关闭控制面板">${icons.close}</button></div><section class="drawer-group"><h3>${icons.compare}同步</h3><div class="control-row"><label>参考路</label><select class="value-select"><option>视频 1 · REF</option><option>视频 2</option><option>视频 3</option><option>视频 4</option></select></div>${Array.from({ length: Math.max(0, state.sourceCount - 1) }, (_, index) => offsetRow(index + 2, `视频 ${index + 2}`)).join('')}${customOffsetRows}<div class="control-row"><label>循环播放</label><div class="inline-controls"><button class="small-control" data-loop="start">设起点</button><button class="small-control" data-loop="end">设终点</button><button class="small-control" data-loop="clear">清除</button><span class="value-summary">${loopText()}</span></div></div></section><section class="drawer-group"><h3>${icons.control}播放比较</h3><div class="control-row"><label>显示布局</label><span class="value-summary">${layoutLabel}</span></div><div class="control-row"><label>播放比较</label><div class="choice-row"><button class="choice-chip ${state.liveMode==='split'?'active':''}" data-live-mode="split">同步播放</button><button class="choice-chip ${state.liveMode==='blink'?'active':''}" data-live-mode="blink">闪烁</button></div></div>${blinkRate}<div class="control-row"><label>步进</label><div class="inline-controls"><select class="mini-select" data-step-mode><option value="time" ${state.stepMode==='time'?'selected':''}>时间模式</option><option value="frame" ${state.stepMode==='frame'?'selected':''}>逐帧模式</option></select><input class="mini-input" data-step-input type="number" value="${state.stepMs}" aria-label="自定义步长"><span class="unit-label">ms</span><button class="small-control" data-action="apply-step">应用</button></div></div></section><section class="drawer-group"><h3>${icons.inspect}画面覆盖</h3><div class="control-row"><label>视频标识与参数</label><button class="switch ${state.videoInfoEnabled ? 'active' : ''}" data-switch="video-info" aria-label="视频标识与参数"></button></div><div class="control-row"><label>性能覆盖</label><button class="switch ${state.performanceOverlayEnabled ? 'active' : ''}" data-switch="performance" aria-label="性能覆盖"></button></div><details class="diagnostic-details"><summary>缓冲统计 · ${state.sourceCount} 路</summary>${bufferRows}</details></section><section class="drawer-group"><h3>${icons.volume}音频</h3><div class="control-row"><label>监听音频源</label><select class="value-select"><option>视频 1 · REF</option><option>视频 2 · 超分</option><option>视频 3 · 补帧</option></select></div><div class="control-row"><label>音量 ${state.volume}%</label><input class="range-control" data-volume-range type="range" min="0" max="100" value="${state.volume}"></div></section>`;
 }
 function sourceSlot(index) {
   const source = demoSources[index];
