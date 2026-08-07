@@ -660,6 +660,15 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 androidx.compose.material3.Text("保存差异图", modifier = androidx.compose.ui.Modifier.fillMaxWidth())
                             }
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    showMoreActions = false
+                                    pickVideos.launch(VideoSelection.acceptedMimeTypes)
+                                },
+                                modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            ) {
+                                androidx.compose.material3.Text("重新选择视频", modifier = androidx.compose.ui.Modifier.fillMaxWidth())
+                            }
                             androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(24.dp))
                         }
                     }

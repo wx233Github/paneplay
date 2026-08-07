@@ -161,6 +161,10 @@ fun HomeScreen(
                     current = AppDestination.PROJECTS,
                     hasWorkspace = hasWorkspace,
                     onNavigate = onNavigate,
+                    sessionName = sessions.firstOrNull()?.name.orEmpty(),
+                    sessionMeta = sessions.firstOrNull()?.let {
+                        "${it.videoUris.size} 路 · 本地文件"
+                    }.orEmpty(),
                 )
             }
             LazyColumn(

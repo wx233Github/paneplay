@@ -6,11 +6,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -34,13 +35,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.videocompare.export.ObservationMetricSnapshot
-import com.example.videocompare.playback.BufferingStats
 import com.example.videocompare.playback.PerformanceSessionState
 import com.example.videocompare.playback.PlaybackTelemetry
 import com.example.videocompare.playback.SourceRole
@@ -93,41 +94,16 @@ internal fun InspectionPage(
     val targetLabel = target?.let(::inspectionVideoLabel) ?: "未选择目标"
     val metricMatchesTarget = analysisMetricSnapshot?.compareSource == analysisTargetSource &&
         analysisMetricSnapshot?.positionMs == inspectionPositionMs
+    val isWide = LocalConfiguration.current.screenWidthDp >= 600
 
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Surface(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Visibility, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    Text(
-                        "当前帧 · ${videos.size} 路 · ${displayMode.label}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
-                }
-                Text(
-                    "分析目标：$targetLabel · ${target?.metadata?.width ?: "--"}×${target?.metadata?.height ?: "--"} · 检查方式：${inspectionMode.label}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-
-        SharedComparisonSurface(
+    val visual: @Composable () -> Unit = {
+        InspectionVisual(
             videos = videos,
             isPlaying = isPlaying,
             isSeeking = isSeeking,
             displayMode = displayMode,
             inspectionMode = inspectionMode,
             wipePosition = wipePosition,
-            liveComparisonMode = LiveComparisonMode.SYNC,
-            blinkIntervalMs = blinkIntervalMs,
             isVideoOverlayEnabled = isVideoOverlayEnabled,
             performanceOverlayEnabled = performanceOverlayEnabled,
             performanceStates = performanceStates,
@@ -143,8 +119,177 @@ internal fun InspectionPage(
             analysisTargetSource = analysisTargetSource,
             isRoiMode = isRoiMode,
             onRoiChange = onRoiChange,
+            targetLabel = targetLabel,
+            target = target,
+            inspectionModeLabel = inspectionMode.label,
         )
+    }
+    val tools: @Composable () -> Unit = {
+        InspectionTools(
+            videos = videos,
+            inspectionMode = inspectionMode,
+            onInspectionModeChange = onInspectionModeChange,
+            blinkIntervalMs = blinkIntervalMs,
+            onBlinkIntervalChange = onBlinkIntervalChange,
+            analysisTargetSource = analysisTargetSource,
+            onAnalysisTargetChange = onAnalysisTargetChange,
+            roiRect = roiRect,
+            isRoiMode = isRoiMode,
+            onRoiModeChange = onRoiModeChange,
+            onRoiChange = onRoiChange,
+            onOpenFrameInspection = onOpenFrameInspection,
+            onAnalyzeFrame = onAnalyzeFrame,
+            analysisMessage = analysisMessage,
+            analysisMetricSnapshot = analysisMetricSnapshot,
+            metricMatchesTarget = metricMatchesTarget,
+            targetLabel = targetLabel,
+            isFrameOperationRunning = isFrameOperationRunning,
+            markers = markers,
+            onDeleteMarker = onDeleteMarker,
+            onUpdateMarkerNote = onUpdateMarkerNote,
+            onSeekMarker = onSeekMarker,
+            onSaveObservation = onSaveObservation,
+            onEditMarker = { index, note -> editingMarker = index to note },
+        )
+    }
 
+    if (isWide) {
+        Row(
+            modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(15.dp),
+        ) {
+            Column(Modifier.weight(1.4f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                visual()
+            }
+            Column(Modifier.weight(0.6f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                tools()
+            }
+        }
+    } else {
+        Column(
+            modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            visual()
+            tools()
+        }
+    }
+
+    editingMarker?.let { (index, initialNote) ->
+        var note by remember(index, initialNote) { mutableStateOf(initialNote) }
+        AlertDialog(
+            onDismissRequest = { editingMarker = null },
+            title = { Text("标记备注") },
+            text = { androidx.compose.material3.OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注") }, minLines = 2) },
+            confirmButton = { TextButton(onClick = { onUpdateMarkerNote(index, note); editingMarker = null }) { Text("保存") } },
+            dismissButton = { TextButton(onClick = { editingMarker = null }) { Text("取消") } },
+        )
+    }
+}
+
+@Composable
+private fun InspectionVisual(
+    videos: List<CompareVideo>,
+    isPlaying: Boolean,
+    isSeeking: Boolean,
+    displayMode: ComparisonDisplayMode,
+    inspectionMode: InspectionMode,
+    wipePosition: Long,
+    isVideoOverlayEnabled: Boolean,
+    performanceOverlayEnabled: Boolean,
+    performanceStates: Map<String, PerformanceSessionState>,
+    readyStates: Map<String, Boolean>,
+    playbackTelemetry: Map<String, PlaybackTelemetry>,
+    syncTelemetry: Map<String, SyncTelemetry>,
+    blockedStates: Map<String, String>,
+    offsetsMs: Map<String, Long>,
+    onReferenceSourceChange: (String) -> Unit,
+    onRoleChange: (String, SourceRole) -> Unit,
+    onOffsetChange: (String, Long) -> Unit,
+    roiRect: RectF?,
+    analysisTargetSource: String?,
+    isRoiMode: Boolean,
+    onRoiChange: (RectF?) -> Unit,
+    targetLabel: String,
+    target: CompareVideo?,
+    inspectionModeLabel: String,
+) {
+    Surface(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Visibility, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                Text(
+                    "当前帧 · ${videos.size} 路 · ${displayMode.label}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+            Text(
+                "分析目标：$targetLabel · ${target?.metadata?.width ?: "--"}×${target?.metadata?.height ?: "--"} · 对齐：严格 · $inspectionModeLabel",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            SharedComparisonSurface(
+                videos = videos,
+                isPlaying = isPlaying,
+                isSeeking = isSeeking,
+                displayMode = displayMode,
+                inspectionMode = inspectionMode,
+                wipePosition = wipePosition,
+                liveComparisonMode = LiveComparisonMode.SYNC,
+                blinkIntervalMs = 500L,
+                isVideoOverlayEnabled = isVideoOverlayEnabled,
+                performanceOverlayEnabled = performanceOverlayEnabled,
+                performanceStates = performanceStates,
+                readyStates = readyStates,
+                playbackTelemetry = playbackTelemetry,
+                syncTelemetry = syncTelemetry,
+                blockedStates = blockedStates,
+                offsetsMs = offsetsMs,
+                onReferenceSourceChange = onReferenceSourceChange,
+                onRoleChange = onRoleChange,
+                onOffsetChange = onOffsetChange,
+                roiRect = roiRect,
+                analysisTargetSource = analysisTargetSource,
+                isRoiMode = isRoiMode,
+                onRoiChange = onRoiChange,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InspectionTools(
+    videos: List<CompareVideo>,
+    inspectionMode: InspectionMode,
+    onInspectionModeChange: (InspectionMode) -> Unit,
+    blinkIntervalMs: Long,
+    onBlinkIntervalChange: (Long) -> Unit,
+    analysisTargetSource: String?,
+    onAnalysisTargetChange: (String) -> Unit,
+    roiRect: RectF?,
+    isRoiMode: Boolean,
+    onRoiModeChange: (Boolean) -> Unit,
+    onRoiChange: (RectF?) -> Unit,
+    onOpenFrameInspection: () -> Unit,
+    onAnalyzeFrame: () -> Unit,
+    analysisMessage: String?,
+    analysisMetricSnapshot: ObservationMetricSnapshot?,
+    metricMatchesTarget: Boolean,
+    targetLabel: String,
+    isFrameOperationRunning: Boolean,
+    markers: List<com.example.videocompare.session.ObservationMarker>,
+    onDeleteMarker: (Int) -> Unit,
+    onUpdateMarkerNote: (Int, String) -> Unit,
+    onSeekMarker: (Long) -> Unit,
+    onSaveObservation: () -> Unit,
+    onEditMarker: (Int, String) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Surface(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("检查方式", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold)
@@ -211,7 +356,7 @@ internal fun InspectionPage(
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("当前帧指标", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text(targetLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(targetLabel, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 when {
                     isFrameOperationRunning -> Text("正在提取当前帧并计算指标…", color = MaterialTheme.colorScheme.primary)
@@ -236,7 +381,7 @@ internal fun InspectionPage(
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("观察标记", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text("${markers.size} 个", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${markers.size} 个", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (markers.isEmpty()) {
                     Text("暂无标记", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -252,31 +397,20 @@ internal fun InspectionPage(
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                         )
                         TextButton(onClick = { onSeekMarker(marker.positionMs) }) { Text("定位") }
-                        TextButton(onClick = { editingMarker = index to marker.note }) { Text("编辑") }
+                        TextButton(onClick = { onEditMarker(index, marker.note) }) { Text("编辑") }
                     }
                 }
             }
         }
     }
-
-    editingMarker?.let { (index, initialNote) ->
-        var note by remember(index, initialNote) { mutableStateOf(initialNote) }
-        AlertDialog(
-            onDismissRequest = { editingMarker = null },
-            title = { Text("标记备注") },
-            text = { androidx.compose.material3.OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注") }, minLines = 2) },
-            confirmButton = { TextButton(onClick = { onUpdateMarkerNote(index, note); editingMarker = null }) { Text("保存") } },
-            dismissButton = { TextButton(onClick = { editingMarker = null }) { Text("取消") } },
-        )
-    }
 }
 
 @Composable
 private fun MetricValue(label: String, value: String, modifier: Modifier) {
-    Surface(modifier) {
+    Surface(modifier.widthIn(min = 0.dp)) {
         Column(Modifier.padding(10.dp)) {
             Text(value, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), fontFamily = FontFamily.Monospace)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

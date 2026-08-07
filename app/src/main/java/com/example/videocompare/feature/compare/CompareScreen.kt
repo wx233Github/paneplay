@@ -436,10 +436,8 @@ fun CompareScreen(
                                 Text(" " + decoderMode.label, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                             }
                         }
-                        IconButton(onClick = onChooseVideos) { Icon(Icons.Default.FolderOpen, "重新选择视频") }
-                    } else {
-                        IconButton(onClick = onMoreActions) { Icon(Icons.Default.Difference, "更多操作") }
                     }
+                    IconButton(onClick = onMoreActions) { Icon(Icons.Default.Difference, "更多操作") }
                 },
             )
         },
@@ -450,6 +448,8 @@ fun CompareScreen(
                     current = destination,
                     hasWorkspace = true,
                     onNavigate = onNavigate,
+                    sessionName = sessionName,
+                    sessionMeta = if (videos.size > 2) "${videos.size} 路 · 本地文件" else "${videos.size} 路 · 本地文件",
                 )
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
