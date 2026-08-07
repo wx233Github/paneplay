@@ -139,20 +139,20 @@ svg { display: block; width: 18px; height: 18px; }
 .video-scene::before { content: ""; position: absolute; inset: 42% -5% 0; background: #18343a; clip-path: polygon(0 62%, 18% 25%, 36% 61%, 53% 10%, 72% 52%, 87% 28%, 100% 45%, 100% 100%, 0 100%); }
 .video-scene::after { content: ""; position: absolute; left: 23%; top: 23%; width: 48px; height: 48px; border-radius: 50%; background: #f0c881; box-shadow: 0 0 28px #eea865; }
 .video-scene.scene-cmp::after { filter: blur(2px); background: #e6b875; }
-.video-info-overlay { position: absolute; z-index: 2; top: 8px; left: 8px; right: 8px; display: grid; gap: 4px; min-width: 0; pointer-events: none; }
-.video-info-overlay .role-button { width: fit-content; max-width: 100%; pointer-events: auto; }
-.video-info-overlay .video-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; font-size: 10px; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
-.video-info-overlay .video-meta { color: rgba(255,255,255,.84); font: 9px var(--mono); text-shadow: 0 1px 3px rgba(0,0,0,.7); }
-.role-button { display: inline-flex; align-items: center; gap: 5px; width: fit-content; border: 0; border-radius: 7px; padding: 5px 7px; color: var(--primary); background: rgba(238,247,242,.92); font-size: 10px; font-weight: 900; }
-.role-button.ref { color: var(--primary); }
-.role-button.cmp { color: var(--accent); }
+.video-info-overlay { position: absolute; z-index: 2; top: 8px; left: 8px; right: 8px; display: flex; align-items: center; gap: 7px; width: fit-content; max-width: calc(100% - 16px); min-width: 0; padding: 5px 8px; border-radius: 7px; color: #fff; background: rgba(7,16,18,.72); pointer-events: none; }
+.video-info-overlay .role-button { flex: 0 0 auto; pointer-events: auto; }
+.video-info-overlay .video-tech { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255,255,255,.9); font: 9px var(--mono); text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+.role-button { display: inline-flex; align-items: center; gap: 5px; width: fit-content; border: 0; border-radius: 4px; padding: 0; color: #fff; background: transparent; font-size: 10px; font-weight: 900; }
+.role-button.ref { color: #d9f3ff; }
+.role-button.cmp { color: #ffe0a1; }
 .role-button .blue-dot, .role-button .gold-dot { width: 7px; height: 7px; border-radius: 50%; }
 .role-button .blue-dot { background: #77c3e5; }
 .role-button .gold-dot { background: #f2c678; }
 .performance-overlay { position: absolute; z-index: 2; left: 8px; right: 8px; bottom: 7px; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
-.performance-overlay span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 5px; padding: 3px 6px; color: #d9eee4; background: rgba(7,16,18,.78); font: 9px var(--mono); }
+.performance-overlay span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 5px; padding: 4px 7px; color: #d9eee4; background: rgba(7,16,18,.8); font: 9px var(--mono); }
 .performance-overlay .warning { color: #ffd790; }
-.performance-overlay .buffer-status { flex-basis: 100%; color: rgba(217,238,228,.82); }
+.performance-overlay .caution { color: #ffd790; }
+.performance-overlay .good { color: #a8e7c4; }
 .canvas-surface { display: grid; aspect-ratio: 16 / 9; overflow: hidden; gap: 2px; border: 2px solid var(--primary-soft); border-radius: 12px; background: #16343a; }
 .canvas-surface.routes-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .canvas-surface.routes-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
@@ -164,10 +164,9 @@ svg { display: block; width: 18px; height: 18px; }
 .canvas-tile::after { content: ""; position: absolute; left: 23%; top: 23%; width: 48px; height: 48px; border-radius: 50%; background: #f0c881; box-shadow: 0 0 28px #eea865; }
 .canvas-tile.scene-cmp::after { filter: blur(2px); background: #e6b875; }
 .canvas-surface.routes-3 .canvas-tile:first-child { grid-row: 1 / span 2; }
-.canvas-tile .video-info-overlay { top: 7px; left: 7px; right: 7px; gap: 2px; }
-.canvas-tile .role-button { padding: 3px 5px; font-size: 9px; }
-.canvas-tile .video-info-overlay .video-name { font-size: 8px; }
-.canvas-tile .video-info-overlay .video-meta { font-size: 7px; }
+.canvas-tile .video-info-overlay { top: 7px; left: 7px; right: 7px; gap: 4px; padding: 3px 5px; }
+.canvas-tile .role-button { font-size: 9px; }
+.canvas-tile .video-info-overlay .video-tech { font-size: 7px; }
 .canvas-tile .performance-overlay { left: 7px; right: 7px; bottom: 6px; gap: 2px; }
 .canvas-tile .performance-overlay span { padding: 2px 4px; font-size: 7px; }
 .timeline-panel { margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 14px; background: var(--surface); box-shadow: var(--shadow-sm); }
@@ -349,20 +348,18 @@ svg { display: block; width: 18px; height: 18px; }
   .workspace-meta { display: block; margin-top: 8px; font-size: 10px; }
   .board-topline { align-items: start; }
   .board-topline > span { display: none; }
-  .video-grid, .video-grid.routes-2, .video-grid.routes-3, .video-grid.routes-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .video-grid, .video-grid.routes-2, .video-grid.routes-3, .video-grid.routes-4 { grid-template-columns: 1fr; gap: 8px; }
   .video-card { border-top-width: 2px; border-radius: 8px; }
-  .video-info-overlay { top: 5px; left: 5px; right: 5px; gap: 2px; }
-  .video-info-overlay .role-button { padding: 3px 5px; font-size: 8px; }
-  .video-info-overlay .video-name { font-size: 8px; }
-  .video-info-overlay .video-meta { font-size: 7px; }
-  .performance-overlay { left: 5px; right: 5px; bottom: 5px; gap: 3px; }
-  .performance-overlay span { padding: 2px 3px; font-size: 7px; }
+  .video-info-overlay { top: 6px; left: 6px; right: 6px; gap: 6px; max-width: calc(100% - 12px); padding: 4px 6px; }
+  .video-info-overlay .role-button { font-size: 8px; }
+  .video-info-overlay .video-tech { font-size: 8px; }
+  .performance-overlay { left: 6px; right: 6px; bottom: 6px; gap: 3px; }
+  .performance-overlay span { padding: 3px 5px; font-size: 8px; }
   .canvas-surface { gap: 1px; border-width: 1px; border-radius: 9px; }
   .canvas-tile::after { width: 30px; height: 30px; }
-  .canvas-tile .video-info-overlay { top: 4px; left: 4px; right: 4px; }
-  .canvas-tile .role-button { padding: 2px 4px; font-size: 7px; }
-  .canvas-tile .video-info-overlay .video-name { font-size: 7px; }
-  .canvas-tile .video-info-overlay .video-meta { font-size: 6px; }
+  .canvas-tile .video-info-overlay { top: 4px; left: 4px; right: 4px; gap: 3px; padding: 2px 4px; }
+  .canvas-tile .role-button { font-size: 7px; }
+  .canvas-tile .video-info-overlay .video-tech { font-size: 6px; }
   .canvas-tile .performance-overlay { left: 4px; right: 4px; bottom: 4px; }
   .canvas-tile .performance-overlay span { padding: 2px 3px; font-size: 6px; }
   .time-line-head strong { font-size: 20px; }
@@ -448,10 +445,10 @@ const state = {
   saveStatus: 'idle',
 };
 const demoSources = [
-  ['ref', '旬花搜陶 第一集.mp4', '参考', '24.0', '+3ms', false],
-  ['cmp', '旬花搜陶 第一集·处理版.mp4', '超分', '25.0', '+5ms', true],
-  ['cmp', '旬花搜陶 第一集·补帧版.mp4', '补帧', '48.0', '+8ms', false],
-  ['cmp', '旬花搜陶 第一集·软解版.mp4', '补帧', '24.0', '+12ms', true],
+  ['ref', '旬花搜陶 第一集.mp4', '参考', '24.0', '+3ms', false, '2.8Mbps'],
+  ['cmp', '旬花搜陶 第一集·处理版.mp4', '超分', '25.0', '+5ms', true, '2.9Mbps'],
+  ['cmp', '旬花搜陶 第一集·补帧版.mp4', '补帧', '48.0', '+8ms', false, '3.4Mbps'],
+  ['cmp', '旬花搜陶 第一集·软解版.mp4', '补帧', '24.0', '+12ms', true, '2.8Mbps'],
 ];
 const sessions = [
   ['夜景补帧对比', '3 路 · 12 分钟前 · 4 个标记', 'night_reference_1080p.mp4'],
@@ -483,20 +480,20 @@ function shell(title, subtitle, content) {
 function projectsPage() {
   return `<div class="page project-page"><div class="page-head"><div><h1>项目库</h1><p>继续最近的观察，或创建新的多路视频对比项目。</p></div></div><div class="project-command-grid"><button class="new-project" data-action="import"><span class="large-icon">${icons.plus}</span><span class="command-copy"><strong>新建对比</strong><small>导入 2~4 路视频并确认角色</small></span></button><button class="continue-project" data-action="open-session" data-session="0"><span class="continue-icon">${icons.play}</span><span class="command-copy"><small>继续观察</small><strong>夜景补帧对比</strong><span>03:15 · 3 路 · 4 个标记</span></span><span class="command-arrow">›</span></button></div><div class="section-head"><h2>最近会话</h2><button data-action="sort">按最近更新排序</button></div><div class="session-list">${sessions.map((item, i) => `<button class="session-row" data-action="open-session" data-session="${i}"><span class="session-thumb"></span><span class="session-info"><strong>${item[0]}</strong><span><span class="route-tag">${item[1].split(' · ')[0]}</span> · ${item[1].split(' · ').slice(1).join(' · ')}</span></span><span class="session-arrow">›</span></button>`).join('')}</div></div>`;
 }
-function videoInfoOverlay(kind, name, role, index) {
+function videoInfoOverlay(kind, name, role, fps, bitrate, index) {
   if (!state.videoInfoEnabled) return '';
-  const roleLabel = kind === 'ref' ? '参考' : role;
-  return `<div class="video-info-overlay"><button class="role-button ${kind}" data-action="role" data-role-index="${index}"><i class="${kind === 'ref' ? 'blue-dot' : 'gold-dot'}"></i>${roleLabel}</button><span class="video-name" title="${name}">${name}</span><span class="video-meta">1280×720 · H.264</span></div>`;
+  const roleLabel = kind === 'ref' ? 'REF' : role;
+  return `<div class="video-info-overlay" title="${name}"><button class="role-button ${kind}" data-action="role" data-role-index="${index}"><i class="${kind === 'ref' ? 'blue-dot' : 'gold-dot'}"></i>${roleLabel}</button><span class="video-tech">1280×720 · H.264 · ${fps}fps · ${bitrate}</span></div>`;
 }
 function performanceOverlay(fps, drift, warning) {
   if (!state.performanceOverlayEnabled) return '';
-  return `<div class="performance-overlay"><span>${fps} fps</span><span>漂移 ${drift}</span><span class="${warning ? 'warning' : ''}">${warning ? '掉帧 1' : '正常'}</span><span class="buffer-status">${warning ? '缓冲 2 次 / 4s' : '缓冲 0 次'} · READY</span></div>`;
+  return `<div class="performance-overlay"><span>${fps} fps</span><span class="${warning ? 'warning' : 'good'}">${warning ? '掉帧 1' : '掉帧 0'}</span><span class="${warning ? 'caution' : 'good'}">漂移 ${drift}</span><span class="${warning ? 'caution' : 'good'}">${warning ? '注意' : '正常'}</span></div>`;
 }
-function splitVideoCard(kind, name, role, fps, drift, warning = false, index = 0) {
-  return `<article class="video-card ${kind}"><div class="video-scene scene-${kind}">${videoInfoOverlay(kind, name, role, index)}${performanceOverlay(fps, drift, warning)}</div></article>`;
+function splitVideoCard(kind, name, role, fps, drift, warning = false, bitrate = '2.8Mbps', index = 0) {
+  return `<article class="video-card ${kind}"><div class="video-scene scene-${kind}">${videoInfoOverlay(kind, name, role, fps, bitrate, index)}${performanceOverlay(fps, drift, warning)}</div></article>`;
 }
-function canvasTile(kind, name, role, fps, drift, warning = false, index = 0) {
-  return `<div class="canvas-tile scene-${kind}">${videoInfoOverlay(kind, name, role, index)}${performanceOverlay(fps, drift, warning)}</div>`;
+function canvasTile(kind, name, role, fps, drift, warning = false, bitrate = '2.8Mbps', index = 0) {
+  return `<div class="canvas-tile scene-${kind}">${videoInfoOverlay(kind, name, role, fps, bitrate, index)}${performanceOverlay(fps, drift, warning)}</div>`;
 }
 function timeline() {
   const percent = Math.round((state.seconds / 982) * 100);
@@ -507,8 +504,8 @@ function comparePage() {
   const same = state.display === 'canvas';
   const sources = demoSources.slice(0, state.sourceCount);
   const videoArea = same
-    ? `<div class="canvas-surface routes-${state.sourceCount}">${sources.map((source, index) => canvasTile(source[0], source[1], state.sourceRoles[index], source[3], source[4], source[5], index)).join('')}</div>`
-    : `<div class="video-grid routes-${state.sourceCount}">${sources.map((source, index) => splitVideoCard(source[0], source[1], state.sourceRoles[index], source[3], source[4], source[5], index)).join('')}</div>`;
+    ? `<div class="canvas-surface routes-${state.sourceCount}">${sources.map((source, index) => canvasTile(source[0], source[1], state.sourceRoles[index], source[3], source[4], source[5], source[6], index)).join('')}</div>`
+    : `<div class="video-grid routes-${state.sourceCount}">${sources.map((source, index) => splitVideoCard(source[0], source[1], state.sourceRoles[index], source[3], source[4], source[5], source[6], index)).join('')}</div>`;
   return `<div class="page compare-page"><section class="compare-board"><div class="board-topline"><strong>同时观察</strong><span>${state.sourceCount} 路 · ${same ? '同画布' : '分屏'}</span><div class="display-switch"><button class="${!same?'active':''}" data-display="split">分屏</button><button class="${same?'active':''}" data-display="canvas">同画布</button></div></div>${videoArea}${timeline()}</section></div>`;
 }
 function inspectPage() {
