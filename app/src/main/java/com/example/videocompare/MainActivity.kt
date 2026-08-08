@@ -204,7 +204,6 @@ class MainActivity : ComponentActivity() {
     private var frameInspectionPair by mutableStateOf<FramePair?>(null)
     private var frameInspectionPositionMs by mutableLongStateOf(0L)
     private var inspectionPositionMs by mutableLongStateOf(0L)
-    private var showMoreActions by mutableStateOf(false)
     private var isVideoOverlayEnabled by mutableStateOf(true)
     private var performanceOverlayEnabled by mutableStateOf(false)
     private val performanceStates = mutableStateMapOf<String, PerformanceSessionState>()
@@ -569,7 +568,8 @@ class MainActivity : ComponentActivity() {
                              frameInspectionPositionMs = 0L
                          },
                          onSaveObservation = ::saveObservation,
-                         onMoreActions = { showMoreActions = true },
+                         onCaptureReferenceFrame = ::captureReferenceFrame,
+                         onSaveDifferenceFrame = ::saveDifferenceFrame,
                          isVideoOverlayEnabled = isVideoOverlayEnabled,
                          onVideoOverlayEnabledChange = { isVideoOverlayEnabled = it },
                          performanceOverlayEnabled = performanceOverlayEnabled,
@@ -633,45 +633,6 @@ class MainActivity : ComponentActivity() {
                              roiRect = it
                          },
                       )
-                    if (showMoreActions) {
-                        androidx.compose.material3.ModalBottomSheet(
-                            onDismissRequest = { showMoreActions = false },
-                        ) {
-                            androidx.compose.material3.Text(
-                                "更多操作",
-                                style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-                                modifier = androidx.compose.ui.Modifier.padding(24.dp, 8.dp),
-                            )
-                            androidx.compose.material3.TextButton(
-                                onClick = {
-                                    showMoreActions = false
-                                    captureReferenceFrame()
-                                },
-                                modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            ) {
-                                androidx.compose.material3.Text("保存参考帧", modifier = androidx.compose.ui.Modifier.fillMaxWidth())
-                            }
-                            androidx.compose.material3.TextButton(
-                                onClick = {
-                                    showMoreActions = false
-                                    saveDifferenceFrame()
-                                },
-                                modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            ) {
-                                androidx.compose.material3.Text("保存差异图", modifier = androidx.compose.ui.Modifier.fillMaxWidth())
-                            }
-                            androidx.compose.material3.TextButton(
-                                onClick = {
-                                    showMoreActions = false
-                                    pickVideos.launch(VideoSelection.acceptedMimeTypes)
-                                },
-                                modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            ) {
-                                androidx.compose.material3.Text("重新选择视频", modifier = androidx.compose.ui.Modifier.fillMaxWidth())
-                            }
-                            androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(24.dp))
-                        }
-                    }
                 } else {
                     HomeScreen(
                          onSelectVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },

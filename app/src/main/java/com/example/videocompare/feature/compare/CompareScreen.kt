@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -46,7 +48,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Difference
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Headphones
@@ -157,6 +159,104 @@ private enum class ComparePage(val label: String) {
 }
 
 
+@Composable
+private fun TopMoreMenuItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(36.dp).clickable(onClick = onClick).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ComparisonTopBar(
+    page: ComparePage,
+    isDesktop: Boolean,
+    sessionName: String,
+    routeCount: Int,
+    inspectionPositionMs: Long,
+    decoderLabel: String,
+    onOpenControl: () -> Unit,
+    onOpenDecoder: () -> Unit,
+    onMoreActions: () -> Unit,
+) {
+    val title = if (page == ComparePage.WORKSPACE) sessionName.ifBlank { "视频对比" } else "检查与分析"
+    val subtitle = if (page == ComparePage.WORKSPACE) {
+        "$routeCount 路 · 共享逻辑时间轴"
+    } else {
+        "当前帧 · ${formatTime(inspectionPositionMs)}"
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth().statusBarsPadding(),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = if (isDesktop) 24.dp else 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isDesktop) {
+                Text("VideoCompare", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Spacer(Modifier.width(14.dp))
+                Box(Modifier.width(1.dp).height(24.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                Spacer(Modifier.width(16.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (page == ComparePage.WORKSPACE) {
+                CompactTopAction(icon = Icons.Default.Tune, label = "控制", onClick = onOpenControl)
+                Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), contentAlignment = Alignment.Center) {
+                    Surface(
+                        modifier = Modifier.height(34.dp).clickable(onClick = onOpenDecoder),
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)))
+                            Text(decoderLabel, fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            CompactTopAction(icon = Icons.Default.MoreVert, label = "更多操作", onClick = onMoreActions)
+        }
+    }
+}
+
+@Composable
+private fun CompactTopAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .sizeIn(minWidth = if (label == "控制") 58.dp else 48.dp, minHeight = 48.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            if (label == "控制") Text(label, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CompareScreen(
@@ -237,7 +337,8 @@ fun CompareScreen(
     frameInspectionPair: FramePair?,
     onDismissFrameInspection: () -> Unit,
     onSaveObservation: () -> Unit,
-    onMoreActions: () -> Unit,
+    onCaptureReferenceFrame: () -> Unit,
+    onSaveDifferenceFrame: () -> Unit,
     isVideoOverlayEnabled: Boolean,
     onVideoOverlayEnabledChange: (Boolean) -> Unit,
     performanceOverlayEnabled: Boolean,
@@ -264,6 +365,7 @@ fun CompareScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val page = if (destination == AppDestination.INSPECT) ComparePage.INSPECT else ComparePage.WORKSPACE
     var isRoiMode by remember { mutableStateOf(false) }
+    var showMoreActions by remember { mutableStateOf(false) }
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
@@ -313,7 +415,7 @@ fun CompareScreen(
             onDismiss = onDismissFrameInspection,
             roi = roiRect?.let { com.example.videocompare.analysis.NormalizedRoi(it.left, it.top, it.right, it.bottom) },
             blinkIntervalMs = blinkIntervalMs,
-            onMoreActions = onMoreActions,
+            onMoreActions = { showMoreActions = true },
         )
     }
     val controlPanelContent: @Composable () -> Unit = {
@@ -357,19 +459,28 @@ fun CompareScreen(
     val controlDrawerContent: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("控制面板", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                IconButton(onClick = { onControlDrawerOpenChange(false) }) {
-                    Icon(Icons.Default.Close, "关闭控制面板")
+                Text("控制面板", fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.size(40.dp).clip(RoundedCornerShape(9.dp)).clickable { onControlDrawerOpenChange(false) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Close, "关闭控制面板", modifier = Modifier.size(20.dp))
                 }
             }
             controlPanelContent()
         }
     }
     if (layout == WorkspaceLayout.MOBILE && controlDrawerOpen) {
-        ModalBottomSheet(onDismissRequest = { onControlDrawerOpenChange(false) }) {
+        ModalBottomSheet(
+            onDismissRequest = { onControlDrawerOpenChange(false) },
+            dragHandle = null,
+            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+        ) {
             controlDrawerContent()
         }
     }
@@ -398,47 +509,16 @@ fun CompareScreen(
             }
         },
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Compare, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-                        Column(Modifier.padding(start = 8.dp)) {
-                            Text(
-                                sessionName.ifBlank { if (videos.size > 2) "${videos.size} 路视频对比" else "双视频对比" },
-                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                if (videos.size > 2) "${videos.size} 路 · ${videos.firstOrNull { it.isReference }?.metadata?.displayName ?: "本地观察工作区"}" else videos.firstOrNull { it.isReference }?.metadata?.displayName ?: "本地观察工作区",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    if (page == ComparePage.WORKSPACE) {
-                        TextButton(onClick = { onControlDrawerOpenChange(true) }) {
-                            Icon(Icons.Default.Tune, "控制", modifier = Modifier.size(19.dp))
-                            Text("控制")
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.padding(end = 4.dp).clip(RoundedCornerShape(50)).clickable { showDecoderSheet = true },
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)))
-                                Text(" " + decoderMode.label, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                    IconButton(onClick = onMoreActions) { Icon(Icons.Default.Difference, "更多操作") }
-                },
+            ComparisonTopBar(
+                page = page,
+                isDesktop = layout == WorkspaceLayout.DESKTOP,
+                sessionName = sessionName,
+                routeCount = videos.size,
+                inspectionPositionMs = inspectionPositionMs,
+                decoderLabel = decoderMode.label,
+                onOpenControl = { onControlDrawerOpenChange(true) },
+                onOpenDecoder = { showDecoderSheet = true },
+                onMoreActions = { showMoreActions = true },
             )
         },
     ) { padding ->
@@ -568,6 +648,37 @@ fun CompareScreen(
         }
         }
     }
+    if (showMoreActions) {
+        val density = LocalDensity.current
+        Popup(
+            alignment = Alignment.TopEnd,
+            offset = IntOffset(with(density) { (-12).dp.roundToPx() }, with(density) { 64.dp.roundToPx() }),
+            onDismissRequest = { showMoreActions = false },
+        ) {
+            Surface(
+                modifier = Modifier.width(190.dp),
+                shape = RoundedCornerShape(9.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 8.dp,
+            ) {
+                Column(Modifier.padding(vertical = 4.dp)) {
+                    TopMoreMenuItem(Icons.Default.PhotoCamera, "保存参考帧") {
+                        showMoreActions = false
+                        onCaptureReferenceFrame()
+                    }
+                    TopMoreMenuItem(Icons.Default.Analytics, "保存差异图") {
+                        showMoreActions = false
+                        onSaveDifferenceFrame()
+                    }
+                    TopMoreMenuItem(Icons.Default.FolderOpen, "重新选择视频") {
+                        showMoreActions = false
+                        onChooseVideos()
+                    }
+                }
+            }
+        }
+    }
     if (layout == WorkspaceLayout.DESKTOP && controlDrawerOpen) {
         Dialog(
             onDismissRequest = { onControlDrawerOpenChange(false) },
@@ -576,7 +687,7 @@ fun CompareScreen(
             Box(Modifier.fillMaxSize()) {
                 Surface(
                     Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(380.dp),
-                    color = MaterialTheme.colorScheme.background,
+                    color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 12.dp,
                 ) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {

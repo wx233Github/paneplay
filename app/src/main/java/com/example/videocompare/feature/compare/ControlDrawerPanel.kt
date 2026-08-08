@@ -1,13 +1,17 @@
 package com.example.videocompare.feature.compare
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,9 +41,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,8 +105,8 @@ internal fun ControlDrawerPanel(
     var stepDraft by remember { mutableStateOf(stepMs.toString()) }
 
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (isFrameOperationRunning || activeOperationMessage != null) {
             Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp))
@@ -118,17 +124,17 @@ internal fun ControlDrawerPanel(
                     Text(
                         "${videoLabel(video)} · ${formatOffset(offset)}",
                         Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        TextButton(onClick = { onOffsetChange(video.id, offset - 100L) }) { Text("提前100") }
-                        TextButton(onClick = { onOffsetChange(video.id, offset + 100L) }) { Text("延后100") }
-                        TextButton(onClick = {
+                        DrawerAction("提前100") { onOffsetChange(video.id, offset - 100L) }
+                        DrawerAction("延后100") { onOffsetChange(video.id, offset + 100L) }
+                        DrawerAction("自定义") {
                             offsetDraft = offset.toString()
                             customOffsetIndex = video.id
-                        }) { Text("自定义") }
+                        }
                     }
                 }
             }
@@ -137,12 +143,12 @@ internal fun ControlDrawerPanel(
                 loopStartMs >= 0L -> "起点 ${formatTime(loopStartMs)}"
                 else -> "未设置"
             }
-            Text("循环播放", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+            Text("循环播放", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
             Text(loopValue, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(selected = loopStartMs >= 0L, onClick = onSetLoopStart, label = { Text("设起点") })
-                FilterChip(selected = loopEndMs > loopStartMs && loopStartMs >= 0L, onClick = onSetLoopEnd, label = { Text("设终点") })
-                FilterChip(selected = false, onClick = onClearLoop, label = { Text("清除") })
+                DrawerAction("设起点", selected = loopStartMs >= 0L, onClick = onSetLoopStart)
+                DrawerAction("设终点", selected = loopEndMs > loopStartMs && loopStartMs >= 0L, onClick = onSetLoopEnd)
+                DrawerAction("清除", onClick = onClearLoop)
             }
         }
 
@@ -180,26 +186,20 @@ internal fun ControlDrawerPanel(
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 InspectionSettings.stepOptionsMs.forEach { option ->
-                    FilterChip(
+                    DrawerAction(
+                        formatStepValue(option),
                         selected = stepMode == StepMode.TIME && stepMs == option,
                         onClick = { onStepChange(option) },
-                        label = { Text(formatStepValue(option)) },
                     )
                 }
-                FilterChip(
-                    selected = false,
-                    onClick = { stepDraft = stepMs.toString(); customStepVisible = true },
-                    label = { Text("自定义") },
-                )
+                DrawerAction("自定义", onClick = { stepDraft = stepMs.toString(); customStepVisible = true })
             }
         }
 
         DrawerGroup(Icons.Default.Visibility, "画面覆盖") {
             DrawerSwitchRow("视频标识与参数", isVideoOverlayEnabled, onVideoOverlayEnabledChange)
             DrawerSwitchRow("性能覆盖", performanceOverlayEnabled, onPerformanceOverlayEnabledChange)
-            TextButton(onClick = { bufferDetailsVisible = !bufferDetailsVisible }) {
-                Text(if (bufferDetailsVisible) "收起缓冲统计" else "缓冲统计 · ${videos.size} 路")
-            }
+            DrawerAction(if (bufferDetailsVisible) "收起缓冲统计" else "缓冲统计 · ${videos.size} 路", onClick = { bufferDetailsVisible = !bufferDetailsVisible })
             if (bufferDetailsVisible) {
                 videos.forEach { video ->
                     val stats = bufferingStats[video.id]
@@ -207,7 +207,7 @@ internal fun ControlDrawerPanel(
                     val seconds = stats?.totalSeconds ?: 0L
                     DrawerStatRow("${videoLabel(video)} · ${metadataLabel(video)}", if (count > 0) "$count 次 / ${seconds}s" else "READY · 缓冲 0 次")
                 }
-                TextButton(onClick = onResetPerformance) { Text("重置统计") }
+                DrawerAction("重置统计", onClick = onResetPerformance)
             }
         }
 
@@ -218,12 +218,15 @@ internal fun ControlDrawerPanel(
                 options = videos.map { it.id to videoLabel(it) },
                 onSelect = onAudioSourceChange,
             )
-            Text("音量 $audioVolumePercent%", style = MaterialTheme.typography.labelMedium)
-            Slider(
-                value = audioVolumePercent.toFloat(),
-                onValueChange = { onAudioVolumeChange(it.toLong()) },
-                valueRange = 0f..100f,
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("音量 $audioVolumePercent%", Modifier.weight(1f), fontSize = 11.sp)
+                Slider(
+                    value = audioVolumePercent.toFloat(),
+                    onValueChange = { onAudioVolumeChange(it.toLong()) },
+                    valueRange = 0f..100f,
+                    modifier = Modifier.width(140.dp),
+                )
+            }
         }
     }
 
@@ -279,13 +282,30 @@ private fun DrawerGroup(
     title: String,
     content: @Composable () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
         }
-        HorizontalDivider()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         content()
+    }
+}
+
+@Composable
+private fun DrawerAction(label: String, selected: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .height(36.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 3.dp)
+            .clip(RoundedCornerShape(if (selected) 999.dp else 6.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
+            .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(if (selected) 999.dp else 6.dp))
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -298,20 +318,24 @@ private fun <T> DrawerChoiceRow(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().clickable { expanded = true }.padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label, Modifier.weight(1f), fontSize = 13.sp)
-            Text(value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(" ▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { (option, optionLabel) ->
-                DropdownMenuItem(
-                    text = { Text(optionLabel) },
-                    onClick = { onSelect(option); expanded = false },
-                )
+        Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(
+                Modifier.height(36.dp).clip(RoundedCornerShape(7.dp)).clickable { expanded = true }.padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(value, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(" ▾", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    options.forEach { (option, optionLabel) ->
+                        DropdownMenuItem(
+                            text = { Text(optionLabel, fontSize = 13.sp) },
+                            onClick = { onSelect(option); expanded = false },
+                        )
+                    }
+                }
             }
         }
     }
@@ -319,9 +343,27 @@ private fun <T> DrawerChoiceRow(
 
 @Composable
 private fun DrawerSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), fontSize = 13.sp)
-        Switch(checked = checked, onCheckedChange = onChange)
+        Box(
+            Modifier.size(48.dp).clickable { onChange(!checked) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.width(36.dp).height(20.dp).clip(RoundedCornerShape(999.dp)).background(
+                    if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                ).border(1.dp, if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, RoundedCornerShape(999.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 3.dp),
+                    horizontalArrangement = if (checked) Arrangement.End else Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(14.dp).clip(RoundedCornerShape(999.dp)).background(if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.outline))
+                }
+            }
+        }
     }
 }
 

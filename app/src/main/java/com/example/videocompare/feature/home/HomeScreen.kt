@@ -2,6 +2,7 @@ package com.example.videocompare.feature.home
 
 import android.content.res.Configuration
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -15,8 +16,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -25,6 +29,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
@@ -38,6 +43,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
@@ -56,12 +62,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.videocompare.navigation.AppDestination
 import com.example.videocompare.navigation.WorkspaceNavigationBar
 import com.example.videocompare.navigation.WorkspaceNavigationRail
@@ -105,6 +115,11 @@ fun HomeScreen(
             SessionSort.NAME -> sessions.sortedBy { it.name.lowercase() }
         }
     }
+    val pagePadding = if (layout == WorkspaceLayout.MOBILE) {
+        PaddingValues(horizontal = 12.dp, vertical = 18.dp)
+    } else {
+        PaddingValues(horizontal = 32.dp, vertical = 26.dp)
+    }
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
             snackbarHostState.showSnackbar(it)
@@ -134,25 +149,7 @@ fun HomeScreen(
             }
         },
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Default.Compare,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Text(
-                            "VideoCompare",
-                            modifier = Modifier.padding(start = 8.dp),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                        )
-                    }
-                },
-                actions = { IconButton(onClick = { showThemeSheet = true }) { Icon(Icons.Default.Settings, "设置") } },
-            )
+            ProjectBrandTopBar(onSettings = { showThemeSheet = true })
         },
     ) { insets ->
         Row(Modifier.fillMaxSize().padding(insets)) {
@@ -169,7 +166,7 @@ fun HomeScreen(
             }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 38.dp),
+                contentPadding = pagePadding,
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
             item { ProjectPageHeader() }
@@ -214,45 +211,164 @@ fun HomeScreen(
     }
     }
     if (showThemeSheet) {
-        ModalBottomSheet(onDismissRequest = { showThemeSheet = false }) {
-            Text("设置", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(24.dp, 8.dp))
-            Text("解码方式", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp, 20.dp, 24.dp, 4.dp))
-            Text("切换后下次打开视频时生效；软解更省硬件，但高码率/4K 可能卡顿",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp),
-            )
-            com.example.videocompare.playback.DecoderMode.entries.forEach { mode ->
-                Row(
-                    Modifier.fillMaxWidth().clickable {
-                        onDecoderModeChange(mode)
-                        showThemeSheet = false
-                    }.padding(horizontal = 24.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+        Dialog(
+            onDismissRequest = { showThemeSheet = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 650.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 18.dp,
+            ) {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()).padding(17.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(mode.label, style = MaterialTheme.typography.bodyLarge)
-                        Text(mode.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("设置", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            Text(
+                                "影响整个 VideoCompare 工作区的显示和播放偏好。",
+                                modifier = Modifier.padding(top = 6.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        CompactSettingsIcon("关闭设置") { showThemeSheet = false }
                     }
-                    if (mode == decoderMode) Text("已选", color = MaterialTheme.colorScheme.primary)
+                    SettingsSectionTitle("播放")
+                    SettingsChoiceRow("解码方式") {
+                        com.example.videocompare.playback.DecoderMode.entries.forEach { mode ->
+                            CompactSettingsChoice(mode.label, mode == decoderMode) { onDecoderModeChange(mode) }
+                        }
+                    }
+                    SettingsChoiceRow("主题") {
+                        ThemeMode.entries.forEach { mode ->
+                            CompactSettingsChoice(mode.label, mode == themeMode) { onThemeModeChange(mode) }
+                        }
+                    }
+                    Text(
+                        "切换后下次打开视频时生效；软解更省硬件，但高码率/4K 可能卡顿。",
+                        modifier = Modifier.padding(top = 2.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp,
+                    )
+                    SettingsSectionTitle("诊断")
+                    SettingsActionRow("本地崩溃报告") {
+                        CompactSettingsButton("导出", enabled = crashReportAvailable, onClick = onExportCrashReport)
+                    }
+                    SettingsActionRow("应用版本") {
+                        Text("0.1.0 · arm64", fontSize = 10.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.End) {
+                        CompactSettingsButton("完成", primary = true) { showThemeSheet = false }
+                    }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Text("主题模式", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp, 12.dp, 24.dp, 4.dp))
-            ThemeMode.entries.forEach { mode ->
-                Row(
-                    Modifier.fillMaxWidth().clickable {
-                        onThemeModeChange(mode)
-                        showThemeSheet = false
-                    }.padding(horizontal = 24.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(mode.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    if (mode == themeMode) Text("已选", color = MaterialTheme.colorScheme.primary)
-                }
-            }
-            Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+@Composable
+private fun ProjectBrandTopBar(onSettings: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().statusBarsPadding(),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 0.dp,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.Compare, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(17.dp))
+            }
+            Text("VideoCompare", Modifier.padding(start = 9.dp), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.size(48.dp).clip(RoundedCornerShape(9.dp)).clickable(onClick = onSettings),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionTitle(title: String) {
+    Text(
+        title,
+        modifier = Modifier.padding(top = 17.dp, bottom = 6.dp),
+        color = MaterialTheme.colorScheme.primary,
+        fontSize = 12.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+    )
+}
+
+@Composable
+private fun SettingsChoiceRow(label: String, content: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) { content() }
+    }
+}
+
+@Composable
+private fun SettingsActionRow(label: String, content: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 36.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        content()
+    }
+}
+
+@Composable
+private fun CompactSettingsChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.height(36.dp).clickable(onClick = onClick).padding(vertical = 3.dp).clip(RoundedCornerShape(999.dp)).background(
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+        ).border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(999.dp)).padding(horizontal = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun CompactSettingsButton(label: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier.height(36.dp).clickable(enabled = enabled, onClick = onClick).padding(vertical = 2.dp).clip(RoundedCornerShape(9.dp)).background(
+            when {
+                primary -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.surface
+            },
+        ).border(1.dp, if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(9.dp)).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = when {
+            primary -> MaterialTheme.colorScheme.onPrimary
+            enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+        })
+    }
+}
+
+@Composable
+private fun CompactSettingsIcon(contentDescription: String, onClick: () -> Unit) {
+    Box(Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text("×", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -277,18 +393,24 @@ private fun NewProjectEntry(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = 74.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer)
+            .background(MaterialTheme.colorScheme.primary)
             .clickable(onClick = onSelectVideos)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text("新建对比", fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-            Text("导入 2~4 路视频并确认角色", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(
+            Modifier.size(38.dp).border(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.36f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
         }
-        Icon(Icons.AutoMirrored.Filled.ArrowForward, "新建对比", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text("新建对比", fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+            Text("导入 2~4 路视频并确认角色", fontSize = 10.sp, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.76f))
+        }
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, "新建对比", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -301,23 +423,30 @@ private fun ContinueProjectEntry(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = 74.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
             .clickable(onClick = onOpen)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.PlayArrow, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        }
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text("继续观察", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(session.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("继续观察", fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text(session.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 "${session.videoUris.size} 路 · ${SessionPresentation.lastOpenedAt(session.updatedAtMs)} · ${session.markers.size} 个标记",
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Icon(Icons.AutoMirrored.Filled.ArrowForward, "继续观察", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, "继续观察", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -333,13 +462,12 @@ private fun SessionsHeading(sort: SessionSort, onSortChange: (SessionSort) -> Un
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-        Text(" 最近会话", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-        TextButton(onClick = { onSortChange(if (sort == SessionSort.RECENT) SessionSort.NAME else SessionSort.RECENT) }) {
-            Text(
-                if (sort == SessionSort.RECENT) "最近更新 ▾" else "名称 ▾",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Text("最近会话", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.weight(1f))
+        Box(
+            Modifier.height(36.dp).clickable { onSortChange(if (sort == SessionSort.RECENT) SessionSort.NAME else SessionSort.RECENT) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(if (sort == SessionSort.RECENT) "最近更新 ▾" else "名称 ▾", fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -366,14 +494,15 @@ private fun ProjectRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     session.name,
-                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = 13.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "${session.videoUris.size} 路",
-                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Icon(
@@ -384,14 +513,14 @@ private fun ProjectRow(
                     )
                     Text(
                         SessionPresentation.lastOpenedAt(session.updatedAtMs),
-                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, "打开会话", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(25.dp))
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, "打开会话", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
         if (menuExpanded) {
@@ -436,8 +565,9 @@ private fun ProjectThumbnail(session: ComparisonSession) {
     } else {
         listOf(Color(0xFF6F968C), Color(0xFF1A2A2B), Color(0xFFA9AA7C))
     }
+    val thumbnailSize = if (LocalConfiguration.current.screenWidthDp >= 600) 86.dp to 52.dp else 68.dp to 46.dp
     Box(
-        Modifier.size(92.dp, 58.dp).clip(MaterialTheme.shapes.medium).background(Brush.linearGradient(colors)),
+        Modifier.size(thumbnailSize.first, thumbnailSize.second).clip(MaterialTheme.shapes.medium).background(Brush.linearGradient(colors)),
         contentAlignment = Alignment.Center,
     ) {
         if (thumbnail != null) {

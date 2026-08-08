@@ -2,10 +2,13 @@ package com.example.videocompare.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 /** 对齐 v4.2 原型的亮色色板：浅灰绿底 + 浅绿层次 + 深森林绿强调 + 琥珀辅助 */
 private val LightColors = lightColorScheme(
@@ -23,11 +26,12 @@ private val LightColors = lightColorScheme(
     onTertiaryContainer = Color(0xFF4A2E00),
     background = Color(0xFFF4F7F4),
     onBackground = Color(0xFF17231D),
-    surface = Color(0xFFF4F7F4),
+    surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF17231D),
     surfaceVariant = Color(0xFFE4ECE6),
     onSurfaceVariant = Color(0xFF54635A),
     surfaceContainer = Color(0xFFEEF4EF),
+    surfaceContainerLow = Color(0xFFFFFFFF),
     surfaceContainerHigh = Color(0xFFE4ECE6),
     surfaceContainerHighest = Color(0xFFD9E2DB),
     outline = Color(0xFF8FA396),
@@ -36,6 +40,14 @@ private val LightColors = lightColorScheme(
     onError = Color.White,
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
+)
+
+/** 与 HTML v4.2 的卡片和控件圆角保持一致。 */
+private val AppShapes = Shapes(
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(16.dp),
 )
 
 /** 与浅灰绿晨光配套的深色色板（跟随系统/深色模式时保持一致的产品语言） */
@@ -59,6 +71,7 @@ private val DarkColors = darkColorScheme(
     surfaceVariant = Color(0xFF49453F),
     onSurfaceVariant = Color(0xFFC6C2BC),
     surfaceContainer = Color(0xFF211F1B),
+    surfaceContainerLow = Color(0xFF1D1B18),
     surfaceContainerHigh = Color(0xFF2B2924),
     surfaceContainerHighest = Color(0xFF36332E),
     outline = Color(0xFF938F89),
@@ -81,5 +94,5 @@ fun VideoCompareTheme(
     }
     val colors = if (darkTheme) DarkColors else LightColors
 
-    MaterialTheme(colorScheme = colors, content = content)
+    MaterialTheme(colorScheme = colors, shapes = AppShapes, content = content)
 }

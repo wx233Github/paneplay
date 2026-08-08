@@ -1,12 +1,17 @@
 package com.example.videocompare.feature.compare
 
 import android.graphics.RectF
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -35,6 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -214,7 +221,7 @@ private fun InspectionVisual(
     target: CompareVideo?,
     inspectionModeLabel: String,
 ) {
-    Surface(Modifier.fillMaxWidth()) {
+    InspectionCard {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Visibility, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
@@ -290,37 +297,25 @@ private fun InspectionTools(
     onEditMarker: (Int, String) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-        Surface(Modifier.fillMaxWidth()) {
+        InspectionCard {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("检查方式", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     InspectionMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = inspectionMode == mode,
-                            onClick = { onInspectionModeChange(mode) },
-                            label = { Text(mode.label) },
-                        )
+                        CompactInspectionChip(mode.label, selected = inspectionMode == mode) { onInspectionModeChange(mode) }
                     }
                 }
                 if (inspectionMode == InspectionMode.BLINK) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(300L, 500L, 800L, 1_200L).forEach { interval ->
-                            FilterChip(
-                                selected = blinkIntervalMs == interval,
-                                onClick = { onBlinkIntervalChange(interval) },
-                                label = { Text("${interval}ms") },
-                            )
+                            CompactInspectionChip("${interval}ms", selected = blinkIntervalMs == interval) { onBlinkIntervalChange(interval) }
                         }
                     }
                 }
                 Text("分析目标", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp), modifier = Modifier.padding(top = 4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     videos.filterNot { it.isReference }.forEach { video ->
-                        FilterChip(
-                            selected = video.id == analysisTargetSource,
-                            onClick = { onAnalysisTargetChange(video.id) },
-                            label = { Text(inspectionVideoLabel(video)) },
-                        )
+                        CompactInspectionChip(inspectionVideoLabel(video), selected = video.id == analysisTargetSource) { onAnalysisTargetChange(video.id) }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -334,25 +329,29 @@ private fun InspectionTools(
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    TextButton(onClick = { onRoiModeChange(!isRoiMode) }) {
-                        Text(if (isRoiMode) "结束框选" else "框选 ROI")
-                    }
+                    CompactInspectionTextAction(if (isRoiMode) "结束框选" else "框选 ROI") { onRoiModeChange(!isRoiMode) }
                 }
                 if (roiRect != null) {
-                    TextButton(onClick = { onRoiChange(null); onRoiModeChange(false) }) { Text("清除 ROI") }
+                    CompactInspectionTextAction("清除 ROI") { onRoiChange(null); onRoiModeChange(false) }
                 }
-                OutlinedButton(onClick = onOpenFrameInspection, enabled = !isFrameOperationRunning, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.PhotoCamera, null, modifier = Modifier.size(17.dp))
-                    Text("打开暂停帧检查", modifier = Modifier.padding(start = 6.dp))
-                }
-                Button(onClick = onAnalyzeFrame, enabled = !isFrameOperationRunning, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Analytics, null, modifier = Modifier.size(17.dp))
-                    Text(if (isFrameOperationRunning) "正在分析当前帧…" else "分析当前帧 · PSNR / SSIM", modifier = Modifier.padding(start = 6.dp))
-                }
+                InspectionActionButton(
+                    label = "打开暂停帧检查",
+                    icon = Icons.Default.PhotoCamera,
+                    primary = false,
+                    enabled = !isFrameOperationRunning,
+                    onClick = onOpenFrameInspection,
+                )
+                InspectionActionButton(
+                    label = if (isFrameOperationRunning) "正在分析当前帧…" else "分析当前帧 · PSNR / SSIM",
+                    icon = Icons.Default.Analytics,
+                    primary = true,
+                    enabled = !isFrameOperationRunning,
+                    onClick = onAnalyzeFrame,
+                )
             }
         }
 
-        Surface(Modifier.fillMaxWidth()) {
+        InspectionCard {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("当前帧指标", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -370,14 +369,17 @@ private fun InspectionTools(
                     analysisMessage != null -> Text(analysisMessage, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), fontFamily = FontFamily.Monospace)
                     else -> Text("尚未生成指标。选择分析目标后执行当前帧分析。", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Button(onClick = onSaveObservation, enabled = !isFrameOperationRunning, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Check, null, modifier = Modifier.size(17.dp))
-                    Text("保存观察", modifier = Modifier.padding(start = 6.dp))
-                }
+                InspectionActionButton(
+                    label = "保存观察",
+                    icon = Icons.Default.Check,
+                    primary = true,
+                    enabled = !isFrameOperationRunning,
+                    onClick = onSaveObservation,
+                )
             }
         }
 
-        Surface(Modifier.fillMaxWidth()) {
+        InspectionCard {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("观察标记", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -406,8 +408,77 @@ private fun InspectionTools(
 }
 
 @Composable
+private fun InspectionCard(content: @Composable () -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 2.dp,
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun CompactInspectionChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(        Modifier
+            .height(36.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 3.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
+            .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun CompactInspectionTextAction(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.height(36.dp).clickable(onClick = onClick).padding(vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun InspectionActionButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    primary: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .clickable(enabled = enabled, onClick = onClick)
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
+            .border(1.dp, if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(9.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(icon, null, modifier = Modifier.size(17.dp), tint = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary)
+            Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+@Composable
 private fun MetricValue(label: String, value: String, modifier: Modifier) {
-    Surface(modifier.widthIn(min = 0.dp)) {
+    Surface(
+        modifier.widthIn(min = 0.dp),
+        shape = RoundedCornerShape(9.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
         Column(Modifier.padding(10.dp)) {
             Text(value, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), fontFamily = FontFamily.Monospace)
             Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
