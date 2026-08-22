@@ -12,7 +12,7 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 
 | 层 | 选型 |
 |----|------|
-| UI | Jetpack Compose + Material 3（手机与宽屏共用同一主内容结构）；主题「晨光」色板：暖白底 `#FAF8F5` + 森林绿 `#2E7D5B` 强调 + 琥珀 `#C96F00` 辅助，深色配套；卡片圆角统一小圆角（10~14dp） |
+| UI | Jetpack Compose + Material 3；统一由 `MaterialTheme(colorScheme, typography, shapes)` 提供颜色、排版和形状 token，手机/横屏通过 Material 3 自适应导航与窗口尺寸适配；媒体 overlay 允许自定义布局，但按钮、状态、文字和触控语义必须复用 M3 组件与主题 |
 | 播放 | Media3 ExoPlayer，每路一个独立播放器，视频表面 `TextureView` + 固定 16:9 |
 | 构建 | AGP 8.7.3 / Kotlin 2.0.21 / Compose BOM 2024.12.01 / Gradle 8.10.2 / JDK 17 / compileSdk 35 / minSdk 29 |
 
@@ -28,6 +28,26 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 | `diagnostics/` `export/` `feedback/` | 崩溃报告、观察证据导出、UI 反馈 |
 | `selection/` `navigation/` `ui/theme/` | 多选导入、导航、主题 |
 
+## Material 3 UI 架构约束
+
+> 详细实施顺序和验收项见 `ui-prototype/MD3-REFACTOR-PLAN.md`。设计与实现以 Android Compose 为主，静态 HTML 只做行为镜像，禁止用静态稿反向决定 Android 架构。
+
+- **官方基线**：遵循 Android 官方 Compose Material 3 文档；主题必须统一定义 `ColorScheme`、`Typography`、`Shapes`，页面和组件通过 `MaterialTheme` 读取 token，不在业务组件散落 raw hex、临时字号和无规则圆角。
+- **顶级页面**：保留 `PROJECTS`（项目）、`COMPARE`（对比）、`INSPECT`（检查）三个真实目的地。检查与分析必须是页面级功能，不得压缩成播放器小弹窗；暂停帧像素查看可作为检查页内部 Dialog/Sheet。
+- **自适应导航**：紧凑手机使用 `NavigationBar`；横屏/中等及展开窗口使用 `NavigationRail` 或 `NavigationSuiteScaffold`。删除“宽屏/手机预览开关”不等于删除产品导航或横屏自适应。
+- **页面壳**：使用 `Scaffold` + 小型 `TopAppBar`。TopAppBar 只承载导航图标、一个标题和 1~2 个关键操作；禁止自绘品牌 Hero 顶栏、重复设置入口和两行操作栏。
+- **组件优先**：优先使用稳定版 M3 `IconButton`/`FilledIconButton`/`FilledTonalIconButton`、`SingleChoiceSegmentedButtonRow`、`Slider`、`Switch`、`DropdownMenu`、`Dialog`、`ModalBottomSheet`、`SnackbarHost`。禁止为已有 M3 组件再造低配 CSS/Compose 仿制品。
+- **播放器内容优先**：对比页打开后视频必须成为首屏主体。高频全局动作限于播放全部、同步恢复、监听音频、屏幕亮度、检查、控制；屏幕方向、分屏/同画布、解码、速度、循环、性能和导出进入更多菜单或控制面板。
+- **分屏与同画布**：竖屏分屏为单列 16:9 视频；横屏/展开窗口使用 2×2 稳定网格。同画布只显示复合画布和选中路轻量控制，不重复绘制四套完整进度条。
+- **单路控制层**：控制层必须位于该路视频内部；播放中自动隐藏，暂停、点击、拖动或选中后出现。性能遥测不得遮挡进度和播放控件；状态优先级为 `ERROR > BUFFERING > SELECTED > READY`。
+- **右上角按钮语义**：每路视频右上角文件夹 `IconButton` 只表示“更换该路视频资源”，不得与 retry/刷新混用。点击后打开 `ActivityResultContracts.OpenDocument`（`video/*`），保留该路角色和 offset，替换 URI/metadata/thumbnail 并重建该路播放器，不改变参考路和逻辑时间轴。`retry` 只用于 DEGRADED/ERROR 的解码恢复。
+- **检查页职责**：提供冻结位置、参考/目标帧、对照/闪烁/叠加/擦除/热力图、分析目标、ROI、当前帧 PSNR/SSIM、标记和证据导出。控制面板不得重复承载完整检查页功能。
+- **设置与控制**：手机控制面板使用 `ModalBottomSheet`；设置使用标准 Dialog 或完整设置页。设置至少覆盖解码方式、主题、诊断报告和版本信息；亮度与屏幕方向是播放器运行时工具，不作为启动偏好重复出现。
+- **视觉方向**：简约手机工具界面，真实视频优先、低装饰、少容器、少阴影、单一强调色。禁止整页渐变、营销式 Hero、连续嵌套卡片、巨大黑色胶囊、Emoji/文字伪图标和仅凭颜色表达状态。
+- **排版与形状**：使用 M3 类型角色（`titleLarge/Medium/Small`、`bodyLarge/Medium/Small`、`labelLarge/Medium/Small`）；正文不得降到 8~10sp。统一形状比例：small 8dp、medium 12dp、large 16dp、extraLarge 24dp；图标按钮保持 Material 最小触控目标。
+- **版本边界**：项目当前 Compose BOM 为 `2024.12.01`；使用该版本稳定提供的 Material 3 API。未经依赖升级确认，不直接采用最新 M3 Expressive 实验 API。
+- **验收门禁**：UI 结构变更至少完成编译、JVM 单测、320/390dp 手机截图、横屏截图及文本/控件溢出检查；播放连续性、多路渲染、控制层自动隐藏、资源替换、ROI、主题和屏幕方向必须真机确认。
+
 ## 架构约束（改代码前必读）
 
 - **逻辑时间轴**：以参考路为锚点，`logicalPosition = ref 位置`；各路目标位置 = `logical + offset`。
@@ -40,7 +60,6 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 - **播放状态**：用户播放意图与单路 READY/BUFFERING 分离；未 READY 的路不参与漂移/FPS/性能统计。
 - **预检**：4K/HDR/DV 走保守加载、低缓冲、不自动重定位；未知 metadata 交给 Media3 尝试，不臆断高风险。
 - **解码方式**：设置可切换硬解/纯软解，`DecoderMode` 持久化 `decoder_mode`；Media3 1.5.x 无 `MediaCodecVideoDecoderFactory`，软硬解通过 `DefaultRenderersFactory.setMediaCodecSelector` 控制（软解 selector 过滤 `softwareOnly`）；切换需重建播放器，工作区顶部也可直接切（保留观察状态，等全部 READY 后 seek 回原位置）；软解模式不提示硬件解码器数量，改为 CPU 提示。
-- **显示布局**：`ComparisonDisplayMode.SPLIT` 保持各路独立分屏；`SAME_CANVAS` 只改变 Compose 外层布局，把独立 ExoPlayer/TextureView 放进统一画布容器；两种模式都必须继续使用同一逻辑时间轴和 `PlaybackCoordinator`，禁止为画布模式复制播放/seek 核心。
 - **seek 后防来回抽动**：显式 seek 后 2 秒内 `correctDrift` 不做 reseek（速度微调平滑追上，`lastExplicitSeekAtMs` 节流）；`playAt`/`playSource` 追位置阈值 250ms（纠偏阈值内直接播不 seek）；seek 提交后 1.5s 内位置循环不回写逻辑位置（参考路收敛中，避免进度条跳到目标又被拉回）。
 - **seek 预览**：预览图只在拖动进度条时出现（位移超阈值才算拖动）；点击（无移动）不显示预览直接 seek；拖动中缓存命中秒出帧，未命中先占位、提取完成替换，手势结束立即清空。
 
@@ -87,3 +106,15 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 - 单元测试覆盖关键路径/边界/错误路径，改动同步补测试。
 - 播放连续性、缓冲提示、ROI 手势、主题切换、能力告警、多路渲染必须真机确认，不能仅凭构建成功宣称完成。
 - 提交信息格式：`<type>(scope): <中文摘要>`，如 `fix(playback): seek 对齐后再统一播放`。
+
+## 会话交接（2026-08-21）：回退到 17803cb 基线重做
+
+**决策**：Android 侧 MD3 阶段 1-5 改动（Theme/页面壳/VideoControlOverlay/GlobalPlayerToolbar/ModalBottomSheet 等未提交草稿）整体视为未验收草稿，回退到 `17803cb`（v4.2 壳层）基线重做。用户纠正方向：参考 Google M3 官方规范 + 静态原型验收，先静态、先规划，再迁移 Android。
+
+**保留物**：
+- `ui-prototype/md3-preview.html` + `md3-prototype.css` + `md3-prototype.js`：纯 Google M3 浅色静态原型（无底栏/侧栏、竖屏四路单列、横屏 2×2、检查页经播放器工具进入），**唯一验收基准**，均为未跟踪文件，回退不受影响。预览：`http://127.0.0.1:4173/md3-preview.html`
+- 未提交改动备份：`/tmp/rollback-backup/`（临时目录，可能被系统清理，需要时从 git 恢复）
+
+**迁移计划**（记忆 #105）：0 状态模型 → 1 应用壳层 → 2 项目库 → 3 导入确认 → 4 共享视频显示 → 5 控制抽屉 → 6 检查证据 → 7 多路预览与弹窗 → 8 完整验证。播放/seek/同步/分析核心保持不动。
+
+**注意**：pi-web 的 magic-context 打 tag 补丁在 `node_modules` 的 `dist/index.js`，`pi update`/重装会覆盖，需按记忆 #130 重打。
