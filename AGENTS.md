@@ -30,7 +30,7 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 
 ## Material 3 UI 架构约束
 
-> 详细实施顺序和验收项见 `ui-prototype/MD3-REFACTOR-PLAN.md`。设计与实现以 Android Compose 为主，静态 HTML 只做行为镜像，禁止用静态稿反向决定 Android 架构。
+> 详细实施顺序和验收项见 `ui-prototype/MD3-REFACTOR-PLAN.md`（阶段 1-5）、`ui-prototype/MD3-LIVE-REBUILD-PLAN.md`（重建缺口 G1-G33 决策）、`ui-prototype/MD3-LIVE-EXECUTION-ORDER.md`（R1-R6 执行）、`ui-prototype/MD3-LIVE-DEVICE-ACCEPTANCE.md`（真机验收 D1-D31）。设计与实现以 Android Compose 为主，静态 HTML 只做行为镜像，禁止用静态稿反向决定 Android 架构。
 
 - **官方基线**：遵循 Android 官方 Compose Material 3 文档；主题必须统一定义 `ColorScheme`、`Typography`、`Shapes`，页面和组件通过 `MaterialTheme` 读取 token，不在业务组件散落 raw hex、临时字号和无规则圆角。
 - **页面关系**：项目库是应用入口；打开会话进入独立播放器；检查由播放器全局工具进入页面级检查功能。播放器不放项目/对比/检查底栏或侧栏，返回项目库使用小型 TopAppBar 返回按钮。
@@ -108,15 +108,28 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 - 播放连续性、缓冲提示、ROI 手势、主题切换、能力告警、多路渲染必须真机确认，不能仅凭构建成功宣称完成。
 - 提交信息格式：`<type>(scope): <中文摘要>`，如 `fix(playback): seek 对齐后再统一播放`。
 
-## 会话交接（2026-08-21）：回退到 17803cb 基线重做
+## 会话交接（2026-08-28）：MD3-live 重建完成（R1-R6 + G19）
 
-**决策**：Android 侧 MD3 阶段 1-5 改动（Theme/页面壳/VideoControlOverlay/GlobalPlayerToolbar/ModalBottomSheet 等未提交草稿）整体视为未验收草稿，回退到 `17803cb`（v4.2 壳层）基线重做。用户纠正方向：参考 Google M3 官方规范 + 静态原型验收，先静态、先规划，再迁移 Android。
+**状态**：Android 侧按 `md3-live.html`（全内联无外部依赖版，97KB）重构，删掉旧 TransportBar 底座，能力全部归位到单路 tile / 控制面板 / 工具条。R1（工具条）/ R2（单路控制层）/ R3（删 TransportBar）/ R4（控制面板三组）/ R5（设置弹窗四组）/ R6（页面校准 + REF/换源/持久化 P0）+ G19（同画布选中路轻控）已完成并提交（`0b1c600`）。JVM 门禁（compile + 单测）全绿。
 
-**保留物**：
-- `ui-prototype/md3-preview.html` + `md3-prototype.css` + `md3-prototype.js`：Google M3 静态原型，**唯一验收基准**，均为未跟踪文件。预览：`http://127.0.0.1:4173/md3-preview.html`
-- 未提交改动备份：`/tmp/rollback-backup/`（临时目录，可能被系统清理，需要时从 git 恢复）
+**基准**：`ui-prototype/md3-live.html` 为唯一验收基准（未跟踪）；`md3-preview.html` 为旧基线（已被本大轮取代为顶栏播放键 + 顶部工具条，dock 已删）。
 
-**迁移计划**（记忆 #105）：0 状态模型 → 1 应用壳层 → 2 项目库 → 3 导入确认 → 4 共享视频显示 → 5 控制抽屉 → 6 检查证据 → 7 多路预览与弹窗 → 8 完整验证。播放/seek/同步/分析核心保持不动。
+**架构变更（相对 v4.2）**：
+- 删底部 `TransportBar`；播放/进度/时间/静音/标记、seek 时序（onSeekStart→Preview→Commit→End）全部归位单路 tile 控制层（播放中自动隐藏 + 淡入淡出）。
+- 全局工具条 7 格：播放全部（实心键）/同步恢复/音量 popover/屏幕亮度/布局/检查/控制。横屏右置纵向、竖屏顶部横向。
+- 控制面板三组：同步（参考路/偏移/循环）/ 播放与显示（布局/比较方式/闪烁/速度/步进/前后）/ 画面覆盖（视频标识/性能覆盖/缓冲统计）。
+- 设置弹窗四组：播放（解码）/ 外观（明暗 + 7 配色）/ 诊断（导出崩溃报告）/ 关于（版本 + 开源许可）。
+- 布局三态：分屏 / 紧凑同屏（一屏看全）/ 同画布（选中路轻控）。
+- 画面比例三档（适配/填充/裁剪）；单路更多菜单 = 添加标记/重新加载/画面比例/全屏播放。
+- 单路播放语义 B（逐路对齐逻辑时间轴再播，不毁同步）；速度/画面比例全局；默认全音频 + G17 回退预案。
+
+**保留物 / 未提交**：`ui-prototype/` 静态原型资产（md3-live.html、md3-preview.html、verify-md3.js 等）保持**未跟踪**验收基准现状；`/tmp/rollback-backup/`、`/tmp/phase1-backup/` 为临时目录，可能被清理，需要时从 git 恢复。
+
+**已知实现偏差（待收口）**：
+- 设置弹窗 md3-live 基准为居中 `.dialog`，Android 侧当前用 `ModalBottomSheet`（R5 延用原形态），基准为 Dialog，待收口改。
+- Android `PaletteAccent` 色值与 md3-live `--md-*` token 逐值镜像；`colorFor()` 的 7 swatch 为近似硬编码值，建议从 theme 读取。
+
+**下一步**：真机验收（清单见 `ui-prototype/MD3-LIVE-DEVICE-ACCEPTANCE.md`，D1-D31），重点 D22（G17 全音频回退）/D16（全屏 surface）/D17（方向重建丢状态）。本机无 Android 设备，需设备注入后逐项确认。
 
 **注意**：pi-web 的 magic-context 打 tag 补丁在 `node_modules` 的 `dist/index.js`，`pi update`/重装会覆盖，需按记忆 #130 重打。
 
@@ -158,4 +171,4 @@ NODE_PATH=$PW node ui-prototype/verify-md3.js
 - 数字检查抓不到「叠字」——绝对定位的覆盖层互相压时既不溢出也不裁切，必须单独算矩形交集。降级提示压住状态标签、同画布轻控压住相邻区徽章，都是靠这条抓出来的。
 - 改 `md3-prototype.js` 用短锚点或按行号 splice。该文件是超长单行模板串，长 `oldText` 匹配不可靠，曾因此把文件改坏（残留旧函数尾巴）。
 
-**下一步**：静态原型已验收完毕，Android 迁移按 `MD3-REFACTOR-PLAN.md` §13.11 从阶段 1（`Theme.kt` 补全 token）开始。阶段 1 的一份可用草稿在 `/tmp/phase1-backup/`（`phase1.patch` + `MediaTokens.kt`，本轮按用户要求退回，可作参考）。播放/seek/同步/分析核心保持不动。
+**下一步**：静态原型（`md3-live.html`）为唯一验收基准。Android 迁移 R1-R6 + G19 已完成并提交（`0b1c600`），转入真机验收（见 `MD3-LIVE-DEVICE-ACCEPTANCE.md`）。原型资产保持未跟踪。
