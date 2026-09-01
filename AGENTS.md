@@ -125,9 +125,9 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 
 **保留物 / 未提交**：`ui-prototype/` 静态原型资产（md3-live.html、md3-preview.html、verify-md3.js 等）保持**未跟踪**验收基准现状；`/tmp/rollback-backup/`、`/tmp/phase1-backup/` 为临时目录，可能被清理，需要时从 git 恢复。
 
-**已知实现偏差（待收口）**：
-- 设置弹窗 md3-live 基准为居中 `.dialog`，Android 侧当前用 `ModalBottomSheet`（R5 延用原形态），基准为 Dialog，待收口改。
-- Android `PaletteAccent` 色值与 md3-live `--md-*` token 逐值镜像；`colorFor()` 的 7 swatch 为近似硬编码值，建议从 theme 读取。
+**已知实现偏差（已收口）**：
+- 设置弹窗已按 md3-live 基准改居中 `Dialog`（`e3b42d4`）。
+- 配色 swatch 已改从 `Theme.kt` 的 `AppPalette.swatchColor()` 读取（`e3b42d4`），不再硬编码。
 
 **下一步**：真机验收（清单见 `ui-prototype/MD3-LIVE-DEVICE-ACCEPTANCE.md`，D1-D31），重点 D22（G17 全音频回退）/D16（全屏 surface）/D17（方向重建丢状态）。本机无 Android 设备，需设备注入后逐项确认。
 
