@@ -106,6 +106,9 @@ private fun accent(palette: AppPalette, dark: Boolean): PaletteAccent = when (pa
     )
 }
 
+/** 配色主色（swatch 与主题强调用），取自该配色的 accent.primary，跟随明暗。 */
+fun AppPalette.swatchColor(dark: Boolean): Color = accent(this, dark).primary
+
 /** 对所有配色一致的 surface 色阶 / 错误色 / 分隔线，与静态稿 `:root` 浅色逐值映射。 */
 private val LightSurfaceBase: ColorScheme = lightColorScheme(
     primary = Color(0xFF6750A4),

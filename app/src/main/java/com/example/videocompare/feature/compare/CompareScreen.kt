@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -147,6 +149,7 @@ import com.example.videocompare.analysis.SeekPreviewFrames
 import com.example.videocompare.playback.BufferingIndicatorPolicy
 import com.example.videocompare.playback.FrameStepPolicy
 import com.example.videocompare.ui.theme.AppPalette
+import com.example.videocompare.ui.theme.swatchColor
 import com.example.videocompare.ui.theme.ThemeMode
 import com.example.videocompare.playback.InspectionSettings
 import com.example.videocompare.playback.StepMode
@@ -687,74 +690,80 @@ fun CompareScreen(
         }
     }
     if (showSettingsSheet) {
-        ModalBottomSheet(onDismissRequest = { showSettingsSheet = false }) {
-            Column(Modifier.padding(horizontal = 24.dp)) {
-                Text("设置", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(vertical = 8.dp))
-                // 播放
-                Text("播放", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
-                com.example.videocompare.playback.DecoderMode.entries.forEach { mode ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onDecoderModeChange(mode) }.padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(mode.label, style = MaterialTheme.typography.bodyLarge)
-                            Text(mode.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (mode == decoderMode) Text("已选", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                HorizontalDivider()
-                // 外观
-                Text("外观", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
-                ThemeMode.entries.forEach { mode ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onThemeModeChange(mode) }.padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(mode.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        if (mode == themeMode) Text("已选", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                Text("配色方案", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
-                AppPalette.entries.forEach { p ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onPaletteChange(p) }.padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(colorFor(p, themeMode)))
-                        Text(p.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp).weight(1f))
-                        if (p == palette) Text("已选", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                HorizontalDivider()
-                // 诊断
-                Text("诊断", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
-                Row(
-                    Modifier.fillMaxWidth().clickable { onExportCrashReport() }.padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+        Dialog(onDismissRequest = { showSettingsSheet = false }) {
+            Surface(
+                modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Column(
+                    Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
                 ) {
-                    Text("导出崩溃报告", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(
+                        "设置",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                        modifier = Modifier.padding(vertical = 14.dp),
+                    )
+                    // 播放
+                    Text("播放", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+                    com.example.videocompare.playback.DecoderMode.entries.forEach { mode ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onDecoderModeChange(mode) }.padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(mode.label, style = MaterialTheme.typography.bodyLarge)
+                                Text(mode.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (mode == decoderMode) Text("已选", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    HorizontalDivider()
+                    // 外观
+                    Text("外观", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+                    ThemeMode.entries.forEach { mode ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onThemeModeChange(mode) }.padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(mode.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            if (mode == themeMode) Text("已选", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    Text("配色方案", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
+                    AppPalette.entries.forEach { p ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onPaletteChange(p) }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(p.swatchColor(isSystemInDarkTheme())),
+                            )
+                            Text(p.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp).weight(1f))
+                            if (p == palette) Text("已选", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    HorizontalDivider()
+                    // 诊断
+                    Text("诊断", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onExportCrashReport() }.padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("导出崩溃报告", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    }
+                    HorizontalDivider()
+                    // 关于
+                    Text("关于", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+                    Text("版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
+                    Text("基于 Media3 ExoPlayer · Jetpack Compose · Material 3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 16.dp))
+                    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { showSettingsSheet = false }) { Text("完成") }
+                    }
                 }
-                HorizontalDivider()
-                // 关于
-                Text("关于", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
-                Text("版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
-                Text("基于 Media3 ExoPlayer · Jetpack Compose · Material 3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 16.dp))
             }
         }
-    }
-}
-
-private fun colorFor(palette: AppPalette, mode: ThemeMode): Color {
-    return when (palette) {
-        AppPalette.PURPLE -> if (mode == ThemeMode.DARK) Color(0xFFD0BCFF) else Color(0xFF6750A4)
-        AppPalette.BLUE -> Color(0xFF2196F3)
-        AppPalette.GREEN -> Color(0xFF4CAF50)
-        AppPalette.ORANGE -> Color(0xFFFF9800)
-        AppPalette.ROSE -> Color(0xFFE91E63)
-        AppPalette.INDIGO -> Color(0xFF3F51B5)
-        AppPalette.TEAL -> Color(0xFF009688)
     }
 }
 
