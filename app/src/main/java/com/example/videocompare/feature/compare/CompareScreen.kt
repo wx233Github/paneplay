@@ -1,8 +1,8 @@
 package com.example.videocompare.feature.compare
 
-import android.content.res.Configuration
 import android.graphics.RectF
 import android.net.Uri
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
@@ -45,11 +45,15 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Pause
@@ -59,8 +63,12 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
@@ -71,6 +79,8 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.Switch
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -126,16 +136,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlin.math.roundToInt
 import com.example.videocompare.analysis.AlignmentMode
+import com.example.videocompare.BuildConfig
 import com.example.videocompare.navigation.AppDestination
-import com.example.videocompare.navigation.WorkspaceNavigationBar
-import com.example.videocompare.navigation.WorkspaceNavigationRail
 import com.example.videocompare.analysis.FramePair
 import com.example.videocompare.analysis.SeekPreviewFrames
 import com.example.videocompare.playback.BufferingIndicatorPolicy
 import com.example.videocompare.playback.FrameStepPolicy
+import com.example.videocompare.ui.theme.AppPalette
+import com.example.videocompare.ui.theme.ThemeMode
 import com.example.videocompare.playback.InspectionSettings
 import com.example.videocompare.playback.StepMode
 import com.example.videocompare.media.VideoMetadata
@@ -159,102 +171,34 @@ private enum class ComparePage(val label: String) {
 }
 
 
-@Composable
-private fun TopMoreMenuItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().height(36.dp).clickable(onClick = onClick).padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(icon, null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(label, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-    }
-}
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ComparisonTopBar(
     page: ComparePage,
-    isDesktop: Boolean,
     sessionName: String,
-    routeCount: Int,
-    inspectionPositionMs: Long,
-    decoderLabel: String,
-    onOpenControl: () -> Unit,
-    onOpenDecoder: () -> Unit,
+    onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
     onMoreActions: () -> Unit,
 ) {
-    val title = if (page == ComparePage.WORKSPACE) sessionName.ifBlank { "视频对比" } else "检查与分析"
-    val subtitle = if (page == ComparePage.WORKSPACE) {
-        "$routeCount 路 · 共享逻辑时间轴"
-    } else {
-        "当前帧 · ${formatTime(inspectionPositionMs)}"
-    }
-    Surface(
-        modifier = Modifier.fillMaxWidth().statusBarsPadding(),
-        color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        tonalElevation = 0.dp,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = if (isDesktop) 24.dp else 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (isDesktop) {
-                Text("VideoCompare", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                Spacer(Modifier.width(14.dp))
-                Box(Modifier.width(1.dp).height(24.dp).background(MaterialTheme.colorScheme.outlineVariant))
-                Spacer(Modifier.width(16.dp))
+    val title = if (page == ComparePage.WORKSPACE) sessionName.ifBlank { "视频对比" } else "检查当前帧"
+    TopAppBar(
+        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        },
+        actions = {
             if (page == ComparePage.WORKSPACE) {
-                CompactTopAction(icon = Icons.Default.Tune, label = "控制", onClick = onOpenControl)
-                Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), contentAlignment = Alignment.Center) {
-                    Surface(
-                        modifier = Modifier.height(34.dp).clickable(onClick = onOpenDecoder),
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)))
-                            Text(decoderLabel, fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        }
-                    }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Default.Settings, "设置")
                 }
             }
-            CompactTopAction(icon = Icons.Default.MoreVert, label = "更多操作", onClick = onMoreActions)
-        }
-    }
-}
-
-@Composable
-private fun CompactTopAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .sizeIn(minWidth = if (label == "控制") 58.dp else 48.dp, minHeight = 48.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-            if (label == "控制") Text(label, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        }
-    }
+            IconButton(onClick = onMoreActions) {
+                Icon(Icons.Default.MoreVert, "更多操作")
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -279,6 +223,12 @@ fun CompareScreen(
     playbackSpeed: Float,
     onPlaybackSpeedChange: (Float) -> Unit,
     onChooseVideos: () -> Unit,
+    onScreenOrientationChange: (Int) -> Unit,
+    onReplaceSource: (String) -> Unit,
+    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    onResizeModeChange: (Int) -> Unit = {},
+    onReloadSource: (String) -> Unit = {},
+    controls: PerVideoControls,
     onReturnHome: () -> Unit,
     inspectionMode: InspectionMode,
     onInspectionModeChange: (InspectionMode) -> Unit,
@@ -287,6 +237,11 @@ fun CompareScreen(
     blinkIntervalMs: Long,
     onBlinkIntervalChange: (Long) -> Unit,
     decoderMode: com.example.videocompare.playback.DecoderMode,
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    palette: AppPalette,
+    onPaletteChange: (AppPalette) -> Unit,
+    onExportCrashReport: () -> Unit,
     displayMode: ComparisonDisplayMode,
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     onDecoderModeChange: (com.example.videocompare.playback.DecoderMode) -> Unit,
@@ -295,6 +250,9 @@ fun CompareScreen(
     wipePosition: Long,
     onWipePositionChange: (Long) -> Unit,
     onPlayPause: () -> Unit,
+    onSyncRestore: () -> Unit,
+    brightness: Float,
+    onBrightnessChange: (Float) -> Unit,
     onStep: (Long) -> Unit,
     onSeek: (Long) -> Unit,
     onSeekStart: () -> Unit,
@@ -361,11 +319,12 @@ fun CompareScreen(
 ) {
     val configuration = LocalConfiguration.current
     val layout = WorkspaceLayout.forWidth(configuration.screenWidthDp)
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
     val snackbarHostState = remember { SnackbarHostState() }
     val page = if (destination == AppDestination.INSPECT) ComparePage.INSPECT else ComparePage.WORKSPACE
     var isRoiMode by remember { mutableStateOf(false) }
     var showMoreActions by remember { mutableStateOf(false) }
+    var screenOrientationOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
@@ -421,11 +380,11 @@ fun CompareScreen(
     val controlPanelContent: @Composable () -> Unit = {
         ControlDrawerPanel(
             videos = videos,
-            audioSource = audioSource,
-            audioVolumePercent = audioVolumePercent,
             stepMs = stepMs,
             stepMode = stepMode,
             referenceFrameRate = referenceFrameRate,
+            playbackSpeed = playbackSpeed,
+            onPlaybackSpeedChange = onPlaybackSpeedChange,
             onStepModeChange = onStepModeChange,
             liveComparisonMode = liveComparisonMode,
             onLiveComparisonModeChange = onLiveComparisonModeChange,
@@ -439,8 +398,7 @@ fun CompareScreen(
             onSetLoopStart = onSetLoopStart,
             onSetLoopEnd = onSetLoopEnd,
             onClearLoop = onClearLoop,
-            onAudioSourceChange = onAudioSourceChange,
-            onAudioVolumeChange = onAudioVolumeChange,
+            onStep = onStep,
             onStepChange = onStepChange,
             onReferenceSourceChange = onReferenceSourceChange,
             onOffsetChange = onOffsetChange,
@@ -485,7 +443,7 @@ fun CompareScreen(
         }
     }
 
-    var showDecoderSheet by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = {
@@ -499,39 +457,21 @@ fun CompareScreen(
                 )
             }
         },
-        bottomBar = {
-            if (layout == WorkspaceLayout.MOBILE) {
-                WorkspaceNavigationBar(
-                    current = destination,
-                    hasWorkspace = true,
-                    onNavigate = onNavigate,
-                )
-            }
-        },
+        bottomBar = {},
         topBar = {
             ComparisonTopBar(
                 page = page,
-                isDesktop = layout == WorkspaceLayout.DESKTOP,
                 sessionName = sessionName,
-                routeCount = videos.size,
-                inspectionPositionMs = inspectionPositionMs,
-                decoderLabel = decoderMode.label,
-                onOpenControl = { onControlDrawerOpenChange(true) },
-                onOpenDecoder = { showDecoderSheet = true },
+                onBack = {
+                    if (page == ComparePage.INSPECT) onNavigate(AppDestination.COMPARE)
+                    else onReturnHome()
+                },
+                onOpenSettings = { showSettingsSheet = true },
                 onMoreActions = { showMoreActions = true },
             )
         },
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
-            if (layout == WorkspaceLayout.DESKTOP) {
-                WorkspaceNavigationRail(
-                    current = destination,
-                    hasWorkspace = true,
-                    onNavigate = onNavigate,
-                    sessionName = sessionName,
-                    sessionMeta = if (videos.size > 2) "${videos.size} 路 · 本地文件" else "${videos.size} 路 · 本地文件",
-                )
-            }
             Column(Modifier.weight(1f).fillMaxHeight()) {
             if (page == ComparePage.INSPECT) {
                 InspectionPage(
@@ -600,49 +540,51 @@ fun CompareScreen(
                 readyStates = readyStates,
                 syncTelemetry = syncTelemetry,
                 blockedStates = blockedStates,
+                onReplaceSource = onReplaceSource,
+                controls = controls,
+                onOpenInspect = { onNavigate(AppDestination.INSPECT) },
+                resizeMode = resizeMode,
+                onResizeModeChange = onResizeModeChange,
+                onReloadSource = onReloadSource,
             )
         }
-        val transport: @Composable () -> Unit = {
-            TransportBar(
-                logicalPositionMs = logicalPositionMs,
-                durationMs = durationMs,
+        val toolbar: @Composable (Boolean) -> Unit = { vert ->
+            WorkspaceToolbar(
+                vertical = vert,
+                displayMode = displayMode,
+                onDisplayModeChange = onDisplayModeChange,
                 isPlaying = isPlaying,
-                isSeeking = isSeeking,
-                isMuted = isMuted,
-                stepMs = stepMs,
-                stepMode = stepMode,
-                referenceFrameRate = referenceFrameRate,
-                playbackSpeed = playbackSpeed,
-                onPlaybackSpeedChange = onPlaybackSpeedChange,
                 onPlayPause = onPlayPause,
-                onStep = onStep,
-                onSeek = onSeek,
-                onSeekStart = onSeekStart,
-                onSeekPreview = onSeekPreview,
-                onSeekCommit = onSeekCommit,
-                onSeekEnd = onSeekEnd,
-                onSeekCancel = onSeekCancel,
-                loopStartMs = loopStartMs,
-                loopEndMs = loopEndMs,
-                seekPreview = seekPreview,
-                showSeekPreview = showSeekPreview,
-                seekPreviewPositionMs = seekPreviewPositionMs,
-                onMuteChange = onMuteChange,
-                onAddMarker = { onAddMarker("标记") },
-                markers = markers,
-                audioSource = audioSource,
+                onSyncRestore = onSyncRestore,
                 audioVolumePercent = audioVolumePercent,
-                onAudioSourceChange = onAudioSourceChange,
                 onAudioVolumeChange = onAudioVolumeChange,
-                videos = videos,
+                isMuted = isMuted,
+                onMuteChange = onMuteChange,
+                brightness = brightness,
+                onBrightnessChange = onBrightnessChange,
+                onOpenControl = { onControlDrawerOpenChange(true) },
+                onOpenInspect = { onNavigate(AppDestination.INSPECT) },
             )
         }
-        Column(
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
-                .padding(bottom = 4.dp),
-        ) {
-            workspace()
-            transport()
+        if (isLandscape) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
+                    .padding(bottom = 4.dp),
+            ) {
+                Row(Modifier.weight(1f)) {
+                    Box(Modifier.weight(1f)) { workspace() }
+                    toolbar(true)
+                }
+            }
+        } else {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
+                    .padding(bottom = 4.dp),
+            ) {
+                toolbar(false)
+                // 视频区独占剩余高度（有界），compact 依赖此约束做一屏看全
+                Box(Modifier.weight(1f)) { workspace() }
+            }
         }
             }
         }
@@ -655,27 +597,52 @@ fun CompareScreen(
             offset = IntOffset(with(density) { (-12).dp.roundToPx() }, with(density) { 64.dp.roundToPx() }),
             onDismissRequest = { showMoreActions = false },
         ) {
-            Surface(
-                modifier = Modifier.width(190.dp),
-                shape = RoundedCornerShape(9.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shadowElevation = 8.dp,
-            ) {
-                Column(Modifier.padding(vertical = 4.dp)) {
-                    TopMoreMenuItem(Icons.Default.PhotoCamera, "保存参考帧") {
+            if (page == ComparePage.WORKSPACE) {
+                DropdownMenuItem(
+                    text = { Text("屏幕方向") },
+                    leadingIcon = { Icon(Icons.Default.ScreenRotation, null) },
+                    onClick = { showMoreActions = false; screenOrientationOpen = true },
+                )
+                DropdownMenuItem(
+                    text = { Text("切换布局") },
+                    leadingIcon = { Icon(Icons.Default.GridView, null) },
+                    onClick = {
                         showMoreActions = false
-                        onCaptureReferenceFrame()
-                    }
-                    TopMoreMenuItem(Icons.Default.Analytics, "保存差异图") {
-                        showMoreActions = false
-                        onSaveDifferenceFrame()
-                    }
-                    TopMoreMenuItem(Icons.Default.FolderOpen, "重新选择视频") {
-                        showMoreActions = false
-                        onChooseVideos()
-                    }
-                }
+                        onDisplayModeChange(
+                            when (displayMode) {
+                                ComparisonDisplayMode.SPLIT -> ComparisonDisplayMode.COMPACT
+                                ComparisonDisplayMode.COMPACT -> ComparisonDisplayMode.SAME_CANVAS
+                                ComparisonDisplayMode.SAME_CANVAS -> ComparisonDisplayMode.SPLIT
+                            },
+                        )
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("重新选择视频") },
+                    leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
+                    onClick = { showMoreActions = false; onChooseVideos() },
+                )
+                DropdownMenuItem(
+                    text = { Text("导出观察") },
+                    leadingIcon = { Icon(Icons.Default.Share, null) },
+                    onClick = { showMoreActions = false; onSaveObservation() },
+                )
+            } else {
+                DropdownMenuItem(
+                    text = { Text("保存参考帧") },
+                    leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
+                    onClick = { showMoreActions = false; onCaptureReferenceFrame() },
+                )
+                DropdownMenuItem(
+                    text = { Text("保存差异图") },
+                    leadingIcon = { Icon(Icons.Default.Analytics, null) },
+                    onClick = { showMoreActions = false; onSaveDifferenceFrame() },
+                )
+                DropdownMenuItem(
+                    text = { Text("重新选择视频") },
+                    leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
+                    onClick = { showMoreActions = false; onChooseVideos() },
+                )
             }
         }
     }
@@ -697,139 +664,102 @@ fun CompareScreen(
             }
         }
     }
-    if (showDecoderSheet) {
-        ModalBottomSheet(onDismissRequest = { showDecoderSheet = false }) {
-            Text("解码方式", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(24.dp, 8.dp))
-            Text("切换后重建播放器并保留当前观察状态",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp),
+    if (screenOrientationOpen) {
+        ModalBottomSheet(onDismissRequest = { screenOrientationOpen = false }) {
+            Text("屏幕方向", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(24.dp, 8.dp))
+            val options = listOf(
+                "跟随设备" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+                "竖屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+                "横屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
             )
-            com.example.videocompare.playback.DecoderMode.entries.forEach { mode ->
+            options.forEach { (label, value) ->
                 Row(
                     Modifier.fillMaxWidth().clickable {
-                        onDecoderModeChange(mode)
-                        showDecoderSheet = false
+                        onScreenOrientationChange(value)
+                        screenOrientationOpen = false
                     }.padding(horizontal = 24.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(mode.label, style = MaterialTheme.typography.bodyLarge)
-                        Text(mode.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (mode == decoderMode) Text("已选", color = MaterialTheme.colorScheme.primary)
+                    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 }
             }
             Spacer(Modifier.height(24.dp))
         }
     }
-}
-
-
-@Composable
-private fun ParamRow(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    onRightBoxPosition: (Offset) -> Unit = {},
-    onTap: (Offset) -> Unit,
-) {
-    Row(
-        modifier.fillMaxWidth().padding(vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.weight(1f))
-        // 只有右侧选项区（当前值 + 箭头）可点击触发，label 区域不触发
-        Box(
-            Modifier
-                .onGloballyPositioned { onRightBoxPosition(it.positionInParent()) }
-                .clip(RoundedCornerShape(8.dp))
-                .pointerInput(label) {
-                    detectTapGestures { offset -> onTap(offset) }
-                }
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(value, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                Icon(Icons.Default.ArrowDropDown, "切换", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-}
-
-/** 参数行 + 点击位置弹出的下拉菜单（anchor 精确到点击点） */
-@Composable
-private fun ParamRowMenu(
-    label: String,
-    value: String,
-    content: @Composable (dismiss: () -> Unit) -> Unit,
-) {
-    Box(Modifier.fillMaxWidth()) {
-        var open by remember { mutableStateOf(false) }
-        var tapOffset by remember { mutableStateOf(Offset.Zero) }
-        var rightBoxPos by remember { mutableStateOf(Offset.Zero) }
-        var rowHeightPx by remember { mutableStateOf(0f) }
-        ParamRow(
-            label,
-            value,
-            modifier = Modifier.onGloballyPositioned { rowHeightPx = it.size.height.toFloat() },
-            onRightBoxPosition = { rightBoxPos = it },
-        ) {
-            tapOffset = it
-            open = true
-        }
-        if (open) {
-            val density = LocalDensity.current
-            val cfg = LocalConfiguration.current
-            val screenW = with(density) { cfg.screenWidthDp.dp.toPx() }
-            val screenH = with(density) { cfg.screenHeightDp.dp.toPx() }
-            // 估算菜单尺寸
-            val estW = 240f
-            val estH = 280f
-            // 定位：统一弹在选项上方（不遮选项）；x 对齐点击处
-            val clickX = rightBoxPos.x + tapOffset.x
-            val offsetX = when {
-                clickX + estW < screenW -> clickX
-                clickX - estW > 0f -> clickX - estW
-                else -> 0f
-            }
-            Popup(
-                // BottomStart：Popup 底边贴整行底，再上移行高+8 → Popup 底在行顶上方 8px，向上展开不遮选项
-                alignment = Alignment.BottomStart,
-                offset = IntOffset(offsetX.roundToInt(), -(rowHeightPx.roundToInt() + 8)),
-                onDismissRequest = { open = false },
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shadowElevation = 8.dp,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    // 不设 IntrinsicSize.Min / 固定宽：内容自然撑开，永不截断
-                    Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                        content { open = false }
+    if (showSettingsSheet) {
+        ModalBottomSheet(onDismissRequest = { showSettingsSheet = false }) {
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                Text("设置", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(vertical = 8.dp))
+                // 播放
+                Text("播放", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+                com.example.videocompare.playback.DecoderMode.entries.forEach { mode ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onDecoderModeChange(mode) }.padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(mode.label, style = MaterialTheme.typography.bodyLarge)
+                            Text(mode.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (mode == decoderMode) Text("已选", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
                 }
+                HorizontalDivider()
+                // 外观
+                Text("外观", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+                ThemeMode.entries.forEach { mode ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onThemeModeChange(mode) }.padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(mode.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        if (mode == themeMode) Text("已选", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                Text("配色方案", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
+                AppPalette.entries.forEach { p ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onPaletteChange(p) }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(colorFor(p, themeMode)))
+                        Text(p.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp).weight(1f))
+                        if (p == palette) Text("已选", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                HorizontalDivider()
+                // 诊断
+                Text("诊断", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+                Row(
+                    Modifier.fillMaxWidth().clickable { onExportCrashReport() }.padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("导出崩溃报告", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                }
+                HorizontalDivider()
+                // 关于
+                Text("关于", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+                Text("版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
+                Text("基于 Media3 ExoPlayer · Jetpack Compose · Material 3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 16.dp))
             }
         }
     }
 }
 
-/** 菜单项：宽度随内容自然撑开（去掉 wrapContentWidth/截断，不再出现 "..."） */
-@Composable
-private fun CompactMenuItem(text: String, onClick: () -> Unit, selected: Boolean = false) {
-    Text(
-        text,
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        fontSize = 13.sp,
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-    )
+private fun colorFor(palette: AppPalette, mode: ThemeMode): Color {
+    return when (palette) {
+        AppPalette.PURPLE -> if (mode == ThemeMode.DARK) Color(0xFFD0BCFF) else Color(0xFF6750A4)
+        AppPalette.BLUE -> Color(0xFF2196F3)
+        AppPalette.GREEN -> Color(0xFF4CAF50)
+        AppPalette.ORANGE -> Color(0xFFFF9800)
+        AppPalette.ROSE -> Color(0xFFE91E63)
+        AppPalette.INDIGO -> Color(0xFF3F51B5)
+        AppPalette.TEAL -> Color(0xFF009688)
+    }
 }
 
+
+@Composable
 private fun stepValue(stepMode: StepMode, stepMs: Long, referenceFrameRate: Float?): String = when (stepMode) {
     StepMode.TIME -> "时间 · ${formatStep(stepMs)}"
     StepMode.FRAME -> "逐帧${referenceFrameRate?.let { " · ${it.toInt()}fps" } ?: ""}"
@@ -860,6 +790,12 @@ private fun VideoWorkspace(
     readyStates: Map<String, Boolean>,
     syncTelemetry: Map<String, com.example.videocompare.playback.SyncTelemetry>,
     blockedStates: Map<String, String>,
+    onReplaceSource: (String) -> Unit,
+    controls: PerVideoControls,
+    onOpenInspect: () -> Unit = {},
+    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    onResizeModeChange: (Int) -> Unit = {},
+    onReloadSource: (String) -> Unit = {},
 ) {
     SharedComparisonSurface(
         videos = videos,
@@ -884,206 +820,91 @@ private fun VideoWorkspace(
         analysisTargetSource = analysisTargetSource,
         isRoiMode = isRoiMode,
         onRoiChange = onRoiChange,
+        onReplaceSource = onReplaceSource,
+        controls = controls,
+        resizeMode = resizeMode,
+        onResizeModeChange = onResizeModeChange,
+        onReloadSource = onReloadSource,
     )
 }
 
 @Composable
-private fun TransportBar(
-    logicalPositionMs: Long,
-    durationMs: Long,
+private fun WorkspaceToolbar(
+    vertical: Boolean,
+    displayMode: ComparisonDisplayMode,
+    onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     isPlaying: Boolean,
-    isSeeking: Boolean,
-    isMuted: Boolean,
-    stepMs: Long,
-    stepMode: StepMode,
-    referenceFrameRate: Float?,
-    playbackSpeed: Float,
-    onPlaybackSpeedChange: (Float) -> Unit,
     onPlayPause: () -> Unit,
-    onStep: (Long) -> Unit,
-    onSeek: (Long) -> Unit,
-    onSeekStart: () -> Unit,
-    onSeekPreview: (Long) -> Unit,
-    onSeekCommit: (Long) -> Unit,
-    onSeekEnd: () -> Unit,
-    onSeekCancel: () -> Unit,
-    loopStartMs: Long,
-    loopEndMs: Long,
-    seekPreview: SeekPreviewFrames?,
-    showSeekPreview: Boolean,
-    seekPreviewPositionMs: Long,
-    onMuteChange: (Boolean) -> Unit,
-    onAddMarker: () -> Unit,
-    markers: List<com.example.videocompare.session.ObservationMarker>,
-    audioSource: String,
+    onSyncRestore: () -> Unit,
     audioVolumePercent: Long,
-    onAudioSourceChange: (String) -> Unit,
     onAudioVolumeChange: (Long) -> Unit,
-    videos: List<CompareVideo>,
+    isMuted: Boolean,
+    onMuteChange: (Boolean) -> Unit,
+    brightness: Float,
+    onBrightnessChange: (Float) -> Unit,
+    onOpenControl: () -> Unit,
+    onOpenInspect: () -> Unit,
 ) {
-    var audioSourceMenuOpen by remember { mutableStateOf(false) }
+    var brightnessMenuOpen by remember { mutableStateOf(false) }
     var volumeMenuOpen by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
-            val displayPositionMs = if (isSeeking) seekPreviewPositionMs else logicalPositionMs
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(formatTime(displayPositionMs), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                Text(" / ${formatTime(durationMs)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                Spacer(Modifier.weight(1f))
-                Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { audioSourceMenuOpen = true }.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Icon(Icons.Default.Headphones, "监听音频源", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                        Icon(Icons.Default.ArrowDropDown, "切换音频源", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
-                    }
-                }
-                if (audioSourceMenuOpen) {
-                    Popup(
-                        alignment = Alignment.TopEnd,
-                        offset = IntOffset(0, 8),
-                        onDismissRequest = { audioSourceMenuOpen = false },
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            shadowElevation = 6.dp,
-                        ) {
-                            Column(Modifier.padding(vertical = 4.dp)) {
-                                videos.forEach { video ->
-                                    val name = video.metadata?.displayName ?: "视频 ${video.id.substringAfterLast('-').toInt() + 1}"
-                                    Text(
-                                        name,
-                                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { onAudioSourceChange(video.id); audioSourceMenuOpen = false }.padding(horizontal = 14.dp, vertical = 8.dp),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (video.id == audioSource) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
+    val buttons: @Composable () -> Unit = {
+        FilledIconButton(onClick = onPlayPause) {
+            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "暂停全部" else "播放全部")
+        }
+        Box {
+            FilledTonalIconButton(onClick = { volumeMenuOpen = true }) {
+                Icon(if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "音量")
+            }
+            if (volumeMenuOpen) {
+                Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, 52), onDismissRequest = { volumeMenuOpen = false }) {
+                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)) {
+                            IconButton(onClick = { onMuteChange(!isMuted) }) {
+                                Icon(if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, if (isMuted) "取消静音" else "静音", tint = MaterialTheme.colorScheme.primary)
                             }
+                            Slider(
+                                value = audioVolumePercent.toFloat().coerceIn(0f, 100f),
+                                onValueChange = { onAudioVolumeChange(it.toLong()) },
+                                valueRange = 0f..100f,
+                                modifier = Modifier.width(130.dp),
+                            )
                         }
                     }
                 }
-                val effectiveStep = if (stepMode == StepMode.FRAME) FrameStepPolicy.stepMs(referenceFrameRate) else stepMs
-                val frameText = referenceFrameRate?.let { " · 帧 ${FrameStepPolicy.frameIndex(displayPositionMs, it)}" }.orEmpty()
-                Text("${InspectionSettings.stepLabel(stepMode, effectiveStep)}$frameText", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Box(Modifier.fillMaxWidth().height(28.dp)) {
-                ProgressTrack(
-                    displayPositionMs,
-                    durationMs,
-                    markers,
-                    onSeekPreview,
-                    onSeekCommit,
-                    onSeekStart,
-                    onSeekEnd,
-                    onSeekCancel,
-                    loopStartMs,
-                    loopEndMs,
-                    Modifier.fillMaxSize(),
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                val effectiveStep = if (stepMode == StepMode.FRAME) FrameStepPolicy.stepMs(referenceFrameRate) else stepMs
-                IconButton(onClick = { onStep(-1L) }, modifier = Modifier.size(42.dp)) { Icon(Icons.Default.SkipPrevious, "后退 $effectiveStep 毫秒", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Box(
-                    Modifier.size(46.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable(onClick = onPlayPause),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "暂停" else "播放", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(27.dp))
-                }
-                IconButton(onClick = { onStep(1L) }, modifier = Modifier.size(42.dp)) { Icon(Icons.Default.SkipNext, "前进 $effectiveStep 毫秒", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Spacer(Modifier.weight(1f))
-                Box {
-                    var volBoxPos by remember { mutableStateOf(Offset.Zero) }
-                    var volBoxHeight by remember { mutableStateOf(0f) }
-                    Box(
-                        Modifier
-                            .onGloballyPositioned {
-                                volBoxPos = it.positionInParent()
-                                volBoxHeight = it.size.height.toFloat()
-                            }
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { volumeMenuOpen = true }
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            if (isMuted || audioVolumePercent == 0L) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                            "音量",
-                            tint = if (isMuted || audioVolumePercent == 0L) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    if (volumeMenuOpen) {
-                        // BottomEnd：Popup 底边贴按钮底，再上移按钮高+8 → Popup 底在按钮顶上方 8px，向上展开不覆盖按钮
-                        Popup(
-                            alignment = Alignment.BottomEnd,
-                            offset = IntOffset(0, -volBoxHeight.roundToInt() - 8),
-                            onDismissRequest = { volumeMenuOpen = false },
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                shadowElevation = 6.dp,
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
-                                    Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { onMuteChange(!isMuted) }.padding(2.dp)) {
-                                        Icon(
-                                            if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                            if (isMuted) "取消静音" else "静音",
-                                            tint = if (isMuted) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                    Slider(
-                                        value = audioVolumePercent.toFloat(),
-                                        onValueChange = { v ->
-                                            onAudioVolumeChange(v.toLong())
-                                            if (v > 0f && isMuted) onMuteChange(false)
-                                        },
-                                        valueRange = 0f..100f,
-                                        modifier = Modifier.width(130.dp),
-                                    )
-                                    Text("$audioVolumePercent%", style = MaterialTheme.typography.labelSmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                                }
-                            }
+        }
+        FilledTonalIconButton(onClick = onSyncRestore) { Text("同步") }
+        Box {
+            FilledTonalIconButton(onClick = { brightnessMenuOpen = true }) { Text("亮度") }
+            if (brightnessMenuOpen) {
+                Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, 52), onDismissRequest = { brightnessMenuOpen = false }) {
+                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)) {
+                            Text("亮度", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Slider(
+                                value = brightness,
+                                onValueChange = { onBrightnessChange(it) },
+                                valueRange = 0.1f..1f,
+                                modifier = Modifier.width(130.dp),
+                            )
                         }
                     }
                 }
-                    Box(
-                        Modifier.clip(RoundedCornerShape(8.dp)).clickable { onPlaybackSpeedChange(PlaybackSpeedPolicy.next(playbackSpeed)) }.padding(horizontal = 8.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("${playbackSpeed}x", style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                    }
-                    Box(
-                        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onAddMarker).padding(horizontal = 8.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("M", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
-                            Text("标记", style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        }
-                    }
             }
         }
-        }
-        if (showSeekPreview && seekPreview != null) {
-            SeekPreviewStrip(
-                seekPreview,
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(y = (-82).dp)
-                    .zIndex(3f),
-            )
-        }
+        FilledTonalIconButton(onClick = {
+            val next = when (displayMode) {
+                ComparisonDisplayMode.SPLIT -> ComparisonDisplayMode.COMPACT
+                ComparisonDisplayMode.COMPACT -> ComparisonDisplayMode.SAME_CANVAS
+                ComparisonDisplayMode.SAME_CANVAS -> ComparisonDisplayMode.SPLIT
+            }
+            onDisplayModeChange(next)
+        }) { Text("布局") }
+    }
+    if (vertical) {
+        Column(Modifier.padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+    } else {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
     }
 }
 
@@ -1209,55 +1030,26 @@ private fun PreviewFrame(bitmap: android.graphics.Bitmap, label: String, modifie
     }
 }
 
-@Composable
-private fun FocusPageBar(selected: ComparePage, onSelect: (ComparePage) -> Unit) {
-    Surface(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ComparePage.entries.forEach { page ->
-                Surface(
-                    onClick = { onSelect(page) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected == page) MaterialTheme.colorScheme.primary else Color.Transparent,
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 9.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            if (page == ComparePage.WORKSPACE) Icons.Default.Compare else Icons.Default.Visibility,
-                            page.label,
-                            tint = if (selected == page) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(17.dp),
-                        )
-                        Text(
-                            " ${page.label}",
-                            fontSize = 12.sp,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                            color = if (selected == page) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-
-private object PlaybackSpeedPolicy {
-    private val speeds = listOf(0.25f, 0.5f, 1f, 1.5f, 2f)
-    fun next(current: Float): Float {
-        val index = speeds.indexOfFirst { it >= current }
-        return speeds[(index + 1) % speeds.size]
-    }
-}
+data class PerVideoControls(
+    val enabled: Boolean = true,
+    val isPlaying: Boolean = false,
+    val logicalPositionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val isMuted: Boolean = false,
+    val isSeeking: Boolean = false,
+    val seekPreviewPositionMs: Long = 0L,
+    val markers: List<com.example.videocompare.session.ObservationMarker> = emptyList(),
+    val loopStartMs: Long = -1L,
+    val loopEndMs: Long = -1L,
+    val onPlayPause: () -> Unit = {},
+    val onSeekStart: () -> Unit = {},
+    val onSeekPreview: (Long) -> Unit = {},
+    val onSeekCommit: (Long) -> Unit = {},
+    val onSeekEnd: () -> Unit = {},
+    val onSeekCancel: () -> Unit = {},
+    val onToggleMute: () -> Unit = {},
+    val onAddMarker: () -> Unit = {},
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1271,6 +1063,8 @@ internal fun VideoPane(
     isPlaying: Boolean,
     isSeeking: Boolean,
     isGrid: Boolean,
+    onReplaceSource: (String) -> Unit,
+    controls: PerVideoControls,
     isVideoOverlayEnabled: Boolean,
     roiRect: RectF?,
     onRoiChange: (RectF?) -> Unit,
@@ -1286,11 +1080,16 @@ internal fun VideoPane(
     isInspectionTarget: Boolean = false,
     inspectionMode: InspectionMode? = null,
     wipePosition: Long = 50L,
+    stretch: Boolean = false,
+    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    onResizeModeChange: (Int) -> Unit = {},
+    onReloadSource: (String) -> Unit = {},
 ) {
     var zoomScale by remember(video.id) { mutableStateOf(1f) }
     var zoomOffset by remember(video.id) { mutableStateOf(Offset.Zero) }
     var roiStart by remember(video.id) { mutableStateOf<Offset?>(null) }
     var roiEnd by remember(video.id) { mutableStateOf<Offset?>(null) }
+    var fullscreen by remember(video.id) { mutableStateOf(false) }
     val transformableState = rememberTransformableState { zoomChange, panChange, _ ->
         zoomScale = VideoZoomPolicy.clampScale(zoomScale * zoomChange)
         if (zoomScale > 1f) zoomOffset += panChange else zoomOffset = Offset.Zero
@@ -1304,10 +1103,10 @@ internal fun VideoPane(
          color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 1.dp,
     ) {
-        Column {
+        Column(Modifier.fillMaxWidth().then(if (stretch) Modifier.fillMaxHeight() else Modifier)) {
             // Measure the frame height from the card width so every card gets the same stable slot.
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val frameHeight = maxWidth * 0.5625f
+            BoxWithConstraints(Modifier.fillMaxWidth().then(if (stretch) Modifier.fillMaxHeight() else Modifier)) {
+                val frameHeight = if (stretch) maxHeight else maxWidth * 0.5625f
                 Box(
                     Modifier.fillMaxWidth().height(frameHeight)
                         .then(if (!isRoiMode) Modifier.transformable(transformableState) else Modifier)
@@ -1348,16 +1147,103 @@ internal fun VideoPane(
                             }
                         },
                 ) {
-                    VideoPreview(
-                        video,
-                        Modifier.fillMaxSize().graphicsLayer(
-                            scaleX = zoomScale,
-                            scaleY = zoomScale,
-                            translationX = zoomOffset.x,
-                            translationY = zoomOffset.y,
-                        ),
-                        forceTextureView = forceTextureView,
-                    )
+                    if (!fullscreen) {
+                        VideoPreview(
+                            video,
+                            Modifier.fillMaxSize().graphicsLayer(
+                                scaleX = zoomScale,
+                                scaleY = zoomScale,
+                                translationX = zoomOffset.x,
+                                translationY = zoomOffset.y,
+                            ),
+                            forceTextureView = forceTextureView,
+                            resizeMode = resizeMode,
+                        )
+                    }
+                    if (!isInspectionTarget) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color.Black.copy(alpha = 0.55f),
+                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                        ) {
+                            IconButton(onClick = { onReplaceSource(video.id) }) {
+                                Icon(Icons.Default.FolderOpen, "更换该路视频", tint = Color.White)
+                            }
+                        }
+                    }
+                    Box(Modifier.align(Alignment.BottomCenter)) {
+                    Crossfade(targetState = controls.enabled && !controls.isPlaying) { vis ->
+                        if (!vis) {
+                        var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .background(Color.Black.copy(alpha = 0.6f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ){
+                            IconButton(onClick = controls.onPlayPause) {
+                                Icon(if (controls.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "播放/暂停", tint = Color.White)
+                            }
+                            Box(Modifier.weight(1f).height(28.dp)) {
+                                ProgressTrack(
+                                    if (controls.isSeeking) controls.seekPreviewPositionMs else controls.logicalPositionMs,
+                                    controls.durationMs,
+                                    controls.markers,
+                                    controls.onSeekPreview,
+                                    controls.onSeekCommit,
+                                    controls.onSeekStart,
+                                    controls.onSeekEnd,
+                                    controls.onSeekCancel,
+                                    controls.loopStartMs,
+                                    controls.loopEndMs,
+                                    Modifier.fillMaxSize(),
+                                )
+                            }
+                            Text(formatTime(if (controls.isSeeking) controls.seekPreviewPositionMs else controls.logicalPositionMs), color = Color.White, fontSize = 12.sp)
+                            IconButton(onClick = controls.onToggleMute) {
+                                Icon(if (controls.isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "静音", tint = Color.White)
+                            }
+                            Box {
+                                IconButton(onClick = { moreMenuOpen = true }) {
+                                    Icon(Icons.Default.MoreVert, "更多", tint = Color.White)
+                                }
+                                DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                                    DropdownMenuItem(text = { Text("添加标记") }, onClick = { moreMenuOpen = false; controls.onAddMarker() })
+                                    DropdownMenuItem(text = { Text("重新加载") }, onClick = { moreMenuOpen = false; onReloadSource(video.id) })
+                                    DropdownMenuItem(text = { Text("画面比例 · ${resizeLabel(resizeMode)}") }, onClick = { moreMenuOpen = false; onResizeModeChange(nextResizeMode(resizeMode)) })
+                                    DropdownMenuItem(text = { Text("全屏播放") }, onClick = { moreMenuOpen = false; fullscreen = true })
+                                }
+                            }
+                        }
+                        if (fullscreen) {
+                            Dialog(
+                                onDismissRequest = { fullscreen = false },
+                                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                            ) {
+                                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                                    VideoPreview(
+                                        video,
+                                        Modifier.fillMaxSize().graphicsLayer(
+                                            scaleX = zoomScale,
+                                            scaleY = zoomScale,
+                                            translationX = zoomOffset.x,
+                                            translationY = zoomOffset.y,
+                                        ),
+                                        forceTextureView = forceTextureView,
+                                        resizeMode = resizeMode,
+                                    )
+                                    IconButton(
+                                        onClick = { fullscreen = false },
+                                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.Black.copy(alpha = 0.5f)),
+                                    ) {
+                                        Icon(Icons.Default.FullscreenExit, "退出全屏", tint = Color.White)
+                                    }
+                                }
+                            }
+                        }
+                        }
+                    }
+                    }
                     if (VideoOverlayPolicy.shouldShow(isEnabled = isVideoOverlayEnabled)) {
                         VideoMetadataOverlay(video, onRoleChange)
                     }
@@ -1462,6 +1348,7 @@ internal fun VideoPane(
                             style = MaterialTheme.typography.labelSmall,
                         )
                     }
+                    // 遥测置于视频顶部（角色徽章下方），不与底部控制层/进度重合
                     if (performanceOverlayEnabled) {
                         PerformanceStrip(
                             performance = performanceState,
@@ -1470,7 +1357,7 @@ internal fun VideoPane(
                             sourceFrameRate = video.metadata?.frameRate,
                             isReady = isReady,
                             isPlaying = isPlaying,
-                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp),
+                            modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 40.dp),
                         )
                     }
                 }
@@ -1588,7 +1475,9 @@ internal fun VideoPreview(
     video: CompareVideo,
     modifier: Modifier,
     forceTextureView: Boolean = false,
+    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
 ) {
+    val rm = resizeMode
     Box(modifier.background(Color.Black, RectangleShape)) {
         AndroidView(
                 factory = { context ->
@@ -1600,12 +1489,24 @@ internal fun VideoPreview(
                     android.view.LayoutInflater.from(context)
                         .inflate(layout, null, false)
                         .let { it as PlayerView }
-                        .apply { player = video.player }
+                        .apply { player = video.player; setResizeMode(rm) }
                 },
-            update = { it.player = video.player },
+            update = { it.player = video.player; it.resizeMode = resizeMode },
             modifier = Modifier.fillMaxSize(),
         )
     }
+}
+
+private fun nextResizeMode(current: Int): Int = when (current) {
+    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+    AspectRatioFrameLayout.RESIZE_MODE_FILL -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+    else -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+}
+
+private fun resizeLabel(mode: Int): String = when (mode) {
+    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "裁剪"
+    AspectRatioFrameLayout.RESIZE_MODE_FILL -> "填充"
+    else -> "适配"
 }
 
 private fun formatTime(timeMs: Long): String {

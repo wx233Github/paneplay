@@ -15,7 +15,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import android.content.ContentValues
+import android.provider.MediaStore
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -32,6 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.datasource.DefaultDataSource
@@ -39,6 +44,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import com.example.videocompare.feature.compare.CompareScreen
+import com.example.videocompare.feature.compare.PerVideoControls
 import com.example.videocompare.feature.compare.CompareVideo
 import com.example.videocompare.feature.compare.ComparisonDisplayMode
 import com.example.videocompare.feature.compare.InspectionMode
@@ -88,6 +94,7 @@ import com.example.videocompare.playback.SourceRole
 import com.example.videocompare.playback.SourceRolePolicy
 import com.example.videocompare.selection.VideoSelection
 import com.example.videocompare.ui.theme.VideoCompareTheme
+import com.example.videocompare.ui.theme.AppPalette
 import com.example.videocompare.ui.theme.ThemeMode
 import com.example.videocompare.feedback.MarkerFeedback
 import com.example.videocompare.session.ComparisonSession
@@ -184,11 +191,13 @@ class MainActivity : ComponentActivity() {
         }
     private var followsReference by mutableStateOf(true)
     private var isMuted by mutableStateOf(false)
+    private var screenBrightness by mutableFloatStateOf(1f)
     private var stepMs by mutableLongStateOf(500L)
     private var stepMode by mutableStateOf(StepMode.TIME)
     private var audioVolumePercent by mutableLongStateOf(100L)
     private var playbackSpeed by mutableStateOf(1f)
     /** A-B 循环：起点/终点，-1 表示未设置；两者都有效且 end > start 时循环触发 */
+    private var videoResizeMode by mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT)
     private var loopStartMs by mutableLongStateOf(-1L)
     private var loopEndMs by mutableLongStateOf(-1L)
     private var sourceRoles by mutableStateOf(SourceRolePolicy.defaults(0))
@@ -211,6 +220,7 @@ class MainActivity : ComponentActivity() {
     private var activeOperation by mutableStateOf<OperationFeedback?>(null)
     private val markers = mutableStateListOf<ObservationMarker>()
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
+    private var palette by mutableStateOf(AppPalette.PURPLE)
     private var decoderMode by mutableStateOf(DecoderMode.HARDWARE)
     private var displayMode by mutableStateOf(ComparisonDisplayMode.SPLIT)
     private var liveComparisonMode by mutableStateOf(LiveComparisonMode.SYNC)
@@ -305,6 +315,12 @@ class MainActivity : ComponentActivity() {
         val positionMs: Long,
     )
 
+    private var pendingReplaceIndex = -1
+    private val singleVideoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val idx = pendingReplaceIndex
+        pendingReplaceIndex = -1
+        if (uri != null && idx in selectedUris.indices) replaceSingleVideo(idx, uri)
+    }
     private val createCrashReport = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         val report = crashReporter.read()
         if (uri == null || report == null) return@registerForActivityResult
@@ -337,6 +353,7 @@ class MainActivity : ComponentActivity() {
         crashReporter = CrashReporter(this).also { it.install() }
         sessionStore = ComparisonSessionStore(this)
         themeMode = ThemeMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString("theme_mode", null))
+        palette = AppPalette.fromStoredValue(getPreferences(MODE_PRIVATE).getString("app_palette", null))
         decoderMode = DecoderMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString(DecoderMode.PREF_KEY, null))
         repeat(4) {
             players += createExoPlayer()
@@ -399,7 +416,7 @@ class MainActivity : ComponentActivity() {
         saveSession()
 
         setContent {
-            VideoCompareTheme(themeMode = themeMode) {
+            VideoCompareTheme(themeMode = themeMode, palette = palette) {
                 BackHandler(enabled = true) {
                     when {
                         controlDrawerOpen -> controlDrawerOpen = false
@@ -443,6 +460,50 @@ class MainActivity : ComponentActivity() {
                          referenceFrameRate = referenceFrameRate(),
                         onStepModeChange = { mode -> stepMode = mode; saveSession() },
                          onChooseVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
+                         onScreenOrientationChange = { orientation -> requestedOrientation = orientation },
+                         resizeMode = videoResizeMode,
+                         onResizeModeChange = { videoResizeMode = it },
+                         onReloadSource = ::reloadSource,
+                         onReplaceSource = { id ->
+                             val idx = id.substringAfterLast('-').toIntOrNull() ?: -1
+                             if (idx in selectedUris.indices) {
+                                 pendingReplaceIndex = idx
+                                 singleVideoPicker.launch(arrayOf("video/*"))
+                             }
+                         },
+                         controls = PerVideoControls(
+                             isPlaying = isPlaying,
+                             logicalPositionMs = logicalPositionMs,
+                             durationMs = durationMs,
+                             isMuted = isMuted,
+                             isSeeking = isSeeking,
+                             seekPreviewPositionMs = seekPreviewPositionMs,
+                             markers = markers,
+                             loopStartMs = loopStartMs,
+                             loopEndMs = loopEndMs,
+                             onPlayPause = ::togglePlayback,
+                             onSeekStart = ::seekStart,
+                             onSeekPreview = ::previewSeek,
+                             onSeekCommit = ::seekCommit,
+                             onSeekEnd = ::seekEnd,
+                             onSeekCancel = ::seekCancel,
+                             onToggleMute = {
+                                 val v = !isMuted
+                                 isMuted = v
+                                 coordinator.setMuted(v)
+                             },
+                             onAddMarker = {
+                                 markers += ObservationMarker(logicalPositionMs, "标记")
+                                 statusMessage = MarkerFeedback.added
+                                 saveSession()
+                             },
+                         ),
+                         onSyncRestore = { seek(logicalPositionMs) },
+                         brightness = screenBrightness,
+                         onBrightnessChange = { v ->
+                             screenBrightness = v
+                             window.attributes = window.attributes.apply { this.screenBrightness = v }
+                         },
                         onReturnHome = {
                             coordinator.pause()
                             isPlaying = false
@@ -455,6 +516,17 @@ class MainActivity : ComponentActivity() {
                         blinkIntervalMs = blinkIntervalMs,
                         onBlinkIntervalChange = { blinkIntervalMs = it; saveSession() },
                         decoderMode = decoderMode,
+                        themeMode = themeMode,
+                        onThemeModeChange = { mode ->
+                            themeMode = mode
+                            getPreferences(MODE_PRIVATE).edit().putString("theme_mode", mode.name).apply()
+                        },
+                        palette = palette,
+                        onPaletteChange = { p ->
+                            palette = p
+                            getPreferences(MODE_PRIVATE).edit().putString("app_palette", p.name).apply()
+                        },
+                        onExportCrashReport = ::exportCrashReport,
                         displayMode = displayMode,
                         onDisplayModeChange = { displayMode = it; saveSession() },
                         onDecoderModeChange = ::applyDecoderMode,
@@ -465,26 +537,10 @@ class MainActivity : ComponentActivity() {
                         onPlayPause = ::togglePlayback,
                         onStep = ::step,
                         onSeek = ::seek,
-                         onSeekStart = {
-                             playbackSession = playbackSession.beginSeek()
-                             seekGestureId += 1L
-                             // 点击/拖动都可能触发 onSeekStart；预览条只在拖动
-                             // （位移超阈值触发 onSeekPreview）时显示
-                             showSeekPreview = false
-                             seekPreview = null
-                         },
+                         onSeekStart = ::seekStart,
                         onSeekPreview = ::previewSeek,
-                        onSeekCommit = { position ->
-                            val resume = playbackSession.isPlaying
-                            lastSeekCommitAtMs = SystemClock.elapsedRealtime()
-                            seek(position, resume)
-                        },
-                        onSeekEnd = {
-                            playbackSession = playbackSession.commitSeek()
-                            // 手势结束立即清预览：预览图只在滑动过程中出现
-                            showSeekPreview = false
-                            seekPreview = null
-                        },
+                        onSeekCommit = ::seekCommit,
+                        onSeekEnd = ::seekEnd,
                         loopStartMs = loopStartMs,
                         loopEndMs = loopEndMs,
                         onSetLoopStart = {
@@ -504,13 +560,7 @@ class MainActivity : ComponentActivity() {
                             loopStartMs = -1L
                             loopEndMs = -1L
                         },
-                         onSeekCancel = {
-                             playbackSession = playbackSession.cancelSeek()
-                             seekGestureId += 1L
-                             seekPreviewRequestId++
-                             showSeekPreview = false
-                             seekPreview = null
-                         },
+                         onSeekCancel = ::seekCancel,
                         seekPreview = seekPreview,
                         showSeekPreview = showSeekPreview,
                         seekPreviewPositionMs = seekPreviewPositionMs,
@@ -655,20 +705,15 @@ class MainActivity : ComponentActivity() {
                             themeMode = mode
                             getPreferences(MODE_PRIVATE).edit().putString("theme_mode", mode.name).apply()
                         },
+                        palette = palette,
+                        onPaletteChange = { p ->
+                            palette = p
+                            getPreferences(MODE_PRIVATE).edit().putString("app_palette", p.name).apply()
+                        },
                         decoderMode = decoderMode,
                         onDecoderModeChange = ::applyDecoderMode,
                         statusMessage = statusMessage,
                         onDismissStatus = { statusMessage = null },
-                        showWorkspaceNavigation = true,
-                        hasWorkspace = selectedUris.size >= 2,
-                        onNavigate = { destination ->
-                            if (destination == AppDestination.PROJECTS) {
-                                coordinator.pause()
-                                isPlaying = false
-                            } else if (selectedUris.size >= 2) {
-                                appDestination = destination
-                            }
-                        },
                     )
                 }
                 if (showImportConfirmation) {
@@ -748,9 +793,13 @@ class MainActivity : ComponentActivity() {
 
     private fun updateImportRole(index: Int, role: SourceRole) {
         if (index !in pendingImportRoles.indices) return
-        if (role == SourceRole.REF && index != 0) {
-            statusMessage = "参考路只能有一个，请保留视频 1 为参考路"
-            return
+        if (role == SourceRole.REF) {
+            // REF 唯一（#113）：选择新 REF 自动降级旧参考路
+            pendingImportRoles.indices.forEach { i ->
+                if (i != index && pendingImportRoles[i] == SourceRole.REF) {
+                    pendingImportRoles[i] = SourceRole.UPSCALE
+                }
+            }
         }
         pendingImportRoles[index] = role
     }
@@ -907,7 +956,7 @@ class MainActivity : ComponentActivity() {
         loopEndMs = -1L
         liveComparisonMode = LiveComparisonMode.SYNC
         audioSource = "video-0"
-        referenceSource = "video-0"
+        referenceSource = "video-" + sourceRoles.indexOf(SourceRole.REF).let { if (it < 0) 0 else it }
         followsReference = true
         isMuted = false
         stepMs = 500L
@@ -993,6 +1042,68 @@ class MainActivity : ComponentActivity() {
                 mode == DecoderMode.SOFTWARE && hasDolbyVision -> "已切换软解：Dolby Vision 无软解码器，该路可能无法播放"
                 else -> "已切换${mode.label}，下次打开视频时生效"
             }
+        }
+    }
+
+    private fun reloadSource(videoId: String) {
+        val index = videoId.substringAfterLast('-').toIntOrNull() ?: return
+        if (index !in players.indices || index !in selectedUris.indices) return
+        runCatching {
+            val player = players[index]
+            player.stop()
+            player.setMediaItem(mediaItemFor(selectedUris[index]))
+            player.prepare()
+        }.onFailure { crashReporter.record("reload-video-$index ${it.stackTraceToString()}") }
+        statusMessage = "第 ${index + 1} 路已重新加载"
+    }
+
+    private fun replaceSingleVideo(index: Int, newUri: Uri) {
+        if (index !in selectedUris.indices) return
+        val resumePosition = logicalPositionMs
+        val oldUri = selectedUris.getOrNull(index)
+        runCatching {
+            contentResolver.takePersistableUriPermission(newUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }.onFailure { crashReporter.record("uri:persist-replace ${it.javaClass.simpleName}") }
+        lifecycleScope.launch {
+            val meta = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                VideoMetadataReader.read(this@MainActivity, newUri)
+            }
+            if (meta != null) videoMetadata[newUri.toString()] = meta
+            if (oldUri != null && oldUri != newUri) videoMetadata.remove(oldUri.toString())
+            selectedUris[index] = newUri
+            coordinator.pause()
+            seekPreviewCache.clear()
+            players.forEach { runCatching { it.release() }.onFailure { crashReporter.record("replace:release ${it.javaClass.simpleName}") } }
+            players.clear()
+            repeat(4) { players += createExoPlayer() }
+            coordinator = PlaybackCoordinator(players.mapIndexed { i, player ->
+                Media3PlayerController("video-$i", player)
+            }) { message -> Log.d("VideoCompare", message) }
+            attachPlayerListeners()
+            readyStates.clear()
+            bufferStartsAtMs.clear()
+            bufferingStats.clear()
+            degradedSources.clear()
+            renderTrackers.clear()
+            playCommandIssued = false
+            coordinator.setActiveSources(playableSourceIds)
+            offsetsMs.forEach { (sourceId, offset) -> coordinator.setOffset(sourceId, offset) }
+            coordinator.setPlaybackSpeed(playbackSpeed)
+            coordinator.selectAudioSource(audioSource)
+            coordinator.setMuted(isMuted)
+            coordinator.setAudioVolume(ReferenceTimeline.playerVolume(audioVolumePercent.toInt()))
+            players.forEachIndexed { i, player ->
+                val u = selectedUris.getOrNull(i)
+                if (u != null) {
+                    runCatching {
+                        player.setMediaItem(mediaItemFor(u))
+                        player.prepare()
+                    }.onFailure { crashReporter.record("replace:reload-video-$i ${it.stackTraceToString()}") }
+                }
+            }
+            statusMessage = "第 ${index + 1} 路已替换（保留角色与偏移）"
+            restorePositionAfterReload(resumePosition)
+            saveSession()
         }
     }
 
@@ -1235,6 +1346,35 @@ class MainActivity : ComponentActivity() {
         playbackTelemetry[sourceId] = current.copy(isBuffering = isBuffering, errorMessage = errorMessage)
     }
 
+    private fun seekStart() {
+        playbackSession = playbackSession.beginSeek()
+        seekGestureId += 1L
+        // 点击/拖动都可能触发 onSeekStart；预览条只在拖动（位移超阈值）时显示
+        showSeekPreview = false
+        seekPreview = null
+    }
+
+    private fun seekCommit(position: Long) {
+        val resume = playbackSession.isPlaying
+        lastSeekCommitAtMs = SystemClock.elapsedRealtime()
+        seek(position, resume)
+    }
+
+    private fun seekEnd() {
+        playbackSession = playbackSession.commitSeek()
+        // 手势结束立即清预览：预览图只在滑动过程中出现
+        showSeekPreview = false
+        seekPreview = null
+    }
+
+    private fun seekCancel() {
+        playbackSession = playbackSession.cancelSeek()
+        seekGestureId += 1L
+        seekPreviewRequestId++
+        showSeekPreview = false
+        seekPreview = null
+    }
+
     private fun togglePlayback() {
         if (mediaPreparationPending) {
             statusMessage = "视频仍在准备，请稍候"
@@ -1466,6 +1606,31 @@ class MainActivity : ComponentActivity() {
             } finally {
                 isFrameOperationRunning = false
                 activeOperation = null
+            }
+        }
+    }
+
+    private fun exportCrashReport() {
+        val report = crashReporter.read()
+        val name = "crash-report-${System.currentTimeMillis()}.txt"
+        if (report.isNullOrBlank()) {
+            statusMessage = "无崩溃报告"
+            return
+        }
+        lifecycleScope.launch(Dispatchers.IO) {
+            val ok = runCatching {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    contentResolver.openOutputStream(uri)?.use { it.write(report.toByteArray()) }
+                }
+                uri != null
+            }.getOrDefault(false)
+            withContext(Dispatchers.Main) {
+                statusMessage = if (ok) "崩溃报告已导出到下载目录：$name" else "崩溃报告导出失败"
             }
         }
     }

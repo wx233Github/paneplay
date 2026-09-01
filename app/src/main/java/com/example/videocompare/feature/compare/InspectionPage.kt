@@ -1,9 +1,6 @@
 package com.example.videocompare.feature.compare
 
 import android.graphics.RectF
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +8,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -40,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
@@ -263,6 +258,7 @@ private fun InspectionVisual(
                 analysisTargetSource = analysisTargetSource,
                 isRoiMode = isRoiMode,
                 onRoiChange = onRoiChange,
+                controls = PerVideoControls(enabled = false),
             )
         }
     }
@@ -422,28 +418,12 @@ private fun InspectionCard(content: @Composable () -> Unit) {
 
 @Composable
 private fun CompactInspectionChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(        Modifier
-            .height(36.dp)
-            .clickable(onClick = onClick)
-            .padding(vertical = 3.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
-            .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(999.dp))
-            .padding(horizontal = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
 }
 
 @Composable
 private fun CompactInspectionTextAction(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.height(36.dp).clickable(onClick = onClick).padding(vertical = 3.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-    }
+    TextButton(onClick = onClick) { Text(label) }
 }
 
 @Composable
@@ -454,20 +434,16 @@ private fun InspectionActionButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(42.dp)
-            .clickable(enabled = enabled, onClick = onClick)
-            .clip(RoundedCornerShape(9.dp))
-            .background(if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
-            .border(1.dp, if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(9.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
+    val content: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon, null, modifier = Modifier.size(17.dp), tint = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary)
-            Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+            Icon(icon, null, modifier = Modifier.size(17.dp))
+            Text(label, fontWeight = FontWeight.Bold)
         }
+    }
+    if (primary) {
+        Button(enabled = enabled, onClick = onClick, modifier = Modifier.fillMaxWidth()) { content() }
+    } else {
+        OutlinedButton(enabled = enabled, onClick = onClick, modifier = Modifier.fillMaxWidth()) { content() }
     }
 }
 

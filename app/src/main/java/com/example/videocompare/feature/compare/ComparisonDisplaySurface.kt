@@ -1,15 +1,21 @@
 package com.example.videocompare.feature.compare
 
 import android.graphics.RectF
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +35,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +84,12 @@ internal fun SharedComparisonSurface(
     analysisTargetSource: String?,
     isRoiMode: Boolean,
     onRoiChange: (RectF?) -> Unit,
+    onReplaceSource: (String) -> Unit = {},
+    controls: PerVideoControls = PerVideoControls(),
+    onOpenInspect: () -> Unit = {},
+    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    onResizeModeChange: (Int) -> Unit = {},
+    onReloadSource: (String) -> Unit = {},
 ) {
     if (videos.isEmpty()) return
     if ((liveComparisonMode == LiveComparisonMode.BLINK || inspectionMode == InspectionMode.BLINK) && videos.size == 2) {
@@ -95,6 +113,11 @@ internal fun SharedComparisonSurface(
             analysisTargetSource = analysisTargetSource,
             isRoiMode = isRoiMode,
             onRoiChange = onRoiChange,
+            onReplaceSource = onReplaceSource,
+            controls = controls,
+            resizeMode = resizeMode,
+            onResizeModeChange = onResizeModeChange,
+            onReloadSource = onReloadSource,
         )
         return
     }
@@ -120,6 +143,37 @@ internal fun SharedComparisonSurface(
             analysisTargetSource = analysisTargetSource,
             isRoiMode = isRoiMode,
             onRoiChange = onRoiChange,
+            onReplaceSource = onReplaceSource,
+            controls = controls,
+            onOpenInspect = onOpenInspect,
+        )
+    } else if (displayMode == ComparisonDisplayMode.COMPACT) {
+        CompactComparisonSurface(
+            videos = videos,
+            isPlaying = isPlaying,
+            isSeeking = isSeeking,
+            inspectionMode = inspectionMode,
+            wipePosition = wipePosition,
+            isVideoOverlayEnabled = isVideoOverlayEnabled,
+            performanceOverlayEnabled = performanceOverlayEnabled,
+            performanceStates = performanceStates,
+            readyStates = readyStates,
+            playbackTelemetry = playbackTelemetry,
+            syncTelemetry = syncTelemetry,
+            blockedStates = blockedStates,
+            offsetsMs = offsetsMs,
+            onReferenceSourceChange = onReferenceSourceChange,
+            onRoleChange = onRoleChange,
+            onOffsetChange = onOffsetChange,
+            roiRect = roiRect,
+            analysisTargetSource = analysisTargetSource,
+            isRoiMode = isRoiMode,
+            onRoiChange = onRoiChange,
+            onReplaceSource = onReplaceSource,
+            controls = controls,
+            resizeMode = resizeMode,
+            onResizeModeChange = onResizeModeChange,
+            onReloadSource = onReloadSource,
         )
     } else {
         SplitComparisonSurface(
@@ -143,6 +197,11 @@ internal fun SharedComparisonSurface(
             analysisTargetSource = analysisTargetSource,
             isRoiMode = isRoiMode,
             onRoiChange = onRoiChange,
+            onReplaceSource = onReplaceSource,
+            controls = controls,
+            resizeMode = resizeMode,
+            onResizeModeChange = onResizeModeChange,
+            onReloadSource = onReloadSource,
         )
     }
 }
@@ -168,6 +227,11 @@ private fun LiveBlinkComparisonSurface(
     analysisTargetSource: String?,
     isRoiMode: Boolean,
     onRoiChange: (RectF?) -> Unit,
+    onReplaceSource: (String) -> Unit,
+    controls: PerVideoControls,
+    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    onResizeModeChange: (Int) -> Unit = {},
+    onReloadSource: (String) -> Unit = {},
 ) {
     var shownIndex by remember(videos.map { it.id }) { mutableStateOf(0) }
     LaunchedEffect(videos.map { it.id }, blinkIntervalMs) {
@@ -188,6 +252,11 @@ private fun LiveBlinkComparisonSurface(
         isPlaying = isPlaying,
         isSeeking = isSeeking,
         isGrid = false,
+        onReplaceSource = onReplaceSource,
+        controls = controls,
+        resizeMode = resizeMode,
+        onResizeModeChange = onResizeModeChange,
+        onReloadSource = onReloadSource,
         isVideoOverlayEnabled = isVideoOverlayEnabled,
         roiRect = if (isTarget) roiRect else null,
         onRoiChange = onRoiChange,
@@ -224,10 +293,20 @@ private fun SplitComparisonSurface(
     analysisTargetSource: String?,
     isRoiMode: Boolean,
     onRoiChange: (RectF?) -> Unit,
+    onReplaceSource: (String) -> Unit,
+    controls: PerVideoControls,
+    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    onResizeModeChange: (Int) -> Unit = {},
+    onReloadSource: (String) -> Unit = {},
 ) {
-    val rows = if (videos.size == 4) videos.chunked(2) else listOf(videos)
+    val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+    val rows = if (landscape) {
+        if (videos.size == 4) videos.chunked(2) else listOf(videos)
+    } else {
+        videos.map { listOf(it) }
+    }
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         rows.forEach { rowVideos ->
@@ -247,6 +326,11 @@ private fun SplitComparisonSurface(
                         isPlaying = isPlaying,
                         isSeeking = isSeeking,
                         isGrid = videos.size > 2,
+                        onReplaceSource = onReplaceSource,
+                        controls = controls,
+                        resizeMode = resizeMode,
+                        onResizeModeChange = onResizeModeChange,
+                        onReloadSource = onReloadSource,
                         isVideoOverlayEnabled = isVideoOverlayEnabled,
                         roiRect = if (isTarget) roiRect else null,
                         onRoiChange = onRoiChange,
@@ -263,8 +347,96 @@ private fun SplitComparisonSurface(
                         syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
                     )
                 }
-                if (rowVideos.size == 1) Box(Modifier.weight(1f))
+                if (rowVideos.size == 1 && landscape) Box(Modifier.weight(1f))
             }
+        }
+    }
+}
+
+@Composable
+private fun CompactComparisonSurface(
+    videos: List<CompareVideo>,
+    isPlaying: Boolean,
+    isSeeking: Boolean,
+    inspectionMode: InspectionMode?,
+    wipePosition: Long,
+    isVideoOverlayEnabled: Boolean,
+    performanceOverlayEnabled: Boolean,
+    performanceStates: Map<String, PerformanceSessionState>,
+    readyStates: Map<String, Boolean>,
+    playbackTelemetry: Map<String, PlaybackTelemetry>,
+    syncTelemetry: Map<String, SyncTelemetry>,
+    blockedStates: Map<String, String>,
+    offsetsMs: Map<String, Long>,
+    onReferenceSourceChange: (String) -> Unit,
+    onRoleChange: (String, SourceRole) -> Unit,
+    onOffsetChange: (String, Long) -> Unit,
+    roiRect: RectF?,
+    analysisTargetSource: String?,
+    isRoiMode: Boolean,
+    onRoiChange: (RectF?) -> Unit,
+    onReplaceSource: (String) -> Unit,
+    controls: PerVideoControls,
+    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    onResizeModeChange: (Int) -> Unit = {},
+    onReloadSource: (String) -> Unit = {},
+) {
+    val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+    val pane: @Composable (CompareVideo, Modifier) -> Unit = { video, modifier ->
+        val isTarget = video.id == analysisTargetSource
+        VideoPane(
+            video = video,
+            modifier = modifier,
+            onReferenceSourceChange = onReferenceSourceChange,
+            onRoleChange = onRoleChange,
+            offsetMs = offsetsMs[video.id] ?: 0L,
+            onOffsetChange = onOffsetChange,
+            isPlaying = isPlaying,
+            isSeeking = isSeeking,
+            isGrid = videos.size > 2,
+            onReplaceSource = onReplaceSource,
+            controls = controls,
+            resizeMode = resizeMode,
+            onResizeModeChange = onResizeModeChange,
+            onReloadSource = onReloadSource,
+            isVideoOverlayEnabled = isVideoOverlayEnabled,
+            roiRect = if (isTarget) roiRect else null,
+            onRoiChange = onRoiChange,
+            isRoiMode = isRoiMode && isTarget,
+            isInspectionTarget = isTarget && inspectionMode != null,
+            inspectionMode = if (isTarget) inspectionMode else null,
+            wipePosition = wipePosition,
+            errorMessage = playbackTelemetry[video.id]?.errorMessage,
+            performanceOverlayEnabled = performanceOverlayEnabled,
+            performanceState = performanceStates[video.id],
+            isReady = readyStates[video.id] == true,
+            blockedMessage = blockedStates[video.id],
+            telemetry = playbackTelemetry[video.id] ?: PlaybackTelemetry(),
+            syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
+            stretch = true,
+        )
+    }
+    if (landscape && videos.size == 4) {
+        Column(
+            Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            videos.chunked(2).forEach { rowVideos ->
+                Row(
+                    Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    rowVideos.forEach { video -> pane(video, Modifier.weight(1f).fillMaxHeight()) }
+                    if (rowVideos.size == 1) Box(Modifier.weight(1f))
+                }
+            }
+        }
+    } else {
+        Column(
+            Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            videos.forEach { video -> pane(video, Modifier.fillMaxWidth().weight(1f)) }
         }
     }
 }
@@ -291,8 +463,12 @@ private fun CroppedComparisonSurface(
     analysisTargetSource: String?,
     isRoiMode: Boolean,
     onRoiChange: (RectF?) -> Unit,
+    onReplaceSource: (String) -> Unit,
+    controls: PerVideoControls,
+    onOpenInspect: () -> Unit,
 ) {
     val regions = ComparisonDisplayGeometry.regions(videos.size)
+    var selectedIndex by remember(videos.map { it.id }) { mutableStateOf(0) }
     BoxWithConstraints(
         Modifier.fillMaxWidth().aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(16.dp))
@@ -309,33 +485,76 @@ private fun CroppedComparisonSurface(
                 sourceIndex = index,
                 displayMode = ComparisonDisplayMode.SAME_CANVAS,
             )
-            CroppedVideoPane(
-                video = video,
-                modifier = Modifier
+            val isSelected = index == selectedIndex
+            Box(
+                Modifier
                     .offset(canvasWidth * region.left, canvasHeight * region.top)
                     .width(canvasWidth * region.width)
-                    .height(canvasHeight * region.height),
-                region = region,
-                canvasWidth = canvasWidth,
-                canvasHeight = canvasHeight,
-                isPlaying = isPlaying,
-                isSeeking = isSeeking,
-                isInspectionTarget = isTarget && inspectionMode != null,
-                inspectionMode = if (isTarget) inspectionMode else null,
-                wipePosition = wipePosition,
-                isVideoOverlayEnabled = isVideoOverlayEnabled,
-                performanceOverlayEnabled = performanceOverlayEnabled,
-                performanceState = performanceStates[video.id],
-                isReady = readyStates[video.id] == true,
-                telemetry = playbackTelemetry[video.id] ?: PlaybackTelemetry(),
-                syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
-                blockedMessage = blockedStates[video.id],
-                errorMessage = playbackTelemetry[video.id]?.errorMessage,
-                roiRect = if (isTarget) projectedRoi?.toRectF() else null,
-                isRoiMode = isRoiMode && isTarget,
-                onRoiChange = onRoiChange,
-                onRoleChange = onRoleChange,
+                    .height(canvasHeight * region.height)
+                    .then(if (!isRoiMode) Modifier.pointerInput(video.id, isSelected) {
+                        detectTapGestures { selectedIndex = index }
+                    } else Modifier),
+            ) {
+                CroppedVideoPane(
+                    video = video,
+                    modifier = Modifier.fillMaxSize(),
+                    region = region,
+                    canvasWidth = canvasWidth,
+                    canvasHeight = canvasHeight,
+                    isPlaying = isPlaying,
+                    isSeeking = isSeeking,
+                    isInspectionTarget = isTarget && inspectionMode != null,
+                    inspectionMode = if (isTarget) inspectionMode else null,
+                    wipePosition = wipePosition,
+                    isVideoOverlayEnabled = isVideoOverlayEnabled,
+                    performanceOverlayEnabled = performanceOverlayEnabled,
+                    performanceState = performanceStates[video.id],
+                    isReady = readyStates[video.id] == true,
+                    telemetry = playbackTelemetry[video.id] ?: PlaybackTelemetry(),
+                    syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
+                    blockedMessage = blockedStates[video.id],
+                    errorMessage = playbackTelemetry[video.id]?.errorMessage,
+                    roiRect = if (isTarget) projectedRoi?.toRectF() else null,
+                    isRoiMode = isRoiMode && isTarget,
+                    onRoiChange = onRoiChange,
+                    onRoleChange = onRoleChange,
+                )
+                if (isSelected) {
+                    ZoneLightControls(
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                        isPlaying = isPlaying,
+                        onPlayPause = controls.onPlayPause,
+                        onOpenInspect = onOpenInspect,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZoneLightControls(
+    modifier: Modifier = Modifier,
+    isPlaying: Boolean,
+    onPlayPause: () -> Unit,
+    onOpenInspect: () -> Unit,
+) {
+    Row(
+        modifier
+            .background(Color(0xB3000000))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onPlayPause) {
+            Icon(
+                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                if (isPlaying) "暂停" else "播放",
+                tint = Color.White,
             )
+        }
+        IconButton(onClick = onOpenInspect) {
+            Icon(Icons.Default.Visibility, "检查当前帧", tint = Color.White)
         }
     }
 }

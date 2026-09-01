@@ -1,8 +1,5 @@
 package com.example.videocompare.feature.compare
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,21 +13,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.SettingsInputComponent
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,7 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -64,11 +60,11 @@ import com.example.videocompare.playback.SyncTelemetry
 @Composable
 internal fun ControlDrawerPanel(
     videos: List<CompareVideo>,
-    audioSource: String,
-    audioVolumePercent: Long,
     stepMs: Long,
     stepMode: StepMode,
     referenceFrameRate: Float?,
+    playbackSpeed: Float,
+    onPlaybackSpeedChange: (Float) -> Unit,
     onStepModeChange: (StepMode) -> Unit,
     liveComparisonMode: LiveComparisonMode,
     onLiveComparisonModeChange: (LiveComparisonMode) -> Unit,
@@ -82,8 +78,7 @@ internal fun ControlDrawerPanel(
     onSetLoopStart: () -> Unit,
     onSetLoopEnd: () -> Unit,
     onClearLoop: () -> Unit,
-    onAudioSourceChange: (String) -> Unit,
-    onAudioVolumeChange: (Long) -> Unit,
+    onStep: (Long) -> Unit,
     onStepChange: (Long) -> Unit,
     onReferenceSourceChange: (String) -> Unit,
     onOffsetChange: (String, Long) -> Unit,
@@ -152,7 +147,7 @@ internal fun ControlDrawerPanel(
             }
         }
 
-        DrawerGroup(Icons.Default.Tune, "播放与画面") {
+        DrawerGroup(Icons.Default.Tune, "播放与显示") {
             DrawerChoiceRow(
                 label = "显示布局",
                 value = displayMode.label,
@@ -173,6 +168,12 @@ internal fun ControlDrawerPanel(
                     onSelect = onBlinkIntervalChange,
                 )
             }
+            DrawerChoiceRow(
+                label = "播放速度",
+                value = formatSpeed(playbackSpeed),
+                options = listOf(0.5f, 1f, 2f).map { it to formatSpeed(it) },
+                onSelect = onPlaybackSpeedChange,
+            )
             val stepLabel = if (stepMode == StepMode.FRAME) {
                 "逐帧${referenceFrameRate?.let { " · ${it.toInt()}fps" }.orEmpty()}"
             } else {
@@ -194,6 +195,10 @@ internal fun ControlDrawerPanel(
                 }
                 DrawerAction("自定义", onClick = { stepDraft = stepMs.toString(); customStepVisible = true })
             }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                DrawerAction("后退") { onStep(-1L) }
+                DrawerAction("前进") { onStep(1L) }
+            }
         }
 
         DrawerGroup(Icons.Default.Visibility, "画面覆盖") {
@@ -211,23 +216,6 @@ internal fun ControlDrawerPanel(
             }
         }
 
-        DrawerGroup(Icons.Default.Headphones, "音频") {
-            DrawerChoiceRow(
-                label = "监听音频源",
-                value = videos.firstOrNull { it.id == audioSource }?.let(::videoLabel) ?: "视频 1",
-                options = videos.map { it.id to videoLabel(it) },
-                onSelect = onAudioSourceChange,
-            )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("音量 $audioVolumePercent%", Modifier.weight(1f), fontSize = 11.sp)
-                Slider(
-                    value = audioVolumePercent.toFloat(),
-                    onValueChange = { onAudioVolumeChange(it.toLong()) },
-                    valueRange = 0f..100f,
-                    modifier = Modifier.width(140.dp),
-                )
-            }
-        }
     }
 
     customOffsetIndex?.let { videoId ->
@@ -294,21 +282,14 @@ private fun DrawerGroup(
 
 @Composable
 private fun DrawerAction(label: String, selected: Boolean = false, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .height(36.dp)
-            .clickable(onClick = onClick)
-            .padding(vertical = 3.dp)
-            .clip(RoundedCornerShape(if (selected) 999.dp else 6.dp))
-            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
-            .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(if (selected) 999.dp else 6.dp))
-            .padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+    )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun <T> DrawerChoiceRow(
     label: String,
@@ -317,24 +298,27 @@ private fun <T> DrawerChoiceRow(
     onSelect: (T) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Box(
-                Modifier.height(36.dp).clip(RoundedCornerShape(7.dp)).clickable { expanded = true }.padding(horizontal = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(value, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text(" ▾", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    options.forEach { (option, optionLabel) ->
-                        DropdownMenuItem(
-                            text = { Text(optionLabel, fontSize = 13.sp) },
-                            onClick = { onSelect(option); expanded = false },
-                        )
-                    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ExposedDropdownMenuBox(
+            expanded = expanded,
+            onExpandedChange = { expanded = !expanded },
+        ) {
+            OutlinedTextField(
+                value = value,
+                onValueChange = {},
+                readOnly = true,
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                modifier = Modifier
+                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                    .height(48.dp),
+            )
+            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { (option, optionLabel) ->
+                    DropdownMenuItem(
+                        text = { Text(optionLabel, fontSize = 13.sp) },
+                        onClick = { onSelect(option); expanded = false },
+                    )
                 }
             }
         }
@@ -345,25 +329,7 @@ private fun <T> DrawerChoiceRow(
 private fun DrawerSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), fontSize = 13.sp)
-        Box(
-            Modifier.size(48.dp).clickable { onChange(!checked) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier.width(36.dp).height(20.dp).clip(RoundedCornerShape(999.dp)).background(
-                    if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                ).border(1.dp, if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, RoundedCornerShape(999.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 3.dp),
-                    horizontalArrangement = if (checked) Arrangement.End else Arrangement.Start,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(14.dp).clip(RoundedCornerShape(999.dp)).background(if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.outline))
-                }
-            }
-        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 
@@ -386,6 +352,7 @@ private fun metadataLabel(video: CompareVideo): String = video.metadata?.let {
 
 private fun formatOffset(value: Long): String = if (value >= 0L) "+${value}ms" else "${value}ms"
 private fun formatStepValue(value: Long): String = if (value >= 1_000L) "${value / 1_000L}s" else "${value}ms"
+private fun formatSpeed(value: Float): String = "%.1fx".format(value)
 private fun formatTime(value: Long): String {
     val totalSeconds = value.coerceAtLeast(0L) / 1_000L
     return "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)

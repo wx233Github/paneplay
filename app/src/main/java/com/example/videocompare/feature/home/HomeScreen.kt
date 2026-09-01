@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -38,6 +39,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -72,10 +76,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.videocompare.navigation.AppDestination
-import com.example.videocompare.navigation.WorkspaceNavigationBar
-import com.example.videocompare.navigation.WorkspaceNavigationRail
 import com.example.videocompare.feature.compare.WorkspaceLayout
+import com.example.videocompare.ui.theme.AppPalette
 import com.example.videocompare.ui.theme.ThemeMode
 import com.example.videocompare.session.ComparisonSession
 import com.example.videocompare.media.VideoThumbnailReader
@@ -97,13 +99,12 @@ fun HomeScreen(
     onRenameSession: (ComparisonSession, String) -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
+    palette: AppPalette,
+    onPaletteChange: (AppPalette) -> Unit,
     decoderMode: com.example.videocompare.playback.DecoderMode,
     onDecoderModeChange: (com.example.videocompare.playback.DecoderMode) -> Unit,
     statusMessage: String?,
     onDismissStatus: () -> Unit,
-    showWorkspaceNavigation: Boolean = false,
-    hasWorkspace: Boolean = false,
-    onNavigate: (AppDestination) -> Unit = {},
 ) {
     val layout = WorkspaceLayout.forWidth(LocalConfiguration.current.screenWidthDp)
     val snackbarHostState = remember { SnackbarHostState() }
@@ -139,31 +140,12 @@ fun HomeScreen(
                 )
             }
         },
-        bottomBar = {
-            if (showWorkspaceNavigation && layout == WorkspaceLayout.MOBILE) {
-                WorkspaceNavigationBar(
-                    current = AppDestination.PROJECTS,
-                    hasWorkspace = hasWorkspace,
-                    onNavigate = onNavigate,
-                )
-            }
-        },
+        bottomBar = {},
         topBar = {
             ProjectBrandTopBar(onSettings = { showThemeSheet = true })
         },
     ) { insets ->
         Row(Modifier.fillMaxSize().padding(insets)) {
-            if (showWorkspaceNavigation && layout == WorkspaceLayout.DESKTOP) {
-                WorkspaceNavigationRail(
-                    current = AppDestination.PROJECTS,
-                    hasWorkspace = hasWorkspace,
-                    onNavigate = onNavigate,
-                    sessionName = sessions.firstOrNull()?.name.orEmpty(),
-                    sessionMeta = sessions.firstOrNull()?.let {
-                        "${it.videoUris.size} 路 · 本地文件"
-                    }.orEmpty(),
-                )
-            }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 contentPadding = pagePadding,
@@ -244,7 +226,7 @@ fun HomeScreen(
                             CompactSettingsChoice(mode.label, mode == decoderMode) { onDecoderModeChange(mode) }
                         }
                     }
-                    SettingsChoiceRow("主题") {
+                    SettingsChoiceRow("外观 · 明暗模式") {
                         ThemeMode.entries.forEach { mode ->
                             CompactSettingsChoice(mode.label, mode == themeMode) { onThemeModeChange(mode) }
                         }
@@ -255,6 +237,11 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.sp,
                     )
+                    SettingsChoiceRow("外观 · 配色方案") {
+                        AppPalette.entries.forEach { p ->
+                            CompactSettingsChoice(p.label, p == palette) { onPaletteChange(p) }
+                        }
+                    }
                     SettingsSectionTitle("诊断")
                     SettingsActionRow("本地崩溃报告") {
                         CompactSettingsButton("导出", enabled = crashReportAvailable, onClick = onExportCrashReport)
@@ -271,34 +258,25 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProjectBrandTopBar(onSettings: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().statusBarsPadding(),
-        color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        tonalElevation = 0.dp,
-    ) {
-        Row(
-            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    TopAppBar(
+        title = { Text("项目库") },
+        navigationIcon = {
             Box(
-                Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary),
+                Modifier.padding(start = 8.dp).size(30.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Default.Compare, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(17.dp))
             }
-            Text("VideoCompare", Modifier.padding(start = 9.dp), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(9.dp)).clickable(onClick = onSettings),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        },
+        actions = {
+            IconButton(onClick = onSettings) {
+                Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -336,39 +314,26 @@ private fun SettingsActionRow(label: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun CompactSettingsChoice(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.height(36.dp).clickable(onClick = onClick).padding(vertical = 3.dp).clip(RoundedCornerShape(999.dp)).background(
-            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-        ).border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(999.dp)).padding(horizontal = 9.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+    )
 }
 
 @Composable
 private fun CompactSettingsButton(label: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(
-        Modifier.height(36.dp).clickable(enabled = enabled, onClick = onClick).padding(vertical = 2.dp).clip(RoundedCornerShape(9.dp)).background(
-            when {
-                primary -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.surface
-            },
-        ).border(1.dp, if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(9.dp)).padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = when {
-            primary -> MaterialTheme.colorScheme.onPrimary
-            enabled -> MaterialTheme.colorScheme.onSurfaceVariant
-            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-        })
+    if (primary) {
+        Button(onClick = onClick, enabled = enabled) { Text(label) }
+    } else {
+        OutlinedButton(onClick = onClick, enabled = enabled) { Text(label) }
     }
 }
 
 @Composable
 private fun CompactSettingsIcon(contentDescription: String, onClick: () -> Unit) {
-    Box(Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text("×", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    IconButton(onClick = onClick) {
+        Icon(Icons.Default.Close, contentDescription = contentDescription, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -457,17 +422,21 @@ enum class SessionSort {
 
 @Composable
 private fun SessionsHeading(sort: SessionSort, onSortChange: (SessionSort) -> Unit) {
+    var menuExpanded by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
         Text("最近会话", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.weight(1f))
-        Box(
-            Modifier.height(36.dp).clickable { onSortChange(if (sort == SessionSort.RECENT) SessionSort.NAME else SessionSort.RECENT) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(if (sort == SessionSort.RECENT) "最近更新 ▾" else "名称 ▾", fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Box {
+            TextButton(onClick = { menuExpanded = true }) {
+                Text(if (sort == SessionSort.RECENT) "最近更新 ▾" else "名称 ▾", fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            }
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                DropdownMenuItem(text = { Text("最近更新") }, onClick = { onSortChange(SessionSort.RECENT); menuExpanded = false })
+                DropdownMenuItem(text = { Text("名称") }, onClick = { onSortChange(SessionSort.NAME); menuExpanded = false })
+            }
         }
     }
 }

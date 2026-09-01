@@ -13,7 +13,7 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 | 层 | 选型 |
 |----|------|
 | UI | Jetpack Compose + Material 3；统一由 `MaterialTheme(colorScheme, typography, shapes)` 提供颜色、排版和形状 token，手机/横屏通过 Material 3 自适应导航与窗口尺寸适配；媒体 overlay 允许自定义布局，但按钮、状态、文字和触控语义必须复用 M3 组件与主题 |
-| 播放 | Media3 ExoPlayer，每路一个独立播放器，视频表面 `TextureView` + 固定 16:9 |
+| 播放 | Media3 ExoPlayer，每路一个独立播放器，视频表面 `TextureView` + 可调画面比例（适配/填充/裁剪，`AspectRatioFrameLayout` 三档） |
 | 构建 | AGP 8.7.3 / Kotlin 2.0.21 / Compose BOM 2024.12.01 / Gradle 8.10.2 / JDK 17 / compileSdk 35 / minSdk 29 |
 
 ## 代码结构
@@ -21,7 +21,7 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 | 包 | 职责 |
 |----|------|
 | `playback/` | 同步核心：`PlaybackCoordinator`（逻辑时间轴）、`PlaybackPerformanceTracker`、`PlaybackTelemetry`、各 Policy |
-| `analysis/` | 暂停帧检查：PSNR/SSIM、差异图、热力图、ROI、逐帧步进、seek 预览 |
+| `analysis/` | 暂停帧检查：PSNR/SSIM、差异图、热力图、ROI、seek 预览（逐帧步进已移至控制面板「播放与显示」组，归播放层） |
 | `feature/compare/` `feature/home/` | Compose 界面：对比工作区、首页导入 |
 | `session/` | 会话持久化（URI/偏移/角色/速度/ROI/标记），本地存储，不复制原始视频 |
 | `media/` | 容器 MIME、元数据、缩略图 |
@@ -33,16 +33,17 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 > 详细实施顺序和验收项见 `ui-prototype/MD3-REFACTOR-PLAN.md`。设计与实现以 Android Compose 为主，静态 HTML 只做行为镜像，禁止用静态稿反向决定 Android 架构。
 
 - **官方基线**：遵循 Android 官方 Compose Material 3 文档；主题必须统一定义 `ColorScheme`、`Typography`、`Shapes`，页面和组件通过 `MaterialTheme` 读取 token，不在业务组件散落 raw hex、临时字号和无规则圆角。
-- **顶级页面**：保留 `PROJECTS`（项目）、`COMPARE`（对比）、`INSPECT`（检查）三个真实目的地。检查与分析必须是页面级功能，不得压缩成播放器小弹窗；暂停帧像素查看可作为检查页内部 Dialog/Sheet。
-- **自适应导航**：紧凑手机使用 `NavigationBar`；横屏/中等及展开窗口使用 `NavigationRail` 或 `NavigationSuiteScaffold`。删除“宽屏/手机预览开关”不等于删除产品导航或横屏自适应。
+- **页面关系**：项目库是应用入口；打开会话进入独立播放器；检查由播放器全局工具进入页面级检查功能。播放器不放项目/对比/检查底栏或侧栏，返回项目库使用小型 TopAppBar 返回按钮。
+- **自适应播放器**：竖屏为 TopAppBar + 横向全局工具 + 2~4 路 16:9 单列；横屏隐藏 TopAppBar，视频使用稳定 2×2 主舞台，右侧放纵向全局工具。截图决定空间骨架，M3 决定组件、颜色、排版、形状和状态层级。
 - **页面壳**：使用 `Scaffold` + 小型 `TopAppBar`。TopAppBar 只承载导航图标、一个标题和 1~2 个关键操作；禁止自绘品牌 Hero 顶栏、重复设置入口和两行操作栏。
 - **组件优先**：优先使用稳定版 M3 `IconButton`/`FilledIconButton`/`FilledTonalIconButton`、`SingleChoiceSegmentedButtonRow`、`Slider`、`Switch`、`DropdownMenu`、`Dialog`、`ModalBottomSheet`、`SnackbarHost`。禁止为已有 M3 组件再造低配 CSS/Compose 仿制品。
-- **播放器内容优先**：对比页打开后视频必须成为首屏主体。高频全局动作限于播放全部、同步恢复、监听音频、屏幕亮度、检查、控制；屏幕方向、分屏/同画布、解码、速度、循环、性能和导出进入更多菜单或控制面板。
-- **分屏与同画布**：竖屏分屏为单列 16:9 视频；横屏/展开窗口使用 2×2 稳定网格。同画布只显示复合画布和选中路轻量控制，不重复绘制四套完整进度条。
-- **单路控制层**：控制层必须位于该路视频内部；播放中自动隐藏，暂停、点击、拖动或选中后出现。性能遥测不得遮挡进度和播放控件；状态优先级为 `ERROR > BUFFERING > SELECTED > READY`。
+- **播放器内容优先**：对比页打开后视频必须成为首屏主体。全局工具条（7 格）承载播放全部（实心键）、同步恢复、音量 popover、屏幕亮度、布局、检查、控制；屏幕方向、切换布局、导出观察进对比页更多菜单；解码、速度、步进、循环进控制面板；性能进画面覆盖组。
+- **分屏与同画布**：布局三态（分屏 split / 紧凑同屏 compact / 同画布 canvas）。竖屏分屏为单列 16:9 视频；紧凑同屏按可用高度均分每路、可一屏看全；横屏/展开窗口使用 2×2 稳定网格。同画布只显示复合画布和选中路轻量控制，不重复绘制四套完整进度条。
+- **单路控制层**：控制层必须位于该路视频内部（含播放/暂停、进度 Slider、时间、静音、更多，更多菜单含 添加标记/重新加载/画面比例（全局三档）/全屏播放）；进度条走全局 seek 时序（onSeekStart→Preview→Commit→End，点击无位移直接 seek，位移超阈值显示预览图）；播放中自动隐藏，暂停、点击、拖动或选中后出现，隐藏用淡入淡出过渡。性能遥测置于视频顶部（角色徽章下方），不得遮挡底部进度和控制控件；状态优先级为 `ERROR > BUFFERING > SELECTED > READY`。
 - **右上角按钮语义**：每路视频右上角文件夹 `IconButton` 只表示“更换该路视频资源”，不得与 retry/刷新混用。点击后打开 `ActivityResultContracts.OpenDocument`（`video/*`），保留该路角色和 offset，替换 URI/metadata/thumbnail 并重建该路播放器，不改变参考路和逻辑时间轴。`retry` 只用于 DEGRADED/ERROR 的解码恢复。
-- **检查页职责**：提供冻结位置、参考/目标帧、对照/闪烁/叠加/擦除/热力图、分析目标、ROI、当前帧 PSNR/SSIM、标记和证据导出。控制面板不得重复承载完整检查页功能。
-- **设置与控制**：手机控制面板使用 `ModalBottomSheet`；设置使用标准 Dialog 或完整设置页。设置至少覆盖解码方式、主题、诊断报告和版本信息；亮度与屏幕方向是播放器运行时工具，不作为启动偏好重复出现。
+- **检查页职责**：由播放器全局工具进入，提供冻结位置、参考/目标帧、对照/闪烁/叠加/擦除/热力图、分析目标、ROI、当前帧 PSNR/SSIM、标记和证据导出。控制面板不得重复承载完整检查页功能。
+- **页面顶栏操作矩阵**：项目库顶栏 = 应用标记 + 标题「项目库」+ 设置；对比页顶栏 = 返回项目库 + **当前会话名**（非泛化「四路播放器」）+ 设置 + 更多；检查页顶栏 = 返回播放器 + 标题「检查当前帧」+ 仅更多（无设置）。MoreVert 菜单：项目库不渲染，对比页含屏幕方向/切换布局/重新选择视频/导出观察，检查页含保存参考帧/保存差异图/重新选择视频。亮度与屏幕方向是播放器运行时工具，不进顶栏常驻。
+- **设置与控制**：手机控制面板使用 `ModalBottomSheet`；设置使用标准 Dialog 或完整设置页。设置至少覆盖解码方式（播放）、明暗模式与配色方案（外观）、诊断报告（诊断）、版本与开源许可（关于）；亮度与屏幕方向是播放器运行时工具，不作为启动偏好重复出现。
 - **视觉方向**：简约手机工具界面，真实视频优先、低装饰、少容器、少阴影、单一强调色。禁止整页渐变、营销式 Hero、连续嵌套卡片、巨大黑色胶囊、Emoji/文字伪图标和仅凭颜色表达状态。
 - **排版与形状**：使用 M3 类型角色（`titleLarge/Medium/Small`、`bodyLarge/Medium/Small`、`labelLarge/Medium/Small`）；正文不得降到 8~10sp。统一形状比例：small 8dp、medium 12dp、large 16dp、extraLarge 24dp；图标按钮保持 Material 最小触控目标。
 - **版本边界**：项目当前 Compose BOM 为 `2024.12.01`；使用该版本稳定提供的 Material 3 API。未经依赖升级确认，不直接采用最新 M3 Expressive 实验 API。
@@ -73,7 +74,7 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 | LoadControl `bufferForPlaybackAfterRebuffer` | 5s | 重缓冲后多缓冲点再播，避免反复 |
 | LoadControl `targetBufferBytes` | 16MB/路 | 多路内存给足（依赖 largeHeap） |
 | `ProgressiveMediaSource` 加载检查间隔 | 32KB | 默认 1MB 在并发加载时反应迟钝，官方建议降到 KB 级 |
-| 音频渲染 | 仅音频源路启用音轨 | 多路 AudioTrack 写回压会阻塞播放器 → 缓冲；非音频路 `setTrackTypeDisabled(AUDIO, true)` |
+| 音频渲染 | 默认全音频（每路启音轨，照 md3-live） | **真机风险**：多路 AudioTrack 写回压会阻塞播放器 → 缓冲；G17 备好回退预案「仅参考路出声」 |
 | `largeHeap` | 开启 | 4 路解码 + 缓冲默认堆吃紧，GC 频繁 → 卡顿 |
 | UI 遥测刷新 | 500ms | 位置循环每 100ms 写 mutableStateMap 会强制 Compose 重组拖慢 UI 线程 → 渲染延迟 → 缓冲；同步核心逻辑不依赖该频率 |
 | 解码方式遥测 | `onVideoDecoderInitialized` + `DecoderInfo` | 显示每路硬解/软解，排查软解瓶颈 |
@@ -112,9 +113,49 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 **决策**：Android 侧 MD3 阶段 1-5 改动（Theme/页面壳/VideoControlOverlay/GlobalPlayerToolbar/ModalBottomSheet 等未提交草稿）整体视为未验收草稿，回退到 `17803cb`（v4.2 壳层）基线重做。用户纠正方向：参考 Google M3 官方规范 + 静态原型验收，先静态、先规划，再迁移 Android。
 
 **保留物**：
-- `ui-prototype/md3-preview.html` + `md3-prototype.css` + `md3-prototype.js`：纯 Google M3 浅色静态原型（无底栏/侧栏、竖屏四路单列、横屏 2×2、检查页经播放器工具进入），**唯一验收基准**，均为未跟踪文件，回退不受影响。预览：`http://127.0.0.1:4173/md3-preview.html`
+- `ui-prototype/md3-preview.html` + `md3-prototype.css` + `md3-prototype.js`：Google M3 静态原型，**唯一验收基准**，均为未跟踪文件。预览：`http://127.0.0.1:4173/md3-preview.html`
 - 未提交改动备份：`/tmp/rollback-backup/`（临时目录，可能被系统清理，需要时从 git 恢复）
 
 **迁移计划**（记忆 #105）：0 状态模型 → 1 应用壳层 → 2 项目库 → 3 导入确认 → 4 共享视频显示 → 5 控制抽屉 → 6 检查证据 → 7 多路预览与弹窗 → 8 完整验证。播放/seek/同步/分析核心保持不动。
 
 **注意**：pi-web 的 magic-context 打 tag 补丁在 `node_modules` 的 `dist/index.js`，`pi update`/重装会覆盖，需按记忆 #130 重打。
+
+## 静态原型现状（2026-08-25，截图布局重构）
+
+> 最新决策：上一版“三页面 + NavigationBar/Rail + 状态卡”的播放器布局作废。截图决定播放器的空间骨架，Google 官方 Material 3 文档决定视觉、组件、状态和可访问性；禁止只在旧布局上换颜色、圆角或按钮。
+
+**页面关系**：`项目库 -> 独立播放器 -> 页面级检查`。播放器不渲染 NavigationBar、NavigationRail 或 PlayerStatusBar；检查从播放器全局工具进入，返回后恢复播放器上下文。
+
+**播放器结构**：
+- 竖屏：小型 TopAppBar（返回、标题、设置、更多）-> 横向全局工具 -> 2~4 路 16:9 视频单列。
+- 横屏：TopAppBar 隐藏 -> 2×2 视频主舞台 -> 右侧纵向全局工具；无侧栏、底栏或状态卡。
+- 单路：右上文件夹只负责换源；暂停/交互时显示视频内单排 transport，播放中自动隐藏；320dp 下全屏/更多按钮浮到 tile 右下，保证其余控制 48dp。
+
+**MD3 映射**：TopAppBar 只承载返回、标题和 1~2 个关键操作；全局工具使用 IconButton / FilledIconButton / FilledTonalIconButton / tertiaryContainer 强调；音量和亮度使用 Slider；互斥选项使用 SegmentedButton；复杂控制使用 ModalBottomSheet；颜色、排版、形状只读取主题角色。依据 Android 官方 `app-bars`、`icon-button`、`bottom-sheets`、`slider`、`designsystems/material3` 文档。
+
+**已覆盖的验收状态**：六种播放态（playing/paused/buffering/degraded/ended/error）、分屏/紧凑/同画布、2~4 路、控制面板三组（同步、播放与显示、画面覆盖）、设置、导入确认、音量与静音、亮度、方向、顶栏与单路菜单、深色主题、播放中单路控件自动隐藏。
+
+**URL 状态参数**：`page` `preview` `mode` `routes` `state` `selected` `panel` `analysis` `mute` `theme`。
+
+**主题**：`md3-prototype.css` 的 `:root[data-theme="dark"]` 与 Android `Theme.kt` 的 `DarkColors` 逐值镜像；`--media-*` / `--status-*` 不随主题翻转（它们压在真实视频像素上）。JS 把 `system` 解析成实际 light/dark 后写 `data-theme`。
+
+**验证脚本**：`ui-prototype/verify-md3.js`（Playwright，45 用例 × 390/320/横屏/桌面）。检查项：JS 错误、横向溢出、文本裁切、触控目标 <48dp、字号 <11px、覆盖层叠字、同画布轻控越格；播放器出现旧导航/状态卡直接失败；横屏 TopAppBar 未隐藏或工具栏未置右纵向直接失败。
+
+```bash
+# 预览服务（后台）
+cd ui-prototype && nohup python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/s.log 2>&1 &
+
+# 跑验收：自动找真正装了 playwright 的 _npx 缓存目录
+# （直接 head -1 会抽到没装 playwright 的缓存，必须按目录存在筛）
+cd /root/项目/video-compare
+for d in /root/.npm/_npx/*/node_modules; do [ -d "$d/playwright" ] && PW=$d && break; done
+NODE_PATH=$PW node ui-prototype/verify-md3.js
+```
+
+截图输出到 `/tmp/proto-shots/`，明细报告在 `/tmp/proto-report.json`；可用 `MD3_BASE` / `MD3_OUT` 覆盖地址和输出目录。
+
+**沉淀的两条经验**：
+- 数字检查抓不到「叠字」——绝对定位的覆盖层互相压时既不溢出也不裁切，必须单独算矩形交集。降级提示压住状态标签、同画布轻控压住相邻区徽章，都是靠这条抓出来的。
+- 改 `md3-prototype.js` 用短锚点或按行号 splice。该文件是超长单行模板串，长 `oldText` 匹配不可靠，曾因此把文件改坏（残留旧函数尾巴）。
+
+**下一步**：静态原型已验收完毕，Android 迁移按 `MD3-REFACTOR-PLAN.md` §13.11 从阶段 1（`Theme.kt` 补全 token）开始。阶段 1 的一份可用草稿在 `/tmp/phase1-backup/`（`phase1.patch` + `MediaTokens.kt`，本轮按用户要求退回，可作参考）。播放/seek/同步/分析核心保持不动。
