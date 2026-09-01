@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.SettingsInputComponent
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
@@ -26,6 +28,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -78,9 +81,8 @@ internal fun ControlDrawerPanel(
     onSetLoopStart: () -> Unit,
     onSetLoopEnd: () -> Unit,
     onClearLoop: () -> Unit,
-    onStep: (Long) -> Unit,
+    onSyncRestore: () -> Unit,
     onStepChange: (Long) -> Unit,
-    onReferenceSourceChange: (String) -> Unit,
     onOffsetChange: (String, Long) -> Unit,
     performanceStates: Map<String, PerformanceSessionState>,
     bufferingStats: Map<String, BufferingStats>,
@@ -107,12 +109,16 @@ internal fun ControlDrawerPanel(
             Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp))
         }
         DrawerGroup(Icons.Default.Sync, "同步") {
-            DrawerChoiceRow(
-                label = "参考路",
-                value = videos.firstOrNull { it.isReference }?.let(::videoLabel) ?: "视频 1",
-                options = videos.map { it.id to videoLabel(it) },
-                onSelect = onReferenceSourceChange,
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("参考路", Modifier.weight(1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("逻辑时间轴锚点", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    videos.firstOrNull { it.isReference }?.let(::videoLabel) ?: "视频 1",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
             videos.filterNot { it.isReference }.forEach { video ->
                 val offset = offsetsMs[video.id] ?: 0L
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -123,13 +129,15 @@ internal fun ControlDrawerPanel(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        DrawerAction("提前100") { onOffsetChange(video.id, offset - 100L) }
-                        DrawerAction("延后100") { onOffsetChange(video.id, offset + 100L) }
-                        DrawerAction("自定义") {
-                            offsetDraft = offset.toString()
-                            customOffsetIndex = video.id
-                        }
+                    IconButton(onClick = { onOffsetChange(video.id, offset - 100L) }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.ChevronLeft, "提前 100ms", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = { onOffsetChange(video.id, offset + 100L) }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.ChevronRight, "延后 100ms", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    }
+                    DrawerAction("自定义") {
+                        offsetDraft = offset.toString()
+                        customOffsetIndex = video.id
                     }
                 }
             }
@@ -145,6 +153,9 @@ internal fun ControlDrawerPanel(
                 DrawerAction("设终点", selected = loopEndMs > loopStartMs && loopStartMs >= 0L, onClick = onSetLoopEnd)
                 DrawerAction("清除", onClick = onClearLoop)
             }
+            Text("同步恢复", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+            Text("全部路重新对齐到逻辑位置", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            DrawerAction("同步恢复", onClick = onSyncRestore)
         }
 
         DrawerGroup(Icons.Default.Tune, "播放与显示") {
@@ -155,7 +166,7 @@ internal fun ControlDrawerPanel(
                 onSelect = onDisplayModeChange,
             )
             DrawerChoiceRow(
-                label = "比较方式",
+                label = "播放方式",
                 value = liveComparisonMode.label,
                 options = LiveComparisonMode.entries.map { it to it.label },
                 onSelect = onLiveComparisonModeChange,
@@ -194,10 +205,6 @@ internal fun ControlDrawerPanel(
                     )
                 }
                 DrawerAction("自定义", onClick = { stepDraft = stepMs.toString(); customStepVisible = true })
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                DrawerAction("后退") { onStep(-1L) }
-                DrawerAction("前进") { onStep(1L) }
             }
         }
 

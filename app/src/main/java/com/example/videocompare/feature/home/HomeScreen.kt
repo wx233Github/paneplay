@@ -20,22 +20,19 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -78,6 +75,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.videocompare.feature.compare.WorkspaceLayout
 import com.example.videocompare.ui.theme.AppPalette
+import com.example.videocompare.ui.theme.PaletteSwatchGrid
 import com.example.videocompare.ui.theme.ThemeMode
 import com.example.videocompare.session.ComparisonSession
 import com.example.videocompare.media.VideoThumbnailReader
@@ -109,12 +107,9 @@ fun HomeScreen(
     val layout = WorkspaceLayout.forWidth(LocalConfiguration.current.screenWidthDp)
     val snackbarHostState = remember { SnackbarHostState() }
     var showThemeSheet by remember { mutableStateOf(false) }
-    var sessionSort by remember { mutableStateOf(SessionSort.RECENT) }
-    val sortedSessions = remember(sessions, sessionSort) {
-        when (sessionSort) {
-            SessionSort.RECENT -> sessions.sortedByDescending { it.updatedAtMs }
-            SessionSort.NAME -> sessions.sortedBy { it.name.lowercase() }
-        }
+    var licenseVisible by remember { mutableStateOf(false) }
+    val sortedSessions = remember(sessions) {
+        sessions.sortedByDescending { it.updatedAtMs }
     }
     val pagePadding = if (layout == WorkspaceLayout.MOBILE) {
         PaddingValues(horizontal = 12.dp, vertical = 18.dp)
@@ -152,31 +147,8 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
             item { ProjectPageHeader() }
-            item {
-                if (layout == WorkspaceLayout.MOBILE) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NewProjectEntry(onSelectVideos = onSelectVideos)
-                        sortedSessions.firstOrNull()?.let { session ->
-                            ContinueProjectEntry(session, onOpen = { onRestoreRecentSession(session) })
-                        }
-                    }
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        NewProjectEntry(Modifier.weight(1f), onSelectVideos)
-                        sortedSessions.firstOrNull()?.let { session ->
-                            ContinueProjectEntry(session, Modifier.weight(1f), onOpen = { onRestoreRecentSession(session) })
-                        }
-                    }
-                }
-            }
-            if (crashReportAvailable) {
-                item {
-                    TextButton(onClick = onExportCrashReport, modifier = Modifier.padding(top = 8.dp)) {
-                        Text("导出上次崩溃报告")
-                    }
-                }
-            }
-            item { SessionsHeading(sessionSort, onSortChange = { sessionSort = it }) }
+            item { NewProjectEntry(onSelectVideos = onSelectVideos) }
+            item { SessionsHeading() }
             if (sortedSessions.isEmpty()) {
                 item { EmptyProjects() }
             } else {
@@ -191,6 +163,14 @@ fun HomeScreen(
             }
         }
     }
+    }
+    if (licenseVisible) {
+        AlertDialog(
+            onDismissRequest = { licenseVisible = false },
+            title = { Text("开源许可") },
+            text = { Text("本应用基于以下开源库：\n\n· AndroidX Media3 (ExoPlayer)\n· Jetpack Compose\n· Material 3\n\nMedia3 采用 Apache License 2.0。") },
+            confirmButton = { TextButton(onClick = { licenseVisible = false }) { Text("关闭") } },
+        )
     }
     if (showThemeSheet) {
         Dialog(
@@ -208,46 +188,38 @@ fun HomeScreen(
                     Modifier.verticalScroll(rememberScrollState()).padding(17.dp),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("设置", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                            Text(
-                                "影响整个 VideoCompare 工作区的显示和播放偏好。",
-                                modifier = Modifier.padding(top = 6.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 11.sp,
-                            )
-                        }
-                        CompactSettingsIcon("关闭设置") { showThemeSheet = false }
-                    }
+                    Text("设置", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                     SettingsSectionTitle("播放")
                     SettingsChoiceRow("解码方式") {
                         com.example.videocompare.playback.DecoderMode.entries.forEach { mode ->
                             CompactSettingsChoice(mode.label, mode == decoderMode) { onDecoderModeChange(mode) }
                         }
                     }
-                    SettingsChoiceRow("外观 · 明暗模式") {
+                    Text(
+                        decoderMode.description,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp,
+                    )
+                    SettingsSectionTitle("外观")
+                    SettingsChoiceRow("明暗模式") {
                         ThemeMode.entries.forEach { mode ->
                             CompactSettingsChoice(mode.label, mode == themeMode) { onThemeModeChange(mode) }
                         }
                     }
-                    Text(
-                        "切换后下次打开视频时生效；软解更省硬件，但高码率/4K 可能卡顿。",
-                        modifier = Modifier.padding(top = 2.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 10.sp,
-                    )
-                    SettingsChoiceRow("外观 · 配色方案") {
-                        AppPalette.entries.forEach { p ->
-                            CompactSettingsChoice(p.label, p == palette) { onPaletteChange(p) }
-                        }
+                    SettingsChoiceRow("配色方案") {
+                        PaletteSwatchGrid(palette) { onPaletteChange(it) }
                     }
                     SettingsSectionTitle("诊断")
-                    SettingsActionRow("本地崩溃报告") {
+                    SettingsActionRow(if (crashReportAvailable) "崩溃报告 · 最近 1 条" else "崩溃报告") {
                         CompactSettingsButton("导出", enabled = crashReportAvailable, onClick = onExportCrashReport)
                     }
-                    SettingsActionRow("应用版本") {
+                    SettingsSectionTitle("关于")
+                    SettingsActionRow("版本") {
                         Text("0.1.0 · arm64", fontSize = 10.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    }
+                    SettingsActionRow("开源许可") {
+                        CompactSettingsButton("查看") { licenseVisible = true }
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.End) {
                         CompactSettingsButton("完成", primary = true) { showThemeSheet = false }
@@ -331,21 +303,12 @@ private fun CompactSettingsButton(label: String, primary: Boolean = false, enabl
 }
 
 @Composable
-private fun CompactSettingsIcon(contentDescription: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
-        Icon(Icons.Default.Close, contentDescription = contentDescription, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
 private fun ProjectPageHeader() {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)) {
-        Text("项目库", fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         Text(
-            "继续最近的观察，或创建新的多路视频对比项目。",
-            fontSize = 12.sp,
+            "创建或继续本地多路视频观察会话。",
+            fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp),
         )
     }
 }
@@ -358,86 +321,34 @@ private fun NewProjectEntry(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 74.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.primary)
+            .heightIn(min = 68.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer)
             .clickable(onClick = onSelectVideos)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(38.dp).border(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.36f), RoundedCornerShape(10.dp)),
+            Modifier.size(38.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
         }
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text("新建对比", fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
-            Text("导入 2~4 路视频并确认角色", fontSize = 10.sp, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.76f))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text("新建对比", fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text("导入 2~4 路视频并确认角色", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.76f))
         }
-        Icon(Icons.AutoMirrored.Filled.ArrowForward, "新建对比", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
     }
 }
 
 @Composable
-private fun ContinueProjectEntry(
-    session: ComparisonSession,
-    modifier: Modifier = Modifier,
-    onOpen: () -> Unit,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 74.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Default.PlayArrow, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-        }
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text("继续观察", fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Text(session.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                "${session.videoUris.size} 路 · ${SessionPresentation.lastOpenedAt(session.updatedAtMs)} · ${session.markers.size} 个标记",
-                fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Icon(Icons.AutoMirrored.Filled.ArrowForward, "继续观察", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-    }
-}
-
-enum class SessionSort {
-    RECENT,
-    NAME,
-}
-
-@Composable
-private fun SessionsHeading(sort: SessionSort, onSortChange: (SessionSort) -> Unit) {
-    var menuExpanded by remember { mutableStateOf(false) }
+private fun SessionsHeading() {
     Row(
         Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-        Text("最近会话", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.weight(1f))
-        Box {
-            TextButton(onClick = { menuExpanded = true }) {
-                Text(if (sort == SessionSort.RECENT) "最近更新 ▾" else "名称 ▾", fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            }
-            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                DropdownMenuItem(text = { Text("最近更新") }, onClick = { onSortChange(SessionSort.RECENT); menuExpanded = false })
-                DropdownMenuItem(text = { Text("名称") }, onClick = { onSortChange(SessionSort.NAME); menuExpanded = false })
-            }
-        }
+        Text("最近项目", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.weight(1f))
     }
 }
 
@@ -468,28 +379,15 @@ private fun ProjectRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${session.videoUris.size} 路",
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Icon(
-                        Icons.Default.History,
-                        contentDescription = "上次打开",
-                        modifier = Modifier.size(18.dp).padding(start = 6.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        SessionPresentation.lastOpenedAt(session.updatedAtMs),
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    "${session.videoUris.size} 路 · ${session.markers.size} 个标记 · ${SessionPresentation.lastOpenedAt(session.updatedAtMs)}",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, "打开会话", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Icon(Icons.Default.PlayArrow, "打开会话", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
         if (menuExpanded) {

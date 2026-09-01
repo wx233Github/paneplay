@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Canvas
 import com.example.videocompare.analysis.NormalizedRoi
 import com.example.videocompare.playback.BufferingIndicatorPolicy
@@ -522,6 +524,7 @@ private fun CroppedComparisonSurface(
                 if (isSelected) {
                     ZoneLightControls(
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                        label = if (video.isReference) "REF · 参考" else "CMP · ${video.role.label}",
                         isPlaying = isPlaying,
                         onPlayPause = controls.onPlayPause,
                         onOpenInspect = onOpenInspect,
@@ -535,6 +538,7 @@ private fun CroppedComparisonSurface(
 @Composable
 private fun ZoneLightControls(
     modifier: Modifier = Modifier,
+    label: String,
     isPlaying: Boolean,
     onPlayPause: () -> Unit,
     onOpenInspect: () -> Unit,
@@ -546,6 +550,7 @@ private fun ZoneLightControls(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Text(label, color = Color.White, fontSize = 12.sp)
         IconButton(onClick = onPlayPause) {
             Icon(
                 if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,

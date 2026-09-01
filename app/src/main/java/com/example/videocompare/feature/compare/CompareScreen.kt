@@ -63,6 +63,9 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.BrightnessMedium
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Settings
@@ -149,6 +152,7 @@ import com.example.videocompare.analysis.SeekPreviewFrames
 import com.example.videocompare.playback.BufferingIndicatorPolicy
 import com.example.videocompare.playback.FrameStepPolicy
 import com.example.videocompare.ui.theme.AppPalette
+import com.example.videocompare.ui.theme.PaletteSwatchGrid
 import com.example.videocompare.ui.theme.swatchColor
 import com.example.videocompare.ui.theme.ThemeMode
 import com.example.videocompare.playback.InspectionSettings
@@ -401,9 +405,8 @@ fun CompareScreen(
             onSetLoopStart = onSetLoopStart,
             onSetLoopEnd = onSetLoopEnd,
             onClearLoop = onClearLoop,
-            onStep = onStep,
+            onSyncRestore = onSyncRestore,
             onStepChange = onStepChange,
-            onReferenceSourceChange = onReferenceSourceChange,
             onOffsetChange = onOffsetChange,
             performanceStates = performanceStates,
             bufferingStats = bufferingStats,
@@ -447,6 +450,7 @@ fun CompareScreen(
     }
 
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var licenseVisible by remember { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = {
@@ -689,6 +693,14 @@ fun CompareScreen(
             Spacer(Modifier.height(24.dp))
         }
     }
+    if (licenseVisible) {
+        AlertDialog(
+            onDismissRequest = { licenseVisible = false },
+            title = { Text("开源许可") },
+            text = { Text("本应用基于以下开源库：\n\n· AndroidX Media3 (ExoPlayer)\n· Jetpack Compose\n· Material 3\n\nMedia3 采用 Apache License 2.0。") },
+            confirmButton = { TextButton(onClick = { licenseVisible = false }) { Text("关闭") } },
+        )
+    }
     if (showSettingsSheet) {
         Dialog(onDismissRequest = { showSettingsSheet = false }) {
             Surface(
@@ -706,44 +718,28 @@ fun CompareScreen(
                     )
                     // 播放
                     Text("播放", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
-                    com.example.videocompare.playback.DecoderMode.entries.forEach { mode ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onDecoderModeChange(mode) }.padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(mode.label, style = MaterialTheme.typography.bodyLarge)
-                                Text(mode.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (mode == decoderMode) Text("已选", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.example.videocompare.playback.DecoderMode.entries.forEach { mode ->
+                            FilterChip(selected = mode == decoderMode, onClick = { onDecoderModeChange(mode) }, label = { Text(mode.label) })
                         }
                     }
+                    Text(
+                        decoderMode.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                     HorizontalDivider()
                     // 外观
                     Text("外观", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
-                    ThemeMode.entries.forEach { mode ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onThemeModeChange(mode) }.padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(mode.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                            if (mode == themeMode) Text("已选", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("明暗模式", style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                        ThemeMode.entries.forEach { mode ->
+                            FilterChip(selected = mode == themeMode, onClick = { onThemeModeChange(mode) }, label = { Text(mode.label) })
                         }
                     }
-                    Text("配色方案", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
-                    AppPalette.entries.forEach { p ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onPaletteChange(p) }.padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                                    .background(p.swatchColor(isSystemInDarkTheme())),
-                            )
-                            Text(p.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp).weight(1f))
-                            if (p == palette) Text("已选", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
+                    Text("配色方案", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                    PaletteSwatchGrid(palette) { onPaletteChange(it) }
                     HorizontalDivider()
                     // 诊断
                     Text("诊断", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
@@ -751,13 +747,20 @@ fun CompareScreen(
                         Modifier.fillMaxWidth().clickable { onExportCrashReport() }.padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("导出崩溃报告", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text("崩溃报告", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text("导出", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
                     }
                     HorizontalDivider()
                     // 关于
                     Text("关于", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
-                    Text("版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
-                    Text("基于 Media3 ExoPlayer · Jetpack Compose · Material 3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 16.dp))
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("版本", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("开源许可", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { licenseVisible = true }) { Text("查看") }
+                    }
                     Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = { showSettingsSheet = false }) { Text("完成") }
                     }
@@ -860,6 +863,9 @@ private fun WorkspaceToolbar(
         FilledIconButton(onClick = onPlayPause) {
             Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "暂停全部" else "播放全部")
         }
+        FilledTonalIconButton(onClick = onSyncRestore) {
+            Icon(Icons.Default.Sync, "同步恢复")
+        }
         Box {
             FilledTonalIconButton(onClick = { volumeMenuOpen = true }) {
                 Icon(if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "音量")
@@ -882,14 +888,14 @@ private fun WorkspaceToolbar(
                 }
             }
         }
-        FilledTonalIconButton(onClick = onSyncRestore) { Text("同步") }
         Box {
-            FilledTonalIconButton(onClick = { brightnessMenuOpen = true }) { Text("亮度") }
+            FilledTonalIconButton(onClick = { brightnessMenuOpen = true }) {
+                Icon(Icons.Default.BrightnessMedium, "屏幕亮度")
+            }
             if (brightnessMenuOpen) {
                 Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, 52), onDismissRequest = { brightnessMenuOpen = false }) {
                     Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)) {
-                            Text("亮度", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Slider(
                                 value = brightness,
                                 onValueChange = { onBrightnessChange(it) },
@@ -908,7 +914,15 @@ private fun WorkspaceToolbar(
                 ComparisonDisplayMode.SAME_CANVAS -> ComparisonDisplayMode.SPLIT
             }
             onDisplayModeChange(next)
-        }) { Text("布局") }
+        }) {
+            Icon(Icons.Default.GridView, "切换布局")
+        }
+        FilledTonalIconButton(onClick = onOpenInspect) {
+            Icon(Icons.Default.Visibility, "检查当前帧")
+        }
+        FilledTonalIconButton(onClick = onOpenControl) {
+            Icon(Icons.Default.Tune, "打开控制面板")
+        }
     }
     if (vertical) {
         Column(Modifier.padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
@@ -1058,6 +1072,7 @@ data class PerVideoControls(
     val onSeekCancel: () -> Unit = {},
     val onToggleMute: () -> Unit = {},
     val onAddMarker: () -> Unit = {},
+    val onStep: (Long) -> Unit = {},
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1190,8 +1205,14 @@ internal fun VideoPane(
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ){
+                            IconButton(onClick = { controls.onStep(-1L) }) {
+                                Icon(Icons.Default.FastRewind, "后退", tint = Color.White)
+                            }
                             IconButton(onClick = controls.onPlayPause) {
                                 Icon(if (controls.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "播放/暂停", tint = Color.White)
+                            }
+                            IconButton(onClick = { controls.onStep(1L) }) {
+                                Icon(Icons.Default.FastForward, "前进", tint = Color.White)
                             }
                             Box(Modifier.weight(1f).height(28.dp)) {
                                 ProgressTrack(

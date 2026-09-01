@@ -6,8 +6,8 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 
 /** 视频解码方式：硬解（默认）或纯软解。 */
 enum class DecoderMode(val label: String, val description: String, val prefValue: String) {
-    HARDWARE("硬解", "优先硬件解码，性能更好", "hardware"),
-    SOFTWARE("软解", "只用软件解码，兼容性优先", "software");
+    HARDWARE("硬解优先", "优先使用硬件解码器，多路 720p 更省 CPU。", "hardware"),
+    SOFTWARE("纯软解", "全部走软解，切换后需重建播放器。", "software");
 
     companion object {
         const val PREF_KEY = "decoder_mode"

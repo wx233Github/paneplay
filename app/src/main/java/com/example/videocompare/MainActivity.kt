@@ -497,6 +497,7 @@ class MainActivity : ComponentActivity() {
                                  statusMessage = MarkerFeedback.added
                                  saveSession()
                              },
+                             onStep = ::step,
                          ),
                          onSyncRestore = { seek(logicalPositionMs) },
                          brightness = screenBrightness,
@@ -721,6 +722,14 @@ class MainActivity : ComponentActivity() {
                         uris = pendingImportUris,
                         roles = pendingImportRoles,
                         onRoleChange = ::updateImportRole,
+                        onReorder = { from, to ->
+                            if (from != to && from in pendingImportUris.indices && to in pendingImportUris.indices) {
+                                val u = pendingImportUris.removeAt(from)
+                                pendingImportUris.add(to, u)
+                                val r = pendingImportRoles.removeAt(from)
+                                pendingImportRoles.add(to, r)
+                            }
+                        },
                         onConfirm = ::commitImport,
                         onDismiss = {
                             showImportConfirmation = false
