@@ -21,7 +21,7 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 | 包 | 职责 |
 |----|------|
 | `playback/` | 同步核心：`PlaybackCoordinator`（逻辑时间轴）、`PlaybackPerformanceTracker`、`PlaybackTelemetry`、各 Policy |
-| `analysis/` | 暂停帧检查：PSNR/SSIM、差异图、热力图、ROI、seek 预览（逐帧步进已移至控制面板「播放与显示」组，归播放层） |
+| `analysis/` | 暂停帧检查：PSNR/SSIM、差异图、热力图、ROI、seek 预览（`SeekPreviewExtractor`/`SeekPreviewCache`）；逐帧步进归播放层（控制面板「播放与显示」组） |
 | `feature/compare/` `feature/home/` | Compose 界面：对比工作区、首页导入 |
 | `session/` | 会话持久化（URI/偏移/角色/速度/ROI/标记），本地存储，不复制原始视频 |
 | `media/` | 容器 MIME、元数据、缩略图 |
@@ -119,7 +119,7 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 
 ## 会话交接（2026-08-28）：MD3-live 重建完成（R1-R6 + G19）
 
-**状态**：Android 侧按 `md3-live.html`（全内联无外部依赖版，97KB）重构，删掉旧 TransportBar 底座，能力全部归位到单路 tile / 控制面板 / 工具条。R1（工具条）/ R2（单路控制层）/ R3（删 TransportBar）/ R4（控制面板三组）/ R5（设置弹窗四组）/ R6（页面校准 + REF/换源/持久化 P0）+ G19（同画布选中路轻控）已完成并提交（`0b1c600`）。JVM 门禁（compile + 单测）全绿。
+**状态**：Android 侧按 `md3-live.html`（全内联无外部依赖版，97KB）重构，删掉旧 TransportBar 底座，能力全部归位到单路 tile / 控制面板 / 工具条。R1（工具条）/ R2（单路控制层）/ R3（删 TransportBar）/ R4（控制面板三组）/ R5（设置弹窗四组）/ R6（页面校准 + REF/换源/持久化 P0）+ G19（同画布选中路轻控）已完成。相关提交：`0b1c600`（R1-R6+G19 主代码）、`d2877f7`（文档引用）、`e3b42d4`（设置 Dialog + swatch 收口）、`e29ab16`（性能纵深补记）。JVM 门禁（compile + 单测）全绿。
 
 **基准**：`ui-prototype/md3-live.html` 为唯一验收基准（未跟踪）；`md3-preview.html` 为旧基线（已被本大轮取代为顶栏播放键 + 顶部工具条，dock 已删）。
 
@@ -144,6 +144,8 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 
 ## 静态原型现状（2026-08-25，截图布局重构）
 
+> 范围：本节描述的是**旧基线 `md3-preview.html`**（含 `md3-prototype.css`/`md3-prototype.js`）的静态验收细节。新基准已切换为**全内联单文件 `md3-live.html`**（无外部 css/js，已验证），Android 主题以 `Theme.kt` 的 7 套 palette（紫 #6750a4 主调）为准；两套原型的差异以 `MD3-LIVE-REBUILD-PLAN.md` / `MD3-LIVE-EXECUTION-ORDER.md` 决策为准。
+
 > 最新决策：上一版“三页面 + NavigationBar/Rail + 状态卡”的播放器布局作废。截图决定播放器的空间骨架，Google 官方 Material 3 文档决定视觉、组件、状态和可访问性；禁止只在旧布局上换颜色、圆角或按钮。
 
 **页面关系**：`项目库 -> 独立播放器 -> 页面级检查`。播放器不渲染 NavigationBar、NavigationRail 或 PlayerStatusBar；检查从播放器全局工具进入，返回后恢复播放器上下文。
@@ -159,7 +161,7 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 
 **URL 状态参数**：`page` `preview` `mode` `routes` `state` `selected` `panel` `analysis` `mute` `theme`。
 
-**主题**：`md3-prototype.css` 的 `:root[data-theme="dark"]` 与 Android `Theme.kt` 的 `DarkColors` 逐值镜像；`--media-*` / `--status-*` 不随主题翻转（它们压在真实视频像素上）。JS 把 `system` 解析成实际 light/dark 后写 `data-theme`。
+**主题**：md3-live.html 内联的 `--md-*` token 与 Android `Theme.kt` 的 7 套 palette（ColorScheme/Typography/Shapes）逐值镜像；`--media-*` / `--status-*` 不随主题翻转（压在真实视频像素上），JS 把 `system` 解析成实际 light/dark 后写 `data-theme`。md3-live 为单文件、无独立 css（`md3-prototype.css` 属旧基线）。
 
 **验证脚本**：`ui-prototype/verify-md3.js`（Playwright，45 用例 × 390/320/横屏/桌面）。检查项：JS 错误、横向溢出、文本裁切、触控目标 <48dp、字号 <11px、覆盖层叠字、同画布轻控越格；播放器出现旧导航/状态卡直接失败；横屏 TopAppBar 未隐藏或工具栏未置右纵向直接失败。
 
