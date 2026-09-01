@@ -79,6 +79,15 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 | UI 遥测刷新 | 500ms | 位置循环每 100ms 写 mutableStateMap 会强制 Compose 重组拖慢 UI 线程 → 渲染延迟 → 缓冲；同步核心逻辑不依赖该频率 |
 | 解码方式遥测 | `onVideoDecoderInitialized` + `DecoderInfo` | 显示每路硬解/软解，排查软解瓶颈 |
 
+## 性能纵深（暂缓，待真机触发后评估，YAGNI）
+
+> 判断为「暂不做」，但需留下触发条件以免真机测出卡顿时重头分析。
+
+| 项 | 当前状态 | 为什么暂缓 | 触发条件（再上） |
+|----|----------|-----------|-----------------|
+| libyuv（PSNR/SSIM SIMD） | 已做无依赖 Kotlin 整数化（Y 通道 + 就地算 luma），数值不变 | 需 NDK/CMake；本机内存 1.9G，装/编译整套工具链有 OOM 风险（Gradle daemon 曾被杀） | 真机 4K 暂停帧检查实测顿（单次 >80ms），且 Kotlin 优化已加不进 |
+| FrameMetrics（UI Janky） | 未接 | 需接渲染层；产品以解码 fps 为主指标 | 真机多路播放实测掉帧但解码 fps 正常（解码 fps 不含 UI 渲染卡顿） |
+
 ## 构建与测试
 
 ```bash
