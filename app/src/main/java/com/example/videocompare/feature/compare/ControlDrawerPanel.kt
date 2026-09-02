@@ -108,7 +108,7 @@ internal fun ControlDrawerPanel(
         if (isFrameOperationRunning || activeOperationMessage != null) {
             Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp))
         }
-        DrawerGroup(Icons.Default.Sync, "同步") {
+        DrawerGroup(Icons.Default.Sync, "同步", desc = "以参考路（REF）为锚点，其余路按各自偏移对齐") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("参考路", fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -207,9 +207,9 @@ internal fun ControlDrawerPanel(
             }
         }
 
-        DrawerGroup(Icons.Default.Visibility, "画面覆盖") {
-            DrawerSwitchRow("视频标识与参数", isVideoOverlayEnabled, onVideoOverlayEnabledChange)
-            DrawerSwitchRow("性能覆盖", performanceOverlayEnabled, onPerformanceOverlayEnabledChange)
+        DrawerGroup(Icons.Default.Visibility, "画面覆盖", desc = "关闭只隐藏覆盖层，不改变画面尺寸与网格位置") {
+            DrawerSwitchRow("视频标识与参数", hint = "角色、分辨率、编码", checked = isVideoOverlayEnabled, onChange = onVideoOverlayEnabledChange)
+            DrawerSwitchRow("性能覆盖", hint = "fps 与漂移", checked = performanceOverlayEnabled, onChange = onPerformanceOverlayEnabledChange)
             DrawerAction(if (bufferDetailsVisible) "收起缓冲统计" else "缓冲统计 · ${videos.size} 路", onClick = { bufferDetailsVisible = !bufferDetailsVisible })
             if (bufferDetailsVisible) {
                 videos.forEach { video ->
@@ -274,12 +274,16 @@ internal fun ControlDrawerPanel(
 private fun DrawerGroup(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
+    desc: String = "",
     content: @Composable () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
             Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
+        }
+        if (desc.isNotEmpty()) {
+            Text(desc, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         content()
@@ -332,9 +336,14 @@ private fun <T> DrawerChoiceRow(
 }
 
 @Composable
-private fun DrawerSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun DrawerSwitchRow(label: String, hint: String = "", checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), fontSize = 13.sp)
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 13.sp)
+            if (hint.isNotEmpty()) {
+                Text(hint, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
