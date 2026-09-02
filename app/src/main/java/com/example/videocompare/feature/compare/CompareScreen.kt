@@ -263,6 +263,7 @@ fun CompareScreen(
     onThemeModeChange: (ThemeMode) -> Unit,
     palette: AppPalette,
     onPaletteChange: (AppPalette) -> Unit,
+    crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     displayMode: ComparisonDisplayMode,
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
@@ -765,11 +766,16 @@ fun CompareScreen(
                     // 诊断
                     Text("诊断", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
                     Row(
-                        Modifier.fillMaxWidth().clickable { onExportCrashReport() }.padding(vertical = 12.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("崩溃报告", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        Text("导出", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f)) {
+                            Text("崩溃报告", style = MaterialTheme.typography.bodyLarge)
+                            if (crashReportAvailable) {
+                                Text("最近 1 条", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        TextButton(onClick = { onExportCrashReport() }) { Text("导出") }
                     }
                     HorizontalDivider()
                     // 关于

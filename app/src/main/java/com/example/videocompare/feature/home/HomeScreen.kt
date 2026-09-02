@@ -455,8 +455,8 @@ private fun EmptyProjects() {
     Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Icon(Icons.Default.FolderOpen, null, tint = MaterialTheme.colorScheme.primary)
         Column {
-            Text("还没有对比项目", style = MaterialTheme.typography.titleMedium)
-            Text("选择视频后会在这里显示项目", style = MaterialTheme.typography.bodyMedium)
+            Text("还没有会话", style = MaterialTheme.typography.titleMedium)
+            Text("新建对比后，最近的项目会显示在这里。", style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

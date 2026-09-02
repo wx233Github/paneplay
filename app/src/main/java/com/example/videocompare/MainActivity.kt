@@ -538,6 +538,7 @@ class MainActivity : ComponentActivity() {
                             palette = p
                             getPreferences(MODE_PRIVATE).edit().putString("app_palette", p.name).apply()
                         },
+                        crashReportAvailable = crashReporter.hasReport(),
                         onExportCrashReport = ::exportCrashReport,
                         displayMode = displayMode,
                         onDisplayModeChange = { displayMode = it; saveSession() },
