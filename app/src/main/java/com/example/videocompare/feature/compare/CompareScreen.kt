@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1246,6 +1247,7 @@ internal fun VideoPane(
     var roiEnd by remember(video.id) { mutableStateOf<Offset?>(null) }
     var fullscreen by remember(video.id) { mutableStateOf(false) }
     var controlsVisible by remember(video.id) { mutableStateOf(false) }
+    var hideControlsImmediately by remember(video.id) { mutableStateOf(false) }
     var sourceVolOpen by remember(video.id) { mutableStateOf(false) }
     // 播放时自动隐藏控件（对齐基准 app-shell.playing）；延时隐藏，避免瞬间消失
     LaunchedEffect(video.id, controls.isSourcePlaying(video.id)) {
@@ -1278,7 +1280,10 @@ internal fun VideoPane(
                             detectTapGestures(
                                 onTap = {
                                     if (sourceVolOpen) sourceVolOpen = false
-                                    else if (!isRoiMode) controlsVisible = !controlsVisible
+                                    else if (!isRoiMode) {
+                                        hideControlsImmediately = controlsVisible
+                                        controlsVisible = !controlsVisible
+                                    }
                                 },
                                 onDoubleTap = {
                                     zoomScale = 1f
@@ -1352,7 +1357,7 @@ internal fun VideoPane(
                         androidx.compose.animation.AnimatedVisibility(
                             visible = controls.enabled && controlsVisible,
                             enter = fadeIn(tween(400)),
-                            exit = fadeOut(tween(400)),
+                            exit = if (hideControlsImmediately) androidx.compose.animation.ExitTransition.None else fadeOut(tween(400)),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
@@ -1406,9 +1411,15 @@ internal fun VideoPane(
                         }
                     }
                     Box(Modifier.align(Alignment.BottomCenter).then(if (!isRoiMode) Modifier.pointerInput(video.id) {
-                        detectTapGestures { controlsVisible = !controlsVisible }
+                        detectTapGestures {
+                            hideControlsImmediately = controlsVisible
+                            controlsVisible = !controlsVisible
+                        }
                     } else Modifier)) {
-                    Crossfade(targetState = controls.enabled && controlsVisible) { vis ->
+                    Crossfade(
+                        targetState = controls.enabled && controlsVisible,
+                        animationSpec = if (hideControlsImmediately) snap() else tween(400),
+                    ) { vis ->
                         if (vis) {
                         var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
                         var speedMenuOpen by remember(video.id) { mutableStateOf(false) }
