@@ -159,6 +159,7 @@ import com.example.videocompare.playback.BufferingIndicatorPolicy
 import com.example.videocompare.playback.FrameStepPolicy
 import com.example.videocompare.ui.theme.AppPalette
 import com.example.videocompare.ui.theme.MediaTokens
+import com.example.videocompare.ui.theme.Spacing
 import com.example.videocompare.ui.theme.PaletteSwatchGrid
 import com.example.videocompare.ui.theme.swatchColor
 import com.example.videocompare.ui.theme.ThemeMode
@@ -582,7 +583,7 @@ fun CompareScreen(
         }
         if (isLandscape) {
             Column(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
                     .padding(bottom = 4.dp),
             ) {
                 Row(Modifier.weight(1f)) {
@@ -592,7 +593,7 @@ fun CompareScreen(
             }
         } else {
             Column(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
                     .padding(bottom = 4.dp),
             ) {
                 toolbar(false)
