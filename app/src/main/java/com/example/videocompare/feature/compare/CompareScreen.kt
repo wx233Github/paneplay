@@ -128,6 +128,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.platform.LocalConfiguration
@@ -193,8 +194,9 @@ private fun ComparisonTopBar(
     sessionName: String,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
-    onMoreActions: () -> Unit,
+    moreMenuContent: @Composable () -> Unit,
 ) {
+    var moreExpanded by remember { mutableStateOf(false) }
     val title = if (page == ComparePage.WORKSPACE) sessionName.ifBlank { "视频对比" } else "检查当前帧"
     TopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -209,8 +211,13 @@ private fun ComparisonTopBar(
                     Icon(Icons.Default.Settings, "设置")
                 }
             }
-            IconButton(onClick = onMoreActions) {
-                Icon(Icons.Default.MoreVert, "更多操作")
+            Box {
+                IconButton(onClick = { moreExpanded = true }) {
+                    Icon(Icons.Default.MoreVert, "更多操作")
+                }
+                DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
+                    moreMenuContent()
+                }
             }
         },
     )
@@ -338,7 +345,6 @@ fun CompareScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val page = if (destination == AppDestination.INSPECT) ComparePage.INSPECT else ComparePage.WORKSPACE
     var isRoiMode by remember { mutableStateOf(false) }
-    var showMoreActions by remember { mutableStateOf(false) }
     var screenOrientationOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(statusMessage) {
@@ -389,7 +395,23 @@ fun CompareScreen(
             onDismiss = onDismissFrameInspection,
             roi = roiRect?.let { com.example.videocompare.analysis.NormalizedRoi(it.left, it.top, it.right, it.bottom) },
             blinkIntervalMs = blinkIntervalMs,
-            onMoreActions = { showMoreActions = true },
+            moreMenuContent = {
+                DropdownMenuItem(
+                    text = { Text("保存参考帧") },
+                    leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
+                    onClick = { onCaptureReferenceFrame() },
+                )
+                DropdownMenuItem(
+                    text = { Text("保存差异图") },
+                    leadingIcon = { Icon(Icons.Default.Analytics, null) },
+                    onClick = { onSaveDifferenceFrame() },
+                )
+                DropdownMenuItem(
+                    text = { Text("重新选择视频") },
+                    leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
+                    onClick = { onChooseVideos() },
+                )
+            },
         )
     }
     val controlPanelContent: @Composable () -> Unit = {
@@ -482,7 +504,54 @@ fun CompareScreen(
                     else onReturnHome()
                 },
                 onOpenSettings = { showSettingsSheet = true },
-                onMoreActions = { showMoreActions = true },
+                moreMenuContent = {
+                    if (page == ComparePage.WORKSPACE) {
+                        DropdownMenuItem(
+                            text = { Text("屏幕方向") },
+                            leadingIcon = { Icon(Icons.Default.ScreenRotation, null) },
+                            onClick = { screenOrientationOpen = true },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("切换布局") },
+                            leadingIcon = { Icon(Icons.Default.GridView, null) },
+                            onClick = {
+                                onDisplayModeChange(
+                                    when (displayMode) {
+                                        ComparisonDisplayMode.SPLIT -> ComparisonDisplayMode.COMPACT
+                                        ComparisonDisplayMode.COMPACT -> ComparisonDisplayMode.SAME_CANVAS
+                                        ComparisonDisplayMode.SAME_CANVAS -> ComparisonDisplayMode.SPLIT
+                                    },
+                                )
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("重新选择视频") },
+                            leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
+                            onClick = { onChooseVideos() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("导出观察") },
+                            leadingIcon = { Icon(Icons.Default.Share, null) },
+                            onClick = { onSaveObservation() },
+                        )
+                    } else {
+                        DropdownMenuItem(
+                            text = { Text("保存参考帧") },
+                            leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
+                            onClick = { onCaptureReferenceFrame() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("保存差异图") },
+                            leadingIcon = { Icon(Icons.Default.Analytics, null) },
+                            onClick = { onSaveDifferenceFrame() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("重新选择视频") },
+                            leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
+                            onClick = { onChooseVideos() },
+                        )
+                    }
+                },
             )
         },
     ) { padding ->
@@ -603,62 +672,6 @@ fun CompareScreen(
         }
             }
         }
-        }
-    }
-    if (showMoreActions) {
-        val density = LocalDensity.current
-        Popup(
-            alignment = Alignment.TopEnd,
-            offset = IntOffset(with(density) { (-12).dp.roundToPx() }, with(density) { 64.dp.roundToPx() }),
-            onDismissRequest = { showMoreActions = false },
-        ) {
-            if (page == ComparePage.WORKSPACE) {
-                DropdownMenuItem(
-                    text = { Text("屏幕方向") },
-                    leadingIcon = { Icon(Icons.Default.ScreenRotation, null) },
-                    onClick = { showMoreActions = false; screenOrientationOpen = true },
-                )
-                DropdownMenuItem(
-                    text = { Text("切换布局") },
-                    leadingIcon = { Icon(Icons.Default.GridView, null) },
-                    onClick = {
-                        showMoreActions = false
-                        onDisplayModeChange(
-                            when (displayMode) {
-                                ComparisonDisplayMode.SPLIT -> ComparisonDisplayMode.COMPACT
-                                ComparisonDisplayMode.COMPACT -> ComparisonDisplayMode.SAME_CANVAS
-                                ComparisonDisplayMode.SAME_CANVAS -> ComparisonDisplayMode.SPLIT
-                            },
-                        )
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("重新选择视频") },
-                    leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
-                    onClick = { showMoreActions = false; onChooseVideos() },
-                )
-                DropdownMenuItem(
-                    text = { Text("导出观察") },
-                    leadingIcon = { Icon(Icons.Default.Share, null) },
-                    onClick = { showMoreActions = false; onSaveObservation() },
-                )
-            } else {
-                DropdownMenuItem(
-                    text = { Text("保存参考帧") },
-                    leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
-                    onClick = { showMoreActions = false; onCaptureReferenceFrame() },
-                )
-                DropdownMenuItem(
-                    text = { Text("保存差异图") },
-                    leadingIcon = { Icon(Icons.Default.Analytics, null) },
-                    onClick = { showMoreActions = false; onSaveDifferenceFrame() },
-                )
-                DropdownMenuItem(
-                    text = { Text("重新选择视频") },
-                    leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
-                    onClick = { showMoreActions = false; onChooseVideos() },
-                )
-            }
         }
     }
     if (layout == WorkspaceLayout.DESKTOP && controlDrawerOpen) {
@@ -1232,14 +1245,20 @@ internal fun VideoPane(
                         }
                     }
                     Box(Modifier.align(Alignment.BottomCenter)) {
-                    Crossfade(targetState = controls.enabled && !controls.isPlaying) { vis ->
-                        if (!vis) {
+                    Crossfade(targetState = controls.enabled) { vis ->
+                        if (vis) {
                         var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
                         var sourceVolOpen by remember(video.id) { mutableStateOf(false) }
                         Row(
                             Modifier.fillMaxWidth()
-                                .background(Color.Black.copy(alpha = 0.6f))
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        0.32f to Color.Black.copy(alpha = 0.6f),
+                                        1f to Color.Black.copy(alpha = 0.9f),
+                                    )
+                                )
+                                .padding(horizontal = 8.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ){
                             IconButton(onClick = { controls.onStep(-1L) }) {

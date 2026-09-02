@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -63,13 +64,19 @@ fun FrameInspectionDialog(
     onDismiss: () -> Unit,
     roi: NormalizedRoi? = null,
     blinkIntervalMs: Long = 500L,
-    onMoreActions: () -> Unit = {},
+    moreMenuContent: @Composable () -> Unit = {},
 ) {
+    var moreExpanded by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             Row {
-                TextButton(onClick = onMoreActions) { Text("更多操作") }
+                Box {
+                    TextButton(onClick = { moreExpanded = true }) { Text("更多操作") }
+                    DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
+                        moreMenuContent()
+                    }
+                }
                 TextButton(onClick = onDismiss) { Text("关闭") }
             }
         },
