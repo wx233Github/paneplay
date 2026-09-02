@@ -116,3 +116,55 @@
 - 全部完成后 `assembleQuick -PtargetAbi=arm64-v8a testQuickUnitTest`；
 - APK 进包抽查新字符串（dex）;
 - UI 结构变更需 320/390dp 截图 + 横屏截图 + 文本/控件溢出检查（本机无设备，真机项标注）。
+
+---
+
+## 7. 设计规范对照表（md3-live → Android，全 6 类 token）
+
+> 2026-09-02 对照结论。md3-live token 定义在 `md3-live.html` `<style>` 内（行 10-59）。字体按用户拍板沿用 Android 原设计，不参考基准。
+
+### 7.1 颜色（M3 ColorScheme）——已对齐
+
+| md3-live | Android | 判定 |
+|----------|---------|------|
+| `--primary #6750a4`、surface/containers 全套（浅 10-48 / 深 63-91） | `Theme.kt` `LightColors`/`DarkColors`，7 palette（紫罗兰主调 #6750a4） | ✅ 逐值对应 |
+
+### 7.2 圆角——已对齐
+
+| md3-live | Android | 判定 |
+|----------|---------|------|
+| `--small 8 / --medium 12 / --large 16 / --extra-large 24`（50-53） | `AppShapes` 8/12/16/24 | ✅ 一致 |
+
+### 7.3 视频 overlay 色——集中化（值不同是正确）
+
+| md3-live | Android | 判定 |
+|----------|---------|------|
+| `--media-overlay rgba(17,18,17,.84)`、`--status-ready #b4f0d0`、`--status-warning #ffd9a0`、`--status-error #ffb4ab`（37-45） | `MediaTokens.kt` 集中 21 处，**保留 Android 高对比值**（如 `statusNormal #7EE2A8`） | ⚠️ 已集中；值不同因压视频深底需高对比，不照搬浅背景值（正确） |
+
+### 7.4 间距——值一致，未集中 token
+
+| md3-live | Android | 判定 |
+|----------|---------|------|
+| `--page-space 12px`（58） | compare 页多处 `padding(horizontal = 12.dp)`（CompareScreen:585/595/883/913） | ⚠️ 数值一致；散落未抽 |
+
+### 7.5 触控/图标/按钮圆——Android 遵循 M3 默认
+
+| md3-live | Android | 判定 |
+|----------|---------|------|
+| `--touch 48px`（54） | `IconButton` 默认 48dp | ✅ 一致 |
+| `--icon-size 20px`（55） | M3 `Icon` 默认 24dp | ⚠️ md3-live 原型紧凑化；Android 遵循 M3 官方默认，**建议不动**（见下） |
+| `--visual-button 38 / --visual-button-small 36`（56-57） | M3 `Filled*IconButton` 默认 40dp | ⚠️ 同上，Android 遵循 M3 默认 |
+
+### 7.6 类型角色/字体——按约定
+
+| md3-live | Android | 判定 |
+|----------|---------|------|
+| `--mono` 等宽 + 10-20px（59） | `Type.kt` 类型角色；数值/时间用 `FontFamily.Monospace`（InspectionPage/ControlDrawerPanel/CompareScreen） | ✅ 按约定（等宽沿用） |
+
+### 7.7 组件按钮变体——已对齐
+
+| md3-live | Android | 判定 |
+|----------|---------|------|
+| filled / tonal / tertiary / icon（217-236） | `FilledIconButton`/`FilledTonalIconButton`/`IconButton` 标准 M3，工具栏 7 格 | ✅ 已对齐 |
+
+**结论**：颜色/圆角/触控/等宽/按钮变体已对齐。剩余 2 项为**非强制**：间距（值 12dp 一致，仅散落）；icon/按钮圆（Android 用 M3 官方默认 24/40，比基准 20/36 更符合 AGENTS「组件优先/官方文档」，建议不强行改）。
