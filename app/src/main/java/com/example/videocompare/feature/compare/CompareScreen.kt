@@ -917,8 +917,8 @@ internal fun WorkspaceToolbar(
 ) {
     var brightnessMenuOpen by remember { mutableStateOf(false) }
     var volumeMenuOpen by remember { mutableStateOf(false) }
-    // 基准 .popover 定位 top:64px right:12px（CSS px=dp）；Android 需转像素，且竖直布局避开顶栏+工具条
-    val popoverOffset = with(LocalDensity.current) { IntOffset((-12).dp.roundToPx(), if (vertical) 64.dp.roundToPx() else 118.dp.roundToPx()) }
+    // 竖屏：状态栏+TopAppBar+工具条之后；横屏：右侧工具条顶部附近
+    val popoverOffset = with(LocalDensity.current) { IntOffset((-12).dp.roundToPx(), if (vertical) 64.dp.roundToPx() else 136.dp.roundToPx()) }
     val buttons: @Composable () -> Unit = {
         FilledIconButton(onClick = onPlayPause) {
             Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "暂停全部" else "播放全部", modifier = Modifier.size(20.dp))
@@ -972,31 +972,26 @@ internal fun WorkspaceToolbar(
         Popup(alignment = Alignment.TopEnd, offset = popoverOffset, onDismissRequest = { volumeMenuOpen = false }) {
             BoxWithConstraints {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).height(32.dp)) {
-                        IconButton(onClick = { onMuteChange(!(isMuted || audioVolumePercent == 0L)) }) {
-                            Icon(if (isMuted || audioVolumePercent == 0L) Icons.Default.VolumeOff else Icons.Default.VolumeUp, if (isMuted || audioVolumePercent == 0L) "取消静音" else "静音", tint = MaterialTheme.colorScheme.primary)
-                        }
-                        SlimSlider(
-                            value = audioVolumePercent.toFloat().coerceIn(0f, 100f),
-                            onValueChange = { onAudioVolumeChange(it.toLong()) },
-                            valueRange = 0f..100f,
-                            enabled = !isMuted,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            if (isMuted) "静音" else "$audioVolumePercent%",
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                            modifier = Modifier.width(42.dp),
-                            maxLines = 1,
-                        )
-                    }
+                    PopoverSliderBar(
+                        icon = {
+                            Icon(
+                                if (isMuted || audioVolumePercent == 0L) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                if (isMuted || audioVolumePercent == 0L) "取消静音" else "静音",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp).clickable { onMuteChange(!(isMuted || audioVolumePercent == 0L)) },
+                            )
+                        },
+                        value = audioVolumePercent.toFloat().coerceIn(0f, 100f),
+                        onValueChange = { onAudioVolumeChange(it.toLong()) },
+                        valueRange = 0f..100f,
+                        enabled = !isMuted,
+                        valueLabel = if (isMuted) "静音" else "$audioVolumePercent%",
+                    )
                 }
             }
         }
@@ -1005,28 +1000,18 @@ internal fun WorkspaceToolbar(
         Popup(alignment = Alignment.TopEnd, offset = popoverOffset, onDismissRequest = { brightnessMenuOpen = false }) {
             BoxWithConstraints {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).height(32.dp)) {
-                        Icon(Icons.Default.BrightnessMedium, "屏幕亮度", tint = MaterialTheme.colorScheme.primary)
-                        SlimSlider(
-                            value = brightness,
-                            onValueChange = { onBrightnessChange(it) },
-                            valueRange = 0.1f..1f,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            "${(brightness * 100).roundToInt()}%",
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                            modifier = Modifier.width(42.dp),
-                            maxLines = 1,
-                        )
-                    }
+                    PopoverSliderBar(
+                        icon = { Icon(Icons.Default.BrightnessMedium, "屏幕亮度", tint = MaterialTheme.colorScheme.primary) },
+                        value = brightness,
+                        onValueChange = { onBrightnessChange(it) },
+                        valueRange = 0.1f..1f,
+                        valueLabel = "${(brightness * 100).roundToInt()}%",
+                    )
                 }
             }
         }
@@ -1379,19 +1364,14 @@ internal fun VideoPane(
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 0.dp).offset(y = (-56).dp),
                         ) {
-                            Row(
-                                Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Default.VolumeUp, "音量", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                                SlimSlider(
-                                    value = controls.sourceVolume(video.id).toFloat().coerceIn(0f, 100f),
-                                    onValueChange = { controls.onSourceVolumeChange(video.id, it.toInt()) },
-                                    valueRange = 0f..100f,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text("${controls.sourceVolume(video.id)}%", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.width(42.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                            }
+                            PopoverSliderBar(
+                                icon = { Icon(Icons.Default.VolumeUp, "音量", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) },
+                                value = controls.sourceVolume(video.id).toFloat().coerceIn(0f, 100f),
+                                onValueChange = { controls.onSourceVolumeChange(video.id, it.toInt()) },
+                                valueRange = 0f..100f,
+                                valueLabel = "${controls.sourceVolume(video.id)}%",
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                     Box(Modifier.align(Alignment.BottomCenter).then(if (!isRoiMode) Modifier.pointerInput(video.id) {
@@ -1639,7 +1619,7 @@ internal fun VideoMetadataOverlay(video: CompareVideo, onRoleChange: (String, So
         Surface(
             onClick = { showRoleDialog = true },
             shape = RoundedCornerShape(6.dp),
-            color = if (video.isReference) MaterialTheme.colorScheme.primary.copy(alpha = 0.72f) else Color(0x99000000),
+            color = MediaTokens.mediaBadge,
         ) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("●", color = if (video.isReference) MediaTokens.refMarker else MediaTokens.cmpMarker, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
@@ -1765,6 +1745,42 @@ private fun resizeLabel(mode: Int): String = when (mode) {
 }
 
 private fun formatSpeed(value: Float): String = "%.1fx".format(value)
+
+/** 共享横条（单路音量/全局音量/信息亮度的内联 slider 条）：圆角12、高40、padding 12、间距10，对齐 md3-live source-volume-inline/compact-slider-popover */
+@Composable
+private fun PopoverSliderBar(
+    icon: @Composable () -> Unit,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    valueLabel: String,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.padding(horizontal = 12.dp).height(40.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        icon()
+        SlimSlider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            enabled = enabled,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            valueLabel,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 12.sp,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            modifier = Modifier.width(42.dp),
+            maxLines = 1,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+        )
+    }
+}
 
 /** 细轨道 Slider，对齐基准 tile-range/--range-value：3dp 渐变轨道 + 14dp 主色 thumb */
 @Composable

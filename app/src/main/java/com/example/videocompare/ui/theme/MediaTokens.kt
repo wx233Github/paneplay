@@ -22,6 +22,9 @@ object MediaTokens {
     val mediaScrim = Color(0xB3000000)      // 分区/画布遮罩
     val mediaFullScrim = Color(0xCC000000)  // 全屏遮罩
 
+    // 视频上角色/参数徽章底色（REF 与其他路统一黑底，压在视频上更透不挡内容）
+    val mediaBadge = Color(0x73000000)
+
     // 视频上文本
     val mediaOn = Color(0x80FFFFFF)
     val telemetryDot = Color(0x8000FF00)
