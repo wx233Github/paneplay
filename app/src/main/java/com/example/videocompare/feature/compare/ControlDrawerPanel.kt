@@ -110,10 +110,12 @@ internal fun ControlDrawerPanel(
         }
         DrawerGroup(Icons.Default.Sync, "同步") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("参考路", Modifier.weight(1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("逻辑时间轴锚点", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f)) {
+                    Text("参考路", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("逻辑时间轴锚点", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Text(
-                    videos.firstOrNull { it.isReference }?.let(::videoLabel) ?: "视频 1",
+                    "视频 ${videos.firstOrNull { it.isReference }?.let(::videoNumber) ?: 1} · REF",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(start = 8.dp),
@@ -122,13 +124,10 @@ internal fun ControlDrawerPanel(
             videos.filterNot { it.isReference }.forEach { video ->
                 val offset = offsetsMs[video.id] ?: 0L
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${videoLabel(video)} · ${formatOffset(offset)}",
-                        Modifier.weight(1f),
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text("视频 ${videoNumber(video)} 偏移", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(formatOffset(offset), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)
+                    }
                     IconButton(onClick = { onOffsetChange(video.id, offset - 100L) }, modifier = Modifier.size(28.dp)) {
                         Icon(Icons.Default.ChevronLeft, "提前 100ms", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     }
@@ -146,7 +145,7 @@ internal fun ControlDrawerPanel(
                 loopStartMs >= 0L -> "起点 ${formatTime(loopStartMs)}"
                 else -> "未设置"
             }
-            Text("循环播放", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+            Text("A-B 循环", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
             Text(loopValue, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 DrawerAction("设起点", selected = loopStartMs >= 0L, onClick = onSetLoopStart)
@@ -348,8 +347,10 @@ private fun DrawerStatRow(label: String, value: String) {
     }
 }
 
+private fun videoNumber(video: CompareVideo): Int = video.id.substringAfterLast('-').toIntOrNull()?.plus(1) ?: 1
+
 private fun videoLabel(video: CompareVideo): String {
-    val number = video.id.substringAfterLast('-').toIntOrNull()?.plus(1) ?: 1
+    val number = videoNumber(video)
     return "视频 $number · ${if (video.isReference) "参考" else video.role.label}"
 }
 
