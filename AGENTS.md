@@ -145,6 +145,10 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 - 有意偏离（用户之前拍板，不因复现推翻）：单路控制层 ⏮⏭ 步进按钮、单路更多菜单「添加标记」、单路「播放速度」删除（速度全局）、检查页真实 surface（非静态 frame-pair）、分析目标真实切换（非 mock）。
 - **提交纪律**：不要用 `git add -A`——会误把 `ui-prototype/` 未跟踪原型资产带进提交；只 `git add` 具体文件（本次曾误带，已修正）。
 
+**设计规范对照结论（颜色/圆角 token，`9ce9bbf`）**：
+- M3 主题 token 已对齐基准：7 配色（`Theme.kt` `AppPalette` 紫/蓝/绿/橙/玫/靛/青绿）、圆角（`AppShapes` 8/12/16/24）、字号（`Type.kt`，按用户拍板不参考基准）。
+- 新增 `ui/theme/MediaTokens.kt`：集中画在视频像素上的覆盖层色（性能状态、角色标记点、媒体遮罩、视频上文本、ROI 边界、差异图伪彩），替换 22 处散落 hardcode。**保留 Android 高对比值，不照搬 md3-live 浅背景的 `--status-*`/`--media-*` 值**（压在视频深底上，场景不同）。HomeScreen 缩略图装饰渐变不属此列、保留原样。
+
 **下一步**：真机验收（清单见 `ui-prototype/MD3-LIVE-DEVICE-ACCEPTANCE.md`，D1-D31），重点 D22（G17 全音频回退）/D16（全屏 surface）/D17（方向重建丢状态）。本机无 Android 设备，需设备注入后逐项确认。
 
 **注意**：pi-web 的 magic-context 打 tag 补丁在 `node_modules` 的 `dist/index.js`，`pi update`/重装会覆盖，需按记忆 #130 重打。
