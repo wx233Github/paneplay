@@ -1796,7 +1796,8 @@ class MainActivity : ComponentActivity() {
             }
             loadVideos(uris)
         referenceSource = session.referenceSource.takeIf { it in uris.indices.map { index -> "video-$index" } } ?: "video-0"
-        audioSource = if (session.audioSource == "all") "all" else session.audioSource.takeIf { it in uris.indices.map { index -> "video-$index" } } ?: "all"
+        // 默认全音频（用户拍板 G17）：不恢复 session 的单路 audioSource 旧值，避免只有一路出声
+        audioSource = "all"
         stepMs = session.stepMs
         stepMode = if (session.frameStepMode) StepMode.FRAME else StepMode.TIME
         audioVolumePercent = session.audioVolumePercent

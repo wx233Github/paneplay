@@ -926,7 +926,7 @@ internal fun WorkspaceToolbar(
                 Icon(if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "音量", modifier = Modifier.size(20.dp))
             }
             if (volumeMenuOpen) {
-                Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, 52), onDismissRequest = { volumeMenuOpen = false }) {
+                Popup(alignment = Alignment.TopEnd, offset = IntOffset(-12, 56), onDismissRequest = { volumeMenuOpen = false }) {
                     BoxWithConstraints {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -934,11 +934,11 @@ internal fun WorkspaceToolbar(
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).height(40.dp)) {
-                                IconButton(onClick = { onMuteChange(!isMuted) }) {
-                                    Icon(if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, if (isMuted) "取消静音" else "静音", tint = MaterialTheme.colorScheme.primary)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).height(32.dp)) {
+                                IconButton(onClick = { onMuteChange(!(isMuted || audioVolumePercent == 0L)) }) {
+                                    Icon(if (isMuted || audioVolumePercent == 0L) Icons.Default.VolumeOff else Icons.Default.VolumeUp, if (isMuted || audioVolumePercent == 0L) "取消静音" else "静音", tint = MaterialTheme.colorScheme.primary)
                                 }
-                                Slider(
+                                SlimSlider(
                                     value = audioVolumePercent.toFloat().coerceIn(0f, 100f),
                                     onValueChange = { onAudioVolumeChange(it.toLong()) },
                                     valueRange = 0f..100f,
@@ -964,7 +964,7 @@ internal fun WorkspaceToolbar(
                 Icon(Icons.Default.BrightnessMedium, "屏幕亮度", modifier = Modifier.size(20.dp))
             }
             if (brightnessMenuOpen) {
-                Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, 52), onDismissRequest = { brightnessMenuOpen = false }) {
+                Popup(alignment = Alignment.TopEnd, offset = IntOffset(-12, 56), onDismissRequest = { brightnessMenuOpen = false }) {
                     BoxWithConstraints {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -972,9 +972,9 @@ internal fun WorkspaceToolbar(
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).height(40.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).height(32.dp)) {
                                 Icon(Icons.Default.BrightnessMedium, "屏幕亮度", tint = MaterialTheme.colorScheme.primary)
-                                Slider(
+                                SlimSlider(
                                     value = brightness,
                                     onValueChange = { onBrightnessChange(it) },
                                     valueRange = 0.1f..1f,
@@ -1224,6 +1224,10 @@ internal fun VideoPane(
     var fullscreen by remember(video.id) { mutableStateOf(false) }
     var controlsVisible by remember(video.id) { mutableStateOf(false) }
     var sourceVolOpen by remember(video.id) { mutableStateOf(false) }
+    // 播放时自动隐藏控件，暂停时自动显示（对齐基准 app-shell.playing 自动隐藏）
+    LaunchedEffect(video.id, controls.isSourcePlaying(video.id)) {
+        controlsVisible = !controls.isSourcePlaying(video.id)
+    }
     val transformableState = rememberTransformableState { zoomChange, panChange, _ ->
         zoomScale = VideoZoomPolicy.clampScale(zoomScale * zoomChange)
         if (zoomScale > 1f) zoomOffset += panChange else zoomOffset = Offset.Zero
@@ -1300,7 +1304,7 @@ internal fun VideoPane(
                             resizeMode = resizeMode,
                         )
                     }
-                    if (!isInspectionTarget) {
+                    if (!isInspectionTarget && controlsVisible) {
                         IconButton(
                             onClick = { onReplaceSource(video.id) },
                             modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(44.dp),
@@ -1313,7 +1317,7 @@ internal fun VideoPane(
                             }
                         }
                     }
-                    // 中央大播放键 + 两侧进退（主流播放器：半透明深色圆底 + 白色图标），真正居中于视频
+                    // 中央大播放键 + 两侧进退（统一半透明深色圆底 + 白色图标，播放键居中更大）
                     if (!fullscreen && controls.enabled && controlsVisible) {
                         Row(
                             Modifier.align(Alignment.Center),
@@ -1321,14 +1325,14 @@ internal fun VideoPane(
                         ) {
                             IconButton(
                                 onClick = { controls.onStep(-1L) },
-                                modifier = Modifier.size(44.dp),
+                                modifier = Modifier.size(46.dp).background(Color.Black.copy(alpha = 0.35f), androidx.compose.foundation.shape.CircleShape),
                             ) {
-                                Icon(Icons.Default.FastRewind, "后退", tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(26.dp))
+                                Icon(Icons.Default.FastRewind, "后退", tint = Color.White, modifier = Modifier.size(22.dp))
                             }
-                            Spacer(Modifier.width(16.dp))
+                            Spacer(Modifier.width(22.dp))
                             IconButton(
                                 onClick = { controls.onToggleSourcePlay(video.id) },
-                                modifier = Modifier.size(56.dp).background(Color.Black.copy(alpha = 0.35f), androidx.compose.foundation.shape.CircleShape),
+                                modifier = Modifier.size(62.dp).background(Color.Black.copy(alpha = 0.35f), androidx.compose.foundation.shape.CircleShape),
                             ) {
                                 val icon = when {
                                     controls.isEnded(video.id) -> Icons.Default.Replay
@@ -1337,12 +1341,12 @@ internal fun VideoPane(
                                 }
                                 Icon(icon, "播放/暂停", tint = Color.White, modifier = Modifier.size(32.dp))
                             }
-                            Spacer(Modifier.width(16.dp))
+                            Spacer(Modifier.width(22.dp))
                             IconButton(
                                 onClick = { controls.onStep(1L) },
-                                modifier = Modifier.size(44.dp),
+                                modifier = Modifier.size(46.dp).background(Color.Black.copy(alpha = 0.35f), androidx.compose.foundation.shape.CircleShape),
                             ) {
-                                Icon(Icons.Default.FastForward, "前进", tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(26.dp))
+                                Icon(Icons.Default.FastForward, "前进", tint = Color.White, modifier = Modifier.size(22.dp))
                             }
                         }
                     }
@@ -1359,7 +1363,7 @@ internal fun VideoPane(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(Icons.Default.VolumeUp, "音量", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                                Slider(
+                                SlimSlider(
                                     value = controls.sourceVolume(video.id).toFloat().coerceIn(0f, 100f),
                                     onValueChange = { controls.onSourceVolumeChange(video.id, it.toInt()) },
                                     valueRange = 0f..100f,
@@ -1392,10 +1396,10 @@ internal fun VideoPane(
                             Box {
                                 TextButton(
                                     onClick = { speedMenuOpen = true },
-                                    contentPadding = PaddingValues(horizontal = 4.dp),
-                                    modifier = Modifier.height(28.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
+                                    modifier = Modifier.height(30.dp).background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(15.dp)),
                                 ) {
-                                    Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White, fontSize = 10.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+                                    Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White, fontSize = 12.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
                                 }
                                 DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
                                     listOf(0.5f, 1f, 2f).forEach { s ->
@@ -1740,6 +1744,49 @@ private fun resizeLabel(mode: Int): String = when (mode) {
 }
 
 private fun formatSpeed(value: Float): String = "%.1fx".format(value)
+
+/** 细轨道 Slider，对齐基准 tile-range/--range-value：3dp 渐变轨道 + 14dp 主色 thumb */
+@Composable
+private fun SlimSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val fraction = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
+    BoxWithConstraints(
+        modifier.height(24.dp).pointerInput(enabled) {
+            if (!enabled) return@pointerInput
+            val slop = 6.dp.toPx()
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = true)
+                val startX = down.position.x
+                fun posFor(x: Float): Float {
+                    val f = (x / size.width).coerceIn(0f, 1f)
+                    return valueRange.start + (valueRange.endInclusive - valueRange.start) * f
+                }
+                onValueChange(posFor(startX))
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull() ?: break
+                    if (change.changedToUp()) break
+                    if (change.pressed && kotlin.math.abs(change.position.x - startX) >= slop) {
+                        onValueChange(posFor(change.position.x))
+                        change.consume()
+                    }
+                }
+            }
+        },
+    ) {
+        Box(Modifier.fillMaxWidth().height(3.dp).align(Alignment.Center).background(MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(2.dp)))
+        Box(Modifier.fillMaxWidth(fraction).height(3.dp).align(Alignment.CenterStart).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
+        Box(
+            Modifier.size(14.dp).align(Alignment.CenterStart).offset(x = maxWidth * fraction - 7.dp)
+                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)),
+        )
+    }
+}
 
 private fun formatTime(timeMs: Long): String {
     if (timeMs == Long.MAX_VALUE) return "--:--"
