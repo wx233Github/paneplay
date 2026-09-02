@@ -48,7 +48,7 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 - **排版与形状**：使用 M3 类型角色（`titleLarge/Medium/Small`、`bodyLarge/Medium/Small`、`labelLarge/Medium/Small`）；正文不得降到 8~10sp。统一形状比例：small 8dp、medium 12dp、large 16dp、extraLarge 24dp；图标按钮保持 Material 最小触控目标。
 - **版本边界**：项目当前 Compose BOM 为 `2024.12.01`；使用该版本稳定提供的 Material 3 API。未经依赖升级确认，不直接采用最新 M3 Expressive 实验 API。
 - **验收门禁**：UI 结构变更至少完成编译、JVM 单测、320/390dp 手机截图、横屏截图及文本/控件溢出检查；播放连续性、多路渲染、控制层自动隐藏、资源替换、ROI、主题和屏幕方向必须真机确认。
-- **复现执行纪律（测量驱动，禁止记忆补丁）**：按全局规则 §7.1「UI 复现/对齐条款」执行——先实时测量基准真实值再复现。本项目特有：用 Playwright 实测 md3-live.html 该控件的 bounding box + computed style，写入 `ui-prototype/MD3-LIVE-REPLICA-SPEC.md` §5 账本后引用，不再凭记忆；同一控件被指正 ≥2 次时重读该控件完整 DOM/CSS，不得继续臆测。
+
 
 
 ## 架构约束（改代码前必读）
