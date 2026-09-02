@@ -20,17 +20,16 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -158,52 +157,47 @@ internal fun ControlDrawerPanel(
         }
 
         DrawerGroup(Icons.Default.Tune, "播放与显示") {
-            DrawerChoiceRow(
-                label = "显示布局",
-                value = displayMode.label,
+            DrawerSegRow(
+                label = "布局",
                 options = ComparisonDisplayMode.entries.map { it to it.label },
+                selected = displayMode,
                 onSelect = onDisplayModeChange,
             )
-            DrawerChoiceRow(
+            DrawerSegRow(
                 label = "播放方式",
-                value = liveComparisonMode.label,
                 options = LiveComparisonMode.entries.map { it to it.label },
+                selected = liveComparisonMode,
                 onSelect = onLiveComparisonModeChange,
             )
             if (liveComparisonMode == LiveComparisonMode.BLINK) {
-                DrawerChoiceRow(
+                DrawerSegRow(
                     label = "闪烁频率",
-                    value = "${blinkIntervalMs}ms",
                     options = listOf(300L, 500L, 800L, 1_200L).map { it to "${it}ms" },
+                    selected = blinkIntervalMs,
                     onSelect = onBlinkIntervalChange,
                 )
             }
-            DrawerChoiceRow(
-                label = "播放速度",
-                value = formatSpeed(playbackSpeed),
+            DrawerSegRow(
+                label = "速度",
                 options = listOf(0.5f, 1f, 2f).map { it to formatSpeed(it) },
+                selected = playbackSpeed,
                 onSelect = onPlaybackSpeedChange,
             )
-            val stepLabel = if (stepMode == StepMode.FRAME) {
-                "逐帧${referenceFrameRate?.let { " · ${it.toInt()}fps" }.orEmpty()}"
-            } else {
-                "时间 · ${formatStepValue(stepMs)}"
-            }
-            DrawerChoiceRow(
-                label = "步进",
-                value = stepLabel,
-                options = listOf(StepMode.TIME to "时间模式", StepMode.FRAME to "逐帧模式"),
+            DrawerSegRow(
+                label = "步进模式",
+                options = listOf(StepMode.TIME to "时间", StepMode.FRAME to "逐帧"),
+                selected = stepMode,
                 onSelect = onStepModeChange,
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                InspectionSettings.stepOptionsMs.forEach { option ->
-                    DrawerAction(
-                        formatStepValue(option),
-                        selected = stepMode == StepMode.TIME && stepMs == option,
-                        onClick = { onStepChange(option) },
-                    )
-                }
-                DrawerAction("自定义", onClick = { stepDraft = stepMs.toString(); customStepVisible = true })
+            DrawerSegRow(
+                label = "步长",
+                options = InspectionSettings.stepOptionsMs.map { it to formatStepValue(it) },
+                selected = stepMs,
+                onSelect = { onStepChange(it) },
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("自定义步长", Modifier.weight(1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DrawerAction("设置", onClick = { stepDraft = stepMs.toString(); customStepVisible = true })
             }
         }
 
@@ -301,35 +295,21 @@ private fun DrawerAction(label: String, selected: Boolean = false, onClick: () -
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun <T> DrawerChoiceRow(
+private fun <T> DrawerSegRow(
     label: String,
-    value: String,
     options: List<Pair<T, String>>,
+    selected: T,
     onSelect: (T) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = { expanded = !expanded },
-        ) {
-            OutlinedTextField(
-                value = value,
-                onValueChange = {},
-                readOnly = true,
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                modifier = Modifier
-                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                    .height(48.dp),
-            )
-            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                options.forEach { (option, optionLabel) ->
-                    DropdownMenuItem(
-                        text = { Text(optionLabel, fontSize = 13.sp) },
-                        onClick = { onSelect(option); expanded = false },
-                    )
-                }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, (option, optionLabel) ->
+                SegmentedButton(
+                    selected = option == selected,
+                    onClick = { onSelect(option) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                ) { Text(optionLabel, fontSize = 12.sp, maxLines = 1) }
             }
         }
     }
