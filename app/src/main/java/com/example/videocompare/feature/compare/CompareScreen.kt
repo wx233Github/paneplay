@@ -142,9 +142,13 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -898,6 +902,26 @@ private fun VideoWorkspace(
     )
 }
 
+private class ToolbarPopoverPositionProvider(
+    private val vertical: Boolean,
+    private val gapPx: Int,
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val x = if (vertical) {
+            (anchorBounds.left - popupContentSize.width - gapPx).coerceAtLeast(gapPx)
+        } else {
+            ((windowSize.width - popupContentSize.width) / 2).coerceAtLeast(gapPx)
+        }
+        val y = if (vertical) anchorBounds.top + gapPx else anchorBounds.bottom + gapPx
+        return IntOffset(x, y)
+    }
+}
+
 @Composable
 internal fun WorkspaceToolbar(
     vertical: Boolean,
@@ -917,8 +941,10 @@ internal fun WorkspaceToolbar(
 ) {
     var brightnessMenuOpen by remember { mutableStateOf(false) }
     var volumeMenuOpen by remember { mutableStateOf(false) }
-    // 竖屏：状态栏+TopAppBar+工具条之后；横屏：右侧工具条顶部附近
-    val popoverOffset = with(LocalDensity.current) { IntOffset((-12).dp.roundToPx(), if (vertical) 64.dp.roundToPx() else 136.dp.roundToPx()) }
+    val density = LocalDensity.current
+    val popoverPositionProvider = remember(vertical, density) {
+        ToolbarPopoverPositionProvider(vertical, with(density) { 4.dp.roundToPx() })
+    }
     val buttons: @Composable () -> Unit = {
         FilledIconButton(onClick = onPlayPause) {
             Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "暂停全部" else "播放全部", modifier = Modifier.size(20.dp))
@@ -958,18 +984,19 @@ internal fun WorkspaceToolbar(
             Icon(icon, "切换布局", modifier = Modifier.size(20.dp))
         }
     }
-    if (vertical) {
-        Column(Modifier.padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
-    } else {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) { buttons() }
-    }
-    // 音量/亮度 popover：基准 .popover.compact-slider-popover 屏幕级右上角 top:64 right:12，宽 min(320, vw-16)
-    if (volumeMenuOpen) {
-        Popup(alignment = Alignment.TopEnd, offset = popoverOffset, onDismissRequest = { volumeMenuOpen = false }) {
+    Box(Modifier.fillMaxWidth()) {
+        if (vertical) {
+            Column(Modifier.padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) { buttons() }
+        }
+        // 根据工具栏实际 bounds 定位，避免固定 offset 把弹层推入视频内容。
+        if (volumeMenuOpen) {
+            Popup(popupPositionProvider = popoverPositionProvider, onDismissRequest = { volumeMenuOpen = false }) {
             BoxWithConstraints {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -995,9 +1022,8 @@ internal fun WorkspaceToolbar(
                 }
             }
         }
-    }
-    if (brightnessMenuOpen) {
-        Popup(alignment = Alignment.TopEnd, offset = popoverOffset, onDismissRequest = { brightnessMenuOpen = false }) {
+        if (brightnessMenuOpen) {
+            Popup(popupPositionProvider = popoverPositionProvider, onDismissRequest = { brightnessMenuOpen = false }) {
             BoxWithConstraints {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -1014,8 +1040,10 @@ internal fun WorkspaceToolbar(
                     )
                 }
             }
+            }
         }
     }
+}
 }
 
 @Composable
