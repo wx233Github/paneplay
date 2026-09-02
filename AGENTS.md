@@ -23,7 +23,7 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 | `playback/` | 同步核心：`PlaybackCoordinator`（逻辑时间轴）、`PlaybackPerformanceTracker`、`PlaybackTelemetry`、各 Policy |
 | `analysis/` | 暂停帧检查：PSNR/SSIM、差异图、热力图、ROI、seek 预览（`SeekPreviewExtractor`/`SeekPreviewCache`）；逐帧步进归播放层（控制面板「播放与显示」组） |
 | `feature/compare/` `feature/home/` | Compose 界面：对比工作区、首页导入 |
-| `session/` | 会话持久化（URI/偏移/角色/速度/ROI/标记），本地存储，不复制原始视频 |
+| `session/` | 会话持久化（URI/偏移/角色/速度/ROI/标记/每路音量与静音），本地存储，不复制原始视频 |
 | `media/` | 容器 MIME、元数据、缩略图 |
 | `diagnostics/` `export/` `feedback/` | 崩溃报告、观察证据导出、UI 反馈 |
 | `selection/` `navigation/` `ui/theme/` | 多选导入、导航、主题 |
@@ -39,7 +39,7 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 - **组件优先**：优先使用稳定版 M3 `IconButton`/`FilledIconButton`/`FilledTonalIconButton`、`SingleChoiceSegmentedButtonRow`、`Slider`、`Switch`、`DropdownMenu`、`Dialog`、`ModalBottomSheet`、`SnackbarHost`。禁止为已有 M3 组件再造低配 CSS/Compose 仿制品。
 - **播放器内容优先**：对比页打开后视频必须成为首屏主体。全局工具条（7 格）承载播放全部（实心键）、同步恢复、音量 popover、屏幕亮度、布局、检查、控制；屏幕方向、切换布局、导出观察进对比页更多菜单；解码、速度、步进（模式/步长）、循环进控制面板；前进/后退步进触发在单路控制层；性能进画面覆盖组。
 - **分屏与同画布**：布局三态（分屏 split / 紧凑同屏 compact / 同画布 canvas）。竖屏分屏为单列 16:9 视频；紧凑同屏按可用高度均分每路、可一屏看全；横屏/展开窗口使用 2×2 稳定网格。同画布只显示复合画布和选中路轻量控制，不重复绘制四套完整进度条。
-- **单路控制层**：控制层必须位于该路视频内部（含前进/后退步进、播放/暂停、进度 Slider、时间、静音、更多，更多菜单含 添加标记/重新加载/画面比例（全局三档）/全屏播放）；进度条走全局 seek 时序（onSeekStart→Preview→Commit→End，点击无位移直接 seek，位移超阈值显示预览图）；播放中自动隐藏，暂停、点击、拖动或选中后出现，隐藏用淡入淡出过渡。性能遥测置于视频顶部（角色徽章下方），不得遮挡底部进度和控制控件；状态优先级为 `ERROR > BUFFERING > SELECTED > READY`。
+- **单路控制层**：控制层必须位于该路视频内部（含前进/后退步进、播放/暂停、进度 Slider、时间、每路静音与音量（长按喇叭弹该路音量滑杆）、更多，更多菜单含 添加标记/重新加载/画面比例（全局三档）/全屏播放）；进度条走全局 seek 时序（onSeekStart→Preview→Commit→End，点击无位移直接 seek，位移超阈值显示预览图）；播放中自动隐藏，暂停、点击、拖动或选中后出现，隐藏用淡入淡出过渡。性能遥测置于视频顶部（角色徽章下方），不得遮挡底部进度和控制控件；状态优先级为 `ERROR > BUFFERING > SELECTED > READY`。
 - **右上角按钮语义**：每路视频右上角文件夹 `IconButton` 只表示“更换该路视频资源”，不得与 retry/刷新混用。点击后打开 `ActivityResultContracts.OpenDocument`（`video/*`），保留该路角色和 offset，替换 URI/metadata/thumbnail 并重建该路播放器，不改变参考路和逻辑时间轴。`retry` 只用于 DEGRADED/ERROR 的解码恢复。
 - **检查页职责**：由播放器全局工具进入，提供冻结位置、参考/目标帧、对照/闪烁/叠加/擦除/热力图、分析目标、ROI、当前帧 PSNR/SSIM、标记和证据导出。控制面板不得重复承载完整检查页功能。
 - **页面顶栏操作矩阵**：项目库顶栏 = 应用标记 + 标题「项目库」+ 设置；对比页顶栏 = 返回项目库 + **当前会话名**（非泛化「四路播放器」）+ 设置 + 更多；检查页顶栏 = 返回播放器 + 标题「检查当前帧」+ 仅更多（无设置）。MoreVert 菜单：项目库不渲染，对比页含屏幕方向/切换布局/重新选择视频/导出观察，检查页含保存参考帧/保存差异图/重新选择视频。亮度与屏幕方向是播放器运行时工具，不进顶栏常驻。
@@ -74,7 +74,7 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 | LoadControl `bufferForPlaybackAfterRebuffer` | 5s | 重缓冲后多缓冲点再播，避免反复 |
 | LoadControl `targetBufferBytes` | 16MB/路 | 多路内存给足（依赖 largeHeap） |
 | `ProgressiveMediaSource` 加载检查间隔 | 32KB | 默认 1MB 在并发加载时反应迟钝，官方建议降到 KB 级 |
-| 音频渲染 | 默认全音频（每路启音轨，照 md3-live） | **真机风险**：多路 AudioTrack 写回压会阻塞播放器 → 缓冲；G17 备好回退预案「仅参考路出声」 |
+| 音频渲染 | 默认全音频（每路启音轨）+ 每路独立音量：`player.volume = 主音量 × 该路音量`（长按单路喇叭设） | **真机风险**：多路 AudioTrack 写回压会阻塞播放器 → 缓冲；G17 备好回退预案「仅参考路出声」 |
 | `largeHeap` | 开启 | 4 路解码 + 缓冲默认堆吃紧，GC 频繁 → 卡顿 |
 | UI 遥测刷新 | 500ms | 位置循环每 100ms 写 mutableStateMap 会强制 Compose 重组拖慢 UI 线程 → 渲染延迟 → 缓冲；同步核心逻辑不依赖该频率 |
 | 解码方式遥测 | `onVideoDecoderInitialized` + `DecoderInfo` | 显示每路硬解/软解，排查软解瓶颈 |
@@ -130,7 +130,7 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 - 设置弹窗四组：播放（解码）/ 外观（明暗 + 7 配色）/ 诊断（导出崩溃报告）/ 关于（版本 + 开源许可）。
 - 布局三态：分屏 / 紧凑同屏（一屏看全）/ 同画布（选中路轻控）。
 - 画面比例三档（适配/填充/裁剪）；单路更多菜单 = 添加标记/重新加载/画面比例/全屏播放。
-- 单路播放语义 B（逐路对齐逻辑时间轴再播，不毁同步）；速度/画面比例全局；默认全音频 + G17 回退预案。
+- 单路播放语义 B（逐路对齐逻辑时间轴再播，不毁同步）；速度/画面比例全局；默认全音频 + 每路独立音量（长按喇叭设单路音量） + G17 回退预案。
 
 **保留物 / 未提交**：`ui-prototype/` 静态原型资产（md3-live.html、md3-preview.html、verify-md3.js 等）保持**未跟踪**验收基准现状；`/tmp/rollback-backup/`、`/tmp/phase1-backup/` 为临时目录，可能被清理，需要时从 git 恢复。
 
