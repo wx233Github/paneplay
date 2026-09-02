@@ -158,6 +158,7 @@ import com.example.videocompare.analysis.SeekPreviewFrames
 import com.example.videocompare.playback.BufferingIndicatorPolicy
 import com.example.videocompare.playback.FrameStepPolicy
 import com.example.videocompare.ui.theme.AppPalette
+import com.example.videocompare.ui.theme.MediaTokens
 import com.example.videocompare.ui.theme.PaletteSwatchGrid
 import com.example.videocompare.ui.theme.swatchColor
 import com.example.videocompare.ui.theme.ThemeMode
@@ -1155,7 +1156,7 @@ internal fun VideoPane(
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .then(if (isInspectionTarget) Modifier.border(2.dp, Color(0xFFFFD179), RoundedCornerShape(16.dp)) else Modifier)
+            .then(if (isInspectionTarget) Modifier.border(2.dp, MediaTokens.roiBorder, RoundedCornerShape(16.dp)) else Modifier)
             .then(if (isInspectionTarget && inspectionMode == InspectionMode.OVERLAY) Modifier.graphicsLayer(alpha = 0.55f) else Modifier),
         shape = RoundedCornerShape(16.dp),
          color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1349,7 +1350,7 @@ internal fun VideoPane(
                     if (blockedMessage != null || errorMessage != null) {
                         Surface(
                             modifier = Modifier.fillMaxSize(),
-                            color = Color(0xCC000000),
+                            color = MediaTokens.mediaFullScrim,
                         ) {
                             Column(
                                 Modifier.fillMaxSize().padding(16.dp),
@@ -1385,7 +1386,7 @@ internal fun VideoPane(
                     if (currentRoi != null) {
                         Canvas(Modifier.fillMaxSize()) {
                             drawRect(
-                                color = Color(0x80FFFFFF),
+                                color = MediaTokens.mediaOn,
                                 topLeft = Offset(currentRoi.left * size.width, currentRoi.top * size.height),
                                 size = androidx.compose.ui.geometry.Size(
                                     currentRoi.width() * size.width,
@@ -1400,7 +1401,7 @@ internal fun VideoPane(
                             val start = roiStart!!
                             val end = roiEnd!!
                             drawRect(
-                                color = Color(0x8000FF00),
+                                color = MediaTokens.telemetryDot,
                                 topLeft = Offset(minOf(start.x, end.x), minOf(start.y, end.y)),
                                 size = androidx.compose.ui.geometry.Size(
                                     kotlin.math.abs(end.x - start.x),
@@ -1415,7 +1416,7 @@ internal fun VideoPane(
                         Canvas(Modifier.fillMaxSize()) {
                             val x = size.width * wipeX
                             drawLine(
-                                color = Color(0xFFFFD179),
+                                color = MediaTokens.roiBorder,
                                 start = Offset(x, 0f),
                                 end = Offset(x, size.height),
                                 strokeWidth = 3.dp.toPx(),
@@ -1433,9 +1434,9 @@ internal fun VideoPane(
                             drawRect(
                                 brush = androidx.compose.ui.graphics.Brush.linearGradient(
                                     colors = listOf(
-                                        Color(0x3300C8FF),
-                                        Color(0x33FF8C00),
-                                        Color(0x66FF3B30),
+                                        MediaTokens.diffBlue,
+                                        MediaTokens.diffOrange,
+                                        MediaTokens.diffRed,
                                     ),
                                 ),
                             )
@@ -1486,7 +1487,7 @@ internal fun VideoMetadataOverlay(video: CompareVideo, onRoleChange: (String, So
             color = Color.Black.copy(alpha = 0.55f),
         ) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("●", color = if (video.isReference) Color(0xFF7FC8FF) else Color(0xFFFFD28A), style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text("●", color = if (video.isReference) MediaTokens.refMarker else MediaTokens.cmpMarker, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Text(" $roleLabel", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 if (details.isNotEmpty()) {
                     Text(" · $details", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
@@ -1533,14 +1534,14 @@ internal fun PerformanceStrip(
     )
     val anomaly = display.state == "缓冲" || display.state == "错误" || display.state == "未就绪" || display.state == "异常" || display.state == "注意"
     val statusColor = when (performance?.status) {
-            com.example.videocompare.playback.PerformanceStatus.ERROR -> Color(0xFFFF9C9C)
-            com.example.videocompare.playback.PerformanceStatus.WARNING -> Color(0xFFFFD28A)
+            com.example.videocompare.playback.PerformanceStatus.ERROR -> MediaTokens.statusError
+            com.example.videocompare.playback.PerformanceStatus.WARNING -> MediaTokens.statusWarning
             else -> Color.White
         }
     Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         PerfCapsule("${display.actualFps} fps", statusColor)
         if (display.droppedFrames != "--") PerfCapsule("掉帧 ${display.droppedFrames}", Color.White)
-        if (display.drift != "--") PerfCapsule("漂移 ${display.drift}", if (anomaly) statusColor else Color(0xFF7EE2A8))
+        if (display.drift != "--") PerfCapsule("漂移 ${display.drift}", if (anomaly) statusColor else MediaTokens.statusNormal)
         val stateCapsule = buildList {
             // 状态异常（注意/缓冲/错误等）时不再并列显示纠偏状态：
             // “无纠偏”（同步维度）与“注意”（性能维度）并列读起来像自相矛盾

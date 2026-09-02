@@ -44,6 +44,7 @@ import com.example.videocompare.analysis.HeatmapGenerator
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.videocompare.analysis.NormalizedRoi
 import com.example.videocompare.analysis.toPixels
+import com.example.videocompare.ui.theme.MediaTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -197,7 +198,7 @@ private fun RoiOutline(roi: NormalizedRoi?) {
     if (roi == null) return
     Canvas(Modifier.fillMaxSize()) {
         drawRect(
-            color = Color(0xFFFFC107),
+            color = MediaTokens.markerDot,
             topLeft = Offset(roi.left.coerceIn(0f, 1f) * size.width, roi.top.coerceIn(0f, 1f) * size.height),
             size = androidx.compose.ui.geometry.Size(
                 (roi.right - roi.left).coerceIn(0f, 1f) * size.width,

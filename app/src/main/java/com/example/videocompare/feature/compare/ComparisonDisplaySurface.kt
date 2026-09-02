@@ -59,6 +59,7 @@ import com.example.videocompare.playback.PerformanceSessionState
 import com.example.videocompare.playback.PlaybackTelemetry
 import com.example.videocompare.playback.SourceRole
 import com.example.videocompare.playback.SyncTelemetry
+import com.example.videocompare.ui.theme.MediaTokens
 import kotlinx.coroutines.delay
 
 @Composable
@@ -545,7 +546,7 @@ private fun ZoneLightControls(
 ) {
     Row(
         modifier
-            .background(Color(0xB3000000))
+            .background(MediaTokens.mediaScrim)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -595,7 +596,7 @@ private fun CroppedVideoPane(
         modifier
             .clip(RoundedCornerShape(1.dp))
             .background(Color.Black)
-            .then(if (isInspectionTarget) Modifier.border(2.dp, Color(0xFFFFD179), RoundedCornerShape(1.dp)) else Modifier)
+            .then(if (isInspectionTarget) Modifier.border(2.dp, MediaTokens.roiBorder, RoundedCornerShape(1.dp)) else Modifier)
             .then(if (isInspectionTarget && inspectionMode == InspectionMode.OVERLAY) Modifier.graphicsLayer(alpha = 0.55f) else Modifier)
             .pointerInput(video.id, isRoiMode) {
                 if (isRoiMode) {
@@ -647,7 +648,7 @@ private fun CroppedVideoPane(
             VideoMetadataOverlay(video, onRoleChange)
         }
         if (blockedMessage != null || errorMessage != null) {
-            Surface(Modifier.fillMaxSize(), color = Color(0xCC000000)) {
+            Surface(Modifier.fillMaxSize(), color = MediaTokens.mediaFullScrim) {
                 Column(
                     Modifier.fillMaxSize().padding(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -666,7 +667,7 @@ private fun CroppedVideoPane(
         if (roiRect != null) {
             Canvas(Modifier.fillMaxSize()) {
                 drawRect(
-                    color = Color(0xFFFFC107),
+                    color = MediaTokens.markerDot,
                     topLeft = Offset(roiRect.left * size.width, roiRect.top * size.height),
                     size = androidx.compose.ui.geometry.Size(roiRect.width() * size.width, roiRect.height() * size.height),
                     style = Stroke(2.dp.toPx()),
@@ -678,7 +679,7 @@ private fun CroppedVideoPane(
                 val start = roiStart ?: return@Canvas
                 val end = roiEnd ?: return@Canvas
                 drawRect(
-                    color = Color(0xFFFFC107),
+                    color = MediaTokens.markerDot,
                     topLeft = Offset(minOf(start.x, end.x), minOf(start.y, end.y)),
                     size = androidx.compose.ui.geometry.Size(kotlin.math.abs(end.x - start.x), kotlin.math.abs(end.y - start.y)),
                     style = Stroke(2.dp.toPx()),
@@ -690,7 +691,7 @@ private fun CroppedVideoPane(
             Canvas(Modifier.fillMaxSize()) {
                 val x = size.width * wipeX
                 drawLine(
-                    color = Color(0xFFFFD179),
+                    color = MediaTokens.roiBorder,
                     start = Offset(x, 0f),
                     end = Offset(x, size.height),
                     strokeWidth = 3.dp.toPx(),
@@ -708,9 +709,9 @@ private fun CroppedVideoPane(
                 drawRect(
                     brush = androidx.compose.ui.graphics.Brush.linearGradient(
                         colors = listOf(
-                            Color(0x3300C8FF),
-                            Color(0x33FF8C00),
-                            Color(0x66FF3B30),
+                            MediaTokens.diffBlue,
+                            MediaTokens.diffOrange,
+                            MediaTokens.diffRed,
                         ),
                     ),
                 )
