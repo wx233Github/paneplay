@@ -953,13 +953,65 @@ internal fun WorkspaceToolbar(
             Icon(Icons.Default.Sync, "同步恢复", modifier = Modifier.size(20.dp))
         }
         Box {
-            IconButton(onClick = { volumeMenuOpen = true }) {
-                Icon(if (isMuted || audioVolumePercent == 0L) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "音量", modifier = Modifier.size(20.dp))
+            IconButton(onClick = { volumeMenuOpen = true; brightnessMenuOpen = false }) {
+                Icon(
+                    if (isMuted || audioVolumePercent == 0L) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                    "音量",
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            if (volumeMenuOpen) {
+                Popup(popupPositionProvider = popoverPositionProvider, onDismissRequest = { volumeMenuOpen = false }) {
+                    BoxWithConstraints {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
+                        ) {
+                            PopoverSliderBar(
+                                icon = {
+                                    Icon(
+                                        if (isMuted || audioVolumePercent == 0L) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                        if (isMuted || audioVolumePercent == 0L) "取消静音" else "静音",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp).clickable { onMuteChange(!(isMuted || audioVolumePercent == 0L)) },
+                                    )
+                                },
+                                value = audioVolumePercent.toFloat().coerceIn(0f, 100f),
+                                onValueChange = { onAudioVolumeChange(it.toLong()) },
+                                valueRange = 0f..100f,
+                                enabled = !isMuted,
+                                valueLabel = if (isMuted) "静音" else "$audioVolumePercent%",
+                            )
+                        }
+                    }
+                }
             }
         }
         Box {
-            IconButton(onClick = { brightnessMenuOpen = true }) {
+            IconButton(onClick = { brightnessMenuOpen = true; volumeMenuOpen = false }) {
                 Icon(Icons.Default.BrightnessMedium, "屏幕亮度", modifier = Modifier.size(20.dp))
+            }
+            if (brightnessMenuOpen) {
+                Popup(popupPositionProvider = popoverPositionProvider, onDismissRequest = { brightnessMenuOpen = false }) {
+                    BoxWithConstraints {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
+                        ) {
+                            PopoverSliderBar(
+                                icon = { Icon(Icons.Default.BrightnessMedium, "屏幕亮度", tint = MaterialTheme.colorScheme.primary) },
+                                value = brightness,
+                                onValueChange = { onBrightnessChange(it) },
+                                valueRange = 0.1f..1f,
+                                valueLabel = "${(brightness * 100).roundToInt()}%",
+                            )
+                        }
+                    }
+                }
             }
         }
         IconButton(onClick = onOpenControl) {
@@ -994,56 +1046,7 @@ internal fun WorkspaceToolbar(
                 verticalAlignment = Alignment.CenterVertically,
             ) { buttons() }
         }
-        // 根据工具栏实际 bounds 定位，避免固定 offset 把弹层推入视频内容。
-        if (volumeMenuOpen) {
-            Popup(popupPositionProvider = popoverPositionProvider, onDismissRequest = { volumeMenuOpen = false }) {
-            BoxWithConstraints {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
-                ) {
-                    PopoverSliderBar(
-                        icon = {
-                            Icon(
-                                if (isMuted || audioVolumePercent == 0L) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                                if (isMuted || audioVolumePercent == 0L) "取消静音" else "静音",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp).clickable { onMuteChange(!(isMuted || audioVolumePercent == 0L)) },
-                            )
-                        },
-                        value = audioVolumePercent.toFloat().coerceIn(0f, 100f),
-                        onValueChange = { onAudioVolumeChange(it.toLong()) },
-                        valueRange = 0f..100f,
-                        enabled = !isMuted,
-                        valueLabel = if (isMuted) "静音" else "$audioVolumePercent%",
-                    )
-                }
-            }
-        }
-        if (brightnessMenuOpen) {
-            Popup(popupPositionProvider = popoverPositionProvider, onDismissRequest = { brightnessMenuOpen = false }) {
-            BoxWithConstraints {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
-                ) {
-                    PopoverSliderBar(
-                        icon = { Icon(Icons.Default.BrightnessMedium, "屏幕亮度", tint = MaterialTheme.colorScheme.primary) },
-                        value = brightness,
-                        onValueChange = { onBrightnessChange(it) },
-                        valueRange = 0.1f..1f,
-                        valueLabel = "${(brightness * 100).roundToInt()}%",
-                    )
-                }
-            }
-            }
-        }
     }
-}
 }
 
 @Composable
