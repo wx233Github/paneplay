@@ -1,4 +1,6 @@
-# MD3-Live 高保真复刻规格（Phase 1-5 解析 + 映射）
+# MD3-Live 高保真复刻规格（Phase 1-5 解析 + 映射 + 逐组件实测账本）
+
+> 本文档是**活账本**，不是一次性解析产物。每次改「与 md3-live.html 不一致」的控件时：先用 Playwright 实测该控件真实值（bounding box + computed style）写入 §5，再与 Android 代码 diff，复现后用同一测量值校验。禁止凭记忆打补丁。
 
 > 依据《HTML UI → 项目 UI 高保真复刻规范》第一~五阶段。设计稿设计源 = `ui-prototype/md3-live.html`（唯一视觉基准）。
 > **优先级修正**：用户已拍板约束 > HTML/CSS 设计稿 > 当前旧 UI > 框架默认 > AI 判断。
@@ -139,3 +141,16 @@ InspectPage
 | 字体 | md3-live Typography | Type.kt | ⛔ 用户拍板沿用 Android |
 
 **结论**：Phase 1-5 token/组件/状态已对齐（其中大部分为既有 `Theme.kt`/`AppShapes`/`MediaTokens`/`Spacing` 成果）；Phase 6 结构差异中「未违反用户拍板」的三项已修。剩余为真机验收项。
+
+---
+
+## 5. 逐组件实测值账本（Playwright 实时测量，视口 390×844 @2x）
+
+> 每条记录真实测量值，下轮改同控件直接引用，不重测。CSS px = dp（web 1px=1dp）。
+
+| 组件 | 测量值（bounding box / computed style） | 观测结论 | 日期 |
+|------|--------------------------------------|---------|------|
+| `.top-app-bar` | y=0, h=52, bg=#FFFFFF | Android 顶栏更高（含状态栏），复现 offset 需按 dp 折算 | 2026-09-03 |
+| `.global-toolbar` | y=52, h=52, bg=transparent | 紧贴顶栏之下 | 2026-09-03 |
+| `.badge.ref` | y=121, h=22, bg=rgb(103,80,164) 紫, color=#fff | 角色徽章；REF 用主题紫，非 REF 用 media-overlay | 2026-09-03 |
+| `.popover.compact-slider-popover` | y=64, h=40, bg=rgb(...) 0.88 半透明, 右上角, 宽=min(320px,vw-16px) | 基准 **top:64 right:12**（CSS px）；Android 竖屏顶栏更高，offset 需 dp 折算下移到工具条下方 | 2026-09-03 |
