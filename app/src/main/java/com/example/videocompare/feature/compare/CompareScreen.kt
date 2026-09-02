@@ -3,6 +3,8 @@ package com.example.videocompare.feature.compare
 import android.graphics.RectF
 import android.net.Uri
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
@@ -923,16 +925,16 @@ internal fun WorkspaceToolbar(
         }
         Box {
             IconButton(onClick = { volumeMenuOpen = true }) {
-                Icon(if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "音量", modifier = Modifier.size(20.dp))
+                Icon(if (isMuted || audioVolumePercent == 0L) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "音量", modifier = Modifier.size(20.dp))
             }
             if (volumeMenuOpen) {
-                Popup(alignment = Alignment.TopEnd, offset = IntOffset(-12, 56), onDismissRequest = { volumeMenuOpen = false }) {
+                Popup(alignment = Alignment.TopEnd, offset = IntOffset(-12, 60), onDismissRequest = { volumeMenuOpen = false }) {
                     BoxWithConstraints {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
+                            modifier = Modifier.width(248.dp.coerceAtMost(maxWidth - 16.dp)),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).height(32.dp)) {
                                 IconButton(onClick = { onMuteChange(!(isMuted || audioVolumePercent == 0L)) }) {
@@ -964,13 +966,13 @@ internal fun WorkspaceToolbar(
                 Icon(Icons.Default.BrightnessMedium, "屏幕亮度", modifier = Modifier.size(20.dp))
             }
             if (brightnessMenuOpen) {
-                Popup(alignment = Alignment.TopEnd, offset = IntOffset(-12, 56), onDismissRequest = { brightnessMenuOpen = false }) {
+                Popup(alignment = Alignment.TopEnd, offset = IntOffset(-12, 60), onDismissRequest = { brightnessMenuOpen = false }) {
                     BoxWithConstraints {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
+                            modifier = Modifier.width(248.dp.coerceAtMost(maxWidth - 16.dp)),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).height(32.dp)) {
                                 Icon(Icons.Default.BrightnessMedium, "屏幕亮度", tint = MaterialTheme.colorScheme.primary)
@@ -1173,6 +1175,7 @@ data class PerVideoControls(
     val onSourceSeekEnd: (String) -> Unit = { _ -> },
     val onSourceSeekCancel: (String) -> Unit = { _ -> },
     val sourcePositionMs: (String) -> Long = { _ -> 0L },
+    val sourceDurationMs: (String) -> Long = { _ -> 0L },
     val onToggleMute: (String) -> Unit = { _ -> },
     val isSourceMuted: (String) -> Boolean = { _ -> false },
     val sourceVolume: (String) -> Int = { _ -> 100 },
@@ -1224,9 +1227,14 @@ internal fun VideoPane(
     var fullscreen by remember(video.id) { mutableStateOf(false) }
     var controlsVisible by remember(video.id) { mutableStateOf(false) }
     var sourceVolOpen by remember(video.id) { mutableStateOf(false) }
-    // 播放时自动隐藏控件，暂停时自动显示（对齐基准 app-shell.playing 自动隐藏）
+    val controlsAlpha by animateFloatAsState(
+        targetValue = if (controls.enabled && controlsVisible) 1f else 0f,
+        animationSpec = tween(durationMillis = 240),
+        label = "controlsAlpha",
+    )
+    // 播放时自动隐藏控件（对齐基准 app-shell.playing）；进入页面默认隐藏，不强制因未播放而显示
     LaunchedEffect(video.id, controls.isSourcePlaying(video.id)) {
-        controlsVisible = !controls.isSourcePlaying(video.id)
+        if (controls.isSourcePlaying(video.id)) controlsVisible = false
     }
     val transformableState = rememberTransformableState { zoomChange, panChange, _ ->
         zoomScale = VideoZoomPolicy.clampScale(zoomScale * zoomChange)
@@ -1310,43 +1318,43 @@ internal fun VideoPane(
                             modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(44.dp),
                         ) {
                             Box(
-                                Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.55f), androidx.compose.foundation.shape.CircleShape),
+                                Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.4f), androidx.compose.foundation.shape.CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(Icons.Default.FolderOpen, "更换该路视频", tint = Color.White, modifier = Modifier.size(20.dp))
                             }
                         }
                     }
-                    // 中央大播放键 + 两侧进退（统一半透明深色圆底 + 白色图标，播放键居中更大）
-                    if (!fullscreen && controls.enabled && controlsVisible) {
+                    // 中央大播放键 + 两侧进退（半透明深色圆底 + 白色图标，缩小平淡）
+                    if (!fullscreen && controls.enabled) {
                         Row(
-                            Modifier.align(Alignment.Center),
+                            Modifier.align(Alignment.Center).graphicsLayer { alpha = controlsAlpha },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             IconButton(
                                 onClick = { controls.onStep(-1L) },
-                                modifier = Modifier.size(46.dp).background(Color.Black.copy(alpha = 0.35f), androidx.compose.foundation.shape.CircleShape),
+                                modifier = Modifier.size(38.dp).background(Color.Black.copy(alpha = 0.25f), androidx.compose.foundation.shape.CircleShape),
                             ) {
-                                Icon(Icons.Default.FastRewind, "后退", tint = Color.White, modifier = Modifier.size(22.dp))
+                                Icon(Icons.Default.FastRewind, "后退", tint = Color.White, modifier = Modifier.size(20.dp))
                             }
-                            Spacer(Modifier.width(22.dp))
+                            Spacer(Modifier.width(14.dp))
                             IconButton(
                                 onClick = { controls.onToggleSourcePlay(video.id) },
-                                modifier = Modifier.size(62.dp).background(Color.Black.copy(alpha = 0.35f), androidx.compose.foundation.shape.CircleShape),
+                                modifier = Modifier.size(46.dp).background(Color.Black.copy(alpha = 0.25f), androidx.compose.foundation.shape.CircleShape),
                             ) {
                                 val icon = when {
                                     controls.isEnded(video.id) -> Icons.Default.Replay
                                     controls.isSourcePlaying(video.id) -> Icons.Default.Pause
                                     else -> Icons.Default.PlayArrow
                                 }
-                                Icon(icon, "播放/暂停", tint = Color.White, modifier = Modifier.size(32.dp))
+                                Icon(icon, "播放/暂停", tint = Color.White, modifier = Modifier.size(26.dp))
                             }
-                            Spacer(Modifier.width(22.dp))
+                            Spacer(Modifier.width(14.dp))
                             IconButton(
                                 onClick = { controls.onStep(1L) },
-                                modifier = Modifier.size(46.dp).background(Color.Black.copy(alpha = 0.35f), androidx.compose.foundation.shape.CircleShape),
+                                modifier = Modifier.size(38.dp).background(Color.Black.copy(alpha = 0.25f), androidx.compose.foundation.shape.CircleShape),
                             ) {
-                                Icon(Icons.Default.FastForward, "前进", tint = Color.White, modifier = Modifier.size(22.dp))
+                                Icon(Icons.Default.FastForward, "前进", tint = Color.White, modifier = Modifier.size(20.dp))
                             }
                         }
                     }
@@ -1396,10 +1404,10 @@ internal fun VideoPane(
                             Box {
                                 TextButton(
                                     onClick = { speedMenuOpen = true },
-                                    contentPadding = PaddingValues(horizontal = 10.dp),
-                                    modifier = Modifier.height(30.dp).background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(15.dp)),
+                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                    modifier = Modifier.height(24.dp).background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(12.dp)),
                                 ) {
-                                    Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White, fontSize = 12.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+                                    Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White, fontSize = 11.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
                                 }
                                 DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
                                     listOf(0.5f, 1f, 2f).forEach { s ->
@@ -1410,7 +1418,7 @@ internal fun VideoPane(
                             Box(Modifier.weight(1f).height(48.dp)) {
                                 ProgressTrack(
                                     controls.sourcePositionMs(video.id),
-                                    controls.durationMs,
+                                    controls.sourceDurationMs(video.id).coerceAtLeast(1L),
                                     controls.markers,
                                     { controls.onSourceSeekCommit(video.id, it) },
                                     { controls.onSourceSeekCommit(video.id, it) },
@@ -1423,7 +1431,7 @@ internal fun VideoPane(
                                 )
                             }
                             Text(
-                                "${formatTime(controls.sourcePositionMs(video.id))}/${formatTime(controls.durationMs)}",
+                                "${formatTime(controls.sourcePositionMs(video.id))}/${formatTime(controls.sourceDurationMs(video.id))}",
                                 color = Color.White, fontSize = 12.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
                             )
                             Box {

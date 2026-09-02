@@ -500,6 +500,7 @@ class MainActivity : ComponentActivity() {
                                  if (coordinator.isSourceDetached(sourceId)) coordinator.sourcePositionMs(sourceId)
                                  else sourceLogicalPosition(sourceId)
                              },
+                             sourceDurationMs = { sourceId -> coordinator.sourceDurationMs(sourceId) },
                              onToggleMute = { sourceId ->
                                  val newMuted = !(sourceMutedSources[sourceId] ?: false)
                                  sourceMutedSources[sourceId] = newMuted

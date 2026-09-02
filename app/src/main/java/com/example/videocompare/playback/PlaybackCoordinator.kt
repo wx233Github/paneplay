@@ -94,6 +94,9 @@ class PlaybackCoordinator(
     fun sourcePositionMs(sourceId: String): Long =
         playersById[sourceId]?.positionMs ?: 0L
 
+    fun sourceDurationMs(sourceId: String): Long =
+        playersById[sourceId]?.durationMs ?: 0L
+
     /** 同步恢复：清除所有 detached，把全部路重新对齐到逻辑位置。 */
     fun syncRestore(logicalPositionMs: Long, nowMs: Long = 0L) {
         detachedSourceIds.clear()
