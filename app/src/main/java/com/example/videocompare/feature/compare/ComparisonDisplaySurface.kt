@@ -521,6 +521,7 @@ private fun CroppedComparisonSurface(
                     isRoiMode = isRoiMode && isTarget,
                     onRoiChange = onRoiChange,
                     onRoleChange = onRoleChange,
+                    showBadge = !isSelected,
                 )
                 if (isSelected) {
                     ZoneLightControls(
@@ -589,6 +590,7 @@ private fun CroppedVideoPane(
     isRoiMode: Boolean,
     onRoiChange: (RectF?) -> Unit,
     onRoleChange: (String, SourceRole) -> Unit,
+    showBadge: Boolean = true,
 ) {
     var roiStart by remember(video.id) { mutableStateOf<Offset?>(null) }
     var roiEnd by remember(video.id) { mutableStateOf<Offset?>(null) }
@@ -644,7 +646,7 @@ private fun CroppedVideoPane(
                 VideoPreview(video, Modifier.fillMaxSize(), forceTextureView = true)
             }
         }
-        if (VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled)) {
+        if (showBadge && VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled)) {
             VideoMetadataOverlay(video, onRoleChange)
         }
         if (blockedMessage != null || errorMessage != null) {
