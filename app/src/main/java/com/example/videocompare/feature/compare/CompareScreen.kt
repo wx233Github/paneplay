@@ -1350,12 +1350,17 @@ internal fun VideoPane(
                             verticalAlignment = Alignment.CenterVertically,
                         ){
                             Box {
-                                TextButton(
-                                    onClick = { speedMenuOpen = true },
-                                    contentPadding = PaddingValues(horizontal = 6.dp),
-                                    modifier = Modifier.height(36.dp),
+                                Box(
+                                    Modifier.background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape).height(32.dp),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White, fontSize = 11.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+                                    TextButton(
+                                        onClick = { speedMenuOpen = true },
+                                        contentPadding = PaddingValues(horizontal = 8.dp),
+                                        modifier = Modifier.height(32.dp),
+                                    ) {
+                                        Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White, fontSize = 11.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+                                    }
                                 }
                                 DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
                                     listOf(0.5f, 1f, 2f).forEach { s ->
@@ -1405,35 +1410,35 @@ internal fun VideoPane(
                                 }
                             }
                         }
-                        // 中央大播放键 + 两侧进退（主流播放器，仅控制层可见时显示）
+                        // 中央大播放键 + 两侧进退（主流播放器：半透明深色圆底 + 白色图标）
                         Row(
                             Modifier.align(Alignment.Center).padding(horizontal = 20.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FilledIconButton(
+                            IconButton(
                                 onClick = { controls.onStep(-1L) },
-                                modifier = Modifier.size(52.dp),
+                                modifier = Modifier.size(44.dp).background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape),
                             ) {
-                                Icon(Icons.Default.FastRewind, "后退", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp))
+                                Icon(Icons.Default.FastRewind, "后退", tint = Color.White, modifier = Modifier.size(22.dp))
                             }
-                            Spacer(Modifier.width(38.dp))
-                            FilledIconButton(
+                            Spacer(Modifier.width(24.dp))
+                            IconButton(
                                 onClick = { controls.onToggleSourcePlay(video.id) },
-                                modifier = Modifier.size(80.dp),
+                                modifier = Modifier.size(60.dp).background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape),
                             ) {
                                 val icon = when {
                                     controls.isEnded(video.id) -> Icons.Default.Replay
                                     controls.isSourcePlaying(video.id) -> Icons.Default.Pause
                                     else -> Icons.Default.PlayArrow
                                 }
-                                Icon(icon, "播放/暂停", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(44.dp))
+                                Icon(icon, "播放/暂停", tint = Color.White, modifier = Modifier.size(34.dp))
                             }
-                            Spacer(Modifier.width(38.dp))
-                            FilledIconButton(
+                            Spacer(Modifier.width(24.dp))
+                            IconButton(
                                 onClick = { controls.onStep(1L) },
-                                modifier = Modifier.size(52.dp),
+                                modifier = Modifier.size(44.dp).background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape),
                             ) {
-                                Icon(Icons.Default.FastForward, "前进", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp))
+                                Icon(Icons.Default.FastForward, "前进", tint = Color.White, modifier = Modifier.size(22.dp))
                             }
                         }
                         if (fullscreen) {
