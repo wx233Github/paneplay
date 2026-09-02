@@ -138,6 +138,13 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 - 设置弹窗已按 md3-live 基准改居中 `Dialog`（`e3b42d4`）。
 - 配色 swatch 已改从 `Theme.kt` 的 `AppPalette.swatchColor()` 读取（`e3b42d4`），不再硬编码。
 
+**2026-09-02：按基准复现 UI 收口（db31d1b）**
+- **复现口径（用户拍板）**：结构/布局/组件/状态与 `md3-live.html` 基准一致；**字号/字重/字体沿用 Android 原设计**，不参考基准 Typography。
+- 本轮复现：单路控制层时间改「当前/总长」（`00:20/00:32`）；音量 popover 静音时滑杆 `disabled` + 显示「静音」。
+- **拍板保留现状（不拆）**：单路 tile 视频头仍为单个可点徽章（●角色·参数），不拆成 badge+state-label；状态标签沿用性能态（`PerformanceStrip` 正常/注意/缓冲/错误），不改为播放态 READY/BUFFERING/DEGRADED/ENDED/ERROR（O4/O8）。
+- 有意偏离（用户之前拍板，不因复现推翻）：单路控制层 ⏮⏭ 步进按钮、单路更多菜单「添加标记」、单路「播放速度」删除（速度全局）、检查页真实 surface（非静态 frame-pair）、分析目标真实切换（非 mock）。
+- **提交纪律**：不要用 `git add -A`——会误把 `ui-prototype/` 未跟踪原型资产带进提交；只 `git add` 具体文件（本次曾误带，已修正）。
+
 **下一步**：真机验收（清单见 `ui-prototype/MD3-LIVE-DEVICE-ACCEPTANCE.md`，D1-D31），重点 D22（G17 全音频回退）/D16（全屏 surface）/D17（方向重建丢状态）。本机无 Android 设备，需设备注入后逐项确认。
 
 **注意**：pi-web 的 magic-context 打 tag 补丁在 `node_modules` 的 `dist/index.js`，`pi update`/重装会覆盖，需按记忆 #130 重打。
