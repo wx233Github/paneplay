@@ -101,7 +101,8 @@
 | O1 | P1 | 单路音量弹层 | 长按单路喇叭弹 `source-volume`（该路音量滑杆+数值），普通点击才静音 | 单路控制层只有静音，无单路音量 | **真实功能差距**；关联 G15（会话持久化单路音量）/G17（全音频）；需每路 `player.setVolume(master×source)` |
 | O2 | P2 | ENDED 重播 | 单路播完 `ended` 时播放键变 `replay` | 播放/暂停用 `PlayArrow/Pause`，无 ENDED 分支 | 播完态视觉反馈 |
 | O3 | P2 | 项目库 icon 形状 | 新建对比 icon 容器 40px **8dp 圆角方块** | 20dp **圆形** | 形状偏差 |
-| O4 | P2 | 单路 badge 结构 | badge 只显示角色（REF·参考），其下另置 state-label | `VideoMetadataOverlay` 把角色+分辨率/编码合并为单 badge | 结构不同（Android 信息更全） |
+| O4 | P2 | 单路 tile 视频头 | `video-head` = badge(角色) + state-label(状态) 并排 | 单个徽章（●角色·参数，可点击弹角色分配） | **拍板保留现状**（2026-09-02）：Android 信息更全、角色分配交互保留，不拆 |
+| O8 | P2 | 单路状态标签 | `state-label` 播放态 READY/BUFFERING/DEGRADED/ENDED/ERROR | `PerformanceStrip` 性能态（正常/注意/缓冲/错误） | **拍板保留现状**：Android 用性能态（维度不同） |
 | O5 | P2 | 更多菜单 icon | menu 每项带 icon（rotate/compare/folder/download） | `DropdownMenuItem` 未带 leading leadingIcon | icon 缺失 |
 | O6 | P2 | 方向弹层形态 | `popover`（segmented：跟随设备/竖屏/横屏） | `ModalBottomSheet` | 形态差异 |
 | O7 | P2 | snackbar 滑动关闭 | 支持水平滑动关闭（滑动关主动增强） | M3 Snackbar 无滑动 | 超出 M3 规范，可忽略 |

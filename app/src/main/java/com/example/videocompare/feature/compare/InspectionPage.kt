@@ -489,6 +489,11 @@ private fun formatInspectionTime(positionMs: Long): String {
     return "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
 }
 
+private fun formatInspectMs(positionMs: Long): String {
+    val ms = positionMs.coerceAtLeast(0L)
+    return "%02d:%02d.%03d".format(ms / 60_000L, (ms / 1_000L) % 60L, ms % 1_000L)
+}
+
 @Composable
 internal fun FreezeBar(positionMs: Long, routeCount: Int) {
     Surface(
@@ -499,7 +504,7 @@ internal fun FreezeBar(positionMs: Long, routeCount: Int) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(9.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
             Text(
-                "冻结位置 ${formatInspectionTime(positionMs)}",
+                "冻结位置 ${formatInspectMs(positionMs)}",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -507,8 +512,8 @@ internal fun FreezeBar(positionMs: Long, routeCount: Int) {
             )
             Text(
                 "$routeCount 路已暂停",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.padding(start = 8.dp),
             )
         }

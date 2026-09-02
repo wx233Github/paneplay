@@ -869,11 +869,11 @@ internal fun WorkspaceToolbar(
         FilledIconButton(onClick = onPlayPause) {
             Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "暂停全部" else "播放全部")
         }
-        FilledTonalIconButton(onClick = onSyncRestore) {
+        IconButton(onClick = onSyncRestore) {
             Icon(Icons.Default.Sync, "同步恢复")
         }
         Box {
-            FilledTonalIconButton(onClick = { volumeMenuOpen = true }) {
+            IconButton(onClick = { volumeMenuOpen = true }) {
                 Icon(if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "音量")
             }
             if (volumeMenuOpen) {
@@ -887,6 +887,7 @@ internal fun WorkspaceToolbar(
                                 value = audioVolumePercent.toFloat().coerceIn(0f, 100f),
                                 onValueChange = { onAudioVolumeChange(it.toLong()) },
                                 valueRange = 0f..100f,
+                                enabled = !isMuted,
                                 modifier = Modifier.width(130.dp),
                             )
                             Text(
@@ -902,7 +903,7 @@ internal fun WorkspaceToolbar(
             }
         }
         Box {
-            FilledTonalIconButton(onClick = { brightnessMenuOpen = true }) {
+            IconButton(onClick = { brightnessMenuOpen = true }) {
                 Icon(Icons.Default.BrightnessMedium, "屏幕亮度")
             }
             if (brightnessMenuOpen) {
@@ -927,13 +928,13 @@ internal fun WorkspaceToolbar(
                 }
             }
         }
-        FilledTonalIconButton(onClick = onOpenControl) {
+        IconButton(onClick = onOpenControl) {
             Icon(Icons.Default.Tune, "打开控制面板")
         }
-        FilledTonalIconButton(onClick = onOpenInspect) {
+        IconButton(onClick = onOpenInspect) {
             Icon(Icons.Default.Visibility, "检查当前帧")
         }
-        IconButton(onClick = {
+        FilledTonalIconButton(onClick = {
             val next = when (displayMode) {
                 ComparisonDisplayMode.SPLIT -> ComparisonDisplayMode.COMPACT
                 ComparisonDisplayMode.COMPACT -> ComparisonDisplayMode.SAME_CANVAS
@@ -946,13 +947,17 @@ internal fun WorkspaceToolbar(
                 ComparisonDisplayMode.COMPACT -> Icons.Default.ViewAgenda
                 ComparisonDisplayMode.SAME_CANVAS -> Icons.Default.GridView
             }
-            Icon(icon, "切换布局", tint = MaterialTheme.colorScheme.primary)
+            Icon(icon, "切换布局")
         }
     }
     if (vertical) {
         Column(Modifier.padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
     } else {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) { buttons() }
     }
 }
 
@@ -1264,7 +1269,10 @@ internal fun VideoPane(
                                     Modifier.fillMaxSize(),
                                 )
                             }
-                            Text(formatTime(if (controls.isSeeking) controls.seekPreviewPositionMs else controls.logicalPositionMs), color = Color.White, fontSize = 12.sp)
+                            Text(
+                                "${formatTime(if (controls.isSeeking) controls.seekPreviewPositionMs else controls.logicalPositionMs)}/${formatTime(controls.durationMs)}",
+                                color = Color.White, fontSize = 12.sp,
+                            )
                             Box {
                                 Box(
                                     Modifier.combinedClickable(
