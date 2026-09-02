@@ -3,7 +3,8 @@ package com.example.videocompare.feature.compare
 import android.graphics.RectF
 import android.net.Uri
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -916,6 +917,8 @@ internal fun WorkspaceToolbar(
 ) {
     var brightnessMenuOpen by remember { mutableStateOf(false) }
     var volumeMenuOpen by remember { mutableStateOf(false) }
+    // 基准 .popover 定位 top:64px right:12px（CSS px=dp）；Android 需转像素，且竖直布局避开顶栏+工具条
+    val popoverOffset = with(LocalDensity.current) { IntOffset((-12).dp.roundToPx(), if (vertical) 64.dp.roundToPx() else 118.dp.roundToPx()) }
     val buttons: @Composable () -> Unit = {
         FilledIconButton(onClick = onPlayPause) {
             Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "暂停全部" else "播放全部", modifier = Modifier.size(20.dp))
@@ -966,7 +969,7 @@ internal fun WorkspaceToolbar(
     }
     // 音量/亮度 popover：基准 .popover.compact-slider-popover 屏幕级右上角 top:64 right:12，宽 min(320, vw-16)
     if (volumeMenuOpen) {
-        Popup(alignment = Alignment.TopEnd, offset = IntOffset(-12, 64), onDismissRequest = { volumeMenuOpen = false }) {
+        Popup(alignment = Alignment.TopEnd, offset = popoverOffset, onDismissRequest = { volumeMenuOpen = false }) {
             BoxWithConstraints {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -999,7 +1002,7 @@ internal fun WorkspaceToolbar(
         }
     }
     if (brightnessMenuOpen) {
-        Popup(alignment = Alignment.TopEnd, offset = IntOffset(-12, 64), onDismissRequest = { brightnessMenuOpen = false }) {
+        Popup(alignment = Alignment.TopEnd, offset = popoverOffset, onDismissRequest = { brightnessMenuOpen = false }) {
             BoxWithConstraints {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -1228,11 +1231,6 @@ internal fun VideoPane(
     var fullscreen by remember(video.id) { mutableStateOf(false) }
     var controlsVisible by remember(video.id) { mutableStateOf(false) }
     var sourceVolOpen by remember(video.id) { mutableStateOf(false) }
-    val controlsAlpha by animateFloatAsState(
-        targetValue = if (controls.enabled && controlsVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = 400),
-        label = "controlsAlpha",
-    )
     // 播放时自动隐藏控件（对齐基准 app-shell.playing）；延时隐藏，避免瞬间消失
     LaunchedEffect(video.id, controls.isSourcePlaying(video.id)) {
         if (controls.isSourcePlaying(video.id)) {
@@ -1329,37 +1327,48 @@ internal fun VideoPane(
                             }
                         }
                     }
-                    // 中央大播放键 + 两侧进退（中央大、两侧小且更淡；统一半透明深色圆底 + 白色图标）
-                    if (!fullscreen && controls.enabled) {
-                        Row(
-                            Modifier.align(Alignment.Center).graphicsLayer { alpha = controlsAlpha },
-                            verticalAlignment = Alignment.CenterVertically,
+                    // 中央大播放键 + 两侧进退（Box+clickable 突破 IconButton 48dp 最小触控，中央大、两侧明显小）
+                    if (!fullscreen) {
+                        Box(
+                            Modifier.align(Alignment.Center),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            IconButton(
-                                onClick = { controls.onStep(-1L) },
-                                modifier = Modifier.size(34.dp).background(Color.Black.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape),
-                            ) {
-                                Icon(Icons.Default.FastRewind, "后退", tint = Color.White, modifier = Modifier.size(18.dp))
-                            }
-                            Spacer(Modifier.width(16.dp))
-                            IconButton(
-                                onClick = { controls.onToggleSourcePlay(video.id) },
-                                modifier = Modifier.size(50.dp).background(Color.Black.copy(alpha = 0.28f), androidx.compose.foundation.shape.CircleShape),
-                            ) {
-                                val icon = when {
-                                    controls.isEnded(video.id) -> Icons.Default.Replay
-                                    controls.isSourcePlaying(video.id) -> Icons.Default.Pause
-                                    else -> Icons.Default.PlayArrow
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = controls.enabled && controlsVisible,
+                            enter = fadeIn(tween(400)),
+                            exit = fadeOut(tween(400)),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    Modifier.size(34.dp).background(Color.Black.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape)
+                                        .clickable { controls.onStep(-1L) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Default.FastRewind, "后退", tint = Color.White, modifier = Modifier.size(18.dp))
                                 }
-                                Icon(icon, "播放/暂停", tint = Color.White, modifier = Modifier.size(26.dp))
+                                Spacer(Modifier.width(16.dp))
+                                Box(
+                                    Modifier.size(50.dp).background(Color.Black.copy(alpha = 0.28f), androidx.compose.foundation.shape.CircleShape)
+                                        .clickable { controls.onToggleSourcePlay(video.id) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    val icon = when {
+                                        controls.isEnded(video.id) -> Icons.Default.Replay
+                                        controls.isSourcePlaying(video.id) -> Icons.Default.Pause
+                                        else -> Icons.Default.PlayArrow
+                                    }
+                                    Icon(icon, "播放/暂停", tint = Color.White, modifier = Modifier.size(26.dp))
+                                }
+                                Spacer(Modifier.width(16.dp))
+                                Box(
+                                    Modifier.size(34.dp).background(Color.Black.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape)
+                                        .clickable { controls.onStep(1L) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Default.FastForward, "前进", tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
                             }
-                            Spacer(Modifier.width(16.dp))
-                            IconButton(
-                                onClick = { controls.onStep(1L) },
-                                modifier = Modifier.size(34.dp).background(Color.Black.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape),
-                            ) {
-                                Icon(Icons.Default.FastForward, "前进", tint = Color.White, modifier = Modifier.size(18.dp))
-                            }
+                        }
                         }
                     }
                     // 内嵌单路音量横条（基准 source-volume-inline：控制条上方浅色横条）
@@ -1408,10 +1417,10 @@ internal fun VideoPane(
                             Box {
                                 TextButton(
                                     onClick = { speedMenuOpen = true },
-                                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp),
-                                    modifier = Modifier.height(22.dp).background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(11.dp)),
+                                    contentPadding = PaddingValues(horizontal = 4.dp),
+                                    modifier = Modifier.height(20.dp),
                                 ) {
-                                    Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White, fontSize = 10.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+                                    Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White.copy(alpha = 0.92f), fontSize = 11.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
                                 }
                                 DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
                                     listOf(0.5f, 1f, 2f).forEach { s ->
@@ -1630,7 +1639,7 @@ internal fun VideoMetadataOverlay(video: CompareVideo, onRoleChange: (String, So
         Surface(
             onClick = { showRoleDialog = true },
             shape = RoundedCornerShape(6.dp),
-            color = if (video.isReference) MaterialTheme.colorScheme.primary else Color(0xD6111211),
+            color = if (video.isReference) MaterialTheme.colorScheme.primary.copy(alpha = 0.72f) else Color(0x99000000),
         ) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("●", color = if (video.isReference) MediaTokens.refMarker else MediaTokens.cmpMarker, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
