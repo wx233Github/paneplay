@@ -492,6 +492,14 @@ class MainActivity : ComponentActivity() {
                              onSeekCommit = ::seekCommit,
                              onSeekEnd = ::seekEnd,
                              onSeekCancel = ::seekCancel,
+                             onSourceSeekCommit = { sourceId, positionMs -> coordinator.seekSource(sourceId, positionMs) },
+                             onSourceSeekStart = { _ -> },
+                             onSourceSeekEnd = { _ -> },
+                             onSourceSeekCancel = { _ -> },
+                             sourcePositionMs = { sourceId ->
+                                 if (coordinator.isSourceDetached(sourceId)) coordinator.sourcePositionMs(sourceId)
+                                 else sourceLogicalPosition(sourceId)
+                             },
                              onToggleMute = { sourceId ->
                                  val newMuted = !(sourceMutedSources[sourceId] ?: false)
                                  sourceMutedSources[sourceId] = newMuted
@@ -516,7 +524,10 @@ class MainActivity : ComponentActivity() {
                                  coordinator.setSourcePlaybackSpeed(sourceId, speed)
                              },
                          ),
-                         onSyncRestore = { seek(logicalPositionMs) },
+                         onSyncRestore = {
+                             coordinator.syncRestore(logicalPositionMs, SystemClock.elapsedRealtime())
+                             statusMessage = "已同步恢复：全部路重新对齐到逻辑位置"
+                         },
                          brightness = screenBrightness,
                          onBrightnessChange = { v ->
                              screenBrightness = v
@@ -1372,6 +1383,9 @@ class MainActivity : ComponentActivity() {
         val current = playbackTelemetry[sourceId] ?: PlaybackTelemetry()
         playbackTelemetry[sourceId] = current.copy(isBuffering = isBuffering, errorMessage = errorMessage)
     }
+
+    /** 单路进度条位置：detached 路用自身位置，同步路用全局逻辑位置（各路已被对齐） */
+    private fun sourceLogicalPosition(sourceId: String): Long = logicalPositionMs
 
     private fun seekStart() {
         playbackSession = playbackSession.beginSeek()

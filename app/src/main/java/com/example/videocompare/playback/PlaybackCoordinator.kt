@@ -1,5 +1,7 @@
 package com.example.videocompare.playback
 
+import android.os.SystemClock
+
 class PlaybackCoordinator(
     players: List<PlayerController>,
     private val onDiagnostic: (String) -> Unit = {},
@@ -11,6 +13,7 @@ class PlaybackCoordinator(
     private var audioVolume = 1f
     private var basePlaybackSpeed = 1f
     private val sourcePlaybackSpeeds = mutableMapOf<String, Float>()
+    private val detachedSourceIds = mutableSetOf<String>()
     private val sourceVolumes = mutableMapOf<String, Float>()
     private val perSourceMuted = mutableSetOf<String>()
     private var activeSourceIds: Set<String> = playersById.keys
@@ -72,6 +75,31 @@ class PlaybackCoordinator(
         }
     }
 
+    /**
+     * 单路独立定位：只 seek 该路，不带动其他路，也不走全局寻址；
+     * 该路被标记为 detached，脱同步（不参与漂移纠偏），直到 syncRestore 重新对齐。
+     */
+    fun seekSource(sourceId: String, positionMs: Long) {
+        val player = playersById[sourceId] ?: return
+        detachedSourceIds.add(sourceId)
+        pendingReseekTargets.remove(sourceId)
+        lastExplicitSeekAtMs[sourceId] = SystemClock.elapsedRealtime()
+        player.seekTo(positionMs.coerceIn(0L, player.durationMs))
+        if (!player.isPlaying) player.play()
+    }
+
+    fun isSourceDetached(sourceId: String): Boolean = sourceId in detachedSourceIds
+
+    /** 单路独立路径的当前逻辑位置（detached 路不随全局逻辑位置移动时返回其自身位置） */
+    fun sourcePositionMs(sourceId: String): Long =
+        playersById[sourceId]?.positionMs ?: 0L
+
+    /** 同步恢复：清除所有 detached，把全部路重新对齐到逻辑位置。 */
+    fun syncRestore(logicalPositionMs: Long, nowMs: Long = 0L) {
+        detachedSourceIds.clear()
+        seekTo(logicalPositionMs, resume = false, nowMs = nowMs)
+    }
+
     fun playSourceAt(sourceId: String, logicalPositionMs: Long) {
         playersById[sourceId]?.let { player ->
             if (!player.isReady) {
@@ -102,6 +130,7 @@ class PlaybackCoordinator(
         if (inFlightSeek != null) return
         if (activePlayers().isEmpty()) return
         activePlayers().forEach { player ->
+            if (player.sourceId in detachedSourceIds) return@forEach
             if (!player.isReady && !player.isEnded) return@forEach
             val targetPosition = LogicalTime.playerPosition(
                 logicalPositionMs,
@@ -215,6 +244,7 @@ class PlaybackCoordinator(
     fun correctDrift(logicalPositionMs: Long, allowReseek: Boolean = true, nowMs: Long = 0L) {
         if (inFlightSeek != null) return
         activePlayers().forEach { player ->
+            if (player.sourceId in detachedSourceIds) return@forEach
             if (!player.isReady && !player.isEnded) return@forEach
             val pendingTarget = pendingReseekTargets[player.sourceId]
             if (pendingTarget != null) {
