@@ -26,6 +26,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,7 +39,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -99,8 +105,10 @@ internal fun InspectionPage(
     val isWide = LocalConfiguration.current.screenWidthDp >= 600
 
     val visual: @Composable () -> Unit = {
-        InspectionVisual(
-            videos = videos,
+        Column {
+            FreezeBar(inspectionPositionMs, videos.size)
+            InspectionVisual(
+                videos = videos,
             isPlaying = isPlaying,
             isSeeking = isSeeking,
             displayMode = displayMode,
@@ -125,6 +133,7 @@ internal fun InspectionPage(
             target = target,
             inspectionModeLabel = inspectionMode.label,
         )
+        }
     }
     val tools: @Composable () -> Unit = {
         InspectionTools(
@@ -296,9 +305,13 @@ private fun InspectionTools(
         InspectionCard {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("检查方式", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    InspectionMode.entries.forEach { mode ->
-                        CompactInspectionChip(mode.label, selected = inspectionMode == mode) { onInspectionModeChange(mode) }
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    InspectionMode.entries.forEachIndexed { index, mode ->
+                        SegmentedButton(
+                            selected = inspectionMode == mode,
+                            onClick = { onInspectionModeChange(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = InspectionMode.entries.size),
+                        ) { Text(mode.label) }
                     }
                 }
                 if (inspectionMode == InspectionMode.BLINK) {
@@ -396,7 +409,11 @@ private fun InspectionTools(
                         )
                         TextButton(onClick = { onSeekMarker(marker.positionMs) }) { Text("定位") }
                         TextButton(onClick = { onEditMarker(index, marker.note) }) { Text("编辑") }
+                        TextButton(onClick = { onDeleteMarker(index) }) { Text("删除") }
                     }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onOpenFrameInspection) { Text("查看像素") }
                 }
             }
         }
@@ -470,4 +487,30 @@ private fun inspectionVideoLabel(video: CompareVideo): String {
 private fun formatInspectionTime(positionMs: Long): String {
     val totalSeconds = positionMs.coerceAtLeast(0L) / 1_000L
     return "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
+}
+
+@Composable
+private fun FreezeBar(positionMs: Long, routeCount: Int) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(9.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+            Text(
+                "冻结位置 ${formatInspectionTime(positionMs)}",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.padding(start = 6.dp),
+            )
+            Text(
+                "$routeCount 路已暂停",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+    }
 }

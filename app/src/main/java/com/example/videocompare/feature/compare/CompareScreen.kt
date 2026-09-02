@@ -67,6 +67,8 @@ import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -883,6 +885,13 @@ private fun WorkspaceToolbar(
                                 valueRange = 0f..100f,
                                 modifier = Modifier.width(130.dp),
                             )
+                            Text(
+                                if (isMuted) "静音" else "$audioVolumePercent%",
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.width(36.dp),
+                                maxLines = 1,
+                            )
                         }
                     }
                 }
@@ -902,12 +911,25 @@ private fun WorkspaceToolbar(
                                 valueRange = 0.1f..1f,
                                 modifier = Modifier.width(130.dp),
                             )
+                            Text(
+                                "${(brightness * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.width(36.dp),
+                                maxLines = 1,
+                            )
                         }
                     }
                 }
             }
         }
-        FilledTonalIconButton(onClick = {
+        FilledTonalIconButton(onClick = onOpenControl) {
+            Icon(Icons.Default.Tune, "打开控制面板")
+        }
+        FilledTonalIconButton(onClick = onOpenInspect) {
+            Icon(Icons.Default.Visibility, "检查当前帧")
+        }
+        IconButton(onClick = {
             val next = when (displayMode) {
                 ComparisonDisplayMode.SPLIT -> ComparisonDisplayMode.COMPACT
                 ComparisonDisplayMode.COMPACT -> ComparisonDisplayMode.SAME_CANVAS
@@ -915,13 +937,12 @@ private fun WorkspaceToolbar(
             }
             onDisplayModeChange(next)
         }) {
-            Icon(Icons.Default.GridView, "切换布局")
-        }
-        FilledTonalIconButton(onClick = onOpenInspect) {
-            Icon(Icons.Default.Visibility, "检查当前帧")
-        }
-        FilledTonalIconButton(onClick = onOpenControl) {
-            Icon(Icons.Default.Tune, "打开控制面板")
+            val icon = when (displayMode) {
+                ComparisonDisplayMode.SPLIT -> Icons.Default.ViewColumn
+                ComparisonDisplayMode.COMPACT -> Icons.Default.ViewAgenda
+                ComparisonDisplayMode.SAME_CANVAS -> Icons.Default.GridView
+            }
+            Icon(icon, "切换布局", tint = MaterialTheme.colorScheme.primary)
         }
     }
     if (vertical) {
