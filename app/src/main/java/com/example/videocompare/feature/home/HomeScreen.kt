@@ -322,7 +322,7 @@ private fun NewProjectEntry(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 68.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.primaryContainer)
             .clickable(onClick = onSelectVideos)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -343,13 +343,12 @@ private fun NewProjectEntry(
 
 @Composable
 private fun SessionsHeading() {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-        Text("最近项目", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.weight(1f))
-    }
+    Text(
+        "最近项目",
+        fontSize = 16.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        modifier = Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 12.dp),
+    )
 }
 
 @Composable
