@@ -7,6 +7,18 @@ import org.junit.Test
 
 class PlaybackCoordinatorTest {
     @Test
+    fun sourceDurationMsReturnsEachPlayersOwnDuration() {
+        val first = FakePlayer("first", 10_000L)
+        val second = FakePlayer("second", 32_000L)
+        val coordinator = PlaybackCoordinator(listOf(first, second))
+
+        assertEquals(10_000L, coordinator.sourceDurationMs("first"))
+        assertEquals(32_000L, coordinator.sourceDurationMs("second"))
+        // 未知 source 返回 0
+        assertEquals(0L, coordinator.sourceDurationMs("unknown"))
+    }
+
+    @Test
     fun playSeeksEachPlayerUsingItsOffset() {
         val first = FakePlayer("first", 10_000L)
         val second = FakePlayer("second", 10_000L)

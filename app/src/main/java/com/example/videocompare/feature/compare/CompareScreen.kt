@@ -927,73 +927,10 @@ internal fun WorkspaceToolbar(
             IconButton(onClick = { volumeMenuOpen = true }) {
                 Icon(if (isMuted || audioVolumePercent == 0L) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "音量", modifier = Modifier.size(20.dp))
             }
-            if (volumeMenuOpen) {
-                Popup(alignment = Alignment.TopEnd, offset = IntOffset(-12, 60), onDismissRequest = { volumeMenuOpen = false }) {
-                    BoxWithConstraints {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(248.dp.coerceAtMost(maxWidth - 16.dp)),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).height(32.dp)) {
-                                IconButton(onClick = { onMuteChange(!(isMuted || audioVolumePercent == 0L)) }) {
-                                    Icon(if (isMuted || audioVolumePercent == 0L) Icons.Default.VolumeOff else Icons.Default.VolumeUp, if (isMuted || audioVolumePercent == 0L) "取消静音" else "静音", tint = MaterialTheme.colorScheme.primary)
-                                }
-                                SlimSlider(
-                                    value = audioVolumePercent.toFloat().coerceIn(0f, 100f),
-                                    onValueChange = { onAudioVolumeChange(it.toLong()) },
-                                    valueRange = 0f..100f,
-                                    enabled = !isMuted,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    if (isMuted) "静音" else "$audioVolumePercent%",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                                    modifier = Modifier.width(42.dp),
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
         Box {
             IconButton(onClick = { brightnessMenuOpen = true }) {
                 Icon(Icons.Default.BrightnessMedium, "屏幕亮度", modifier = Modifier.size(20.dp))
-            }
-            if (brightnessMenuOpen) {
-                Popup(alignment = Alignment.TopEnd, offset = IntOffset(-12, 60), onDismissRequest = { brightnessMenuOpen = false }) {
-                    BoxWithConstraints {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(248.dp.coerceAtMost(maxWidth - 16.dp)),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).height(32.dp)) {
-                                Icon(Icons.Default.BrightnessMedium, "屏幕亮度", tint = MaterialTheme.colorScheme.primary)
-                                SlimSlider(
-                                    value = brightness,
-                                    onValueChange = { onBrightnessChange(it) },
-                                    valueRange = 0.1f..1f,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    "${(brightness * 100).roundToInt()}%",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                                    modifier = Modifier.width(42.dp),
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
         IconButton(onClick = onOpenControl) {
@@ -1026,6 +963,70 @@ internal fun WorkspaceToolbar(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) { buttons() }
+    }
+    // 音量/亮度 popover：基准 .popover.compact-slider-popover 屏幕级右上角 top:64 right:12，宽 min(320, vw-16)
+    if (volumeMenuOpen) {
+        Popup(alignment = Alignment.TopEnd, offset = IntOffset(-12, 64), onDismissRequest = { volumeMenuOpen = false }) {
+            BoxWithConstraints {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).height(32.dp)) {
+                        IconButton(onClick = { onMuteChange(!(isMuted || audioVolumePercent == 0L)) }) {
+                            Icon(if (isMuted || audioVolumePercent == 0L) Icons.Default.VolumeOff else Icons.Default.VolumeUp, if (isMuted || audioVolumePercent == 0L) "取消静音" else "静音", tint = MaterialTheme.colorScheme.primary)
+                        }
+                        SlimSlider(
+                            value = audioVolumePercent.toFloat().coerceIn(0f, 100f),
+                            onValueChange = { onAudioVolumeChange(it.toLong()) },
+                            valueRange = 0f..100f,
+                            enabled = !isMuted,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            if (isMuted) "静音" else "$audioVolumePercent%",
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            modifier = Modifier.width(42.dp),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (brightnessMenuOpen) {
+        Popup(alignment = Alignment.TopEnd, offset = IntOffset(-12, 64), onDismissRequest = { brightnessMenuOpen = false }) {
+            BoxWithConstraints {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).height(32.dp)) {
+                        Icon(Icons.Default.BrightnessMedium, "屏幕亮度", tint = MaterialTheme.colorScheme.primary)
+                        SlimSlider(
+                            value = brightness,
+                            onValueChange = { onBrightnessChange(it) },
+                            valueRange = 0.1f..1f,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "${(brightness * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            modifier = Modifier.width(42.dp),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1229,12 +1230,15 @@ internal fun VideoPane(
     var sourceVolOpen by remember(video.id) { mutableStateOf(false) }
     val controlsAlpha by animateFloatAsState(
         targetValue = if (controls.enabled && controlsVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = 240),
+        animationSpec = tween(durationMillis = 400),
         label = "controlsAlpha",
     )
-    // 播放时自动隐藏控件（对齐基准 app-shell.playing）；进入页面默认隐藏，不强制因未播放而显示
+    // 播放时自动隐藏控件（对齐基准 app-shell.playing）；延时隐藏，避免瞬间消失
     LaunchedEffect(video.id, controls.isSourcePlaying(video.id)) {
-        if (controls.isSourcePlaying(video.id)) controlsVisible = false
+        if (controls.isSourcePlaying(video.id)) {
+            delay(2000)
+            controlsVisible = false
+        }
     }
     val transformableState = rememberTransformableState { zoomChange, panChange, _ ->
         zoomScale = VideoZoomPolicy.clampScale(zoomScale * zoomChange)
@@ -1325,7 +1329,7 @@ internal fun VideoPane(
                             }
                         }
                     }
-                    // 中央大播放键 + 两侧进退（半透明深色圆底 + 白色图标，缩小平淡）
+                    // 中央大播放键 + 两侧进退（中央大、两侧小且更淡；统一半透明深色圆底 + 白色图标）
                     if (!fullscreen && controls.enabled) {
                         Row(
                             Modifier.align(Alignment.Center).graphicsLayer { alpha = controlsAlpha },
@@ -1333,14 +1337,14 @@ internal fun VideoPane(
                         ) {
                             IconButton(
                                 onClick = { controls.onStep(-1L) },
-                                modifier = Modifier.size(38.dp).background(Color.Black.copy(alpha = 0.25f), androidx.compose.foundation.shape.CircleShape),
+                                modifier = Modifier.size(34.dp).background(Color.Black.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape),
                             ) {
-                                Icon(Icons.Default.FastRewind, "后退", tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.FastRewind, "后退", tint = Color.White, modifier = Modifier.size(18.dp))
                             }
-                            Spacer(Modifier.width(14.dp))
+                            Spacer(Modifier.width(16.dp))
                             IconButton(
                                 onClick = { controls.onToggleSourcePlay(video.id) },
-                                modifier = Modifier.size(46.dp).background(Color.Black.copy(alpha = 0.25f), androidx.compose.foundation.shape.CircleShape),
+                                modifier = Modifier.size(50.dp).background(Color.Black.copy(alpha = 0.28f), androidx.compose.foundation.shape.CircleShape),
                             ) {
                                 val icon = when {
                                     controls.isEnded(video.id) -> Icons.Default.Replay
@@ -1349,12 +1353,12 @@ internal fun VideoPane(
                                 }
                                 Icon(icon, "播放/暂停", tint = Color.White, modifier = Modifier.size(26.dp))
                             }
-                            Spacer(Modifier.width(14.dp))
+                            Spacer(Modifier.width(16.dp))
                             IconButton(
                                 onClick = { controls.onStep(1L) },
-                                modifier = Modifier.size(38.dp).background(Color.Black.copy(alpha = 0.25f), androidx.compose.foundation.shape.CircleShape),
+                                modifier = Modifier.size(34.dp).background(Color.Black.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape),
                             ) {
-                                Icon(Icons.Default.FastForward, "前进", tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.FastForward, "前进", tint = Color.White, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -1404,10 +1408,10 @@ internal fun VideoPane(
                             Box {
                                 TextButton(
                                     onClick = { speedMenuOpen = true },
-                                    contentPadding = PaddingValues(horizontal = 8.dp),
-                                    modifier = Modifier.height(24.dp).background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(12.dp)),
+                                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(22.dp).background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(11.dp)),
                                 ) {
-                                    Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White, fontSize = 11.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+                                    Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White, fontSize = 10.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
                                 }
                                 DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
                                     listOf(0.5f, 1f, 2f).forEach { s ->
@@ -1626,7 +1630,7 @@ internal fun VideoMetadataOverlay(video: CompareVideo, onRoleChange: (String, So
         Surface(
             onClick = { showRoleDialog = true },
             shape = RoundedCornerShape(6.dp),
-            color = Color.Black.copy(alpha = 0.55f),
+            color = if (video.isReference) MaterialTheme.colorScheme.primary else Color(0xD6111211),
         ) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("●", color = if (video.isReference) MediaTokens.refMarker else MediaTokens.cmpMarker, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
