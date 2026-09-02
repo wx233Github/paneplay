@@ -497,6 +497,7 @@ fun CompareScreen(
         },
         bottomBar = {},
         topBar = {
+            if (!(isLandscape && page == ComparePage.WORKSPACE)) {
             ComparisonTopBar(
                 page = page,
                 sessionName = sessionName,
@@ -554,6 +555,7 @@ fun CompareScreen(
                     }
                 },
             )
+            }
         },
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
@@ -656,6 +658,20 @@ fun CompareScreen(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
                     .padding(bottom = 4.dp),
             ) {
+                Row(
+                    Modifier.fillMaxWidth().height(40.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onReturnHome) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回项目库")
+                    }
+                    Text(
+                        sessionName.ifBlank { "视频对比" },
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Row(Modifier.weight(1f)) {
                     Box(Modifier.weight(1f)) { workspace() }
                     toolbar(true)
