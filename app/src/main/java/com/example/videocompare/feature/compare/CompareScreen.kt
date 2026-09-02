@@ -930,11 +930,11 @@ internal fun WorkspaceToolbar(
                     BoxWithConstraints {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shadowElevation = 6.dp,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp).height(44.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).height(40.dp)) {
                                 IconButton(onClick = { onMuteChange(!isMuted) }) {
                                     Icon(if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, if (isMuted) "取消静音" else "静音", tint = MaterialTheme.colorScheme.primary)
                                 }
@@ -968,11 +968,11 @@ internal fun WorkspaceToolbar(
                     BoxWithConstraints {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shadowElevation = 6.dp,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp).height(44.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).height(40.dp)) {
                                 Icon(Icons.Default.BrightnessMedium, "屏幕亮度", tint = MaterialTheme.colorScheme.primary)
                                 Slider(
                                     value = brightness,
@@ -1222,7 +1222,7 @@ internal fun VideoPane(
     var roiStart by remember(video.id) { mutableStateOf<Offset?>(null) }
     var roiEnd by remember(video.id) { mutableStateOf<Offset?>(null) }
     var fullscreen by remember(video.id) { mutableStateOf(false) }
-    var controlsVisible by remember(video.id) { mutableStateOf(true) }
+    var controlsVisible by remember(video.id) { mutableStateOf(false) }
     var sourceVolOpen by remember(video.id) { mutableStateOf(false) }
     val transformableState = rememberTransformableState { zoomChange, panChange, _ ->
         zoomScale = VideoZoomPolicy.clampScale(zoomScale * zoomChange)
@@ -1243,10 +1243,13 @@ internal fun VideoPane(
                 val frameHeight = if (stretch) maxHeight else maxWidth * 0.5625f
                 Box(
                     Modifier.fillMaxWidth().height(frameHeight)
-                        .then(if (!isRoiMode) Modifier.transformable(transformableState) else Modifier)
+                        .then(if (!isRoiMode) Modifier.transformable(transformableState, canPan = { zoomScale > 1f }) else Modifier)
                         .pointerInput(video.id, isRoiMode, roiRect) {
                             detectTapGestures(
-                                onTap = { if (!isRoiMode) controlsVisible = !controlsVisible },
+                                onTap = {
+                                    if (sourceVolOpen) sourceVolOpen = false
+                                    else if (!isRoiMode) controlsVisible = !controlsVisible
+                                },
                                 onDoubleTap = {
                                     zoomScale = 1f
                                     zoomOffset = Offset.Zero
@@ -1318,28 +1321,28 @@ internal fun VideoPane(
                         ) {
                             IconButton(
                                 onClick = { controls.onStep(-1L) },
-                                modifier = Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.4f), androidx.compose.foundation.shape.CircleShape),
+                                modifier = Modifier.size(44.dp),
                             ) {
-                                Icon(Icons.Default.FastRewind, "后退", tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.FastRewind, "后退", tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(26.dp))
                             }
-                            Spacer(Modifier.width(20.dp))
+                            Spacer(Modifier.width(16.dp))
                             IconButton(
                                 onClick = { controls.onToggleSourcePlay(video.id) },
-                                modifier = Modifier.size(52.dp).background(Color.Black.copy(alpha = 0.4f), androidx.compose.foundation.shape.CircleShape),
+                                modifier = Modifier.size(56.dp).background(Color.Black.copy(alpha = 0.35f), androidx.compose.foundation.shape.CircleShape),
                             ) {
                                 val icon = when {
                                     controls.isEnded(video.id) -> Icons.Default.Replay
                                     controls.isSourcePlaying(video.id) -> Icons.Default.Pause
                                     else -> Icons.Default.PlayArrow
                                 }
-                                Icon(icon, "播放/暂停", tint = Color.White, modifier = Modifier.size(30.dp))
+                                Icon(icon, "播放/暂停", tint = Color.White, modifier = Modifier.size(32.dp))
                             }
-                            Spacer(Modifier.width(20.dp))
+                            Spacer(Modifier.width(16.dp))
                             IconButton(
                                 onClick = { controls.onStep(1L) },
-                                modifier = Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.4f), androidx.compose.foundation.shape.CircleShape),
+                                modifier = Modifier.size(44.dp),
                             ) {
-                                Icon(Icons.Default.FastForward, "前进", tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.FastForward, "前进", tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(26.dp))
                             }
                         }
                     }
@@ -1347,8 +1350,8 @@ internal fun VideoPane(
                     if (sourceVolOpen) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shadowElevation = 6.dp,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 0.dp).offset(y = (-56).dp),
                         ) {
                             Row(
