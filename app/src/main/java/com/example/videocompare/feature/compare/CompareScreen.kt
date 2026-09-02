@@ -915,14 +915,14 @@ internal fun WorkspaceToolbar(
     var volumeMenuOpen by remember { mutableStateOf(false) }
     val buttons: @Composable () -> Unit = {
         FilledIconButton(onClick = onPlayPause) {
-            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "暂停全部" else "播放全部")
+            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "暂停全部" else "播放全部", modifier = Modifier.size(20.dp))
         }
         IconButton(onClick = onSyncRestore) {
-            Icon(Icons.Default.Sync, "同步恢复")
+            Icon(Icons.Default.Sync, "同步恢复", modifier = Modifier.size(20.dp))
         }
         Box {
             IconButton(onClick = { volumeMenuOpen = true }) {
-                Icon(if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "音量")
+                Icon(if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "音量", modifier = Modifier.size(20.dp))
             }
             if (volumeMenuOpen) {
                 Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, 52), onDismissRequest = { volumeMenuOpen = false }) {
@@ -960,7 +960,7 @@ internal fun WorkspaceToolbar(
         }
         Box {
             IconButton(onClick = { brightnessMenuOpen = true }) {
-                Icon(Icons.Default.BrightnessMedium, "屏幕亮度")
+                Icon(Icons.Default.BrightnessMedium, "屏幕亮度", modifier = Modifier.size(20.dp))
             }
             if (brightnessMenuOpen) {
                 Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, 52), onDismissRequest = { brightnessMenuOpen = false }) {
@@ -994,10 +994,10 @@ internal fun WorkspaceToolbar(
             }
         }
         IconButton(onClick = onOpenControl) {
-            Icon(Icons.Default.Tune, "打开控制面板")
+            Icon(Icons.Default.Tune, "打开控制面板", modifier = Modifier.size(20.dp))
         }
         IconButton(onClick = onOpenInspect) {
-            Icon(Icons.Default.Visibility, "检查当前帧")
+            Icon(Icons.Default.Visibility, "检查当前帧", modifier = Modifier.size(20.dp))
         }
         FilledTonalIconButton(onClick = {
             val next = when (displayMode) {
@@ -1012,14 +1012,14 @@ internal fun WorkspaceToolbar(
                 ComparisonDisplayMode.COMPACT -> Icons.Default.ViewAgenda
                 ComparisonDisplayMode.SAME_CANVAS -> Icons.Default.GridView
             }
-            Icon(icon, "切换布局")
+            Icon(icon, "切换布局", modifier = Modifier.size(20.dp))
         }
     }
     if (vertical) {
         Column(Modifier.padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
     } else {
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) { buttons() }
@@ -1160,6 +1160,8 @@ data class PerVideoControls(
     val loopStartMs: Long = -1L,
     val loopEndMs: Long = -1L,
     val onPlayPause: () -> Unit = {},
+    val isSourcePlaying: (String) -> Boolean = { _ -> false },
+    val onToggleSourcePlay: (String) -> Unit = { _ -> },
     val isEnded: (String) -> Boolean = { _ -> false },
     val onSeekStart: () -> Unit = {},
     val onSeekPreview: (Long) -> Unit = {},
@@ -1172,6 +1174,8 @@ data class PerVideoControls(
     val onSourceVolumeChange: (String, Int) -> Unit = { _, _ -> },
     val onAddMarker: () -> Unit = {},
     val onStep: (Long) -> Unit = {},
+    val playbackSpeed: Float = 1f,
+    val onPlaybackSpeedChange: (Float) -> Unit = { _ -> },
 )
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
@@ -1284,18 +1288,23 @@ internal fun VideoPane(
                         )
                     }
                     if (!isInspectionTarget) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color.Black.copy(alpha = 0.55f),
-                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                        IconButton(
+                            onClick = { onReplaceSource(video.id) },
+                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(44.dp),
                         ) {
-                            IconButton(onClick = { onReplaceSource(video.id) }) {
-                                Icon(Icons.Default.FolderOpen, "更换该路视频", tint = Color.White)
+                            Box(
+                                Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.55f), androidx.compose.foundation.shape.CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Default.FolderOpen, "更换该路视频", tint = Color.White, modifier = Modifier.size(20.dp))
                             }
                         }
                     }
-                    Box(Modifier.align(Alignment.BottomCenter)) {
-                    Crossfade(targetState = controls.enabled) { vis ->
+                    var controlsVisible by remember(video.id) { mutableStateOf(true) }
+                    Box(Modifier.align(Alignment.BottomCenter).then(if (!isRoiMode) Modifier.pointerInput(video.id) {
+                        detectTapGestures { controlsVisible = !controlsVisible }
+                    } else Modifier)) {
+                    Crossfade(targetState = controls.enabled && controlsVisible) { vis ->
                         if (vis) {
                         var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
                         var sourceVolOpen by remember(video.id) { mutableStateOf(false) }
@@ -1308,24 +1317,24 @@ internal fun VideoPane(
                                         1f to Color.Black.copy(alpha = 0.9f),
                                     )
                                 )
-                                .padding(horizontal = 8.dp, vertical = 14.dp),
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ){
-                            IconButton(onClick = { controls.onStep(-1L) }) {
-                                Icon(Icons.Default.FastRewind, "后退", tint = Color.White)
+                            IconButton(onClick = { controls.onStep(-1L) }, modifier = Modifier.size(40.dp)) {
+                                Icon(Icons.Default.FastRewind, "后退", tint = Color.White, modifier = Modifier.size(22.dp))
                             }
-                            IconButton(onClick = controls.onPlayPause) {
+                            IconButton(
+                                onClick = { controls.onToggleSourcePlay(video.id) },
+                                modifier = Modifier.size(44.dp),
+                            ) {
                                 val icon = when {
                                     controls.isEnded(video.id) -> Icons.Default.Replay
-                                    controls.isPlaying -> Icons.Default.Pause
+                                    controls.isSourcePlaying(video.id) -> Icons.Default.Pause
                                     else -> Icons.Default.PlayArrow
                                 }
-                                Icon(icon, "播放/暂停", tint = Color.White)
+                                Icon(icon, "播放/暂停", tint = Color.White, modifier = Modifier.size(28.dp))
                             }
-                            IconButton(onClick = { controls.onStep(1L) }) {
-                                Icon(Icons.Default.FastForward, "前进", tint = Color.White)
-                            }
-                            Box(Modifier.weight(1f).height(28.dp)) {
+                            Box(Modifier.weight(1f).height(48.dp)) {
                                 ProgressTrack(
                                     if (controls.isSeeking) controls.seekPreviewPositionMs else controls.logicalPositionMs,
                                     controls.durationMs,
@@ -1340,9 +1349,12 @@ internal fun VideoPane(
                                     Modifier.fillMaxSize(),
                                 )
                             }
+                            IconButton(onClick = { controls.onStep(1L) }, modifier = Modifier.size(40.dp)) {
+                                Icon(Icons.Default.FastForward, "前进", tint = Color.White, modifier = Modifier.size(22.dp))
+                            }
                             Text(
                                 "${formatTime(if (controls.isSeeking) controls.seekPreviewPositionMs else controls.logicalPositionMs)}/${formatTime(controls.durationMs)}",
-                                color = Color.White, fontSize = 12.sp,
+                                color = Color.White, fontSize = 12.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
                             )
                             Box {
                                 Box(
@@ -1359,25 +1371,34 @@ internal fun VideoPane(
                                         alignment = Alignment.TopEnd,
                                         onDismissRequest = { sourceVolOpen = false },
                                     ) {
-                                        Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.85f), shadowElevation = 6.dp) {
-                                            Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).width(180.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            shadowElevation = 6.dp,
+                                        ) {
+                                            Row(
+                                                Modifier.width(240.dp).padding(horizontal = 12.dp, vertical = 2.dp).height(44.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(Icons.Default.VolumeUp, "音量", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                                 Slider(
                                                     value = controls.sourceVolume(video.id).toFloat().coerceIn(0f, 100f),
                                                     onValueChange = { controls.onSourceVolumeChange(video.id, it.toInt()) },
                                                     valueRange = 0f..100f,
                                                     modifier = Modifier.weight(1f),
                                                 )
-                                                Text("${controls.sourceVolume(video.id)}%", color = Color.White, fontSize = 11.sp)
+                                                Text("${controls.sourceVolume(video.id)}%", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.width(42.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                                             }
                                         }
                                     }
                                 }
                             }
                             Box {
-                                IconButton(onClick = { moreMenuOpen = true }) {
-                                    Icon(Icons.Default.MoreVert, "更多", tint = Color.White)
+                                IconButton(onClick = { moreMenuOpen = true }, modifier = Modifier.size(44.dp)) {
+                                    Icon(Icons.Default.MoreVert, "更多", tint = Color.White, modifier = Modifier.size(22.dp))
                                 }
                                 DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                                    DropdownMenuItem(text = { Text("播放速度 · ${formatSpeed(controls.playbackSpeed)}") }, onClick = { moreMenuOpen = false; controls.onPlaybackSpeedChange(nextSpeed(controls.playbackSpeed)) })
                                     DropdownMenuItem(text = { Text("添加标记") }, onClick = { moreMenuOpen = false; controls.onAddMarker() })
                                     DropdownMenuItem(text = { Text("重新加载") }, onClick = { moreMenuOpen = false; onReloadSource(video.id) })
                                     DropdownMenuItem(text = { Text("画面比例 · ${resizeLabel(resizeMode)}") }, onClick = { moreMenuOpen = false; onResizeModeChange(nextResizeMode(resizeMode)) })
@@ -1677,6 +1698,14 @@ private fun resizeLabel(mode: Int): String = when (mode) {
     AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "裁剪"
     AspectRatioFrameLayout.RESIZE_MODE_FILL -> "填充"
     else -> "适配"
+}
+
+private fun formatSpeed(value: Float): String = "%.1fx".format(value)
+
+private fun nextSpeed(current: Float): Float = when (current) {
+    0.5f -> 1f
+    1f -> 2f
+    else -> 0.5f
 }
 
 private fun formatTime(timeMs: Long): String {

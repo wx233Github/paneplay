@@ -59,6 +59,18 @@ class PlaybackCoordinator(
         }
     }
 
+    fun isSourcePlaying(sourceId: String): Boolean = playersById[sourceId]?.isPlaying == true
+
+    /** 单路播放/暂停（不毁同步）：B 语义——播放时该路先对齐逻辑时间轴再播 */
+    fun toggleSourcePlay(sourceId: String, logicalPositionMs: Long) {
+        val player = playersById[sourceId] ?: return
+        if (player.isPlaying) {
+            player.pause()
+        } else {
+            playSource(sourceId, logicalPositionMs)
+        }
+    }
+
     fun playSourceAt(sourceId: String, logicalPositionMs: Long) {
         playersById[sourceId]?.let { player ->
             if (!player.isReady) {

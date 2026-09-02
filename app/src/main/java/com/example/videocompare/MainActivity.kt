@@ -484,6 +484,8 @@ class MainActivity : ComponentActivity() {
                              loopStartMs = loopStartMs,
                              loopEndMs = loopEndMs,
                              onPlayPause = ::togglePlayback,
+                             isSourcePlaying = { sourceId -> coordinator.isSourcePlaying(sourceId) },
+                             onToggleSourcePlay = { sourceId -> coordinator.toggleSourcePlay(sourceId, logicalPositionMs) },
                              isEnded = { sourceId -> coordinator.isSourceEnded(sourceId) },
                              onSeekStart = ::seekStart,
                              onSeekPreview = ::previewSeek,
@@ -509,6 +511,12 @@ class MainActivity : ComponentActivity() {
                                  saveSession()
                              },
                              onStep = ::step,
+                             playbackSpeed = playbackSpeed,
+                             onPlaybackSpeedChange = { speed ->
+                                 playbackSpeed = speed
+                                 coordinator.setPlaybackSpeed(speed)
+                                 saveSession()
+                             },
                          ),
                          onSyncRestore = { seek(logicalPositionMs) },
                          brightness = screenBrightness,
