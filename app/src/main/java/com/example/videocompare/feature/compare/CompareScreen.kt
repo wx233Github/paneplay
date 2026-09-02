@@ -893,25 +893,33 @@ internal fun WorkspaceToolbar(
             }
             if (volumeMenuOpen) {
                 Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, 52), onDismissRequest = { volumeMenuOpen = false }) {
-                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)) {
-                            IconButton(onClick = { onMuteChange(!isMuted) }) {
-                                Icon(if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, if (isMuted) "取消静音" else "静音", tint = MaterialTheme.colorScheme.primary)
+                    BoxWithConstraints {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp).height(44.dp)) {
+                                IconButton(onClick = { onMuteChange(!isMuted) }) {
+                                    Icon(if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, if (isMuted) "取消静音" else "静音", tint = MaterialTheme.colorScheme.primary)
+                                }
+                                Slider(
+                                    value = audioVolumePercent.toFloat().coerceIn(0f, 100f),
+                                    onValueChange = { onAudioVolumeChange(it.toLong()) },
+                                    valueRange = 0f..100f,
+                                    enabled = !isMuted,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    if (isMuted) "静音" else "$audioVolumePercent%",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                    modifier = Modifier.width(42.dp),
+                                    maxLines = 1,
+                                )
                             }
-                            Slider(
-                                value = audioVolumePercent.toFloat().coerceIn(0f, 100f),
-                                onValueChange = { onAudioVolumeChange(it.toLong()) },
-                                valueRange = 0f..100f,
-                                enabled = !isMuted,
-                                modifier = Modifier.width(130.dp),
-                            )
-                            Text(
-                                if (isMuted) "静音" else "$audioVolumePercent%",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.width(36.dp),
-                                maxLines = 1,
-                            )
                         }
                     }
                 }
@@ -923,21 +931,30 @@ internal fun WorkspaceToolbar(
             }
             if (brightnessMenuOpen) {
                 Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, 52), onDismissRequest = { brightnessMenuOpen = false }) {
-                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)) {
-                            Slider(
-                                value = brightness,
-                                onValueChange = { onBrightnessChange(it) },
-                                valueRange = 0.1f..1f,
-                                modifier = Modifier.width(130.dp),
-                            )
-                            Text(
-                                "${(brightness * 100).roundToInt()}%",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.width(36.dp),
-                                maxLines = 1,
-                            )
+                    BoxWithConstraints {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp).height(44.dp)) {
+                                Icon(Icons.Default.BrightnessMedium, "屏幕亮度", tint = MaterialTheme.colorScheme.primary)
+                                Slider(
+                                    value = brightness,
+                                    onValueChange = { onBrightnessChange(it) },
+                                    valueRange = 0.1f..1f,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    "${(brightness * 100).roundToInt()}%",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                    modifier = Modifier.width(42.dp),
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
