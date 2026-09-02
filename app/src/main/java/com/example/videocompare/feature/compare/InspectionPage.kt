@@ -490,7 +490,7 @@ private fun formatInspectionTime(positionMs: Long): String {
 }
 
 @Composable
-private fun FreezeBar(positionMs: Long, routeCount: Int) {
+internal fun FreezeBar(positionMs: Long, routeCount: Int) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
