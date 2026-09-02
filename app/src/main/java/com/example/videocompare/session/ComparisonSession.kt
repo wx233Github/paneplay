@@ -26,6 +26,8 @@ data class ComparisonSession(
     val muted: Boolean = false,
     val displayMode: String = "SPLIT",
     val liveComparisonMode: String = "SYNC",
+    val sourceVolumes: List<Int> = emptyList(),
+    val perSourceMuted: List<Boolean> = emptyList(),
 )
 
 data class ObservationMarker(

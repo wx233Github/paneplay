@@ -10,6 +10,8 @@ class PlaybackCoordinator(
     private var isMuted = false
     private var audioVolume = 1f
     private var basePlaybackSpeed = 1f
+    private val sourceVolumes = mutableMapOf<String, Float>()
+    private val perSourceMuted = mutableSetOf<String>()
     private var activeSourceIds: Set<String> = playersById.keys
     private val pendingReseekTargets = mutableMapOf<String, Long>()
     private val lastReseekAtMs = mutableMapOf<String, Long>()
@@ -263,11 +265,26 @@ class PlaybackCoordinator(
     }
 
     private fun applyAudioSelection() {
+        val allAudio = audioSourceId == null || audioSourceId == "all"
         playersById.values.forEach { player ->
-            player.setAudioRenderingEnabled(player.sourceId == audioSourceId)
-            player.volume = if (!isMuted && player.sourceId == audioSourceId) audioVolume else 0f
+            val enabled = allAudio || player.sourceId == audioSourceId
+            player.setAudioRenderingEnabled(enabled)
+            val srcVol = (sourceVolumes[player.sourceId] ?: 1f).coerceIn(0f, 1f)
+            player.volume = if (!isMuted && enabled && player.sourceId !in perSourceMuted) audioVolume * srcVol else 0f
         }
     }
+
+    fun setSourceVolume(sourceId: String, volume: Float) {
+        sourceVolumes[sourceId] = volume.coerceIn(0f, 1f)
+        applyAudioSelection()
+    }
+
+    fun setSourceMuted(sourceId: String, muted: Boolean) {
+        if (muted) perSourceMuted.add(sourceId) else perSourceMuted.remove(sourceId)
+        applyAudioSelection()
+    }
+
+    fun isSourceEnded(sourceId: String): Boolean = playersById[sourceId]?.isEnded == true
 
     private fun activePlayers(): Collection<PlayerController> =
         activeSourceIds.mapNotNull(playersById::get)

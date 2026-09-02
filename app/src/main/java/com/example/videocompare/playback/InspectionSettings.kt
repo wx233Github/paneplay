@@ -12,5 +12,5 @@ object InspectionSettings {
         currentAudioSource: String,
         newReferenceSource: String,
         followsReference: Boolean,
-    ): String = if (followsReference) newReferenceSource else currentAudioSource
+    ): String = if (followsReference && currentAudioSource != "all") newReferenceSource else currentAudioSource
 }

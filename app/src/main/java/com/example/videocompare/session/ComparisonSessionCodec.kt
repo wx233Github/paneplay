@@ -29,11 +29,13 @@ object ComparisonSessionCodec {
         session.muted.toString(),
         session.displayMode.encodeField(),
         session.liveComparisonMode.encodeField(),
+        session.sourceVolumes.joinToString(","),
+        session.perSourceMuted.joinToString(","),
     ).joinToString("|")
 
     fun decode(raw: String): ComparisonSession {
         val parts = raw.split("|")
-        require(parts.size in 6..25) { "Invalid comparison session." }
+        require(parts.size in 6..27) { "Invalid comparison session." }
         val hasMetadata = parts.size >= 9
         val offset = if (hasMetadata) 3 else 0
         return ComparisonSession(
@@ -70,6 +72,8 @@ object ComparisonSessionCodec {
             muted = parts.getOrNull(offset + 19)?.toBooleanStrictOrNull() ?: false,
             displayMode = parts.getOrNull(offset + 20)?.takeIf(String::isNotEmpty)?.decodeField() ?: "SPLIT",
             liveComparisonMode = parts.getOrNull(offset + 21)?.takeIf(String::isNotEmpty)?.decodeField() ?: "SYNC",
+            sourceVolumes = parts.getOrNull(offset + 22)?.split(",")?.filter(String::isNotEmpty)?.mapNotNull(String::toIntOrNull) ?: emptyList(),
+            perSourceMuted = parts.getOrNull(offset + 23)?.split(",")?.filter(String::isNotEmpty)?.map { it == "true" } ?: emptyList(),
         )
     }
 

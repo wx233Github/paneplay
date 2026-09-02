@@ -1,6 +1,6 @@
 # MD3-live UI 对齐重构规划
 
-> **实施状态**：P0-1/P0-2（工具条顺序+布局图标）、P0-3（冻结条）、P0-4（检查方式分段）、P0-5（标记删除）、P1-3（查看像素）、P1-5/P1-6（音量/亮度数值）已完成并回归通过。P1-2（分析目标）有意保留 chip 单选（md3-live 为 mock 固定值，Android 需真实切换）；D3（导入时长）保持真实元信息（G13）。
+> **实施状态**：P0-1/P0-2（工具条顺序+布局图标）、P0-3（冻结条）、P0-4（检查方式分段）、P0-5（标记删除）、P1-3（查看像素）、P1-5/P1-6（音量/亮度数值）已完成；O1（单路音量弹层：每路 setVolume + 默认全音频 + 会话持久化 G15/G22）✅；O2（ENDED 重播）✅；O3（项目库 icon 8dp 方块）✅；O5（更多菜单 icon）核对已带 leadingIcon（对齐）。O4/O6/O7/O8 标注不动（结构/规范差异，见 §6）。P1-2（分析目标）保留 chip 单选；D3（导入时长）保持真实元信息（G13）。
 
 > 基准：`ui-prototype/md3-live.html`（全内联单文件，唯一验收基准）。
 > 范围：**UI 层**——页面壳、顶栏、工具条、单路 tile、控制面板、设置、导入、更多/音量/亮度/方向弹层、检查页。
@@ -93,6 +93,21 @@
 4. **导入元信息**（P1-4/D3）：按决策处理。
 5. **单路控制层**（P1-1/D1）：按决策删/移步进。
 6. `assembleQuick + testQuickUnitTest` 回归 + APK 进包抽查。
+
+## 6. 二次审计遗漏（与基准深入逐组件比对后补充）
+
+| # | 优先级 | 项 | 基准 | Android 现状 | 说明 |
+|---|--------|----|------|--------------|------|
+| O1 | P1 | 单路音量弹层 | 长按单路喇叭弹 `source-volume`（该路音量滑杆+数值），普通点击才静音 | 单路控制层只有静音，无单路音量 | **真实功能差距**；关联 G15（会话持久化单路音量）/G17（全音频）；需每路 `player.setVolume(master×source)` |
+| O2 | P2 | ENDED 重播 | 单路播完 `ended` 时播放键变 `replay` | 播放/暂停用 `PlayArrow/Pause`，无 ENDED 分支 | 播完态视觉反馈 |
+| O3 | P2 | 项目库 icon 形状 | 新建对比 icon 容器 40px **8dp 圆角方块** | 20dp **圆形** | 形状偏差 |
+| O4 | P2 | 单路 badge 结构 | badge 只显示角色（REF·参考），其下另置 state-label | `VideoMetadataOverlay` 把角色+分辨率/编码合并为单 badge | 结构不同（Android 信息更全） |
+| O5 | P2 | 更多菜单 icon | menu 每项带 icon（rotate/compare/folder/download） | `DropdownMenuItem` 未带 leading leadingIcon | icon 缺失 |
+| O6 | P2 | 方向弹层形态 | `popover`（segmented：跟随设备/竖屏/横屏） | `ModalBottomSheet` | 形态差异 |
+| O7 | P2 | snackbar 滑动关闭 | 支持水平滑动关闭（滑动关主动增强） | M3 Snackbar 无滑动 | 超出 M3 规范，可忽略 |
+| O8 | P2 | 状态标签语义 | 单路状态（READY/BUFFERING/DEGRADED/ENDED/ERROR） | `PerformanceStrip` 性能状态（正常/注意/缓冲/错误/未就绪/异常） | 维度不同（性能 vs 播放态），Android 用性能态合理 |
+
+---
 
 ## 5. 验证门禁
 

@@ -191,6 +191,8 @@ class MainActivity : ComponentActivity() {
         }
     private var followsReference by mutableStateOf(true)
     private var isMuted by mutableStateOf(false)
+    private val sourceVolumes = mutableStateMapOf<String, Int>()
+    private val sourceMutedSources = mutableStateMapOf<String, Boolean>()
     private var screenBrightness by mutableFloatStateOf(1f)
     private var stepMs by mutableLongStateOf(500L)
     private var stepMode by mutableStateOf(StepMode.TIME)
@@ -378,7 +380,7 @@ class MainActivity : ComponentActivity() {
         savedInstanceState?.getLongArray(OFFSET_VALUES_KEY)?.forEachIndexed { index, offset ->
             updateOffset("video-$index", offset)
         }
-        audioSource = savedInstanceState?.getString(AUDIO_SOURCE_KEY) ?: "video-0"
+        audioSource = savedInstanceState?.getString(AUDIO_SOURCE_KEY) ?: "all"
         referenceSource = savedInstanceState?.getString(REFERENCE_SOURCE_KEY) ?: "video-0"
         followsReference = savedInstanceState?.getBoolean(FOLLOWS_REFERENCE_KEY) ?: true
         isMuted = savedInstanceState?.getBoolean(MUTED_KEY) ?: false
@@ -482,15 +484,24 @@ class MainActivity : ComponentActivity() {
                              loopStartMs = loopStartMs,
                              loopEndMs = loopEndMs,
                              onPlayPause = ::togglePlayback,
+                             isEnded = { sourceId -> coordinator.isSourceEnded(sourceId) },
                              onSeekStart = ::seekStart,
                              onSeekPreview = ::previewSeek,
                              onSeekCommit = ::seekCommit,
                              onSeekEnd = ::seekEnd,
                              onSeekCancel = ::seekCancel,
-                             onToggleMute = {
-                                 val v = !isMuted
-                                 isMuted = v
-                                 coordinator.setMuted(v)
+                             onToggleMute = { sourceId ->
+                                 val newMuted = !(sourceMutedSources[sourceId] ?: false)
+                                 sourceMutedSources[sourceId] = newMuted
+                                 coordinator.setSourceMuted(sourceId, newMuted)
+                                 saveSession()
+                             },
+                             isSourceMuted = { sourceId -> sourceMutedSources[sourceId] ?: false },
+                             sourceVolume = { sourceId -> sourceVolumes[sourceId] ?: 100 },
+                             onSourceVolumeChange = { sourceId, pct ->
+                                 sourceVolumes[sourceId] = pct
+                                 coordinator.setSourceVolume(sourceId, pct / 100f)
+                                 saveSession()
                              },
                              onAddMarker = {
                                  markers += ObservationMarker(logicalPositionMs, "标记")
@@ -964,7 +975,7 @@ class MainActivity : ComponentActivity() {
         loopStartMs = -1L
         loopEndMs = -1L
         liveComparisonMode = LiveComparisonMode.SYNC
-        audioSource = "video-0"
+        audioSource = "all"
         referenceSource = "video-" + sourceRoles.indexOf(SourceRole.REF).let { if (it < 0) 0 else it }
         followsReference = true
         isMuted = false
@@ -1764,7 +1775,7 @@ class MainActivity : ComponentActivity() {
             }
             loadVideos(uris)
         referenceSource = session.referenceSource.takeIf { it in uris.indices.map { index -> "video-$index" } } ?: "video-0"
-        audioSource = session.audioSource.takeIf { it in uris.indices.map { index -> "video-$index" } } ?: "video-0"
+        audioSource = if (session.audioSource == "all") "all" else session.audioSource.takeIf { it in uris.indices.map { index -> "video-$index" } } ?: "all"
         stepMs = session.stepMs
         stepMode = if (session.frameStepMode) StepMode.FRAME else StepMode.TIME
         audioVolumePercent = session.audioVolumePercent
@@ -1795,6 +1806,16 @@ class MainActivity : ComponentActivity() {
         isMuted = session.muted
         displayMode = runCatching { ComparisonDisplayMode.valueOf(session.displayMode) }.getOrDefault(ComparisonDisplayMode.SPLIT)
         liveComparisonMode = runCatching { LiveComparisonMode.valueOf(session.liveComparisonMode) }.getOrDefault(LiveComparisonMode.SYNC)
+        session.sourceVolumes.forEachIndexed { index, value ->
+            val sourceId = "video-$index"
+            sourceVolumes[sourceId] = value
+            coordinator.setSourceVolume(sourceId, value / 100f)
+        }
+        session.perSourceMuted.forEachIndexed { index, value ->
+            val sourceId = "video-$index"
+            sourceMutedSources[sourceId] = value
+            coordinator.setSourceMuted(sourceId, value)
+        }
         appDestination = AppDestination.COMPARE
         refreshReferenceTimeline()
         }
@@ -1833,6 +1854,8 @@ class MainActivity : ComponentActivity() {
                 muted = isMuted,
                 displayMode = displayMode.name,
                 liveComparisonMode = liveComparisonMode.name,
+                sourceVolumes = selectedUris.indices.map { sourceVolumes["video-$it"] ?: 100 },
+                perSourceMuted = selectedUris.indices.map { sourceMutedSources["video-$it"] ?: false },
             ),
         )
         sessionRevision++

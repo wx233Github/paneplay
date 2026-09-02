@@ -51,7 +51,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.VolumeOff
@@ -1086,17 +1089,21 @@ data class PerVideoControls(
     val loopStartMs: Long = -1L,
     val loopEndMs: Long = -1L,
     val onPlayPause: () -> Unit = {},
+    val isEnded: (String) -> Boolean = { _ -> false },
     val onSeekStart: () -> Unit = {},
     val onSeekPreview: (Long) -> Unit = {},
     val onSeekCommit: (Long) -> Unit = {},
     val onSeekEnd: () -> Unit = {},
     val onSeekCancel: () -> Unit = {},
-    val onToggleMute: () -> Unit = {},
+    val onToggleMute: (String) -> Unit = { _ -> },
+    val isSourceMuted: (String) -> Boolean = { _ -> false },
+    val sourceVolume: (String) -> Int = { _ -> 100 },
+    val onSourceVolumeChange: (String, Int) -> Unit = { _, _ -> },
     val onAddMarker: () -> Unit = {},
     val onStep: (Long) -> Unit = {},
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun VideoPane(
     video: CompareVideo,
@@ -1220,6 +1227,7 @@ internal fun VideoPane(
                     Crossfade(targetState = controls.enabled && !controls.isPlaying) { vis ->
                         if (!vis) {
                         var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
+                        var sourceVolOpen by remember(video.id) { mutableStateOf(false) }
                         Row(
                             Modifier.fillMaxWidth()
                                 .background(Color.Black.copy(alpha = 0.6f))
@@ -1230,7 +1238,12 @@ internal fun VideoPane(
                                 Icon(Icons.Default.FastRewind, "后退", tint = Color.White)
                             }
                             IconButton(onClick = controls.onPlayPause) {
-                                Icon(if (controls.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "播放/暂停", tint = Color.White)
+                                val icon = when {
+                                    controls.isEnded(video.id) -> Icons.Default.Replay
+                                    controls.isPlaying -> Icons.Default.Pause
+                                    else -> Icons.Default.PlayArrow
+                                }
+                                Icon(icon, "播放/暂停", tint = Color.White)
                             }
                             IconButton(onClick = { controls.onStep(1L) }) {
                                 Icon(Icons.Default.FastForward, "前进", tint = Color.White)
@@ -1251,8 +1264,34 @@ internal fun VideoPane(
                                 )
                             }
                             Text(formatTime(if (controls.isSeeking) controls.seekPreviewPositionMs else controls.logicalPositionMs), color = Color.White, fontSize = 12.sp)
-                            IconButton(onClick = controls.onToggleMute) {
-                                Icon(if (controls.isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "静音", tint = Color.White)
+                            Box {
+                                Box(
+                                    Modifier.combinedClickable(
+                                        onClick = { controls.onToggleMute(video.id) },
+                                        onLongClick = { sourceVolOpen = true },
+                                    ).size(44.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(if (controls.isSourceMuted(video.id)) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "静音", tint = Color.White, modifier = Modifier.size(20.dp))
+                                }
+                                if (sourceVolOpen) {
+                                    Popup(
+                                        alignment = Alignment.TopEnd,
+                                        onDismissRequest = { sourceVolOpen = false },
+                                    ) {
+                                        Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.85f), shadowElevation = 6.dp) {
+                                            Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).width(180.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Slider(
+                                                    value = controls.sourceVolume(video.id).toFloat().coerceIn(0f, 100f),
+                                                    onValueChange = { controls.onSourceVolumeChange(video.id, it.toInt()) },
+                                                    valueRange = 0f..100f,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Text("${controls.sourceVolume(video.id)}%", color = Color.White, fontSize = 11.sp)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             Box {
                                 IconButton(onClick = { moreMenuOpen = true }) {
