@@ -511,11 +511,9 @@ class MainActivity : ComponentActivity() {
                                  saveSession()
                              },
                              onStep = ::step,
-                             playbackSpeed = playbackSpeed,
-                             onPlaybackSpeedChange = { speed ->
-                                 playbackSpeed = speed
-                                 coordinator.setPlaybackSpeed(speed)
-                                 saveSession()
+                             sourceSpeed = { sourceId -> coordinator.sourcePlaybackSpeed(sourceId) },
+                             onSourceSpeedChange = { sourceId, speed ->
+                                 coordinator.setSourcePlaybackSpeed(sourceId, speed)
                              },
                          ),
                          onSyncRestore = { seek(logicalPositionMs) },

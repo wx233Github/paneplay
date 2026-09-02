@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -205,18 +206,18 @@ private fun ComparisonTopBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.size(20.dp))
             }
         },
         actions = {
             if (page == ComparePage.WORKSPACE) {
                 IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Default.Settings, "设置")
+                    Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp))
                 }
             }
             Box {
                 IconButton(onClick = { moreExpanded = true }) {
-                    Icon(Icons.Default.MoreVert, "更多操作")
+                    Icon(Icons.Default.MoreVert, "更多操作", modifier = Modifier.size(20.dp))
                 }
                 DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
                     moreMenuContent()
@@ -1174,8 +1175,8 @@ data class PerVideoControls(
     val onSourceVolumeChange: (String, Int) -> Unit = { _, _ -> },
     val onAddMarker: () -> Unit = {},
     val onStep: (Long) -> Unit = {},
-    val playbackSpeed: Float = 1f,
-    val onPlaybackSpeedChange: (Float) -> Unit = { _ -> },
+    val sourceSpeed: (String) -> Float = { _ -> 1f },
+    val onSourceSpeedChange: (String, Float) -> Unit = { _, _ -> },
 )
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
@@ -1217,6 +1218,8 @@ internal fun VideoPane(
     var roiStart by remember(video.id) { mutableStateOf<Offset?>(null) }
     var roiEnd by remember(video.id) { mutableStateOf<Offset?>(null) }
     var fullscreen by remember(video.id) { mutableStateOf(false) }
+    var controlsVisible by remember(video.id) { mutableStateOf(true) }
+    var sourceVolOpen by remember(video.id) { mutableStateOf(false) }
     val transformableState = rememberTransformableState { zoomChange, panChange, _ ->
         zoomScale = VideoZoomPolicy.clampScale(zoomScale * zoomChange)
         if (zoomScale > 1f) zoomOffset += panChange else zoomOffset = Offset.Zero
@@ -1238,11 +1241,14 @@ internal fun VideoPane(
                     Modifier.fillMaxWidth().height(frameHeight)
                         .then(if (!isRoiMode) Modifier.transformable(transformableState) else Modifier)
                         .pointerInput(video.id, isRoiMode, roiRect) {
-                            detectTapGestures(onDoubleTap = {
-                                zoomScale = 1f
-                                zoomOffset = Offset.Zero
-                                onRoiChange(null)
-                            })
+                            detectTapGestures(
+                                onTap = { if (!isRoiMode) controlsVisible = !controlsVisible },
+                                onDoubleTap = {
+                                    zoomScale = 1f
+                                    zoomOffset = Offset.Zero
+                                    onRoiChange(null)
+                                },
+                            )
                         }
                         .pointerInput(video.id, isRoiMode) {
                             if (isRoiMode) {
@@ -1300,14 +1306,37 @@ internal fun VideoPane(
                             }
                         }
                     }
-                    var controlsVisible by remember(video.id) { mutableStateOf(true) }
+                    // 内嵌单路音量横条（基准 source-volume-inline：控制条上方浅色横条）
+                    if (sourceVolOpen) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 0.dp).offset(y = (-56).dp),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Default.VolumeUp, "音量", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Slider(
+                                    value = controls.sourceVolume(video.id).toFloat().coerceIn(0f, 100f),
+                                    onValueChange = { controls.onSourceVolumeChange(video.id, it.toInt()) },
+                                    valueRange = 0f..100f,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text("${controls.sourceVolume(video.id)}%", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.width(42.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            }
+                        }
+                    }
                     Box(Modifier.align(Alignment.BottomCenter).then(if (!isRoiMode) Modifier.pointerInput(video.id) {
                         detectTapGestures { controlsVisible = !controlsVisible }
                     } else Modifier)) {
                     Crossfade(targetState = controls.enabled && controlsVisible) { vis ->
                         if (vis) {
                         var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
-                        var sourceVolOpen by remember(video.id) { mutableStateOf(false) }
+                        var speedMenuOpen by remember(video.id) { mutableStateOf(false) }
+                        // 底部控制条：速度 | 进度条 | 时间 | 静音 | 更多
                         Row(
                             Modifier.fillMaxWidth()
                                 .background(
@@ -1317,22 +1346,22 @@ internal fun VideoPane(
                                         1f to Color.Black.copy(alpha = 0.9f),
                                     )
                                 )
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ){
-                            IconButton(onClick = { controls.onStep(-1L) }, modifier = Modifier.size(40.dp)) {
-                                Icon(Icons.Default.FastRewind, "后退", tint = Color.White, modifier = Modifier.size(22.dp))
-                            }
-                            IconButton(
-                                onClick = { controls.onToggleSourcePlay(video.id) },
-                                modifier = Modifier.size(44.dp),
-                            ) {
-                                val icon = when {
-                                    controls.isEnded(video.id) -> Icons.Default.Replay
-                                    controls.isSourcePlaying(video.id) -> Icons.Default.Pause
-                                    else -> Icons.Default.PlayArrow
+                            Box {
+                                TextButton(
+                                    onClick = { speedMenuOpen = true },
+                                    contentPadding = PaddingValues(horizontal = 6.dp),
+                                    modifier = Modifier.height(36.dp),
+                                ) {
+                                    Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White, fontSize = 11.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
                                 }
-                                Icon(icon, "播放/暂停", tint = Color.White, modifier = Modifier.size(28.dp))
+                                DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
+                                    listOf(0.5f, 1f, 2f).forEach { s ->
+                                        DropdownMenuItem(text = { Text(formatSpeed(s)) }, onClick = { speedMenuOpen = false; controls.onSourceSpeedChange(video.id, s) })
+                                    }
+                                }
                             }
                             Box(Modifier.weight(1f).height(48.dp)) {
                                 ProgressTrack(
@@ -1349,9 +1378,6 @@ internal fun VideoPane(
                                     Modifier.fillMaxSize(),
                                 )
                             }
-                            IconButton(onClick = { controls.onStep(1L) }, modifier = Modifier.size(40.dp)) {
-                                Icon(Icons.Default.FastForward, "前进", tint = Color.White, modifier = Modifier.size(22.dp))
-                            }
                             Text(
                                 "${formatTime(if (controls.isSeeking) controls.seekPreviewPositionMs else controls.logicalPositionMs)}/${formatTime(controls.durationMs)}",
                                 color = Color.White, fontSize = 12.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
@@ -1366,44 +1392,48 @@ internal fun VideoPane(
                                 ) {
                                     Icon(if (controls.isSourceMuted(video.id)) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "静音", tint = Color.White, modifier = Modifier.size(20.dp))
                                 }
-                                if (sourceVolOpen) {
-                                    Popup(
-                                        alignment = Alignment.TopEnd,
-                                        onDismissRequest = { sourceVolOpen = false },
-                                    ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            shadowElevation = 6.dp,
-                                        ) {
-                                            Row(
-                                                Modifier.width(240.dp).padding(horizontal = 12.dp, vertical = 2.dp).height(44.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Icon(Icons.Default.VolumeUp, "音量", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                                                Slider(
-                                                    value = controls.sourceVolume(video.id).toFloat().coerceIn(0f, 100f),
-                                                    onValueChange = { controls.onSourceVolumeChange(video.id, it.toInt()) },
-                                                    valueRange = 0f..100f,
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                                Text("${controls.sourceVolume(video.id)}%", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.width(42.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                                            }
-                                        }
-                                    }
-                                }
                             }
                             Box {
                                 IconButton(onClick = { moreMenuOpen = true }, modifier = Modifier.size(44.dp)) {
                                     Icon(Icons.Default.MoreVert, "更多", tint = Color.White, modifier = Modifier.size(22.dp))
                                 }
                                 DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
-                                    DropdownMenuItem(text = { Text("播放速度 · ${formatSpeed(controls.playbackSpeed)}") }, onClick = { moreMenuOpen = false; controls.onPlaybackSpeedChange(nextSpeed(controls.playbackSpeed)) })
                                     DropdownMenuItem(text = { Text("添加标记") }, onClick = { moreMenuOpen = false; controls.onAddMarker() })
                                     DropdownMenuItem(text = { Text("重新加载") }, onClick = { moreMenuOpen = false; onReloadSource(video.id) })
                                     DropdownMenuItem(text = { Text("画面比例 · ${resizeLabel(resizeMode)}") }, onClick = { moreMenuOpen = false; onResizeModeChange(nextResizeMode(resizeMode)) })
                                     DropdownMenuItem(text = { Text("全屏播放") }, onClick = { moreMenuOpen = false; fullscreen = true })
                                 }
+                            }
+                        }
+                        // 中央大播放键 + 两侧进退（主流播放器，仅控制层可见时显示）
+                        Row(
+                            Modifier.align(Alignment.Center).padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FilledIconButton(
+                                onClick = { controls.onStep(-1L) },
+                                modifier = Modifier.size(52.dp),
+                            ) {
+                                Icon(Icons.Default.FastRewind, "后退", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp))
+                            }
+                            Spacer(Modifier.width(38.dp))
+                            FilledIconButton(
+                                onClick = { controls.onToggleSourcePlay(video.id) },
+                                modifier = Modifier.size(80.dp),
+                            ) {
+                                val icon = when {
+                                    controls.isEnded(video.id) -> Icons.Default.Replay
+                                    controls.isSourcePlaying(video.id) -> Icons.Default.Pause
+                                    else -> Icons.Default.PlayArrow
+                                }
+                                Icon(icon, "播放/暂停", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(44.dp))
+                            }
+                            Spacer(Modifier.width(38.dp))
+                            FilledIconButton(
+                                onClick = { controls.onStep(1L) },
+                                modifier = Modifier.size(52.dp),
+                            ) {
+                                Icon(Icons.Default.FastForward, "前进", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp))
                             }
                         }
                         if (fullscreen) {
@@ -1701,12 +1731,6 @@ private fun resizeLabel(mode: Int): String = when (mode) {
 }
 
 private fun formatSpeed(value: Float): String = "%.1fx".format(value)
-
-private fun nextSpeed(current: Float): Float = when (current) {
-    0.5f -> 1f
-    1f -> 2f
-    else -> 0.5f
-}
 
 private fun formatTime(timeMs: Long): String {
     if (timeMs == Long.MAX_VALUE) return "--:--"

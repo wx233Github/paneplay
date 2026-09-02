@@ -10,6 +10,7 @@ class PlaybackCoordinator(
     private var isMuted = false
     private var audioVolume = 1f
     private var basePlaybackSpeed = 1f
+    private val sourcePlaybackSpeeds = mutableMapOf<String, Float>()
     private val sourceVolumes = mutableMapOf<String, Float>()
     private val perSourceMuted = mutableSetOf<String>()
     private var activeSourceIds: Set<String> = playersById.keys
@@ -123,7 +124,7 @@ class PlaybackCoordinator(
     /** Pause peers during a temporary buffer without discarding a pending seek. */
     fun pauseForStall() {
         activePlayers().forEach { player ->
-            player.playbackSpeed = basePlaybackSpeed
+            player.playbackSpeed = speedFor(player.sourceId)
             player.pause()
         }
     }
@@ -206,7 +207,7 @@ class PlaybackCoordinator(
         queuedSeek = null
         seekResumePending = false
         activePlayers().forEach { player ->
-            player.playbackSpeed = basePlaybackSpeed
+            player.playbackSpeed = speedFor(player.sourceId)
             player.pause()
         }
     }
@@ -220,7 +221,7 @@ class PlaybackCoordinator(
                 if (kotlin.math.abs(player.positionMs - pendingTarget) <= SEEK_TOLERANCE_MS) {
                     pendingReseekTargets.remove(player.sourceId)
                 } else {
-                    player.playbackSpeed = basePlaybackSpeed
+                    player.playbackSpeed = speedFor(player.sourceId)
                     return@forEach
                 }
             }
@@ -229,18 +230,18 @@ class PlaybackCoordinator(
                 pendingReseekTargets.remove(player.sourceId)
             }
             when (val correction = SyncCorrection.forDrift(player.positionMs - expectedPosition)) {
-                SyncCorrection.None -> player.playbackSpeed = basePlaybackSpeed
-                is SyncCorrection.Speed -> player.playbackSpeed = correction.value * basePlaybackSpeed
+                SyncCorrection.None -> player.playbackSpeed = speedFor(player.sourceId)
+                is SyncCorrection.Speed -> player.playbackSpeed = correction.value * speedFor(player.sourceId)
                 SyncCorrection.Reseek -> if (allowReseek && canReseek(player.sourceId, nowMs)) {
                     if (pendingReseekTargets[player.sourceId] != expectedPosition) {
                         onDiagnostic("reseeek src=${player.sourceId} drift=${player.positionMs - expectedPosition} target=$expectedPosition")
-                        player.playbackSpeed = basePlaybackSpeed
+                        player.playbackSpeed = speedFor(player.sourceId)
                         player.seekTo(expectedPosition)
                         pendingReseekTargets[player.sourceId] = expectedPosition
                         lastReseekAtMs[player.sourceId] = nowMs
                     }
                 } else {
-                    player.playbackSpeed = basePlaybackSpeed
+                    player.playbackSpeed = speedFor(player.sourceId)
                 }
             }
         }
@@ -273,8 +274,19 @@ class PlaybackCoordinator(
 
     fun setPlaybackSpeed(speed: Float) {
         basePlaybackSpeed = speed.coerceIn(0.25f, 2f)
-        playersById.values.forEach { it.playbackSpeed = basePlaybackSpeed }
+        playersById.values.forEach { it.playbackSpeed = speedFor(it.sourceId) }
     }
+
+    /** 每路独立速度：多路不同速会漂移，纠偏基准按该路设置值 */
+    fun setSourcePlaybackSpeed(sourceId: String, speed: Float) {
+        val clamped = speed.coerceIn(0.25f, 2f)
+        sourcePlaybackSpeeds[sourceId] = clamped
+        playersById[sourceId]?.let { it.playbackSpeed = clamped }
+    }
+
+    fun sourcePlaybackSpeed(sourceId: String): Float = sourcePlaybackSpeeds[sourceId] ?: basePlaybackSpeed
+
+    private fun speedFor(sourceId: String): Float = sourcePlaybackSpeeds[sourceId] ?: basePlaybackSpeed
 
     private fun applyAudioSelection() {
         val allAudio = audioSourceId == null || audioSourceId == "all"
