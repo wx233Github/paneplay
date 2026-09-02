@@ -178,12 +178,6 @@ internal fun ControlDrawerPanel(
                 )
             }
             DrawerSegRow(
-                label = "速度",
-                options = listOf(0.5f, 1f, 2f).map { it to formatSpeed(it) },
-                selected = playbackSpeed,
-                onSelect = onPlaybackSpeedChange,
-            )
-            DrawerSegRow(
                 label = "步进模式",
                 options = listOf(StepMode.TIME to "时间", StepMode.FRAME to "逐帧"),
                 selected = stepMode,
@@ -199,12 +193,18 @@ internal fun ControlDrawerPanel(
                 Text("自定义步长", Modifier.weight(1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 DrawerAction("设置", onClick = { stepDraft = stepMs.toString(); customStepVisible = true })
             }
+            DrawerSegRow(
+                label = "速度",
+                options = listOf(0.5f, 1f, 2f).map { it to formatSpeed(it) },
+                selected = playbackSpeed,
+                onSelect = onPlaybackSpeedChange,
+            )
         }
 
         DrawerGroup(Icons.Default.Visibility, "画面覆盖", desc = "关闭只隐藏覆盖层，不改变画面尺寸与网格位置") {
             DrawerSwitchRow("视频标识与参数", hint = "角色、分辨率、编码", checked = isVideoOverlayEnabled, onChange = onVideoOverlayEnabledChange)
             DrawerSwitchRow("性能覆盖", hint = "fps 与漂移", checked = performanceOverlayEnabled, onChange = onPerformanceOverlayEnabledChange)
-            DrawerAction(if (bufferDetailsVisible) "收起缓冲统计" else "缓冲统计 · ${videos.size} 路", onClick = { bufferDetailsVisible = !bufferDetailsVisible })
+            DrawerSwitchRow("缓冲统计", hint = "重缓冲次数与时长", checked = bufferDetailsVisible, onChange = { bufferDetailsVisible = it })
             if (bufferDetailsVisible) {
                 videos.forEach { video ->
                     val stats = bufferingStats[video.id]
@@ -212,7 +212,10 @@ internal fun ControlDrawerPanel(
                     val seconds = stats?.totalSeconds ?: 0L
                     DrawerStatRow("${videoLabel(video)} · ${metadataLabel(video)}", if (count > 0) "$count 次 / ${seconds}s" else "READY · 缓冲 0 次")
                 }
-                DrawerAction("重置统计", onClick = onResetPerformance)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("重置统计", Modifier.weight(1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DrawerAction("重置", onClick = onResetPerformance)
             }
         }
 

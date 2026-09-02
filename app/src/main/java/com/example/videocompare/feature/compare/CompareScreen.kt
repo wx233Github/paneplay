@@ -107,6 +107,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.TooltipBox
@@ -756,9 +759,13 @@ fun CompareScreen(
                     )
                     // 播放
                     Text("播放", style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.primary), modifier = Modifier.padding(vertical = 8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        com.example.videocompare.playback.DecoderMode.entries.forEach { mode ->
-                            FilterChip(selected = mode == decoderMode, onClick = { onDecoderModeChange(mode) }, label = { Text(mode.label) })
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        com.example.videocompare.playback.DecoderMode.entries.forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = mode == decoderMode,
+                                onClick = { onDecoderModeChange(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = com.example.videocompare.playback.DecoderMode.entries.size),
+                            ) { Text(mode.label) }
                         }
                     }
                     Text(
@@ -771,9 +778,13 @@ fun CompareScreen(
                     // 外观
                     Text("外观", style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.primary), modifier = Modifier.padding(vertical = 8.dp))
                     Text("明暗模式", style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                        ThemeMode.entries.forEach { mode ->
-                            FilterChip(selected = mode == themeMode, onClick = { onThemeModeChange(mode) }, label = { Text(mode.label) })
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        ThemeMode.entries.forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = mode == themeMode,
+                                onClick = { onThemeModeChange(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = ThemeMode.entries.size),
+                            ) { Text(mode.label) }
                         }
                     }
                     Text("配色方案", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))

@@ -38,7 +38,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -190,9 +192,14 @@ fun HomeScreen(
                 ) {
                     Text("设置", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                     SettingsSectionTitle("播放")
-                    SettingsChoiceRow("解码方式") {
-                        com.example.videocompare.playback.DecoderMode.entries.forEach { mode ->
-                            CompactSettingsChoice(mode.label, mode == decoderMode) { onDecoderModeChange(mode) }
+                    Text("解码方式", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        com.example.videocompare.playback.DecoderMode.entries.forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = mode == decoderMode,
+                                onClick = { onDecoderModeChange(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = com.example.videocompare.playback.DecoderMode.entries.size),
+                            ) { Text(mode.label) }
                         }
                     }
                     Text(
@@ -202,14 +209,18 @@ fun HomeScreen(
                         fontSize = 10.sp,
                     )
                     SettingsSectionTitle("外观")
-                    SettingsChoiceRow("明暗模式") {
-                        ThemeMode.entries.forEach { mode ->
-                            CompactSettingsChoice(mode.label, mode == themeMode) { onThemeModeChange(mode) }
+                    Text("明暗模式", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        ThemeMode.entries.forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = mode == themeMode,
+                                onClick = { onThemeModeChange(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = ThemeMode.entries.size),
+                            ) { Text(mode.label) }
                         }
                     }
-                    SettingsChoiceRow("配色方案") {
-                        PaletteSwatchGrid(palette) { onPaletteChange(it) }
-                    }
+                    Text("配色方案", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
+                    PaletteSwatchGrid(palette) { onPaletteChange(it) }
                     SettingsSectionTitle("诊断")
                     SettingsActionRow(if (crashReportAvailable) "崩溃报告 · 最近 1 条" else "崩溃报告") {
                         CompactSettingsButton("导出", enabled = crashReportAvailable, onClick = onExportCrashReport)
@@ -282,15 +293,6 @@ private fun SettingsActionRow(label: String, content: @Composable () -> Unit) {
         Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
         content()
     }
-}
-
-@Composable
-private fun CompactSettingsChoice(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-    )
 }
 
 @Composable
