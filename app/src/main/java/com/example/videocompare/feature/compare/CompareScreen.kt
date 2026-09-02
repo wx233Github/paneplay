@@ -739,7 +739,7 @@ fun CompareScreen(
                         modifier = Modifier.padding(vertical = 14.dp),
                     )
                     // 播放
-                    Text("播放", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+                    Text("播放", style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.primary), modifier = Modifier.padding(vertical = 8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         com.example.videocompare.playback.DecoderMode.entries.forEach { mode ->
                             FilterChip(selected = mode == decoderMode, onClick = { onDecoderModeChange(mode) }, label = { Text(mode.label) })
@@ -753,7 +753,7 @@ fun CompareScreen(
                     )
                     HorizontalDivider()
                     // 外观
-                    Text("外观", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+                    Text("外观", style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.primary), modifier = Modifier.padding(vertical = 8.dp))
                     Text("明暗模式", style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
                         ThemeMode.entries.forEach { mode ->
@@ -764,7 +764,7 @@ fun CompareScreen(
                     PaletteSwatchGrid(palette) { onPaletteChange(it) }
                     HorizontalDivider()
                     // 诊断
-                    Text("诊断", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+                    Text("诊断", style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.primary), modifier = Modifier.padding(vertical = 8.dp))
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -779,7 +779,7 @@ fun CompareScreen(
                     }
                     HorizontalDivider()
                     // 关于
-                    Text("关于", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+                    Text("关于", style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.primary), modifier = Modifier.padding(vertical = 8.dp))
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("版本", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
