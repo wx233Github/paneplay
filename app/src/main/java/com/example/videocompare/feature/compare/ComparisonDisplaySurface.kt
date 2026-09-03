@@ -305,11 +305,16 @@ private fun SplitComparisonSurface(
     onReloadSource: (String) -> Unit = {},
     contentScrollable: Boolean = true,
 ) {
-    val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
-    val rows = if (landscape) {
-        if (videos.size == 4) videos.chunked(2) else listOf(videos)
-    } else {
-        videos.map { listOf(it) }
+    val width = LocalConfiguration.current.screenWidthDp
+    val height = LocalConfiguration.current.screenHeightDp
+    val shortLandscape = width > height && height <= 600
+    val rows = when {
+        // 短横屏：4 路 2×2 固定舞台，其余单行
+        shortLandscape && videos.size == 4 -> videos.chunked(2)
+        shortLandscape -> listOf(videos)
+        // 宽屏桌面：基准 video-grid 两列
+        width >= 600 -> videos.chunked(2)
+        else -> videos.map { listOf(it) }
     }
     val scrollModifier = if (contentScrollable) {
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
@@ -359,7 +364,7 @@ private fun SplitComparisonSurface(
                         syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
                     )
                 }
-                if (rowVideos.size == 1 && landscape) Box(Modifier.weight(1f))
+                if (rowVideos.size == 1 && shortLandscape) Box(Modifier.weight(1f))
             }
         }
     }
@@ -393,7 +398,12 @@ private fun CompactComparisonSurface(
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
 ) {
-    val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+    // 短横屏或宽屏：4 路 compact 均 2×2（基准 video-grid repeat(2)）
+    val landscape = run {
+        val w = LocalConfiguration.current.screenWidthDp
+        val h = LocalConfiguration.current.screenHeightDp
+        (w > h && h <= 600) || w >= 600
+    }
     val pane: @Composable (CompareVideo, Modifier) -> Unit = { video, modifier ->
         val isTarget = video.id == analysisTargetSource
         VideoPane(

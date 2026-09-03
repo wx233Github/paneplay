@@ -1,7 +1,7 @@
 package com.example.videocompare.playback
 
 object InspectionSettings {
-    val stepOptionsMs = listOf(100L, 500L, 1_000L)
+    val stepOptionsMs = listOf(40L, 200L, 1_000L)
 
     fun stepLabel(mode: StepMode, stepMs: Long): String = when (mode) {
         StepMode.TIME -> if (stepMs >= 1_000L) "${stepMs / 1_000L} 秒" else "$stepMs 毫秒"

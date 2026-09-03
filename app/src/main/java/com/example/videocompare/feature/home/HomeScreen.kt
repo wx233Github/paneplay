@@ -37,7 +37,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -77,7 +76,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.videocompare.feature.compare.WorkspaceLayout
 import com.example.videocompare.ui.theme.AppPalette
-import com.example.videocompare.ui.theme.PaletteSwatchGrid
+import com.example.videocompare.ui.theme.SettingsDialogContent
+import com.example.videocompare.ui.theme.TopLevelSnackbarHost
 import com.example.videocompare.ui.theme.ThemeMode
 import com.example.videocompare.session.ComparisonSession
 import com.example.videocompare.media.VideoThumbnailReader
@@ -124,19 +124,9 @@ fun HomeScreen(
             onDismissStatus()
         }
     }
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = {
-            SnackbarHost(snackbarHostState) { snackbarData ->
-                androidx.compose.material3.Snackbar(
-                    snackbarData = snackbarData,
-                    shape = MaterialTheme.shapes.extraLarge,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    actionColor = MaterialTheme.colorScheme.primary,
-                )
-            }
-        },
         bottomBar = {},
         topBar = {
             ProjectBrandTopBar(onSettings = { showThemeSheet = true })
@@ -149,7 +139,17 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
             item { ProjectPageHeader() }
-            item { NewProjectEntry(onSelectVideos = onSelectVideos) }
+            item {
+                // 基准宽屏 project-actions 两列；窄屏单列
+                if (layout == WorkspaceLayout.DESKTOP) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) { NewProjectEntry(onSelectVideos = onSelectVideos) }
+                        Box(Modifier.weight(1f)) {}
+                    }
+                } else {
+                    NewProjectEntry(onSelectVideos = onSelectVideos)
+                }
+            }
             item { SessionsHeading() }
             if (sortedSessions.isEmpty()) {
                 item { EmptyProjects() }
@@ -179,66 +179,23 @@ fun HomeScreen(
             onDismissRequest = { showThemeSheet = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 650.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shadowElevation = 18.dp,
-            ) {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState()).padding(17.dp),
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
-                ) {
-                    Text("设置", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                    SettingsSectionTitle("播放")
-                    Text("解码方式", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        com.example.videocompare.playback.DecoderMode.entries.forEachIndexed { index, mode ->
-                            SegmentedButton(
-                                selected = mode == decoderMode,
-                                onClick = { onDecoderModeChange(mode) },
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = com.example.videocompare.playback.DecoderMode.entries.size),
-                            ) { Text(mode.label) }
-                        }
-                    }
-                    Text(
-                        decoderMode.description,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 10.sp,
-                    )
-                    SettingsSectionTitle("外观")
-                    Text("明暗模式", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        ThemeMode.entries.forEachIndexed { index, mode ->
-                            SegmentedButton(
-                                selected = mode == themeMode,
-                                onClick = { onThemeModeChange(mode) },
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = ThemeMode.entries.size),
-                            ) { Text(mode.label) }
-                        }
-                    }
-                    Text("配色方案", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
-                    PaletteSwatchGrid(palette) { onPaletteChange(it) }
-                    SettingsSectionTitle("诊断")
-                    SettingsActionRow(if (crashReportAvailable) "崩溃报告 · 最近 1 条" else "崩溃报告") {
-                        CompactSettingsButton("导出", enabled = crashReportAvailable, onClick = onExportCrashReport)
-                    }
-                    SettingsSectionTitle("关于")
-                    SettingsActionRow("版本") {
-                        Text("0.1.0 · arm64", fontSize = 10.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                    }
-                    SettingsActionRow("开源许可") {
-                        CompactSettingsButton("查看") { licenseVisible = true }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.End) {
-                        CompactSettingsButton("完成", primary = true) { showThemeSheet = false }
-                    }
-                }
-            }
+            SettingsDialogContent(
+                decoderMode = decoderMode,
+                onDecoderModeChange = onDecoderModeChange,
+                themeMode = themeMode,
+                onThemeModeChange = onThemeModeChange,
+                palette = palette,
+                onPaletteChange = onPaletteChange,
+                crashReportAvailable = crashReportAvailable,
+                onExportCrashReport = onExportCrashReport,
+                onOpenLicenses = { licenseVisible = true },
+                onDismiss = { showThemeSheet = false },
+            )
         }
     }
+    // UI-21：窗口级顶层通知，浮在弹窗之上（基准 z-index 40）
+    TopLevelSnackbarHost(snackbarHostState)
+}
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -260,48 +217,6 @@ private fun ProjectBrandTopBar(onSettings: () -> Unit) {
             }
         },
     )
-}
-
-@Composable
-private fun SettingsSectionTitle(title: String) {
-    Text(
-        title,
-        modifier = Modifier.padding(top = 17.dp, bottom = 6.dp),
-        color = MaterialTheme.colorScheme.primary,
-        fontSize = 12.sp,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-    )
-}
-
-@Composable
-private fun SettingsChoiceRow(label: String, content: @Composable () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) { content() }
-    }
-}
-
-@Composable
-private fun SettingsActionRow(label: String, content: @Composable () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 36.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-        content()
-    }
-}
-
-@Composable
-private fun CompactSettingsButton(label: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    if (primary) {
-        Button(onClick = onClick, enabled = enabled) { Text(label) }
-    } else {
-        OutlinedButton(onClick = onClick, enabled = enabled) { Text(label) }
-    }
 }
 
 @Composable

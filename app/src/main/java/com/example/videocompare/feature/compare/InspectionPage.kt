@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -103,7 +105,7 @@ internal fun InspectionPage(
     val targetLabel = target?.let(::inspectionVideoLabel) ?: "未选择目标"
     val metricMatchesTarget = analysisMetricSnapshot?.compareSource == analysisTargetSource &&
         analysisMetricSnapshot?.positionMs == inspectionPositionMs
-    val isWide = LocalConfiguration.current.screenWidthDp >= 600
+    // 基准检查页恒单列整页滚动，宽屏只放宽内容宽度（账本 UI-14）
 
     val visual: @Composable () -> Unit = {
         Column {
@@ -131,9 +133,6 @@ internal fun InspectionPage(
             analysisTargetSource = analysisTargetSource,
             isRoiMode = isRoiMode,
             onRoiChange = onRoiChange,
-            targetLabel = targetLabel,
-            target = target,
-            inspectionModeLabel = inspectionMode.label,
         )
         }
     }
@@ -166,26 +165,12 @@ internal fun InspectionPage(
         )
     }
 
-    if (isWide) {
-        Row(
-            modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(15.dp),
-        ) {
-            Column(Modifier.weight(1.4f).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                visual()
-            }
-            Column(Modifier.weight(0.6f).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                tools()
-            }
-        }
-    } else {
-        Column(
-            modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            visual()
-            tools()
-        }
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        visual()
+        tools()
     }
 
     editingMarker?.let { (index, initialNote) ->
@@ -224,29 +209,12 @@ private fun InspectionVisual(
     analysisTargetSource: String?,
     isRoiMode: Boolean,
     onRoiChange: (RectF?) -> Unit,
-    targetLabel: String,
-    target: CompareVideo?,
-    inspectionModeLabel: String,
 ) {
-    InspectionCard {
-        Column(Modifier.padding(Spacing.page), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Visibility, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                Text(
-                    "当前帧 · ${videos.size} 路 · ${displayMode.label}",
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
-            Text(
-                "分析目标：$targetLabel · ${target?.metadata?.width ?: "--"}×${target?.metadata?.height ?: "--"} · 对齐：严格 · $inspectionModeLabel",
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            SharedComparisonSurface(
+    Column(
+        Modifier.padding(Spacing.page),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        SharedComparisonSurface(
                 videos = videos,
                 isPlaying = isPlaying,
                 isSeeking = isSeeking,
@@ -273,7 +241,6 @@ private fun InspectionVisual(
                 controls = PerVideoControls(enabled = false),
                 contentScrollable = false,
             )
-        }
     }
 }
 
@@ -305,71 +272,60 @@ private fun InspectionTools(
     onSaveObservation: () -> Unit,
     onEditMarker: (Int, String) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-        InspectionCard {
-            Column(Modifier.padding(Spacing.page), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("检查方式", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    InspectionMode.entries.forEachIndexed { index, mode ->
-                        SegmentedButton(
-                            selected = inspectionMode == mode,
-                            onClick = { onInspectionModeChange(mode) },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = InspectionMode.entries.size),
-                        ) { Text(mode.label) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        InspectSection("检查方式") {
+            SingleChoiceSegmentedButtonRow(
+                // 320dp 下 5 项放不下：允许横向滚动保证每项可操作（账本 UI-11）
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            ) {
+                InspectionMode.entries.forEachIndexed { index, mode ->
+                    SegmentedButton(
+                        selected = inspectionMode == mode,
+                        onClick = { onInspectionModeChange(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = InspectionMode.entries.size),
+                    ) { Text(mode.label) }
+                }
+            }
+            if (inspectionMode == InspectionMode.BLINK) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    listOf(250L, 500L, 1_000L).forEach { interval ->
+                        CompactInspectionChip("${interval}ms", selected = blinkIntervalMs == interval) { onBlinkIntervalChange(interval) }
                     }
                 }
-                if (inspectionMode == InspectionMode.BLINK) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(300L, 500L, 800L, 1_200L).forEach { interval ->
-                            CompactInspectionChip("${interval}ms", selected = blinkIntervalMs == interval) { onBlinkIntervalChange(interval) }
-                        }
-                    }
-                }
-                Text("分析目标", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp), modifier = Modifier.padding(top = 4.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    videos.filterNot { it.isReference }.forEach { video ->
-                        CompactInspectionChip(inspectionVideoLabel(video), selected = video.id == analysisTargetSource) { onAnalysisTargetChange(video.id) }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("ROI", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp))
-                    Text(
-                        when {
-                            roiRect != null -> "已设置 · 拖动调整"
-                            isRoiMode -> "拖动框选中"
-                            else -> "未设置"
-                        },
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    CompactInspectionTextAction(if (isRoiMode) "结束框选" else "框选 ROI") { onRoiModeChange(!isRoiMode) }
-                }
-                if (roiRect != null) {
-                    CompactInspectionTextAction("清除 ROI") { onRoiChange(null); onRoiModeChange(false) }
-                }
-                InspectionActionButton(
-                    label = "打开暂停帧检查",
-                    icon = Icons.Default.PhotoCamera,
-                    primary = false,
-                    enabled = !isFrameOperationRunning,
-                    onClick = onOpenFrameInspection,
-                )
-                InspectionActionButton(
-                    label = if (isFrameOperationRunning) "正在分析当前帧…" else "分析当前帧 · PSNR / SSIM",
-                    icon = Icons.Default.Analytics,
-                    primary = true,
-                    enabled = !isFrameOperationRunning,
-                    onClick = onAnalyzeFrame,
-                )
             }
         }
-
-        InspectionCard {
-            Column(Modifier.padding(Spacing.page), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("当前帧指标", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text(targetLabel, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        HorizontalDivider()
+        InspectSection("分析目标与 ROI") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("分析目标", fontSize = 12.sp, modifier = Modifier.weight(1f))
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                videos.filterNot { it.isReference }.forEach { video ->
+                    CompactInspectionChip(inspectionVideoLabel(video), selected = video.id == analysisTargetSource) { onAnalysisTargetChange(video.id) }
                 }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                Text("ROI", Modifier.weight(1f), fontSize = 12.sp)
+                Text(
+                    when {
+                        roiRect != null -> "已设置 · 拖动调整"
+                        isRoiMode -> "拖动框选中"
+                        else -> "未设置"
+                    },
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                CompactInspectionTextAction(if (isRoiMode) "结束框选" else "框选 ROI") { onRoiModeChange(!isRoiMode) }
+            }
+            if (roiRect != null) {
+                CompactInspectionTextAction("清除 ROI") { onRoiChange(null); onRoiModeChange(false) }
+            }
+        }
+        HorizontalDivider()
+        InspectSection("辅助指标") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(targetLabel, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
                 when {
                     isFrameOperationRunning -> Text("正在提取当前帧并计算指标…", color = MaterialTheme.colorScheme.primary)
                     metricMatchesTarget && analysisMetricSnapshot != null -> {
@@ -382,22 +338,26 @@ private fun InspectionTools(
                     analysisMessage != null -> Text(analysisMessage, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), fontFamily = FontFamily.Monospace)
                     else -> Text("尚未生成指标。选择分析目标后执行当前帧分析。", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                InspectionActionButton(
-                    label = "保存观察",
-                    icon = Icons.Default.Check,
-                    primary = true,
-                    enabled = !isFrameOperationRunning,
-                    onClick = onSaveObservation,
-                )
-            }
-        }
-
-        InspectionCard {
-            Column(Modifier.padding(Spacing.page), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("观察标记", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text("${markers.size} 个", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    InspectionActionButton(
+                        label = "打开暂停帧检查",
+                        icon = Icons.Default.PhotoCamera,
+                        primary = false,
+                        enabled = !isFrameOperationRunning,
+                        onClick = onOpenFrameInspection,
+                    )
+                    InspectionActionButton(
+                        label = if (isFrameOperationRunning) "正在分析当前帧…" else "分析当前帧",
+                        icon = Icons.Default.Analytics,
+                        primary = true,
+                        enabled = !isFrameOperationRunning,
+                        onClick = onAnalyzeFrame,
+                    )
                 }
+        }
+        HorizontalDivider()
+        InspectSection("观察标记") {
+            Text("${markers.size} 个", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (markers.isEmpty()) {
                     Text("暂无标记", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -418,21 +378,22 @@ private fun InspectionTools(
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onOpenFrameInspection) { Text("查看像素") }
+                    Button(onClick = onSaveObservation, enabled = !isFrameOperationRunning) { Text("保存观察") }
                 }
-            }
         }
     }
 }
 
+/** 基准 inspect-section：无卡片、primary 14sp bold 标题、组间用 HorizontalDivider */
 @Composable
-private fun InspectionCard(content: @Composable () -> Unit) {
-    Surface(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 2.dp,
-    ) {
+private fun InspectSection(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, color = MaterialTheme.colorScheme.primary),
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
         content()
     }
 }

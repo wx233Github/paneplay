@@ -21,10 +21,11 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -32,7 +33,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -108,30 +108,28 @@ internal fun ControlDrawerPanel(
             Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp))
         }
         DrawerGroup(Icons.Default.Sync, "同步", desc = "以参考路（REF）为锚点，其余路按各自偏移对齐") {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("参考路", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text("逻辑时间轴锚点", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text(
-                    "视频 ${videos.firstOrNull { it.isReference }?.let(::videoNumber) ?: 1} · REF",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
+            SettingInlineRow(
+                label = "参考路",
+                hint = "逻辑时间轴锚点",
+                value = "视频 ${videos.firstOrNull { it.isReference }?.let(::videoNumber) ?: 1} · REF",
+            )
             videos.filterNot { it.isReference }.forEach { video ->
                 val offset = offsetsMs[video.id] ?: 0L
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
                         Text("视频 ${videoNumber(video)} 偏移", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(formatOffset(offset), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)
+                        Text(
+                            " ${formatOffset(offset)}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontFamily = FontFamily.Monospace,
+                        )
                     }
-                    IconButton(onClick = { onOffsetChange(video.id, offset - 100L) }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.ChevronLeft, "提前 100ms", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { onOffsetChange(video.id, offset - 10L) }) {
+                        Icon(Icons.Default.ChevronLeft, "提前 10ms", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = { onOffsetChange(video.id, offset + 100L) }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.ChevronRight, "延后 100ms", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { onOffsetChange(video.id, offset + 10L) }) {
+                        Icon(Icons.Default.ChevronRight, "延后 10ms", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     }
                     DrawerAction("自定义") {
                         offsetDraft = offset.toString()
@@ -144,16 +142,31 @@ internal fun ControlDrawerPanel(
                 loopStartMs >= 0L -> "起点 ${formatTime(loopStartMs)}"
                 else -> "未设置"
             }
-            Text("A-B 循环", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
-            Text(loopValue, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                DrawerAction("设起点", selected = loopStartMs >= 0L, onClick = onSetLoopStart)
-                DrawerAction("设终点", selected = loopEndMs > loopStartMs && loopStartMs >= 0L, onClick = onSetLoopEnd)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                    Text("A-B 循环", fontSize = 11.sp)
+                    Text(
+                        " $loopValue",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+                DrawerAction("起点", onClick = onSetLoopStart)
+                DrawerAction("终点", onClick = onSetLoopEnd)
                 DrawerAction("清除", onClick = onClearLoop)
             }
-            Text("同步恢复", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
-            Text("全部路重新对齐到逻辑位置", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            DrawerAction("同步恢复", onClick = onSyncRestore)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                    Text("同步恢复", fontSize = 11.sp)
+                    Text(
+                        " 全部路重新对齐到逻辑位置",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                FilledTonalButton(onClick = onSyncRestore) { Text("同步恢复") }
+            }
         }
 
         DrawerGroup(Icons.Default.Tune, "播放与显示") {
@@ -172,7 +185,7 @@ internal fun ControlDrawerPanel(
             if (liveComparisonMode == LiveComparisonMode.BLINK) {
                 DrawerSegRow(
                     label = "闪烁频率",
-                    options = listOf(300L, 500L, 800L, 1_200L).map { it to "${it}ms" },
+                    options = listOf(250L, 500L, 1_000L).map { it to "${it}ms" },
                     selected = blinkIntervalMs,
                     onSelect = onBlinkIntervalChange,
                 )
@@ -288,12 +301,20 @@ private fun DrawerGroup(
 }
 
 @Composable
-private fun DrawerAction(label: String, selected: Boolean = false, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-    )
+private fun DrawerAction(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick) { Text(label) }
+}
+
+/** 基准同步组 inline 行：标签+灰字提示一行靠左，值/操作靠右。 */
+@Composable
+private fun SettingInlineRow(label: String, hint: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+            Text(label, fontSize = 11.sp)
+            Text(" $hint", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(value, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

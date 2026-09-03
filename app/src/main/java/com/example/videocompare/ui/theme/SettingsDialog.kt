@@ -1,0 +1,165 @@
+package com.example.videocompare.ui.theme
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.videocompare.BuildConfig
+import com.example.videocompare.playback.DecoderMode
+import com.example.videocompare.ui.theme.ThemeMode
+
+/**
+ * 共享设置弹窗内容：首页与播放页唯一的设置实现。
+ * 结构对齐 md3-live.html 基准 `.dialog`：surface-container-high 底、extraLarge 圆角、
+ * 520dp 宽度上限、88dvh 高度上限内滚、组间分隔线、text 按钮 + filled「完成」。
+ */
+@Composable
+fun SettingsDialogContent(
+    decoderMode: DecoderMode,
+    onDecoderModeChange: (DecoderMode) -> Unit,
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    palette: AppPalette,
+    onPaletteChange: (AppPalette) -> Unit,
+    crashReportAvailable: Boolean,
+    onExportCrashReport: () -> Unit,
+    onOpenLicenses: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 520.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            Modifier
+                .heightIn(max = maxDialogHeight)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
+        ) {
+            Text(
+                "设置",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier.padding(top = 18.dp, bottom = 10.dp),
+            )
+            SettingsSection("播放") {
+                SettingLabel("解码方式")
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    DecoderMode.entries.forEachIndexed { index, mode ->
+                        SegmentedButton(
+                            selected = mode == decoderMode,
+                            onClick = { onDecoderModeChange(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = DecoderMode.entries.size),
+                        ) { Text(mode.label) }
+                    }
+                }
+                Text(
+                    if (decoderMode == DecoderMode.HARDWARE) "优先使用硬件解码器，多路 720p 更省 CPU。" else decoderMode.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            HorizontalDivider()
+            SettingsSection("外观") {
+                SettingLabel("明暗模式")
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    ThemeMode.entries.forEachIndexed { index, mode ->
+                        SegmentedButton(
+                            selected = mode == themeMode,
+                            onClick = { onThemeModeChange(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = ThemeMode.entries.size),
+                        ) { Text(mode.label) }
+                    }
+                }
+                SettingLabel("配色方案", Modifier.padding(top = 4.dp, bottom = 4.dp))
+                PaletteSwatchGrid(palette) { onPaletteChange(it) }
+            }
+            HorizontalDivider()
+            SettingsSection("诊断") {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("崩溃报告", style = MaterialTheme.typography.bodyLarge)
+                        if (crashReportAvailable) {
+                            Text("最近 1 条", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    TextButton(onClick = onExportCrashReport, enabled = crashReportAvailable) { Text("导出") }
+                }
+            }
+            HorizontalDivider()
+            SettingsSection("关于") {
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("版本", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(
+                        BuildConfig.VERSION_NAME,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("开源许可", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onOpenLicenses) { Text("查看") }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.End) {
+                Button(onClick = onDismiss) { Text("完成") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.padding(vertical = 8.dp)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+            ),
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+        content()
+    }
+}
+
+@Composable
+private fun SettingLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
+}

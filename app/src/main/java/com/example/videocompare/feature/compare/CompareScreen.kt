@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -174,8 +176,8 @@ import com.example.videocompare.playback.FrameStepPolicy
 import com.example.videocompare.ui.theme.AppPalette
 import com.example.videocompare.ui.theme.MediaTokens
 import com.example.videocompare.ui.theme.Spacing
-import com.example.videocompare.ui.theme.PaletteSwatchGrid
-import com.example.videocompare.ui.theme.swatchColor
+import com.example.videocompare.ui.theme.SettingsDialogContent
+import com.example.videocompare.ui.theme.TopLevelSnackbarHost
 import com.example.videocompare.ui.theme.ThemeMode
 import com.example.videocompare.playback.InspectionSettings
 import com.example.videocompare.playback.StepMode
@@ -259,6 +261,7 @@ fun CompareScreen(
     onPlaybackSpeedChange: (Float) -> Unit,
     onChooseVideos: () -> Unit,
     onScreenOrientationChange: (Int) -> Unit,
+    screenOrientation: Int = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
     onReplaceSource: (String) -> Unit,
     resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
     onResizeModeChange: (Int) -> Unit = {},
@@ -357,8 +360,8 @@ fun CompareScreen(
     onRoiChange: (RectF?) -> Unit,
 ) {
     val configuration = LocalConfiguration.current
-    val layout = WorkspaceLayout.forWidth(configuration.screenWidthDp)
-    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val layout = WorkspaceLayout.resolve(configuration.screenWidthDp, configuration.screenHeightDp)
+    val isLandscape = layout == WorkspaceLayout.SHORT_LANDSCAPE
     val snackbarHostState = remember { SnackbarHostState() }
     val page = if (destination == AppDestination.INSPECT) ComparePage.INSPECT else ComparePage.WORKSPACE
     var isRoiMode by remember { mutableStateOf(false) }
@@ -469,7 +472,12 @@ fun CompareScreen(
         )
     }
     val controlDrawerContent: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.88f).dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
             Row(
                 Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -488,9 +496,8 @@ fun CompareScreen(
     if (layout == WorkspaceLayout.MOBILE && controlDrawerOpen) {
         ModalBottomSheet(
             onDismissRequest = { onControlDrawerOpenChange(false) },
-            dragHandle = null,
             shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 0.dp,
         ) {
             controlDrawerContent()
@@ -499,19 +506,9 @@ fun CompareScreen(
 
     var showSettingsSheet by remember { mutableStateOf(false) }
     var licenseVisible by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = {
-            SnackbarHost(snackbarHostState) { snackbarData ->
-                Snackbar(
-                    snackbarData = snackbarData,
-                    shape = RoundedCornerShape(20.dp),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    actionColor = MaterialTheme.colorScheme.primary,
-                )
-            }
-        },
         bottomBar = {},
         topBar = {
             if (!(isLandscape && page == ComparePage.WORKSPACE)) {
@@ -708,18 +705,28 @@ fun CompareScreen(
         }
         }
     }
+    }
+    // UI-21：窗口级顶层通知，浮在弹窗之上（基准 z-index 40）
+    TopLevelSnackbarHost(snackbarHostState)
     if (layout == WorkspaceLayout.DESKTOP && controlDrawerOpen) {
         Dialog(
             onDismissRequest = { onControlDrawerOpenChange(false) },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             Box(Modifier.fillMaxSize()) {
-                Surface(
-                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(380.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 12.dp,
-                ) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                // 基准宽屏 panel：顶部 64px 起、宽 min(400, 45vw)、左侧 extraLarge 圆角、右锚到底
+                BoxWithConstraints(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
+                    Surface(
+                        Modifier
+                            .padding(top = 64.dp)
+                            .widthIn(max = 400.dp)
+                            .fillMaxWidth(0.45f)
+                            .fillMaxHeight(),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
+                        shadowElevation = 12.dp,
+                    ) {
+                        // 滚动在 controlDrawerContent 内部（与手机弹层共享），这里不能包 verticalScroll
                         controlDrawerContent()
                     }
                 }
@@ -727,25 +734,52 @@ fun CompareScreen(
         }
     }
     if (screenOrientationOpen) {
-        ModalBottomSheet(onDismissRequest = { screenOrientationOpen = false }) {
-            Text("屏幕方向", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(24.dp, 8.dp))
-            val options = listOf(
-                "跟随设备" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
-                "竖屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
-                "横屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+        val density = LocalDensity.current
+        val topPx = WindowInsets.statusBars.getTop(density) + with(density) { 64.dp.roundToPx() }
+        val orientationPopoverProvider = remember(density, topPx) {
+            FixedTopEndPopoverPositionProvider(
+                marginPx = with(density) { 12.dp.roundToPx() },
+                topPx = topPx,
             )
-            options.forEach { (label, value) ->
-                Row(
-                    Modifier.fillMaxWidth().clickable {
-                        onScreenOrientationChange(value)
-                        screenOrientationOpen = false
-                    }.padding(horizontal = 24.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+        }
+        Popup(popupPositionProvider = orientationPopoverProvider, onDismissRequest = { screenOrientationOpen = false }) {
+            BoxWithConstraints {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.width(248.dp.coerceAtMost(maxWidth - 16.dp)),
                 ) {
-                    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Column(Modifier.padding(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "屏幕方向",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = { screenOrientationOpen = false }) {
+                                Icon(Icons.Default.Close, "关闭", modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            listOf(
+                                "跟随设备" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+                                "竖屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+                                "横屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+                            ).forEachIndexed { index, (label, value) ->
+                                SegmentedButton(
+                                    selected = screenOrientation == value,
+                                    onClick = {
+                                        onScreenOrientationChange(value)
+                                        screenOrientationOpen = false
+                                    },
+                                    shape = SegmentedButtonDefaults.itemShape(index = index, count = 3),
+                                ) { Text(label) }
+                            }
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(24.dp))
         }
     }
     if (licenseVisible) {
@@ -757,83 +791,22 @@ fun CompareScreen(
         )
     }
     if (showSettingsSheet) {
-        Dialog(onDismissRequest = { showSettingsSheet = false }) {
-            Surface(
-                modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
-                shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                Column(
-                    Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
-                ) {
-                    Text(
-                        "设置",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                        modifier = Modifier.padding(vertical = 14.dp),
-                    )
-                    // 播放
-                    Text("播放", style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.primary), modifier = Modifier.padding(vertical = 8.dp))
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        com.example.videocompare.playback.DecoderMode.entries.forEachIndexed { index, mode ->
-                            SegmentedButton(
-                                selected = mode == decoderMode,
-                                onClick = { onDecoderModeChange(mode) },
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = com.example.videocompare.playback.DecoderMode.entries.size),
-                            ) { Text(mode.label) }
-                        }
-                    }
-                    Text(
-                        decoderMode.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    HorizontalDivider()
-                    // 外观
-                    Text("外观", style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.primary), modifier = Modifier.padding(vertical = 8.dp))
-                    Text("明暗模式", style = MaterialTheme.typography.bodyMedium)
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                        ThemeMode.entries.forEachIndexed { index, mode ->
-                            SegmentedButton(
-                                selected = mode == themeMode,
-                                onClick = { onThemeModeChange(mode) },
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = ThemeMode.entries.size),
-                            ) { Text(mode.label) }
-                        }
-                    }
-                    Text("配色方案", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
-                    PaletteSwatchGrid(palette) { onPaletteChange(it) }
-                    HorizontalDivider()
-                    // 诊断
-                    Text("诊断", style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.primary), modifier = Modifier.padding(vertical = 8.dp))
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("崩溃报告", style = MaterialTheme.typography.bodyLarge)
-                            if (crashReportAvailable) {
-                                Text("最近 1 条", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        TextButton(onClick = { onExportCrashReport() }) { Text("导出") }
-                    }
-                    HorizontalDivider()
-                    // 关于
-                    Text("关于", style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.primary), modifier = Modifier.padding(vertical = 8.dp))
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("版本", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                    }
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("开源许可", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { licenseVisible = true }) { Text("查看") }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showSettingsSheet = false }) { Text("完成") }
-                    }
-                }
-            }
+        Dialog(
+            onDismissRequest = { showSettingsSheet = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            SettingsDialogContent(
+                decoderMode = decoderMode,
+                onDecoderModeChange = onDecoderModeChange,
+                themeMode = themeMode,
+                onThemeModeChange = onThemeModeChange,
+                palette = palette,
+                onPaletteChange = onPaletteChange,
+                crashReportAvailable = crashReportAvailable,
+                onExportCrashReport = onExportCrashReport,
+                onOpenLicenses = { licenseVisible = true },
+                onDismiss = { showSettingsSheet = false },
+            )
         }
     }
 }
@@ -908,6 +881,22 @@ private fun VideoWorkspace(
     )
 }
 
+/** 基准 `.popover` 定位：固定屏幕右上角（top:64 right:12）。 */
+private class FixedTopEndPopoverPositionProvider(
+    private val marginPx: Int,
+    private val topPx: Int,
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset = IntOffset(
+        (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx),
+        topPx,
+    )
+}
+
 private class ToolbarPopoverPositionProvider(
     private val vertical: Boolean,
     private val gapPx: Int,
@@ -951,7 +940,7 @@ internal fun WorkspaceToolbar(
     val popoverPositionProvider = remember(vertical, density) {
         ToolbarPopoverPositionProvider(vertical, with(density) { 4.dp.roundToPx() })
     }
-    val buttons: @Composable () -> Unit = {
+    val leftButtons: @Composable () -> Unit = {
         FilledIconButton(onClick = onPlayPause) {
             Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "暂停全部" else "播放全部", modifier = Modifier.size(20.dp))
         }
@@ -1023,6 +1012,8 @@ internal fun WorkspaceToolbar(
         IconButton(onClick = onOpenControl) {
             Icon(Icons.Default.Tune, "打开控制面板", modifier = Modifier.size(20.dp))
         }
+    }
+    val rightButtons: @Composable () -> Unit = {
         IconButton(onClick = onOpenInspect) {
             Icon(Icons.Default.Visibility, "检查当前帧", modifier = Modifier.size(20.dp))
         }
@@ -1044,13 +1035,21 @@ internal fun WorkspaceToolbar(
     }
     Box(Modifier.fillMaxWidth()) {
         if (vertical) {
-            Column(Modifier.padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+            Column(Modifier.padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                leftButtons()
+                rightButtons()
+            }
         } else {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically,
-            ) { buttons() }
+            ) {
+                leftButtons()
+                // 基准宽屏 toolbar-spacer：检查/布局右靠
+                Spacer(Modifier.weight(1f))
+                rightButtons()
+            }
         }
     }
 }
@@ -1442,14 +1441,14 @@ internal fun VideoPane(
                         ){
                             Box {
                                 TextButton(
-                                    onClick = { speedMenuOpen = true },
+                                    onClick = { speedMenuOpen = true; sourceVolOpen = false },
                                     contentPadding = PaddingValues(horizontal = 4.dp),
                                     modifier = Modifier.height(20.dp),
                                 ) {
                                     Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White.copy(alpha = 0.92f), fontSize = 11.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
                                 }
                                 DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
-                                    listOf(0.5f, 1f, 2f).forEach { s ->
+                                    listOf(0.5f, 1f, 1.5f, 2f).forEach { s ->
                                         DropdownMenuItem(text = { Text(formatSpeed(s)) }, onClick = { speedMenuOpen = false; controls.onSourceSpeedChange(video.id, s) })
                                     }
                                 }
@@ -1477,7 +1476,7 @@ internal fun VideoPane(
                                 Box(
                                     Modifier.combinedClickable(
                                         onClick = { controls.onToggleMute(video.id) },
-                                        onLongClick = { sourceVolOpen = true },
+                                        onLongClick = { sourceVolOpen = true; moreMenuOpen = false; speedMenuOpen = false },
                                     ).size(44.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -1485,7 +1484,7 @@ internal fun VideoPane(
                                 }
                             }
                             Box {
-                                IconButton(onClick = { moreMenuOpen = true }, modifier = Modifier.size(44.dp)) {
+                                IconButton(onClick = { moreMenuOpen = true; sourceVolOpen = false }, modifier = Modifier.size(44.dp)) {
                                     Icon(Icons.Default.MoreVert, "更多", tint = Color.White, modifier = Modifier.size(22.dp))
                                 }
                                 DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {

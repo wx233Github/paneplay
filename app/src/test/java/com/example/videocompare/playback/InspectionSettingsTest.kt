@@ -6,7 +6,7 @@ import org.junit.Test
 class InspectionSettingsTest {
     @Test
     fun stepOptionsExposeThreeSupportedDurations() {
-        assertEquals(listOf(100L, 500L, 1_000L), InspectionSettings.stepOptionsMs)
+        assertEquals(listOf(40L, 200L, 1_000L), InspectionSettings.stepOptionsMs)
     }
 
     @Test

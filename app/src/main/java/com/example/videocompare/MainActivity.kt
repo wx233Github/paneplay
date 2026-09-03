@@ -206,6 +206,8 @@ class MainActivity : ComponentActivity() {
     private var playbackSpeed by mutableStateOf(1f)
     /** A-B 循环：起点/终点，-1 表示未设置；两者都有效且 end > start 时循环触发 */
     private var videoResizeMode by mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+    /** 方向偏好（D-06：不进会话文件，仅运行期/重建期保持），供 popover 选中态显示 */
+    private var screenOrientationPref by mutableIntStateOf(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
     private var loopStartMs by mutableLongStateOf(-1L)
     private var loopEndMs by mutableLongStateOf(-1L)
     private var sourceRoles by mutableStateOf(SourceRolePolicy.defaults(0))
@@ -473,7 +475,11 @@ class MainActivity : ComponentActivity() {
                          referenceFrameRate = referenceFrameRate(),
                         onStepModeChange = { mode -> stepMode = mode; saveSession() },
                          onChooseVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
-                         onScreenOrientationChange = { orientation -> requestedOrientation = orientation },
+                         onScreenOrientationChange = { orientation ->
+                             screenOrientationPref = orientation
+                             requestedOrientation = orientation
+                         },
+                         screenOrientation = screenOrientationPref,
                          resizeMode = videoResizeMode,
                          onResizeModeChange = { videoResizeMode = it },
                          onReloadSource = ::reloadSource,

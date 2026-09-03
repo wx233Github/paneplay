@@ -171,27 +171,27 @@ FPS 模式沿用现有 `FrameStepPolicy`，不把帧率错误地当作固定毫�
 
 | 编号 | 优先级 | 范围 | Android 当前 | 处理方向 |
 |---|---|---|---|---|
-| UI-01 | P0 | 设置 Dialog | 首页和播放页各自维护一套内容、宽度和内边距 | 抽共享 `SettingsDialogContent`，统一 HTML 结构和真实状态回调 |
-| UI-02 | P0 | 短横屏/PC | `isLandscape = width > height` 会把所有横屏设备当短横屏 | 区分短横屏、普通宽屏和手机竖屏 |
-| UI-03 | P0 | 检查页容器 | Android 使用多个 `InspectionCard`，HTML 使用无外层卡片 section | 按 HTML section 顺序和分隔关系重排，保留真实 surface |
-| UI-04 | P1 | 设置 Dialog 尺寸 | 首页最大 650dp，播放页最大 520dp | 统一为窗口宽度减 24dp、最大 520dp、最大高度 88% |
-| UI-05 | P1 | 设置诊断状态 | 首页禁用无报告导出，播放页语义不完全一致 | 共用真实 `crashReportAvailable` 和 disabled 语义 |
-| UI-06 | P1 | 设置滚动 | 两处滚动容器和 Dialog 属性不统一 | 共用滚动内容和关闭/完成行为 |
-| UI-07 | P1 | 控制面板 | 手机无基准拖拽把手，panel 边界和 header 行为不统一 | 补 handle、sticky header 和明确滚动边界 |
-| UI-08 | P1 | 控制按钮 | A-B、同步恢复、重置等仍复用 `FilterChip` | 按 HTML 使用 text/tonal button；不改变真实回调 |
-| UI-09 | P1 | 控制面板参数 | 步长应分为 FPS/s；偏移和闪烁值已按参数决定固定；单路速度缺 1.5x | 按第 3 节决定改 UI 和真实状态链 |
-| UI-10 | P1 | 检查页文案/归属 | 「对照」与「并排」、指标标题和分析/保存按钮位置不同 | 按 HTML section 和文案复现，保留真实分析目标 |
-| UI-11 | P1 | 窄屏 segmented | 5 项检查方式在 320dp 仍可能单行挤压 | 允许换行或采用等价的可操作连续分段布局 |
-| UI-12 | P1 | PC 工具条 | 普通宽屏缺 HTML 的 toolbar spacer | 普通宽屏左侧操作 + spacer + 检查/布局右侧；竖屏继续均分 |
-| UI-13 | P1 | PC 控制面板 | Android 380dp 居中靠右全高，HTML 从顶部 64px 开始、宽度 400/45vw | 按宽屏基准重建容器位置和宽度 |
-| UI-14 | P1 | PC 检查页 | Android 宽屏拆成左右两列，HTML 是单列 | 保持单列，宽屏只扩展内容宽度 |
-| UI-15 | P1 | 项目库宽屏 | Android 新建入口仍单列，HTML 为两列 action grid | 纳入宽屏首页布局复现 |
-| UI-16 | P1 | 方向选择 | Android 为 BottomSheet，HTML 为 popover segmented 且有当前选中态 | 复现方向 popover 和 selected 语义，保留真实旋转回调 |
-| UI-17 | P1 | tile transient panel | 单路音量条、速度菜单、更多菜单和隐藏状态缺少统一互斥模型 | 一个 tile 同时只允许一个 transient panel |
+| UI-01 | P0 | 设置 Dialog | 首页和播放页各自维护一套内容、宽度和内边距 | 抽共享 `SettingsDialogContent`，统一 HTML 结构和真实状态回调 |【已实施 2026-09-04】
+| UI-02 | P0 | 短横屏/PC | `isLandscape = width > height` 会把所有横屏设备当短横屏 | 区分短横屏、普通宽屏和手机竖屏 |【已实施 2026-09-04】
+| UI-03 | P0 | 检查页容器 | Android 使用多个 `InspectionCard`，HTML 使用无外层卡片 section | 按 HTML section 顺序和分隔关系重排，保留真实 surface |【已实施 2026-09-04】
+| UI-04 | P1 | 设置 Dialog 尺寸 | 首页最大 650dp，播放页最大 520dp | 统一为窗口宽度减 24dp、最大 520dp、最大高度 88% |【已实施 2026-09-04】
+| UI-05 | P1 | 设置诊断状态 | 首页禁用无报告导出，播放页语义不完全一致 | 共用真实 `crashReportAvailable` 和 disabled 语义 |【已实施 2026-09-04】
+| UI-06 | P1 | 设置滚动 | 两处滚动容器和 Dialog 属性不统一 | 共用滚动内容和关闭/完成行为 |【已实施 2026-09-04】
+| UI-07 | P1 | 控制面板 | 手机无基准拖拽把手，panel 边界和 header 行为不统一 | 补 handle、sticky header 和明确滚动边界 |【已实施 2026-09-04】
+| UI-08 | P1 | 控制按钮 | A-B、同步恢复、重置等仍复用 `FilterChip` | 按 HTML 使用 text/tonal button；不改变真实回调 |【已实施 2026-09-04】
+| UI-09 | P1 | 控制面板参数 | 步长应分为 FPS/s；偏移和闪烁值已按参数决定固定；单路速度缺 1.5x | 按第 3 节决定改 UI 和真实状态链 |【已实施 2026-09-04】
+| UI-10 | P1 | 检查页文案/归属 | 「对照」与「并排」、指标标题和分析/保存按钮位置不同 | 按 HTML section 和文案复现，保留真实分析目标 |【已实施 2026-09-04】
+| UI-11 | P1 | 窄屏 segmented | 5 项检查方式在 320dp 仍可能单行挤压 | 允许换行或采用等价的可操作连续分段布局 |【已实施 2026-09-04】
+| UI-12 | P1 | PC 工具条 | 普通宽屏缺 HTML 的 toolbar spacer | 普通宽屏左侧操作 + spacer + 检查/布局右侧；竖屏继续均分 |【已实施 2026-09-04】
+| UI-13 | P1 | PC 控制面板 | Android 380dp 居中靠右全高，HTML 从顶部 64px 开始、宽度 400/45vw | 按宽屏基准重建容器位置和宽度 |【已实施 2026-09-04】
+| UI-14 | P1 | PC 检查页 | Android 宽屏拆成左右两列，HTML 是单列 | 保持单列，宽屏只扩展内容宽度 |【已实施 2026-09-04】
+| UI-15 | P1 | 项目库宽屏 | Android 新建入口仍单列，HTML 为两列 action grid | 纳入宽屏首页布局复现 |【已实施 2026-09-04】
+| UI-16 | P1 | 方向选择 | Android 为 BottomSheet，HTML 为 popover segmented 且有当前选中态 | 复现方向 popover 和 selected 语义，保留真实旋转回调 |【已实施 2026-09-04】
+| UI-17 | P1 | tile transient panel | 单路音量条、速度菜单、更多菜单和隐藏状态缺少统一互斥模型 | 一个 tile 同时只允许一个 transient panel |【已实施 2026-09-04】
 | UI-18 | P1 | PC 无障碍/键盘 | Android 缺少 HTML tile focus、菜单 focus trap、焦点恢复和 hover 等价行为 | 按 T-13/T-14 实测后补语义，不凭截图猜交互 |
 | UI-19 | P2 | reduced motion | HTML 支持 `prefers-reduced-motion`，Android 未见统一分支 | 使用系统动画偏好决定是否缩短非必要过渡 |
 | UI-20 | P2 | snackbar | HTML 支持滑动关闭，Android 使用标准 M3 Snackbar | 暂保 M3，除非明确要求逐行为复现 |
-| UI-21 | P1 | 弹窗层级 | 真机反馈通知被弹窗盖住：`SnackbarHost` 在 Scaffold 内，Dialog/ModalBottomSheet 是独立窗口天然更高；基准 `.snackbar z-index:40 > 弹层 31`，通知应浮在弹窗上面 | 弹窗/抽屉打开时状态提示不可见 | 评估窗口级 Popup snackbar（Activity 根部渲染），真机验证与 Dialog 的窗口层级关系后替换两页 Scaffold 通知通道 |
+| UI-21 | P1 | 弹窗层级 | 真机反馈通知被弹窗盖住：`SnackbarHost` 在 Scaffold 内，Dialog/ModalBottomSheet 是独立窗口天然更高；基准 `.snackbar z-index:40 > 弹层 31`，通知应浮在弹窗上面 | 弹窗/抽屉打开时状态提示不可见 | 评估窗口级 Popup snackbar（Activity 根部渲染），真机验证与 Dialog 的窗口层级关系后替换两页 Scaffold 通知通道 |【已实施 2026-09-04】
 
 ## 8. 实施顺序
 
