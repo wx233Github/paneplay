@@ -153,6 +153,18 @@ Android 端**多路视频同框同步观察**工具：把参考（REF）、超�
 
 **下一步**：真机验收（清单见 `ui-prototype/MD3-LIVE-DEVICE-ACCEPTANCE.md`，D1-D31），重点 D22（G17 全音频回退）/D16（全屏 surface）/D17（方向重建丢状态）。本机无 Android 设备，需设备注入后逐项确认。
 
+## 会话交接（2026-09-03）：审计账本 P0/P1 状态正确性修复完成
+
+md3-live 全量复现审计（`ui-prototype/MD3-LIVE-FULL-REPRODUCTION-AUDIT.md`，10 轮审计整理成的统一账本）实施收官：A-01～A-32 全部 `RESOLVED`。提交 `c14cdb1`（P0+P1 状态与证据链）与 `e99f0e4`（A-32 时长/规格未知态）。
+
+- **P0 状态链**：ROI 三态（关编辑/双击不再删 ROI）+ 即时保存；角色变更统一归一化为恰好一个 REF；参考路错误不再进 degraded；detached 路守卫覆盖 playSource/playSourceAt/correctDrift/全局 seek，暂停态单路 seek 保持暂停；检查页统一用 `inspectionPositionMs`；暂停帧提取 finally 收尾；复合 PNG 差异图+ROI 高度修正；PNG 写入失败删除残留 MediaStore 记录。
+- **会话恢复链**：恢复期间 `isRestoringSession` 禁止中途 `saveSession()`（防默认状态覆盖磁盘）；进程死亡恢复 `persistSession=false`；`onDestroy` 取消 `mediaLoadJob`；`restorePositionJob` 取消退路旧位置写入新播放器。
+- **重建恢复**：解码切换/换源共用 `restorePerSourcePlaybackState`（每路偏移/速度/音量/静音 + detached 标记与位置，位置等全部 READY 后恢复）。
+- **持久化扩展**：session 新增 `sourceSpeeds`/`videoOverlayEnabled`（codec 27→29，旧会话回退全局速度/默认开）。
+- **导入与错误路径**：分享导入补持久权限尝试与不可持久化提示、截断反馈；元数据读取失败状态提示；错误重试改走 `reloadSource` 统一恢复链（清错误态/降级集合）；blocked 层「关闭」改真实「更换视频」。
+- **A-32 收敛**：四态简化为两条显示规则——tile 总时长 ≤0 显示 `--:--`（`formatDuration`），规格空显示「未知规格」/「媒体信息未知」（0×0 不直出）。
+- **遗留**：工作区 `ui-prototype/index.html` 有一处非本轮产生的改动（旧 v4.2 原型被清空约 760 行），未提交未回滚，待用户定夺。
+
 **注意**：pi-web 的 magic-context 打 tag 补丁在 `node_modules` 的 `dist/index.js`，`pi update`/重装会覆盖，需按记忆 #130 重打。
 
 ## 静态原型现状（2026-08-25，截图布局重构）
