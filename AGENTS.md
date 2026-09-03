@@ -163,6 +163,7 @@ md3-live 全量复现审计（`ui-prototype/MD3-LIVE-FULL-REPRODUCTION-AUDIT.md`
 - **持久化扩展**：session 新增 `sourceSpeeds`/`videoOverlayEnabled`（codec 27→29，旧会话回退全局速度/默认开）。
 - **导入与错误路径**：分享导入补持久权限尝试与不可持久化提示、截断反馈；元数据读取失败状态提示；错误重试改走 `reloadSource` 统一恢复链（清错误态/降级集合）；blocked 层「关闭」改真实「更换视频」。
 - **A-32 收敛**：四态简化为两条显示规则——tile 总时长 ≤0 显示 `--:--`（`formatDuration`），规格空显示「未知规格」/「媒体信息未知」（0×0 不直出）。
+- **单路步进语义（T-03 拍板）**：视频中央前进/后退按钮改为单路步进 `stepSource`（走 `seekSource`，继承 detached/暂停保持语义，复用全局步进模式/步长），不再步进全局时间轴；`PerVideoControls.onStep` 签名为 `(String, Long)`，CompareScreen 顶层旧 `onStep` 死参数已删。
 - **遗留**：工作区 `ui-prototype/index.html` 有一处非本轮产生的改动（旧 v4.2 原型被清空约 760 行），未提交未回滚，待用户定夺。
 
 **注意**：pi-web 的 magic-context 打 tag 补丁在 `node_modules` 的 `dist/index.js`，`pi update`/重装会覆盖，需按记忆 #130 重打。
