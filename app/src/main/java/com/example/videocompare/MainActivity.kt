@@ -220,6 +220,8 @@ class MainActivity : ComponentActivity() {
     private var overlayOpacity by mutableLongStateOf(50L)
     private var wipePosition by mutableLongStateOf(50L)
     private var frameInspectionPair by mutableStateOf<FramePair?>(null)
+    /** 暂停帧检查弹窗显示开关：pair 进检查页自动提取，弹窗由「打开暂停帧检查」显式打开 */
+    private var showFrameInspectionDialog by mutableStateOf(false)
     private var frameInspectionPositionMs by mutableLongStateOf(0L)
     private var inspectionPositionMs by mutableLongStateOf(0L)
     private var isVideoOverlayEnabled by mutableStateOf(true)
@@ -443,6 +445,9 @@ class MainActivity : ComponentActivity() {
                             }
                             if (destination == AppDestination.INSPECT) {
                                 inspectionPositionMs = logicalPositionMs
+                                // 进检查页自动提取 pair：检查方式直接生效（无需手动开暂停帧弹窗）
+                                showFrameInspectionDialog = false
+                                extractInspectionPair()
                             } else {
                                 clearInspectionEvidence()
                             }
@@ -534,7 +539,11 @@ class MainActivity : ComponentActivity() {
                              },
                          ),
                          onSyncRestore = {
+                             // 恢复 = 回到完全同步状态：位置对齐 + 每路速度重置回全局速度
+                             sourceSpeeds.clear()
+                             coordinator.restoreAllSpeedsTo(playbackSpeed)
                              coordinator.syncRestore(logicalPositionMs, SystemClock.elapsedRealtime(), resume = isPlaying)
+                             saveSession()
                              statusMessage = "已同步恢复：全部路重新对齐到逻辑位置"
                          },
                          brightness = screenBrightness,
@@ -655,7 +664,9 @@ class MainActivity : ComponentActivity() {
                         onDismissAnalysis = { analysisMessage = null },
                         onOpenFrameInspection = ::openFrameInspection,
                          frameInspectionPair = frameInspectionPair,
+                         showFrameInspectionDialog = showFrameInspectionDialog,
                          onDismissFrameInspection = {
+                             showFrameInspectionDialog = false
                              frameInspectionPair = null
                              frameInspectionPositionMs = 0L
                          },
@@ -1454,9 +1465,12 @@ class MainActivity : ComponentActivity() {
                     val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return@all false
                     readyStates[sourceId] == true && players.getOrNull(index)?.isPlaying == true
                 }
-                // A-B 循环：播放到终点自动跳回起点（seek 对齐 → 统一恢复，状态机复用）
-                if (isPlaying && loopStartMs >= 0L && loopEndMs > loopStartMs && logicalPositionMs >= loopEndMs) {
+                // A-B 循环：播放到终点自动跳回起点（seek 对齐 → 统一恢复，状态机复用）；
+                // seekApplying 守卫防止对齐期间反复排队；REF ENDED 后由 seek 自然离开 ENDED 继续循环。
+                if (isPlaying && !seekApplying && loopStartMs >= 0L && loopEndMs > loopStartMs && logicalPositionMs >= loopEndMs) {
                     seek(loopStartMs, resume = true)
+                    // detached 路也拉回循环起点（保持独立标记），避免画面越走越散
+                    coordinator.seekDetachedTo(loopStartMs)
                 } else if (isPlaying && !seekApplying && activePlayersReady) {
                     coordinator.correctDrift(logicalPositionMs, nowMs = SystemClock.elapsedRealtime())
                 }
@@ -1897,6 +1911,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openFrameInspection() {
+        showFrameInspectionDialog = true
+        extractInspectionPair()
+    }
+
+    /** 进检查页自动提取 pair：检查方式直接生效，无需手动打开暂停帧弹窗。 */
+    private fun extractInspectionPair() {
         if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
         val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
         val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: return
@@ -1908,6 +1928,7 @@ class MainActivity : ComponentActivity() {
         val generation = mediaLoadGeneration
         frameInspectionPositionMs = positionMs
         frameInspectionPair = null
+        // 检查页本身已冻结（进入时暂停全部播放器），这里幂等保险
         coordinator.pause()
         isPlaying = false
         isFrameOperationRunning = true

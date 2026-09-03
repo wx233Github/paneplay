@@ -51,6 +51,8 @@ fun SettingsDialogContent(
     val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
     Surface(
         modifier = Modifier
+            // 基准 .dialog 宽 min(520px, 100vw-24px)：两侧各留 12dp，不满屏贴边
+            .padding(horizontal = 12.dp)
             .fillMaxWidth()
             .widthIn(max = 520.dp),
         shape = MaterialTheme.shapes.extraLarge,
@@ -108,9 +110,8 @@ fun SettingsDialogContent(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("崩溃报告", style = MaterialTheme.typography.bodyLarge)
-                        if (crashReportAvailable) {
-                            Text("最近 1 条", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        // 基准恒显「最近 1 条」副文本，无报告时也显示
+                        Text("最近 1 条", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = onExportCrashReport, enabled = crashReportAvailable) { Text("导出") }
                 }

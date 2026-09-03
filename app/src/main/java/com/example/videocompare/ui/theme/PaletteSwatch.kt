@@ -6,14 +6,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
@@ -30,24 +32,35 @@ import androidx.compose.ui.unit.sp
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PaletteSwatchGrid(selected: AppPalette, modifier: Modifier = Modifier, onSelect: (AppPalette) -> Unit) {
-    FlowRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        AppPalette.entries.forEach { p ->
-            PaletteSwatch(p, p == selected) { onSelect(p) }
+    // 基准 .palette-grid：固定 4 列等宽（7 个时末行 3 个靠左）
+    BoxWithConstraints(modifier) {
+        val itemWidth = (maxWidth - 8.dp * 3) / 4
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppPalette.entries.take(4).forEach { p ->
+                PaletteSwatch(p, p == selected, itemWidth) { onSelect(p) }
+            }
+        }
+        if (AppPalette.entries.size > 4) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AppPalette.entries.drop(4).forEach { p ->
+                    PaletteSwatch(p, p == selected, itemWidth) { onSelect(p) }
+                }
+            }
         }
     }
 }
 
 @Composable
-fun PaletteSwatch(p: AppPalette, selected: Boolean, onClick: () -> Unit) {
+fun PaletteSwatch(p: AppPalette, selected: Boolean, itemWidth: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     Column(
-        Modifier.width(64.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
-            .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+        Modifier.width(itemWidth)
+            .clip(MaterialTheme.shapes.medium)
+            // 基准未选中透明底 + outline 描边，选中 secondary-container
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

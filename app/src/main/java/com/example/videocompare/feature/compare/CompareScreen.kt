@@ -163,6 +163,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -337,6 +338,7 @@ fun CompareScreen(
     syncTelemetry: Map<String, com.example.videocompare.playback.SyncTelemetry>,
     onOpenFrameInspection: () -> Unit,
     frameInspectionPair: FramePair?,
+    showFrameInspectionDialog: Boolean,
     onDismissFrameInspection: () -> Unit,
     onSaveObservation: () -> Unit,
     onCaptureReferenceFrame: () -> Unit,
@@ -405,7 +407,7 @@ fun CompareScreen(
             shape = RoundedCornerShape(16.dp),
         )
     }
-    frameInspectionPair?.let { pair ->
+    if (showFrameInspectionDialog) frameInspectionPair?.let { pair ->
         FrameInspectionDialog(
             reference = pair.reference,
             target = pair.target,
@@ -530,20 +532,6 @@ fun CompareScreen(
                             onClick = { closeMore(); screenOrientationOpen = true },
                         )
                         DropdownMenuItem(
-                            text = { Text("切换布局") },
-                            leadingIcon = { Icon(Icons.Default.GridView, null) },
-                            onClick = {
-                                closeMore()
-                                onDisplayModeChange(
-                                    when (displayMode) {
-                                        ComparisonDisplayMode.SPLIT -> ComparisonDisplayMode.COMPACT
-                                        ComparisonDisplayMode.COMPACT -> ComparisonDisplayMode.SAME_CANVAS
-                                        ComparisonDisplayMode.SAME_CANVAS -> ComparisonDisplayMode.SPLIT
-                                    },
-                                )
-                            },
-                        )
-                        DropdownMenuItem(
                             text = { Text("重新选择视频") },
                             leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
                             onClick = { closeMore(); onChooseVideos() },
@@ -589,6 +577,9 @@ fun CompareScreen(
                     blinkIntervalMs = blinkIntervalMs,
                     onBlinkIntervalChange = onBlinkIntervalChange,
                     wipePosition = wipePosition,
+                    overlayOpacity = overlayOpacity,
+                    inspectionPair = frameInspectionPair,
+                    frameDialogOpen = showFrameInspectionDialog,
                     isVideoOverlayEnabled = isVideoOverlayEnabled,
                     performanceOverlayEnabled = performanceOverlayEnabled,
                     performanceStates = performanceStates,
@@ -957,7 +948,11 @@ internal fun WorkspaceToolbar(
             Icon(Icons.Default.Sync, "同步恢复", modifier = Modifier.size(20.dp))
         }
         Box {
-            IconButton(onClick = { volumeMenuOpen = true; brightnessMenuOpen = false; onPopoverOpen() }) {
+            IconButton(onClick = {
+                volumeMenuOpen = !volumeMenuOpen
+                brightnessMenuOpen = false
+                if (volumeMenuOpen) onPopoverOpen()
+            }) {
                 Icon(
                     if (isMuted || audioVolumePercent == 0L) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
                     "音量",
@@ -965,7 +960,12 @@ internal fun WorkspaceToolbar(
                 )
             }
             if (volumeMenuOpen) {
-                Popup(popupPositionProvider = popoverPositionProvider, onDismissRequest = { volumeMenuOpen = false }) {
+                Popup(
+                    popupPositionProvider = popoverPositionProvider,
+                    onDismissRequest = { volumeMenuOpen = false },
+                    // focusable：外点/返回键触发 dismiss（基准 document click 关闭语义）
+                    properties = PopupProperties(focusable = true),
+                ) {
                     BoxWithConstraints {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -994,11 +994,19 @@ internal fun WorkspaceToolbar(
             }
         }
         Box {
-            IconButton(onClick = { brightnessMenuOpen = true; volumeMenuOpen = false; onPopoverOpen() }) {
+            IconButton(onClick = {
+                brightnessMenuOpen = !brightnessMenuOpen
+                volumeMenuOpen = false
+                if (brightnessMenuOpen) onPopoverOpen()
+            }) {
                 Icon(Icons.Default.BrightnessMedium, "屏幕亮度", modifier = Modifier.size(20.dp))
             }
             if (brightnessMenuOpen) {
-                Popup(popupPositionProvider = popoverPositionProvider, onDismissRequest = { brightnessMenuOpen = false }) {
+                Popup(
+                    popupPositionProvider = popoverPositionProvider,
+                    onDismissRequest = { brightnessMenuOpen = false },
+                    properties = PopupProperties(focusable = true),
+                ) {
                     BoxWithConstraints {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -1261,6 +1269,10 @@ internal fun VideoPane(
     forceTextureView: Boolean = false,
     isInspectionTarget: Boolean = false,
     inspectionMode: InspectionMode? = null,
+    /** 检查页 pair：非空且模式非「并排」时，在冻结目标 tile 上渲染帧对比层 */
+    inspectionPair: com.example.videocompare.analysis.FramePair? = null,
+    inspectionOverlayOpacity: Long = 50L,
+    inspectionBlinkIntervalMs: Long = 500L,
     wipePosition: Long = 50L,
     stretch: Boolean = false,
     resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
@@ -1662,38 +1674,21 @@ internal fun VideoPane(
                             )
                         }
                     }
-                    if (isInspectionTarget && inspectionMode == InspectionMode.WIPE) {
-                        val wipeX = wipePosition.coerceIn(0L, 100L) / 100f
-                        Canvas(Modifier.fillMaxSize()) {
-                            val x = size.width * wipeX
-                            drawLine(
-                                color = MediaTokens.roiBorder,
-                                start = Offset(x, 0f),
-                                end = Offset(x, size.height),
-                                strokeWidth = 3.dp.toPx(),
-                            )
-                        }
-                        Text(
-                            "擦除对比 ${wipePosition}%",
-                            modifier = Modifier.align(Alignment.TopCenter).padding(6.dp),
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelSmall,
+                    // 检查页帧对比层：pair 就绪后直接生效（并排模式显示冻结 surface 本身，不叠加）
+                    if (isInspectionTarget && inspectionPair != null && inspectionMode != null && inspectionMode != InspectionMode.SPLIT) {
+                        FrameInspectionImage(
+                            reference = inspectionPair.reference,
+                            target = inspectionPair.target,
+                            mode = inspectionMode,
+                            overlayOpacity = inspectionOverlayOpacity,
+                            wipePosition = wipePosition,
+                            roi = roiRect?.let { com.example.videocompare.analysis.NormalizedRoi(it.left, it.top, it.right, it.bottom) },
+                            blinkIntervalMs = inspectionBlinkIntervalMs,
                         )
                     }
-                    if (isInspectionTarget && inspectionMode == InspectionMode.HEATMAP) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            drawRect(
-                                brush = androidx.compose.ui.graphics.Brush.linearGradient(
-                                    colors = listOf(
-                                        MediaTokens.diffBlue,
-                                        MediaTokens.diffOrange,
-                                        MediaTokens.diffRed,
-                                    ),
-                                ),
-                            )
-                        }
+                    else if (isInspectionTarget && inspectionPair == null && inspectionMode != null && inspectionMode != InspectionMode.SPLIT) {
                         Text(
-                            "热力图 · 打开暂停帧检查查看像素级差异",
+                            "正在提取对比帧…",
                             modifier = Modifier.align(Alignment.TopCenter).padding(6.dp),
                             color = Color.White,
                             style = MaterialTheme.typography.labelSmall,

@@ -120,7 +120,7 @@ fun FrameInspectionDialog(
 }
 
 @Composable
-private fun FrameInspectionImage(
+internal fun FrameInspectionImage(
     reference: Bitmap,
     target: Bitmap,
     mode: InspectionMode,

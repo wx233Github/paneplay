@@ -71,6 +71,9 @@ internal fun InspectionPage(
     blinkIntervalMs: Long,
     onBlinkIntervalChange: (Long) -> Unit,
     wipePosition: Long,
+    overlayOpacity: Long,
+    inspectionPair: com.example.videocompare.analysis.FramePair?,
+    frameDialogOpen: Boolean,
     isVideoOverlayEnabled: Boolean,
     performanceOverlayEnabled: Boolean,
     performanceStates: Map<String, PerformanceSessionState>,
@@ -116,6 +119,9 @@ internal fun InspectionPage(
             isSeeking = isSeeking,
             displayMode = displayMode,
             inspectionMode = inspectionMode,
+            inspectionPair = inspectionPair,
+            frameDialogOpen = frameDialogOpen,
+            overlayOpacity = overlayOpacity,
             wipePosition = wipePosition,
             blinkIntervalMs = blinkIntervalMs,
             isVideoOverlayEnabled = isVideoOverlayEnabled,
@@ -192,6 +198,9 @@ private fun InspectionVisual(
     isSeeking: Boolean,
     displayMode: ComparisonDisplayMode,
     inspectionMode: InspectionMode,
+    inspectionPair: com.example.videocompare.analysis.FramePair?,
+    frameDialogOpen: Boolean,
+    overlayOpacity: Long,
     wipePosition: Long,
     blinkIntervalMs: Long,
     isVideoOverlayEnabled: Boolean,
@@ -220,9 +229,11 @@ private fun InspectionVisual(
                 isSeeking = isSeeking,
                 displayMode = displayMode,
                 inspectionMode = inspectionMode,
+                inspectionPair = if (frameDialogOpen) null else inspectionPair,
                 wipePosition = wipePosition,
                 liveComparisonMode = LiveComparisonMode.SYNC,
                 blinkIntervalMs = blinkIntervalMs,
+                overlayOpacity = overlayOpacity,
                 isVideoOverlayEnabled = isVideoOverlayEnabled,
                 performanceOverlayEnabled = performanceOverlayEnabled,
                 performanceStates = performanceStates,
@@ -377,7 +388,6 @@ private fun InspectionTools(
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onOpenFrameInspection) { Text("查看像素") }
                     Button(onClick = onSaveObservation, enabled = !isFrameOperationRunning) { Text("保存观察") }
                 }
         }

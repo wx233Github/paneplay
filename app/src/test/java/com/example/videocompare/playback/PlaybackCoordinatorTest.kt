@@ -483,6 +483,55 @@ class PlaybackCoordinatorTest {
         assertEquals(0f, second.volume)
     }
 
+    @Test
+    fun playAtResumesDetachedSourceWithoutRealigning() {
+        val reference = FakePlayer("video-0", 10_000L, positionMs = 4_000L)
+        val detached = FakePlayer("video-1", 10_000L, positionMs = 8_000L)
+        val coordinator = PlaybackCoordinator(listOf(reference, detached))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+        coordinator.seekSource("video-1", 8_000L)
+
+        coordinator.playAt(4_000L)
+
+        // detached 路接受全局播放，但保持自身位置不被拉回逻辑位置
+        assertTrue(detached.isPlaying)
+        assertEquals(8_000L, detached.positionMs)
+        // 仅 seekSource 那一次：playAt 不再对 detached 路重新定位
+        assertEquals(1, detached.seekCount)
+    }
+
+    @Test
+    fun seekDetachedToPullsDetachedBackToLoopStartKeepingFlag() {
+        val reference = FakePlayer("video-0", 10_000L, positionMs = 4_000L)
+        val detached = FakePlayer("video-1", 10_000L, positionMs = 8_000L)
+        val coordinator = PlaybackCoordinator(listOf(reference, detached))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+        coordinator.setOffset("video-1", 500L)
+        coordinator.seekSource("video-1", 8_000L)
+
+        coordinator.seekDetachedTo(4_000L)
+
+        // 拉回循环起点+offset，但 detached 标记保留（不重回同步集合）
+        assertEquals(4_500L, detached.positionMs)
+        assertTrue(coordinator.isSourceDetached("video-1"))
+    }
+
+    @Test
+    fun restoreAllSpeedsToClearsPerSourceOverrides() {
+        val reference = FakePlayer("video-0", 10_000L)
+        val other = FakePlayer("video-1", 10_000L)
+        val coordinator = PlaybackCoordinator(listOf(reference, other))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+        coordinator.setSourcePlaybackSpeed("video-1", 2f)
+
+        coordinator.restoreAllSpeedsTo(1.5f)
+
+        // 全部路回到全局速度，单路覆盖被清除
+        assertEquals(1.5f, reference.playbackSpeed)
+        assertEquals(1.5f, other.playbackSpeed)
+        assertEquals(1.5f, coordinator.sourcePlaybackSpeed("video-1"))
+    }
+
     private class FakePlayer(
         override val sourceId: String,
         override val durationMs: Long,

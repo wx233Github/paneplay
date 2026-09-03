@@ -110,6 +110,19 @@ class PlaybackCoordinator(
         seekTo(logicalPositionMs, resume = resume, nowMs = nowMs)
     }
 
+    /** A-B 循环回跳：detached 路也 seek 到循环起点+offset，保持独立标记（不重回同步集合）。 */
+    fun seekDetachedTo(logicalPositionMs: Long) {
+        activePlayers().forEach { player ->
+            if (player.sourceId !in detachedSourceIds) return@forEach
+            val target = LogicalTime.playerPosition(
+                logicalPositionMs,
+                offsetsMs[player.sourceId] ?: 0L,
+                player.durationMs,
+            )
+            player.seekTo(target.coerceIn(0L, player.durationMs))
+        }
+    }
+
     fun playSourceAt(sourceId: String, logicalPositionMs: Long) {
         playersById[sourceId]?.let { player ->
             if (!player.isReady) {
@@ -144,8 +157,12 @@ class PlaybackCoordinator(
         if (inFlightSeek != null) return
         if (activePlayers().isEmpty()) return
         activePlayers().forEach { player ->
-            if (player.sourceId in detachedSourceIds) return@forEach
             if (!player.isReady && !player.isEnded) return@forEach
+            // detached 路保持自身位置，但接受全局播放（拍板语义：位置独立，播放/暂停跟随全局）
+            if (player.sourceId in detachedSourceIds) {
+                player.play()
+                return@forEach
+            }
             val targetPosition = LogicalTime.playerPosition(
                 logicalPositionMs,
                 offsetsMs[player.sourceId] ?: 0L,
@@ -323,6 +340,13 @@ class PlaybackCoordinator(
     fun setPlaybackSpeed(speed: Float) {
         basePlaybackSpeed = speed.coerceIn(0.25f, 2f)
         playersById.values.forEach { it.playbackSpeed = speedFor(it.sourceId) }
+    }
+
+    /** 同步恢复配套：清除全部单路覆盖，全部路回到全局速度。 */
+    fun restoreAllSpeedsTo(speed: Float) {
+        sourcePlaybackSpeeds.clear()
+        basePlaybackSpeed = speed.coerceIn(0.25f, 2f)
+        playersById.values.forEach { it.playbackSpeed = speed }
     }
 
     /** 每路独立速度：多路不同速会漂移，纠偏基准按该路设置值 */
