@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -29,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
@@ -73,7 +73,6 @@ internal fun InspectionPage(
     wipePosition: Long,
     overlayOpacity: Long,
     inspectionPair: com.example.videocompare.analysis.FramePair?,
-    frameDialogOpen: Boolean,
     isVideoOverlayEnabled: Boolean,
     performanceOverlayEnabled: Boolean,
     performanceStates: Map<String, PerformanceSessionState>,
@@ -87,11 +86,12 @@ internal fun InspectionPage(
     onOffsetChange: (String, Long) -> Unit,
     analysisTargetSource: String?,
     onAnalysisTargetChange: (String) -> Unit,
+    onOverlayOpacityChange: (Long) -> Unit,
+    onWipePositionChange: (Long) -> Unit,
     roiRect: RectF?,
     isRoiMode: Boolean,
     onRoiModeChange: (Boolean) -> Unit,
     onRoiChange: (RectF?) -> Unit,
-    onOpenFrameInspection: () -> Unit,
     onAnalyzeFrame: () -> Unit,
     analysisMessage: String?,
     analysisMetricSnapshot: ObservationMetricSnapshot?,
@@ -120,7 +120,6 @@ internal fun InspectionPage(
             displayMode = displayMode,
             inspectionMode = inspectionMode,
             inspectionPair = inspectionPair,
-            frameDialogOpen = frameDialogOpen,
             overlayOpacity = overlayOpacity,
             wipePosition = wipePosition,
             blinkIntervalMs = blinkIntervalMs,
@@ -149,13 +148,16 @@ internal fun InspectionPage(
             onInspectionModeChange = onInspectionModeChange,
             blinkIntervalMs = blinkIntervalMs,
             onBlinkIntervalChange = onBlinkIntervalChange,
+            overlayOpacity = overlayOpacity,
+            wipePosition = wipePosition,
             analysisTargetSource = analysisTargetSource,
             onAnalysisTargetChange = onAnalysisTargetChange,
+            onOverlayOpacityChange = onOverlayOpacityChange,
+            onWipePositionChange = onWipePositionChange,
             roiRect = roiRect,
             isRoiMode = isRoiMode,
             onRoiModeChange = onRoiModeChange,
             onRoiChange = onRoiChange,
-            onOpenFrameInspection = onOpenFrameInspection,
             onAnalyzeFrame = onAnalyzeFrame,
             analysisMessage = analysisMessage,
             analysisMetricSnapshot = analysisMetricSnapshot,
@@ -199,7 +201,6 @@ private fun InspectionVisual(
     displayMode: ComparisonDisplayMode,
     inspectionMode: InspectionMode,
     inspectionPair: com.example.videocompare.analysis.FramePair?,
-    frameDialogOpen: Boolean,
     overlayOpacity: Long,
     wipePosition: Long,
     blinkIntervalMs: Long,
@@ -229,7 +230,7 @@ private fun InspectionVisual(
                 isSeeking = isSeeking,
                 displayMode = displayMode,
                 inspectionMode = inspectionMode,
-                inspectionPair = if (frameDialogOpen) null else inspectionPair,
+                inspectionPair = inspectionPair,
                 wipePosition = wipePosition,
                 liveComparisonMode = LiveComparisonMode.SYNC,
                 blinkIntervalMs = blinkIntervalMs,
@@ -263,13 +264,16 @@ private fun InspectionTools(
     onInspectionModeChange: (InspectionMode) -> Unit,
     blinkIntervalMs: Long,
     onBlinkIntervalChange: (Long) -> Unit,
+    overlayOpacity: Long,
+    wipePosition: Long,
     analysisTargetSource: String?,
     onAnalysisTargetChange: (String) -> Unit,
+    onOverlayOpacityChange: (Long) -> Unit,
+    onWipePositionChange: (Long) -> Unit,
     roiRect: RectF?,
     isRoiMode: Boolean,
     onRoiModeChange: (Boolean) -> Unit,
     onRoiChange: (RectF?) -> Unit,
-    onOpenFrameInspection: () -> Unit,
     onAnalyzeFrame: () -> Unit,
     analysisMessage: String?,
     analysisMetricSnapshot: ObservationMetricSnapshot?,
@@ -297,12 +301,36 @@ private fun InspectionTools(
                     ) { Text(mode.label) }
                 }
             }
+            if (analysisTargetSource == null) {
+                Text(
+                    "未选择分析目标，检查方式无生效对象",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
             if (inspectionMode == InspectionMode.BLINK) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
                     listOf(250L, 500L, 1_000L).forEach { interval ->
                         CompactInspectionChip("${interval}ms", selected = blinkIntervalMs == interval) { onBlinkIntervalChange(interval) }
                     }
                 }
+            }
+            // 叠加/擦除的可调数值（与暂停帧弹窗同一状态，这里直接生效在冻结 tile 对比层）
+            when (inspectionMode) {
+                InspectionMode.OVERLAY -> SliderRow(
+                    label = "对比帧透明度",
+                    value = overlayOpacity.toFloat(),
+                    onValueChange = { onOverlayOpacityChange(it.toLong()) },
+                    valueLabel = "${overlayOpacity}%",
+                )
+                InspectionMode.WIPE -> SliderRow(
+                    label = "擦除位置",
+                    value = wipePosition.toFloat(),
+                    onValueChange = { onWipePositionChange(it.toLong()) },
+                    valueLabel = "${wipePosition}%",
+                )
+                else -> Unit
             }
         }
         HorizontalDivider()
@@ -350,13 +378,6 @@ private fun InspectionTools(
                     else -> Text("尚未生成指标。选择分析目标后执行当前帧分析。", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    InspectionActionButton(
-                        label = "打开暂停帧检查",
-                        icon = Icons.Default.PhotoCamera,
-                        primary = false,
-                        enabled = !isFrameOperationRunning,
-                        onClick = onOpenFrameInspection,
-                    )
                     InspectionActionButton(
                         label = if (isFrameOperationRunning) "正在分析当前帧…" else "分析当前帧",
                         icon = Icons.Default.Analytics,
@@ -492,5 +513,17 @@ internal fun FreezeBar(positionMs: Long, routeCount: Int) {
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
+    }
+}
+
+/** 检查方式数值滑杆行：label 左、mono 百分比右，与控制面板行风格一致 */
+@Composable
+private fun SliderRow(label: String, value: Float, onValueChange: (Float) -> Unit, valueLabel: String) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Text(valueLabel, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+        }
+        Slider(value = value, onValueChange = onValueChange, valueRange = 0f..100f)
     }
 }

@@ -1,48 +1,36 @@
 package com.example.videocompare.feature.compare
 
 import android.graphics.Bitmap
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.layout.padding
 import com.example.videocompare.analysis.HeatmapGenerator
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.videocompare.analysis.NormalizedRoi
 import com.example.videocompare.analysis.toPixels
 import com.example.videocompare.ui.theme.MediaTokens
@@ -50,75 +38,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun FrameInspectionDialog(
-    reference: Bitmap,
-    target: Bitmap,
-    mode: InspectionMode,
-    overlayOpacity: Long,
-    wipePosition: Long,
-    onModeChange: (InspectionMode) -> Unit,
-    onOverlayOpacityChange: (Long) -> Unit,
-    onWipePositionChange: (Long) -> Unit,
-    onDismiss: () -> Unit,
-    roi: NormalizedRoi? = null,
-    blinkIntervalMs: Long = 500L,
-    moreMenuContent: @Composable (close: () -> Unit) -> Unit = {},
-) {
-    var moreExpanded by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            Row {
-                Box {
-                    TextButton(onClick = { moreExpanded = true }) { Text("更多操作") }
-                    DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
-                        moreMenuContent { moreExpanded = false }
-                    }
-                }
-                TextButton(onClick = onDismiss) { Text("关闭") }
-            }
-        },
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Default.Compare,
-                    null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Text(" 暂停帧检查", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-            }
-        },
-        shape = RoundedCornerShape(14.dp),
-        text = {
-            Column {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(InspectionMode.SPLIT, InspectionMode.BLINK, InspectionMode.OVERLAY, InspectionMode.WIPE, InspectionMode.HEATMAP).forEach { option ->
-                        FilterChip(
-                            selected = mode == option,
-                            onClick = { onModeChange(option) },
-                            label = { Text(option.label) },
-                            modifier = Modifier.padding(end = 4.dp),
-                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary),
-                        )
-                    }
-                }
-                FrameInspectionImage(reference, target, mode, overlayOpacity, wipePosition, roi, blinkIntervalMs)
-                if (mode == InspectionMode.OVERLAY) {
-                    Text("对比帧透明度：$overlayOpacity%")
-                    Slider(overlayOpacity.toFloat(), { onOverlayOpacityChange(it.toLong()) }, valueRange = 0f..100f)
-                }
-                if (mode == InspectionMode.WIPE) {
-                    Text("擦除位置：$wipePosition%")
-                    Slider(wipePosition.toFloat(), { onWipePositionChange(it.toLong()) }, valueRange = 0f..100f)
-                }
-            }
-        },
-    )
-}
-
+/**
+ * 检查页/暂停帧共用的冻结帧对比渲染：五种检查方式（并排/叠加/擦除/热力图/闪烁）。
+ * 原属 FrameInspectionDialog，弹窗入口移除后检查页直接使用（2026-09-04）。
+ */
 @Composable
 internal fun FrameInspectionImage(
     reference: Bitmap,

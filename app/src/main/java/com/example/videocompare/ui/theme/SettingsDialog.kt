@@ -51,24 +51,26 @@ fun SettingsDialogContent(
     val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
     Surface(
         modifier = Modifier
-            // 基准 .dialog 宽 min(520px, 100vw-24px)：两侧各留 12dp，不满屏贴边
+            // 基准 .dialog 宽 min(520px, 100vw-24px)：两侧各留 12dp；用户拍板容器统一白色
             .padding(horizontal = 12.dp)
             .fillMaxWidth()
             .widthIn(max = 520.dp),
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
-        Column(
-            Modifier
-                .heightIn(max = maxDialogHeight)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
-        ) {
+        Column(Modifier.heightIn(max = maxDialogHeight)) {
             Text(
                 "设置",
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier.padding(top = 18.dp, bottom = 10.dp),
+                // 基准 .dialog h2 吸顶
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp).padding(horizontal = 18.dp),
             )
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp),
+            ) {
             SettingsSection("播放") {
                 SettingLabel("解码方式")
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -132,7 +134,12 @@ fun SettingsDialogContent(
                     TextButton(onClick = onOpenLicenses) { Text("查看") }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.End) {
+            }
+            // 「完成」固定底部（footer），内容超高时不再被滚动吞掉
+            Row(
+                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 18.dp).padding(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
                 Button(onClick = onDismiss) { Text("完成") }
             }
         }

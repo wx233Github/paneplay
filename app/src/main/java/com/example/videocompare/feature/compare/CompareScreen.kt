@@ -336,10 +336,7 @@ fun CompareScreen(
     onAnalysisTargetChange: (String) -> Unit,
     playbackTelemetry: Map<String, com.example.videocompare.playback.PlaybackTelemetry>,
     syncTelemetry: Map<String, com.example.videocompare.playback.SyncTelemetry>,
-    onOpenFrameInspection: () -> Unit,
     frameInspectionPair: FramePair?,
-    showFrameInspectionDialog: Boolean,
-    onDismissFrameInspection: () -> Unit,
     onSaveObservation: () -> Unit,
     onCaptureReferenceFrame: () -> Unit,
     onSaveDifferenceFrame: () -> Unit,
@@ -407,38 +404,6 @@ fun CompareScreen(
             shape = RoundedCornerShape(16.dp),
         )
     }
-    if (showFrameInspectionDialog) frameInspectionPair?.let { pair ->
-        FrameInspectionDialog(
-            reference = pair.reference,
-            target = pair.target,
-            mode = inspectionMode,
-            overlayOpacity = overlayOpacity,
-            wipePosition = wipePosition,
-            onModeChange = onInspectionModeChange,
-            onOverlayOpacityChange = onOverlayOpacityChange,
-            onWipePositionChange = onWipePositionChange,
-            onDismiss = onDismissFrameInspection,
-            roi = roiRect?.let { com.example.videocompare.analysis.NormalizedRoi(it.left, it.top, it.right, it.bottom) },
-            blinkIntervalMs = blinkIntervalMs,
-            moreMenuContent = { closeMore ->
-                DropdownMenuItem(
-                    text = { Text("保存参考帧") },
-                    leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
-                    onClick = { closeMore(); onCaptureReferenceFrame() },
-                )
-                DropdownMenuItem(
-                    text = { Text("保存差异图") },
-                    leadingIcon = { Icon(Icons.Default.Analytics, null) },
-                    onClick = { closeMore(); onSaveDifferenceFrame() },
-                )
-                DropdownMenuItem(
-                    text = { Text("重新选择视频") },
-                    leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
-                    onClick = { closeMore(); onChooseVideos() },
-                )
-            },
-        )
-    }
     val controlPanelContent: @Composable () -> Unit = {
         ControlDrawerPanel(
             videos = videos,
@@ -501,7 +466,7 @@ fun CompareScreen(
         ModalBottomSheet(
             onDismissRequest = { onControlDrawerOpenChange(false) },
             shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             tonalElevation = 0.dp,
         ) {
             controlDrawerContent()
@@ -579,7 +544,6 @@ fun CompareScreen(
                     wipePosition = wipePosition,
                     overlayOpacity = overlayOpacity,
                     inspectionPair = frameInspectionPair,
-                    frameDialogOpen = showFrameInspectionDialog,
                     isVideoOverlayEnabled = isVideoOverlayEnabled,
                     performanceOverlayEnabled = performanceOverlayEnabled,
                     performanceStates = performanceStates,
@@ -593,11 +557,12 @@ fun CompareScreen(
                     onOffsetChange = onOffsetChange,
                     analysisTargetSource = analysisTargetSource,
                     onAnalysisTargetChange = onAnalysisTargetChange,
+                    onOverlayOpacityChange = onOverlayOpacityChange,
+                    onWipePositionChange = onWipePositionChange,
                     roiRect = roiRect,
                     isRoiMode = isRoiMode,
                     onRoiModeChange = { isRoiMode = it },
                     onRoiChange = onRoiChange,
-                    onOpenFrameInspection = onOpenFrameInspection,
                     onAnalyzeFrame = onAnalyzeFrame,
                     analysisMessage = analysisMessage,
                     analysisMetricSnapshot = analysisMetricSnapshot,
@@ -720,7 +685,7 @@ fun CompareScreen(
                             .widthIn(max = 400.dp)
                             .fillMaxWidth(0.45f)
                             .fillMaxHeight(),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
                         shadowElevation = 12.dp,
                     ) {
@@ -744,7 +709,7 @@ fun CompareScreen(
             BoxWithConstraints {
                 Surface(
                     shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.width(248.dp.coerceAtMost(maxWidth - 16.dp)),
                 ) {
@@ -969,7 +934,7 @@ internal fun WorkspaceToolbar(
                     BoxWithConstraints {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
                         ) {
@@ -1010,7 +975,7 @@ internal fun WorkspaceToolbar(
                     BoxWithConstraints {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
                         ) {
@@ -1458,9 +1423,11 @@ internal fun VideoPane(
                     if (sourceVolOpen) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 0.dp).offset(y = (-56).dp),
+                            // 点音量条自身即关闭（此前只有点其他视频/其他区域才能关）
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 0.dp).offset(y = (-56).dp)
+                                .clickable { controls.onSourceVolumeOpenChange(null) },
                         ) {
                             PopoverSliderBar(
                                 icon = { Icon(Icons.Default.VolumeUp, "音量", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) },
@@ -1477,7 +1444,7 @@ internal fun VideoPane(
                         val previewFrame = controls.sourceSeekPreview?.frames?.firstOrNull()
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.align(Alignment.BottomCenter)
                                 .padding(horizontal = 8.dp)
@@ -1493,8 +1460,11 @@ internal fun VideoPane(
                     }
                     Box(Modifier.align(Alignment.BottomCenter).then(if (!isRoiMode) Modifier.pointerInput(video.id) {
                         detectTapGestures {
-                            hideControlsImmediately = controlsVisible
-                            controlsVisible = !controlsVisible
+                            if (controls.sourceVolumeOpenFor != null) controls.onSourceVolumeOpenChange(null)
+                            else {
+                                hideControlsImmediately = controlsVisible
+                                controlsVisible = !controlsVisible
+                            }
                         }
                     } else Modifier)) {
                     Crossfade(
@@ -1674,8 +1644,8 @@ internal fun VideoPane(
                             )
                         }
                     }
-                    // 检查页帧对比层：pair 就绪后直接生效（并排模式显示冻结 surface 本身，不叠加）
-                    if (isInspectionTarget && inspectionPair != null && inspectionMode != null && inspectionMode != InspectionMode.SPLIT) {
+                    // 检查页帧对比层：五种方式（含并排=参考帧/目标帧双帧并排）都渲染 pair
+                    if (isInspectionTarget && inspectionPair != null && inspectionMode != null) {
                         FrameInspectionImage(
                             reference = inspectionPair.reference,
                             target = inspectionPair.target,
@@ -1686,7 +1656,7 @@ internal fun VideoPane(
                             blinkIntervalMs = inspectionBlinkIntervalMs,
                         )
                     }
-                    else if (isInspectionTarget && inspectionPair == null && inspectionMode != null && inspectionMode != InspectionMode.SPLIT) {
+                    else if (isInspectionTarget && inspectionPair == null && inspectionMode != null) {
                         Text(
                             "正在提取对比帧…",
                             modifier = Modifier.align(Alignment.TopCenter).padding(6.dp),

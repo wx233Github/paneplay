@@ -195,6 +195,8 @@ class MainActivity : ComponentActivity() {
     private val sourceVolumes = mutableStateMapOf<String, Int>()
     /** 单路音量条页面级互斥：同一时间最多一个 tile 展开（null=全收起，界面态不持久化）。 */
     private var sourceVolumeOpenFor by mutableStateOf<String?>(null)
+    /** 检查页强制关闭画面覆盖：暂存进页前状态，返回播放器时恢复 */
+    private var overlayStateBeforeInspect: Pair<Boolean, Boolean>? = null
     private val sourceMutedSources = mutableStateMapOf<String, Boolean>()
     /** 每路独立速度覆盖（用户拍板：速度单路化）；无覆盖时跟随全局速度。 */
     private val sourceSpeeds = mutableMapOf<String, Float>()
@@ -220,8 +222,6 @@ class MainActivity : ComponentActivity() {
     private var overlayOpacity by mutableLongStateOf(50L)
     private var wipePosition by mutableLongStateOf(50L)
     private var frameInspectionPair by mutableStateOf<FramePair?>(null)
-    /** 暂停帧检查弹窗显示开关：pair 进检查页自动提取，弹窗由「打开暂停帧检查」显式打开 */
-    private var showFrameInspectionDialog by mutableStateOf(false)
     private var frameInspectionPositionMs by mutableLongStateOf(0L)
     private var inspectionPositionMs by mutableLongStateOf(0L)
     private var isVideoOverlayEnabled by mutableStateOf(true)
@@ -424,6 +424,11 @@ class MainActivity : ComponentActivity() {
                     when {
                         controlDrawerOpen -> controlDrawerOpen = false
                         appDestination == AppDestination.INSPECT -> {
+                            overlayStateBeforeInspect?.let { (videoOverlay, perfOverlay) ->
+                                isVideoOverlayEnabled = videoOverlay
+                                performanceOverlayEnabled = perfOverlay
+                            }
+                            overlayStateBeforeInspect = null
                             clearInspectionEvidence()
                             appDestination = AppDestination.COMPARE
                         }
@@ -445,10 +450,17 @@ class MainActivity : ComponentActivity() {
                             }
                             if (destination == AppDestination.INSPECT) {
                                 inspectionPositionMs = logicalPositionMs
-                                // 进检查页自动提取 pair：检查方式直接生效（无需手动开暂停帧弹窗）
-                                showFrameInspectionDialog = false
+                                // 检查页强制关画面覆盖（视频标识/性能），返回播放器恢复
+                                overlayStateBeforeInspect = isVideoOverlayEnabled to performanceOverlayEnabled
+                                isVideoOverlayEnabled = false
+                                performanceOverlayEnabled = false
                                 extractInspectionPair()
                             } else {
+                                overlayStateBeforeInspect?.let { (videoOverlay, perfOverlay) ->
+                                    isVideoOverlayEnabled = videoOverlay
+                                    performanceOverlayEnabled = perfOverlay
+                                }
+                                overlayStateBeforeInspect = null
                                 clearInspectionEvidence()
                             }
                             controlDrawerOpen = false
@@ -662,14 +674,7 @@ class MainActivity : ComponentActivity() {
                         inspectionPositionMs = inspectionPositionMs,
                         onAnalyzeFrame = ::analyzeCurrentFrame,
                         onDismissAnalysis = { analysisMessage = null },
-                        onOpenFrameInspection = ::openFrameInspection,
                          frameInspectionPair = frameInspectionPair,
-                         showFrameInspectionDialog = showFrameInspectionDialog,
-                         onDismissFrameInspection = {
-                             showFrameInspectionDialog = false
-                             frameInspectionPair = null
-                             frameInspectionPositionMs = 0L
-                         },
                          onSaveObservation = ::saveObservation,
                          onCaptureReferenceFrame = ::captureReferenceFrame,
                          onSaveDifferenceFrame = ::saveDifferenceFrame,
@@ -703,6 +708,8 @@ class MainActivity : ComponentActivity() {
                          onAnalysisTargetChange = { target ->
                              clearInspectionEvidence()
                              analysisTargetSource = target
+                            // 切目标后重新提取 pair，检查方式立即对新目标生效
+                            extractInspectionPair()
                             saveSession()
                         },
                         markers = markers,
@@ -1679,6 +1686,8 @@ class MainActivity : ComponentActivity() {
         inspectionPositionMs = bounded
         clearInspectionEvidence()
         seek(bounded, resume = false)
+        // 冻结位置变化后 pair 已过时，重新提取（extract 内部按 inspectionPositionMs 快照）
+        extractInspectionPair()
     }
 
     private fun captureReferenceFrame() {
@@ -1910,12 +1919,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openFrameInspection() {
-        showFrameInspectionDialog = true
-        extractInspectionPair()
-    }
-
-    /** 进检查页自动提取 pair：检查方式直接生效，无需手动打开暂停帧弹窗。 */
+    /** 进检查页/切目标/移动冻结位置后自动提取 pair：检查方式直接生效。 */
     private fun extractInspectionPair() {
         if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
         val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return

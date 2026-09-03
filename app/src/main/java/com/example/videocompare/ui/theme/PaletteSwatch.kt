@@ -32,21 +32,23 @@ import androidx.compose.ui.unit.sp
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PaletteSwatchGrid(selected: AppPalette, modifier: Modifier = Modifier, onSelect: (AppPalette) -> Unit) {
-    // 基准 .palette-grid：固定 4 列等宽（7 个时末行 3 个靠左）
+    // 基准 .palette-grid：固定 4 列等宽（7 个时末行 3 个靠左）。BoxWithConstraints 只算宽度，行布局交给 Column
     BoxWithConstraints(modifier) {
         val itemWidth = (maxWidth - 8.dp * 3) / 4
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppPalette.entries.take(4).forEach { p ->
-                PaletteSwatch(p, p == selected, itemWidth) { onSelect(p) }
-            }
-        }
-        if (AppPalette.entries.size > 4) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AppPalette.entries.drop(4).forEach { p ->
+        Column {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppPalette.entries.take(4).forEach { p ->
                     PaletteSwatch(p, p == selected, itemWidth) { onSelect(p) }
+                }
+            }
+            if (AppPalette.entries.size > 4) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppPalette.entries.drop(4).forEach { p ->
+                        PaletteSwatch(p, p == selected, itemWidth) { onSelect(p) }
+                    }
                 }
             }
         }
