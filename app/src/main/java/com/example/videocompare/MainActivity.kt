@@ -1824,8 +1824,8 @@ class MainActivity : ComponentActivity() {
                     },
                     metadata = ObservationEvidenceMetadata.summary(
                         positionMs = positionMs,
-                        referenceLabel = "${referenceMetadata?.displayName ?: "未命名视频"} · ${VideoMetadataLabel.format(referenceMetadata?.width ?: 0, referenceMetadata?.height ?: 0, referenceMetadata?.mimeType, referenceMetadata?.frameRate, referenceMetadata?.bitrateBps)}",
-                        compareLabel = "${targetMetadata?.displayName ?: "未命名视频"} · ${VideoMetadataLabel.format(targetMetadata?.width ?: 0, targetMetadata?.height ?: 0, targetMetadata?.mimeType, targetMetadata?.frameRate, targetMetadata?.bitrateBps)}",
+                        referenceLabel = "${referenceMetadata?.displayName ?: "未命名视频"} · ${VideoMetadataLabel.format(referenceMetadata?.width ?: 0, referenceMetadata?.height ?: 0, referenceMetadata?.mimeType, referenceMetadata?.frameRate, referenceMetadata?.bitrateBps).ifEmpty { "未知规格" }}",
+                        compareLabel = "${targetMetadata?.displayName ?: "未命名视频"} · ${VideoMetadataLabel.format(targetMetadata?.width ?: 0, targetMetadata?.height ?: 0, targetMetadata?.mimeType, targetMetadata?.frameRate, targetMetadata?.bitrateBps).ifEmpty { "未知规格" }}",
                         mode = selectedInspectionMode.label,
                         roiLabel = selectedRoi?.let(::roiKey),
                         metrics = matchingMetrics,

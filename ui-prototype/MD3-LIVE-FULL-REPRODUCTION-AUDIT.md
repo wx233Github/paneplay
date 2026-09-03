@@ -20,7 +20,7 @@
 
 优先级只表示处理顺序，不表示所有条目都已经修复。当前文件仅是审计和实施依据，不代表 Android 已完成复现。
 
-> 状态（2026-09-03）：P0 A-01～A-15 全部完成；P1 A-16～A-30 完成（A-24 重试改走 reloadSource 统一恢复链、A-25 blocked 层改为真实换源动作、A-23 用 restorePositionJob 取消实现旧任务失效）；剩余 A-32（时长来源四态）需先定设计再实施。
+> 状态（2026-09-03）：A-01～A-32 全部完成（A-24 重试改走 reloadSource 统一恢复链、A-25 blocked 层改为真实换源动作、A-23 用 restorePositionJob 取消实现旧任务失效、A-32 收敛为两条显示规则）；全部涉及真机的项仍需 D1-D31 验收。
 
 ## 2. 已确认保留项
 
@@ -127,7 +127,7 @@ FPS 模式沿用现有 `FrameStepPolicy`，不把帧率错误地当作固定毫�
 | A-29 | `RESOLVED` | 分享路数反馈 | 超过 4 路时直接 `limitForComparison()`，没有反馈截断 | 用户可能误以为全部视频已导入 | 明确提示实际导入路数 |
 | A-30 | `RESOLVED` | 元数据失败 | metadata 为 null 时仍构造 0×0/UNKNOWN profile 并继续 prepare | 页面无法区分读取失败和真实未知值 | 保留 Media3 尝试，但 UI 标明元数据读取失败 |
 | A-31 | `RESOLVED` | 会话名时机 | `loadVideos()` 计算会话名时使用旧 `referenceSource`，之后才依据角色设置新参考路 | 当前 REF 与会话标题中的参考视频名可能不一致 | 先规范化角色和 referenceSource，再生成会话名 |
-| A-32 | `CONFIRMED` | 时长来源 | 导入确认使用 metadata，播放控制使用 ExoPlayer duration，证据使用 metadata，未知值没有统一状态 | 同一路在不同页面显示不同时间或占位值 | 定义未知/读取中/已知/失败四态并复用格式化规则 |
+| A-32 | `RESOLVED` | 时长来源 | 导入确认使用 metadata，播放控制使用 ExoPlayer duration，证据使用 metadata，未知值没有统一状态 | 同一路在不同页面显示不同时间或占位值 | 实施时收敛为两条显示规则：tile 总时长 ≤0 显示 `--:--`（formatDuration）；规格为空显示「未知规格」/「媒体信息未知」（0×0 不再直出）。四态映射：读取中→`--:--`、已知→真实值、未知→占位文本、失败→A-30 加载提示 + 占位文本 |
 
 ## 5. 需要测试才能定案的风险
 

@@ -346,9 +346,12 @@ private fun videoLabel(video: CompareVideo): String {
     return "视频 $number · ${if (video.isReference) "参考" else video.role.label}"
 }
 
-private fun metadataLabel(video: CompareVideo): String = video.metadata?.let {
-    "${it.width}×${it.height} · ${VideoMetadataLabel.format(it.width, it.height, it.mimeType, it.frameRate, it.bitrateBps)}"
-} ?: "媒体信息未知"
+private fun metadataLabel(video: CompareVideo): String {
+    val metadata = video.metadata ?: return "媒体信息未知"
+    // 元数据部分读取失败（0×0）与完全缺失同样视为未知，不显示误导性 0×0
+    if (metadata.width <= 0 || metadata.height <= 0) return "媒体信息未知"
+    return "${metadata.width}×${metadata.height} · ${VideoMetadataLabel.format(metadata.width, metadata.height, metadata.mimeType, metadata.frameRate, metadata.bitrateBps)}"
+}
 
 private fun formatOffset(value: Long): String = if (value >= 0L) "+${value}ms" else "${value}ms"
 private fun formatStepValue(value: Long): String = if (value >= 1_000L) "${value / 1_000L}s" else "${value}ms"

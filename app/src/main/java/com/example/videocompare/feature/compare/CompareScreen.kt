@@ -1465,7 +1465,7 @@ internal fun VideoPane(
                                 )
                             }
                             Text(
-                                "${formatTime(controls.sourcePositionMs(video.id))}/${formatTime(controls.sourceDurationMs(video.id))}",
+                                "${formatTime(controls.sourcePositionMs(video.id))}/${formatDuration(controls.sourceDurationMs(video.id))}",
                                 color = Color.White, fontSize = 12.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
                             )
                             Box {
@@ -1881,5 +1881,9 @@ private fun formatTime(timeMs: Long): String {
     val seconds = totalSeconds % 60L
     return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds) else "%02d:%02d".format(minutes, seconds)
 }
+
+/** 总时长显示：未知/未就绪（≤0）用 --:--，与播放中占位区分。 */
+private fun formatDuration(durationMs: Long): String =
+    if (durationMs > 0L) formatTime(durationMs) else "--:--"
 
 private fun formatStep(stepMs: Long): String = if (stepMs >= 1_000L) "${stepMs / 1_000L} 秒" else "$stepMs 毫秒"
