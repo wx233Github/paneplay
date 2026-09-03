@@ -64,7 +64,7 @@ fun FrameInspectionDialog(
     onDismiss: () -> Unit,
     roi: NormalizedRoi? = null,
     blinkIntervalMs: Long = 500L,
-    moreMenuContent: @Composable () -> Unit = {},
+    moreMenuContent: @Composable (close: () -> Unit) -> Unit = {},
 ) {
     var moreExpanded by remember { mutableStateOf(false) }
     AlertDialog(
@@ -74,7 +74,7 @@ fun FrameInspectionDialog(
                 Box {
                     TextButton(onClick = { moreExpanded = true }) { Text("更多操作") }
                     DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
-                        moreMenuContent()
+                        moreMenuContent { moreExpanded = false }
                     }
                 }
                 TextButton(onClick = onDismiss) { Text("关闭") }

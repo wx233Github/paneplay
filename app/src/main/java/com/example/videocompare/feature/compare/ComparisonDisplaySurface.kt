@@ -541,8 +541,9 @@ private fun CroppedComparisonSurface(
                     onRoiChange = onRoiChange,
                     onRoleChange = onRoleChange,
                     showBadge = !isSelected,
+                    interactive = controls.enabled,
                 )
-                if (isSelected) {
+                if (isSelected && controls.enabled) {
                     ZoneLightControls(
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                         label = if (video.isReference) "REF · 参考" else "CMP · ${video.role.label}",
@@ -610,6 +611,7 @@ private fun CroppedVideoPane(
     onRoiChange: (RectF?) -> Unit,
     onRoleChange: (String, SourceRole) -> Unit,
     showBadge: Boolean = true,
+    interactive: Boolean = true,
 ) {
     var roiStart by remember(video.id) { mutableStateOf<Offset?>(null) }
     var roiEnd by remember(video.id) { mutableStateOf<Offset?>(null) }
@@ -666,7 +668,7 @@ private fun CroppedVideoPane(
             }
         }
         if (showBadge && VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled)) {
-            VideoMetadataOverlay(video, onRoleChange)
+            VideoMetadataOverlay(video, onRoleChange, interactive = interactive)
         }
         if (blockedMessage != null || errorMessage != null) {
             Surface(Modifier.fillMaxSize(), color = MediaTokens.mediaFullScrim) {

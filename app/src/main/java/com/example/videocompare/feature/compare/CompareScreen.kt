@@ -220,7 +220,7 @@ private fun ComparisonTopBar(
     sessionName: String,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
-    moreMenuContent: @Composable () -> Unit,
+    moreMenuContent: @Composable (close: () -> Unit) -> Unit,
 ) {
     var moreExpanded by remember { mutableStateOf(false) }
     val title = if (page == ComparePage.WORKSPACE) sessionName.ifBlank { "视频对比" } else "检查当前帧"
@@ -242,7 +242,7 @@ private fun ComparisonTopBar(
                     Icon(Icons.Default.MoreVert, "更多操作", modifier = Modifier.size(20.dp))
                 }
                 DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
-                    moreMenuContent()
+                    moreMenuContent { moreExpanded = false }
                 }
             }
         },
@@ -427,21 +427,21 @@ fun CompareScreen(
             onDismiss = onDismissFrameInspection,
             roi = roiRect?.let { com.example.videocompare.analysis.NormalizedRoi(it.left, it.top, it.right, it.bottom) },
             blinkIntervalMs = blinkIntervalMs,
-            moreMenuContent = {
+            moreMenuContent = { closeMore ->
                 DropdownMenuItem(
                     text = { Text("保存参考帧") },
                     leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
-                    onClick = { onCaptureReferenceFrame() },
+                    onClick = { closeMore(); onCaptureReferenceFrame() },
                 )
                 DropdownMenuItem(
                     text = { Text("保存差异图") },
                     leadingIcon = { Icon(Icons.Default.Analytics, null) },
-                    onClick = { onSaveDifferenceFrame() },
+                    onClick = { closeMore(); onSaveDifferenceFrame() },
                 )
                 DropdownMenuItem(
                     text = { Text("重新选择视频") },
                     leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
-                    onClick = { onChooseVideos() },
+                    onClick = { closeMore(); onChooseVideos() },
                 )
             },
         )
@@ -531,17 +531,18 @@ fun CompareScreen(
                     else onReturnHome()
                 },
                 onOpenSettings = { showSettingsSheet = true },
-                moreMenuContent = {
+                moreMenuContent = { closeMore ->
                     if (page == ComparePage.WORKSPACE) {
                         DropdownMenuItem(
                             text = { Text("屏幕方向") },
                             leadingIcon = { Icon(Icons.Default.ScreenRotation, null) },
-                            onClick = { screenOrientationOpen = true },
+                            onClick = { closeMore(); screenOrientationOpen = true },
                         )
                         DropdownMenuItem(
                             text = { Text("切换布局") },
                             leadingIcon = { Icon(Icons.Default.GridView, null) },
                             onClick = {
+                                closeMore()
                                 onDisplayModeChange(
                                     when (displayMode) {
                                         ComparisonDisplayMode.SPLIT -> ComparisonDisplayMode.COMPACT
@@ -554,28 +555,28 @@ fun CompareScreen(
                         DropdownMenuItem(
                             text = { Text("重新选择视频") },
                             leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
-                            onClick = { onChooseVideos() },
+                            onClick = { closeMore(); onChooseVideos() },
                         )
                         DropdownMenuItem(
                             text = { Text("导出观察") },
                             leadingIcon = { Icon(Icons.Default.Share, null) },
-                            onClick = { onSaveObservation() },
+                            onClick = { closeMore(); onSaveObservation() },
                         )
                     } else {
                         DropdownMenuItem(
                             text = { Text("保存参考帧") },
                             leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
-                            onClick = { onCaptureReferenceFrame() },
+                            onClick = { closeMore(); onCaptureReferenceFrame() },
                         )
                         DropdownMenuItem(
                             text = { Text("保存差异图") },
                             leadingIcon = { Icon(Icons.Default.Analytics, null) },
-                            onClick = { onSaveDifferenceFrame() },
+                            onClick = { closeMore(); onSaveDifferenceFrame() },
                         )
                         DropdownMenuItem(
                             text = { Text("重新选择视频") },
                             leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
-                            onClick = { onChooseVideos() },
+                            onClick = { closeMore(); onChooseVideos() },
                         )
                     }
                 },
@@ -1092,27 +1093,34 @@ private fun ProgressTrack(
                 var latestPosition = positionFor(down.position.x)
                 // 位移超过阈值才算拖动：点击（无移动）不请求预览图，只直接 seek
                 var previewRequested = false
-                var finished = false
-                while (!finished) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull() ?: break
-                    when {
-                        change.changedToUp() -> {
-                            onSeekCommit(latestPosition)
-                            onSeekEnd()
-                            finished = true
-                        }
-                        change.pressed -> {
-                            if (kotlin.math.abs(change.position.x - down.position.x) >= dragSlopPx) {
-                                previewRequested = true
+                var completed = false
+                try {
+                    var finished = false
+                    while (!finished) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: break
+                        when {
+                            change.changedToUp() -> {
+                                onSeekCommit(latestPosition)
+                                onSeekEnd()
+                                completed = true
+                                finished = true
                             }
-                            if (previewRequested) {
-                                latestPosition = positionFor(change.position.x)
-                                onSeekPreview(latestPosition)
+                            change.pressed -> {
+                                if (kotlin.math.abs(change.position.x - down.position.x) >= dragSlopPx) {
+                                    previewRequested = true
+                                }
+                                if (previewRequested) {
+                                    latestPosition = positionFor(change.position.x)
+                                    onSeekPreview(latestPosition)
+                                }
+                                change.consume()
                             }
-                            change.consume()
+                            else -> finished = true
                         }
                     }
+                } finally {
+                    if (!completed) onSeekCancel()
                 }
             }
         },
@@ -1558,7 +1566,7 @@ internal fun VideoPane(
                     }
                     }
                     if (VideoOverlayPolicy.shouldShow(isEnabled = isVideoOverlayEnabled)) {
-                        VideoMetadataOverlay(video, onRoleChange)
+                        VideoMetadataOverlay(video, onRoleChange, interactive = controls.enabled)
                     }
                     if (blockedMessage != null || errorMessage != null) {
                         Surface(
@@ -1687,7 +1695,11 @@ internal fun VideoPane(
 }
 
 @Composable
-internal fun VideoMetadataOverlay(video: CompareVideo, onRoleChange: (String, SourceRole) -> Unit) {
+internal fun VideoMetadataOverlay(
+    video: CompareVideo,
+    onRoleChange: (String, SourceRole) -> Unit,
+    interactive: Boolean = true,
+) {
     var showRoleDialog by remember(video.id) { mutableStateOf(false) }
     val details = video.metadata?.let {
         VideoMetadataLabel.format(it.width, it.height, it.mimeType, it.frameRate, it.bitrateBps)
@@ -1702,7 +1714,8 @@ internal fun VideoMetadataOverlay(video: CompareVideo, onRoleChange: (String, So
     ) {
         // 左侧信息徽章：● 圆点 + 角色 + 参数；点击可分配角色（跟随角色变化，参考路青点）
         Surface(
-            onClick = { showRoleDialog = true },
+            modifier = Modifier
+                .then(if (interactive) Modifier.clickable { showRoleDialog = true } else Modifier),
             shape = RoundedCornerShape(6.dp),
             color = MediaTokens.mediaBadge,
         ) {

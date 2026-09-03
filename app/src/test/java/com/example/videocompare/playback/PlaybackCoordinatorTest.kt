@@ -72,6 +72,20 @@ class PlaybackCoordinatorTest {
     }
 
     @Test
+    fun syncRestorePreservesRequestedPlaybackIntent() {
+        val detached = FakePlayer("video-0", 10_000L, positionMs = 3_000L, isPlaying = true)
+        val synced = FakePlayer("video-1", 10_000L, positionMs = 3_000L, isPlaying = true)
+        val coordinator = PlaybackCoordinator(listOf(detached, synced))
+        coordinator.markSourceDetached("video-0")
+
+        coordinator.syncRestore(1_000L, resume = true)
+
+        assertTrue(coordinator.isSeekResumePending)
+        assertFalse(coordinator.isSourceDetached("video-0"))
+    }
+
+
+    @Test
     fun globalSeekSkipsDetachedSource() {
         val detached = FakePlayer("video-0", 10_000L, positionMs = 3_000L)
         val synced = FakePlayer("video-1", 10_000L)

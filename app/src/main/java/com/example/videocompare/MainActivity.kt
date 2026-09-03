@@ -435,7 +435,10 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = true) {
                     when {
                         controlDrawerOpen -> controlDrawerOpen = false
-                        appDestination == AppDestination.INSPECT -> appDestination = AppDestination.COMPARE
+                        appDestination == AppDestination.INSPECT -> {
+                            clearInspectionEvidence()
+                            appDestination = AppDestination.COMPARE
+                        }
                         appDestination == AppDestination.COMPARE -> {
                             coordinator.pause()
                             isPlaying = false
@@ -454,6 +457,8 @@ class MainActivity : ComponentActivity() {
                             }
                             if (destination == AppDestination.INSPECT) {
                                 inspectionPositionMs = logicalPositionMs
+                            } else {
+                                clearInspectionEvidence()
                             }
                             controlDrawerOpen = false
                             appDestination = destination
@@ -547,7 +552,7 @@ class MainActivity : ComponentActivity() {
                              },
                          ),
                          onSyncRestore = {
-                             coordinator.syncRestore(logicalPositionMs, SystemClock.elapsedRealtime())
+                             coordinator.syncRestore(logicalPositionMs, SystemClock.elapsedRealtime(), resume = isPlaying)
                              statusMessage = "已同步恢复：全部路重新对齐到逻辑位置"
                          },
                          brightness = screenBrightness,
@@ -597,6 +602,7 @@ class MainActivity : ComponentActivity() {
                         onSetLoopStart = {
                             loopStartMs = logicalPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
                             statusMessage = "循环起点已设"
+                            saveSession()
                         },
                         onSetLoopEnd = {
                             loopEndMs = logicalPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
@@ -606,10 +612,12 @@ class MainActivity : ComponentActivity() {
                                 loopEndMs = -1L
                                 statusMessage = "终点需在起点之后（当前 ${formatTimeMs(logicalPositionMs)}）"
                             }
+                            saveSession()
                         },
                         onClearLoop = {
                             loopStartMs = -1L
                             loopEndMs = -1L
+                            saveSession()
                         },
                          onSeekCancel = ::seekCancel,
                         seekPreview = seekPreview,
@@ -622,8 +630,7 @@ class MainActivity : ComponentActivity() {
                             saveSession()
                         },
                          onReferenceSourceChange = { sourceId ->
-                             analysisMessage = null
-                             analysisMetricSnapshot = null
+                             clearInspectionEvidence()
                              referenceSource = sourceId
                             refreshReferenceTimeline()
                             analysisTargetSource = AnalysisTarget.resolve(
@@ -683,7 +690,7 @@ class MainActivity : ComponentActivity() {
                          onCaptureReferenceFrame = ::captureReferenceFrame,
                          onSaveDifferenceFrame = ::saveDifferenceFrame,
                          isVideoOverlayEnabled = isVideoOverlayEnabled,
-                         onVideoOverlayEnabledChange = { isVideoOverlayEnabled = it },
+                         onVideoOverlayEnabledChange = { isVideoOverlayEnabled = it; saveSession() },
                          performanceOverlayEnabled = performanceOverlayEnabled,
                          onPerformanceOverlayEnabledChange = { enabled ->
                              performanceOverlayEnabled = enabled
@@ -704,14 +711,13 @@ class MainActivity : ComponentActivity() {
                          },
                         onRoleChange = ::updateSourceRole,
                         alignmentMode = alignmentMode,
-                         onAlignmentModeChange = { alignmentMode = it; saveSession() },
+                         onAlignmentModeChange = { alignmentMode = it; clearInspectionEvidence(); saveSession() },
                          isFrameOperationRunning = isFrameOperationRunning,
                          playbackTelemetry = playbackTelemetry,
                          syncTelemetry = syncTelemetry,
                          analysisTargetSource = analysisTargetSource,
                          onAnalysisTargetChange = { target ->
-                             analysisMessage = null
-                             analysisMetricSnapshot = null
+                             clearInspectionEvidence()
                              analysisTargetSource = target
                             saveSession()
                         },
@@ -735,7 +741,7 @@ class MainActivity : ComponentActivity() {
                                 saveSession()
                             }
                         },
-                        onSeekMarker = { positionMs -> seek(positionMs) },
+                        onSeekMarker = ::moveInspectionPosition,
                         roiRect = roiRect,
                         onRoiChange = {
                             analysisMessage = null
@@ -970,6 +976,10 @@ class MainActivity : ComponentActivity() {
         sourceMutedSources.clear()
         sourceSpeeds.clear()
         videoMetadata.clear()
+        frameInspectionPair = null
+        frameInspectionPositionMs = 0L
+        analysisMessage = null
+        analysisMetricSnapshot = null
         playbackTelemetry.clear()
         syncTelemetry.clear()
         readyStates.clear()
@@ -1183,6 +1193,7 @@ class MainActivity : ComponentActivity() {
 
     private fun replaceSingleVideo(index: Int, newUri: Uri) {
         if (index !in selectedUris.indices) return
+        clearInspectionEvidence()
         val resumePosition = logicalPositionMs
         val detachedPositions = selectedUris.indices
             .map { "video-$it" }
@@ -1685,6 +1696,20 @@ class MainActivity : ComponentActivity() {
     private fun currentEvidencePositionMs(): Long =
         if (appDestination == AppDestination.INSPECT) inspectionPositionMs else logicalPositionMs
 
+    private fun clearInspectionEvidence() {
+        analysisMessage = null
+        analysisMetricSnapshot = null
+        frameInspectionPair = null
+        frameInspectionPositionMs = 0L
+    }
+
+    private fun moveInspectionPosition(positionMs: Long) {
+        val bounded = positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+        inspectionPositionMs = bounded
+        clearInspectionEvidence()
+        seek(bounded, resume = false)
+    }
+
     private fun captureReferenceFrame() {
         if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
         val index = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
@@ -1719,6 +1744,7 @@ class MainActivity : ComponentActivity() {
         val selectedAlignmentMode = alignmentMode
         val selectedRoi = roiRect?.toNormalizedRoi()
         val selectedRoiKey = selectedRoi?.let(::roiKey)
+        val generation = mediaLoadGeneration
         isFrameOperationRunning = true
         activeOperation = OperationFeedback.ANALYSIS
         lifecycleScope.launch {
@@ -1726,7 +1752,16 @@ class MainActivity : ComponentActivity() {
                 val result = withContext(kotlinx.coroutines.Dispatchers.IO) {
                     FrameQualityAnalysis.analyze(this@MainActivity, referenceUri, targetUri, positionMs, selectedAlignmentMode, selectedRoi)
                 }
-                analysisMessage = result?.let {
+                if (
+                    generation == mediaLoadGeneration &&
+                    appDestination == AppDestination.INSPECT &&
+                    inspectionPositionMs == positionMs &&
+                    referenceSource == selectedReferenceSource &&
+                    analysisTargetSource == selectedTargetSource &&
+                    alignmentMode == selectedAlignmentMode &&
+                    roiRect?.toNormalizedRoi()?.let(::roiKey) == selectedRoiKey
+                ) {
+                    analysisMessage = result?.let {
                     analysisMetricSnapshot = ObservationMetricSnapshot(
                         positionMs = positionMs,
                         referenceSource = selectedReferenceSource,
@@ -1738,7 +1773,8 @@ class MainActivity : ComponentActivity() {
                     )
                     val psnr = if (it.psnrDb.isInfinite()) "∞" else "%.2f dB".format(it.psnrDb)
                     "PSNR：$psnr\nSSIM：%.4f\n尺寸：${it.width}×${it.height}\n对齐：${it.alignmentMode.displayName}\n时间：${formatTimeMs(positionMs)}".format(it.ssim)
-                } ?: "无法分析：两路视频必须可抽帧；严格模式还要求分辨率完全一致。"
+                    } ?: "无法分析：两路视频必须可抽帧；严格模式还要求分辨率完全一致。"
+                }
             } finally {
                 isFrameOperationRunning = false
                 activeOperation = null
@@ -1753,13 +1789,17 @@ class MainActivity : ComponentActivity() {
         val positionMs = currentEvidencePositionMs()
         val selectedAlignmentMode = alignmentMode
         val selectedRoi = roiRect?.toNormalizedRoi()
+        val selectedUris = this.selectedUris.toList()
+        val selectedReferenceSource = referenceSource
+        val selectedTargetSource = analysisTargetSource ?: return
+        val generation = mediaLoadGeneration
         val referenceUri = selectedUris[referenceIndex]
         val targetUri = selectedUris[targetIndex]
         isFrameOperationRunning = true
         activeOperation = OperationFeedback.DIFFERENCE_FRAME
         lifecycleScope.launch {
-            try {
-                val saved = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val saved = runCatching {
+                withContext(kotlinx.coroutines.Dispatchers.IO) {
                     DifferenceFrameCapture.saveDifference(
                         this@MainActivity,
                         referenceUri,
@@ -1769,8 +1809,22 @@ class MainActivity : ComponentActivity() {
                         selectedRoi,
                     )
                 }
-                statusMessage = if (saved) OperationFeedback.DIFFERENCE_FRAME.success else OperationFeedback.DIFFERENCE_FRAME.failure
-            } finally {
+            }.getOrElse { error ->
+                crashReporter.record("difference:save ${error.stackTraceToString()}")
+                false
+            }
+            withContext(Dispatchers.Main) {
+                if (
+                    generation == mediaLoadGeneration &&
+                    appDestination == AppDestination.INSPECT &&
+                    inspectionPositionMs == positionMs &&
+                    referenceSource == selectedReferenceSource &&
+                    analysisTargetSource == selectedTargetSource &&
+                    alignmentMode == selectedAlignmentMode &&
+                    roiRect?.toNormalizedRoi()?.let(::roiKey) == selectedRoi?.let(::roiKey)
+                ) {
+                    statusMessage = if (saved) OperationFeedback.DIFFERENCE_FRAME.success else OperationFeedback.DIFFERENCE_FRAME.failure
+                }
                 isFrameOperationRunning = false
                 activeOperation = null
             }
@@ -1890,6 +1944,11 @@ class MainActivity : ComponentActivity() {
         val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
         val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: return
         val positionMs = currentEvidencePositionMs()
+        val selectedAlignmentMode = alignmentMode
+        val selectedUris = this.selectedUris.toList()
+        val selectedReferenceSource = referenceSource
+        val selectedTargetSource = analysisTargetSource ?: return
+        val generation = mediaLoadGeneration
         frameInspectionPositionMs = positionMs
         frameInspectionPair = null
         coordinator.pause()
@@ -1903,12 +1962,21 @@ class MainActivity : ComponentActivity() {
                         selectedUris[referenceIndex],
                         selectedUris[targetIndex],
                         positionMs,
-                        alignmentMode,
+                        selectedAlignmentMode,
                     )
                 }
-                frameInspectionPair = pair
-                if (pair == null) {
-                    statusMessage = "无法打开帧检查：两路视频必须可抽帧；严格模式还要求分辨率一致"
+                if (
+                    generation == mediaLoadGeneration &&
+                    appDestination == AppDestination.INSPECT &&
+                    inspectionPositionMs == positionMs &&
+                    referenceSource == selectedReferenceSource &&
+                    analysisTargetSource == selectedTargetSource &&
+                    alignmentMode == selectedAlignmentMode
+                ) {
+                    frameInspectionPair = pair
+                    if (pair == null) {
+                        statusMessage = "无法打开帧检查：两路视频必须可抽帧；严格模式还要求分辨率一致"
+                    }
                 }
             } finally {
                 isFrameOperationRunning = false
@@ -1919,7 +1987,9 @@ class MainActivity : ComponentActivity() {
     private fun restoreSession(session: ComparisonSession) {
         val uris = session.videoUris.map(Uri::parse)
         if (!VideoSelection.canStartComparison(uris.size)) return
+        isRestoringSession = true
         lifecycleScope.launch {
+            try {
             // 访问性检查涉及打开内容流，放 IO 线程避免主线程卡顿（ANR 风险）
             val accessible = withContext(Dispatchers.IO) {
                 uris.map { uri ->
@@ -1986,6 +2056,10 @@ class MainActivity : ComponentActivity() {
         appDestination = AppDestination.COMPARE
         refreshReferenceTimeline()
         isRestoringSession = false
+        saveSession()
+            } finally {
+                isRestoringSession = false
+            }
         }
     }
 
@@ -2026,7 +2100,7 @@ class MainActivity : ComponentActivity() {
                 liveComparisonMode = liveComparisonMode.name,
                 sourceVolumes = selectedUris.indices.map { sourceVolumes["video-$it"] ?: 100 },
                 perSourceMuted = selectedUris.indices.map { sourceMutedSources["video-$it"] ?: false },
-                sourceSpeeds = selectedUris.indices.mapNotNull { sourceSpeeds["video-$it"] },
+                sourceSpeeds = selectedUris.indices.map { sourceSpeeds["video-$it"] ?: playbackSpeed },
                 videoOverlayEnabled = isVideoOverlayEnabled,
             ),
         )

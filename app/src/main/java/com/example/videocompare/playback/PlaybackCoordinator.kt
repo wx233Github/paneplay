@@ -105,9 +105,9 @@ class PlaybackCoordinator(
         playersById[sourceId]?.durationMs ?: 0L
 
     /** 同步恢复：清除所有 detached，把全部路重新对齐到逻辑位置。 */
-    fun syncRestore(logicalPositionMs: Long, nowMs: Long = 0L) {
+    fun syncRestore(logicalPositionMs: Long, nowMs: Long = 0L, resume: Boolean = false) {
         detachedSourceIds.clear()
-        seekTo(logicalPositionMs, resume = false, nowMs = nowMs)
+        seekTo(logicalPositionMs, resume = resume, nowMs = nowMs)
     }
 
     fun playSourceAt(sourceId: String, logicalPositionMs: Long) {
