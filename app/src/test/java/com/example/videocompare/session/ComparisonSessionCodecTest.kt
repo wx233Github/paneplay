@@ -25,6 +25,10 @@ class ComparisonSessionCodecTest {
             muted = true,
             displayMode = "SAME_CANVAS",
             liveComparisonMode = "BLINK",
+            sourceVolumes = listOf(100, 80),
+            perSourceMuted = listOf(false, true),
+            sourceSpeeds = listOf(1.0f, 1.25f),
+            videoOverlayEnabled = false,
         )
 
         assertEquals(session, ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session)))

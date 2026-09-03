@@ -28,6 +28,8 @@ data class ComparisonSession(
     val liveComparisonMode: String = "SYNC",
     val sourceVolumes: List<Int> = emptyList(),
     val perSourceMuted: List<Boolean> = emptyList(),
+    val sourceSpeeds: List<Float> = emptyList(),
+    val videoOverlayEnabled: Boolean = true,
 )
 
 data class ObservationMarker(

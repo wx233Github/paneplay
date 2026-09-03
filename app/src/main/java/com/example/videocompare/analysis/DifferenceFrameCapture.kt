@@ -66,10 +66,13 @@ object DifferenceFrameCapture {
         }
         val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
         return try {
-            context.contentResolver.openOutputStream(uri)?.use { stream ->
+            val saved = context.contentResolver.openOutputStream(uri)?.use { stream ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
             } ?: false
+            if (!saved) context.contentResolver.delete(uri, null, null)
+            saved
         } catch (_: IOException) {
+            context.contentResolver.delete(uri, null, null)
             false
         }
     }

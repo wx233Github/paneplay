@@ -1,7 +1,5 @@
 package com.example.videocompare.playback
 
-import android.os.SystemClock
-
 class PlaybackCoordinator(
     players: List<PlayerController>,
     private val onDiagnostic: (String) -> Unit = {},
@@ -55,6 +53,7 @@ class PlaybackCoordinator(
 
     fun setActiveSources(sourceIds: Set<String>) {
         activeSourceIds = sourceIds
+        detachedSourceIds.retainAll(sourceIds)
         pendingReseekTargets.clear()
         if (sourceIds.isEmpty()) {
             inFlightSeek = null
@@ -65,11 +64,13 @@ class PlaybackCoordinator(
 
     fun isSourcePlaying(sourceId: String): Boolean = playersById[sourceId]?.isPlaying == true
 
-    /** 单路播放/暂停（不毁同步）：B 语义——播放时该路先对齐逻辑时间轴再播 */
+    /** 单路播放/暂停：detached 路保持自身位置，普通路沿用逻辑时间轴对齐。 */
     fun toggleSourcePlay(sourceId: String, logicalPositionMs: Long) {
         val player = playersById[sourceId] ?: return
         if (player.isPlaying) {
             player.pause()
+        } else if (sourceId in detachedSourceIds) {
+            player.play()
         } else {
             playSource(sourceId, logicalPositionMs)
         }
@@ -79,16 +80,22 @@ class PlaybackCoordinator(
      * 单路独立定位：只 seek 该路，不带动其他路，也不走全局寻址；
      * 该路被标记为 detached，脱同步（不参与漂移纠偏），直到 syncRestore 重新对齐。
      */
-    fun seekSource(sourceId: String, positionMs: Long) {
+    fun seekSource(sourceId: String, positionMs: Long, nowMs: Long = 0L) {
         val player = playersById[sourceId] ?: return
+        val wasPlaying = player.isPlaying
         detachedSourceIds.add(sourceId)
         pendingReseekTargets.remove(sourceId)
-        lastExplicitSeekAtMs[sourceId] = SystemClock.elapsedRealtime()
+        lastExplicitSeekAtMs[sourceId] = nowMs
         player.seekTo(positionMs.coerceIn(0L, player.durationMs))
-        if (!player.isPlaying) player.play()
+        if (wasPlaying) player.play() else player.pause()
     }
 
     fun isSourceDetached(sourceId: String): Boolean = sourceId in detachedSourceIds
+
+    /** 播放器重建后恢复 detached 状态：先脱同步，位置等全部 READY 后由 restorePositionAfterReload 恢复。 */
+    fun markSourceDetached(sourceId: String) {
+        if (sourceId in playersById) detachedSourceIds.add(sourceId)
+    }
 
     /** 单路独立路径的当前逻辑位置（detached 路不随全局逻辑位置移动时返回其自身位置） */
     fun sourcePositionMs(sourceId: String): Long =
@@ -106,6 +113,10 @@ class PlaybackCoordinator(
     fun playSourceAt(sourceId: String, logicalPositionMs: Long) {
         playersById[sourceId]?.let { player ->
             if (!player.isReady) {
+                return
+            }
+            if (sourceId in detachedSourceIds) {
+                player.play()
                 return
             }
             val targetPosition = LogicalTime.playerPosition(
@@ -162,7 +173,7 @@ class PlaybackCoordinator(
     }
 
     fun seekTo(logicalPositionMs: Long, resume: Boolean, nowMs: Long = 0L) {
-        if (activePlayers().isEmpty()) return
+        if (synchronizedPlayers().isEmpty()) return
         val request = SeekRequest(logicalPositionMs.coerceAtLeast(0L), resume)
         if (inFlightSeek != null) {
             queuedSeek = request
@@ -174,10 +185,10 @@ class PlaybackCoordinator(
         seekResumePending = resume
         // 显式 seek 后各路位置仍在收敛，统一记录节流时间：2 秒内 correctDrift 不做
         // reseek（用速度微调平滑追上），避免“刚跳完又跳”的画面来回抽动。
-        activePlayers().forEach { lastExplicitSeekAtMs[it.sourceId] = nowMs }
+        synchronizedPlayers().forEach { lastExplicitSeekAtMs[it.sourceId] = nowMs }
         // ENDED 的路也必须参与 seek（seekTo 会让它离开 ENDED 状态），否则短视频
         // 播完后拉到长视频位置再拉回，短视频永远无法恢复播放。
-        if (activePlayers().all { it.isReady || it.isEnded }) {
+        if (synchronizedPlayers().all { it.isReady || it.isEnded }) {
             dispatchSeek(request)
         }
     }
@@ -191,7 +202,7 @@ class PlaybackCoordinator(
             abandonPendingSeek()
             return
         }
-        val readyPlayers = activePlayers().filter { it.isReady || it.isEnded }
+        val readyPlayers = synchronizedPlayers().filter { it.isReady || it.isEnded }
         if (readyPlayers.isEmpty()) return
         dispatchSeek(request)
         if (request.dispatchedSourceIds.size < readyPlayers.size) return
@@ -214,6 +225,10 @@ class PlaybackCoordinator(
     fun playSource(sourceId: String, logicalPositionMs: Long, nowMs: Long = 0L) {
         val player = playersById[sourceId] ?: return
         if (!player.isReady && !player.isEnded) return
+        if (sourceId in detachedSourceIds) {
+            player.play()
+            return
+        }
         val targetPosition = LogicalTime.playerPosition(
             logicalPositionMs,
             offsetsMs[sourceId] ?: 0L,
@@ -346,8 +361,11 @@ class PlaybackCoordinator(
     private fun activePlayers(): Collection<PlayerController> =
         activeSourceIds.mapNotNull(playersById::get)
 
+    private fun synchronizedPlayers(): Collection<PlayerController> =
+        activePlayers().filterNot { it.sourceId in detachedSourceIds }
+
     private fun dispatchSeek(request: SeekRequest) {
-        activePlayers().forEach { player ->
+        synchronizedPlayers().forEach { player ->
             if (!player.isReady && !player.isEnded) return@forEach
             if (player.sourceId in request.dispatchedSourceIds) return@forEach
             pendingReseekTargets.remove(player.sourceId)
@@ -360,7 +378,7 @@ class PlaybackCoordinator(
                 ),
             )
         }
-        request.dispatchedSourceIds += activePlayers().filter { it.isReady }.map { it.sourceId }
+        request.dispatchedSourceIds += synchronizedPlayers().filter { it.isReady }.map { it.sourceId }
     }
 
     private companion object {

@@ -599,7 +599,7 @@ fun CompareScreen(
                     onAnalysisTargetChange = onAnalysisTargetChange,
                     roiRect = roiRect,
                     isRoiMode = isRoiMode,
-                    onRoiModeChange = { isRoiMode = it; if (!it) onRoiChange(null) },
+                    onRoiModeChange = { isRoiMode = it },
                     onRoiChange = onRoiChange,
                     onOpenFrameInspection = onOpenFrameInspection,
                     onAnalyzeFrame = onAnalyzeFrame,
@@ -1288,7 +1288,6 @@ internal fun VideoPane(
                                 onDoubleTap = {
                                     zoomScale = 1f
                                     zoomOffset = Offset.Zero
-                                    onRoiChange(null)
                                 },
                             )
                         }
@@ -1537,10 +1536,17 @@ internal fun VideoPane(
                                 Text(if (blockedMessage != null) "无法播放" else "加载失败", color = Color.White, style = MaterialTheme.typography.titleMedium)
                                 Text(blockedMessage ?: errorMessage.orEmpty(), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
                                 TextButton(
-                                    onClick = { if (blockedMessage == null) video.player.prepare() },
+                                    onClick = {
+                                        if (blockedMessage == null) {
+                                            onReloadSource(video.id)
+                                        } else {
+                                            // 设备不解码（如 Dolby Vision）：重载无效，真实动作是换源
+                                            onReplaceSource(video.id)
+                                        }
+                                    },
                                     modifier = Modifier.padding(top = 12.dp),
                                 ) {
-                                    Text(if (blockedMessage == null) "重试" else "关闭", color = MaterialTheme.colorScheme.primary)
+                                    Text(if (blockedMessage == null) "重试" else "更换视频", color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }

@@ -41,9 +41,7 @@ object ObservationPngComposer {
         val headerHeight = max(180, metadataLines.size * 32 + 24)
         val roiHeight = roi?.let { (reference.height * it.height()).toInt().coerceAtLeast(1) } ?: 0
         val diffHeight = difference?.height ?: 0
-        val outputHeight = headerHeight + reference.height +
-            if (difference != null) diffHeight + 24 else 0 +
-            if (roi != null) roiHeight + 24 else 0
+        val outputHeight = outputHeight(headerHeight, reference.height, difference?.height, roiHeight)
         Bitmap.createBitmap(width, outputHeight, Bitmap.Config.ARGB_8888).also { output ->
             val canvas = Canvas(output)
             canvas.drawColor(0xFFF9F7FF.toInt())
@@ -69,7 +67,8 @@ object ObservationPngComposer {
                     (region.right * reference.width).toInt().coerceIn(1, reference.width),
                     (region.bottom * reference.height).toInt().coerceIn(1, reference.height),
                 )
-                val detailTop = headerHeight + reference.height + diffHeight + 24 + 24
+                val detailTop = headerHeight + reference.height +
+                    (difference?.let { diffHeight + 48 } ?: 24)
                 val detailBottom = detailTop + roiHeight
                 canvas.drawBitmap(reference, source, Rect(0, detailTop, reference.width, detailBottom), null)
                 canvas.drawBitmap(compare, source, Rect(reference.width, detailTop, width, detailBottom), null)
@@ -89,6 +88,14 @@ object ObservationPngComposer {
         }
     }.getOrNull()
 
+    internal fun outputHeight(
+        headerHeight: Int,
+        frameHeight: Int,
+        differenceHeight: Int?,
+        roiHeight: Int?,
+    ): Int = headerHeight + frameHeight +
+        (differenceHeight?.let { it + 24 } ?: 0) +
+        (roiHeight?.let { it + 24 } ?: 0)
     fun save(context: Context, bitmap: Bitmap, positionMs: Long, displayName: String? = null): Boolean {
         // 文件名带参考视频名与时间戳，便于归档管理；非法字符替换、超长截断
         val base = displayName
@@ -104,8 +111,11 @@ object ObservationPngComposer {
         }
         val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
         return try {
-            context.contentResolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } ?: false
+            val saved = context.contentResolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } ?: false
+            if (!saved) context.contentResolver.delete(uri, null, null)
+            saved
         } catch (_: IOException) {
+            context.contentResolver.delete(uri, null, null)
             false
         }
     }

@@ -7,6 +7,44 @@ import org.junit.Test
 
 class PlaybackCoordinatorTest {
     @Test
+    fun pausedSourceSeekDoesNotStartPlayback() {
+        val player = FakePlayer("video-0", 10_000L)
+        val coordinator = PlaybackCoordinator(listOf(player))
+
+        coordinator.seekSource("video-0", 2_000L)
+
+        assertFalse(player.isPlaying)
+        assertEquals(2_000L, player.positionMs)
+        assertTrue(coordinator.isSourceDetached("video-0"))
+    }
+
+    @Test
+    fun detachedSourcePlayKeepsItsOwnPosition() {
+        val player = FakePlayer("video-0", 10_000L, positionMs = 3_000L)
+        val coordinator = PlaybackCoordinator(listOf(player))
+        coordinator.seekSource("video-0", 3_000L)
+
+        coordinator.toggleSourcePlay("video-0", logicalPositionMs = 0L)
+
+        assertTrue(player.isPlaying)
+        assertEquals(3_000L, player.positionMs)
+    }
+
+    @Test
+    fun globalSeekSkipsDetachedSource() {
+        val detached = FakePlayer("video-0", 10_000L, positionMs = 3_000L)
+        val synced = FakePlayer("video-1", 10_000L)
+        val coordinator = PlaybackCoordinator(listOf(detached, synced))
+        coordinator.seekSource("video-0", 3_000L)
+
+        coordinator.seekTo(1_000L, resume = false)
+        coordinator.updateSeekProgress()
+
+        assertEquals(3_000L, detached.positionMs)
+        assertEquals(1_000L, synced.positionMs)
+    }
+
+    @Test
     fun sourceDurationMsReturnsEachPlayersOwnDuration() {
         val first = FakePlayer("first", 10_000L)
         val second = FakePlayer("second", 32_000L)
