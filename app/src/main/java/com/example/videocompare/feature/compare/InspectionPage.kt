@@ -115,6 +115,7 @@ internal fun InspectionPage(
             displayMode = displayMode,
             inspectionMode = inspectionMode,
             wipePosition = wipePosition,
+            blinkIntervalMs = blinkIntervalMs,
             isVideoOverlayEnabled = isVideoOverlayEnabled,
             performanceOverlayEnabled = performanceOverlayEnabled,
             performanceStates = performanceStates,
@@ -207,6 +208,7 @@ private fun InspectionVisual(
     displayMode: ComparisonDisplayMode,
     inspectionMode: InspectionMode,
     wipePosition: Long,
+    blinkIntervalMs: Long,
     isVideoOverlayEnabled: Boolean,
     performanceOverlayEnabled: Boolean,
     performanceStates: Map<String, PerformanceSessionState>,
@@ -252,7 +254,7 @@ private fun InspectionVisual(
                 inspectionMode = inspectionMode,
                 wipePosition = wipePosition,
                 liveComparisonMode = LiveComparisonMode.SYNC,
-                blinkIntervalMs = 500L,
+                blinkIntervalMs = blinkIntervalMs,
                 isVideoOverlayEnabled = isVideoOverlayEnabled,
                 performanceOverlayEnabled = performanceOverlayEnabled,
                 performanceStates = performanceStates,
@@ -269,6 +271,7 @@ private fun InspectionVisual(
                 isRoiMode = isRoiMode,
                 onRoiChange = onRoiChange,
                 controls = PerVideoControls(enabled = false),
+                contentScrollable = false,
             )
         }
     }

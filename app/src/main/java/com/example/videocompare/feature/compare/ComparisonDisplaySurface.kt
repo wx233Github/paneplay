@@ -93,6 +93,7 @@ internal fun SharedComparisonSurface(
     resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
+    contentScrollable: Boolean = true,
 ) {
     if (videos.isEmpty()) return
     if ((liveComparisonMode == LiveComparisonMode.BLINK || inspectionMode == InspectionMode.BLINK) && videos.size == 2) {
@@ -205,6 +206,7 @@ internal fun SharedComparisonSurface(
             resizeMode = resizeMode,
             onResizeModeChange = onResizeModeChange,
             onReloadSource = onReloadSource,
+            contentScrollable = contentScrollable,
         )
     }
 }
@@ -301,6 +303,7 @@ private fun SplitComparisonSurface(
     resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
+    contentScrollable: Boolean = true,
 ) {
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     val rows = if (landscape) {
@@ -308,8 +311,14 @@ private fun SplitComparisonSurface(
     } else {
         videos.map { listOf(it) }
     }
+    val scrollModifier = if (contentScrollable) {
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+    } else {
+        // 检查页整页已有 verticalScroll，再套一层会拿到无限高约束直接崩（真机 crash_1）
+        Modifier.fillMaxWidth()
+    }
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        modifier = scrollModifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         rows.forEach { rowVideos ->

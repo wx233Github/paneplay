@@ -116,7 +116,8 @@ FPS 模式沿用现有 `FrameStepPolicy`，不把帧率错误地当作固定毫�
 | A-23 | `RESOLVED` | 旧恢复任务 | `restorePositionAfterReload()` 每次启动未保存的协程，没有 generation 校验 | 连续换源/切换解码时，旧任务可能用旧位置 seek 新播放器 | 绑定 media generation，旧任务结果直接丢弃 |
 | A-24 | `RESOLVED` | 错误重试 | `VideoPane.kt:1540` 直接调用 `video.player.prepare()`；`reloadSource()` 也直接 stop/prepare | 状态 map、错误态、降级集合、统计和同步恢复没有统一更新 | 重试与重新加载共用统一恢复链 |
 | A-25 | `RESOLVED` | blocked 状态按钮 | blocked 层显示「关闭」，点击分支没有实际动作 | 用户看到可点击文字但点击无效 | 改为真实的返回/换源动作，或使用 disabled 状态 |
-| A-26 | `RESOLVED` | 检查闪烁设置 | 检查页真实画面曾固定传入 `blinkIntervalMs = 500L`，未使用页面状态 | 控制面板修改的毫秒值不会影响检查页真实闪烁 | 统一传入当前 `blinkIntervalMs`，明确检查模式优先级 |
+| A-26 | `RESOLVED` | 检查闪烁设置 | 检查页真实画面曾固定传入 `blinkIntervalMs = 500L`，未使用页面状态 | 控制面板修改的毫秒值不会影响检查页真实闪烁 | 统一传入当前 `blinkIntervalMs`，明确检查模式优先级。【2026-09-04 复核】首轮修复漏改 `InspectionVisual` 内的 `SharedComparisonSurface` 调用（仍硬编码 500L），本轮补传并打通参数 |
+| A-33 | `RESOLVED` | 检查页嵌套滚动闪退 | 真机 crash_1：`InspectionPage` 整页 `verticalScroll` 包住 `SplitComparisonSurface` 自带的视频列 `verticalScroll`，内层拿到无限高约束抛 `IllegalStateException`，点检查即闪退 | 任何竖屏/宽屏进检查页必崩 | `SharedComparisonSurface`/`SplitComparisonSurface` 加 `contentScrollable` 参数，检查页传 `false` 去掉内层滚动，外层整页滚动承担；对比页不受影响 |
 | A-27 | `RESOLVED` | 分析状态保存 | `onInspectionModeChange`、`onAlignmentModeChange` 只更新内存，部分路径不保存 | 重启后检查方式或对齐方式可能恢复旧值 | 观察状态变更统一保存，并清理不匹配指标 |
 
 ### 4.3 P1：导入、URI 和媒体数据
@@ -190,6 +191,7 @@ FPS 模式沿用现有 `FrameStepPolicy`，不把帧率错误地当作固定毫�
 | UI-18 | P1 | PC 无障碍/键盘 | Android 缺少 HTML tile focus、菜单 focus trap、焦点恢复和 hover 等价行为 | 按 T-13/T-14 实测后补语义，不凭截图猜交互 |
 | UI-19 | P2 | reduced motion | HTML 支持 `prefers-reduced-motion`，Android 未见统一分支 | 使用系统动画偏好决定是否缩短非必要过渡 |
 | UI-20 | P2 | snackbar | HTML 支持滑动关闭，Android 使用标准 M3 Snackbar | 暂保 M3，除非明确要求逐行为复现 |
+| UI-21 | P1 | 弹窗层级 | 真机反馈通知被弹窗盖住：`SnackbarHost` 在 Scaffold 内，Dialog/ModalBottomSheet 是独立窗口天然更高；基准 `.snackbar z-index:40 > 弹层 31`，通知应浮在弹窗上面 | 弹窗/抽屉打开时状态提示不可见 | 评估窗口级 Popup snackbar（Activity 根部渲染），真机验证与 Dialog 的窗口层级关系后替换两页 Scaffold 通知通道 |
 
 ## 8. 实施顺序
 
