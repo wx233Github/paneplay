@@ -1,28 +1,53 @@
 package com.example.videocompare.ui.theme
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * 窗口级顶层通知（账本 UI-21）：基准 `.snackbar z-index:40` 高于弹层 31，
- * Dialog/ModalBottomSheet 是独立窗口会盖住 Scaffold 内的 SnackbarHost，
- * 这里用 Popup 子窗口渲染，与弹窗的层级关系需真机确认。
+ * Dialog/ModalBottomSheet 是独立窗口会盖住 Scaffold 内的 SnackbarHost。
  */
 @Composable
 fun TopLevelSnackbarHost(hostState: SnackbarHostState) {
-    if (hostState.currentSnackbarData == null) return
+    val snackbarData = hostState.currentSnackbarData ?: return
+    var dragX by remember(snackbarData) { mutableFloatStateOf(0f) }
     Popup(alignment = Alignment.BottomCenter) {
-        SnackbarHost(hostState, Modifier.padding(bottom = 24.dp)) { data ->
+        SnackbarHost(
+            hostState,
+            Modifier
+                .padding(bottom = 24.dp)
+                .offset { IntOffset(dragX.roundToInt(), 0) }
+                .pointerInput(snackbarData) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, amount ->
+                            change.consume()
+                            dragX += amount
+                        },
+                        onDragEnd = {
+                            if (abs(dragX) >= 96f) snackbarData.dismiss() else dragX = 0f
+                        },
+                        onDragCancel = { dragX = 0f },
+                    )
+                },
+        ) { data ->
             Snackbar(
                 snackbarData = data,
                 shape = MaterialTheme.shapes.small,

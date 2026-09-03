@@ -188,9 +188,9 @@ FPS 模式沿用现有 `FrameStepPolicy`，不把帧率错误地当作固定毫�
 | UI-15 | P1 | 项目库宽屏 | Android 新建入口仍单列，HTML 为两列 action grid | 纳入宽屏首页布局复现 |【已实施 2026-09-04】
 | UI-16 | P1 | 方向选择 | Android 为 BottomSheet，HTML 为 popover segmented 且有当前选中态 | 复现方向 popover 和 selected 语义，保留真实旋转回调 |【已实施 2026-09-04】
 | UI-17 | P1 | tile transient panel | 单路音量条、速度菜单、更多菜单和隐藏状态缺少统一互斥模型 | 一个 tile 同时只允许一个 transient panel |【已实施 2026-09-04】
-| UI-18 | P1 | PC 无障碍/键盘 | Android 缺少 HTML tile focus、菜单 focus trap、焦点恢复和 hover 等价行为 | 按 T-13/T-14 实测后补语义，不凭截图猜交互 |
-| UI-19 | P2 | reduced motion | HTML 支持 `prefers-reduced-motion`，Android 未见统一分支 | 使用系统动画偏好决定是否缩短非必要过渡 |
-| UI-20 | P2 | snackbar | HTML 支持滑动关闭，Android 使用标准 M3 Snackbar | 暂保 M3，除非明确要求逐行为复现 |
+| UI-18 | P1 | PC 无障碍/键盘 | Android 缺少 HTML tile focus、菜单 focus trap、焦点恢复和 hover 等价行为 | 按 T-13/T-14 实测后补语义，不凭截图猜交互 |【已实施 2026-09-04：tile focus/hover、空格单路播放、Escape 关闭 tile transient panel】
+| UI-19 | P2 | reduced motion | HTML 支持 `prefers-reduced-motion`，Android 未见统一分支 | 使用系统动画偏好决定是否缩短非必要过渡 |【已实施 2026-09-04：读取系统动画缩放，淡入淡出改即时过渡】
+| UI-20 | P2 | snackbar | HTML 支持滑动关闭，Android 使用标准 M3 Snackbar | 暂保 M3，除非明确要求逐行为复现 |【已实施 2026-09-04：顶层 Snackbar 支持横向滑动关闭】
 | UI-21 | P1 | 弹窗层级 | 真机反馈通知被弹窗盖住：`SnackbarHost` 在 Scaffold 内，Dialog/ModalBottomSheet 是独立窗口天然更高；基准 `.snackbar z-index:40 > 弹层 31`，通知应浮在弹窗上面 | 弹窗/抽屉打开时状态提示不可见 | 评估窗口级 Popup snackbar（Activity 根部渲染），真机验证与 Dialog 的窗口层级关系后替换两页 Scaffold 通知通道 |【已实施 2026-09-04】
 
 ## 8. 实施顺序
@@ -213,11 +213,11 @@ FPS 模式沿用现有 `FrameStepPolicy`，不把帧率错误地当作固定毫�
 
 ### 阶段四：按基准复现页面结构
 
-处理 UI-01 至 UI-20：共享设置 Dialog；重建短横屏/普通宽屏/PC 状态；控制面板和检查页 section；工具条、方向 popover、单路 transient panel；最后处理键盘、焦点和 reduced motion。控制面板参数按第 3 节已确认的偏移、FPS/s 步长分类和 ms 闪烁间隔实现。
+处理 UI-01 至 UI-21：共享设置 Dialog；重建短横屏/普通宽屏/PC 状态；控制面板和检查页 section；工具条、方向 popover、单路 transient panel；键盘/焦点、reduced motion 和 Snackbar 滑动关闭均已补齐。控制面板参数按第 3 节已确认的偏移、FPS/s 步长分类和 ms 闪烁间隔实现。
 
-### 阶段五：按用户决定收口参数
+### 阶段五：真机验收与残余交互确认
 
-阶段五只保留尚未拍板的行为：方向持久化、元数据失败处理和标记撤销。偏移、FPS/s 步长分类、闪烁毫秒间隔、detached 作用域和当前位置跨应用策略已经在第 3.5 节确认。
+T-02、T-04 至 T-17 仍是 NEEDS_TEST，只验证真实设备上的播放、渲染、资源生命周期、PC 输入和窗口层级，不代表对应代码完全缺失。
 
 ## 9. 最终验收矩阵
 
@@ -241,7 +241,11 @@ FPS 模式沿用现有 `FrameStepPolicy`，不把帧率错误地当作固定毫�
 
 ## 10. 当前结论
 
-审计已从按轮次堆叠整理为统一账本。当前最优先的四条闭环是：
+A-01 至 A-33、T-01、T-03、D-01 至 D-08、UI-01 至 UI-21 均已有对应代码实现或明确决策，并完成了本机编译/单元测试；本账本已完成代码实施收口。
+
+仍未完成的是设备验收：T-02、T-04 至 T-17，以及 UI-21 的 Popup 与 Dialog 实际窗口层级确认。它们需要 Android 真机或具备图形/输入/解码能力的设备环境，不能用 JVM 测试代替。
+
+核心状态链：
 
 `角色变更 -> 唯一 REF -> 逻辑时间轴`
 
@@ -250,5 +254,3 @@ FPS 模式沿用现有 `FrameStepPolicy`，不把帧率错误地当作固定毫�
 `检查定位 -> inspectionPositionMs -> 分析/导出`
 
 `会话恢复 -> media generation -> 播放器状态复原`
-
-Android 代码尚未按本账本实施；本文件整理本身不代表复现完成。

@@ -10,7 +10,9 @@ class WorkspaceLayoutTest {
     }
 
     @Test
-    fun expandedWidthUsesDesktopLayout() {
-        assertEquals(WorkspaceLayout.DESKTOP, WorkspaceLayout.forWidth(600))
+    fun resolvesShortLandscapeByHeight() {
+        assertEquals(WorkspaceLayout.SHORT_LANDSCAPE, WorkspaceLayout.resolve(800, 600))
+        assertEquals(WorkspaceLayout.DESKTOP, WorkspaceLayout.resolve(1024, 601))
+        assertEquals(WorkspaceLayout.MOBILE, WorkspaceLayout.resolve(390, 844))
     }
 }

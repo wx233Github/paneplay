@@ -8,6 +8,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -139,6 +143,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.changedToUp
@@ -175,6 +185,7 @@ import com.example.videocompare.playback.BufferingIndicatorPolicy
 import com.example.videocompare.playback.FrameStepPolicy
 import com.example.videocompare.ui.theme.AppPalette
 import com.example.videocompare.ui.theme.MediaTokens
+import com.example.videocompare.ui.theme.rememberReducedMotion
 import com.example.videocompare.ui.theme.Spacing
 import com.example.videocompare.ui.theme.SettingsDialogContent
 import com.example.videocompare.ui.theme.TopLevelSnackbarHost
@@ -1253,7 +1264,13 @@ internal fun VideoPane(
     var controlsVisible by remember(video.id) { mutableStateOf(false) }
     var hideControlsImmediately by remember(video.id) { mutableStateOf(false) }
     var sourceVolOpen by remember(video.id) { mutableStateOf(false) }
-    // 播放时自动隐藏控件（对齐基准 app-shell.playing）；延时隐藏，避免瞬间消失
+    var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
+    var speedMenuOpen by remember(video.id) { mutableStateOf(false) }
+    var tileFocused by remember(video.id) { mutableStateOf(false) }
+    val tileInteractionSource = remember(video.id) { MutableInteractionSource() }
+    val tileHovered by tileInteractionSource.collectIsHoveredAsState()
+    val showSurfaceControls = controls.enabled && (controlsVisible || tileFocused || tileHovered)
+    val reducedMotion = rememberReducedMotion()
     LaunchedEffect(video.id, controls.isSourcePlaying(video.id)) {
         if (controls.isSourcePlaying(video.id)) {
             delay(2000)
@@ -1268,7 +1285,25 @@ internal fun VideoPane(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .then(if (isInspectionTarget) Modifier.border(2.dp, MediaTokens.roiBorder, RoundedCornerShape(16.dp)) else Modifier)
-            .then(if (isInspectionTarget && inspectionMode == InspectionMode.OVERLAY) Modifier.graphicsLayer(alpha = 0.55f) else Modifier),
+            .then(if (isInspectionTarget && inspectionMode == InspectionMode.OVERLAY) Modifier.graphicsLayer(alpha = 0.55f) else Modifier)
+            .onFocusChanged { tileFocused = it.isFocused }
+            .hoverable(tileInteractionSource, enabled = controls.enabled)
+            .focusable(enabled = controls.enabled)
+            .onPreviewKeyEvent { event ->
+                when {
+                    event.key == Key.Spacebar && event.type == KeyEventType.KeyDown -> {
+                        controls.onToggleSourcePlay(video.id)
+                        true
+                    }
+                    event.key == Key.Escape && event.type == KeyEventType.KeyDown -> {
+                        sourceVolOpen = false
+                        moreMenuOpen = false
+                        speedMenuOpen = false
+                        true
+                    }
+                    else -> false
+                }
+            },
         shape = RoundedCornerShape(16.dp),
          color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 1.dp,
@@ -1338,7 +1373,7 @@ internal fun VideoPane(
                             resizeMode = resizeMode,
                         )
                     }
-                    if (!isInspectionTarget && controlsVisible) {
+                    if (!isInspectionTarget && showSurfaceControls) {
                         IconButton(
                             onClick = { onReplaceSource(video.id) },
                             modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(44.dp),
@@ -1358,9 +1393,9 @@ internal fun VideoPane(
                             contentAlignment = Alignment.Center,
                         ) {
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = controls.enabled && controlsVisible,
-                            enter = fadeIn(tween(400)),
-                            exit = if (hideControlsImmediately) androidx.compose.animation.ExitTransition.None else fadeOut(tween(400)),
+                            visible = showSurfaceControls,
+                            enter = if (reducedMotion) androidx.compose.animation.EnterTransition.None else fadeIn(tween(400)),
+                            exit = if (reducedMotion || hideControlsImmediately) androidx.compose.animation.ExitTransition.None else fadeOut(tween(400)),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
@@ -1420,12 +1455,10 @@ internal fun VideoPane(
                         }
                     } else Modifier)) {
                     Crossfade(
-                        targetState = controls.enabled && controlsVisible,
-                        animationSpec = if (hideControlsImmediately) snap() else tween(400),
+                        targetState = showSurfaceControls,
+                        animationSpec = if (reducedMotion || hideControlsImmediately) snap() else tween(400),
                     ) { vis ->
                         if (vis) {
-                        var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
-                        var speedMenuOpen by remember(video.id) { mutableStateOf(false) }
                         // 底部控制条：速度 | 进度条 | 时间 | 静音 | 更多
                         Row(
                             Modifier.fillMaxWidth()
