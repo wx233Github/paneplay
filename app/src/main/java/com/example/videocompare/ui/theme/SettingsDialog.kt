@@ -82,12 +82,6 @@ fun SettingsDialogContent(
                         ) { Text(mode.label) }
                     }
                 }
-                Text(
-                    if (decoderMode == DecoderMode.HARDWARE) "优先使用硬件解码器，多路 720p 更省 CPU。" else decoderMode.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
             }
             HorizontalDivider()
             SettingsSection("外观") {

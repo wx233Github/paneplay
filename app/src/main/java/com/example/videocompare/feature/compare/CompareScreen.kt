@@ -242,7 +242,9 @@ private fun ComparisonTopBar(
                 IconButton(onClick = { moreExpanded = true }) {
                     Icon(Icons.Default.MoreVert, "更多操作", modifier = Modifier.size(20.dp))
                 }
-                DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
+                DropdownMenu(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
                     moreMenuContent { moreExpanded = false }
                 }
             }
@@ -377,6 +379,7 @@ fun CompareScreen(
     }
     if (analysisMessage != null) {
         AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             onDismissRequest = onDismissAnalysis,
             confirmButton = { TextButton(onClick = onDismissAnalysis) { Text("关闭") } },
             title = {
@@ -747,6 +750,7 @@ fun CompareScreen(
     }
     if (licenseVisible) {
         AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             onDismissRequest = { licenseVisible = false },
             title = { Text("开源许可") },
             text = { Text("本应用基于以下开源库：\n\n· AndroidX Media3 (ExoPlayer)\n· Jetpack Compose\n· Material 3\n\nMedia3 采用 Apache License 2.0。") },
@@ -1421,6 +1425,13 @@ internal fun VideoPane(
                     }
                     // 内嵌单路音量横条（基准 source-volume-inline：控制条上方浅色横条）
                     if (sourceVolOpen) {
+                        // 全 tile 透明点击层：本视频任意位置点击即关闭（中部/控制条/徽章全覆盖，不靠点击穿透）
+                        Box(
+                            Modifier.matchParentSize()
+                                .pointerInput(video.id) {
+                                    detectTapGestures { controls.onSourceVolumeOpenChange(null) }
+                                },
+                        )
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
@@ -1493,7 +1504,9 @@ internal fun VideoPane(
                                 ) {
                                     Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White.copy(alpha = 0.92f), fontSize = 11.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
                                 }
-                                DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
+                                DropdownMenu(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
                                     listOf(0.5f, 1f, 1.5f, 2f).forEach { s ->
                                         DropdownMenuItem(text = { Text(formatSpeed(s)) }, onClick = { speedMenuOpen = false; controls.onSourceSpeedChange(video.id, s) })
                                     }
@@ -1533,7 +1546,9 @@ internal fun VideoPane(
                                 IconButton(onClick = { moreMenuOpen = true; controls.onSourceVolumeOpenChange(null) }, modifier = Modifier.size(44.dp)) {
                                     Icon(Icons.Default.MoreVert, "更多", tint = Color.White, modifier = Modifier.size(22.dp))
                                 }
-                                DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                                DropdownMenu(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
                                     DropdownMenuItem(text = { Text("添加标记") }, onClick = { moreMenuOpen = false; controls.onAddMarker() })
                                     DropdownMenuItem(text = { Text("重新加载") }, onClick = { moreMenuOpen = false; onReloadSource(video.id) })
                                     DropdownMenuItem(text = { Text("画面比例 · ${resizeLabel(resizeMode)}") }, onClick = { moreMenuOpen = false; onResizeModeChange(nextResizeMode(resizeMode)) })
@@ -1718,6 +1733,7 @@ internal fun VideoMetadataOverlay(
     }
     if (showRoleDialog) {
         AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             onDismissRequest = { showRoleDialog = false },
             title = { Text("选择角色") },
             text = {

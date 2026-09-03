@@ -236,6 +236,7 @@ internal fun ControlDrawerPanel(
 
     customOffsetIndex?.let { videoId ->
         AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             onDismissRequest = { customOffsetIndex = null },
             title = { Text("自定义偏移") },
             text = {
@@ -258,6 +259,7 @@ internal fun ControlDrawerPanel(
     }
     if (customStepVisible) {
         AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             onDismissRequest = { customStepVisible = false },
             title = { Text("自定义步长") },
             text = {

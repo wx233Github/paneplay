@@ -184,6 +184,7 @@ internal fun InspectionPage(
     editingMarker?.let { (index, initialNote) ->
         var note by remember(index, initialNote) { mutableStateOf(initialNote) }
         AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             onDismissRequest = { editingMarker = null },
             title = { Text("标记备注") },
             text = { androidx.compose.material3.OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("备注") }, minLines = 2) },

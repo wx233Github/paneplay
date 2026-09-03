@@ -168,6 +168,7 @@ fun HomeScreen(
     }
     if (licenseVisible) {
         AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             onDismissRequest = { licenseVisible = false },
             title = { Text("开源许可") },
             text = { Text("本应用基于以下开源库：\n\n· AndroidX Media3 (ExoPlayer)\n· Jetpack Compose\n· Material 3\n\nMedia3 采用 Apache License 2.0。") },
@@ -317,6 +318,7 @@ private fun ProjectRow(
     }
     if (renameVisible) {
         AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             onDismissRequest = { renameVisible = false },
             title = { Text("重命名会话") },
             text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
@@ -326,6 +328,7 @@ private fun ProjectRow(
     }
     if (deleteVisible) {
         AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             onDismissRequest = { deleteVisible = false },
             title = { Text("删除会话？") },
             text = { Text("此操作会删除该会话的本地配置，原始视频不会被删除。") },
@@ -335,12 +338,17 @@ private fun ProjectRow(
     }
 }
 
+/** 进程级缩略图缓存：返回首页不重读 MediaStore（键 = 首个视频 URI，换源自动换键） */
+private val thumbnailCache = android.util.LruCache<String, android.graphics.Bitmap>(64)
+
 @Composable
 private fun ProjectThumbnail(session: ComparisonSession) {
     val context = LocalContext.current
-    val thumbnail by produceState<android.graphics.Bitmap?>(initialValue = null, session.id) {
-        value = session.videoUris.firstOrNull()?.let { uri ->
-            withContext(Dispatchers.IO) { VideoThumbnailReader.read(context, Uri.parse(uri)) }
+    val cacheKey = session.videoUris.firstOrNull().orEmpty()
+    val thumbnail by produceState<android.graphics.Bitmap?>(initialValue = thumbnailCache.get(cacheKey), session.id) {
+        if (value == null && cacheKey.isNotEmpty()) {
+            value = withContext(Dispatchers.IO) { VideoThumbnailReader.read(context, Uri.parse(cacheKey)) }
+                ?.also { thumbnailCache.put(cacheKey, it) }
         }
     }
     val colors = if (session.videoUris.size > 2) {
