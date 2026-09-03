@@ -197,6 +197,8 @@ class MainActivity : ComponentActivity() {
     private var sourceVolumeOpenFor by mutableStateOf<String?>(null)
     /** 检查页强制关闭画面覆盖：暂存进页前状态，返回播放器时恢复 */
     private var overlayStateBeforeInspect: Pair<Boolean, Boolean>? = null
+    /** 进检查页前是否在播：返回播放器时自动恢复 */
+    private var wasPlayingBeforeInspect = false
     private val sourceMutedSources = mutableStateMapOf<String, Boolean>()
     /** 每路独立速度覆盖（用户拍板：速度单路化）；无覆盖时跟随全局速度。 */
     private val sourceSpeeds = mutableMapOf<String, Float>()
@@ -424,13 +426,7 @@ class MainActivity : ComponentActivity() {
                     when {
                         controlDrawerOpen -> controlDrawerOpen = false
                         appDestination == AppDestination.INSPECT -> {
-                            overlayStateBeforeInspect?.let { (videoOverlay, perfOverlay) ->
-                                isVideoOverlayEnabled = videoOverlay
-                                performanceOverlayEnabled = perfOverlay
-                            }
-                            overlayStateBeforeInspect = null
-                            clearInspectionEvidence()
-                            appDestination = AppDestination.COMPARE
+                            leaveInspection()
                         }
                         appDestination == AppDestination.COMPARE -> {
                             coordinator.pause()
@@ -444,6 +440,7 @@ class MainActivity : ComponentActivity() {
                     CompareScreen(
                         destination = appDestination,
                         onNavigate = { destination ->
+                            if (destination == AppDestination.INSPECT) wasPlayingBeforeInspect = isPlaying
                             if (destination == AppDestination.PROJECTS || destination == AppDestination.INSPECT) {
                                 coordinator.pause()
                                 isPlaying = false
@@ -456,12 +453,7 @@ class MainActivity : ComponentActivity() {
                                 performanceOverlayEnabled = false
                                 extractInspectionPair()
                             } else {
-                                overlayStateBeforeInspect?.let { (videoOverlay, perfOverlay) ->
-                                    isVideoOverlayEnabled = videoOverlay
-                                    performanceOverlayEnabled = perfOverlay
-                                }
-                                overlayStateBeforeInspect = null
-                                clearInspectionEvidence()
+                                leaveInspection()
                             }
                             controlDrawerOpen = false
                             appDestination = destination
@@ -1681,6 +1673,20 @@ class MainActivity : ComponentActivity() {
         frameInspectionPositionMs = 0L
     }
 
+    /** 返回播放器：恢复进页前的覆盖开关；进页前在播则自动恢复播放（仅从检查页返回时） */
+    private fun leaveInspection() {
+        overlayStateBeforeInspect?.let { (videoOverlay, perfOverlay) ->
+            isVideoOverlayEnabled = videoOverlay
+            performanceOverlayEnabled = perfOverlay
+        }
+        overlayStateBeforeInspect = null
+        clearInspectionEvidence()
+        val resume = appDestination == AppDestination.INSPECT && wasPlayingBeforeInspect
+        wasPlayingBeforeInspect = false
+        appDestination = AppDestination.COMPARE
+        if (resume) togglePlayback()
+    }
+
     private fun moveInspectionPosition(positionMs: Long) {
         val bounded = positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
         inspectionPositionMs = bounded
@@ -1932,9 +1938,9 @@ class MainActivity : ComponentActivity() {
         val generation = mediaLoadGeneration
         frameInspectionPositionMs = positionMs
         frameInspectionPair = null
-        // 检查页本身已冻结（进入时暂停全部播放器），这里幂等保险
-        coordinator.pause()
-        isPlaying = false
+        // 调用点均已暂停（进页/切目标/定位 seek）。这里不能再 pause()：
+        // pause 会清 inFlightSeek/queuedSeek，把定位刚排队的 seek 作废，
+        // 表现即「切定位点后 REF 画面不更新」
         isFrameOperationRunning = true
         lifecycleScope.launch {
             try {

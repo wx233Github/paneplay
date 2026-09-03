@@ -270,6 +270,26 @@ class PlaybackCoordinatorTest {
     }
 
     @Test
+    fun pauseCancelsQueuedSeekSoCallersMustNotPauseBetweenSeekAndSettle() {
+        // 机制锚定：存在未 READY 路时 seekTo 只入队，pause() 会把 inFlight/queued 一并作废。
+        // 检查页定位曾因此在 seek 之后调用 extractInspectionPair 里的 pause()，
+        // 导致 seek 被作废、REF 画面停在旧帧（MainActivity 侧已移除该 pause）。
+        val ref = FakePlayer("video-0", 10_000L)
+        val notReady = FakePlayer("video-1", 10_000L, isReady = false)
+        val coordinator = PlaybackCoordinator(listOf(ref, notReady))
+
+        coordinator.seekTo(4_000L, resume = false)
+        assertEquals(0L, ref.positionMs) // 未全就绪，只入队不派发
+
+        coordinator.pause()
+        notReady.isReady = true
+        coordinator.updateSeekProgress()
+
+        assertEquals(0L, ref.positionMs)
+        assertEquals(0, ref.seekCount) // seek 已被 pause 作废，不再派发
+    }
+
+    @Test
     fun explicitSeeksKeepOnlyTheLatestRequestUntilTheCurrentOneSettles() {
         val first = FakePlayer("video-0", 10_000L)
         val coordinator = PlaybackCoordinator(listOf(first))

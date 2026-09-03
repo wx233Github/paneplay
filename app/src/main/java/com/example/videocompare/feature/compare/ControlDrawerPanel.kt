@@ -181,14 +181,24 @@ internal fun ControlDrawerPanel(
                 options = LiveComparisonMode.entries.map { it to it.label },
                 selected = liveComparisonMode,
                 onSelect = onLiveComparisonModeChange,
+                // 闪烁只在恰好 2 路时生效（画面交替），非 2 路直接禁用避免静默无效
+                optionEnabled = { it != LiveComparisonMode.BLINK || videos.size == 2 },
             )
             if (liveComparisonMode == LiveComparisonMode.BLINK) {
-                DrawerSegRow(
-                    label = "闪烁频率",
-                    options = listOf(250L, 500L, 1_000L).map { it to "${it}ms" },
-                    selected = blinkIntervalMs,
-                    onSelect = onBlinkIntervalChange,
-                )
+                if (videos.size == 2) {
+                    DrawerSegRow(
+                        label = "闪烁频率",
+                        options = listOf(250L, 500L, 1_000L).map { it to "${it}ms" },
+                        selected = blinkIntervalMs,
+                        onSelect = onBlinkIntervalChange,
+                    )
+                } else {
+                    Text(
+                        "闪烁仅支持 2 路对比，当前 ${videos.size} 路",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             DrawerSegRow(
                 label = "步进模式",
@@ -326,6 +336,7 @@ private fun <T> DrawerSegRow(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit,
+    optionEnabled: ((T) -> Boolean)? = null,
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -333,6 +344,7 @@ private fun <T> DrawerSegRow(
             options.forEachIndexed { index, (option, optionLabel) ->
                 SegmentedButton(
                     selected = option == selected,
+                    enabled = optionEnabled?.invoke(option) != false,
                     onClick = { onSelect(option) },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
                 ) { Text(optionLabel, fontSize = 12.sp, maxLines = 1) }

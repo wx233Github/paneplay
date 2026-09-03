@@ -1679,7 +1679,7 @@ internal fun VideoPane(
                             style = MaterialTheme.typography.labelSmall,
                         )
                     }
-                    // 遥测置于视频顶部（角色徽章下方），不与底部控制层/进度重合
+                    // 遥测置于视频顶部（角色徽章下方，徽章底边约 30dp，此处紧贴且左缘对齐）
                     if (performanceOverlayEnabled) {
                         PerformanceStrip(
                             performance = performanceState,
@@ -1688,7 +1688,7 @@ internal fun VideoPane(
                             sourceFrameRate = video.metadata?.frameRate,
                             isReady = isReady,
                             isPlaying = isPlaying,
-                            modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 40.dp),
+                            modifier = Modifier.align(Alignment.TopStart).padding(start = 2.dp, top = 30.dp),
                         )
                     }
                 }
