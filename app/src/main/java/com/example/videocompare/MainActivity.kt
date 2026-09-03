@@ -149,10 +149,6 @@ class MainActivity : ComponentActivity() {
         const val STALL_THRESHOLD_MS = 1_500L
         const val SEEK_RESUME_TIMEOUT_MS = 1_500L
         const val TELEMETRY_UPDATE_INTERVAL_MS = 500L
-        /** seek 提交后参考路位置收敛窗口：窗口内不回写逻辑位置，避免进度条倒退 */
-        const val SEEK_STABLE_WINDOW_MS = 1_500L
-        /** 与漂移纠偏 reseek 阈值一致的参考路收敛判断 */
-        const val RESEEK_DRIFT_MS = 250L
     }
 
     private val players = mutableListOf<ExoPlayer>()
@@ -175,13 +171,14 @@ class MainActivity : ComponentActivity() {
     private val blockedStates = mutableStateMapOf<String, String>()
     private val renderTrackers = mutableMapOf<String, PlaybackPerformanceTracker>()
     private var playbackSession by mutableStateOf(PlaybackSessionState(isPlaying = false, positionMs = 0L))
-    private var seekPreview by mutableStateOf<SeekPreviewFrames?>(null)
+    private var sourceSeekPreview by mutableStateOf<SeekPreviewFrames?>(null)
     private var currentSessionName by mutableStateOf("")
-    private var showSeekPreview by mutableStateOf(false)
+    private var showSourceSeekPreview by mutableStateOf(false)
+    /** 当前拖动预览归属的路；null=无拖动。 */
+    private var sourceSeekPreviewSource by mutableStateOf<String?>(null)
     private var seekPreviewJob: Job? = null
     private var seekPreviewRequestId = 0L
     private var seekGestureId = 0L
-    private var lastSeekCommitAtMs = 0L
     private val seekPreviewCache = SeekPreviewCache()
     private val seekPreviewRequests = Channel<SeekPreviewRequest>(Channel.CONFLATED)
     private var seekPreviewSession: SeekPreviewExtractor.Session? = null
@@ -196,6 +193,8 @@ class MainActivity : ComponentActivity() {
     private var followsReference by mutableStateOf(true)
     private var isMuted by mutableStateOf(false)
     private val sourceVolumes = mutableStateMapOf<String, Int>()
+    /** 单路音量条页面级互斥：同一时间最多一个 tile 展开（null=全收起，界面态不持久化）。 */
+    private var sourceVolumeOpenFor by mutableStateOf<String?>(null)
     private val sourceMutedSources = mutableStateMapOf<String, Boolean>()
     /** 每路独立速度覆盖（用户拍板：速度单路化）；无覆盖时跟随全局速度。 */
     private val sourceSpeeds = mutableMapOf<String, Float>()
@@ -259,25 +258,12 @@ class MainActivity : ComponentActivity() {
     private val readySourcesRequiredForPlay: Set<String>
         get() = playableSourceIds.minus(degradedSources).ifEmpty { playableSourceIds }
 
-    private var isSeeking: Boolean
-        get() = playbackSession.isSeeking || coordinator.hasPendingSeek || coordinator.isSeekResumePending
-        set(value) {
-            playbackSession = if (value) playbackSession.beginSeek() else playbackSession.cancelSeek()
-        }
+    private val isSeeking: Boolean
+        get() = coordinator.hasPendingSeek || coordinator.isSeekResumePending
 
     private var logicalPositionMs: Long
         get() = playbackSession.positionMs
         set(value) { playbackSession = playbackSession.copy(positionMs = value.coerceAtLeast(0L)) }
-
-    private var seekPreviewPositionMs: Long
-        get() = playbackSession.displayPositionMs
-        set(value) {
-            playbackSession = if (playbackSession.isSeeking) {
-                playbackSession.updateSeek(value)
-            } else {
-                playbackSession.copy(positionMs = value.coerceAtLeast(0L))
-            }
-        }
 
     private var analysisTargetSource: String?
         get() = inspectionSession.analysisTargetSource
@@ -500,8 +486,6 @@ class MainActivity : ComponentActivity() {
                              logicalPositionMs = logicalPositionMs,
                              durationMs = durationMs,
                              isMuted = isMuted,
-                             isSeeking = isSeeking,
-                             seekPreviewPositionMs = seekPreviewPositionMs,
                              markers = markers,
                              loopStartMs = loopStartMs,
                              loopEndMs = loopEndMs,
@@ -509,17 +493,15 @@ class MainActivity : ComponentActivity() {
                              isSourcePlaying = { sourceId -> coordinator.isSourcePlaying(sourceId) },
                              onToggleSourcePlay = { sourceId -> coordinator.toggleSourcePlay(sourceId, logicalPositionMs) },
                              isEnded = { sourceId -> coordinator.isSourceEnded(sourceId) },
-                             onSeekStart = ::seekStart,
-                             onSeekPreview = ::previewSeek,
-                             onSeekCommit = ::seekCommit,
-                             onSeekEnd = ::seekEnd,
-                             onSeekCancel = ::seekCancel,
-                             onSourceSeekCommit = { sourceId, positionMs ->
-                                 coordinator.seekSource(sourceId, positionMs, SystemClock.elapsedRealtime())
-                             },
-                             onSourceSeekStart = { _ -> },
-                             onSourceSeekEnd = { _ -> },
-                             onSourceSeekCancel = { _ -> },
+                             onSourceSeekCommit = ::sourceSeekCommit,
+                             onSourceSeekPreview = ::previewSourceSeek,
+                             onSourceSeekStart = ::sourceSeekStart,
+                             onSourceSeekEnd = ::sourceSeekEnd,
+                             onSourceSeekCancel = ::sourceSeekCancel,
+                             sourceSeekPreviewFor = sourceSeekPreviewSource,
+                             sourceSeekPreview = sourceSeekPreview,
+                             sourceVolumeOpenFor = sourceVolumeOpenFor,
+                             onSourceVolumeOpenChange = { sourceVolumeOpenFor = it },
                              sourcePositionMs = { sourceId ->
                                  if (coordinator.isSourceDetached(sourceId)) coordinator.sourcePositionMs(sourceId)
                                  else sourceLogicalPosition(sourceId)
@@ -592,11 +574,6 @@ class MainActivity : ComponentActivity() {
                         wipePosition = wipePosition,
                         onWipePositionChange = { wipePosition = it },
                         onPlayPause = ::togglePlayback,
-                        onSeek = ::seek,
-                         onSeekStart = ::seekStart,
-                        onSeekPreview = ::previewSeek,
-                        onSeekCommit = ::seekCommit,
-                        onSeekEnd = ::seekEnd,
                         loopStartMs = loopStartMs,
                         loopEndMs = loopEndMs,
                         onSetLoopStart = {
@@ -619,11 +596,7 @@ class MainActivity : ComponentActivity() {
                             loopEndMs = -1L
                             saveSession()
                         },
-                         onSeekCancel = ::seekCancel,
-                        seekPreview = seekPreview,
-                        showSeekPreview = showSeekPreview,
-                        seekPreviewPositionMs = seekPreviewPositionMs,
-                        onAudioSourceChange = { sourceId ->
+                         onAudioSourceChange = { sourceId ->
                             audioSource = sourceId
                             followsReference = sourceId == referenceSource
                             coordinator.selectAudioSource(sourceId)
@@ -1420,13 +1393,8 @@ class MainActivity : ComponentActivity() {
                         offsetsMs[referenceSource] ?: 0L,
                         durationMs,
                     )
-                    // seek 刚提交时参考路位置仍在收敛（seekTo 后缓冲/解码中），此时沿用
-                    // 目标逻辑位置，等参考路位置逼近到纠偏阈值内再回写，避免进度条跳到
-                    // 目标后又被回写拉回旧位置造成来回抽动；超时窗口后强制回写防卡死。
-                    val justSeeked = SystemClock.elapsedRealtime() - lastSeekCommitAtMs < SEEK_STABLE_WINDOW_MS
-                    if (!(justSeeked && kotlin.math.abs(refLogical - logicalPositionMs) > RESEEK_DRIFT_MS)) {
-                        logicalPositionMs = refLogical
-                    }
+                    // 参考路位置回写：全局 seek 的收敛由协调器纠偏窗口覆盖，这里直接回写。
+                    logicalPositionMs = refLogical
                 }
                 // UI 遥测状态降频更新：每 100ms 全量写入 mutableStateMap 会强制 Compose 重组，
                 // 拖累 UI 线程 → TextureView 渲染延迟 → ExoPlayer 判定渲染停滞 → 频繁缓冲。
@@ -1505,33 +1473,42 @@ class MainActivity : ComponentActivity() {
     /** 单路进度条位置：detached 路用自身位置，同步路用全局逻辑位置（各路已被对齐） */
     private fun sourceLogicalPosition(sourceId: String): Long = logicalPositionMs
 
-    private fun seekStart() {
-        playbackSession = playbackSession.beginSeek()
+    /** 单路 seek 生命周期（AGENTS 契约）：拖动只出预览帧，提交才 seekSource；结束/取消立即清预览。 */
+    private fun sourceSeekStart(sourceId: String) {
         seekGestureId += 1L
-        // 点击/拖动都可能触发 onSeekStart；预览条只在拖动（位移超阈值）时显示
-        showSeekPreview = false
-        seekPreview = null
+        sourceSeekPreviewSource = sourceId
     }
 
-    private fun seekCommit(position: Long) {
-        val resume = playbackSession.isPlaying
-        lastSeekCommitAtMs = SystemClock.elapsedRealtime()
-        seek(position, resume)
+    private fun previewSourceSeek(sourceId: String, positionMs: Long) {
+        val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return
+        val uri = selectedUris.getOrNull(index) ?: return
+        sourceSeekPreviewSource = sourceId
+        showSourceSeekPreview = true
+        val label = if (sourceId == referenceSource) "REF" else sourceRoles.getOrNull(index)?.label ?: "视频 ${index + 1}"
+        // 缓存命中立即显示，拖过的位置秒出预览，不等异步提取
+        seekPreviewCache.get(SeekPreviewKey.from(listOf(uri.toString()), positionMs))?.let { sourceSeekPreview = it }
+        seekPreviewRequests.trySend(
+            SeekPreviewRequest(++seekPreviewRequestId, seekGestureId, listOf(uri), listOf(label), positionMs),
+        )
     }
 
-    private fun seekEnd() {
-        playbackSession = playbackSession.commitSeek()
-        // 手势结束立即清预览：预览图只在滑动过程中出现
-        showSeekPreview = false
-        seekPreview = null
+    private fun sourceSeekCommit(sourceId: String, positionMs: Long) {
+        coordinator.seekSource(sourceId, positionMs, SystemClock.elapsedRealtime())
+        clearSourceSeekPreview()
     }
 
-    private fun seekCancel() {
-        playbackSession = playbackSession.cancelSeek()
+    private fun sourceSeekEnd(sourceId: String) = clearSourceSeekPreview()
+
+    private fun sourceSeekCancel(sourceId: String) {
         seekGestureId += 1L
-        seekPreviewRequestId++
-        showSeekPreview = false
-        seekPreview = null
+        seekPreviewRequestId += 1L
+        clearSourceSeekPreview()
+    }
+
+    private fun clearSourceSeekPreview() {
+        showSourceSeekPreview = false
+        sourceSeekPreview = null
+        sourceSeekPreviewSource = null
     }
 
     private fun togglePlayback() {
@@ -1617,27 +1594,6 @@ class MainActivity : ComponentActivity() {
         coordinator.seekTo(logicalPositionMs, resume = resume, nowMs = SystemClock.elapsedRealtime())
     }
 
-    private fun previewSeek(positionMs: Long) {
-        val requestId = ++seekPreviewRequestId
-        seekPreviewPositionMs = positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
-        // 只有拖动（位移超阈值）会走到这里，此刻才亮出预览条
-        showSeekPreview = true
-        val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
-        if (selectedUris.isEmpty()) return
-        // 预览按当前路数显示全部视频帧：参考路 + 各处理路（角色作标签）
-        val previewUris = selectedUris.toList()
-        val previewLabels = selectedUris.indices.map { index ->
-            if (index == referenceIndex) "REF" else sourceRoles.getOrNull(index)?.label ?: "视频 ${index + 1}"
-        }
-        // 缓存命中立即显示，拖过/点过的位置秒出预览，不等异步提取
-        seekPreviewCache.get(
-            SeekPreviewKey.from(previewUris.map { it.toString() }, seekPreviewPositionMs),
-        )?.let { seekPreview = it }
-        seekPreviewRequests.trySend(
-            SeekPreviewRequest(requestId, seekGestureId, previewUris, previewLabels, seekPreviewPositionMs),
-        )
-    }
-
     private fun startSeekPreviewWorker() {
         seekPreviewJob = lifecycleScope.launch(Dispatchers.IO) {
             for (request in seekPreviewRequests) {
@@ -1654,7 +1610,8 @@ class MainActivity : ComponentActivity() {
                             this@MainActivity,
                             currentRequest.uris,
                             currentRequest.labels,
-                            maxWidth = 160,
+                            // 单路预览展示尺寸更大，提取清晰度同步提高
+                            maxWidth = if (currentRequest.uris.size == 1) 320 else 160,
                         )
                     }.getOrNull()
                     seekPreviewSessionKey = sessionKey
@@ -1666,10 +1623,10 @@ class MainActivity : ComponentActivity() {
                 val preview = seekPreviewCache.get(key) ?: seekPreviewSession?.extract(currentRequest.positionMs)
                     ?.also { seekPreviewCache.put(key, it) }
                 withContext(Dispatchers.Main) {
-                    // 只在拖动中（showSeekPreview）且手势未取消时显示提取结果；
+                    // 只在拖动中且手势未取消时显示提取结果；
                     // 手势结束或点击场景不写状态，避免预览图一闪而逝。
-                    if (showSeekPreview && currentRequest.gestureId == seekGestureId && preview != null) {
-                        seekPreview = preview
+                    if (showSourceSeekPreview && currentRequest.gestureId == seekGestureId && preview != null) {
+                        sourceSeekPreview = preview
                     }
                 }
             }

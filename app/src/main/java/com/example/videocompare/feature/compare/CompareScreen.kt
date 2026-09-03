@@ -303,20 +303,11 @@ fun CompareScreen(
     onSyncRestore: () -> Unit,
     brightness: Float,
     onBrightnessChange: (Float) -> Unit,
-    onSeek: (Long) -> Unit,
-    onSeekStart: () -> Unit,
-    onSeekPreview: (Long) -> Unit,
-    onSeekCommit: (Long) -> Unit,
-    onSeekEnd: () -> Unit,
-    onSeekCancel: () -> Unit,
     loopStartMs: Long,
     loopEndMs: Long,
     onSetLoopStart: () -> Unit,
     onSetLoopEnd: () -> Unit,
     onClearLoop: () -> Unit,
-    seekPreview: SeekPreviewFrames?,
-    showSeekPreview: Boolean,
-    seekPreviewPositionMs: Long,
     onAudioSourceChange: (String) -> Unit,
     onReferenceSourceChange: (String) -> Unit,
     offsetsMs: Map<String, Long>,
@@ -675,8 +666,12 @@ fun CompareScreen(
                 onMuteChange = onMuteChange,
                 brightness = brightness,
                 onBrightnessChange = onBrightnessChange,
-                onOpenControl = { onControlDrawerOpenChange(true) },
+                onOpenControl = {
+                    controls.onSourceVolumeOpenChange(null)
+                    onControlDrawerOpenChange(true)
+                },
                 onOpenInspect = { onNavigate(AppDestination.INSPECT) },
+                onPopoverOpen = { controls.onSourceVolumeOpenChange(null) },
             )
         }
         if (isLandscape) {
@@ -945,6 +940,8 @@ internal fun WorkspaceToolbar(
     onBrightnessChange: (Float) -> Unit,
     onOpenControl: () -> Unit,
     onOpenInspect: () -> Unit,
+    /** 任一弹层（音量/亮度 popover）打开时回调：用于页面级互斥（关单路音量条等）。 */
+    onPopoverOpen: () -> Unit = {},
 ) {
     var brightnessMenuOpen by remember { mutableStateOf(false) }
     var volumeMenuOpen by remember { mutableStateOf(false) }
@@ -960,7 +957,7 @@ internal fun WorkspaceToolbar(
             Icon(Icons.Default.Sync, "同步恢复", modifier = Modifier.size(20.dp))
         }
         Box {
-            IconButton(onClick = { volumeMenuOpen = true; brightnessMenuOpen = false }) {
+            IconButton(onClick = { volumeMenuOpen = true; brightnessMenuOpen = false; onPopoverOpen() }) {
                 Icon(
                     if (isMuted || audioVolumePercent == 0L) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
                     "音量",
@@ -997,7 +994,7 @@ internal fun WorkspaceToolbar(
             }
         }
         Box {
-            IconButton(onClick = { brightnessMenuOpen = true; volumeMenuOpen = false }) {
+            IconButton(onClick = { brightnessMenuOpen = true; volumeMenuOpen = false; onPopoverOpen() }) {
                 Icon(Icons.Default.BrightnessMedium, "屏幕亮度", modifier = Modifier.size(20.dp))
             }
             if (brightnessMenuOpen) {
@@ -1080,7 +1077,10 @@ private fun ProgressTrack(
     loopEndMs: Long,
     modifier: Modifier = Modifier,
 ) {
-    val fraction = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val dragPositionMs = remember { mutableStateOf<Long?>(null) }
+    // 拖动中拇指跟手（预览不即时 commit），未拖动时显示实际播放位置
+    val displayPositionMs = dragPositionMs.value ?: positionMs
+    val fraction = if (durationMs > 0) (displayPositionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     BoxWithConstraints(
         modifier.padding(vertical = 6.dp).pointerInput(durationMs) {
             val dragSlopPx = 10.dp.toPx()
@@ -1112,6 +1112,7 @@ private fun ProgressTrack(
                                 }
                                 if (previewRequested) {
                                     latestPosition = positionFor(change.position.x)
+                                    dragPositionMs.value = latestPosition
                                     onSeekPreview(latestPosition)
                                 }
                                 change.consume()
@@ -1120,6 +1121,7 @@ private fun ProgressTrack(
                         }
                     }
                 } finally {
+                    dragPositionMs.value = null
                     if (!completed) onSeekCancel()
                 }
             }
@@ -1200,8 +1202,6 @@ data class PerVideoControls(
     val logicalPositionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isMuted: Boolean = false,
-    val isSeeking: Boolean = false,
-    val seekPreviewPositionMs: Long = 0L,
     val markers: List<com.example.videocompare.session.ObservationMarker> = emptyList(),
     val loopStartMs: Long = -1L,
     val loopEndMs: Long = -1L,
@@ -1209,21 +1209,24 @@ data class PerVideoControls(
     val isSourcePlaying: (String) -> Boolean = { _ -> false },
     val onToggleSourcePlay: (String) -> Unit = { _ -> },
     val isEnded: (String) -> Boolean = { _ -> false },
-    val onSeekStart: () -> Unit = {},
-    val onSeekPreview: (Long) -> Unit = {},
-    val onSeekCommit: (Long) -> Unit = {},
-    val onSeekEnd: () -> Unit = {},
-    val onSeekCancel: () -> Unit = {},
     val onSourceSeekCommit: (String, Long) -> Unit = { _, _ -> },
+    val onSourceSeekPreview: (String, Long) -> Unit = { _, _ -> },
     val onSourceSeekStart: (String) -> Unit = { _ -> },
     val onSourceSeekEnd: (String) -> Unit = { _ -> },
     val onSourceSeekCancel: (String) -> Unit = { _ -> },
+    /** 当前拖动预览归属的路；null=无拖动。 */
+    val sourceSeekPreviewFor: String? = null,
+    /** 拖动中已提取的预览帧（单路）；null=尚未提取完成。 */
+    val sourceSeekPreview: SeekPreviewFrames? = null,
     val sourcePositionMs: (String) -> Long = { _ -> 0L },
     val sourceDurationMs: (String) -> Long = { _ -> 0L },
     val onToggleMute: (String) -> Unit = { _ -> },
     val isSourceMuted: (String) -> Boolean = { _ -> false },
     val sourceVolume: (String) -> Int = { _ -> 100 },
     val onSourceVolumeChange: (String, Int) -> Unit = { _, _ -> },
+    /** 单路音量条页面级互斥：同一时间最多一个 tile 展开（null=全收起）。 */
+    val sourceVolumeOpenFor: String? = null,
+    val onSourceVolumeOpenChange: (String?) -> Unit = {},
     val onAddMarker: () -> Unit = {},
     val onStep: (String, Long) -> Unit = { _, _ -> },
     val sourceSpeed: (String) -> Float = { _ -> 1f },
@@ -1271,7 +1274,8 @@ internal fun VideoPane(
     var fullscreen by remember(video.id) { mutableStateOf(false) }
     var controlsVisible by remember(video.id) { mutableStateOf(false) }
     var hideControlsImmediately by remember(video.id) { mutableStateOf(false) }
-    var sourceVolOpen by remember(video.id) { mutableStateOf(false) }
+    // 单路音量条页面级互斥：状态提升到 Activity，同一时间最多一个 tile 展开
+    val sourceVolOpen = controls.sourceVolumeOpenFor == video.id
     var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
     var speedMenuOpen by remember(video.id) { mutableStateOf(false) }
     var tileFocused by remember(video.id) { mutableStateOf(false) }
@@ -1304,7 +1308,7 @@ internal fun VideoPane(
                         true
                     }
                     event.key == Key.Escape && event.type == KeyEventType.KeyDown -> {
-                        sourceVolOpen = false
+                        controls.onSourceVolumeOpenChange(null)
                         moreMenuOpen = false
                         speedMenuOpen = false
                         true
@@ -1326,7 +1330,7 @@ internal fun VideoPane(
                         .pointerInput(video.id, isRoiMode, roiRect) {
                             detectTapGestures(
                                 onTap = {
-                                    if (sourceVolOpen) sourceVolOpen = false
+                                    if (controls.sourceVolumeOpenFor != null) controls.onSourceVolumeOpenChange(null)
                                     else if (!isRoiMode) {
                                         hideControlsImmediately = controlsVisible
                                         controlsVisible = !controlsVisible
@@ -1456,6 +1460,25 @@ internal fun VideoPane(
                             )
                         }
                     }
+                    // 单路 seek 预览（契约：拖动才出现，提交/结束/取消立即清空）
+                    if (controls.sourceSeekPreviewFor == video.id) {
+                        val previewFrame = controls.sourceSeekPreview?.frames?.firstOrNull()
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                                .padding(horizontal = 8.dp)
+                                .offset(y = (-104).dp),
+                        ) {
+                            if (previewFrame != null) {
+                                PreviewFrame(previewFrame.bitmap, previewFrame.label, Modifier.width(148.dp))
+                            } else {
+                                // 占位：未命中缓存时等抽帧完成替换
+                                Box(Modifier.width(148.dp).height(83.dp))
+                            }
+                        }
+                    }
                     Box(Modifier.align(Alignment.BottomCenter).then(if (!isRoiMode) Modifier.pointerInput(video.id) {
                         detectTapGestures {
                             hideControlsImmediately = controlsVisible
@@ -1482,7 +1505,7 @@ internal fun VideoPane(
                         ){
                             Box {
                                 TextButton(
-                                    onClick = { speedMenuOpen = true; sourceVolOpen = false },
+                                    onClick = { speedMenuOpen = true; controls.onSourceVolumeOpenChange(null) },
                                     contentPadding = PaddingValues(horizontal = 4.dp),
                                     modifier = Modifier.height(20.dp),
                                 ) {
@@ -1499,7 +1522,7 @@ internal fun VideoPane(
                                     controls.sourcePositionMs(video.id),
                                     controls.sourceDurationMs(video.id).coerceAtLeast(1L),
                                     controls.markers,
-                                    { controls.onSourceSeekCommit(video.id, it) },
+                                    { controls.onSourceSeekPreview(video.id, it) },
                                     { controls.onSourceSeekCommit(video.id, it) },
                                     { controls.onSourceSeekStart(video.id) },
                                     { controls.onSourceSeekEnd(video.id) },
@@ -1517,7 +1540,7 @@ internal fun VideoPane(
                                 Box(
                                     Modifier.combinedClickable(
                                         onClick = { controls.onToggleMute(video.id) },
-                                        onLongClick = { sourceVolOpen = true; moreMenuOpen = false; speedMenuOpen = false },
+                                        onLongClick = { controls.onSourceVolumeOpenChange(video.id); moreMenuOpen = false; speedMenuOpen = false },
                                     ).size(44.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -1525,7 +1548,7 @@ internal fun VideoPane(
                                 }
                             }
                             Box {
-                                IconButton(onClick = { moreMenuOpen = true; sourceVolOpen = false }, modifier = Modifier.size(44.dp)) {
+                                IconButton(onClick = { moreMenuOpen = true; controls.onSourceVolumeOpenChange(null) }, modifier = Modifier.size(44.dp)) {
                                     Icon(Icons.Default.MoreVert, "更多", tint = Color.White, modifier = Modifier.size(22.dp))
                                 }
                                 DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {

@@ -20,7 +20,7 @@
 
 优先级只表示处理顺序，不表示所有条目都已经修复。当前文件仅是审计和实施依据，不代表 Android 已完成复现。
 
-> 状态（2026-09-03）：A-01～A-32 全部完成（A-24 重试改走 reloadSource 统一恢复链、A-25 blocked 层改为真实换源动作、A-23 用 restorePositionJob 取消实现旧任务失效、A-32 收敛为两条显示规则）；全部涉及真机的项仍需 D1-D31 验收。
+> 状态（2026-09-04）：A-01～A-34 全部完成（A-24 重试改走 reloadSource 统一恢复链、A-25 blocked 层改为真实换源动作、A-23 用 restorePositionJob 取消实现旧任务失效、A-32 收敛为两条显示规则、A-34 seek 预览链重挂单路）；全部涉及真机的项仍需 D1-D31 验收。
 
 ## 2. 已确认保留项
 
@@ -118,6 +118,7 @@ FPS 模式沿用现有 `FrameStepPolicy`，不把帧率错误地当作固定毫�
 | A-25 | `RESOLVED` | blocked 状态按钮 | blocked 层显示「关闭」，点击分支没有实际动作 | 用户看到可点击文字但点击无效 | 改为真实的返回/换源动作，或使用 disabled 状态 |
 | A-26 | `RESOLVED` | 检查闪烁设置 | 检查页真实画面曾固定传入 `blinkIntervalMs = 500L`，未使用页面状态 | 控制面板修改的毫秒值不会影响检查页真实闪烁 | 统一传入当前 `blinkIntervalMs`，明确检查模式优先级。【2026-09-04 复核】首轮修复漏改 `InspectionVisual` 内的 `SharedComparisonSurface` 调用（仍硬编码 500L），本轮补传并打通参数 |
 | A-33 | `RESOLVED` | 检查页嵌套滚动闪退 | 真机 crash_1：`InspectionPage` 整页 `verticalScroll` 包住 `SplitComparisonSurface` 自带的视频列 `verticalScroll`，内层拿到无限高约束抛 `IllegalStateException`，点检查即闪退 | 任何竖屏/宽屏进检查页必崩 | `SharedComparisonSurface`/`SplitComparisonSurface` 加 `contentScrollable` 参数，检查页传 `false` 去掉内层滚动，外层整页滚动承担；对比页不受影响 |
+| A-34 | `RESOLVED` | seek 预览链断裂 | R3 删 TransportBar 后全局预览管线失去唯一触发与展示（`SeekPreviewStrip`/`previewSeek`/`CompareScreen.onSeek*` 全部死代码），单路拖动预览被降级为即时 commit | 拖动无预览图，违反 AGENTS seek 预览契约 | 预览管线重挂到单路 seek：tile `onSeekPreview`→`previewSourceSeek`（单 URI 请求、320px 提取、缓存命中秒出）；拖动中拇指跟手；提交/结束/取消清预览；删除死参数链与 `SEEK_STABLE_WINDOW_MS`/`lastSeekCommitAtMs` 死守卫 |
 | A-27 | `RESOLVED` | 分析状态保存 | `onInspectionModeChange`、`onAlignmentModeChange` 只更新内存，部分路径不保存 | 重启后检查方式或对齐方式可能恢复旧值 | 观察状态变更统一保存，并清理不匹配指标 |
 
 ### 4.3 P1：导入、URI 和媒体数据
@@ -137,7 +138,7 @@ FPS 模式沿用现有 `FrameStepPolicy`，不把帧率错误地当作固定毫�
 | T-01 | `RESOLVED` | detached 与 `playSourceAt()` | 审计轮次记录时守卫缺失；P0 批次已补守卫 | 补 coordinator 行为测试：detached 路 playSourceAt 保持自身位置、同步路对照对齐、markSourceDetached 重建脱同步直到 syncRestore |
 | T-02 | `NEEDS_TEST` | detached 与 A-B 循环 | 全局循环调用 `seek(loopStartMs, resume=true)`，detached 路作用域未定义 | 真机验证循环前后各路位置，并先确定产品语义 |
 | T-03 | `RESOLVED` | detached 单路步进 | 中央按钮视觉上属于单路，但 `onStep` 传入全局 `::step` | 拍板单路作用域（对齐单路进度独立决策）：`stepSource` 走 `seekSource`（继承 detached/暂停保持语义），复用全局步进模式/步长；顺带删除 CompareScreen 顶层死参数 `onStep` |
-| T-04 | `NEEDS_TEST` | 单路 seek 手势 | `onSourceSeekStart/End/Cancel` 当前为空实现，只有 commit 调用 `seekSource()` | 真机拖动、取消、播放中/暂停态分别验证 |
+| T-04 | `NEEDS_TEST` | 单路 seek 手势 | 空实现已补齐：`onSourceSeekStart/Preview/End/Cancel` 接入会话状态，拖动只出预览帧（复用 SeekPreviewCache/Session，占位→替换），提交才 `seekSource`，取消/结束清预览；拖动中拇指本地跟手 | 真机拖动、取消、播放中/暂停态分别验证预览与提交时序 |
 | T-05 | `NEEDS_TEST` | 过期分析结果 | 分析异步任务完成时没有上下文代际校验 | 在分析期间切换目标、ROI、位置和换源，确认旧结果不能覆盖新状态 |
 | T-06 | `NEEDS_TEST` | 过期暂停帧 | 抽帧完成时没有校验 URI、目标、位置和 media generation | 抽帧期间换源、切目标、离开检查页，确认旧 pair 被丢弃 |
 | T-07 | `NEEDS_TEST` | 证据快照 | `saveObservation()` 同时读取缓存 pair、当前 metadata、当前 ROI 和当前性能状态 | 导出期间改变目标/换源/ROI，检查 PNG 与元数据是否一致 |
@@ -241,7 +242,7 @@ T-02、T-04 至 T-17 仍是 NEEDS_TEST，只验证真实设备上的播放、渲
 
 ## 10. 当前结论
 
-A-01 至 A-33、T-01、T-03、D-01 至 D-08、UI-01 至 UI-21 均已有对应代码实现或明确决策，并完成了本机编译/单元测试；本账本已完成代码实施收口。
+A-01 至 A-34、T-01、T-03、D-01 至 D-08、UI-01 至 UI-21 均已有对应代码实现或明确决策，并完成了本机编译/单元测试；本账本已完成代码实施收口。
 
 仍未完成的是设备验收：T-02、T-04 至 T-17，以及 UI-21 的 Popup 与 Dialog 实际窗口层级确认。它们需要 Android 真机或具备图形/输入/解码能力的设备环境，不能用 JVM 测试代替。
 
