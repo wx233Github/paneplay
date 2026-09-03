@@ -160,9 +160,9 @@ FPS 模式沿用现有 `FrameStepPolicy`，不把帧率错误地当作固定毫�
 | D-03 | `RESOLVED` | 闪烁毫秒预设 | 250/500/1000ms | Android 原为 300/500/800/1200ms | UI 和内部只使用 ms |
 | D-04 | `RESOLVED` | 当前观察位置 | HTML 原型状态随页面状态存在 | session 不保存 `logicalPositionMs` | 不跨应用持久化当前位置；Activity/播放器重建期间保留当前位置 |
 | D-05 | `RESOLVED` | detached 路位置 | HTML 没有真实 detached 播放模型 | Android 已实现 detached seek | 位置独立但接受全局播放/暂停；全局 seek/A-B 排除 detached；同步恢复全部重连 |
-| D-06 | `PRODUCT_DECISION` | 方向持久化 | HTML 由原型状态控制 | Android 是运行时 `requestedOrientation` | 是否只保持 Activity 重建一致，不写入会话 |
-| D-07 | `PRODUCT_DECISION` | 元数据失败 | 原型使用固定 mock 元数据 | Android 允许 Media3 尝试未知媒体 | UI 是显示「媒体信息未知」还是阻止确认 |
-| D-08 | `PRODUCT_DECISION` | 删除标记撤销 | HTML 提供撤销 snackbar | Android 只有删除 | 是否补撤销，或明确 Android 暂不提供 |
+| D-06 | `RESOLVED` | 方向持久化 | HTML 由原型状态控制 | Android 是运行时 `requestedOrientation` | 拍板：方向不写入会话文件，只保证 Activity 重建期间一致（`ORIENTATION_KEY` 进 savedInstanceState，用户显式选过竖/横才恢复） |
+| D-07 | `RESOLVED` | 元数据失败 | 原型使用固定 mock 元数据 | Android 允许 Media3 尝试未知媒体 | 拍板：放行 + 显示「未知规格」/「媒体信息未知」，不阻止确认；真播不了由错误层与重试兜底（A-30/A-32 已铺） |
+| D-08 | `RESOLVED` | 删除标记撤销 | HTML 提供撤销 snackbar | Android 只有删除 | 拍板：补撤销——删除后 Snackbar 带「撤销」动作，点击恢复到原位置（`markerUndoPending` 暂存，过期/新消息清理），不做历史栈 |
 
 ## 7. 页面结构差异
 

@@ -108,6 +108,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -318,6 +319,10 @@ fun CompareScreen(
     onDismissAnalysis: () -> Unit,
     statusMessage: String?,
     onDismissStatus: () -> Unit,
+    /** 当前状态条是否带动作（D-08 标记撤销）；null 表示无动作。 */
+    snackbarActionLabel: String? = null,
+    /** Snackbar 结束回调：performed=true 表示用户点了动作（撤销）。 */
+    onSnackbarResult: (Boolean) -> Unit = {},
     alignmentMode: AlignmentMode,
     onAlignmentModeChange: (AlignmentMode) -> Unit,
     isFrameOperationRunning: Boolean,
@@ -361,7 +366,8 @@ fun CompareScreen(
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
-            snackbarHostState.showSnackbar(it)
+            val result = snackbarHostState.showSnackbar(it, actionLabel = snackbarActionLabel)
+            onSnackbarResult(result == SnackbarResult.ActionPerformed)
             onDismissStatus()
         }
     }

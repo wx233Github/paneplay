@@ -128,6 +128,7 @@ import kotlinx.coroutines.channels.Channel
 class MainActivity : ComponentActivity() {
     private companion object {
         const val VIDEO_URIS_KEY = "video_uris"
+        const val ORIENTATION_KEY = "screen_orientation"
         const val POSITION_KEY = "logical_position"
         const val AUDIO_SOURCE_KEY = "audio_source"
         const val REFERENCE_SOURCE_KEY = "reference_source"
@@ -162,6 +163,9 @@ class MainActivity : ComponentActivity() {
     private val pendingImportUris = mutableStateListOf<Uri>()
     private val pendingImportRoles = mutableStateListOf<SourceRole>()
     private var showImportConfirmation by mutableStateOf(false)
+
+    /** 删除标记撤销（D-08）：暂存被删标记与位置，Snackbar 动作或过期时清理。 */
+    private var markerUndoPending by mutableStateOf<Pair<Int, com.example.videocompare.session.ObservationMarker>?>(null)
     private val offsetsMs = mutableStateMapOf<String, Long>()
     private val videoMetadata = mutableStateMapOf<String, VideoMetadata>()
     private val playbackTelemetry = mutableStateMapOf<String, PlaybackTelemetry>()
@@ -379,6 +383,10 @@ class MainActivity : ComponentActivity() {
             ?.map(Uri::parse)
             ?.takeIf { VideoSelection.canStartComparison(it.size) }
             ?.let { loadVideos(it, persistSession = false) }
+        // D-06：方向不进会话文件，只在重建期间保持（用户显式选过竖/横才恢复）
+        savedInstanceState?.getInt(ORIENTATION_KEY, android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
+            ?.takeIf { it != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+            ?.let { requestedOrientation = it }
         logicalPositionMs = savedInstanceState?.getLong(POSITION_KEY) ?: 0L
         inspectionPositionMs = savedInstanceState?.getLong("inspection_position") ?: logicalPositionMs
         savedInstanceState?.getLongArray(OFFSET_VALUES_KEY)?.forEachIndexed { index, offset ->
@@ -644,11 +652,21 @@ class MainActivity : ComponentActivity() {
                         activeOperationMessage = activeOperation?.progress,
                         analysisMessage = analysisMessage,
                         analysisMetricSnapshot = analysisMetricSnapshot,
+                        statusMessage = statusMessage,
+                        onDismissStatus = { statusMessage = null },
+                        snackbarActionLabel = if (markerUndoPending != null) "撤销" else null,
+                        onSnackbarResult = { performed ->
+                            markerUndoPending?.let { (index, marker) ->
+                                if (performed) {
+                                    markers.add(index.coerceAtMost(markers.size), marker)
+                                    saveSession()
+                                }
+                                markerUndoPending = null
+                            }
+                        },
                         inspectionPositionMs = inspectionPositionMs,
                         onAnalyzeFrame = ::analyzeCurrentFrame,
                         onDismissAnalysis = { analysisMessage = null },
-                        statusMessage = statusMessage,
-                        onDismissStatus = { statusMessage = null },
                         onOpenFrameInspection = ::openFrameInspection,
                          frameInspectionPair = frameInspectionPair,
                          onDismissFrameInspection = {
@@ -698,8 +716,12 @@ class MainActivity : ComponentActivity() {
                             saveSession()
                         },
                         onDeleteMarker = { index ->
-                            if (index in markers.indices) markers.removeAt(index)
-                            saveSession()
+                            if (index in markers.indices) {
+                                // D-08：删错可撤销，暂存被删标记与位置
+                                markerUndoPending = index to markers.removeAt(index)
+                                statusMessage = "已删除标记"
+                                saveSession()
+                            }
                         },
                         onUpdateMarkerNote = { index, note ->
                             if (index in markers.indices) {
@@ -795,6 +817,7 @@ class MainActivity : ComponentActivity() {
         outState.putStringArrayList(PENDING_IMPORT_ROLES_KEY, ArrayList(pendingImportRoles.map(SourceRole::name)))
         outState.putBoolean(SHOW_IMPORT_CONFIRMATION_KEY, showImportConfirmation)
         outState.putFloat("playback_speed", playbackSpeed)
+        outState.putInt(ORIENTATION_KEY, requestedOrientation)
         outState.putString(ANALYSIS_TARGET_KEY, analysisTargetSource)
         super.onSaveInstanceState(outState)
     }
