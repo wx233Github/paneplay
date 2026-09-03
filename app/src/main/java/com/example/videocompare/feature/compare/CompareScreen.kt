@@ -288,7 +288,6 @@ fun CompareScreen(
     onSyncRestore: () -> Unit,
     brightness: Float,
     onBrightnessChange: (Float) -> Unit,
-    onStep: (Long) -> Unit,
     onSeek: (Long) -> Unit,
     onSeekStart: () -> Unit,
     onSeekPreview: (Long) -> Unit,
@@ -1202,7 +1201,7 @@ data class PerVideoControls(
     val sourceVolume: (String) -> Int = { _ -> 100 },
     val onSourceVolumeChange: (String, Int) -> Unit = { _, _ -> },
     val onAddMarker: () -> Unit = {},
-    val onStep: (Long) -> Unit = {},
+    val onStep: (String, Long) -> Unit = { _, _ -> },
     val sourceSpeed: (String) -> Float = { _ -> 1f },
     val onSourceSpeedChange: (String, Float) -> Unit = { _, _ -> },
 )
@@ -1361,7 +1360,7 @@ internal fun VideoPane(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
                                     Modifier.size(34.dp).background(Color.Black.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape)
-                                        .clickable { controls.onStep(-1L) },
+                                        .clickable { controls.onStep(video.id, -1L) },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(Icons.Default.FastRewind, "后退", tint = Color.White, modifier = Modifier.size(18.dp))
@@ -1382,7 +1381,7 @@ internal fun VideoPane(
                                 Spacer(Modifier.width(16.dp))
                                 Box(
                                     Modifier.size(34.dp).background(Color.Black.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape)
-                                        .clickable { controls.onStep(1L) },
+                                        .clickable { controls.onStep(video.id, 1L) },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(Icons.Default.FastForward, "前进", tint = Color.White, modifier = Modifier.size(18.dp))

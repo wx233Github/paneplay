@@ -133,9 +133,9 @@ FPS 模式沿用现有 `FrameStepPolicy`，不把帧率错误地当作固定毫�
 
 | 编号 | 状态 | 范围 | 当前依据 | 验证方法 |
 |---|---|---|---|---|
-| T-01 | `NEEDS_TEST` | detached 与 `playSourceAt()` | `playSourceAt()` 也没有 detached 守卫，但当前调用点较少 | 补 coordinator 行为测试，覆盖 detached 路播放、同步路播放和重建 |
+| T-01 | `RESOLVED` | detached 与 `playSourceAt()` | 审计轮次记录时守卫缺失；P0 批次已补守卫 | 补 coordinator 行为测试：detached 路 playSourceAt 保持自身位置、同步路对照对齐、markSourceDetached 重建脱同步直到 syncRestore |
 | T-02 | `NEEDS_TEST` | detached 与 A-B 循环 | 全局循环调用 `seek(loopStartMs, resume=true)`，detached 路作用域未定义 | 真机验证循环前后各路位置，并先确定产品语义 |
-| T-03 | `NEEDS_TEST` | detached 单路步进 | 中央按钮视觉上属于单路，但 `onStep` 传入全局 `::step` | 明确操作作用域后补单路/全局行为测试 |
+| T-03 | `RESOLVED` | detached 单路步进 | 中央按钮视觉上属于单路，但 `onStep` 传入全局 `::step` | 拍板单路作用域（对齐单路进度独立决策）：`stepSource` 走 `seekSource`（继承 detached/暂停保持语义），复用全局步进模式/步长；顺带删除 CompareScreen 顶层死参数 `onStep` |
 | T-04 | `NEEDS_TEST` | 单路 seek 手势 | `onSourceSeekStart/End/Cancel` 当前为空实现，只有 commit 调用 `seekSource()` | 真机拖动、取消、播放中/暂停态分别验证 |
 | T-05 | `NEEDS_TEST` | 过期分析结果 | 分析异步任务完成时没有上下文代际校验 | 在分析期间切换目标、ROI、位置和换源，确认旧结果不能覆盖新状态 |
 | T-06 | `NEEDS_TEST` | 过期暂停帧 | 抽帧完成时没有校验 URI、目标、位置和 media generation | 抽帧期间换源、切目标、离开检查页，确认旧 pair 被丢弃 |

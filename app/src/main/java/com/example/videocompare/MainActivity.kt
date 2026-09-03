@@ -524,7 +524,7 @@ class MainActivity : ComponentActivity() {
                                  statusMessage = MarkerFeedback.added
                                  saveSession()
                              },
-                             onStep = ::step,
+                             onStep = ::stepSource,
                              sourceSpeed = { sourceId -> coordinator.sourcePlaybackSpeed(sourceId) },
                              onSourceSpeedChange = { sourceId, speed ->
                                  sourceSpeeds[sourceId] = speed
@@ -573,7 +573,6 @@ class MainActivity : ComponentActivity() {
                         wipePosition = wipePosition,
                         onWipePositionChange = { wipePosition = it },
                         onPlayPause = ::togglePlayback,
-                        onStep = ::step,
                         onSeek = ::seek,
                          onSeekStart = ::seekStart,
                         onSeekPreview = ::previewSeek,
@@ -1522,6 +1521,15 @@ class MainActivity : ComponentActivity() {
     private fun step(direction: Long) = seek(
         (logicalPositionMs + direction * effectiveStepMs()).coerceAtLeast(0L),
     )
+
+    /** 单路步进（T-03 拍板：与单路进度独立一致）——只步该路，复用全局步进模式/步长。 */
+    private fun stepSource(videoId: String, direction: Long) {
+        val current = coordinator.sourcePositionMs(videoId)
+        val duration = coordinator.sourceDurationMs(videoId)
+        val target = current + direction * effectiveStepMs()
+        val bounded = if (duration > 0L) target.coerceIn(0L, duration) else target.coerceAtLeast(0L)
+        coordinator.seekSource(videoId, bounded, nowMs = SystemClock.elapsedRealtime())
+    }
 
     private fun effectiveStepMs(): Long = when (stepMode) {
         StepMode.TIME -> stepMs

@@ -31,6 +31,47 @@ class PlaybackCoordinatorTest {
     }
 
     @Test
+    fun detachedSourcePlayAtKeepsItsOwnPosition() {
+        // T-01：detached 路 playSourceAt 不得被拉回全局逻辑位置（含偏移）
+        val player = FakePlayer("video-0", 10_000L, positionMs = 3_000L)
+        val coordinator = PlaybackCoordinator(listOf(player))
+        coordinator.seekSource("video-0", 3_000L)
+
+        coordinator.playSourceAt("video-0", logicalPositionMs = 1_000L)
+
+        assertTrue(player.isPlaying)
+        assertEquals(3_000L, player.positionMs)
+    }
+
+    @Test
+    fun playSourceAtRealignedSyncedSource() {
+        // 对照组：非 detached 路仍按逻辑位置 + 偏移对齐后播放
+        val player = FakePlayer("video-0", 10_000L, positionMs = 5_000L)
+        val coordinator = PlaybackCoordinator(listOf(player))
+        coordinator.setOffset("video-0", 320L)
+
+        coordinator.playSourceAt("video-0", logicalPositionMs = 1_000L)
+
+        assertTrue(player.isPlaying)
+        assertEquals(1_320L, player.positionMs)
+    }
+
+    @Test
+    fun markedDetachedSurvivesUntilSyncRestore() {
+        // T-19/A-19：播放器重建后 markSourceDetached 保持脱同步，syncRestore 重新对齐
+        val player = FakePlayer("video-0", 10_000L, positionMs = 3_000L)
+        val coordinator = PlaybackCoordinator(listOf(player))
+        coordinator.markSourceDetached("video-0")
+
+        coordinator.playSourceAt("video-0", logicalPositionMs = 1_000L)
+        assertEquals(3_000L, player.positionMs)
+
+        coordinator.syncRestore(1_000L)
+        assertFalse(coordinator.isSourceDetached("video-0"))
+        assertEquals(1_000L, player.positionMs)
+    }
+
+    @Test
     fun globalSeekSkipsDetachedSource() {
         val detached = FakePlayer("video-0", 10_000L, positionMs = 3_000L)
         val synced = FakePlayer("video-1", 10_000L)
