@@ -208,6 +208,7 @@ import com.example.videocompare.ui.theme.TopLevelSnackbarHost
 import com.example.videocompare.ui.theme.ThemeMode
 import com.example.videocompare.playback.InspectionSettings
 import com.example.videocompare.playback.StepMode
+import com.example.videocompare.playback.VideoDynamicRange
 import com.example.videocompare.media.VideoMetadata
 import com.example.videocompare.media.VideoMetadataLabel
 import com.example.videocompare.playback.OffsetInput
@@ -1861,8 +1862,16 @@ internal fun VideoMetadataOverlay(
     detached: Boolean = false,
 ) {
     var showRoleDialog by remember(video.id) { mutableStateOf(false) }
-    val details = video.metadata?.let {
-        VideoMetadataLabel.format(it.width, it.height, it.mimeType, it.frameRate, it.bitrateBps)
+    val details = video.metadata?.let { m ->
+        val base = VideoMetadataLabel.format(m.width, m.height, m.mimeType, m.frameRate, m.bitrateBps)
+        // 动态范围标注：非 SDR/UNKNOWN 时显式标出（观察工具对信号档位敏感）
+        val rangeLabel = when (m.dynamicRange) {
+            VideoDynamicRange.DOLBY_VISION -> " · DV"
+            VideoDynamicRange.HDR10 -> " · HDR10"
+            VideoDynamicRange.HLG -> " · HLG"
+            else -> ""
+        }
+        (base + rangeLabel)
     }
         ?: video.player.videoSize.height.takeIf { it > 0 }?.let { "${it}p" }
         ?: ""

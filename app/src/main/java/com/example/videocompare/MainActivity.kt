@@ -1179,7 +1179,7 @@ class MainActivity : ComponentActivity() {
             val displaySupportsDolbyVision = supportsDolbyVisionDisplay()
             window.colorMode = if (
                 displaySupportsHdr() && profiles.any {
-                    it.dynamicRange == VideoDynamicRange.HDR || it.dynamicRange == VideoDynamicRange.DOLBY_VISION
+                    it.dynamicRange in setOf(VideoDynamicRange.HDR10, VideoDynamicRange.HLG, VideoDynamicRange.DOLBY_VISION)
                 }
             ) {
                 ActivityInfo.COLOR_MODE_HDR

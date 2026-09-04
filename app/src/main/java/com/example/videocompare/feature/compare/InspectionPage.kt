@@ -62,6 +62,7 @@ import com.example.videocompare.export.ObservationMetricSnapshot
 import com.example.videocompare.playback.PerformanceSessionState
 import com.example.videocompare.playback.PlaybackTelemetry
 import com.example.videocompare.playback.SourceRole
+import com.example.videocompare.playback.VideoDynamicRange
 import com.example.videocompare.playback.SyncTelemetry
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -112,6 +113,14 @@ internal fun InspectionPage(
     var editingMarker by remember { mutableStateOf<Pair<Int, String>?>(null) }
     val target = videos.firstOrNull { it.id == analysisTargetSource }
     val targetLabel = target?.let(::inspectionVideoLabel) ?: "未选择目标"
+    // 两路动态范围不一致时 PSNR/SSIM 的 Y 通道语义不同（PQ vs BT.709 gamma），数值不可比
+    val referenceVideo = videos.firstOrNull { it.isReference }
+    val rangeMismatch = referenceVideo != null && target != null &&
+        target.metadata != null && referenceVideo.metadata != null &&
+        referenceVideo.metadata.dynamicRange != target.metadata.dynamicRange
+    val rangeMismatchText = if (rangeMismatch) {
+        "两路动态范围不一致（参考路 ${referenceVideo?.metadata?.dynamicRange?.name} / 目标路 ${target?.metadata?.dynamicRange?.name}），亮度曲线不同，PSNR/SSIM 数值不可直接比较"
+    } else null
     val metricMatchesTarget = analysisMetricSnapshot?.compareSource == analysisTargetSource &&
         analysisMetricSnapshot?.positionMs == inspectionPositionMs
     // 基准检查页恒单列整页滚动，宽屏只放宽内容宽度（账本 UI-14）
@@ -168,6 +177,7 @@ internal fun InspectionPage(
             analysisMessage = analysisMessage,
             analysisMetricSnapshot = analysisMetricSnapshot,
             metricMatchesTarget = metricMatchesTarget,
+            rangeMismatchText = rangeMismatchText,
             targetLabel = targetLabel,
             isFrameOperationRunning = isFrameOperationRunning,
             markers = markers,
@@ -285,6 +295,8 @@ private fun InspectionTools(
     analysisMessage: String?,
     analysisMetricSnapshot: ObservationMetricSnapshot?,
     metricMatchesTarget: Boolean,
+    /** 参考路与分析目标路动态范围不一致时的提示文案（null=一致或信息不足） */
+    rangeMismatchText: String? = null,
     targetLabel: String,
     isFrameOperationRunning: Boolean,
     markers: List<com.example.videocompare.session.ObservationMarker>,
@@ -383,6 +395,13 @@ private fun InspectionTools(
         InspectSection("辅助指标") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(targetLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            rangeMismatchText?.let { mismatch ->
+                Text(
+                    mismatch,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
                 when {
                     isFrameOperationRunning -> Text("正在提取当前帧并计算指标…", color = MaterialTheme.colorScheme.primary)

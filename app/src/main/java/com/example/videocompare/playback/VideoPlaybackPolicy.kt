@@ -4,7 +4,10 @@ import com.example.videocompare.media.VideoPlaybackProfile
 
 enum class VideoDynamicRange {
     SDR,
-    HDR,
+    /** ST2084 (PQ)：HDR10/_hdr10+ 传输函数 */
+    HDR10,
+    /** Hybrid Log-Gamma */
+    HLG,
     DOLBY_VISION,
     UNKNOWN,
 }
@@ -15,8 +18,7 @@ object VideoPlaybackPolicy {
 
     fun requiresConservativePlayback(profiles: List<VideoPlaybackProfile>): Boolean =
         profiles.any { profile ->
-            profile.dynamicRange == VideoDynamicRange.HDR ||
-                profile.dynamicRange == VideoDynamicRange.DOLBY_VISION ||
+            profile.dynamicRange in setOf(VideoDynamicRange.HDR10, VideoDynamicRange.HLG, VideoDynamicRange.DOLBY_VISION) ||
                 profile.width.toLong() * profile.height >= CONSERVATIVE_PIXEL_THRESHOLD
         }
 

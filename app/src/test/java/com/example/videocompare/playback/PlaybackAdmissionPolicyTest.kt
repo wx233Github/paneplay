@@ -9,8 +9,8 @@ class PlaybackAdmissionPolicyTest {
     @Test
     fun lowMemoryDeviceLimitsMultipleFourKSources() {
         val profiles = listOf(
-            VideoPlaybackProfile(3840, 2160, VideoDynamicRange.HDR),
-            VideoPlaybackProfile(3840, 2160, VideoDynamicRange.HDR),
+            VideoPlaybackProfile(3840, 2160, VideoDynamicRange.HDR10),
+            VideoPlaybackProfile(3840, 2160, VideoDynamicRange.HDR10),
         )
 
         assertEquals(setOf("video-0"), PlaybackAdmissionPolicy.allowedSourceIds(profiles, 256))

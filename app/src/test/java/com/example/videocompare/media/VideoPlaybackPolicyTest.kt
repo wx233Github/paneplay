@@ -9,7 +9,7 @@ import org.junit.Test
 class VideoPlaybackPolicyTest {
     @Test
     fun fourKHdrPairUsesConservativePlaybackPolicy() {
-        val profile = VideoPlaybackProfile(3840, 2160, VideoDynamicRange.HDR)
+        val profile = VideoPlaybackProfile(3840, 2160, VideoDynamicRange.HDR10)
 
         assertTrue(VideoPlaybackPolicy.requiresConservativePlayback(listOf(profile, profile)))
         assertFalse(VideoPlaybackPolicy.shouldDisableAutomaticReseek(listOf(profile, profile)))

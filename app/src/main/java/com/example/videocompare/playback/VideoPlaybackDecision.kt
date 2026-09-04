@@ -14,7 +14,7 @@ object VideoPlaybackDecisionPolicy {
     ): VideoPlaybackDecision =
         when {
             dynamicRange == VideoDynamicRange.DOLBY_VISION && (!decoderAvailable || !displaySupportsDolbyVision) -> VideoPlaybackDecision.BLOCK_DOLBY_VISION
-            dynamicRange == VideoDynamicRange.HDR || dynamicRange == VideoDynamicRange.DOLBY_VISION -> VideoPlaybackDecision.CONSERVATIVE
+            dynamicRange in setOf(VideoDynamicRange.HDR10, VideoDynamicRange.HLG, VideoDynamicRange.DOLBY_VISION) -> VideoPlaybackDecision.CONSERVATIVE
             else -> VideoPlaybackDecision.PLAY
         }
 }

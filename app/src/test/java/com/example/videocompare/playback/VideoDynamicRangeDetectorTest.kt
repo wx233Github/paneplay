@@ -9,15 +9,23 @@ class VideoDynamicRangeDetectorTest {
     fun dolbyVisionCodecStringTakesPriorityOverHevcMime() {
         assertEquals(
             VideoDynamicRange.DOLBY_VISION,
-            VideoDynamicRangeDetector.detect("video/hevc", "dvhe.08.06", hdrTransfer = false),
+            VideoDynamicRangeDetector.detect("video/hevc", "dvhe.08.06", hdr10Transfer = false, hlgTransfer = false),
         )
     }
 
     @Test
     fun hdrTransferIsDetectedWhenCodecIsNotDolbyVision() {
         assertEquals(
-            VideoDynamicRange.HDR,
-            VideoDynamicRangeDetector.detect("video/hevc", "hvc1.2.4.L153", hdrTransfer = true),
+            VideoDynamicRange.HDR10,
+            VideoDynamicRangeDetector.detect("video/hevc", "hvc1.2.4.L153", hdr10Transfer = true, hlgTransfer = false),
+        )
+    }
+
+    @Test
+    fun hlgTransferIsSeparatedFromHdr10() {
+        assertEquals(
+            VideoDynamicRange.HLG,
+            VideoDynamicRangeDetector.detect("video/hevc", "hvc1.2.4.L153", hdr10Transfer = false, hlgTransfer = true),
         )
     }
 
@@ -44,7 +52,7 @@ class VideoDynamicRangeDetectorTest {
         )
         assertFalse(
             VideoPlaybackDecisionPolicy.forDevice(
-                dynamicRange = VideoDynamicRange.HDR,
+                dynamicRange = VideoDynamicRange.HDR10,
                 decoderAvailable = true,
                 displaySupportsDolbyVision = false,
             ) == VideoPlaybackDecision.BLOCK_DOLBY_VISION,

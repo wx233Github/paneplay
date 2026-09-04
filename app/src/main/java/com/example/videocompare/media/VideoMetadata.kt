@@ -28,6 +28,12 @@ data class VideoMetadata(
     val dynamicRange: VideoDynamicRange = VideoDynamicRange.SDR,
     val decoderAvailable: Boolean = true,
     val bitrateBps: Long? = null,
+    /** KEY_COLOR_TRANSFER 原始值：SDR 判定、检查页范围一致性比对用 */
+    val colorTransfer: Int? = null,
+    /** KEY_COLOR_STANDARD 原始值：BT.2020 广色域判定用 */
+    val colorStandard: Int? = null,
+    /** KEY_COLOR_RANGE 原始值：limited/full */
+    val colorRange: Int? = null,
 )
 
 object VideoMetadataLabel {
@@ -93,6 +99,9 @@ object VideoMetadataReader {
                             if (cursor.moveToFirst()) cursor.getString(0) else null
                         },
                         dynamicRange = dynamicRange(format),
+                        colorTransfer = format.getIntegerOrNull(MediaFormat.KEY_COLOR_TRANSFER),
+                        colorStandard = format.getIntegerOrNull(MediaFormat.KEY_COLOR_STANDARD),
+                        colorRange = format.getIntegerOrNull(MediaFormat.KEY_COLOR_RANGE),
                         decoderAvailable = decoderAvailable(format),
                         bitrateBps = bitrateBps(format, descriptor),
                     )
@@ -127,13 +136,12 @@ object VideoMetadataReader {
     }
 
     private fun dynamicRange(format: MediaFormat): VideoDynamicRange {
+        val transfer = format.getIntegerOrNull(MediaFormat.KEY_COLOR_TRANSFER)
         return VideoDynamicRangeDetector.detect(
             mimeType = format.getString(MediaFormat.KEY_MIME),
             codecString = format.getString(MediaFormat.KEY_CODECS_STRING),
-            hdrTransfer = format.getIntegerOrNull(MediaFormat.KEY_COLOR_TRANSFER) in setOf(
-                MediaFormat.COLOR_TRANSFER_ST2084,
-                MediaFormat.COLOR_TRANSFER_HLG,
-            ),
+            hdr10Transfer = transfer == MediaFormat.COLOR_TRANSFER_ST2084,
+            hlgTransfer = transfer == MediaFormat.COLOR_TRANSFER_HLG,
             dolbyVisionProfile = format.getIntegerOrNull(MediaFormat.KEY_PROFILE)?.let(::isDolbyVisionProfile) == true,
         )
     }
