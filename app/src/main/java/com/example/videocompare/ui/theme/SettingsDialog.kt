@@ -55,8 +55,10 @@ fun SettingsDialogContent(
         modifier = Modifier
             // 基准 .dialog 宽 min(520px, 100vw-24px)：两侧各留 12dp；用户拍板容器统一白色
             .padding(horizontal = 12.dp)
-            .fillMaxWidth()
-            .widthIn(max = 520.dp),
+            // widthIn 必须在 fillMaxWidth 之前：反序时 fillMaxWidth 的最小宽与 max 冲突、min 赢，
+            // 横屏会撑到 1200dp+ 溢出屏幕
+            .widthIn(max = 520.dp)
+            .fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {

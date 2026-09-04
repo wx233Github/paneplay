@@ -500,12 +500,19 @@ fun CompareScreen(
             onDismissRequest = { onControlDrawerOpenChange(false) },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
-            Box(Modifier.fillMaxSize()) {
+            val scrimInteraction = remember { MutableInteractionSource() }
+            Box(
+                Modifier.fillMaxSize()
+                    // Dialog 窗口被内容铺满后没有 "outside"，点空白关闭需手动处理
+                    .clickable(scrimInteraction, indication = null) { onControlDrawerOpenChange(false) },
+            ) {
                 Surface(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .heightIn(max = (LocalConfiguration.current.screenHeightDp - 110).dp),
+                        .heightIn(max = (LocalConfiguration.current.screenHeightDp - 110).dp)
+                        // 面板自身拦截点击，不触发 scrim 关闭
+                        .clickable(remember { MutableInteractionSource() }, indication = null) {},
                     shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 ) {
@@ -712,17 +719,23 @@ fun CompareScreen(
             onDismissRequest = { onControlDrawerOpenChange(false) },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
-            Box(Modifier.fillMaxSize()) {
-                // 基准宽屏 panel：顶部 64px 起、宽 min(400, 45vw)、左侧 extraLarge 圆角、右锚到底
+            val scrimInteraction = remember { MutableInteractionSource() }
+            Box(
+                Modifier.fillMaxSize()
+                    .clickable(scrimInteraction, indication = null) { onControlDrawerOpenChange(false) },
+            ) {
+                // 基准宽屏 panel：顶部 64px 起、宽 min(480, 45vw)、左侧 extraLarge 圆角、右锚到底；
+                // 加宽到 480：三段行（参考路/说明/值）按手机全宽设计，400dp 会挤成竖排叠字
                 BoxWithConstraints(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
                     Surface(
                         Modifier
                             .padding(top = 64.dp)
                             // 右侧让出纵向工具条（48dp 宽）+ 间距，面板不盖工具条
                             .padding(end = 56.dp)
-                            .widthIn(max = 400.dp)
+                            .widthIn(max = 480.dp)
                             .fillMaxWidth(0.45f)
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .clickable(remember { MutableInteractionSource() }, indication = null) {},
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
                         shadowElevation = 12.dp,
@@ -1895,6 +1908,10 @@ internal fun VideoPreview(
     resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
 ) {
     val rm = resizeMode
+    // 方向变化作强制重绑信号：反复切方向时 TextureView 的 SurfaceTexture 销毁重建，
+    // 同一 player 实例再赋值会被 PlayerView.setPlayer 早退、不重绑 surface → 黑屏
+    val orientationKey = LocalConfiguration.current.orientation
+    var boundKey by remember { mutableStateOf(Int.MIN_VALUE) }
     Box(modifier.background(Color.Black, RectangleShape)) {
         AndroidView(
                 factory = { context ->
@@ -1908,7 +1925,15 @@ internal fun VideoPreview(
                         .let { it as PlayerView }
                         .apply { player = video.player; setResizeMode(rm) }
                 },
-            update = { it.player = video.player; it.resizeMode = resizeMode },
+            update = {
+                if (it.player !== video.player || boundKey != orientationKey) {
+                    // setPlayer(null) 强制 detach 旧 surface，再赋值全量重绑新 SurfaceTexture
+                    it.player = null
+                    it.player = video.player
+                    boundKey = orientationKey
+                }
+                it.resizeMode = resizeMode
+            },
             modifier = Modifier.fillMaxSize(),
         )
     }

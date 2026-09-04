@@ -134,9 +134,10 @@ fun HomeScreen(
             ProjectBrandTopBar(onSettings = { showThemeSheet = true })
         },
     ) { insets ->
-        Row(Modifier.fillMaxSize().padding(insets)) {
+        // 横屏内容限宽居中，消除右侧大片空缺；竖屏宽度不足 640 行为不变
+        Row(Modifier.fillMaxSize().padding(insets), horizontalArrangement = Arrangement.Center) {
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+                modifier = Modifier.weight(1f, fill = false).widthIn(max = 640.dp).fillMaxHeight(),
                 contentPadding = pagePadding,
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
