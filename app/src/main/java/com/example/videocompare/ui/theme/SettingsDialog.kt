@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -56,13 +57,16 @@ fun SettingsDialogContent(
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
     exportFeedback: String?,
+    onDismissExportFeedback: () -> Unit,
     onOpenLicenses: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
-    // 运行日志手动开关：不持久化，重开对话框回读当前状态
+    // 运行日志手动开关：不持久化；导出成功后 MainActivity 置 enabled=false，
+    // exportFeedback 变化时回读同步开关状态
     var recording by remember { mutableStateOf(RuntimeLog.enabled) }
     LaunchedEffect(recording) { RuntimeLog.enabled = recording }
+    LaunchedEffect(exportFeedback) { recording = RuntimeLog.enabled }
     Surface(
         modifier = Modifier
             // 基准 .dialog 宽 min(520px, 100vw-24px)：两侧各留 12dp；用户拍板容器统一白色
@@ -75,18 +79,18 @@ fun SettingsDialogContent(
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         Column(Modifier.heightIn(max = maxDialogHeight)) {
-            Text(
-                "设置",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                // 基准 .dialog h2 吸顶
-                modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp).padding(horizontal = 18.dp),
-            )
             Column(
                 Modifier
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 18.dp),
             ) {
+            // 标题随内容滚动（用户拍板：不吸顶）
+            Text(
+                "设置",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp),
+            )
             SettingsSection("播放") {
                 SettingLabel("解码方式")
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -153,7 +157,7 @@ fun SettingsDialogContent(
                     Column(Modifier.weight(1f)) {
                         Text("运行日志", style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            if (recording) "记录中 · 最近 400 条" else "手动开启记录 · 最近 400 条",
+                            if (recording) "记录中 · 最近 ${RuntimeLog.CAP} 条" else "手动开启记录 · 最近 ${RuntimeLog.CAP} 条",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -163,14 +167,6 @@ fun SettingsDialogContent(
                         onClick = onExportRuntimeLog,
                         enabled = recording,
                     ) { Text("导出") }
-                }
-                if (exportFeedback != null) {
-                    Text(
-                        exportFeedback,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
                 }
             }
             HorizontalDivider()
@@ -189,6 +185,16 @@ fun SettingsDialogContent(
                     TextButton(onClick = onOpenLicenses) { Text("查看") }
                 }
             }
+            }
+            exportFeedback?.let { message ->
+                AlertDialog(
+                    onDismissRequest = onDismissExportFeedback,
+                    title = { Text("诊断导出") },
+                    text = { Text(message) },
+                    confirmButton = {
+                        TextButton(onClick = onDismissExportFeedback) { Text("确定") }
+                    },
+                )
             }
             // 「完成」固定底部（footer），内容超高时不再被滚动吞掉
             Row(

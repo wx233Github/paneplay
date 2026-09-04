@@ -309,6 +309,7 @@ fun CompareScreen(
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
     exportFeedback: String?,
+    onDismissExportFeedback: () -> Unit,
     displayMode: ComparisonDisplayMode,
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     onDecoderModeChange: (com.example.videocompare.playback.DecoderMode) -> Unit,
@@ -476,10 +477,12 @@ fun CompareScreen(
     val controlDrawerContent: @Composable () -> Unit = {
         Column(
             Modifier
-                .fillMaxWidth()
-                // 顶部不超过工具栏：TopAppBar 64dp + 工具条 40dp，再留 ModalBottomSheet 把手余量
-                .heightIn(max = (LocalConfiguration.current.screenHeightDp - 126).dp)
-                .verticalScroll(rememberScrollState()),
+                // 继承面板定高（竖屏 Dialog 固定高 / 横屏 Surface fillMaxHeight），
+                // 不再自设上限；scroll 后的 bottom padding 参与滚动内容，
+                // 保证滚动到最后一项时不贴屏幕底缘
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 28.dp),
         ) {
             Row(
                 Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp),
@@ -513,7 +516,9 @@ fun CompareScreen(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .heightIn(max = (LocalConfiguration.current.screenHeightDp - 110).dp)
+                        // 固定高（非上限）：顶部恒定贴在工具条下沿（状态栏+顶栏64+工具条48），
+                        // 内容不满时面板也不悬空
+                        .height((LocalConfiguration.current.screenHeightDp - 112).dp)
                         // 面板自身拦截点击，不触发 scrim 关闭
                         .clickable(remember { MutableInteractionSource() }, indication = null) {},
                     shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
@@ -743,8 +748,8 @@ fun CompareScreen(
                         Modifier
                             .padding(
                                 top = if (desktop) 124.dp else 64.dp,
-                                end = if (desktop) 16.dp else 64.dp,
-                                bottom = if (desktop) 16.dp else 16.dp,
+                                end = if (desktop) 16.dp else 48.dp,
+                                bottom = 16.dp,
                             )
                             .width((maxWidth - 96.dp).coerceAtMost(480.dp))
                             .fillMaxHeight()
@@ -787,6 +792,7 @@ fun CompareScreen(
                 onExportCrashReport = onExportCrashReport,
                 onExportRuntimeLog = onExportRuntimeLog,
                 exportFeedback = exportFeedback,
+                onDismissExportFeedback = onDismissExportFeedback,
                 onOpenLicenses = { licenseVisible = true },
                 onDismiss = { showSettingsSheet = false },
             )
@@ -1936,20 +1942,27 @@ internal fun VideoPreview(
             listOf(200L, 600L).forEach { step ->
                 kotlinx.coroutines.delay(step)
                 val pv = playerViewRef
-                // 不能用 videoSurfaceView：部分设备/环境它不是 TextureView，as? 恒 null；
-                // 画面能显示就证明 TextureView 在 PlayerView 子树上，递归找 100% 拿到
+                val surface = pv?.videoSurfaceView
                 val tv = pv?.let { findTextureView(it) }
                 val p = video.player
                 RuntimeLog.log(
-                    "pv:${video.id} rebind#$step view=${pv != null} tv=${tv != null} " +
-                        "tvAvail=${tv?.isAvailable} st=${tv?.surfaceTexture != null} " +
-                        "playerState=${p?.playbackState} videoSize=${p?.videoSize?.width}x${p?.videoSize?.height}",
+                    "pv:${video.id} rebind#$step view=${pv != null} surfaceClass=${surface?.javaClass?.simpleName} " +
+                        "tv=${tv != null} playerState=${p?.playbackState} videoSize=${p?.videoSize?.width}x${p?.videoSize?.height}",
                 )
-                if (tv != null && p != null) {
-                    p.setVideoTextureView(null)
-                    kotlinx.coroutines.delay(50)
-                    p.setVideoTextureView(tv)
-                    RuntimeLog.log("pv:${video.id} rebind#$step done")
+                if (surface == null || p == null) return@forEach
+                when (surface) {
+                    is android.view.TextureView -> {
+                        p.setVideoTextureView(null)
+                        kotlinx.coroutines.delay(50)
+                        p.setVideoTextureView(surface)
+                        RuntimeLog.log("pv:${video.id} rebind#$step done texture")
+                    }
+                    is android.view.SurfaceView -> {
+                        p.clearVideoSurfaceView(surface)
+                        kotlinx.coroutines.delay(50)
+                        p.setVideoSurfaceView(surface)
+                        RuntimeLog.log("pv:${video.id} rebind#$step done surfaceview")
+                    }
                 }
             }
         }
@@ -1969,6 +1982,10 @@ internal fun VideoPreview(
                         .apply {
                             player = video.player
                             setResizeMode(rm)
+                            // Media3 1.5.1 官方开关：Compose 中 SurfaceView 旋转/布局变化的
+                            // surface 同步 bug（用户日志实锤：非 SDR 路走 SurfaceView，
+                            // 转向后黑屏、playerState 正常）。用 API 34 SurfaceSyncGroup 协调切换
+                            setEnableComposeSurfaceSyncWorkaround(true)
                             RuntimeLog.log(
                                 "pv:${video.id} factory playerState=${player?.playbackState} orient=$orientationKey " +
                                     "surfaceClass=${videoSurfaceView?.javaClass?.simpleName}",

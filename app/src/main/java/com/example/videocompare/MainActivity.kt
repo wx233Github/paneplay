@@ -375,7 +375,6 @@ class MainActivity : ComponentActivity() {
         val saved = runCatching {
             contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(report) } ?: error("无法写入报告")
         }.isSuccess
-        // 反馈显示在设置页内部（导出时设置 Dialog 打开，Activity 层 Snackbar 会被盖住）
         exportFeedback = if (saved) "崩溃报告已导出" else "崩溃报告导出失败"
         if (saved) crashReporter.clear()
     }
@@ -388,7 +387,11 @@ class MainActivity : ComponentActivity() {
                 w.appendLine(com.example.videocompare.diagnostics.RuntimeLog.dump())
             } ?: error("无法写入日志")
         }.isSuccess
-        exportFeedback = if (saved) "运行日志已导出" else "运行日志导出失败"
+        if (saved) {
+            // 导出即完成取证，自动停止记录（设置页开关经 exportFeedback 变化回读同步）
+            com.example.videocompare.diagnostics.RuntimeLog.enabled = false
+        }
+        exportFeedback = if (saved) "运行日志已导出，记录已停止" else "运行日志导出失败"
     }
 
     private val pickVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -678,6 +681,7 @@ class MainActivity : ComponentActivity() {
                         onExportCrashReport = ::exportCrashReport,
                         onExportRuntimeLog = ::exportRuntimeLog,
                         exportFeedback = exportFeedback,
+                        onDismissExportFeedback = { exportFeedback = null },
                         displayMode = displayMode,
                         onDisplayModeChange = { displayMode = it; saveSession() },
                         onDecoderModeChange = ::applyDecoderMode,
@@ -896,6 +900,7 @@ class MainActivity : ComponentActivity() {
                         onExportCrashReport = { createCrashReport.launch("video-compare-crash.txt") },
                         onExportRuntimeLog = ::exportRuntimeLog,
                         exportFeedback = exportFeedback,
+                        onDismissExportFeedback = { exportFeedback = null },
                         onRestoreRecentSession = { session ->
                             if (SessionRestorePolicy.restoreAfterUserSelection()) restoreSession(session)
                         },

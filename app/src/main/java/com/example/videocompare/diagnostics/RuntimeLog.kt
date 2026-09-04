@@ -14,7 +14,7 @@ object RuntimeLog {
     @Volatile
     var enabled: Boolean = false
 
-    private const val CAP = 400
+    const val CAP = 400
     private val lines = ArrayDeque<String>(CAP)
     private val fmt = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
 

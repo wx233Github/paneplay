@@ -96,6 +96,7 @@ fun HomeScreen(
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
     exportFeedback: String?,
+    onDismissExportFeedback: () -> Unit,
     onRestoreRecentSession: (ComparisonSession) -> Unit,
     onDeleteSession: (ComparisonSession) -> Unit,
     onRenameSession: (ComparisonSession, String) -> Unit,
@@ -194,6 +195,7 @@ fun HomeScreen(
                 onExportCrashReport = onExportCrashReport,
                 onExportRuntimeLog = onExportRuntimeLog,
                 exportFeedback = exportFeedback,
+                onDismissExportFeedback = onDismissExportFeedback,
                 onOpenLicenses = { licenseVisible = true },
                 onDismiss = { showThemeSheet = false },
             )
