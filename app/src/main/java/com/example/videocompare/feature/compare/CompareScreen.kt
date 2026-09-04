@@ -316,6 +316,8 @@ fun CompareScreen(
     loopDraftStartMs: Long,
     /** 循环区面板内嵌反馈（Snackbar 被 Sheet 遮挡） */
     panelMessage: String?,
+    panelMessageAction: String?,
+    onPanelMessageAction: () -> Unit,
     loopDraftEndMs: Long,
     loopRanges: List<com.example.videocompare.session.LoopRange>,
     activeLoopIndex: Int,
@@ -448,6 +450,8 @@ fun CompareScreen(
             onDeleteLoop = onDeleteLoop,
             onClearLoop = onClearLoop,
             panelMessage = panelMessage,
+            panelMessageAction = panelMessageAction,
+            onPanelMessageAction = onPanelMessageAction,
             onSyncRestore = onSyncRestore,
             onStepChange = onStepChange,
             onOffsetChange = onOffsetChange,

@@ -97,6 +97,8 @@ internal fun ControlDrawerPanel(
     onClearLoop: () -> Unit,
     /** 循环区操作反馈：面板内嵌状态行（Snackbar 被 Sheet 遮挡不可用） */
     panelMessage: String?,
+    panelMessageAction: String?,
+    onPanelMessageAction: () -> Unit,
     onSyncRestore: () -> Unit,
     onStepChange: (Long) -> Unit,
     onOffsetChange: (String, Long) -> Unit,
@@ -215,12 +217,17 @@ internal fun ControlDrawerPanel(
                 }
             }
             panelMessage?.let { message ->
-                Text(
-                    message,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 6.dp, top = 2.dp),
-                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f).padding(start = 6.dp),
+                    )
+                    panelMessageAction?.let { actionLabel ->
+                        TextButton(onClick = onPanelMessageAction) { Text(actionLabel) }
+                    }
+                }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {

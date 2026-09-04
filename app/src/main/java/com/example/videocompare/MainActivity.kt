@@ -212,8 +212,26 @@ class MainActivity : ComponentActivity() {
     private var loopDraftStartMs by mutableLongStateOf(-1L)
     private var loopDraftEndMs by mutableLongStateOf(-1L)
     /** 控制面板内嵌反馈行：Snackbar 被面板 Sheet 遮挡，同步/循环等面板内操作反馈都走这里 */
+    /** 面板反馈统一写入：不带撤销动作的反馈会作废未消费的撤销暂存 */
+    private fun setPanelMessage(message: String?, action: String? = null) {
+        panelMessage = message
+        panelMessageAction = action
+        if (action == null) pendingLoopUndo = null
+    }
+
+    /** 面板反馈行「撤销」：恢复最近一次删除的循环预设，并清掉撤销态 */
+    private fun undoPanelAction() {
+        pendingLoopUndo?.invoke()
+        pendingLoopUndo = null
+        setPanelMessage("已恢复")
+    }
+
     /** 控制面板内嵌反馈行：Snackbar 被面板 Sheet 遮挡，同步/循环等面板内操作反馈都走这里 */
     private var panelMessage by mutableStateOf<String?>(null)
+    /** 面板反馈行动作标签（如「撤销」），null = 无动作 */
+    private var panelMessageAction by mutableStateOf<String?>(null)
+    /** 删除循环的撤销暂存：index 到 item；清除反馈行时真丢 */
+    private var pendingLoopUndo: (() -> Unit)? = null
 
     /** 当前激活的循环区间；null=未循环。手动进入/退出，回跳只作用于同步路。 */
     private val activeLoopRange: LoopRange?
@@ -439,6 +457,15 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             VideoCompareTheme(themeMode = themeMode, palette = palette) {
+                // 面板反馈行自动消失；消失时撤销暂存一并作废（真删）
+                androidx.compose.runtime.LaunchedEffect(panelMessage) {
+                    if (panelMessage != null) {
+                        delay(3_500L)
+                        panelMessage = null
+                        panelMessageAction = null
+                        pendingLoopUndo = null
+                    }
+                }
                 BackHandler(enabled = true) {
                     when {
                         controlDrawerOpen -> controlDrawerOpen = false
@@ -583,7 +610,7 @@ class MainActivity : ComponentActivity() {
                              coordinator.restoreAllSpeedsTo(playbackSpeed)
                              coordinator.syncRestore(logicalPositionMs, SystemClock.elapsedRealtime(), resume = isPlaying)
                              saveSession()
-                             panelMessage = "已同步恢复：全部路重新对齐到逻辑位置"
+                             setPanelMessage("已同步恢复：全部路重新对齐到逻辑位置")
                          },
                          brightness = screenBrightness,
                          onBrightnessChange = { v ->
@@ -625,56 +652,80 @@ class MainActivity : ComponentActivity() {
                         loopDraftStartMs = loopDraftStartMs,
                         loopDraftEndMs = loopDraftEndMs,
                         panelMessage = panelMessage,
+                        panelMessageAction = panelMessageAction,
+                        onPanelMessageAction = ::undoPanelAction,
                         loopRanges = loopRanges,
                         activeLoopIndex = activeLoopIndex,
                         onSetLoopStart = {
                             loopDraftStartMs = logicalPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
-                            panelMessage = "起点已设，再设终点后点 + 添加"
+                            setPanelMessage("起点已设，再设终点后点 + 添加")
                         },
                         onSetLoopEnd = {
                             if (loopDraftStartMs < 0L) {
                                 // 起点未设时设终点：终点值恒大于 -1，会误报「已设」，必须拦截
-                                panelMessage = "请先用旗标设起点"
+                                setPanelMessage("请先用旗标设起点")
                             } else {
                                 val pos = logicalPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
                                 if (pos > loopDraftStartMs) {
                                     loopDraftEndMs = pos
-                                    panelMessage = "终点已设，点 + 添加"
+                                    setPanelMessage("终点已设，点 + 添加")
                                 } else {
-                                    panelMessage = "终点需晚于起点（当前 ${formatTimeMs(logicalPositionMs)} ≤ 起点 ${formatTimeMs(loopDraftStartMs)}）"
+                                    setPanelMessage("终点需晚于起点（当前 ${formatTimeMs(logicalPositionMs)} ≤ 起点 ${formatTimeMs(loopDraftStartMs)}）")
                                 }
                             }
                         },
                         onAddLoop = {
                             if (loopDraftStartMs < 0L || loopDraftEndMs <= loopDraftStartMs) {
-                                panelMessage = "区间无效：先用旗标设好起点与终点"
+                                setPanelMessage("区间无效：先用旗标设好起点与终点")
                             } else {
                                 loopRanges = loopRanges + LoopRange(loopDraftStartMs, loopDraftEndMs)
                                 loopDraftStartMs = -1L
                                 loopDraftEndMs = -1L
-                                panelMessage = "已添加循环 ${loopRanges.size}"
+                                setPanelMessage("已添加循环 ${loopRanges.size}")
                                 saveSession()
                             }
                         },
                         onToggleLoop = { index ->
                             activeLoopIndex = if (activeLoopIndex == index) -1 else index
-                            panelMessage = if (activeLoopIndex >= 0) "已开始循环，到终点自动回跳" else "已停止循环"
+                            setPanelMessage(if (activeLoopIndex >= 0) "已开始循环，到终点自动回跳" else "已停止循环")
                         },
                         onDeleteLoop = { index ->
                             if (index in loopRanges.indices) {
+                                val removed = loopRanges[index]
+                                val removedActive = activeLoopIndex == index
+                                val removedActiveIndex = activeLoopIndex
                                 loopRanges = loopRanges.filterIndexed { i, _ -> i != index }
                                 if (activeLoopIndex == index) activeLoopIndex = -1
                                 else if (activeLoopIndex > index) activeLoopIndex -= 1
-                                panelMessage = "已删除循环 ${index + 1}"
                                 saveSession()
+                                // 撤销：塞回原位并恢复该行的激活态；反馈行消失时真丢
+                                pendingLoopUndo = {
+                                    loopRanges = buildList {
+                                        addAll(loopRanges)
+                                        add(index, removed)
+                                    }
+                                    if (removedActive) activeLoopIndex = index
+                                    else if (removedActiveIndex > index) activeLoopIndex += 1
+                                    saveSession()
+                                }
+                                panelMessage = "已删除循环 ${index + 1}"
+                                panelMessageAction = "撤销"
                             }
                         },
                         onClearLoop = {
-                            // 清除全部预设并退出循环
+                            // 清除全部预设并退出循环（可撤销）
+                            val removedRanges = loopRanges
+                            val removedActiveIndex = activeLoopIndex
                             loopRanges = emptyList()
                             activeLoopIndex = -1
-                            panelMessage = "已清除全部循环"
                             saveSession()
+                            pendingLoopUndo = {
+                                loopRanges = removedRanges
+                                activeLoopIndex = removedActiveIndex
+                                saveSession()
+                            }
+                            panelMessage = "已清除全部循环"
+                            panelMessageAction = "撤销"
                         },
                          onAudioSourceChange = { sourceId ->
                             audioSource = sourceId
