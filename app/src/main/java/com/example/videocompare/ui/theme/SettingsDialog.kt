@@ -47,6 +47,7 @@ fun SettingsDialogContent(
     onScreenOrientationChange: (Int) -> Unit,
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
+    onExportRuntimeLog: () -> Unit,
     onOpenLicenses: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -133,6 +134,16 @@ fun SettingsDialogContent(
                         Text("最近 1 条", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = onExportCrashReport, enabled = crashReportAvailable) { Text("导出") }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("运行日志", style = MaterialTheme.typography.bodyLarge)
+                        Text("最近 400 条 · 用于排查现场问题", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = onExportRuntimeLog) { Text("导出") }
                 }
             }
             HorizontalDivider()

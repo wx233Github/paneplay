@@ -375,6 +375,17 @@ class MainActivity : ComponentActivity() {
         if (saved) crashReporter.clear()
     }
 
+    private val createRuntimeLog = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val saved = runCatching {
+            contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { w ->
+                w.appendLine("观澜运行日志 ${BuildConfig.VERSION_NAME}")
+                w.appendLine(com.example.videocompare.diagnostics.RuntimeLog.dump())
+            } ?: error("无法写入日志")
+        }.isSuccess
+        statusMessage = if (saved) "运行日志已导出" else "运行日志导出失败"
+    }
+
     private val pickVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         crashReporter.record("picker:return count=${uris.size}")
         val videos = VideoSelection.limitForComparison(uris)
@@ -660,6 +671,7 @@ class MainActivity : ComponentActivity() {
                         },
                         crashReportAvailable = crashReporter.hasReport(),
                         onExportCrashReport = ::exportCrashReport,
+                        onExportRuntimeLog = ::exportRuntimeLog,
                         displayMode = displayMode,
                         onDisplayModeChange = { displayMode = it; saveSession() },
                         onDecoderModeChange = ::applyDecoderMode,
@@ -876,6 +888,7 @@ class MainActivity : ComponentActivity() {
                         sessions = remember(sessionRevision) { sessionStore.loadAll() },
                         crashReportAvailable = crashReporter.hasReport(),
                         onExportCrashReport = { createCrashReport.launch("video-compare-crash.txt") },
+                        onExportRuntimeLog = ::exportRuntimeLog,
                         onRestoreRecentSession = { session ->
                             if (SessionRestorePolicy.restoreAfterUserSelection()) restoreSession(session)
                         },
@@ -1401,6 +1414,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        com.example.videocompare.diagnostics.RuntimeLog.log(
+            "activity:configChange orient=${newConfig.orientation} w=${newConfig.screenWidthDp} h=${newConfig.screenHeightDp}",
+        )
+    }
+
     private fun attachPlayerListeners() {
         players.forEachIndexed { index, player ->
             val sourceId = "video-$index"
@@ -1412,6 +1432,7 @@ class MainActivity : ComponentActivity() {
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     Log.d("VideoCompare", "state src=$sourceId state=$playbackState")
+                    com.example.videocompare.diagnostics.RuntimeLog.log("player:$sourceId state=$playbackState")
                     crashReporter.record("player:$sourceId state=$playbackState")
                     readyStates[sourceId] = playbackState == Player.STATE_READY
                     if (playbackState == Player.STATE_READY && allActiveSourcesReady()) {
@@ -1465,6 +1486,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    com.example.videocompare.diagnostics.RuntimeLog.log("player:$sourceId error=${error.errorCodeName} ${error.message}")
                     crashReporter.record("player:$sourceId error=${error.message}")
                     readyStates[sourceId] = false
                     mediaPreparationPending = false
@@ -2001,6 +2023,10 @@ class MainActivity : ComponentActivity() {
                 statusMessage = if (ok) "崩溃报告已导出到下载目录：$name" else "崩溃报告导出失败"
             }
         }
+    }
+
+    fun exportRuntimeLog() {
+        createRuntimeLog.launch("guanlan-runtime-log.txt")
     }
 
     private fun saveObservation() {

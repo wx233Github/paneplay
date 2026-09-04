@@ -181,6 +181,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlin.math.roundToInt
 import com.example.videocompare.analysis.AlignmentMode
+import com.example.videocompare.diagnostics.RuntimeLog
 import com.example.videocompare.BuildConfig
 import com.example.videocompare.navigation.AppDestination
 import com.example.videocompare.analysis.FramePair
@@ -306,6 +307,7 @@ fun CompareScreen(
     onPaletteChange: (AppPalette) -> Unit,
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
+    onExportRuntimeLog: () -> Unit,
     displayMode: ComparisonDisplayMode,
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     onDecoderModeChange: (com.example.videocompare.playback.DecoderMode) -> Unit,
@@ -724,21 +726,24 @@ fun CompareScreen(
                 Modifier.fillMaxSize()
                     .clickable(scrimInteraction, indication = null) { onControlDrawerOpenChange(false) },
             ) {
-                // 基准宽屏 panel：顶部 64px 起、宽 min(480, 45vw)、左侧 extraLarge 圆角、右锚到底；
-                // 加宽到 480：三段行（参考路/说明/值）按手机全宽设计，400dp 会挤成竖排叠字
+                // 几何按 layout 分支：DESKTOP 工具条横排在顶栏下（占 ~64-116dp），
+                // 面板从其下方起、四周留白悬浮四圆角，不与工具条任何部分重叠；
+                // SHORT_LANDSCAPE 工具条右置纵向，面板顶 64 起、右侧让出 56dp。
+                // 定宽 480：三段行按手机全宽设计，分数宽跟在约束修饰后会被二次压缩
                 BoxWithConstraints(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
+                    val desktop = layout == WorkspaceLayout.DESKTOP
                     Surface(
                         Modifier
-                            .padding(top = 64.dp)
-                            // 右侧让出纵向工具条（48dp 宽）+ 间距，面板不盖工具条；
-                            // 定宽 480（窗口不足则让出边距）：不能用 fillMaxWidth(分数)，
-                            // 分数基于传入约束计算，跟在 widthIn 后会算出更窄的宽度
-                            .padding(end = 56.dp)
+                            .padding(
+                                top = if (desktop) 124.dp else 64.dp,
+                                end = if (desktop) 16.dp else 56.dp,
+                                bottom = if (desktop) 16.dp else 0.dp,
+                            )
                             .width((maxWidth - 88.dp).coerceAtMost(480.dp))
                             .fillMaxHeight()
                             .clickable(remember { MutableInteractionSource() }, indication = null) {},
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
+                        shape = if (desktop) RoundedCornerShape(24.dp) else RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
                         shadowElevation = 12.dp,
                     ) {
                         // 滚动在 controlDrawerContent 内部（与手机弹层共享），这里不能包 verticalScroll
@@ -773,6 +778,7 @@ fun CompareScreen(
                 onScreenOrientationChange = onScreenOrientationChange,
                 crashReportAvailable = crashReportAvailable,
                 onExportCrashReport = onExportCrashReport,
+                onExportRuntimeLog = onExportRuntimeLog,
                 onOpenLicenses = { licenseVisible = true },
                 onDismiss = { showSettingsSheet = false },
             )
@@ -1921,13 +1927,19 @@ internal fun VideoPreview(
         if (orientationKey != Int.MIN_VALUE) {
             listOf(200L, 600L).forEach { step ->
                 kotlinx.coroutines.delay(step)
-                val pv = playerViewRef ?: return@LaunchedEffect
-                val tv = pv.videoSurfaceView as? android.view.TextureView
+                val pv = playerViewRef
+                val tv = pv?.videoSurfaceView as? android.view.TextureView
                 val p = video.player
+                RuntimeLog.log(
+                    "pv:${video.id} rebind#$step view=${pv != null} tv=${tv != null} " +
+                        "tvAvail=${tv?.isAvailable} st=${tv?.surfaceTexture != null} " +
+                        "playerState=${p?.playbackState} videoSize=${p?.videoSize?.width}x${p?.videoSize?.height}",
+                )
                 if (tv != null && p != null) {
                     p.setVideoTextureView(null)
                     kotlinx.coroutines.delay(50)
                     p.setVideoTextureView(tv)
+                    RuntimeLog.log("pv:${video.id} rebind#$step done")
                 }
             }
         }
@@ -1944,12 +1956,17 @@ internal fun VideoPreview(
                         .inflate(layout, null, false)
                         .let { it as PlayerView }
                         .also { playerViewRef = it }
-                        .apply { player = video.player; setResizeMode(rm) }
+                        .apply {
+                            player = video.player
+                            setResizeMode(rm)
+                            RuntimeLog.log("pv:${video.id} factory playerState=${player?.playbackState} orient=$orientationKey")
+                        }
                 },
                 onRelease = { pv ->
                     // 销毁时先与 player 断绑：旧 view 的 SurfaceTexture 销毁回调若在新 view
                     // 绑定后才到达，会把 player 的 surface 清成 null（反复转向黑屏真因）。
                     // 断绑后回调进来时 PlayerView.player==null，不再触碰 player 的 surface
+                    RuntimeLog.log("pv:${video.id} release playerState=${video.player?.playbackState}")
                     pv.player = null
                     if (playerViewRef == pv) playerViewRef = null
                 },

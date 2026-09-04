@@ -94,6 +94,7 @@ fun HomeScreen(
     sessions: List<ComparisonSession>,
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
+    onExportRuntimeLog: () -> Unit,
     onRestoreRecentSession: (ComparisonSession) -> Unit,
     onDeleteSession: (ComparisonSession) -> Unit,
     onRenameSession: (ComparisonSession, String) -> Unit,
@@ -190,6 +191,7 @@ fun HomeScreen(
                 onScreenOrientationChange = onScreenOrientationChange,
                 crashReportAvailable = crashReportAvailable,
                 onExportCrashReport = onExportCrashReport,
+                onExportRuntimeLog = onExportRuntimeLog,
                 onOpenLicenses = { licenseVisible = true },
                 onDismiss = { showThemeSheet = false },
             )
