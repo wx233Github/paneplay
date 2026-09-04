@@ -1343,7 +1343,7 @@ data class PerVideoControls(
     /** 单路音量条页面级互斥：同一时间最多一个 tile 展开（null=全收起）。 */
     val sourceVolumeOpenFor: String? = null,
     val onSourceVolumeOpenChange: (String?) -> Unit = {},
-    val onAddMarker: () -> Unit = {},
+    val onAddMarker: (String) -> Unit = { _ -> },
     val onStep: (String, Long) -> Unit = { _, _ -> },
     val sourceSpeed: (String) -> Float = { _ -> 1f },
     val onSourceSpeedChange: (String, Float) -> Unit = { _, _ -> },
@@ -1661,7 +1661,8 @@ internal fun VideoPane(
                                 ProgressTrack(
                                     controls.sourcePositionMs(video.id),
                                     controls.sourceDurationMs(video.id).coerceAtLeast(1L),
-                                    controls.markers,
+                                    // 只显示本路与全局标记（旧数据 sourceId 空 = 全局）
+                                    controls.markers.filter { it.sourceId.isEmpty() || it.sourceId == video.id },
                                     { controls.onSourceSeekPreview(video.id, it) },
                                     { controls.onSourceSeekCommit(video.id, it) },
                                     { controls.onSourceSeekStart(video.id) },
@@ -1700,7 +1701,7 @@ internal fun VideoPane(
                                     } else {
                                         DropdownMenuItem(text = { Text("独立播放") }, onClick = { moreMenuOpen = false; controls.onSourceDetach(video.id) })
                                     }
-                                    DropdownMenuItem(text = { Text("添加标记") }, onClick = { moreMenuOpen = false; controls.onAddMarker() })
+                                    DropdownMenuItem(text = { Text("添加标记") }, onClick = { moreMenuOpen = false; controls.onAddMarker(video.id) })
                                     DropdownMenuItem(text = { Text("重新加载") }, onClick = { moreMenuOpen = false; onReloadSource(video.id) })
                                     DropdownMenuItem(text = { Text("画面比例 · ${resizeLabel(resizeMode)}") }, onClick = { moreMenuOpen = false; onResizeModeChange(nextResizeMode(resizeMode)) })
                                     DropdownMenuItem(text = { Text("全屏播放") }, onClick = { moreMenuOpen = false; fullscreen = true })

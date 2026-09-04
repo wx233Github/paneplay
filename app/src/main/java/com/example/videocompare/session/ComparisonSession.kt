@@ -38,4 +38,6 @@ data class ObservationMarker(
     val positionMs: Long,
     val label: String,
     val note: String = "",
+    /** 绑定的路 id；空=全局标记（旧数据与检查页添加的检查笔记） */
+    val sourceId: String = "",
 )

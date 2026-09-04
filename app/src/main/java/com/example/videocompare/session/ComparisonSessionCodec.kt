@@ -16,7 +16,7 @@ object ComparisonSessionCodec {
         session.analysisTarget?.encodeField().orEmpty(),
         session.sourceRoles.joinToString(",") { it.encodeField() },
         session.playbackSpeed.toString(),
-        session.markers.joinToString(";") { "${it.positionMs},${it.label.encodeField()},${it.note.encodeField()}" },
+        session.markers.joinToString(";") { "${it.positionMs},${it.label.encodeField()},${it.note.encodeField()},${it.sourceId.encodeField()}" },
         session.frameStepMode.toString(),
         session.performanceOverlayEnabled.toString(),
         session.roi?.joinToString(",").orEmpty(),
@@ -70,11 +70,13 @@ object ComparisonSessionCodec {
             sourceRoles = parts.getOrNull(offset + 7)?.split(",")?.filter(String::isNotEmpty)?.map { it.decodeField() } ?: emptyList(),
             playbackSpeed = parts.getOrNull(offset + 8)?.toFloatOrNull() ?: 1f,
             markers = parts.getOrNull(offset + 9)?.split(";")?.filter(String::isNotEmpty)?.map { entry ->
-                val fields = entry.split(",", limit = 3)
+                val fields = entry.split(",", limit = 4)
                 ObservationMarker(
                     positionMs = fields.getOrNull(0)?.toLongOrNull() ?: 0L,
                     label = fields.getOrNull(1)?.decodeField().orEmpty(),
                     note = fields.getOrNull(2)?.decodeField().orEmpty(),
+                    // 旧会话无第 4 段 = 全局标记
+                    sourceId = fields.getOrNull(3)?.decodeField().orEmpty(),
                 )
             } ?: emptyList(),
             frameStepMode = parts.getOrNull(offset + 10)?.toBooleanStrictOrNull() ?: false,

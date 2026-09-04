@@ -628,8 +628,8 @@ class MainActivity : ComponentActivity() {
                                  coordinator.setSourceVolume(sourceId, pct / 100f)
                                  saveSession()
                              },
-                             onAddMarker = {
-                                 markers += ObservationMarker(logicalPositionMs, "标记")
+                             onAddMarker = { sourceId ->
+                                 markers += ObservationMarker(logicalPositionMs, "标记", sourceId = sourceId)
                                  statusMessage = MarkerFeedback.added
                                  saveSession()
                              },
@@ -1502,7 +1502,12 @@ class MainActivity : ComponentActivity() {
                     updatePlaybackState(sourceId, playbackState == Player.STATE_BUFFERING, null)
                     if (playbackState == Player.STATE_ENDED && selectedUris.size >= 2) {
                         val allEnded = players.take(selectedUris.size).all { it.playbackState == Player.STATE_ENDED }
-                        if (allEnded) userWantsPlaying = false
+                        if (allEnded) {
+                            // 重置播放态：否则 tile/工具栏播放键的 toggle 取反基于过期
+                            // isPlaying=true，第一次点击走暂停分支表现为「无法重播」
+                            userWantsPlaying = false
+                            isPlaying = false
+                        }
                     }
                 }
 
