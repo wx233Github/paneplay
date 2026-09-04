@@ -14,7 +14,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 |----|------|
 | UI | Jetpack Compose + Material 3；统一由 `MaterialTheme(colorScheme, typography, shapes)` 提供颜色、排版和形状 token，手机/横屏通过 Material 3 自适应导航与窗口尺寸适配；媒体 overlay 允许自定义布局，但按钮、状态、文字和触控语义必须复用 M3 组件与主题 |
 | 播放 | Media3 ExoPlayer，每路一个独立播放器，视频表面 `TextureView` + 可调画面比例（适配/填充/裁剪，`AspectRatioFrameLayout` 三档） |
-| 构建 | AGP 8.7.3 / Kotlin 2.0.21 / Compose BOM 2024.12.01 / Gradle 8.10.2 / JDK 17 / compileSdk 35 / minSdk 29 |
+| 构建 | AGP 8.9.3 / Kotlin 2.0.21 / Compose BOM 2024.12.01 / Gradle 8.11.1 / JDK 17 / compileSdk 36 / minSdk 29 |
 
 ## 代码结构
 
@@ -62,7 +62,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - **降级不锁场**：某路持续缓冲或解码失败可标记为 degraded，从"必须就绪集合"剔除，不阻塞其余路播放/seek/漂移；**参考路永不降级**。
 - **播放状态**：用户播放意图与单路 READY/BUFFERING 分离；未 READY 的路不参与漂移/FPS/性能统计。
 - **预检**：4K/HDR/DV 走保守加载、低缓冲、不自动重定位；未知 metadata 交给 Media3 尝试，不臆断高风险。
-- **解码方式**：设置可切换硬解/纯软解，`DecoderMode` 持久化 `decoder_mode`；Media3 1.5.x 无 `MediaCodecVideoDecoderFactory`，软硬解通过 `DefaultRenderersFactory.setMediaCodecSelector` 控制（软解 selector 过滤 `softwareOnly`）；切换需重建播放器，工作区顶部也可直接切（保留观察状态，等全部 READY 后 seek 回原位置）；软解模式不提示硬件解码器数量，改为 CPU 提示。
+- **解码方式**：设置可切换硬解/纯软解，`DecoderMode` 持久化 `decoder_mode`；Media3 1.10.x 无 `MediaCodecVideoDecoderFactory`，软硬解通过 `DefaultRenderersFactory.setMediaCodecSelector` 控制（软解 selector 过滤 `softwareOnly`）；切换需重建播放器，工作区顶部也可直接切（保留观察状态，等全部 READY 后 seek 回原位置）；软解模式不提示硬件解码器数量，改为 CPU 提示。
 - **seek 后防来回抽动**：显式 seek 后 2 秒内 `correctDrift` 不做 reseek（速度微调平滑追上，`lastExplicitSeekAtMs` 节流）；`playAt`/`playSource` 追位置阈值 250ms（纠偏阈值内直接播不 seek）；seek 提交后 1.5s 内位置循环不回写逻辑位置（参考路收敛中，避免进度条跳到目标又被拉回）。
 - **seek 预览**：预览图只在拖动进度条时出现（位移超阈值才算拖动）；点击（无移动）不显示预览直接 seek；拖动中缓存命中秒出帧，未命中先占位、提取完成替换，手势结束立即清空。
 
