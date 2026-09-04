@@ -1916,16 +1916,19 @@ internal fun VideoPreview(
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     // 反复切方向后部分路黑屏（进度推进但无帧）：TextureView 的 SurfaceTexture 销毁重建后，
     // 同实例 setPlayer 被 PlayerView 早退不重绑。方向变化后延迟强制走 surface API 重绑
+    // 双轮重绑：200ms 处理常规时序，600ms 兜底被旧 view 销毁回调覆盖的一轮
     LaunchedEffect(orientationKey) {
         if (orientationKey != Int.MIN_VALUE) {
-            kotlinx.coroutines.delay(200)
-            val pv = playerViewRef ?: return@LaunchedEffect
-            val tv = pv.videoSurfaceView as? android.view.TextureView
-            val p = video.player
-            if (tv != null && p != null) {
-                p.setVideoTextureView(null)
-                kotlinx.coroutines.delay(50)
-                p.setVideoTextureView(tv)
+            listOf(200L, 600L).forEach { step ->
+                kotlinx.coroutines.delay(step)
+                val pv = playerViewRef ?: return@LaunchedEffect
+                val tv = pv.videoSurfaceView as? android.view.TextureView
+                val p = video.player
+                if (tv != null && p != null) {
+                    p.setVideoTextureView(null)
+                    kotlinx.coroutines.delay(50)
+                    p.setVideoTextureView(tv)
+                }
             }
         }
     }
@@ -1942,6 +1945,13 @@ internal fun VideoPreview(
                         .let { it as PlayerView }
                         .also { playerViewRef = it }
                         .apply { player = video.player; setResizeMode(rm) }
+                },
+                onRelease = { pv ->
+                    // 销毁时先与 player 断绑：旧 view 的 SurfaceTexture 销毁回调若在新 view
+                    // 绑定后才到达，会把 player 的 surface 清成 null（反复转向黑屏真因）。
+                    // 断绑后回调进来时 PlayerView.player==null，不再触碰 player 的 surface
+                    pv.player = null
+                    if (playerViewRef == pv) playerViewRef = null
                 },
             update = { it.player = video.player; it.resizeMode = resizeMode },
             modifier = Modifier.fillMaxSize(),

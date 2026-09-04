@@ -146,14 +146,8 @@ fun HomeScreen(
             item { ProjectPageHeader() }
             item {
                 // 基准宽屏 project-actions 两列；窄屏单列
-                if (layout == WorkspaceLayout.DESKTOP) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.weight(1f)) { NewProjectEntry(onSelectVideos = onSelectVideos) }
-                        Box(Modifier.weight(1f)) {}
-                    }
-                } else {
-                    NewProjectEntry(onSelectVideos = onSelectVideos)
-                }
+                // 桌面分支去掉右列空占位（用户拍板右侧空缺不合理），统一满宽
+                NewProjectEntry(onSelectVideos = onSelectVideos)
             }
             item { SessionsHeading() }
             if (sortedSessions.isEmpty()) {
