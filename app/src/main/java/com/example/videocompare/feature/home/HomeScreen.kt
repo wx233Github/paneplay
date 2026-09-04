@@ -134,10 +134,12 @@ fun HomeScreen(
             ProjectBrandTopBar(onSettings = { showThemeSheet = true })
         },
     ) { insets ->
-        // 横屏内容限宽居中，消除右侧大片空缺；竖屏宽度不足 640 行为不变
+        // 横屏内容限宽居中，消除右侧大片空缺；定宽 min(屏宽-32, 640)，
+        // 竖屏不足 640 自然回退原宽；weight(fill=false) 对 LazyColumn 的约束传递不可靠
         Row(Modifier.fillMaxSize().padding(insets), horizontalArrangement = Arrangement.Center) {
             LazyColumn(
-                modifier = Modifier.weight(1f, fill = false).widthIn(max = 640.dp).fillMaxHeight(),
+                modifier = Modifier.fillMaxHeight()
+                    .width((LocalConfiguration.current.screenWidthDp - 32).dp.coerceAtMost(640.dp)),
                 contentPadding = pagePadding,
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {

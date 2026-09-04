@@ -730,10 +730,11 @@ fun CompareScreen(
                     Surface(
                         Modifier
                             .padding(top = 64.dp)
-                            // 右侧让出纵向工具条（48dp 宽）+ 间距，面板不盖工具条
+                            // 右侧让出纵向工具条（48dp 宽）+ 间距，面板不盖工具条；
+                            // 定宽 480（窗口不足则让出边距）：不能用 fillMaxWidth(分数)，
+                            // 分数基于传入约束计算，跟在 widthIn 后会算出更窄的宽度
                             .padding(end = 56.dp)
-                            .widthIn(max = 480.dp)
-                            .fillMaxWidth(0.45f)
+                            .width((maxWidth - 88.dp).coerceAtMost(480.dp))
                             .fillMaxHeight()
                             .clickable(remember { MutableInteractionSource() }, indication = null) {},
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -1912,6 +1913,22 @@ internal fun VideoPreview(
     // 同一 player 实例再赋值会被 PlayerView.setPlayer 早退、不重绑 surface → 黑屏
     val orientationKey = LocalConfiguration.current.orientation
     var boundKey by remember { mutableStateOf(Int.MIN_VALUE) }
+    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    // 反复切方向后部分路黑屏（进度推进但无帧）：TextureView 的 SurfaceTexture 销毁重建后，
+    // 同实例 setPlayer 被 PlayerView 早退不重绑。方向变化后延迟强制走 surface API 重绑
+    LaunchedEffect(orientationKey) {
+        if (orientationKey != Int.MIN_VALUE) {
+            kotlinx.coroutines.delay(200)
+            val pv = playerViewRef ?: return@LaunchedEffect
+            val tv = pv.videoSurfaceView as? android.view.TextureView
+            val p = video.player
+            if (tv != null && p != null) {
+                p.setVideoTextureView(null)
+                kotlinx.coroutines.delay(50)
+                p.setVideoTextureView(tv)
+            }
+        }
+    }
     Box(modifier.background(Color.Black, RectangleShape)) {
         AndroidView(
                 factory = { context ->
@@ -1923,17 +1940,10 @@ internal fun VideoPreview(
                     android.view.LayoutInflater.from(context)
                         .inflate(layout, null, false)
                         .let { it as PlayerView }
+                        .also { playerViewRef = it }
                         .apply { player = video.player; setResizeMode(rm) }
                 },
-            update = {
-                if (it.player !== video.player || boundKey != orientationKey) {
-                    // setPlayer(null) 强制 detach 旧 surface，再赋值全量重绑新 SurfaceTexture
-                    it.player = null
-                    it.player = video.player
-                    boundKey = orientationKey
-                }
-                it.resizeMode = resizeMode
-            },
+            update = { it.player = video.player; it.resizeMode = resizeMode },
             modifier = Modifier.fillMaxSize(),
         )
     }
