@@ -599,7 +599,18 @@ class MainActivity : ComponentActivity() {
                              onSourceReattach = ::reattachSource,
                              onPlayPause = ::togglePlayback,
                              isSourcePlaying = { sourceId -> coordinator.isSourcePlaying(sourceId) },
-                             onToggleSourcePlay = { sourceId -> coordinator.toggleSourcePlay(sourceId, logicalPositionMs) },
+                             onToggleSourcePlay = { sourceId ->
+                                 val activeRange = players.take(selectedUris.size)
+                                 val allEnded = activeRange.isNotEmpty() && activeRange.all { it.playbackState == Player.STATE_ENDED }
+                                 if (allEnded) {
+                                     // 全部播完：逻辑轴已在尾部，单路 seek 尾部会瞬间再 ENDED（死路）——
+                                     // 任何播放入口都升级为全局重播（全部回 0 重来）
+                                     togglePlayback()
+                                 } else {
+                                     // 部分 ENDED（短路先播完）：该路 seek 回逻辑轴当前位重新入队，继续同步
+                                     coordinator.toggleSourcePlay(sourceId, logicalPositionMs)
+                                 }
+                             },
                              isEnded = { sourceId -> coordinator.isSourceEnded(sourceId) },
                              onSourceSeekCommit = ::sourceSeekCommit,
                              onSourceSeekPreview = ::previewSourceSeek,
@@ -628,8 +639,8 @@ class MainActivity : ComponentActivity() {
                                  coordinator.setSourceVolume(sourceId, pct / 100f)
                                  saveSession()
                              },
-                             onAddMarker = { sourceId ->
-                                 markers += ObservationMarker(logicalPositionMs, "标记", sourceId = sourceId)
+                             onAddMarker = {
+                                 markers += ObservationMarker(logicalPositionMs, "标记")
                                  statusMessage = MarkerFeedback.added
                                  saveSession()
                              },
@@ -1115,6 +1126,7 @@ class MainActivity : ComponentActivity() {
         mediaLoadJob?.cancel()
         playbackSession = PlaybackSessionState(isPlaying = false, positionMs = 0L)
         selectedUris.clear()
+        markers.clear()
         selectedUris.addAll(uris)
         appDestination = AppDestination.COMPARE
         mediaPreparationPending = true
