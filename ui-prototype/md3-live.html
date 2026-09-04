@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>VideoCompare · MD3 静态原型</title>
+  <style>:root {
+  color-scheme: light;
+  --primary: #6750a4;
+  --on-primary: #ffffff;
+  --primary-container: #e9ddff;
+  --on-primary-container: #241461;
+  --secondary: #625b71;
+  --secondary-container: #e8def8;
+  --on-secondary-container: #1e192b;
+  --tertiary: #7d5260;
+  --tertiary-container: #ffd8e4;
+  --on-tertiary-container: #31101d;
+  --error: #ba1a1a;
+  --error-container: #ffdad6;
+  --on-error-container: #410002;
+  --background: #ffffff;
+  --on-background: #1c1b1f;
+  --surface: #ffffff;
+  --on-surface: #1c1b1f;
+  --surface-variant: #e7e0ec;
+  --on-surface-variant: #49454f;
+  --surface-container-lowest: #ffffff;
+  --surface-container-low: #f7f2fa;
+  --surface-container: #f3edf7;
+  --surface-container-high: #ece6f0;
+  --surface-container-highest: #e6e0e9;
+  --outline: #79747e;
+  --outline-variant: #cac4d0;
+  --scrim: rgba(0, 0, 0, .42);
+  --media-overlay: rgba(17, 18, 17, .84);
+  --media-overlay-soft: rgba(17, 18, 17, .70);
+  --media-black: #0d0f0e;
+  --media-on: #ffffff;
+  --media-muted: #dddddd;
+  --media-divider: rgba(255, 255, 255, .56);
+  --status-ready: #b4f0d0;
+  --status-warning: #ffd9a0;
+  --status-error: #ffb4ab;
+  --snackbar: #30332f;
+  --on-snackbar: #ffffff;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .08);
+  --shadow-3: 0 6px 18px rgba(0, 0, 0, .18);
+  --small: 8px;
+  --medium: 12px;
+  --large: 16px;
+  --extra-large: 24px;
+  --touch: 48px;
+  --icon-size: 20px;
+  --visual-button: 38px;
+  --visual-button-small: 36px;
+  --page-space: 12px;
+  --mono: ui-monospace, "Roboto Mono", SFMono-Regular, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --primary: #d0bcff;
+  --on-primary: #381e72;
+  --primary-container: #4f378b;
+  --on-primary-container: #e9ddff;
+  --secondary: #ccc2dc;
+  --secondary-container: #4a4458;
+  --on-secondary-container: #e8def8;
+  --tertiary: #efb8c8;
+  --tertiary-container: #633b48;
+  --on-tertiary-container: #ffd8e4;
+  --error: #ffb4ab;
+  --error-container: #93000a;
+  --on-error-container: #ffdad6;
+  --background: #141218;
+  --on-background: #e6e0e9;
+  --surface: #141218;
+  --on-surface: #e6e0e9;
+  --surface-variant: #49454f;
+  --on-surface-variant: #cac4d0;
+  --surface-container-lowest: #0f0d13;
+  --surface-container-low: #1d1b20;
+  --surface-container: #211f26;
+  --surface-container-high: #2b2930;
+  --surface-container-highest: #36343b;
+  --outline: #938f99;
+  --outline-variant: #49454f;
+  --scrim: rgba(0, 0, 0, .64);
+  --snackbar: #e6e1dc;
+  --on-snackbar: #32302c;
+}
+/* MD3 配色方案：每种 palette 覆盖 accent 三族（primary/secondary/tertiary）的浅色值与深色值。 */
+:root[data-palette="blue"] {
+  --swatch: #0061a4;
+  --primary: #0061a4; --on-primary: #ffffff; --primary-container: #cfe5ff; --on-primary-container: #001d35;
+  --secondary: #535f70; --secondary-container: #d7e3f8; --on-secondary-container: #101c2b;
+  --tertiary: #6b5778; --tertiary-container: #f3dbff; --on-tertiary-container: #25132f;
+}
+:root[data-theme="dark"][data-palette="blue"] {
+  --primary: #a2c9ff; --on-primary: #003259; --primary-container: #004a7d; --on-primary-container: #cfe5ff;
+  --secondary: #bbc7db; --secondary-container: #3b4758; --on-secondary-container: #d7e3f8;
+  --tertiary: #e6bfff; --tertiary-container: #52305e; --on-tertiary-container: #f3dbff;
+}
+:root[data-palette="green"] {
+  --swatch: #146c2e;
+  --primary: #146c2e; --on-primary: #ffffff; --primary-container: #a2f2b1; --on-primary-container: #002106;
+  --secondary: #506352; --secondary-container: #d3e8d4; --on-secondary-container: #0e1f10;
+  --tertiary: #38656a; --tertiary-container: #bcebef; --on-tertiary-container: #002022;
+}
+:root[data-theme="dark"][data-palette="green"] {
+  --primary: #87d695; --on-primary: #003912; --primary-container: #00531c; --on-primary-container: #a2f2b1;
+  --secondary: #b7ccb9; --secondary-container: #384b3a; --on-secondary-container: #d3e8d4;
+  --tertiary: #a0cfd3; --tertiary-container: #1f4c51; --on-tertiary-container: #bcebef;
+}
+:root[data-palette="orange"] {
+  --swatch: #8b5000;
+  --primary: #8b5000; --on-primary: #ffffff; --primary-container: #ffdcbe; --on-primary-container: #2d1600;
+  --secondary: #725a40; --secondary-container: #f8ddc0; --on-secondary-container: #29170a;
+  --tertiary: #5e6236; --tertiary-container: #e3e7b0; --on-tertiary-container: #1a1d00;
+}
+:root[data-theme="dark"][data-palette="orange"] {
+  --primary: #ffb878; --on-primary: #4a2800; --primary-container: #693c00; --on-primary-container: #ffdcbe;
+  --secondary: #d9c1a4; --secondary-container: #59412a; --on-secondary-container: #f8ddc0;
+  --tertiary: #c6cb90; --tertiary-container: #444b1b; --on-tertiary-container: #e3e7b0;
+}
+:root[data-palette="rose"] {
+  --swatch: #984061;
+  --primary: #984061; --on-primary: #ffffff; --primary-container: #ffd9e2; --on-primary-container: #3e001d;
+  --secondary: #74565f; --secondary-container: #ffd9e2; --on-secondary-container: #2b151c;
+  --tertiary: #7c5635; --tertiary-container: #ffdcbd; --on-tertiary-container: #2c1600;
+}
+:root[data-theme="dark"][data-palette="rose"] {
+  --primary: #ffb0c8; --on-primary: #5e1133; --primary-container: #7a294b; --on-primary-container: #ffd9e2;
+  --secondary: #ddbdc7; --secondary-container: #5b3f48; --on-secondary-container: #ffd9e2;
+  --tertiary: #eec07f; --tertiary-container: #603d1b; --on-tertiary-container: #ffdcbd;
+}
+:root[data-palette="indigo"] {
+  --swatch: #4355b9;
+  --primary: #4355b9; --on-primary: #ffffff; --primary-container: #dee0ff; --on-primary-container: #00105c;
+  --secondary: #5b5d72; --secondary-container: #dfe1f9; --on-secondary-container: #181a2c;
+  --tertiary: #77536d; --tertiary-container: #ffd8f1; --on-tertiary-container: #2c1225;
+}
+:root[data-theme="dark"][data-palette="indigo"] {
+  --primary: #b9c3ff; --on-primary: #0b1f7a; --primary-container: #2a3c9b; --on-primary-container: #dee0ff;
+  --secondary: #c2c5dd; --secondary-container: #42445a; --on-secondary-container: #dfe1f9;
+  --tertiary: #e6bad8; --tertiary-container: #5e3c55; --on-tertiary-container: #ffd8f1;
+}
+:root[data-palette="teal"] {
+  --swatch: #00696e;
+  --primary: #00696e; --on-primary: #ffffff; --primary-container: #6ff6fc; --on-primary-container: #002021;
+  --secondary: #4a6365; --secondary-container: #cce8ea; --on-secondary-container: #051f21;
+  --tertiary: #4b607c; --tertiary-container: #d1e4ff; --on-tertiary-container: #041c35;
+}
+:root[data-theme="dark"][data-palette="teal"] {
+  --primary: #4cd9df; --on-primary: #003739; --primary-container: #004f52; --on-primary-container: #6ff6fc;
+  --secondary: #b0cccf; --secondary-container: #324c4e; --on-secondary-container: #cce8ea;
+  --tertiary: #b0c9eb; --tertiary-container: #33495f; --on-tertiary-container: #d1e4ff;
+}
+:root[data-palette="purple"] {
+  --swatch: #6750a4;
+  --primary: #6750a4; --on-primary: #ffffff; --primary-container: #e9ddff; --on-primary-container: #241461;
+  --secondary: #625b71; --secondary-container: #e8def8; --on-secondary-container: #1e192b;
+  --tertiary: #7d5260; --tertiary-container: #ffd8e4; --on-tertiary-container: #31101d;
+}
+:root[data-theme="dark"][data-palette="purple"] {
+  --primary: #d0bcff; --on-primary: #381e72; --primary-container: #4f378b; --on-primary-container: #e9ddff;
+  --secondary: #ccc2dc; --secondary-container: #4a4458; --on-secondary-container: #e8def8;
+  --tertiary: #efb8c8; --tertiary-container: #633b48; --on-tertiary-container: #ffd8e4;
+}
+* { box-sizing: border-box; }
+html, body { min-width: 320px; min-height: 100%; margin: 0; }
+body { background: var(--background); color: var(--on-background); font-family: Roboto, "Noto Sans SC", system-ui, sans-serif; font-weight: 500; letter-spacing: 0; }
+button, input, select { font: inherit; }
+button { color: inherit; touch-action: manipulation; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+button:disabled, input:disabled { opacity: .38; cursor: default; }
+.icon-sprite, .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.icon { position: relative; z-index: 1; width: var(--icon-size); height: var(--icon-size); fill: currentColor; }
+.icon use[href="#i-sync"], .icon use[href="#i-volume"], .icon use[href="#i-volume-off"], .icon use[href="#i-brightness"], .icon use[href="#i-control"], .icon use[href="#i-rotate"], .icon use[href="#i-close"], .icon use[href="#i-error"], .icon use[href="#i-download"], .icon use[href="#i-edit"] { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* M3 shell: only page-level surfaces. The player itself has no bottom/rail navigation. */
+.app-shell { display: flex; min-height: 100dvh; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); background: var(--background); }
+.app-body { display: flex; flex: 1; min-height: 0; }
+.content { min-width: 0; flex: 1; padding: var(--page-space); }
+.top-app-bar { position: sticky; z-index: 20; top: 0; display: flex; height: 56px; align-items: center; gap: 0; padding: env(safe-area-inset-top) 4px 0; border-bottom: 1px solid var(--outline-variant); background: color-mix(in srgb, var(--surface) 96%, transparent); }
+.player-utility-bar { height: 52px; border-bottom: 0; background: var(--surface); }
+.top-title { min-width: 0; flex: 1; padding: 0 6px; }
+.top-title strong, .top-title small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-title strong { font-size: 16px; line-height: 22px; font-weight: 700; }
+.top-title small { color: var(--on-surface-variant); font-size: 11px; line-height: 16px; }
+.app-mark { display: grid; width: var(--touch); height: var(--touch); place-items: center; color: var(--primary); }
+.icon-button, .filled-icon-button, .tonal-icon-button, .tertiary-icon-button { position: relative; display: inline-grid; width: var(--touch); height: var(--touch); flex: 0 0 auto; place-items: center; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.icon-button:hover { background: color-mix(in srgb, var(--on-surface) 6%, transparent); }
+/* MD3 state layer：hover 时对实心视觉圆做亮度微调（不破坏 36px 圆形状） */
+.filled-icon-button:hover::before { background: color-mix(in srgb, var(--primary) 92%, var(--on-primary)); }
+.tonal-icon-button:hover::before, .icon-button[aria-pressed="true"]:hover::before { background: color-mix(in srgb, var(--secondary-container) 92%, var(--on-secondary-container)); }
+.tertiary-icon-button:hover::before { background: color-mix(in srgb, var(--tertiary-container) 92%, var(--on-tertiary-container)); }
+.filled-icon-button::before, .tonal-icon-button::before, .tertiary-icon-button::before, .icon-button[aria-pressed="true"]::before { content: ""; position: absolute; width: var(--visual-button); height: var(--visual-button); border-radius: 50%; }
+.filled-icon-button::before { background: var(--primary); }
+.tonal-icon-button::before { background: var(--secondary-container); }
+.tertiary-icon-button::before { background: var(--tertiary-container); }
+.icon-button[aria-pressed="true"]::before { background: var(--secondary-container); }
+.filled-icon-button { color: var(--on-primary); }
+.tonal-icon-button, .icon-button[aria-pressed="true"] { color: var(--on-secondary-container); }
+.tertiary-icon-button { color: var(--on-tertiary-container); }
+
+/* 全局工具已上移为顶部工具条（.player-top-tools），底部 dock 废弃。 */
+.page-compare .content { padding: 0; }
+.player-page { max-width: 760px; margin: 0 auto; padding: 0 12px 12px; }
+.player-top-tools { position: sticky; z-index: 19; top: 52px; margin: 0 -12px; padding: 0 12px; background: var(--surface); box-shadow: 0 1px 0 color-mix(in srgb, var(--outline-variant) 40%, transparent); }
+.media-stage { padding-top: 8px; }
+.global-toolbar { display: grid; width: 100%; min-height: 52px; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: center; gap: 0; padding: 2px 4px; border-bottom: 0; background: transparent; }
+.global-toolbar > button { width: 100%; min-width: 0; }
+.global-toolbar > button::after { content: ""; position: absolute; inset: 0 -4px; }
+.global-toolbar .toolbar-spacer { display: none; }
+.global-toolbar .filled-icon-button::before, .global-toolbar .tonal-icon-button::before, .global-toolbar .tertiary-icon-button::before { width: var(--visual-button-small); height: var(--visual-button-small); }
+.volume-popover-bar { display: flex; height: 32px; align-items: center; gap: 10px; }
+.popover.compact-slider-popover { width: min(320px, calc(100vw - 16px)); padding: 4px 12px 2px; border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent); background: color-mix(in srgb, var(--surface-container-high) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.compact-slider-popover .static-icon { pointer-events: none; }
+.popover.source-volume-popover { width: min(240px, calc(100vw - 16px)); padding: 4px 12px 2px; border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent); background: color-mix(in srgb, var(--surface-container-high) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.volume-popover-bar input[type="range"], .source-volume-inline input[type="range"] { flex: 1; min-width: 0; height: 48px; margin: -8px 0; appearance: none; -webkit-appearance: none; background: transparent; }
+.volume-popover-bar input[type="range"]::-webkit-slider-runnable-track, .source-volume-inline input[type="range"]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: linear-gradient(to right, var(--primary) 0 var(--range-value), color-mix(in srgb, var(--outline-variant) 55%, transparent) var(--range-value) 100%); }
+.volume-popover-bar input[type="range"]::-moz-range-track, .source-volume-inline input[type="range"]::-moz-range-track { height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--outline-variant) 55%, transparent); }
+.volume-popover-bar input[type="range"]::-moz-range-progress, .source-volume-inline input[type="range"]::-moz-range-progress { height: 3px; border-radius: 2px; background: var(--primary); }
+.volume-popover-bar input[type="range"]::-webkit-slider-thumb, .source-volume-inline input[type="range"]::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -5.5px; appearance: none; -webkit-appearance: none; border: 0; border-radius: 50%; background: var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.volume-popover-bar .volume-value { min-width: 42px; text-align: right; font: 600 12px/16px var(--mono); color: var(--on-surface); }
+.media-stage { min-width: 0; }
+.video-grid { display: grid; gap: 8px; }
+/* 紧凑同屏（竖屏）：4 路按可用高度四等分，tile 自适应比例（轻微压缩），4 路同时可见 */
+.video-grid.compact-grid { grid-auto-rows: minmax(0, 1fr); height: calc(100dvh - 148px); min-height: 0; }
+.video-grid.compact-grid .video-tile { width: 100%; aspect-ratio: auto; min-height: 0; }
+.video-tile { position: relative; overflow: hidden; width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--outline-variant); border-radius: var(--medium); background: var(--media-black); }
+.video-tile.selected { border: 2px solid var(--primary); }
+.source-volume-inline { position: absolute; z-index: 6; bottom: 56px; left: 8px; right: 8px; box-sizing: border-box; display: flex; height: 40px; align-items: center; gap: 10px; padding: 4px 12px 2px; border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--surface-container-high) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.source-volume-inline .static-icon { pointer-events: none; }
+.source-volume-inline input[type="range"] { flex: 1; min-width: 0; height: 48px; min-height: 40px; margin: -8px 0; appearance: none; -webkit-appearance: none; background: transparent; }
+.source-volume-inline .volume-value { min-width: 42px; text-align: right; font: 600 12px/16px var(--mono); color: var(--on-surface); }
+.video-frame { position: absolute; inset: 0; background: var(--media-black) url("assets/city-night-ref.jpg") center / cover no-repeat; }
+.video-tile:nth-child(2) .video-frame { filter: saturate(1.14) contrast(1.05); }
+.video-tile:nth-child(3) .video-frame { filter: saturate(.88) contrast(1.12) brightness(1.03); }
+.video-tile:nth-child(4) .video-frame { filter: saturate(.94) brightness(.97); }
+.video-head { position: absolute; z-index: 3; top: 8px; left: 8px; display: flex; gap: 6px; pointer-events: none; }
+.badge, .state-label { padding: 3px 6px; border-radius: 6px; background: var(--media-overlay); color: var(--media-on); font-size: 11px; line-height: 16px; }
+.badge.ref { background: var(--primary); color: var(--on-primary); }
+.state-label { color: var(--status-ready); font-family: var(--mono); }
+.state-label.warn { color: var(--status-warning); }
+.state-label.error { color: var(--status-error); }
+.state-label.ended { color: var(--media-muted); }
+.replace-button { position: absolute; z-index: 7; top: 2px; right: 2px; color: var(--media-on); background: transparent; }
+.replace-button::before { content: ""; position: absolute; width: var(--visual-button-small); height: var(--visual-button-small); border-radius: 50%; background: var(--media-overlay); }
+.telemetry { position: absolute; z-index: 3; top: 40px; left: 8px; display: flex; gap: 4px; pointer-events: none; }
+.telemetry span { padding: 4px 6px; border-radius: 6px; background: var(--media-overlay-soft); color: var(--media-on); font: 11px/15px var(--mono); }
+.degraded-note { position: absolute; z-index: 3; top: 64px; right: 8px; padding: 4px 8px; border-radius: var(--small); background: var(--media-overlay); color: var(--status-warning); font: 11px/16px var(--mono); pointer-events: none; transition: opacity .18s ease; opacity: 0; }
+.video-tile:hover .degraded-note, .video-tile:focus-within .degraded-note { opacity: 1; }
+
+/* Compact one-row media transport: play, seek, time, mute, fullscreen. */
+.video-controls { position: absolute; z-index: 5; right: 0; bottom: 0; left: 0; box-sizing: border-box; display: grid; grid-template-columns: 44px minmax(64px, 1fr) auto 44px 44px; align-items: center; gap: 2px; height: 56px; padding: 8px 6px 0; border-radius: 0 0 var(--medium) var(--medium); background: linear-gradient(to top, color-mix(in srgb, var(--media-black) 90%, transparent) 0%, color-mix(in srgb, var(--media-black) 60%, transparent) 68%, transparent 100%); color: var(--media-on); transition: opacity .18s ease, transform .18s ease; }
+.video-controls .icon-button, .video-controls .local-play { width: 44px; height: 44px; }
+.video-controls .icon-button::after { content: ""; position: absolute; inset: -2px; }
+.video-controls .source-muted { color: var(--media-muted); }
+.video-controls .source-muted::before { content: ""; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--media-on) 12%, transparent); }
+.video-controls .local-play { color: var(--media-on); }
+.video-controls .local-play .icon { width: 28px; height: 28px; }
+.video-controls .local-play::before { content: none; }
+.compact-time { min-width: 76px; color: var(--media-on); font: 600 12px/16px var(--mono); white-space: nowrap; text-align: center; }
+.range-wrap { position: relative; width: 100%; min-width: 0; }
+.tile-range { width: 100%; min-width: 0; height: 48px; margin: 0; appearance: none; -webkit-appearance: none; background: transparent; }
+.tile-range::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: linear-gradient(to right, var(--primary) var(--range-value, 0%), color-mix(in srgb, var(--media-on) 38%, transparent) var(--range-value, 0%)); }
+.tile-range::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4.5px; appearance: none; -webkit-appearance: none; border-radius: 50%; background: var(--primary); }
+.tile-range::-moz-range-track { height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--media-on) 38%, transparent); }
+.tile-range::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--primary); }
+.app-shell.playing .video-tile:not(.selected):not(:focus-within) .video-controls,
+.video-tile.controls-hidden .video-controls { opacity: 0; transform: translateY(8px); pointer-events: none; }
+.app-shell.playing .video-tile:hover .video-controls { opacity: 1; transform: none; pointer-events: auto; }
+.error-layer { position: absolute; z-index: 8; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--media-black) 82%, transparent); color: var(--media-on); }
+.buffering-layer { position: absolute; z-index: 8; inset: 0 0 56px 0; display: grid; place-items: center; background: color-mix(in srgb, var(--media-black) 52%, transparent); color: var(--media-on); }
+.video-tile:has(.buffering-layer) .video-controls { opacity: 1; transform: none; pointer-events: none; }
+.error-content { display: grid; max-width: 260px; justify-items: center; gap: 8px; padding: 16px; text-align: center; }
+.error-content .icon { width: 36px; height: 36px; color: var(--error); }
+.error-content small { color: var(--media-muted); }
+.spinner { width: 36px; height: 36px; border: 4px solid color-mix(in srgb, var(--media-on) 25%, transparent); border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Same-canvas mode: one 16:9 stage, no repeated transport bars. */
+.canvas { position: relative; overflow: hidden; width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--outline-variant); border-radius: var(--large); background: var(--media-black); }
+.canvas-zone { position: absolute; overflow: hidden; border: 1px solid var(--media-divider); background: transparent; cursor: pointer; }
+.canvas.routes-2 .canvas-zone { top: 0; width: 50%; height: 100%; }
+.canvas.routes-2 .canvas-zone:nth-child(1) { left: 0; }
+.canvas.routes-2 .canvas-zone:nth-child(2) { right: 0; }
+.canvas.routes-3 .canvas-zone { top: 0; width: 33.333%; height: 100%; }
+.canvas.routes-3 .canvas-zone:nth-child(1) { left: 0; }
+.canvas.routes-3 .canvas-zone:nth-child(2) { left: 33.333%; }
+.canvas.routes-3 .canvas-zone:nth-child(3) { right: 0; }
+.canvas.routes-4 .canvas-zone { width: 50%; height: 50%; }
+.canvas.routes-4 .canvas-zone:nth-child(1) { top: 0; left: 0; }
+.canvas.routes-4 .canvas-zone:nth-child(2) { top: 0; right: 0; }
+.canvas.routes-4 .canvas-zone:nth-child(3) { bottom: 0; left: 0; }
+.canvas.routes-4 .canvas-zone:nth-child(4) { right: 0; bottom: 0; }
+.canvas-zone .video-frame { transform: scale(2); }
+.canvas-zone.selected { outline: 3px solid var(--primary); outline-offset: -3px; z-index: 2; }
+.canvas-zone .badge { position: absolute; top: 6px; left: 6px; }
+.canvas-light-controls { position: absolute; z-index: 5; display: flex; align-items: center; gap: 0; padding-left: 8px; border-radius: 26px; background: var(--media-overlay); color: var(--media-on); }
+.canvas-light-controls > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+
+/* Non-player pages keep a conventional M3 content layout. */
+.page { max-width: 900px; margin: auto; padding-bottom: 20px; }
+.page-heading { margin: 2px 0 14px; }
+.page-heading p { margin: 0; color: var(--on-surface-variant); font-size: 14px; line-height: 22px; }
+.empty-state { display: grid; justify-items: start; gap: 6px; padding: 20px 14px; border: 1px dashed var(--outline-variant); border-radius: var(--medium); }
+.empty-state small { color: var(--on-surface-variant); font-size: 12px; line-height: 18px; }
+.section-title { margin: 18px 0 6px; font-size: 16px; line-height: 22px; font-weight: 600; }
+.button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 0; border-radius: 20px; font-size: 14px; font-weight: 500; cursor: pointer; }
+.button::before { content: ""; position: absolute; inset: -4px 0; }
+.button { position: relative; }
+.button.filled { background: var(--primary); color: var(--on-primary); }
+.button.tonal { background: var(--secondary-container); color: var(--on-secondary-container); }
+.button.outlined { border: 1px solid var(--outline); background: transparent; }
+.button.text { background: transparent; color: var(--primary); }
+.project-actions { display: grid; gap: 6px; }
+.project-action { display: flex; min-height: 64px; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--medium); background: var(--surface-container-low); text-align: left; cursor: pointer; }
+.project-action.primary { background: var(--primary-container); color: var(--on-primary-container); }
+.action-icon { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border-radius: var(--small); background: var(--surface-container-highest); }
+.project-action.primary .action-icon { background: var(--primary); color: var(--on-primary); }
+.action-copy { min-width: 0; flex: 1; }
+.action-copy strong, .action-copy small { display: block; }
+.action-copy strong { font-size: 16px; line-height: 22px; font-weight: 600; }
+.action-copy small, .session-row small { color: var(--on-surface-variant); font-size: 11px; line-height: 16px; }
+.session-list { border-block: 1px solid var(--outline-variant); }
+.session-row { display: flex; min-height: 60px; align-items: center; gap: 10px; width: 100%; padding: 6px 2px; border: 0; border-bottom: 1px solid var(--outline-variant); background: transparent; text-align: left; cursor: pointer; }
+.session-row:last-child { border-bottom: 0; }
+.thumb { width: 68px; aspect-ratio: 16 / 9; flex: 0 0 auto; border-radius: var(--small); background: url("assets/city-night-ref.jpg") center / cover; }
+.session-row .meta { min-width: 0; flex: 1; }
+.session-row strong { font-size: 14px; line-height: 20px; font-weight: 500; }
+.session-row strong, .session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Inspect page. */
+.inspect-layout { display: grid; gap: 12px; }
+.freeze-bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: var(--medium); background: var(--secondary-container); color: var(--on-secondary-container); font-size: 14px; }
+.freeze-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--primary); }
+.frame-pair { display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; aspect-ratio: 16 / 9; border-radius: var(--medium); background: var(--media-black); }
+.frame-view { position: relative; background: url("assets/city-night-ref.jpg") center / cover; }
+.frame-view + .frame-view { border-left: 1px solid var(--media-divider); filter: contrast(1.08); }
+.roi { position: absolute; inset: 28% 20% 22% 24%; border: 2px solid var(--tertiary); background: color-mix(in srgb, var(--tertiary-container) 12%, transparent); }
+.segmented { display: flex; overflow: hidden; border: 1px solid var(--outline); border-radius: 20px; }
+.segmented button { position: relative; min-height: 40px; flex: 1; padding: 0 8px; border: 0; border-right: 1px solid var(--outline); background: transparent; font-size: 12px; cursor: pointer; }
+.segmented button::before { content: ""; position: absolute; inset: -4px 0; }
+.segmented button:last-child { border-right: 0; }
+.segmented button[aria-pressed="true"] { background: var(--secondary-container); color: var(--on-secondary-container); font-weight: 700; }
+.palette-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.palette-swatch { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 52px; padding: 8px 4px; border: 1px solid var(--outline-variant); border-radius: var(--medium); background: transparent; cursor: pointer; }
+.palette-swatch::before { content: ""; position: absolute; inset: -4px; }
+.palette-swatch > span { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--outline-variant); background: var(--sw, var(--swatch)); }
+.palette-swatch .check { position: absolute; top: 19px; left: 50%; transform: translate(-50%, -50%); width: 13px; height: 13px; color: #fff; }
+.palette-swatch small { font-size: 10px; color: var(--on-surface-variant); }
+.palette-swatch[aria-pressed="true"] { border-color: var(--primary); background: var(--secondary-container); }
+.palette-swatch[aria-pressed="true"] small { color: var(--on-secondary-container); font-weight: 700; }
+.inspect-section { padding: 12px 0; border-bottom: 1px solid var(--outline-variant); }
+.inspect-section h2 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; color: var(--primary); font-size: 14px; line-height: 20px; font-weight: 700; }
+.inspect-section h2 .icon { width: 18px; height: 18px; }
+.metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.metric-value, .analysis-empty { padding: 10px; border-radius: var(--medium); background: var(--surface-container-low); }
+.metric-value strong { display: block; font: 700 20px/28px var(--mono); }
+.analysis-empty { display: grid; justify-items: start; gap: 4px; }
+.analysis-empty small { margin-bottom: 8px; color: var(--on-surface-variant); }
+.marker-row { display: flex; min-height: 56px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--outline-variant); }
+.marker-row strong { font-family: var(--mono); font-size: 12px; line-height: 16px; font-weight: 500; }
+.marker-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* M3 sheets, dialogs, menus, switches, chips and sliders. */
+.scrim { position: fixed; z-index: 30; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: var(--scrim); cursor: default; }
+.panel, .dialog, .popover, .menu { position: fixed; z-index: 31; background: var(--surface-container-high); color: var(--on-surface); box-shadow: var(--shadow-3); }
+.panel { animation: panel-in .24s cubic-bezier(0, 0, .2, 1); }
+@keyframes panel-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.dialog { animation: dialog-in .22s cubic-bezier(0, 0, .2, 1); }
+@keyframes dialog-in { from { opacity: 0; scale: .94; } to { opacity: 1; scale: 1; } }
+.popover, .menu { animation: pop-in .18s cubic-bezier(0, 0, .2, 1); }
+@keyframes pop-in { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+.panel:focus, .dialog:focus, .popover:focus { outline: none; }
+.panel { right: 0; bottom: 0; left: 0; max-height: 88dvh; overflow: auto; padding: 0 14px max(20px, env(safe-area-inset-bottom)); border-radius: var(--extra-large) var(--extra-large) 0 0; }
+.panel::before { display: none; }
+.panel-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 10px 0 10px; background: var(--surface-container-high); }
+.panel-head::before { content: ""; position: absolute; top: 5px; left: 50%; transform: translateX(-50%); width: 28px; height: 4px; border-radius: 2px; background: var(--outline); }
+.panel-head h2 { min-width: 0; flex: 1; margin: 0; font-size: 20px; line-height: 26px; font-weight: 700; }
+.panel-section { padding: 12px 0 14px; border-bottom: 1px solid var(--outline-variant); }
+.panel-section:last-child { border-bottom: 0; }
+.panel-section h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; color: var(--primary); font-size: 14px; line-height: 20px; font-weight: 700; }
+.panel-section h3 .icon { width: 18px; height: 18px; }
+.group-desc { margin: -2px 0 10px; color: var(--on-surface-variant); font-size: 12px; line-height: 18px; }
+.marker-list { margin: 4px 0 6px; }
+.anim-in { animation: fade-slide .18s cubic-bezier(0, 0, .2, 1); }
+@keyframes fade-slide { from { opacity: 0; translate: 0 -4px; } to { opacity: 1; translate: 0 0; } }
+.setting-row { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+.setting-row > span:first-child { flex: 1; }
+.setting-row.stacked { flex-direction: column; align-items: stretch; gap: 6px; padding: 6px 0; }
+.setting-row.stacked > span:first-child { flex: 0 0 auto; }
+.setting-row small { display: block; color: var(--on-surface-variant); font-size: 11px; line-height: 16px; }
+.row-actions { display: flex; align-items: center; gap: 0; flex: 0 0 auto; }
+.row-actions .icon-button { width: 44px; height: 44px; }
+.row-actions .icon-button::before { content: ""; position: absolute; inset: -2px; }
+.setting-row input[type="range"] { width: min(160px, 45vw); height: 48px; appearance: none; -webkit-appearance: none; background: transparent; }
+.setting-row input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--surface-container-highest); }
+.setting-row input[type="range"]::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -6px; appearance: none; -webkit-appearance: none; border-radius: 50%; background: var(--primary); }
+.dialog { top: 50%; left: 50%; width: min(520px, calc(100vw - 24px)); max-height: 88dvh; overflow: auto; padding: 0 18px 18px; transform: translate(-50%, -50%); border-radius: var(--extra-large); }
+.dialog h2 { position: sticky; top: 0; z-index: 1; margin: 0 0 10px; padding: 18px 0 4px; background: var(--surface-container-high); font-size: 20px; line-height: 26px; font-weight: 700; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 14px; }
+.popover { top: 64px; right: 12px; width: min(248px, calc(100vw - 16px)); padding: 10px; border-radius: var(--large); }
+.menu { top: 52px; right: 6px; min-width: 200px; padding: 4px; border-radius: var(--small); }
+.menu button { position: relative; display: flex; min-height: 44px; align-items: center; gap: 10px; width: 100%; padding: 0 10px; border: 0; border-radius: var(--small); background: transparent; font-size: 14px; text-align: left; cursor: pointer; }
+.menu button::before { content: ""; position: absolute; inset: -2px 0; }
+.menu button:hover { background: color-mix(in srgb, var(--on-surface) 8%, transparent); }
+.snackbar { position: fixed; z-index: 40; right: 16px; bottom: 16px; left: 16px; display: flex; min-height: 48px; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: var(--small); background: var(--snackbar); color: var(--on-snackbar); box-shadow: var(--shadow-3); }
+.snackbar span { flex: 1; font-size: 14px; }
+.switch { position: relative; width: 48px; height: 28px; flex: 0 0 auto; padding: 0; border: 2px solid var(--outline); border-radius: 14px; background: var(--surface-container-highest); cursor: pointer; }
+.switch::before { content: ""; position: absolute; inset: -10px 0; }
+.switch::after { content: ""; position: absolute; top: 50%; left: 6px; width: 14px; height: 14px; border-radius: 50%; background: var(--outline); transform: translateY(-50%); transition: left .15s ease, width .15s ease, height .15s ease; }
+.switch[aria-checked="true"] { border-color: var(--primary); background: var(--primary); }
+.switch[aria-checked="true"]::after { left: 22px; width: 20px; height: 20px; background: var(--on-primary); }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { position: relative; display: inline-flex; min-height: 30px; align-items: center; padding: 0 10px; border: 1px solid var(--outline); border-radius: var(--small); background: transparent; color: var(--on-surface-variant); font-size: 12px; cursor: pointer; }
+.chip::before { content: ""; position: absolute; inset: -9px -1px; }
+.chip[aria-pressed="true"] { border-color: transparent; background: var(--secondary-container); color: var(--on-secondary-container); font-weight: 500; }
+.status-text { color: var(--on-surface-variant); font-size: 12px; line-height: 16px; }
+.import-row { display: flex; align-items: center; gap: 9px; padding: 12px 0; border-bottom: 1px solid var(--outline-variant); }
+.import-row.dragging { opacity: .75; box-shadow: 0 2px 12px rgba(0,0,0,.18); border-radius: var(--small); background: var(--surface-container-high); z-index: 3; }
+.import-row .thumb { flex: 0 0 56px; width: 56px; border-radius: 4px; }
+.import-row .meta { flex: 1 1 auto; min-width: 0; }
+.import-row .meta strong { display: block; overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.import-row .meta small { color: var(--on-surface-variant); font-size: 12px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.role-trigger { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--small); background: var(--surface-container-high); color: var(--on-surface); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.role-trigger svg { width: 16px; height: 16px; color: var(--on-surface-variant); }
+.role-trigger::before { content: ""; position: absolute; inset: -4px; }
+.import-row .drag-handle { flex: 0 0 40px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; color: var(--on-surface-variant); cursor: grab; touch-action: none; border-radius: 50%; }
+.import-row .drag-handle svg { width: 20px; height: 20px; fill: currentColor; }
+.import-row .drag-handle::before { content: ""; position: absolute; inset: -4px; }
+.import-row.dragging .drag-handle { color: var(--primary); }
+.import-row .drag-handle:active { cursor: grabbing; }
+/* Screenshot's landscape structure: 2x2 media stage + right-side global tools, no nav rail/top bar. */
+@media (orientation: landscape) and (max-height: 600px) {
+  .app-shell.page-compare { height: 100dvh; overflow: hidden; }
+  .page-compare .top-app-bar { display: none; }
+  .page-compare .content { height: 100%; padding: 8px 84px 8px 8px; }
+  .player-page { max-width: none; height: 100%; padding-bottom: 0; }
+  .player-top-tools { position: fixed; z-index: 15; top: 50%; right: 8px; left: auto; bottom: auto; transform: translateY(-50%); }
+  .global-toolbar { display: flex; width: 68px; flex-direction: column; max-height: calc(100dvh - 16px); gap: 0; overflow-y: auto; padding: 6px; border-radius: 34px; background: var(--surface-container-high); box-shadow: var(--shadow-3); }
+  .global-toolbar > button { width: 48px; min-height: 48px; }
+  .global-toolbar > button::after { display: none; }
+  .global-toolbar .toolbar-spacer { display: none; }
+  .media-stage, .video-grid { height: 100%; }
+  .video-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .video-tile { min-height: 0; aspect-ratio: auto; border-radius: var(--medium); }
+  .video-controls { padding: 14px 4px 2px; }
+  .progress-row { height: 32px; gap: 4px; }
+  .progress-row time { font-size: 11px; }
+  .transport-row { min-height: 48px; }
+  .video-controls .icon-button, .video-controls .local-play { width: 48px; height: 48px; }
+  .canvas { height: 100%; aspect-ratio: auto; }
+  .page-compare .panel { top: 0; }
+}
+@media (min-width: 700px) and (not ((orientation: landscape) and (max-height: 600px))) {
+  .project-actions { grid-template-columns: 1fr 1fr; }
+  .video-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .player-page { max-width: none; }
+  .global-toolbar { display: flex; justify-content: flex-start; gap: 6px; }
+  .global-toolbar > button { width: var(--touch); }
+  .global-toolbar .toolbar-spacer { display: block; flex: 1; }
+  .panel { top: 64px; bottom: 0; left: auto; width: min(400px, 45vw); max-height: none; border-radius: var(--extra-large) 0 0 var(--extra-large); }
+  .panel::before { display: none; }
+  .snackbar { left: auto; width: 420px; }
+}
+@media (max-width: 520px) {
+  .content { padding: 12px; }
+  .global-toolbar { gap: 0; }
+  .video-grid { gap: 8px; }
+  .telemetry { display: none; }
+  .inspect-modes { flex-wrap: wrap; overflow: visible; border: 0; gap: 6px; }
+  .inspect-modes button { min-width: calc(33.333% - 4px); border: 1px solid var(--outline); border-radius: 20px; }
+}
+@media (max-width: 350px) {
+  .video-controls { padding-right: 4px; padding-left: 4px; }
+  .progress-row { gap: 4px; padding: 0 2px; }
+  .progress-row time { font-size: 11px; }
+  .video-controls .icon-button, .video-controls .local-play { width: 48px; height: 48px; }
+  .transport-row { min-height: 48px; }
+  .source-actions { right: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* 按压状态层 (M3) — 涟漪移除后的按压反馈 */
+.icon-button:active:not([aria-pressed="true"]):not(.filled-icon-button):not(.tonal-icon-button):not(.tertiary-icon-button) { background: color-mix(in srgb, var(--on-surface) 12%, transparent); }
+.filled-icon-button:active::before, .tonal-icon-button:active::before, .tertiary-icon-button:active::before, .icon-button[aria-pressed="true"]:active::before { filter: brightness(.88); }
+.button.filled:active, .button.tonal:active { filter: brightness(.9); }
+.button.outlined:active, .button.text:active, .menu button:active { background: color-mix(in srgb, var(--on-surface) 10%, transparent); }
+.segmented button:not([aria-pressed="true"]):active { background: color-mix(in srgb, var(--on-surface) 12%, transparent); }
+.segmented button[aria-pressed="true"]:active { filter: brightness(.9); }
+</style>
+</head>
+<body>
+  <svg class="icon-sprite" aria-hidden="true">
+    <symbol id="i-arrow-back" viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></symbol>
+    <symbol id="i-add" viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M10 4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></symbol>
+    <symbol id="i-compare" viewBox="0 0 24 24"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5v-2H5V5h5z"/><path d="M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5z"/></symbol>
+    <symbol id="i-aspect" viewBox="0 0 24 24"><path d="M19 12h-2v3h-3v2h5v-5zM7 9h3V7H5v5h2V9z"/></symbol>
+    <symbol id="i-inspect" viewBox="0 0 24 24"><path d="M12 5c5.5 0 9.5 7 9.5 7s-4 7-9.5 7S2.5 12 2.5 12 6.5 5 12 5zm0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M19.4 13a7 7 0 0 0 0-2l2-1.5-2-3.4-2.4 1a8 8 0 0 0-1.7-1L15 3.5h-4L10.7 6A8 8 0 0 0 9 7L6.6 6.1l-2 3.4 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.4L9 17a8 8 0 0 0 1.7 1l.3 2.5h4l.3-2.5a8 8 0 0 0 1.7-1l2.4.9 2-3.4zM13.8 12a1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 0 1 3.6 0z"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></symbol>
+    <symbol id="i-skip-back" viewBox="0 0 24 24"><path d="M6 6h2v12H6zM18 6v12l-9-6z"/></symbol>
+    <symbol id="i-skip-next" viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 6v12l9-6z"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M19 7v4h-4M5 17v-4h4M7 8a7 7 0 0 1 11.5 2M17 16A7 7 0 0 1 5.5 14"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
+    <symbol id="i-brightness" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></symbol>
+    <symbol id="i-control" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M13 4v6M7 14v6"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M7 4h10v16H7zM4 9A8 8 0 0 1 9 3M4 9V4M4 9h5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-delete" viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM8 9h8v10H8zM15.5 4l-1-1h-5l-1 1H5v2h14V4z"/></symbol>
+    <symbol id="i-error" viewBox="0 0 24 24"><path d="M12 3 2 21h20zM12 9v5M12 17v1"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m4 16-1 5 5-1L19 9l-4-4zM13.5 6.5l4 4"/></symbol>
+    <symbol id="i-volume-off" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 10l4 4M21 10l-4 4"/></symbol>
+    <symbol id="i-replay" viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 6l6 6H6z"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 18l-6-6h12z"/></symbol>
+    <symbol id="i-fullscreen" viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zm-3-12v2h3v3h2V5h-5z"/></symbol>
+    <symbol id="i-analysis" viewBox="0 0 24 24"><path d="M5 19V9h3v10H5zm5 0V5h3v14h-3zm5 0v-7h3v7h-3z"/></symbol>
+    <symbol id="i-split" viewBox="0 0 24 24"><path d="M4 5h7v14H4zM13 5h7v14h-7z"/></symbol>
+    <symbol id="i-compact" viewBox="0 0 24 24"><path d="M4 5h16v3H4zM4 10h16v3H4zM4 15h16v3H4z"/></symbol>
+    <symbol id="i-canvas" viewBox="0 0 24 24"><path d="M4 6h7v7H4zM13 6h7v7h-7zM4 15h7v3H4zM13 15h7v3h-7z"/></symbol>
+    <symbol id="i-reorder" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="15" cy="18" r="1.6"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+  <div id="app"></div>
+  <div id="announcer" class="sr-only" aria-live="polite"></div>
+  <input id="video-picker" class="sr-only" type="file" accept="video/*">
+  <script>(() => {
+  const DEFAULTS = {
+    page: 'compare', preview: 'mobile', mode: 'split', routes: '4', state: 'paused',
+    selected: 'none', panel: 'none', analysis: 'idle', mute: 'off', theme: 'system', palette: 'purple'
+  };
+  const VALID = {
+    page: ['projects', 'compare', 'inspect'], preview: ['mobile', 'landscape', 'desktop'],
+    mode: ['split', 'compact', 'canvas'], routes: ['2', '3', '4'],
+    // degraded / ended 是 §4.3 要求的单路状态：degraded 仍在播但已从必须就绪集合剔除，ended 是播完
+    state: ['playing', 'paused', 'buffering', 'degraded', 'ended', 'error'],
+    selected: ['1', '2', '3', '4', 'none'],
+    panel: ['none', 'controls', 'settings', 'import', 'volume', 'source-volume', 'brightness', 'orientation', 'more', 'tile-more', 'tile-speed', 'role-menu'],
+    analysis: ['idle', 'ready'],
+    mute: ['off', 'on'], theme: ['system', 'light', 'dark'], palette: ['purple', 'blue', 'green', 'orange', 'rose', 'indigo', 'teal']
+  };
+  const app = document.querySelector('#app');
+  const picker = document.querySelector('#video-picker');
+  const announcer = document.querySelector('#announcer');
+  let pickerTarget = null;
+  let snackbar = '';
+  let snackbarAction = null;
+  let lastDeletedMarker = null;
+  let retryTimer = null;
+  let restoreFocusAction = null;
+  let overlayAnchor = null;
+  let tileAnchor = null;
+  let lastPanel = 'none';
+  let sessionTitle = '城市夜景 · 多路增强对比';
+  let markers = [['00:18.240', '边缘振铃'], ['00:20.950', '运动区域复查']];
+  const sourcePlaying = [false, false, false, false];
+  const sourceMuted = [false, false, false, false];
+  const sourceVolumes = [70, 70, 70, 70];
+  const sourceControlsVisible = [true, true, true, true];
+  let tileMenuTarget = 1;
+  let roleMenuTarget = 0;
+  let sourceVolumeTarget = 1;
+  let masterVolume = 70;
+  let brightnessLevel = 70;
+  /* 静态稿内部开关与选项：不进 URL（URL 只承载 §9 要求的验收状态参数） */
+  const toggles = { identity: true, perf: true, buffer: false, advanced: false };
+  const picks = { 同步方式: '同步播放', 闪烁频率: '2 Hz', 步进模式: '时间', 步长: '200ms', 速度: '1.0x', 解码方式: '硬解优先', 检查方式: '并排', 屏幕方向: '跟随设备' };
+  const offsets = [0, 86, -42, 128];
+  const files = ['城市夜景 · REF', '城市夜景 · 超分', '城市夜景 · 补帧', '城市夜景 · 视频 4'];
+  const previews = Array(4).fill(null);
+  const roles = ['REF · 参考', 'CMP · 超分', 'CMP · 补帧', 'CMP · 视频 4'];
+  const ROLE_OPTIONS = [{v: 'REF · 参考', l: '参考'}, {v: 'CMP · 超分', l: '超分'}, {v: 'CMP · 补帧', l: '补帧'}, {v: 'CMP · 视频 4', l: '视频 4'}];
+
+  function readState() {
+    const query = new URLSearchParams(location.search);
+    const next = {};
+    Object.keys(DEFAULTS).forEach(key => {
+      const value = query.get(key);
+      next[key] = VALID[key].includes(value) ? value : DEFAULTS[key];
+    });
+    if (+next.selected > +next.routes) next.selected = 'none';
+    return next;
+  }
+  let state = readState();
+
+  /** system 在这里解析成实际 light/dark，CSS 只认 data-theme，不必再写一份媒体查询里的深色 token。 */
+  function applyTheme() {
+    const dark = state.theme === 'dark' ||
+      (state.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.documentElement.dataset.palette = state.palette;
+  }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (state.theme === 'system') applyTheme();
+  });
+
+  function icon(name, label = '') {
+    return `<svg class="icon"${label ? ` role="img" aria-label="${label}"` : ' aria-hidden="true"'}><use href="#i-${name}"></use></svg>`;
+  }
+  function iconButton(name, label, action, variant = 'icon-button', extra = '') {
+    return `<button class="${variant}" type="button" data-action="${action}" aria-label="${label}" title="${label}" ${extra}>${icon(name)}</button>`;
+  }
+  function setState(patch, replace = false) {
+    state = { ...state, ...patch };
+    const query = new URLSearchParams();
+    Object.entries(state).forEach(([key, value]) => query.set(key, value));
+    history[replace ? 'replaceState' : 'pushState'](state, '', `${location.pathname}?${query}`);
+    render();
+  }
+  function announce(message, actionLabel = '', action = '') {
+    snackbar = message;
+    snackbarAction = action ? { label: actionLabel, action } : null;
+    announcer.textContent = message;
+    render();
+    clearTimeout(announce.timer);
+    announce.timer = setTimeout(() => { snackbar = ''; snackbarAction = null; render(); }, 4000);
+  }
+
+  function topBar() {
+    if (state.page === 'compare') {
+      return `<header class="top-app-bar player-utility-bar">${iconButton('arrow-back', '返回项目库', 'projects')}<div class="top-title"><strong>${sessionTitle}</strong></div>${iconButton('settings', '设置', 'settings')}${iconButton('more', '更多操作', 'more')}</header>`;
+    }
+    const inspect = state.page === 'inspect';
+    const title = state.page === 'projects' ? '项目库' : '检查当前帧';
+    const leading = state.page === 'projects'
+      ? `<span class="app-mark" aria-hidden="true">${icon('compare')}</span>`
+      : iconButton('arrow-back', '返回播放器', 'compare');
+    const more = state.page === 'projects' ? '' : iconButton('more', '更多操作', 'more');
+    const settings = inspect ? '' : iconButton('settings', '设置', 'settings');
+    return `<header class="top-app-bar page-${state.page}">${leading}<div class="top-title"><strong>${title}</strong></div>${settings}${more}</header>`;
+  }
+
+  function projectsPage() {
+    const sessions = [['城市夜景 · 多路增强对比', '4 路 · 2 个标记 · 3 分钟前'], ['人像 · 补帧观察', '2 路 · 1 个标记 · 昨天'], ['运动镜头 · 伪影复查', '3 路 · 5 个标记 · 2 天前']];
+    const list = sessions.length
+      ? `<div class="session-list">${sessions.map(s => sessionRow(s[0], s[1])).join('')}</div>`
+      : `<div class="empty-state"><strong>还没有会话</strong><small>新建对比后，最近的项目会显示在这里。</small></div>`;
+    return `<main class="page projects-page"><div class="page-heading"><p>创建或继续本地多路视频观察会话。</p></div><div class="project-actions"><button class="project-action primary" data-action="import"><span class="action-icon">${icon('add')}</span><span class="action-copy"><strong>新建对比</strong><small>导入 2~4 路视频并确认角色</small></span></button></div><h2 class="section-title">最近项目</h2>${list}</main>`;
+  }
+  function sessionRow(name, meta) {
+    return `<button class="session-row" data-page="compare" data-title="${name}"><span class="thumb"></span><span class="meta"><strong>${name}</strong><small>${meta}</small></span>${icon('play')}</button>`;
+  }
+
+  function globalToolbar() {
+    const playing = state.state === 'playing';
+    const modeOrder = ['split', 'compact', 'canvas'];
+    const nextModeLabel = { split: '切换到紧凑同屏', compact: '切换到同画布', canvas: '切换到分屏' };
+    const nextMode = modeOrder[(modeOrder.indexOf(state.mode) + 1) % modeOrder.length];
+    const modeIcon = { split: 'split', compact: 'compact', canvas: 'canvas' };
+    return `<div class="global-toolbar" role="toolbar" aria-label="全局播放工具">${iconButton(playing ? 'pause' : 'play', playing ? '暂停全部' : '播放全部', 'toggle-play', 'filled-icon-button')}${iconButton('sync', '同步恢复', 'sync')}${iconButton('volume', '全局音量', 'volume')}${iconButton('brightness', '屏幕亮度', 'brightness')}${iconButton('control', '打开控制面板', 'controls')}<span class="toolbar-spacer"></span>${iconButton('inspect', '检查当前帧', 'inspect')}${iconButton(modeIcon[state.mode], nextModeLabel[state.mode], `mode:${nextMode}`, 'icon-button', `aria-pressed="true"`)}</div>`;
+  }
+
+  function comparePage() {
+    return `<main class="player-page"><div class="player-top-tools" data-tools>${globalToolbar()}</div><section class="media-stage" aria-label="${state.routes} 路视频对比">${state.mode === 'split' ? videoGrid() : state.mode === 'compact' ? compactGrid() : canvasView()}</section></main>`;
+  }
+  function videoGrid() {
+    return `<div class="video-grid">${Array.from({length: +state.routes}, (_, i) => videoTile(i + 1)).join('')}</div>`;
+  }
+  /* 紧凑同屏：顶栏+工具条下 4 路按可用高度四等分，每路自适应比例（画面轻微压缩），4 路同时可见。复用单路 tile 但用紧凑样式。 */
+  function compactGrid() {
+    return `<div class="video-grid compact-grid">${Array.from({length: +state.routes}, (_, i) => videoTile(i + 1)).join('')}</div>`;
+  }
+  /**
+   * §4.3 单路状态优先级 ERROR > BUFFERING > SELECTED > READY。
+   * degraded 落在第 3 路（2 路时落第 2 路），永不落参考路——参考路不降级是架构约束。
+   */
+  function tileStatus(index) {
+    const last = +state.routes;
+    if (state.state === 'error' && index === last) return 'ERROR';
+    if (state.state === 'buffering' && index === 2) return 'BUFFERING';
+    if (state.state === 'degraded' && index === Math.min(3, last)) return 'DEGRADED';
+    if (state.state === 'ended' && index === last) return 'ENDED';
+    return 'READY';
+  }
+  function videoTile(index) {
+    const selected = state.selected === String(index);
+    const status = tileStatus(index);
+    const previewStyle = previews[index - 1] ? ` style="background-image:url('${previews[index - 1]}')"` : '';
+    const statusClass = status === 'ERROR' ? ' error' : ['BUFFERING', 'DEGRADED'].includes(status) ? ' warn' : status === 'ENDED' ? ' ended' : '';
+    const layer = status === 'ERROR' ? errorLayer(index)
+      : status === 'BUFFERING' ? `${videoControls(index, status)}<div class="buffering-layer" aria-label="正在缓冲"><span class="spinner"></span></div>`
+      : videoControls(index, status);
+    const sourceVol = state.panel === 'source-volume' && sourceVolumeTarget === index ? `<div class="source-volume-inline" role="dialog" aria-label="${roles[index - 1]} 音量"><span class="icon-button static-icon" aria-hidden="true">${icon('volume')}</span><input type="range" min="0" max="100" value="${sourceVolumes[index - 1]}" style="--range-value:${sourceVolumes[index - 1]}%" data-volume-source="${index}" aria-label="${roles[index - 1]} 音量"><output class="volume-value">${sourceVolumes[index - 1]}%</output></div>` : '';
+    return `<article class="video-tile${selected ? ' selected' : ''}${sourceControlsVisible[index - 1] ? '' : ' controls-hidden'}" data-tile="${index}" tabindex="0" aria-label="${roles[index - 1]}，${status}，点击${sourceControlsVisible[index - 1] ? '隐藏' : '显示'}控制层"><div class="video-frame" role="img" aria-label="${files[index - 1]} 预览"${previewStyle}></div>${sourceVol}<div class="video-head"><span class="badge${roles[index - 1].startsWith('REF') ? ' ref' : ''}">${roles[index - 1]}</span><span class="state-label${statusClass}" aria-live="polite">${status}</span></div>${iconButton('folder', `更换第 ${index} 路视频`, `replace:${index}`, 'icon-button replace-button')}<div class="telemetry" aria-label="性能状态"><span>${index === 2 ? '57.2' : '59.8'} fps</span><span>漂移 +${index * 4}ms</span></div>${status === 'DEGRADED' ? '<p class="degraded-note">已降级 · 不阻塞其他路</p>' : ''}${layer}</article>`;
+  }
+  function videoControls(index, status = 'READY') {
+    const playing = sourcePlaying[index - 1];
+    const ended = status === 'ENDED';
+    const muted = sourceMuted[index - 1];
+    const playIcon = ended ? 'replay' : playing ? 'pause' : 'play';
+    const playLabel = ended ? `重播第 ${index} 路` : playing ? `暂停第 ${index} 路` : `播放第 ${index} 路`;
+    const timeLabel = ended ? '00:32/00:32' : `00:20/00:32`;
+    return `<div class="video-controls" role="toolbar" aria-label="第 ${index} 路控制"><button class="icon-button local-play" type="button" data-action="source-play:${index}" aria-label="${playLabel}">${icon(playIcon)}</button><div class="range-wrap"><input class="tile-range" type="range" min="0" max="100" value="${ended ? 100 : 24}" style="--range-value:${ended ? 100 : 24}%" aria-label="第 ${index} 路进度"></div><time class="compact-time">${timeLabel}</time>${iconButton(muted ? 'volume-off' : 'volume', muted ? `第 ${index} 路已静音` : `静音第 ${index} 路`, `source-mute:${index}`, muted ? 'icon-button source-muted' : 'icon-button')}${iconButton('more', `第 ${index} 路更多操作`, `tile-more:${index}`)}</div>`;
+  }
+  function errorLayer(index) {
+    return `<div class="error-layer"><div class="error-content">${icon('error')}<strong>无法播放第 ${index} 路</strong><small>解码失败，其他视频可继续播放。</small><button class="button tonal" data-action="retry:${index}">重试</button></div></div>`;
+  }
+  /**
+   * 轻量控制锚到选中区域的底部中心（§5：点击某区域 -> 该区域出现轻量控制）。
+   * 固定在画布底部居中会跑到非选中区域上去压它的徒章，语义也跟选中态脱节。
+   * max-width 按列数限住，保证窄屏多路时不溢出自己那一格。
+   */
+  function zoneAnchor(n) {
+    const routes = +state.routes;
+    const cols = routes === 4 ? 2 : routes;
+    const rows = routes === 4 ? 2 : 1;
+    const col = (n - 1) % cols, row = Math.floor((n - 1) / cols);
+    const centerX = (col + 0.5) / cols * 100;
+    const bottomEdge = (row + 1) / rows * 100;
+    return `left:${centerX.toFixed(2)}%;top:calc(${bottomEdge.toFixed(2)}% - 6px);transform:translate(-50%,-100%);max-width:calc(${(100 / cols).toFixed(2)}% - 8px)`;
+  }
+  function canvasView() {
+    return `<div class="canvas routes-${state.routes}" aria-label="同画布复合视图">${Array.from({length: +state.routes}, (_, i) => { const n = i + 1, selected = state.selected === String(n); return `<button class="canvas-zone${selected ? ' selected' : ''}" data-action="select:${n}" aria-label="选择${roles[i]}" aria-pressed="${selected}"><span class="video-frame"></span>${selected ? '' : `<span class="badge${roles[i].startsWith('REF') ? ' ref' : ''}">${roles[i]}</span>`}</button>`; }).join('')}${state.selected !== 'none' ? `<div class="canvas-light-controls" style="${zoneAnchor(+state.selected)}"><span>${roles[+state.selected - 1]}</span>${iconButton(state.state === 'playing' ? 'pause' : 'play', state.state === 'playing' ? '暂停全部' : '播放全部', 'toggle-play')}${iconButton('inspect', '检查选中路', 'inspect')}</div>` : ''}</div>`;
+  }
+
+  function inspectPage() {
+    const modeButtons = ['并排','闪烁','叠加','擦除','热力图'].map(mode => `<button data-action="pick:检查方式:${mode}" aria-pressed="${picks.检查方式 === mode}">${mode}</button>`).join('');
+    const metrics = state.analysis === 'ready'
+      ? '<div class="metric-grid"><div class="metric-value"><span>PSNR</span><strong>32.48</strong><small>dB</small></div><div class="metric-value"><span>SSIM</span><strong>0.9482</strong><small>严格对齐</small></div></div><button class="button text" data-action="analyze">重新分析</button>'
+      : '<div class="analysis-empty"><strong>尚未分析</strong><small>分析目标和 ROI 后生成辅助指标，以画面判断为准。</small><button class="button tonal" data-action="analyze">分析当前帧</button></div>';
+    return `<main class="page inspect-page"><div class="inspect-layout"><div class="freeze-bar"><span class="freeze-dot"></span><strong>冻结位置 00:20.950</strong><span>4 路已暂停</span></div><div class="frame-pair"><div class="frame-view"><span class="badge ref">REF · 参考</span></div><div class="frame-view"><span class="badge">CMP · 超分</span><span class="roi" aria-label="ROI 区域"></span></div></div><section class="inspect-section"><h2>检查方式</h2><div class="segmented inspect-modes" aria-label="检查方式">${modeButtons}</div></section><section class="inspect-section"><h2>分析目标与 ROI</h2><div class="setting-row"><span>分析目标</span><strong>CMP · 超分</strong></div><div class="setting-row"><span>ROI</span><button class="button tonal" data-action="snackbar:ROI 编辑已开启">编辑区域</button></div></section><section class="inspect-section"><h2>辅助指标</h2>${metrics}</section><section class="inspect-section"><h2>观察标记</h2>${markers.map((m,i)=>marker(m[0],m[1],i)).join('')}<div class="dialog-actions"><button class="button outlined" data-action="pixel-dialog">查看像素</button><button class="button filled" data-action="snackbar:观察证据已保存到相册 · obs-城市夜景.png">保存观察</button></div></section></div></main>`;
+  }
+  function marker(time, note, index) { return `<div class="marker-row"><span><strong>${time}</strong><small>${note}</small></span><span class="row-actions">${iconButton('play','定位到该标记',`snackbar:已定位到 ${time}`)}${iconButton('edit','编辑标记',`snackbar:标记编辑已打开`)}${iconButton('delete','删除标记',`delete-marker:${index}`)}</span></div>`; }
+
+  function overlay() {
+    if (state.panel === 'none') return snackbarView();
+    const modal = state.panel === 'controls' || state.panel === 'import' ? panel() : state.panel === 'settings' ? settingsDialog() : popover();
+    const extraMenu = (state.panel === 'import' && roleMenuTarget > 0) ? roleMenuHtml() : '';
+    if (['volume', 'brightness', 'source-volume', 'more', 'tile-more', 'tile-speed'].includes(state.panel)) return `${modal}${extraMenu}${snackbarView()}`;
+    return `<button class="scrim" type="button" data-action="close-panel" aria-label="关闭弹层"></button>${modal}${extraMenu}${snackbarView()}`;
+  }
+  function panel() {
+    return state.panel === 'import' ? importPanel() : controlPanel();
+  }
+
+  /** §9 导入确认：角色可改（原生 select 对应 Android DropdownMenu）、顺序可调 */
+  const roleLabel = r => (ROLE_OPTIONS.find(o => o.v === r) || {}).l || r;
+  function reorderImport(from, to, exclude = null) {
+    if (from === to) return;
+    const rows = [...document.querySelectorAll('.import-row')];
+    const before = new Map(rows.map(r => [r, r.getBoundingClientRect().top]));
+    const move = a => { const [x] = a.splice(from, 1); a.splice(to, 0, x); };
+    move(files); move(previews); move(roles);
+    const r0 = rows[from];
+    if (to > from) rows[to].after(r0); else rows[to].before(r0);
+    const rows2 = [...document.querySelectorAll('.import-row')];
+    rows2.forEach((r, i) => {
+      r.dataset.idx = i;
+      const trig = r.querySelector('.role-trigger');
+      if (trig) { trig.querySelector('span').textContent = roleLabel(roles[i]); trig.setAttribute('aria-expanded', 'false'); }
+    });
+    rows2.forEach(r => {
+      if (r === exclude) return;
+      const b = before.get(r);
+      if (b == null) return;
+      const d = b - r.getBoundingClientRect().top;
+      if (!d) return;
+      r.style.transition = 'none';
+      r.style.transform = `translateY(${d}px)`;
+      requestAnimationFrame(() => { r.style.transition = 'transform .2s cubic-bezier(.2,0,0,1)'; r.style.transform = ''; });
+    });
+  }
+
+  function importPanel() {
+    const rows = Array.from({length: +state.routes}, (_, i) => {
+      const n = i + 1;
+      const options = '';
+      return `<div class="import-row" data-idx="${i}"><span class="thumb"></span><span class="meta"><strong>${files[i].split(/ · /)[0]}</strong><small>1920x1080 · H.264 · 00:32</small></span><button class="role-trigger" type="button" data-action="role-menu:${n}" aria-haspopup="menu" aria-expanded="false" aria-label="第 ${n} 路角色"><span>${roleLabel(roles[i])}</span>${icon('chevron-down')}</button><span class="drag-handle" aria-hidden="true">${icon('reorder')}</span></div>`;
+    }).join('');
+    return `<section class="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title"><div class="panel-head"><h2 id="panel-title">导入并确认角色</h2>${iconButton('close','关闭','close-panel')}</div><p class="status-text">参考路（REF）决定逻辑时间轴锚点，其余路按各自偏移对齐。</p>${rows}<div class="dialog-actions"><button class="button text" data-action="close-panel">取消</button><button class="button filled" data-page="compare">开始对比</button></div></section>`;
+  }
+
+  /** §12.3 控制面板必须完整覆盖项目现有能力，共六组 */
+  function controlPanel() {
+    const sync = `<div class="setting-row"><span>参考路<small> 逻辑时间轴锚点</small></span><strong>视频 1 · REF</strong></div>${offsetRows()}<div class="setting-row"><span>A-B 循环<small> 00:12.4–24.8</small></span><span class="row-actions"><button class="button text" data-action="snackbar:已设为 A 点">起点</button><button class="button text" data-action="snackbar:已设为 B 点">终点</button><button class="button text" data-action="snackbar:A-B 循环已清除">清除</button></span></div><div class="setting-row"><span>同步恢复<small> 全部路重新对齐到逻辑位置</small></span><button class="button tonal" data-action="sync">同步恢复</button></div>`;
+    const playback = `<div class="setting-row stacked"><span>布局</span><div class="segmented"><button data-action="mode:split" aria-pressed="${state.mode === 'split'}">分屏</button><button data-action="mode:compact" aria-pressed="${state.mode === 'compact'}">紧凑</button><button data-action="mode:canvas" aria-pressed="${state.mode === 'canvas'}">同画布</button></div></div>${segRow('播放方式', '同步方式', ['同步播放', '闪烁'])}${picks.同步方式 === '闪烁' ? segRow('闪烁频率', '闪烁频率', ['1 Hz', '2 Hz', '4 Hz'], 'anim-in') : ''}${segRow('步进模式', '步进模式', ['时间', '逐帧'])}${segRow('步长', '步长', ['40ms', '200ms', '1 秒'])}<div class="setting-row"><span>自定义步长</span><button class="button text" data-action="snackbar:自定义步长输入已打开">设置</button></div>${segRow('速度', '速度', ['0.5x', '1.0x', '2.0x'])}`;
+    const overlay = `${switchRow('视频标识与参数', 'identity', '角色、分辨率、编码')}${switchRow('性能覆盖', 'perf', 'fps 与漂移')}${switchRow('缓冲统计', 'buffer', '重缓冲次数与时长')}<div class="setting-row"><span>重置统计</span><button class="button text" data-action="snackbar:性能与缓冲统计已重置">重置</button></div>`;
+    return `<section class="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title"><div class="panel-head"><h2 id="panel-title">控制面板</h2>${iconButton('close','关闭控制面板','close-panel')}</div>${panelSection('同步', sync, '以参考路（REF）为锚点，其余路按各自偏移对齐', 'sync')}${panelSection('播放与显示', playback, '', 'control')}${panelSection('画面覆盖', overlay, '关闭只隐藏覆盖层，不改变画面尺寸与网格位置', 'inspect')}</section>`;
+  }
+  function panelSection(title, content, desc = '', iconName = '') { return `<section class="panel-section"><h3>${iconName ? icon(iconName) : ''}${title}</h3>${desc ? `<p class="group-desc">${desc}</p>` : ''}${content}</section>`; }
+
+  /** 每路提前/延后：参考路不出现在列表里（它是锚点，没有自身偏移） */
+  function offsetRows() {
+    return Array.from({length: +state.routes - 1}, (_, i) => {
+      const n = i + 2, value = offsets[n - 1];
+      return `<div class="setting-row"><span>视频 ${n} 偏移<small> ${value >= 0 ? '+' : ''}${value}ms</small></span><span class="row-actions">${iconButton('skip-back', `视频 ${n} 提前 10ms`, `offset:${n}:-10`)}${iconButton('skip-next', `视频 ${n} 延后 10ms`, `offset:${n}:10`)}<button class="button text" data-action="snackbar:自定义偏移输入已打开">自定义</button></span></div>`;
+    }).join('');
+  }
+  function switchRow(label, key, hint = '') {
+    return `<div class="setting-row"><span>${label}${hint ? `<small> ${hint}</small>` : ''}</span><button class="switch" role="switch" aria-checked="${toggles[key]}" data-action="toggle:${key}" aria-label="${label}"></button></div>`;
+  }
+  function segRow(label, group, options, cls = '') {
+    return `<div class="setting-row stacked ${cls}"><span>${label}</span><div class="segmented">${options.map(opt => `<button data-action="pick:${group}:${opt}" aria-pressed="${picks[group] === opt}">${opt}</button>`).join('')}</div></div>`;
+  }
+  function chipRow(group, options) {
+    return `<div class="chip-row" role="group" aria-label="${group}">${options.map(opt => `<button class="chip" data-action="pick:${group}:${opt}" aria-pressed="${picks[group] === opt}">${opt}</button>`).join('')}</div>`;
+  }
+
+  /** §12.4 设置：解码方式、主题、诊断、版本。亮度与方向属播放器运行时工具，不进设置 */
+  function settingsDialog() {
+    const themeOptions = [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']];
+    const playback = segRow('解码方式', '解码方式', ['硬解优先', '纯软解']) +
+      `<p class="status-text">${picks.解码方式 === '硬解优先' ? '优先使用硬件解码器，多路 720p 更省 CPU。' : '全部走软解，切换后需重建播放器。'}</p>`;
+    const palettes = [['purple', '紫罗兰', '#6750a4'], ['blue', '蓝色', '#0061a4'], ['green', '绿色', '#146c2e'], ['orange', '橙色', '#8b5000'], ['rose', '玫红', '#984061'], ['indigo', '靛青', '#4355b9'], ['teal', '青绿', '#00696e']];
+    const appearance = `<div class="setting-row stacked"><span>明暗模式</span><div class="segmented">${themeOptions.map(([value, label]) => `<button data-action="theme:${value}" aria-pressed="${state.theme === value}">${label}</button>`).join('')}</div></div>` + `<div class="setting-row stacked"><span>配色方案</span><div class="palette-grid">${palettes.map(([value, label, color]) => `<button class="palette-swatch" data-action="palette:${value}" aria-pressed="${state.palette === value}" aria-label="${label}"><span style="--sw:${color}"></span>${state.palette === value ? `<svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4L19 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}<small>${label}</small></button>`).join('')}</div></div>`;
+    const diagnostics = `<div class="setting-row"><span>崩溃报告<small> 最近 1 条</small></span><button class="button text" data-action="snackbar:诊断报告已导出">导出</button></div>`;
+    const about = `<div class="setting-row"><span>版本</span><strong>1.0 Prototype</strong></div><div class="setting-row"><span>开源许可</span><button class="button text" data-action="snackbar:开源许可已打开">查看</button></div>`;
+    return `<section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">设置</h2>${panelSection('播放', playback)}${panelSection('外观', appearance)}${panelSection('诊断', diagnostics)}${panelSection('关于', about)}<div class="dialog-actions"><button class="button filled" data-action="close-panel">完成</button></div></section>`;
+  }
+  function popover() {
+    if (state.panel === 'tile-speed') {
+      const speeds = ['0.5x','1.0x','1.5x','2.0x'];
+      return `<div class="menu" role="menu" aria-label="选择播放速度">${speeds.map(s=>`<button data-action="pick:速度:${s}" aria-pressed="${picks.速度===s}" >${icon('play')}${s}${picks.速度===s?' · 当前':''}</button>`).join('')}<button data-action="tile-more:${tileMenuTarget}">${icon('arrow-back')}返回</button></div>`;
+    }
+    if (state.panel === 'source-volume') {
+      return '';
+    }
+    if (state.panel === 'tile-more') {
+      const n = tileMenuTarget;
+      return `<div class="menu" role="menu" aria-label="第 ${n} 路操作"><button data-action="tile-speed:${n}">${icon('play')}播放速度 ${picks.速度}</button><button data-action="snackbar:第 ${n} 路已重新加载">${icon('sync')}重新加载</button><button data-action="snackbar:第 ${n} 路画面比例已切换">${icon('aspect')}画面比例</button><button data-action="snackbar:第 ${n} 路已全屏">${icon('fullscreen')}全屏播放</button></div>`;
+    }
+    if (state.panel === 'more') {
+      const menus = {
+        projects: `<button data-action="import">${icon('add')}新建对比</button><button data-action="snackbar:项目列表已刷新">${icon('sync')}刷新项目</button>`,
+        compare: `<button data-action="orientation">${icon('rotate')}屏幕方向</button><button data-action="mode:${state.mode==='split'?'canvas':'split'}">${icon('compare')}切换布局</button><button data-action="import">${icon('folder')}重新选择视频</button><button data-action="snackbar:观察证据已导出">${icon('download')}导出观察</button>`,
+        inspect: `<button data-action="snackbar:参考帧已保存">${icon('download')}保存参考帧</button><button data-action="snackbar:差异图已保存">${icon('compare')}保存差异图</button><button data-action="import">${icon('folder')}重新选择视频</button>`
+      };
+      return `<div class="menu" role="menu" aria-label="${state.page === 'projects' ? '项目操作' : state.page === 'inspect' ? '检查操作' : '播放器操作'}">${menus[state.page]}</div>`;
+    }
+    if (state.panel === 'volume') return `<section class="popover compact-slider-popover" role="dialog" aria-label="全局音量"><div class="volume-popover-bar"><button class="icon-button" type="button" data-action="toggle-mute" aria-label="${state.mute === 'on' ? '取消静音' : '静音'}">${icon(state.mute === 'on' ? 'volume-off' : 'volume')}</button><input type="range" min="0" max="100" value="${masterVolume}" style="--range-value:${masterVolume}%" data-action="master-volume" aria-label="主音量" ${state.mute === 'on' ? 'disabled' : ''}><output class="volume-value" for="master-volume">${state.mute === 'on' ? '静音' : masterVolume + '%'}</output></div></section>`;
+    if (state.panel === 'brightness') return `<section class="popover compact-slider-popover" role="dialog" aria-label="屏幕亮度"><div class="volume-popover-bar"><span class="icon-button static-icon" aria-hidden="true">${icon('brightness')}</span><input type="range" min="0" max="100" value="${brightnessLevel}" style="--range-value:${brightnessLevel}%" data-action="brightness-level" aria-label="屏幕亮度"><output class="volume-value">${brightnessLevel}%</output></div></section>`;
+    const title = '屏幕方向';
+    const content = `<div class="segmented">${['跟随设备', '竖屏', '横屏'].map(opt => `<button data-action="pick:屏幕方向:${opt}" aria-pressed="${picks.屏幕方向 === opt}">${opt}</button>`).join('')}</div>`;
+    return `<section class="popover" role="dialog" aria-label="${title}"><div class="panel-head"><h2>${title}</h2>${iconButton('close','关闭','close-panel')}</div>${content}</section>`;
+  }
+  function snackbarView() { return snackbar ? `<div class="snackbar" role="status"><span>${snackbar}</span>${snackbarAction ? `<button class="button text" data-action="${snackbarAction.action}">${snackbarAction.label}</button>` : ''}<button class="button text" data-action="dismiss-snackbar">关闭</button></div>` : ''; }
+
+  function render() {
+    applyTheme();
+    const prevScroll = (app.querySelector('.panel') || app.querySelector('.dialog'))?.scrollTop || 0;
+    const page = state.page === 'projects' ? projectsPage() : state.page === 'inspect' ? inspectPage() : comparePage();
+    /* 播放器是独立媒体舞台：不渲染通用 NavigationBar/Rail；项目库与检查通过返回和工具入口连接 */
+    app.innerHTML = `<div class="app-shell page-${state.page} ${state.state === 'playing' ? 'playing' : ''}" data-preview="${state.preview}">${topBar()}<div class="app-body"><div class="content">${page}</div></div>${overlay()}</div>`;
+    /* 同面板内部更新（如静音、切开关不改变 panel）不重播进入动画，避免整页闪过刷新感 */
+    if (state.panel !== 'none' && lastPanel === state.panel) {
+      app.querySelectorAll('.panel, .dialog, .popover, .menu').forEach(el => { el.style.animation = 'none'; });
+    }
+    lastPanel = state.panel;
+    if (state.panel !== 'none') {
+      const scrollers = app.querySelectorAll('.panel, .dialog');
+      scrollers.forEach(el => { el.scrollTop = prevScroll; });
+      positionOverlay();
+      if (!['volume', 'brightness', 'more'].includes(state.panel)) {
+        app.querySelector('.top-app-bar')?.setAttribute('inert', '');
+        app.querySelector('.app-body')?.setAttribute('inert', '');
+        focusModal();
+      }
+    } else if (restoreFocusAction) {
+      const action = restoreFocusAction;
+      restoreFocusAction = null;
+      requestAnimationFrame(() => app.querySelector(`[data-action="${action}"]`)?.focus());
+    }
+    bindSnackbarSwipe();
+  }
+  /* MD3 snackbar 规范：支持水平滑动关闭（跟手 + 超阈值滑出）。*/
+  function bindSnackbarSwipe() {
+    const sb = app.querySelector('.snackbar');
+    if (!sb || sb.dataset.swipeBound) return;
+    sb.dataset.swipeBound = '1';
+    let startX = 0, dx = 0, dragging = false;
+    sb.addEventListener('pointerdown', e => {
+      if (e.target.closest('button')) return;
+      dragging = true; startX = e.clientX; dx = 0;
+      sb.style.transition = 'none';
+      sb.setPointerCapture(e.pointerId);
+    });
+    sb.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      dx = e.clientX - startX;
+      if (Math.abs(dx) > 4) { e.preventDefault(); sb.style.transform = `translateX(${dx}px)`; }
+    });
+    sb.addEventListener('pointerup', () => {
+      dragging = false;
+      sb.style.transition = '';
+      if (Math.abs(dx) > 80) { snackbar = ''; return render(); }
+      sb.style.transform = '';
+    });
+  }
+  /** 车辆：M3 角色下拉菜单（叠在导入面板上） */
+  function roleMenuHtml() {
+    const n = roleMenuTarget;
+    return `<div class="menu" role="menu" aria-label="第 ${n} 路角色">${ROLE_OPTIONS.map(o => `<button data-action="pick-role:${n}:${o.v}" aria-pressed="${roles[n - 1] === o.v}">${o.l}${roles[n - 1] === o.v ? ' · 当前' : ''}</button>`).join('')}</div>`;
+  }
+
+  function positionOverlay() {
+    if (!overlayAnchor || !(roleMenuTarget > 0 || ['volume', 'source-volume', 'brightness', 'orientation', 'more', 'tile-more', 'tile-speed'].includes(state.panel))) return;
+    const overlay = app.querySelector('.popover, .menu');
+    if (!overlay) return;
+    const gap = 6;
+    const top = Math.min(overlayAnchor.bottom + gap, innerHeight - overlay.offsetHeight - 8);
+    overlay.style.top = `${Math.max(8, top)}px`;
+    if (overlay.matches('.menu')) {
+      overlay.style.left = 'auto';
+      overlay.style.right = `${Math.max(8, innerWidth - overlayAnchor.right)}px`;
+      return;
+    }
+    if (state.panel === 'source-volume') {
+      overlay.style.top = `${Math.max(8, overlayAnchor.top - overlay.offsetHeight - gap)}px`;
+      const left = Math.min(Math.max(8, overlayAnchor.left - 8), innerWidth - overlay.offsetWidth - 8);
+      overlay.style.left = `${left}px`;
+      overlay.style.right = 'auto';
+      return;
+    }
+    if (['volume', 'brightness'].includes(state.panel)) {
+      // 水平居中于视口，垂直紧贴触发按钮下方（不压顶栏、不偏左）
+      const left = Math.min(Math.max(8, (innerWidth - overlay.offsetWidth) / 2), innerWidth - overlay.offsetWidth - 8);
+      overlay.style.left = `${left}px`;
+      overlay.style.right = 'auto';
+      overlay.style.top = `${Math.min(overlayAnchor.bottom + gap, innerHeight - overlay.offsetHeight - 8)}px`;
+      return;
+    }
+    const anchorCenter = (overlayAnchor.left + overlayAnchor.right) / 2;
+    const left = Math.min(Math.max(8, anchorCenter - overlay.offsetWidth / 2), innerWidth - overlay.offsetWidth - 8);
+    overlay.style.left = `${left}px`;
+    overlay.style.right = 'auto';
+  }
+  function focusModal() {
+    requestAnimationFrame(() => {
+      app.querySelectorAll('.menu button').forEach(b => {
+        if (b.hasAttribute('aria-pressed')) { b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', b.getAttribute('aria-pressed') === 'true'); }
+        else b.setAttribute('role', 'menuitem');
+      });
+      app.querySelectorAll('[data-action="more"], [data-action^="tile-more:"], [data-action^="tile-speed:"], [data-action^="role-menu:"]').forEach(b => {
+        b.setAttribute('aria-haspopup', 'menu');
+        b.setAttribute('aria-expanded', (state.panel === 'more' || state.panel === 'tile-more' || state.panel === 'tile-speed' || roleMenuTarget > 0) ? 'true' : 'false');
+      });
+      const overlay = app.querySelector('[role="dialog"], [role="menu"]');
+      if (!overlay) return;
+      if (overlay.matches('[role="dialog"]')) {
+        overlay.tabIndex = -1;
+        overlay.focus({ preventScroll: true });
+        return;
+      }
+      overlay.querySelector('button, input, [tabindex="0"]')?.focus();
+    });
+  }
+  function closePanel() {
+    overlayAnchor = null;
+    setState({ panel: 'none' });
+  }
+
+  app.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    const tile = event.target.closest('.video-tile');
+    if (!button && tile && !event.target.closest('input, select, a')) {
+      const index = +tile.dataset.tile - 1;
+      sourceControlsVisible[index] = !sourceControlsVisible[index];
+      return render();
+    }
+    if (!button) return;
+    if (button.dataset.page) { if (button.dataset.title) sessionTitle = button.dataset.title; return setState({ page: button.dataset.page, panel: 'none' }); }
+    const action = button.dataset.action;
+    if (!action) return;
+    if (action.startsWith('role-menu:')) {
+      roleMenuTarget = +action.split(':')[1];
+      const rect = button.getBoundingClientRect();
+      overlayAnchor = { left: rect.left, right: rect.right, bottom: rect.bottom };
+      return render();
+    }
+    if (action.startsWith('pick-role:')) {
+      const [, n, v] = action.split(':');
+      const slot = +n - 1;
+      if (v.startsWith('REF')) roles.forEach((r, i) => { if (i !== slot && r.startsWith('REF')) roles[i] = 'CMP · 超分'; });
+      roles[slot] = v;
+      roleMenuTarget = 0;
+      announce(`第 ${n} 路角色设为 ${roleLabel(v)}`);
+      return render();
+    }
+    if (action.startsWith('tile-more:')) {
+      tileMenuTarget = +action.split(':')[1];
+      if (state.panel === 'none') {
+        const rect = button.getBoundingClientRect();
+        overlayAnchor = tileAnchor = { left: rect.left, right: rect.right, bottom: rect.bottom };
+      }
+      return setState({ panel: 'tile-more' });
+    }
+    if (action.startsWith('tile-speed:')) {
+      tileMenuTarget = +action.split(':')[1];
+      overlayAnchor = tileAnchor;
+      return setState({ panel: 'tile-speed' });
+    }
+    if (['settings', 'more', 'controls', 'volume', 'brightness', 'orientation', 'import'].includes(action)) {
+      if (['volume', 'brightness', 'more'].includes(action) && state.panel === action) return closePanel();
+      const rect = button.getBoundingClientRect();
+      if (state.panel === 'none') restoreFocusAction = action;
+      overlayAnchor = { left: rect.left, right: rect.right, bottom: rect.bottom };
+      return setState({ panel: action });
+    }
+    if (action === 'projects') return setState({ page: 'projects', panel: 'none' });
+    if (action === 'compare') return setState({ page: 'compare', panel: 'none', state: 'playing' });
+    if (action === 'inspect') return setState({ page: 'inspect', panel: 'none', state: 'paused' });
+    if (action === 'close-panel') return closePanel();
+    if (action === 'toggle-play') { return setState({ state: state.state === 'playing' ? 'paused' : 'playing' }); }
+    if (action.startsWith('source-play:')) {
+      const index = +action.split(':')[1] - 1;
+      sourcePlaying[index] = !sourcePlaying[index];
+      announce(`第 ${index + 1} 路已${sourcePlaying[index] ? '播放' : '暂停'}`);
+      return;
+    }
+    if (action.startsWith('step-back:') || action.startsWith('step-next:')) return announce(`第 ${action.split(':')[1]} 路已${action.startsWith('step-back:') ? '后退' : '前进'}一步`);
+    if (action.startsWith('source-mute:')) {
+      const index = Number(action.split(':')[1]) - 1;
+      sourceMuted[index] = !sourceMuted[index];
+      announce(`${roles[index]}${sourceMuted[index] ? '已静音' : '已开启音频'}`);
+      return;
+    }
+    if (action === 'sync') return announce('四路已重新对齐');
+    if (action.startsWith('select:')) return setState({ selected: state.selected === action.split(':')[1] ? 'none' : action.split(':')[1] });
+    if (action.startsWith('mode:')) return setState({ mode: action.split(':')[1], panel: 'none' });
+    if (action.startsWith('pick:')) { const [, group, value] = action.split(':'); picks[group] = value; return render(); }
+    if (action.startsWith('toggle:')) { const key = action.split(':')[1]; toggles[key] = !toggles[key]; return render(); }
+    if (action === 'toggle-mute') return setState({ mute: state.mute === 'on' ? 'off' : 'on' });
+    if (action.startsWith('theme:')) return setState({ theme: action.split(':')[1] });
+    if (action.startsWith('palette:')) return setState({ palette: action.split(':')[1] });
+    if (action.startsWith('offset:')) { const [, n, delta] = action.split(':'); offsets[+n - 1] += +delta; return render(); }
+    if (action.startsWith('move:')) {
+      const [, n, dir] = action.split(':');
+      const from = +n - 1, to = from + +dir;
+      if (to < 0 || to >= +state.routes) return;
+      reorderImport(from, to);
+      return announce(`视频 ${from + 1} 与视频 ${to + 1} 已换位`);
+    }
+    if (action === 'analyze-now') return setState({ page: 'inspect', panel: 'none', state: 'paused', analysis: 'ready' });
+    if (action === 'analyze') return setState({ analysis: 'ready', panel: 'none' });
+    if (action.startsWith('replace:')) { pickerTarget = +action.split(':')[1]; picker.click(); return; }
+    if (action.startsWith('retry:')) { setState({ state: 'buffering' }); clearTimeout(retryTimer); retryTimer = setTimeout(() => { setState({ state: 'paused' }, true); announce('第 4 路已恢复'); }, 900); return; }
+    if (action.startsWith('snackbar:')) return announce(action.slice(9));
+    if (action.startsWith('delete-marker:')) { const i = +action.split(':')[1]; if (i >= 0 && i < markers.length) { const m = markers.splice(i, 1)[0]; lastDeletedMarker = { index: i, marker: m }; return announce('标记已删除', '撤销', 'undo-marker'); } return; }
+    if (action === 'undo-marker') { if (lastDeletedMarker) { markers.splice(Math.min(lastDeletedMarker.index, markers.length), 0, lastDeletedMarker.marker); lastDeletedMarker = null; return announce('标记已恢复'); } return; }
+    if (action === 'dismiss-snackbar') { snackbar = ''; snackbarAction = null; return render(); }
+    if (action === 'pixel-dialog') return announce('像素查看器将在 Android 检查页内实现');
+  });
+
+  /** 导入行拖拽重排（指针拖拽，触屏/鼠标通用） */
+  let drag = null;
+  document.addEventListener('pointerdown', e => {
+    if (state.panel !== 'import') return;
+    const h = e.target.closest('.drag-handle');
+    if (!h) return;
+    const row = h.closest('.import-row');
+    const rows = [...document.querySelectorAll('.import-row')];
+    drag = {
+      row, handle: h, from: +row.dataset.idx, to: +row.dataset.idx,
+      startY: e.clientY, tops: rows.map(r => r.getBoundingClientRect().top),
+      os: rows.map(r => r.offsetHeight), rows,
+    };
+    row.classList.add('dragging');
+    row.style.position = 'relative';
+    row.style.zIndex = '5';
+    row.style.transition = 'none';
+    if (h.setPointerCapture) try { h.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dy = e.clientY - drag.startY;
+    drag.row.style.transform = `translateY(${dy}px)`;
+    if (Math.abs(dy) < 8) return;
+    const center = drag.tops[drag.from] + dy + drag.os[drag.from] / 2;
+    let to = drag.from;
+    if (dy > 0) {
+      for (let i = drag.from + 1; i < drag.rows.length; i++) { if (center > drag.tops[i] + drag.os[i] / 2) to = i; else break; }
+    } else {
+      for (let i = drag.from - 1; i >= 0; i--) { if (center < drag.tops[i] + drag.os[i] / 2) to = i; else break; }
+    }
+    if (to === drag.to) return;
+    drag.to = to;
+    drag.rows.forEach((r, i) => {
+      if (i === drag.from) return;
+      let off = 0;
+      if (drag.from < to) { if (i > drag.from && i <= to) off = -drag.os[drag.from]; }
+      else { if (i >= to && i < drag.from) off = drag.os[drag.from]; }
+      r.style.transition = 'transform .2s cubic-bezier(.2,0,0,1)';
+      r.style.transform = off ? `translateY(${off}px)` : '';
+    });
+  });
+  document.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const from = drag.from, to = drag.to;
+    drag.row.classList.remove('dragging');
+    drag.row.style.transform = '';
+    drag.row.style.transition = '';
+    drag.row.style.zIndex = '';
+    drag.rows.forEach(r => { if (r !== drag.row) { r.style.transform = ''; r.style.transition = ''; } });
+    drag = null;
+    if (to !== from) {
+      const [m] = roles.splice(from, 1);
+      roles.splice(to, 0, m);
+      render();
+    }
+  });
+  document.addEventListener('pointercancel', () => {
+    if (!drag) return;
+    drag.row.classList.remove('dragging');
+    drag.row.style.transform = '';
+    drag.row.style.transition = '';
+    drag.row.style.zIndex = '';
+    drag.rows.forEach(r => { if (r !== drag.row) { r.style.transform = ''; r.style.transition = ''; } });
+    drag = null;
+  });
+
+  document.addEventListener('click', event => {
+    if (roleMenuTarget > 0) {
+      if (event.target.closest('.menu')) return;
+      const trig = event.target.closest('.role-trigger');
+      roleMenuTarget = 0;
+      if (!trig) render();
+    }
+  }, true);
+  document.addEventListener('click', event => {
+    if (!['volume', 'brightness', 'source-volume', 'more', 'tile-more', 'tile-speed'].includes(state.panel)) return;
+    if (event.target.closest('.popover, .menu')) return;
+    if (event.target.closest(`[data-action="${state.panel}"]`)) return;
+    event.stopPropagation();
+    closePanel();
+  }, true);
+
+  /* select 不是 button，click 委派捕不到，单独监 change */
+  app.addEventListener('change', event => {
+    const select = event.target.closest('.role-select');
+    if (select) {
+      const slot = +select.dataset.roleSlot - 1;
+      const value = select.value;
+      if (value.startsWith('REF')) {
+        roles.forEach((r, i) => { if (i !== slot && r.startsWith('REF')) roles[i] = 'CMP · 超分'; });
+        document.querySelectorAll('.role-select').forEach(s => { if (s !== select) s.value = roles[+s.dataset.roleSlot - 1]; });
+      }
+      roles[slot] = value;
+      return announce(`第 ${select.dataset.roleSlot} 路角色已设为 ${value}`);
+    }
+    const vol = event.target.closest('input[data-volume-source]');
+    if (vol) { sourceVolumes[+vol.dataset.volumeSource -1] = +vol.value; return announce(`${roles[+vol.dataset.volumeSource-1]} 音量 ${vol.value}%`); }
+  });
+  app.addEventListener('input', event => {
+    const vol = event.target.closest('input[data-volume-source]');
+    if (vol) sourceVolumes[+vol.dataset.volumeSource -1] = +vol.value;
+    const master = event.target.closest('input[data-action="master-volume"]');
+    if (master) { masterVolume = +master.value; master.style.setProperty('--range-value', `${masterVolume}%`); master.parentElement.querySelector('.volume-value').textContent = `${masterVolume}%`; }
+    const brightness = event.target.closest('input[data-action="brightness-level"]');
+    if (brightness) { brightnessLevel = +brightness.value; brightness.style.setProperty('--range-value', `${brightnessLevel}%`); brightness.parentElement.querySelector('.volume-value').textContent = `${brightnessLevel}%`; }
+    const tile = event.target.closest('input.tile-range');
+    if (tile) { tile.style.setProperty('--range-value', `${tile.value}%`); const t = tile.closest('.video-controls')?.querySelector('.compact-time'); if (t) { const secs = Math.round(tile.value / 100 * 32); const mm = String(Math.floor(secs / 60)).padStart(2, '0'); const ss = String(secs % 60).padStart(2, '0'); t.textContent = `${mm}:${ss}/00:32`; } }
+  });
+  app.addEventListener('change', () => {});
+  // 长按每路喇叭 -> 细调音量弹层
+  let longPressTimer = null;
+  /* P0 MD3 按压涟漪：点击任意 button 时在按下处注入扩散波纹 */
+  app.addEventListener('pointerdown', e=>{
+    const btn = e.target.closest('button[data-action^="source-mute:"]');
+    if(!btn) return;
+    const idx = +btn.dataset.action.split(':')[1];
+    longPressTimer = setTimeout(()=>{
+      sourceVolumeTarget = idx;
+      const rect = btn.getBoundingClientRect();
+      overlayAnchor = { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+      setState({ panel: 'source-volume' });
+    }, 480);
+  });
+  app.addEventListener('pointerup', ()=> clearTimeout(longPressTimer));
+  app.addEventListener('pointercancel', ()=> clearTimeout(longPressTimer));
+
+  picker.addEventListener('change', () => {
+    const file = picker.files?.[0];
+    if (!file || !pickerTarget) return;
+    files[pickerTarget - 1] = file.name;
+    if (previews[pickerTarget - 1]) URL.revokeObjectURL(previews[pickerTarget - 1]);
+    previews[pickerTarget - 1] = URL.createObjectURL(file);
+    announce(`第 ${pickerTarget} 路已替换为 ${file.name}（保留角色与偏移）`);
+    picker.value = '';
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && state.panel !== 'none') return closePanel();
+    if (event.key === 'Tab' && state.panel !== 'none') {
+      const overlay = app.querySelector('[role="dialog"], [role="menu"]');
+      const focusable = [...(overlay?.querySelectorAll('button:not(:disabled), input:not(:disabled), [tabindex="0"]') || [])];
+      if (!focusable.length) return;
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }
+    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && state.panel !== 'none') {
+      const menu = app.querySelector('[role="menu"]');
+      const items = [...(menu?.querySelectorAll('button:not(:disabled)') || [])];
+      if (!items.length) return;
+      const i = items.indexOf(document.activeElement);
+      const next = event.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+      event.preventDefault(); items[next].focus();
+    }
+    if (event.key === ' ' && event.target === document.body) { event.preventDefault(); setState({ state: state.state === 'playing' ? 'paused' : 'playing' }); }
+  });
+  window.addEventListener('popstate', () => { state = readState(); render(); });
+  render();
+  setState(state, true);
+})();
+</script>
+</body>
+</html>
