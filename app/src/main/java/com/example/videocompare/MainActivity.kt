@@ -211,6 +211,9 @@ class MainActivity : ComponentActivity() {
     private var activeLoopIndex by mutableStateOf(-1)
     private var loopDraftStartMs by mutableLongStateOf(-1L)
     private var loopDraftEndMs by mutableLongStateOf(-1L)
+    /** 控制面板内嵌反馈行：Snackbar 被面板 Sheet 遮挡，同步/循环等面板内操作反馈都走这里 */
+    /** 控制面板内嵌反馈行：Snackbar 被面板 Sheet 遮挡，同步/循环等面板内操作反馈都走这里 */
+    private var panelMessage by mutableStateOf<String?>(null)
 
     /** 当前激活的循环区间；null=未循环。手动进入/退出，回跳只作用于同步路。 */
     private val activeLoopRange: LoopRange?
@@ -580,7 +583,7 @@ class MainActivity : ComponentActivity() {
                              coordinator.restoreAllSpeedsTo(playbackSpeed)
                              coordinator.syncRestore(logicalPositionMs, SystemClock.elapsedRealtime(), resume = isPlaying)
                              saveSession()
-                             statusMessage = "已同步恢复：全部路重新对齐到逻辑位置"
+                             panelMessage = "已同步恢复：全部路重新对齐到逻辑位置"
                          },
                          brightness = screenBrightness,
                          onBrightnessChange = { v ->
@@ -621,39 +624,48 @@ class MainActivity : ComponentActivity() {
                         onPlayPause = ::togglePlayback,
                         loopDraftStartMs = loopDraftStartMs,
                         loopDraftEndMs = loopDraftEndMs,
+                        panelMessage = panelMessage,
                         loopRanges = loopRanges,
                         activeLoopIndex = activeLoopIndex,
                         onSetLoopStart = {
                             loopDraftStartMs = logicalPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
-                            statusMessage = "循环起点已设，设完终点后点「添加」"
+                            panelMessage = "起点已设，再设终点后点 + 添加"
                         },
                         onSetLoopEnd = {
-                            loopDraftEndMs = logicalPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
-                            statusMessage = if (loopDraftEndMs > loopDraftStartMs) {
-                                "循环终点已设，点「添加」保存"
+                            if (loopDraftStartMs < 0L) {
+                                // 起点未设时设终点：终点值恒大于 -1，会误报「已设」，必须拦截
+                                panelMessage = "请先用旗标设起点"
                             } else {
-                                loopDraftEndMs = -1L
-                                "终点需在起点之后（当前 ${formatTimeMs(logicalPositionMs)}）"
+                                val pos = logicalPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+                                if (pos > loopDraftStartMs) {
+                                    loopDraftEndMs = pos
+                                    panelMessage = "终点已设，点 + 添加"
+                                } else {
+                                    panelMessage = "终点需晚于起点（当前 ${formatTimeMs(logicalPositionMs)} ≤ 起点 ${formatTimeMs(loopDraftStartMs)}）"
+                                }
                             }
                         },
                         onAddLoop = {
-                            if (loopDraftStartMs >= 0L && loopDraftEndMs > loopDraftStartMs) {
+                            if (loopDraftStartMs < 0L || loopDraftEndMs <= loopDraftStartMs) {
+                                panelMessage = "区间无效：先用旗标设好起点与终点"
+                            } else {
                                 loopRanges = loopRanges + LoopRange(loopDraftStartMs, loopDraftEndMs)
                                 loopDraftStartMs = -1L
                                 loopDraftEndMs = -1L
-                                statusMessage = "已添加循环 ${loopRanges.size}"
+                                panelMessage = "已添加循环 ${loopRanges.size}"
                                 saveSession()
                             }
                         },
                         onToggleLoop = { index ->
                             activeLoopIndex = if (activeLoopIndex == index) -1 else index
-                            statusMessage = if (activeLoopIndex >= 0) "已开始循环" else "已退出循环"
+                            panelMessage = if (activeLoopIndex >= 0) "已开始循环，到终点自动回跳" else "已停止循环"
                         },
                         onDeleteLoop = { index ->
                             if (index in loopRanges.indices) {
                                 loopRanges = loopRanges.filterIndexed { i, _ -> i != index }
                                 if (activeLoopIndex == index) activeLoopIndex = -1
                                 else if (activeLoopIndex > index) activeLoopIndex -= 1
+                                panelMessage = "已删除循环 ${index + 1}"
                                 saveSession()
                             }
                         },
@@ -661,7 +673,7 @@ class MainActivity : ComponentActivity() {
                             // 清除全部预设并退出循环
                             loopRanges = emptyList()
                             activeLoopIndex = -1
-                            statusMessage = "已清除全部循环"
+                            panelMessage = "已清除全部循环"
                             saveSession()
                         },
                          onAudioSourceChange = { sourceId ->

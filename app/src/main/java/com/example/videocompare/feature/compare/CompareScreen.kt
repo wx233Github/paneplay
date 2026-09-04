@@ -314,6 +314,8 @@ fun CompareScreen(
     brightness: Float,
     onBrightnessChange: (Float) -> Unit,
     loopDraftStartMs: Long,
+    /** 循环区面板内嵌反馈（Snackbar 被 Sheet 遮挡） */
+    panelMessage: String?,
     loopDraftEndMs: Long,
     loopRanges: List<com.example.videocompare.session.LoopRange>,
     activeLoopIndex: Int,
@@ -445,6 +447,7 @@ fun CompareScreen(
             onToggleLoop = onToggleLoop,
             onDeleteLoop = onDeleteLoop,
             onClearLoop = onClearLoop,
+            panelMessage = panelMessage,
             onSyncRestore = onSyncRestore,
             onStepChange = onStepChange,
             onOffsetChange = onOffsetChange,
@@ -944,9 +947,9 @@ internal fun WorkspaceToolbar(
             Icon(icon, "切换布局", modifier = Modifier.size(20.dp))
         }
     }
-    // 中间滑动区：作用域开关（合流/分流：多股流合则同步、分则各行）→ 同步恢复 → 音量 → 亮度 → 屏幕方向 → 检查 → 控制
+    // 中间滑动区：作用域开关（合流/分流，浅底圆钮强调模式键）→ 同步恢复 → 音量 → 亮度 → 屏幕方向 → 检查 → 控制
     val middleButtons: @Composable () -> Unit = {
-        IconButton(onClick = { onScopeChange(!allSourcesAsync) }) {
+        FilledTonalIconButton(onClick = { onScopeChange(!allSourcesAsync) }) {
             Icon(
                 if (allSourcesAsync) Icons.Default.CallSplit else Icons.Default.CallMerge,
                 if (allSourcesAsync) "分流：单路操作仅本路" else "合流：单路操作带动全局",

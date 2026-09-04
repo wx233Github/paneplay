@@ -13,12 +13,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.SettingsInputComponent
+import androidx.compose.material.icons.filled.SportsScore
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -39,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +95,8 @@ internal fun ControlDrawerPanel(
     onToggleLoop: (Int) -> Unit,
     onDeleteLoop: (Int) -> Unit,
     onClearLoop: () -> Unit,
+    /** 循环区操作反馈：面板内嵌状态行（Snackbar 被 Sheet 遮挡不可用） */
+    panelMessage: String?,
     onSyncRestore: () -> Unit,
     onStepChange: (Long) -> Unit,
     onOffsetChange: (String, Long) -> Unit,
@@ -144,30 +154,37 @@ internal fun ControlDrawerPanel(
                     }
                 }
             }
-            // A-B 循环：手动进入/退出（拍板）。设起点/终点 → 添加入列表 → 行内「循环」切换激活
-            val draftValue = when {
-                loopDraftStartMs >= 0L && loopDraftEndMs > loopDraftStartMs -> "${formatTime(loopDraftStartMs)} → ${formatTime(loopDraftEndMs)}"
-                loopDraftStartMs >= 0L -> "起点 ${formatTime(loopDraftStartMs)}"
-                else -> "未设置"
-            }
+            // 视频循环：手动进入/退出（拍板）。旗标设起点/终点 → + 入列表 → 行内 Repeat 切换激活。
+            // 操作反馈走面板内嵌状态行（panelMessage）：Snackbar 会被 BottomSheet 盖住，不可用
+            val draftSet = loopDraftStartMs >= 0L
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-                    Text("A-B 循环", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        " $draftValue",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontFamily = FontFamily.Monospace,
-                    )
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text("视频循环", style = MaterialTheme.typography.bodyMedium)
+                    if (draftSet) {
+                        Text(
+                            "  ${formatTime(loopDraftStartMs)} → " + if (loopDraftEndMs > loopDraftStartMs) formatTime(loopDraftEndMs) else "--:--",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    } else {
+                        // 空态：淡色波浪占位（不再用「未设置」文字）
+                        Icon(
+                            Icons.Default.Waves,
+                            contentDescription = "未设置循环",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.padding(start = 8.dp).size(18.dp),
+                        )
+                    }
                 }
-                DrawerAction("起点", onClick = onSetLoopStart)
-                DrawerAction("终点", onClick = onSetLoopEnd)
-                DrawerAction("添加", onClick = onAddLoop)
+                LoopIconButton(Icons.Default.Flag, "设循环起点为当前时间", onClick = onSetLoopStart)
+                LoopIconButton(Icons.Default.SportsScore, "设循环终点为当前时间", onClick = onSetLoopEnd)
+                LoopIconButton(Icons.Default.Add, "把当前区间加入列表", onClick = onAddLoop)
             }
             loopRanges.forEachIndexed { index, loop ->
                 val isActive = index == activeLoopIndex
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             "${index + 1}. ${formatTime(loop.startMs)} → ${formatTime(loop.endMs)}",
                             style = MaterialTheme.typography.bodyMedium,
@@ -175,24 +192,35 @@ internal fun ControlDrawerPanel(
                             fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                             color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (isActive) {
-                            Text(" 循环中", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                        }
                     }
-                    DrawerAction(if (isActive) "停止" else "循环") { onToggleLoop(index) }
-                    DrawerAction("删") { onDeleteLoop(index) }
+                    // 循环/停止同一颗键：激活态用主色着色表达，不再用文字切换
+                    LoopIconButton(
+                        Icons.Default.Repeat,
+                        if (isActive) "停止该循环" else "循环该区间",
+                        onClick = { onToggleLoop(index) },
+                        tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LoopIconButton(Icons.Default.Close, "删除该预设", onClick = { onDeleteLoop(index) })
                 }
             }
             if (loopRanges.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         " 清除全部预设并退出循环",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    DrawerAction("清除", onClick = onClearLoop)
+                    LoopIconButton(Icons.Default.DeleteSweep, "清除全部预设并退出循环", onClick = onClearLoop)
                 }
+            }
+            panelMessage?.let { message ->
+                Text(
+                    message,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 6.dp, top = 2.dp),
+                )
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
@@ -353,6 +381,19 @@ private fun DrawerGroup(
 @Composable
 private fun DrawerAction(label: String, onClick: () -> Unit) {
     TextButton(onClick = onClick) { Text(label) }
+}
+
+/** 循环区行内图标钮：统一小尺寸（图标 16dp），保持 40dp 最小触控目标。 */
+@Composable
+private fun LoopIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+        Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(16.dp))
+    }
 }
 
 /** 基准同步组 inline 行：标签+灰字提示一行靠左，值/操作靠右。 */

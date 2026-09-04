@@ -204,14 +204,6 @@ fun HomeScreen(
 private fun ProjectBrandTopBar(onSettings: () -> Unit) {
     TopAppBar(
         title = { Text("项目库") },
-        navigationIcon = {
-            Box(
-                Modifier.padding(start = 8.dp).size(30.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Default.Compare, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(17.dp))
-            }
-        },
         actions = {
             IconButton(onClick = onSettings) {
                 Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
