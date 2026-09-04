@@ -342,20 +342,24 @@ private fun SplitComparisonSurface(
         // 检查页整页已有 verticalScroll，再套一层会拿到无限高约束直接崩（真机 crash_1）
         Modifier.fillMaxWidth()
     }
-    Column(
-        modifier = scrollModifier.then(if (fixedStage) Modifier.fillMaxSize() else Modifier),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        rows.forEach { rowVideos ->
-            Row(
-                Modifier.fillMaxWidth().then(if (fixedStage) Modifier.weight(1f) else Modifier),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                rowVideos.forEach { video ->
-                    val isTarget = video.id == analysisTargetSource
-                    VideoPane(
-                        video = video,
-                        modifier = Modifier.weight(1f).then(if (fixedStage) Modifier.fillMaxHeight() else Modifier),
+    // 横屏单行（如 3 路）内容低于舞台：套居中容器消除贴顶大留白；
+    // 画面超舞台时（如 1 路）居中对称裁切与贴顶底裁等价，可接受
+    val centered = shortLandscape && !fixedStage
+    val splitContent: @Composable () -> Unit = {
+        Column(
+            modifier = scrollModifier.then(if (fixedStage) Modifier.fillMaxSize() else Modifier),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            rows.forEach { rowVideos ->
+                Row(
+                    Modifier.fillMaxWidth().then(if (fixedStage) Modifier.weight(1f) else Modifier),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    rowVideos.forEach { video ->
+                        val isTarget = video.id == analysisTargetSource
+                        VideoPane(
+                            video = video,
+                            modifier = Modifier.weight(1f).then(if (fixedStage) Modifier.fillMaxHeight() else Modifier),
                         onReferenceSourceChange = onReferenceSourceChange,
                         onRoleChange = onRoleChange,
                         offsetMs = offsetsMs[video.id] ?: 0L,
@@ -383,14 +387,20 @@ private fun SplitComparisonSurface(
                         performanceState = performanceStates[video.id],
                         isReady = readyStates[video.id] == true,
                         blockedMessage = blockedStates[video.id],
-                        telemetry = playbackTelemetry[video.id] ?: PlaybackTelemetry(),
-                        syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
-                        stretch = fixedStage,
-                    )
+                            telemetry = playbackTelemetry[video.id] ?: PlaybackTelemetry(),
+                            syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
+                            stretch = fixedStage,
+                        )
+                    }
+                    if (rowVideos.size == 1 && shortLandscape) Box(Modifier.weight(1f))
                 }
-                if (rowVideos.size == 1 && shortLandscape) Box(Modifier.weight(1f))
             }
         }
+    }
+    if (centered) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { splitContent() }
+    } else {
+        splitContent()
     }
 }
 

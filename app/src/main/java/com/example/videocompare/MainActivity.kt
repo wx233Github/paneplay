@@ -539,13 +539,12 @@ class MainActivity : ComponentActivity() {
                         onStepModeChange = { mode -> stepMode = mode; saveSession() },
                          onChooseVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
                          onToggleScreenOrientation = {
-                             // 直切：按当前实际方向取反（跟随设备时也能一键进竖/横）
+                             // 直切=临时动作：只改运行态不写偏好，重启/重开回到设置页所选
                              val landscapeNow = resources.configuration.orientation ==
                                  android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                             setOrientationPref(
+                             requestedOrientation =
                                  if (landscapeNow) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                                 else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
-                             )
+                                 else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                          },
                          screenOrientation = screenOrientationPref,
                          onScreenOrientationChange = ::setOrientationPref,

@@ -494,15 +494,24 @@ fun CompareScreen(
         }
     }
     if (layout == WorkspaceLayout.MOBILE && controlDrawerOpen) {
-        ModalBottomSheet(
+        // 弃 ModalBottomSheet：其展开锚点不受内容限高控制，面板顶部会盖过工具栏；
+        // 改 Dialog + 底部容器，高度上限明确 = 可用屏高 -（顶栏 64 + 工具条 40 + 余量）
+        Dialog(
             onDismissRequest = { onControlDrawerOpenChange(false) },
-            // 不留半展开态：直接按内容高度展开，内容上限已控制在工具栏之下，拖不进全屏
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            tonalElevation = 0.dp,
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
-            controlDrawerContent()
+            Box(Modifier.fillMaxSize()) {
+                Surface(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .heightIn(max = (LocalConfiguration.current.screenHeightDp - 110).dp),
+                    shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                ) {
+                    controlDrawerContent()
+                }
+            }
         }
     }
 
@@ -668,7 +677,12 @@ fun CompareScreen(
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    // 横屏 mini 顶栏补设置入口（与竖屏顶栏同源弹窗）
+                    IconButton(onClick = { showSettingsSheet = true }) {
+                        Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 Row(Modifier.weight(1f)) {
                     Box(Modifier.weight(1f)) { workspace() }
