@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -725,51 +726,48 @@ fun CompareScreen(
     }
     // UI-21：窗口级顶层通知，浮在弹窗之上（基准 z-index 40）
     TopLevelSnackbarHost(snackbarHostState)
-    // 横屏（SHORT_LANDSCAPE）与桌面共用右锚 Dialog：MOBILE BottomSheet 只属竖屏
+    // 横屏（SHORT_LANDSCAPE）与桌面共用右锚浮层：MOBILE BottomSheet 只属竖屏。
+    // 不用独立窗口的 Dialog：面板与工具条分属两个窗口，坐标/系统折让不可对齐（真机缝隙
+    // 猜不准）；改主窗口内浮层后与工具条同一棵布局树、同一 inset 体系，padding 语义一致
     if (layout != WorkspaceLayout.MOBILE && controlDrawerOpen) {
-        Dialog(
-            onDismissRequest = { onControlDrawerOpenChange(false) },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            val scrimInteraction = remember { MutableInteractionSource() }
-            // scrim 只盖内容区，让开工具条（SHORT：右纵列 64dp；DESKTOP：顶横排带 0-124dp），
-            // 面板打开时工具条保持明亮可见
-            val scrimModifier = if (layout == WorkspaceLayout.DESKTOP) {
-                Modifier.fillMaxSize().padding(top = 124.dp, end = 16.dp, bottom = 16.dp)
-            } else {
-                Modifier.fillMaxSize().padding(end = 64.dp)
-            }
-            Box(
-                scrimModifier
-                    .clickable(scrimInteraction, indication = null) { onControlDrawerOpenChange(false) },
+        BackHandler { onControlDrawerOpenChange(false) }
+        // scrim 只盖内容区，让开工具条（SHORT：右纵列 60dp；DESKTOP：顶横排带 0-124dp），
+        // 面板打开时工具条保持明亮可见
+        val scrimModifier = if (layout == WorkspaceLayout.DESKTOP) {
+            Modifier.fillMaxSize().padding(top = 124.dp, end = 16.dp, bottom = 16.dp)
+        } else {
+            Modifier.fillMaxSize().padding(end = 60.dp)
+        }
+        Box(
+            scrimModifier
+                .clickable(remember { MutableInteractionSource() }, indication = null) { onControlDrawerOpenChange(false) },
+        )
+        // 几何按 layout 分支：DESKTOP 工具条横排在顶栏下，面板从其下方起；
+        // SHORT_LANDSCAPE 工具条右置纵向 48dp，面板右侧让位 60dp（列宽48+页边距12，
+        // 与工具条同树同语义，结构上贴合）。统一悬浮卡片式：四周留白、四角 24dp 圆角
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val desktop = layout == WorkspaceLayout.DESKTOP
+            Surface(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    // 先吃 displayCutout（横屏挖孔侧耳朵把工具条推离屏缘，
+                    // 面板同步吃 inset 才能贴齐工具条列）
+                    .windowInsetsPadding(WindowInsets.displayCutout)
+                    .padding(
+                        top = if (desktop) 124.dp else 64.dp,
+                        // 贴合工具条列左缘：列宽 48 + 横屏分支页边距 Spacing.page 12
+                        end = if (desktop) 16.dp else 60.dp,
+                        bottom = 16.dp,
+                    )
+                    .width((maxWidth - 96.dp).coerceAtMost(480.dp))
+                    .fillMaxHeight()
+                    .clickable(remember { MutableInteractionSource() }, indication = null) {},
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = RoundedCornerShape(24.dp),
+                shadowElevation = 12.dp,
             ) {
-                // 几何按 layout 分支：DESKTOP 工具条横排在顶栏下，面板从其下方起；
-                // SHORT_LANDSCAPE 工具条右置纵向 48dp，面板右侧让位 64dp（48+16 间距）。
-                // 统一悬浮卡片式：四周留白、四角 24dp 圆角。定宽 480：三段行按手机全宽设计
-                BoxWithConstraints(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
-                    val desktop = layout == WorkspaceLayout.DESKTOP
-                    Surface(
-                        Modifier
-                            // 先吃 displayCutout（横屏挖孔侧耳朵把工具条推离屏缘，
-                            // 面板不同步吃 inset 就会出现缝隙），再按分支留位
-                            .windowInsetsPadding(WindowInsets.displayCutout)
-                            .padding(
-                                top = if (desktop) 124.dp else 64.dp,
-                                // 贴合工具条列左缘：列宽 48 + 横屏分支页边距 Spacing.page 12
-                                end = if (desktop) 16.dp else 60.dp,
-                                bottom = 16.dp,
-                            )
-                            .width((maxWidth - 96.dp).coerceAtMost(480.dp))
-                            .fillMaxHeight()
-                            .clickable(remember { MutableInteractionSource() }, indication = null) {},
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        shape = RoundedCornerShape(24.dp),
-                        shadowElevation = 12.dp,
-                    ) {
-                        // 滚动在 controlDrawerContent 内部（与手机弹层共享），这里不能包 verticalScroll
-                        controlDrawerContent()
-                    }
-                }
+                // 滚动在 controlDrawerContent 内部（与手机弹层共享），这里不能包 verticalScroll
+                controlDrawerContent()
             }
         }
     }
