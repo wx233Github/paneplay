@@ -157,12 +157,14 @@ fun HomeScreen(
                 item { EmptyProjects() }
             } else {
                 items(sortedSessions, key = { it.id }) { session ->
-                    ProjectRow(
-                        session,
-                        onOpen = { onRestoreRecentSession(session) },
-                        onDelete = { onDeleteSession(session) },
-                        onRename = { name -> onRenameSession(session, name) },
-                    )
+                    Box(Modifier.animateItem()) {
+                        ProjectRow(
+                            session,
+                            onOpen = { onRestoreRecentSession(session) },
+                            onDelete = { onDeleteSession(session) },
+                            onRename = { name -> onRenameSession(session, name) },
+                        )
+                    }
                 }
             }
         }

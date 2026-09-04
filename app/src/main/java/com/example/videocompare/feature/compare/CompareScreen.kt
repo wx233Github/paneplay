@@ -4,6 +4,7 @@ import android.graphics.RectF
 import android.net.Uri
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -42,8 +43,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -59,8 +58,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -86,7 +83,6 @@ import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -1031,6 +1027,7 @@ internal fun WorkspaceToolbar(
                     // focusable：外点/返回键触发 dismiss（基准 document click 关闭语义）
                     properties = PopupProperties(focusable = true),
                 ) {
+                    PopoverEnterAnimation {
                     BoxWithConstraints {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -1055,6 +1052,7 @@ internal fun WorkspaceToolbar(
                             )
                         }
                     }
+                    }
                 }
             }
         }
@@ -1072,6 +1070,7 @@ internal fun WorkspaceToolbar(
                     onDismissRequest = { brightnessMenuOpen = false },
                     properties = PopupProperties(focusable = true),
                 ) {
+                    PopoverEnterAnimation {
                     BoxWithConstraints {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -1087,6 +1086,7 @@ internal fun WorkspaceToolbar(
                                 valueLabel = "${(brightness * 100).roundToInt()}%",
                             )
                         }
+                    }
                     }
                 }
             }
@@ -1938,11 +1938,18 @@ internal fun PerformanceStrip(
             com.example.videocompare.playback.PerformanceStatus.WARNING -> MediaTokens.statusWarning
             else -> Color.White
         }
+    // 漂移/状态色平滑过渡：播放中颜色瞬跳刺眼（300ms 标准过渡；减动效用 snap 直切）
+    val colorSpec: androidx.compose.animation.core.FiniteAnimationSpec<Color> =
+        if (rememberReducedMotion()) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(300)
+    val animatedFpsColor by androidx.compose.animation.animateColorAsState(statusColor, colorSpec, label = "perfFps")
+    val animatedDriftColor by androidx.compose.animation.animateColorAsState(
+        if (anomaly) statusColor else MediaTokens.statusNormal, colorSpec, label = "perfDrift",
+    )
     Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        PerfCapsule("${display.actualFps} fps", statusColor)
+        PerfCapsule("${display.actualFps} fps", animatedFpsColor)
         if (display.droppedFrames != "--") PerfCapsule("掉帧 ${display.droppedFrames}", Color.White)
-        if (display.drift != "--") PerfCapsule("漂移 ${display.drift}", if (anomaly) statusColor else MediaTokens.statusNormal)
-        if (hardAnomaly) PerfCapsule(display.state, statusColor)
+        if (display.drift != "--") PerfCapsule("漂移 ${display.drift}", animatedDriftColor)
+        if (hardAnomaly) PerfCapsule(display.state, animatedFpsColor)
     }
 }
 
@@ -2032,6 +2039,18 @@ private fun resizeLabel(mode: Int): String = when (mode) {
 }
 
 private fun formatSpeed(value: Float): String = "%.1fx".format(value)
+
+/** popover 进入动画：淡入+轻缩放（150ms；退出随 Popup 移除瞬时，平台同类行为） */
+@Composable
+private fun PopoverEnterAnimation(content: @Composable () -> Unit) {
+    val reducedMotion = rememberReducedMotion()
+    AnimatedVisibility(
+        visible = true,
+        enter = if (reducedMotion) androidx.compose.animation.EnterTransition.None
+        else fadeIn(tween(150)) + scaleIn(initialScale = 0.92f, animationSpec = tween(180)),
+        exit = androidx.compose.animation.ExitTransition.None,
+    ) { content() }
+}
 
 /** 共享横条（单路音量/全局音量/信息亮度的内联 slider 条）：圆角12、高40、padding 12、间距10，对齐 md3-live source-volume-inline/compact-slider-popover */
 @Composable
