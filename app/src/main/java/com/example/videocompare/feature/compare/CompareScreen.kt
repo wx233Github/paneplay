@@ -1058,18 +1058,21 @@ internal fun WorkspaceToolbar(
                     ) {
                         middleButtons()
                     }
-                    // 可滑动提示：滑动方向边缘渐隐（有未显示内容时才出现）
-                    if (vScroll.canScrollForward) {
-                        Box(
-                            Modifier.fillMaxWidth().height(14.dp).align(Alignment.BottomCenter)
-                                .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
-                        )
-                    }
-                    if (vScroll.canScrollBackward) {
-                        Box(
-                            Modifier.fillMaxWidth().height(14.dp).align(Alignment.TopCenter)
-                                .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background, Color.Transparent))),
-                        )
+                    // 可滑动提示：滑动方向边缘渐隐（有未显示内容时才出现）。
+                    // 渐隐层必须 matchParentSize——不参与父测量，否则 fillMaxHeight 会把工具条撑到全屏高
+                    Box(Modifier.matchParentSize()) {
+                        if (vScroll.canScrollForward) {
+                            Box(
+                                Modifier.fillMaxWidth().height(14.dp).align(Alignment.BottomCenter)
+                                    .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
+                            )
+                        }
+                        if (vScroll.canScrollBackward) {
+                            Box(
+                                Modifier.fillMaxWidth().height(14.dp).align(Alignment.TopCenter)
+                                    .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background, Color.Transparent))),
+                            )
+                        }
                     }
                 }
                 layoutButton()
@@ -1090,17 +1093,21 @@ internal fun WorkspaceToolbar(
                     ) {
                         middleButtons()
                     }
-                    if (hScroll.canScrollForward) {
-                        Box(
-                            Modifier.fillMaxHeight().width(18.dp).align(Alignment.CenterEnd)
-                                .background(Brush.horizontalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
-                        )
-                    }
-                    if (hScroll.canScrollBackward) {
-                        Box(
-                            Modifier.fillMaxHeight().width(12.dp).align(Alignment.CenterStart)
-                                .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.background, Color.Transparent))),
-                        )
+                    // 渐隐层 matchParentSize 不参与父测量：fillMaxHeight 会把工具条 Row 撑到全屏高，
+                    // 播放/布局键被垂直居中推走、视频区被挤出屏幕（真机已复现）
+                    Box(Modifier.matchParentSize()) {
+                        if (hScroll.canScrollForward) {
+                            Box(
+                                Modifier.fillMaxHeight().width(18.dp).align(Alignment.CenterEnd)
+                                    .background(Brush.horizontalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
+                            )
+                        }
+                        if (hScroll.canScrollBackward) {
+                            Box(
+                                Modifier.fillMaxHeight().width(12.dp).align(Alignment.CenterStart)
+                                    .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.background, Color.Transparent))),
+                            )
+                        }
                     }
                 }
                 layoutButton()
