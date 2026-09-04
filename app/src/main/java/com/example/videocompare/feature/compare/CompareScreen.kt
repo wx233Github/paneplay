@@ -740,12 +740,12 @@ fun CompareScreen(
             }
             AnimatedVisibility(
                 visible = controlDrawerOpen,
+                modifier = Modifier.align(Alignment.BottomCenter),
                 enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
                 exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
             ) {
                 Surface(
                     Modifier
-                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .height(maxHeight - statusDp - 104.dp)
                         .clickable(remember { MutableInteractionSource() }, indication = null) {},
@@ -767,6 +767,7 @@ fun CompareScreen(
                 val desktop = layout == WorkspaceLayout.DESKTOP
                 AnimatedVisibility(
                     visible = controlDrawerOpen,
+                    modifier = Modifier.align(Alignment.CenterEnd),
                     enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
                     exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
                 ) {
