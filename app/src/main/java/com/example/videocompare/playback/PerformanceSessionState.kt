@@ -69,7 +69,10 @@ data class PerformanceSessionState(
             lastDroppedFrameCounter = maxOf(lastDroppedFrameCounter, sample.droppedFrames),
             lastRenderedFrameCounter = maxOf(lastRenderedFrameCounter, sample.renderedFrames),
             abnormalSinceMs = nextAbnormalSince,
-            normalSinceMs = if (nextStatus == PerformanceStatus.NORMAL) nextNormalSince else null,
+            // 恢复正常后保留计时起点：下一样本继续累积 normalDuration；
+            // 之前在保持非 NORMAL 状态时清空，导致起点每样重置、normalDuration 恒为 0，
+            // 异常状态永不回归（直到 reset）
+            normalSinceMs = nextNormalSince,
         )
     }
 
