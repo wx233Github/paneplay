@@ -692,7 +692,8 @@ fun CompareScreen(
     }
     // UI-21：窗口级顶层通知，浮在弹窗之上（基准 z-index 40）
     TopLevelSnackbarHost(snackbarHostState)
-    if (layout == WorkspaceLayout.DESKTOP && controlDrawerOpen) {
+    // 横屏（SHORT_LANDSCAPE）与桌面共用右锚 Dialog：MOBILE BottomSheet 只属竖屏
+    if (layout != WorkspaceLayout.MOBILE && controlDrawerOpen) {
         Dialog(
             onDismissRequest = { onControlDrawerOpenChange(false) },
             properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -1012,7 +1013,9 @@ internal fun WorkspaceToolbar(
             Icon(Icons.Default.Visibility, "检查当前帧", modifier = Modifier.size(20.dp))
         }
     }
-    Box(Modifier.fillMaxWidth()) {
+    // 不能 fillMaxWidth：横屏工具条在 Row 中位于视频区（weight）之后，非 weight 子项先测，
+    // fillMaxWidth 会抢光整行宽 → 视频区 weight 分到 0 宽（横屏画面全空真机回归根因）
+    Box {
         if (vertical) {
             // 横屏右置纵向：上固定播放，中间滑动，下固定布局（高度跟随可用空间，键多时可滑）
             Column(Modifier.fillMaxHeight().padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
