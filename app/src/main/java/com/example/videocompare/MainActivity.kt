@@ -415,6 +415,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 导航栏完全透明：auto 模式浅色主题会给手势条区垫白色 scrim，形成底部白边
+        // 关闭系统导航栏对比度强制：手势模式下系统会在透明导航栏上自动垫一层对比层
+        // （深色内容垫浅、浅色内容垫深），导致手势条区始终有一条亮/白横带
+        window.isNavigationBarContrastEnforced = false
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
