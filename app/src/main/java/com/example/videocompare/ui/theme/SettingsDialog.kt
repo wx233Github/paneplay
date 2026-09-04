@@ -43,6 +43,8 @@ fun SettingsDialogContent(
     onThemeModeChange: (ThemeMode) -> Unit,
     palette: AppPalette,
     onPaletteChange: (AppPalette) -> Unit,
+    screenOrientation: Int,
+    onScreenOrientationChange: (Int) -> Unit,
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onOpenLicenses: () -> Unit,
@@ -101,6 +103,21 @@ fun SettingsDialogContent(
                 }
                 SettingLabel("配色方案", Modifier.padding(top = 4.dp, bottom = 4.dp))
                 PaletteSwatchGrid(palette) { onPaletteChange(it) }
+                SettingLabel("屏幕方向", Modifier.padding(top = 4.dp, bottom = 4.dp))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    listOf(
+                        "跟随设备" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+                        "竖屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+                        "横屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+                    ).forEachIndexed { index, (label, value) ->
+                        SegmentedButton(
+                            selected = screenOrientation == value,
+                            onClick = { onScreenOrientationChange(value) },
+                            icon = { },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = 3),
+                        ) { Text(label) }
+                    }
+                }
             }
             HorizontalDivider()
             SettingsSection("诊断") {

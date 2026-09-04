@@ -111,6 +111,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
@@ -278,8 +279,11 @@ fun CompareScreen(
     playbackSpeed: Float,
     onPlaybackSpeedChange: (Float) -> Unit,
     onChooseVideos: () -> Unit,
-    onScreenOrientationChange: (Int) -> Unit,
+    /** 工具条方向键直接切换：竖↔横（ MainActivity 依据当前实际方向决定目标） */
+    onToggleScreenOrientation: () -> Unit = {},
+    /** 设置弹窗屏幕方向三选项（跟随设备/竖/横） */
     screenOrientation: Int = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+    onScreenOrientationChange: (Int) -> Unit = {},
     onReplaceSource: (String) -> Unit,
     resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
     onResizeModeChange: (Int) -> Unit = {},
@@ -384,7 +388,6 @@ fun CompareScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val page = if (destination == AppDestination.INSPECT) ComparePage.INSPECT else ComparePage.WORKSPACE
     var isRoiMode by remember { mutableStateOf(false) }
-    var screenOrientationOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
@@ -493,6 +496,8 @@ fun CompareScreen(
     if (layout == WorkspaceLayout.MOBILE && controlDrawerOpen) {
         ModalBottomSheet(
             onDismissRequest = { onControlDrawerOpenChange(false) },
+            // 不留半展开态：直接按内容高度展开，内容上限已控制在工具栏之下，拖不进全屏
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             tonalElevation = 0.dp,
@@ -637,7 +642,7 @@ fun CompareScreen(
                 onMuteChange = onMuteChange,
                 brightness = brightness,
                 onBrightnessChange = onBrightnessChange,
-                onOpenScreenOrientation = { screenOrientationOpen = true },
+                onToggleScreenOrientation = onToggleScreenOrientation,
                 onOpenControl = {
                     controls.onSourceVolumeOpenChange(null)
                     onControlDrawerOpenChange(true)
@@ -714,57 +719,6 @@ fun CompareScreen(
             }
         }
     }
-    if (screenOrientationOpen) {
-        val density = LocalDensity.current
-        val topPx = WindowInsets.statusBars.getTop(density) + with(density) { 64.dp.roundToPx() }
-        val orientationPopoverProvider = remember(density, topPx) {
-            FixedTopEndPopoverPositionProvider(
-                marginPx = with(density) { 12.dp.roundToPx() },
-                topPx = topPx,
-            )
-        }
-        Popup(popupPositionProvider = orientationPopoverProvider, onDismissRequest = { screenOrientationOpen = false }) {
-            BoxWithConstraints {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.width(248.dp.coerceAtMost(maxWidth - 16.dp)),
-                ) {
-                    Column(Modifier.padding(10.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "屏幕方向",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                                modifier = Modifier.weight(1f),
-                            )
-                            IconButton(onClick = { screenOrientationOpen = false }) {
-                                Icon(Icons.Default.Close, "关闭", modifier = Modifier.size(20.dp))
-                            }
-                        }
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            listOf(
-                                "跟随设备" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
-                                "竖屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
-                                "横屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
-                            ).forEachIndexed { index, (label, value) ->
-                                SegmentedButton(
-                                    selected = screenOrientation == value,
-                                    onClick = {
-                                        onScreenOrientationChange(value)
-                                        screenOrientationOpen = false
-                                    },
-                                    // 选中态不显示默认勾图标（用户拍板：全应用选中态去勾）
-                                    icon = { },
-                                    shape = SegmentedButtonDefaults.itemShape(index = index, count = 3),
-                                ) { Text(label) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
     if (licenseVisible) {
         AlertDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -786,6 +740,8 @@ fun CompareScreen(
                 onThemeModeChange = onThemeModeChange,
                 palette = palette,
                 onPaletteChange = onPaletteChange,
+                screenOrientation = screenOrientation,
+                onScreenOrientationChange = onScreenOrientationChange,
                 crashReportAvailable = crashReportAvailable,
                 onExportCrashReport = onExportCrashReport,
                 onOpenLicenses = { licenseVisible = true },
@@ -918,7 +874,7 @@ internal fun WorkspaceToolbar(
     onMuteChange: (Boolean) -> Unit,
     brightness: Float,
     onBrightnessChange: (Float) -> Unit,
-    onOpenScreenOrientation: () -> Unit,
+    onToggleScreenOrientation: () -> Unit,
     onOpenControl: () -> Unit,
     onOpenInspect: () -> Unit,
     /** 任一弹层（音量/亮度 popover）打开时回调：用于页面级互斥（关单路音量条等）。 */
@@ -1046,8 +1002,8 @@ internal fun WorkspaceToolbar(
                 }
             }
         }
-        IconButton(onClick = onOpenScreenOrientation) {
-            Icon(Icons.Default.ScreenRotation, "屏幕方向", modifier = Modifier.size(20.dp))
+        IconButton(onClick = onToggleScreenOrientation) {
+            Icon(Icons.Default.ScreenRotation, "切换屏幕方向", modifier = Modifier.size(20.dp))
         }
         IconButton(onClick = onOpenControl) {
             Icon(Icons.Default.Tune, "打开控制面板", modifier = Modifier.size(20.dp))

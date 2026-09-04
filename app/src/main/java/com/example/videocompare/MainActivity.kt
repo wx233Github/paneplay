@@ -248,6 +248,13 @@ class MainActivity : ComponentActivity() {
     private var videoResizeMode by mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT)
     /** 方向偏好（D-06：不进会话文件，仅运行期/重建期保持），供 popover 选中态显示 */
     private var screenOrientationPref by mutableIntStateOf(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
+
+    /** 方向偏好统一写入：状态 + 实际方向 + SharedPreferences（设置页三选项与工具条快切共用） */
+    private fun setOrientationPref(orientation: Int) {
+        screenOrientationPref = orientation
+        requestedOrientation = orientation
+        getPreferences(MODE_PRIVATE).edit().putInt("screen_orientation", orientation).apply()
+    }
     private var sourceRoles by mutableStateOf(SourceRolePolicy.defaults(0))
     private var analysisMessage by mutableStateOf<String?>(null)
     private var analysisMetricSnapshot by mutableStateOf<ObservationMetricSnapshot?>(null)
@@ -392,6 +399,13 @@ class MainActivity : ComponentActivity() {
         themeMode = ThemeMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString("theme_mode", null))
         palette = AppPalette.fromStoredValue(getPreferences(MODE_PRIVATE).getString("app_palette", null))
         decoderMode = DecoderMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString(DecoderMode.PREF_KEY, null))
+        // 方向偏好（设置页三选项 + 工具条快切共用）：跟随设备/锁定竖/锁定横
+        getPreferences(MODE_PRIVATE).getInt("screen_orientation", android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
+            .takeIf { it != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+            ?.let {
+                screenOrientationPref = it
+                requestedOrientation = it
+            }
         repeat(4) {
             players += createExoPlayer()
         }
@@ -524,11 +538,17 @@ class MainActivity : ComponentActivity() {
                          referenceFrameRate = referenceFrameRate(),
                         onStepModeChange = { mode -> stepMode = mode; saveSession() },
                          onChooseVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
-                         onScreenOrientationChange = { orientation ->
-                             screenOrientationPref = orientation
-                             requestedOrientation = orientation
+                         onToggleScreenOrientation = {
+                             // 直切：按当前实际方向取反（跟随设备时也能一键进竖/横）
+                             val landscapeNow = resources.configuration.orientation ==
+                                 android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                             setOrientationPref(
+                                 if (landscapeNow) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                                 else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+                             )
                          },
                          screenOrientation = screenOrientationPref,
+                         onScreenOrientationChange = ::setOrientationPref,
                          resizeMode = videoResizeMode,
                          onResizeModeChange = { videoResizeMode = it },
                          onReloadSource = ::reloadSource,
@@ -878,6 +898,8 @@ class MainActivity : ComponentActivity() {
                             palette = p
                             getPreferences(MODE_PRIVATE).edit().putString("app_palette", p.name).apply()
                         },
+                        screenOrientation = screenOrientationPref,
+                        onScreenOrientationChange = ::setOrientationPref,
                         decoderMode = decoderMode,
                         onDecoderModeChange = ::applyDecoderMode,
                         statusMessage = statusMessage,

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Canvas
 import com.example.videocompare.analysis.NormalizedRoi
@@ -324,34 +326,36 @@ private fun SplitComparisonSurface(
     val width = LocalConfiguration.current.screenWidthDp
     val height = LocalConfiguration.current.screenHeightDp
     val shortLandscape = width > height && height <= 600
+    // 短横屏 4 路 = 固定 2×2 舞台：不滚动、有界均分；此前行高依赖滚动列内的自然高度，
+    // tile 宽驱动高会溢出舞台，改为 fillMaxSize + weight 在舞台内均分
+    val fixedStage = shortLandscape && videos.size == 4
     val rows = when {
-        // 短横屏：4 路 2×2 固定舞台，其余单行
-        shortLandscape && videos.size == 4 -> videos.chunked(2)
+        fixedStage -> videos.chunked(2)
         shortLandscape -> listOf(videos)
         // 宽屏桌面：基准 video-grid 两列
         width >= 600 -> videos.chunked(2)
         else -> videos.map { listOf(it) }
     }
-    val scrollModifier = if (contentScrollable) {
+    val scrollModifier = if (!fixedStage && contentScrollable) {
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
     } else {
         // 检查页整页已有 verticalScroll，再套一层会拿到无限高约束直接崩（真机 crash_1）
         Modifier.fillMaxWidth()
     }
     Column(
-        modifier = scrollModifier,
+        modifier = scrollModifier.then(if (fixedStage) Modifier.fillMaxSize() else Modifier),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         rows.forEach { rowVideos ->
             Row(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().then(if (fixedStage) Modifier.weight(1f) else Modifier),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 rowVideos.forEach { video ->
                     val isTarget = video.id == analysisTargetSource
                     VideoPane(
                         video = video,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).then(if (fixedStage) Modifier.fillMaxHeight() else Modifier),
                         onReferenceSourceChange = onReferenceSourceChange,
                         onRoleChange = onRoleChange,
                         offsetMs = offsetsMs[video.id] ?: 0L,
@@ -381,6 +385,7 @@ private fun SplitComparisonSurface(
                         blockedMessage = blockedStates[video.id],
                         telemetry = playbackTelemetry[video.id] ?: PlaybackTelemetry(),
                         syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
+                        stretch = fixedStage,
                     )
                 }
                 if (rowVideos.size == 1 && shortLandscape) Box(Modifier.weight(1f))
@@ -463,27 +468,33 @@ private fun CompactComparisonSurface(
             stretch = true,
         )
     }
-    if (landscape && videos.size == 4) {
-        Column(
-            Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            videos.chunked(2).forEach { rowVideos ->
-                Row(
-                    Modifier.fillMaxWidth().weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    rowVideos.forEach { video -> pane(video, Modifier.weight(1f).fillMaxHeight()) }
-                    if (rowVideos.size == 1) Box(Modifier.weight(1f))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // 有界高（工作区舞台）撑满；无界高（检查页整页滚动）补 90% 屏高上界，weight 恢复有效
+        val containerModifier =
+            if (!maxHeight.value.isInfinite()) Modifier.fillMaxSize()
+            else Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.9f).dp)
+        if (landscape && videos.size == 4) {
+            Column(
+                containerModifier,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                videos.chunked(2).forEach { rowVideos ->
+                    Row(
+                        Modifier.fillMaxWidth().weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        rowVideos.forEach { video -> pane(video, Modifier.weight(1f).fillMaxHeight()) }
+                        if (rowVideos.size == 1) Box(Modifier.weight(1f))
+                    }
                 }
             }
-        }
-    } else {
-        Column(
-            Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            videos.forEach { video -> pane(video, Modifier.fillMaxWidth().weight(1f)) }
+        } else {
+            Column(
+                containerModifier,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                videos.forEach { video -> pane(video, Modifier.fillMaxWidth().weight(1f)) }
+            }
         }
     }
 }
