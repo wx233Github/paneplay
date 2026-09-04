@@ -308,6 +308,7 @@ fun CompareScreen(
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
+    exportFeedback: String?,
     displayMode: ComparisonDisplayMode,
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     onDecoderModeChange: (com.example.videocompare.playback.DecoderMode) -> Unit,
@@ -722,28 +723,34 @@ fun CompareScreen(
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             val scrimInteraction = remember { MutableInteractionSource() }
+            // scrim 只盖内容区，让开工具条（SHORT：右纵列 64dp；DESKTOP：顶横排带 0-124dp），
+            // 面板打开时工具条保持明亮可见
+            val scrimModifier = if (layout == WorkspaceLayout.DESKTOP) {
+                Modifier.fillMaxSize().padding(top = 124.dp, end = 16.dp, bottom = 16.dp)
+            } else {
+                Modifier.fillMaxSize().padding(end = 64.dp)
+            }
             Box(
-                Modifier.fillMaxSize()
+                scrimModifier
                     .clickable(scrimInteraction, indication = null) { onControlDrawerOpenChange(false) },
             ) {
-                // 几何按 layout 分支：DESKTOP 工具条横排在顶栏下（占 ~64-116dp），
-                // 面板从其下方起、四周留白悬浮四圆角，不与工具条任何部分重叠；
-                // SHORT_LANDSCAPE 工具条右置纵向，面板顶 64 起、右侧让出 56dp。
-                // 定宽 480：三段行按手机全宽设计，分数宽跟在约束修饰后会被二次压缩
+                // 几何按 layout 分支：DESKTOP 工具条横排在顶栏下，面板从其下方起；
+                // SHORT_LANDSCAPE 工具条右置纵向 48dp，面板右侧让位 64dp（48+16 间距）。
+                // 统一悬浮卡片式：四周留白、四角 24dp 圆角。定宽 480：三段行按手机全宽设计
                 BoxWithConstraints(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
                     val desktop = layout == WorkspaceLayout.DESKTOP
                     Surface(
                         Modifier
                             .padding(
                                 top = if (desktop) 124.dp else 64.dp,
-                                end = if (desktop) 16.dp else 56.dp,
-                                bottom = if (desktop) 16.dp else 0.dp,
+                                end = if (desktop) 16.dp else 64.dp,
+                                bottom = if (desktop) 16.dp else 16.dp,
                             )
-                            .width((maxWidth - 88.dp).coerceAtMost(480.dp))
+                            .width((maxWidth - 96.dp).coerceAtMost(480.dp))
                             .fillMaxHeight()
                             .clickable(remember { MutableInteractionSource() }, indication = null) {},
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        shape = if (desktop) RoundedCornerShape(24.dp) else RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
+                        shape = RoundedCornerShape(24.dp),
                         shadowElevation = 12.dp,
                     ) {
                         // 滚动在 controlDrawerContent 内部（与手机弹层共享），这里不能包 verticalScroll
@@ -779,6 +786,7 @@ fun CompareScreen(
                 crashReportAvailable = crashReportAvailable,
                 onExportCrashReport = onExportCrashReport,
                 onExportRuntimeLog = onExportRuntimeLog,
+                exportFeedback = exportFeedback,
                 onOpenLicenses = { licenseVisible = true },
                 onDismiss = { showSettingsSheet = false },
             )
@@ -1928,7 +1936,9 @@ internal fun VideoPreview(
             listOf(200L, 600L).forEach { step ->
                 kotlinx.coroutines.delay(step)
                 val pv = playerViewRef
-                val tv = pv?.videoSurfaceView as? android.view.TextureView
+                // 不能用 videoSurfaceView：部分设备/环境它不是 TextureView，as? 恒 null；
+                // 画面能显示就证明 TextureView 在 PlayerView 子树上，递归找 100% 拿到
+                val tv = pv?.let { findTextureView(it) }
                 val p = video.player
                 RuntimeLog.log(
                     "pv:${video.id} rebind#$step view=${pv != null} tv=${tv != null} " +
@@ -1959,7 +1969,10 @@ internal fun VideoPreview(
                         .apply {
                             player = video.player
                             setResizeMode(rm)
-                            RuntimeLog.log("pv:${video.id} factory playerState=${player?.playbackState} orient=$orientationKey")
+                            RuntimeLog.log(
+                                "pv:${video.id} factory playerState=${player?.playbackState} orient=$orientationKey " +
+                                    "surfaceClass=${videoSurfaceView?.javaClass?.simpleName}",
+                            )
                         }
                 },
                 onRelease = { pv ->
@@ -1974,6 +1987,17 @@ internal fun VideoPreview(
             modifier = Modifier.fillMaxSize(),
         )
     }
+}
+
+/** 深度优先找子树里的第一个 TextureView（PlayerView 的视频表面）。 */
+private fun findTextureView(root: android.view.View): android.view.TextureView? {
+    if (root is android.view.TextureView) return root
+    if (root is android.view.ViewGroup) {
+        for (i in 0 until root.childCount) {
+            findTextureView(root.getChildAt(i))?.let { return it }
+        }
+    }
+    return null
 }
 
 private fun nextResizeMode(current: Int): Int = when (current) {

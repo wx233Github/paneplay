@@ -16,6 +16,12 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,6 +32,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.videocompare.diagnostics.RuntimeLog
 import com.example.videocompare.BuildConfig
 import com.example.videocompare.playback.DecoderMode
 import com.example.videocompare.ui.theme.ThemeMode
@@ -48,10 +55,14 @@ fun SettingsDialogContent(
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
+    exportFeedback: String?,
     onOpenLicenses: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
+    // 运行日志手动开关：不持久化，重开对话框回读当前状态
+    var recording by remember { mutableStateOf(RuntimeLog.enabled) }
+    LaunchedEffect(recording) { RuntimeLog.enabled = recording }
     Surface(
         modifier = Modifier
             // 基准 .dialog 宽 min(520px, 100vw-24px)：两侧各留 12dp；用户拍板容器统一白色
@@ -141,9 +152,25 @@ fun SettingsDialogContent(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("运行日志", style = MaterialTheme.typography.bodyLarge)
-                        Text("最近 400 条 · 用于排查现场问题", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            if (recording) "记录中 · 最近 400 条" else "手动开启记录 · 最近 400 条",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    TextButton(onClick = onExportRuntimeLog) { Text("导出") }
+                    Switch(checked = recording, onCheckedChange = { recording = it })
+                    TextButton(
+                        onClick = onExportRuntimeLog,
+                        enabled = recording,
+                    ) { Text("导出") }
+                }
+                if (exportFeedback != null) {
+                    Text(
+                        exportFeedback,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
                 }
             }
             HorizontalDivider()

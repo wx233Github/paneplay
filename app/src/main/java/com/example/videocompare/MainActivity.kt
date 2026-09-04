@@ -365,13 +365,18 @@ class MainActivity : ComponentActivity() {
         pendingReplaceIndex = -1
         if (uri != null && idx in selectedUris.indices) replaceSingleVideo(idx, uri)
     }
+    // 诊断导出反馈：显示在设置页内部，3.5s 自动清除
+    var exportFeedback by mutableStateOf<String?>(null)
+        private set
+
     private val createCrashReport = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         val report = crashReporter.read()
         if (uri == null || report == null) return@registerForActivityResult
         val saved = runCatching {
             contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(report) } ?: error("无法写入报告")
         }.isSuccess
-        statusMessage = if (saved) "崩溃报告已导出" else "崩溃报告导出失败"
+        // 反馈显示在设置页内部（导出时设置 Dialog 打开，Activity 层 Snackbar 会被盖住）
+        exportFeedback = if (saved) "崩溃报告已导出" else "崩溃报告导出失败"
         if (saved) crashReporter.clear()
     }
 
@@ -383,7 +388,7 @@ class MainActivity : ComponentActivity() {
                 w.appendLine(com.example.videocompare.diagnostics.RuntimeLog.dump())
             } ?: error("无法写入日志")
         }.isSuccess
-        statusMessage = if (saved) "运行日志已导出" else "运行日志导出失败"
+        exportFeedback = if (saved) "运行日志已导出" else "运行日志导出失败"
     }
 
     private val pickVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -672,6 +677,7 @@ class MainActivity : ComponentActivity() {
                         crashReportAvailable = crashReporter.hasReport(),
                         onExportCrashReport = ::exportCrashReport,
                         onExportRuntimeLog = ::exportRuntimeLog,
+                        exportFeedback = exportFeedback,
                         displayMode = displayMode,
                         onDisplayModeChange = { displayMode = it; saveSession() },
                         onDecoderModeChange = ::applyDecoderMode,
@@ -889,6 +895,7 @@ class MainActivity : ComponentActivity() {
                         crashReportAvailable = crashReporter.hasReport(),
                         onExportCrashReport = { createCrashReport.launch("video-compare-crash.txt") },
                         onExportRuntimeLog = ::exportRuntimeLog,
+                        exportFeedback = exportFeedback,
                         onRestoreRecentSession = { session ->
                             if (SessionRestorePolicy.restoreAfterUserSelection()) restoreSession(session)
                         },
