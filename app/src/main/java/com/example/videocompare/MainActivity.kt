@@ -1728,8 +1728,16 @@ class MainActivity : ComponentActivity() {
             playCommandIssued = false
             coordinator.pause()
         } else {
-            logicalPositionMs = PlaybackAction.playPosition(logicalPositionMs, durationMs)
-            if (allActiveSourcesReady()) {
+            val activeRange = players.take(selectedUris.size)
+            val allEnded = activeRange.isNotEmpty() && activeRange.all { it.playbackState == Player.STATE_ENDED }
+            logicalPositionMs = if (allEnded) 0L else PlaybackAction.playPosition(logicalPositionMs, durationMs)
+            if (allEnded) {
+                // 全部播完后重播：ENDED 路的 readyStates 已被置 false（READY 才为 true），
+                // allActiveSourcesReady() 恒 false，直接 playAt 会死锁在「等待准备」——
+                // 改走 seek 链：seekTo 让 ENDED 路离开 ENDED，READY 后统一恢复播放
+                playCommandIssued = false
+                seek(0L)
+            } else if (allActiveSourcesReady()) {
                 playCommandIssued = true
                 coordinator.playAt(logicalPositionMs, SystemClock.elapsedRealtime())
             } else {

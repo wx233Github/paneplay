@@ -142,23 +142,9 @@ object VideoMetadataReader {
             codecString = format.getString(MediaFormat.KEY_CODECS_STRING),
             hdr10Transfer = transfer == MediaFormat.COLOR_TRANSFER_ST2084,
             hlgTransfer = transfer == MediaFormat.COLOR_TRANSFER_HLG,
-            dolbyVisionProfile = format.getIntegerOrNull(MediaFormat.KEY_PROFILE)?.let(::isDolbyVisionProfile) == true,
         )
     }
 
-    private fun isDolbyVisionProfile(profile: Int): Boolean = profile in setOf(
-        MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvav110,
-        MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvavPen,
-        MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvavPer,
-        MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvavSe,
-        MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDen,
-        MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDer,
-        MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDtb,
-        MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDth,
-        MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDtr,
-        MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt,
-        MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheStn,
-    )
 
     private fun decoderAvailable(format: MediaFormat): Boolean = runCatching {
         MediaCodecList(MediaCodecList.ALL_CODECS).findDecoderForFormat(format) != null

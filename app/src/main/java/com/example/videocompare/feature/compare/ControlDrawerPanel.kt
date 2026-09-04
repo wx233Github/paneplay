@@ -124,11 +124,7 @@ internal fun ControlDrawerPanel(
     var stepDraft by remember { mutableStateOf(stepMs.toString()) }
 
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
-            // 循环列表增删、反馈行出现消失时高度平滑过渡（其余分段高度不变，无额外开销）
-            .animateContentSize(
-                animationSpec = if (rememberReducedMotion()) snap() else tween(250),
-            ),
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (isFrameOperationRunning || activeOperationMessage != null) {
@@ -191,6 +187,14 @@ internal fun ControlDrawerPanel(
                 LoopIconButton(Icons.Default.SportsScore, "设循环终点为当前时间", onClick = onSetLoopEnd)
                 LoopIconButton(Icons.Default.Add, "把当前区间加入列表", onClick = onAddLoop)
             }
+            // 列表增删/反馈行出现只在局部做高度动画：根容器包全量内容会在滚动时
+            // 拖累绘制（面板长列表非 lazy，测量比较每帧发生，真机掉帧实锤）
+            Column(
+                Modifier.fillMaxWidth().animateContentSize(
+                    animationSpec = if (rememberReducedMotion()) snap() else tween(250),
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
             loopRanges.forEachIndexed { index, loop ->
                 val isActive = index == activeLoopIndex
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -236,6 +240,7 @@ internal fun ControlDrawerPanel(
                         TextButton(onClick = onPanelMessageAction) { Text(actionLabel) }
                     }
                 }
+            }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
