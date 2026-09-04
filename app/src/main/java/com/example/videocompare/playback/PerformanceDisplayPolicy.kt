@@ -6,7 +6,6 @@ data class PerformanceDisplay(
     val droppedFrames: String,
     val skippedFrames: String,
     val drift: String,
-    val peakDrift: String,
     val correction: String,
     val state: String,
 )
@@ -39,12 +38,11 @@ object PerformanceDisplayPolicy {
             sourceFps = sourceFps?.let { "%.0f".format(it) } ?: "--",
             droppedFrames = if (hasFrameData) (performance?.totalDroppedFrames ?: telemetry.droppedFrames).toString() else "--",
             skippedFrames = if (hasFrameData) telemetry.skippedFrames.toString() else "--",
+            // 独立路与参考路无对齐关系，漂移无意义：不显示（拍板 ②）
             drift = when {
                 liveSync -> formatSignedMs(sync.driftMs)
-                sync.detached -> "独立"
                 else -> "--"
             },
-            peakDrift = if (liveSync) formatSignedMs(sync.peakDriftMs) else "--",
             correction = if (liveSync) correctionLabel(sync.correctionState) else "--",
             state = state,
         )

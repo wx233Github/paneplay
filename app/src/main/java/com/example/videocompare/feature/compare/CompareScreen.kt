@@ -1048,10 +1048,29 @@ internal fun WorkspaceToolbar(
     Box(Modifier.fillMaxWidth()) {
         if (vertical) {
             // 横屏右置纵向：上固定播放，中间滑动，下固定布局（高度跟随可用空间，键多时可滑）
-            Column(Modifier.fillMaxHeight().padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxHeight().padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 playButton()
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    middleButtons()
+                val vScroll = rememberScrollState()
+                Box(Modifier.weight(1f)) {
+                    Column(
+                        Modifier.fillMaxWidth().verticalScroll(vScroll),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        middleButtons()
+                    }
+                    // 可滑动提示：滑动方向边缘渐隐（有未显示内容时才出现）
+                    if (vScroll.canScrollForward) {
+                        Box(
+                            Modifier.fillMaxWidth().height(14.dp).align(Alignment.BottomCenter)
+                                .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
+                        )
+                    }
+                    if (vScroll.canScrollBackward) {
+                        Box(
+                            Modifier.fillMaxWidth().height(14.dp).align(Alignment.TopCenter)
+                                .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background, Color.Transparent))),
+                        )
+                    }
                 }
                 layoutButton()
             }
@@ -1062,12 +1081,27 @@ internal fun WorkspaceToolbar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 playButton()
-                Row(
-                    Modifier.weight(1f).padding(horizontal = 8.dp).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    middleButtons()
+                val hScroll = rememberScrollState()
+                Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(hScroll),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        middleButtons()
+                    }
+                    if (hScroll.canScrollForward) {
+                        Box(
+                            Modifier.fillMaxHeight().width(18.dp).align(Alignment.CenterEnd)
+                                .background(Brush.horizontalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
+                        )
+                    }
+                    if (hScroll.canScrollBackward) {
+                        Box(
+                            Modifier.fillMaxHeight().width(12.dp).align(Alignment.CenterStart)
+                                .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.background, Color.Transparent))),
+                        )
+                    }
                 }
                 layoutButton()
             }
@@ -1828,6 +1862,8 @@ internal fun PerformanceStrip(
         isPlaying,
     )
     val anomaly = display.state == "缓冲" || display.state == "错误" || display.state == "未就绪" || display.state == "异常" || display.state == "注意"
+    // 「注意」只用漂移/fps 变橙表达（拍板：不叠文字）；缓冲/错误/未就绪保留文字（仅凭颜色不够）
+    val hardAnomaly = anomaly && display.state != "注意"
     val statusColor = when (performance?.status) {
             com.example.videocompare.playback.PerformanceStatus.ERROR -> MediaTokens.statusError
             com.example.videocompare.playback.PerformanceStatus.WARNING -> MediaTokens.statusWarning
@@ -1837,18 +1873,13 @@ internal fun PerformanceStrip(
         PerfCapsule("${display.actualFps} fps", statusColor)
         if (display.droppedFrames != "--") PerfCapsule("掉帧 ${display.droppedFrames}", Color.White)
         if (display.drift != "--") PerfCapsule("漂移 ${display.drift}", if (anomaly) statusColor else MediaTokens.statusNormal)
-        val stateCapsule = buildList {
-            // 状态异常（注意/缓冲/错误等）时不再并列显示纠偏状态：
-            // “无纠偏”（同步维度）与“注意”（性能维度）并列读起来像自相矛盾
-            if (anomaly) add(display.state) else if (display.correction != "--") add(display.correction)
-        }
-        stateCapsule.forEach { PerfCapsule(it, if (anomaly) statusColor else Color.White) }
+        if (hardAnomaly) PerfCapsule(display.state, statusColor)
     }
 }
 
 @Composable
 private fun PerfCapsule(text: String, contentColor: Color) {
-    Surface(shape = RoundedCornerShape(6.dp), color = Color.Black.copy(alpha = 0.55f)) {
+    Surface(shape = RoundedCornerShape(6.dp), color = MediaTokens.mediaBadge) {
         Text(
             text,
             Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
