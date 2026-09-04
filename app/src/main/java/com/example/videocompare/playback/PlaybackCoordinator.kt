@@ -72,11 +72,22 @@ class PlaybackCoordinator(
         val player = playersById[sourceId] ?: return
         if (player.isPlaying) {
             player.pause()
-        } else if (sourceId in detachedSourceIds) {
-            player.play()
-        } else {
-            playSource(sourceId, logicalPositionMs)
+            return
         }
+        // 播完态重看：逻辑轴已越过该路时长（短路先播完），playSource 会 seek 到
+        // 片尾瞬间再 ENDED（死路）——单路从头重看，脱同步独立进行（同步恢复可拉回）
+        val atEnd = player.isEnded ||
+            (player.durationMs > 0 && player.positionMs >= player.durationMs - 500)
+        if (atEnd) {
+            seekSource(sourceId, 0L)
+            player.play()
+            return
+        }
+        if (sourceId in detachedSourceIds) {
+            player.play()
+            return
+        }
+        playSource(sourceId, logicalPositionMs)
     }
 
     /**

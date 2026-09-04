@@ -2,6 +2,7 @@ package com.example.videocompare.feature.compare
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -123,13 +124,17 @@ internal fun ControlDrawerPanel(
     var offsetDraft by remember { mutableStateOf("") }
     var stepDraft by remember { mutableStateOf(stepMs.toString()) }
 
-    Column(
+    LazyColumn(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
     ) {
-        if (isFrameOperationRunning || activeOperationMessage != null) {
-            Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelMedium)
+        item {
+            if (isFrameOperationRunning || activeOperationMessage != null) {
+                Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelMedium)
+            }
         }
+        item {
         DrawerGroup(Icons.Default.Sync, "同步", desc = "以参考路（REF）为锚点，其余路按各自偏移对齐") {
             SettingInlineRow(
                 label = "参考路",
@@ -255,6 +260,8 @@ internal fun ControlDrawerPanel(
             }
         }
 
+        }
+        item {
         DrawerGroup(Icons.Default.Tune, "播放与显示") {
             DrawerSegRow(
                 label = "布局",
@@ -310,6 +317,8 @@ internal fun ControlDrawerPanel(
             )
         }
 
+        }
+        item {
         DrawerGroup(Icons.Default.Visibility, "画面覆盖", desc = "关闭只隐藏覆盖层，不改变画面尺寸与网格位置") {
             DrawerSwitchRow("视频标识与参数", hint = "角色、分辨率、编码", checked = isVideoOverlayEnabled, onChange = onVideoOverlayEnabledChange)
             DrawerSwitchRow("性能覆盖", hint = "fps 与漂移", checked = performanceOverlayEnabled, onChange = onPerformanceOverlayEnabledChange)
@@ -328,6 +337,7 @@ internal fun ControlDrawerPanel(
             }
         }
 
+        }
     }
 
     customOffsetIndex?.let { videoId ->

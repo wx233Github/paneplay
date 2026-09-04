@@ -2260,6 +2260,8 @@ class MainActivity : ComponentActivity() {
         loopDraftStartMs = -1L
         loopDraftEndMs = -1L
         isMuted = session.muted
+        // 静音必须同步到 coordinator（UI 态恢复了但播放器音量没恢复，重播声音会回来）
+        coordinator.setMuted(session.muted)
         displayMode = runCatching { ComparisonDisplayMode.valueOf(session.displayMode) }.getOrDefault(ComparisonDisplayMode.SPLIT)
         liveComparisonMode = runCatching { LiveComparisonMode.valueOf(session.liveComparisonMode) }.getOrDefault(LiveComparisonMode.SYNC)
         session.sourceVolumes.forEachIndexed { index, value ->

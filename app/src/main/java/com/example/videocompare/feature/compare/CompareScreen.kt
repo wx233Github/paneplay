@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -489,15 +491,9 @@ fun CompareScreen(
     // 工具条在窗口中的实际底边（px）：浮层 scrim/面板顶部锚定它，不再用常量拼凑
     var toolbarBottomPx by remember { mutableIntStateOf(0) }
     val controlDrawerContent: @Composable () -> Unit = {
-        Column(
-            Modifier
-                // 继承面板定高（竖屏 Dialog 固定高 / 横屏 Surface fillMaxHeight），
-                // 不再自设上限；scroll 后的 bottom padding 参与滚动内容，
-                // 保证滚动到最后一项时不贴屏幕底缘
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 4.dp),
-        ) {
+        // 面板滚动改由 ControlDrawerPanel 内部 LazyColumn 承担（惰性组合+绘制，
+        // 滚动掉帧根治）；标题行固定顶部，关闭键常驻
+        Column(Modifier.fillMaxSize()) {
             Row(
                 Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1957,8 +1953,22 @@ internal fun PerformanceStrip(
     Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         PerfCapsule("${display.actualFps} fps", animatedFpsColor)
         if (display.droppedFrames != "--") PerfCapsule("掉帧 ${display.droppedFrames}", Color.White)
-        if (display.drift != "--") PerfCapsule("漂移 ${display.drift}", animatedDriftColor)
-        if (hardAnomaly) PerfCapsule(display.state, animatedFpsColor)
+        // seek/缓冲期间 liveSync 断开会让漂移与 "--" 互切、与状态胶囊换位抖动——
+        // 保持最后已知漂移文本，状态胶囊用横向展开过渡
+        val lastDriftText = remember { mutableStateOf("--") }
+        if (display.drift != "--") lastDriftText.value = display.drift
+        if (display.drift != "--") {
+            PerfCapsule("漂移 ${display.drift}", animatedDriftColor)
+        } else {
+            PerfCapsule("漂移 ${lastDriftText.value}", animatedDriftColor.copy(alpha = 0.6f))
+        }
+        AnimatedVisibility(
+            visible = hardAnomaly,
+            enter = expandHorizontally(),
+            exit = shrinkHorizontally(),
+        ) {
+            PerfCapsule(display.state, animatedFpsColor)
+        }
     }
 }
 
