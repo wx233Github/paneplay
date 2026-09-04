@@ -146,6 +146,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -182,6 +183,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -487,6 +489,8 @@ fun CompareScreen(
             activeOperationMessage = activeOperationMessage,
         )
     }
+    // 工具条在窗口中的实际底边（px）：浮层 scrim/面板顶部锚定它，不再用常量拼凑
+    var toolbarBottomPx by remember { mutableIntStateOf(0) }
     val controlDrawerContent: @Composable () -> Unit = {
         Column(
             Modifier
@@ -495,7 +499,7 @@ fun CompareScreen(
                 // 保证滚动到最后一项时不贴屏幕底缘
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 28.dp),
+                .padding(bottom = 12.dp),
         ) {
             Row(
                 Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp),
@@ -635,6 +639,7 @@ fun CompareScreen(
         val toolbar: @Composable (Boolean) -> Unit = { vert ->
             WorkspaceToolbar(
                 vertical = vert,
+                onBottomInWindow = if (vert) null else { px -> toolbarBottomPx = px },
                 displayMode = displayMode,
                 onDisplayModeChange = onDisplayModeChange,
                 isPlaying = isPlaying,
@@ -711,15 +716,22 @@ fun CompareScreen(
     if (controlDrawerOpen) {
         BackHandler { onControlDrawerOpenChange(false) }
     }
-    // scrim 淡入淡出，只盖内容区，让开工具条，面板打开时工具条保持明亮可点
+    // scrim 淡入淡出，只盖内容区，让开工具条，面板打开时工具条保持明亮可点；
+    // 横屏轻 15% 压暗：面板圆角凹陷处露出的视频不再刺眼（工具条让开区不受影响）
+    val landscapeScrimTint = Color.Black.copy(alpha = 0.15f)
     val scrimModifier = when (layout) {
         WorkspaceLayout.DESKTOP ->
-            Modifier.fillMaxSize().padding(top = 124.dp, end = 16.dp, bottom = 16.dp)
+            Modifier.fillMaxSize()
+                .padding(top = 124.dp, end = 16.dp, bottom = 16.dp)
+                .background(landscapeScrimTint)
         WorkspaceLayout.SHORT_LANDSCAPE ->
-            Modifier.fillMaxSize().padding(end = 60.dp)
+            Modifier.fillMaxSize()
+                .padding(end = 60.dp)
+                .background(landscapeScrimTint)
         else ->
-            // 竖屏：让开状态栏 + 顶栏 64 + 工具条 40，点面板上方区域也可直接操作工具条
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(top = 104.dp)
+            // 竖屏：scrim 顶=工具条实测底边，点面板上方区域也可直接操作工具条
+            Modifier.fillMaxSize()
+                .padding(top = with(LocalDensity.current) { toolbarBottomPx.toFloat().toDp() })
     }
     AnimatedVisibility(
         visible = controlDrawerOpen,
@@ -733,11 +745,8 @@ fun CompareScreen(
     }
     if (layout == WorkspaceLayout.MOBILE) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            // 顶部贴工具条下沿 = 减去 状态栏 + 顶栏 64 + 工具条 40 + 余量；
-            // 状态栏高度动态取（挖孔屏 ~40dp，写死会盖住工具条）
-            val statusDp = with(LocalDensity.current) {
-                WindowInsets.statusBars.getTop(this).toDp()
-            }
+            // 顶部上限 = 工具条实测底边：面板顶恒贴工具条下沿，无常量猜测
+            val toolbarBottomDp = with(LocalDensity.current) { toolbarBottomPx.toFloat().toDp() }
             AnimatedVisibility(
                 visible = controlDrawerOpen,
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -747,7 +756,8 @@ fun CompareScreen(
                 Surface(
                     Modifier
                         .fillMaxWidth()
-                        .height(maxHeight - statusDp - 104.dp)
+                        // max 高：内容少时面板缩到内容高，不再用空白背景盖住视频
+                        .heightIn(max = maxHeight - toolbarBottomDp)
                         .clickable(remember { MutableInteractionSource() }, indication = null) {},
                     shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -940,6 +950,8 @@ private class ToolbarPopoverPositionProvider(
 @Composable
 internal fun WorkspaceToolbar(
     vertical: Boolean,
+    /** 非空时上报工具条在窗口中的底边 y（px）；竖屏横排工具条用于浮层锚定 */
+    onBottomInWindow: ((Int) -> Unit)? = null,
     displayMode: ComparisonDisplayMode,
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     isPlaying: Boolean,
@@ -1094,7 +1106,11 @@ internal fun WorkspaceToolbar(
     }
     // 不能 fillMaxWidth：横屏工具条在 Row 中位于视频区（weight）之后，非 weight 子项先测，
     // fillMaxWidth 会抢光整行宽 → 视频区 weight 分到 0 宽（横屏画面全空真机回归根因）
-    Box {
+    Box(
+        Modifier.onGloballyPositioned { pos ->
+            onBottomInWindow?.invoke((pos.positionInWindow().y + pos.size.height).toInt())
+        }
+    ) {
         if (vertical) {
             // 横屏右置纵向：上固定播放，中间滑动，下固定布局（高度跟随可用空间，键多时可滑）
             Column(Modifier.fillMaxHeight().padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
