@@ -211,3 +211,28 @@ NODE_PATH=$PW node ui-prototype/verify-md3.js
 - 改 `md3-prototype.js` 用短锚点或按行号 splice。该文件是超长单行模板串，长 `oldText` 匹配不可靠，曾因此把文件改坏（残留旧函数尾巴）。
 
 **下一步**：静态原型（`md3-live.html`）为唯一验收基准。Android 迁移 R1-R6 + G19 已完成并提交（`0b1c600`），转入真机验收（见 `MD3-LIVE-DEVICE-ACCEPTANCE.md`）。原型资产保持未跟踪。
+
+## 会话交接（2026-09-05）：旋转黑屏战役收官 + 构建链升级 + 面板浮层化 + edge-to-edge 三层坑
+
+**旋转黑屏（贯穿多轮的真机问题）定案**：
+- **结论**：media3 1.5.1 在 Android 14+ 设备上，PlayerView(SurfaceView) 旋转后表面静默断开（playerState=3 正常、videoSize 正常、帧无处输出）。升级 **media3 1.10.1** 后官方修复接管（Android 14+ PlayerView 内部启用 `setSurfaceLifecycle(FOLLOWS_ATTACHMENT)`），旋转不再黑屏、无需重建。
+- **重绑是毒药（勿再尝试）**：`clearVideoSurfaceView→setVideoSurfaceView` 的 detach-attach 会让该设备 codec 直接炸（250ms 后 `ERROR_CODE_UNSPECIFIED`）；TextureView 直绑因 `videoSurfaceView as? TextureView` 恒 null 从未执行过。旋转重建兜底（applyDecoderMode 复用链）也已删除——升级后重建是纯代价。
+- **取证手段**：`diagnostics/RuntimeLog` 环形缓冲（400 条，设置页手动开关+导出，导出成功自动停止记录）记录旋转/播放器状态机/表面生命周期，黑屏类问题先导日志再动手，禁止盲修。
+- 相关提交：`d7d9fae`/`1351e4d`（升级链）、`fd57fc4`（删重建）、`0bf428d`（RuntimeLog）。
+
+**控制面板宿主=主窗口浮层（非 Dialog，全方向统一）**：
+- Dialog 自带 dim（背景变暗）、独立窗口坐标系（与工具条对不齐）、点击外关闭需自绘——三分支（MOBILE/SHORT_LANDSCAPE/DESKTOP）全部并入 CompareScreen 主布局尾部浮层：scrim（无背景色、只接收点击关闭、让开工具条带）+ AnimatedVisibility 滑入滑出。
+- **Compose 陷阱（编译通过但运行失效）**：`Modifier.align()` 写在被 AnimatedVisibility 包住的 Surface 上时，隐式接收者让编译通过、实际脱离 Box 布局——面板从 (0,0) 排（竖屏全屏盖状态栏、横屏落左上）。align 必须放 AnimatedVisibility 自身。
+- 竖屏几何：顶部=工具条实测底边（`onGloballyPositioned` 锚定，弃常量——挖孔/状态栏高度设备差异免疫），高度封顶 66% 屏（内容多时视频上半常驻），面板延伸到屏底、内容底 padding=导航栏+2dp。
+- 横屏（SHORT_LANDSCAPE）几何：右缘=end 60（工具条列 48+页边距 12，同树同语义贴合）+挖孔 displayCutout，四角 16dp 圆角（凹陷压住视频，24 会露角）。
+- 相关提交：`7ee730a`/`35e94a3`/`afbb393`/`72f5b16`/`db81028`/`00d5157`/`e8e591c`。
+
+**edge-to-edge 手势条区横带三层坑（浅色白带/深色亮带）**：
+1. `enableEdgeToEdge` 导航栏样式 auto——浅色主题垫白色 scrim → 显式 `SystemBarStyle.auto(TRANSPARENT, TRANSPARENT)`；
+2. `window.isNavigationBarContrastEnforced` 默认 true——手势模式系统自动垫对比层 → 关闭；
+3. 页面 Scaffold 背景色从面板下方露出——面板延伸到屏底（内容 padding 让位手势条）解决。
+排查顺序：先看带子是否随主题翻转（=系统层）、再看是否为页面背景色（=布局层）。
+
+**环境变更**：build-tools 34→35.0.0、platform-35→36（media3 1.10.1 要求 compileSdk 36）。SDK 经 `sdkmanager` 安装于 `/opt/android-sdk`。
+
+**真机待验**：旋转不黑屏且无转圈（media3 官方修复生效的直接证据）；横屏面板右缘贴工具条列、右下角不露视频丝；竖屏面板顶贴工具条、66% 封顶、滑到底仅剩手势条本身；浅色/深色模式手势条区无突兀色带。
