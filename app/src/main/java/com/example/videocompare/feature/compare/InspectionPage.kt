@@ -19,12 +19,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CropFree
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
@@ -357,10 +363,20 @@ private fun InspectionTools(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                CompactInspectionTextAction(if (isRoiMode) "结束框选" else "框选 ROI") { onRoiModeChange(!isRoiMode) }
+                // 框选模式切换：单钮两态着色（激活=框选中），不再用文字换态
+                IconButton(onClick = { onRoiModeChange(!isRoiMode) }, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        Icons.Default.CropFree,
+                        contentDescription = if (isRoiMode) "结束框选" else "框选 ROI",
+                        tint = if (isRoiMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
             if (roiRect != null) {
-                CompactInspectionTextAction("清除 ROI") { onRoiChange(null); onRoiModeChange(false) }
+                IconButton(onClick = { onRoiChange(null); onRoiModeChange(false) }, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.DeleteOutline, contentDescription = "清除 ROI", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                }
             }
         }
         HorizontalDivider()
@@ -406,9 +422,15 @@ private fun InspectionTools(
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelSmall,
                         )
-                        TextButton(onClick = { onSeekMarker(marker.positionMs) }) { Text("定位") }
-                        TextButton(onClick = { onEditMarker(index, marker.note) }) { Text("编辑") }
-                        TextButton(onClick = { onDeleteMarker(index) }) { Text("删除") }
+                        IconButton(onClick = { onSeekMarker(marker.positionMs) }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.MyLocation, "定位到该标记", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                        }
+                        IconButton(onClick = { onEditMarker(index, marker.note) }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Edit, "编辑标记备注", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                        }
+                        IconButton(onClick = { onDeleteMarker(index) }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Close, "删除标记", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
