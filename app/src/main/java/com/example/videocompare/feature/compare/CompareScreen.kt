@@ -33,11 +33,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -746,6 +748,9 @@ fun CompareScreen(
                     val desktop = layout == WorkspaceLayout.DESKTOP
                     Surface(
                         Modifier
+                            // 先吃 displayCutout（横屏挖孔侧耳朵把工具条推离屏缘，
+                            // 面板不同步吃 inset 就会出现缝隙），再按分支留位
+                            .windowInsetsPadding(WindowInsets.displayCutout)
                             .padding(
                                 top = if (desktop) 124.dp else 64.dp,
                                 end = if (desktop) 16.dp else 48.dp,
@@ -1936,37 +1941,6 @@ internal fun VideoPreview(
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     // 反复切方向后部分路黑屏（进度推进但无帧）：TextureView 的 SurfaceTexture 销毁重建后，
     // 同实例 setPlayer 被 PlayerView 早退不重绑。方向变化后延迟强制走 surface API 重绑
-    // 双轮重绑：200ms 处理常规时序，600ms 兜底被旧 view 销毁回调覆盖的一轮
-    LaunchedEffect(orientationKey) {
-        if (orientationKey != Int.MIN_VALUE) {
-            listOf(200L, 600L).forEach { step ->
-                kotlinx.coroutines.delay(step)
-                val pv = playerViewRef
-                val surface = pv?.videoSurfaceView
-                val tv = pv?.let { findTextureView(it) }
-                val p = video.player
-                RuntimeLog.log(
-                    "pv:${video.id} rebind#$step view=${pv != null} surfaceClass=${surface?.javaClass?.simpleName} " +
-                        "tv=${tv != null} playerState=${p?.playbackState} videoSize=${p?.videoSize?.width}x${p?.videoSize?.height}",
-                )
-                if (surface == null || p == null) return@forEach
-                when (surface) {
-                    is android.view.TextureView -> {
-                        p.setVideoTextureView(null)
-                        kotlinx.coroutines.delay(50)
-                        p.setVideoTextureView(surface)
-                        RuntimeLog.log("pv:${video.id} rebind#$step done texture")
-                    }
-                    is android.view.SurfaceView -> {
-                        p.clearVideoSurfaceView(surface)
-                        kotlinx.coroutines.delay(50)
-                        p.setVideoSurfaceView(surface)
-                        RuntimeLog.log("pv:${video.id} rebind#$step done surfaceview")
-                    }
-                }
-            }
-        }
-    }
     Box(modifier.background(Color.Black, RectangleShape)) {
         AndroidView(
                 factory = { context ->
@@ -2004,17 +1978,6 @@ internal fun VideoPreview(
             modifier = Modifier.fillMaxSize(),
         )
     }
-}
-
-/** 深度优先找子树里的第一个 TextureView（PlayerView 的视频表面）。 */
-private fun findTextureView(root: android.view.View): android.view.TextureView? {
-    if (root is android.view.TextureView) return root
-    if (root is android.view.ViewGroup) {
-        for (i in 0 until root.childCount) {
-            findTextureView(root.getChildAt(i))?.let { return it }
-        }
-    }
-    return null
 }
 
 private fun nextResizeMode(current: Int): Int = when (current) {

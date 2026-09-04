@@ -117,6 +117,7 @@ import com.example.videocompare.session.SessionPresentation
 import com.example.videocompare.session.SessionUriAccess
 import com.example.videocompare.feedback.OperationFeedback
 import com.example.videocompare.diagnostics.CrashReporter
+import com.example.videocompare.diagnostics.RuntimeLog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -1274,6 +1275,15 @@ class MainActivity : ComponentActivity() {
         if (mode == decoderMode) return
         decoderMode = mode
         getPreferences(MODE_PRIVATE).edit().putString(DecoderMode.PREF_KEY, mode.prefValue).apply()
+        rebuildAllPlayers(rebuildNotice = "已切换${mode.label}，正在重新加载")
+    }
+
+    /**
+     * 释放并重建全部播放器（全新 codec + surface），保留观察状态并恢复位置。
+     * 用途：解码方式切换；方向变化后主动重建（SurfaceView 旋转黑屏的唯一可靠解，
+     * 用户日志实证：转向后新表面不渲染、playerState 正常，重绑反而引爆 codec ERROR）。
+     */
+    private fun rebuildAllPlayers(rebuildNotice: String? = null) {
         val resumePosition = logicalPositionMs
         val detachedPositions = selectedUris.indices
             .map { "video-$it" }
@@ -1308,19 +1318,10 @@ class MainActivity : ComponentActivity() {
                     }.onFailure { crashReporter.record("decoder:reload-video-$index ${it.stackTraceToString()}") }
                 }
             }
-            val hasDolbyVision = videoMetadata.values.any { it.dynamicRange == VideoDynamicRange.DOLBY_VISION }
-            statusMessage = when {
-                mode == DecoderMode.SOFTWARE && hasDolbyVision -> "已切换软解：Dolby Vision 无软解码器，该路可能无法播放"
-                else -> "已切换${mode.label}，正在重新加载"
-            }
+            rebuildNotice?.let { statusMessage = it }
             restorePositionAfterReload(resumePosition, detachedPositions)
-        } else {
-            val hasDolbyVision = videoMetadata.values.any { it.dynamicRange == VideoDynamicRange.DOLBY_VISION }
-            statusMessage = when {
-                mode == DecoderMode.SOFTWARE && hasDolbyVision -> "已切换软解：Dolby Vision 无软解码器，该路可能无法播放"
-                else -> "已切换${mode.label}，下次打开视频时生效"
-            }
         }
+        RuntimeLog.log("players:rebuildAll done pos=$resumePosition")
     }
 
     private fun reloadSource(videoId: String) {
@@ -1426,11 +1427,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var lastRebuiltOrientation = 0
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         com.example.videocompare.diagnostics.RuntimeLog.log(
             "activity:configChange orient=${newConfig.orientation} w=${newConfig.screenWidthDp} h=${newConfig.screenHeightDp}",
         )
+        val orient = newConfig.orientation
+        if (orient == lastRebuiltOrientation || orient == 0) return
+        if (players.isEmpty() || selectedUris.size < 2) return
+        // 方向变化后主动重建全部播放器：SurfaceView 旋转黑屏（新表面不渲染、
+        // codec 状态机设备级烂账）的可靠解 = 全新 codec + surface，等价重开视频。
+        // 防抖：连续切换只按最终方向重建一次；延迟等布局与新表面稳定
+        lastRebuiltOrientation = orient
+        lifecycleScope.launch {
+            kotlinx.coroutines.delay(800)
+            if (lastRebuiltOrientation != orient) return@launch
+            com.example.videocompare.diagnostics.RuntimeLog.log("players:rebuildAll start orient=$orient")
+            rebuildAllPlayers()
+        }
     }
 
     private fun attachPlayerListeners() {
