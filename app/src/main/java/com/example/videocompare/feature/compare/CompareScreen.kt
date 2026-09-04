@@ -739,6 +739,8 @@ fun CompareScreen(
                                         onScreenOrientationChange(value)
                                         screenOrientationOpen = false
                                     },
+                                    // 选中态不显示默认勾图标（用户拍板：全应用选中态去勾）
+                                    icon = { },
                                     shape = SegmentedButtonDefaults.itemShape(index = index, count = 3),
                                 ) { Text(label) }
                             }

@@ -11,6 +11,8 @@ data class SyncTelemetry(
     val driftMs: Long = 0L,
     val peakDriftMs: Long = 0L,
     val correctionState: SyncCorrectionState = SyncCorrectionState.NONE,
+    /** 单路脱同步（detached）：位置独立，与逻辑时间轴的漂移无意义，显示层改为「独立」 */
+    val detached: Boolean = false,
 )
 
 object SyncTelemetryCalculator {

@@ -1422,11 +1422,15 @@ class MainActivity : ComponentActivity() {
                         offsetsMs[sourceId] ?: 0L,
                         safeDuration,
                     )
-                    val syncActive = !seekApplying && isReady && player.isPlaying && sourceId in playableSourceIds
+                    val detached = coordinator.isSourceDetached(sourceId)
+                    val syncActive = !seekApplying && !detached && isReady && player.isPlaying && sourceId in playableSourceIds
                     val drift = if (syncActive) safePosition - expected else 0L
                     val previousPeak = syncTelemetry[sourceId]?.peakDriftMs ?: 0L
                     if (syncActive) {
                         syncTelemetry[sourceId] = SyncTelemetryCalculator.update(drift, logicalPositionMs, previousPeak)
+                    } else if (detached) {
+                        // 单路脱同步：位置与逻辑时间轴无关，漂移无意义，标记「独立」避免巨大残差值
+                        syncTelemetry[sourceId] = SyncTelemetry(detached = true)
                     } else if (!isReady) {
                         syncTelemetry[sourceId] = SyncTelemetry()
                     }
@@ -1506,7 +1510,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sourceSeekCommit(sourceId: String, positionMs: Long) {
-        coordinator.seekSource(sourceId, positionMs, SystemClock.elapsedRealtime())
+        if (sourceId == referenceSource) {
+            // 拖 REF = 拖逻辑时间轴本身，必须走全局 seek（全部路定位→settle→统一恢复）。
+            // 若让 REF detach，其余路靠纠偏追移动中的逻辑位置，2x 下会
+            // 「seek→缓冲→恢复→又落后→再 seek」死循环（表现即拖 REF 后持续缓冲）。
+            seek(positionMs, resume = isPlaying)
+        } else {
+            coordinator.seekSource(sourceId, positionMs, SystemClock.elapsedRealtime())
+        }
         clearSourceSeekPreview()
     }
 

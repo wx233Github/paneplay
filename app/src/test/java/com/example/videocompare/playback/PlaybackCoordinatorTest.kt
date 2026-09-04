@@ -290,6 +290,29 @@ class PlaybackCoordinatorTest {
     }
 
     @Test
+    fun playSourceDoesNotChaseAMovingTargetRightAfterAnExplicitSeek() {
+        // 2x 拖 REF 后其余路靠 playSource 重入追赶移动目标，会形成
+        // 「seek→缓冲→恢复→又落后→再 seek」死循环；刚 seek 过（<2s）的重入必须直接 play。
+        val lagging = FakePlayer("video-1", 100_000L, positionMs = 5_000L)
+        val coordinator = PlaybackCoordinator(listOf(FakePlayer("video-0", 100_000L), lagging))
+
+        // 第一次重入：落后超过 250ms，允许 seek 并记录显式 seek 时间
+        coordinator.playSource("video-1", logicalPositionMs = 20_000L, nowMs = 1_000L)
+        assertEquals(20_000L, lagging.positionMs)
+        assertEquals(1, lagging.seekCount)
+
+        // 恢复期间目标继续前进（2x），再次重入仍在节流窗口内：不再 seek，靠纠偏追
+        coordinator.playSource("video-1", logicalPositionMs = 22_000L, nowMs = 2_000L)
+        assertEquals(1, lagging.seekCount)
+        assertEquals(true, lagging.isPlaying)
+
+        // 节流窗口过后：重新允许追落后目标
+        coordinator.playSource("video-1", logicalPositionMs = 30_000L, nowMs = 3_500L)
+        assertEquals(2, lagging.seekCount)
+        assertEquals(30_000L, lagging.positionMs)
+    }
+
+    @Test
     fun explicitSeeksKeepOnlyTheLatestRequestUntilTheCurrentOneSettles() {
         val first = FakePlayer("video-0", 10_000L)
         val coordinator = PlaybackCoordinator(listOf(first))

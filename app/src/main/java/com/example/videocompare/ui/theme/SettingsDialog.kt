@@ -78,6 +78,8 @@ fun SettingsDialogContent(
                         SegmentedButton(
                             selected = mode == decoderMode,
                             onClick = { onDecoderModeChange(mode) },
+                            // 选中态不显示默认勾图标（用户拍板：全应用选中态去勾）
+                            icon = { },
                             shape = SegmentedButtonDefaults.itemShape(index = index, count = DecoderMode.entries.size),
                         ) { Text(mode.label) }
                     }
@@ -91,6 +93,8 @@ fun SettingsDialogContent(
                         SegmentedButton(
                             selected = mode == themeMode,
                             onClick = { onThemeModeChange(mode) },
+                            // 选中态不显示默认勾图标（用户拍板：全应用选中态去勾）
+                            icon = { },
                             shape = SegmentedButtonDefaults.itemShape(index = index, count = ThemeMode.entries.size),
                         ) { Text(mode.label) }
                     }

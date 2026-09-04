@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,11 +66,8 @@ fun PaletteSwatch(p: AppPalette, selected: Boolean, itemWidth: androidx.compose.
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(22.dp).clip(CircleShape).background(p.swatchColor(isSystemInDarkTheme()))) {
-            if (selected) {
-                Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(14.dp).align(Alignment.Center))
-            }
-        }
+        Box(Modifier.size(22.dp).clip(CircleShape).background(p.swatchColor(isSystemInDarkTheme())))
+        // 选中态靠描边与容器色表达，不叠勾图标（用户拍板：全应用选中态去勾）
         Text(p.label, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
     }
 }

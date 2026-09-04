@@ -18,6 +18,9 @@ class PlaybackCoordinator(
     private val pendingReseekTargets = mutableMapOf<String, Long>()
     private val lastReseekAtMs = mutableMapOf<String, Long>()
     private val lastExplicitSeekAtMs = mutableMapOf<String, Long>()
+    /** playSource 自身发起的 seek 时间：追移动目标的节流基准（不能读 lastExplicitSeekAtMs，
+     *  那是全局 seek 意图记录，含未派发的路，会挡住就绪后的合法补 seek） */
+    private val lastPlaySourceSeekAtMs = mutableMapOf<String, Long>()
     private var inFlightSeek: SeekRequest? = null
     private var queuedSeek: SeekRequest? = null
     private var seekStartedAtMs: Long = 0L
@@ -251,11 +254,17 @@ class PlaybackCoordinator(
             offsetsMs[sourceId] ?: 0L,
             player.durationMs,
         )
+        // 追移动目标节流：playSource 自己刚 seek 过（<2s）的重入不再 seek。缓冲恢复期间
+        // 逻辑位置仍在前进，落后超阈值就再 seek 会形成「seek→缓冲→恢复→又落后→再 seek」
+        // 死循环（表现即持续缓冲转圈），改为直接 play 靠漂移纠偏渐进追平。
+        val lastSelfSeek = lastPlaySourceSeekAtMs[sourceId]
+        val seekThrottled = lastSelfSeek != null && (nowMs - lastSelfSeek).coerceAtLeast(0L) < RESEEK_INTERVAL_MS
         // 就绪迟的路若与逻辑位置差在纠偏阈值内直接播，靠速度微调追齐；
         // 超过阈值才 seek，避免就绪路反复小跳造成画面抽动。
-        if (kotlin.math.abs(player.positionMs - targetPosition) > SEEK_JUMP_THRESHOLD_MS) {
+        if (kotlin.math.abs(player.positionMs - targetPosition) > SEEK_JUMP_THRESHOLD_MS && !seekThrottled) {
             onDiagnostic("playSource-seek src=$sourceId pos=${player.positionMs} target=$targetPosition")
             lastExplicitSeekAtMs[sourceId] = nowMs
+            lastPlaySourceSeekAtMs[sourceId] = nowMs
             player.seekTo(targetPosition)
         }
         player.play()

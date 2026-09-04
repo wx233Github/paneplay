@@ -41,6 +41,24 @@ class PerformanceDisplayPolicyTest {
     }
 
     @Test
+    fun detachedSourceShowsIndependentInsteadOfMeaninglessDrift() {
+        // 单路脱同步（拖过单路进度条）后位置独立，与逻辑位置的差值无意义，
+        // 不能再显示巨大残差值（真机曾显示为「漂移无限大」）
+        val display = PerformanceDisplayPolicy.build(
+            performance = null,
+            telemetry = PlaybackTelemetry(renderedFrames = 120L),
+            sync = SyncTelemetry(driftMs = 300_000L, peakDriftMs = 300_000L, detached = true),
+            sourceFps = 25f,
+            isReady = true,
+            isPlaying = true,
+        )
+
+        assertEquals("独立", display.drift)
+        assertEquals("--", display.peakDrift)
+        assertEquals("--", display.correction)
+    }
+
+    @Test
     fun readyPlayerFallsBackToLatestTelemetryFpsBeforePerformanceSampleArrives() {
         val display = PerformanceDisplayPolicy.build(
             performance = PerformanceSessionState(),

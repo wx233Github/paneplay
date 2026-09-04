@@ -346,6 +346,8 @@ private fun <T> DrawerSegRow(
                     selected = option == selected,
                     enabled = optionEnabled?.invoke(option) != false,
                     onClick = { onSelect(option) },
+                    // 选中态不显示默认勾图标（用户拍板：全应用选中态去勾）
+                    icon = { },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
                 ) { Text(optionLabel, fontSize = 12.sp, maxLines = 1) }
             }
