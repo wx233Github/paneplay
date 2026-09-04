@@ -1866,7 +1866,7 @@ internal fun VideoMetadataOverlay(
         val base = VideoMetadataLabel.format(m.width, m.height, m.mimeType, m.frameRate, m.bitrateBps)
         // 动态范围标注：非 SDR/UNKNOWN 时显式标出（观察工具对信号档位敏感）
         val rangeLabel = when (m.dynamicRange) {
-            VideoDynamicRange.DOLBY_VISION -> " · DV"
+            VideoDynamicRange.DOLBY_VISION -> " · 杜比视界"
             VideoDynamicRange.HDR10 -> " · HDR10"
             VideoDynamicRange.HLG -> " · HLG"
             else -> ""
