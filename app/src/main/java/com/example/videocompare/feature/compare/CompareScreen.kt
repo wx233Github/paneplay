@@ -752,18 +752,18 @@ fun CompareScreen(
                         .fillMaxWidth()
                         // max 高：内容少时面板缩到内容高，不再用空白背景盖住视频
                         .heightIn(max = maxHeight - toolbarBottomDp)
-                        // 面板底=手势条顶：不再用空白背景板垫到屏底，手势条区露出视频
+                        // 面板底=手势条顶（外层 padding）+ 高度封顶 66% 屏：
+                        // 内容多时面板最多占 2/3 屏，视频上半部分常驻可见
                         .padding(bottom = with(LocalDensity.current) {
                             WindowInsets.navigationBars.getBottom(this).toDp()
                         })
+                        .heightIn(max = maxHeight * 0.66f)
                         .clickable(remember { MutableInteractionSource() }, indication = null) {},
                     shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 ) {
-                    // 底部让开手势条：最后一行选项不再被导航区压住
-                    Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
-                        controlDrawerContent()
-                    }
+                    // 手势条让位已由 Surface 外层 padding 承担，这里不再重复垫
+                    controlDrawerContent()
                 }
             }
         }
@@ -795,8 +795,7 @@ fun CompareScreen(
                         .fillMaxHeight()
                         .clickable(remember { MutableInteractionSource() }, indication = null) {},
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    // 12dp：凹陷深度=半径，24dp 时右下角会露出一丝视频，减半后压住
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     shadowElevation = 12.dp,
                 ) {
                     // 滚动在 controlDrawerContent 内部（与手机弹层共享），这里不能包 verticalScroll
