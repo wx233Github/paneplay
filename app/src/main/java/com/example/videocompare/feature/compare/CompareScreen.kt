@@ -55,6 +55,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.filled.CallMerge
+import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -968,7 +970,7 @@ internal fun WorkspaceToolbar(
     val middleButtons: @Composable () -> Unit = {
         FilledTonalIconButton(onClick = { onScopeChange(!allSourcesAsync) }) {
             Icon(
-                if (allSourcesAsync) Icons.Default.CallSplit else Icons.Default.CallMerge,
+                if (allSourcesAsync) Icons.AutoMirrored.Filled.CallSplit else Icons.AutoMirrored.Filled.CallMerge,
                 if (allSourcesAsync) "分流：单路操作仅本路" else "合流：单路操作带动全局",
                 modifier = Modifier.size(20.dp),
                 tint = if (allSourcesAsync) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -984,7 +986,7 @@ internal fun WorkspaceToolbar(
                 if (volumeMenuOpen) onPopoverOpen()
             }) {
                 Icon(
-                    if (isMuted || audioVolumePercent == 0L) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                    if (isMuted || audioVolumePercent == 0L) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                     "音量",
                     modifier = Modifier.size(20.dp),
                 )
@@ -1006,7 +1008,7 @@ internal fun WorkspaceToolbar(
                             PopoverSliderBar(
                                 icon = {
                                     Icon(
-                                        if (isMuted || audioVolumePercent == 0L) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                        if (isMuted || audioVolumePercent == 0L) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                                         if (isMuted || audioVolumePercent == 0L) "取消静音" else "静音",
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(20.dp).clickable { onMuteChange(!(isMuted || audioVolumePercent == 0L)) },
@@ -1546,7 +1548,7 @@ internal fun VideoPane(
                                 .clickable { controls.onSourceVolumeOpenChange(null) },
                         ) {
                             PopoverSliderBar(
-                                icon = { Icon(Icons.Default.VolumeUp, "音量", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) },
+                                icon = { Icon(Icons.AutoMirrored.Filled.VolumeUp, "音量", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) },
                                 value = controls.sourceVolume(video.id).toFloat().coerceIn(0f, 100f),
                                 onValueChange = { controls.onSourceVolumeChange(video.id, it.toInt()) },
                                 valueRange = 0f..100f,
@@ -1644,7 +1646,7 @@ internal fun VideoPane(
                                     ).size(44.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(if (controls.isSourceMuted(video.id)) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "静音", tint = Color.White, modifier = Modifier.size(20.dp))
+                                    Icon(if (controls.isSourceMuted(video.id)) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, "静音", tint = Color.White, modifier = Modifier.size(20.dp))
                                 }
                             }
                             Box {

@@ -13,7 +13,7 @@ val selectedAbis = targetAbi?.let { listOf(it) } ?: allAbis
 
 android {
     namespace = "com.example.videocompare"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.example.videocompare"

@@ -1,11 +1,11 @@
 [versions]
-agp = "8.7.3"
+agp = "8.9.3"
 kotlin = "2.0.21"
 composeBom = "2024.12.01"
 activityCompose = "1.10.0"
 coreKtx = "1.15.0"
 lifecycle = "2.8.7"
-media3 = "1.5.1"
+media3 = "1.8.1"
 junit = "4.13.2"
 roborazzi = "1.26.0"
 robolectric = "4.14.1"
