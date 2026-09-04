@@ -471,7 +471,7 @@ fun CompareScreen(
                 Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("控制面板", fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("控制面板", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Box(
                     Modifier.size(40.dp).clip(RoundedCornerShape(9.dp)).clickable { onControlDrawerOpenChange(false) },
                     contentAlignment = Alignment.Center,
@@ -944,13 +944,14 @@ internal fun WorkspaceToolbar(
             Icon(icon, "切换布局", modifier = Modifier.size(20.dp))
         }
     }
-    // 中间滑动区：作用域开关 → 同步恢复 → 音量 → 亮度 → 屏幕方向 → 检查 → 控制
+    // 中间滑动区：作用域开关 → 同步恢复 → 音量 → 亮度 → 屏幕方向 → 检查 → 控制（统一裸图标，主次由顺序表达）
     val middleButtons: @Composable () -> Unit = {
-        FilledTonalIconButton(onClick = { onScopeChange(!allSourcesAsync) }) {
+        IconButton(onClick = { onScopeChange(!allSourcesAsync) }) {
             Icon(
                 if (allSourcesAsync) Icons.Default.LinkOff else Icons.Default.Link,
                 if (allSourcesAsync) "异步模式：单路操作仅本路" else "同步模式：单路操作带动全局",
                 modifier = Modifier.size(20.dp),
+                tint = if (allSourcesAsync) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         IconButton(onClick = onSyncRestore) {
@@ -1054,7 +1055,7 @@ internal fun WorkspaceToolbar(
                 Box(Modifier.weight(1f)) {
                     Column(
                         Modifier.fillMaxWidth().verticalScroll(vScroll),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         middleButtons()
                     }
@@ -1085,10 +1086,10 @@ internal fun WorkspaceToolbar(
             ) {
                 playButton()
                 val hScroll = rememberScrollState()
-                Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                Box(Modifier.weight(1f).padding(horizontal = 2.dp)) {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(hScroll),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         middleButtons()
@@ -1584,7 +1585,7 @@ internal fun VideoPane(
                                     contentPadding = PaddingValues(horizontal = 4.dp),
                                     modifier = Modifier.height(20.dp),
                                 ) {
-                                    Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White.copy(alpha = 0.92f), fontSize = 11.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+                                    Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White.copy(alpha = 0.92f), style = MaterialTheme.typography.labelSmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
                                 }
                                 DropdownMenu(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -1611,7 +1612,7 @@ internal fun VideoPane(
                             }
                             Text(
                                 "${formatTime(controls.sourcePositionMs(video.id))}/${formatDuration(controls.sourceDurationMs(video.id))}",
-                                color = Color.White, fontSize = 12.sp, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                                color = Color.White, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
                             )
                             Box {
                                 Box(
@@ -1971,7 +1972,7 @@ private fun PopoverSliderBar(
         Text(
             valueLabel,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 12.sp,
+            style = MaterialTheme.typography.bodySmall,
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
             modifier = Modifier.width(42.dp),
             maxLines = 1,

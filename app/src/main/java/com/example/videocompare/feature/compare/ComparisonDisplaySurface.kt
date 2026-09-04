@@ -603,7 +603,7 @@ private fun ZoneLightControls(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = Color.White, fontSize = 12.sp)
+        Text(label, color = Color.White, style = MaterialTheme.typography.bodySmall)
         IconButton(onClick = onPlayPause) {
             Icon(
                 if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,

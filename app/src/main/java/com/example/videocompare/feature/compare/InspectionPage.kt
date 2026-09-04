@@ -307,7 +307,7 @@ private fun InspectionTools(
             if (analysisTargetSource == null) {
                 Text(
                     "未选择分析目标，检查方式无生效对象",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp),
                 )
@@ -339,7 +339,7 @@ private fun InspectionTools(
         HorizontalDivider()
         InspectSection("分析目标与 ROI") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("分析目标", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text("分析目标", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
                 videos.filterNot { it.isReference }.forEach { video ->
@@ -347,14 +347,14 @@ private fun InspectionTools(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                Text("ROI", Modifier.weight(1f), fontSize = 12.sp)
+                Text("ROI", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 Text(
                     when {
                         roiRect != null -> "已设置 · 拖动调整"
                         isRoiMode -> "拖动框选中"
                         else -> "未设置"
                     },
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 CompactInspectionTextAction(if (isRoiMode) "结束框选" else "框选 ROI") { onRoiModeChange(!isRoiMode) }
@@ -366,7 +366,7 @@ private fun InspectionTools(
         HorizontalDivider()
         InspectSection("辅助指标") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(targetLabel, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(targetLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
                 when {
                     isFrameOperationRunning -> Text("正在提取当前帧并计算指标…", color = MaterialTheme.colorScheme.primary)
@@ -375,10 +375,10 @@ private fun InspectionTools(
                             MetricValue("PSNR", if (analysisMetricSnapshot.psnrDb.isInfinite()) "∞" else "%.2f dB".format(analysisMetricSnapshot.psnrDb), Modifier.weight(1f))
                             MetricValue("SSIM", "%.4f".format(analysisMetricSnapshot.ssim), Modifier.weight(1f))
                         }
-                        Text("分析结果已生成，可保存当前观察证据。", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("分析结果已生成，可保存当前观察证据。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    analysisMessage != null -> Text(analysisMessage, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), fontFamily = FontFamily.Monospace)
-                    else -> Text("尚未生成指标。选择分析目标后执行当前帧分析。", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    analysisMessage != null -> Text(analysisMessage, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    else -> Text("尚未生成指标。选择分析目标后执行当前帧分析。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     InspectionActionButton(
@@ -392,19 +392,19 @@ private fun InspectionTools(
         }
         HorizontalDivider()
         InspectSection("观察标记") {
-            Text("${markers.size} 个", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${markers.size} 个", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (markers.isEmpty()) {
-                    Text("暂无标记", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("暂无标记", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 markers.forEachIndexed { index, marker ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(formatInspectionTime(marker.positionMs), style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp), fontFamily = FontFamily.Monospace)
+                        Text(formatInspectionTime(marker.positionMs), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
                         Text(
                             marker.note.ifBlank { marker.label },
                             Modifier.weight(1f).padding(horizontal = 8.dp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                            style = MaterialTheme.typography.labelSmall,
                         )
                         TextButton(onClick = { onSeekMarker(marker.positionMs) }) { Text("定位") }
                         TextButton(onClick = { onEditMarker(index, marker.note) }) { Text("编辑") }
@@ -424,7 +424,7 @@ private fun InspectSection(title: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text(
             title,
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, color = MaterialTheme.colorScheme.primary),
+            style = MaterialTheme.typography.labelLarge.copy(color = MaterialTheme.colorScheme.primary),
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 8.dp),
         )
@@ -473,7 +473,7 @@ private fun MetricValue(label: String, value: String, modifier: Modifier) {
     ) {
         Column(Modifier.padding(10.dp)) {
             Text(value, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), fontFamily = FontFamily.Monospace)
-            Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -504,14 +504,14 @@ internal fun FreezeBar(positionMs: Long, routeCount: Int) {
             Box(Modifier.size(9.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
             Text(
                 "冻结位置 ${formatInspectMs(positionMs)}",
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.padding(start = 6.dp),
             )
             Text(
                 "$routeCount 路已暂停",
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.padding(start = 8.dp),
             )
@@ -524,8 +524,8 @@ internal fun FreezeBar(positionMs: Long, routeCount: Int) {
 private fun SliderRow(label: String, value: Float, onValueChange: (Float) -> Unit, valueLabel: String) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 12.sp, modifier = Modifier.weight(1f))
-            Text(valueLabel, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+            Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            Text(valueLabel, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
         }
         Slider(value = value, onValueChange = onValueChange, valueRange = 0f..100f)
     }

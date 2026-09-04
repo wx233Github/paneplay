@@ -68,6 +68,6 @@ fun PaletteSwatch(p: AppPalette, selected: Boolean, itemWidth: androidx.compose.
     ) {
         Box(Modifier.size(22.dp).clip(CircleShape).background(p.swatchColor(isSystemInDarkTheme())))
         // 选中态靠描边与容器色表达，不叠勾图标（用户拍板：全应用选中态去勾）
-        Text(p.label, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+        Text(p.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
     }
 }

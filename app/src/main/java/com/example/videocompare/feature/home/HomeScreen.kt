@@ -225,7 +225,7 @@ private fun ProjectPageHeader() {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)) {
         Text(
             "创建或继续本地多路视频观察会话。",
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -253,8 +253,8 @@ private fun NewProjectEntry(
             Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text("新建对比", fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Text("导入 2~4 路视频并确认角色", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.76f))
+            Text("新建对比", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text("导入 2~4 路视频并确认角色", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.76f))
         }
     }
 }
@@ -263,7 +263,7 @@ private fun NewProjectEntry(
 private fun SessionsHeading() {
     Text(
         "最近项目",
-        fontSize = 16.sp,
+        style = MaterialTheme.typography.titleMedium,
         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
         modifier = Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 12.dp),
     )
@@ -291,14 +291,14 @@ private fun ProjectRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     session.name,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     "${session.videoUris.size} 路 · ${session.markers.size} 个标记 · ${SessionPresentation.lastOpenedAt(session.updatedAtMs)}",
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

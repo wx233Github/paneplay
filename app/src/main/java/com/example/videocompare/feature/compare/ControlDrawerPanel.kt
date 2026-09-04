@@ -112,7 +112,7 @@ internal fun ControlDrawerPanel(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (isFrameOperationRunning || activeOperationMessage != null) {
-            Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp))
+            Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelMedium)
         }
         DrawerGroup(Icons.Default.Sync, "同步", desc = "以参考路（REF）为锚点，其余路按各自偏移对齐") {
             SettingInlineRow(
@@ -124,10 +124,10 @@ internal fun ControlDrawerPanel(
                 val offset = offsetsMs[video.id] ?: 0L
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-                        Text("视频 ${videoNumber(video)} 偏移", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("视频 ${videoNumber(video)} 偏移", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             " ${formatOffset(offset)}",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontFamily = FontFamily.Monospace,
                         )
@@ -152,10 +152,10 @@ internal fun ControlDrawerPanel(
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-                    Text("A-B 循环", fontSize = 11.sp)
+                    Text("A-B 循环", style = MaterialTheme.typography.labelSmall)
                     Text(
                         " $draftValue",
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontFamily = FontFamily.Monospace,
                     )
@@ -170,13 +170,13 @@ internal fun ControlDrawerPanel(
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
                         Text(
                             "${index + 1}. ${formatTime(loop.startMs)} → ${formatTime(loop.endMs)}",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                             color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (isActive) {
-                            Text(" 循环中", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                            Text(" 循环中", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     DrawerAction(if (isActive) "停止" else "循环") { onToggleLoop(index) }
@@ -187,7 +187,7 @@ internal fun ControlDrawerPanel(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         " 清除全部预设并退出循环",
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
@@ -196,10 +196,10 @@ internal fun ControlDrawerPanel(
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-                    Text("同步恢复", fontSize = 11.sp)
+                    Text("同步恢复", style = MaterialTheme.typography.labelSmall)
                     Text(
                         " 全部路重新对齐到逻辑位置",
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -233,7 +233,7 @@ internal fun ControlDrawerPanel(
                 } else {
                     Text(
                         "闪烁仅支持 2 路对比，当前 ${videos.size} 路",
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -251,7 +251,7 @@ internal fun ControlDrawerPanel(
                 onSelect = { onStepChange(it) },
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("自定义步长", Modifier.weight(1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("自定义步长", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 DrawerAction("设置", onClick = { stepDraft = stepMs.toString(); customStepVisible = true })
             }
             DrawerSegRow(
@@ -275,7 +275,7 @@ internal fun ControlDrawerPanel(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("重置统计", Modifier.weight(1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("重置统计", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 DrawerAction("重置", onClick = onResetPerformance)
             }
         }
@@ -340,10 +340,10 @@ private fun DrawerGroup(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp))
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp))
         }
         if (desc.isNotEmpty()) {
-            Text(desc, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(desc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         content()
@@ -360,10 +360,10 @@ private fun DrawerAction(label: String, onClick: () -> Unit) {
 private fun SettingInlineRow(label: String, hint: String, value: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-            Text(label, fontSize = 11.sp)
-            Text(" $hint", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label, style = MaterialTheme.typography.labelSmall)
+            Text(" $hint", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(value, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(value, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -377,7 +377,7 @@ private fun <T> DrawerSegRow(
     optionEnabled: ((T) -> Boolean)? = null,
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, (option, optionLabel) ->
                 SegmentedButton(
@@ -387,7 +387,7 @@ private fun <T> DrawerSegRow(
                     // 选中态不显示默认勾图标（用户拍板：全应用选中态去勾）
                     icon = { },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                ) { Text(optionLabel, fontSize = 12.sp, maxLines = 1) }
+                ) { Text(optionLabel, style = MaterialTheme.typography.bodySmall, maxLines = 1) }
             }
         }
     }
@@ -397,9 +397,9 @@ private fun <T> DrawerSegRow(
 private fun DrawerSwitchRow(label: String, hint: String = "", checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(label, fontSize = 13.sp)
+            Text(label, style = MaterialTheme.typography.bodyMedium)
             if (hint.isNotEmpty()) {
-                Text(hint, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Switch(checked = checked, onCheckedChange = onChange)
@@ -409,8 +409,8 @@ private fun DrawerSwitchRow(label: String, hint: String = "", checked: Boolean, 
 @Composable
 private fun DrawerStatRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(value, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
     }
 }
 

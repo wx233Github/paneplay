@@ -107,7 +107,7 @@ fun WorkspaceNavigationRail(
                 "工作区",
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 10.sp,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Black,
                 letterSpacing = 1.2.sp,
             )
@@ -142,7 +142,7 @@ fun WorkspaceNavigationRail(
                     "当前项目",
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 0.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 1.2.sp,
                 )
@@ -157,10 +157,10 @@ fun WorkspaceNavigationRail(
                         Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text("最近打开", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                        Text("最近打开", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                         Text(
                             sessionName,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -168,7 +168,7 @@ fun WorkspaceNavigationRail(
                         Text(
                             sessionMeta,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 10.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -206,7 +206,7 @@ private fun WorkspaceNavigationItem(
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
         Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp), tint = contentColor)
-        Text(label, color = contentColor, fontSize = 10.sp, fontWeight = FontWeight.Black)
+        Text(label, color = contentColor, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
     }
 }
 
@@ -235,7 +235,7 @@ private fun WorkspaceNavigationRailItem(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(icon, contentDescription = label, modifier = Modifier.size(17.dp), tint = contentColor)
-        Text(label, color = contentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = contentColor, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
     }
 }
 

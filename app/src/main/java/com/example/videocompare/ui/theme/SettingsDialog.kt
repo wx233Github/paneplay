@@ -149,8 +149,7 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
     Column(Modifier.padding(vertical = 8.dp)) {
         Text(
             title,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 14.sp,
+            style = MaterialTheme.typography.labelLarge.copy(
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
             ),

@@ -148,14 +148,14 @@ fun VideoImportConfirmationSheet(
                     Column(Modifier.weight(1f)) {
                         Text(
                             meta?.displayName ?: "视频 ${index + 1}",
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             meta?.let { VideoMetadataLabel.format(it.width, it.height, it.mimeType, it.frameRate, it.bitrateBps) } ?: "未知媒体信息",
-                            fontSize = 10.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -227,7 +227,7 @@ private fun RoleDropdown(current: SourceRole, onSelect: (SourceRole) -> Unit) {
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             SourceRole.entries.forEach { role ->
                 DropdownMenuItem(
-                    text = { Text(role.label, fontSize = 13.sp) },
+                    text = { Text(role.label, style = MaterialTheme.typography.bodyMedium) },
                     onClick = { onSelect(role); expanded = false },
                 )
             }
