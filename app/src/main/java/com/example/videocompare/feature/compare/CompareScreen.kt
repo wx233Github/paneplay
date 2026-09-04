@@ -471,7 +471,8 @@ fun CompareScreen(
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.88f).dp)
+                // 顶部不超过工具栏：TopAppBar 64dp + 工具条 40dp，再留 ModalBottomSheet 把手余量
+                .heightIn(max = (LocalConfiguration.current.screenHeightDp - 126).dp)
                 .verticalScroll(rememberScrollState()),
         ) {
             Row(
@@ -697,6 +698,8 @@ fun CompareScreen(
                     Surface(
                         Modifier
                             .padding(top = 64.dp)
+                            // 右侧让出纵向工具条（48dp 宽）+ 间距，面板不盖工具条
+                            .padding(end = 56.dp)
                             .widthIn(max = 400.dp)
                             .fillMaxWidth(0.45f)
                             .fillMaxHeight(),
