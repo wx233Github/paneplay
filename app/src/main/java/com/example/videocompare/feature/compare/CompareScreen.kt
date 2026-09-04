@@ -82,8 +82,8 @@ import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.CallMerge
+import androidx.compose.material.icons.filled.CallSplit
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material.icons.filled.CompareArrows
@@ -944,14 +944,14 @@ internal fun WorkspaceToolbar(
             Icon(icon, "切换布局", modifier = Modifier.size(20.dp))
         }
     }
-    // 中间滑动区：作用域开关（文字直白表达当前档）→ 同步恢复 → 音量 → 亮度 → 屏幕方向 → 检查 → 控制
+    // 中间滑动区：作用域开关（合流/分流：多股流合则同步、分则各行）→ 同步恢复 → 音量 → 亮度 → 屏幕方向 → 检查 → 控制
     val middleButtons: @Composable () -> Unit = {
-        androidx.compose.material3.TextButton(onClick = { onScopeChange(!allSourcesAsync) }) {
-            Text(
-                if (allSourcesAsync) "独立" else "同步",
-                style = MaterialTheme.typography.labelLarge,
-                color = if (allSourcesAsync) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = if (allSourcesAsync) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium,
+        IconButton(onClick = { onScopeChange(!allSourcesAsync) }) {
+            Icon(
+                if (allSourcesAsync) Icons.Default.CallSplit else Icons.Default.CallMerge,
+                if (allSourcesAsync) "分流：单路操作仅本路" else "合流：单路操作带动全局",
+                modifier = Modifier.size(20.dp),
+                tint = if (allSourcesAsync) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         IconButton(onClick = onSyncRestore) {
