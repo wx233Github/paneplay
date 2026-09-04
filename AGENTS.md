@@ -157,7 +157,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 ## 会话交接（2026-09-03）：审计账本 P0/P1 状态正确性修复完成
 
-md3-live 全量复现审计（`ui-prototype/MD3-LIVE-FULL-REPRODUCTION-AUDIT.md`，10 轮审计整理成的统一账本）实施收官：A-01～A-32 全部 `RESOLVED`。提交 `c14cdb1`（P0+P1 状态与证据链）与 `e99f0e4`（A-32 时长/规格未知态）。
+md3-live 全量复现审计（原 `ui-prototype/MD3-LIVE-FULL-REPRODUCTION-AUDIT.md`，10 轮审计整理成的统一账本，2026-09-05 已随闭环清理删除）实施收官：A-01～A-32 全部 `RESOLVED`。提交 `c14cdb1`（P0+P1 状态与证据链）与 `e99f0e4`（A-32 时长/规格未知态）。
 
 - **P0 状态链**：ROI 三态（关编辑/双击不再删 ROI）+ 即时保存；角色变更统一归一化为恰好一个 REF；参考路错误不再进 degraded；detached 路守卫覆盖 playSource/playSourceAt/correctDrift/全局 seek，暂停态单路 seek 保持暂停；检查页统一用 `inspectionPositionMs`；暂停帧提取 finally 收尾；复合 PNG 差异图+ROI 高度修正；PNG 写入失败删除残留 MediaStore 记录。
 - **会话恢复链**：恢复期间 `isRestoringSession` 禁止中途 `saveSession()`（防默认状态覆盖磁盘）；进程死亡恢复 `persistSession=false`；`onDestroy` 取消 `mediaLoadJob`；`restorePositionJob` 取消退路旧位置写入新播放器。
