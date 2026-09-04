@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 观澜 · 映月：背景层（夜色渐变，顶蓝 -> 底深） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:type="linear"
+        android:angle="270"
+        android:startColor="#1C2B4D"
+        android:endColor="#101A30" />
+</shape>
