@@ -29,9 +29,32 @@ class ComparisonSessionCodecTest {
             perSourceMuted = listOf(false, true),
             sourceSpeeds = listOf(1.0f, 1.25f),
             videoOverlayEnabled = false,
+            loops = listOf(LoopRange(5_000L, 12_000L), LoopRange(30_000L, 45_000L)),
         )
 
         assertEquals(session, ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session)))
+    }
+
+    @Test
+    fun legacySingleLoopMigratesToFirstLoopRange() {
+        // codec ≤29 的单组区间在解码侧迁移为 loops 首项，不丢失
+        val legacy = ComparisonSession(
+            videoUris = listOf("content://video/1", "content://video/2"),
+            referenceSource = "video-0",
+            audioSource = "video-0",
+            offsetsMs = listOf(0L, 0L),
+            stepMs = 500L,
+            audioVolumePercent = 100L,
+            loopStartMs = 5_000L,
+            loopEndMs = 12_000L,
+        )
+
+        val withoutLoopsField = ComparisonSessionCodec.encode(legacy).substringBeforeLast("|")
+        val decoded = ComparisonSessionCodec.decode(withoutLoopsField)
+
+        assertEquals(listOf(LoopRange(5_000L, 12_000L)), decoded.loops)
+        assertEquals(5_000L, decoded.loopStartMs)
+        assertEquals(12_000L, decoded.loopEndMs)
     }
 
     @Test

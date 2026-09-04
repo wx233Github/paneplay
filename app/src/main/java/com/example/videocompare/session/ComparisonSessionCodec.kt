@@ -33,13 +33,29 @@ object ComparisonSessionCodec {
         session.perSourceMuted.joinToString(","),
         session.sourceSpeeds.joinToString(","),
         session.videoOverlayEnabled.toString(),
+        session.loops.joinToString(";") { "${it.startMs}:${it.endMs}" },
     ).joinToString("|")
 
     fun decode(raw: String): ComparisonSession {
         val parts = raw.split("|")
-        require(parts.size in 6..29) { "Invalid comparison session." }
+        require(parts.size in 6..30) { "Invalid comparison session." }
         val hasMetadata = parts.size >= 9
         val offset = if (hasMetadata) 3 else 0
+        val legacyLoopStart = parts.getOrNull(offset + 17)?.toLongOrNull() ?: -1L
+        val legacyLoopEnd = parts.getOrNull(offset + 18)?.toLongOrNull() ?: -1L
+        val loops = parts.getOrNull(offset + 26)
+            ?.split(";")
+            ?.filter(String::isNotEmpty)
+            ?.mapNotNull { entry ->
+                val fields = entry.split(":")
+                val start = fields.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
+                val end = fields.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
+                LoopRange(start, end)
+            }
+            // 旧会话（codec ≤29）单组区间迁移为首项
+            ?: listOfNotNull(
+                if (legacyLoopStart >= 0L && legacyLoopEnd > legacyLoopStart) LoopRange(legacyLoopStart, legacyLoopEnd) else null,
+            )
         return ComparisonSession(
             id = if (hasMetadata) parts[0].decodeField() else "latest",
             name = if (hasMetadata) parts[1].decodeField() else "视频对比",
@@ -69,8 +85,9 @@ object ComparisonSessionCodec {
             alignmentMode = parts.getOrNull(offset + 14)?.takeIf(String::isNotEmpty)?.decodeField() ?: "STRICT",
             advancedMetricsExpanded = parts.getOrNull(offset + 15)?.toBooleanStrictOrNull() ?: false,
             blinkIntervalMs = parts.getOrNull(offset + 16)?.toLongOrNull()?.coerceIn(200L, 2_000L) ?: 500L,
-            loopStartMs = parts.getOrNull(offset + 17)?.toLongOrNull() ?: -1L,
-            loopEndMs = parts.getOrNull(offset + 18)?.toLongOrNull() ?: -1L,
+            loopStartMs = legacyLoopStart,
+            loopEndMs = legacyLoopEnd,
+            loops = loops,
             muted = parts.getOrNull(offset + 19)?.toBooleanStrictOrNull() ?: false,
             displayMode = parts.getOrNull(offset + 20)?.takeIf(String::isNotEmpty)?.decodeField() ?: "SPLIT",
             liveComparisonMode = parts.getOrNull(offset + 21)?.takeIf(String::isNotEmpty)?.decodeField() ?: "SYNC",

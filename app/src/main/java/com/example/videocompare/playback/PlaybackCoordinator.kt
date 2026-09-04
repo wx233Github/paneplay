@@ -95,6 +95,26 @@ class PlaybackCoordinator(
 
     fun isSourceDetached(sourceId: String): Boolean = sourceId in detachedSourceIds
 
+    /**
+     * 单路回归同步（显式开关/菜单）：移出 detached、清速度覆盖、对齐到逻辑位置，
+     * 并按 play 恢复播放状态（暂停态回归保持暂停，只对齐位置）。
+     */
+    fun reattachSource(sourceId: String, logicalPositionMs: Long, nowMs: Long = 0L, play: Boolean) {
+        val player = playersById[sourceId] ?: return
+        detachedSourceIds.remove(sourceId)
+        sourcePlaybackSpeeds.remove(sourceId)
+        player.playbackSpeed = speedFor(sourceId)
+        pendingReseekTargets.remove(sourceId)
+        val target = LogicalTime.playerPosition(
+            logicalPositionMs,
+            offsetsMs[sourceId] ?: 0L,
+            player.durationMs,
+        )
+        lastExplicitSeekAtMs[sourceId] = nowMs
+        player.seekTo(target.coerceIn(0L, player.durationMs))
+        if (play) player.play() else player.pause()
+    }
+
     /** 播放器重建后恢复 detached 状态：先脱同步，位置等全部 READY 后由 restorePositionAfterReload 恢复。 */
     fun markSourceDetached(sourceId: String) {
         if (sourceId in playersById) detachedSourceIds.add(sourceId)

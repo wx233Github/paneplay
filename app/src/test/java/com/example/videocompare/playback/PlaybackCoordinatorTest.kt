@@ -290,6 +290,23 @@ class PlaybackCoordinatorTest {
     }
 
     @Test
+    fun reattachSourceRealightsSpeedAndAlignsToLogicalPosition() {
+        // 单路回归同步：移出 detached、清速度覆盖、对齐到逻辑位置并恢复播放状态
+        val ref = FakePlayer("video-0", 100_000L, positionMs = 10_000L)
+        val detached = FakePlayer("video-1", 100_000L, positionMs = 80_000L)
+        val coordinator = PlaybackCoordinator(listOf(ref, detached))
+        coordinator.markSourceDetached("video-1")
+        coordinator.setSourcePlaybackSpeed("video-1", 2f)
+
+        coordinator.reattachSource("video-1", logicalPositionMs = 10_000L, nowMs = 100L, play = true)
+
+        assertEquals(false, coordinator.isSourceDetached("video-1"))
+        assertEquals(10_000L, detached.positionMs) // 对齐到逻辑位置
+        assertEquals(1f, detached.playbackSpeed) // 速度覆盖清除，回全局速度
+        assertEquals(true, detached.isPlaying)
+    }
+
+    @Test
     fun playSourceDoesNotChaseAMovingTargetRightAfterAnExplicitSeek() {
         // 2x 拖 REF 后其余路靠 playSource 重入追赶移动目标，会形成
         // 「seek→缓冲→恢复→又落后→再 seek」死循环；刚 seek 过（<2s）的重入必须直接 play。

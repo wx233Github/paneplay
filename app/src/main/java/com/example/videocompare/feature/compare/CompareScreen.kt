@@ -82,6 +82,8 @@ import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material.icons.filled.CompareArrows
@@ -221,7 +223,7 @@ private fun ComparisonTopBar(
     sessionName: String,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
-    moreMenuContent: @Composable (close: () -> Unit) -> Unit,
+    moreMenuContent: (@Composable (close: () -> Unit) -> Unit)?,
 ) {
     var moreExpanded by remember { mutableStateOf(false) }
     val title = if (page == ComparePage.WORKSPACE) sessionName.ifBlank { "视频对比" } else "检查当前帧"
@@ -238,14 +240,16 @@ private fun ComparisonTopBar(
                     Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp))
                 }
             }
-            Box {
-                IconButton(onClick = { moreExpanded = true }) {
-                    Icon(Icons.Default.MoreVert, "更多操作", modifier = Modifier.size(20.dp))
-                }
-                DropdownMenu(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
-                    moreMenuContent { moreExpanded = false }
+            if (moreMenuContent != null) {
+                Box {
+                    IconButton(onClick = { moreExpanded = true }) {
+                        Icon(Icons.Default.MoreVert, "更多操作", modifier = Modifier.size(20.dp))
+                    }
+                    DropdownMenu(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
+                        moreMenuContent { moreExpanded = false }
+                    }
                 }
             }
         },
@@ -286,6 +290,9 @@ fun CompareScreen(
     onInspectionModeChange: (InspectionMode) -> Unit,
     liveComparisonMode: LiveComparisonMode,
     onLiveComparisonModeChange: (LiveComparisonMode) -> Unit,
+    /** 工具条同步/异步作用域：同步档单路操作转发全局，异步档仅本路 */
+    allSourcesAsync: Boolean,
+    onScopeChange: (Boolean) -> Unit,
     blinkIntervalMs: Long,
     onBlinkIntervalChange: (Long) -> Unit,
     decoderMode: com.example.videocompare.playback.DecoderMode,
@@ -306,10 +313,15 @@ fun CompareScreen(
     onSyncRestore: () -> Unit,
     brightness: Float,
     onBrightnessChange: (Float) -> Unit,
-    loopStartMs: Long,
-    loopEndMs: Long,
+    loopDraftStartMs: Long,
+    loopDraftEndMs: Long,
+    loopRanges: List<com.example.videocompare.session.LoopRange>,
+    activeLoopIndex: Int,
     onSetLoopStart: () -> Unit,
     onSetLoopEnd: () -> Unit,
+    onAddLoop: () -> Unit,
+    onToggleLoop: (Int) -> Unit,
+    onDeleteLoop: (Int) -> Unit,
     onClearLoop: () -> Unit,
     onAudioSourceChange: (String) -> Unit,
     onReferenceSourceChange: (String) -> Unit,
@@ -423,10 +435,15 @@ fun CompareScreen(
             displayMode = displayMode,
             onDisplayModeChange = onDisplayModeChange,
             offsetsMs = offsetsMs,
-            loopStartMs = loopStartMs,
-            loopEndMs = loopEndMs,
+            loopDraftStartMs = loopDraftStartMs,
+            loopDraftEndMs = loopDraftEndMs,
+            loopRanges = loopRanges,
+            activeLoopIndex = activeLoopIndex,
             onSetLoopStart = onSetLoopStart,
             onSetLoopEnd = onSetLoopEnd,
+            onAddLoop = onAddLoop,
+            onToggleLoop = onToggleLoop,
+            onDeleteLoop = onDeleteLoop,
             onClearLoop = onClearLoop,
             onSyncRestore = onSyncRestore,
             onStepChange = onStepChange,
@@ -492,41 +509,26 @@ fun CompareScreen(
                     else onReturnHome()
                 },
                 onOpenSettings = { showSettingsSheet = true },
-                moreMenuContent = { closeMore ->
-                    if (page == ComparePage.WORKSPACE) {
-                        DropdownMenuItem(
-                            text = { Text("屏幕方向") },
-                            leadingIcon = { Icon(Icons.Default.ScreenRotation, null) },
-                            onClick = { closeMore(); screenOrientationOpen = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("重新选择视频") },
-                            leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
-                            onClick = { closeMore(); onChooseVideos() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("导出观察") },
-                            leadingIcon = { Icon(Icons.Default.Share, null) },
-                            onClick = { closeMore(); onSaveObservation() },
-                        )
-                    } else {
-                        DropdownMenuItem(
-                            text = { Text("保存参考帧") },
-                            leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
-                            onClick = { closeMore(); onCaptureReferenceFrame() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("保存差异图") },
-                            leadingIcon = { Icon(Icons.Default.Analytics, null) },
-                            onClick = { closeMore(); onSaveDifferenceFrame() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("重新选择视频") },
-                            leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
-                            onClick = { closeMore(); onChooseVideos() },
-                        )
-                    }
-                },
+                // 对比页无更多菜单；检查页保留（保存参考帧/保存差异图/重新选择视频）
+                moreMenuContent = if (page == ComparePage.INSPECT) { closeMore ->
+                    // 检查页更多菜单（无工具条，唯一入口）；对比页更多已移除：
+                    // 屏幕方向迁工具条，导出观察/重新选择视频不再提供（用户拍板）
+                    DropdownMenuItem(
+                        text = { Text("保存参考帧") },
+                        leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
+                        onClick = { closeMore(); onCaptureReferenceFrame() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("保存差异图") },
+                        leadingIcon = { Icon(Icons.Default.Analytics, null) },
+                        onClick = { closeMore(); onSaveDifferenceFrame() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("重新选择视频") },
+                        leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
+                        onClick = { closeMore(); onChooseVideos() },
+                    )
+                } else null,
             )
             }
         },
@@ -618,6 +620,8 @@ fun CompareScreen(
                 onDisplayModeChange = onDisplayModeChange,
                 isPlaying = isPlaying,
                 onPlayPause = onPlayPause,
+                allSourcesAsync = allSourcesAsync,
+                onScopeChange = onScopeChange,
                 onSyncRestore = onSyncRestore,
                 audioVolumePercent = audioVolumePercent,
                 onAudioVolumeChange = onAudioVolumeChange,
@@ -625,6 +629,7 @@ fun CompareScreen(
                 onMuteChange = onMuteChange,
                 brightness = brightness,
                 onBrightnessChange = onBrightnessChange,
+                onOpenScreenOrientation = { screenOrientationOpen = true },
                 onOpenControl = {
                     controls.onSourceVolumeOpenChange(null)
                     onControlDrawerOpenChange(true)
@@ -893,6 +898,9 @@ internal fun WorkspaceToolbar(
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     isPlaying: Boolean,
     onPlayPause: () -> Unit,
+    /** 工具条同步/异步作用域：同步档单路操作转发全局，异步档仅本路 */
+    allSourcesAsync: Boolean,
+    onScopeChange: (Boolean) -> Unit,
     onSyncRestore: () -> Unit,
     audioVolumePercent: Long,
     onAudioVolumeChange: (Long) -> Unit,
@@ -900,6 +908,7 @@ internal fun WorkspaceToolbar(
     onMuteChange: (Boolean) -> Unit,
     brightness: Float,
     onBrightnessChange: (Float) -> Unit,
+    onOpenScreenOrientation: () -> Unit,
     onOpenControl: () -> Unit,
     onOpenInspect: () -> Unit,
     /** 任一弹层（音量/亮度 popover）打开时回调：用于页面级互斥（关单路音量条等）。 */
@@ -911,9 +920,38 @@ internal fun WorkspaceToolbar(
     val popoverPositionProvider = remember(vertical, density) {
         ToolbarPopoverPositionProvider(vertical, with(density) { 4.dp.roundToPx() })
     }
-    val leftButtons: @Composable () -> Unit = {
+    // 左固定：播放全部
+    val playButton: @Composable () -> Unit = {
         FilledIconButton(onClick = onPlayPause) {
             Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "暂停全部" else "播放全部", modifier = Modifier.size(20.dp))
+        }
+    }
+    // 右固定：切换布局
+    val layoutButton: @Composable () -> Unit = {
+        FilledTonalIconButton(onClick = {
+            val next = when (displayMode) {
+                ComparisonDisplayMode.SPLIT -> ComparisonDisplayMode.COMPACT
+                ComparisonDisplayMode.COMPACT -> ComparisonDisplayMode.SAME_CANVAS
+                ComparisonDisplayMode.SAME_CANVAS -> ComparisonDisplayMode.SPLIT
+            }
+            onDisplayModeChange(next)
+        }) {
+            val icon = when (displayMode) {
+                ComparisonDisplayMode.SPLIT -> Icons.Default.ViewColumn
+                ComparisonDisplayMode.COMPACT -> Icons.Default.ViewAgenda
+                ComparisonDisplayMode.SAME_CANVAS -> Icons.Default.GridView
+            }
+            Icon(icon, "切换布局", modifier = Modifier.size(20.dp))
+        }
+    }
+    // 中间滑动区：作用域开关 → 同步恢复 → 音量 → 亮度 → 屏幕方向 → 检查 → 控制
+    val middleButtons: @Composable () -> Unit = {
+        FilledTonalIconButton(onClick = { onScopeChange(!allSourcesAsync) }) {
+            Icon(
+                if (allSourcesAsync) Icons.Default.LinkOff else Icons.Default.Link,
+                if (allSourcesAsync) "异步模式：单路操作仅本路" else "同步模式：单路操作带动全局",
+                modifier = Modifier.size(20.dp),
+            )
         }
         IconButton(onClick = onSyncRestore) {
             Icon(Icons.Default.Sync, "同步恢复", modifier = Modifier.size(20.dp))
@@ -997,46 +1035,41 @@ internal fun WorkspaceToolbar(
                 }
             }
         }
+        IconButton(onClick = onOpenScreenOrientation) {
+            Icon(Icons.Default.ScreenRotation, "屏幕方向", modifier = Modifier.size(20.dp))
+        }
         IconButton(onClick = onOpenControl) {
             Icon(Icons.Default.Tune, "打开控制面板", modifier = Modifier.size(20.dp))
         }
-    }
-    val rightButtons: @Composable () -> Unit = {
         IconButton(onClick = onOpenInspect) {
             Icon(Icons.Default.Visibility, "检查当前帧", modifier = Modifier.size(20.dp))
-        }
-        FilledTonalIconButton(onClick = {
-            val next = when (displayMode) {
-                ComparisonDisplayMode.SPLIT -> ComparisonDisplayMode.COMPACT
-                ComparisonDisplayMode.COMPACT -> ComparisonDisplayMode.SAME_CANVAS
-                ComparisonDisplayMode.SAME_CANVAS -> ComparisonDisplayMode.SPLIT
-            }
-            onDisplayModeChange(next)
-        }) {
-            val icon = when (displayMode) {
-                ComparisonDisplayMode.SPLIT -> Icons.Default.ViewColumn
-                ComparisonDisplayMode.COMPACT -> Icons.Default.ViewAgenda
-                ComparisonDisplayMode.SAME_CANVAS -> Icons.Default.GridView
-            }
-            Icon(icon, "切换布局", modifier = Modifier.size(20.dp))
         }
     }
     Box(Modifier.fillMaxWidth()) {
         if (vertical) {
-            Column(Modifier.padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                leftButtons()
-                rightButtons()
+            // 横屏右置纵向：上固定播放，中间滑动，下固定布局（高度跟随可用空间，键多时可滑）
+            Column(Modifier.fillMaxHeight().padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                playButton()
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    middleButtons()
+                }
+                layoutButton()
             }
         } else {
+            // 竖屏顶部横向：左固定播放，中间滑动，右固定布局
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.Start,
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                leftButtons()
-                // 基准宽屏 toolbar-spacer：检查/布局右靠
-                Spacer(Modifier.weight(1f))
-                rightButtons()
+                playButton()
+                Row(
+                    Modifier.weight(1f).padding(horizontal = 8.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    middleButtons()
+                }
+                layoutButton()
             }
         }
     }
@@ -1210,6 +1243,12 @@ data class PerVideoControls(
     val onStep: (String, Long) -> Unit = { _, _ -> },
     val sourceSpeed: (String) -> Float = { _ -> 1f },
     val onSourceSpeedChange: (String, Float) -> Unit = { _, _ -> },
+    /** 该路是否处于异步（独立）态：控制进度条取自身位置、徽章「·独立」、菜单切换文案 */
+    val isSourceDetached: (String) -> Boolean = { _ -> false },
+    /** 显式转入异步（位置保持当前，不 seek） */
+    val onSourceDetach: (String) -> Unit = { _ -> },
+    /** 回归同步：清速度覆盖、对齐到逻辑位置并恢复播放状态 */
+    val onSourceReattach: (String) -> Unit = { _ -> },
 )
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
@@ -1551,6 +1590,12 @@ internal fun VideoPane(
                                 DropdownMenu(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                                    // 同步/异步显式切换（拍板：状态只由开关决定，不再隐式）
+                                    if (controls.isSourceDetached(video.id)) {
+                                        DropdownMenuItem(text = { Text("回到同步") }, onClick = { moreMenuOpen = false; controls.onSourceReattach(video.id) })
+                                    } else {
+                                        DropdownMenuItem(text = { Text("独立播放") }, onClick = { moreMenuOpen = false; controls.onSourceDetach(video.id) })
+                                    }
                                     DropdownMenuItem(text = { Text("添加标记") }, onClick = { moreMenuOpen = false; controls.onAddMarker() })
                                     DropdownMenuItem(text = { Text("重新加载") }, onClick = { moreMenuOpen = false; onReloadSource(video.id) })
                                     DropdownMenuItem(text = { Text("画面比例 · ${resizeLabel(resizeMode)}") }, onClick = { moreMenuOpen = false; onResizeModeChange(nextResizeMode(resizeMode)) })
@@ -1588,7 +1633,13 @@ internal fun VideoPane(
                     }
                     }
                     if (VideoOverlayPolicy.shouldShow(isEnabled = isVideoOverlayEnabled)) {
-                        VideoMetadataOverlay(video, onRoleChange, interactive = controls.enabled)
+                        VideoMetadataOverlay(
+                            video,
+                            onRoleChange,
+                            interactive = controls.enabled,
+                            // 异步路常显「独立」，不再依赖性能覆盖才可见
+                            detached = controls.isSourceDetached(video.id),
+                        )
                     }
                     if (blockedMessage != null || errorMessage != null) {
                         Surface(
@@ -1704,6 +1755,7 @@ internal fun VideoMetadataOverlay(
     video: CompareVideo,
     onRoleChange: (String, SourceRole) -> Unit,
     interactive: Boolean = true,
+    detached: Boolean = false,
 ) {
     var showRoleDialog by remember(video.id) { mutableStateOf(false) }
     val details = video.metadata?.let {
@@ -1729,6 +1781,10 @@ internal fun VideoMetadataOverlay(
                 Text(" $roleLabel", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 if (details.isNotEmpty()) {
                     Text(" · $details", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
+                }
+                // 异步路常显独立标记（拍板：不依赖性能覆盖可见）
+                if (detached) {
+                    Text(" · 独立", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 }
             }
         }

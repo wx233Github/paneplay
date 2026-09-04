@@ -75,10 +75,17 @@ internal fun ControlDrawerPanel(
     displayMode: ComparisonDisplayMode,
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     offsetsMs: Map<String, Long>,
-    loopStartMs: Long,
-    loopEndMs: Long,
+    /** 循环草稿：起点/终点设完点「添加」入列表 */
+    loopDraftStartMs: Long,
+    loopDraftEndMs: Long,
+    /** 多循环预设列表；激活态互斥，-1=未循环 */
+    loopRanges: List<com.example.videocompare.session.LoopRange>,
+    activeLoopIndex: Int,
     onSetLoopStart: () -> Unit,
     onSetLoopEnd: () -> Unit,
+    onAddLoop: () -> Unit,
+    onToggleLoop: (Int) -> Unit,
+    onDeleteLoop: (Int) -> Unit,
     onClearLoop: () -> Unit,
     onSyncRestore: () -> Unit,
     onStepChange: (Long) -> Unit,
@@ -137,16 +144,17 @@ internal fun ControlDrawerPanel(
                     }
                 }
             }
-            val loopValue = when {
-                loopStartMs >= 0L && loopEndMs > loopStartMs -> "${formatTime(loopStartMs)} → ${formatTime(loopEndMs)}"
-                loopStartMs >= 0L -> "起点 ${formatTime(loopStartMs)}"
+            // A-B 循环：手动进入/退出（拍板）。设起点/终点 → 添加入列表 → 行内「循环」切换激活
+            val draftValue = when {
+                loopDraftStartMs >= 0L && loopDraftEndMs > loopDraftStartMs -> "${formatTime(loopDraftStartMs)} → ${formatTime(loopDraftEndMs)}"
+                loopDraftStartMs >= 0L -> "起点 ${formatTime(loopDraftStartMs)}"
                 else -> "未设置"
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
                     Text("A-B 循环", fontSize = 11.sp)
                     Text(
-                        " $loopValue",
+                        " $draftValue",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontFamily = FontFamily.Monospace,
@@ -154,7 +162,37 @@ internal fun ControlDrawerPanel(
                 }
                 DrawerAction("起点", onClick = onSetLoopStart)
                 DrawerAction("终点", onClick = onSetLoopEnd)
-                DrawerAction("清除", onClick = onClearLoop)
+                DrawerAction("添加", onClick = onAddLoop)
+            }
+            loopRanges.forEachIndexed { index, loop ->
+                val isActive = index == activeLoopIndex
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            "${index + 1}. ${formatTime(loop.startMs)} → ${formatTime(loop.endMs)}",
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (isActive) {
+                            Text(" 循环中", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    DrawerAction(if (isActive) "停止" else "循环") { onToggleLoop(index) }
+                    DrawerAction("删") { onDeleteLoop(index) }
+                }
+            }
+            if (loopRanges.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        " 清除全部预设并退出循环",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    DrawerAction("清除", onClick = onClearLoop)
+                }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {

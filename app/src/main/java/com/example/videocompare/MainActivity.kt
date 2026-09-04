@@ -99,6 +99,7 @@ import com.example.videocompare.ui.theme.ThemeMode
 import com.example.videocompare.feedback.MarkerFeedback
 import com.example.videocompare.session.ComparisonSession
 import com.example.videocompare.session.ComparisonSessionStore
+import com.example.videocompare.session.LoopRange
 import com.example.videocompare.session.ObservationMarker
 import com.example.videocompare.session.SessionRestorePolicy
 import com.example.videocompare.navigation.AppDestination
@@ -199,6 +200,21 @@ class MainActivity : ComponentActivity() {
     private var overlayStateBeforeInspect: Pair<Boolean, Boolean>? = null
     /** 进检查页前是否在播：返回播放器时自动恢复 */
     private var wasPlayingBeforeInspect = false
+    /**
+     * 工具条同步/异步作用域（不持久化，重进默认同步）：
+     * 同步档所有单路操作转发全局（拖进度条=全局 seek、步进=全局步进、调速=全局速度）；
+     * 异步档操作仅本路（detach，位置/速度独立，纠偏不拉）。
+     */
+    private var allSourcesAsync by mutableStateOf(false)
+    /** 多循环预设（持久化）；激活项属界面状态，重进默认不循环 */
+    private var loopRanges by mutableStateOf<List<LoopRange>>(emptyList())
+    private var activeLoopIndex by mutableStateOf(-1)
+    private var loopDraftStartMs by mutableLongStateOf(-1L)
+    private var loopDraftEndMs by mutableLongStateOf(-1L)
+
+    /** 当前激活的循环区间；null=未循环。手动进入/退出，回跳只作用于同步路。 */
+    private val activeLoopRange: LoopRange?
+        get() = activeLoopIndex.takeIf { it in loopRanges.indices }?.let { loopRanges[it] }
     private val sourceMutedSources = mutableStateMapOf<String, Boolean>()
     /** 每路独立速度覆盖（用户拍板：速度单路化）；无覆盖时跟随全局速度。 */
     private val sourceSpeeds = mutableMapOf<String, Float>()
@@ -211,8 +227,6 @@ class MainActivity : ComponentActivity() {
     private var videoResizeMode by mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT)
     /** 方向偏好（D-06：不进会话文件，仅运行期/重建期保持），供 popover 选中态显示 */
     private var screenOrientationPref by mutableIntStateOf(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
-    private var loopStartMs by mutableLongStateOf(-1L)
-    private var loopEndMs by mutableLongStateOf(-1L)
     private var sourceRoles by mutableStateOf(SourceRolePolicy.defaults(0))
     private var analysisMessage by mutableStateOf<String?>(null)
     private var analysisMetricSnapshot by mutableStateOf<ObservationMetricSnapshot?>(null)
@@ -463,6 +477,11 @@ class MainActivity : ComponentActivity() {
                         },
                         controlDrawerOpen = controlDrawerOpen,
                         onControlDrawerOpenChange = { controlDrawerOpen = it },
+                        allSourcesAsync = allSourcesAsync,
+                        onScopeChange = { async ->
+                            allSourcesAsync = async
+                            statusMessage = if (async) "异步模式：单路操作仅本路" else "同步模式：单路操作带动全局"
+                        },
                         sessionName = currentSessionName,
                         isPlaying = isPlaying,
                         isSeeking = isSeeking,
@@ -496,8 +515,11 @@ class MainActivity : ComponentActivity() {
                              durationMs = durationMs,
                              isMuted = isMuted,
                              markers = markers,
-                             loopStartMs = loopStartMs,
-                             loopEndMs = loopEndMs,
+                             loopStartMs = activeLoopRange?.startMs ?: -1L,
+                             loopEndMs = activeLoopRange?.endMs ?: -1L,
+                             isSourceDetached = { sourceId -> coordinator.isSourceDetached(sourceId) },
+                             onSourceDetach = { sourceId -> coordinator.markSourceDetached(sourceId) },
+                             onSourceReattach = ::reattachSource,
                              onPlayPause = ::togglePlayback,
                              isSourcePlaying = { sourceId -> coordinator.isSourcePlaying(sourceId) },
                              onToggleSourcePlay = { sourceId -> coordinator.toggleSourcePlay(sourceId, logicalPositionMs) },
@@ -537,13 +559,23 @@ class MainActivity : ComponentActivity() {
                              onStep = ::stepSource,
                              sourceSpeed = { sourceId -> coordinator.sourcePlaybackSpeed(sourceId) },
                              onSourceSpeedChange = { sourceId, speed ->
-                                 sourceSpeeds[sourceId] = speed
-                                 coordinator.setSourcePlaybackSpeed(sourceId, speed)
-                                 saveSession()
+                                 if (allSourcesAsync) {
+                                     // 异步档：仅本路变速 + 脱同步（不同速同步路必然漂移 → 纠偏风暴）
+                                     sourceSpeeds[sourceId] = speed
+                                     coordinator.setSourcePlaybackSpeed(sourceId, speed)
+                                     coordinator.markSourceDetached(sourceId)
+                                 } else {
+                                     // 同步档：调任何路速度 = 调全局速度，全体一起变速，无漂移
+                                     sourceSpeeds.remove(sourceId)
+                                     playbackSpeed = speed
+                                     coordinator.setPlaybackSpeed(speed)
+                                     saveSession()
+                                 }
                              },
                          ),
                          onSyncRestore = {
-                             // 恢复 = 回到完全同步状态：位置对齐 + 每路速度重置回全局速度
+                             // 恢复 = 回到完全同步状态：作用域回同步档 + 位置对齐 + 每路速度重置回全局速度
+                             allSourcesAsync = false
                              sourceSpeeds.clear()
                              coordinator.restoreAllSpeedsTo(playbackSpeed)
                              coordinator.syncRestore(logicalPositionMs, SystemClock.elapsedRealtime(), resume = isPlaying)
@@ -587,26 +619,49 @@ class MainActivity : ComponentActivity() {
                         wipePosition = wipePosition,
                         onWipePositionChange = { wipePosition = it },
                         onPlayPause = ::togglePlayback,
-                        loopStartMs = loopStartMs,
-                        loopEndMs = loopEndMs,
+                        loopDraftStartMs = loopDraftStartMs,
+                        loopDraftEndMs = loopDraftEndMs,
+                        loopRanges = loopRanges,
+                        activeLoopIndex = activeLoopIndex,
                         onSetLoopStart = {
-                            loopStartMs = logicalPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
-                            statusMessage = "循环起点已设"
-                            saveSession()
+                            loopDraftStartMs = logicalPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+                            statusMessage = "循环起点已设，设完终点后点「添加」"
                         },
                         onSetLoopEnd = {
-                            loopEndMs = logicalPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
-                            if (loopEndMs > loopStartMs) {
-                                statusMessage = "循环终点已设"
+                            loopDraftEndMs = logicalPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+                            statusMessage = if (loopDraftEndMs > loopDraftStartMs) {
+                                "循环终点已设，点「添加」保存"
                             } else {
-                                loopEndMs = -1L
-                                statusMessage = "终点需在起点之后（当前 ${formatTimeMs(logicalPositionMs)}）"
+                                loopDraftEndMs = -1L
+                                "终点需在起点之后（当前 ${formatTimeMs(logicalPositionMs)}）"
                             }
-                            saveSession()
+                        },
+                        onAddLoop = {
+                            if (loopDraftStartMs >= 0L && loopDraftEndMs > loopDraftStartMs) {
+                                loopRanges = loopRanges + LoopRange(loopDraftStartMs, loopDraftEndMs)
+                                loopDraftStartMs = -1L
+                                loopDraftEndMs = -1L
+                                statusMessage = "已添加循环 ${loopRanges.size}"
+                                saveSession()
+                            }
+                        },
+                        onToggleLoop = { index ->
+                            activeLoopIndex = if (activeLoopIndex == index) -1 else index
+                            statusMessage = if (activeLoopIndex >= 0) "已开始循环" else "已退出循环"
+                        },
+                        onDeleteLoop = { index ->
+                            if (index in loopRanges.indices) {
+                                loopRanges = loopRanges.filterIndexed { i, _ -> i != index }
+                                if (activeLoopIndex == index) activeLoopIndex = -1
+                                else if (activeLoopIndex > index) activeLoopIndex -= 1
+                                saveSession()
+                            }
                         },
                         onClearLoop = {
-                            loopStartMs = -1L
-                            loopEndMs = -1L
+                            // 清除全部预设并退出循环
+                            loopRanges = emptyList()
+                            activeLoopIndex = -1
+                            statusMessage = "已清除全部循环"
                             saveSession()
                         },
                          onAudioSourceChange = { sourceId ->
@@ -1064,8 +1119,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         logicalPositionMs = 0L
-        loopStartMs = -1L
-        loopEndMs = -1L
+        loopRanges = emptyList()
+        activeLoopIndex = -1
+        loopDraftStartMs = -1L
+        loopDraftEndMs = -1L
         liveComparisonMode = LiveComparisonMode.SYNC
         audioSource = "all"
         referenceSource = "video-" + sourceRoles.indexOf(SourceRole.REF).let { if (it < 0) 0 else it }
@@ -1468,12 +1525,10 @@ class MainActivity : ComponentActivity() {
                     val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return@all false
                     readyStates[sourceId] == true && players.getOrNull(index)?.isPlaying == true
                 }
-                // A-B 循环：播放到终点自动跳回起点（seek 对齐 → 统一恢复，状态机复用）；
-                // seekApplying 守卫防止对齐期间反复排队；REF ENDED 后由 seek 自然离开 ENDED 继续循环。
-                if (isPlaying && !seekApplying && loopStartMs >= 0L && loopEndMs > loopStartMs && logicalPositionMs >= loopEndMs) {
-                    seek(loopStartMs, resume = true)
-                    // detached 路也拉回循环起点（保持独立标记），避免画面越走越散
-                    coordinator.seekDetachedTo(loopStartMs)
+                // A-B 循环：手动激活后才生效；回跳不拉异步路（拍板：独立路不受全局循环影响）
+                val activeLoop = activeLoopRange
+                if (isPlaying && !seekApplying && activeLoop != null && logicalPositionMs >= activeLoop.endMs) {
+                    seek(activeLoop.startMs, resume = true)
                 } else if (isPlaying && !seekApplying && activePlayersReady) {
                     coordinator.correctDrift(logicalPositionMs, nowMs = SystemClock.elapsedRealtime())
                 }
@@ -1510,13 +1565,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sourceSeekCommit(sourceId: String, positionMs: Long) {
-        if (sourceId == referenceSource) {
-            // 拖 REF = 拖逻辑时间轴本身，必须走全局 seek（全部路定位→settle→统一恢复）。
-            // 若让 REF detach，其余路靠纠偏追移动中的逻辑位置，2x 下会
-            // 「seek→缓冲→恢复→又落后→再 seek」死循环（表现即拖 REF 后持续缓冲）。
-            seek(positionMs, resume = isPlaying)
-        } else {
+        if (allSourcesAsync) {
+            // 异步档：仅本路脱同步定位，其余路不动
             coordinator.seekSource(sourceId, positionMs, SystemClock.elapsedRealtime())
+        } else {
+            // 同步档：拖任何路 = 拖逻辑时间轴本身，走全局 seek（全部路定位→settle→统一恢复）。
+            // 不能 detach：其余路靠纠偏追移动目标，2x 下会 seek→缓冲→恢复→再 seek 死循环。
+            seek(positionMs, resume = isPlaying)
         }
         clearSourceSeekPreview()
     }
@@ -1563,13 +1618,24 @@ class MainActivity : ComponentActivity() {
         (logicalPositionMs + direction * effectiveStepMs()).coerceAtLeast(0L),
     )
 
-    /** 单路步进（T-03 拍板：与单路进度独立一致）——只步该路，复用全局步进模式/步长。 */
+    /** 单路步进：同步档带动全局时间轴；异步档仅本路（复用全局步进模式/步长）。 */
     private fun stepSource(videoId: String, direction: Long) {
+        if (!allSourcesAsync) {
+            step(direction)
+            return
+        }
         val current = coordinator.sourcePositionMs(videoId)
         val duration = coordinator.sourceDurationMs(videoId)
         val target = current + direction * effectiveStepMs()
         val bounded = if (duration > 0L) target.coerceIn(0L, duration) else target.coerceAtLeast(0L)
         coordinator.seekSource(videoId, bounded, nowMs = SystemClock.elapsedRealtime())
+    }
+
+    /** tile 菜单「回到同步」：该路清独立速度、对齐到逻辑位置并恢复播放状态 */
+    private fun reattachSource(sourceId: String) {
+        sourceSpeeds.remove(sourceId)
+        coordinator.reattachSource(sourceId, logicalPositionMs, SystemClock.elapsedRealtime(), play = isPlaying)
+        saveSession()
     }
 
     private fun effectiveStepMs(): Long = when (stepMode) {
@@ -2032,8 +2098,11 @@ class MainActivity : ComponentActivity() {
         alignmentMode = runCatching { AlignmentMode.valueOf(session.alignmentMode) }.getOrDefault(AlignmentMode.STRICT)
         advancedMetricsExpanded = session.advancedMetricsExpanded
         blinkIntervalMs = session.blinkIntervalMs.coerceIn(200L, 2_000L)
-        loopStartMs = session.loopStartMs
-        loopEndMs = session.loopEndMs
+        // 多循环预设恢复；激活态不恢复（拍板：重进默认不循环）
+        loopRanges = session.loops
+        activeLoopIndex = -1
+        loopDraftStartMs = -1L
+        loopDraftEndMs = -1L
         isMuted = session.muted
         displayMode = runCatching { ComparisonDisplayMode.valueOf(session.displayMode) }.getOrDefault(ComparisonDisplayMode.SPLIT)
         liveComparisonMode = runCatching { LiveComparisonMode.valueOf(session.liveComparisonMode) }.getOrDefault(LiveComparisonMode.SYNC)
@@ -2047,10 +2116,8 @@ class MainActivity : ComponentActivity() {
             sourceMutedSources[sourceId] = value
             coordinator.setSourceMuted(sourceId, value)
         }
-        session.sourceSpeeds.forEachIndexed { index, value ->
-            sourceSpeeds["video-$index"] = value
-            coordinator.setSourcePlaybackSpeed("video-$index", value)
-        }
+        // 每路独立速度不再跨会话保留（拍板：异步态不持久化，重进默认全同步），
+        // 忽略旧会话的 sourceSpeeds 字段，避免恢复即速度漂移风暴
         isVideoOverlayEnabled = session.videoOverlayEnabled
         appDestination = AppDestination.COMPARE
         refreshReferenceTimeline()
@@ -2092,14 +2159,16 @@ class MainActivity : ComponentActivity() {
                 alignmentMode = alignmentMode.name,
                 advancedMetricsExpanded = advancedMetricsExpanded,
                 blinkIntervalMs = blinkIntervalMs,
-                loopStartMs = loopStartMs,
-                loopEndMs = loopEndMs,
+                loopStartMs = -1L,
+                loopEndMs = -1L,
+                loops = loopRanges,
                 muted = isMuted,
                 displayMode = displayMode.name,
                 liveComparisonMode = liveComparisonMode.name,
                 sourceVolumes = selectedUris.indices.map { sourceVolumes["video-$it"] ?: 100 },
                 perSourceMuted = selectedUris.indices.map { sourceMutedSources["video-$it"] ?: false },
-                sourceSpeeds = selectedUris.indices.map { sourceSpeeds["video-$it"] ?: playbackSpeed },
+                // 每路独立速度不跨会话保留：全部按全局速度写入（字段保留兼容）
+                sourceSpeeds = selectedUris.indices.map { playbackSpeed },
                 videoOverlayEnabled = isVideoOverlayEnabled,
             ),
         )

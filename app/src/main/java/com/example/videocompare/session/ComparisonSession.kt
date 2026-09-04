@@ -23,6 +23,8 @@ data class ComparisonSession(
     val blinkIntervalMs: Long = 500L,
     val loopStartMs: Long = -1L,
     val loopEndMs: Long = -1L,
+    /** 多循环预设列表（codec 30+）；旧会话的 loopStartMs/loopEndMs 在解码侧迁移为首项 */
+    val loops: List<LoopRange> = emptyList(),
     val muted: Boolean = false,
     val displayMode: String = "SPLIT",
     val liveComparisonMode: String = "SYNC",
