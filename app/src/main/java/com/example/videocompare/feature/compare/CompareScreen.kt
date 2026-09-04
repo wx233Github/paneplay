@@ -752,18 +752,17 @@ fun CompareScreen(
                         .fillMaxWidth()
                         // max 高：内容少时面板缩到内容高，不再用空白背景盖住视频
                         .heightIn(max = maxHeight - toolbarBottomDp)
-                        // 面板底=手势条顶（外层 padding）+ 高度封顶 66% 屏：
-                        // 内容多时面板最多占 2/3 屏，视频上半部分常驻可见
-                        .padding(bottom = with(LocalDensity.current) {
-                            WindowInsets.navigationBars.getBottom(this).toDp()
-                        })
+                        // 高度封顶 66% 屏：内容多时面板最多占 2/3 屏，视频上半部分常驻可见；
+                        // 面板底延伸到屏底（视觉一体的标准 bottom sheet），手势条区不再露出页面背景色
                         .heightIn(max = maxHeight * 0.66f)
                         .clickable(remember { MutableInteractionSource() }, indication = null) {},
                     shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 ) {
-                    // 手势条让位已由 Surface 外层 padding 承担，这里不再重复垫
-                    controlDrawerContent()
+                    // 手势条让位改由内容底部 padding 承担（面板本体盖到屏底），最后一行距手势条 2dp
+                    Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 2.dp)) {
+                        controlDrawerContent()
+                    }
                 }
             }
         }
