@@ -123,7 +123,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 **状态**：Android 侧按 `md3-live.html`（全内联无外部依赖版，97KB）重构，删掉旧 TransportBar 底座，能力全部归位到单路 tile / 控制面板 / 工具条。R1（工具条）/ R2（单路控制层）/ R3（删 TransportBar）/ R4（控制面板三组）/ R5（设置弹窗四组）/ R6（页面校准 + REF/换源/持久化 P0）+ G19（同画布选中路轻控）已完成。相关提交：`0b1c600`（R1-R6+G19 主代码）、`d2877f7`（文档引用）、`e3b42d4`（设置 Dialog + swatch 收口）、`e29ab16`（性能纵深补记）。JVM 门禁（compile + 单测）全绿。
 
-**基准**：`ui-prototype/md3-live.html` 为唯一验收基准（未跟踪）；`md3-preview.html` 为旧基线（已被本大轮取代为顶栏播放键 + 顶部工具条，dock 已删）。
+**基准**：`ui-prototype/md3-live.html` 为唯一验收基准（未跟踪）。旧基线 md3-preview 三件套、历史版本稿（v2~v4.2）、已拍板决策稿（dock/topbar/import/图标方案页）与 `ui-preview/`、`docs/superpowers/` 历史文档已于 2026-09-05 清理删除。
 
 **架构变更（相对 v4.2）**：
 - 删底部 `TransportBar`；播放/进度/时间/静音/标记、seek 时序（onSeekStart→Preview→Commit→End）全部归位单路 tile 控制层（播放中自动隐藏 + 淡入淡出）。
@@ -136,7 +136,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 画面比例三档（适配/填充/裁剪）；单路更多菜单 = 添加标记/重新加载/画面比例/全屏播放。
 - 单路播放语义 B（逐路对齐逻辑时间轴再播，不毁同步）；速度/画面比例全局；默认全音频 + 每路独立音量（长按喇叭设单路音量） + G17 回退预案。
 
-**保留物 / 未提交**：`ui-prototype/` 静态原型资产（md3-live.html、md3-preview.html、verify-md3.js 等）保持**未跟踪**验收基准现状；`/tmp/rollback-backup/`、`/tmp/phase1-backup/` 为临时目录，可能被清理，需要时从 git 恢复。
+**保留物 / 未提交**：`ui-prototype/` 现存资产（md3-live.html、verify-md3.js、MD3-*.md 七份计划/验收文档）保持**未跟踪**验收基准现状；`/tmp/rollback-backup/`、`/tmp/phase1-backup/` 为临时目录，可能被清理，需要时从 git 恢复。
 
 **已知实现偏差（已收口）**：
 - 设置弹窗已按 md3-live 基准改居中 `Dialog`（`e3b42d4`）。
@@ -166,13 +166,13 @@ md3-live 全量复现审计（`ui-prototype/MD3-LIVE-FULL-REPRODUCTION-AUDIT.md`
 - **导入与错误路径**：分享导入补持久权限尝试与不可持久化提示、截断反馈；元数据读取失败状态提示；错误重试改走 `reloadSource` 统一恢复链（清错误态/降级集合）；blocked 层「关闭」改真实「更换视频」。
 - **A-32 收敛**：四态简化为两条显示规则——tile 总时长 ≤0 显示 `--:--`（`formatDuration`），规格空显示「未知规格」/「媒体信息未知」（0×0 不直出）。
 - **单路步进语义（T-03 拍板）**：视频中央前进/后退按钮改为单路步进 `stepSource`（走 `seekSource`，继承 detached/暂停保持语义，复用全局步进模式/步长），不再步进全局时间轴；`PerVideoControls.onStep` 签名为 `(String, Long)`，CompareScreen 顶层旧 `onStep` 死参数已删。
-- **遗留**：工作区 `ui-prototype/index.html` 有一处非本轮产生的改动（旧 v4.2 原型被清空约 760 行），未提交未回滚，待用户定夺。
+- **遗留（已定夺）**：旧 `ui-prototype/index.html`（v4.2 原型被清空约 760 行的那份）已于 2026-09-05 经用户确认删除，挂账销案。
 
 **注意**：pi-web 的 magic-context 打 tag 补丁在 `node_modules` 的 `dist/index.js`，`pi update`/重装会覆盖，需按记忆 #130 重打。
 
 ## 静态原型现状（2026-08-25，截图布局重构）
 
-> 范围：本节描述的是**旧基线 `md3-preview.html`**（含 `md3-prototype.css`/`md3-prototype.js`）的静态验收细节。新基准已切换为**全内联单文件 `md3-live.html`**（无外部 css/js，已验证），Android 主题以 `Theme.kt` 的 7 套 palette（紫 #6750a4 主调）为准；两套原型的差异以 `MD3-LIVE-REBUILD-PLAN.md` / `MD3-LIVE-EXECUTION-ORDER.md` 决策为准。
+> 范围：本节描述的是**旧基线 `md3-preview.html`**（含 `md3-prototype.css`/`md3-prototype.js`，已于 2026-09-05 删除）的静态验收细节，仅作历史参照。新基准已切换为**全内联单文件 `md3-live.html`**（无外部 css/js，已验证），Android 主题以 `Theme.kt` 的 7 套 palette（紫 #6750a4 主调）为准；两套原型的差异以 `MD3-LIVE-REBUILD-PLAN.md` / `MD3-LIVE-EXECUTION-ORDER.md` 决策为准。
 
 > 最新决策：上一版“三页面 + NavigationBar/Rail + 状态卡”的播放器布局作废。截图决定播放器的空间骨架，Google 官方 Material 3 文档决定视觉、组件、状态和可访问性；禁止只在旧布局上换颜色、圆角或按钮。
 
