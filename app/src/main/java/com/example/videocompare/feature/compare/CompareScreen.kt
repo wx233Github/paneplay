@@ -499,7 +499,7 @@ fun CompareScreen(
                 // 保证滚动到最后一项时不贴屏幕底缘
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 12.dp),
+                .padding(bottom = 4.dp),
         ) {
             Row(
                 Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp),
@@ -716,18 +716,12 @@ fun CompareScreen(
     if (controlDrawerOpen) {
         BackHandler { onControlDrawerOpenChange(false) }
     }
-    // scrim 淡入淡出，只盖内容区，让开工具条，面板打开时工具条保持明亮可点；
-    // 横屏轻 15% 压暗：面板圆角凹陷处露出的视频不再刺眼（工具条让开区不受影响）
-    val landscapeScrimTint = Color.Black.copy(alpha = 0.15f)
+    // scrim 淡入淡出，只盖内容区，让开工具条，面板打开时工具条保持明亮可点
     val scrimModifier = when (layout) {
         WorkspaceLayout.DESKTOP ->
-            Modifier.fillMaxSize()
-                .padding(top = 124.dp, end = 16.dp, bottom = 16.dp)
-                .background(landscapeScrimTint)
+            Modifier.fillMaxSize().padding(top = 124.dp, end = 16.dp, bottom = 16.dp)
         WorkspaceLayout.SHORT_LANDSCAPE ->
-            Modifier.fillMaxSize()
-                .padding(end = 60.dp)
-                .background(landscapeScrimTint)
+            Modifier.fillMaxSize().padding(end = 60.dp)
         else ->
             // 竖屏：scrim 顶=工具条实测底边，点面板上方区域也可直接操作工具条
             Modifier.fillMaxSize()
@@ -758,6 +752,10 @@ fun CompareScreen(
                         .fillMaxWidth()
                         // max 高：内容少时面板缩到内容高，不再用空白背景盖住视频
                         .heightIn(max = maxHeight - toolbarBottomDp)
+                        // 面板底=手势条顶：不再用空白背景板垫到屏底，手势条区露出视频
+                        .padding(bottom = with(LocalDensity.current) {
+                            WindowInsets.navigationBars.getBottom(this).toDp()
+                        })
                         .clickable(remember { MutableInteractionSource() }, indication = null) {},
                     shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -797,7 +795,8 @@ fun CompareScreen(
                         .fillMaxHeight()
                         .clickable(remember { MutableInteractionSource() }, indication = null) {},
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    shape = RoundedCornerShape(24.dp),
+                    // 12dp：凹陷深度=半径，24dp 时右下角会露出一丝视频，减半后压住
+                    shape = RoundedCornerShape(12.dp),
                     shadowElevation = 12.dp,
                 ) {
                     // 滚动在 controlDrawerContent 内部（与手机弹层共享），这里不能包 verticalScroll
