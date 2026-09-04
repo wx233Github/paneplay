@@ -30,7 +30,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 ## Material 3 UI 架构约束
 
-> 详细实施顺序和验收项见 `ui-prototype/MD3-REFACTOR-PLAN.md`（阶段 1-5）、`ui-prototype/MD3-LIVE-REBUILD-PLAN.md`（重建缺口 G1-G33 决策）、`ui-prototype/MD3-LIVE-EXECUTION-ORDER.md`（R1-R6 执行）、`ui-prototype/MD3-LIVE-DEVICE-ACCEPTANCE.md`（真机验收 D1-D31）。设计与实现以 Android Compose 为主，静态 HTML 只做行为镜像，禁止用静态稿反向决定 Android 架构。
+> MD3 重构已全部实施收官（阶段 1-5、G1-G33、R1-R6）；原计划/决策/验收文档（`ui-prototype/MD3-*.md`、`md3-live.html`、`verify-md3.js`）已于 2026-09-05 全部归档删除，需要时从 git 历史找回。设计与实现以 Android Compose 为主，静态 HTML 只做行为镜像，禁止用静态稿反向决定 Android 架构。
 
 - **官方基线**：遵循 Android 官方 Compose Material 3 文档；主题必须统一定义 `ColorScheme`、`Typography`、`Shapes`，页面和组件通过 `MaterialTheme` 读取 token，不在业务组件散落 raw hex、临时字号和无规则圆角。
 - **页面关系**：项目库是应用入口；打开会话进入独立播放器；检查由播放器全局工具进入页面级检查功能。播放器不放项目/对比/检查底栏或侧栏，返回项目库使用小型 TopAppBar 返回按钮。
@@ -123,7 +123,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 **状态**：Android 侧按 `md3-live.html`（全内联无外部依赖版，97KB）重构，删掉旧 TransportBar 底座，能力全部归位到单路 tile / 控制面板 / 工具条。R1（工具条）/ R2（单路控制层）/ R3（删 TransportBar）/ R4（控制面板三组）/ R5（设置弹窗四组）/ R6（页面校准 + REF/换源/持久化 P0）+ G19（同画布选中路轻控）已完成。相关提交：`0b1c600`（R1-R6+G19 主代码）、`d2877f7`（文档引用）、`e3b42d4`（设置 Dialog + swatch 收口）、`e29ab16`（性能纵深补记）。JVM 门禁（compile + 单测）全绿。
 
-**基准**：`ui-prototype/md3-live.html` 为唯一验收基准（未跟踪）。旧基线 md3-preview 三件套、历史版本稿（v2~v4.2）、已拍板决策稿（dock/topbar/import/图标方案页）与 `ui-preview/`、`docs/superpowers/` 历史文档已于 2026-09-05 清理删除。
+**基准**：静态原型基准已退役（`ui-prototype/` 目录 2026-09-05 清零）。MD3-live 重建收官后原型与实现已分歧（工具条 8 格等新基准以本文件记录为准），静态稿不再作为验收依据；历史原型/脚本/文档全部在 git 历史可查。
 
 **架构变更（相对 v4.2）**：
 - 删底部 `TransportBar`；播放/进度/时间/静音/标记、seek 时序（onSeekStart→Preview→Commit→End）全部归位单路 tile 控制层（播放中自动隐藏 + 淡入淡出）。
@@ -136,7 +136,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 画面比例三档（适配/填充/裁剪）；单路更多菜单 = 添加标记/重新加载/画面比例/全屏播放。
 - 单路播放语义 B（逐路对齐逻辑时间轴再播，不毁同步）；速度/画面比例全局；默认全音频 + 每路独立音量（长按喇叭设单路音量） + G17 回退预案。
 
-**保留物 / 未提交**：`ui-prototype/` 现存资产（md3-live.html、verify-md3.js、MD3-*.md 七份计划/验收文档）保持**未跟踪**验收基准现状；`/tmp/rollback-backup/`、`/tmp/phase1-backup/` 为临时目录，可能被清理，需要时从 git 恢复。
+**保留物**：`ui-prototype/` 已清零；`/tmp/rollback-backup/`、`/tmp/phase1-backup/` 为临时目录，可能被清理，需要时从 git 恢复。
 
 **已知实现偏差（已收口）**：
 - 设置弹窗已按 md3-live 基准改居中 `Dialog`（`e3b42d4`）。
@@ -153,7 +153,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - M3 主题 token 已对齐基准：7 配色（`Theme.kt` `AppPalette` 紫/蓝/绿/橙/玫/靛/青绿）、圆角（`AppShapes` 8/12/16/24）、字号（`Type.kt`，按用户拍板不参考基准）。
 - 新增 `ui/theme/MediaTokens.kt`：集中画在视频像素上的覆盖层色（性能状态、角色标记点、媒体遮罩、视频上文本、ROI 边界、差异图伪彩），替换 22 处散落 hardcode。**保留 Android 高对比值，不照搬 md3-live 浅背景的 `--status-*`/`--media-*` 值**（压在视频深底上，场景不同）。HomeScreen 缩略图装饰渐变不属此列、保留原样。
 
-**下一步**：真机验收（清单见 `ui-prototype/MD3-LIVE-DEVICE-ACCEPTANCE.md`，D1-D31），重点 D22（G17 全音频回退）/D16（全屏 surface）/D17（方向重建丢状态）。本机无 Android 设备，需设备注入后逐项确认。
+**下一步**：真机验收按本文件「开发约定」总纲逐项确认（原 D1-D31 清单见 git 历史），历轮重点：全音频回退、全屏 surface、方向切换状态保留。本机无 Android 设备，需设备注入后逐项确认。
 
 ## 会话交接（2026-09-03）：审计账本 P0/P1 状态正确性修复完成
 
@@ -191,7 +191,7 @@ md3-live 全量复现审计（原 `ui-prototype/MD3-LIVE-FULL-REPRODUCTION-AUDIT
 
 **主题**：md3-live.html 内联的 `--md-*` token 与 Android `Theme.kt` 的 7 套 palette（ColorScheme/Typography/Shapes）逐值镜像；`--media-*` / `--status-*` 不随主题翻转（压在真实视频像素上），JS 把 `system` 解析成实际 light/dark 后写 `data-theme`。md3-live 为单文件、无独立 css（`md3-prototype.css` 属旧基线）。
 
-**验证脚本**：`ui-prototype/verify-md3.js`（Playwright，45 用例 × 390/320/横屏/桌面）。检查项：JS 错误、横向溢出、文本裁切、触控目标 <48dp、字号 <11px、覆盖层叠字、同画布轻控越格；播放器出现旧导航/状态卡直接失败；横屏 TopAppBar 未隐藏或工具栏未置右纵向直接失败。
+**验证脚本（已退役）**：原 `ui-prototype/verify-md3.js`（Playwright，45 用例）随原型基准一并归档。检查项：JS 错误、横向溢出、文本裁切、触控目标 <48dp、字号 <11px、覆盖层叠字、同画布轻控越格；播放器出现旧导航/状态卡直接失败；横屏 TopAppBar 未隐藏或工具栏未置右纵向直接失败。
 
 ```bash
 # 预览服务（后台）
