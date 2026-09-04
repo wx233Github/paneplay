@@ -755,7 +755,8 @@ fun CompareScreen(
                             .windowInsetsPadding(WindowInsets.displayCutout)
                             .padding(
                                 top = if (desktop) 124.dp else 64.dp,
-                                end = if (desktop) 16.dp else 48.dp,
+                                // 贴合工具条列左缘：列宽 48 + 横屏分支页边距 Spacing.page 12
+                                end = if (desktop) 16.dp else 60.dp,
                                 bottom = 16.dp,
                             )
                             .width((maxWidth - 96.dp).coerceAtMost(480.dp))

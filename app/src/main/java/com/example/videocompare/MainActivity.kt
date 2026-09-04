@@ -1427,26 +1427,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private var lastRebuiltOrientation = 0
-
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         com.example.videocompare.diagnostics.RuntimeLog.log(
             "activity:configChange orient=${newConfig.orientation} w=${newConfig.screenWidthDp} h=${newConfig.screenHeightDp}",
         )
-        val orient = newConfig.orientation
-        if (orient == lastRebuiltOrientation || orient == 0) return
-        if (players.isEmpty() || selectedUris.size < 2) return
-        // 方向变化后主动重建全部播放器：SurfaceView 旋转黑屏（新表面不渲染、
-        // codec 状态机设备级烂账）的可靠解 = 全新 codec + surface，等价重开视频。
-        // 防抖：连续切换只按最终方向重建一次；延迟等布局与新表面稳定
-        lastRebuiltOrientation = orient
-        lifecycleScope.launch {
-            kotlinx.coroutines.delay(800)
-            if (lastRebuiltOrientation != orient) return@launch
-            com.example.videocompare.diagnostics.RuntimeLog.log("players:rebuildAll start orient=$orient")
-            rebuildAllPlayers()
-        }
     }
 
     private fun attachPlayerListeners() {
