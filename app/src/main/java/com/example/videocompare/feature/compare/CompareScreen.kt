@@ -1190,8 +1190,15 @@ private fun RepeatStepButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     contentDescription: String,
     onStep: () -> Unit,
+    /** 长按接管（非空=不连发 onStep，由宿主自行驱动，如 4x 临时变速） */
+    onHoldStart: (() -> Unit)? = null,
+    onHoldEnd: (() -> Unit)? = null,
+    /** 长按仍需连发 onStep 的模式（后退：暂停后逐跳回看） */
+    holdRepeats: Boolean = true,
 ) {
     val latestOnStep by rememberUpdatedState(onStep)
+    val latestHoldStart by rememberUpdatedState(onHoldStart)
+    val latestHoldEnd by rememberUpdatedState(onHoldEnd)
     Box(
         Modifier
             .size(34.dp)
@@ -1202,18 +1209,22 @@ private fun RepeatStepButton(
                 onClick { latestOnStep(); true }
             }
             .pointerInput(Unit) {
-                // 轻点一步；长按 350ms 后立即步进并每 100ms 重复，松开即停
+                // 轻点单步；长按 350ms 进入 hold：前进=变速接管（不连发 seek），
+                // 后退=宿主暂停后按 350ms 连发定位（seek 风暴与转圈由暂停态天然规避）
                 coroutineScope {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
+                        var holdStarted = false
                         var repeated = false
                         val repeatJob = launch {
                             delay(350)
+                            latestHoldStart?.invoke()
+                            holdStarted = true
+                            if (!holdRepeats && latestHoldStart != null) return@launch
                             repeated = true
                             while (isActive) {
                                 latestOnStep()
-                                // 280ms：低于它全局 seek 时序消化不了，会形成 seek 风暴
-                                delay(280)
+                                delay(350)
                             }
                         }
                         var released = false
@@ -1227,7 +1238,8 @@ private fun RepeatStepButton(
                             change.consume()
                         }
                         repeatJob.cancel()
-                        if (released && !repeated) latestOnStep()
+                        if (holdStarted) latestHoldEnd?.invoke()
+                        if (released && !repeated && !holdStarted) latestOnStep()
                     }
                 }
             },
@@ -1407,6 +1419,9 @@ data class PerVideoControls(
     val onSourceVolumeOpenChange: (String?) -> Unit = {},
     val onAddMarker: () -> Unit = {},
     val onStep: (String, Long) -> Unit = { _, _ -> },
+    /** 长按开始（forward=前进变速快进 / 后退临时暂停），松手回调恢复原状 */
+    val onHoldStart: (String, Boolean) -> Unit = { _, _ -> },
+    val onHoldEnd: (String, Boolean) -> Unit = { _, _ -> },
     val sourceSpeed: (String) -> Float = { _ -> 1f },
     val onSourceSpeedChange: (String, Float) -> Unit = { _, _ -> },
     /** 该路是否处于异步（独立）态：控制进度条取自身位置、徽章「·独立」、菜单切换文案 */
@@ -1474,7 +1489,7 @@ internal fun VideoPane(
     val tileHovered by tileInteractionSource.collectIsHoveredAsState()
     val showSurfaceControls = controls.enabled && (controlsVisible || tileFocused || tileHovered)
     val reducedMotion = rememberReducedMotion()
-    LaunchedEffect(video.id, controls.isSourcePlaying(video.id), stepTick) {
+    LaunchedEffect(video.id, controls.isSourcePlaying(video.id), stepTick, controlsVisible) {
         if (controls.isSourcePlaying(video.id)) {
             delay(2000)
             controlsVisible = false
@@ -1605,6 +1620,8 @@ internal fun VideoPane(
                                     icon = Icons.Default.FastRewind,
                                     contentDescription = "后退",
                                     onStep = { stepTick++; controls.onStep(video.id, -1L) },
+                                    onHoldStart = { controls.onHoldStart(video.id, false) },
+                                    onHoldEnd = { controls.onHoldEnd(video.id, false) },
                                 )
                                 Spacer(Modifier.width(16.dp))
                                 Box(
@@ -1624,6 +1641,9 @@ internal fun VideoPane(
                                     icon = Icons.Default.FastForward,
                                     contentDescription = "前进",
                                     onStep = { stepTick++; controls.onStep(video.id, 1L) },
+                                    onHoldStart = { controls.onHoldStart(video.id, true) },
+                                    onHoldEnd = { controls.onHoldEnd(video.id, true) },
+                                    holdRepeats = false,
                                 )
                             }
                         }

@@ -131,6 +131,9 @@ import kotlinx.coroutines.channels.Channel
 class MainActivity : ComponentActivity() {
     private companion object {
         private const val REFERENCE_STEP_KEY = "reference"
+
+        /** 长按快进倍速：主流播放器方案（临时变速替代连发 seek，零风暴零转圈） */
+        private const val HOLD_FAST_SPEED = 4f
         const val VIDEO_URIS_KEY = "video_uris"
         const val ORIENTATION_KEY = "screen_orientation"
         const val POSITION_KEY = "logical_position"
@@ -650,6 +653,8 @@ class MainActivity : ComponentActivity() {
                                  saveSession()
                              },
                              onStep = ::stepSource,
+                             onHoldStart = ::startHoldStep,
+                             onHoldEnd = ::endHoldStep,
                              sourceSpeed = { sourceId -> coordinator.sourcePlaybackSpeed(sourceId) },
                              onSourceSpeedChange = { sourceId, speed ->
                                  if (allSourcesAsync) {
@@ -1770,6 +1775,66 @@ class MainActivity : ComponentActivity() {
 
     private fun allActiveSourcesReady(): Boolean =
         com.example.videocompare.playback.PlaybackStartPolicy.canStart(readySourcesRequiredForPlay, readyStates)
+
+    /** 长按快进（4x 临时变速+静音）/长按后退（临时暂停+连发定位）的恢复现场 */
+    private val holdFastRestore = mutableMapOf<String, Pair<Float, Boolean>>()
+    private val holdRewindWasPlaying = mutableMapOf<String, Boolean>()
+
+    private fun playerFor(sourceId: String) =
+        sourceId.substringAfterLast('-').toIntOrNull()?.let { players.getOrNull(it) }
+
+    private fun startHoldStep(sourceId: String, forward: Boolean) {
+        val detached = coordinator.isSourceDetached(sourceId)
+        if (forward) {
+            if (holdFastRestore.containsKey(sourceId)) return
+            val speed = if (detached) coordinator.sourcePlaybackSpeed(sourceId) else playbackSpeed
+            val muted = if (detached) (sourceMutedSources[sourceId] ?: false) else isMuted
+            holdFastRestore[sourceId] = speed to muted
+            if (detached) {
+                coordinator.setSourcePlaybackSpeed(sourceId, HOLD_FAST_SPEED)
+                coordinator.setSourceMuted(sourceId, true)
+            } else {
+                // 同步档：全局变速（参考路驱动逻辑轴，全部同步路一起快进），期间静音防多路写回压
+                coordinator.setPlaybackSpeed(HOLD_FAST_SPEED)
+                isMuted = true
+                coordinator.setMuted(true)
+            }
+        } else {
+            if (holdRewindWasPlaying.containsKey(sourceId)) return
+            val wasPlaying = if (detached) (playerFor(sourceId)?.isPlaying ?: false) else isPlaying
+            holdRewindWasPlaying[sourceId] = wasPlaying
+            if (detached) {
+                playerFor(sourceId)?.pause()
+            } else {
+                // 同步档：整体临时暂停后逐跳回看（暂停态 seek 无播放/暂停横跳、无转圈）
+                if (isPlaying) {
+                    isPlaying = false
+                    playCommandIssued = false
+                }
+                coordinator.pause()
+            }
+        }
+    }
+
+    private fun endHoldStep(sourceId: String, forward: Boolean) {
+        val detached = coordinator.isSourceDetached(sourceId)
+        if (forward) {
+            val restore = holdFastRestore.remove(sourceId) ?: return
+            if (detached) {
+                coordinator.setSourcePlaybackSpeed(sourceId, restore.first)
+                coordinator.setSourceMuted(sourceId, restore.second)
+            } else {
+                coordinator.setPlaybackSpeed(restore.first)
+                isMuted = restore.second
+                coordinator.setMuted(restore.second)
+            }
+        } else {
+            val wasPlaying = holdRewindWasPlaying.remove(sourceId) ?: return
+            if (wasPlaying) {
+                if (detached) playerFor(sourceId)?.play() else togglePlayback()
+            }
+        }
+    }
 
     /** 快速连步（长按）目标累加：seek settle 前逻辑位置不更新，基于它会重复/回退目标 */
     private var lastStepAtMs = 0L

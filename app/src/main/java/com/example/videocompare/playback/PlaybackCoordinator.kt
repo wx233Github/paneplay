@@ -100,7 +100,8 @@ class PlaybackCoordinator(
         detachedSourceIds.add(sourceId)
         pendingReseekTargets.remove(sourceId)
         lastExplicitSeekAtMs[sourceId] = nowMs
-        player.seekTo(positionMs.coerceIn(0L, player.durationMs))
+        val target = positionMs.coerceAtLeast(0L)
+        player.seekTo(if (player.durationMs > 0) target.coerceAtMost(player.durationMs) else target)
         if (wasPlaying) player.play() else player.pause()
     }
 
