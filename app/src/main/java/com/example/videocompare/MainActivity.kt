@@ -622,8 +622,11 @@ class MainActivity : ComponentActivity() {
                              sourceVolumeOpenFor = sourceVolumeOpenFor,
                              onSourceVolumeOpenChange = { sourceVolumeOpenFor = it },
                              sourcePositionMs = { sourceId ->
-                                 if (coordinator.isSourceDetached(sourceId)) coordinator.sourcePositionMs(sourceId)
+                                 val position = if (coordinator.isSourceDetached(sourceId)) coordinator.sourcePositionMs(sourceId)
                                  else sourceLogicalPosition(sourceId)
+                                 val duration = coordinator.sourceDurationMs(sourceId)
+                                 // 短路播完后逻辑轴仍继续推进；tile 时间/进度固定在该媒体的真实尾部
+                                 if (duration > 0L) position.coerceIn(0L, duration) else position
                              },
                              sourceDurationMs = { sourceId -> coordinator.sourceDurationMs(sourceId) },
                              onToggleMute = { sourceId ->

@@ -117,6 +117,8 @@ internal fun ControlDrawerPanel(
     onPerformanceOverlayEnabledChange: (Boolean) -> Unit,
     isFrameOperationRunning: Boolean,
     activeOperationMessage: String?,
+    /** 外层 Column 的高度约束：LazyColumn 必须拿到有界高度才真正惰性滚动 */
+    modifier: Modifier = Modifier,
 ) {
     var customOffsetIndex by remember { mutableStateOf<String?>(null) }
     var customStepVisible by remember { mutableStateOf(false) }
@@ -125,7 +127,7 @@ internal fun ControlDrawerPanel(
     var stepDraft by remember { mutableStateOf(stepMs.toString()) }
 
     LazyColumn(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
     ) {

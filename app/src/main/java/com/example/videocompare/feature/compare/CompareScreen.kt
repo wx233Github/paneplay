@@ -147,6 +147,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -167,6 +168,11 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -216,6 +222,9 @@ import com.example.videocompare.media.VideoMetadataLabel
 import com.example.videocompare.playback.OffsetInput
 import com.example.videocompare.playback.SourceRole
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 data class CompareVideo(
     val id: String,
@@ -444,8 +453,9 @@ fun CompareScreen(
             shape = RoundedCornerShape(16.dp),
         )
     }
-    val controlPanelContent: @Composable () -> Unit = {
+    val controlPanelContent: @Composable (Modifier) -> Unit = { modifier ->
         ControlDrawerPanel(
+            modifier = modifier,
             videos = videos,
             stepMs = stepMs,
             stepMode = stepMode,
@@ -506,7 +516,7 @@ fun CompareScreen(
                     Icon(Icons.Default.Close, "关闭控制面板", modifier = Modifier.size(20.dp))
                 }
             }
-            controlPanelContent()
+            controlPanelContent(Modifier.weight(1f))
         }
     }
     var showSettingsSheet by remember { mutableStateOf(false) }
@@ -1176,10 +1186,63 @@ internal fun WorkspaceToolbar(
 }
 
 @Composable
+private fun RepeatStepButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onStep: () -> Unit,
+) {
+    val latestOnStep by rememberUpdatedState(onStep)
+    Box(
+        Modifier
+            .size(34.dp)
+            .background(Color.Black.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape)
+            .semantics {
+                this.contentDescription = contentDescription
+                role = Role.Button
+                onClick { latestOnStep(); true }
+            }
+            .pointerInput(Unit) {
+                // 轻点一步；长按 350ms 后立即步进并每 100ms 重复，松开即停
+                coroutineScope {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var repeated = false
+                        val repeatJob = launch {
+                            delay(350)
+                            repeated = true
+                            while (isActive) {
+                                latestOnStep()
+                                delay(100)
+                            }
+                        }
+                        var released = false
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull() ?: break
+                            if (change.changedToUp()) {
+                                released = true
+                                break
+                            }
+                            if (!change.pressed) break
+                            change.consume()
+                        }
+                        repeatJob.cancel()
+                        if (released && !repeated) latestOnStep()
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
 private fun ProgressTrack(
     positionMs: Long,
     durationMs: Long,
     markers: List<com.example.videocompare.session.ObservationMarker>,
+    /** 拖动中的位置回传给控制条时间文本；null=未拖动 */
+    onDisplayPositionChange: (Long?) -> Unit,
     onSeekPreview: (Long) -> Unit,
     onSeekCommit: (Long) -> Unit,
     onSeekStart: () -> Unit,
@@ -1225,6 +1288,7 @@ private fun ProgressTrack(
                                 if (previewRequested) {
                                     latestPosition = positionFor(change.position.x)
                                     dragPositionMs.value = latestPosition
+                                    onDisplayPositionChange(latestPosition)
                                     onSeekPreview(latestPosition)
                                 }
                                 change.consume()
@@ -1234,6 +1298,7 @@ private fun ProgressTrack(
                     }
                 } finally {
                     dragPositionMs.value = null
+                    onDisplayPositionChange(null)
                     if (!completed) onSeekCancel()
                 }
             }
@@ -1400,6 +1465,7 @@ internal fun VideoPane(
     val sourceVolOpen = controls.sourceVolumeOpenFor == video.id
     var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
     var speedMenuOpen by remember(video.id) { mutableStateOf(false) }
+    var dragTimeMs by remember(video.id) { mutableStateOf<Long?>(null) }
     var tileFocused by remember(video.id) { mutableStateOf(false) }
     val tileInteractionSource = remember(video.id) { MutableInteractionSource() }
     val tileHovered by tileInteractionSource.collectIsHoveredAsState()
@@ -1532,13 +1598,11 @@ internal fun VideoPane(
                             exit = if (reducedMotion || hideControlsImmediately) androidx.compose.animation.ExitTransition.None else fadeOut(tween(400)),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier.size(34.dp).background(Color.Black.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape)
-                                        .clickable { controls.onStep(video.id, -1L) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(Icons.Default.FastRewind, "后退", tint = Color.White, modifier = Modifier.size(18.dp))
-                                }
+                                RepeatStepButton(
+                                    icon = Icons.Default.FastRewind,
+                                    contentDescription = "后退",
+                                    onStep = { controls.onStep(video.id, -1L) },
+                                )
                                 Spacer(Modifier.width(16.dp))
                                 Box(
                                     Modifier.size(50.dp).background(Color.Black.copy(alpha = 0.28f), androidx.compose.foundation.shape.CircleShape)
@@ -1553,13 +1617,11 @@ internal fun VideoPane(
                                     Icon(icon, "播放/暂停", tint = Color.White, modifier = Modifier.size(26.dp))
                                 }
                                 Spacer(Modifier.width(16.dp))
-                                Box(
-                                    Modifier.size(34.dp).background(Color.Black.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape)
-                                        .clickable { controls.onStep(video.id, 1L) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(Icons.Default.FastForward, "前进", tint = Color.White, modifier = Modifier.size(18.dp))
-                                }
+                                RepeatStepButton(
+                                    icon = Icons.Default.FastForward,
+                                    contentDescription = "前进",
+                                    onStep = { controls.onStep(video.id, 1L) },
+                                )
                             }
                         }
                         }
@@ -1658,6 +1720,7 @@ internal fun VideoPane(
                                     controls.sourcePositionMs(video.id),
                                     controls.sourceDurationMs(video.id).coerceAtLeast(1L),
                                     controls.markers,
+                                    { dragTimeMs = it },
                                     { controls.onSourceSeekPreview(video.id, it) },
                                     { controls.onSourceSeekCommit(video.id, it) },
                                     { controls.onSourceSeekStart(video.id) },
@@ -1669,7 +1732,7 @@ internal fun VideoPane(
                                 )
                             }
                             Text(
-                                "${formatTime(controls.sourcePositionMs(video.id))}/${formatDuration(controls.sourceDurationMs(video.id))}",
+                                "${formatTime(dragTimeMs ?: controls.sourcePositionMs(video.id))}/${formatDuration(controls.sourceDurationMs(video.id))}",
                                 color = Color.White, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
                             )
                             Box {
@@ -1947,21 +2010,23 @@ internal fun PerformanceStrip(
     val colorSpec: androidx.compose.animation.core.FiniteAnimationSpec<Color> =
         if (rememberReducedMotion()) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(300)
     val animatedFpsColor by androidx.compose.animation.animateColorAsState(statusColor, colorSpec, label = "perfFps")
-    val animatedDriftColor by androidx.compose.animation.animateColorAsState(
-        if (anomaly) statusColor else MediaTokens.statusNormal, colorSpec, label = "perfDrift",
-    )
     Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         PerfCapsule("${display.actualFps} fps", animatedFpsColor)
         if (display.droppedFrames != "--") PerfCapsule("掉帧 ${display.droppedFrames}", Color.White)
-        // seek/缓冲期间 liveSync 断开会让漂移与 "--" 互切、与状态胶囊换位抖动——
-        // 保持最后已知漂移文本，状态胶囊用横向展开过渡
+        // seek/缓冲期间 liveSync 断开会让漂移与 "--" 互切：保留最后已知字串和
+        // 稳定不透明度；缓冲只是状态胶囊的职责，不再驱动漂移文字/颜色闪烁
         val lastDriftText = remember { mutableStateOf("--") }
         if (display.drift != "--") lastDriftText.value = display.drift
-        if (display.drift != "--") {
-            PerfCapsule("漂移 ${display.drift}", animatedDriftColor)
-        } else {
-            PerfCapsule("漂移 ${lastDriftText.value}", animatedDriftColor.copy(alpha = 0.6f))
-        }
+        val stableDriftColor by androidx.compose.animation.animateColorAsState(
+            targetValue = when (performance?.status) {
+                com.example.videocompare.playback.PerformanceStatus.ERROR -> MediaTokens.statusError
+                com.example.videocompare.playback.PerformanceStatus.WARNING -> MediaTokens.statusWarning
+                else -> MediaTokens.statusNormal
+            },
+            animationSpec = colorSpec,
+            label = "stableDrift",
+        )
+        PerfCapsule("漂移 ${lastDriftText.value}", stableDriftColor)
         AnimatedVisibility(
             visible = hardAnomaly,
             enter = expandHorizontally(),
