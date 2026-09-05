@@ -130,6 +130,7 @@ import kotlinx.coroutines.channels.Channel
 @OptIn(ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity() {
     private companion object {
+        private const val REFERENCE_STEP_KEY = "reference"
         const val VIDEO_URIS_KEY = "video_uris"
         const val ORIENTATION_KEY = "screen_orientation"
         const val POSITION_KEY = "logical_position"
@@ -602,13 +603,14 @@ class MainActivity : ComponentActivity() {
                              onToggleSourcePlay = { sourceId ->
                                  val activeRange = players.take(selectedUris.size)
                                  val allEnded = activeRange.isNotEmpty() && activeRange.all { it.playbackState == Player.STATE_ENDED }
-                                 if (allEnded) {
-                                     // 全部播完：逻辑轴已在尾部，单路 seek 尾部会瞬间再 ENDED（死路）——
-                                     // 任何播放入口都升级为全局重播（全部回 0 重来）
-                                     togglePlayback()
-                                 } else {
-                                     // 部分 ENDED（短路先播完）：该路 seek 回逻辑轴当前位重新入队，继续同步
-                                     coordinator.toggleSourcePlay(sourceId, logicalPositionMs)
+                                 when {
+                                     // 全部播完：逻辑轴已在尾部，任何播放入口都升级为全局重播
+                                     allEnded -> togglePlayback()
+                                     // 异步档或该路独立：单路语义（含短路从头重看，协调器内处理）
+                                     allSourcesAsync || coordinator.isSourceDetached(sourceId) ->
+                                         coordinator.toggleSourcePlay(sourceId, logicalPositionMs)
+                                     // 同步档：全局播放/暂停（同步档所有操作=全局操作）
+                                     else -> togglePlayback()
                                  }
                              },
                              isEnded = { sourceId -> coordinator.isSourceEnded(sourceId) },
@@ -1769,21 +1771,38 @@ class MainActivity : ComponentActivity() {
     private fun allActiveSourcesReady(): Boolean =
         com.example.videocompare.playback.PlaybackStartPolicy.canStart(readySourcesRequiredForPlay, readyStates)
 
+    /** 快速连步（长按）目标累加：seek settle 前逻辑位置不更新，基于它会重复/回退目标 */
+    private var lastStepAtMs = 0L
+    private val rapidStepTargets = mutableMapOf<String, Long>()
+
+    private fun stepTargetFor(key: String, current: Long, direction: Long, durationMs: Long): Long {
+        val now = SystemClock.elapsedRealtime()
+        val rapid = now - lastStepAtMs < 600L
+        lastStepAtMs = now
+        val base = if (rapid) rapidStepTargets[key] ?: current else current
+        val target = base + direction * effectiveStepMs()
+        val bounded = if (durationMs > 0L) target.coerceIn(0L, durationMs) else target.coerceAtLeast(0L)
+        rapidStepTargets[key] = bounded
+        return bounded
+    }
+
     private fun step(direction: Long) = seek(
-        (logicalPositionMs + direction * effectiveStepMs()).coerceAtLeast(0L),
+        stepTargetFor(REFERENCE_STEP_KEY, logicalPositionMs, direction, durationMs),
     )
 
-    /** 单路步进：同步档带动全局时间轴；异步档仅本路（复用全局步进模式/步长）。 */
+
+
+    /** 单路步进：同步档带动全局时间轴（该路独立除外）；异步档仅本路（复用全局步进模式/步长）。 */
     private fun stepSource(videoId: String, direction: Long) {
-        if (!allSourcesAsync) {
+        if (!allSourcesAsync && !coordinator.isSourceDetached(videoId)) {
             step(direction)
             return
         }
-        val current = coordinator.sourcePositionMs(videoId)
-        val duration = coordinator.sourceDurationMs(videoId)
-        val target = current + direction * effectiveStepMs()
-        val bounded = if (duration > 0L) target.coerceIn(0L, duration) else target.coerceAtLeast(0L)
-        coordinator.seekSource(videoId, bounded, nowMs = SystemClock.elapsedRealtime())
+        coordinator.seekSource(
+            videoId,
+            stepTargetFor(videoId, coordinator.sourcePositionMs(videoId), direction, coordinator.sourceDurationMs(videoId)),
+            nowMs = SystemClock.elapsedRealtime(),
+        )
     }
 
     /** tile 菜单「回到同步」：该路清独立速度、对齐到逻辑位置并恢复播放状态 */

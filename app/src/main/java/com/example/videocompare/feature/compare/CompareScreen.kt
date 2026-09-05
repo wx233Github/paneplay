@@ -1212,7 +1212,8 @@ private fun RepeatStepButton(
                             repeated = true
                             while (isActive) {
                                 latestOnStep()
-                                delay(100)
+                                // 280ms：低于它全局 seek 时序消化不了，会形成 seek 风暴
+                                delay(280)
                             }
                         }
                         var released = false
@@ -1466,12 +1467,14 @@ internal fun VideoPane(
     var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
     var speedMenuOpen by remember(video.id) { mutableStateOf(false) }
     var dragTimeMs by remember(video.id) { mutableStateOf<Long?>(null) }
+    // 步进（含长按重复）刷新自动隐藏计时：长按期间控制层不消失
+    var stepTick by remember(video.id) { mutableStateOf(0) }
     var tileFocused by remember(video.id) { mutableStateOf(false) }
     val tileInteractionSource = remember(video.id) { MutableInteractionSource() }
     val tileHovered by tileInteractionSource.collectIsHoveredAsState()
     val showSurfaceControls = controls.enabled && (controlsVisible || tileFocused || tileHovered)
     val reducedMotion = rememberReducedMotion()
-    LaunchedEffect(video.id, controls.isSourcePlaying(video.id)) {
+    LaunchedEffect(video.id, controls.isSourcePlaying(video.id), stepTick) {
         if (controls.isSourcePlaying(video.id)) {
             delay(2000)
             controlsVisible = false
@@ -1601,7 +1604,7 @@ internal fun VideoPane(
                                 RepeatStepButton(
                                     icon = Icons.Default.FastRewind,
                                     contentDescription = "后退",
-                                    onStep = { controls.onStep(video.id, -1L) },
+                                    onStep = { stepTick++; controls.onStep(video.id, -1L) },
                                 )
                                 Spacer(Modifier.width(16.dp))
                                 Box(
@@ -1620,7 +1623,7 @@ internal fun VideoPane(
                                 RepeatStepButton(
                                     icon = Icons.Default.FastForward,
                                     contentDescription = "前进",
-                                    onStep = { controls.onStep(video.id, 1L) },
+                                    onStep = { stepTick++; controls.onStep(video.id, 1L) },
                                 )
                             }
                         }
