@@ -116,7 +116,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 - 工具条三段式：左固定「播放全部」、右固定「切换布局」，中间滑动区顺序 = 同步/异步 → 同步恢复 → 音量 → 亮度 → 屏幕方向 → 控制 → 检查；「检查」是检查页唯一入口。
 - 音量/亮度 popover：320dp（coerceAtMost maxWidth-16），锚定对应工具条按钮（竖屏水平居中、横屏贴列左缘），surfaceContainerLowest(alpha 0.88)；单路音量条嵌对应 tile 底部控制层上方。三条音量 bar 共享规格：圆角 12dp、高 40dp、左右 padding 12dp、间距 10dp、图标 20dp、数值区 42dp。
-- 面板内触发的操作反馈用面板内嵌状态行 panelMessage（顶层 Snackbar 会被浮层/Sheet 遮挡），3.5s 自动清除且撤销暂存随之作废；Snackbar 保留给导入/导出等非面板场景。
+- 面板内触发的操作反馈用面板内嵌状态行 panelMessage（顶层 Snackbar 会被浮层/Sheet 遮挡），3.5s 自动清除且撤销暂存随之作废；Snackbar 保留给导入/导出等非面板场景。跨屏瞬时反馈走 MainActivity 顶层 TopLevelSnackbarHost（window-level Popup，能盖过 Dialog/BottomSheet 窗口）；Snackbar 滑动关闭超阈值触发且保留撤销动作。
 - 播放页视频控件默认隐藏（controlsVisible 初始 false），换源按钮同受显隐控制；Popup 锚定 horizontalScroll 内子元素会错乱——弹层必须提升为窗口级定位。
 - 检查页移动端画面容器固定 16:9；指标初始为空，点击「分析当前帧」后才显示，禁止预填演示数据。
 - 图标语义：同步分区 Sync、画面覆盖 Visibility、同步/异步状态 CallMerge/CallSplit（用户禁止用文字表达该状态）；操作反馈形态按语义择优（图标/文字/混合/着色），不强制图形化。
@@ -127,7 +127,10 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 ### 数据与构建验证
 
+- 组件映射：分屏 SplitComparisonSurface / 紧凑同屏 CompactComparisonSurface / 同画布 CroppedComparisonSurface，三者共用 SharedComparisonSurface；项目库与对比页设置弹窗共用 SettingsDialogContent。
+- REF 唯一性由角色变更、导入确认与会话恢复三处共同维护（恰好一个 REF）；选择新 REF 自动降级旧参考路，角色点击同步更新 sourceRoles 与 referenceSource。
 - 会话 codec 追加式演进：新字段追加末尾，旧会话缺字段按默认读；detached 当前位置不跨应用持久化，但 Activity/播放器重建期间保留。
+- 步长预设 40ms/200ms/1s；FPS 模式按参考路实际帧率算单帧时长，s 模式以秒展示、毫秒执行。
 - 缩略图：VideoThumbnailReader 最大宽 512 无缓存，HomeScreen 持 LruCache(64) 键 uri。
 - 保守播放判定按单帧像素量（3168×1440 这类横竖均低于 3840/2160 的 4K 级必须命中）。
 - **真机解码墙（实测）**：3168×1440@30（15.2Mbps）与 1440×3168@60 的 HEVC 多路解码 fps 仅 2.3/1.1 且掉帧 0——多路卡顿源于解码器产不动帧，不是 LoadControl/缓冲配置问题，别往缓冲调参方向修。
