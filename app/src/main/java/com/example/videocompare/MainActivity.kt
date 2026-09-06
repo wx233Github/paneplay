@@ -1574,8 +1574,11 @@ class MainActivity : ComponentActivity() {
     private fun startPositionUpdates() {
         positionJob = lifecycleScope.launch {
             while (isActive) {
+                // 控制面板打开时整轮降频：面板挡住大半屏幕，tile 时间显示 250ms 精度足够，
+                // 重组量减半以上（面板滑动掉帧的主驱动=每 50ms 逻辑位置回写触发全 item 重组）
+                val loopDelayMs = if (controlDrawerOpen) 250L else 50L
                 if (selectedUris.size < 2) {
-                    delay(50L)
+                    delay(loopDelayMs)
                     continue
                 }
                 coordinator.updateSeekProgress(SystemClock.elapsedRealtime())
@@ -1607,7 +1610,9 @@ class MainActivity : ComponentActivity() {
                     delay(50L)
                     continue
                 }
-                val seekApplying = isSeeking || coordinator.hasPendingPositionCorrection
+                val seekApplying = isSeeking || coordinator.hasPendingPositionCorrection ||
+                    // 长按连发中：参考路渲染帧位置滞后于累加目标，回写会把显示拉回旧值（时间倒退）
+                    isHoldStepping() || SystemClock.elapsedRealtime() - lastStepAtMs < 600L
                 if (!seekApplying) {
                     val refLogical = ReferencePosition.logicalPosition(
                         runCatching { players[referenceIndex].currentPosition }.getOrDefault(0L),
@@ -1686,7 +1691,7 @@ class MainActivity : ComponentActivity() {
                 } else if (isPlaying && !seekApplying && activePlayersReady) {
                     coordinator.correctDrift(logicalPositionMs, nowMs = SystemClock.elapsedRealtime())
                 }
-                delay(50L)
+                delay(loopDelayMs)
             }
         }
     }
@@ -1785,6 +1790,9 @@ class MainActivity : ComponentActivity() {
 
     private fun startHoldStep(sourceId: String, forward: Boolean) {
         val detached = coordinator.isSourceDetached(sourceId)
+        synchronized(holdStepLock) { holdStepActive.add(sourceId) }
+        // 清掉长按前可能残留的时序状态：轻量连发与 inFlightSeek 互斥
+        coordinator.abandonPendingSeek()
         if (forward) {
             if (holdFastRestore.containsKey(sourceId)) return
             val speed = if (detached) coordinator.sourcePlaybackSpeed(sourceId) else playbackSpeed
@@ -1817,6 +1825,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun endHoldStep(sourceId: String, forward: Boolean) {
+        synchronized(holdStepLock) { holdStepActive.remove(sourceId) }
+        // 恢复播放前清场：连发期间残留的 inFlightSeek 会吞掉 playAt（松手不恢复的根因）
+        coordinator.abandonPendingSeek()
         val detached = coordinator.isSourceDetached(sourceId)
         if (forward) {
             val restore = holdFastRestore.remove(sourceId) ?: return
@@ -1836,6 +1847,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** 长按 hold 进行中的路：连发步进走轻量直驱（绕协调器时序）+ 抑制参考路位置回写 */
+    private val holdStepActive = mutableSetOf<String>()
+    private val holdStepLock = Any()
+
+    private fun isHoldStepping(): Boolean = synchronized(holdStepLock) { holdStepActive.isNotEmpty() }
+
     /** 快速连步（长按）目标累加：seek settle 前逻辑位置不更新，基于它会重复/回退目标 */
     private var lastStepAtMs = 0L
     private val rapidStepTargets = mutableMapOf<String, Long>()
@@ -1851,23 +1868,34 @@ class MainActivity : ComponentActivity() {
         return bounded
     }
 
-    private fun step(direction: Long) = seek(
-        stepTargetFor(REFERENCE_STEP_KEY, logicalPositionMs, direction, durationMs),
-    )
+    private fun step(direction: Long) {
+        val target = stepTargetFor(REFERENCE_STEP_KEY, logicalPositionMs, direction, durationMs)
+        if (isHoldStepping()) {
+            // 长按连发（全局步进）：轻量直驱，逻辑位置由 stepTargetFor 累加直接生效
+            logicalPositionMs = target
+            coordinator.stepSeekAll(target, SystemClock.elapsedRealtime())
+        } else {
+            seek(target)
+        }
+    }
 
 
 
     /** 单路步进：同步档带动全局时间轴（该路独立除外）；异步档仅本路（复用全局步进模式/步长）。 */
     private fun stepSource(videoId: String, direction: Long) {
-        if (!allSourcesAsync && !coordinator.isSourceDetached(videoId)) {
+        val nowMs = SystemClock.elapsedRealtime()
+        val detached = coordinator.isSourceDetached(videoId)
+        if (!allSourcesAsync && !detached) {
             step(direction)
             return
         }
-        coordinator.seekSource(
-            videoId,
-            stepTargetFor(videoId, coordinator.sourcePositionMs(videoId), direction, coordinator.sourceDurationMs(videoId)),
-            nowMs = SystemClock.elapsedRealtime(),
-        )
+        val target = stepTargetFor(videoId, coordinator.sourcePositionMs(videoId), direction, coordinator.sourceDurationMs(videoId))
+        if (synchronized(holdStepLock) { videoId in holdStepActive }) {
+            // 长按连发：轻量直驱（seekSource 的 play/pause 切换+排队时序在连发下必然风暴）
+            coordinator.stepSeekSource(videoId, target, nowMs)
+        } else {
+            coordinator.seekSource(videoId, target, nowMs = nowMs)
+        }
     }
 
     /** tile 菜单「回到同步」：该路清独立速度、对齐到逻辑位置并恢复播放状态 */

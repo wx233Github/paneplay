@@ -108,6 +108,29 @@ class PlaybackCoordinator(
     fun isSourceDetached(sourceId: String): Boolean = sourceId in detachedSourceIds
 
     /**
+     * 步进专用轻量定位（连发场景）：各路直接 seekTo 同一逻辑目标、记节流时间防纠偏，
+     * 不走 pause/排队/统一恢复时序——350ms 连发下完整时序 settle 不齐，inFlightSeek
+     * 常挂会吞掉后续 playAt（表现=缓冲常驻、松手不恢复）。
+     */
+    fun stepSeekAll(logicalPositionMs: Long, nowMs: Long) {
+        val target = logicalPositionMs.coerceAtLeast(0L)
+        synchronizedPlayers().forEach { player ->
+            stepSeekPlayer(player, LogicalTime.playerPosition(target, offsetsMs[player.sourceId] ?: 0L, player.durationMs), nowMs)
+        }
+    }
+
+    fun stepSeekSource(sourceId: String, positionMs: Long, nowMs: Long) {
+        playersById[sourceId]?.let { stepSeekPlayer(it, positionMs, nowMs) }
+    }
+
+    private fun stepSeekPlayer(player: PlayerController, targetMs: Long, nowMs: Long) {
+        lastExplicitSeekAtMs[player.sourceId] = nowMs
+        pendingReseekTargets.remove(player.sourceId)
+        val bounded = if (player.durationMs > 0) targetMs.coerceIn(0L, player.durationMs) else targetMs.coerceAtLeast(0L)
+        player.seekTo(bounded)
+    }
+
+    /**
      * 单路回归同步（显式开关/菜单）：移出 detached、清速度覆盖、对齐到逻辑位置，
      * 并按 play 恢复播放状态（暂停态回归保持暂停，只对齐位置）。
      */
@@ -302,7 +325,7 @@ class PlaybackCoordinator(
         player.play()
     }
 
-    private fun abandonPendingSeek() {
+    fun abandonPendingSeek() {
         inFlightSeek = null
         queuedSeek = null
     }
@@ -379,7 +402,8 @@ class PlaybackCoordinator(
     }
 
     fun setPlaybackSpeed(speed: Float) {
-        basePlaybackSpeed = speed.coerceIn(0.25f, 2f)
+        // 上限 8f：长按快进临时变速走编程设置；UI 速度菜单仍限 0.5~2
+        basePlaybackSpeed = speed.coerceIn(0.25f, 8f)
         playersById.values.forEach { it.playbackSpeed = speedFor(it.sourceId) }
     }
 
@@ -392,7 +416,7 @@ class PlaybackCoordinator(
 
     /** 每路独立速度：多路不同速会漂移，纠偏基准按该路设置值 */
     fun setSourcePlaybackSpeed(sourceId: String, speed: Float) {
-        val clamped = speed.coerceIn(0.25f, 2f)
+        val clamped = speed.coerceIn(0.25f, 8f)
         sourcePlaybackSpeeds[sourceId] = clamped
         playersById[sourceId]?.let { it.playbackSpeed = clamped }
     }
