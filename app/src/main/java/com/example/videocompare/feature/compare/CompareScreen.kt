@@ -1490,13 +1490,15 @@ internal fun VideoPane(
     var dragTimeMs by remember(video.id) { mutableStateOf<Long?>(null) }
     // 步进（含长按重复）刷新自动隐藏计时：长按期间控制层不消失
     var stepTick by remember(video.id) { mutableStateOf(0) }
+    // 长按进行中（变速不触发 stepTick，需单独抑制自动隐藏，否则控制层隐身→手势取消→变速中断）
+    var holdActive by remember(video.id) { mutableStateOf(false) }
     var tileFocused by remember(video.id) { mutableStateOf(false) }
     val tileInteractionSource = remember(video.id) { MutableInteractionSource() }
     val tileHovered by tileInteractionSource.collectIsHoveredAsState()
     val showSurfaceControls = controls.enabled && (controlsVisible || tileFocused || tileHovered)
     val reducedMotion = rememberReducedMotion()
-    LaunchedEffect(video.id, controls.isSourcePlaying(video.id), stepTick, controlsVisible) {
-        if (controls.isSourcePlaying(video.id)) {
+    LaunchedEffect(video.id, controls.isSourcePlaying(video.id), stepTick, controlsVisible, holdActive) {
+        if (controls.isSourcePlaying(video.id) && !holdActive) {
             delay(2000)
             controlsVisible = false
         }
@@ -1626,8 +1628,8 @@ internal fun VideoPane(
                                     icon = Icons.Default.FastRewind,
                                     contentDescription = "后退",
                                     onStep = { stepTick++; controls.onStep(video.id, -1L) },
-                                    onHoldStart = { controls.onHoldStart(video.id, false) },
-                                    onHoldEnd = { controls.onHoldEnd(video.id, false) },
+                                    onHoldStart = { holdActive = true; controls.onHoldStart(video.id, false) },
+                                    onHoldEnd = { holdActive = false; controls.onHoldEnd(video.id, false) },
                                 )
                                 Spacer(Modifier.width(16.dp))
                                 Box(
@@ -1647,8 +1649,8 @@ internal fun VideoPane(
                                     icon = Icons.Default.FastForward,
                                     contentDescription = "前进",
                                     onStep = { stepTick++; controls.onStep(video.id, 1L) },
-                                    onHoldStart = { controls.onHoldStart(video.id, true) },
-                                    onHoldEnd = { controls.onHoldEnd(video.id, true) },
+                                    onHoldStart = { holdActive = true; controls.onHoldStart(video.id, true) },
+                                    onHoldEnd = { holdActive = false; controls.onHoldEnd(video.id, true) },
                                     // 前进=变速（不连发 step seek）：变速单独跑才是 drop-to-keyframe 不转圈
                                     holdRepeats = false,
                                 )
