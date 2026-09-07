@@ -1641,7 +1641,7 @@ internal fun VideoPane(
                                 RepeatStepButton(
                                     icon = Icons.Default.FastRewind,
                                     contentDescription = "后退",
-                                    onStep = { stepTick++; controls.onStep(video.id, -1L) },
+                                    onStep = { controlsVisible = true; stepTick++; controls.onStep(video.id, -1L) },
                                     onHoldStart = { holdActive = true; controls.onHoldStart(video.id, false) },
                                     onHoldEnd = { holdActive = false; controls.onHoldEnd(video.id, false) },
                                     onPressStart = { pressingActive = true },
@@ -1664,7 +1664,7 @@ internal fun VideoPane(
                                 RepeatStepButton(
                                     icon = Icons.Default.FastForward,
                                     contentDescription = "前进",
-                                    onStep = { stepTick++; controls.onStep(video.id, 1L) },
+                                    onStep = { controlsVisible = true; stepTick++; controls.onStep(video.id, 1L) },
                                     onHoldStart = { holdActive = true; controls.onHoldStart(video.id, true) },
                                     onHoldEnd = { holdActive = false; controls.onHoldEnd(video.id, true) },
                                     // 播放中=变速不连发；暂停态降级逐跳需连发 step seek
