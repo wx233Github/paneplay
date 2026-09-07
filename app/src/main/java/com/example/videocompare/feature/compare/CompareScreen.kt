@@ -2032,7 +2032,7 @@ internal fun PerformanceStrip(
     // （「徽章横跳/反复切换」真身）。整行冻结为单个「定位中」胶囊，导航结束即恢复。
     if (sync.navigating) {
         Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            PerfCapsule("定位中 ▸", MediaTokens.statusNormal)
+            PerfCapsule(if (sync.navigatingLabel.isNotEmpty()) sync.navigatingLabel else "定位中 ▸", MediaTokens.statusNormal)
         }
         return
     }

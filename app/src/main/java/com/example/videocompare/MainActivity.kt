@@ -1678,8 +1678,12 @@ class MainActivity : ComponentActivity() {
                     } else if (!isReady) {
                         syncTelemetry[sourceId] = SyncTelemetry()
                     }
-                    // 导航中（seek/hold/reseek）冻结徽章行：fps/漂移/状态瞬时值全无意义，防「缓冲↔正常」每 350ms 反复切换
-                    syncTelemetry[sourceId] = (syncTelemetry[sourceId] ?: SyncTelemetry()).copy(navigating = seekApplying)
+                    // 导航中（seek/hold/reseek）冻结徽章行：fps/漂移/状态瞬时值全无意义，防「缓冲↔正常」反复切换
+                    val navLabel = synchronized(holdStepLock) { holdNavigationMode[sourceId] }
+                    syncTelemetry[sourceId] = (syncTelemetry[sourceId] ?: SyncTelemetry()).copy(
+                        navigating = seekApplying,
+                        navigatingLabel = if (navLabel == NAV_FAST_FORWARD) "快进 ${"%.1f".format(holdSpeed)}x ▸" else if (navLabel == NAV_REWIND) "回看 ◂" else "",
+                    )
                     playbackTelemetry[sourceId] = runCatching {
                         renderTrackers[sourceId]?.snapshot(
                             SystemClock.elapsedRealtime(),
@@ -1816,6 +1820,10 @@ class MainActivity : ComponentActivity() {
     private val holdWasPlaying = mutableMapOf<String, Boolean>()
     /** 变速前进前各路速度/静音还原值 */
     private val holdFastRestore = mutableMapOf<String, Pair<Float, Boolean>>()
+    /** 长按导航模式：前进=变速快进显示倍率，后退=回看；用于导航期徽章标签 */
+    private val holdNavigationMode = mutableMapOf<String, String>()
+    private val NAV_FAST_FORWARD = "ff"
+    private val NAV_REWIND = "rw"
 
     private fun playerFor(sourceId: String) =
         sourceId.substringAfterLast('-').toIntOrNull()?.let { players.getOrNull(it) }
@@ -1828,7 +1836,10 @@ class MainActivity : ComponentActivity() {
      */
     private fun startHoldStep(sourceId: String, forward: Boolean) {
         com.example.videocompare.diagnostics.RuntimeLog.log("hold ${if (forward) "fwd" else "back"} src=$sourceId speed=${"%.1f".format(holdSpeed)}")
-        synchronized(holdStepLock) { holdStepActive.add(sourceId) }
+        synchronized(holdStepLock) {
+            holdStepActive.add(sourceId)
+            holdNavigationMode[sourceId] = if (forward) NAV_FAST_FORWARD else NAV_REWIND
+        }
         coordinator.abandonPendingSeek()
         val detached = coordinator.isSourceDetached(sourceId)
         // 记录长按前播放态（前进/后退共用一次捕获，供 endHold 恢复）
@@ -1862,7 +1873,10 @@ class MainActivity : ComponentActivity() {
 
     private fun endHoldStep(sourceId: String, forward: Boolean) {
         com.example.videocompare.diagnostics.RuntimeLog.log("hold-end ${if (forward) "fwd" else "back"} src=$sourceId")
-        synchronized(holdStepLock) { holdStepActive.remove(sourceId) }
+        synchronized(holdStepLock) {
+            holdStepActive.remove(sourceId)
+            holdNavigationMode.remove(sourceId)
+        }
         coordinator.abandonPendingSeek()
         val wasPlaying = holdWasPlaying.remove(sourceId) ?: return
         if (forward) {
