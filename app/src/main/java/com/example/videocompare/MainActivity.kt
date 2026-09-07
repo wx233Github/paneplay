@@ -139,6 +139,15 @@ import kotlinx.coroutines.channels.Channel
 
 @OptIn(ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        // 用户从系统授权页返回：若已获全部文件访问则自动关说明、直接进文件浏览器
+        if (allFilesAccessExplain && Environment.isExternalStorageManager()) {
+            allFilesAccessExplain = false
+            filePickerVisible = true
+        }
+    }
+
     private companion object {
         private const val REFERENCE_STEP_KEY = "reference"
 
