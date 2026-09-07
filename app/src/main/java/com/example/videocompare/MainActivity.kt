@@ -1639,9 +1639,14 @@ class MainActivity : ComponentActivity() {
                     continue
                 }
                 val seekApplying = isSeeking || coordinator.hasPendingPositionCorrection ||
-                    // 长按连发中：参考路渲染帧位置滞后于累加目标，回写会把显示拉回旧值（时间倒退）
+                    // 长按中（变速与逐跳）导航期徽章冻结/禁用漂移统计
                     isHoldStepping() || SystemClock.elapsedRealtime() - lastStepAtMs < 600L
-                if (!seekApplying) {
+                // 进度条位置回写抑制只针对「逐跳轻量 seek」：参考路渲染帧位置滞后于累加目标，回写会把显示拉回旧值（时间倒退）；
+                // 变速是连续播放，参考路真实位置实时前进，放行回写——否则进度条静止、松手 seek 回没动过的旧逻辑位置（「回原点」）
+                val holdStepMode = isHoldStepping() && holdIsStepMode()
+                val suppressWriteback = isSeeking || coordinator.hasPendingPositionCorrection ||
+                    holdStepMode || (SystemClock.elapsedRealtime() - lastStepAtMs < 600L && !isHoldStepping())
+                if (!suppressWriteback) {
                     val refLogical = ReferencePosition.logicalPosition(
                         runCatching { players[referenceIndex].currentPosition }.getOrDefault(0L),
                         offsetsMs[referenceSource] ?: 0L,
@@ -1939,6 +1944,11 @@ class MainActivity : ComponentActivity() {
     private val holdStepLock = Any()
 
     private fun isHoldStepping(): Boolean = synchronized(holdStepLock) { holdStepActive.isNotEmpty() }
+
+    /** 长按连发是否逐跳模式：变速为连续播放（参考路实时前进），逐跳轻量 seek 才需抑制位置回写 */
+    private fun holdIsStepMode(): Boolean = synchronized(holdStepLock) {
+        holdNavigationMode.values.any { it == NAV_REWIND || it == NAV_FORWARD_STEP }
+    }
 
     /** 快速连步（长按）目标累加：seek settle 前逻辑位置不更新，基于它会重复/回退目标 */
     private var lastStepAtMs = 0L
