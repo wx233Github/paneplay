@@ -1,6 +1,11 @@
 package com.example.videocompare
 
 import android.content.Intent
+import androidx.core.content.FileProvider
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -131,6 +136,9 @@ import kotlinx.coroutines.channels.Channel
 class MainActivity : ComponentActivity() {
     private companion object {
         private const val REFERENCE_STEP_KEY = "reference"
+
+        /** 分享导出的临时目录（cacheDir 下） */
+        private const val INTERNAL_EXPORT_DIR = "export"
 
         /** 默认长按速度（×）：2x 起步，兼顾多路解码余量（过高倍率多路会撞解码墙） */
         private const val DEFAULT_HOLD_SPEED = 2f
@@ -383,28 +391,24 @@ class MainActivity : ComponentActivity() {
     var exportFeedback by mutableStateOf<String?>(null)
         private set
 
-    private val createCrashReport = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        val report = crashReporter.read()
-        if (uri == null || report == null) return@registerForActivityResult
-        val saved = runCatching {
-            contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(report) } ?: error("无法写入报告")
-        }.isSuccess
-        exportFeedback = if (saved) "崩溃报告已导出" else "崩溃报告导出失败"
-        if (saved) crashReporter.clear()
-    }
-
-    private val createRuntimeLog = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri == null) return@registerForActivityResult
-        val saved = runCatching {
-            contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { w ->
-                w.appendLine("观澜运行日志 ${BuildConfig.VERSION_NAME}")
-                w.appendLine(runtimeLogContextHeader())
-                w.appendLine("---")
-                w.appendLine(com.example.videocompare.diagnostics.RuntimeLog.dump())
-            } ?: error("无法写入日志")
-        }.isSuccess
-        if (saved) com.example.videocompare.diagnostics.RuntimeLog.clear()
-        exportFeedback = if (saved) "运行日志已导出，记录已停止" else "运行日志导出失败"
+    /**
+     * 导出=系统分享（ACTION_SEND，直接发微信/邮件），FileProvider 提供内容 URI。
+     * 写 cacheDir/export/<name> + 时间戳文件名，分享成功即视为导出。
+     */
+    private fun shareExport(name: String, content: String) {
+        val dir = File(cacheDir, INTERNAL_EXPORT_DIR)
+        runCatching { dir.mkdirs() }
+        val file = File(dir, name)
+        val written = runCatching { file.writeText(content) }.isSuccess
+        if (!written) { exportFeedback = "导出失败：无法写入临时文件"; return }
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, name)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, "分享诊断文件"))
     }
 
     private val pickVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -940,7 +944,7 @@ class MainActivity : ComponentActivity() {
                          onSelectVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
                         sessions = remember(sessionRevision) { sessionStore.loadAll() },
                         crashReportAvailable = crashReporter.hasReport(),
-                        onExportCrashReport = { createCrashReport.launch("video-compare-crash.txt") },
+                        onExportCrashReport = ::exportCrashReport,
                         onExportRuntimeLog = ::exportRuntimeLog,
                         onMarkLog = ::markRuntimeLog,
                         exportFeedback = exportFeedback,
@@ -2224,7 +2228,20 @@ class MainActivity : ComponentActivity() {
     }
 
     fun exportRuntimeLog() {
-        createRuntimeLog.launch("guanlan-runtime-log.txt")
+        val name = "guanlan-runtime-log_" + SimpleDateFormat("MMdd-HHmm", Locale.US).format(Date()) + ".txt"
+        val content = buildString {
+            appendLine("观澜运行日志 ${BuildConfig.VERSION_NAME}")
+            appendLine(runtimeLogContextHeader())
+            appendLine("--- 运行日志 ---")
+            appendLine(com.example.videocompare.diagnostics.RuntimeLog.dump())
+            crashReporter.read()?.let { report ->
+                appendLine("--- 崩溃报告 ---")
+                appendLine(report)
+            }
+        }
+        shareExport(name, content)
+        com.example.videocompare.diagnostics.RuntimeLog.clear()
+        exportFeedback = "运行日志已导出（含崩溃报告），记录已停止"
     }
 
     /** 导出头：设备/系统/会话上下文，让日志脱离手机也能读因果 */

@@ -6,8 +6,8 @@ import kotlin.math.max
 
 /**
  * 运行时帧耗时采样器：Choreographer 逐帧测距。
- * 每帧若渲染超过 [JANK_THRESHOLD_MS]（掉帧）就记一条 RuntimeLog，附带当前界面
- * tag（panel/settings/toolbar/idle），精确抓「在哪个界面掉帧」——比汇总更能定位。
+ * 掉帧（>32ms）按「当前界面 tag + 连续 burst」合并记录为
+ * `jank[@panel] x3 max=52ms`——既精确定位「在哪滑掉帧」，又不刷屏淹没其它日志。
  */
 object FrameJankSampler {
     /** 60Hz 一帧 16.7ms；>32ms 即至少掉 1 帧 */
@@ -19,20 +19,39 @@ object FrameJankSampler {
 
     @Volatile private var running = false
     private var lastFrameNanos = 0L
-    private var maxJankMs = 0
+
+    // burst 聚合
+    private var burstSurface = ""
+    private var burstCount = 0
+    private var burstMaxMs = 0
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             if (lastFrameNanos != 0L) {
                 val durMs = (frameTimeNanos - lastFrameNanos) / 1_000_000L
                 if (durMs > JANK_THRESHOLD_MS) {
-                    maxJankMs = max(maxJankMs, durMs.toInt())
-                    RuntimeLog.log("jank[@${currentSurface}] ${durMs}ms")
+                    // 归属变化则先结算上一 burst
+                    if (burstSurface.isNotEmpty() && burstSurface != currentSurface) flushBurst()
+                    burstSurface = currentSurface
+                    burstCount++
+                    burstMaxMs = max(burstMaxMs, durMs.toInt())
+                } else {
+                    // 连续帧恢复则当前 burst 结算
+                    if (burstCount > 0) flushBurst()
                 }
             }
             lastFrameNanos = frameTimeNanos
             if (running) Choreographer.getInstance().postFrameCallback(this)
         }
+    }
+
+    private fun flushBurst() {
+        if (burstCount > 0) {
+            RuntimeLog.log("jank[@${burstSurface}] x$burstCount max=${burstMaxMs}ms")
+        }
+        burstSurface = ""
+        burstCount = 0
+        burstMaxMs = 0
     }
 
     fun start() {
@@ -43,5 +62,6 @@ object FrameJankSampler {
 
     fun stop() {
         running = false
+        flushBurst()
     }
 }
