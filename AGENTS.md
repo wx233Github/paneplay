@@ -190,6 +190,8 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 **2026-09-07 轮（commit 3b45f1d）**：① 徽章行删掉状态胶囊（正常/注意/异常文字）——颜色反馈保留在 fps/漂移胶囊；缓冲/未就绪/暂停/错误不再有字面提示（中心转圈/播放键/黑屏区兜底），`statusLabel()` 死代码一并删。② 单点进退也改用轻量直驱 `stepSeekAll`（原走全局 `seek()` 完整时序 → 全路 pause→seek→就绪→统一 play 的 settle 顿感）；`seekApplying` 冻结徽章改用 `lastStepWasRapid`（连发 burst/长按才冻结，单点不进「定位中」）。
 
+**角色弱化（2026-09-08，commit c6cbaa1）**：SourceRole 增 `UNASSIGNED` 第四态（未分配，默认灰●）；导入默认 `[参考 + 未分配×N]`，不再强制给非参考路贴"超分/补帧"——检查页/控制面板/预览对未分配路只显示 `视频 x`，显式分配超分/补帧才显示后缀。徽章统一●，色系区分角色：参考青(teal 0xFF4FD6C9 独立色系)/超分橙/补帧粉/未分配灰，去 REF 文字与序号。角色对话框含"未分配"（清除已分配），REF 路禁清除（锚恒定，assignRole/normalize 保证恰好一个 REF）。导入确认环节已删（导入直进播放器），`VideoImportConfirmationSheet.kt` 死代码删除。会话 sourceRoles 兼容旧。
+
 **关键日志事实**（第 4 份日志起 onDiagnostic 已接 RuntimeLog，`coord:`/`reseeek`/`audioSel` 可见）：正常播放零重新缓冲；漂移 reseek 只在 video-3（27fps 异帧率路）偶发；跳进/变速是唯一缓冲源；徽章横跳=状态胶囊动画/文字翻转（已用常显+导航冻结根治）。
 
 **真机设备**：OnePlus PJD110，Android 16 (API36)，骁龙 8 Gen 3，4×720p SDR (24/25/27fps 异构)。
