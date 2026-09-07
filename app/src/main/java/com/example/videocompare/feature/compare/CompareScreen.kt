@@ -2026,6 +2026,14 @@ internal fun PerformanceStrip(
         isReady,
         isPlaying,
     )
+    // 导航中（seek/hold/reseek）：fps/漂移/状态瞬时值无意义且会每 350ms 反复切换
+    // （「徽章横跳/反复切换」真身）。整行冻结为单个「定位中」胶囊，导航结束即恢复。
+    if (sync.navigating) {
+        Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            PerfCapsule("定位中 ▸", MediaTokens.statusNormal)
+        }
+        return
+    }
     val liveDriftMs = kotlin.math.abs(sync?.driftMs ?: 0L)
     val statusColor = when {
         telemetry.errorMessage != null -> MediaTokens.statusError

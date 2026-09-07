@@ -1678,6 +1678,8 @@ class MainActivity : ComponentActivity() {
                     } else if (!isReady) {
                         syncTelemetry[sourceId] = SyncTelemetry()
                     }
+                    // 导航中（seek/hold/reseek）冻结徽章行：fps/漂移/状态瞬时值全无意义，防「缓冲↔正常」每 350ms 反复切换
+                    syncTelemetry[sourceId] = (syncTelemetry[sourceId] ?: SyncTelemetry()).copy(navigating = seekApplying)
                     playbackTelemetry[sourceId] = runCatching {
                         renderTrackers[sourceId]?.snapshot(
                             SystemClock.elapsedRealtime(),
