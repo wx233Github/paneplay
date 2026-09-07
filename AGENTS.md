@@ -192,6 +192,8 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 **角色弱化（2026-09-08，commit c6cbaa1）**：SourceRole 增 `UNASSIGNED` 第四态（未分配，默认灰●）；导入默认 `[参考 + 未分配×N]`，不再强制给非参考路贴"超分/补帧"——检查页/控制面板/预览对未分配路只显示 `视频 x`，显式分配超分/补帧才显示后缀。徽章统一●，色系区分角色：参考青(teal 0xFF4FD6C9 独立色系)/超分橙/补帧粉/未分配灰，去 REF 文字与序号。角色对话框含"未分配"（清除已分配），REF 路禁清除（锚恒定，assignRole/normalize 保证恰好一个 REF）。导入确认环节已删（导入直进播放器），`VideoImportConfirmationSheet.kt` 死代码删除。会话 sourceRoles 兼容旧。
 
+**自研文件浏览器（2026-09-08，commit 82d3956）**：导入入口由系统 OpenMultipleDocuments 改为自研 `FilePickerDialog`（feature/filepicker/）——目录树浏览 + 全盘扫描清单双 Tab + 「显示隐藏」开关，2~4 路多选导入；需 `MANAGE_EXTERNAL_STORAGE`（manifest 已加；未授权先弹说明→跳系统全部文件访问设置，`openAllFilesAccessSettings`）。扩展名集 mp4/mkv/webm/mov/avi/m2ts/ts/flv/wmv/m4v；返回绝对路径→`Uri.fromFile`→loadVideos（file:// 下 VideoMetadataReader 拿不到 metadata，徽章仅显示分辨率，未改 reader 支持 file://）。平滑实际码率：每路 `AnalyticsListener.onBandwidthEstimate` 累积 totalBytesLoaded→2.5s 窗口平均 bps，经 `CompareVideo.liveBitrateBps` 覆盖徽章元数据 bitrate（media3 1.10 AnalyticsListener 无 onPlaybackStats，用 onBandwidthEstimate）。系统 OpenDocument 仍用于单路换源。
+
 **关键日志事实**（第 4 份日志起 onDiagnostic 已接 RuntimeLog，`coord:`/`reseeek`/`audioSel` 可见）：正常播放零重新缓冲；漂移 reseek 只在 video-3（27fps 异帧率路）偶发；跳进/变速是唯一缓冲源；徽章横跳=状态胶囊动画/文字翻转（已用常显+导航冻结根治）。
 
 **真机设备**：OnePlus PJD110，Android 16 (API36)，骁龙 8 Gen 3，4×720p SDR (24/25/27fps 异构)。
