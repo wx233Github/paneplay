@@ -188,6 +188,8 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 **2026-09-07 晚拍板（commit 5df5606 落定）**：保留「变速 + drop-frame」作为播放中快进（真机已证不转圈）；**暂停态长按前进降级为逐跳连发**（与后退同机制）。变速在暂停态只设速度、ExoPlayer 不渲染新帧→画面不动是内生限制，用降级消除而非硬改变速。根因修复四条：① RepeatStepButton 收尾包 try/finally——即便持按中控件离组/自动隐藏导致手势协程被取消，hold-end 也必在 finally 触发，杜绝变速残留（speed/静音/音频永久污染，日志曾实锤：变速后全程 speed=2.0、只有 `hold fwd` 无 `hold-end fwd`）；② 控制层自动隐藏抑制提前到着手(down)瞬间（新增 pressingActive，早于 350ms hold 生效），持按全程控件常驻；③ 前进钮 `holdRepeats` 依播放态动态（播放=变速不连发，暂停=逐跳连发），startHoldStep/endHoldStep 按 playing 分支；④ 工具栏同步恢复反馈改走全局 statusMessage（原 panelMessage 仅抽屉打开时可见→无反馈）。真机待验：播放中长按前进松手恢复原速且不断留、暂停中长按前进逐跳推进、徽章「前进 ▸」、松开不回跳、长按期间控件不消失。历史教训：多次单点回退旧行为都带回旧 bug（隐式部分回退即回归），要整链改就一次性定清。**变速期进度条位置回写**：必须放行（参考路实时前进，否则松手回原点）。抑制位不能用 `isSeeking`——该属性含 `isHoldStepping()`，变速时恒 true 会把放行反杀；须用 coordinator 原始 seek 分量（hasPendingSeek / isSeekResumePending / hasPendingPositionCorrection）+ 仅逐跳的 holdStepMode。
 
+**2026-09-07 轮（commit 3b45f1d）**：① 徽章行删掉状态胶囊（正常/注意/异常文字）——颜色反馈保留在 fps/漂移胶囊；缓冲/未就绪/暂停/错误不再有字面提示（中心转圈/播放键/黑屏区兜底），`statusLabel()` 死代码一并删。② 单点进退也改用轻量直驱 `stepSeekAll`（原走全局 `seek()` 完整时序 → 全路 pause→seek→就绪→统一 play 的 settle 顿感）；`seekApplying` 冻结徽章改用 `lastStepWasRapid`（连发 burst/长按才冻结，单点不进「定位中」）。
+
 **关键日志事实**（第 4 份日志起 onDiagnostic 已接 RuntimeLog，`coord:`/`reseeek`/`audioSel` 可见）：正常播放零重新缓冲；漂移 reseek 只在 video-3（27fps 异帧率路）偶发；跳进/变速是唯一缓冲源；徽章横跳=状态胶囊动画/文字翻转（已用常显+导航冻结根治）。
 
 **真机设备**：OnePlus PJD110，Android 16 (API36)，骁龙 8 Gen 3，4×720p SDR (24/25/27fps 异构)。
