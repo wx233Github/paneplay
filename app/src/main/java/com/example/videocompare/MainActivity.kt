@@ -459,6 +459,7 @@ class MainActivity : ComponentActivity() {
             Media3PlayerController("video-$index", player)
         }) { message ->
             Log.d("VideoCompare", message)
+            com.example.videocompare.diagnostics.RuntimeLog.log("coord: $message")
         }
         attachPlayerListeners()
         startPositionUpdates()
@@ -1346,6 +1347,7 @@ class MainActivity : ComponentActivity() {
             Media3PlayerController("video-$index", player)
         }) { message ->
             Log.d("VideoCompare", message)
+            com.example.videocompare.diagnostics.RuntimeLog.log("coord: $message")
         }
         attachPlayerListeners()
         if (selectedUris.size >= 2) {
@@ -1415,7 +1417,10 @@ class MainActivity : ComponentActivity() {
             repeat(4) { players += createExoPlayer() }
             coordinator = PlaybackCoordinator(players.mapIndexed { i, player ->
                 Media3PlayerController("video-$i", player)
-            }) { message -> Log.d("VideoCompare", message) }
+            }) { message ->
+                Log.d("VideoCompare", message)
+                com.example.videocompare.diagnostics.RuntimeLog.log("coord: $message")
+            }
             attachPlayerListeners()
             readyStates.clear()
             bufferStartsAtMs.clear()
@@ -1805,7 +1810,6 @@ class MainActivity : ComponentActivity() {
         com.example.videocompare.playback.PlaybackStartPolicy.canStart(readySourcesRequiredForPlay, readyStates)
 
     /** 长按快进（4x 临时变速+静音）/长按后退（临时暂停+连发定位）的恢复现场 */
-    private val holdFastRestore = mutableMapOf<String, Pair<Float, Boolean>>()
     private val holdRewindWasPlaying = mutableMapOf<String, Boolean>()
 
     private fun playerFor(sourceId: String) =
@@ -1823,25 +1827,8 @@ class MainActivity : ComponentActivity() {
         coordinator.abandonPendingSeek()
         val detached = coordinator.isSourceDetached(sourceId)
         if (forward) {
-            // 前进=变速（holdSpeed ×）挂静音：无音频时钟，由解码器按最大能力送帧 → 位置照走不缓冲
-            if (holdFastRestore.containsKey(sourceId)) return
-            val speed = if (detached) coordinator.sourcePlaybackSpeed(sourceId) else playbackSpeed
-            val muted = if (detached) (sourceMutedSources[sourceId] ?: false) else isMuted
-            holdFastRestore[sourceId] = speed to muted
-            if (detached) {
-                with(coordinator) {
-                    setSourcePlaybackSpeed(sourceId, holdSpeed)
-                    setSourceMuted(sourceId, true)
-                    // 真正禁音轨（移除音频时钟让视频自由跑帧，否则高倍速转圈/缓冲）
-                    setAudioRenderingDisabled(sourceId)
-                }
-            } else {
-                // restoreAllSpeedsTo 清掉残留单路速度覆盖，变速才真正生效（speedFor 残留是「前进不生效」真因）
-                coordinator.restoreAllSpeedsTo(holdSpeed)
-                isMuted = true
-                coordinator.setMuted(true)
-                coordinator.setAudioRenderingDisabledAll()
-            }
+            // 前进=seek 跳进（日志实锤：变速在 4×720p 多路是解码墙→转圈/缓冲常驻）：
+            // 解码保持 1x，hold 重复步进按 holdSpeed 换算跳幅，由 RepeatStepButton 触发呈现快进观感
         } else if (!holdRewindWasPlaying.containsKey(sourceId)) {
             val wasPlaying = if (detached) (playerFor(sourceId)?.isPlaying ?: false) else isPlaying
             holdRewindWasPlaying[sourceId] = wasPlaying
@@ -1859,25 +1846,12 @@ class MainActivity : ComponentActivity() {
         com.example.videocompare.diagnostics.RuntimeLog.log("hold-end ${if (forward) "fwd" else "back"} src=$sourceId")
         synchronized(holdStepLock) { holdStepActive.remove(sourceId) }
         coordinator.abandonPendingSeek()
-        val detached = coordinator.isSourceDetached(sourceId)
         if (forward) {
-            val restore = holdFastRestore.remove(sourceId) ?: return
-            if (detached) {
-                with(coordinator) {
-                    setSourcePlaybackSpeed(sourceId, restore.first)
-                    setSourceMuted(sourceId, restore.second)
-                    coordinator.restoreAudioRendering()
-                }
-            } else {
-                coordinator.restoreAllSpeedsTo(restore.first)
-                isMuted = restore.second
-                coordinator.setMuted(restore.second)
-                coordinator.restoreAudioRendering()
-            }
+            // 变速已移除，前进 hold 无需恢复；只清 hold 标记
         } else {
             val wasPlaying = holdRewindWasPlaying.remove(sourceId) ?: return
             if (wasPlaying) {
-                if (detached) playerFor(sourceId)?.play() else togglePlayback()
+                if (coordinator.isSourceDetached(sourceId)) playerFor(sourceId)?.play() else togglePlayback()
             }
         }
     }
