@@ -429,6 +429,8 @@ class PlaybackCoordinator(
 
     private fun applyAudioSelection() {
         val allAudio = audioSourceId == null || audioSourceId == "all"
+        val enabledCountX = playersById.values.count { allAudio || it.sourceId == audioSourceId }
+        onDiagnostic("audioSel routes=$enabledCountX mode=${audioSourceId ?: "all"}")
         playersById.values.forEach { player ->
             val enabled = allAudio || player.sourceId == audioSourceId
             player.setAudioRenderingEnabled(enabled)

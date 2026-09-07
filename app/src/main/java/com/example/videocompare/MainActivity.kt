@@ -1588,6 +1588,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startPositionUpdates() {
+        com.example.videocompare.diagnostics.FrameJankSampler.start()
         positionJob = lifecycleScope.launch {
             while (isActive) {
                 // 控制面板打开时整轮降频：面板挡住大半屏幕，tile 时间显示 250ms 精度足够，
@@ -1811,6 +1812,7 @@ class MainActivity : ComponentActivity() {
      * 变速方案（4x）在 4 路同时拉满必然是解码墙 → BUFFERING 常驻，已弃。
      */
     private fun startHoldStep(sourceId: String, forward: Boolean) {
+        com.example.videocompare.diagnostics.RuntimeLog.log("hold ${if (forward) "fwd" else "back"} src=$sourceId speed=${"%.1f".format(holdSpeed)}")
         synchronized(holdStepLock) { holdStepActive.add(sourceId) }
         coordinator.abandonPendingSeek()
         val detached = coordinator.isSourceDetached(sourceId)
@@ -1848,6 +1850,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun endHoldStep(sourceId: String, forward: Boolean) {
+        com.example.videocompare.diagnostics.RuntimeLog.log("hold-end ${if (forward) "fwd" else "back"} src=$sourceId")
         synchronized(holdStepLock) { holdStepActive.remove(sourceId) }
         coordinator.abandonPendingSeek()
         val detached = coordinator.isSourceDetached(sourceId)
