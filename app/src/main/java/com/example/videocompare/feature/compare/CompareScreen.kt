@@ -302,6 +302,9 @@ fun CompareScreen(
     onStepModeChange: (StepMode) -> Unit,
     playbackSpeed: Float,
     onPlaybackSpeedChange: (Float) -> Unit,
+    /** 长按快进速度（×）：前进=变速倍率，后退=回看跳幅 */
+    holdSpeed: Float,
+    onHoldSpeedChange: (Float) -> Unit,
     onChooseVideos: () -> Unit,
     /** 工具条方向键直接切换：竖↔横（ MainActivity 依据当前实际方向决定目标） */
     onToggleScreenOrientation: () -> Unit = {},
@@ -462,6 +465,8 @@ fun CompareScreen(
             referenceFrameRate = referenceFrameRate,
             playbackSpeed = playbackSpeed,
             onPlaybackSpeedChange = onPlaybackSpeedChange,
+            holdSpeed = holdSpeed,
+            onHoldSpeedChange = onHoldSpeedChange,
             onStepModeChange = onStepModeChange,
             liveComparisonMode = liveComparisonMode,
             onLiveComparisonModeChange = onLiveComparisonModeChange,
@@ -2037,10 +2042,13 @@ internal fun PerformanceStrip(
         // 稳定不透明度；缓冲只是状态胶囊的职责，不再驱动漂移文字/颜色闪烁
         val lastDriftText = remember { mutableStateOf("--") }
         if (display.drift != "--") lastDriftText.value = display.drift
+        // 漂移颜色直接跟实时 |drift|（脱离带 2s 滞后的 WARNING 状态树）——
+        // 滞后的异常回归循环会让颜色按秒级周期在 橙↔绿 横跳（用户实锤）。
+        val liveDriftMs = kotlin.math.abs(sync?.driftMs ?: 0L)
         val stableDriftColor by androidx.compose.animation.animateColorAsState(
-            targetValue = when (performance?.status) {
-                com.example.videocompare.playback.PerformanceStatus.ERROR -> MediaTokens.statusError
-                com.example.videocompare.playback.PerformanceStatus.WARNING -> MediaTokens.statusWarning
+            targetValue = when {
+                telemetry.errorMessage != null -> MediaTokens.statusError
+                liveDriftMs >= 100L -> MediaTokens.statusWarning
                 else -> MediaTokens.statusNormal
             },
             animationSpec = colorSpec,

@@ -43,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -80,6 +81,9 @@ internal fun ControlDrawerPanel(
     referenceFrameRate: Float?,
     playbackSpeed: Float,
     onPlaybackSpeedChange: (Float) -> Unit,
+    /** 长按快进速度（×）：前进=变速倍率，后退=回看跳幅 */
+    holdSpeed: Float,
+    onHoldSpeedChange: (Float) -> Unit,
     onStepModeChange: (StepMode) -> Unit,
     liveComparisonMode: LiveComparisonMode,
     onLiveComparisonModeChange: (LiveComparisonMode) -> Unit,
@@ -315,6 +319,32 @@ internal fun ControlDrawerPanel(
                 selected = playbackSpeed,
                 onSelect = onPlaybackSpeedChange,
             )
+            // 长按快进速度：两层（功能名+当前值 | 滑块）——前进变速倍率，后退回看跳幅
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "长按快进速度",
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "(${formatSpeed(holdSpeed)})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Slider(
+                    value = holdSpeed,
+                    onValueChange = onHoldSpeedChange,
+                    valueRange = 2f..8f,
+                    steps = 5,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
         }

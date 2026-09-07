@@ -409,9 +409,11 @@ class PlaybackCoordinator(
 
     /** 同步恢复配套：清除全部单路覆盖，全部路回到全局速度。 */
     fun restoreAllSpeedsTo(speed: Float) {
+        // 上限放宽到 8f：长按变速走 restoreAllSpeedsTo，UI 速度菜单仍限 0.5~2
+        val clamped = speed.coerceIn(0.25f, 8f)
         sourcePlaybackSpeeds.clear()
-        basePlaybackSpeed = speed.coerceIn(0.25f, 2f)
-        playersById.values.forEach { it.playbackSpeed = speed }
+        basePlaybackSpeed = clamped
+        playersById.values.forEach { it.playbackSpeed = clamped }
     }
 
     /** 每路独立速度：多路不同速会漂移，纠偏基准按该路设置值 */

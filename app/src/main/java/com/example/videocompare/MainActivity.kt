@@ -132,8 +132,10 @@ class MainActivity : ComponentActivity() {
     private companion object {
         private const val REFERENCE_STEP_KEY = "reference"
 
-        /** 长按调和步进量（seekTo 增量，主流方案）：每 tick 前/后跳 2s，整体 ~5.7x 观感 */
-        private const val HOLD_SEEK_DELTA = 2000L
+        /** 默认长按速度（×） */
+        private const val DEFAULT_HOLD_SPEED = 4f
+        /** 后退回看跳幅系数：跳幅 = holdSpeed × BACK_SEEK_MS_PER_SPEED */
+        private const val BACK_SEEK_MS_PER_SPEED = 400L
         const val VIDEO_URIS_KEY = "video_uris"
         const val ORIENTATION_KEY = "screen_orientation"
         const val POSITION_KEY = "logical_position"
@@ -250,12 +252,18 @@ class MainActivity : ComponentActivity() {
     private var stepMode by mutableStateOf(StepMode.TIME)
     private var audioVolumePercent by mutableLongStateOf(100L)
     private var playbackSpeed by mutableStateOf(1f)
+    /** 长按快进速度（×）：前进=变速倍率，后退=回看跳幅；全局偏好持久化 */
+    private var holdSpeed by mutableFloatStateOf(DEFAULT_HOLD_SPEED)
     /** A-B 循环：起点/终点，-1 表示未设置；两者都有效且 end > start 时循环触发 */
     private var videoResizeMode by mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT)
     /** 方向偏好（D-06：不进会话文件，仅运行期/重建期保持），供 popover 选中态显示 */
     private var screenOrientationPref by mutableIntStateOf(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
 
     /** 方向偏好统一写入：状态 + 实际方向 + SharedPreferences（设置页三选项与工具条快切共用） */
+    private fun persistHoldSpeed() {
+        getPreferences(MODE_PRIVATE).edit().putFloat("hold_speed", holdSpeed).apply()
+    }
+
     private fun setOrientationPref(orientation: Int) {
         screenOrientationPref = orientation
         requestedOrientation = orientation
@@ -438,6 +446,7 @@ class MainActivity : ComponentActivity() {
                 screenOrientationPref = it
                 requestedOrientation = it
             }
+        holdSpeed = getPreferences(MODE_PRIVATE).getFloat("hold_speed", DEFAULT_HOLD_SPEED)
         repeat(4) {
             players += createExoPlayer()
         }
@@ -824,6 +833,8 @@ class MainActivity : ComponentActivity() {
                         offsetsMs = offsetsMs,
                         onOffsetChange = ::updateOffset,
                          onStepChange = { stepMs = it; saveSession() },
+                         holdSpeed = holdSpeed,
+                         onHoldSpeedChange = { holdSpeed = it; persistHoldSpeed() },
                          playbackSpeed = playbackSpeed,
                          onPlaybackSpeedChange = { playbackSpeed = it; coordinator.setPlaybackSpeed(it); saveSession() },
                         onMuteChange = { muted ->
@@ -1796,10 +1807,23 @@ class MainActivity : ComponentActivity() {
      */
     private fun startHoldStep(sourceId: String, forward: Boolean) {
         synchronized(holdStepLock) { holdStepActive.add(sourceId) }
-        // 清掉长按前可能残留的时序状态：轻量连发与 inFlightSeek 互斥
         coordinator.abandonPendingSeek()
         val detached = coordinator.isSourceDetached(sourceId)
-        if (!forward && !holdRewindWasPlaying.containsKey(sourceId)) {
+        if (forward) {
+            // 前进=变速（holdSpeed ×）挂静音：无音频时钟，由解码器按最大能力送帧 → 位置照走不缓冲
+            if (holdFastRestore.containsKey(sourceId)) return
+            val speed = if (detached) coordinator.sourcePlaybackSpeed(sourceId) else playbackSpeed
+            val muted = if (detached) (sourceMutedSources[sourceId] ?: false) else isMuted
+            holdFastRestore[sourceId] = speed to muted
+            if (detached) {
+                with(coordinator) { setSourcePlaybackSpeed(sourceId, holdSpeed); setSourceMuted(sourceId, true) }
+            } else {
+                // restoreAllSpeedsTo 清掉残留单路速度覆盖，变速才真正生效（speedFor 残留是「前进不生效」真因）
+                coordinator.restoreAllSpeedsTo(holdSpeed)
+                isMuted = true
+                coordinator.setMuted(true)
+            }
+        } else if (!holdRewindWasPlaying.containsKey(sourceId)) {
             val wasPlaying = if (detached) (playerFor(sourceId)?.isPlaying ?: false) else isPlaying
             holdRewindWasPlaying[sourceId] = wasPlaying
             if (detached) {
@@ -1814,12 +1838,21 @@ class MainActivity : ComponentActivity() {
 
     private fun endHoldStep(sourceId: String, forward: Boolean) {
         synchronized(holdStepLock) { holdStepActive.remove(sourceId) }
-        // 恢复播放前清场：连发期间残留的 inFlightSeek 会吞掉 playAt（松手不恢复的根因）
         coordinator.abandonPendingSeek()
-        if (!forward) {
+        val detached = coordinator.isSourceDetached(sourceId)
+        if (forward) {
+            val restore = holdFastRestore.remove(sourceId) ?: return
+            if (detached) {
+                with(coordinator) { setSourcePlaybackSpeed(sourceId, restore.first); setSourceMuted(sourceId, restore.second) }
+            } else {
+                coordinator.restoreAllSpeedsTo(restore.first)
+                isMuted = restore.second
+                coordinator.setMuted(restore.second)
+            }
+        } else {
             val wasPlaying = holdRewindWasPlaying.remove(sourceId) ?: return
             if (wasPlaying) {
-                if (coordinator.isSourceDetached(sourceId)) playerFor(sourceId)?.play() else togglePlayback()
+                if (detached) playerFor(sourceId)?.play() else togglePlayback()
             }
         }
     }
@@ -1839,8 +1872,8 @@ class MainActivity : ComponentActivity() {
         val rapid = now - lastStepAtMs < 600L
         lastStepAtMs = now
         val base = if (rapid) rapidStepTargets[key] ?: current else current
-        // 长按连发用大步长（调和快进/回看）；普通单步/点按用有效步长
-        val increment = if (isHoldStepping()) HOLD_SEEK_DELTA else effectiveStepMs()
+        // 后退回看跳幅随长按速度放大；普通单步/点按用有效步长
+        val increment = if (isHoldStepping()) (holdSpeed * BACK_SEEK_MS_PER_SPEED).toLong() else effectiveStepMs()
         val target = base + direction * increment
         val bounded = if (durationMs > 0L) target.coerceIn(0L, durationMs) else target.coerceAtLeast(0L)
         rapidStepTargets[key] = bounded
