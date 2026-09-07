@@ -575,7 +575,10 @@ class MainActivity : ComponentActivity() {
                         },
                         sessionName = currentSessionName,
                         isPlaying = isPlaying,
-                        isSeeking = isSeeking,
+                        // 轻量步进 seek（stepSeekAll）不标记 coordinator 的 pending seek，seekTo 重定位的 BUFFERING
+                        // 会漏过 isSeeking 抑制 → 单点步进闪转圈/自动隐藏收走控件。叠加步进收敛窗把它也当 seek
+                        isSeeking = isSeeking ||
+                            SystemClock.elapsedRealtime() - lastStepSeekAtMs < StepSeekConvergeWindowMs,
                         logicalPositionMs = logicalPositionMs,
                         durationMs = durationMs,
                         audioSource = audioSource,
@@ -1958,6 +1961,10 @@ class MainActivity : ComponentActivity() {
     private var lastStepAtMs = 0L
     /** 连发 burst 冻结窗（毫秒）：burst（距上次步进<600ms）时置 now+600，单点置 0；徽章只在窗内显示定位中 */
     private var stepFreezeUntil = 0L
+    /** 轻量步进 seek 收敛窗时长：seekTo 重定位到 READY 的窗口，期间当 isSeeking 抑制转圈/自动隐藏 */
+    private val StepSeekConvergeWindowMs = 1200L
+    /** 最近一次轻量步进 seek 时刻 */
+    private var lastStepSeekAtMs = 0L
     private val rapidStepTargets = mutableMapOf<String, Long>()
 
     private fun stepTargetFor(key: String, current: Long, direction: Long, durationMs: Long): Long {
@@ -1978,6 +1985,7 @@ class MainActivity : ComponentActivity() {
         // 单点（距上次>600ms）不冻结徽章；连发 burst 冻结至今+600ms（时间窗自动解除，不用 sticky 布尔），
         // 否则最后一次 burst 会永久 true → 徽章一直定位中
         stepFreezeUntil = if (now - lastStepAtMs < 600L) now + 600L else 0L
+        lastStepSeekAtMs = now
         val target = stepTargetFor(REFERENCE_STEP_KEY, logicalPositionMs, direction, durationMs)
         // 单点与长按连发统一走轻量直驱（stepSeekAll）：避免全局 seek 完整时序
         // （全路 pause→seek→就绪→统一 play）的 settle 顿感；逻辑位置由累加直接生效

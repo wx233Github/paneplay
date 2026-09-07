@@ -1511,8 +1511,8 @@ internal fun VideoPane(
     val tileHovered by tileInteractionSource.collectIsHoveredAsState()
     val showSurfaceControls = controls.enabled && (controlsVisible || tileFocused || tileHovered)
     val reducedMotion = rememberReducedMotion()
-    LaunchedEffect(video.id, controls.isSourcePlaying(video.id), stepTick, controlsVisible, holdActive, pressingActive) {
-        if (controls.isSourcePlaying(video.id) && !holdActive && !pressingActive) {
+    LaunchedEffect(video.id, controls.isSourcePlaying(video.id), stepTick, controlsVisible, holdActive, pressingActive, isSeeking) {
+        if (controls.isSourcePlaying(video.id) && !holdActive && !pressingActive && !isSeeking) {
             delay(2000)
             controlsVisible = false
         }
