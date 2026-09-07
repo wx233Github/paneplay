@@ -327,7 +327,7 @@ class MainActivity : ComponentActivity() {
         get() = playableSourceIds.minus(degradedSources).ifEmpty { playableSourceIds }
 
     private val isSeeking: Boolean
-        get() = coordinator.hasPendingSeek || coordinator.isSeekResumePending
+        get() = coordinator.hasPendingSeek || coordinator.isSeekResumePending || isHoldStepping()
 
     private var logicalPositionMs: Long
         get() = playbackSession.positionMs
