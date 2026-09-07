@@ -1,6 +1,7 @@
 package com.example.videocompare.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.example.videocompare.playback.SourceRole
 
 /**
  * 画在真实视频像素上的覆盖层色（不随明暗主题翻转）。
@@ -14,9 +15,12 @@ object MediaTokens {
     val statusWarning = Color(0xFFFFD28A)
     val statusError = Color(0xFFFF9C9C)
 
-    // 角色标记点
-    val refMarker = Color(0xFF7FC8FF)
-    val cmpMarker = Color(0xFFFFD28A)
+    // 角色标记色（视频深底高对比；色盲安全：蓝/橙/粉，避开红绿混淆通道）
+    fun roleColor(role: SourceRole): Color = when (role) {
+        SourceRole.REF -> Color(0xFF56B4E9)
+        SourceRole.UPSCALE -> Color(0xFFFFB51E)
+        SourceRole.INTERPOLATED -> Color(0xFFE28AC7)
+    }
 
     // 媒体遮罩
     val mediaScrim = Color(0xB3000000)      // 分区/画布遮罩
