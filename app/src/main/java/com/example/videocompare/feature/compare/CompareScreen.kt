@@ -1983,8 +1983,13 @@ internal fun VideoMetadataOverlay(
     }
         ?: video.player.videoSize.height.takeIf { it > 0 }?.let { "${it}p" }
         ?: ""
-    // 参考路固定 REF；非参考路显示实际角色（超分/补帧），未设置时显示 CMP
-    val roleLabel = if (video.isReference) "REF" else video.role.takeIf { it != SourceRole.REF }?.label ?: "CMP"
+    // 角色形状分级：参考◆/超分▲/补帧●（第二通道=形状，第三通道=颜色；参考不再用"REF"文字）
+    val roleGlyph = when (video.role) {
+        SourceRole.REF -> "◆"
+        SourceRole.UPSCALE -> "▲"
+        SourceRole.INTERPOLATED -> "●"
+    }
+    val videoIndex = video.id.substringAfterLast('-').toIntOrNull() ?: 0
     Row(
         Modifier.fillMaxWidth().padding(start = 10.dp, top = 6.dp, end = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1997,8 +2002,8 @@ internal fun VideoMetadataOverlay(
             color = MediaTokens.mediaBadge,
         ) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("●", color = MediaTokens.roleColor(video.role), style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                Text(" $roleLabel", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text(roleGlyph, color = MediaTokens.roleColor(video.role), style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text(" ${videoIndex + 1}", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 if (details.isNotEmpty()) {
                     Text(" · $details", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
                 }
