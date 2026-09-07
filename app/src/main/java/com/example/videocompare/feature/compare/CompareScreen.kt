@@ -1199,12 +1199,17 @@ private fun RepeatStepButton(
     /** 长按接管（非空=不连发 onStep，由宿主自行驱动，如 4x 临时变速） */
     onHoldStart: (() -> Unit)? = null,
     onHoldEnd: (() -> Unit)? = null,
-    /** 长按仍需连发 onStep 的模式（后退：暂停后逐跳回看） */
+    /** 着手(down)即刻抑制自动隐藏：hold 生效前 350ms 内控制层不被 2s 倒计时收走 */
+    onPressStart: (() -> Unit)? = null,
+    onPressEnd: (() -> Unit)? = null,
+    /** 长按仍需连发 onStep 的模式（后退 & 暂停态前进降级逐跳） */
     holdRepeats: Boolean = true,
 ) {
     val latestOnStep by rememberUpdatedState(onStep)
     val latestHoldStart by rememberUpdatedState(onHoldStart)
     val latestHoldEnd by rememberUpdatedState(onHoldEnd)
+    val latestPressStart by rememberUpdatedState(onPressStart)
+    val latestPressEnd by rememberUpdatedState(onPressEnd)
     Box(
         Modifier
             .size(34.dp)
@@ -1220,6 +1225,7 @@ private fun RepeatStepButton(
                 coroutineScope {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
+                        latestPressStart?.invoke()
                         var holdStarted = false
                         var repeated = false
                         val repeatJob = launch {
@@ -1234,17 +1240,23 @@ private fun RepeatStepButton(
                             }
                         }
                         var released = false
-                        while (true) {
-                            val change = awaitPointerEvent().changes.firstOrNull() ?: break
-                            if (change.changedToUp()) {
-                                released = true
-                                break
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull() ?: break
+                                if (change.changedToUp()) {
+                                    released = true
+                                    break
+                                }
+                                if (!change.pressed) break
+                                change.consume()
                             }
-                            if (!change.pressed) break
-                            change.consume()
+                        } finally {
+                            repeatJob.cancel()
+                            latestPressEnd?.invoke()
+                            // 根因兜底：即使协程在持按中被取消（控制层离组/重组/自动隐藏），
+                            // hold-end 也必须在 finally 触发，否则变速状态(速度/静音/音频)永不还原 → 残留
+                            if (holdStarted) latestHoldEnd?.invoke()
                         }
-                        repeatJob.cancel()
-                        if (holdStarted) latestHoldEnd?.invoke()
                         if (released && !repeated && !holdStarted) latestOnStep()
                     }
                 }
@@ -1492,13 +1504,15 @@ internal fun VideoPane(
     var stepTick by remember(video.id) { mutableStateOf(0) }
     // 长按进行中（变速不触发 stepTick，需单独抑制自动隐藏，否则控制层隐身→手势取消→变速中断）
     var holdActive by remember(video.id) { mutableStateOf(false) }
+    // 着手(down→up)期间抑制自动隐藏：早于 350ms hold 生效，持按全程控制层常驻
+    var pressingActive by remember(video.id) { mutableStateOf(false) }
     var tileFocused by remember(video.id) { mutableStateOf(false) }
     val tileInteractionSource = remember(video.id) { MutableInteractionSource() }
     val tileHovered by tileInteractionSource.collectIsHoveredAsState()
     val showSurfaceControls = controls.enabled && (controlsVisible || tileFocused || tileHovered)
     val reducedMotion = rememberReducedMotion()
-    LaunchedEffect(video.id, controls.isSourcePlaying(video.id), stepTick, controlsVisible, holdActive) {
-        if (controls.isSourcePlaying(video.id) && !holdActive) {
+    LaunchedEffect(video.id, controls.isSourcePlaying(video.id), stepTick, controlsVisible, holdActive, pressingActive) {
+        if (controls.isSourcePlaying(video.id) && !holdActive && !pressingActive) {
             delay(2000)
             controlsVisible = false
         }
@@ -1630,6 +1644,8 @@ internal fun VideoPane(
                                     onStep = { stepTick++; controls.onStep(video.id, -1L) },
                                     onHoldStart = { holdActive = true; controls.onHoldStart(video.id, false) },
                                     onHoldEnd = { holdActive = false; controls.onHoldEnd(video.id, false) },
+                                    onPressStart = { pressingActive = true },
+                                    onPressEnd = { pressingActive = false },
                                 )
                                 Spacer(Modifier.width(16.dp))
                                 Box(
@@ -1651,8 +1667,10 @@ internal fun VideoPane(
                                     onStep = { stepTick++; controls.onStep(video.id, 1L) },
                                     onHoldStart = { holdActive = true; controls.onHoldStart(video.id, true) },
                                     onHoldEnd = { holdActive = false; controls.onHoldEnd(video.id, true) },
-                                    // 前进=变速（不连发 step seek）：变速单独跑才是 drop-to-keyframe 不转圈
-                                    holdRepeats = false,
+                                    // 播放中=变速不连发；暂停态降级逐跳需连发 step seek
+                                    holdRepeats = !controls.isSourcePlaying(video.id),
+                                    onPressStart = { pressingActive = true },
+                                    onPressEnd = { pressingActive = false },
                                 )
                             }
                         }

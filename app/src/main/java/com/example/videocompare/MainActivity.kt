@@ -693,7 +693,7 @@ class MainActivity : ComponentActivity() {
                              coordinator.restoreAllSpeedsTo(playbackSpeed)
                              coordinator.syncRestore(logicalPositionMs, SystemClock.elapsedRealtime(), resume = isPlaying)
                              saveSession()
-                             setPanelMessage("已同步恢复：全部路重新对齐到逻辑位置")
+                             statusMessage = "已同步恢复：全部路重新对齐到逻辑位置"
                          },
                          brightness = screenBrightness,
                          onBrightnessChange = { v ->
@@ -1682,7 +1682,12 @@ class MainActivity : ComponentActivity() {
                     val navLabel = synchronized(holdStepLock) { holdNavigationMode[sourceId] }
                     syncTelemetry[sourceId] = (syncTelemetry[sourceId] ?: SyncTelemetry()).copy(
                         navigating = seekApplying,
-                        navigatingLabel = if (navLabel == NAV_FAST_FORWARD) "快进 ${"%.1f".format(holdSpeed)}x ▸" else if (navLabel == NAV_REWIND) "回看 ◂" else "",
+                        navigatingLabel = when (navLabel) {
+                            NAV_FAST_FORWARD -> "快进 ${"%.1f".format(holdSpeed)}x ▸"
+                            NAV_REWIND -> "回看 ◂"
+                            NAV_FORWARD_STEP -> "前进 ▸"
+                            else -> ""
+                        },
                     )
                     playbackTelemetry[sourceId] = runCatching {
                         renderTrackers[sourceId]?.snapshot(
@@ -1824,6 +1829,8 @@ class MainActivity : ComponentActivity() {
     private val holdNavigationMode = mutableMapOf<String, String>()
     private val NAV_FAST_FORWARD = "ff"
     private val NAV_REWIND = "rw"
+    /** 暂停态长按前进降级逐跳的徽章标签 */
+    private val NAV_FORWARD_STEP = "fwd-step"
 
     private fun playerFor(sourceId: String) =
         sourceId.substringAfterLast('-').toIntOrNull()?.let { players.getOrNull(it) }
@@ -1836,15 +1843,28 @@ class MainActivity : ComponentActivity() {
      */
     private fun startHoldStep(sourceId: String, forward: Boolean) {
         com.example.videocompare.diagnostics.RuntimeLog.log("hold ${if (forward) "fwd" else "back"} src=$sourceId speed=${"%.1f".format(holdSpeed)}")
+
+        val detached = coordinator.isSourceDetached(sourceId)
+        val playing = if (detached) (playerFor(sourceId)?.isPlaying ?: false) else isPlaying
+        // 暂停态前进：变速只设速度、ExoPlayer 不渲染新帧→画面不动，降级为逐跳连发（与后退同机制）
+        val downgradeToStep = forward && !playing
         synchronized(holdStepLock) {
             holdStepActive.add(sourceId)
-            holdNavigationMode[sourceId] = if (forward) NAV_FAST_FORWARD else NAV_REWIND
+            holdNavigationMode[sourceId] =
+                when {
+                    downgradeToStep -> NAV_FORWARD_STEP
+                    forward -> NAV_FAST_FORWARD
+                    else -> NAV_REWIND
+                }
         }
         coordinator.abandonPendingSeek()
-        val detached = coordinator.isSourceDetached(sourceId)
         // 记录长按前播放态（前进/后退共用一次捕获，供 endHold 恢复）
         if (!holdWasPlaying.containsKey(sourceId)) {
-            holdWasPlaying[sourceId] = if (detached) (playerFor(sourceId)?.isPlaying ?: false) else isPlaying
+            holdWasPlaying[sourceId] = playing
+        }
+        if (downgradeToStep) {
+            // 暂停态：降级逐跳，按钮 holdRepeats=true 连发 step seek，不做变速、无变速残留
+            return
         }
         if (forward) {
             // 前进=变速（holdSpeed×）+ 禁音轨——ExoPlayer 无音频时钟时走 drop-to-keyframe
@@ -1879,35 +1899,39 @@ class MainActivity : ComponentActivity() {
         }
         coordinator.abandonPendingSeek()
         val wasPlaying = holdWasPlaying.remove(sourceId) ?: return
-        if (forward) {
-            val restore = holdFastRestore.remove(sourceId) ?: return
-            if (coordinator.isSourceDetached(sourceId)) {
+        if (coordinator.isSourceDetached(sourceId)) {
+            // 独立路：变速还原(若变速过) + 对齐本路位置，按需恢复播放
+            val restore = holdFastRestore.remove(sourceId)
+            if (restore != null) {
                 with(coordinator) {
                     setSourcePlaybackSpeed(sourceId, restore.first)
                     setSourceMuted(sourceId, restore.second)
                     restoreAudioRendering()
                 }
-            } else {
-                coordinator.restoreAllSpeedsTo(restore.first)
-                isMuted = restore.second
-                coordinator.setMuted(restore.second)
-                coordinator.restoreAudioRendering()
             }
-        } else if (coordinator.isSourceDetached(sourceId)) {
-            // 独立路：对齐本路位置，按需恢复播放
             val now = SystemClock.elapsedRealtime()
             val pos = coordinator.sourcePositionMs(sourceId)
             if (wasPlaying) {
                 coordinator.seekSource(sourceId, pos, nowMs = now)
             }
             if (wasPlaying && !(playerFor(sourceId)?.isPlaying ?: false)) playerFor(sourceId)?.play()
-        } else {
-            // 同步档：统一 settle 对齐所有路（coord.seek 全部 pause→seek→就绪→恢复），
-            // 一次性拉平相位，避免个别路漂移 >250ms 后 correctDrift 每 2s reseek 死循环 → 缓冲常驻
-            isPlaying = wasPlaying
-            playCommandIssued = wasPlaying
-            coordinator.seekTo(logicalPositionMs, resume = wasPlaying)
+            return
         }
+        if (forward) {
+            // 变速还原：速度/静音/音频恢复；降级逐跳(restore==null)不变速、直接落统一 settle
+            val restore = holdFastRestore.remove(sourceId)
+            if (restore != null) {
+                coordinator.restoreAllSpeedsTo(restore.first)
+                isMuted = restore.second
+                coordinator.setMuted(restore.second)
+                coordinator.restoreAudioRendering()
+            }
+        }
+        // 同步档：统一 settle 对齐所有路（coord.seek 全部 pause→seek→就绪→恢复），
+        // 变速/回看/降级逐跳松手都拉平相位，避免个别路漂移 >250ms 后 correctDrift 每 2s reseek 死循环 → 缓冲常驻
+        isPlaying = wasPlaying
+        playCommandIssued = wasPlaying
+        coordinator.seekTo(logicalPositionMs, resume = wasPlaying)
     }
 
     /** 长按 hold 进行中的路：连发步进走轻量直驱（绕协调器时序）+ 抑制参考路位置回写 */
