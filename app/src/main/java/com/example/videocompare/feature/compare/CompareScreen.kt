@@ -1846,14 +1846,29 @@ internal fun VideoPane(
                         }
                     }
                     }
-                    if (VideoOverlayPolicy.shouldShow(isEnabled = isVideoOverlayEnabled)) {
-                        VideoMetadataOverlay(
-                            video,
-                            onRoleChange,
-                            interactive = controls.enabled,
-                            // 异步路常显「独立」，不再依赖性能覆盖才可见
-                            detached = controls.isSourceDetached(video.id),
-                        )
+                    // 徽章与性能条同处顶部 Column：性能条天然贴徽章底流动（弃硬编码 top=30 对位，
+                    // 徽章显隐/高度变化都能自动跟随；单开性能条时紧贴顶部）
+                    Column(Modifier.align(Alignment.TopStart)) {
+                        if (VideoOverlayPolicy.shouldShow(isEnabled = isVideoOverlayEnabled)) {
+                            VideoMetadataOverlay(
+                                video,
+                                onRoleChange,
+                                interactive = controls.enabled,
+                                // 异步路常显「独立」，不再依赖性能覆盖才可见
+                                detached = controls.isSourceDetached(video.id),
+                            )
+                        }
+                        if (performanceOverlayEnabled) {
+                            PerformanceStrip(
+                                performance = performanceState,
+                                telemetry = telemetry.copy(errorMessage = errorMessage ?: telemetry.errorMessage),
+                                sync = syncTelemetry,
+                                sourceFrameRate = video.metadata?.frameRate,
+                                isReady = isReady,
+                                isPlaying = isPlaying,
+                                modifier = Modifier.padding(start = 2.dp),
+                            )
+                        }
                     }
                     if (blockedMessage != null || errorMessage != null) {
                         Surface(
@@ -1944,18 +1959,6 @@ internal fun VideoPane(
                             modifier = Modifier.align(Alignment.TopCenter).padding(6.dp),
                             color = Color.White,
                             style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                    // 遥测置于视频顶部（角色徽章下方，徽章底边约 30dp，此处紧贴且左缘对齐）
-                    if (performanceOverlayEnabled) {
-                        PerformanceStrip(
-                            performance = performanceState,
-                            telemetry = telemetry.copy(errorMessage = errorMessage ?: telemetry.errorMessage),
-                            sync = syncTelemetry,
-                            sourceFrameRate = video.metadata?.frameRate,
-                            isReady = isReady,
-                            isPlaying = isPlaying,
-                            modifier = Modifier.align(Alignment.TopStart).padding(start = 2.dp, top = 30.dp),
                         )
                     }
                 }
