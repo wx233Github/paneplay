@@ -1649,6 +1649,8 @@ internal fun VideoPane(
                                     onStep = { stepTick++; controls.onStep(video.id, 1L) },
                                     onHoldStart = { controls.onHoldStart(video.id, true) },
                                     onHoldEnd = { controls.onHoldEnd(video.id, true) },
+                                    // 前进=变速（不连发 step seek）：变速单独跑才是 drop-to-keyframe 不转圈
+                                    holdRepeats = false,
                                 )
                             }
                         }
