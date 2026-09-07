@@ -598,7 +598,14 @@ private fun CroppedComparisonSurface(
                 if (isSelected && controls.enabled) {
                     ZoneLightControls(
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                        label = if (video.isReference) "REF · 参考" else "CMP · ${video.role.label}",
+                        label = run {
+                            val n = video.id.substringAfterLast('-').toIntOrNull()?.plus(1) ?: 1
+                            "视频 $n" + when (video.role) {
+                                SourceRole.REF -> " · 参考"
+                                SourceRole.UNASSIGNED -> ""
+                                else -> " · ${video.role.label}"
+                            }
+                        },
                         isPlaying = isPlaying,
                         onPlayPause = controls.onPlayPause,
                         onOpenInspect = onOpenInspect,

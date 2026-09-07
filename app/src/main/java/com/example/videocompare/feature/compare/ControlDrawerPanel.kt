@@ -545,7 +545,11 @@ private fun videoNumber(video: CompareVideo): Int = video.id.substringAfterLast(
 
 private fun videoLabel(video: CompareVideo): String {
     val number = videoNumber(video)
-    return "视频 $number · ${if (video.isReference) "参考" else video.role.label}"
+    return "视频 $number" + when (video.role) {
+        SourceRole.REF -> " · 参考"
+        SourceRole.UNASSIGNED -> ""
+        else -> " · ${video.role.label}"
+    }
 }
 
 private fun metadataLabel(video: CompareVideo): String {

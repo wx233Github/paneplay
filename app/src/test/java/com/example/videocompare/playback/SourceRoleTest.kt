@@ -24,13 +24,13 @@ class SourceRoleTest {
             role = SourceRole.REF,
         )
 
-        assertEquals(listOf(SourceRole.UPSCALE, SourceRole.REF), roles)
+        assertEquals(listOf(SourceRole.UNASSIGNED, SourceRole.REF), roles)
     }
 
     @Test
-    fun defaultsAssignReferenceThenProcessingRoles() {
+    fun defaultsAssignReferenceThenUnassigned() {
         assertEquals(
-            listOf(SourceRole.REF, SourceRole.UPSCALE, SourceRole.INTERPOLATED, SourceRole.INTERPOLATED),
+            listOf(SourceRole.REF, SourceRole.UNASSIGNED, SourceRole.UNASSIGNED, SourceRole.UNASSIGNED),
             SourceRolePolicy.defaults(4),
         )
     }

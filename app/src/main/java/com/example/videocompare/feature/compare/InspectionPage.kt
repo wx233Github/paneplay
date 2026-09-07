@@ -521,7 +521,11 @@ private fun MetricValue(label: String, value: String, modifier: Modifier) {
 
 private fun inspectionVideoLabel(video: CompareVideo): String {
     val number = video.id.substringAfterLast('-').toIntOrNull()?.plus(1) ?: 1
-    return "视频 $number · ${if (video.isReference) "参考" else video.role.label}"
+    return "视频 $number" + when (video.role) {
+        SourceRole.REF -> " · 参考"
+        SourceRole.UNASSIGNED -> ""
+        else -> " · ${video.role.label}"
+    }
 }
 
 private fun formatInspectionTime(positionMs: Long): String {

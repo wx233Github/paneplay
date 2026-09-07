@@ -4,15 +4,13 @@ enum class SourceRole(val label: String) {
     REF("参考"),
     UPSCALE("超分"),
     INTERPOLATED("补帧"),
+    /** 未分配：导入默认态，非参考路不强制贴角色（可同时播放不同来源视频） */
+    UNASSIGNED("未分配"),
 }
 
 object SourceRolePolicy {
     fun defaults(count: Int): List<SourceRole> = List(count.coerceIn(0, 4)) { index ->
-        when (index) {
-            0 -> SourceRole.REF
-            1 -> SourceRole.UPSCALE
-            else -> SourceRole.INTERPOLATED
-        }
+        if (index == 0) SourceRole.REF else SourceRole.UNASSIGNED
     }
 
     fun normalize(roles: List<SourceRole>, count: Int): List<SourceRole> {
@@ -22,7 +20,7 @@ object SourceRolePolicy {
         if (referenceIndex < 0 && normalized.isNotEmpty()) normalized[0] = SourceRole.REF
         normalized.indices.forEach { index ->
             if (index != normalized.indexOfFirst { it == SourceRole.REF } && normalized[index] == SourceRole.REF) {
-                normalized[index] = SourceRole.UPSCALE
+                normalized[index] = SourceRole.UNASSIGNED
             }
         }
         return normalized
@@ -33,7 +31,7 @@ object SourceRolePolicy {
         val updated = roles.toMutableList()
         if (role == SourceRole.REF) {
             updated.indices.forEach { other ->
-                if (other != index && updated[other] == SourceRole.REF) updated[other] = SourceRole.UPSCALE
+                if (other != index && updated[other] == SourceRole.REF) updated[other] = SourceRole.UNASSIGNED
             }
         }
         updated[index] = role

@@ -1705,7 +1705,13 @@ class MainActivity : ComponentActivity() {
         val uri = selectedUris.getOrNull(index) ?: return
         sourceSeekPreviewSource = sourceId
         showSourceSeekPreview = true
-        val label = if (sourceId == referenceSource) "REF" else sourceRoles.getOrNull(index)?.label ?: "视频 ${index + 1}"
+        val label = sourceRoles.getOrNull(index)?.let { role ->
+            when (role) {
+                SourceRole.REF -> "参考"
+                SourceRole.UNASSIGNED -> null
+                else -> role.label
+            }
+        } ?: "视频 ${index + 1}"
         // 缓存命中立即显示，拖过的位置秒出预览，不等异步提取
         seekPreviewCache.get(SeekPreviewKey.from(listOf(uri.toString()), positionMs))?.let { sourceSeekPreview = it }
         seekPreviewRequests.trySend(

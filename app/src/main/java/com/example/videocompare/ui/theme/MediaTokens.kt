@@ -15,11 +15,12 @@ object MediaTokens {
     val statusWarning = Color(0xFFFFD28A)
     val statusError = Color(0xFFFF9C9C)
 
-    // 角色标记色（视频深底高对比；色盲安全：蓝/橙/粉，避开红绿混淆通道）
+    // 角色标记色（视频深底高对比；色盲安全：参考青/超分橙/补帧粉/未分配灰）
     fun roleColor(role: SourceRole): Color = when (role) {
-        SourceRole.REF -> Color(0xFF56B4E9)
+        SourceRole.REF -> Color(0xFF4FD6C9)
         SourceRole.UPSCALE -> Color(0xFFFFB51E)
         SourceRole.INTERPOLATED -> Color(0xFFE28AC7)
+        SourceRole.UNASSIGNED -> Color(0xFFC4CBD3)
     }
 
     // 媒体遮罩
