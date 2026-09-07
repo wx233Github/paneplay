@@ -11,7 +11,9 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.os.Bundle
 import android.os.Build
+import android.os.Environment
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import android.view.Display
 import android.hardware.display.DisplayManager
@@ -39,6 +41,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -51,6 +56,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import com.example.videocompare.feature.compare.CompareScreen
 import com.example.videocompare.feature.compare.PerVideoControls
+import com.example.videocompare.feature.filepicker.FilePickerDialog
 import com.example.videocompare.feature.compare.CompareVideo
 import com.example.videocompare.feature.compare.ComparisonDisplayMode
 import com.example.videocompare.feature.compare.InspectionMode
@@ -169,12 +175,19 @@ class MainActivity : ComponentActivity() {
     private lateinit var sessionStore: ComparisonSessionStore
     private lateinit var crashReporter: CrashReporter
     private val selectedUris = mutableStateListOf<Uri>()
+    private var filePickerVisible by mutableStateOf(false)
+    private var allFilesAccessExplain by mutableStateOf(false)
     /** 删除标记撤销（D-08）：暂存被删标记与位置，Snackbar 动作或过期时清理。 */
     private var markerUndoPending by mutableStateOf<Pair<Int, com.example.videocompare.session.ObservationMarker>?>(null)
     private val offsetsMs = mutableStateMapOf<String, Long>()
     private val videoMetadata = mutableStateMapOf<String, VideoMetadata>()
     private val playbackTelemetry = mutableStateMapOf<String, PlaybackTelemetry>()
     private val syncTelemetry = mutableStateMapOf<String, SyncTelemetry>()
+    private val liveBitrateBps = mutableStateMapOf<String, Long>()
+    private val lastBitrateBytes = mutableMapOf<String, Long>()
+    private val bitrateWindowBytes = mutableMapOf<String, Long>()
+    private val bitrateWindowStartMs = mutableMapOf<String, Long>()
+    private val sourceLoadedBytes = mutableMapOf<String, Long>()
     private val bufferingStats = mutableStateMapOf<String, BufferingStats>()
     private val readyStates = mutableStateMapOf<String, Boolean>()
     private val blockedStates = mutableStateMapOf<String, String>()
@@ -404,6 +417,35 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent.createChooser(send, "分享诊断文件"))
     }
 
+    /** 自研文件浏览器入口：已授权开浏览器，未授权引导授权 */
+    private fun openImportPicker() {
+        if (Environment.isExternalStorageManager()) {
+            allFilesAccessExplain = false
+            filePickerVisible = true
+        } else {
+            allFilesAccessExplain = true
+        }
+    }
+
+    /** 引导去系统「全部文件访问」授权页 */
+    private fun openAllFilesAccessSettings() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+        }.onFailure { crashReporter.record("allfiles-settings ${it.javaClass.simpleName}") }
+    }
+
+    /** 文件浏览器多选导入：绝对路径→本地 Uri→loadVideos */
+    private fun importFromPicker(paths: List<String>) {
+        val uris = paths.map(::File).filter(File::exists).map { Uri.fromFile(it) }
+        if (!VideoSelection.canStartComparison(uris.size)) {
+            statusMessage = "请选择 2~4 个视频"
+            return
+        }
+        filePickerVisible = false
+        allFilesAccessExplain = false
+        loadVideos(uris)
+    }
+
     private val pickVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         crashReporter.record("picker:return count=${uris.size}")
         val videos = VideoSelection.limitForComparison(uris)
@@ -501,6 +543,18 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             VideoCompareTheme(themeMode = themeMode, palette = palette) {
+                if (allFilesAccessExplain) {
+                    AlertDialog(
+                        onDismissRequest = { allFilesAccessExplain = false },
+                        title = { Text("需要全部文件访问权限") },
+                        text = { Text("自研文件浏览器需要「全部文件访问」才能浏览任意目录（含隐藏视频）。请到系统设置授权后返回。") },
+                        confirmButton = { TextButton(onClick = { openAllFilesAccessSettings() }) { Text("去授权") } },
+                        dismissButton = { TextButton(onClick = { allFilesAccessExplain = false }) { Text("取消") } },
+                    )
+                }
+                if (filePickerVisible) {
+                    FilePickerDialog(onDismiss = { filePickerVisible = false }, onConfirm = ::importFromPicker)
+                }
                 // 面板反馈行自动消失；消失时撤销暂存一并作废（真删）
                 androidx.compose.runtime.LaunchedEffect(panelMessage) {
                     if (panelMessage != null) {
@@ -547,7 +601,11 @@ class MainActivity : ComponentActivity() {
                             appDestination = destination
                         },
                         videos = selectedUris.mapIndexed { index, uri ->
-                            CompareVideo("video-$index", uri, players[index], "video-$index" == referenceSource, videoMetadata[uri.toString()], sourceRoles.getOrElse(index) { SourceRole.REF })
+                            CompareVideo(
+                                "video-$index", uri, players[index], "video-$index" == referenceSource,
+                                videoMetadata[uri.toString()], sourceRoles.getOrElse(index) { SourceRole.REF },
+                                liveBitrateBps = liveBitrateBps["video-$index"],
+                            )
                         },
                         controlDrawerOpen = controlDrawerOpen,
                         onControlDrawerOpenChange = { controlDrawerOpen = it },
@@ -571,7 +629,7 @@ class MainActivity : ComponentActivity() {
                         stepFrames = stepFrames,
                          referenceFrameRate = referenceFrameRate(),
                         onStepModeChange = { mode -> stepMode = mode; saveSession() },
-                         onChooseVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
+                         onChooseVideos = { openImportPicker() },
                          onToggleScreenOrientation = {
                              // 直切=临时动作：只改运行态不写偏好，重启/重开回到设置页所选
                              val landscapeNow = resources.configuration.orientation ==
@@ -930,7 +988,7 @@ class MainActivity : ComponentActivity() {
                       )
                 } else {
                     HomeScreen(
-                         onSelectVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
+                         onSelectVideos = { openImportPicker() },
                         sessions = remember(sessionRevision) { sessionStore.loadAll() },
                         crashReportAvailable = crashReporter.hasReport(),
                         onExportCrashReport = ::exportCrashReport,
@@ -1120,6 +1178,10 @@ class MainActivity : ComponentActivity() {
         analysisMetricSnapshot = null
         playbackTelemetry.clear()
         syncTelemetry.clear()
+        liveBitrateBps.clear()
+        lastBitrateBytes.clear()
+        bitrateWindowBytes.clear()
+        bitrateWindowStartMs.clear()
         readyStates.clear()
         blockedStates.clear()
         playableSourceIds = emptySet()
@@ -1518,6 +1580,15 @@ class MainActivity : ComponentActivity() {
                 renderTrackers[sourceId]?.record(SystemClock.elapsedRealtime())
             })
             player.addAnalyticsListener(object : AnalyticsListener {
+                override fun onBandwidthEstimate(
+                    eventTime: AnalyticsListener.EventTime,
+                    totalLoadTimeMs: Int,
+                    totalBytesLoaded: Long,
+                    bitrateEstimate: Long,
+                ) {
+                    sourceLoadedBytes[sourceId] = totalBytesLoaded
+                }
+
                 override fun onDroppedVideoFrames(
                     eventTime: AnalyticsListener.EventTime,
                     droppedFrames: Int,
@@ -1653,6 +1724,20 @@ class MainActivity : ComponentActivity() {
                         crashReporter.record("telemetry:$sourceId ${it.javaClass.simpleName}")
                         PlaybackTelemetry()
                     }
+                    // 播放中平滑实际码率：按累加字节差分/2.5s 窗算，覆盖元数据声明的不准值
+                    val nowMs = SystemClock.elapsedRealtime()
+                    val bwNow = sourceLoadedBytes[sourceId] ?: 0L
+                    val bwPrev = lastBitrateBytes[sourceId]
+                    if (bwPrev != null && bwNow >= bwPrev) {
+                        bitrateWindowBytes[sourceId] = (bitrateWindowBytes[sourceId] ?: 0L) + (bwNow - bwPrev)
+                        val elapsed = nowMs - (bitrateWindowStartMs[sourceId] ?: nowMs)
+                        if (elapsed >= 2_500L) {
+                            liveBitrateBps[sourceId] = (bitrateWindowBytes[sourceId] ?: 0L) * 8_000L / elapsed
+                            bitrateWindowBytes[sourceId] = 0L
+                            bitrateWindowStartMs[sourceId] = nowMs
+                        }
+                    }
+                    lastBitrateBytes[sourceId] = bwNow
                     if (isPlaying && isReady && sourceId in playableSourceIds) {
                         val currentPerformance = performanceStates[sourceId] ?: PerformanceSessionState()
                         performanceStates[sourceId] = currentPerformance.record(

@@ -233,6 +233,8 @@ data class CompareVideo(
     val isReference: Boolean,
     val metadata: VideoMetadata?,
     val role: SourceRole,
+    /** 播放中平滑实际码率（覆盖元数据声明的不准值）；null=未稳定 */
+    val liveBitrateBps: Long? = null,
 )
 
 private enum class ComparePage(val label: String) {
@@ -1971,7 +1973,11 @@ internal fun VideoMetadataOverlay(
 ) {
     var showRoleDialog by remember(video.id) { mutableStateOf(false) }
     val details = video.metadata?.let { m ->
-        val base = VideoMetadataLabel.format(m.width, m.height, m.mimeType, m.frameRate, m.bitrateBps)
+        val base = VideoMetadataLabel.format(
+            m.width, m.height, m.mimeType, m.frameRate,
+            // 播放中平滑实际码率优先，其次元数据声明值
+            video.liveBitrateBps ?: m.bitrateBps,
+        )
         // 动态范围标注：非 SDR/UNKNOWN 时显式标出（观察工具对信号档位敏感）
         val rangeLabel = when (m.dynamicRange) {
             VideoDynamicRange.DOLBY_VISION -> " · 杜比视界"
