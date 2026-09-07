@@ -1638,9 +1638,9 @@ class MainActivity : ComponentActivity() {
                     delay(50L)
                     continue
                 }
-                val seekApplying = isSeeking || coordinator.hasPendingPositionCorrection ||
-                    // 长按中（变速与逐跳）导航期徽章冻结/禁用漂移统计
-                    isHoldStepping() || SystemClock.elapsedRealtime() - lastStepAtMs < 600L
+                // 长按（isSeeking 含 isHoldStepping）或连发 burst（lastStepWasRapid）才冻结徽章；
+                // 单点步进是轻量直驱、位置即刻到位，不进「定位中」
+                val seekApplying = isSeeking || coordinator.hasPendingPositionCorrection || lastStepWasRapid
                 // 进度条位置回写抑制只针对「逐跳轻量 seek」：参考路渲染帧位置滞后于累加目标，回写会把显示拉回旧值（时间倒退）；
                 // 变速是连续播放，参考路真实位置实时前进，放行回写——否则进度条静止、松手 seek 回没动过的旧逻辑位置（「回原点」）
                 val holdStepMode = isHoldStepping() && holdIsStepMode()
@@ -1953,8 +1953,10 @@ class MainActivity : ComponentActivity() {
         holdNavigationMode.values.any { it == NAV_REWIND || it == NAV_FORWARD_STEP }
     }
 
-    /** 快速连步（长按）目标累加：seek settle 前逻辑位置不更新，基于它会重复/回退目标 */
+    /** 快速连步（长按/连点）目标累加：seek settle 前逻辑位置不更新，基于它会重复/回退目标 */
     private var lastStepAtMs = 0L
+    /** 最近一次步进是否「连发 burst」（距上次 <600ms）：仅 burst/长按时才冻结徽章为定位中，单点步进不误冻结 */
+    private var lastStepWasRapid = false
     private val rapidStepTargets = mutableMapOf<String, Long>()
 
     private fun stepTargetFor(key: String, current: Long, direction: Long, durationMs: Long): Long {
@@ -1971,14 +1973,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun step(direction: Long) {
+        val now = SystemClock.elapsedRealtime()
+        lastStepWasRapid = now - lastStepAtMs < 600L
         val target = stepTargetFor(REFERENCE_STEP_KEY, logicalPositionMs, direction, durationMs)
-        if (isHoldStepping()) {
-            // 长按连发（全局步进）：轻量直驱，逻辑位置由 stepTargetFor 累加直接生效
-            logicalPositionMs = target
-            coordinator.stepSeekAll(target, SystemClock.elapsedRealtime())
-        } else {
-            seek(target)
-        }
+        // 单点与长按连发统一走轻量直驱（stepSeekAll）：避免全局 seek 完整时序
+        // （全路 pause→seek→就绪→统一 play）的 settle 顿感；逻辑位置由累加直接生效
+        logicalPositionMs = target
+        coordinator.stepSeekAll(target, now)
     }
 
 

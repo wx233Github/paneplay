@@ -2083,9 +2083,6 @@ internal fun PerformanceStrip(
             label = "stableDrift",
         )
         PerfCapsule("漂移 ${lastDriftText.value}", stableDriftColor)
-        // 状态胶囊常显：不再 AnimatedVisibility 展开/收起——缓冲↔正常切换时横向 pop
-        // 抖动就是「徽章出现/消失动画 + 最后徽章反复切换」的直接来源；常显后行不重排
-        PerfCapsule(display.state, animatedFpsColor)
     }
 }
 
@@ -2100,12 +2097,6 @@ private fun PerfCapsule(text: String, contentColor: Color) {
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
         )
     }
-}
-
-private fun statusLabel(status: com.example.videocompare.playback.PerformanceStatus): String = when (status) {
-    com.example.videocompare.playback.PerformanceStatus.NORMAL -> "正常"
-    com.example.videocompare.playback.PerformanceStatus.WARNING -> "注意"
-    com.example.videocompare.playback.PerformanceStatus.ERROR -> "异常"
 }
 
 @Composable
