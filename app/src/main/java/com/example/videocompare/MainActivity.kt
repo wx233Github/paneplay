@@ -1810,7 +1810,8 @@ class MainActivity : ComponentActivity() {
         com.example.videocompare.playback.PlaybackStartPolicy.canStart(readySourcesRequiredForPlay, readyStates)
 
     /** 长按快进（4x 临时变速+静音）/长按后退（临时暂停+连发定位）的恢复现场 */
-    private val holdRewindWasPlaying = mutableMapOf<String, Boolean>()
+    /** 长按前各路播放态：前进保持一致、后退暂停，endHold 恢复 */
+    private val holdWasPlaying = mutableMapOf<String, Boolean>()
 
     private fun playerFor(sourceId: String) =
         sourceId.substringAfterLast('-').toIntOrNull()?.let { players.getOrNull(it) }
@@ -1826,19 +1827,19 @@ class MainActivity : ComponentActivity() {
         synchronized(holdStepLock) { holdStepActive.add(sourceId) }
         coordinator.abandonPendingSeek()
         val detached = coordinator.isSourceDetached(sourceId)
+        // 记录长按前播放态（前进/后退共用一次捕获，供 endHold 恢复）
+        if (!holdWasPlaying.containsKey(sourceId)) {
+            holdWasPlaying[sourceId] = if (detached) (playerFor(sourceId)?.isPlaying ?: false) else isPlaying
+        }
         if (forward) {
             // 前进=seek 跳进（日志实锤：变速在 4×720p 多路是解码墙→转圈/缓冲常驻）：
             // 解码保持 1x，hold 重复步进按 holdSpeed 换算跳幅，由 RepeatStepButton 触发呈现快进观感
-        } else if (!holdRewindWasPlaying.containsKey(sourceId)) {
-            val wasPlaying = if (detached) (playerFor(sourceId)?.isPlaying ?: false) else isPlaying
-            holdRewindWasPlaying[sourceId] = wasPlaying
-            if (detached) {
-                playerFor(sourceId)?.pause()
-            } else if (isPlaying) {
-                isPlaying = false
-                playCommandIssued = false
-                coordinator.pause()
-            }
+        } else if (detached) {
+            playerFor(sourceId)?.pause()
+        } else if (isPlaying) {
+            isPlaying = false
+            playCommandIssued = false
+            coordinator.pause()
         }
     }
 
@@ -1846,13 +1847,21 @@ class MainActivity : ComponentActivity() {
         com.example.videocompare.diagnostics.RuntimeLog.log("hold-end ${if (forward) "fwd" else "back"} src=$sourceId")
         synchronized(holdStepLock) { holdStepActive.remove(sourceId) }
         coordinator.abandonPendingSeek()
-        if (forward) {
-            // 变速已移除，前进 hold 无需恢复；只清 hold 标记
-        } else {
-            val wasPlaying = holdRewindWasPlaying.remove(sourceId) ?: return
+        val wasPlaying = holdWasPlaying.remove(sourceId) ?: return
+        if (coordinator.isSourceDetached(sourceId)) {
+            // 独立路：对齐本路位置，按需恢复播放
+            val now = SystemClock.elapsedRealtime()
+            val pos = coordinator.sourcePositionMs(sourceId)
             if (wasPlaying) {
-                if (coordinator.isSourceDetached(sourceId)) playerFor(sourceId)?.play() else togglePlayback()
+                coordinator.seekSource(sourceId, pos, nowMs = now)
             }
+            if (wasPlaying && !(playerFor(sourceId)?.isPlaying ?: false)) playerFor(sourceId)?.play()
+        } else {
+            // 同步档：统一 settle 对齐所有路（coord.seek 全部 pause→seek→就绪→恢复），
+            // 一次性拉平相位，避免个别路漂移 >250ms 后 correctDrift 每 2s reseek 死循环 → 缓冲常驻
+            isPlaying = wasPlaying
+            playCommandIssued = wasPlaying
+            coordinator.seekTo(logicalPositionMs, resume = wasPlaying)
         }
     }
 
