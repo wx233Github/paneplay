@@ -1644,7 +1644,10 @@ class MainActivity : ComponentActivity() {
                 // 进度条位置回写抑制只针对「逐跳轻量 seek」：参考路渲染帧位置滞后于累加目标，回写会把显示拉回旧值（时间倒退）；
                 // 变速是连续播放，参考路真实位置实时前进，放行回写——否则进度条静止、松手 seek 回没动过的旧逻辑位置（「回原点」）
                 val holdStepMode = isHoldStepping() && holdIsStepMode()
-                val suppressWriteback = isSeeking || coordinator.hasPendingPositionCorrection ||
+                // 位置回写抑制不能用 isSeeking——它含 isHoldStepping()，变速时恒 true 会反杀放行；
+                // 只认原始 seek 分量（含变速非逐跳时 lastStepAtMs 也不阻挠）
+                val suppressWriteback = coordinator.hasPendingSeek || coordinator.isSeekResumePending ||
+                    coordinator.hasPendingPositionCorrection ||
                     holdStepMode || (SystemClock.elapsedRealtime() - lastStepAtMs < 600L && !isHoldStepping())
                 if (!suppressWriteback) {
                     val refLogical = ReferencePosition.logicalPosition(
