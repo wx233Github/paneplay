@@ -334,6 +334,7 @@ fun CompareScreen(
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
+    onMarkLog: () -> Unit,
     exportFeedback: String?,
     onDismissExportFeedback: () -> Unit,
     displayMode: ComparisonDisplayMode,
@@ -511,6 +512,14 @@ fun CompareScreen(
     }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var licenseVisible by remember { mutableStateOf(false) }
+    // 掉帧采样界面 tag：区分面板/设置页/工作区（含工具条滑动的掉帧归属）
+    androidx.compose.runtime.LaunchedEffect(controlDrawerOpen, showSettingsSheet) {
+        com.example.videocompare.diagnostics.FrameJankSampler.currentSurface = when {
+            controlDrawerOpen -> "panel"
+            showSettingsSheet -> "settings"
+            else -> "workspace"
+        }
+    }
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -822,6 +831,7 @@ fun CompareScreen(
                 crashReportAvailable = crashReportAvailable,
                 onExportCrashReport = onExportCrashReport,
                 onExportRuntimeLog = onExportRuntimeLog,
+                onMarkLog = onMarkLog,
                 exportFeedback = exportFeedback,
                 onDismissExportFeedback = onDismissExportFeedback,
                 onOpenLicenses = { licenseVisible = true },

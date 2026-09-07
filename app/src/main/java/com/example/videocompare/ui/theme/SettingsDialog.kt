@@ -56,6 +56,7 @@ fun SettingsDialogContent(
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
+    onMarkLog: () -> Unit,
     exportFeedback: String?,
     onDismissExportFeedback: () -> Unit,
     onOpenLicenses: () -> Unit,
@@ -167,6 +168,16 @@ fun SettingsDialogContent(
                         onClick = onExportRuntimeLog,
                         enabled = recording,
                     ) { Text("导出") }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("打点", style = MaterialTheme.typography.bodyLarge)
+                        Text("取证时标记关键动作，方便日志回看定位", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = onMarkLog, enabled = recording) { Text("打点") }
                 }
             }
             HorizontalDivider()

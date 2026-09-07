@@ -398,13 +398,12 @@ class MainActivity : ComponentActivity() {
         val saved = runCatching {
             contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { w ->
                 w.appendLine("观澜运行日志 ${BuildConfig.VERSION_NAME}")
+                w.appendLine(runtimeLogContextHeader())
+                w.appendLine("---")
                 w.appendLine(com.example.videocompare.diagnostics.RuntimeLog.dump())
             } ?: error("无法写入日志")
         }.isSuccess
-        if (saved) {
-            // 导出即完成取证，自动停止记录（设置页开关经 exportFeedback 变化回读同步）
-            com.example.videocompare.diagnostics.RuntimeLog.enabled = false
-        }
+        if (saved) com.example.videocompare.diagnostics.RuntimeLog.clear()
         exportFeedback = if (saved) "运行日志已导出，记录已停止" else "运行日志导出失败"
     }
 
@@ -435,6 +434,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         crashReporter = CrashReporter(this).also { it.install() }
+        com.example.videocompare.diagnostics.RuntimeLog.init(applicationContext)
+        com.example.videocompare.diagnostics.FrameJankSampler.start()
         sessionStore = ComparisonSessionStore(this)
         themeMode = ThemeMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString("theme_mode", null))
         palette = AppPalette.fromStoredValue(getPreferences(MODE_PRIVATE).getString("app_palette", null))
@@ -719,6 +720,7 @@ class MainActivity : ComponentActivity() {
                         crashReportAvailable = crashReporter.hasReport(),
                         onExportCrashReport = ::exportCrashReport,
                         onExportRuntimeLog = ::exportRuntimeLog,
+                        onMarkLog = ::markRuntimeLog,
                         exportFeedback = exportFeedback,
                         onDismissExportFeedback = { exportFeedback = null },
                         displayMode = displayMode,
@@ -940,6 +942,7 @@ class MainActivity : ComponentActivity() {
                         crashReportAvailable = crashReporter.hasReport(),
                         onExportCrashReport = { createCrashReport.launch("video-compare-crash.txt") },
                         onExportRuntimeLog = ::exportRuntimeLog,
+                        onMarkLog = ::markRuntimeLog,
                         exportFeedback = exportFeedback,
                         onDismissExportFeedback = { exportFeedback = null },
                         onRestoreRecentSession = { session ->
@@ -1588,7 +1591,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startPositionUpdates() {
-        com.example.videocompare.diagnostics.FrameJankSampler.start()
         positionJob = lifecycleScope.launch {
             while (isActive) {
                 // 控制面板打开时整轮降频：面板挡住大半屏幕，tile 时间显示 250ms 精度足够，
@@ -2217,8 +2219,30 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun markRuntimeLog() {
+        com.example.videocompare.diagnostics.RuntimeLog.log("MARK: 手动打点")
+    }
+
     fun exportRuntimeLog() {
         createRuntimeLog.launch("guanlan-runtime-log.txt")
+    }
+
+    /** 导出头：设备/系统/会话上下文，让日志脱离手机也能读因果 */
+    private fun runtimeLogContextHeader(): String {
+        val b = StringBuilder()
+        b.appendLine("设备: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL +
+            " (" + android.os.Build.VERSION.RELEASE + " API " + android.os.Build.VERSION.SDK_INT + ")")
+        b.appendLine("布局: $displayMode · 异步: $allSourcesAsync · 音频: $audioSource · " +
+            "速度: " + "%.1f".format(playbackSpeed) + "x · 长按: " + "%.1f".format(holdSpeed) + "x")
+        b.appendLine("参考路: $referenceSource · 方向: $screenOrientationPref")
+        b.appendLine("会话:")
+        selectedUris.forEachIndexed { i, uri ->
+            val m = videoMetadata[uri.toString()]
+            val dim = if (m != null) "${m.width}x${m.height} ${m.dynamicRange}" else "?"
+            val fps = m?.frameRate?.let { "%.1f".format(it) + "fps" } ?: "?"
+            b.appendLine("  video-$i ${m?.displayName ?: "?"} $dim $fps ${m?.codecString ?: ""}")
+        }
+        return b.toString()
     }
 
     private fun saveObservation() {
