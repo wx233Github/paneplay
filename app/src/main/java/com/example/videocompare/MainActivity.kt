@@ -193,10 +193,6 @@ class MainActivity : ComponentActivity() {
     private val playbackTelemetry = mutableStateMapOf<String, PlaybackTelemetry>()
     private val syncTelemetry = mutableStateMapOf<String, SyncTelemetry>()
     private val liveBitrateBps = mutableStateMapOf<String, Long>()
-    private val lastBitrateBytes = mutableMapOf<String, Long>()
-    private val bitrateWindowBytes = mutableMapOf<String, Long>()
-    private val bitrateWindowStartMs = mutableMapOf<String, Long>()
-    private val sourceLoadedBytes = mutableMapOf<String, Long>()
     private val bufferingStats = mutableStateMapOf<String, BufferingStats>()
     private val readyStates = mutableStateMapOf<String, Boolean>()
     private val blockedStates = mutableStateMapOf<String, String>()
@@ -1188,9 +1184,6 @@ class MainActivity : ComponentActivity() {
         playbackTelemetry.clear()
         syncTelemetry.clear()
         liveBitrateBps.clear()
-        lastBitrateBytes.clear()
-        bitrateWindowBytes.clear()
-        bitrateWindowStartMs.clear()
         readyStates.clear()
         blockedStates.clear()
         playableSourceIds = emptySet()
@@ -1589,15 +1582,6 @@ class MainActivity : ComponentActivity() {
                 renderTrackers[sourceId]?.record(SystemClock.elapsedRealtime())
             })
             player.addAnalyticsListener(object : AnalyticsListener {
-                override fun onBandwidthEstimate(
-                    eventTime: AnalyticsListener.EventTime,
-                    totalLoadTimeMs: Int,
-                    totalBytesLoaded: Long,
-                    bitrateEstimate: Long,
-                ) {
-                    sourceLoadedBytes[sourceId] = totalBytesLoaded
-                }
-
                 override fun onDroppedVideoFrames(
                     eventTime: AnalyticsListener.EventTime,
                     droppedFrames: Int,
@@ -1733,20 +1717,14 @@ class MainActivity : ComponentActivity() {
                         crashReporter.record("telemetry:$sourceId ${it.javaClass.simpleName}")
                         PlaybackTelemetry()
                     }
-                    // 播放中平滑实际码率：按累加字节差分/2.5s 窗算，覆盖元数据声明的不准值
-                    val nowMs = SystemClock.elapsedRealtime()
-                    val bwNow = sourceLoadedBytes[sourceId] ?: 0L
-                    val bwPrev = lastBitrateBytes[sourceId]
-                    if (bwPrev != null && bwNow >= bwPrev) {
-                        bitrateWindowBytes[sourceId] = (bitrateWindowBytes[sourceId] ?: 0L) + (bwNow - bwPrev)
-                        val elapsed = nowMs - (bitrateWindowStartMs[sourceId] ?: nowMs)
-                        if (elapsed >= 2_500L) {
-                            liveBitrateBps[sourceId] = (bitrateWindowBytes[sourceId] ?: 0L) * 8_000L / elapsed
-                            bitrateWindowBytes[sourceId] = 0L
-                            bitrateWindowStartMs[sourceId] = nowMs
+                    // 本地视频实际平均码率 = 文件字节×8000 / 时长(ms)（恒定精确；仅 file:// 元数据读不到时才覆盖）
+                    if (liveBitrateBps[sourceId] == null) {
+                        val uri = selectedUris.getOrNull(index)
+                        if (uri?.scheme == "file" && safeDuration > 0L) {
+                            val size = runCatching { File(requireNotNull(uri.path)).length() }.getOrDefault(0L)
+                            if (size > 0L) liveBitrateBps[sourceId] = size * 8_000L / safeDuration
                         }
                     }
-                    lastBitrateBytes[sourceId] = bwNow
                     if (isPlaying && isReady && sourceId in playableSourceIds) {
                         val currentPerformance = performanceStates[sourceId] ?: PerformanceSessionState()
                         performanceStates[sourceId] = currentPerformance.record(
