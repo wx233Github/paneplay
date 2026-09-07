@@ -57,7 +57,6 @@ import com.example.videocompare.feature.compare.InspectionMode
 import com.example.videocompare.feature.compare.InspectionSessionState
 import com.example.videocompare.feature.compare.LiveComparisonMode
 import com.example.videocompare.feature.home.HomeScreen
-import com.example.videocompare.feature.home.VideoImportConfirmationSheet
 import com.example.videocompare.analysis.FrameCapture
 import com.example.videocompare.analysis.FrameQualityAnalysis
 import com.example.videocompare.analysis.FramePair
@@ -159,9 +158,6 @@ class MainActivity : ComponentActivity() {
         const val DISPLAY_MODE_KEY = "display_mode"
         const val DESTINATION_KEY = "app_destination"
         const val LIVE_COMPARISON_MODE_KEY = "live_comparison_mode"
-        const val PENDING_IMPORT_URIS_KEY = "pending_import_uris"
-        const val PENDING_IMPORT_ROLES_KEY = "pending_import_roles"
-        const val SHOW_IMPORT_CONFIRMATION_KEY = "show_import_confirmation"
         const val ANALYSIS_TARGET_KEY = "analysis_target"
         const val STALL_THRESHOLD_MS = 1_500L
         const val SEEK_RESUME_TIMEOUT_MS = 1_500L
@@ -173,10 +169,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var sessionStore: ComparisonSessionStore
     private lateinit var crashReporter: CrashReporter
     private val selectedUris = mutableStateListOf<Uri>()
-    private val pendingImportUris = mutableStateListOf<Uri>()
-    private val pendingImportRoles = mutableStateListOf<SourceRole>()
-    private var showImportConfirmation by mutableStateOf(false)
-
     /** 删除标记撤销（D-08）：暂存被删标记与位置，Snackbar 动作或过期时清理。 */
     private var markerUndoPending by mutableStateOf<Pair<Int, com.example.videocompare.session.ObservationMarker>?>(null)
     private val offsetsMs = mutableStateMapOf<String, Long>()
@@ -424,8 +416,8 @@ class MainActivity : ComponentActivity() {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }.onFailure { crashReporter.record("uri:persist-failed ${it.javaClass.simpleName}") }
         }
-        statusMessage = "已选择 ${videos.size} 个视频，请确认角色"
-        beginImportDraft(videos)
+        statusMessage = "已选择 ${videos.size} 个视频"
+        loadVideos(videos)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -495,17 +487,6 @@ class MainActivity : ComponentActivity() {
         liveComparisonMode = savedInstanceState?.getString(LIVE_COMPARISON_MODE_KEY)?.let { value -> runCatching { LiveComparisonMode.valueOf(value) }.getOrNull() } ?: LiveComparisonMode.SYNC
         appDestination = savedInstanceState?.getString(DESTINATION_KEY)?.let { value -> runCatching { AppDestination.valueOf(value) }.getOrNull() }
             ?: if (selectedUris.size >= 2) AppDestination.COMPARE else AppDestination.PROJECTS
-        val restoredPendingUris = savedInstanceState?.getStringArrayList(PENDING_IMPORT_URIS_KEY).orEmpty().map(Uri::parse)
-        val restoredPendingRoles = savedInstanceState?.getStringArrayList(PENDING_IMPORT_ROLES_KEY).orEmpty()
-            .mapNotNull { value -> SourceRole.entries.find { it.name == value } }
-        if (VideoSelection.canStartComparison(restoredPendingUris.size)) {
-            pendingImportUris.addAll(restoredPendingUris)
-            pendingImportRoles.addAll(
-                restoredPendingRoles.take(restoredPendingUris.size) +
-                    SourceRolePolicy.defaults(restoredPendingUris.size).drop(restoredPendingRoles.size),
-            )
-            showImportConfirmation = savedInstanceState?.getBoolean(SHOW_IMPORT_CONFIRMATION_KEY) == true
-        }
         analysisTargetSource = savedInstanceState?.getString(ANALYSIS_TARGET_KEY)
             ?.let { AnalysisTarget.resolve(referenceSource, it, selectedUris.indices.map { "video-$it" }) }
             ?: AnalysisTarget.resolve(
@@ -986,27 +967,6 @@ class MainActivity : ComponentActivity() {
                         onDismissStatus = { statusMessage = null },
                     )
                 }
-                if (showImportConfirmation) {
-                    VideoImportConfirmationSheet(
-                        uris = pendingImportUris,
-                        roles = pendingImportRoles,
-                        onRoleChange = ::updateImportRole,
-                        onReorder = { from, to ->
-                            if (from != to && from in pendingImportUris.indices && to in pendingImportUris.indices) {
-                                val u = pendingImportUris.removeAt(from)
-                                pendingImportUris.add(to, u)
-                                val r = pendingImportRoles.removeAt(from)
-                                pendingImportRoles.add(to, r)
-                            }
-                        },
-                        onConfirm = ::commitImport,
-                        onDismiss = {
-                            showImportConfirmation = false
-                            pendingImportUris.clear()
-                            pendingImportRoles.clear()
-                        },
-                    )
-                }
             }
         }
     }
@@ -1029,9 +989,6 @@ class MainActivity : ComponentActivity() {
         outState.putString(DISPLAY_MODE_KEY, displayMode.name)
         outState.putString(DESTINATION_KEY, appDestination.name)
         outState.putString(LIVE_COMPARISON_MODE_KEY, liveComparisonMode.name)
-        outState.putStringArrayList(PENDING_IMPORT_URIS_KEY, ArrayList(pendingImportUris.map(Uri::toString)))
-        outState.putStringArrayList(PENDING_IMPORT_ROLES_KEY, ArrayList(pendingImportRoles.map(SourceRole::name)))
-        outState.putBoolean(SHOW_IMPORT_CONFIRMATION_KEY, showImportConfirmation)
         outState.putFloat("playback_speed", playbackSpeed)
         outState.putInt(ORIENTATION_KEY, requestedOrientation)
         outState.putString(ANALYSIS_TARGET_KEY, analysisTargetSource)
@@ -1076,16 +1033,8 @@ class MainActivity : ComponentActivity() {
             if (persistFailed > 0) {
                 statusMessage = "$persistFailed 个分享视频不支持持久访问，重启后可能需要重新导入"
             }
-            beginImportDraft(limited)
+            loadVideos(limited)
         }
-    }
-
-    private fun beginImportDraft(uris: List<Uri>) {
-        pendingImportUris.clear()
-        pendingImportUris.addAll(uris)
-        pendingImportRoles.clear()
-        pendingImportRoles.addAll(SourceRolePolicy.defaults(uris.size))
-        showImportConfirmation = true
     }
 
     private fun updateSourceRole(sourceId: String, role: SourceRole) {
@@ -1116,23 +1065,7 @@ class MainActivity : ComponentActivity() {
         saveSession()
     }
 
-    private fun updateImportRole(index: Int, role: SourceRole) {
-        if (index !in pendingImportRoles.indices) return
-        val updatedRoles = SourceRolePolicy.assignRole(pendingImportRoles, index, role)
-        pendingImportRoles.clear()
-        pendingImportRoles.addAll(updatedRoles)
-    }
-
-    private fun commitImport() {
-        if (!VideoSelection.canStartComparison(pendingImportUris.size)) return
-        val uris = pendingImportUris.toList()
-        val roles = pendingImportRoles.toList()
-        showImportConfirmation = false
-        pendingImportUris.clear()
-        pendingImportRoles.clear()
-        loadVideos(uris, roles)
-    }
-
+    /** 读取分享意图中的视频 URI。API 33+ 走新签名，低版本保留旧签名。 */
     /** 读取分享意图中的视频 URI。API 33+ 走新签名，低版本保留旧签名。 */
     private fun Intent.shareStreamUris(): List<Uri>? {
         val stream: List<Uri>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1785,9 +1718,11 @@ class MainActivity : ComponentActivity() {
             // 异步档：仅本路脱同步定位，其余路不动
             coordinator.seekSource(sourceId, positionMs, SystemClock.elapsedRealtime())
         } else {
-            // 同步档：拖任何路 = 拖逻辑时间轴本身，走全局 seek（全部路定位→settle→统一恢复）。
-            // 不能 detach：其余路靠纠偏追移动目标，2x 下会 seek→缓冲→恢复→再 seek 死循环。
-            seek(positionMs, resume = isPlaying)
+            // 同步档：以被拖路面为锚——拖动值=该路面实际位置，换算逻辑=拖值−该路偏移，
+            // 使被拖路面正好落到用户拖的点 t，其余路面 (t−offset)+各自offset 看齐被拖画面
+            // （REF 路 offset=0，行为与“拖逻辑轴”一致）
+            val offset = offsetsMs[sourceId] ?: 0L
+            seek((positionMs - offset).coerceAtLeast(0L), resume = isPlaying)
         }
         clearSourceSeekPreview()
     }
