@@ -52,6 +52,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -121,6 +123,7 @@ internal fun ControlDrawerPanel(
     activeOperationMessage: String?,
     /** 外层 Column 的高度约束：LazyColumn 必须拿到有界高度才真正惰性滚动 */
     modifier: Modifier = Modifier,
+    onClose: () -> Unit,
 ) {
     var customOffsetIndex by remember { mutableStateOf<String?>(null) }
     var customStepVisible by remember { mutableStateOf(false) }
@@ -133,6 +136,19 @@ internal fun ControlDrawerPanel(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
     ) {
+        item {
+            // 标题随内容滚动（拍板：不固定，回到旧行为）
+            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("控制面板", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.size(40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
+                        .clickable { onClose() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(androidx.compose.material.icons.Icons.Default.Close, "关闭控制面板", modifier = Modifier.size(20.dp))
+                }
+            }
+        }
         item {
             if (isFrameOperationRunning || activeOperationMessage != null) {
                 Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelMedium)

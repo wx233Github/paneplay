@@ -493,6 +493,7 @@ fun CompareScreen(
             onOffsetChange = onOffsetChange,
             bufferingStats = bufferingStats,
             onResetPerformance = onResetPerformance,
+            onClose = { onControlDrawerOpenChange(false) },
             isVideoOverlayEnabled = isVideoOverlayEnabled,
             onVideoOverlayEnabledChange = onVideoOverlayEnabledChange,
             performanceOverlayEnabled = performanceOverlayEnabled,
@@ -504,23 +505,9 @@ fun CompareScreen(
     // 工具条在窗口中的实际底边（px）：浮层 scrim/面板顶部锚定它，不再用常量拼凑
     var toolbarBottomPx by remember { mutableIntStateOf(0) }
     val controlDrawerContent: @Composable () -> Unit = {
-        // 面板滚动改由 ControlDrawerPanel 内部 LazyColumn 承担（惰性组合+绘制，
-        // 滚动掉帧根治）；标题行固定顶部，关闭键常驻
-        Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("控制面板", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Box(
-                    Modifier.size(40.dp).clip(RoundedCornerShape(9.dp)).clickable { onControlDrawerOpenChange(false) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Default.Close, "关闭控制面板", modifier = Modifier.size(20.dp))
-                }
-            }
-            controlPanelContent(Modifier.weight(1f))
-        }
+        // 面板滚动改由 ControlDrawerPanel 内部 LazyColumn 承担（惰性组合+绘制）
+        // 标题也并入滚动列表（拍板：标题随内容滚动，回到旧行为）
+        controlPanelContent(Modifier.fillMaxSize())
     }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var licenseVisible by remember { mutableStateOf(false) }

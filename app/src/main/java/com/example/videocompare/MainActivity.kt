@@ -1486,7 +1486,12 @@ class MainActivity : ComponentActivity() {
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     Log.d("VideoCompare", "state src=$sourceId state=$playbackState")
-                    com.example.videocompare.diagnostics.RuntimeLog.log("player:$sourceId state=$playbackState")
+                    // 附带当前变速/缓存态：区分「解码墙 vs 多路 AudioTrack 写回压」（G17 缓冲振荡判定）
+                    val srcIndex = sourceId.substringAfterLast('-').toIntOrNull()
+                    val srcSpeed = srcIndex?.let { players.getOrNull(it)?.playbackParameters?.speed } ?: 0f
+                    com.example.videocompare.diagnostics.RuntimeLog.log(
+                        "player:$sourceId state=$playbackState speed=${"%.1f".format(srcSpeed)}"
+                    )
                     crashReporter.record("player:$sourceId state=$playbackState")
                     readyStates[sourceId] = playbackState == Player.STATE_READY
                     if (playbackState == Player.STATE_READY && allActiveSourcesReady()) {
