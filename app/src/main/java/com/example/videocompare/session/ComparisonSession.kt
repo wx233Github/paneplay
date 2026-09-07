@@ -9,6 +9,8 @@ data class ComparisonSession(
     val audioSource: String,
     val offsetsMs: List<Long>,
     val stepMs: Long,
+    /** 逐帧模式步进帧数（codec 追加末尾，旧会话默认 1 帧） */
+    val stepFrames: Int = 1,
     val audioVolumePercent: Long,
     val analysisTarget: String? = null,
     val sourceRoles: List<String> = emptyList(),

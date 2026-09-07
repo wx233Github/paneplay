@@ -5,8 +5,15 @@ import org.junit.Test
 
 class InspectionSettingsTest {
     @Test
-    fun stepOptionsExposeThreeSupportedDurations() {
-        assertEquals(listOf(40L, 200L, 1_000L), InspectionSettings.stepOptionsMs)
+    fun stepOptionsExposeSupportedDurations() {
+        assertEquals(listOf(5_000L, 10_000L, 30_000L, 60_000L), InspectionSettings.stepTimeOptionsMs)
+        assertEquals(listOf(1, 3, 5, 10), InspectionSettings.stepFrameOptions)
+    }
+
+    @Test
+    fun stepLabelFormatsByMode() {
+        assertEquals("10 秒", InspectionSettings.stepLabel(StepMode.TIME, 10_000L, 1))
+        assertEquals("逐帧 · 5 帧", InspectionSettings.stepLabel(StepMode.FRAME, 5_000L, 5))
     }
 
     @Test

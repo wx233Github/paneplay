@@ -49,7 +49,10 @@ class ComparisonSessionCodecTest {
             loopEndMs = 12_000L,
         )
 
-        val withoutLoopsField = ComparisonSessionCodec.encode(legacy).substringBeforeLast("|")
+        val withoutLoopsField = ComparisonSessionCodec.encode(legacy)
+            // codec ≤29 无 loops 字段也无 stepFrames：一次剥离只剩 stepFrames，会留下空 loops 字段抑制迁移，须剥两层
+            .substringBeforeLast("|")
+            .substringBeforeLast("|")
         val decoded = ComparisonSessionCodec.decode(withoutLoopsField)
 
         assertEquals(listOf(LoopRange(5_000L, 12_000L)), decoded.loops)

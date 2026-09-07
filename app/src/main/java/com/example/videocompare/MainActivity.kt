@@ -256,7 +256,8 @@ class MainActivity : ComponentActivity() {
     /** 每路独立速度覆盖（用户拍板：速度单路化）；无覆盖时跟随全局速度。 */
     private val sourceSpeeds = mutableMapOf<String, Float>()
     private var screenBrightness by mutableFloatStateOf(1f)
-    private var stepMs by mutableLongStateOf(500L)
+    private var stepMs by mutableLongStateOf(5_000L)
+    private var stepFrames by mutableStateOf(1)
     private var stepMode by mutableStateOf(StepMode.TIME)
     private var audioVolumePercent by mutableLongStateOf(100L)
     private var playbackSpeed by mutableStateOf(1f)
@@ -484,7 +485,8 @@ class MainActivity : ComponentActivity() {
         referenceSource = savedInstanceState?.getString(REFERENCE_SOURCE_KEY) ?: "video-0"
         followsReference = savedInstanceState?.getBoolean(FOLLOWS_REFERENCE_KEY) ?: true
         isMuted = savedInstanceState?.getBoolean(MUTED_KEY) ?: false
-        stepMs = savedInstanceState?.getLong(STEP_MS_KEY) ?: 500L
+        stepMs = savedInstanceState?.getLong(STEP_MS_KEY) ?: 5_000L
+        stepFrames = savedInstanceState?.getInt("step_frames") ?: 1
         playbackSpeed = savedInstanceState?.getFloat("playback_speed") ?: 1f
         audioVolumePercent = savedInstanceState?.getLong(AUDIO_VOLUME_KEY) ?: 100L
         isVideoOverlayEnabled = savedInstanceState?.getBoolean(VIDEO_OVERLAY_KEY) ?: true
@@ -585,6 +587,7 @@ class MainActivity : ComponentActivity() {
                         isMuted = isMuted,
                         stepMs = stepMs,
                         stepMode = stepMode,
+                        stepFrames = stepFrames,
                          referenceFrameRate = referenceFrameRate(),
                         onStepModeChange = { mode -> stepMode = mode; saveSession() },
                          onChooseVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
@@ -843,6 +846,7 @@ class MainActivity : ComponentActivity() {
                         offsetsMs = offsetsMs,
                         onOffsetChange = ::updateOffset,
                          onStepChange = { stepMs = it; saveSession() },
+                         onStepFramesChange = { stepFrames = it; saveSession() },
                          holdSpeed = holdSpeed,
                          onHoldSpeedChange = { holdSpeed = it; persistHoldSpeed() },
                          playbackSpeed = playbackSpeed,
@@ -1015,6 +1019,7 @@ class MainActivity : ComponentActivity() {
         outState.putString(REFERENCE_SOURCE_KEY, referenceSource)
         outState.putLongArray(OFFSET_VALUES_KEY, selectedUris.indices.map { offsetsMs["video-$it"] ?: 0L }.toLongArray())
         outState.putLong(STEP_MS_KEY, stepMs)
+        outState.putInt("step_frames", stepFrames)
         outState.putBoolean("frame_step_mode", stepMode == StepMode.FRAME)
         outState.putBoolean(MUTED_KEY, isMuted)
         outState.putBoolean(FOLLOWS_REFERENCE_KEY, followsReference)
@@ -1290,7 +1295,8 @@ class MainActivity : ComponentActivity() {
         referenceSource = "video-" + sourceRoles.indexOf(SourceRole.REF).let { if (it < 0) 0 else it }
         followsReference = true
         isMuted = false
-        stepMs = 500L
+        stepMs = 5_000L
+        stepFrames = 1
         stepMode = StepMode.TIME
         audioVolumePercent = 100L
         playbackSpeed = 1f
@@ -2021,7 +2027,7 @@ class MainActivity : ComponentActivity() {
 
     private fun effectiveStepMs(): Long = when (stepMode) {
         StepMode.TIME -> stepMs
-        StepMode.FRAME -> FrameStepPolicy.stepMs(referenceFrameRate())
+        StepMode.FRAME -> FrameStepPolicy.stepMs(referenceFrameRate()) * stepFrames
     }
 
     private fun referenceFrameRate(): Float? {
@@ -2496,6 +2502,7 @@ class MainActivity : ComponentActivity() {
         // 默认全音频（用户拍板 G17）：不恢复 session 的单路 audioSource 旧值，避免只有一路出声
         audioSource = "all"
         stepMs = session.stepMs
+        stepFrames = session.stepFrames
         stepMode = if (session.frameStepMode) StepMode.FRAME else StepMode.TIME
         audioVolumePercent = session.audioVolumePercent
         playbackSpeed = session.playbackSpeed.coerceIn(0.25f, 2f)
@@ -2569,6 +2576,7 @@ class MainActivity : ComponentActivity() {
                 audioSource = audioSource,
                 offsetsMs = selectedUris.indices.map { offsetsMs["video-$it"] ?: 0L },
                 stepMs = stepMs,
+                stepFrames = stepFrames,
                 frameStepMode = stepMode == StepMode.FRAME,
                 audioVolumePercent = audioVolumePercent,
                 analysisTarget = analysisTargetSource,

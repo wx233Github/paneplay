@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.SettingsInputComponent
 import androidx.compose.material.icons.filled.SportsScore
@@ -80,6 +81,7 @@ internal fun ControlDrawerPanel(
     videos: List<CompareVideo>,
     stepMs: Long,
     stepMode: StepMode,
+    stepFrames: Int,
     referenceFrameRate: Float?,
     playbackSpeed: Float,
     onPlaybackSpeedChange: (Float) -> Unit,
@@ -112,6 +114,8 @@ internal fun ControlDrawerPanel(
     onPanelMessageAction: () -> Unit,
     onSyncRestore: () -> Unit,
     onStepChange: (Long) -> Unit,
+    /** 逐帧模式步进帧数变化 */
+    onStepFramesChange: (Int) -> Unit,
     onOffsetChange: (String, Long) -> Unit,
     bufferingStats: Map<String, BufferingStats>,
     onResetPerformance: () -> Unit,
@@ -319,15 +323,32 @@ internal fun ControlDrawerPanel(
                 selected = stepMode,
                 onSelect = onStepModeChange,
             )
-            DrawerSegRow(
-                label = "步长",
-                options = InspectionSettings.stepOptionsMs.map { it to formatStepValue(it) },
-                selected = stepMs,
-                onSelect = { onStepChange(it) },
-            )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("自定义步长", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                DrawerAction("设置", onClick = { stepDraft = stepMs.toString(); customStepVisible = true })
+                if (stepMode == StepMode.TIME) {
+                    DrawerSegRow(
+                        label = "步长",
+                        options = InspectionSettings.stepTimeOptionsMs.map { it to formatStepValue(it) },
+                        selected = stepMs,
+                        onSelect = { onStepChange(it) },
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    DrawerSegRow(
+                        label = "步长",
+                        options = InspectionSettings.stepFrameOptions.map { it to "${it} 帧" },
+                        selected = stepFrames,
+                        onSelect = { onStepFramesChange(it) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        stepDraft = if (stepMode == StepMode.TIME) (stepMs / 1_000L).toString() else stepFrames.toString()
+                        customStepVisible = true
+                    },
+                ) {
+                    Icon(Icons.Default.MoreHoriz, "自定义步长")
+                }
             }
             // 播放速度：两层（功能名+当前值 | 滑块），统一个位数滑块样式
             DrawerSliderRow(
@@ -397,19 +418,23 @@ internal fun ControlDrawerPanel(
         AlertDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             onDismissRequest = { customStepVisible = false },
-            title = { Text("自定义步长") },
+            title = { Text(if (stepMode == StepMode.TIME) "自定义步长（秒）" else "自定义步长（帧）") },
             text = {
                 OutlinedTextField(
                     value = stepDraft,
                     onValueChange = { stepDraft = it },
-                    label = { Text("毫秒") },
+                    label = { Text(if (stepMode == StepMode.TIME) "秒" else "帧") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    stepDraft.toLongOrNull()?.takeIf { it > 0 }?.let(onStepChange)
+                    if (stepMode == StepMode.TIME) {
+                        stepDraft.toLongOrNull()?.takeIf { it > 0 }?.let { onStepChange(it * 1_000L) }
+                    } else {
+                        stepDraft.toIntOrNull()?.takeIf { it > 0 }?.let(onStepFramesChange)
+                    }
                     customStepVisible = false
                 }) { Text("应用") }
             },
@@ -476,8 +501,9 @@ private fun <T> DrawerSegRow(
     selected: T,
     onSelect: (T) -> Unit,
     optionEnabled: ((T) -> Boolean)? = null,
+    modifier: Modifier = Modifier,
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, (option, optionLabel) ->

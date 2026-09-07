@@ -298,6 +298,7 @@ fun CompareScreen(
     isMuted: Boolean,
     stepMs: Long,
     stepMode: StepMode,
+    stepFrames: Int,
     referenceFrameRate: Float?,
     onStepModeChange: (StepMode) -> Unit,
     playbackSpeed: Float,
@@ -367,6 +368,8 @@ fun CompareScreen(
     offsetsMs: Map<String, Long>,
     onOffsetChange: (String, Long) -> Unit,
     onStepChange: (Long) -> Unit,
+    /** 逐帧模式步进帧数变化 */
+    onStepFramesChange: (Int) -> Unit = {},
     onMuteChange: (Boolean) -> Unit,
     audioVolumePercent: Long,
     onAudioVolumeChange: (Long) -> Unit,
@@ -463,6 +466,7 @@ fun CompareScreen(
             videos = videos,
             stepMs = stepMs,
             stepMode = stepMode,
+            stepFrames = stepFrames,
             referenceFrameRate = referenceFrameRate,
             playbackSpeed = playbackSpeed,
             onPlaybackSpeedChange = onPlaybackSpeedChange,
@@ -491,6 +495,7 @@ fun CompareScreen(
             onPanelMessageAction = onPanelMessageAction,
             onSyncRestore = onSyncRestore,
             onStepChange = onStepChange,
+            onStepFramesChange = onStepFramesChange,
             onOffsetChange = onOffsetChange,
             bufferingStats = bufferingStats,
             onResetPerformance = onResetPerformance,
@@ -847,12 +852,6 @@ fun CompareScreen(
     }
 }
 
-
-@Composable
-private fun stepValue(stepMode: StepMode, stepMs: Long, referenceFrameRate: Float?): String = when (stepMode) {
-    StepMode.TIME -> "时间 · ${formatStep(stepMs)}"
-    StepMode.FRAME -> "逐帧${referenceFrameRate?.let { " · ${it.toInt()}fps" } ?: ""}"
-}
 
 @Composable
 private fun VideoWorkspace(
@@ -2270,5 +2269,3 @@ private fun formatTime(timeMs: Long): String {
 /** 总时长显示：未知/未就绪（≤0）用 --:--，与播放中占位区分。 */
 private fun formatDuration(durationMs: Long): String =
     if (durationMs > 0L) formatTime(durationMs) else "--:--"
-
-private fun formatStep(stepMs: Long): String = if (stepMs >= 1_000L) "${stepMs / 1_000L} 秒" else "$stepMs 毫秒"

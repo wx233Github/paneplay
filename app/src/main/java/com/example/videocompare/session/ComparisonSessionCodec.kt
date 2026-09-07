@@ -34,11 +34,12 @@ object ComparisonSessionCodec {
         session.sourceSpeeds.joinToString(","),
         session.videoOverlayEnabled.toString(),
         session.loops.joinToString(";") { "${it.startMs}:${it.endMs}" },
+        session.stepFrames.toString(),
     ).joinToString("|")
 
     fun decode(raw: String): ComparisonSession {
         val parts = raw.split("|")
-        require(parts.size in 6..30) { "Invalid comparison session." }
+        require(parts.size in 6..31) { "Invalid comparison session." }
         val hasMetadata = parts.size >= 9
         val offset = if (hasMetadata) 3 else 0
         val legacyLoopStart = parts.getOrNull(offset + 17)?.toLongOrNull() ?: -1L
@@ -97,6 +98,7 @@ object ComparisonSessionCodec {
             perSourceMuted = parts.getOrNull(offset + 23)?.split(",")?.filter(String::isNotEmpty)?.map { it == "true" } ?: emptyList(),
             sourceSpeeds = parts.getOrNull(offset + 24)?.split(",")?.filter(String::isNotEmpty)?.mapNotNull(String::toFloatOrNull) ?: emptyList(),
             videoOverlayEnabled = parts.getOrNull(offset + 25)?.toBooleanStrictOrNull() ?: true,
+            stepFrames = parts.getOrNull(offset + 27)?.toIntOrNull()?.coerceAtLeast(1) ?: 1,
         )
     }
 
