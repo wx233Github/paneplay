@@ -2026,11 +2026,14 @@ internal fun PerformanceStrip(
     val anomaly = display.state == "缓冲" || display.state == "错误" || display.state == "未就绪" || display.state == "异常" || display.state == "注意"
     // 「注意」只用漂移/fps 变橙表达（拍板：不叠文字）；缓冲/错误/未就绪保留文字（仅凭颜色不够）
     val hardAnomaly = anomaly && display.state != "注意"
-    val statusColor = when (performance?.status) {
-            com.example.videocompare.playback.PerformanceStatus.ERROR -> MediaTokens.statusError
-            com.example.videocompare.playback.PerformanceStatus.WARNING -> MediaTokens.statusWarning
-            else -> Color.White
-        }
+    // fps/漂移颜色都跟实时信号（脱离带 2s 滞后的 WARNING 状态树）——
+    // 滞后的异常回归循环会让颜色按秒级周期在 橙↔绿 横跳（用户实锤）
+    val liveDriftMs = kotlin.math.abs(sync?.driftMs ?: 0L)
+    val statusColor = when {
+        telemetry.errorMessage != null -> MediaTokens.statusError
+        liveDriftMs >= 100L -> MediaTokens.statusWarning
+        else -> Color.White
+    }
     // 漂移/状态色平滑过渡：播放中颜色瞬跳刺眼（300ms 标准过渡；减动效用 snap 直切）
     val colorSpec: androidx.compose.animation.core.FiniteAnimationSpec<Color> =
         if (rememberReducedMotion()) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(300)
@@ -2042,9 +2045,6 @@ internal fun PerformanceStrip(
         // 稳定不透明度；缓冲只是状态胶囊的职责，不再驱动漂移文字/颜色闪烁
         val lastDriftText = remember { mutableStateOf("--") }
         if (display.drift != "--") lastDriftText.value = display.drift
-        // 漂移颜色直接跟实时 |drift|（脱离带 2s 滞后的 WARNING 状态树）——
-        // 滞后的异常回归循环会让颜色按秒级周期在 橙↔绿 横跳（用户实锤）。
-        val liveDriftMs = kotlin.math.abs(sync?.driftMs ?: 0L)
         val stableDriftColor by androidx.compose.animation.animateColorAsState(
             targetValue = when {
                 telemetry.errorMessage != null -> MediaTokens.statusError

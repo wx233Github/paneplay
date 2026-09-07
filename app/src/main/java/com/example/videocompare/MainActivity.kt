@@ -132,8 +132,8 @@ class MainActivity : ComponentActivity() {
     private companion object {
         private const val REFERENCE_STEP_KEY = "reference"
 
-        /** 默认长按速度（×） */
-        private const val DEFAULT_HOLD_SPEED = 4f
+        /** 默认长按速度（×）：2x 起步，兼顾多路解码余量（过高倍率多路会撞解码墙） */
+        private const val DEFAULT_HOLD_SPEED = 2f
         /** 后退回看跳幅系数：跳幅 = holdSpeed × BACK_SEEK_MS_PER_SPEED */
         private const val BACK_SEEK_MS_PER_SPEED = 400L
         const val VIDEO_URIS_KEY = "video_uris"
@@ -1816,12 +1816,18 @@ class MainActivity : ComponentActivity() {
             val muted = if (detached) (sourceMutedSources[sourceId] ?: false) else isMuted
             holdFastRestore[sourceId] = speed to muted
             if (detached) {
-                with(coordinator) { setSourcePlaybackSpeed(sourceId, holdSpeed); setSourceMuted(sourceId, true) }
+                with(coordinator) {
+                    setSourcePlaybackSpeed(sourceId, holdSpeed)
+                    setSourceMuted(sourceId, true)
+                    // 真正禁音轨（移除音频时钟让视频自由跑帧，否则高倍速转圈/缓冲）
+                    setAudioRenderingDisabled(sourceId)
+                }
             } else {
                 // restoreAllSpeedsTo 清掉残留单路速度覆盖，变速才真正生效（speedFor 残留是「前进不生效」真因）
                 coordinator.restoreAllSpeedsTo(holdSpeed)
                 isMuted = true
                 coordinator.setMuted(true)
+                coordinator.setAudioRenderingDisabledAll()
             }
         } else if (!holdRewindWasPlaying.containsKey(sourceId)) {
             val wasPlaying = if (detached) (playerFor(sourceId)?.isPlaying ?: false) else isPlaying
@@ -1843,11 +1849,16 @@ class MainActivity : ComponentActivity() {
         if (forward) {
             val restore = holdFastRestore.remove(sourceId) ?: return
             if (detached) {
-                with(coordinator) { setSourcePlaybackSpeed(sourceId, restore.first); setSourceMuted(sourceId, restore.second) }
+                with(coordinator) {
+                    setSourcePlaybackSpeed(sourceId, restore.first)
+                    setSourceMuted(sourceId, restore.second)
+                    coordinator.restoreAudioRendering()
+                }
             } else {
                 coordinator.restoreAllSpeedsTo(restore.first)
                 isMuted = restore.second
                 coordinator.setMuted(restore.second)
+                coordinator.restoreAudioRendering()
             }
         } else {
             val wasPlaying = holdRewindWasPlaying.remove(sourceId) ?: return

@@ -313,38 +313,22 @@ internal fun ControlDrawerPanel(
                 Text("自定义步长", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 DrawerAction("设置", onClick = { stepDraft = stepMs.toString(); customStepVisible = true })
             }
-            DrawerSegRow(
+            // 播放速度：两层（功能名+当前值 | 滑块），统一个位数滑块样式
+            DrawerSliderRow(
                 label = "速度",
-                options = listOf(0.5f, 1f, 2f).map { it to formatSpeed(it) },
-                selected = playbackSpeed,
-                onSelect = onPlaybackSpeedChange,
+                value = playbackSpeed,
+                onValueChange = onPlaybackSpeedChange,
+                valueRange = 0.5f..2f,
+                steps = 2,
             )
-            // 长按快进速度：两层（功能名+当前值 | 滑块）——前进变速倍率，后退回看跳幅
-            Column(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "长按快进速度",
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        "(${formatSpeed(holdSpeed)})",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Slider(
-                    value = holdSpeed,
-                    onValueChange = onHoldSpeedChange,
-                    valueRange = 2f..8f,
-                    steps = 5,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            // 长按快进速度：前进变速倍率，后退回看跳幅
+            DrawerSliderRow(
+                label = "长按快进速度",
+                value = holdSpeed,
+                onValueChange = onHoldSpeedChange,
+                valueRange = 2f..8f,
+                steps = 5,
+            )
         }
 
         }
@@ -532,6 +516,45 @@ private fun metadataLabel(video: CompareVideo): String {
 private fun formatOffset(value: Long): String = if (value >= 0L) "+${value}ms" else "${value}ms"
 private fun formatStepValue(value: Long): String = if (value >= 1_000L) "${value / 1_000L}s" else "${value}ms"
 private fun formatSpeed(value: Float): String = "%.1fx".format(value)
+
+/**
+ * 倍数/速度配置统一两层样式：第一层 功能名(左)+当前值(右)，第二层 滑块。
+ * 项目所有「倍速」设置共用此形态（AGENTS：统一倍数功能样式）。
+ */
+@Composable
+private fun DrawerSliderRow(
+    label: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                label,
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "(${formatSpeed(value)})",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            steps = steps,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
 private fun formatTime(value: Long): String {
     val totalSeconds = value.coerceAtLeast(0L) / 1_000L
     return "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)

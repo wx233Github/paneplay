@@ -437,6 +437,19 @@ class PlaybackCoordinator(
         }
     }
 
+    /** 变速前进专用：禁用全部路音频渲染——移除音频时钟让视频自由跑帧，
+     *  否则多路高倍速下解码跟不上音频时钟 → 必然 BUFFERING（转圈/缓冲常驻）。 */
+    fun setAudioRenderingDisabledAll() {
+        playersById.values.forEach { it.setAudioRenderingEnabled(false) }
+    }
+
+    fun setAudioRenderingDisabled(sourceId: String) {
+        playersById[sourceId]?.setAudioRenderingEnabled(false)
+    }
+
+    /** 恢复正确音频选择（按 audioSourceId/静音状态重算每条路）。 */
+    fun restoreAudioRendering() = applyAudioSelection()
+
     fun setSourceVolume(sourceId: String, volume: Float) {
         sourceVolumes[sourceId] = volume.coerceIn(0f, 1f)
         applyAudioSelection()
