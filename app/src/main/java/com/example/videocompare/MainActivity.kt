@@ -132,8 +132,8 @@ class MainActivity : ComponentActivity() {
     private companion object {
         private const val REFERENCE_STEP_KEY = "reference"
 
-        /** 长按快进倍速：主流播放器方案（临时变速替代连发 seek，零风暴零转圈） */
-        private const val HOLD_FAST_SPEED = 4f
+        /** 长按调和步进量（seekTo 增量，主流方案）：每 tick 前/后跳 2s，整体 ~5.7x 观感 */
+        private const val HOLD_SEEK_DELTA = 2000L
         const val VIDEO_URIS_KEY = "video_uris"
         const val ORIENTATION_KEY = "screen_orientation"
         const val POSITION_KEY = "logical_position"
@@ -1788,37 +1788,25 @@ class MainActivity : ComponentActivity() {
     private fun playerFor(sourceId: String) =
         sourceId.substringAfterLast('-').toIntOrNull()?.let { players.getOrNull(it) }
 
+    /**
+     * 长按 seek 调和（主流方案，避开变速撞解码墙）+ 顺带在单路独立速度残留时覆盖 it：
+     *   · 前进：不暂停、解码保持 1x 工作量，每 tick seekTo 前进 HOLD_SEEK_DELTA 调和快进
+     *   · 后退：暂停后每 tick seekTo 后退 HOLD_SEEK_DELTA 逐跳回看，松手恢复播放态
+     * 变速方案（4x）在 4 路同时拉满必然是解码墙 → BUFFERING 常驻，已弃。
+     */
     private fun startHoldStep(sourceId: String, forward: Boolean) {
-        val detached = coordinator.isSourceDetached(sourceId)
         synchronized(holdStepLock) { holdStepActive.add(sourceId) }
         // 清掉长按前可能残留的时序状态：轻量连发与 inFlightSeek 互斥
         coordinator.abandonPendingSeek()
-        if (forward) {
-            if (holdFastRestore.containsKey(sourceId)) return
-            val speed = if (detached) coordinator.sourcePlaybackSpeed(sourceId) else playbackSpeed
-            val muted = if (detached) (sourceMutedSources[sourceId] ?: false) else isMuted
-            holdFastRestore[sourceId] = speed to muted
-            if (detached) {
-                coordinator.setSourcePlaybackSpeed(sourceId, HOLD_FAST_SPEED)
-                coordinator.setSourceMuted(sourceId, true)
-            } else {
-                // 同步档：全局变速（参考路驱动逻辑轴，全部同步路一起快进），期间静音防多路写回压
-                coordinator.setPlaybackSpeed(HOLD_FAST_SPEED)
-                isMuted = true
-                coordinator.setMuted(true)
-            }
-        } else {
-            if (holdRewindWasPlaying.containsKey(sourceId)) return
+        val detached = coordinator.isSourceDetached(sourceId)
+        if (!forward && !holdRewindWasPlaying.containsKey(sourceId)) {
             val wasPlaying = if (detached) (playerFor(sourceId)?.isPlaying ?: false) else isPlaying
             holdRewindWasPlaying[sourceId] = wasPlaying
             if (detached) {
                 playerFor(sourceId)?.pause()
-            } else {
-                // 同步档：整体临时暂停后逐跳回看（暂停态 seek 无播放/暂停横跳、无转圈）
-                if (isPlaying) {
-                    isPlaying = false
-                    playCommandIssued = false
-                }
+            } else if (isPlaying) {
+                isPlaying = false
+                playCommandIssued = false
                 coordinator.pause()
             }
         }
@@ -1828,21 +1816,10 @@ class MainActivity : ComponentActivity() {
         synchronized(holdStepLock) { holdStepActive.remove(sourceId) }
         // 恢复播放前清场：连发期间残留的 inFlightSeek 会吞掉 playAt（松手不恢复的根因）
         coordinator.abandonPendingSeek()
-        val detached = coordinator.isSourceDetached(sourceId)
-        if (forward) {
-            val restore = holdFastRestore.remove(sourceId) ?: return
-            if (detached) {
-                coordinator.setSourcePlaybackSpeed(sourceId, restore.first)
-                coordinator.setSourceMuted(sourceId, restore.second)
-            } else {
-                coordinator.setPlaybackSpeed(restore.first)
-                isMuted = restore.second
-                coordinator.setMuted(restore.second)
-            }
-        } else {
+        if (!forward) {
             val wasPlaying = holdRewindWasPlaying.remove(sourceId) ?: return
             if (wasPlaying) {
-                if (detached) playerFor(sourceId)?.play() else togglePlayback()
+                if (coordinator.isSourceDetached(sourceId)) playerFor(sourceId)?.play() else togglePlayback()
             }
         }
     }
@@ -1862,7 +1839,9 @@ class MainActivity : ComponentActivity() {
         val rapid = now - lastStepAtMs < 600L
         lastStepAtMs = now
         val base = if (rapid) rapidStepTargets[key] ?: current else current
-        val target = base + direction * effectiveStepMs()
+        // 长按连发用大步长（调和快进/回看）；普通单步/点按用有效步长
+        val increment = if (isHoldStepping()) HOLD_SEEK_DELTA else effectiveStepMs()
+        val target = base + direction * increment
         val bounded = if (durationMs > 0L) target.coerceIn(0L, durationMs) else target.coerceAtLeast(0L)
         rapidStepTargets[key] = bounded
         return bounded

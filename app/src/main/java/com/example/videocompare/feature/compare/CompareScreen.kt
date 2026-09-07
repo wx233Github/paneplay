@@ -486,9 +486,7 @@ fun CompareScreen(
             onSyncRestore = onSyncRestore,
             onStepChange = onStepChange,
             onOffsetChange = onOffsetChange,
-            performanceStates = performanceStates,
             bufferingStats = bufferingStats,
-            playbackTelemetry = playbackTelemetry,
             onResetPerformance = onResetPerformance,
             isVideoOverlayEnabled = isVideoOverlayEnabled,
             onVideoOverlayEnabledChange = onVideoOverlayEnabledChange,
@@ -1643,7 +1641,6 @@ internal fun VideoPane(
                                     onStep = { stepTick++; controls.onStep(video.id, 1L) },
                                     onHoldStart = { controls.onHoldStart(video.id, true) },
                                     onHoldEnd = { controls.onHoldEnd(video.id, true) },
-                                    holdRepeats = false,
                                 )
                             }
                         }
