@@ -1450,8 +1450,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    Log.d("VideoCompare", "state src=$sourceId state=$playbackState")
-                    // 附带当前变速/缓存态：区分「解码墙 vs 多路 AudioTrack 写回压」（G17 缓冲振荡判定）
+                    Log.d("VideoCompare", "state src=$sourceId state=$playbackState")                    // 附带当前变速/缓存态：区分「解码墙 vs 多路 AudioTrack 写回压」（G17 缓冲振荡判定）
                     val srcIndex = sourceId.substringAfterLast('-').toIntOrNull()
                     val srcSpeed = srcIndex?.let { players.getOrNull(it)?.playbackParameters?.speed } ?: 0f
                     com.example.videocompare.diagnostics.RuntimeLog.log(
@@ -1468,10 +1467,19 @@ class MainActivity : ComponentActivity() {
                             // 一次缓冲结束：累计次数与时长（仅真实播放缓冲，seek 对齐期不含）
                             val duration = (SystemClock.elapsedRealtime() - bufferingStartedAt).coerceAtLeast(0L)
                             val current = bufferingStats[sourceId] ?: BufferingStats()
-                            bufferingStats[sourceId] = BufferingStats(current.count + 1, current.totalMs + duration)
+                            val updated = BufferingStats(current.count + 1, current.totalMs + duration)
+                            bufferingStats[sourceId] = updated
+                            // 显式缓冲结束日志：spinner=本次是否真被用户看到转圈（与 BufferingIndicatorPolicy 同源）
+                            com.example.videocompare.diagnostics.RuntimeLog.log(
+                                "buffer:end src=$sourceId dur=${duration}ms count=${updated.count} total=${updated.totalMs}ms spinner=${spinnerVisible()}",
+                            )
                         }
                     } else if (playbackState == Player.STATE_BUFFERING) {
                         bufferStartsAtMs.getOrPut(sourceId) { SystemClock.elapsedRealtime() }
+                        // 显式缓冲开始日志：与 onPlaybackStateChanged 同帧判定，spinner=转圈、seekAligned=seek 对齐期
+                        com.example.videocompare.diagnostics.RuntimeLog.log(
+                            "buffer:start src=$sourceId spinner=${spinnerVisible()} seekAligned=${isSeeking}",
+                        )
                     }
                     val sustainedBuffer = playbackState == Player.STATE_BUFFERING &&
                         userWantsPlaying &&
@@ -1816,6 +1824,13 @@ class MainActivity : ComponentActivity() {
 
     private fun allActiveSourcesReady(): Boolean =
         com.example.videocompare.playback.PlaybackStartPolicy.canStart(readySourcesRequiredForPlay, readyStates)
+
+    /** 转圈可见性 = 播放意图 && 非 seek（含轻量步进收敛窗）——与 BufferingIndicatorPolicy 同源 */
+    private fun spinnerVisible(): Boolean {
+        val seekActive = isSeeking ||
+            SystemClock.elapsedRealtime() - lastStepSeekAtMs < StepSeekConvergeWindowMs
+        return isPlaying && !seekActive
+    }
 
     /** 长按快进（4x 临时变速+静音）/长按后退（临时暂停+连发定位）的恢复现场 */
     /** 长按前各路播放态：前进保持一致、后退暂停，endHold 恢复 */
