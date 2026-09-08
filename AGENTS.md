@@ -95,6 +95,10 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 | libyuv（PSNR/SSIM SIMD） | 已做无依赖 Kotlin 整数化（Y 通道 + 就地算 luma），数值不变 | 需 NDK/CMake；本机内存 1.9G，装/编译整套工具链有 OOM 风险（Gradle daemon 曾被杀） | 真机 4K 暂停帧检查实测顿（单次 >80ms），且 Kotlin 优化已加不进 |
 | FrameMetrics（UI Janky） | 未接 | 需接渲染层；产品以解码 fps 为主指标 | 真机多路播放实测掉帧但解码 fps 正常（解码 fps 不含 UI 渲染卡顿） |
 
+## 诊断运行日志（2026-09-08 起料齐全）
+
+**运行日志 = 应用内手动开关（设置→诊断），与构建类型无关，纯手机可导出（不需 adb）**。基标：`RuntimeLog`（内存环形缓冲 CAP=2000 + 异步落盘 filesDir/runtime.log）。标记命名：`player:`(playbackState,来自 Listener)、`buffer:start/end`(显式缓冲，附 `spinner`=转圈可见 `seekAligned`=seek对齐，同转圈策略同源；顺带 `dec=`硬软解/解码器/fps/lost)、`bitrate:`(码率 READY 触发一次)、`coord:`(onDiagnostic drift/reseek)、`hb pos=…|rN:state硬软fps(src:帧率)`(2.5s 心跳，画解码墙时间线，替代无电脑时的 logcat)、`jank[@workspace/settings]`、`activity:configChange`。**需要硬件解码证据但无电脑时**：READ_LOGS 普通应用拿不到，只能靠 `hb`/`buffer` 的 fps 下降推断解码墙。空 computer 场景：运行日志是唯一采集通道。
+
 ## 实现细节账本（2026-09-06 自记忆库归并）
 
 > 主节之下的实现契约，改代码前对照；来源为记忆库审计归并，此处为唯一真源。
