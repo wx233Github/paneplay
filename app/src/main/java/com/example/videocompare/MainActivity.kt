@@ -1666,11 +1666,24 @@ class MainActivity : ComponentActivity() {
                     // 本地视频实际平均码率 = 文件字节×8000 / 时长(ms)：content:// 与 file:// 都用
                     // PFD.statSize 取真实字节（content:// 拿不到元数据声明值或为 0，系统选择器导入全走 content://）
                     if (liveBitrateBps[sourceId] == null && safeDuration > 0L) {
+                        // 本地视频实际平均码率 = 文件字节×8000 / 时长(content:// 系统选择器导入)。
+                        // statSize 对部分 provider 返回 -1，兜底用 assetFileDescriptor.length-startOffset。
                         val uri = selectedUris.getOrNull(index)
-                        val size = if (uri != null) runCatching {
-                            contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0L
-                        }.getOrDefault(0L) else 0L
-                        if (size > 0L) liveBitrateBps[sourceId] = size * 8_000L / safeDuration
+                        var size = 0L
+                        if (uri != null) {
+                            val stat = contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
+                            if (stat != null && stat > 0L) {
+                                size = stat
+                            } else {
+                                size = runCatching {
+                                    contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length - it.startOffset } ?: 0L
+                                }.getOrDefault(0L)
+                            }
+                        }
+                        if (size > 0L) {
+                            liveBitrateBps[sourceId] = size * 8_000L / safeDuration
+                            com.example.videocompare.diagnostics.RuntimeLog.log("bitrate:$sourceId size=$size dur=$safeDuration → ${size * 8_000L / safeDuration}bps")
+                        }
                     }
                     if (isPlaying && isReady && sourceId in playableSourceIds) {
                         val currentPerformance = performanceStates[sourceId] ?: PerformanceSessionState()
@@ -1778,12 +1791,13 @@ class MainActivity : ComponentActivity() {
             coordinator.pause()
         } else {
             val activeRange = players.take(selectedUris.size)
-            val allEnded = activeRange.isNotEmpty() && activeRange.all { it.playbackState == Player.STATE_ENDED }
-            logicalPositionMs = if (allEnded) 0L else PlaybackAction.playPosition(logicalPositionMs, durationMs)
-            if (allEnded) {
-                // 全部播完后重播：ENDED 路的 readyStates 已被置 false（READY 才为 true），
-                // allActiveSourcesReady() 恒 false，直接 playAt 会死锁在「等待准备」——
-                // 改走 seek 链：seekTo 让 ENDED 路离开 ENDED，READY 后统一恢复播放
+            // 长短不一的视频在同步模式：任一源已播完（ENDED）而其余未完成时，
+            // ENDED 路的 readyStates 被置 false，allActiveSourcesReady() 恒 false，
+            // 直接 playAt 会死锁在「等待所有视频准备完成」。故有任何源 ENDED 即走
+            // seek 链重播（seekTo 让 ENDED 路离开 ENDED），而不是只等全播完。
+            val anyEnded = activeRange.any { it.playbackState == Player.STATE_ENDED }
+            logicalPositionMs = if (anyEnded) 0L else PlaybackAction.playPosition(logicalPositionMs, durationMs)
+            if (anyEnded) {
                 playCommandIssued = false
                 seek(0L)
             } else if (allActiveSourcesReady()) {
