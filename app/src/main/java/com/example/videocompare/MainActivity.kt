@@ -309,6 +309,11 @@ class MainActivity : ComponentActivity() {
     private var isRestoringSession = false
     /** 设置→回到上次播放状态开关 */
     private var resumeLastState = false
+    /** 恢复上次状态后待撤销偏差：Snackbar 「撤销」触发时回退到开头 */
+    private var resumeUndoPending = false
+    /** 视频循环播放：播完自动重播（工具栏开关，不持久化） */
+    private var autoReplay = false
+    private var lastAutoReplayAtMs = 0L
     private fun setResumeLastState(value: Boolean) {
         resumeLastState = value
         getPreferences(MODE_PRIVATE).edit().putBoolean(RESUME_LAST_STATE_KEY, value).apply()
@@ -701,6 +706,8 @@ class MainActivity : ComponentActivity() {
                              saveSession()
                              statusMessage = "已同步恢复：全部路重新对齐到逻辑位置"
                          },
+                         autoReplay = autoReplay,
+                         onAutoReplayChange = { autoReplay = it },
                          brightness = screenBrightness,
                          onBrightnessChange = { v ->
                              screenBrightness = v
@@ -875,8 +882,15 @@ class MainActivity : ComponentActivity() {
                         analysisMetricSnapshot = analysisMetricSnapshot,
                         statusMessage = statusMessage,
                         onDismissStatus = { statusMessage = null },
-                        snackbarActionLabel = if (markerUndoPending != null) "撤销" else null,
+                        snackbarActionLabel = if (resumeUndoPending || markerUndoPending != null) "撤销" else null,
                         onSnackbarResult = { performed ->
+                            if (performed && resumeUndoPending) {
+                                // 撤销「回到上次播放状态」：回到开头并暂停
+                                coordinator.pause()
+                                isPlaying = false
+                                coordinator.seekTo(0L, resume = false, nowMs = SystemClock.elapsedRealtime())
+                            }
+                            resumeUndoPending = false
                             markerUndoPending?.let { (index, marker) ->
                                 if (performed) {
                                     markers.add(index.coerceAtMost(markers.size), marker)
@@ -1536,12 +1550,35 @@ class MainActivity : ComponentActivity() {
                     refreshReferenceTimeline()
                     updatePlaybackState(sourceId, playbackState == Player.STATE_BUFFERING, null)
                     if (playbackState == Player.STATE_ENDED && selectedUris.size >= 2) {
-                        val allEnded = players.take(selectedUris.size).all { it.playbackState == Player.STATE_ENDED }
-                        if (allEnded) {
+                        if (autoReplay) {
+                            // 视频循环播放：播完自动重播。独立(detached)路只重播自己，不打扰同步集合；
+                            // 同步集合需全部非独立路都 ENDED 才整体回开头重播，并节流防多路连续 ENDED 重复触发
+                            val now2 = SystemClock.elapsedRealtime()
+                            if (now2 - lastAutoReplayAtMs > 800L) {
+                                val isDetachedSrc = coordinator.isSourceDetached(sourceId)
+                                if (isDetachedSrc) {
+                                    lastAutoReplayAtMs = now2
+                                    coordinator.seekSource(sourceId, 0L, nowMs = now2)
+                                } else {
+                                    val syncAllEnded = players.take(selectedUris.size).withIndex().all { (i, p) ->
+                                        coordinator.isSourceDetached("video-$i") || p.playbackState == Player.STATE_ENDED
+                                    }
+                                    if (syncAllEnded) {
+                                        lastAutoReplayAtMs = now2
+                                        userWantsPlaying = true
+                                        isPlaying = true
+                                        seek(0L, resume = true)
+                                    }
+                                }
+                            }
+                        } else {
                             // 重置播放态：否则 tile/工具栏播放键的 toggle 取反基于过期
                             // isPlaying=true，第一次点击走暂停分支表现为「无法重播」
-                            userWantsPlaying = false
-                            isPlaying = false
+                            val allEnded = players.take(selectedUris.size).all { it.playbackState == Player.STATE_ENDED }
+                            if (allEnded) {
+                                userWantsPlaying = false
+                                isPlaying = false
+                            }
                         }
                     }
                 }
@@ -2655,6 +2692,20 @@ class MainActivity : ComponentActivity() {
         isVideoOverlayEnabled = session.videoOverlayEnabled
         appDestination = AppDestination.COMPARE
         refreshReferenceTimeline()
+        // 回到上次播放状态（设置开关）：恢复每路独立位置/独立态 + 逻辑位置 + 播停态
+        if (resumeLastState && session.lastPositions.isNotEmpty()) {
+            val refIdx = sourceRoles.indexOf(SourceRole.REF).coerceAtLeast(0)
+            val logicalPos = session.lastPositions.getOrNull(refIdx)?.coerceAtLeast(0L) ?: 0L
+            val detachedPos = session.detachedSources.mapNotNull { sid ->
+                val i = sid.substringAfterLast('-').toIntOrNull()
+                i?.takeIf { it in session.lastPositions.indices }?.let { sid to session.lastPositions[it] }
+            }.toMap()
+            isPlaying = session.lastPlaying
+            restorePositionAfterReload(logicalPos, detachedPos)
+            // 进播放页即弹「已恢复上次播放状态」悬浮钩窗（几秒自动消失），可点撤销回到开头
+            resumeUndoPending = true
+            statusMessage = "已恢复上次播放状态"
+        }
         isRestoringSession = false
         saveSession()
             } finally {

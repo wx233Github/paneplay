@@ -551,15 +551,14 @@ private fun CroppedComparisonSurface(
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // 始终 16:9：竖屏铺满宽；横屏受限可用高/屏幕高则收窄并水平居中，保持每象限 16:9
-        // （此前 clamp 高度成非 16:9 → 象限变方 → 裁剪模式 FILL 拉伸 / 整帧模式 FIT 托盘带黑条）
-        val maxH = if (maxHeight != androidx.compose.ui.unit.Dp.Infinity) maxHeight else androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
-        val maxH2 = maxOf(1.dp, maxH)
-        val canvasWidth = minOf(maxWidth, maxH2 * 16f / 9f)
-        val canvasHeight = canvasWidth * 9f / 16f
+        // 铺满最大：画布占满可用宽高（不居中收窄），整帧模式每块各自等比缩放不拉伸，
+        // 内容不满的部分透出画布底色
+        val canvasHeight = if (maxHeight != androidx.compose.ui.unit.Dp.Infinity) maxHeight
+            else androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+        val canvasHeight2 = maxOf(1.dp, canvasHeight)
+        val canvasWidth = maxWidth
         Box(
-            Modifier.width(canvasWidth).height(canvasHeight)
-                .align(Alignment.Center)
+            Modifier.fillMaxWidth().height(canvasHeight2)
                 .clip(RoundedCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainer),
         ) {

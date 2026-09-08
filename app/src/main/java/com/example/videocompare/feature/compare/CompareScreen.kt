@@ -355,6 +355,9 @@ fun CompareScreen(
     onWipePositionChange: (Long) -> Unit,
     onPlayPause: () -> Unit,
     onSyncRestore: () -> Unit,
+    /** 视频循环播放开关（播完自动重播） */
+    autoReplay: Boolean = false,
+    onAutoReplayChange: (Boolean) -> Unit = {},
     brightness: Float,
     onBrightnessChange: (Float) -> Unit,
     loopDraftStartMs: Long,
@@ -664,6 +667,8 @@ fun CompareScreen(
                 allSourcesAsync = allSourcesAsync,
                 onScopeChange = onScopeChange,
                 onSyncRestore = onSyncRestore,
+                autoReplay = autoReplay,
+                onAutoReplayChange = onAutoReplayChange,
                 audioVolumePercent = audioVolumePercent,
                 onAudioVolumeChange = onAudioVolumeChange,
                 isMuted = isMuted,
@@ -981,6 +986,9 @@ internal fun WorkspaceToolbar(
     allSourcesAsync: Boolean,
     onScopeChange: (Boolean) -> Unit,
     onSyncRestore: () -> Unit,
+    /** 视频循环播放：播完自动重播（与 A-B 循环无关，控制面板不承载） */
+    autoReplay: Boolean = false,
+    onAutoReplayChange: (Boolean) -> Unit = {},
     audioVolumePercent: Long,
     onAudioVolumeChange: (Long) -> Unit,
     isMuted: Boolean,
@@ -1037,6 +1045,15 @@ internal fun WorkspaceToolbar(
         }
         IconButton(onClick = onSyncRestore) {
             Icon(Icons.Default.Sync, "同步恢复", modifier = Modifier.size(20.dp))
+        }
+        // 视频循环播放：播完自动重播（Replay 图标，开启着主色）
+        FilledTonalIconButton(onClick = { onAutoReplayChange(!autoReplay) }) {
+            Icon(
+                Icons.Default.Replay,
+                if (autoReplay) "关闭视频循环播放" else "开启视频循环播放（播完自动重播）",
+                modifier = Modifier.size(20.dp),
+                tint = if (autoReplay) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Box {
             IconButton(onClick = {
