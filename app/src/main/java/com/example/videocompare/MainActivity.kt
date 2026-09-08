@@ -1754,7 +1754,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sourceSeekCommit(sourceId: String, positionMs: Long) {
-        if (allSourcesAsync) {
+        if (coordinator.isSourceDetached(sourceId)) {
+            // 独立（detached）路拖进度条：仅该路定位，不碰同步集合——否则全局 seek 只作用于
+            // 同步路不动独立路（进度条不响应）却把其余路拉去对齐（缓冲/定位中）。
+            coordinator.seekSource(sourceId, positionMs, SystemClock.elapsedRealtime())
+        } else if (allSourcesAsync) {
             // 异步档：仅本路脱同步定位，其余路不动
             coordinator.seekSource(sourceId, positionMs, SystemClock.elapsedRealtime())
         } else {
