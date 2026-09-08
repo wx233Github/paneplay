@@ -1474,6 +1474,11 @@ class MainActivity : ComponentActivity() {
                                 "buffer:end src=$sourceId dur=${duration}ms count=${updated.count} total=${updated.totalMs}ms spinner=${spinnerVisible()}",
                             )
                         }
+                        // 码率：每次 READY（含 ENDED 重看期间）若还没算过就按文件字节×8000/时长算一次，
+                        // 覆盖容器 `KEY_BIT_RATE` 声明固定值。此 listener 已被证实在实机稳定触发（buffer 日志同源）。
+                        if (liveBitrateBps[sourceId] == null) {
+                            computeBitrateAtReady(sourceId, player)
+                        }
                     } else if (playbackState == Player.STATE_BUFFERING) {
                         bufferStartsAtMs.getOrPut(sourceId) { SystemClock.elapsedRealtime() }
                         // 显式缓冲开始日志：与 onPlaybackStateChanged 同帧判定，spinner=转圈、seekAligned=seek 对齐期
@@ -1645,9 +1650,10 @@ class MainActivity : ComponentActivity() {
                         syncTelemetry[sourceId] = SyncTelemetry()
                     }
                     // 导航中（seek/hold/reseek）冻结徽章行：fps/漂移/状态瞬时值全无意义，防「缓冲↔正常」反复切换
+                    // 独立(detached)路不参与同步 seek，故不受全局 seekApplying 影响，否则拖同步路它也跟着闪「定位中」
                     val navLabel = synchronized(holdStepLock) { holdNavigationMode[sourceId] }
                     syncTelemetry[sourceId] = (syncTelemetry[sourceId] ?: SyncTelemetry()).copy(
-                        navigating = seekApplying,
+                        navigating = seekApplying && !coordinator.isSourceDetached(sourceId),
                         navigatingLabel = when (navLabel) {
                             NAV_FAST_FORWARD -> "快进 ${"%.1f".format(holdSpeed)}x ▸"
                             NAV_REWIND -> "回看 ◂"
@@ -1826,6 +1832,30 @@ class MainActivity : ComponentActivity() {
         val seekActive = isSeeking ||
             SystemClock.elapsedRealtime() - lastStepSeekAtMs < StepSeekConvergeWindowMs
         return isPlaying && !seekActive
+    }
+
+    /** 实际平均码率 = 文件字节×8000 / 时长(ms)；READY 后时长可用时算一次，覆盖容器 KEY_BIT_RATE 声明固定值 */
+    private fun computeBitrateAtReady(sourceId: String, player: ExoPlayer) {
+        val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return
+        val uri = selectedUris.getOrNull(index) ?: return
+        val dur = runCatching { player.duration }.getOrDefault(0L)
+        if (dur <= 0L) {
+            com.example.videocompare.diagnostics.RuntimeLog.log("bitrate:$sourceId dur=0 size=n/a reason=dur-not-ready")
+            return
+        }
+        var size = 0L
+        var reason = "size-0"
+        val stat = runCatching { contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull()
+        if (stat != null && stat > 0L) {
+            size = stat; reason = "stat"
+        } else {
+            size = runCatching { contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length - it.startOffset } ?: 0L }.getOrDefault(0L)
+            reason = "afd"
+        }
+        com.example.videocompare.diagnostics.RuntimeLog.log("bitrate:$sourceId size=$size dur=$dur reason=$reason")
+        if (size > 0L) {
+            liveBitrateBps[sourceId] = size * 8_000L / dur
+        }
     }
 
     /** 逻辑位置锚点推导：参考路未独立→以参考路为锚；参考路独立→临时换一条未独立的就绪同步路当锚；无可用锚→null（冻结不动） */
