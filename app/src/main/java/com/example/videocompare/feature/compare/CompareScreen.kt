@@ -1984,9 +1984,8 @@ internal fun VideoMetadataOverlay(
     val details = video.metadata?.let { m ->
         val base = VideoMetadataLabel.format(
             m.width, m.height, m.mimeType, m.frameRate,
-            // 只显示计算出的实际平均码率（PFD字节×8000/时长）；未算出前省略码率——
-            // 不用元数据声明值兜底，否则进入页面会「声明值→实值」跳一下影响观感
-            video.liveBitrateBps,
+            // 老样子：平滑实际平均码率优先，其次元数据声明值——始终有值，不会进页面空白后跳一下
+            video.liveBitrateBps ?: m.bitrateBps,
         )
         // 动态范围标注：非 SDR/UNKNOWN 时显式标出（观察工具对信号档位敏感）
         val rangeLabel = when (m.dynamicRange) {
