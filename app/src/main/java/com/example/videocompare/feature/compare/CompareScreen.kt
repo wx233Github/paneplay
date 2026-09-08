@@ -1499,6 +1499,9 @@ internal fun VideoPane(
     var fullscreen by remember(video.id) { mutableStateOf(false) }
     var controlsVisible by remember(video.id) { mutableStateOf(false) }
     var hideControlsImmediately by remember(video.id) { mutableStateOf(false) }
+    // 底部控制条实测高度：拖动预览图锚定在其正上方（弃写死 -104dp 偏移，控制条高度/布局变也不会飘离）
+    var controlBarHeight by remember(video.id) { mutableStateOf(0.dp) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
     // 单路音量条页面级互斥：状态提升到 Activity，同一时间最多一个 tile 展开
     val sourceVolOpen = controls.sourceVolumeOpenFor == video.id
     var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
@@ -1716,13 +1719,14 @@ internal fun VideoPane(
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.align(Alignment.BottomCenter)
                                 .padding(horizontal = 8.dp)
-                                .offset(y = (-104).dp),
+                                // 锚定在控制条正上方（实测高度 + 8dp 间隙），拖动预览实时跟手不飘
+                                .offset(y = if (controlBarHeight > 0.dp) -(controlBarHeight + 8.dp) else (-104).dp),
                         ) {
                             if (previewFrame != null) {
-                                PreviewFrame(previewFrame.bitmap, previewFrame.label, Modifier.width(148.dp))
+                                PreviewFrame(previewFrame.bitmap, previewFrame.label, Modifier.width(200.dp))
                             } else {
                                 // 占位：未命中缓存时等抽帧完成替换
-                                Box(Modifier.width(148.dp).height(83.dp))
+                                Box(Modifier.width(200.dp).height(112.dp))
                             }
                         }
                     }
@@ -1743,6 +1747,7 @@ internal fun VideoPane(
                         // 底部控制条：速度 | 进度条 | 时间 | 静音 | 更多
                         Row(
                             Modifier.fillMaxWidth()
+                                .onGloballyPositioned { controlBarHeight = with(density) { it.size.height.toDp() } }
                                 .background(
                                     Brush.verticalGradient(
                                         0f to Color.Transparent,
