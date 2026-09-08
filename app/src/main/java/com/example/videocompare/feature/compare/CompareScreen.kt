@@ -685,20 +685,20 @@ fun CompareScreen(
             )
         }
         if (isLandscape) {
+            val isCanvasMode = displayMode == ComparisonDisplayMode.SAME_CANVAS || displayMode == ComparisonDisplayMode.SAME_CANVAS_FULL
             Column(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
                     .padding(bottom = 4.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth().height(40.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onReturnHome) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回项目库")
-                    }
-                    // 横屏同画布模式不显示会话标题（canvas 是纯浏览舞台，避免标题侵占）
-                    val isCanvasMode = displayMode == ComparisonDisplayMode.SAME_CANVAS || displayMode == ComparisonDisplayMode.SAME_CANVAS_FULL
-                    if (!isCanvasMode) {
+                if (!isCanvasMode) {
+                    // 非 canvas：mini 顶栏（返回 + 标题 + 设置）
+                    Row(
+                        Modifier.fillMaxWidth().height(40.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = onReturnHome) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回项目库")
+                        }
                         Text(
                             sessionName.ifBlank { "视频对比" },
                             style = MaterialTheme.typography.titleMedium,
@@ -706,15 +706,23 @@ fun CompareScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                    }
-                    // 横屏 mini 顶栏补设置入口（与竖屏顶栏同源弹窗）
-                    IconButton(onClick = { showSettingsSheet = true }) {
-                        Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // 横屏 mini 顶栏补设置入口（与竖屏顶栏同源弹窗）
+                        IconButton(onClick = { showSettingsSheet = true }) {
+                            Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
                 Row(Modifier.weight(1f)) {
                     Box(Modifier.weight(1f)) { workspace() }
-                    toolbar(true)
+                    // canvas 模式：设置入口挪到竖工具条顶端，返回隐藏，画布面积最大化
+                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        if (isCanvasMode) {
+                            IconButton(onClick = { showSettingsSheet = true }) {
+                                Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        toolbar(true)
+                    }
                 }
             }
         } else {
@@ -1747,19 +1755,22 @@ internal fun VideoPane(
                         val previewFrame = controls.sourceSeekPreview?.frames?.firstOrNull()
                         val trackRect = trackBounds
                         if (trackRect != null) {
-                            // 窗口级 Popup：不被视频 tile 的 clip 限制，可很大也不裁切；盖住徽章/性能条
-                            val previewW = 340.dp
+                            // 窗口级 Popup：不被视频 tile clip 限制；自适应缩放，始终能放进进度条正上方
+                            val gap = with(density) { 10.dp.toPx() }.toInt()
+                            val maxAbovePx = (trackRect.top - gap).toInt()
+                            // 宽度上限 340dp；高度按 200:112 比例，放不进上方空间则等比缩小（下限 120dp）
+                            val maxWdp = (maxAbovePx.coerceAtLeast(0) / density.density) * (200f / 112f)
+                            val previewW = (minOf(340f, maxWdp).toInt()).dp.coerceIn(120.dp, 340.dp)
                             val previewH = previewW * (112f / 200f)
                             val cfg = androidx.compose.ui.platform.LocalConfiguration.current
                             val sw = with(density) { cfg.screenWidthDp.dp.toPx() }.toInt()
                             val pw = with(density) { previewW.toPx() }.toInt()
                             val ph = with(density) { previewH.toPx() }.toInt()
-                            val gap = with(density) { 10.dp.toPx() }.toInt()
                             // 横向：固定在进度条正中上方（稳定，不随拇指微偏跳动）
                             val centerX = (trackRect.left + trackRect.width / 2f).toInt()
                             val ox = (centerX - pw / 2).coerceIn(0, (sw - pw).coerceAtLeast(0))
-                            // 纵向：预览底贴进度条顶部上方 gap——必然在条上方、不盖住条；顶部放不下才压到屏顶
-                            val oy = ((trackRect.top - ph - gap).toInt()).coerceAtLeast(0)
+                            // 纵向：预览底贴进度条顶部上方 gap——必然在条正上方、不盖住条、不飞出屏顶
+                            val oy = (trackRect.top - ph - gap).toInt().coerceAtLeast(0)
                             androidx.compose.ui.window.Popup(
                                 offset = androidx.compose.ui.unit.IntOffset(ox, oy),
                                 properties = androidx.compose.ui.window.PopupProperties(focusable = false),

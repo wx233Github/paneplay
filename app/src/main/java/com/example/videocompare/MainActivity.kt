@@ -311,9 +311,12 @@ class MainActivity : ComponentActivity() {
     private var resumeLastState = false
     /** 恢复上次状态后待撤销偏差：Snackbar 「撤销」触发时回退到开头 */
     private var resumeUndoPending = false
-    /** 视频循环播放：播完自动重播（工具栏开关，不持久化） */
-    private var autoReplay = false
+    /** 循环播放：播完自动重播（工具栏开关，不持久化） */
+    private var autoReplay by mutableStateOf(false)
     private var lastAutoReplayAtMs = 0L
+    /** 「回到上次播放状态」应用后暂存位置：恢复定位完成前 saveSession 不覆写磁盘位置 */
+    private var resumeStoredPositions: List<Long>? = null
+    private var resumeStoredDetached: List<String>? = null
     private fun setResumeLastState(value: Boolean) {
         resumeLastState = value
         getPreferences(MODE_PRIVATE).edit().putBoolean(RESUME_LAST_STATE_KEY, value).apply()
@@ -707,7 +710,10 @@ class MainActivity : ComponentActivity() {
                              statusMessage = "已同步恢复：全部路重新对齐到逻辑位置"
                          },
                          autoReplay = autoReplay,
-                         onAutoReplayChange = { autoReplay = it },
+                         onAutoReplayChange = {
+                             autoReplay = it
+                             statusMessage = if (it) "视频循环播放已开启：播完自动重播" else "视频循环播放已关闭"
+                         },
                          brightness = screenBrightness,
                          onBrightnessChange = { v ->
                              screenBrightness = v
@@ -716,6 +722,8 @@ class MainActivity : ComponentActivity() {
                         onReturnHome = {
                             coordinator.pause()
                             isPlaying = false
+                            // 离开前保存当前每路位置/独立/播停态，「回到上次播放状态」下次恢复用
+                            saveSession()
                             appDestination = AppDestination.PROJECTS
                         },
                         inspectionMode = inspectionMode,
@@ -1036,6 +1044,12 @@ class MainActivity : ComponentActivity() {
         outState.putInt(ORIENTATION_KEY, requestedOrientation)
         outState.putString(ANALYSIS_TARGET_KEY, analysisTargetSource)
         super.onSaveInstanceState(outState)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // 退到后台/被杀前保存当前每路位置，「回到上次播放状态」下次恢复用
+        if (appDestination == AppDestination.COMPARE) saveSession()
     }
 
     override fun onDestroy() {
@@ -1459,6 +1473,9 @@ class MainActivity : ComponentActivity() {
                         coordinator.seekSource(sourceId, position, nowMs = SystemClock.elapsedRealtime())
                     }
                     coordinator.seekTo(positionMs, resume = isPlaying, nowMs = SystemClock.elapsedRealtime())
+                    // 恢复定位落位完成：之后 saveSession 写真实位置
+                    resumeStoredPositions = null
+                    resumeStoredDetached = null
                     return@launch
                 }
                 delay(50L)
@@ -2702,6 +2719,9 @@ class MainActivity : ComponentActivity() {
             }.toMap()
             isPlaying = session.lastPlaying
             restorePositionAfterReload(logicalPos, detachedPos)
+            // 恢复定位完成前（restorePositionAfterReload 成功分支）saveSession 用暂存位置，避免覆写成 0
+            resumeStoredPositions = session.lastPositions
+            resumeStoredDetached = session.detachedSources
             // 进播放页即弹「已恢复上次播放状态」悬浮钩窗（几秒自动消失），可点撤销回到开头
             resumeUndoPending = true
             statusMessage = "已恢复上次播放状态"
@@ -2756,9 +2776,11 @@ class MainActivity : ComponentActivity() {
                 // 每路独立速度不跨会话保留：全部按全局速度写入（字段保留兼容）
                 sourceSpeeds = selectedUris.indices.map { playbackSpeed },
                 videoOverlayEnabled = isVideoOverlayEnabled,
-                // 回到上次播放状态：存每路当前位/独立路/播停态
-                lastPositions = selectedUris.indices.map { runCatching { coordinator.sourcePositionMs("video-$it") }.getOrDefault(0L) },
-                detachedSources = selectedUris.indices.map { "video-$it" }.filter(coordinator::isSourceDetached),
+                // 回到上次播放状态：存每路当前位/独立路/播停态。恢复定位完成前用暂存值，不覆写磁盘
+                lastPositions = resumeStoredPositions
+                    ?: selectedUris.indices.map { runCatching { coordinator.sourcePositionMs("video-$it") }.getOrDefault(0L) },
+                detachedSources = resumeStoredDetached
+                    ?: selectedUris.indices.map { "video-$it" }.filter(coordinator::isSourceDetached),
                 lastPlaying = isPlaying,
             ),
         )
