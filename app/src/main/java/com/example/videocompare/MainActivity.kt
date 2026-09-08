@@ -1663,13 +1663,14 @@ class MainActivity : ComponentActivity() {
                         crashReporter.record("telemetry:$sourceId ${it.javaClass.simpleName}")
                         PlaybackTelemetry()
                     }
-                    // 本地视频实际平均码率 = 文件字节×8000 / 时长(ms)（恒定精确；仅 file:// 元数据读不到时才覆盖）
-                    if (liveBitrateBps[sourceId] == null) {
+                    // 本地视频实际平均码率 = 文件字节×8000 / 时长(ms)：content:// 与 file:// 都用
+                    // PFD.statSize 取真实字节（content:// 拿不到元数据声明值或为 0，系统选择器导入全走 content://）
+                    if (liveBitrateBps[sourceId] == null && safeDuration > 0L) {
                         val uri = selectedUris.getOrNull(index)
-                        if (uri?.scheme == "file" && safeDuration > 0L) {
-                            val size = runCatching { File(requireNotNull(uri.path)).length() }.getOrDefault(0L)
-                            if (size > 0L) liveBitrateBps[sourceId] = size * 8_000L / safeDuration
-                        }
+                        val size = if (uri != null) runCatching {
+                            contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0L
+                        }.getOrDefault(0L) else 0L
+                        if (size > 0L) liveBitrateBps[sourceId] = size * 8_000L / safeDuration
                     }
                     if (isPlaying && isReady && sourceId in playableSourceIds) {
                         val currentPerformance = performanceStates[sourceId] ?: PerformanceSessionState()
