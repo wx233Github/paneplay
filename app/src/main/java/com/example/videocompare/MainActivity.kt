@@ -2162,8 +2162,8 @@ class MainActivity : ComponentActivity() {
                             this@MainActivity,
                             currentRequest.uris,
                             currentRequest.labels,
-                            // 单路预览展示尺寸更大，提取清晰度同步提高
-                            maxWidth = if (currentRequest.uris.size == 1) 320 else 160,
+                            // 单路预览 Popup 展示更大，清晰度同步提高：单路 1280 / 多路 640（一帧/路，内存可接受）
+                            maxWidth = if (currentRequest.uris.size == 1) 1280 else 640,
                         )
                     }.getOrNull()
                     seekPreviewSessionKey = sessionKey

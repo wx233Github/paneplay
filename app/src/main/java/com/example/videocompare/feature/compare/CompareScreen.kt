@@ -1720,8 +1720,6 @@ internal fun VideoPane(
                         val previewFrame = controls.sourceSeekPreview?.frames?.firstOrNull()
                         val trackRect = trackBounds
                         if (trackRect != null) {
-                            val duration = controls.sourceDurationMs(video.id).takeIf { it > 0L } ?: 1L
-                            val frac = ((dragTimeMs ?: controls.sourcePositionMs(video.id)).toFloat() / duration).coerceIn(0f, 1f)
                             // 窗口级 Popup：不被视频 tile 的 clip 限制，可很大也不裁切；盖住徽章/性能条
                             val previewW = 340.dp
                             val previewH = previewW * (112f / 200f)
@@ -1731,10 +1729,11 @@ internal fun VideoPane(
                             val pw = with(density) { previewW.toPx() }.toInt()
                             val ph = with(density) { previewH.toPx() }.toInt()
                             val gap = with(density) { 10.dp.toPx() }.toInt()
-                            val thumbX = (trackRect.left + frac * trackRect.width).toInt()
-                            var ox = (thumbX - pw / 2).coerceIn(0, (sw - pw).coerceAtLeast(0))
-                            var oy = (trackRect.top - ph - gap).toInt()
-                            if (oy < 0) oy = trackRect.bottom.toInt() + gap // 顶部放不下则放到条下方
+                            // 横向：固定在进度条正中上方（稳定，不随拇指微偏跳动）
+                            val centerX = (trackRect.left + trackRect.width / 2f).toInt()
+                            val ox = (centerX - pw / 2).coerceIn(0, (sw - pw).coerceAtLeast(0))
+                            // 纵向：预览底贴进度条顶部；顶部放不下则压到屏幕顶（不翻到下方导致屏外/断位）
+                            val oy = ((trackRect.top - ph - gap).toInt()).coerceIn(0, (sh - ph).coerceAtLeast(0))
                             androidx.compose.ui.window.Popup(
                                 offset = androidx.compose.ui.unit.IntOffset(ox, oy),
                                 properties = androidx.compose.ui.window.PopupProperties(focusable = false),
