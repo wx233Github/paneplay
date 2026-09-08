@@ -190,6 +190,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.ContentScale
@@ -1502,11 +1503,9 @@ internal fun VideoPane(
     var fullscreen by remember(video.id) { mutableStateOf(false) }
     var controlsVisible by remember(video.id) { mutableStateOf(false) }
     var hideControlsImmediately by remember(video.id) { mutableStateOf(false) }
-    // 底部控制条实测高度：拖动预览图锚定在其正上方（弃写死 -104dp 偏移，控制条高度/布局变也不会飘离）
-    var controlBarHeight by remember(video.id) { mutableStateOf(0.dp) }
     val density = androidx.compose.ui.platform.LocalDensity.current
-    // 预览图按 tile 可用高度自适应（紧凑竖屏 tile 矮，写死 200dp 会溢出被 clip 裁切）
-    var tileHeightDp by remember(video.id) { mutableStateOf(0.dp) }
+    // 进度条容器窗口坐标：窗口级 Popup 预览跟随拖动拇指定位，且不被视频 clip 限制
+    var trackBounds by remember(video.id) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     // 单路音量条页面级互斥：状态提升到 Activity，同一时间最多一个 tile 展开
     val sourceVolOpen = controls.sourceVolumeOpenFor == video.id
     var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
@@ -1536,7 +1535,6 @@ internal fun VideoPane(
     }
     Surface(
         modifier = modifier
-            .onSizeChanged { tileHeightDp = with(density) { it.height.toDp() } }
             .clip(RoundedCornerShape(16.dp))
             .then(if (isInspectionTarget) Modifier.border(2.dp, MediaTokens.roiBorder, RoundedCornerShape(16.dp)) else Modifier)
             .then(if (isInspectionTarget && inspectionMode == InspectionMode.OVERLAY) Modifier.graphicsLayer(alpha = 0.55f) else Modifier)
@@ -1720,26 +1718,38 @@ internal fun VideoPane(
                     // 单路 seek 预览（契约：拖动才出现，提交/结束/取消立即清空）
                     if (controls.sourceSeekPreviewFor == video.id) {
                         val previewFrame = controls.sourceSeekPreview?.frames?.firstOrNull()
-                        // 预览宽自适应：有可用高度时按 tile 高-控制条高缩放，防紧凑竖屏溢出被 clip 裁切
-                        val baseW = 200.dp; val baseH = 112.dp
-                        val availH = if (tileHeightDp > 0.dp && controlBarHeight > 0.dp) tileHeightDp - controlBarHeight - 16.dp else baseH + 48.dp
-                        val previewW = (baseW * (availH / baseH)).coerceIn(96.dp, 200.dp)
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                                .padding(horizontal = 8.dp)
-                                // 拖动期预览置顶：不被顶部徽章/性能条盖住（仅拖动瞬时出现，短暂浮层优先可见）
-                                .zIndex(10f)
-                                // 锚定在控制条正上方（实测高度 + 8dp 间隙），拖动预览实时跟手不飘
-                                .offset(y = if (controlBarHeight > 0.dp) -(controlBarHeight + 8.dp) else (-104).dp),
-                        ) {
-                            if (previewFrame != null) {
-                                PreviewFrame(previewFrame.bitmap, previewFrame.label, Modifier.width(previewW))
-                            } else {
-                                // 占位：未命中缓存时等抽帧完成替换
-                                Box(Modifier.width(previewW).height(previewW * (112f / 200f)))
+                        val trackRect = trackBounds
+                        if (trackRect != null) {
+                            val duration = controls.sourceDurationMs(video.id).takeIf { it > 0L } ?: 1L
+                            val frac = ((dragTimeMs ?: controls.sourcePositionMs(video.id)).toFloat() / duration).coerceIn(0f, 1f)
+                            // 窗口级 Popup：不被视频 tile 的 clip 限制，可很大也不裁切；盖住徽章/性能条
+                            val previewW = 340.dp
+                            val previewH = previewW * (112f / 200f)
+                            val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+                            val sw = with(density) { cfg.screenWidthDp.dp.toPx() }.toInt()
+                            val sh = with(density) { cfg.screenHeightDp.dp.toPx() }.toInt()
+                            val pw = with(density) { previewW.toPx() }.toInt()
+                            val ph = with(density) { previewH.toPx() }.toInt()
+                            val gap = with(density) { 10.dp.toPx() }.toInt()
+                            val thumbX = (trackRect.left + frac * trackRect.width).toInt()
+                            var ox = (thumbX - pw / 2).coerceIn(0, (sw - pw).coerceAtLeast(0))
+                            var oy = (trackRect.top - ph - gap).toInt()
+                            if (oy < 0) oy = trackRect.bottom.toInt() + gap // 顶部放不下则放到条下方
+                            androidx.compose.ui.window.Popup(
+                                offset = androidx.compose.ui.unit.IntOffset(ox, oy),
+                                properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                ) {
+                                    if (previewFrame != null) {
+                                        PreviewFrame(previewFrame.bitmap, previewFrame.label, Modifier.width(previewW))
+                                    } else {
+                                        Box(Modifier.width(previewW).height(previewH))
+                                    }
+                                }
                             }
                         }
                     }
@@ -1760,7 +1770,6 @@ internal fun VideoPane(
                         // 底部控制条：速度 | 进度条 | 时间 | 静音 | 更多
                         Row(
                             Modifier.fillMaxWidth()
-                                .onGloballyPositioned { controlBarHeight = with(density) { it.size.height.toDp() } }
                                 .background(
                                     Brush.verticalGradient(
                                         0f to Color.Transparent,
@@ -1787,7 +1796,7 @@ internal fun VideoPane(
                                     }
                                 }
                             }
-                            Box(Modifier.weight(1f).height(48.dp)) {
+                            Box(Modifier.weight(1f).height(48.dp).onGloballyPositioned { trackBounds = it.boundsInWindow() }) {
                                 ProgressTrack(
                                     controls.sourcePositionMs(video.id),
                                     controls.sourceDurationMs(video.id).coerceAtLeast(1L),
