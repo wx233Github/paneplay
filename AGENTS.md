@@ -104,7 +104,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 步进双通道：点按走步长（40ms/200ms/1s/FPS）；长按接管=前进 4x 变速 / 后退暂停逐跳回看，连发定位走 `stepSeekAll` 轻量 seek（不走 pause/统一恢复时序——350ms 连发下完整时序 settle 不齐，inFlightSeek 常挂会吞掉后续 playAt，表现=缓冲常驻、松手不恢复）。
 - `PlaybackCoordinator.pause()` 会清空 inFlightSeek/queuedSeek——seek 后立即 pause 会丢 seek；检查页抽帧路径已无多余 pause。
 - playSource 重入节流（<2s）用专用时间戳，不能读全局 seekTo 记录（会误伤未就绪路就绪后的合法补 seek）。
-- 同步档拖任意路（含 REF）进度条 = 全局 seekTo；异步档单路走 seekSource 并标 detached，任何路（含 REF）都可独立定位。
+- 同步档拖任意路（含 REF）进度条 = 全局 seekTo；异步档单路走 seekSource 并标 detached，任何路（含 REF）都可独立定位。`sourceSeekCommit` 分支顺序：**detached 路优先单路 seekSource**（仅该路定位，不碰同步集合）→ 异步档 seekSource → 同步档全局锚定。曾漏 detached 分支：短路播完变独立路后拖其进度条落同步全局 seek，全局只动同步路、独立路不动（进度条不响应）却把其余路拉去对齐（缓冲/定位中）——18ea176 修。
 - detached 路保持独立媒体位置但接受全局播放/暂停；全局 seek 与 A-B 循环只作用于同步集合；同步恢复清除 detached 并重对齐。
 - 单路速度按每路 basePlaybackSpeed 纠偏（同步档调任何路速度=全局速度，异步档仅本路）；单路速度不跨会话持久化（恢复忽略 sourceSpeeds，codec 字段兼容保留）。
 - A-B 循环（UI 名「视频循环」）：手动激活/退出、激活态不持久化；多组列表持久化、行内互斥激活；循环回跳不拉异步路。偏移微调 ±10ms/次。
