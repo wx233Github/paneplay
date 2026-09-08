@@ -550,14 +550,19 @@ private fun CroppedComparisonSurface(
             zoneControlsVisible = false
         }
     }
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer),
-    ) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val canvasWidth = maxWidth
-        val canvasHeight = maxHeight
-        videos.forEachIndexed { index, video ->
+        // 高夹取：竖屏按宽16:9，横屏受限可用高/屏幕高，不溢出下缘
+        val idealH = maxWidth * 9f / 16f
+        val availH = if (maxHeight != androidx.compose.ui.unit.Dp.Infinity) maxHeight else androidx.compose.ui.unit.Dp.Infinity
+        val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+        val canvasHeight = minOf(idealH, availH, screenH)
+        Box(
+            Modifier.width(canvasWidth).height(canvasHeight)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer),
+        ) {
+            videos.forEachIndexed { index, video ->
             val region = regions.getOrNull(index) ?: return@forEachIndexed
             val isTarget = video.id == analysisTargetSource
             val projectedRoi = ComparisonDisplayGeometry.projectRoi(
@@ -625,6 +630,7 @@ private fun CroppedComparisonSurface(
                     )
                 }
             }
+        }
         }
     }
 }
