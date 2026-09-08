@@ -34,6 +34,12 @@ data class ComparisonSession(
     val perSourceMuted: List<Boolean> = emptyList(),
     val sourceSpeeds: List<Float> = emptyList(),
     val videoOverlayEnabled: Boolean = true,
+    /** 上次播放位置（每路，逻辑/独立皆按各自源位持久化）；「回到上次播放状态」恢复用 */
+    val lastPositions: List<Long> = emptyList(),
+    /** 上次独立(detached)的路 */
+    val detachedSources: List<String> = emptyList(),
+    /** 上次播放/暂停 */
+    val lastPlaying: Boolean = false,
 )
 
 data class ObservationMarker(

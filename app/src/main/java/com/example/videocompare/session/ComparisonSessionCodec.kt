@@ -33,26 +33,39 @@ object ComparisonSessionCodec {
         session.perSourceMuted.joinToString(","),
         session.sourceSpeeds.joinToString(","),
         session.videoOverlayEnabled.toString(),
-        session.loops.joinToString(";") { "${it.startMs}:${it.endMs}" },
+        session.loops.joinToString(";") { "${it.startMs}:${it.endMs}:${it.target ?: ""}:${it.note.encodeField()}" },
         session.stepFrames.toString(),
+        session.lastPositions.joinToString(","),
+        session.detachedSources.joinToString(","),
+        session.lastPlaying.toString(),
     ).joinToString("|")
 
     fun decode(raw: String): ComparisonSession {
         val parts = raw.split("|")
-        require(parts.size in 6..31) { "Invalid comparison session." }
+        require(parts.size in 6..34) { "Invalid comparison session." }
         val hasMetadata = parts.size >= 9
         val offset = if (hasMetadata) 3 else 0
         val legacyLoopStart = parts.getOrNull(offset + 17)?.toLongOrNull() ?: -1L
         val legacyLoopEnd = parts.getOrNull(offset + 18)?.toLongOrNull() ?: -1L
-        val loops = parts.getOrNull(offset + 26)
+        val parsedLoops = parts.getOrNull(offset + 26)
             ?.split(";")
             ?.filter(String::isNotEmpty)
             ?.mapNotNull { entry ->
-                val fields = entry.split(":")
+                val fields = entry.split(":", limit = 4)
                 val start = fields.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
                 val end = fields.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
-                LoopRange(start, end)
-            }
+                LoopRange(
+                    startMs = start,
+                    endMs = end,
+                    target = fields.getOrNull(2)?.takeIf(String::isNotEmpty),
+                    note = fields.getOrNull(3)?.decodeField().orEmpty(),
+                )
+            } ?: emptyList()
+        // 解析为空（旧会话无循环或无 loops 字段，且 legacy 单区间已迁）也回退 legacy 单区间迁移
+        val loops = if (parsedLoops.isNotEmpty()) parsedLoops
+            else listOfNotNull(
+                if (legacyLoopStart >= 0L && legacyLoopEnd > legacyLoopStart) LoopRange(legacyLoopStart, legacyLoopEnd) else null,
+            )
             // 旧会话（codec ≤29）单组区间迁移为首项
             ?: listOfNotNull(
                 if (legacyLoopStart >= 0L && legacyLoopEnd > legacyLoopStart) LoopRange(legacyLoopStart, legacyLoopEnd) else null,
@@ -99,6 +112,9 @@ object ComparisonSessionCodec {
             sourceSpeeds = parts.getOrNull(offset + 24)?.split(",")?.filter(String::isNotEmpty)?.mapNotNull(String::toFloatOrNull) ?: emptyList(),
             videoOverlayEnabled = parts.getOrNull(offset + 25)?.toBooleanStrictOrNull() ?: true,
             stepFrames = parts.getOrNull(offset + 27)?.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+            lastPositions = parts.getOrNull(offset + 28)?.split(",")?.filter(String::isNotEmpty)?.mapNotNull(String::toLongOrNull) ?: emptyList(),
+            detachedSources = parts.getOrNull(offset + 29)?.split(",")?.filter(String::isNotEmpty) ?: emptyList(),
+            lastPlaying = parts.getOrNull(offset + 30)?.toBooleanStrictOrNull() ?: false,
         )
     }
 
