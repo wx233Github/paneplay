@@ -398,6 +398,9 @@ fun CompareScreen(
     snackbarActionLabel: String? = null,
     /** Snackbar 结束回调：performed=true 表示用户点了动作（撤销）。 */
     onSnackbarResult: (Boolean) -> Unit = {},
+    /** 回到上次播放状态撤销气泡：秒数倒计时，0 不显示 */
+    resumeUndoSeconds: Int = 0,
+    onResumeUndo: () -> Unit = {},
     alignmentMode: AlignmentMode,
     onAlignmentModeChange: (AlignmentMode) -> Unit,
     isFrameOperationRunning: Boolean,
@@ -685,8 +688,6 @@ fun CompareScreen(
                 },
                 onOpenInspect = { onNavigate(AppDestination.INSPECT) },
                 onPopoverOpen = { controls.onSourceVolumeOpenChange(null) },
-                showSettings = isCanvasMode,
-                onOpenSettings = { showSettingsSheet = true },
             )
         }
         if (isLandscape) {
@@ -718,7 +719,18 @@ fun CompareScreen(
                     }
                 }
                 Row(Modifier.weight(1f)) {
-                    Box(Modifier.weight(1f)) { workspace() }
+                    // 设置键浮在画布右上角（canvas 模式无返回/标题顶栏），不占工具条布局、不压工具栏
+                    Box(Modifier.weight(1f)) {
+                        workspace()
+                        if (isCanvasMode) {
+                            IconButton(
+                                onClick = { showSettingsSheet = true },
+                                modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp),
+                            ) {
+                                Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
                     toolbar(true)
                 }
             }
@@ -739,6 +751,35 @@ fun CompareScreen(
     }
     // UI-21：窗口级顶层通知，浮在弹窗之上（基准 z-index 40）
     TopLevelSnackbarHost(snackbarHostState)
+    // 回到上次播放状态的撤销气泡：5 秒倒计时自动消失（专用气泡，不挤 statusMessage 链）
+    if (resumeUndoSeconds > 0) {
+        Popup(alignment = Alignment.BottomCenter) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.96f),
+                modifier = Modifier.padding(bottom = 56.dp),
+            ) {
+                Row(
+                    Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "已恢复上次播放状态",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                    )
+                    Text(
+                        " ${resumeUndoSeconds}s",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.7f),
+                    )
+                    TextButton(onClick = onResumeUndo) {
+                        Text("撤销", color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+    }
     // 控制面板浮层（三 layout 统一主窗口浮层，不用 Dialog：面板与工具条分属两个窗口
     // 坐标/inset 不可对齐（真机缝隙）、Dialog 自带 dim 变暗——同树后 padding 语义一致、
     // 背景不暗）：SHORT/DESKTOP 右锚贴合工具条列；MOBILE 底部贴边顶部不超工具条。
@@ -1005,9 +1046,6 @@ internal fun WorkspaceToolbar(
     onOpenInspect: () -> Unit,
     /** 任一弹层（音量/亮度 popover）打开时回调：用于页面级互斥（关单路音量条等）。 */
     onPopoverOpen: () -> Unit = {},
-    /** 横屏同画布模式：设置键并入竖工具条顶部 */
-    showSettings: Boolean = false,
-    onOpenSettings: () -> Unit = {},
 ) {
     var brightnessMenuOpen by remember { mutableStateOf(false) }
     var volumeMenuOpen by remember { mutableStateOf(false) }
@@ -1054,12 +1092,13 @@ internal fun WorkspaceToolbar(
         IconButton(onClick = onSyncRestore) {
             Icon(Icons.Default.Sync, "同步恢复", modifier = Modifier.size(20.dp))
         }
-        // 视频循环播放：播完自动重播（Replay 图标，开启着主色背景 + 图标）
+        // 视频循环播放：播完自动重播（Replay 图标；关闭无背景、开启主色背景）
         FilledTonalIconButton(
             onClick = { onAutoReplayChange(!autoReplay) },
             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = if (autoReplay) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = if (autoReplay) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                // 关闭=透明无背景（同 IconButton），开启=主色底 + 反色图标
+                containerColor = if (autoReplay) MaterialTheme.colorScheme.primary else Color.Transparent,
+                contentColor = if (autoReplay) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
             ),
         ) {
             Icon(
@@ -1171,12 +1210,6 @@ internal fun WorkspaceToolbar(
         if (vertical) {
             // 横屏右置纵向：上固定播放，中间滑动，下固定布局（高度跟随可用空间，键多时可滑）
             Column(Modifier.fillMaxHeight().padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                // 横屏同画布模式：设置键作为竖工具条顶部首项（无独立包装，不额外压工具栏）
-                if (showSettings) {
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
                 playButton()
                 val vScroll = rememberScrollState()
                 Box(Modifier.weight(1f)) {
@@ -1769,9 +1802,11 @@ internal fun VideoPane(
                             // 窗口级 Popup：不被视频 tile clip 限制；自适应缩放，始终能放进进度条正上方
                             val gap = with(density) { 10.dp.toPx() }.toInt()
                             val maxAbovePx = (trackRect.top - gap).toInt()
-                            // 宽度上限 340dp；高度按 200:112 比例，放不进上方空间则等比缩小（下限 120dp）
+                            // 宽度上限 340dp，且不超过进度条横向跨度（窄 tile 不致预览飘出条外）；高度按 200:112 等比，
+                            // 放不进上方空间则缩小（下限 120dp）
                             val maxWdp = (maxAbovePx.coerceAtLeast(0) / density.density) * (200f / 112f)
-                            val previewW = (minOf(340f, maxWdp).toInt()).dp.coerceIn(120.dp, 340.dp)
+                            val trackWdp = trackRect.width / density.density
+                            val previewW = minOf(340f, maxWdp, trackWdp.coerceAtLeast(120f)).toInt().dp.coerceIn(120.dp, 340.dp)
                             val previewH = previewW * (112f / 200f)
                             val cfg = androidx.compose.ui.platform.LocalConfiguration.current
                             val sw = with(density) { cfg.screenWidthDp.dp.toPx() }.toInt()
@@ -2243,27 +2278,31 @@ internal fun VideoPreview(
                     pv.player = null
                     if (playerViewRef == pv) playerViewRef = null
                 },
-            update = { it.player = video.player; it.resizeMode = if (cropRegion != null) AspectRatioFrameLayout.RESIZE_MODE_FILL else resizeMode },
+                update = { it.player = video.player; it.resizeMode = if (cropRegion != null) AspectRatioFrameLayout.RESIZE_MODE_FILL else resizeMode; if (cropRegion != null) (it.videoSurfaceView as? android.view.TextureView)?.let { tv -> applyCropMatrix(tv, cropRegion) } },
             modifier = Modifier.fillMaxSize(),
         )
         // 同画布：用 TextureView.setTransform 硬件矩阵做对齐切片裁剪（替代父 clip／叠层）
         if (cropRegion != null) {
             val cr = cropRegion
-            LaunchedEffect(paneSize, cr, boundKey, orientationKey) {
+            LaunchedEffect(paneSize, cr, boundKey, orientationKey, video.id) {
+                // 等一帧确保布局未定、TextureView 尺寸有效后再设矩阵（反复切布局时旧时序会漏设驱动左上角）
+                androidx.compose.runtime.withFrameNanos { }
                 val tv = (playerViewRef?.videoSurfaceView as? android.view.TextureView) ?: return@LaunchedEffect
-                val w = tv.width
-                val h = tv.height
-                if (w <= 0 || h <= 0) return@LaunchedEffect
-                val dw = (cr.right - cr.left)
-                val dh = (cr.bottom - cr.top)
-                if (dw <= 0f || dh <= 0f) return@LaunchedEffect
-                val m = android.graphics.Matrix()
-                m.setScale(1f / dw, 1f / dh)
-                m.postTranslate(-cr.left / dw, -cr.top / dh)
-                tv.setTransform(m)
+                applyCropMatrix(tv, cr)
             }
         }
     }
+}
+
+/** 把归一化区域映射到 TextureView：scale=1/区域尺寸放大该区域到全区，translate 平移使区域左上角对齐 */
+private fun applyCropMatrix(tv: android.view.TextureView, cr: com.example.videocompare.analysis.NormalizedRoi) {
+    val dw = cr.right - cr.left
+    val dh = cr.bottom - cr.top
+    if (dw <= 0f || dh <= 0f) return
+    val m = android.graphics.Matrix()
+    m.setScale(1f / dw, 1f / dh)
+    m.postTranslate(-cr.left / dw, -cr.top / dh)
+    tv.setTransform(m)
 }
 
 private fun nextResizeMode(current: Int): Int = when (current) {

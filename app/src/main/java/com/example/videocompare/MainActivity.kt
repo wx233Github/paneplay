@@ -311,6 +311,31 @@ class MainActivity : ComponentActivity() {
     private var resumeLastState by mutableStateOf(false)
     /** 恢复上次状态后待撤销偏差：Snackbar 「撤销」触发时回退到开头 */
     private var resumeUndoPending = false
+    /** 撤销悬浮弹窗倒计时秒数（0=不显示）；每秒递减，到 0 自动消失 */
+    private var resumeUndoSeconds by mutableStateOf(0)
+    private var resumeUndoJob: Job? = null
+    private fun startResumeUndo() {
+        resumeUndoJob?.cancel()
+        resumeUndoSeconds = 5
+        resumeUndoJob = lifecycleScope.launch {
+            while (resumeUndoSeconds > 0) {
+                delay(1_000L)
+                resumeUndoSeconds--
+            }
+            resumeUndoSeconds = 0
+            resumeUndoPending = false
+        }
+    }
+    /** 撤销「回到上次播放状态」：回到开头并暂停，关闭倒计时气泡 */
+    private fun undoResume() {
+        resumeUndoJob?.cancel()
+        resumeUndoJob = null
+        resumeUndoSeconds = 0
+        resumeUndoPending = false
+        coordinator.pause()
+        isPlaying = false
+        coordinator.seekTo(0L, resume = false, nowMs = SystemClock.elapsedRealtime())
+    }
     /** 循环播放：播完自动重播（工具栏开关，不持久化） */
     private var autoReplay by mutableStateOf(false)
     private var lastAutoReplayAtMs = 0L
@@ -719,13 +744,15 @@ class MainActivity : ComponentActivity() {
                              screenBrightness = v
                              window.attributes = window.attributes.apply { this.screenBrightness = v }
                          },
-                        onReturnHome = {
+                         onReturnHome = {
                             coordinator.pause()
                             isPlaying = false
                             // 离开前保存当前每路位置/独立/播停态，「回到上次播放状态」下次恢复用
                             saveSession()
                             appDestination = AppDestination.PROJECTS
                         },
+                         resumeUndoSeconds = resumeUndoSeconds,
+                         onResumeUndo = ::undoResume,
                         inspectionMode = inspectionMode,
                         onInspectionModeChange = { inspectionMode = it; saveSession() },
                         liveComparisonMode = liveComparisonMode,
@@ -890,15 +917,8 @@ class MainActivity : ComponentActivity() {
                         analysisMetricSnapshot = analysisMetricSnapshot,
                         statusMessage = statusMessage,
                         onDismissStatus = { statusMessage = null },
-                        snackbarActionLabel = if (resumeUndoPending || markerUndoPending != null) "撤销" else null,
+                        snackbarActionLabel = if (markerUndoPending != null) "撤销" else null,
                         onSnackbarResult = { performed ->
-                            if (performed && resumeUndoPending) {
-                                // 撤销「回到上次播放状态」：回到开头并暂停
-                                coordinator.pause()
-                                isPlaying = false
-                                coordinator.seekTo(0L, resume = false, nowMs = SystemClock.elapsedRealtime())
-                            }
-                            resumeUndoPending = false
                             markerUndoPending?.let { (index, marker) ->
                                 if (performed) {
                                     markers.add(index.coerceAtMost(markers.size), marker)
@@ -2722,9 +2742,9 @@ class MainActivity : ComponentActivity() {
             // 恢复定位完成前（restorePositionAfterReload 成功分支）saveSession 用暂存位置，避免覆写成 0
             resumeStoredPositions = session.lastPositions
             resumeStoredDetached = session.detachedSources
-            // 进播放页即弹「已恢复上次播放状态」悬浮钩窗（几秒自动消失），可点撤销回到开头
+            // 进播放页即弹「已恢复上次播放状态」撤销气泡（5 秒倒计时自动消失），可点撤销回到开头
             resumeUndoPending = true
-            statusMessage = "已恢复上次播放状态"
+            startResumeUndo()
         }
         isRestoringSession = false
         saveSession()
