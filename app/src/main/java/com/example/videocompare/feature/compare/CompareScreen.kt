@@ -159,6 +159,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -2119,6 +2121,7 @@ internal fun VideoPreview(
     modifier: Modifier,
     forceTextureView: Boolean = false,
     resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    cropRegion: com.example.videocompare.analysis.NormalizedRoi? = null,
 ) {
     val rm = resizeMode
     // 方向变化作强制重绑信号：反复切方向时 TextureView 的 SurfaceTexture 销毁重建，
@@ -2126,9 +2129,12 @@ internal fun VideoPreview(
     val orientationKey = LocalConfiguration.current.orientation
     var boundKey by remember { mutableStateOf(Int.MIN_VALUE) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    var paneSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
     // 反复切方向后部分路黑屏（进度推进但无帧）：TextureView 的 SurfaceTexture 销毁重建后，
     // 同实例 setPlayer 被 PlayerView 早退不重绑。方向变化后延迟强制走 surface API 重绑
-    Box(modifier.background(Color.Black, RectangleShape)) {
+    Box(
+        modifier.background(Color.Black, RectangleShape).onSizeChanged { paneSize = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) },
+    ) {
         AndroidView(
                 factory = { context ->
                     val layout = when {
@@ -2142,7 +2148,8 @@ internal fun VideoPreview(
                         .also { playerViewRef = it }
                         .apply {
                             player = video.player
-                            setResizeMode(rm)
+                            // 同画布裁剪走 FILL：视频铺满表面（无黑边），便于 TextureView 矩阵按区域缩放
+                            setResizeMode(if (cropRegion != null) AspectRatioFrameLayout.RESIZE_MODE_FILL else rm)
                             // Media3 1.5.1 官方开关：Compose 中 SurfaceView 旋转/布局变化的
                             // surface 同步 bug（用户日志实锤：非 SDR 路走 SurfaceView，
                             // 转向后黑屏、playerState 正常）。用 API 34 SurfaceSyncGroup 协调切换
@@ -2161,9 +2168,26 @@ internal fun VideoPreview(
                     pv.player = null
                     if (playerViewRef == pv) playerViewRef = null
                 },
-            update = { it.player = video.player; it.resizeMode = resizeMode },
+            update = { it.player = video.player; it.resizeMode = if (cropRegion != null) AspectRatioFrameLayout.RESIZE_MODE_FILL else resizeMode },
             modifier = Modifier.fillMaxSize(),
         )
+        // 同画布：用 TextureView.setTransform 硬件矩阵做对齐切片裁剪（替代父 clip／叠层）
+        if (cropRegion != null) {
+            val cr = cropRegion
+            LaunchedEffect(paneSize, cr, boundKey, orientationKey) {
+                val tv = (playerViewRef?.videoSurfaceView as? android.view.TextureView) ?: return@LaunchedEffect
+                val w = tv.width
+                val h = tv.height
+                if (w <= 0 || h <= 0) return@LaunchedEffect
+                val dw = (cr.right - cr.left)
+                val dh = (cr.bottom - cr.top)
+                if (dw <= 0f || dh <= 0f) return@LaunchedEffect
+                val m = android.graphics.Matrix()
+                m.setScale(1f / dw, 1f / dh)
+                m.postTranslate(-cr.left / dw, -cr.top / dh)
+                tv.setTransform(m)
+            }
+        }
     }
 }
 

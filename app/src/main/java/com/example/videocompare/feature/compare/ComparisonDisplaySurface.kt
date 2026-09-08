@@ -570,8 +570,6 @@ private fun CroppedComparisonSurface(
                     video = video,
                     modifier = Modifier.fillMaxSize(),
                     region = region,
-                    canvasWidth = canvasWidth,
-                    canvasHeight = canvasHeight,
                     isPlaying = isPlaying,
                     isSeeking = isSeeking,
                     isInspectionTarget = isTarget && inspectionMode != null,
@@ -650,8 +648,6 @@ private fun CroppedVideoPane(
     video: CompareVideo,
     modifier: Modifier,
     region: DisplayRegion,
-    canvasWidth: androidx.compose.ui.unit.Dp,
-    canvasHeight: androidx.compose.ui.unit.Dp,
     isPlaying: Boolean,
     isSeeking: Boolean,
     isInspectionTarget: Boolean,
@@ -716,19 +712,15 @@ private fun CroppedVideoPane(
                 }
             },
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .requiredWidth(canvasWidth)
-                    .requiredHeight(canvasHeight)
-                    .offset(
-                        x = -(canvasWidth * region.left / region.width),
-                        y = -(canvasHeight * region.top / region.height),
-                    ),
-            ) {
-                VideoPreview(video, Modifier.fillMaxSize(), forceTextureView = true)
-            }
-        }
+        // 每路 TextureView 只占自己的象限格，对齐切片由 TextureView.setTransform 硬件裁剪完成，
+        // 不再用「整画布尺寸+负位移+父容器 clip」——Compose 的 clip 不可靠裁 AndroidView 表面，
+        // 整画布叠层时 SurfaceFlinger 只更新最顶层 → 其余路黑屏。
+        VideoPreview(
+            video,
+            Modifier.fillMaxSize(),
+            forceTextureView = true,
+            cropRegion = com.example.videocompare.analysis.NormalizedRoi(region.left, region.top, region.right, region.bottom),
+        )
         if (showBadge && VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled)) {
             VideoMetadataOverlay(video, onRoleChange, interactive = interactive)
         }
