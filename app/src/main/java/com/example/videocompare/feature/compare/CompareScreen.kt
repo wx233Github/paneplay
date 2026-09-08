@@ -719,22 +719,25 @@ fun CompareScreen(
                     }
                 }
                 Row(Modifier.weight(1f)) {
-                    Box(Modifier.weight(1f)) { workspace() }
-                    // canvas 模式：设置键占据顶栏消失后释放的独立行（工具栏回到非 canvas 高度，
-                    // 不整体上拉），canvas 面积照常增大
-                    Column {
+                    // canvas 模式：设置键浮在画布内右上（圆底+与工具栏留 12dp 间距），
+                    // 不占工具栏布局——工具栏保持贴画布顶部（相对视频 8dp，与其它模式一致）
+                    Box(Modifier.weight(1f)) {
+                        workspace()
                         if (isCanvasMode) {
-                            // 精确 40dp = 非 canvas 顶栏高度：工具栏位置与其它模式完全一致（IconButton 强制 48dp
-                            // 最小触控会撑高，改自绘点击区）；宽度锁 48dp 防 fillMaxWidth 抢行宽
-                            Box(
-                                Modifier.width(48.dp).height(40.dp).clickable { showSettingsSheet = true },
-                                contentAlignment = Alignment.Center,
+                            Surface(
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = (-60).dp, y = 8.dp),
                             ) {
-                                Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                IconButton(onClick = { showSettingsSheet = true }) {
+                                    Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
-                        toolbar(true)
                     }
+                    toolbar(true)
                 }
             }
         } else {
