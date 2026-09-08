@@ -1848,8 +1848,9 @@ internal fun VideoPane(
                     }
                     // 徽章与性能条同处顶部 Column：性能条天然贴徽章底流动（弃硬编码 top=30 对位，
                     // 徽章显隐/高度变化都能自动跟随；单开性能条时紧贴顶部）
+                    val badgeShown = VideoOverlayPolicy.shouldShow(isEnabled = isVideoOverlayEnabled)
                     Column(Modifier.align(Alignment.TopStart)) {
-                        if (VideoOverlayPolicy.shouldShow(isEnabled = isVideoOverlayEnabled)) {
+                        if (badgeShown) {
                             VideoMetadataOverlay(
                                 video,
                                 onRoleChange,
@@ -1866,7 +1867,9 @@ internal fun VideoPane(
                                 sourceFrameRate = video.metadata?.frameRate,
                                 isReady = isReady,
                                 isPlaying = isPlaying,
-                                modifier = Modifier.padding(start = 2.dp),
+                                // 回收徽章自带底部 padding，恢复改前紧贴间隙（约 4dp）；单开时无需上提
+                                modifier = Modifier.padding(start = 2.dp)
+                                    .then(if (badgeShown) Modifier.offset(y = (-6).dp) else Modifier),
                             )
                         }
                     }
