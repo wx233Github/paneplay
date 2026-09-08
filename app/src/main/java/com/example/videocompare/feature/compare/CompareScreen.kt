@@ -1518,8 +1518,9 @@ internal fun VideoPane(
     val tileHovered by tileInteractionSource.collectIsHoveredAsState()
     val showSurfaceControls = controls.enabled && (controlsVisible || tileFocused || tileHovered)
     val reducedMotion = rememberReducedMotion()
-    LaunchedEffect(video.id, controls.isSourcePlaying(video.id), stepTick, controlsVisible, holdActive, pressingActive, isSeeking) {
-        if (controls.isSourcePlaying(video.id) && !holdActive && !pressingActive && !isSeeking) {
+    LaunchedEffect(video.id, controls.isSourcePlaying(video.id), stepTick, controlsVisible, holdActive, pressingActive, isSeeking, controls.sourceSeekPreviewFor) {
+        // 拖动进度条（本路是 seek 预览目标）期间不自动隐藏——否则拖到一半控制条被收走
+        if (controls.isSourcePlaying(video.id) && !holdActive && !pressingActive && !isSeeking && controls.sourceSeekPreviewFor != video.id) {
             delay(2000)
             controlsVisible = false
         }
@@ -1719,6 +1720,8 @@ internal fun VideoPane(
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.align(Alignment.BottomCenter)
                                 .padding(horizontal = 8.dp)
+                                // 拖动期预览置顶：不被顶部徽章/性能条盖住（仅拖动瞬时出现，短暂浮层优先可见）
+                                .zIndex(10f)
                                 // 锚定在控制条正上方（实测高度 + 8dp 间隙），拖动预览实时跟手不飘
                                 .offset(y = if (controlBarHeight > 0.dp) -(controlBarHeight + 8.dp) else (-104).dp),
                         ) {
@@ -1989,8 +1992,8 @@ internal fun VideoMetadataOverlay(
     val details = video.metadata?.let { m ->
         val base = VideoMetadataLabel.format(
             m.width, m.height, m.mimeType, m.frameRate,
-            // 老样子：平滑实际平均码率优先，其次元数据声明值——始终有值，不会进页面空白后跳一下
-            video.liveBitrateBps ?: m.bitrateBps,
+            // 只用容器元数据声明码率（用户拍板：不做实时/平均覆盖）
+            m.bitrateBps,
         )
         // 动态范围标注：非 SDR/UNKNOWN 时显式标出（观察工具对信号档位敏感）
         val rangeLabel = when (m.dynamicRange) {
