@@ -1247,6 +1247,7 @@ private fun RepeatStepButton(
                             while (true) {
                                 val change = awaitPointerEvent().changes.firstOrNull() ?: break
                                 if (change.changedToUp()) {
+                                    change.consume()
                                     released = true
                                     break
                                 }
