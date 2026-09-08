@@ -309,6 +309,7 @@ class MainActivity : ComponentActivity() {
     private var mediaLoadGeneration = 0L
     private var mediaPreparationPending by mutableStateOf(false)
     private var lastTelemetryUpdateAtMs = 0L
+    private var lastRuntimeHhMs = 0L
 
     private var userWantsPlaying: Boolean
         get() = playbackSession.isPlaying
@@ -1469,9 +1470,9 @@ class MainActivity : ComponentActivity() {
                             val current = bufferingStats[sourceId] ?: BufferingStats()
                             val updated = BufferingStats(current.count + 1, current.totalMs + duration)
                             bufferingStats[sourceId] = updated
-                            // 显式缓冲结束日志：spinner=本次是否真被用户看到转圈（与 BufferingIndicatorPolicy 同源）
+                            // 显式缓冲结束日志：spinner=本次是否真被用户看到转圈（与 BufferingIndicatorPolicy 同源），附加解码上下文
                             com.example.videocompare.diagnostics.RuntimeLog.log(
-                                "buffer:end src=$sourceId dur=${duration}ms count=${updated.count} total=${updated.totalMs}ms spinner=${spinnerVisible()}",
+                                "buffer:end src=$sourceId dur=${duration}ms count=${updated.count} total=${updated.totalMs}ms spinner=${spinnerVisible()} ${decCtx(sourceId)}",
                             )
                         }
                         // 码率：每次 READY（含 ENDED 重看期间）若还没算过就按文件字节×8000/时长算一次，
@@ -1481,9 +1482,9 @@ class MainActivity : ComponentActivity() {
                         }
                     } else if (playbackState == Player.STATE_BUFFERING) {
                         bufferStartsAtMs.getOrPut(sourceId) { SystemClock.elapsedRealtime() }
-                        // 显式缓冲开始日志：与 onPlaybackStateChanged 同帧判定，spinner=转圈、seekAligned=seek 对齐期
+                        // 显式缓冲开始日志：与 onPlaybackStateChanged 同帧判定，spinner=转圈、seekAligned=seek 对齐期；附解码上下文
                         com.example.videocompare.diagnostics.RuntimeLog.log(
-                            "buffer:start src=$sourceId spinner=${spinnerVisible()} seekAligned=${isSeeking}",
+                            "buffer:start src=$sourceId spinner=${spinnerVisible()} seekAligned=${isSeeking} ${decCtx(sourceId)}",
                         )
                     }
                     val sustainedBuffer = playbackState == Player.STATE_BUFFERING &&
@@ -1714,6 +1715,21 @@ class MainActivity : ComponentActivity() {
                     }
                     }
                 }
+                // 低频心跳（2.5s 一行）：一行带全部路的 playbackState/硬软解/渲染fps/(源帧率)，
+                // 画解码墙时间线——替代无电脑时的 adb logcat（重建后旧轮询任务也可能打到这，代际由循环自身保证）
+                val hhNow = SystemClock.elapsedRealtime()
+                if (hhNow - lastRuntimeHhMs >= 2500L && selectedUris.isNotEmpty()) {
+                    lastRuntimeHhMs = hhNow
+                    val hb = players.take(selectedUris.size).mapIndexed { hi, hp ->
+                        val hs = "video-$hi"
+                        val ht = playbackTelemetry[hs]
+                        val srcFps = videoMetadata[selectedUris.getOrNull(hi)?.toString()]?.frameRate
+                        "${hs}:${hp.playbackState}${ht?.decoderLabel ?: "-"}" +
+                            "${ht?.renderedFps?.let { "%.0f".format(it) } ?: "-"}fps" +
+                            "(src:${srcFps?.let { "%.0f".format(it) } ?: "?"})"
+                    }.joinToString(" ")
+                    com.example.videocompare.diagnostics.RuntimeLog.log("hb pos=$logicalPositionMs $hb")
+                }
                 val activePlayersReady = readySourcesRequiredForPlay.isNotEmpty() && readySourcesRequiredForPlay.all { sourceId ->
                     val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return@all false
                     readyStates[sourceId] == true && players.getOrNull(index)?.isPlaying == true
@@ -1826,6 +1842,16 @@ class MainActivity : ComponentActivity() {
 
     private fun allActiveSourcesReady(): Boolean =
         com.example.videocompare.playback.PlaybackStartPolicy.canStart(readySourcesRequiredForPlay, readyStates)
+
+    /** 解码上下文：从最近一次遥测快照取解码器/硬软解/渲染fps/丢失帧 —— buffer/heartbeat 诊断共用 */
+    private fun decCtx(sourceId: String): String {
+        val t = playbackTelemetry[sourceId]
+        val dec = t?.decoderName?.substringAfterLast('.')?.takeLast(18) ?: "-"
+        val hw = when (t?.isHardwareDecoder) { true -> "硬"; false -> "软"; else -> "-" }
+        val fps = t?.renderedFps?.let { "%.0f".format(it) } ?: "-"
+        val lost = t?.let { it.droppedFrames + it.skippedFrames } ?: -1L
+        return "dec=$dec hw=$hw fps=$fps lost=$lost"
+    }
 
     /** 转圈可见性 = 播放意图 && 非 seek（含轻量步进收敛窗）——与 BufferingIndicatorPolicy 同源 */
     private fun spinnerVisible(): Boolean {
@@ -2384,6 +2410,7 @@ class MainActivity : ComponentActivity() {
         b.appendLine("布局: $displayMode · 异步: $allSourcesAsync · 音频: $audioSource · " +
             "速度: " + "%.1f".format(playbackSpeed) + "x · 长按: " + "%.1f".format(holdSpeed) + "x")
         b.appendLine("参考路: $referenceSource · 方向: $screenOrientationPref")
+        b.appendLine("解码: ${decoderMode.label} · 步进: ${if (stepMode == com.example.videocompare.playback.StepMode.TIME) "${stepMs}ms" else "${stepFrames}帧/参考帧"} · 循环: ${activeLoopRange?.let { "[${it.startMs},${it.endMs}]" } ?: "关"}")
         b.appendLine("会话:")
         selectedUris.forEachIndexed { i, uri ->
             val m = videoMetadata[uri.toString()]
