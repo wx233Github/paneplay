@@ -720,23 +720,17 @@ fun CompareScreen(
                 }
                 Row(Modifier.weight(1f)) {
                     Box(Modifier.weight(1f)) { workspace() }
-                    // canvas 模式：设置键用负 offset 浮在工具栏列正上方（不占布局不压工具栏），
-                    // 半透明圆底保证视频上可见
-                    Box {
-                        toolbar(true)
+                    // canvas 模式：设置键占据顶栏消失后释放的独立行（工具栏回到非 canvas 高度，
+                    // 不整体上拉），canvas 面积照常增大
+                    Column {
                         if (isCanvasMode) {
-                            Surface(
-                                shape = androidx.compose.foundation.shape.CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(y = (-52).dp),
-                            ) {
+                            Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterEnd) {
                                 IconButton(onClick = { showSettingsSheet = true }) {
                                     Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
+                        toolbar(true)
                     }
                 }
             }
@@ -1591,8 +1585,6 @@ internal fun VideoPane(
     val density = androidx.compose.ui.platform.LocalDensity.current
     // 进度条容器窗口坐标：窗口级 Popup 预览跟随拖动拇指定位，且不被视频 clip 限制
     var trackBounds by remember(video.id) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    // 预览 Popup 直接父 Box 的窗口坐标：Popup offset 是相对父布局的，必须减去父原点才是窗口绝对位
-    var paneOrigin by remember(video.id) { mutableStateOf(androidx.compose.ui.unit.IntOffset.Zero) }
     // 单路音量条页面级互斥：状态提升到 Activity，同一时间最多一个 tile 展开
     val sourceVolOpen = controls.sourceVolumeOpenFor == video.id
     var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
@@ -1653,7 +1645,6 @@ internal fun VideoPane(
                 val frameHeight = if (stretch) maxHeight else maxWidth * 0.5625f
                 Box(
                     Modifier.fillMaxWidth().height(frameHeight)
-                        .onGloballyPositioned { paneOrigin = androidx.compose.ui.unit.IntOffset(it.positionInWindow().x.toInt(), it.positionInWindow().y.toInt()) }
                         .then(if (!isRoiMode) Modifier.transformable(transformableState, canPan = { zoomScale > 1f }) else Modifier)
                         .pointerInput(video.id, isRoiMode, roiRect) {
                             detectTapGestures(
@@ -1803,46 +1794,6 @@ internal fun VideoPane(
                             )
                         }
                     }
-                    // 单路 seek 预览（契约：拖动才出现，提交/结束/取消立即清空）
-                    if (controls.sourceSeekPreviewFor == video.id) {
-                        val previewFrame = controls.sourceSeekPreview?.frames?.firstOrNull()
-                        val trackRect = trackBounds
-                        if (trackRect != null) {
-                            // 窗口级 Popup：不被视频 tile clip 限制。尺寸默认 340dp，只在屏顶放不下时等比缩小
-                            val gap = with(density) { 10.dp.toPx() }.toInt()
-                            val availAbove = (trackRect.top - gap).coerceAtLeast(0f)
-                            val fitWdp = availAbove / density.density * (200f / 112f)
-                            val previewW = minOf(340f, fitWdp).toInt().dp.coerceIn(120.dp, 340.dp)
-                            val previewH = previewW * (112f / 200f)
-                            val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-                            val sw = with(density) { cfg.screenWidthDp.dp.toPx() }.toInt()
-                            val pw = with(density) { previewW.toPx() }.toInt()
-                            val ph = with(density) { previewH.toPx() }.toInt()
-                            // 窗口绝对位：横向进度条正中，纵向预览底贴进度条顶上方 gap（不盖条、不飞屏顶）
-                            val centerX = trackRect.left + trackRect.width / 2f
-                            val winX = (centerX - pw / 2).coerceIn(0f, (sw - pw).coerceAtLeast(0).toFloat())
-                            val winY = (trackRect.top - ph - gap).coerceAtLeast(0f)
-                            // Popup offset 是相对直接父布局的：必须减去父原点，否则 tile 不在原点时预览整体错位
-                            val ox = winX.toInt() - paneOrigin.x
-                            val oy = winY.toInt() - paneOrigin.y
-                            androidx.compose.ui.window.Popup(
-                                offset = androidx.compose.ui.unit.IntOffset(ox, oy),
-                                properties = androidx.compose.ui.window.PopupProperties(focusable = false),
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                ) {
-                                    if (previewFrame != null) {
-                                        PreviewFrame(previewFrame.bitmap, previewFrame.label, Modifier.width(previewW))
-                                    } else {
-                                        Box(Modifier.width(previewW).height(previewH))
-                                    }
-                                }
-                            }
-                        }
-                    }
                     Box(Modifier.align(Alignment.BottomCenter).then(if (!isRoiMode) Modifier.pointerInput(video.id) {
                         detectTapGestures {
                             if (controls.sourceVolumeOpenFor != null) controls.onSourceVolumeOpenChange(null)
@@ -1901,6 +1852,38 @@ internal fun VideoPane(
                                     controls.loopEndMs,
                                     Modifier.fillMaxSize(),
                                 )
+                                // 单路 seek 预览：Popup 以轨道为锚（BottomCenter 平台对齐 = 水平精确居中），
+                                // offset 上提「轨道高+间隙」= 预览底贴轨道顶上方，不盖条；不被 tile clip 限制
+                                if (controls.sourceSeekPreviewFor == video.id) {
+                                    val previewFrame = controls.sourceSeekPreview?.frames?.firstOrNull()
+                                    val trackRect = trackBounds
+                                    if (trackRect != null) {
+                                        // 尺寸默认 340dp，只在屏顶放不下时等比缩小（下限 120dp）
+                                        val gapPx = with(density) { 10.dp.toPx() }
+                                        val availAbove = (trackRect.top - gapPx).coerceAtLeast(0f)
+                                        val fitWdp = availAbove / density.density * (200f / 112f)
+                                        val previewW = minOf(340f, fitWdp).toInt().dp.coerceIn(120.dp, 340.dp)
+                                        val previewH = previewW * (112f / 200f)
+                                        val liftPx = with(density) { 58.dp.toPx() }.toInt()
+                                        androidx.compose.ui.window.Popup(
+                                            alignment = Alignment.BottomCenter,
+                                            offset = androidx.compose.ui.unit.IntOffset(0, -liftPx),
+                                            properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(16.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            ) {
+                                                if (previewFrame != null) {
+                                                    PreviewFrame(previewFrame.bitmap, previewFrame.label, Modifier.width(previewW))
+                                                } else {
+                                                    Box(Modifier.width(previewW).height(previewH))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             Text(
                                 "${formatTime(dragTimeMs ?: controls.sourcePositionMs(video.id))}/${formatDuration(controls.sourceDurationMs(video.id))}",
@@ -2248,6 +2231,7 @@ internal fun VideoPreview(
     var boundKey by remember { mutableStateOf(Int.MIN_VALUE) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     var paneSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
+    var lastCropSig by remember { mutableStateOf("") }
     // 反复切方向后部分路黑屏（进度推进但无帧）：TextureView 的 SurfaceTexture 销毁重建后，
     // 同实例 setPlayer 被 PlayerView 早退不重绑。方向变化后延迟强制走 surface API 重绑
     Box(
@@ -2286,8 +2270,19 @@ internal fun VideoPreview(
                     pv.player = null
                     if (playerViewRef == pv) playerViewRef = null
                 },
-                update = { it.player = video.player; it.resizeMode = if (cropRegion != null) AspectRatioFrameLayout.RESIZE_MODE_FILL else resizeMode; if (cropRegion != null) (it.videoSurfaceView as? android.view.TextureView)?.let { tv -> applyCropMatrix(tv, cropRegion) } },
-            modifier = Modifier.fillMaxSize(),
+                update = { it.player = video.player; it.resizeMode = if (cropRegion != null) AspectRatioFrameLayout.RESIZE_MODE_FILL else resizeMode },
+            modifier = Modifier.fillMaxSize()
+                // 布局期兑底：onGloballyPositioned 在每次布局后触发（尺寸保证有效），确保切片矩阵始终被应用
+                .onGloballyPositioned {
+                    val cr = cropRegion ?: return@onGloballyPositioned
+                    val tv = (playerViewRef?.videoSurfaceView as? android.view.TextureView) ?: return@onGloballyPositioned
+                    applyCropMatrix(tv, cr)
+                    val sig = "${video.id} w=${tv.width} h=${tv.height} l=${cr.left} t=${cr.top}"
+                    if (sig != lastCropSig) {
+                        lastCropSig = sig
+                        RuntimeLog.log("crop:$sig")
+                    }
+                },
         )
         // 同画布：用 TextureView.setTransform 硬件矩阵做对齐切片裁剪（替代父 clip／叠层）
         if (cropRegion != null) {
