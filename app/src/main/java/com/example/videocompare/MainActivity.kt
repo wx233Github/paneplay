@@ -1612,13 +1612,9 @@ class MainActivity : ComponentActivity() {
                     coordinator.hasPendingPositionCorrection ||
                     holdStepMode || (SystemClock.elapsedRealtime() - lastStepAtMs < 600L && !isHoldStepping())
                 if (!suppressWriteback) {
-                    val refLogical = ReferencePosition.logicalPosition(
-                        runCatching { players[referenceIndex].currentPosition }.getOrDefault(0L),
-                        offsetsMs[referenceSource] ?: 0L,
-                        durationMs,
-                    )
-                    // 参考路位置回写：全局 seek 的收敛由协调器纠偏窗口覆盖，这里直接回写。
-                    logicalPositionMs = refLogical
+                    // 锚点推导：参考路未独立→以参考路为锚（既有路径）；参考路脱成独立→临时换一条
+                    // 未独立的就绪同步路当锚，独立参考不再驱动逻辑轴（否则拖参考/拖其余路都会回弹秒）
+                    derivedLogicalPosition()?.let { logicalPositionMs = it }
                 }
                 // UI 遥测状态降频更新：每 100ms 全量写入 mutableStateMap 会强制 Compose 重组，
                 // 拖累 UI 线程 → TextureView 渲染延迟 → ExoPlayer 判定渲染停滞 → 频繁缓冲。
@@ -1830,6 +1826,35 @@ class MainActivity : ComponentActivity() {
         val seekActive = isSeeking ||
             SystemClock.elapsedRealtime() - lastStepSeekAtMs < StepSeekConvergeWindowMs
         return isPlaying && !seekActive
+    }
+
+    /** 逻辑位置锚点推导：参考路未独立→以参考路为锚；参考路独立→临时换一条未独立的就绪同步路当锚；无可用锚→null（冻结不动） */
+    private fun derivedLogicalPosition(): Long? {
+        if (!coordinator.isSourceDetached(referenceSource)) {
+            val ri = referenceSource.substringAfterLast('-').toIntOrNull() ?: return null
+            if (ri !in 0 until selectedUris.size || ri >= players.size) return null
+            return ReferencePosition.logicalPosition(
+                runCatching { players[ri].currentPosition }.getOrDefault(0L),
+                offsetsMs[referenceSource] ?: 0L,
+                durationMs,
+            )
+        }
+        // 参考路独立：换一条未独立、就绪且可播的同步路当临时锚，独立参考不再驱动逻辑轴
+        (0 until players.size)
+            .filter { i ->
+                val sid = "video-$i"
+                sid != referenceSource && !coordinator.isSourceDetached(sid) &&
+                    readyStates[sid] == true && sid in playableSourceIds
+            }
+            .firstOrNull()
+            ?.let { i ->
+                return com.example.videocompare.playback.LogicalTime.logicalPosition(
+                    runCatching { players[i].currentPosition }.getOrDefault(0L),
+                    offsetsMs["video-$i"] ?: 0L,
+                    durationMs,
+                )
+            }
+        return null
     }
 
     /** 长按快进（4x 临时变速+静音）/长按后退（临时暂停+连发定位）的恢复现场 */
