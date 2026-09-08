@@ -308,7 +308,7 @@ class MainActivity : ComponentActivity() {
     private var restorePositionJob: Job? = null
     private var isRestoringSession = false
     /** 设置→回到上次播放状态开关 */
-    private var resumeLastState = false
+    private var resumeLastState by mutableStateOf(false)
     /** 恢复上次状态后待撤销偏差：Snackbar 「撤销」触发时回退到开头 */
     private var resumeUndoPending = false
     /** 循环播放：播完自动重播（工具栏开关，不持久化） */
@@ -317,7 +317,7 @@ class MainActivity : ComponentActivity() {
     /** 「回到上次播放状态」应用后暂存位置：恢复定位完成前 saveSession 不覆写磁盘位置 */
     private var resumeStoredPositions: List<Long>? = null
     private var resumeStoredDetached: List<String>? = null
-    private fun setResumeLastState(value: Boolean) {
+    private fun persistResumeLastState(value: Boolean) {
         resumeLastState = value
         getPreferences(MODE_PRIVATE).edit().putBoolean(RESUME_LAST_STATE_KEY, value).apply()
     }
@@ -753,7 +753,7 @@ class MainActivity : ComponentActivity() {
                         onDisplayModeChange = { displayMode = it; saveSession() },
                         onDecoderModeChange = ::applyDecoderMode,
                         resumeLastState = resumeLastState,
-                        onResumeLastStateChange = ::setResumeLastState,
+                        onResumeLastStateChange = ::persistResumeLastState,
                         overlayOpacity = overlayOpacity,
                         onOverlayOpacityChange = { overlayOpacity = it },
                         wipePosition = wipePosition,
@@ -1013,7 +1013,7 @@ class MainActivity : ComponentActivity() {
                         decoderMode = decoderMode,
                         onDecoderModeChange = ::applyDecoderMode,
                         resumeLastState = resumeLastState,
-                        onResumeLastStateChange = ::setResumeLastState,
+                        onResumeLastStateChange = ::persistResumeLastState,
                         statusMessage = statusMessage,
                         onDismissStatus = { statusMessage = null },
                     )

@@ -119,6 +119,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -431,6 +432,8 @@ fun CompareScreen(
     val configuration = LocalConfiguration.current
     val layout = WorkspaceLayout.resolve(configuration.screenWidthDp, configuration.screenHeightDp)
     val isLandscape = layout == WorkspaceLayout.SHORT_LANDSCAPE
+    // 同画布/同画布整帧模式：横屏下无 mini 顶栏（隐藏返回），设置键并入竖工具条顶部，画布最大化
+    val isCanvasMode = displayMode == ComparisonDisplayMode.SAME_CANVAS || displayMode == ComparisonDisplayMode.SAME_CANVAS_FULL
     val snackbarHostState = remember { SnackbarHostState() }
     val page = if (destination == AppDestination.INSPECT) ComparePage.INSPECT else ComparePage.WORKSPACE
     var isRoiMode by remember { mutableStateOf(false) }
@@ -682,6 +685,8 @@ fun CompareScreen(
                 },
                 onOpenInspect = { onNavigate(AppDestination.INSPECT) },
                 onPopoverOpen = { controls.onSourceVolumeOpenChange(null) },
+                showSettings = isCanvasMode,
+                onOpenSettings = { showSettingsSheet = true },
             )
         }
         if (isLandscape) {
@@ -714,15 +719,7 @@ fun CompareScreen(
                 }
                 Row(Modifier.weight(1f)) {
                     Box(Modifier.weight(1f)) { workspace() }
-                    // canvas 模式：设置入口挪到竖工具条顶端，返回隐藏，画布面积最大化
-                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                        if (isCanvasMode) {
-                            IconButton(onClick = { showSettingsSheet = true }) {
-                                Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        toolbar(true)
-                    }
+                    toolbar(true)
                 }
             }
         } else {
@@ -1008,6 +1005,9 @@ internal fun WorkspaceToolbar(
     onOpenInspect: () -> Unit,
     /** 任一弹层（音量/亮度 popover）打开时回调：用于页面级互斥（关单路音量条等）。 */
     onPopoverOpen: () -> Unit = {},
+    /** 横屏同画布模式：设置键并入竖工具条顶部 */
+    showSettings: Boolean = false,
+    onOpenSettings: () -> Unit = {},
 ) {
     var brightnessMenuOpen by remember { mutableStateOf(false) }
     var volumeMenuOpen by remember { mutableStateOf(false) }
@@ -1054,13 +1054,18 @@ internal fun WorkspaceToolbar(
         IconButton(onClick = onSyncRestore) {
             Icon(Icons.Default.Sync, "同步恢复", modifier = Modifier.size(20.dp))
         }
-        // 视频循环播放：播完自动重播（Replay 图标，开启着主色）
-        FilledTonalIconButton(onClick = { onAutoReplayChange(!autoReplay) }) {
+        // 视频循环播放：播完自动重播（Replay 图标，开启着主色背景 + 图标）
+        FilledTonalIconButton(
+            onClick = { onAutoReplayChange(!autoReplay) },
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = if (autoReplay) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = if (autoReplay) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+            ),
+        ) {
             Icon(
                 Icons.Default.Replay,
                 if (autoReplay) "关闭视频循环播放" else "开启视频循环播放（播完自动重播）",
                 modifier = Modifier.size(20.dp),
-                tint = if (autoReplay) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Box {
@@ -1166,6 +1171,12 @@ internal fun WorkspaceToolbar(
         if (vertical) {
             // 横屏右置纵向：上固定播放，中间滑动，下固定布局（高度跟随可用空间，键多时可滑）
             Column(Modifier.fillMaxHeight().padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // 横屏同画布模式：设置键作为竖工具条顶部首项（无独立包装，不额外压工具栏）
+                if (showSettings) {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 playButton()
                 val vScroll = rememberScrollState()
                 Box(Modifier.weight(1f)) {
