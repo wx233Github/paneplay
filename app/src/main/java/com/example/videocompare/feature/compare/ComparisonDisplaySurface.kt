@@ -540,6 +540,14 @@ private fun CroppedComparisonSurface(
 ) {
     val regions = ComparisonDisplayGeometry.regions(videos.size)
     var selectedIndex by remember(videos.map { it.id }) { mutableStateOf(0) }
+    // 同画布选中路的轻量控制可见性：点击选路即显示，再点同路隐藏，播放中自动隐藏
+    var zoneControlsVisible by remember(videos.map { it.id }) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(isPlaying, selectedIndex) {
+        if (isPlaying) {
+            kotlinx.coroutines.delay(3_000L)
+            zoneControlsVisible = false
+        }
+    }
     BoxWithConstraints(
         Modifier.fillMaxWidth().aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(16.dp))
@@ -563,7 +571,11 @@ private fun CroppedComparisonSurface(
                     .width(canvasWidth * region.width)
                     .height(canvasHeight * region.height)
                     .then(if (!isRoiMode) Modifier.pointerInput(video.id, isSelected) {
-                        detectTapGestures { selectedIndex = index }
+                        detectTapGestures {
+                            // 点同一路在显示/隐藏间切换，点其他路切到该路并显示
+                            selectedIndex = index
+                            zoneControlsVisible = if (index == selectedIndex) !zoneControlsVisible else true
+                        }
                     } else Modifier),
             ) {
                 CroppedVideoPane(
@@ -593,7 +605,7 @@ private fun CroppedComparisonSurface(
                     showBadge = !isSelected,
                     interactive = controls.enabled,
                 )
-                if (isSelected && controls.enabled) {
+                if (isSelected && controls.enabled && zoneControlsVisible) {
                     ZoneLightControls(
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                         label = run {
