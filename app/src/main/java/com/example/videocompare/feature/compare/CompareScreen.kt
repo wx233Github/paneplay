@@ -724,12 +724,13 @@ fun CompareScreen(
                     // 不整体上拉），canvas 面积照常增大
                     Column {
                         if (isCanvasMode) {
-                            // 宽度必须锁 48dp：非 weight 子项先测，fillMaxWidth 会抢光整行宽 →
-                            // 视频区 weight 分到 0 宽（AGENTS 记载的横屏回归同款，真机实锤 w=0）
-                            Box(Modifier.width(48.dp).height(48.dp), contentAlignment = Alignment.CenterEnd) {
-                                IconButton(onClick = { showSettingsSheet = true }) {
-                                    Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                            // 精确 40dp = 非 canvas 顶栏高度：工具栏位置与其它模式完全一致（IconButton 强制 48dp
+                            // 最小触控会撑高，改自绘点击区）；宽度锁 48dp 防 fillMaxWidth 抢行宽
+                            Box(
+                                Modifier.width(48.dp).height(40.dp).clickable { showSettingsSheet = true },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         toolbar(true)
@@ -1858,21 +1859,25 @@ internal fun VideoPane(
                                 // offset 上提「轨道高+间隙」= 预览底贴轨道顶上方，不盖条；不被 tile clip 限制
                                 if (controls.sourceSeekPreviewFor == video.id) {
                                     val previewFrame = controls.sourceSeekPreview?.frames?.firstOrNull()
-                                    val trackRect = trackBounds
-                                    if (trackRect != null) {
-                                        // 尺寸默认 340dp，只在屏顶放不下时等比缩小（下限 120dp）
-                                        val gapPx = with(density) { 10.dp.toPx() }
-                                        val availAbove = (trackRect.top - gapPx).coerceAtLeast(0f)
-                                        val fitWdp = availAbove / density.density * (200f / 112f)
-                                        val previewW = minOf(340f, fitWdp).toInt().dp.coerceIn(120.dp, 340.dp)
+                                    // 拖动开始时冻结定位/尺寸：右侧时间文本宽度随拖动变化会微移轨道中心，
+                                    // 不冻结则悬浮图左右抖动；cfg/density 变化时重算兑底
+                                    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+                                    val d = density
+                                    val geo = remember(controls.sourceSeekPreviewFor, video.id, cfg) {
+                                        trackBounds?.let { tr ->
+                                            val gapPx = with(d) { 10.dp.toPx() }
+                                            val availAbove = (tr.top - gapPx).coerceAtLeast(0f)
+                                            val fitWdp = availAbove / d.density * (200f / 112f)
+                                            val pw = minOf(340f, fitWdp).toInt().dp.coerceIn(120.dp, 340.dp)
+                                            val sw = with(d) { cfg.screenWidthDp.dp.toPx() }
+                                            val pxW = with(d) { pw.toPx() }
+                                            val winX = (sw / 2f - pxW / 2f).coerceIn(0f, (sw - pxW).coerceAtLeast(0f))
+                                            Triple(pw, (winX - (tr.center.x - pxW / 2f)).toInt(), with(d) { 58.dp.toPx() }.toInt())
+                                        }
+                                    }
+                                    if (geo != null) {
+                                        val (previewW, shiftX, liftPx) = geo
                                         val previewH = previewW * (112f / 200f)
-                                        val liftPx = with(density) { 58.dp.toPx() }.toInt()
-                                        // 水平正居中于屏幕：BottomCenter 先对齐轨道中心，再加偏移把弹窗中心推到屏幕中心
-                                        val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-                                        val sw = with(density) { cfg.screenWidthDp.dp.toPx() }
-                                        val pw = with(density) { previewW.toPx() }
-                                        val winX = (sw / 2f - pw / 2f).coerceIn(0f, (sw - pw).coerceAtLeast(0f))
-                                        val shiftX = (winX - (trackRect.center.x - pw / 2f)).toInt()
                                         androidx.compose.ui.window.Popup(
                                             alignment = Alignment.BottomCenter,
                                             offset = androidx.compose.ui.unit.IntOffset(shiftX, -liftPx),
