@@ -724,7 +724,9 @@ fun CompareScreen(
                     // 不整体上拉），canvas 面积照常增大
                     Column {
                         if (isCanvasMode) {
-                            Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterEnd) {
+                            // 宽度必须锁 48dp：非 weight 子项先测，fillMaxWidth 会抢光整行宽 →
+                            // 视频区 weight 分到 0 宽（AGENTS 记载的横屏回归同款，真机实锤 w=0）
+                            Box(Modifier.width(48.dp).height(48.dp), contentAlignment = Alignment.CenterEnd) {
                                 IconButton(onClick = { showSettingsSheet = true }) {
                                     Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -1865,9 +1867,15 @@ internal fun VideoPane(
                                         val previewW = minOf(340f, fitWdp).toInt().dp.coerceIn(120.dp, 340.dp)
                                         val previewH = previewW * (112f / 200f)
                                         val liftPx = with(density) { 58.dp.toPx() }.toInt()
+                                        // 水平正居中于屏幕：BottomCenter 先对齐轨道中心，再加偏移把弹窗中心推到屏幕中心
+                                        val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+                                        val sw = with(density) { cfg.screenWidthDp.dp.toPx() }
+                                        val pw = with(density) { previewW.toPx() }
+                                        val winX = (sw / 2f - pw / 2f).coerceIn(0f, (sw - pw).coerceAtLeast(0f))
+                                        val shiftX = (winX - (trackRect.center.x - pw / 2f)).toInt()
                                         androidx.compose.ui.window.Popup(
                                             alignment = Alignment.BottomCenter,
-                                            offset = androidx.compose.ui.unit.IntOffset(0, -liftPx),
+                                            offset = androidx.compose.ui.unit.IntOffset(shiftX, -liftPx),
                                             properties = androidx.compose.ui.window.PopupProperties(focusable = false),
                                         ) {
                                             Surface(
