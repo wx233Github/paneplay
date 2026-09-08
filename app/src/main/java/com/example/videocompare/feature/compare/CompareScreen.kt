@@ -347,6 +347,8 @@ fun CompareScreen(
     displayMode: ComparisonDisplayMode,
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     onDecoderModeChange: (com.example.videocompare.playback.DecoderMode) -> Unit,
+    resumeLastState: Boolean = false,
+    onResumeLastStateChange: (Boolean) -> Unit = {},
     overlayOpacity: Long,
     onOverlayOpacityChange: (Long) -> Unit,
     wipePosition: Long,
@@ -369,6 +371,7 @@ fun CompareScreen(
     onToggleLoop: (Int) -> Unit,
     onDeleteLoop: (Int) -> Unit,
     onClearLoop: () -> Unit,
+    onUpdateLoop: (Int, com.example.videocompare.session.LoopRange) -> Unit = { _, _ -> },
     onAudioSourceChange: (String) -> Unit,
     onReferenceSourceChange: (String) -> Unit,
     offsetsMs: Map<String, Long>,
@@ -496,6 +499,7 @@ fun CompareScreen(
             onToggleLoop = onToggleLoop,
             onDeleteLoop = onDeleteLoop,
             onClearLoop = onClearLoop,
+            onUpdateLoop = onUpdateLoop,
             panelMessage = panelMessage,
             panelMessageAction = panelMessageAction,
             onPanelMessageAction = onPanelMessageAction,
@@ -839,6 +843,8 @@ fun CompareScreen(
             SettingsDialogContent(
                 decoderMode = decoderMode,
                 onDecoderModeChange = onDecoderModeChange,
+                resumeLastState = resumeLastState,
+                onResumeLastStateChange = onResumeLastStateChange,
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
                 palette = palette,
@@ -1725,15 +1731,14 @@ internal fun VideoPane(
                             val previewH = previewW * (112f / 200f)
                             val cfg = androidx.compose.ui.platform.LocalConfiguration.current
                             val sw = with(density) { cfg.screenWidthDp.dp.toPx() }.toInt()
-                            val sh = with(density) { cfg.screenHeightDp.dp.toPx() }.toInt()
                             val pw = with(density) { previewW.toPx() }.toInt()
                             val ph = with(density) { previewH.toPx() }.toInt()
                             val gap = with(density) { 10.dp.toPx() }.toInt()
                             // 横向：固定在进度条正中上方（稳定，不随拇指微偏跳动）
                             val centerX = (trackRect.left + trackRect.width / 2f).toInt()
                             val ox = (centerX - pw / 2).coerceIn(0, (sw - pw).coerceAtLeast(0))
-                            // 纵向：预览底贴进度条顶部；顶部放不下则压到屏幕顶（不翻到下方导致屏外/断位）
-                            val oy = ((trackRect.top - ph - gap).toInt()).coerceIn(0, (sh - ph).coerceAtLeast(0))
+                            // 纵向：预览底贴进度条顶部上方 gap——必然在条上方、不盖住条；顶部放不下才压到屏顶
+                            val oy = ((trackRect.top - ph - gap).toInt()).coerceAtLeast(0)
                             androidx.compose.ui.window.Popup(
                                 offset = androidx.compose.ui.unit.IntOffset(ox, oy),
                                 properties = androidx.compose.ui.window.PopupProperties(focusable = false),

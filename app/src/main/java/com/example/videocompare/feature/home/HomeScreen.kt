@@ -109,6 +109,8 @@ fun HomeScreen(
     onScreenOrientationChange: (Int) -> Unit,
     decoderMode: com.example.videocompare.playback.DecoderMode,
     onDecoderModeChange: (com.example.videocompare.playback.DecoderMode) -> Unit,
+    resumeLastState: Boolean = false,
+    onResumeLastStateChange: (Boolean) -> Unit = {},
     statusMessage: String?,
     onDismissStatus: () -> Unit,
 ) {
@@ -188,6 +190,8 @@ fun HomeScreen(
             SettingsDialogContent(
                 decoderMode = decoderMode,
                 onDecoderModeChange = onDecoderModeChange,
+                resumeLastState = resumeLastState,
+                onResumeLastStateChange = onResumeLastStateChange,
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
                 palette = palette,

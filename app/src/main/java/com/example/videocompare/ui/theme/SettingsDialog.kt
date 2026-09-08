@@ -47,6 +47,8 @@ import com.example.videocompare.ui.theme.ThemeMode
 fun SettingsDialogContent(
     decoderMode: DecoderMode,
     onDecoderModeChange: (DecoderMode) -> Unit,
+    resumeLastState: Boolean,
+    onResumeLastStateChange: (Boolean) -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     palette: AppPalette,
@@ -104,6 +106,13 @@ fun SettingsDialogContent(
                             shape = SegmentedButtonDefaults.itemShape(index = index, count = DecoderMode.entries.size),
                         ) { Text(mode.label) }
                     }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("回到上次播放状态", style = MaterialTheme.typography.bodyMedium)
+                        Text("重开会话时恢复到上次播放位置与独立态", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = resumeLastState, onCheckedChange = onResumeLastStateChange)
                 }
             }
             HorizontalDivider()

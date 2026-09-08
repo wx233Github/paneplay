@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,8 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.snap
@@ -108,6 +111,9 @@ internal fun ControlDrawerPanel(
     onToggleLoop: (Int) -> Unit,
     onDeleteLoop: (Int) -> Unit,
     onClearLoop: () -> Unit,
+    /** 单路/整体循环目标 + 备注编辑 */
+    sourceCount: Int = 0,
+    onUpdateLoop: (Int, com.example.videocompare.session.LoopRange) -> Unit = { _, _ -> },
     /** 循环区操作反馈：面板内嵌状态行（Snackbar 被 Sheet 遮挡不可用） */
     panelMessage: String?,
     panelMessageAction: String?,
@@ -226,24 +232,57 @@ internal fun ControlDrawerPanel(
             ) {
             loopRanges.forEachIndexed { index, loop ->
                 val isActive = index == activeLoopIndex
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "${index + 1}. ${formatTime(loop.startMs)} → ${formatTime(loop.endMs)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                var targetMenu by remember(loop) { mutableStateOf(false) }
+                val targetLabel = loop.target?.let { "视频 ${it.substringAfterLast('-').toIntOrNull()?.plus(1) ?: it}" } ?: "整体"
+                Column(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${index + 1}. ${formatTime(loop.startMs)} → ${formatTime(loop.endMs)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        // 目标路：整体 / 具体某路
+                        Box {
+                            TextButton(
+                                onClick = { targetMenu = true },
+                                contentPadding = PaddingValues(horizontal = 6.dp),
+                            ) { Text(targetLabel, style = MaterialTheme.typography.labelSmall) }
+                            DropdownMenu(expanded = targetMenu, onDismissRequest = { targetMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("整体（同步集合）") },
+                                    onClick = { targetMenu = false; onUpdateLoop(index, loop.copy(target = null)) },
+                                )
+                                (0 until videos.size).forEach { i ->
+                                    val sid = "video-$i"
+                                    DropdownMenuItem(
+                                        text = { Text("视频 ${i + 1}") },
+                                        onClick = { targetMenu = false; onUpdateLoop(index, loop.copy(target = sid)) },
+                                    )
+                                }
+                            }
+                        }
+                        // 循环/停止同一颗键：激活态用主色着色表达，不再用文字切换
+                        LoopIconButton(
+                            Icons.Default.Repeat,
+                            if (isActive) "停止该循环" else "循环该区间",
+                            onClick = { onToggleLoop(index) },
+                            tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        LoopIconButton(Icons.Default.Close, "删除该预设", onClick = { onDeleteLoop(index) })
                     }
-                    // 循环/停止同一颗键：激活态用主色着色表达，不再用文字切换
-                    LoopIconButton(
-                        Icons.Default.Repeat,
-                        if (isActive) "停止该循环" else "循环该区间",
-                        onClick = { onToggleLoop(index) },
-                        tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    // 循环备注（拖动/输入即存，经 onUpdateLoop 写回会话）
+                    OutlinedTextField(
+                        value = loop.note,
+                        onValueChange = { onUpdateLoop(index, loop.copy(note = it)) },
+                        placeholder = { Text("循环备注", style = MaterialTheme.typography.bodySmall) },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    LoopIconButton(Icons.Default.Close, "删除该预设", onClick = { onDeleteLoop(index) })
                 }
             }
             if (loopRanges.isNotEmpty()) {

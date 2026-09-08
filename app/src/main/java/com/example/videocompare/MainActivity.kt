@@ -166,6 +166,7 @@ class MainActivity : ComponentActivity() {
         const val STALL_THRESHOLD_MS = 1_500L
         const val SEEK_RESUME_TIMEOUT_MS = 1_500L
         const val TELEMETRY_UPDATE_INTERVAL_MS = 500L
+        const val RESUME_LAST_STATE_KEY = "resume_last_state"
     }
 
     private val players = mutableListOf<ExoPlayer>()
@@ -306,6 +307,12 @@ class MainActivity : ComponentActivity() {
     private var mediaLoadJob: Job? = null
     private var restorePositionJob: Job? = null
     private var isRestoringSession = false
+    /** 设置→回到上次播放状态开关 */
+    private var resumeLastState = false
+    private fun setResumeLastState(value: Boolean) {
+        resumeLastState = value
+        getPreferences(MODE_PRIVATE).edit().putBoolean(RESUME_LAST_STATE_KEY, value).apply()
+    }
     private var mediaLoadGeneration = 0L
     private var mediaPreparationPending by mutableStateOf(false)
     private var lastTelemetryUpdateAtMs = 0L
@@ -443,6 +450,7 @@ class MainActivity : ComponentActivity() {
         themeMode = ThemeMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString("theme_mode", null))
         palette = AppPalette.fromStoredValue(getPreferences(MODE_PRIVATE).getString("app_palette", null))
         decoderMode = DecoderMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString(DecoderMode.PREF_KEY, null))
+        resumeLastState = getPreferences(MODE_PRIVATE).getBoolean(RESUME_LAST_STATE_KEY, false)
         // 方向偏好（设置页三选项 + 工具条快切共用）：跟随设备/锁定竖/锁定横
         getPreferences(MODE_PRIVATE).getInt("screen_orientation", android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
             .takeIf { it != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
@@ -729,6 +737,8 @@ class MainActivity : ComponentActivity() {
                         displayMode = displayMode,
                         onDisplayModeChange = { displayMode = it; saveSession() },
                         onDecoderModeChange = ::applyDecoderMode,
+                        resumeLastState = resumeLastState,
+                        onResumeLastStateChange = ::setResumeLastState,
                         overlayOpacity = overlayOpacity,
                         onOverlayOpacityChange = { overlayOpacity = it },
                         wipePosition = wipePosition,
@@ -811,6 +821,12 @@ class MainActivity : ComponentActivity() {
                             }
                             panelMessage = "已清除全部循环"
                             panelMessageAction = "撤销"
+                        },
+                        onUpdateLoop = { index, updated ->
+                            if (index in loopRanges.indices) {
+                                loopRanges = loopRanges.toMutableList().also { it[index] = updated }
+                                saveSession()
+                            }
                         },
                          onAudioSourceChange = { sourceId ->
                             audioSource = sourceId
@@ -974,6 +990,8 @@ class MainActivity : ComponentActivity() {
                         onScreenOrientationChange = ::setOrientationPref,
                         decoderMode = decoderMode,
                         onDecoderModeChange = ::applyDecoderMode,
+                        resumeLastState = resumeLastState,
+                        onResumeLastStateChange = ::setResumeLastState,
                         statusMessage = statusMessage,
                         onDismissStatus = { statusMessage = null },
                     )
@@ -1736,8 +1754,19 @@ class MainActivity : ComponentActivity() {
                 }
                 // A-B 循环：手动激活后才生效；回跳不拉异步路（拍板：独立路不受全局循环影响）
                 val activeLoop = activeLoopRange
-                if (isPlaying && !seekApplying && activeLoop != null && logicalPositionMs >= activeLoop.endMs) {
-                    seek(activeLoop.startMs, resume = true)
+                val loopTarget = activeLoop?.target
+                if (isPlaying && !seekApplying && activeLoop != null) {
+                    if (loopTarget == null) {
+                        // 整体循环：逻辑轴到终点→全局回跳
+                        if (logicalPositionMs >= activeLoop.endMs) seek(activeLoop.startMs, resume = true)
+                    } else {
+                        // 单路循环：仅该源媒体位置到终点→单源重定位回startMs
+                        val lp = playerFor(loopTarget)
+                        val srcPos = runCatching { lp?.currentPosition ?: 0L }.getOrDefault(0L)
+                        if (lp != null && srcPos >= activeLoop.endMs) {
+                            coordinator.seekSource(loopTarget, activeLoop.startMs, nowMs = SystemClock.elapsedRealtime())
+                        }
+                    }
                 } else if (isPlaying && !seekApplying && activePlayersReady) {
                     coordinator.correctDrift(logicalPositionMs, nowMs = SystemClock.elapsedRealtime())
                 }
@@ -2676,6 +2705,10 @@ class MainActivity : ComponentActivity() {
                 // 每路独立速度不跨会话保留：全部按全局速度写入（字段保留兼容）
                 sourceSpeeds = selectedUris.indices.map { playbackSpeed },
                 videoOverlayEnabled = isVideoOverlayEnabled,
+                // 回到上次播放状态：存每路当前位/独立路/播停态
+                lastPositions = selectedUris.indices.map { runCatching { coordinator.sourcePositionMs("video-$it") }.getOrDefault(0L) },
+                detachedSources = selectedUris.indices.map { "video-$it" }.filter(coordinator::isSourceDetached),
+                lastPlaying = isPlaying,
             ),
         )
         sessionRevision++
