@@ -109,7 +109,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 单路速度按每路 basePlaybackSpeed 纠偏（同步档调任何路速度=全局速度，异步档仅本路）；单路速度不跨会话持久化（恢复忽略 sourceSpeeds，codec 字段兼容保留）。
 - A-B 循环（UI 名「视频循环」）：手动激活/退出、激活态不持久化；多组列表持久化、行内互斥激活；循环回跳不拉异步路。偏移微调 ±10ms/次。
 - REF 降级默认映射：前两路→超分，第三/四路→补帧（必需集合原则见架构约束「降级不锁场」）。
-- 长短不一的视频同步模式重播：`togglePlayback` 原来只在 allEnded（全播完）才走 seek(0) 重播；部分路已播完时 ENDED 路 readyStates=false → allActiveSourcesReady() 恒 false → 死锁「等待准备」。曾误改为 **anyEnded 即 seek(0) 全局重播（4e3f749 已撤回）**——这违背 c53074e 设计（部分 ENDED 应走**单路从头重看脱同步**，由 tile 触发，全局不该归 0）。正确方向未定案：部分 ENDED 的全局播放键死锁待按设计修。
+- 长短不一的视频同步模式重播：全播完（allEnded）→ 全局 seek(0) 重播；**部分路播完（短路先到 ENDED）→ 点短路自身 tile 走单路重看并变独立路**（`toggleSourcePlay` 的 atEnd 分支：seek(0)+play、脱同步、同步恢复可拉回）。曾误改 `anyEnded 即全局归 0` 违背此语义（4e3f749 撤回）。修复（777541b）：`onToggleSourcePlay` 同步档分支原来把短路也拖进全局 togglePlayback → allActiveSourcesReady() 恒 false → 卡「等待准备」无法重播；现把 `coordinator.isSourceEnded(sourceId)` 也纳入单路重看分支，短路播完点自己 tile 即独立重看。
 
 ### 检查页与证据
 
