@@ -719,19 +719,25 @@ fun CompareScreen(
                     }
                 }
                 Row(Modifier.weight(1f)) {
-                    // 设置键浮在画布右上角（canvas 模式无返回/标题顶栏），不占工具条布局、不压工具栏
-                    Box(Modifier.weight(1f)) {
-                        workspace()
+                    Box(Modifier.weight(1f)) { workspace() }
+                    // canvas 模式：设置键用负 offset 浮在工具栏列正上方（不占布局不压工具栏），
+                    // 半透明圆底保证视频上可见
+                    Box {
+                        toolbar(true)
                         if (isCanvasMode) {
-                            IconButton(
-                                onClick = { showSettingsSheet = true },
-                                modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp),
+                            Surface(
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(y = (-52).dp),
                             ) {
-                                Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                IconButton(onClick = { showSettingsSheet = true }) {
+                                    Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
-                    toolbar(true)
                 }
             }
         } else {
@@ -1585,6 +1591,8 @@ internal fun VideoPane(
     val density = androidx.compose.ui.platform.LocalDensity.current
     // 进度条容器窗口坐标：窗口级 Popup 预览跟随拖动拇指定位，且不被视频 clip 限制
     var trackBounds by remember(video.id) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    // 预览 Popup 直接父 Box 的窗口坐标：Popup offset 是相对父布局的，必须减去父原点才是窗口绝对位
+    var paneOrigin by remember(video.id) { mutableStateOf(androidx.compose.ui.unit.IntOffset.Zero) }
     // 单路音量条页面级互斥：状态提升到 Activity，同一时间最多一个 tile 展开
     val sourceVolOpen = controls.sourceVolumeOpenFor == video.id
     var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
@@ -1645,6 +1653,7 @@ internal fun VideoPane(
                 val frameHeight = if (stretch) maxHeight else maxWidth * 0.5625f
                 Box(
                     Modifier.fillMaxWidth().height(frameHeight)
+                        .onGloballyPositioned { paneOrigin = androidx.compose.ui.unit.IntOffset(it.positionInWindow().x.toInt(), it.positionInWindow().y.toInt()) }
                         .then(if (!isRoiMode) Modifier.transformable(transformableState, canPan = { zoomScale > 1f }) else Modifier)
                         .pointerInput(video.id, isRoiMode, roiRect) {
                             detectTapGestures(
@@ -1799,24 +1808,23 @@ internal fun VideoPane(
                         val previewFrame = controls.sourceSeekPreview?.frames?.firstOrNull()
                         val trackRect = trackBounds
                         if (trackRect != null) {
-                            // 窗口级 Popup：不被视频 tile clip 限制；自适应缩放，始终能放进进度条正上方
+                            // 窗口级 Popup：不被视频 tile clip 限制。尺寸默认 340dp，只在屏顶放不下时等比缩小
                             val gap = with(density) { 10.dp.toPx() }.toInt()
-                            val maxAbovePx = (trackRect.top - gap).toInt()
-                            // 宽度上限 340dp，且不超过进度条横向跨度（窄 tile 不致预览飘出条外）；高度按 200:112 等比，
-                            // 放不进上方空间则缩小（下限 120dp）
-                            val maxWdp = (maxAbovePx.coerceAtLeast(0) / density.density) * (200f / 112f)
-                            val trackWdp = trackRect.width / density.density
-                            val previewW = minOf(340f, maxWdp, trackWdp.coerceAtLeast(120f)).toInt().dp.coerceIn(120.dp, 340.dp)
+                            val availAbove = (trackRect.top - gap).coerceAtLeast(0f)
+                            val fitWdp = availAbove / density.density * (200f / 112f)
+                            val previewW = minOf(340f, fitWdp).toInt().dp.coerceIn(120.dp, 340.dp)
                             val previewH = previewW * (112f / 200f)
                             val cfg = androidx.compose.ui.platform.LocalConfiguration.current
                             val sw = with(density) { cfg.screenWidthDp.dp.toPx() }.toInt()
                             val pw = with(density) { previewW.toPx() }.toInt()
                             val ph = with(density) { previewH.toPx() }.toInt()
-                            // 横向：固定在进度条正中上方（稳定，不随拇指微偏跳动）
-                            val centerX = (trackRect.left + trackRect.width / 2f).toInt()
-                            val ox = (centerX - pw / 2).coerceIn(0, (sw - pw).coerceAtLeast(0))
-                            // 纵向：预览底贴进度条顶部上方 gap——必然在条正上方、不盖住条、不飞出屏顶
-                            val oy = (trackRect.top - ph - gap).toInt().coerceAtLeast(0)
+                            // 窗口绝对位：横向进度条正中，纵向预览底贴进度条顶上方 gap（不盖条、不飞屏顶）
+                            val centerX = trackRect.left + trackRect.width / 2f
+                            val winX = (centerX - pw / 2).coerceIn(0f, (sw - pw).coerceAtLeast(0).toFloat())
+                            val winY = (trackRect.top - ph - gap).coerceAtLeast(0f)
+                            // Popup offset 是相对直接父布局的：必须减去父原点，否则 tile 不在原点时预览整体错位
+                            val ox = winX.toInt() - paneOrigin.x
+                            val oy = winY.toInt() - paneOrigin.y
                             androidx.compose.ui.window.Popup(
                                 offset = androidx.compose.ui.unit.IntOffset(ox, oy),
                                 properties = androidx.compose.ui.window.PopupProperties(focusable = false),
@@ -2294,15 +2302,30 @@ internal fun VideoPreview(
     }
 }
 
-/** 把归一化区域映射到 TextureView：scale=1/区域尺寸放大该区域到全区，translate 平移使区域左上角对齐 */
+/** 把归一化区域映射到 TextureView：矩阵平移单位是像素（此前传归一化值≈-1px 等于没平移 → 四块全显左上区域） */
 private fun applyCropMatrix(tv: android.view.TextureView, cr: com.example.videocompare.analysis.NormalizedRoi) {
+    val w = tv.width
+    val h = tv.height
+    if (w <= 0 || h <= 0) return
+    val m = android.graphics.Matrix()
+    m.setValues(cropMatrixValues(cr, w, h))
+    tv.setTransform(m)
+}
+
+/** 区域→视图映射矩阵：view = scale×buffer + translate；translate 单位像素 = -region起点×view尺寸/区域尺寸 */
+internal fun cropMatrixValues(
+    cr: com.example.videocompare.analysis.NormalizedRoi,
+    viewW: Int,
+    viewH: Int,
+): FloatArray {
     val dw = cr.right - cr.left
     val dh = cr.bottom - cr.top
-    if (dw <= 0f || dh <= 0f) return
-    val m = android.graphics.Matrix()
-    m.setScale(1f / dw, 1f / dh)
-    m.postTranslate(-cr.left / dw, -cr.top / dh)
-    tv.setTransform(m)
+    if (dw <= 0f || dh <= 0f || viewW <= 0 || viewH <= 0) return FloatArray(9)
+    return floatArrayOf(
+        1f / dw, 0f, -cr.left * viewW / dw,
+        0f, 1f / dh, -cr.top * viewH / dh,
+        0f, 0f, 1f,
+    )
 }
 
 private fun nextResizeMode(current: Int): Int = when (current) {

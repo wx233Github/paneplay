@@ -167,6 +167,8 @@ class MainActivity : ComponentActivity() {
         const val SEEK_RESUME_TIMEOUT_MS = 1_500L
         const val TELEMETRY_UPDATE_INTERVAL_MS = 500L
         const val RESUME_LAST_STATE_KEY = "resume_last_state"
+        /** 「回到上次播放状态」最小有效位置：低于此值视为初始态不恢复/不提示 */
+        const val RESUME_MIN_POSITION_MS = 3_000L
     }
 
     private val players = mutableListOf<ExoPlayer>()
@@ -2729,8 +2731,11 @@ class MainActivity : ComponentActivity() {
         isVideoOverlayEnabled = session.videoOverlayEnabled
         appDestination = AppDestination.COMPARE
         refreshReferenceTimeline()
-        // 回到上次播放状态（设置开关）：恢复每路独立位置/独立态 + 逻辑位置 + 播停态
-        if (resumeLastState && session.lastPositions.isNotEmpty()) {
+        // 回到上次播放状态（设置开关）：有实质位置才恢复（阈值 3s）——视频在初始态时退出重进
+        // 不弹「已恢复」气泡、不触发恢复定位
+        if (resumeLastState) {
+            val maxLastPos = session.lastPositions.maxOrNull() ?: 0L
+            if (maxLastPos > RESUME_MIN_POSITION_MS || session.detachedSources.isNotEmpty()) {
             val refIdx = sourceRoles.indexOf(SourceRole.REF).coerceAtLeast(0)
             val logicalPos = session.lastPositions.getOrNull(refIdx)?.coerceAtLeast(0L) ?: 0L
             val detachedPos = session.detachedSources.mapNotNull { sid ->
@@ -2745,6 +2750,7 @@ class MainActivity : ComponentActivity() {
             // 进播放页即弹「已恢复上次播放状态」撤销气泡（5 秒倒计时自动消失），可点撤销回到开头
             resumeUndoPending = true
             startResumeUndo()
+            }
         }
         isRestoringSession = false
         saveSession()
