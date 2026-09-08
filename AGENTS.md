@@ -54,6 +54,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 ## 架构约束（改代码前必读）
 
 - **逻辑时间轴**：以参考路为锚点，`logicalPosition = ref 位置`；各路目标位置 = `logical + offset`。
+  - **参考路变独立的锚点坑（2026-09-08，2b0653b）**：位置回写块以前恒用参考路 realtime 位置推导 logical。当短路是参考路、被 tile 重看改脱成独立后：拖独立参考条→logical 仍从它新位置推导→全体同步路跟随（“拖它控制其他路”）；拖同步路→全局 seek 到目标、下一拍 logical 被没动的参考路拉回→“拖了无效退回到参考时间”。改 `derivedLogicalPosition()`：参考路未独立→以参考路为锚；参考路独立→临时换一条未独立、就绪、可播的同步路当锚；全无→返回 null 冻结不覆盖。
 - **seek 语义**：seek 期间所有路先 `pause()` 定位到同一目标，全部就绪后统一 `play()` 起步。禁止"先就绪先播、后面追移动时间轴"。
   - `ENDED` 的路也必须参与 seek（`seekTo` 会离开 ENDED）：短视频播完后再 seek 必须能恢复。
   - seek 对齐期（`hasPendingSeek || seekResumePending`）禁止单路 `playSource` 抢跑——先就绪的路去追移动中的逻辑位置会反复 seek → 无限转圈。
