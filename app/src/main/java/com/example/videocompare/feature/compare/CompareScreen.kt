@@ -691,13 +691,17 @@ fun CompareScreen(
                     IconButton(onClick = onReturnHome) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回项目库")
                     }
-                    Text(
-                        sessionName.ifBlank { "视频对比" },
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
+                    // 横屏同画布模式不显示会话标题（canvas 是纯浏览舞台，避免标题侵占）
+                    val isCanvasMode = displayMode == ComparisonDisplayMode.SAME_CANVAS || displayMode == ComparisonDisplayMode.SAME_CANVAS_FULL
+                    if (!isCanvasMode) {
+                        Text(
+                            sessionName.ifBlank { "视频对比" },
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     // 横屏 mini 顶栏补设置入口（与竖屏顶栏同源弹窗）
                     IconButton(onClick = { showSettingsSheet = true }) {
                         Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
