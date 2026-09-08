@@ -109,6 +109,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 单路速度按每路 basePlaybackSpeed 纠偏（同步档调任何路速度=全局速度，异步档仅本路）；单路速度不跨会话持久化（恢复忽略 sourceSpeeds，codec 字段兼容保留）。
 - A-B 循环（UI 名「视频循环」）：手动激活/退出、激活态不持久化；多组列表持久化、行内互斥激活；循环回跳不拉异步路。偏移微调 ±10ms/次。
 - REF 降级默认映射：前两路→超分，第三/四路→补帧（必需集合原则见架构约束「降级不锁场」）。
+- 长短不一的视频同步模式重播：`togglePlayback` 原来只在 allEnded（全播完）才走 seek(0) 重播；部分路已播完时 ENDED 路 readyStates=false → allActiveSourcesReady() 恒 false → 死锁「等待准备」。已改为 **anyEnded 即 seek(0) 重播**（2026-09-08，9fd97b6）。
 
 ### 检查页与证据
 
