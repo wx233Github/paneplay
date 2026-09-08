@@ -1984,8 +1984,9 @@ internal fun VideoMetadataOverlay(
     val details = video.metadata?.let { m ->
         val base = VideoMetadataLabel.format(
             m.width, m.height, m.mimeType, m.frameRate,
-            // 播放中平滑实际码率优先，其次元数据声明值
-            video.liveBitrateBps ?: m.bitrateBps,
+            // 只显示计算出的实际平均码率（PFD字节×8000/时长）；未算出前省略码率——
+            // 不用元数据声明值兜底，否则进入页面会「声明值→实值」跳一下影响观感
+            video.liveBitrateBps,
         )
         // 动态范围标注：非 SDR/UNKNOWN 时显式标出（观察工具对信号档位敏感）
         val rangeLabel = when (m.dynamicRange) {
@@ -2065,11 +2066,11 @@ internal fun PerformanceStrip(
         isReady,
         isPlaying,
     )
-    // 导航中（seek/hold/reseek）：fps/漂移/状态瞬时值无意义且会每 350ms 反复切换
-    // （「徽章横跳/反复切换」真身）。整行冻结为单个「定位中」胶囊，导航结束即恢复。
-    if (sync.navigating) {
+    // 长按导航有明确动作标签（快进/回看/前进）时整行冻结为单胶囊，免 fps/漂移每 350ms 横跳（「徽章横跳」真身）；
+    // 纯 seek/步进/纠偏这类无动作标签的短导航不冻结——直接显示实时徽章（很快，不引入「定位中」僵停观感）
+    if (sync.navigating && sync.navigatingLabel.isNotEmpty()) {
         Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            PerfCapsule(if (sync.navigatingLabel.isNotEmpty()) sync.navigatingLabel else "定位中 ▸", MediaTokens.statusNormal)
+            PerfCapsule(sync.navigatingLabel, MediaTokens.statusNormal)
         }
         return
     }
