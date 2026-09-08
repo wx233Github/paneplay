@@ -41,7 +41,7 @@ object ComparisonDisplayGeometry {
         displayMode: ComparisonDisplayMode,
     ): NormalizedRoi? {
         if (roi == null) return null
-        if (displayMode == ComparisonDisplayMode.SPLIT) return normalized(roi)
+        if (displayMode == ComparisonDisplayMode.SPLIT || displayMode == ComparisonDisplayMode.SAME_CANVAS_FULL) return normalized(roi)
         val region = regions(sourceCount).getOrNull(sourceIndex) ?: return null
         val left = maxOf(roi.left, region.left)
         val top = maxOf(roi.top, region.top)

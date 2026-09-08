@@ -131,12 +131,13 @@ internal fun SharedComparisonSurface(
         )
         return
     }
-    if (displayMode == ComparisonDisplayMode.SAME_CANVAS) {
+    if (displayMode == ComparisonDisplayMode.SAME_CANVAS || displayMode == ComparisonDisplayMode.SAME_CANVAS_FULL) {
         CroppedComparisonSurface(
             videos = videos,
             isPlaying = isPlaying,
             isSeeking = isSeeking,
             inspectionMode = inspectionMode,
+            fullFrame = displayMode == ComparisonDisplayMode.SAME_CANVAS_FULL,
             inspectionPair = inspectionPair,
             wipePosition = wipePosition,
             overlayOpacity = overlayOpacity,
@@ -537,6 +538,7 @@ private fun CroppedComparisonSurface(
     onReplaceSource: (String) -> Unit,
     controls: PerVideoControls,
     onOpenInspect: () -> Unit,
+    fullFrame: Boolean = false,
 ) {
     val regions = ComparisonDisplayGeometry.regions(videos.size)
     var selectedIndex by remember(videos.map { it.id }) { mutableStateOf(0) }
@@ -562,7 +564,7 @@ private fun CroppedComparisonSurface(
                 roi = roiRect?.let { NormalizedRoi(it.left, it.top, it.right, it.bottom) },
                 sourceCount = videos.size,
                 sourceIndex = index,
-                displayMode = ComparisonDisplayMode.SAME_CANVAS,
+                displayMode = if (fullFrame) ComparisonDisplayMode.SAME_CANVAS_FULL else ComparisonDisplayMode.SAME_CANVAS,
             )
             val isSelected = index == selectedIndex
             Box(
@@ -582,6 +584,7 @@ private fun CroppedComparisonSurface(
                     video = video,
                     modifier = Modifier.fillMaxSize(),
                     region = region,
+                    fullFrame = fullFrame,
                     isPlaying = isPlaying,
                     isSeeking = isSeeking,
                     isInspectionTarget = isTarget && inspectionMode != null,
@@ -660,6 +663,7 @@ private fun CroppedVideoPane(
     video: CompareVideo,
     modifier: Modifier,
     region: DisplayRegion,
+    fullFrame: Boolean = false,
     isPlaying: Boolean,
     isSeeking: Boolean,
     isInspectionTarget: Boolean,
@@ -727,12 +731,17 @@ private fun CroppedVideoPane(
         // 每路 TextureView 只占自己的象限格，对齐切片由 TextureView.setTransform 硬件裁剪完成，
         // 不再用「整画布尺寸+负位移+父容器 clip」——Compose 的 clip 不可靠裁 AndroidView 表面，
         // 整画布叠层时 SurfaceFlinger 只更新最顶层 → 其余路黑屏。
-        VideoPreview(
-            video,
-            Modifier.fillMaxSize(),
-            forceTextureView = true,
-            cropRegion = com.example.videocompare.analysis.NormalizedRoi(region.left, region.top, region.right, region.bottom),
-        )
+        // fullFrame=true：不裁切片，每块显示完整画面（FIT 无黑边）
+        if (fullFrame) {
+            VideoPreview(video, Modifier.fillMaxSize(), forceTextureView = true)
+        } else {
+            VideoPreview(
+                video,
+                Modifier.fillMaxSize(),
+                forceTextureView = true,
+                cropRegion = com.example.videocompare.analysis.NormalizedRoi(region.left, region.top, region.right, region.bottom),
+            )
+        }
         if (showBadge && VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled)) {
             VideoMetadataOverlay(video, onRoleChange, interactive = interactive)
         }

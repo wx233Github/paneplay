@@ -102,6 +102,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
@@ -999,7 +1000,8 @@ internal fun WorkspaceToolbar(
             val next = when (displayMode) {
                 ComparisonDisplayMode.SPLIT -> ComparisonDisplayMode.COMPACT
                 ComparisonDisplayMode.COMPACT -> ComparisonDisplayMode.SAME_CANVAS
-                ComparisonDisplayMode.SAME_CANVAS -> ComparisonDisplayMode.SPLIT
+                ComparisonDisplayMode.SAME_CANVAS -> ComparisonDisplayMode.SAME_CANVAS_FULL
+                ComparisonDisplayMode.SAME_CANVAS_FULL -> ComparisonDisplayMode.SPLIT
             }
             onDisplayModeChange(next)
         }) {
@@ -1007,6 +1009,7 @@ internal fun WorkspaceToolbar(
                 ComparisonDisplayMode.SPLIT -> Icons.Default.ViewColumn
                 ComparisonDisplayMode.COMPACT -> Icons.Default.ViewAgenda
                 ComparisonDisplayMode.SAME_CANVAS -> Icons.Default.GridView
+                ComparisonDisplayMode.SAME_CANVAS_FULL -> Icons.Default.Dashboard
             }
             Icon(icon, "切换布局", modifier = Modifier.size(20.dp))
         }
@@ -1502,6 +1505,8 @@ internal fun VideoPane(
     // 底部控制条实测高度：拖动预览图锚定在其正上方（弃写死 -104dp 偏移，控制条高度/布局变也不会飘离）
     var controlBarHeight by remember(video.id) { mutableStateOf(0.dp) }
     val density = androidx.compose.ui.platform.LocalDensity.current
+    // 预览图按 tile 可用高度自适应（紧凑竖屏 tile 矮，写死 200dp 会溢出被 clip 裁切）
+    var tileHeightDp by remember(video.id) { mutableStateOf(0.dp) }
     // 单路音量条页面级互斥：状态提升到 Activity，同一时间最多一个 tile 展开
     val sourceVolOpen = controls.sourceVolumeOpenFor == video.id
     var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
@@ -1531,6 +1536,7 @@ internal fun VideoPane(
     }
     Surface(
         modifier = modifier
+            .onSizeChanged { tileHeightDp = with(density) { it.height.toDp() } }
             .clip(RoundedCornerShape(16.dp))
             .then(if (isInspectionTarget) Modifier.border(2.dp, MediaTokens.roiBorder, RoundedCornerShape(16.dp)) else Modifier)
             .then(if (isInspectionTarget && inspectionMode == InspectionMode.OVERLAY) Modifier.graphicsLayer(alpha = 0.55f) else Modifier)
@@ -1714,6 +1720,10 @@ internal fun VideoPane(
                     // 单路 seek 预览（契约：拖动才出现，提交/结束/取消立即清空）
                     if (controls.sourceSeekPreviewFor == video.id) {
                         val previewFrame = controls.sourceSeekPreview?.frames?.firstOrNull()
+                        // 预览宽自适应：有可用高度时按 tile 高-控制条高缩放，防紧凑竖屏溢出被 clip 裁切
+                        val baseW = 200.dp; val baseH = 112.dp
+                        val availH = if (tileHeightDp > 0.dp && controlBarHeight > 0.dp) tileHeightDp - controlBarHeight - 16.dp else baseH + 48.dp
+                        val previewW = (baseW * (availH / baseH)).coerceIn(96.dp, 200.dp)
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
@@ -1726,10 +1736,10 @@ internal fun VideoPane(
                                 .offset(y = if (controlBarHeight > 0.dp) -(controlBarHeight + 8.dp) else (-104).dp),
                         ) {
                             if (previewFrame != null) {
-                                PreviewFrame(previewFrame.bitmap, previewFrame.label, Modifier.width(200.dp))
+                                PreviewFrame(previewFrame.bitmap, previewFrame.label, Modifier.width(previewW))
                             } else {
                                 // 占位：未命中缓存时等抽帧完成替换
-                                Box(Modifier.width(200.dp).height(112.dp))
+                                Box(Modifier.width(previewW).height(previewW * (112f / 200f)))
                             }
                         }
                     }
