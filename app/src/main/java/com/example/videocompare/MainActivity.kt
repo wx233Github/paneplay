@@ -620,8 +620,9 @@ class MainActivity : ComponentActivity() {
                                  when {
                                      // 全部播完：逻辑轴已在尾部，任何播放入口都升级为全局重播
                                      allEnded -> togglePlayback()
-                                     // 异步档或该路独立：单路语义（含短路从头重看，协调器内处理）
-                                     allSourcesAsync || coordinator.isSourceDetached(sourceId) ->
+                                     // 异步档/该路独立/该路已播完：单路语义——短路播完可单路从头重看并变独立路
+                                     // （否则同步档短路也被拖进全局 togglePlayback → allActiveSourcesReady() 恒 false → 卡「等待准备」）
+                                     allSourcesAsync || coordinator.isSourceDetached(sourceId) || coordinator.isSourceEnded(sourceId) ->
                                          coordinator.toggleSourcePlay(sourceId, logicalPositionMs)
                                      // 同步档：全局播放/暂停（同步档所有操作=全局操作）
                                      else -> togglePlayback()
