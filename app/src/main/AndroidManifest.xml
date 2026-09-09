@@ -5,6 +5,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="观澜"
         android:largeHeap="true"
+        android:enableOnBackInvokedCallback="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.VideoCompare">
         <provider

@@ -111,6 +111,8 @@ fun HomeScreen(
     onDecoderModeChange: (com.example.videocompare.playback.DecoderMode) -> Unit,
     resumeLastState: Boolean = false,
     onResumeLastStateChange: (Boolean) -> Unit = {},
+    predictiveBackEnabled: Boolean = false,
+    onPredictiveBackEnabledChange: (Boolean) -> Unit = {},
     statusMessage: String?,
     onDismissStatus: () -> Unit,
 ) {
@@ -192,6 +194,8 @@ fun HomeScreen(
                 onDecoderModeChange = onDecoderModeChange,
                 resumeLastState = resumeLastState,
                 onResumeLastStateChange = onResumeLastStateChange,
+                predictiveBackEnabled = predictiveBackEnabled,
+                onPredictiveBackEnabledChange = onPredictiveBackEnabledChange,
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
                 palette = palette,

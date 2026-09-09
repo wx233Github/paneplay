@@ -49,6 +49,8 @@ fun SettingsDialogContent(
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
     onResumeLastStateChange: (Boolean) -> Unit,
+    predictiveBackEnabled: Boolean,
+    onPredictiveBackEnabledChange: (Boolean) -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     palette: AppPalette,
@@ -113,6 +115,13 @@ fun SettingsDialogContent(
                         Text("重开会话时恢复到上次播放位置与独立态", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = resumeLastState, onCheckedChange = onResumeLastStateChange)
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("返回预测", style = MaterialTheme.typography.bodyMedium)
+                        Text("返回手势中预览播放器或项目库", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = predictiveBackEnabled, onCheckedChange = onPredictiveBackEnabledChange)
                 }
             }
             HorizontalDivider()

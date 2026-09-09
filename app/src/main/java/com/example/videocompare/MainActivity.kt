@@ -16,8 +16,10 @@ import android.util.Log
 import android.view.Display
 import android.hardware.display.DisplayManager
 import androidx.activity.ComponentActivity
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -130,6 +132,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.collect
 
 @OptIn(ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity() {
@@ -167,6 +170,7 @@ class MainActivity : ComponentActivity() {
         const val SEEK_RESUME_TIMEOUT_MS = 1_500L
         const val TELEMETRY_UPDATE_INTERVAL_MS = 500L
         const val RESUME_LAST_STATE_KEY = "resume_last_state"
+        const val PREDICTIVE_BACK_KEY = "predictive_back"
         /** 「回到上次播放状态」最小有效位置：低于此值视为初始态不恢复/不提示 */
         const val RESUME_MIN_POSITION_MS = 3_000L
     }
@@ -311,6 +315,11 @@ class MainActivity : ComponentActivity() {
     private var isRestoringSession = false
     /** 设置→回到上次播放状态开关 */
     private var resumeLastState by mutableStateOf(false)
+    /** 设置→返回预测开关（默认关闭） */
+    private var predictiveBackEnabled by mutableStateOf(false)
+    /** 返回手势进度；取消手势时归零，提交后由目的页切换清零 */
+    private var predictiveBackProgress by mutableFloatStateOf(0f)
+    private var predictiveBackDirection by mutableFloatStateOf(1f)
     /** 恢复上次状态后待撤销偏差：Snackbar 「撤销」触发时回退到开头 */
     private var resumeUndoPending = false
     /** 撤销悬浮弹窗倒计时秒数（0=不显示）；每秒递减，到 0 自动消失 */
@@ -347,6 +356,11 @@ class MainActivity : ComponentActivity() {
     private fun persistResumeLastState(value: Boolean) {
         resumeLastState = value
         getPreferences(MODE_PRIVATE).edit().putBoolean(RESUME_LAST_STATE_KEY, value).apply()
+    }
+    private fun persistPredictiveBack(value: Boolean) {
+        predictiveBackEnabled = value
+        predictiveBackProgress = 0f
+        getPreferences(MODE_PRIVATE).edit().putBoolean(PREDICTIVE_BACK_KEY, value).apply()
     }
     private var mediaLoadGeneration = 0L
     private var mediaPreparationPending by mutableStateOf(false)
@@ -486,6 +500,7 @@ class MainActivity : ComponentActivity() {
         palette = AppPalette.fromStoredValue(getPreferences(MODE_PRIVATE).getString("app_palette", null))
         decoderMode = DecoderMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString(DecoderMode.PREF_KEY, null))
         resumeLastState = getPreferences(MODE_PRIVATE).getBoolean(RESUME_LAST_STATE_KEY, false)
+        predictiveBackEnabled = getPreferences(MODE_PRIVATE).getBoolean(PREDICTIVE_BACK_KEY, false)
         // 方向偏好（设置页三选项 + 工具条快切共用）：跟随设备/锁定竖/锁定横
         getPreferences(MODE_PRIVATE).getInt("screen_orientation", android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
             .takeIf { it != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
@@ -559,12 +574,11 @@ class MainActivity : ComponentActivity() {
                         pendingLoopUndo = null
                     }
                 }
-                BackHandler(enabled = true) {
+                val performBack: () -> Unit = {
+                    predictiveBackProgress = 0f
                     when {
                         controlDrawerOpen -> controlDrawerOpen = false
-                        appDestination == AppDestination.INSPECT -> {
-                            leaveInspection()
-                        }
+                        appDestination == AppDestination.INSPECT -> leaveInspection()
                         appDestination == AppDestination.COMPARE -> {
                             // 与 onReturnHome 对齐：必须先存盘（含拖后每路位置/独立/播停/循环），
                             // 系统返回手势不该绕过存档——否则重进恢复的是更早的固定快照（1303 日志实锤）
@@ -576,9 +590,28 @@ class MainActivity : ComponentActivity() {
                         else -> finish()
                     }
                 }
+                BackHandler(enabled = !predictiveBackEnabled, onBack = performBack)
+                PredictiveBackHandler(enabled = predictiveBackEnabled) { events ->
+                    try {
+                        events.collect {
+                            predictiveBackProgress = it.progress
+                            predictiveBackDirection = if (it.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                        }
+                        performBack()
+                    } finally {
+                        predictiveBackProgress = 0f
+                    }
+                }
                 if (selectedUris.size >= 2 && appDestination != AppDestination.PROJECTS) {
                     CompareScreen(
                         destination = appDestination,
+                        predictiveBackProgress = predictiveBackProgress,
+                        predictiveBackDirection = predictiveBackDirection,
+                        predictiveBackTarget = when {
+                            controlDrawerOpen -> "播放器"
+                            appDestination == AppDestination.INSPECT -> "播放器"
+                            else -> "项目库"
+                        },
                         onNavigate = { destination ->
                             if (destination == AppDestination.INSPECT) wasPlayingBeforeInspect = isPlaying
                             if (destination == AppDestination.PROJECTS || destination == AppDestination.INSPECT) {
@@ -788,6 +821,8 @@ class MainActivity : ComponentActivity() {
                         onDecoderModeChange = ::applyDecoderMode,
                         resumeLastState = resumeLastState,
                         onResumeLastStateChange = ::persistResumeLastState,
+                        predictiveBackEnabled = predictiveBackEnabled,
+                        onPredictiveBackEnabledChange = ::persistPredictiveBack,
                         overlayOpacity = overlayOpacity,
                         onOverlayOpacityChange = { overlayOpacity = it },
                         wipePosition = wipePosition,
@@ -1041,6 +1076,8 @@ class MainActivity : ComponentActivity() {
                         onDecoderModeChange = ::applyDecoderMode,
                         resumeLastState = resumeLastState,
                         onResumeLastStateChange = ::persistResumeLastState,
+                        predictiveBackEnabled = predictiveBackEnabled,
+                        onPredictiveBackEnabledChange = ::persistPredictiveBack,
                         statusMessage = statusMessage,
                         onDismissStatus = { statusMessage = null },
                     )

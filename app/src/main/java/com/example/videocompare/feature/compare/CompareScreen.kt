@@ -158,6 +158,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
@@ -296,6 +297,9 @@ private fun ComparisonTopBar(
 @Composable
 fun CompareScreen(
     destination: AppDestination,
+    predictiveBackProgress: Float = 0f,
+    predictiveBackDirection: Float = 1f,
+    predictiveBackTarget: String = "",
     onNavigate: (AppDestination) -> Unit,
     controlDrawerOpen: Boolean,
     sessionName: String = "",
@@ -354,6 +358,8 @@ fun CompareScreen(
     onDecoderModeChange: (com.example.videocompare.playback.DecoderMode) -> Unit,
     resumeLastState: Boolean = false,
     onResumeLastStateChange: (Boolean) -> Unit = {},
+    predictiveBackEnabled: Boolean = false,
+    onPredictiveBackEnabledChange: (Boolean) -> Unit = {},
     overlayOpacity: Long,
     onOverlayOpacityChange: (Long) -> Unit,
     wipePosition: Long,
@@ -547,7 +553,26 @@ fun CompareScreen(
         }
     }
     Box(Modifier.fillMaxSize()) {
+    if (predictiveBackProgress > 0f) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+            Text(
+                predictiveBackTarget,
+                modifier = Modifier.align(Alignment.Center),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
     Scaffold(
+        modifier = Modifier.graphicsLayer {
+            val progress = predictiveBackProgress.coerceIn(0f, 1f)
+            transformOrigin = TransformOrigin(0f, 0.5f)
+            scaleX = 1f - progress * 0.08f
+            scaleY = 1f - progress * 0.08f
+            translationX = predictiveBackDirection * progress * 32.dp.toPx()
+            alpha = 1f - progress * 0.08f
+            clip = true
+        },
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {},
         topBar = {
@@ -753,7 +778,7 @@ fun CompareScreen(
     // 背景不暗）：SHORT/DESKTOP 右锚贴合工具条列；MOBILE 底部贴边顶部不超工具条。
     // 进出动画：AnimatedVisibility 置于 if 之外（visible 驱动），否则关闭时组合直接
     // 移除、退出动画永远不播
-    if (controlDrawerOpen) {
+    if (controlDrawerOpen && !predictiveBackEnabled) {
         BackHandler { onControlDrawerOpenChange(false) }
     }
     // scrim 淡入淡出，只盖内容区，让开工具条，面板打开时工具条保持明亮可点
@@ -868,6 +893,8 @@ fun CompareScreen(
                 onDecoderModeChange = onDecoderModeChange,
                 resumeLastState = resumeLastState,
                 onResumeLastStateChange = onResumeLastStateChange,
+                predictiveBackEnabled = predictiveBackEnabled,
+                onPredictiveBackEnabledChange = onPredictiveBackEnabledChange,
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
                 palette = palette,
