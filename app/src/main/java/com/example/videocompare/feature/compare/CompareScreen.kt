@@ -567,10 +567,10 @@ fun CompareScreen(
         modifier = Modifier.graphicsLayer {
             val progress = predictiveBackProgress.coerceIn(0f, 1f)
             transformOrigin = TransformOrigin(0f, 0.5f)
-            scaleX = 1f - progress * 0.15f
-            scaleY = 1f - progress * 0.15f
-            translationX = predictiveBackDirection * progress * 80.dp.toPx()
-            alpha = 1f - progress * 0.15f
+            scaleX = 1f - progress * 0.25f
+            scaleY = 1f - progress * 0.25f
+            translationX = predictiveBackDirection * progress * 120.dp.toPx()
+            alpha = 1f - progress * 0.25f
             clip = true
         },
         containerColor = MaterialTheme.colorScheme.background,
