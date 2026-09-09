@@ -171,7 +171,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.draw.drawWithContent
 import com.example.videocompare.navigation.PredictiveBackMotion
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.changedToUp
@@ -302,8 +301,6 @@ fun CompareScreen(
     /** 逐帧进度：只在 graphicsLayer 绘制期读，不参与组合（每帧重组整页是不流畅的根源） */
     predictiveBackProgress: androidx.compose.runtime.State<Float> =
         androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) },
-    /** 粗粒度开关：手势是否进行中（决定父页要不要挂载）；组合期只读这个 */
-    predictiveFlipOn: Boolean = false,
     onNavigate: (AppDestination) -> Unit,
     controlDrawerOpen: Boolean,
     sessionName: String = "",
@@ -619,38 +616,76 @@ fun CompareScreen(
         )
     }
     Box(Modifier.fillMaxSize()) {
-    // 父页静止挂在下层：不缩放、不加圆角、无视差（系统预测返回的层次）
-    if (predictiveFlipOn && page == ComparePage.INSPECT) {
-        Box(Modifier.fillMaxSize()) { workspace() }
+    // 翻页变换只作用于「离场的那一层」：向右滑出 + 圆角 + 轻缩小 + 阴影
+    val flipModifier = Modifier.graphicsLayer {
+        val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
+        val scale = PredictiveBackMotion.foregroundScale(p)
+        scaleX = scale
+        scaleY = scale
+        translationX = PredictiveBackMotion.foregroundSlidePx(p, size.width)
+        shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p).dp)
+        clip = true
+        shadowElevation = PredictiveBackMotion.foregroundShadowDp(p).dp.toPx()
     }
     Scaffold(
-        // 被操作的是离场的当前页：向右滑出 + 圆角 + 轻缩小 + 阴影
-        modifier = Modifier.graphicsLayer {
-            val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
-            val scale = PredictiveBackMotion.foregroundScale(p)
-            scaleX = scale
-            scaleY = scale
-            translationX = PredictiveBackMotion.foregroundSlidePx(p, size.width)
-            shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p).dp)
-            clip = true
-            shadowElevation = PredictiveBackMotion.foregroundShadowDp(p).dp.toPx()
-        },
+        // 播放器→项目库：整个工作区页滑走（检查页在顶层时由检查页自己滑走）
+        modifier = if (page == ComparePage.WORKSPACE) flipModifier else Modifier,
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {},
         topBar = {
-            if (!(isLandscape && page == ComparePage.WORKSPACE)) {
+            // 底层固定为工作区顶栏（横屏无顶栏行）；检查页顶栏随检查页覆盖层一起滑走
+            if (!isLandscape) {
+                ComparisonTopBar(
+                    page = ComparePage.WORKSPACE,
+                    sessionName = sessionName,
+                    onBack = onReturnHome,
+                    onOpenSettings = { showSettingsSheet = true },
+                    moreMenuContent = null,
+                )
+            }
+        },
+    ) { padding ->
+        Row(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+        if (isLandscape) {
+            // Option A：横屏无顶栏（返回/设置入工具条固定区，全布局统一）——视频区高度 +44dp
+            Row(
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
+                    .padding(bottom = 4.dp),
+            ) {
+                Box(Modifier.weight(1f)) { workspace() }
+                toolbar(true)
+            }
+        } else {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
+                    .padding(bottom = 4.dp),
+            ) {
+                toolbar(false)
+                // 视频区独占剩余高度（有界），compact 依赖此约束做一屏看全
+                Box(Modifier.weight(1f)) { workspace() }
+            }
+        }
+        }
+        }
+    }
+    // 检查页＝盖在工作区之上的整页覆盖层（自带顶栏与更多菜单）。
+    // 工作区全程只有一份 VideoWorkspace/PlayerView：翻页时直接露出它，不再另挂第二份
+    // （第二份缺 Scaffold padding→画面偏大，卸载时清表面→落地闪烁）。
+    if (page == ComparePage.INSPECT) {
+        Column(
+            Modifier.fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                // 原先由 Scaffold contentWindowInsets 垫的导航栏/挖孔区，覆盖层自己补回
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .then(flipModifier),
+        ) {
             ComparisonTopBar(
-                page = page,
+                page = ComparePage.INSPECT,
                 sessionName = sessionName,
-                onBack = {
-                    if (page == ComparePage.INSPECT) onNavigate(AppDestination.COMPARE)
-                    else onReturnHome()
-                },
+                onBack = { onNavigate(AppDestination.COMPARE) },
                 onOpenSettings = { showSettingsSheet = true },
-                // 对比页无更多菜单；检查页保留（保存参考帧/保存差异图/重新选择视频）
-                moreMenuContent = if (page == ComparePage.INSPECT) { closeMore ->
-                    // 检查页更多菜单（无工具条，唯一入口）；对比页更多已移除：
-                    // 屏幕方向迁工具条，导出观察/重新选择视频不再提供（用户拍板）
+                moreMenuContent = { closeMore ->
                     DropdownMenuItem(
                         text = { Text("保存参考帧") },
                         leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
@@ -666,14 +701,8 @@ fun CompareScreen(
                         leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
                         onClick = { closeMore(); onChooseVideos() },
                     )
-                } else null,
+                },
             )
-            }
-        },
-    ) { padding ->
-        Row(Modifier.fillMaxSize().padding(padding)) {
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-            if (page == ComparePage.INSPECT) {
                 InspectionPage(
                     modifier = Modifier.weight(1f),
                     videos = videos,
@@ -717,28 +746,6 @@ fun CompareScreen(
                     onSeekMarker = onSeekMarker,
                     onSaveObservation = onSaveObservation,
                 )
-            } else {
-        if (isLandscape) {
-            // Option A：横屏无顶栏（返回/设置入工具条固定区，全布局统一）——视频区高度 +44dp
-            Row(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
-                    .padding(bottom = 4.dp),
-            ) {
-                Box(Modifier.weight(1f)) { workspace() }
-                toolbar(true)
-            }
-        } else {
-            Column(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
-                    .padding(bottom = 4.dp),
-            ) {
-                toolbar(false)
-                // 视频区独占剩余高度（有界），compact 依赖此约束做一屏看全
-                Box(Modifier.weight(1f)) { workspace() }
-            }
-        }
-            }
-        }
         }
     }
     }

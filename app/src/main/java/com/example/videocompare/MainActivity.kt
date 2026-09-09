@@ -375,27 +375,34 @@ class MainActivity : ComponentActivity() {
 
     /**
      * 返回预测进度补间到端点后再执行 onDone（提交滑出 180ms / 取消滑回 240ms）。
-     * 必须走 lifecycleScope：手势取消时 PredictiveBackHandler 自身作用域已被 cancel，在里面动画不会跑。
+     * 用手 ValueAnimator 而非 delay(16) 轮询：帧对齐、走系统动画时长缩放（关掉动画时直接归位）。
+     * 曲线取 AndroidX Emphasized（系统返回动效同款）。
      */
+    private var predictiveSettle: android.animation.ValueAnimator? = null
+
     private fun settlePredictiveBack(target: Float, onDone: () -> Unit = {}) {
         val from = predictiveProgress.floatValue
+        predictiveSettle?.cancel()
         if (kotlin.math.abs(target - from) < 0.01f) {
             setPredictiveProgress(target)
             onDone()
             return
         }
-        val durationMs = if (target > from) 180L else 240L
-        lifecycleScope.launch {
-            var elapsed = 0L
-            while (elapsed < durationMs) {
-                delay(16L)
-                elapsed += 16L
-                val t = (elapsed.toFloat() / durationMs).coerceIn(0f, 1f)
-                val eased = 1f - (1f - t) * (1f - t) // easeOutQuad
-                setPredictiveProgress(from + (target - from) * eased)
-            }
-            setPredictiveProgress(target)
-            onDone()
+        var cancelled = false
+        predictiveSettle = android.animation.ValueAnimator.ofFloat(from, target).apply {
+            duration = if (target > from) 180L else 240L
+            interpolator = android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+            addUpdateListener { setPredictiveProgress(it.animatedValue as Float) }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    // 被新手势接管而取消时丢掉 onDone，否则会拿旧目标莫名切页
+                    if (cancelled) return
+                    setPredictiveProgress(target)
+                    onDone()
+                }
+            })
+            start()
         }
     }
     private var mediaLoadGeneration = 0L
@@ -626,23 +633,21 @@ class MainActivity : ComponentActivity() {
                         else -> finish()
                     }
                 }
-                // 预测开启时普通返回不走旧链（否则两套拦截会打架）
-                if (!predictiveBackEnabled) {
-                    BackHandler(enabled = true, onBack = performBack)
-                }
-                // 项目库根层：完全不注册预测回调——拦截根返回会吞掉系统 back-to-home 动画
-                if (appDestination != AppDestination.PROJECTS) {
-                    PredictiveBackHandler(enabled = predictiveBackEnabled) { events ->
-                        try {
-                            events.collect { setPredictiveProgress(it.progress) }
-                            // 手势提交：先把滑出补完再切页，避免顶层页瞬间消失的断裂感
-                            settlePredictiveBack(1f) { performBack() }
-                        } catch (e: java.util.concurrent.CancellationException) {
-                            // 手势取消：滑回原位，不导航不存盘
-                            settlePredictiveBack(0f)
-                        }
+                // 两个回调都**常驻组合**，只翻 enabled：条件组合会在手势协程未跑完时 removeCallback，
+                // 平台侧接管状态悬空→项目库返回「没效果」（7edecb2 实测回归，f8dda21 已验证形状）
+                BackHandler(enabled = !predictiveBackEnabled, onBack = performBack)
+                // 项目库根层不拦截（enabled=false）：否则系统 back-to-home 动画被吃掉
+                PredictiveBackHandler(enabled = predictiveBackEnabled && appDestination != AppDestination.PROJECTS) { events ->
+                    try {
+                        events.collect { setPredictiveProgress(it.progress) }
+                        // 手势提交：先把滑出补完再切页，避免顶层页瞬间消失的断裂感
+                        settlePredictiveBack(1f) { performBack() }
+                    } catch (e: java.util.concurrent.CancellationException) {
+                        // 手势取消：滑回原位，不导航不存盘
+                        settlePredictiveBack(0f)
                     }
                 }
+                val homeSessions = remember(sessionRevision) { sessionStore.loadAll() }
                 // 手势期间播放器→项目库：底下静态渲染真实项目库（父页不动，只负责被露出）
                 // 用粗粒度 predictiveFlipOn 而非逐帧进度：逐帧读会重组整个 setContent
                 val showBackgroundHome = predictiveFlipOn && !controlDrawerOpen &&
@@ -651,7 +656,7 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize()) {
                     HomeScreen(
                          onSelectVideos = { },
-                        sessions = remember(sessionRevision) { sessionStore.loadAll() },
+                        sessions = homeSessions,
                         crashReportAvailable = false,
                         onExportCrashReport = {},
                         onExportRuntimeLog = {},
@@ -682,7 +687,6 @@ class MainActivity : ComponentActivity() {
                     CompareScreen(
                         destination = appDestination,
                         predictiveBackProgress = predictiveProgress,
-                        predictiveFlipOn = predictiveFlipOn && !controlDrawerOpen,
                         onNavigate = { destination ->
                             if (destination == AppDestination.INSPECT) wasPlayingBeforeInspect = isPlaying
                             if (destination == AppDestination.PROJECTS || destination == AppDestination.INSPECT) {
@@ -1113,7 +1117,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     HomeScreen(
                          onSelectVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
-                        sessions = remember(sessionRevision) { sessionStore.loadAll() },
+                        sessions = homeSessions,
                         crashReportAvailable = crashReporter.hasReport(),
                         onExportCrashReport = ::exportCrashReport,
                         onExportRuntimeLog = ::exportRuntimeLog,
