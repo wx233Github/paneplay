@@ -2009,11 +2009,12 @@ internal fun VideoPane(
                         )
                     }
                     // 单路 seek 预览：锚在帧 Box（TopStart + 相对 offset）。帧 Box 尺寸/位置拖动期间不变，
-                    // 右侧时间文本宽度变化不再带动弹窗左右抖动；屏顶放不下时等比缩小
+                    // 右侧时间文本宽度变化不再带动弹窗左右抖动；屏顶放不下时等比缩小；
+                    // 帧未提取完成前不渲染占位框（用户拍板：不要先占位），缓存命中秒出、未命中提取完再出
                     if (controls.sourceSeekPreviewFor == video.id) {
                         val previewFrame = controls.sourceSeekPreview?.frames?.firstOrNull()
                         val tr = trackBounds
-                        if (tr != null) {
+                        if (tr != null && previewFrame != null) {
                             val gapPx = with(density) { 10.dp.toPx() }
                             // 尺寸按拖动起始冻结：remember(dragKey) 拖动期间不重算
                             val cfg = androidx.compose.ui.platform.LocalConfiguration.current
@@ -2030,7 +2031,6 @@ internal fun VideoPane(
                                 Triple(pw, winX.toInt() - paneOrigin.x, winY.toInt() - paneOrigin.y)
                             }
                             val (previewW, ox, oy) = geo
-                            val previewH = previewW * (112f / 200f)
                             androidx.compose.ui.window.Popup(
                                 alignment = Alignment.TopStart,
                                 offset = androidx.compose.ui.unit.IntOffset(ox, oy),
@@ -2041,11 +2041,7 @@ internal fun VideoPane(
                                     color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
                                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 ) {
-                                    if (previewFrame != null) {
-                                        PreviewFrame(previewFrame.bitmap, previewFrame.label, Modifier.width(previewW))
-                                    } else {
-                                        Box(Modifier.width(previewW).height(previewH))
-                                    }
+                                    PreviewFrame(previewFrame.bitmap, previewFrame.label, Modifier.width(previewW))
                                 }
                             }
                         }

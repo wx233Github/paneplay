@@ -1945,6 +1945,15 @@ class MainActivity : ComponentActivity() {
                 // 改走 seek 链：seekTo 让 ENDED 路离开 ENDED，READY 后统一恢复播放
                 playCommandIssued = false
                 seek(0L)
+            } else if (activeRange.any { it.playbackState == Player.STATE_ENDED } && allSourcesAsync) {
+                // 异步档部分路已播完 + 按全局播放：ENDED 路各自回 0 重播，未完的照常续播。
+                // 同步档不走此分支（短路等全局播完的语义不变，点短路画面可单独重看）
+                val now = SystemClock.elapsedRealtime()
+                playCommandIssued = true
+                activeRange.forEachIndexed { i, p ->
+                    if (p.playbackState == Player.STATE_ENDED) coordinator.replaySource("video-$i", now)
+                    else if (!p.isPlaying) p.play()
+                }
             } else if (allActiveSourcesReady()) {
                 playCommandIssued = true
                 coordinator.playAt(logicalPositionMs, SystemClock.elapsedRealtime())
@@ -2763,6 +2772,9 @@ class MainActivity : ComponentActivity() {
             isPlaying = session.lastPlaying
             // 工具栏自动循环随「回到上次播放状态」一并恢复（上次开了循环，重进还是开）
             autoReplay = session.autoReplay
+            // 逻辑位置同步设为恢复位置：否则位置循环的统一恢复 playAt(0) 会把刚 seek 到
+            // 恢复位的参考路拽回 0（1142 日志实锤：重进后 pos 永远从 0 开始）
+            logicalPositionMs = logicalPos
             restorePositionAfterReload(logicalPos, detachedPos)
             // 恢复定位完成前（restorePositionAfterReload 成功分支）saveSession 用暂存位置，避免覆写成 0
             resumeStoredPositions = session.lastPositions
