@@ -12,8 +12,8 @@ package com.example.videocompare.navigation
  */
 object PredictiveBackMotion {
 
-    /** 离场页圆角半径（dp），与系统 back-to-home 的 28dp 对齐 */
-    const val CORNER_RADIUS_DP = 28f
+    /** 离场页圆角半径（dp），对齐参考效果的明显大圆角 */
+    const val CORNER_RADIUS_DP = 40f
 
     /** 离场页最大缩小量（1 → 0.94） */
     private const val SHRINK = 0.06f
@@ -40,9 +40,18 @@ object PredictiveBackMotion {
     /** 离场页缩放：0 → 1.0，1 → 0.94 */
     fun foregroundScale(progress: Float): Float = 1f - SHRINK * clamp(progress)
 
-    /** 离场页圆角（dp）：随手势长出来，静止时为 0（不影响正常渲染路径） */
-    fun foregroundCornerRadiusDp(progress: Float): Float = CORNER_RADIUS_DP * clamp(progress)
+    /**
+     * 离场页圆角（dp）：随滑动分数长出（缓动曲线前段快，圆角早早可见），静止时为 0。
+     */
+    fun foregroundCornerRadiusDp(progress: Float): Float =
+        CORNER_RADIUS_DP * slideFraction(progress)
 
     /** 离场页阴影（dp） */
     fun foregroundShadowDp(progress: Float): Float = SHADOW_DP * clamp(progress)
+
+    /** 底层前一页缩放：0 → 0.9，1 → 1.0（第一版样式：由远及近，结束正好回到原位） */
+    fun backgroundScale(progress: Float): Float = 0.9f + 0.1f * clamp(progress)
+
+    /** 底层前一页不透明度：0 → 0.75，1 → 1.0（配合缩放做出层次推进） */
+    fun backgroundAlpha(progress: Float): Float = 0.75f + 0.25f * clamp(progress)
 }

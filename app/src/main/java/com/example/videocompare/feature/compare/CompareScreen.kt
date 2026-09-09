@@ -301,6 +301,8 @@ fun CompareScreen(
     /** 逐帧进度：只在 graphicsLayer 绘制期读，不参与组合（每帧重组整页是不流畅的根源） */
     predictiveBackProgress: androidx.compose.runtime.State<Float> =
         androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) },
+    /** 粗粒度开关：手势是否进行中；只用于底层「由远及近」的启停门控，静止时底层恒 identity */
+    predictiveFlipOn: Boolean = false,
     onNavigate: (AppDestination) -> Unit,
     controlDrawerOpen: Boolean,
     sessionName: String = "",
@@ -627,9 +629,22 @@ fun CompareScreen(
         clip = true
         shadowElevation = PredictiveBackMotion.foregroundShadowDp(p).dp.toPx()
     }
+    // 底层「由远及近」（第一版样式）：被露出的页从 0.9 缩放/半透随手势回正，
+    // 翻页结束时正好回到原位——与前台页切换在同一帧完成，无残留变换；
+    // 只在手势进行中生效：静止时恒 identity，避免 TextureView 长期按缩放渲染（落地闪的根源）
+    val backgroundSettleModifier = Modifier.graphicsLayer {
+        val p = predictiveBackProgress.value
+        val s = PredictiveBackMotion.backgroundScale(p)
+        scaleX = s
+        scaleY = s
+        alpha = PredictiveBackMotion.backgroundAlpha(p)
+    }
     Scaffold(
-        // 播放器→项目库：整个工作区页滑走（检查页在顶层时由检查页自己滑走）
-        modifier = if (page == ComparePage.WORKSPACE) flipModifier else Modifier,
+        // 播放器→项目库：整个工作区页滑走；检查页在顶层时底层由远及近
+        modifier = when (page) {
+            ComparePage.WORKSPACE -> flipModifier
+            ComparePage.INSPECT -> if (predictiveFlipOn) backgroundSettleModifier else Modifier
+        },
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {},
         topBar = {
@@ -675,10 +690,12 @@ fun CompareScreen(
     if (page == ComparePage.INSPECT) {
         Column(
             Modifier.fillMaxSize()
+                // 背景色必须写在 graphicsLayer 之后：写在前面就不受变换影响，
+                // 检查页滑走时白底矩形留在原地盖住底层（白色返回预览的根源）
+                .then(flipModifier)
                 .background(MaterialTheme.colorScheme.background)
                 // 原先由 Scaffold contentWindowInsets 垫的导航栏/挖孔区，覆盖层自己补回
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .then(flipModifier),
+                .windowInsetsPadding(WindowInsets.navigationBars),
         ) {
             ComparisonTopBar(
                 page = ComparePage.INSPECT,

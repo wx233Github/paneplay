@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.lifecycle.lifecycleScope
@@ -648,45 +649,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val homeSessions = remember(sessionRevision) { sessionStore.loadAll() }
-                // 手势期间播放器→项目库：底下静态渲染真实项目库（父页不动，只负责被露出）
-                // 用粗粒度 predictiveFlipOn 而非逐帧进度：逐帧读会重组整个 setContent
-                val showBackgroundHome = predictiveFlipOn && !controlDrawerOpen &&
-                    appDestination == AppDestination.COMPARE
-                if (showBackgroundHome) {
-                    Box(Modifier.fillMaxSize()) {
-                    HomeScreen(
-                         onSelectVideos = { },
-                        sessions = homeSessions,
-                        crashReportAvailable = false,
-                        onExportCrashReport = {},
-                        onExportRuntimeLog = {},
-                        onMarkLog = {},
-                        exportFeedback = null,
-                        onDismissExportFeedback = {},
-                        onRestoreRecentSession = {},
-                        onDeleteSession = {},
-                        onRenameSession = { _, _ -> },
-                        themeMode = themeMode,
-                        onThemeModeChange = {},
-                        palette = palette,
-                        onPaletteChange = {},
-                        screenOrientation = screenOrientationPref,
-                        onScreenOrientationChange = {},
-                        decoderMode = decoderMode,
-                        onDecoderModeChange = {},
-                        resumeLastState = resumeLastState,
-                        onResumeLastStateChange = {},
-                        predictiveBackEnabled = predictiveBackEnabled,
-                        onPredictiveBackEnabledChange = {},
-                        statusMessage = null,
-                        onDismissStatus = {},
-                    )
-                    }
-                }
                 if (selectedUris.size >= 2 && appDestination != AppDestination.PROJECTS) {
                     CompareScreen(
                         destination = appDestination,
                         predictiveBackProgress = predictiveProgress,
+                        predictiveFlipOn = predictiveFlipOn && !controlDrawerOpen,
                         onNavigate = { destination ->
                             if (destination == AppDestination.INSPECT) wasPlayingBeforeInspect = isPlaying
                             if (destination == AppDestination.PROJECTS || destination == AppDestination.INSPECT) {
@@ -1115,6 +1082,20 @@ class MainActivity : ComponentActivity() {
                         },
                       )
                 } else {
+                    // 项目库常驻底层（同一实例）：播放器→项目库翻页直接露出它，
+                    // 不再换手第二份实例（落地闪一下的根源）；「由远及近」只随手势生效
+                    Box(
+                        Modifier.fillMaxSize().then(
+                            if (predictiveFlipOn && !controlDrawerOpen && appDestination == AppDestination.COMPARE)
+                                Modifier.graphicsLayer {
+                                    val p = predictiveProgress.floatValue
+                                    scaleX = com.example.videocompare.navigation.PredictiveBackMotion.backgroundScale(p)
+                                    scaleY = com.example.videocompare.navigation.PredictiveBackMotion.backgroundScale(p)
+                                    alpha = com.example.videocompare.navigation.PredictiveBackMotion.backgroundAlpha(p)
+                                }
+                            else Modifier
+                        ),
+                    ) {
                     HomeScreen(
                          onSelectVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
                         sessions = homeSessions,
@@ -1156,6 +1137,7 @@ class MainActivity : ComponentActivity() {
                         statusMessage = statusMessage,
                         onDismissStatus = { statusMessage = null },
                     )
+                    }
                 }
             }
         }

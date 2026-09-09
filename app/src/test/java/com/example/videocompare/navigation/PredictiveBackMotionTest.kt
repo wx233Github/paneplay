@@ -45,6 +45,25 @@ class PredictiveBackMotionTest {
     }
 
     @Test
+    fun backgroundSettlesToIdentityAtEnd() {
+        assertEquals(0.9f, PredictiveBackMotion.backgroundScale(0f), 1e-6f)
+        assertEquals(1f, PredictiveBackMotion.backgroundScale(1f), 1e-6f)
+        assertEquals(0.75f, PredictiveBackMotion.backgroundAlpha(0f), 1e-6f)
+        assertEquals(1f, PredictiveBackMotion.backgroundAlpha(1f), 1e-6f)
+    }
+
+    @Test
+    fun cornerRadiusTracksSlideFraction() {
+        assertEquals(0f, PredictiveBackMotion.foregroundCornerRadiusDp(0f), 1e-6f)
+        assertEquals(
+            PredictiveBackMotion.CORNER_RADIUS_DP,
+            PredictiveBackMotion.foregroundCornerRadiusDp(1f), 1e-6f,
+        )
+        // 圆角随滑动分数（前段快），拖动早段就要有可见圆角
+        assertTrue(PredictiveBackMotion.foregroundCornerRadiusDp(0.25f) > 0.3f * PredictiveBackMotion.CORNER_RADIUS_DP)
+    }
+
+    @Test
     fun outOfRangeAndNaNInputsAreClamped() {
         assertEquals(1f, PredictiveBackMotion.slideFraction(2f), 1e-6f)
         assertEquals(0f, PredictiveBackMotion.slideFraction(-3f), 1e-6f)
