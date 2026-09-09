@@ -171,6 +171,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import com.example.videocompare.navigation.PredictiveBackMotion
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.semantics.Role
@@ -298,8 +300,6 @@ private fun ComparisonTopBar(
 fun CompareScreen(
     destination: AppDestination,
     predictiveBackProgress: Float = 0f,
-    predictiveBackDirection: Float = 1f,
-    predictiveBackTarget: String = "",
     onNavigate: (AppDestination) -> Unit,
     controlDrawerOpen: Boolean,
     sessionName: String = "",
@@ -615,23 +615,40 @@ fun CompareScreen(
         )
     }
     Box(Modifier.fillMaxSize()) {
-    // 翻页底层：检查→播放器时显示真实工作区
+    // 翻页底层：检查→播放器时真实工作区从 0.9 缩放/半透/左偏随手势回正（层次推进，非平移）
     if (predictiveBackProgress > 0f && page == ComparePage.INSPECT) {
-        val bgProgress = predictiveBackProgress.coerceIn(0f, 1f)
         Box(Modifier.fillMaxSize().graphicsLayer {
-            val s = 0.92f + bgProgress * 0.08f
-            scaleX = s; scaleY = s
-            alpha = 0.6f + bgProgress * 0.4f
+            val p = predictiveBackProgress
+            scaleX = PredictiveBackMotion.backgroundScale(p)
+            scaleY = PredictiveBackMotion.backgroundScale(p)
+            alpha = PredictiveBackMotion.backgroundAlpha(p)
+            translationX = PredictiveBackMotion.backgroundParallaxPx(p, size.width)
         }) { workspace() }
     }
     Scaffold(
-        modifier = Modifier.graphicsLayer {
-            val progress = predictiveBackProgress.coerceIn(0f, 1f)
-            // 翻页滑出：当前页向边缘滑走
-            translationX = predictiveBackDirection * progress * size.width * 0.85f
-            alpha = 1f - progress * 0.3f
-            clip = true
-        },
+        modifier = Modifier
+            .graphicsLayer {
+                val p = predictiveBackProgress
+                translationX = PredictiveBackMotion.foregroundSlidePx(p, size.width)
+                alpha = PredictiveBackMotion.foregroundAlpha(p)
+            }
+            // 滑出页左缘阴影落在已露出的前一页上（图形层不裁切，可画在页外）
+            .drawWithContent {
+                drawContent()
+                val shadowAlpha = PredictiveBackMotion.edgeShadowAlpha(predictiveBackProgress)
+                if (shadowAlpha > 0.001f) {
+                    val strip = 32.dp.toPx()
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = shadowAlpha)),
+                            startX = -strip,
+                            endX = 0f,
+                        ),
+                        topLeft = androidx.compose.ui.geometry.Offset(-strip, 0f),
+                        size = androidx.compose.ui.geometry.Size(strip, size.height),
+                    )
+                }
+            },
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {},
         topBar = {

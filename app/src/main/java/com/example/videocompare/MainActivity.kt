@@ -39,8 +39,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import com.example.videocompare.navigation.PredictiveBackMotion
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.lifecycle.lifecycleScope
@@ -319,9 +321,8 @@ class MainActivity : ComponentActivity() {
     private var resumeLastState by mutableStateOf(false)
     /** 设置→返回预测开关（默认关闭） */
     private var predictiveBackEnabled by mutableStateOf(false)
-    /** 返回手势进度；取消手势时归零，提交后由目的页切换清零 */
+    /** 返回预测手势进度（0..1）：跟手写原始值，提交/取消由 settlePredictiveBack 补间到端点 */
     private var predictiveBackProgress by mutableFloatStateOf(0f)
-    private var predictiveBackDirection by mutableFloatStateOf(1f)
     /** 恢复上次状态后待撤销偏差：Snackbar 「撤销」触发时回退到开头 */
     private var resumeUndoPending = false
     /** 撤销悬浮弹窗倒计时秒数（0=不显示）；每秒递减，到 0 自动消失 */
@@ -363,6 +364,32 @@ class MainActivity : ComponentActivity() {
         predictiveBackEnabled = value
         predictiveBackProgress = 0f
         getPreferences(MODE_PRIVATE).edit().putBoolean(PREDICTIVE_BACK_KEY, value).apply()
+    }
+
+    /**
+     * 返回预测进度补间到端点后再执行 onDone（提交滑出 180ms / 取消滑回 240ms）。
+     * 必须走 lifecycleScope：手势取消时 PredictiveBackHandler 自身作用域已被 cancel，在里面动画不会跑。
+     */
+    private fun settlePredictiveBack(target: Float, onDone: () -> Unit = {}) {
+        val from = predictiveBackProgress
+        if (kotlin.math.abs(target - from) < 0.01f) {
+            predictiveBackProgress = target
+            onDone()
+            return
+        }
+        val durationMs = if (target > from) 180L else 240L
+        lifecycleScope.launch {
+            var elapsed = 0L
+            while (elapsed < durationMs) {
+                delay(16L)
+                elapsed += 16L
+                val t = (elapsed.toFloat() / durationMs).coerceIn(0f, 1f)
+                val eased = 1f - (1f - t) * (1f - t) // easeOutQuad
+                predictiveBackProgress = from + (target - from) * eased
+            }
+            predictiveBackProgress = target
+            onDone()
+        }
     }
     private var mediaLoadGeneration = 0L
     private var mediaPreparationPending by mutableStateOf(false)
@@ -592,28 +619,34 @@ class MainActivity : ComponentActivity() {
                         else -> finish()
                     }
                 }
-                BackHandler(enabled = !predictiveBackEnabled, onBack = performBack)
-                // 项目库退出让系统原生跨任务动画处理，不拦截
-                PredictiveBackHandler(enabled = predictiveBackEnabled && appDestination != AppDestination.PROJECTS) { events ->
-                    try {
-                        events.collect {
-                            predictiveBackProgress = it.progress
-                            predictiveBackDirection = if (it.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                // 预测开启时普通返回不走旧链（否则两套拦截会打架）
+                if (!predictiveBackEnabled) {
+                    BackHandler(enabled = true, onBack = performBack)
+                }
+                // 项目库根层：完全不注册预测回调——拦截根返回会吞掉系统 back-to-home 动画
+                if (appDestination != AppDestination.PROJECTS) {
+                    PredictiveBackHandler(enabled = predictiveBackEnabled) { events ->
+                        try {
+                            events.collect { predictiveBackProgress = it.progress }
+                            // 手势提交：先把滑出补完再切页，避免顶层页瞬间消失的断裂感
+                            settlePredictiveBack(1f) { performBack() }
+                        } catch (e: java.util.concurrent.CancellationException) {
+                            // 手势取消：滑回原位，不导航不存盘
+                            settlePredictiveBack(0f)
                         }
-                        performBack()
-                    } finally {
-                        predictiveBackProgress = 0f
                     }
                 }
+                // 关闭面板的手势不翻页（面板自身已有滑出动画），仅页面级返回走翻页
+                val predictiveSlide = if (controlDrawerOpen) 0f else predictiveBackProgress
                 // 手势期间播放器→项目库：底下渲染真实项目库
-                val showBackgroundHome = predictiveBackProgress > 0f &&
-                    appDestination == AppDestination.COMPARE && !controlDrawerOpen
+                val showBackgroundHome = predictiveSlide > 0f && appDestination == AppDestination.COMPARE
                 if (showBackgroundHome) {
-                    val bgProgress = predictiveBackProgress.coerceIn(0f, 1f)
-                    Box(Modifier.graphicsLayer {
-                        val s = 0.92f + bgProgress * 0.08f
-                        scaleX = s; scaleY = s
-                        alpha = 0.6f + bgProgress * 0.4f
+                    Box(Modifier.fillMaxSize().graphicsLayer {
+                        val p = predictiveSlide
+                        scaleX = PredictiveBackMotion.backgroundScale(p)
+                        scaleY = PredictiveBackMotion.backgroundScale(p)
+                        alpha = PredictiveBackMotion.backgroundAlpha(p)
+                        translationX = PredictiveBackMotion.backgroundParallaxPx(p, size.width)
                     }) {
                     HomeScreen(
                          onSelectVideos = { },
@@ -647,13 +680,7 @@ class MainActivity : ComponentActivity() {
                 if (selectedUris.size >= 2 && appDestination != AppDestination.PROJECTS) {
                     CompareScreen(
                         destination = appDestination,
-                        predictiveBackProgress = predictiveBackProgress,
-                        predictiveBackDirection = predictiveBackDirection,
-                        predictiveBackTarget = when {
-                            controlDrawerOpen -> "播放器"
-                            appDestination == AppDestination.INSPECT -> "播放器"
-                            else -> "项目库"
-                        },
+                        predictiveBackProgress = predictiveSlide,
                         onNavigate = { destination ->
                             if (destination == AppDestination.INSPECT) wasPlayingBeforeInspect = isPlaying
                             if (destination == AppDestination.PROJECTS || destination == AppDestination.INSPECT) {
