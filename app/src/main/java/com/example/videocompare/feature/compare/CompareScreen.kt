@@ -2120,7 +2120,11 @@ internal fun VideoMetadataOverlay(
                             enabled = !disabled,
                             onClick = { onRoleChange(video.id, role); showRoleDialog = false },
                         ) {
-                            Text(role.label)
+                            Text(
+                                role.label,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                            )
                         }
                     }
                 }
