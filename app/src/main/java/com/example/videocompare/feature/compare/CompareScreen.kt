@@ -689,25 +689,33 @@ fun CompareScreen(
             )
         }
         if (isLandscape) {
+            // 工具栏全布局统一：顶栏只在 canvas 模式藏标题和返回键，设置键常驻、行高不变——
+            // 切换布局时右侧工具条与顶栏行位置零变化
+            val isCanvasMode = displayMode == ComparisonDisplayMode.SAME_CANVAS || displayMode == ComparisonDisplayMode.SAME_CANVAS_FULL
             Column(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
                     .padding(bottom = 4.dp),
             ) {
-                // 横屏统一 mini 顶栏（返回 + 标题 + 设置）：所有布局模式一致，切换布局工具栏零变化
                 Row(
                     Modifier.fillMaxWidth().height(40.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onReturnHome) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回项目库")
+                    if (!isCanvasMode) {
+                        IconButton(onClick = onReturnHome) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回项目库")
+                        }
                     }
-                    Text(
-                        sessionName.ifBlank { "视频对比" },
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (!isCanvasMode) {
+                        Text(
+                            sessionName.ifBlank { "视频对比" },
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
                     IconButton(onClick = { showSettingsSheet = true }) {
                         Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
