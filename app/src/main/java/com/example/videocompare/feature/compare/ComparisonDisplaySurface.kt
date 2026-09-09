@@ -640,7 +640,7 @@ private fun CroppedComparisonSurface(
                     isRoiMode = isRoiMode && isTarget,
                     onRoiChange = onRoiChange,
                     onRoleChange = onRoleChange,
-                    showBadge = !isSelected,
+                    showBadge = true,
                     interactive = controls.enabled,
                 )
                 if (isSelected && controls.enabled && zoneControlsVisible) {
@@ -779,8 +779,24 @@ private fun CroppedVideoPane(
                 cropRegion = com.example.videocompare.analysis.NormalizedRoi(region.left, region.top, region.right, region.bottom),
             )
         }
-        if (showBadge && VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled)) {
-            VideoMetadataOverlay(video, onRoleChange, interactive = interactive)
+        // 徽章与性能条同放顶部 Column（与非同画布 Split/Compact 一致）：性能条贴徽章底，
+        // 不再 align(BottomCenter) 拖到底部造成「两个条一上一下」
+        val badgeShown = showBadge && VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled)
+        Column(Modifier.align(Alignment.TopStart)) {
+            if (badgeShown) {
+                VideoMetadataOverlay(video, onRoleChange, interactive = interactive)
+            }
+            if (performanceOverlayEnabled) {
+                PerformanceStrip(
+                    performance = performanceState,
+                    telemetry = telemetry,
+                    sync = syncTelemetry,
+                    sourceFrameRate = video.metadata?.frameRate,
+                    isReady = isReady,
+                    isPlaying = isPlaying,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
         if (blockedMessage != null || errorMessage != null) {
             Surface(Modifier.fillMaxSize(), color = MediaTokens.mediaFullScrim) {
@@ -851,17 +867,6 @@ private fun CroppedVideoPane(
                     ),
                 )
             }
-        }
-        if (performanceOverlayEnabled) {
-            PerformanceStrip(
-                performance = performanceState,
-                telemetry = telemetry,
-                sync = syncTelemetry,
-                sourceFrameRate = video.metadata?.frameRate,
-                isReady = isReady,
-                isPlaying = isPlaying,
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(2.dp),
-            )
         }
     }
 }
