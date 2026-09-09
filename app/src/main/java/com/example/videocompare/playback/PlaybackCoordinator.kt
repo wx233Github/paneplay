@@ -300,8 +300,11 @@ class PlaybackCoordinator(
                 offsetsMs[player.sourceId] ?: 0L,
                 player.durationMs,
             )
-            // ENDED 路 seekTo 后位置未更新前不算 settle，等下一轮；seekTo 后它已离开 ENDED。
-            if (player.isEnded) return@all false
+            // ENDED 的路：它的目标本来就被 clamp 到自身时长（短视频先播完），到位即 ENDED 是
+            // 正确终态——旧版一律 return false → 恢复/全局 seek 对长短不一会话永不 settle，
+            // 800ms 超时作废后全路停在 0（1204 日志实锤：重进 pos 永远从 0 开始）。
+            // 未到目标就 ENDED（seek 前旧态）仍不算 settle，等下一轮真正离开 ENDED。
+            if (player.isEnded) return@all expected >= player.durationMs - 100L
             kotlin.math.abs(player.positionMs - expected) <= SEEK_TOLERANCE_MS
         }
         if (!settled) return

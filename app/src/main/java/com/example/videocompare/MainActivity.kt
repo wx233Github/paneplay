@@ -1491,10 +1491,13 @@ class MainActivity : ComponentActivity() {
         // 快速连续重建（解码切换/换源）时，旧轮询任务会把旧位置写入新播放器
         restorePositionJob?.cancel()
         restorePositionJob = lifecycleScope.launch {
-            val deadline = SystemClock.elapsedRealtime() + 5_000L
+            // 窗口 15s：restoreSession 的恢复轮询与媒体准备异步任务并发——大文件元数据/prepare
+            // 超 5s 时旧窗口到点作废（1204 日志实锤：恢复从未落位、从 0 起播），5s 不够用
+            val deadline = SystemClock.elapsedRealtime() + 15_000L
             while (SystemClock.elapsedRealtime() < deadline) {
                 val allReady = players.take(selectedUris.size).all { it.playbackState == Player.STATE_READY }
                 if (allReady) {
+                    com.example.videocompare.diagnostics.RuntimeLog.log("resume:seekTo pos=$positionMs detached=${detachedPositions.keys}")
                     detachedPositions.forEach { (sourceId, position) ->
                         coordinator.seekSource(sourceId, position, nowMs = SystemClock.elapsedRealtime())
                     }
@@ -1506,8 +1509,11 @@ class MainActivity : ComponentActivity() {
                 }
                 delay(50L)
             }
-            // 超时未落位（如对齐期持续抖动吃满窗口）：清掉暂存，否则之后所有 saveSession
-            // 都把这份过期快照写进磁盘，下次恢复出旧位置（1115 日志实锤：重进恢复出更早的存档值）
+            // 超时未落位：清掉暂存，否则之后所有 saveSession 都把这份过期快照写进磁盘。
+            // 真落位失败才少见（15s 窗口）：日志留证，下次日志直接判定卡在哪
+            com.example.videocompare.diagnostics.RuntimeLog.log(
+                "resume:timeout pos=$positionMs states=${players.take(selectedUris.size).map { it.playbackState }}",
+            )
             resumeStoredPositions = null
             resumeStoredDetached = null
         }
@@ -2762,6 +2768,9 @@ class MainActivity : ComponentActivity() {
         // 不弹「已恢复」气泡、不触发恢复定位
         if (resumeLastState) {
             val maxLastPos = session.lastPositions.maxOrNull() ?: 0L
+            com.example.videocompare.diagnostics.RuntimeLog.log(
+                "resume:decision maxLastPos=$maxLastPos detached=${session.detachedSources} playing=${session.lastPlaying} loop=${session.autoReplay}",
+            )
             if (maxLastPos > RESUME_MIN_POSITION_MS || session.detachedSources.isNotEmpty()) {
             val refIdx = sourceRoles.indexOf(SourceRole.REF).coerceAtLeast(0)
             val logicalPos = session.lastPositions.getOrNull(refIdx)?.coerceAtLeast(0L) ?: 0L
