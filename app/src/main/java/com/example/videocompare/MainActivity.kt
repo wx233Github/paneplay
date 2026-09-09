@@ -2773,7 +2773,28 @@ class MainActivity : ComponentActivity() {
             )
             if (maxLastPos > RESUME_MIN_POSITION_MS || session.detachedSources.isNotEmpty()) {
             val refIdx = sourceRoles.indexOf(SourceRole.REF).coerceAtLeast(0)
-            val logicalPos = session.lastPositions.getOrNull(refIdx)?.coerceAtLeast(0L) ?: 0L
+            val refDetached = session.detachedSources.contains("video-$refIdx")
+            // 逻辑位取法须与 derivedLogicalPosition 锚点逻辑一致：
+            // 参考路未独立→逻辑位=参考路媒体位；参考路已独立→逻辑位=一条未独立同步路的媒体位
+            // （参考路脱同步后它自己的 lastPositions 只是独立媒体位，不是逻辑轴——1231 日志实锤：
+            // 恢复把同步路 seek 到 1242、用户实际停在 maxLastPos=4670）。
+            val logicalPos = if (!refDetached) {
+                session.lastPositions.getOrNull(refIdx)?.coerceAtLeast(0L) ?: 0L
+            } else {
+                val anchorIdx = (0 until uris.size).firstOrNull { i ->
+                    val sid = "video-$i"
+                    sid != referenceSource && sid !in session.detachedSources
+                }
+                if (anchorIdx != null) {
+                    com.example.videocompare.playback.LogicalTime.logicalPosition(
+                        session.lastPositions.getOrNull(anchorIdx) ?: 0L,
+                        session.offsetsMs.getOrNull(anchorIdx) ?: 0L,
+                        durationMs,
+                    )
+                } else {
+                    session.lastPositions.getOrNull(refIdx)?.coerceAtLeast(0L) ?: 0L
+                }
+            }
             val detachedPos = session.detachedSources.mapNotNull { sid ->
                 val i = sid.substringAfterLast('-').toIntOrNull()
                 i?.takeIf { it in session.lastPositions.indices }?.let { sid to session.lastPositions[it] }
