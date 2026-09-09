@@ -2082,14 +2082,14 @@ internal fun VideoMetadataOverlay(
         ?: video.player.videoSize.height.takeIf { it > 0 }?.let { "${it}p" }
         ?: ""
     // 徽标统一●；色系区分角色：参考青/超分橙/补帧粉/未分配灰（参考不再有文字，靠色系+固定位呈现）
-    // 角色分配点击区=整行横条（用户拍板：点内容/空白都触发，不能只点文字）
     Row(
-        Modifier.fillMaxWidth().padding(start = 10.dp, top = 6.dp, end = 10.dp, bottom = 10.dp)
-            .then(if (interactive) Modifier.clickable { showRoleDialog = true } else Modifier),
+        Modifier.fillMaxWidth().padding(start = 10.dp, top = 6.dp, end = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 左侧信息徽章：● 圆点 + 角色 + 参数
+        // 左侧信息徽章：● 圆点 + 角色 + 参数；点击可分配角色
         Surface(
+            modifier = Modifier
+                .then(if (interactive) Modifier.clickable { showRoleDialog = true } else Modifier),
             shape = RoundedCornerShape(6.dp),
             color = MediaTokens.mediaBadge,
         ) {
@@ -2116,6 +2116,7 @@ internal fun VideoMetadataOverlay(
                         // REF 路不可清除（锚恒定）；非 REF 可选"未分配"清除已分配角色
                         val disabled = video.isReference && role == SourceRole.UNASSIGNED
                         TextButton(
+                            modifier = Modifier.fillMaxWidth(),
                             enabled = !disabled,
                             onClick = { onRoleChange(video.id, role); showRoleDialog = false },
                         ) {
