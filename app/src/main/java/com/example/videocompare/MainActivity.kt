@@ -570,7 +570,6 @@ class MainActivity : ComponentActivity() {
                             // 系统返回手势不该绕过存档——否则重进恢复的是更早的固定快照（1303 日志实锤）
                             coordinator.pause()
                             isPlaying = false
-                            autoReplay = false
                             saveSession()
                             appDestination = AppDestination.PROJECTS
                         }

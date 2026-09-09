@@ -262,8 +262,12 @@ private fun ComparisonTopBar(
     TopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.size(20.dp))
+            // 工作区顶栏返回按钮已删（2026-09-09，用户拍板）：回项目库走系统返回手势/返回键；
+            // 检查页保留「返回播放器」
+            if (page == ComparePage.INSPECT) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.size(20.dp))
+                }
             }
         },
         actions = {
