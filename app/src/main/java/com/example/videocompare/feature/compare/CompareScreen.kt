@@ -552,25 +552,84 @@ fun CompareScreen(
             else -> "workspace"
         }
     }
+    val workspace: @Composable () -> Unit = {
+        VideoWorkspace(
+            videos = videos,
+            isLandscape = isLandscape,
+            isPlaying = isPlaying,
+            isSeeking = isSeeking,
+            isVideoOverlayEnabled = isVideoOverlayEnabled,
+            displayMode = displayMode,
+            liveComparisonMode = liveComparisonMode,
+            inspectionMode = inspectionMode,
+            onReferenceSourceChange = onReferenceSourceChange,
+            onRoleChange = onRoleChange,
+            offsetsMs = offsetsMs,
+            onOffsetChange = onOffsetChange,
+            roiRect = roiRect,
+            onRoiChange = onRoiChange,
+            isRoiMode = isRoiMode,
+            blinkIntervalMs = blinkIntervalMs,
+            playbackTelemetry = playbackTelemetry,
+            performanceOverlayEnabled = performanceOverlayEnabled,
+            analysisTargetSource = analysisTargetSource,
+            performanceStates = performanceStates,
+            readyStates = readyStates,
+            syncTelemetry = syncTelemetry,
+            blockedStates = blockedStates,
+            onReplaceSource = onReplaceSource,
+            controls = controls,
+            onOpenInspect = { onNavigate(AppDestination.INSPECT) },
+            resizeMode = resizeMode,
+            onResizeModeChange = onResizeModeChange,
+            onReloadSource = onReloadSource,
+        )
+    }
+    val toolbar: @Composable (Boolean) -> Unit = { vert ->
+        WorkspaceToolbar(
+            vertical = vert,
+            onBottomInWindow = if (vert) null else { px -> toolbarBottomPx = px },
+            displayMode = displayMode,
+            onDisplayModeChange = onDisplayModeChange,
+            isPlaying = isPlaying,
+            onPlayPause = onPlayPause,
+            allSourcesAsync = allSourcesAsync,
+            onScopeChange = onScopeChange,
+            onSyncRestore = onSyncRestore,
+            autoReplay = autoReplay,
+            onAutoReplayChange = onAutoReplayChange,
+            audioVolumePercent = audioVolumePercent,
+            onAudioVolumeChange = onAudioVolumeChange,
+            isMuted = isMuted,
+            onMuteChange = onMuteChange,
+            brightness = brightness,
+            onBrightnessChange = onBrightnessChange,
+            onToggleScreenOrientation = onToggleScreenOrientation,
+            onOpenControl = {
+                controls.onSourceVolumeOpenChange(null)
+                onControlDrawerOpenChange(true)
+            },
+            onOpenInspect = { onNavigate(AppDestination.INSPECT) },
+            onOpenSettings = { showSettingsSheet = true },
+            onPopoverOpen = { controls.onSourceVolumeOpenChange(null) },
+        )
+    }
     Box(Modifier.fillMaxSize()) {
-    if (predictiveBackProgress > 0f) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-            Text(
-                predictiveBackTarget,
-                modifier = Modifier.align(Alignment.Center),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    // 翻页底层：检查→播放器时显示真实工作区
+    if (predictiveBackProgress > 0f && page == ComparePage.INSPECT) {
+        val bgProgress = predictiveBackProgress.coerceIn(0f, 1f)
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            val s = 0.92f + bgProgress * 0.08f
+            scaleX = s; scaleY = s
+            alpha = 0.6f + bgProgress * 0.4f
+        }) { workspace() }
     }
     Scaffold(
         modifier = Modifier.graphicsLayer {
             val progress = predictiveBackProgress.coerceIn(0f, 1f)
-            transformOrigin = TransformOrigin(0f, 0.5f)
-            scaleX = 1f - progress * 0.25f
-            scaleY = 1f - progress * 0.25f
-            translationX = predictiveBackDirection * progress * 120.dp.toPx()
-            alpha = 1f - progress * 0.25f
+            // 翻页滑出：当前页向边缘滑走
+            translationX = predictiveBackDirection * progress * size.width * 0.85f
+            alpha = 1f - progress * 0.3f
             clip = true
         },
         containerColor = MaterialTheme.colorScheme.background,
@@ -656,68 +715,6 @@ fun CompareScreen(
                     onSaveObservation = onSaveObservation,
                 )
             } else {
-        val workspace: @Composable () -> Unit = {
-            VideoWorkspace(
-                videos = videos,
-                isLandscape = isLandscape,
-                isPlaying = isPlaying,
-                isSeeking = isSeeking,
-                isVideoOverlayEnabled = isVideoOverlayEnabled,
-                displayMode = displayMode,
-                liveComparisonMode = liveComparisonMode,
-                inspectionMode = inspectionMode,
-                onReferenceSourceChange = onReferenceSourceChange,
-                onRoleChange = onRoleChange,
-                offsetsMs = offsetsMs,
-                onOffsetChange = onOffsetChange,
-                roiRect = roiRect,
-                onRoiChange = onRoiChange,
-                isRoiMode = isRoiMode,
-                blinkIntervalMs = blinkIntervalMs,
-                playbackTelemetry = playbackTelemetry,
-                performanceOverlayEnabled = performanceOverlayEnabled,
-                analysisTargetSource = analysisTargetSource,
-                performanceStates = performanceStates,
-                readyStates = readyStates,
-                syncTelemetry = syncTelemetry,
-                blockedStates = blockedStates,
-                onReplaceSource = onReplaceSource,
-                controls = controls,
-                onOpenInspect = { onNavigate(AppDestination.INSPECT) },
-                resizeMode = resizeMode,
-                onResizeModeChange = onResizeModeChange,
-                onReloadSource = onReloadSource,
-            )
-        }
-        val toolbar: @Composable (Boolean) -> Unit = { vert ->
-            WorkspaceToolbar(
-                vertical = vert,
-                onBottomInWindow = if (vert) null else { px -> toolbarBottomPx = px },
-                displayMode = displayMode,
-                onDisplayModeChange = onDisplayModeChange,
-                isPlaying = isPlaying,
-                onPlayPause = onPlayPause,
-                allSourcesAsync = allSourcesAsync,
-                onScopeChange = onScopeChange,
-                onSyncRestore = onSyncRestore,
-                autoReplay = autoReplay,
-                onAutoReplayChange = onAutoReplayChange,
-                audioVolumePercent = audioVolumePercent,
-                onAudioVolumeChange = onAudioVolumeChange,
-                isMuted = isMuted,
-                onMuteChange = onMuteChange,
-                brightness = brightness,
-                onBrightnessChange = onBrightnessChange,
-                onToggleScreenOrientation = onToggleScreenOrientation,
-                onOpenControl = {
-                    controls.onSourceVolumeOpenChange(null)
-                    onControlDrawerOpenChange(true)
-                },
-                onOpenInspect = { onNavigate(AppDestination.INSPECT) },
-                onOpenSettings = { showSettingsSheet = true },
-                onPopoverOpen = { controls.onSourceVolumeOpenChange(null) },
-            )
-        }
         if (isLandscape) {
             // Option A：横屏无顶栏（返回/设置入工具条固定区，全布局统一）——视频区高度 +44dp
             Row(

@@ -38,7 +38,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.lifecycle.lifecycleScope
@@ -601,6 +603,45 @@ class MainActivity : ComponentActivity() {
                         performBack()
                     } finally {
                         predictiveBackProgress = 0f
+                    }
+                }
+                // 手势期间播放器→项目库：底下渲染真实项目库
+                val showBackgroundHome = predictiveBackProgress > 0f &&
+                    appDestination == AppDestination.COMPARE && !controlDrawerOpen
+                if (showBackgroundHome) {
+                    val bgProgress = predictiveBackProgress.coerceIn(0f, 1f)
+                    Box(Modifier.graphicsLayer {
+                        val s = 0.92f + bgProgress * 0.08f
+                        scaleX = s; scaleY = s
+                        alpha = 0.6f + bgProgress * 0.4f
+                    }) {
+                    HomeScreen(
+                         onSelectVideos = { },
+                        sessions = remember(sessionRevision) { sessionStore.loadAll() },
+                        crashReportAvailable = false,
+                        onExportCrashReport = {},
+                        onExportRuntimeLog = {},
+                        onMarkLog = {},
+                        exportFeedback = null,
+                        onDismissExportFeedback = {},
+                        onRestoreRecentSession = {},
+                        onDeleteSession = {},
+                        onRenameSession = { _, _ -> },
+                        themeMode = themeMode,
+                        onThemeModeChange = {},
+                        palette = palette,
+                        onPaletteChange = {},
+                        screenOrientation = screenOrientationPref,
+                        onScreenOrientationChange = {},
+                        decoderMode = decoderMode,
+                        onDecoderModeChange = {},
+                        resumeLastState = resumeLastState,
+                        onResumeLastStateChange = {},
+                        predictiveBackEnabled = predictiveBackEnabled,
+                        onPredictiveBackEnabledChange = {},
+                        statusMessage = null,
+                        onDismissStatus = {},
+                    )
                     }
                 }
                 if (selectedUris.size >= 2 && appDestination != AppDestination.PROJECTS) {
