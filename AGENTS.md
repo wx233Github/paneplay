@@ -42,7 +42,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - **单路控制层**：控制层必须位于该路视频内部（含前进/后退步进、播放/暂停、进度 Slider、时间、每路静音与音量（长按喇叭弹该路音量滑杆）、更多，更多菜单含 添加标记/重新加载/画面比例（全局三档）/全屏播放）；**长按步进键**：前进=4x 临时变速快进、后退=暂停逐跳回看（编程速度上限 8f，UI 速度菜单仍限 0.5~2）；长按期间及结束后 600ms 内抑制逻辑位置回写（参考路渲染帧位置滞后于累加目标，立即回写会时间倒退）；进度条走全局 seek 时序（onSeekStart→Preview→Commit→End，点击无位移直接 seek，位移超阈值显示预览图）；播放中自动隐藏，暂停、点击、拖动或选中后出现，隐藏用淡入淡出过渡。性能遥测置于视频顶部（角色徽章下方），不得遮挡底部进度和控制控件；状态优先级为 `ERROR > BUFFERING > SELECTED > READY`。
 - **右上角按钮语义**：每路视频右上角文件夹 `IconButton` 只表示“更换该路视频资源”，不得与 retry/刷新混用。点击后打开 `ActivityResultContracts.OpenDocument`（`video/*`），保留该路角色和 offset，替换 URI/metadata/thumbnail 并重建该路播放器，不改变参考路和逻辑时间轴。`retry` 只用于 DEGRADED/ERROR 的解码恢复。
 - **检查页职责**：由播放器全局工具进入，提供冻结位置、参考/目标帧、对照/闪烁/叠加/擦除/热力图、分析目标、ROI、当前帧 PSNR/SSIM、标记和证据导出。控制面板不得重复承载完整检查页功能。
-- **页面顶栏操作矩阵**：项目库顶栏 = 标题「项目库」+ 设置（应用标记已删，2026-09-04）；对比页顶栏（竖屏）= 返回项目库 + **当前会话名**（非泛化「四路播放器」）+ 设置，横屏无顶栏行（返回/设置在右侧工具条，2026-09-08）；检查页顶栏 = 返回播放器 + 标题「检查当前帧」+ 仅更多（无设置）。MoreVert 菜单：项目库与对比页不渲染，检查页含保存参考帧/保存差异图/重新选择视频。亮度与屏幕方向是播放器运行时工具，不进顶栏常驻。
+- **页面顶栏操作矩阵**：项目库顶栏 = 标题「项目库」+ 设置（应用标记已删，2026-09-04）；对比页顶栏（竖屏）= 标题「当前会话名」+ 设置（**无返回按钮，2026-09-09 拍板**：回项目库走系统返回手势/返回键），横屏无顶栏行；检查页顶栏 = 返回播放器 + 标题「检查当前帧」+ 仅更多（无设置）。MoreVert 菜单：项目库与对比页不渲染，检查页含保存参考帧/保存差异图/重新选择视频。亮度与屏幕方向是播放器运行时工具，不进顶栏常驻。
 - **设置与控制**：手机控制面板使用底部 Dialog（2026-09-04 拍板，弃 ModalBottomSheet：其展开锚点不受内容限高控制；Dialog 底部容器高度上限 = 可用屏高-顶栏-工具条，顶部不超工具栏）；设置使用标准 Dialog 或完整设置页。设置至少覆盖解码方式（播放）、明暗模式与配色方案（外观）、诊断报告（诊断）、版本与开源许可（关于）；亮度与屏幕方向是播放器运行时工具，不作为启动偏好重复出现；屏幕方向三选项（跟随设备/竖屏/横屏）在设置页持久化，工具条方向键为临时直切（不写偏好）；旋转不重建 Activity（configChanges），播放器/进度/标记/循环等状态跨旋转保留
 - **视觉方向**：简约手机工具界面，真实视频优先、低装饰、少容器、少阴影、单一强调色。禁止整页渐变、营销式 Hero、连续嵌套卡片、巨大黑色胶囊、Emoji/文字伪图标和仅凭颜色表达状态。
 - **排版与形状**：使用 M3 类型角色（`titleLarge/Medium/Small`、`bodyLarge/Medium/Small`、`labelLarge/Medium/Small`）；正文不得降到 8~10sp。**字号禁止硬编码 sp**（2026-09-04 拍板：按设置页字阶统一全项目）——统一走 `MaterialTheme.typography` 角色，映射基准：11sp→labelSmall、12sp→bodySmall、13/14sp→bodyMedium、15/16sp→titleMedium、22sp→titleLarge、10sp 微标签升 labelSmall；需要差异时用 `style.copy(fontWeight/fontFamily/color)` 覆盖，检查页冻结时间大数值（18sp）允许 copy 覆盖。统一形状比例：small 8dp、medium 12dp、large 16dp、extraLarge 24dp；图标按钮保持 Material 最小触控目标。
@@ -57,6 +57,10 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
   - **参考路变独立的锚点坑（2026-09-08，2b0653b）**：位置回写块以前恒用参考路 realtime 位置推导 logical。当短路是参考路、被 tile 重看改脱成独立后：拖独立参考条→logical 仍从它新位置推导→全体同步路跟随（“拖它控制其他路”）；拖同步路→全局 seek 到目标、下一拍 logical 被没动的参考路拉回→“拖了无效退回到参考时间”。改 `derivedLogicalPosition()`：参考路未独立→以参考路为锚；参考路独立→临时换一条未独立、就绪、可播的同步路当锚；全无→返回 null 冻结不覆盖。
 - **seek 语义**：seek 期间所有路先 `pause()` 定位到同一目标，全部就绪后统一 `play()` 起步。禁止"先就绪先播、后面追移动时间轴"。
   - `ENDED` 的路也必须参与 seek（`seekTo` 会离开 ENDED）：短视频播完后再 seek 必须能恢复。
+  - **seek 结算放行 clamp 到片尾的 ENDED 路（2026-09-09，60ee671）**：`updateSeekProgress` 的 settle 判定原来任何 ENDED 路都 return false——但自定义目标被 clamp 到自身时长的短视频一到即 ENDED，致长短不一会话全局 seek/恢复永不 settle、800ms 超时作废后全路停 0（重进从 0 起播总根因）。现 ENDED 且目标≥片尾-100ms 视为已到位。
+  - **恢复逻辑位取法对齐 derivedLogicalPosition 锚点（999387d）**：恢复块取 logicalPos 不能用 `lastPositions[refIdx]` 恒当参考路为锚——参考路已独立时它自己的 lastPositions 只是独立媒体位，应取一条未独立同步路的存档位（1231 日志实锤恢复 seek 到 1242 实际停在 4670）。
+  - **恢复定位窗口抑制逻辑位写回（029683d）**：恢复 seek settle 后、playAt 未真正从恢复位走起前，写回块会把 logicalPositionMs 读回实时低值（1249 日志实锤 pos=2705 拖到 1554）；`saveSession` 前不得把 autoReplay 重置为 false（26d0dbc，存档写 false 恢复读不回）。
+  - **系统返回必须在 saveSession 前存盘（e6d64ea）**：`BackHandler` 的 COMPARE→PROJECTS 分支与 `onReturnHome` 对齐（pause+saveSession），横屏顶栏返回已删，用户用系统返回退出不该绕过存档——否则拖动后位置不记录（1303 日志实锤重进回固定快照）。
   - seek 对齐期（`hasPendingSeek || seekResumePending`）禁止单路 `playSource` 抢跑——先就绪的路去追移动中的逻辑位置会反复 seek → 无限转圈。
   - `isSeeking` 包含对齐期，缓冲转圈只在真实播放缓冲时显示，seek 中不显示。
 - **漂移纠偏**：<20ms 忽略；20~250ms 用速度 0.97/1.03 微调（渐进漂移不触发缓冲）；>250ms 才 reseek（每路 2 秒节流防 chase，目标 = 逻辑位置本身，不做前瞻）；定位期间暂停逻辑时间回写与自动纠偏；**异步档（allSourcesAsync）整体不做 correctDrift**（各路自由自走：自动循环把短路回 0 后，按逻辑轴算预期位落到片尾 clamp 值，2s 节流一过就 reseek 回片尾 → ENDED → 死循环尾部缓冲，0909 日志实锤）。
@@ -115,7 +119,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - A-B 循环（UI 名「视频循环」）：手动激活/退出、激活态不持久化；多组列表持久化、行内互斥激活；循环回跳不拉异步路。偏移微调 ±10ms/次。
 - REF 降级默认映射：前两路→超分，第三/四路→补帧（必需集合原则见架构约束「降级不锁场」）。
 - 长短不一的视频同步模式重播：全播完（allEnded）→ 全局 seek(0) 重播；**部分路播完（短路先到 ENDED）→ 点短路自身 tile 走单路重看并变独立路**（`toggleSourcePlay` 的 atEnd 分支：seek(0)+play、脱同步、同步恢复可拉回）。曾误改 `anyEnded 即全局归 0` 违背此语义（4e3f749 撤回）。修复（777541b）：`onToggleSourcePlay` 同步档分支原来把短路也拖进全局 togglePlayback → allActiveSourcesReady() 恒 false → 卡「等待准备」无法重播；现把 `coordinator.isSourceEnded(sourceId)` 也纳入单路重看分支，短路播完点自己 tile 即独立重看。
-- 工具栏自动循环（autoReplay，开态不跨会话残留、随会话存档恢复）：同步档=同步集合全部非独立路 ENDED 才整体回 0；异步档/独立路=各自 ENDED 各自回 0 续播（走 `coordinator.replaySource`：不改 detached 标记、不看旧播放态直接 play——走 seekSource 会把异步路误转独立且 ENDED 路 isPlaying=false 落成暂停停首帧）；按路节流 800ms 防多路连续 ENDED 互吞触发。
+- 工具栏自动循环（autoReplay，随会话存档恢复——退出时保存当前开关值，新会话 loadVideos 才重置）：同步档=同步集合全部非独立路 ENDED 才整体回 0；异步档/独立路=各自 ENDED 各自回 0 续播（走 `coordinator.replaySource`：不改 detached 标记、不看旧播放态直接 play——走 seekSource 会把异步路误转独立且 ENDED 路 isPlaying=false 落成暂停停首帧）；按路节流 800ms 防多路连续 ENDED 互吞触发。⚠ 退出存档前**不得**把 autoReplay 重置为 false——否则存档写 false、恢复读不回（26d0dbc 修）；异步档**整体不做 correctDrift**（自动循环回 0 被按逻辑轴拉回片尾死循环，0909 日志实锤，playback 同步核心需保留此约束）。
 
 ### 检查页与证据
 
