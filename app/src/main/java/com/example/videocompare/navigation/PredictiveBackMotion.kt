@@ -41,17 +41,17 @@ object PredictiveBackMotion {
     fun foregroundScale(progress: Float): Float = 1f - SHRINK * clamp(progress)
 
     /**
-     * 离场页圆角（dp）：手势前半程就长到全值（参考图中段已是完整圆角），静止时为 0。
+     * 离场页圆角（dp）：手势前 20% 就长到全值（参考图中段已是完整圆角），静止时为 0。
      */
     fun foregroundCornerRadiusDp(progress: Float): Float =
-        CORNER_RADIUS_DP * kotlin.math.min(1f, clamp(progress) * 2f)
+        CORNER_RADIUS_DP * kotlin.math.min(1f, clamp(progress) * 5f)
 
     /** 离场页阴影（dp） */
     fun foregroundShadowDp(progress: Float): Float = SHADOW_DP * clamp(progress)
 
-    /** 底层前一页缩放：0 → 0.9，1 → 1.0（第一版样式：由远及近，结束正好回到原位） */
-    fun backgroundScale(progress: Float): Float = 0.9f + 0.1f * clamp(progress)
-
-    /** 底层前一页不透明度：0 → 0.75，1 → 1.0（配合缩放做出层次推进） */
-    fun backgroundAlpha(progress: Float): Float = 0.75f + 0.25f * clamp(progress)
+    /**
+     * 底层前一页视差位移系数：0 → -0.06（左偏 6% 页宽），1 → 0。
+     * 用纯位移不用缩放/透明度：位移不改渲染尺寸，TextureView 纹理零重排（落地不闪）。
+     */
+    fun backgroundParallaxFraction(progress: Float): Float = -0.06f * (1f - slideFraction(progress))
 }

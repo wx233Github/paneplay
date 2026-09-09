@@ -656,10 +656,8 @@ class MainActivity : ComponentActivity() {
                     Modifier.fillMaxSize().then(
                         if (predictiveFlipOn && !controlDrawerOpen && appDestination == AppDestination.COMPARE)
                             Modifier.graphicsLayer {
-                                val p = predictiveProgress.floatValue
-                                scaleX = com.example.videocompare.navigation.PredictiveBackMotion.backgroundScale(p)
-                                scaleY = com.example.videocompare.navigation.PredictiveBackMotion.backgroundScale(p)
-                                alpha = com.example.videocompare.navigation.PredictiveBackMotion.backgroundAlpha(p)
+                                translationX = com.example.videocompare.navigation.PredictiveBackMotion
+                                    .backgroundParallaxFraction(predictiveProgress.floatValue) * size.width
                             }
                         else Modifier
                     ),

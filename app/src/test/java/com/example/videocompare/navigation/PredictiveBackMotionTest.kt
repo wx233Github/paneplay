@@ -45,11 +45,17 @@ class PredictiveBackMotionTest {
     }
 
     @Test
-    fun backgroundSettlesToIdentityAtEnd() {
-        assertEquals(0.9f, PredictiveBackMotion.backgroundScale(0f), 1e-6f)
-        assertEquals(1f, PredictiveBackMotion.backgroundScale(1f), 1e-6f)
-        assertEquals(0.75f, PredictiveBackMotion.backgroundAlpha(0f), 1e-6f)
-        assertEquals(1f, PredictiveBackMotion.backgroundAlpha(1f), 1e-6f)
+    fun backgroundParallaxSettlesToZeroAtEnd() {
+        // 起始左偏 6% 页宽，结束时正好回到原位（归零=无残留位移）
+        assertEquals(-0.06f, PredictiveBackMotion.backgroundParallaxFraction(0f), 1e-6f)
+        assertEquals(0f, PredictiveBackMotion.backgroundParallaxFraction(1f), 1e-6f)
+        // 单调回正，不出现反向过冲
+        var previous = -1f
+        for (step in 0..20) {
+            val value = PredictiveBackMotion.backgroundParallaxFraction(step / 20f)
+            assertTrue("视差 $step 出现回退", value >= previous)
+            previous = value
+        }
     }
 
     @Test
@@ -59,14 +65,14 @@ class PredictiveBackMotionTest {
             PredictiveBackMotion.CORNER_RADIUS_DP,
             PredictiveBackMotion.foregroundCornerRadiusDp(1f), 1e-6f,
         )
-        // 手势前半程就长到全值：0.5 进度时必须已满圆角，拖动早段就要明显
+        // 手势前 20% 就长到全值：0.2 进度即满圆角，拖动一出手就明显
         assertEquals(
             PredictiveBackMotion.CORNER_RADIUS_DP,
-            PredictiveBackMotion.foregroundCornerRadiusDp(0.5f), 1e-6f,
+            PredictiveBackMotion.foregroundCornerRadiusDp(0.2f), 1e-6f,
         )
         assertEquals(
             PredictiveBackMotion.CORNER_RADIUS_DP * 0.5f,
-            PredictiveBackMotion.foregroundCornerRadiusDp(0.25f), 1e-4f,
+            PredictiveBackMotion.foregroundCornerRadiusDp(0.1f), 1e-4f,
         )
     }
 

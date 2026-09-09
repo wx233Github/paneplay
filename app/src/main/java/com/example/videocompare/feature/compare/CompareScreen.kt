@@ -618,9 +618,8 @@ fun CompareScreen(
         )
     }
     Box(Modifier.fillMaxSize()) {
-    // 翻页变换只作用于「离场的那一层」，单个 graphicsLayer 内部分支：
-    // 不换 modifier 实例（换块会重建 RenderNode，落地闪的嫌疑之一）；
-    // 离场分支未触及的属性显式归零（GraphicsLayerScope 属性跨块残留）
+    // 工作区页变换（单一 graphicsLayer 不换块，换块会重建 RenderNode 闪帧）：
+    // WORKSPACE=离场滑出+圆角；INSPECT=作为底层「由远及近」（只随手势生效，静止恒 identity）
     val flipModifier = Modifier.graphicsLayer {
         val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
         if (page == ComparePage.WORKSPACE) {
@@ -634,12 +633,10 @@ fun CompareScreen(
             shadowElevation = PredictiveBackMotion.foregroundShadowDp(p).dp.toPx()
             alpha = 1f
         } else if (predictiveFlipOn) {
-            // 底层「由远及近」（第一版样式）：0.9 缩放/半透随手势回正；只随手势生效
-            val s = PredictiveBackMotion.backgroundScale(p)
-            scaleX = s
-            scaleY = s
-            alpha = PredictiveBackMotion.backgroundAlpha(p)
-            translationX = 0f
+            // 底层视差：左偏 6% 随手势滑回原位。纯位移不改渲染尺寸，
+            // TextureView 纹理零重排（缩放/透明度落地摘变换时会闪帧）
+            translationX = PredictiveBackMotion.backgroundParallaxFraction(p) * size.width
+            scaleX = 1f; scaleY = 1f; alpha = 1f
             clip = false
             shadowElevation = 0f
         } else {
@@ -647,6 +644,19 @@ fun CompareScreen(
             scaleX = 1f; scaleY = 1f; alpha = 1f
             translationX = 0f; clip = false; shadowElevation = 0f
         }
+    }
+    // 检查页覆盖层专用滑出变换：它只在检查页存在，无条件走离场分支——
+    // 复用按 page 分支的 flipModifier 会落进底层分支（叠加效果的根源）
+    val inspectSlideModifier = Modifier.graphicsLayer {
+        val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
+        val scale = PredictiveBackMotion.foregroundScale(p)
+        scaleX = scale
+        scaleY = scale
+        translationX = PredictiveBackMotion.foregroundSlidePx(p, size.width)
+        shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p).dp)
+        clip = true
+        shadowElevation = PredictiveBackMotion.foregroundShadowDp(p).dp.toPx()
+        alpha = 1f
     }
     Scaffold(
         modifier = flipModifier,
@@ -697,7 +707,7 @@ fun CompareScreen(
             Modifier.fillMaxSize()
                 // 背景色必须写在 graphicsLayer 之后：写在前面就不受变换影响，
                 // 检查页滑走时白底矩形留在原地盖住底层（白色返回预览的根源）
-                .then(flipModifier)
+                .then(inspectSlideModifier)
                 .background(MaterialTheme.colorScheme.background)
                 // 原先由 Scaffold contentWindowInsets 垫的导航栏/挖孔区，覆盖层自己补回
                 .windowInsetsPadding(WindowInsets.navigationBars),
