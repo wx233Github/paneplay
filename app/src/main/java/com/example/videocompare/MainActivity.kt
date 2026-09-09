@@ -591,7 +591,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 BackHandler(enabled = !predictiveBackEnabled, onBack = performBack)
-                PredictiveBackHandler(enabled = predictiveBackEnabled) { events ->
+                // 项目库退出让系统原生跨任务动画处理，不拦截
+                PredictiveBackHandler(enabled = predictiveBackEnabled && appDestination != AppDestination.PROJECTS) { events ->
                     try {
                         events.collect {
                             predictiveBackProgress = it.progress
