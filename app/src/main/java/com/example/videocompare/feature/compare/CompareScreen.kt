@@ -685,45 +685,19 @@ fun CompareScreen(
                     onControlDrawerOpenChange(true)
                 },
                 onOpenInspect = { onNavigate(AppDestination.INSPECT) },
+                onBackHome = onReturnHome,
+                onOpenSettings = { showSettingsSheet = true },
                 onPopoverOpen = { controls.onSourceVolumeOpenChange(null) },
             )
         }
         if (isLandscape) {
-            // 工具栏全布局统一：顶栏只在 canvas 模式藏标题和返回键，设置键常驻、行高不变——
-            // 切换布局时右侧工具条与顶栏行位置零变化
-            val isCanvasMode = displayMode == ComparisonDisplayMode.SAME_CANVAS || displayMode == ComparisonDisplayMode.SAME_CANVAS_FULL
-            Column(
+            // Option A：横屏无顶栏（返回/设置入工具条固定区，全布局统一）——视频区高度 +44dp
+            Row(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
                     .padding(bottom = 4.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth().height(40.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (!isCanvasMode) {
-                        IconButton(onClick = onReturnHome) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回项目库")
-                        }
-                    }
-                    if (!isCanvasMode) {
-                        Text(
-                            sessionName.ifBlank { "视频对比" },
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    IconButton(onClick = { showSettingsSheet = true }) {
-                        Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Row(Modifier.weight(1f)) {
-                    Box(Modifier.weight(1f)) { workspace() }
-                    toolbar(true)
-                }
+                Box(Modifier.weight(1f)) { workspace() }
+                toolbar(true)
             }
         } else {
             Column(
@@ -1035,6 +1009,10 @@ internal fun WorkspaceToolbar(
     onToggleScreenOrientation: () -> Unit,
     onOpenControl: () -> Unit,
     onOpenInspect: () -> Unit,
+    /** 横屏：返回项目库（顶栏已撤，返回键入工具条顶部固定区） */
+    onBackHome: () -> Unit = {},
+    /** 横屏：打开设置弹窗（顶栏已撤，设置键入工具条底部固定区） */
+    onOpenSettings: () -> Unit = {},
     /** 任一弹层（音量/亮度 popover）打开时回调：用于页面级互斥（关单路音量条等）。 */
     onPopoverOpen: () -> Unit = {},
 ) {
@@ -1199,8 +1177,12 @@ internal fun WorkspaceToolbar(
         }
     ) {
         if (vertical) {
-            // 横屏右置纵向：上固定播放，中间滑动，下固定布局（高度跟随可用空间，键多时可滑）
+            // 横屏右置纵向：上固定返回+播放，中间滑动，下固定设置+布局（高度跟随可用空间，键多时可滑）。
+            // 横屏无顶栏（Option A）：返回/设置并入工具条固定区，全布局模式一致，切换零变化
             Column(Modifier.fillMaxHeight().padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                IconButton(onClick = onBackHome) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回项目库", modifier = Modifier.size(20.dp))
+                }
                 playButton()
                 val vScroll = rememberScrollState()
                 Box(Modifier.weight(1f)) {
@@ -1226,6 +1208,9 @@ internal fun WorkspaceToolbar(
                             )
                         }
                     }
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 layoutButton()
             }

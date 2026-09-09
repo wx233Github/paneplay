@@ -327,11 +327,14 @@ private fun SplitComparisonSurface(
     val width = LocalConfiguration.current.screenWidthDp
     val height = LocalConfiguration.current.screenHeightDp
     val shortLandscape = width > height && height <= 600
-    // 短横屏 4 路 = 固定 2×2 舞台：不滚动、有界均分；此前行高依赖滚动列内的自然高度，
-    // tile 宽驱动高会溢出舞台，改为 fillMaxSize + weight 在舞台内均分
-    val fixedStage = shortLandscape && videos.size == 4
+    // 短横屏 = 自适应网格固定舞台：按容器长宽比选列数（2路→两列/3路→2×2占3格/4路→2×2），
+    // 最大化每路 16:9 画面；不滚动、有界均分。竖屏/宽屏保持原规则
+    val stageCols = if (shortLandscape) {
+        ComparisonDisplayGeometry.adaptiveGrid(videos.size, width.toFloat(), height.toFloat()).first
+    } else 0
+    val fixedStage = stageCols > 0
     val rows = when {
-        fixedStage -> videos.chunked(2)
+        fixedStage -> videos.chunked(stageCols)
         shortLandscape -> listOf(videos)
         // 宽屏桌面：基准 video-grid 两列
         width >= 600 -> videos.chunked(2)
@@ -540,7 +543,6 @@ private fun CroppedComparisonSurface(
     onOpenInspect: () -> Unit,
     fullFrame: Boolean = false,
 ) {
-    val regions = ComparisonDisplayGeometry.regions(videos.size)
     var selectedIndex by remember(videos.map { it.id }) { mutableStateOf(0) }
     // 同画布选中路的轻量控制可见性：点击选路即显示，再点同路隐藏，播放中自动隐藏
     var zoneControlsVisible by remember(videos.map { it.id }) { mutableStateOf(false) }
@@ -551,6 +553,13 @@ private fun CroppedComparisonSurface(
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // 整帧模式：按容器长宽比自适应排布（最大化每路 16:9 画面，不拉伸）；
+        // 裁剪模式：固定切片区域（每格是复合画布对应切片，语义不同不适用自适应）
+        val regions = if (fullFrame) {
+            ComparisonDisplayGeometry.adaptiveRegions(videos.size, maxWidth.value, maxHeight.value)
+        } else {
+            ComparisonDisplayGeometry.regions(videos.size)
+        }
         // 铺满最大：画布占满可用宽高（不居中收窄），整帧模式每块各自等比缩放不拉伸，
         // 内容不满的部分透出画布底色
         val canvasHeight = if (maxHeight != androidx.compose.ui.unit.Dp.Infinity) maxHeight
