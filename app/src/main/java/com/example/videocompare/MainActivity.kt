@@ -1506,6 +1506,10 @@ class MainActivity : ComponentActivity() {
                 }
                 delay(50L)
             }
+            // 超时未落位（如对齐期持续抖动吃满窗口）：清掉暂存，否则之后所有 saveSession
+            // 都把这份过期快照写进磁盘，下次恢复出旧位置（1115 日志实锤：重进恢复出更早的存档值）
+            resumeStoredPositions = null
+            resumeStoredDetached = null
         }
     }
 
@@ -2517,10 +2521,17 @@ class MainActivity : ComponentActivity() {
         val b = StringBuilder()
         b.appendLine("设备: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL +
             " (" + android.os.Build.VERSION.RELEASE + " API " + android.os.Build.VERSION.SDK_INT + ")")
+        // 包标识：versionName + 安装时间——每次覆盖安装都会变，日志一眼判定新旧包（旧包排查成本过高）
+        runCatching {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            val installed = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.CHINA)
+                .format(java.util.Date(info.lastUpdateTime))
+            b.appendLine("包: v" + info.versionName + " (" + info.versionCode + ") · 安装于 " + installed)
+        }
         b.appendLine("布局: $displayMode · 异步: $allSourcesAsync · 音频: $audioSource · " +
             "速度: " + "%.1f".format(playbackSpeed) + "x · 长按: " + "%.1f".format(holdSpeed) + "x")
-        b.appendLine("参考路: $referenceSource · 方向: $screenOrientationPref")
-        b.appendLine("解码: ${decoderMode.label} · 步进: ${if (stepMode == com.example.videocompare.playback.StepMode.TIME) "${stepMs}ms" else "${stepFrames}帧/参考帧"} · 循环: ${activeLoopRange?.let { "[${it.startMs},${it.endMs}]" } ?: "关"}")
+        b.appendLine("参考路: $referenceSource · 方向: $screenOrientationPref · 工具栏自动循环: " + if (autoReplay) "开" else "关")
+        b.appendLine("解码: ${decoderMode.label} · 步进: ${if (stepMode == com.example.videocompare.playback.StepMode.TIME) "${stepMs}ms" else "${stepFrames}帧/参考帧"} · A-B循环: ${activeLoopRange?.let { "[${it.startMs},${it.endMs}]" } ?: "关"}")
         b.appendLine("会话:")
         selectedUris.forEachIndexed { i, uri ->
             val m = videoMetadata[uri.toString()]
