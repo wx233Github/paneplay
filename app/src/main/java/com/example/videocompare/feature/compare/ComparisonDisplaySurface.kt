@@ -562,13 +562,16 @@ private fun CroppedComparisonSurface(
         }
         // 画布尺寸按模式区分：
         // 裁剪（同画布）模式每格是视频按比例切片，cropMatrix 用独立 x/y 缩放铺满格子——
-        // 画布长宽比 ≠ 视频(16:9)时切片被拉伸。画布必须维持 16:9（contain 最大化：
+        // 画布长宽比 ≠ 视频(16:9)时切片被拉伸/黑条。画布必须维持 16:9（contain 最大化：
         // 受限则收窄/限高并居中），与视频等比才不变形。
-        // 整帧模式每格 FIT 等比本身不拉伸，画布可铺满可用宽高最大化。
+        // 整帧模式每格 FIT 等比本身不拉伸；但横屏铺满后自适应网格排布下格子非 16:9，
+        // 16:9 视频 FIT 进出现中间黑条——横屏整帧同裁剪强制 16:9 contain；竖屏整帧保持铺满。
         val availWpx = maxWidth
         val availHpx = if (maxHeight != androidx.compose.ui.unit.Dp.Infinity) maxHeight
             else androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
-        val canvasSize = if (!fullFrame) {
+        // 横屏 = 宽 > 高；竖屏（窄高）整帧铺满显近两倍画面，横屏才受黑条困扰
+        val isWide = availWpx > availHpx
+        val canvasSize = if (!fullFrame || isWide) {
             // 16:9 contain：宽度受限取宽、高度受限取高，居中
             val wByH = availHpx * 16f / 9f
             val w = minOf(availWpx, wByH)
