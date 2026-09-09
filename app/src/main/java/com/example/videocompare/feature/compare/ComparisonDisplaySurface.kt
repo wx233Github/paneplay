@@ -560,14 +560,32 @@ private fun CroppedComparisonSurface(
         } else {
             ComparisonDisplayGeometry.regions(videos.size)
         }
-        // 铺满最大：画布占满可用宽高（不居中收窄），整帧模式每块各自等比缩放不拉伸，
-        // 内容不满的部分透出画布底色
-        val canvasHeight = if (maxHeight != androidx.compose.ui.unit.Dp.Infinity) maxHeight
+        // 画布尺寸按模式区分：
+        // 裁剪（同画布）模式每格是视频按比例切片，cropMatrix 用独立 x/y 缩放铺满格子——
+        // 画布长宽比 ≠ 视频(16:9)时切片被拉伸。画布必须维持 16:9（contain 最大化：
+        // 受限则收窄/限高并居中），与视频等比才不变形。
+        // 整帧模式每格 FIT 等比本身不拉伸，画布可铺满可用宽高最大化。
+        val availWpx = maxWidth
+        val availHpx = if (maxHeight != androidx.compose.ui.unit.Dp.Infinity) maxHeight
             else androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
-        val canvasHeight2 = maxOf(1.dp, canvasHeight)
-        val canvasWidth = maxWidth
+        val canvasSize = if (!fullFrame) {
+            // 16:9 contain：宽度受限取宽、高度受限取高，居中
+            val wByH = availHpx * 16f / 9f
+            val w = minOf(availWpx, wByH)
+            val h = w * 9f / 16f
+            w to h
+        } else {
+            availWpx to availHpx
+        }
+        val canvasWidth = canvasSize.first
+        val canvasHeight2 = maxOf(1.dp, canvasSize.second)
+        // 16:9 contain 后画布可能比可用空间窄/矮（横屏宽画布收窄、受高限制）→ 包一层居中容器
         Box(
-            Modifier.fillMaxWidth().height(canvasHeight2)
+            Modifier.fillMaxWidth().height(availHpx),
+            contentAlignment = Alignment.Center,
+        ) {
+        Box(
+            Modifier.width(canvasWidth).height(canvasHeight2)
                 .clip(RoundedCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainer),
         ) {
@@ -583,9 +601,9 @@ private fun CroppedComparisonSurface(
             val isSelected = index == selectedIndex
             Box(
                 Modifier
-                    .offset(canvasWidth * region.left, canvasHeight * region.top)
+                    .offset(canvasWidth * region.left, canvasHeight2 * region.top)
                     .width(canvasWidth * region.width)
-                    .height(canvasHeight * region.height)
+                    .height(canvasHeight2 * region.height)
                     .then(if (!isRoiMode) Modifier.pointerInput(video.id, isSelected) {
                         detectTapGestures {
                             // 点同一路在显示/隐藏间切换，点其他路切到该路并显示
@@ -639,9 +657,10 @@ private fun CroppedComparisonSurface(
                     )
                 }
             }
-        }
+            }
         }
     }
+}
 }
 
 @Composable
