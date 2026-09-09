@@ -435,8 +435,6 @@ fun CompareScreen(
     val configuration = LocalConfiguration.current
     val layout = WorkspaceLayout.resolve(configuration.screenWidthDp, configuration.screenHeightDp)
     val isLandscape = layout == WorkspaceLayout.SHORT_LANDSCAPE
-    // 同画布/同画布整帧模式：横屏下无 mini 顶栏（隐藏返回），设置键并入竖工具条顶部，画布最大化
-    val isCanvasMode = displayMode == ComparisonDisplayMode.SAME_CANVAS || displayMode == ComparisonDisplayMode.SAME_CANVAS_FULL
     val snackbarHostState = remember { SnackbarHostState() }
     val page = if (destination == AppDestination.INSPECT) ComparePage.INSPECT else ComparePage.WORKSPACE
     var isRoiMode by remember { mutableStateOf(false) }
@@ -691,52 +689,31 @@ fun CompareScreen(
             )
         }
         if (isLandscape) {
-            val isCanvasMode = displayMode == ComparisonDisplayMode.SAME_CANVAS || displayMode == ComparisonDisplayMode.SAME_CANVAS_FULL
             Column(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
                     .padding(bottom = 4.dp),
             ) {
-                if (!isCanvasMode) {
-                    // 非 canvas：mini 顶栏（返回 + 标题 + 设置）
-                    Row(
-                        Modifier.fillMaxWidth().height(40.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = onReturnHome) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回项目库")
-                        }
-                        Text(
-                            sessionName.ifBlank { "视频对比" },
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        // 横屏 mini 顶栏补设置入口（与竖屏顶栏同源弹窗）
-                        IconButton(onClick = { showSettingsSheet = true }) {
-                            Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                // 横屏统一 mini 顶栏（返回 + 标题 + 设置）：所有布局模式一致，切换布局工具栏零变化
+                Row(
+                    Modifier.fillMaxWidth().height(40.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onReturnHome) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回项目库")
+                    }
+                    Text(
+                        sessionName.ifBlank { "视频对比" },
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { showSettingsSheet = true }) {
+                        Icon(Icons.Default.Settings, "设置", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Row(Modifier.weight(1f)) {
-                    // canvas 模式：设置键浮在画布内右上（圆底+与工具栏留 12dp 间距），
-                    // 不占工具栏布局——工具栏保持贴画布顶部（相对视频 8dp，与其它模式一致）
-                    Box(Modifier.weight(1f)) {
-                        workspace()
-                        if (isCanvasMode) {
-                            Surface(
-                                shape = androidx.compose.foundation.shape.CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = (-60).dp, y = 8.dp),
-                            ) {
-                                IconButton(onClick = { showSettingsSheet = true }) {
-                                    Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
+                    Box(Modifier.weight(1f)) { workspace() }
                     toolbar(true)
                 }
             }
@@ -1591,6 +1568,8 @@ internal fun VideoPane(
     val density = androidx.compose.ui.platform.LocalDensity.current
     // 进度条容器窗口坐标：窗口级 Popup 预览跟随拖动拇指定位，且不被视频 clip 限制
     var trackBounds by remember(video.id) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    // 帧 Box 窗口原点：预览 Popup 用 TopStart + 相对 offset，锚在帧 Box（稳定，不随轨道宽度变化）
+    var paneOrigin by remember(video.id) { mutableStateOf(androidx.compose.ui.unit.IntOffset.Zero) }
     // 单路音量条页面级互斥：状态提升到 Activity，同一时间最多一个 tile 展开
     val sourceVolOpen = controls.sourceVolumeOpenFor == video.id
     var moreMenuOpen by remember(video.id) { mutableStateOf(false) }
@@ -1651,6 +1630,7 @@ internal fun VideoPane(
                 val frameHeight = if (stretch) maxHeight else maxWidth * 0.5625f
                 Box(
                     Modifier.fillMaxWidth().height(frameHeight)
+                        .onGloballyPositioned { paneOrigin = androidx.compose.ui.unit.IntOffset(it.positionInWindow().x.toInt(), it.positionInWindow().y.toInt()) }
                         .then(if (!isRoiMode) Modifier.transformable(transformableState, canPan = { zoomScale > 1f }) else Modifier)
                         .pointerInput(video.id, isRoiMode, roiRect) {
                             detectTapGestures(
@@ -1858,48 +1838,6 @@ internal fun VideoPane(
                                     controls.loopEndMs,
                                     Modifier.fillMaxSize(),
                                 )
-                                // 单路 seek 预览：Popup 以轨道为锚（BottomCenter 平台对齐 = 水平精确居中），
-                                // offset 上提「轨道高+间隙」= 预览底贴轨道顶上方，不盖条；不被 tile clip 限制
-                                if (controls.sourceSeekPreviewFor == video.id) {
-                                    val previewFrame = controls.sourceSeekPreview?.frames?.firstOrNull()
-                                    // 拖动开始时冻结定位/尺寸：右侧时间文本宽度随拖动变化会微移轨道中心，
-                                    // 不冻结则悬浮图左右抖动；cfg/density 变化时重算兑底
-                                    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-                                    val d = density
-                                    val geo = remember(controls.sourceSeekPreviewFor, video.id, cfg) {
-                                        trackBounds?.let { tr ->
-                                            val gapPx = with(d) { 10.dp.toPx() }
-                                            val availAbove = (tr.top - gapPx).coerceAtLeast(0f)
-                                            val fitWdp = availAbove / d.density * (200f / 112f)
-                                            val pw = minOf(340f, fitWdp).toInt().dp.coerceIn(120.dp, 340.dp)
-                                            val sw = with(d) { cfg.screenWidthDp.dp.toPx() }
-                                            val pxW = with(d) { pw.toPx() }
-                                            val winX = (sw / 2f - pxW / 2f).coerceIn(0f, (sw - pxW).coerceAtLeast(0f))
-                                            Triple(pw, (winX - (tr.center.x - pxW / 2f)).toInt(), with(d) { 58.dp.toPx() }.toInt())
-                                        }
-                                    }
-                                    if (geo != null) {
-                                        val (previewW, shiftX, liftPx) = geo
-                                        val previewH = previewW * (112f / 200f)
-                                        androidx.compose.ui.window.Popup(
-                                            alignment = Alignment.BottomCenter,
-                                            offset = androidx.compose.ui.unit.IntOffset(shiftX, -liftPx),
-                                            properties = androidx.compose.ui.window.PopupProperties(focusable = false),
-                                        ) {
-                                            Surface(
-                                                shape = RoundedCornerShape(16.dp),
-                                                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
-                                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                            ) {
-                                                if (previewFrame != null) {
-                                                    PreviewFrame(previewFrame.bitmap, previewFrame.label, Modifier.width(previewW))
-                                                } else {
-                                                    Box(Modifier.width(previewW).height(previewH))
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
                             }
                             Text(
                                 "${formatTime(dragTimeMs ?: controls.sourcePositionMs(video.id))}/${formatDuration(controls.sourceDurationMs(video.id))}",
@@ -2082,6 +2020,48 @@ internal fun VideoPane(
                             color = Color.White,
                             style = MaterialTheme.typography.labelSmall,
                         )
+                    }
+                    // 单路 seek 预览：锚在帧 Box（TopStart + 相对 offset）。帧 Box 尺寸/位置拖动期间不变，
+                    // 右侧时间文本宽度变化不再带动弹窗左右抖动；屏顶放不下时等比缩小
+                    if (controls.sourceSeekPreviewFor == video.id) {
+                        val previewFrame = controls.sourceSeekPreview?.frames?.firstOrNull()
+                        val tr = trackBounds
+                        if (tr != null) {
+                            val gapPx = with(density) { 10.dp.toPx() }
+                            // 尺寸按拖动起始冻结：remember(dragKey) 拖动期间不重算
+                            val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+                            val geo = remember(controls.sourceSeekPreviewFor, video.id, cfg) {
+                                val availAbove = (tr.top - gapPx).coerceAtLeast(0f)
+                                val fitWdp = availAbove / density.density * (200f / 112f)
+                                val pw = minOf(340f, fitWdp).toInt().dp.coerceIn(120.dp, 340.dp)
+                                val sw = with(density) { cfg.screenWidthDp.dp.toPx() }
+                                val pxW = with(density) { pw.toPx() }
+                                val pxH = pxW * 112f / 200f
+                                // 窗口绝对位：水平屏幕居中；预览底贴轨道顶上方 gap
+                                val winX = (sw / 2f - pxW / 2f).coerceIn(0f, (sw - pxW).coerceAtLeast(0f))
+                                val winY = (tr.top - pxH - gapPx).coerceAtLeast(0f)
+                                Triple(pw, winX.toInt() - paneOrigin.x, winY.toInt() - paneOrigin.y)
+                            }
+                            val (previewW, ox, oy) = geo
+                            val previewH = previewW * (112f / 200f)
+                            androidx.compose.ui.window.Popup(
+                                alignment = Alignment.TopStart,
+                                offset = androidx.compose.ui.unit.IntOffset(ox, oy),
+                                properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                ) {
+                                    if (previewFrame != null) {
+                                        PreviewFrame(previewFrame.bitmap, previewFrame.label, Modifier.width(previewW))
+                                    } else {
+                                        Box(Modifier.width(previewW).height(previewH))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
