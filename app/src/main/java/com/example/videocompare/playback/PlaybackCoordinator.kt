@@ -108,6 +108,19 @@ class PlaybackCoordinator(
     fun isSourceDetached(sourceId: String): Boolean = sourceId in detachedSourceIds
 
     /**
+     * 自动循环重播专用：单路回开头并续播。与 seekSource 的差别：
+     * ① 不改独立标记（异步档路循环不能被误转成 detached）；
+     * ② 不看旧播放态直接 play（ENDED 路 isPlaying=false，走 seekSource 会落成暂停停在首帧）。
+     */
+    fun replaySource(sourceId: String, nowMs: Long = 0L) {
+        val player = playersById[sourceId] ?: return
+        pendingReseekTargets.remove(sourceId)
+        lastExplicitSeekAtMs[sourceId] = nowMs
+        player.seekTo(0L)
+        player.play()
+    }
+
+    /**
      * 步进专用轻量定位（连发场景）：各路直接 seekTo 同一逻辑目标、记节流时间防纠偏，
      * 不走 pause/排队/统一恢复时序——350ms 连发下完整时序 settle 不齐，inFlightSeek
      * 常挂会吞掉后续 playAt（表现=缓冲常驻、松手不恢复）。

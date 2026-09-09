@@ -7,6 +7,33 @@ import org.junit.Test
 
 class PlaybackCoordinatorTest {
     @Test
+    fun replaySourceResumesFromStartWithoutDetaching() {
+        // 自动循环：ENDED 路 isPlaying=false，重播不得落成暂停；异步档路不得被误标独立
+        val player = FakePlayer("video-0", 10_000L, positionMs = 9_900L)
+        val coordinator = PlaybackCoordinator(listOf(player))
+
+        coordinator.replaySource("video-0", nowMs = 100L)
+
+        assertTrue(player.isPlaying)
+        assertEquals(0L, player.positionMs)
+        assertFalse(coordinator.isSourceDetached("video-0"))
+    }
+
+    @Test
+    fun replaySourceKeepsDetachedMarkOnAlreadyDetachedRoute() {
+        // 独立路循环后仍是独立
+        val player = FakePlayer("video-0", 10_000L, positionMs = 9_900L)
+        val coordinator = PlaybackCoordinator(listOf(player))
+        coordinator.seekSource("video-0", 0L)
+
+        coordinator.replaySource("video-0", nowMs = 100L)
+
+        assertTrue(coordinator.isSourceDetached("video-0"))
+        assertTrue(player.isPlaying)
+        assertEquals(0L, player.positionMs)
+    }
+
+    @Test
     fun pausedSourceSeekDoesNotStartPlayback() {
         val player = FakePlayer("video-0", 10_000L)
         val coordinator = PlaybackCoordinator(listOf(player))

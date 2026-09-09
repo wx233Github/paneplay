@@ -340,7 +340,7 @@ class MainActivity : ComponentActivity() {
     }
     /** 循环播放：播完自动重播（工具栏开关，不持久化） */
     private var autoReplay by mutableStateOf(false)
-    private var lastAutoReplayAtMs = 0L
+    private val lastAutoReplayAtMs = mutableMapOf<String, Long>()
     /** 「回到上次播放状态」应用后暂存位置：恢复定位完成前 saveSession 不覆写磁盘位置 */
     private var resumeStoredPositions: List<Long>? = null
     private var resumeStoredDetached: List<String>? = null
@@ -749,6 +749,8 @@ class MainActivity : ComponentActivity() {
                          onReturnHome = {
                             coordinator.pause()
                             isPlaying = false
+                            // 循环播放只在本次工作区会话内有效，不跨会话残留
+                            autoReplay = false
                             // 离开前保存当前每路位置/独立/播停态，「回到上次播放状态」下次恢复用
                             saveSession()
                             appDestination = AppDestination.PROJECTS
@@ -1173,6 +1175,8 @@ class MainActivity : ComponentActivity() {
         crashReporter.record("load:start count=${uris.size}")
         coordinator.pause()
         mediaLoadJob?.cancel()
+        // 新会话不继承上个会话的工具栏循环开关
+        autoReplay = false
         playbackSession = PlaybackSessionState(isPlaying = false, positionMs = 0L)
         selectedUris.clear()
         markers.clear()
@@ -1590,20 +1594,19 @@ class MainActivity : ComponentActivity() {
                     updatePlaybackState(sourceId, playbackState == Player.STATE_BUFFERING, null)
                     if (playbackState == Player.STATE_ENDED && selectedUris.size >= 2) {
                         if (autoReplay) {
-                            // 视频循环播放：播完自动重播。独立(detached)路只重播自己，不打扰同步集合；
-                            // 同步集合需全部非独立路都 ENDED 才整体回开头重播，并节流防多路连续 ENDED 重复触发
+                            // 视频循环播放：播完自动重播（按路节流，防多路连续 ENDED 互吞触发）。
+                            // 异步档/独立路：每路播完各自回开头重播（长短不一互不等待，不误转 detached）；
+                            // 同步档：同步集合全部非独立路都 ENDED 才整体回开头重播
                             val now2 = SystemClock.elapsedRealtime()
-                            if (now2 - lastAutoReplayAtMs > 800L) {
-                                val isDetachedSrc = coordinator.isSourceDetached(sourceId)
-                                if (isDetachedSrc) {
-                                    lastAutoReplayAtMs = now2
-                                    coordinator.seekSource(sourceId, 0L, nowMs = now2)
+                            if (now2 - (lastAutoReplayAtMs[sourceId] ?: 0L) > 800L) {
+                                lastAutoReplayAtMs[sourceId] = now2
+                                if (allSourcesAsync || coordinator.isSourceDetached(sourceId)) {
+                                    coordinator.replaySource(sourceId, now2)
                                 } else {
                                     val syncAllEnded = players.take(selectedUris.size).withIndex().all { (i, p) ->
                                         coordinator.isSourceDetached("video-$i") || p.playbackState == Player.STATE_ENDED
                                     }
                                     if (syncAllEnded) {
-                                        lastAutoReplayAtMs = now2
                                         userWantsPlaying = true
                                         isPlaying = true
                                         seek(0L, resume = true)

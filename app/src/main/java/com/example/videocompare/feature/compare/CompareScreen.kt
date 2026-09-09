@@ -685,7 +685,6 @@ fun CompareScreen(
                     onControlDrawerOpenChange(true)
                 },
                 onOpenInspect = { onNavigate(AppDestination.INSPECT) },
-                onBackHome = onReturnHome,
                 onOpenSettings = { showSettingsSheet = true },
                 onPopoverOpen = { controls.onSourceVolumeOpenChange(null) },
             )
@@ -1009,9 +1008,7 @@ internal fun WorkspaceToolbar(
     onToggleScreenOrientation: () -> Unit,
     onOpenControl: () -> Unit,
     onOpenInspect: () -> Unit,
-    /** 横屏：返回项目库（顶栏已撤，返回键入工具条顶部固定区） */
-    onBackHome: () -> Unit = {},
-    /** 横屏：打开设置弹窗（顶栏已撤，设置键入工具条底部固定区） */
+    /** 横屏：打开设置弹窗（顶栏已撤，设置键在工具条顶部固定区） */
     onOpenSettings: () -> Unit = {},
     /** 任一弹层（音量/亮度 popover）打开时回调：用于页面级互斥（关单路音量条等）。 */
     onPopoverOpen: () -> Unit = {},
@@ -1177,11 +1174,11 @@ internal fun WorkspaceToolbar(
         }
     ) {
         if (vertical) {
-            // 横屏右置纵向：上固定返回+播放，中间滑动，下固定设置+布局（高度跟随可用空间，键多时可滑）。
-            // 横屏无顶栏（Option A）：返回/设置并入工具条固定区，全布局模式一致，切换零变化
+            // 横屏右置纵向：上固定设置+播放，中间滑动，下固定布局（高度跟随可用空间，键多时可滑）。
+            // 横屏无顶栏、无返回键（系统返回手势回项目库），设置键在顶部固定区，全布局模式一致
             Column(Modifier.fillMaxHeight().padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = onBackHome) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回项目库", modifier = Modifier.size(20.dp))
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 playButton()
                 val vScroll = rememberScrollState()
@@ -1208,9 +1205,6 @@ internal fun WorkspaceToolbar(
                             )
                         }
                     }
-                }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 layoutButton()
             }
