@@ -618,33 +618,38 @@ fun CompareScreen(
         )
     }
     Box(Modifier.fillMaxSize()) {
-    // 翻页变换只作用于「离场的那一层」：向右滑出 + 圆角 + 轻缩小 + 阴影
+    // 翻页变换只作用于「离场的那一层」，单个 graphicsLayer 内部分支：
+    // 不换 modifier 实例（换块会重建 RenderNode，落地闪的嫌疑之一）；
+    // 离场分支未触及的属性显式归零（GraphicsLayerScope 属性跨块残留）
     val flipModifier = Modifier.graphicsLayer {
         val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
-        val scale = PredictiveBackMotion.foregroundScale(p)
-        scaleX = scale
-        scaleY = scale
-        translationX = PredictiveBackMotion.foregroundSlidePx(p, size.width)
-        shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p).dp)
-        clip = true
-        shadowElevation = PredictiveBackMotion.foregroundShadowDp(p).dp.toPx()
-    }
-    // 底层「由远及近」（第一版样式）：被露出的页从 0.9 缩放/半透随手势回正，
-    // 翻页结束时正好回到原位——与前台页切换在同一帧完成，无残留变换；
-    // 只在手势进行中生效：静止时恒 identity，避免 TextureView 长期按缩放渲染（落地闪的根源）
-    val backgroundSettleModifier = Modifier.graphicsLayer {
-        val p = predictiveBackProgress.value
-        val s = PredictiveBackMotion.backgroundScale(p)
-        scaleX = s
-        scaleY = s
-        alpha = PredictiveBackMotion.backgroundAlpha(p)
+        if (page == ComparePage.WORKSPACE) {
+            // 离场页：向右滑出 + 圆角 + 轻缩小 + 阴影
+            val scale = PredictiveBackMotion.foregroundScale(p)
+            scaleX = scale
+            scaleY = scale
+            translationX = PredictiveBackMotion.foregroundSlidePx(p, size.width)
+            shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p).dp)
+            clip = true
+            shadowElevation = PredictiveBackMotion.foregroundShadowDp(p).dp.toPx()
+            alpha = 1f
+        } else if (predictiveFlipOn) {
+            // 底层「由远及近」（第一版样式）：0.9 缩放/半透随手势回正；只随手势生效
+            val s = PredictiveBackMotion.backgroundScale(p)
+            scaleX = s
+            scaleY = s
+            alpha = PredictiveBackMotion.backgroundAlpha(p)
+            translationX = 0f
+            clip = false
+            shadowElevation = 0f
+        } else {
+            // 静止：恒 identity
+            scaleX = 1f; scaleY = 1f; alpha = 1f
+            translationX = 0f; clip = false; shadowElevation = 0f
+        }
     }
     Scaffold(
-        // 播放器→项目库：整个工作区页滑走；检查页在顶层时底层由远及近
-        modifier = when (page) {
-            ComparePage.WORKSPACE -> flipModifier
-            ComparePage.INSPECT -> if (predictiveFlipOn) backgroundSettleModifier else Modifier
-        },
+        modifier = flipModifier,
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {},
         topBar = {

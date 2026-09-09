@@ -649,6 +649,63 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val homeSessions = remember(sessionRevision) { sessionStore.loadAll() }
+                // 项目库常驻底层（同一实例）：播放器→项目库翻页直接露出它——
+                // 放在 if/else 分支里手势期间根本没组合，露出来的是窗口白底；
+                // 「由远及近」只随手势生效，静止恒 identity；落地不换实例（不闪）
+                Box(
+                    Modifier.fillMaxSize().then(
+                        if (predictiveFlipOn && !controlDrawerOpen && appDestination == AppDestination.COMPARE)
+                            Modifier.graphicsLayer {
+                                val p = predictiveProgress.floatValue
+                                scaleX = com.example.videocompare.navigation.PredictiveBackMotion.backgroundScale(p)
+                                scaleY = com.example.videocompare.navigation.PredictiveBackMotion.backgroundScale(p)
+                                alpha = com.example.videocompare.navigation.PredictiveBackMotion.backgroundAlpha(p)
+                            }
+                        else Modifier
+                    ),
+                ) {
+                HomeScreen(
+                    onSelectVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
+                    sessions = homeSessions,
+                    crashReportAvailable = crashReporter.hasReport(),
+                    onExportCrashReport = ::exportCrashReport,
+                    onExportRuntimeLog = ::exportRuntimeLog,
+                    onMarkLog = ::markRuntimeLog,
+                    exportFeedback = exportFeedback,
+                    onDismissExportFeedback = { exportFeedback = null },
+                    onRestoreRecentSession = { session ->
+                        if (SessionRestorePolicy.restoreAfterUserSelection()) restoreSession(session)
+                    },
+                    onDeleteSession = { session ->
+                        sessionStore.delete(session.id)
+                        sessionRevision++
+                    },
+                    onRenameSession = { session, name ->
+                        sessionStore.rename(session.id, name)
+                        sessionRevision++
+                    },
+                    themeMode = themeMode,
+                    onThemeModeChange = { mode ->
+                        themeMode = mode
+                        getPreferences(MODE_PRIVATE).edit().putString("theme_mode", mode.name).apply()
+                    },
+                    palette = palette,
+                    onPaletteChange = { p ->
+                        palette = p
+                        getPreferences(MODE_PRIVATE).edit().putString("app_palette", p.name).apply()
+                    },
+                    screenOrientation = screenOrientationPref,
+                    onScreenOrientationChange = ::setOrientationPref,
+                    decoderMode = decoderMode,
+                    onDecoderModeChange = ::applyDecoderMode,
+                    resumeLastState = resumeLastState,
+                    onResumeLastStateChange = ::persistResumeLastState,
+                    predictiveBackEnabled = predictiveBackEnabled,
+                    onPredictiveBackEnabledChange = ::persistPredictiveBack,
+                    statusMessage = statusMessage,
+                    onDismissStatus = { statusMessage = null },
+                )
+                }
                 if (selectedUris.size >= 2 && appDestination != AppDestination.PROJECTS) {
                     CompareScreen(
                         destination = appDestination,
@@ -1081,63 +1138,6 @@ class MainActivity : ComponentActivity() {
                             saveSession()
                         },
                       )
-                } else {
-                    // 项目库常驻底层（同一实例）：播放器→项目库翻页直接露出它，
-                    // 不再换手第二份实例（落地闪一下的根源）；「由远及近」只随手势生效
-                    Box(
-                        Modifier.fillMaxSize().then(
-                            if (predictiveFlipOn && !controlDrawerOpen && appDestination == AppDestination.COMPARE)
-                                Modifier.graphicsLayer {
-                                    val p = predictiveProgress.floatValue
-                                    scaleX = com.example.videocompare.navigation.PredictiveBackMotion.backgroundScale(p)
-                                    scaleY = com.example.videocompare.navigation.PredictiveBackMotion.backgroundScale(p)
-                                    alpha = com.example.videocompare.navigation.PredictiveBackMotion.backgroundAlpha(p)
-                                }
-                            else Modifier
-                        ),
-                    ) {
-                    HomeScreen(
-                         onSelectVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
-                        sessions = homeSessions,
-                        crashReportAvailable = crashReporter.hasReport(),
-                        onExportCrashReport = ::exportCrashReport,
-                        onExportRuntimeLog = ::exportRuntimeLog,
-                        onMarkLog = ::markRuntimeLog,
-                        exportFeedback = exportFeedback,
-                        onDismissExportFeedback = { exportFeedback = null },
-                        onRestoreRecentSession = { session ->
-                            if (SessionRestorePolicy.restoreAfterUserSelection()) restoreSession(session)
-                        },
-                        onDeleteSession = { session ->
-                            sessionStore.delete(session.id)
-                            sessionRevision++
-                        },
-                        onRenameSession = { session, name ->
-                            sessionStore.rename(session.id, name)
-                            sessionRevision++
-                        },
-                        themeMode = themeMode,
-                        onThemeModeChange = { mode ->
-                            themeMode = mode
-                            getPreferences(MODE_PRIVATE).edit().putString("theme_mode", mode.name).apply()
-                        },
-                        palette = palette,
-                        onPaletteChange = { p ->
-                            palette = p
-                            getPreferences(MODE_PRIVATE).edit().putString("app_palette", p.name).apply()
-                        },
-                        screenOrientation = screenOrientationPref,
-                        onScreenOrientationChange = ::setOrientationPref,
-                        decoderMode = decoderMode,
-                        onDecoderModeChange = ::applyDecoderMode,
-                        resumeLastState = resumeLastState,
-                        onResumeLastStateChange = ::persistResumeLastState,
-                        predictiveBackEnabled = predictiveBackEnabled,
-                        onPredictiveBackEnabledChange = ::persistPredictiveBack,
-                        statusMessage = statusMessage,
-                        onDismissStatus = { statusMessage = null },
-                    )
-                    }
                 }
             }
         }

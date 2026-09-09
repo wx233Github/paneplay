@@ -59,8 +59,15 @@ class PredictiveBackMotionTest {
             PredictiveBackMotion.CORNER_RADIUS_DP,
             PredictiveBackMotion.foregroundCornerRadiusDp(1f), 1e-6f,
         )
-        // 圆角随滑动分数（前段快），拖动早段就要有可见圆角
-        assertTrue(PredictiveBackMotion.foregroundCornerRadiusDp(0.25f) > 0.3f * PredictiveBackMotion.CORNER_RADIUS_DP)
+        // 手势前半程就长到全值：0.5 进度时必须已满圆角，拖动早段就要明显
+        assertEquals(
+            PredictiveBackMotion.CORNER_RADIUS_DP,
+            PredictiveBackMotion.foregroundCornerRadiusDp(0.5f), 1e-6f,
+        )
+        assertEquals(
+            PredictiveBackMotion.CORNER_RADIUS_DP * 0.5f,
+            PredictiveBackMotion.foregroundCornerRadiusDp(0.25f), 1e-4f,
+        )
     }
 
     @Test

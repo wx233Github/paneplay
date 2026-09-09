@@ -13,7 +13,7 @@ package com.example.videocompare.navigation
 object PredictiveBackMotion {
 
     /** 离场页圆角半径（dp），对齐参考效果的明显大圆角 */
-    const val CORNER_RADIUS_DP = 40f
+    const val CORNER_RADIUS_DP = 48f
 
     /** 离场页最大缩小量（1 → 0.94） */
     private const val SHRINK = 0.06f
@@ -41,10 +41,10 @@ object PredictiveBackMotion {
     fun foregroundScale(progress: Float): Float = 1f - SHRINK * clamp(progress)
 
     /**
-     * 离场页圆角（dp）：随滑动分数长出（缓动曲线前段快，圆角早早可见），静止时为 0。
+     * 离场页圆角（dp）：手势前半程就长到全值（参考图中段已是完整圆角），静止时为 0。
      */
     fun foregroundCornerRadiusDp(progress: Float): Float =
-        CORNER_RADIUS_DP * slideFraction(progress)
+        CORNER_RADIUS_DP * kotlin.math.min(1f, clamp(progress) * 2f)
 
     /** 离场页阴影（dp） */
     fun foregroundShadowDp(progress: Float): Float = SHADOW_DP * clamp(progress)
