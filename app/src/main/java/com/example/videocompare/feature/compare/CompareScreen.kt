@@ -299,7 +299,11 @@ private fun ComparisonTopBar(
 @Composable
 fun CompareScreen(
     destination: AppDestination,
-    predictiveBackProgress: Float = 0f,
+    /** 逐帧进度：只在 graphicsLayer 绘制期读，不参与组合（每帧重组整页是不流畅的根源） */
+    predictiveBackProgress: androidx.compose.runtime.State<Float> =
+        androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) },
+    /** 粗粒度开关：手势是否进行中（决定父页要不要挂载）；组合期只读这个 */
+    predictiveFlipOn: Boolean = false,
     onNavigate: (AppDestination) -> Unit,
     controlDrawerOpen: Boolean,
     sessionName: String = "",
@@ -615,40 +619,22 @@ fun CompareScreen(
         )
     }
     Box(Modifier.fillMaxSize()) {
-    // 翻页底层：检查→播放器时真实工作区从 0.9 缩放/半透/左偏随手势回正（层次推进，非平移）
-    if (predictiveBackProgress > 0f && page == ComparePage.INSPECT) {
-        Box(Modifier.fillMaxSize().graphicsLayer {
-            val p = predictiveBackProgress
-            scaleX = PredictiveBackMotion.backgroundScale(p)
-            scaleY = PredictiveBackMotion.backgroundScale(p)
-            alpha = PredictiveBackMotion.backgroundAlpha(p)
-            translationX = PredictiveBackMotion.backgroundParallaxPx(p, size.width)
-        }) { workspace() }
+    // 父页静止挂在下层：不缩放、不加圆角、无视差（系统预测返回的层次）
+    if (predictiveFlipOn && page == ComparePage.INSPECT) {
+        Box(Modifier.fillMaxSize()) { workspace() }
     }
     Scaffold(
-        modifier = Modifier
-            .graphicsLayer {
-                val p = predictiveBackProgress
-                translationX = PredictiveBackMotion.foregroundSlidePx(p, size.width)
-                alpha = PredictiveBackMotion.foregroundAlpha(p)
-            }
-            // 滑出页左缘阴影落在已露出的前一页上（图形层不裁切，可画在页外）
-            .drawWithContent {
-                drawContent()
-                val shadowAlpha = PredictiveBackMotion.edgeShadowAlpha(predictiveBackProgress)
-                if (shadowAlpha > 0.001f) {
-                    val strip = 32.dp.toPx()
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = shadowAlpha)),
-                            startX = -strip,
-                            endX = 0f,
-                        ),
-                        topLeft = androidx.compose.ui.geometry.Offset(-strip, 0f),
-                        size = androidx.compose.ui.geometry.Size(strip, size.height),
-                    )
-                }
-            },
+        // 被操作的是离场的当前页：向右滑出 + 圆角 + 轻缩小 + 阴影
+        modifier = Modifier.graphicsLayer {
+            val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
+            val scale = PredictiveBackMotion.foregroundScale(p)
+            scaleX = scale
+            scaleY = scale
+            translationX = PredictiveBackMotion.foregroundSlidePx(p, size.width)
+            shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p).dp)
+            clip = true
+            shadowElevation = PredictiveBackMotion.foregroundShadowDp(p).dp.toPx()
+        },
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {},
         topBar = {

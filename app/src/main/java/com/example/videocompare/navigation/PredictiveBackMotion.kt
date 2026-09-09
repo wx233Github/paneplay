@@ -3,44 +3,46 @@ package com.example.videocompare.navigation
 /**
  * 返回预测「翻页」动效参数单一真源。
  *
- * 观感来自三件事，缺一件就变成生硬平移：
- * 1. 跟手曲线非线性（起手快、收尾稳，对应 AndroidX Emphasized）；
- * 2. 底层前一页从 0.9 缩放 + 半透明随手势回正（层次推进）；
- * 3. 滑出页左缘一道阴影落在露出的前一页上（边缘衔接）。
+ * 对齐系统级预测返回的层次（Android 12+ back-to-home / Material 预测返回）：
+ * - **离场的当前页**才是被操作的对象：向右滑出 + 圆角 + 轻微缩小 + 阴影；
+ * - **底下的父页**静止不动（不缩放、不加圆角、无视差），只负责被露出来。
+ * 早期版本把缩放/视差做在父页上，既不像系统动效，也让父页每帧重算变换。
  *
  * 纯 Kotlin 计算，便于 JVM 单测锁死端点与单调性（不引入 Compose 依赖）。
  */
 object PredictiveBackMotion {
+
+    /** 离场页圆角半径（dp），与系统 back-to-home 的 28dp 对齐 */
+    const val CORNER_RADIUS_DP = 28f
+
+    /** 离场页最大缩小量（1 → 0.94） */
+    private const val SHRINK = 0.06f
+
+    /** 离场页阴影强度（dp），滑到最远时最浓 */
+    private const val SHADOW_DP = 12f
 
     private fun clamp(progress: Float): Float =
         progress.takeIf { !it.isNaN() }?.coerceIn(0f, 1f) ?: 0f
 
     /**
      * 跟手缓动：二次 ease-out（`p(2-p)`）。
-     * 拖动一半时页面已走出 75% 行程，收尾段变慢 → 手指与画面不再脱节。
+     * 拖动过半就走完 75% 行程，收尾变慢 → 手指与画面不脱节（线性跟手是"生硬"主因）。
      */
     fun slideFraction(progress: Float): Float {
         val p = clamp(progress)
         return p * (2f - p)
     }
 
-    /** 底层前一页缩放：0 → 0.9，1 → 1.0 */
-    fun backgroundScale(progress: Float): Float = 0.9f + 0.1f * clamp(progress)
-
-    /** 底层前一页不透明度：0 → 0.75，1 → 1.0（配合缩放做「由远及近」） */
-    fun backgroundAlpha(progress: Float): Float = 0.75f + 0.25f * clamp(progress)
-
-    /** 底层前一页视差位移（px）：起始左偏 8% 页宽，随手势滑回 0，与顶层同向 */
-    fun backgroundParallaxPx(progress: Float, pageWidthPx: Float): Float =
-        (slideFraction(progress) - 1f) * 0.08f * pageWidthPx
-
-    /** 顶层当前页滑出位移（px） */
+    /** 离场页滑出位移（px）：结束时整页离屏 */
     fun foregroundSlidePx(progress: Float, pageWidthPx: Float): Float =
         slideFraction(progress) * pageWidthPx
 
-    /** 顶层当前页不透明度：滑到最远淡出到 0.15，避免「突然消失」 */
-    fun foregroundAlpha(progress: Float): Float = 1f - 0.85f * clamp(progress)
+    /** 离场页缩放：0 → 1.0，1 → 0.94 */
+    fun foregroundScale(progress: Float): Float = 1f - SHRINK * clamp(progress)
 
-    /** 滑出页左缘阴影强度：中段最浓，手势结束时归零（页面已离场） */
-    fun edgeShadowAlpha(progress: Float): Float = 0.3f * kotlin.math.sin(clamp(progress) * Math.PI.toFloat())
+    /** 离场页圆角（dp）：随手势长出来，静止时为 0（不影响正常渲染路径） */
+    fun foregroundCornerRadiusDp(progress: Float): Float = CORNER_RADIUS_DP * clamp(progress)
+
+    /** 离场页阴影（dp） */
+    fun foregroundShadowDp(progress: Float): Float = SHADOW_DP * clamp(progress)
 }

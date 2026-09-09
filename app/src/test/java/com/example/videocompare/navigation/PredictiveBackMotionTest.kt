@@ -5,8 +5,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 翻页动效参数契约：端点必须落在语义值上，中间段必须单调推进。
- * 回归表现=手势拖一半页面才走一点点（线性观感）或松手后底层页没回正。
+ * 翻页动效参数契约：变换只落在离场的当前页上，父页保持静止（系统预测返回的层次）。
+ * 回归表现＝拖一半页面才走一点点（线性跟手），或父页跟着被缩放（观感不对）。
  */
 class PredictiveBackMotionTest {
 
@@ -29,13 +29,19 @@ class PredictiveBackMotionTest {
     }
 
     @Test
-    fun backgroundSettlesToIdentityAtEnd() {
-        assertEquals(0.9f, PredictiveBackMotion.backgroundScale(0f), 1e-6f)
-        assertEquals(1f, PredictiveBackMotion.backgroundScale(1f), 1e-6f)
-        assertEquals(0.75f, PredictiveBackMotion.backgroundAlpha(0f), 1e-6f)
-        assertEquals(1f, PredictiveBackMotion.backgroundAlpha(1f), 1e-6f)
-        // 结束时视差必须归零，否则底层页留在一半位置
-        assertEquals(0f, PredictiveBackMotion.backgroundParallaxPx(1f, 1080f), 1e-3f)
+    fun leavingPageCarriesAllTheTransform() {
+        // 滑出：结束时整页离屏
+        assertEquals(0f, PredictiveBackMotion.foregroundSlidePx(0f, 1080f), 1e-3f)
+        assertEquals(1080f, PredictiveBackMotion.foregroundSlidePx(1f, 1080f), 1e-3f)
+        // 圆角与阴影随进度长出，静止时为 0（不污染正常渲染路径）
+        assertEquals(0f, PredictiveBackMotion.foregroundCornerRadiusDp(0f), 1e-6f)
+        assertEquals(PredictiveBackMotion.CORNER_RADIUS_DP,
+            PredictiveBackMotion.foregroundCornerRadiusDp(1f), 1e-3f)
+        assertEquals(0f, PredictiveBackMotion.foregroundShadowDp(0f), 1e-6f)
+        assertTrue(PredictiveBackMotion.foregroundShadowDp(1f) > 0f)
+        // 离场页只轻缩小，不能缩成一团
+        assertEquals(1f, PredictiveBackMotion.foregroundScale(0f), 1e-6f)
+        assertTrue(PredictiveBackMotion.foregroundScale(1f) in 0.9f..0.98f)
     }
 
     @Test
@@ -43,12 +49,6 @@ class PredictiveBackMotionTest {
         assertEquals(1f, PredictiveBackMotion.slideFraction(2f), 1e-6f)
         assertEquals(0f, PredictiveBackMotion.slideFraction(-3f), 1e-6f)
         assertEquals(0f, PredictiveBackMotion.slideFraction(Float.NaN), 1e-6f)
-    }
-
-    @Test
-    fun edgeShadowPeaksMidGestureAndVanishesAtEnds() {
-        assertEquals(0f, PredictiveBackMotion.edgeShadowAlpha(0f), 1e-3f)
-        assertEquals(0f, PredictiveBackMotion.edgeShadowAlpha(1f), 1e-3f)
-        assertTrue(PredictiveBackMotion.edgeShadowAlpha(0.5f) > 0f)
+        assertEquals(0f, PredictiveBackMotion.foregroundCornerRadiusDp(Float.NaN), 1e-6f)
     }
 }
