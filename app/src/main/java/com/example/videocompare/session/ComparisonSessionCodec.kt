@@ -38,11 +38,13 @@ object ComparisonSessionCodec {
         session.lastPositions.joinToString(","),
         session.detachedSources.joinToString(","),
         session.lastPlaying.toString(),
+        session.autoReplay.toString(),
+        session.asyncMode.toString(),
     ).joinToString("|")
 
     fun decode(raw: String): ComparisonSession {
         val parts = raw.split("|")
-        require(parts.size in 6..34) { "Invalid comparison session." }
+        require(parts.size in 6..36) { "Invalid comparison session." }
         val hasMetadata = parts.size >= 9
         val offset = if (hasMetadata) 3 else 0
         val legacyLoopStart = parts.getOrNull(offset + 17)?.toLongOrNull() ?: -1L
@@ -115,6 +117,8 @@ object ComparisonSessionCodec {
             lastPositions = parts.getOrNull(offset + 28)?.split(",")?.filter(String::isNotEmpty)?.mapNotNull(String::toLongOrNull) ?: emptyList(),
             detachedSources = parts.getOrNull(offset + 29)?.split(",")?.filter(String::isNotEmpty) ?: emptyList(),
             lastPlaying = parts.getOrNull(offset + 30)?.toBooleanStrictOrNull() ?: false,
+            autoReplay = parts.getOrNull(offset + 31)?.toBooleanStrictOrNull() ?: false,
+            asyncMode = parts.getOrNull(offset + 32)?.toBooleanStrictOrNull() ?: false,
         )
     }
 

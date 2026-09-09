@@ -1846,7 +1846,9 @@ class MainActivity : ComponentActivity() {
                             coordinator.seekSource(loopTarget, activeLoop.startMs, nowMs = SystemClock.elapsedRealtime())
                         }
                     }
-                } else if (isPlaying && !seekApplying && activePlayersReady) {
+                } else if (!allSourcesAsync && isPlaying && !seekApplying && activePlayersReady) {
+                    // 异步档不做漂移纠偏：各路自由自走（自动循环把短路回 0 后，按逻辑轴算预期位
+                    // 会落到片尾 clamp 值，2s 节流一过就 reseek 回片尾 → ENDED → 循环死循环尾部缓冲）
                     coordinator.correctDrift(logicalPositionMs, nowMs = SystemClock.elapsedRealtime())
                 }
                 delay(loopDelayMs)
@@ -2719,6 +2721,8 @@ class MainActivity : ComponentActivity() {
         coordinator.setMuted(session.muted)
         displayMode = runCatching { ComparisonDisplayMode.valueOf(session.displayMode) }.getOrDefault(ComparisonDisplayMode.SPLIT)
         liveComparisonMode = runCatching { LiveComparisonMode.valueOf(session.liveComparisonMode) }.getOrDefault(LiveComparisonMode.SYNC)
+        // 同步/异步档随会话恢复（循环语义随档位变化，只恢复循环不恢复档位等于没恢复）
+        allSourcesAsync = session.asyncMode
         session.sourceVolumes.forEachIndexed { index, value ->
             val sourceId = "video-$index"
             sourceVolumes[sourceId] = value
@@ -2746,6 +2750,8 @@ class MainActivity : ComponentActivity() {
                 i?.takeIf { it in session.lastPositions.indices }?.let { sid to session.lastPositions[it] }
             }.toMap()
             isPlaying = session.lastPlaying
+            // 工具栏自动循环随「回到上次播放状态」一并恢复（上次开了循环，重进还是开）
+            autoReplay = session.autoReplay
             restorePositionAfterReload(logicalPos, detachedPos)
             // 恢复定位完成前（restorePositionAfterReload 成功分支）saveSession 用暂存位置，避免覆写成 0
             resumeStoredPositions = session.lastPositions
@@ -2811,6 +2817,8 @@ class MainActivity : ComponentActivity() {
                 detachedSources = resumeStoredDetached
                     ?: selectedUris.indices.map { "video-$it" }.filter(coordinator::isSourceDetached),
                 lastPlaying = isPlaying,
+                autoReplay = autoReplay,
+                asyncMode = allSourcesAsync,
             ),
         )
         sessionRevision++

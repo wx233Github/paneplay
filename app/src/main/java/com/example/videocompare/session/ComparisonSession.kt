@@ -40,6 +40,10 @@ data class ComparisonSession(
     val detachedSources: List<String> = emptyList(),
     /** 上次播放/暂停 */
     val lastPlaying: Boolean = false,
+    /** 上次工具栏自动循环开关（随「回到上次播放状态」恢复，不单独跨会话残留） */
+    val autoReplay: Boolean = false,
+    /** 上次同步/异步档（循环语义随档位变化，恢复循环必须连同档位） */
+    val asyncMode: Boolean = false,
 )
 
 data class ObservationMarker(

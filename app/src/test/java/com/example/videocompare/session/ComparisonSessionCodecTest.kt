@@ -30,9 +30,35 @@ class ComparisonSessionCodecTest {
             sourceSpeeds = listOf(1.0f, 1.25f),
             videoOverlayEnabled = false,
             loops = listOf(LoopRange(5_000L, 12_000L), LoopRange(30_000L, 45_000L)),
+            lastPositions = listOf(1_000L, 2_000L),
+            detachedSources = listOf("video-1"),
+            lastPlaying = true,
+            autoReplay = true,
+            asyncMode = true,
         )
 
         assertEquals(session, ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session)))
+    }
+
+    @Test
+    fun legacySessionWithoutLoopFlagsDefaultsToOff() {
+        // 新字段追加末尾：老会话缺 autoReplay/asyncMode 按默认关读，不误开循环
+        val legacy = ComparisonSession(
+            videoUris = listOf("content://video/1", "content://video/2"),
+            referenceSource = "video-0",
+            audioSource = "video-0",
+            offsetsMs = listOf(0L, 0L),
+            stepMs = 500L,
+            audioVolumePercent = 100L,
+        )
+
+        val decoded = ComparisonSessionCodec.decode(
+            ComparisonSessionCodec.encode(legacy).substringBeforeLast("|")
+                .substringBeforeLast("|").substringBeforeLast("|").substringBeforeLast("|"),
+        )
+
+        assertEquals(false, decoded.autoReplay)
+        assertEquals(false, decoded.asyncMode)
     }
 
     @Test
