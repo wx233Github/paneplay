@@ -1612,6 +1612,8 @@ internal fun VideoPane(
     syncTelemetry: com.example.videocompare.playback.SyncTelemetry = com.example.videocompare.playback.SyncTelemetry(),
     forceTextureView: Boolean = false,
     isInspectionTarget: Boolean = false,
+    /** 检查页冻结帧：不绑活表面（两套 PlayerView 抢同一 player 是落地闪根因） */
+    frozen: Boolean = false,
     inspectionMode: InspectionMode? = null,
     /** 检查页 pair：非空且模式非「并排」时，在冻结目标 tile 上渲染帧对比层 */
     inspectionPair: com.example.videocompare.analysis.FramePair? = null,
@@ -1753,6 +1755,7 @@ internal fun VideoPane(
                             ),
                             forceTextureView = forceTextureView,
                             resizeMode = resizeMode,
+                            frozen = frozen,
                         )
                     }
                     if (!isInspectionTarget && showSurfaceControls) {
@@ -2285,6 +2288,13 @@ internal fun VideoPreview(
     forceTextureView: Boolean = false,
     resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
     cropRegion: com.example.videocompare.analysis.NormalizedRoi? = null,
+    /**
+     * 冻结帧模式（检查页）：不 inflate PlayerView、不绑 player——
+     * 检查页与工作区两套 PlayerView 同时绑同一批 player，检查页拆除时
+     * onRelease 清 surface，工作区画面黑一帧再重绑（落地闪一下的实测根因）。
+     * 检查页语义本就是冻结帧（FrameInspectionImage/占位文案），无需活表面。
+     */
+    frozen: Boolean = false,
 ) {
     val rm = resizeMode
     // 方向变化作强制重绑信号：反复切方向时 TextureView 的 SurfaceTexture 销毁重建，
@@ -2299,6 +2309,7 @@ internal fun VideoPreview(
     Box(
         modifier.background(Color.Black, RectangleShape).onSizeChanged { paneSize = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) },
     ) {
+        if (frozen) return@Box
         AndroidView(
                 factory = { context ->
                     val layout = when {

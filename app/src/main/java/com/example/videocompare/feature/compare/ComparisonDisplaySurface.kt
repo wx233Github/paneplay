@@ -466,6 +466,7 @@ private fun CompactComparisonSurface(
             roiRect = if (isTarget) roiRect else null,
             onRoiChange = onRoiChange,
             isRoiMode = isRoiMode && isTarget,
+            frozen = inspectionMode != null,
             isInspectionTarget = isTarget && inspectionMode != null,
             inspectionMode = if (isTarget) inspectionMode else null,
             inspectionPair = if (isTarget) inspectionPair else null,
