@@ -363,6 +363,8 @@ class MainActivity : ComponentActivity() {
     private fun setPredictiveProgress(value: Float) {
         if (value > 0f && !predictiveFlipOn) {
             predictiveClosingDest = appDestination
+            // 新手势必须从 identity 起步：清掉上一段提交动画可能残留的 fling
+            predictiveFling.floatValue = 0f
             // 检查页离场：手一碰就把表面收回工作区（此刻检查页还整页盖着，重绑不可见），
             // 让解码器在用户拖动这几百毫秒里重新出帧；提交前再等它真的画出来
             if (appDestination == AppDestination.INSPECT) {
@@ -455,7 +457,9 @@ class MainActivity : ComponentActivity() {
                     override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
                     override fun onAnimationEnd(animation: android.animation.Animator) {
                         if (cancelled) {
-                            // 提交被新手势取消：页面没换，检查页还在台上——把表面还回瞬态 View
+                            // 提交被新手势取消：页面没换，检查页还在台上——把表面还回瞬态 View，
+                            // 并把 fling 清零（否则离场页 alpha 卡在 0，页面会半透明）
+                            predictiveFling.floatValue = 0f
                             registry.reacquireTransient()
                             return
                         }
@@ -463,7 +467,11 @@ class MainActivity : ComponentActivity() {
                         // 先换页、后复位：复位会让离场页恢复 identity（完全可见）。
                         // 若排在导航前，导航携带的 pause/saveSession 慢帧（日志实锤 108ms）
                         // 就会把「弹回来的旧页面」画在屏幕上 = 用户反复报的那一下闪
-                        predictiveFling.floatValue = 0f
+                        // 关键：**不在这里把 fling 归零**。fling=1 时离场页 alpha=0（不可见），
+                        // 归零会让 alpha 跳回 1 —— 换页要等 31~60ms 才真正卸载离场页
+                        // （日志 commit→release 31~61ms），这几帧它就会以「缩到 0.9 的顶层」
+                        // 重新显形 → 用户报的「回到底层时顶层内容一闪而过」。
+                        // fling 与进度一并在复位时清（那时离场页已移出组合，不可见）。
                         traceFlip("end")
                         onDone()
                         // 复位交给下一轮组合（换页真正落地之后），见 predictiveResetPending 注释
@@ -730,6 +738,7 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.LaunchedEffect(appDestination, predictiveResetPending) {
                     if (predictiveResetPending) {
                         predictiveResetPending = false
+                        traceFlip("reset")
                         predictiveFling.floatValue = 0f
                         setPredictiveProgress(0f)
                     }
