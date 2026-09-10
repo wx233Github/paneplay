@@ -335,6 +335,9 @@ class MainActivity : ComponentActivity() {
      */
     private var predictiveClosingDest by mutableStateOf(AppDestination.PROJECTS)
 
+    /** 提交动画代际：await 期间若被新手势/新提交接管，旧的待启动画作废 */
+    private var settleGeneration = 0
+
     /** 诊断：逐帧留痕（≤80ms 一条），分辨闪是「状态错帧」还是「表面拆卸」 */
     private var lastFlipTraceAt = 0L
     private fun traceFlip(phase: String) {
@@ -350,7 +353,14 @@ class MainActivity : ComponentActivity() {
 
     /** 统一写入口：进度 + 翻转开关 + 离场页定性一起维护 */
     private fun setPredictiveProgress(value: Float) {
-        if (value > 0f && !predictiveFlipOn) predictiveClosingDest = appDestination
+        if (value > 0f && !predictiveFlipOn) {
+            predictiveClosingDest = appDestination
+            // 检查页离场：手一碰就把表面收回工作区（此刻检查页还整页盖着，重绑不可见），
+            // 让解码器在用户拖动这几百毫秒里重新出帧；提交前再等它真的画出来
+            if (appDestination == AppDestination.INSPECT) {
+                com.example.videocompare.feature.compare.WorkspaceSurfaceRegistry.reclaimToWorkspace()
+            }
+        }
         predictiveProgress.floatValue = value
         val on = value > 0f
         if (on != predictiveFlipOn) predictiveFlipOn = on
@@ -412,12 +422,15 @@ class MainActivity : ComponentActivity() {
         // PlayerView 释放）发生在页面已完全出屏之后 → 拆卸不可见（防落地闪）
         if (target > from) {
             RuntimeLog.log("flip: fling from=${"%.2f".format(from)} dur=${PredictiveBackMotion.FLING_DURATION_MS}ms")
-            // 检查页→播放页：提交滑出一开始就把表面从瞬态 View 收回工作区——此刻检查页
-            // 仍盖着工作区，重绑不可见；留到瞬态 View 销毁时（实测晚 69ms）工作区已露出 = 闪
+            // 幂等兜底：极快手势没经过跟手起跳点时，这里补一次回收
             if (appDestination == AppDestination.INSPECT) {
                 com.example.videocompare.feature.compare.WorkspaceSurfaceRegistry.reclaimToWorkspace()
             }
             predictiveSettle?.cancel()
+            settleGeneration++
+            val generation = settleGeneration
+            val registry = com.example.videocompare.feature.compare.WorkspaceSurfaceRegistry
+            val warming = appDestination == AppDestination.INSPECT && registry.warmIds.isNotEmpty()
             var cancelled = false
             predictiveSettle = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = PredictiveBackMotion.FLING_DURATION_MS
@@ -435,10 +448,10 @@ class MainActivity : ComponentActivity() {
                     override fun onAnimationEnd(animation: android.animation.Animator) {
                         if (cancelled) {
                             // 提交被新手势取消：页面没换，检查页还在台上——把表面还回瞬态 View
-                            com.example.videocompare.feature.compare.WorkspaceSurfaceRegistry
-                                .reacquireTransient()
+                            registry.reacquireTransient()
                             return
                         }
+                        settleGeneration++
                         // 先换页、后复位：复位会让离场页恢复 identity（完全可见）。
                         // 若排在导航前，导航携带的 pause/saveSession 慢帧（日志实锤 108ms）
                         // 就会把「弹回来的旧页面」画在屏幕上 = 用户反复报的那一下闪
@@ -448,14 +461,28 @@ class MainActivity : ComponentActivity() {
                         setPredictiveProgress(0f)
                     }
                 })
-                start()
+                if (!warming) {
+                    start()
+                } else {
+                    // 滑出前等工作区真的出帧（见 awaitWorkspaceWarm）：等完再动，露出的就是画面
+                    lifecycleScope.launch {
+                        awaitWorkspaceWarm("fling")
+                        // 等待期间被新手势/新提交接管 → 这个动画作废，别补一发过时的滑出
+                        if (generation == settleGeneration) start()
+                    }
+                }
             }
             return
         }
         RuntimeLog.log(
             "flip: settle ${"%.2f".format(from)}->${"%.2f".format(target)} dur=${PredictiveBackMotion.CANCEL_DURATION_MS}ms"
         )
+        settleGeneration++
         predictiveSettle?.cancel()
+        if (appDestination == AppDestination.INSPECT) {
+            // 手势取消=检查页还要继续用，表面还回瞬态 View（否则页内改冻结位置不再出帧）
+            com.example.videocompare.feature.compare.WorkspaceSurfaceRegistry.reacquireTransient()
+        }
         if (kotlin.math.abs(target - from) < 0.01f) {
             setPredictiveProgress(target)
             onDone()
@@ -698,7 +725,7 @@ class MainActivity : ComponentActivity() {
                     // 必须排在下面导航/存盘之后，否则慢帧里画出来的就是弹回来的旧页面
                     when {
                         controlDrawerOpen -> controlDrawerOpen = false
-                        appDestination == AppDestination.INSPECT -> leaveInspection()
+                        appDestination == AppDestination.INSPECT -> leaveInspectionWarmed()
                         appDestination == AppDestination.COMPARE -> {
                             // 与 onReturnHome 对齐：必须先存盘（含拖后每路位置/独立/播停/循环），
                             // 系统返回手势不该绕过存档——否则重进恢复的是更早的固定快照（1303 日志实锤）
@@ -821,7 +848,7 @@ class MainActivity : ComponentActivity() {
                                 performanceOverlayEnabled = false
                                 extractInspectionPair()
                             } else {
-                                leaveInspection()
+                                leaveInspectionWarmed()
                             }
                             controlDrawerOpen = false
                             RuntimeLog.log("flip: navigate dest=$destination")
@@ -1843,6 +1870,8 @@ class MainActivity : ComponentActivity() {
             player.setVideoFrameMetadataListener(VideoFrameMetadataListener { _, _, _, _ ->
                 renderTrackers[sourceId]?.record(SystemClock.elapsedRealtime())
             })
+            // 说明：换 surface 后 ExoPlayer 会把当前帧重新渲染一遍，上面的逐帧元数据回调
+            // 随之触发 → 返回预测的「等工作区出帧」门控就用它作信号（时刻统一 elapsedRealtime）
             player.addAnalyticsListener(object : AnalyticsListener {
                 override fun onDroppedVideoFrames(
                     eventTime: AnalyticsListener.EventTime,
@@ -2541,6 +2570,51 @@ class MainActivity : ComponentActivity() {
     }
 
     /** 返回播放器：恢复进页前的覆盖开关；进页前在播则自动恢复播放（仅从检查页返回时） */
+    /**
+     * 工作区表面预热：把检查页占用的 player 收回工作区 View，并等这些路**真的画出新帧**。
+     * 重绑会让解码器 flush + 从关键帧重解（真机抽帧实测黑屏 80~150ms），提前换页/滑出
+     * 露出来的就是那块黑；上限 [PredictiveBackMotion.SURFACE_WARM_TIMEOUT_MS]，超时照常走。
+     */
+    /** 工作区是否已经把重绑后的帧画出来了（无需等待=可立刻换页/滑出） */
+    private fun workspaceWarmReady(): Boolean {
+        val registry = com.example.videocompare.feature.compare.WorkspaceSurfaceRegistry
+        val ids = registry.warmIds
+        val since = registry.warmSinceMs
+        if (ids.isEmpty() || since == 0L) return true
+        return ids.all { (renderTrackers[it]?.lastRenderAtMs() ?: 0L) > since }
+    }
+
+    private suspend fun awaitWorkspaceWarm(tag: String) {
+        com.example.videocompare.feature.compare.WorkspaceSurfaceRegistry.reclaimToWorkspace()
+        val registry = com.example.videocompare.feature.compare.WorkspaceSurfaceRegistry
+        val since = registry.warmSinceMs
+        if (since == 0L) return
+        val deadline = since + PredictiveBackMotion.SURFACE_WARM_TIMEOUT_MS
+        while (SystemClock.elapsedRealtime() < deadline && !workspaceWarmReady()) {
+            delay(8L)
+        }
+        RuntimeLog.log(
+            "flip: warm[$tag] ready=${workspaceWarmReady()} " +
+                "waited=${SystemClock.elapsedRealtime() - since}ms ids=${registry.warmIds.size}"
+        )
+    }
+
+    /**
+     * 非手势离开检查页（返回键/返回箭头）：先预热工作区表面再换页。
+     * 已预热时**必须同步换页**——走协程会让调用方（提交动画收尾）在换页前就把进度复位，
+     * 检查页会瞬间弹回全屏 = 又造一次闪。
+     */
+    private fun leaveInspectionWarmed() {
+        if (appDestination != AppDestination.INSPECT || workspaceWarmReady()) {
+            leaveInspection()
+            return
+        }
+        lifecycleScope.launch {
+            awaitWorkspaceWarm("leave")
+            leaveInspection()
+        }
+    }
+
     private fun leaveInspection() {
         overlayStateBeforeInspect?.let { (videoOverlay, perfOverlay) ->
             isVideoOverlayEnabled = videoOverlay

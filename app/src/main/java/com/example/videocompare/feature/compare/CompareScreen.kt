@@ -2321,6 +2321,17 @@ internal object WorkspaceSurfaceRegistry {
     /** 已提前收回工作区的瞬态路（取消手势时要还回去，否则检查页画面空白） */
     private val reclaimed = mutableSetOf<String>()
 
+    /**
+     * 预热记录：重绑之后解码器要重新出帧（真机抽帧实测约 150ms，暂停态亦然，
+     * 因为换 surface 会 flush 解码器并从关键帧重解）。这段时间工作区格子是**纯黑**，
+     * 所以滑出动画必须等这些路真的画出新帧才能起跳，否则露出来的就是黑块。
+     */
+    var warmSinceMs = 0L
+        private set
+    var warmIds: List<String> = emptyList()
+        private set
+
+    /** 把检查页瞬态表面的 player 收回工作区 View（幂等：已收回的路直接跳过） */
     fun reclaimToWorkspace() {
         val queue = ArrayDeque<String>()
         for ((videoId, transientView) in transientViews.entries) {
@@ -2349,6 +2360,8 @@ internal object WorkspaceSurfaceRegistry {
                 if (!queue.isEmpty()) choreographer.postFrameCallback(this)
             }
         }.also { choreographer.postFrameCallback(it) }
+        warmSinceMs = android.os.SystemClock.elapsedRealtime()
+        warmIds = queue.toList()
     }
 
     /** 该路是否已提前收回（true=已收回，拆除时不必再归还一次） */
@@ -2356,6 +2369,8 @@ internal object WorkspaceSurfaceRegistry {
 
     /** 提交滑出被新手势取消：检查页还要继续显示，把表面还给瞬态 View */
     fun reacquireTransient() {
+        warmSinceMs = 0L
+        warmIds = emptyList()
         for (videoId in reclaimed.toList()) {
             reclaimed.remove(videoId)
             val transientView = transientViews[videoId] ?: continue

@@ -39,6 +39,12 @@ object PredictiveBackMotion {
     /** 提交段时长（ms）：AOSP POST_COMMIT_DURATION */
     const val FLING_DURATION_MS = 450L
 
+    /**
+     * 提交滑出前等工作区重新出帧的上限。表面重绑会让解码器 flush 并从关键帧重解，
+     * 真机抽帧实测这段黑帧约 80~150ms；超上限照常滑出（宁可露一次黑，也不把手势卡死）。
+     */
+    const val SURFACE_WARM_TIMEOUT_MS = 250L
+
     /** 取消段时长（ms） */
     const val CANCEL_DURATION_MS = 240L
 

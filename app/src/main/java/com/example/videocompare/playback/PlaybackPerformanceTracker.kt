@@ -18,6 +18,10 @@ class PlaybackPerformanceTracker {
         renderedFrames += 1L
     }
 
+    /** 最近一次真正渲染出帧的时刻（返回预测滑出前用它等工作区预热，见 SURFACE_WARM_TIMEOUT_MS） */
+    @Synchronized
+    fun lastRenderAtMs(): Long = lastFrameAtMs
+
     @Synchronized
     fun setDroppedFrames(value: Long) {
         droppedFrames = maxOf(droppedFrames, value)
