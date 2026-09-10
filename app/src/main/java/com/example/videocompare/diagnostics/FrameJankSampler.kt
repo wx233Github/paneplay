@@ -34,6 +34,9 @@ object FrameJankSampler {
     private var refreshRateHz = FALLBACK_REFRESH_HZ
     /** 逐帧实际刷新率采样：判定「显示是否稳定在 120Hz」，而不是每次切模式时蹦一下 */
     private var refreshSample: () -> Float = { 0f }
+    /** 刷新率缓存：Display.getRefreshRate() 是 Binder 调用，逐帧调它本身就是主要开销 */
+    @Volatile private var cachedRefreshHz = 0f
+    private var cachedRefreshAtMs = 0L
     private var lastFrameNanos = 0L
 
     // 统计窗口
@@ -50,6 +53,7 @@ object FrameJankSampler {
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
+            val nowMs = SystemClock.elapsedRealtime()
             if (lastFrameNanos != 0L) {
                 val durMs = (frameTimeNanos - lastFrameNanos) / 1_000_000L
                 if (durMs > GAP_THRESHOLD_MS) {
@@ -60,16 +64,16 @@ object FrameJankSampler {
                     RuntimeLog.log("frame-gap ${durMs}ms surface=$currentSurface")
                     resetWindow()
                 } else {
-                    record(durMs)
+                    record(durMs, nowMs)
                 }
             }
             lastFrameNanos = frameTimeNanos
-            maybeReport()
+            maybeReport(nowMs)
             if (running) Choreographer.getInstance().postFrameCallback(this)
         }
     }
 
-    private fun record(durMs: Long) {
+    private fun record(durMs: Long, nowMs: Long) {
         frameCount++
         buckets[min(durMs, (BUCKET_COUNT - 1).toLong()).toInt()]++
         if (durMs > slowThresholdMs) {
@@ -78,13 +82,17 @@ object FrameJankSampler {
         if (durMs > (surfaceMax[currentSurface] ?: 0)) {
             surfaceMax[currentSurface] = durMs.toInt()
         }
-        // 逐帧采样显示刷新率：为 0 表示取不到，不计入
-        val rate = refreshSample().toInt()
+        // 刷新率每秒采一次就够。逐帧采样时这里是主线程热点之一（Display.getRefreshRate 是 Binder
+        // 调用，且会被 addViewOnFrame/configuration 变更触发），探针不该抬升被测量的对象。
+        if (nowMs - cachedRefreshAtMs >= 1_000L) {
+            cachedRefreshAtMs = nowMs
+            cachedRefreshHz = refreshSample()
+        }
+        val rate = cachedRefreshHz.toInt()
         if (rate > 0) observedRates[rate] = (observedRates[rate] ?: 0) + 1
     }
 
-    private fun maybeReport() {
-        val now = SystemClock.elapsedRealtime()
+    private fun maybeReport(now: Long) {
         if (windowStartMs == 0L) {
             windowStartMs = now
             return

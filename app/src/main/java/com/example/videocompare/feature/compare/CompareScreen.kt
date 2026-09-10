@@ -1767,11 +1767,22 @@ internal fun VideoPane(
                     if (!fullscreen) {
                         VideoPreview(
                             video,
-                            Modifier.fillMaxSize().graphicsLayer(
-                                scaleX = zoomScale,
-                                scaleY = zoomScale,
-                                translationX = zoomOffset.x,
-                                translationY = zoomOffset.y,
+                            // 捏合缩放层的条件化：identity（未缩放）时不挂 graphicsLayer。
+                            // 真机主线程采样实测：滑动时 60~70% 的时间花在
+                            // GraphicsLayerOwnerLayer.mapBounds→updateMatrix（图层变换矩阵重算），
+                            // 而它正比于「命中测试路径上带 graphicsLayer 的节点数」。
+                            // 每路 tile 常驻一个 identity layer 只是白付这笔钱，无缩放时视觉完全一致。
+                            Modifier.fillMaxSize().then(
+                                if (zoomScale != 1f || zoomOffset != Offset.Zero) {
+                                    Modifier.graphicsLayer(
+                                        scaleX = zoomScale,
+                                        scaleY = zoomScale,
+                                        translationX = zoomOffset.x,
+                                        translationY = zoomOffset.y,
+                                    )
+                                } else {
+                                    Modifier
+                                },
                             ),
                             forceTextureView = forceTextureView,
                             resizeMode = resizeMode,
@@ -1970,11 +1981,17 @@ internal fun VideoPane(
                                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                                     VideoPreview(
                                         video,
-                                        Modifier.fillMaxSize().graphicsLayer(
-                                            scaleX = zoomScale,
-                                            scaleY = zoomScale,
-                                            translationX = zoomOffset.x,
-                                            translationY = zoomOffset.y,
+                                        Modifier.fillMaxSize().then(
+                                            if (zoomScale != 1f || zoomOffset != Offset.Zero) {
+                                                Modifier.graphicsLayer(
+                                                    scaleX = zoomScale,
+                                                    scaleY = zoomScale,
+                                                    translationX = zoomOffset.x,
+                                                    translationY = zoomOffset.y,
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
                                         ),
                                         forceTextureView = forceTextureView,
                                         resizeMode = resizeMode,

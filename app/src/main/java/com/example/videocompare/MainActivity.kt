@@ -164,16 +164,11 @@ class MainActivity : ComponentActivity() {
             ?.getDisplay(android.view.Display.DEFAULT_DISPLAY) ?: return
         val maxRate = display.supportedRefreshRates.maxOrNull() ?: return
         if (maxRate <= 1f) return
-        runCatching {
+        val ok = runCatching {
             window.decorView.setRequestedFrameRate(maxRate)
-            if (lastRequestedRefreshHz != maxRate) {
-                lastRequestedRefreshHz = maxRate
-                RuntimeLog.log("display: requestedFrameRate=${maxRate}Hz")
-            }
-        }
+        }.isSuccess
+        RuntimeLog.log("display: requestedFrameRate=${maxRate}Hz ok=$ok")
     }
-
-    private var lastRequestedRefreshHz = 0f
 
     private companion object {
         private const val REFERENCE_STEP_KEY = "reference"
@@ -757,6 +752,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             VideoCompareTheme(themeMode = themeMode, palette = palette) {
+                // 刷新率投票不能只靠 onResume：同 Activity 内「回项目库→打开会话」不会触发
+                // onResume，而日志开关是进应用后才打开的，于是真机日志里 display: 一行都没有
+                // （实测）。换页时补一次，保证日志开关打开后的下一次进页一定能看到结果。
+                androidx.compose.runtime.LaunchedEffect(appDestination) {
+                    applyRequestedMaxRefreshRate()
+                }
                 // 面板反馈行自动消失；消失时撤销暂存一并作废（真删）
                 androidx.compose.runtime.LaunchedEffect(panelMessage) {
                     if (panelMessage != null) {

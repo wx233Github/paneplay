@@ -55,14 +55,15 @@ object MainThreadSampler {
     private fun sample(target: Thread) {
         val stack = target.stackTrace
         if (stack.isEmpty()) return
-        // 取我们自己的帧 + 其上一帧（调用它的 Compose/框架函数），构成「谁在调什么」
+        // 取我们自己的帧 + 调用它的一侧。原来只看 index-1..index+2，结果只看到
+        // 「rotateY←updateMatrix←getMatrix←mapBounds」这种框架内部链，看不到**谁在调 mapBounds**。
+        // 现改为：leaf（具体在干什么）+ 向上第 6 帧（谁发起的），两者组合成 key。
         val index = stack.indexOfFirst { frame -> interestingPrefixes.any { frame.className.startsWith(it) } }
         if (index < 0) return
-        val key = (maxOf(0, index - 1)..minOf(stack.size - 1, index + 2))
-            .joinToString("→") { i ->
-                val frame = stack[i]
-                frame.className.substringAfterLast('.') + "." + frame.methodName
-            }
+        val leaf = stack[index].let { it.className.substringAfterLast('.') + "." + it.methodName }
+        val callerIndex = minOf(stack.size - 1, index + 6)
+        val caller = stack[callerIndex].let { it.className.substringAfterLast('.') + "." + it.methodName }
+        val key = if (callerIndex == index) leaf else "$leaf ⟸ $caller"
         hits.computeIfAbsent(key) { AtomicInteger() }?.incrementAndGet()
     }
 
@@ -79,7 +80,7 @@ object MainThreadSampler {
         hits.entries.removeIf { it.value.get() == 0 }
         if (top.isEmpty()) return null
         val body = top.joinToString(" | ") { (key, count) ->
-            "$key ${count * 100 / maxOf(1, total)}%($count)"
+            "$key ${count * 100 / maxOf(1, total)}%(x$count)"
         }
         return "samples=$total $body"
     }
