@@ -387,9 +387,9 @@ class MainActivity : ComponentActivity() {
 
     private fun settlePredictiveBack(target: Float, onDone: () -> Unit = {}) {
         val from = predictiveProgress.floatValue
-        // 提交段：不再先把 progress 补到 1，直接进 fling（AOSP 两段式——
-        // 手势段页面只缩到 0.9 不离屏，飞出整段发生在提交期 450ms、alpha 前 20% 清零，
-        // onDone 在动画末尾执行：换页（组件拆卸/PlayerView 释放）发生在页面已不可见时 → 无闪帧）
+        // 提交段：progress 从当前跟手值补到 1（离场页整页翻出屏幕），fling 同步 0→1
+        // 只驱动底层 scrim 淡出；onDone 在动画末尾执行——换页（composition 拆卸、
+        // PlayerView 释放）发生在页面已完全出屏之后 → 拆卸不可见（防落地闪）
         if (target > from) {
             RuntimeLog.log("flip: fling from=${"%.2f".format(from)} dur=${PredictiveBackMotion.FLING_DURATION_MS}ms")
             predictiveSettle?.cancel()
@@ -397,11 +397,18 @@ class MainActivity : ComponentActivity() {
             predictiveSettle = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = PredictiveBackMotion.FLING_DURATION_MS
                 interpolator = android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
-                addUpdateListener { predictiveFling.floatValue = it.animatedValue as Float }
+                addUpdateListener {
+                    val t = it.animatedValue as Float
+                    // 提交段把 progress 连续补到 1：离场页整页滑出屏幕、底层视差同步归位
+                    // （progress 若直接归 0，底层会从 −2% 一帧弹回原位 = 落地闪的机理之一）
+                    setPredictiveProgress(from + (1f - from) * t)
+                    predictiveFling.floatValue = t
+                }
                 addListener(object : android.animation.AnimatorListenerAdapter() {
                     override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
                     override fun onAnimationEnd(animation: android.animation.Animator) {
                         if (cancelled) return
+                        // 离场页已完全出屏：此处一次性归位并与换页同帧提交，拆卸不可见
                         predictiveFling.floatValue = 0f
                         setPredictiveProgress(0f)
                         onDone()

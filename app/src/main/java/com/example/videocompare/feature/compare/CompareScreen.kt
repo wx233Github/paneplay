@@ -181,7 +181,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -622,60 +621,30 @@ fun CompareScreen(
         )
     }
     Box(Modifier.fillMaxSize()) {
-    // 设备真实窗口圆角（AOSP 离场页圆角 = 设备圆角；API 31+ 经 WindowInsets 读取，取不到用回退值）
-    val rootView = LocalView.current
-    val rootDensity = LocalDensity.current
-    val deviceCornerRadiusDp = remember(rootView) {
-        rootView.rootWindowInsets
-            ?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)
-            ?.radius?.let { with(rootDensity) { it.toDp() } }?.value
-            ?: PredictiveBackMotion.CORNER_RADIUS_DP
-    }
     // 工作区页变换（单一 graphicsLayer 不换块，换块会重建 RenderNode 闪帧）：
-    // WORKSPACE=离场滑出+圆角；INSPECT=作为底层「由远及近」（只随手势生效，静止恒 identity）
+    // WORKSPACE=离场页整页翻页滑出；INSPECT=工作区作底层带视差；静止恒 identity
     val flipModifier = Modifier.graphicsLayer {
         val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
-        val f = predictiveFling.value
-        if (page == ComparePage.WORKSPACE) {
-            // 离场页（AOSP 两段式）：手势段=缩到 0.9+右移 5%−8dp（不离屏，底层只露边条）；
-            // 提交段=按 fling 飞出（+96dp 过屏）并快速淡出（alpha 前 20% 清零）
-            val scale = PredictiveBackMotion.foregroundScale(p)
-            scaleX = scale
-            scaleY = scale
-            val shift = PredictiveBackMotion.foregroundShiftPx(p, size.width, density)
-            translationX = shift + f * (PredictiveBackMotion.flingTargetPx(size.width, density) - shift)
-            alpha = PredictiveBackMotion.closingAlpha(f)
-            shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p, deviceCornerRadiusDp).dp)
-            clip = true
-            shadowElevation = 0f
-        } else if (predictiveFlipOn) {
-            // 底层视差：左偏 6% 随手势滑回原位。纯位移不改渲染尺寸，
-            // TextureView 纹理零重排（缩放/透明度落地摘变换时会闪帧）
-            translationX = PredictiveBackMotion.backgroundParallaxFraction(p) * size.width
-            scaleX = 1f; scaleY = 1f; alpha = 1f
-            clip = false
-            shadowElevation = 0f
-
-        } else {
-            // 静止：恒 identity
-            scaleX = 1f; scaleY = 1f; alpha = 1f
-            translationX = 0f; clip = false; shadowElevation = 0f
+        translationX = when {
+            // 离场页整页向右滑出屏幕（+24dp 出屏余量）。只用位移：SurfaceView（HDR/DV 路，
+            // 真机日志实锤）不受祖先 alpha/裁剪影响，淡出与圆角都藏不住它，
+            // 唯有让它真出屏，落地拆表面才不可见
+            page == ComparePage.WORKSPACE ->
+                PredictiveBackMotion.closingShiftPx(p, size.width, density)
+            // 底层视差：左偏 3% 随手势滑回原位。提交段把 progress 补到 1 → 自然归位，
+            // 不在落地帧突跳（此前 progress 直接归 0，底层从 −2% 一帧弹回 0 = 用户看到的闪）
+            predictiveFlipOn ->
+                PredictiveBackMotion.backgroundParallaxFraction(p) * size.width
+            else -> 0f
         }
+        scaleX = 1f; scaleY = 1f; alpha = 1f; clip = false; shadowElevation = 0f
     }
     // 检查页覆盖层专用滑出变换：它只在检查页存在，无条件走离场分支——
     // 复用按 page 分支的 flipModifier 会落进底层分支（叠加效果的根源）
     val inspectSlideModifier = Modifier.graphicsLayer {
         val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
-        val f = predictiveFling.value
-        val scale = PredictiveBackMotion.foregroundScale(p)
-        scaleX = scale
-        scaleY = scale
-        val shift = PredictiveBackMotion.foregroundShiftPx(p, size.width, density)
-        translationX = shift + f * (PredictiveBackMotion.flingTargetPx(size.width, density) - shift)
-        alpha = PredictiveBackMotion.closingAlpha(f)
-        shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p, deviceCornerRadiusDp).dp)
-        clip = true
-        shadowElevation = 0f
+        translationX = PredictiveBackMotion.closingShiftPx(p, size.width, density)
+        scaleX = 1f; scaleY = 1f; alpha = 1f; clip = false; shadowElevation = 0f
     }
     Scaffold(
         modifier = flipModifier,
@@ -2364,7 +2333,9 @@ internal fun VideoPreview(
                     // 销毁时先与 player 断绑：旧 view 的 SurfaceTexture 销毁回调若在新 view
                     // 绑定后才到达，会把 player 的 surface 清成 null（反复转向黑屏真因）。
                     // 断绑后回调进来时 PlayerView.player==null，不再触碰 player 的 surface
-                    RuntimeLog.log("pv:${video.id} release playerState=${video.player?.playbackState}")
+                    RuntimeLog.log(
+                        "pv:${video.id} release playerState=${video.player?.playbackState} transient=$transientSurface",
+                    )
                     pv.player = null
                     if (playerViewRef == pv) playerViewRef = null
                     if (WorkspaceSurfaceRegistry.views[video.id] === pv) {
