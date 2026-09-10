@@ -91,6 +91,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 | 显示器帧率跟随 | **关闭**：`ExoPlayer.Builder.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)` | media3 自 1.3 起默认开启帧率匹配（字节码核对：`MediaCodecVideoRenderer.changeFrameRateStrategy` 默认 0=ONLY_IF_SEAMLESS；`VideoFrameReleaseHelper.updateSurfacePlaybackFrameRate` 只在等于 OFF 时早退），播放期经 `Surface.setFrameRate(fps×速度, FIXED_SOURCE)` 把整屏刷新率钉到视频帧率。4 路源帧率各异（24/25/27/30fps）各自独立下发 → 最后一个写入者胜出，整个 App（含全部 Compose 滑动与动画）被拖到 24~30Hz（用户报「与手机刷新率不匹配」）。比对工具要四路同拍 + UI 跟手，不要帧率匹配 |
 | `largeHeap` | 开启 | 4 路解码 + 缓冲默认堆吃紧，GC 频繁 → 卡顿 |
 | UI 遥测刷新 | 500ms | 位置循环每 100ms 写 mutableStateMap 会强制 Compose 重组拖慢 UI 线程 → 渲染延迟 → 缓冲；同步核心逻辑不依赖该频率 |
+| 高频 state 独立存放 | `isPlayingState` / `logicalPositionState` 各自一个 `mutableStateOf` | Compose 的失效粒度是 **state 对象本身**，不是字段。`isPlaying` 与 `positionMs` 原同装在一个 `PlaybackSessionState` 里，而根 `setContent` lambda 读了 `isPlaying` → 位置每 50ms 写一次就连带让整页 lambda 失效：`videos` 列表与含 40+ lambda 的 `PerVideoControls` 每拍全部重建，下游因参数引用不等而跳过失败（全项目无 stability 配置，`List`/`Map`/自定义类全判不稳定）。拆开后每拍只有读位置的 `SingleSourceControls` 重组。**新增高频 state 不得再塞进已有 state 对象** |
 | 解码方式遥测 | `onVideoDecoderInitialized` + `DecoderInfo` | 显示每路硬解/软解，排查软解瓶颈 |
 
 ## 性能纵深（暂缓，待真机触发后评估，YAGNI）
@@ -171,7 +172,13 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 # 单元测试（JVM，约 155 项）
 ./gradlew testQuickUnitTest --max-workers=2
+
+# 重组可跳过性报告（无需真机）：产出 app/build/compose_compiler/
+# 看 app_quick-composables.txt：`restartable skippable` 后面列出的 unstable/unused 参数
+./gradlew compileQuickKotlin --max-workers=2 --rerun-tasks
 ```
+
+> 本机无 Android 设备，Compose 编译器报告是验证「某处是否每拍重组」的唯一离线通道：`unused` 参数可直接删，`unstable` 参数在强跳过模式下按引用比较，实例每拍重建即跳过失败。
 
 产物：`app/build/outputs/apk/quick/app-arm64-v8a-quick.apk`（调试）、`.../release/app-arm64-v8a-release.apk`（分发）。`targetAbi` 可换 `armeabi-v7a`/`x86`/`x86_64`；不传则构建全部 ABI + 通用包，仅用于最终分发。
 
