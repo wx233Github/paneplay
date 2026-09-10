@@ -619,6 +619,61 @@ class PlaybackCoordinatorTest {
         assertEquals(1.5f, coordinator.sourcePlaybackSpeed("video-1"))
     }
 
+    @Test
+    fun globalSeekDispatchesEachSourceOnceWhileItSettles() {
+        // 真实 ExoPlayer 语义：seekTo 后播放器离开 READY 进入 BUFFERING，若干拍后才重新就绪。
+        // 位置循环每拍都会调 updateSeekProgress；同一路不得因为「已派发集合在 seek 之后
+        // 按 isReady 反查」而被反复重派——每次重派都是 pause+seekTo（解码器 flush）。
+        val player = BufferingPlayer("video-0", 10_000L, readyAfterTicks = 3)
+        val coordinator = PlaybackCoordinator(listOf(player))
+
+        coordinator.seekTo(1_000L, resume = false, nowMs = 0L)
+        repeat(10) { tick ->
+            player.tick()
+            coordinator.updateSeekProgress(nowMs = tick * 50L)
+        }
+
+        assertEquals(1, player.seekCount)
+        assertFalse(coordinator.hasPendingSeek)
+    }
+
+    /** seekTo 后立即转入未就绪，[readyAfterTicks] 拍之后恢复就绪。 */
+    private class BufferingPlayer(
+        override val sourceId: String,
+        override val durationMs: Long,
+        private val readyAfterTicks: Int,
+    ) : PlayerController {
+        override var isReady: Boolean = true
+            private set
+        override var isEnded: Boolean = false
+        override var isPlaying: Boolean = false
+        override var positionMs: Long = 0L
+        override var volume: Float = 0f
+        override var playbackSpeed: Float = 1f
+        var seekCount: Int = 0
+            private set
+        private var bufferingTicks = 0
+
+        override fun seekTo(positionMs: Long) {
+            seekCount += 1
+            this.positionMs = positionMs
+            isReady = false
+            bufferingTicks = readyAfterTicks
+        }
+
+        override fun play() { isPlaying = true }
+        override fun pause() { isPlaying = false }
+        override fun setAudioRenderingEnabled(enabled: Boolean) = Unit
+
+        /** 由断言驱动的一拍推进（模拟播放器后台线程完成重缓冲）。 */
+        fun tick() {
+            if (!isReady && bufferingTicks > 0) {
+                bufferingTicks -= 1
+                if (bufferingTicks == 0) isReady = true
+            }
+        }
+    }
+
     private class FakePlayer(
         override val sourceId: String,
         override val durationMs: Long,

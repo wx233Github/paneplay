@@ -487,20 +487,24 @@ class PlaybackCoordinator(
         activePlayers().filterNot { it.sourceId in detachedSourceIds }
 
     private fun dispatchSeek(request: SeekRequest) {
-        synchronizedPlayers().forEach { player ->
-            if (!player.isReady && !player.isEnded) return@forEach
-            if (player.sourceId in request.dispatchedSourceIds) return@forEach
-            pendingReseekTargets.remove(player.sourceId)
-            player.pause()
-            player.seekTo(
-                LogicalTime.playerPosition(
-                    request.logicalPositionMs,
-                    offsetsMs[player.sourceId] ?: 0L,
-                    player.durationMs,
-                ),
-            )
-        }
-        request.dispatchedSourceIds += synchronizedPlayers().filter { it.isReady }.map { it.sourceId }
+        // 资格快照必须在 seek 之前取：seekTo 会让路离开 READY，若用 seek 之后的 isReady
+        // 反查已派发集合，集合恒为空 → 每一拍都重新 pause+seekTo（= 每次解码器 flush），
+        // 全局 seek 被放大成 800ms 内十几轮重派（真机日志实锤：4 路各 seek 十余次、
+        // 掉帧计数暴涨、恢复定位长时间不收敛）。
+        synchronizedPlayers()
+            .filter { (it.isReady || it.isEnded) && it.sourceId !in request.dispatchedSourceIds }
+            .forEach { player ->
+                pendingReseekTargets.remove(player.sourceId)
+                player.pause()
+                player.seekTo(
+                    LogicalTime.playerPosition(
+                        request.logicalPositionMs,
+                        offsetsMs[player.sourceId] ?: 0L,
+                        player.durationMs,
+                    ),
+                )
+                request.dispatchedSourceIds += player.sourceId
+            }
     }
 
     private companion object {
