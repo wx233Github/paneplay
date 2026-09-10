@@ -73,6 +73,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - **ROI 状态三分离**：isRoiMode（编辑模式开关）、roiRect（已保存归一化坐标）、roiStart/roiEnd（手势临时值）；切换编辑模式不清除 ROI，只有「清除 ROI」（onRoiChange(null)）才删除；框选手势由视频表面 VideoPane 的 pointerInput drag 处理，ROI 投影到当前分析目标；坐标归一化保存，视频尺寸/旋转/同画布网格变化时仍有效。
 - **SurfaceView 裁剪限制**：SurfaceView 是独立 Surface，不能像普通视图一样可靠参与父容器的裁剪、位移与叠放；同画布裁剪拼接路径必须使用 TextureView（HDR/DV 兼容性需真机验证）。
 - **旋转黑屏终局**：非 SDR 视频走 SurfaceView（surfaceClass=SurfaceView），media3 1.10.1 官方修复（Android 14+ PlayerView 内部 setSurfaceLifecycle(FOLLOWS_ATTACHMENT)）接管旋转；重绑是毒药（clearVideoSurfaceView→setVideoSurfaceView 会引爆 ERROR_CODE_UNSPECIFIED），重建兜底已删；VideoPreview 以方向变化为强制重绑信号（orientationKey），onRelease 先 setPlayer(null) 断绑再随重组重绑，Media3 PlayerView 需 setEnableComposeSurfaceSyncWorkaround(true)；rebuildAllPlayers()（applyDecoderMode 抽出：释放全部重建 + restorePerSourcePlaybackState + restorePositionAfterReload）用于解码切换/换源；Popup 层级低于 Dialog 窗口，Dialog 内反馈须内嵌或 AlertDialog；横屏挖孔 displayCutout 推离右置工具条，右锚面板同步 windowInsetsPadding(displayCutout)。
+- **检查页表面归还**：检查页的 4 路 VideoPreview 是瞬态表面（`transientSurface=true`，不登记），与工作区 PlayerView 抢同一批 player；瞬态表面拆绑时 `pv.player=null` 会把 player 的 video surface 清成 null，必须把工作区那只 view **先 `player=null` 再赋回原 player** 才算真重绑——`PlayerView.setPlayer` 对同一实例直接早退（media3 1.10.1 字节码 `this.player == player → return`），早退则 surface 永不归还、工作区黑一帧（落地闪真根因）。诊断看运行日志 `pv:<id> release ... transient=` 与 `pv:<id> handback rebound=`。
 - **Focus 重构边界**：Focus 重构仅重组 Compose 页面层；PlaybackCoordinator 的同步核心、播放器、会话、标记、ROI、分析与导出逻辑全部保留，不做迁移。
 
 ## 缓冲与性能（真机多路 720p 调优后沉淀）

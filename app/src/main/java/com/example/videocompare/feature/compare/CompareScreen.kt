@@ -2341,9 +2341,18 @@ internal fun VideoPreview(
                     if (WorkspaceSurfaceRegistry.views[video.id] === pv) {
                         WorkspaceSurfaceRegistry.views.remove(video.id)
                     } else if (transientSurface) {
-                        // 瞬态表面（检查页）拆除：把 player 归还给工作区 PlayerView，
-                        // 工作区 TextureView 的 SurfaceTexture 仍有效，画面零丢失（防落地闪）
-                        WorkspaceSurfaceRegistry.views[video.id]?.player = video.player
+                        // 瞬态表面（检查页）拆除：把 player 归还给工作区 PlayerView。
+                        // 必须先置 null 再赋值——PlayerView.setPlayer 对同一实例直接早退
+                        // （1.10.1 字节码：this.player == player → return），
+                        // 早退就不走 setVideoSurfaceView/TextureView，player 的 surface 停在
+                        // 上面断绑时被清成 null 的状态 → 落地后工作区黑一帧（=用户看到的闪，
+                        // 与本文件 orientationKey 注释记录的同款「重绑早退」坑）
+                        WorkspaceSurfaceRegistry.views[video.id]?.let { workspaceView ->
+                            val target = workspaceView.player ?: video.player
+                            workspaceView.player = null
+                            workspaceView.player = target
+                            RuntimeLog.log("pv:${video.id} handback rebound=$target")
+                        }
                     }
                 },
                 update = { it.player = video.player; it.resizeMode = if (cropRegion != null) AspectRatioFrameLayout.RESIZE_MODE_FILL else resizeMode },
