@@ -40,6 +40,7 @@ class PlaybackCoordinator(
         get() = inFlightSeek != null || pendingReseekTargets.isNotEmpty()
 
     fun updatePendingPositionCorrection() {
+        if (pendingReseekTargets.isEmpty()) return
         pendingReseekTargets.toMap().forEach { (sourceId, targetPosition) ->
             val player = playersById[sourceId]
             if (player?.isReady == true && kotlin.math.abs(player.positionMs - targetPosition) <= SEEK_TOLERANCE_MS) {
@@ -443,15 +444,28 @@ class PlaybackCoordinator(
 
     private fun speedFor(sourceId: String): Float = sourcePlaybackSpeeds[sourceId] ?: basePlaybackSpeed
 
+    private val appliedAudioRendering = mutableMapOf<String, Boolean>()
+    private val appliedVolume = mutableMapOf<String, Float>()
+
     private fun applyAudioSelection() {
         val allAudio = audioSourceId == null || audioSourceId == "all"
         val enabledCountX = playersById.values.count { allAudio || it.sourceId == audioSourceId }
         onDiagnostic("audioSel routes=$enabledCountX mode=${audioSourceId ?: "all"}")
         playersById.values.forEach { player ->
             val enabled = allAudio || player.sourceId == audioSourceId
-            player.setAudioRenderingEnabled(enabled)
+            // 值未变就跳过：恢复会话时 selectAudioSource/setMuted/setAudioVolume/每路音量与静音
+            // 会连环调用本函数十余次，每次都重建 trackSelectionParameters 并下发 ExoPlayer
+            // （真机日志：恢复瞬间 6ms 内 56 次）。本函数是所有音频写入的唯一出口，去重放这里。
+            if (appliedAudioRendering[player.sourceId] != enabled) {
+                player.setAudioRenderingEnabled(enabled)
+                appliedAudioRendering[player.sourceId] = enabled
+            }
             val srcVol = (sourceVolumes[player.sourceId] ?: 1f).coerceIn(0f, 1f)
-            player.volume = if (!isMuted && enabled && player.sourceId !in perSourceMuted) audioVolume * srcVol else 0f
+            val target = if (!isMuted && enabled && player.sourceId !in perSourceMuted) audioVolume * srcVol else 0f
+            if (appliedVolume[player.sourceId] != target) {
+                player.volume = target
+                appliedVolume[player.sourceId] = target
+            }
         }
     }
 
@@ -459,10 +473,13 @@ class PlaybackCoordinator(
      *  否则多路高倍速下解码跟不上音频时钟 → 必然 BUFFERING（转圈/缓冲常驻）。 */
     fun setAudioRenderingDisabledAll() {
         playersById.values.forEach { it.setAudioRenderingEnabled(false) }
+        // 绕过上面去重表，缓存必须作废，否则之后 applyAudioSelection 会误判“值未变”而不恢复音轨
+        appliedAudioRendering.clear()
     }
 
     fun setAudioRenderingDisabled(sourceId: String) {
         playersById[sourceId]?.setAudioRenderingEnabled(false)
+        appliedAudioRendering.remove(sourceId)
     }
 
     /** 恢复正确音频选择（按 audioSourceId/静音状态重算每条路）。 */
