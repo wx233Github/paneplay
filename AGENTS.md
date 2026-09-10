@@ -62,6 +62,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
   - **恢复定位窗口抑制逻辑位写回（029683d）**：恢复 seek settle 后、playAt 未真正从恢复位走起前，写回块会把 logicalPositionMs 读回实时低值（1249 日志实锤 pos=2705 拖到 1554）；`saveSession` 前不得把 autoReplay 重置为 false（26d0dbc，存档写 false 恢复读不回）。
   - **系统返回必须在 saveSession 前存盘（e6d64ea）**：`BackHandler` 的 COMPARE→PROJECTS 分支与 `onReturnHome` 对齐（pause+saveSession），横屏顶栏返回已删，用户用系统返回退出不该绕过存档——否则拖动后位置不记录（1303 日志实锤重进回固定快照）。
   - seek 对齐期（`hasPendingSeek || seekResumePending`）禁止单路 `playSource` 抢跑——先就绪的路去追移动中的逻辑位置会反复 seek → 无限转圈。
+  - **全局 seek 每路只派发一次（2026-09-10，b98ffc1）**：`dispatchSeek` 的已派发集合必须在 seek **之前**取「就绪或已 ENDED」快照并在 seek 后立刻逐路记账；旧版在 seek 之后按 `isReady` 反查，而 `seekTo` 会让播放器立刻离开 READY → 反查恒为空 → 位置循环每拍重新 `pause`+`seekTo`，一次全局 seek 被放大成 800ms 内十余轮重派（每次都是解码器 flush）。真机日志：各路 seek 十余次、掉帧 lost 9→30 / 3→81 / 12→30、恢复定位长时间不收敛。JVM 测试 `globalSeekDispatchesEachSourceOnceWhileItSettles` 锁死此行为（修复前实测 4 次）。
   - `isSeeking` 包含对齐期，缓冲转圈只在真实播放缓冲时显示，seek 中不显示。
 - **漂移纠偏**：<20ms 忽略；20~250ms 用速度 0.97/1.03 微调（渐进漂移不触发缓冲）；>250ms 才 reseek（每路 2 秒节流防 chase，目标 = 逻辑位置本身，不做前瞻）；定位期间暂停逻辑时间回写与自动纠偏；**异步档（allSourcesAsync）整体不做 correctDrift**（各路自由自走：自动循环把短路回 0 后，按逻辑轴算预期位落到片尾 clamp 值，2s 节流一过就 reseek 回片尾 → ENDED → 死循环尾部缓冲，0909 日志实锤）。
 - **降级不锁场**：某路持续缓冲或解码失败可标记为 degraded，从"必须就绪集合"剔除，不阻塞其余路播放/seek/漂移；**参考路永不降级**。
@@ -86,7 +87,8 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 | LoadControl `bufferForPlaybackAfterRebuffer` | 5s | 重缓冲后多缓冲点再播，避免反复 |
 | LoadControl `targetBufferBytes` | 16MB/路 | 多路内存给足（依赖 largeHeap） |
 | `ProgressiveMediaSource` 加载检查间隔 | 32KB | 默认 1MB 在并发加载时反应迟钝，官方建议降到 KB 级 |
-| 音频渲染 | 默认全音频（每路启音轨）+ 每路独立音量：`player.volume = 主音量 × 该路音量`（长按单路喇叭设） | **真机风险**：多路 AudioTrack 写回压会阻塞播放器 → 缓冲；G17 备好回退预案「仅参考路出声」 |
+| 音频渲染 | 默认全音频（每路启音轨）+ 每路独立音量：`player.volume = 主音量 × 该路音量`（长按单路喇叭设）；`PlaybackCoordinator.applyAudioSelection` 是多路音频写入的唯一出口，按路记录已下发的音轨开关与目标音量，值未变即跳过（恢复会话会连环调用它十余次，不去重则 6ms 内下发 56 次；两个直写入口 `setAudioRenderingDisabledAll`/`setAudioRenderingDisabled` 负责作废缓存） | **真机风险**：多路 AudioTrack 写回压会阻塞播放器 → 缓冲；G17 备好回退预案「仅参考路出声」 |
+| 显示器帧率跟随 | **关闭**：`ExoPlayer.Builder.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)` | media3 自 1.3 起默认开启帧率匹配（字节码核对：`MediaCodecVideoRenderer.changeFrameRateStrategy` 默认 0=ONLY_IF_SEAMLESS；`VideoFrameReleaseHelper.updateSurfacePlaybackFrameRate` 只在等于 OFF 时早退），播放期经 `Surface.setFrameRate(fps×速度, FIXED_SOURCE)` 把整屏刷新率钉到视频帧率。4 路源帧率各异（24/25/27/30fps）各自独立下发 → 最后一个写入者胜出，整个 App（含全部 Compose 滑动与动画）被拖到 24~30Hz（用户报「与手机刷新率不匹配」）。比对工具要四路同拍 + UI 跟手，不要帧率匹配 |
 | `largeHeap` | 开启 | 4 路解码 + 缓冲默认堆吃紧，GC 频繁 → 卡顿 |
 | UI 遥测刷新 | 500ms | 位置循环每 100ms 写 mutableStateMap 会强制 Compose 重组拖慢 UI 线程 → 渲染延迟 → 缓冲；同步核心逻辑不依赖该频率 |
 | 解码方式遥测 | `onVideoDecoderInitialized` + `DecoderInfo` | 显示每路硬解/软解，排查软解瓶颈 |
