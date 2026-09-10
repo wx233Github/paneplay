@@ -37,6 +37,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import com.example.videocompare.ui.theme.rememberReducedMotion
+import com.example.videocompare.diagnostics.RecompositionProbe
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -140,6 +141,7 @@ internal fun ControlDrawerPanel(
     var bufferDetailsVisible by remember { mutableStateOf(false) }
     var offsetDraft by remember { mutableStateOf("") }
     var stepDraft by remember { mutableStateOf(stepMs.toString()) }
+    RecompositionProbe.hit("panel")
 
     LazyColumn(
         modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
@@ -489,6 +491,7 @@ private fun DrawerGroup(
     desc: String = "",
     content: @Composable () -> Unit,
 ) {
+    RecompositionProbe.hit("group")
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
@@ -542,6 +545,7 @@ private fun <T> DrawerSegRow(
     optionEnabled: ((T) -> Boolean)? = null,
     modifier: Modifier = Modifier,
 ) {
+    RecompositionProbe.hit("seg")
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -614,6 +618,7 @@ private fun DrawerSliderRow(
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int,
 ) {
+    RecompositionProbe.hit("slider")
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),

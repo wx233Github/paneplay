@@ -56,12 +56,18 @@ class PlaybackPerformanceTracker {
 
     private fun computeFps(nowMs: Long, rendered: Long): Float? {
         if (lastSampleAtMs == 0L) {
-            lastSampleAtMs = if (lastFrameAtMs > 0L) lastFrameAtMs else nowMs
+            // 首个样本的窗口起点取**首帧时刻**，不能取「最近一帧时刻」：tracker 重建后
+            // rendered 是从 0 重新累计的，若拿最近一帧当起点，deltaMs 会塔成 1ms，
+            // 而 deltaRendered 是重建后已渲染的全部帧 → 报出 800000fps 这种假值
+            // （真机日志 buffer:start ... fps=800000，性能覆盖层会显示它）。
+            lastSampleAtMs = if (firstFrameAtMs > 0L) firstFrameAtMs else nowMs
             lastSampleRendered = 0L
         }
         val deltaRendered = (rendered - lastSampleRendered).coerceAtLeast(0L)
         if (deltaRendered > 0L) {
             val deltaMs = (nowMs - lastSampleAtMs).coerceAtLeast(1L)
+            // 窗口太短时样本无意义（一帧/几毫秒算出几百 fps），保留上一次的平滑值
+            if (deltaMs < MIN_SAMPLE_WINDOW_MS) return lastRenderedFps
             val instant = deltaRendered * 1_000f / deltaMs
             lastRenderedFps = if (lastRenderedFps == null) {
                 instant
@@ -81,5 +87,8 @@ class PlaybackPerformanceTracker {
     private companion object {
         const val STALE_AFTER_MS = 1_500L
         const val SMOOTHING_WEIGHT = 0.7f
+
+        /** 首个样本的最小有效窗口：低于此值的 deltaMs 会把 fps 放大成无意义的大数 */
+        const val MIN_SAMPLE_WINDOW_MS = 500L
     }
 }

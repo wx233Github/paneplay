@@ -209,6 +209,7 @@ import androidx.media3.ui.PlayerView
 import kotlin.math.roundToInt
 import com.example.videocompare.analysis.AlignmentMode
 import com.example.videocompare.diagnostics.RuntimeLog
+import com.example.videocompare.diagnostics.RecompositionProbe
 import com.example.videocompare.BuildConfig
 import com.example.videocompare.navigation.AppDestination
 import com.example.videocompare.analysis.FramePair
@@ -1013,6 +1014,7 @@ private fun VideoWorkspace(
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
 ) {
+    RecompositionProbe.hit("ws")
     SharedComparisonSurface(
         videos = videos,
         isPlaying = isPlaying,
@@ -1641,6 +1643,7 @@ internal fun VideoPane(
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
 ) {
+    com.example.videocompare.diagnostics.RecompositionProbe.hit("pane")
     var zoomScale by remember(video.id) { mutableStateOf(1f) }
     var zoomOffset by remember(video.id) { mutableStateOf(Offset.Zero) }
     var roiStart by remember(video.id) { mutableStateOf<Offset?>(null) }

@@ -2076,6 +2076,10 @@ class MainActivity : ComponentActivity() {
                                 "(src:${srcFps?.let { "%.0f".format(it) } ?: "?"})"
                         }.joinToString(" ")
                         RuntimeLog.log("hb pos=$logicalPositionMs $hb")
+                        // 重组计数：与心跳同频（2.5s）。某层计数接近「帧率×2.5」即说明它每帧重组
+                        com.example.videocompare.diagnostics.RecompositionProbe.drain()?.let {
+                            RuntimeLog.log("recomp $it")
+                        }
                     }
                 }
                 val activePlayersReady = readySourcesRequiredForPlay.isNotEmpty() && readySourcesRequiredForPlay.all { sourceId ->
