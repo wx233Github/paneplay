@@ -32,6 +32,8 @@ object FrameJankSampler {
 
     @Volatile private var running = false
     private var refreshRateHz = FALLBACK_REFRESH_HZ
+    /** 逐帧实际刷新率采样：判定「显示是否稳定在 120Hz」，而不是每次切模式时蹦一下 */
+    private var refreshSample: () -> Float = { 0f }
     private var lastFrameNanos = 0L
 
     // 统计窗口
@@ -39,6 +41,7 @@ object FrameJankSampler {
     private val buckets = IntArray(BUCKET_COUNT)
     private val surfaceSlow = HashMap<String, Int>()
     private val surfaceMax = HashMap<String, Int>()
+    private val observedRates = HashMap<Int, Int>()
     private var windowStartMs = 0L
 
     /** 慢帧阈值：约 2 个 vsync（60Hz→31ms，120Hz→15ms） */
@@ -75,6 +78,9 @@ object FrameJankSampler {
         if (durMs > (surfaceMax[currentSurface] ?: 0)) {
             surfaceMax[currentSurface] = durMs.toInt()
         }
+        // 逐帧采样显示刷新率：为 0 表示取不到，不计入
+        val rate = refreshSample().toInt()
+        if (rate > 0) observedRates[rate] = (observedRates[rate] ?: 0) + 1
     }
 
     private fun maybeReport() {
@@ -99,11 +105,16 @@ object FrameJankSampler {
             val surfaces = surfaceSlow.entries
                 .sortedByDescending { it.value }
                 .joinToString(" ") { (tag, count) -> "$tag n=$count max=${surfaceMax[tag] ?: 0}" }
+            // 显示刷新率分布：只用 p50 帧耗时推不出「模式是否稳定」，这里直接给逐帧采样结果
+            val disp = observedRates.entries
+                .sortedByDescending { it.value }
+                .take(2)
+                .joinToString("+") { (hz, count) -> "${hz}Hz${count * 100 / frameCount}%" }
             RuntimeLog.log(
                 "frame ui=${"%.0f".format(fps)}fps(${"%.0f".format(refreshRateHz)}Hz) " +
                     "p50=${percentile(0.50)} p90=${percentile(0.90)} p99=${percentile(0.99)} " +
                     "max=${buckets.indexOfLast { it > 0 }} slow=$slow/$frameCount heap=${usedMb}M/${maxMb}M" +
-                    if (surfaces.isEmpty()) "" else " | $surfaces",
+                    " disp=$disp" + if (surfaces.isEmpty()) "" else " | $surfaces",
             )
         }
         resetWindow()
@@ -126,12 +137,15 @@ object FrameJankSampler {
         buckets.fill(0)
         surfaceSlow.clear()
         surfaceMax.clear()
+        observedRates.clear()
         windowStartMs = SystemClock.elapsedRealtime()
     }
 
-    fun start(refreshRateHz: Float) {
+    fun start(refreshSample: () -> Float) {
         if (running) return
-        this.refreshRateHz = if (refreshRateHz > 1f) refreshRateHz else FALLBACK_REFRESH_HZ
+        this.refreshSample = refreshSample
+        val nominal = refreshSample()
+        refreshRateHz = if (nominal > 1f) nominal else FALLBACK_REFRESH_HZ
         running = true
         resetWindow()
         Choreographer.getInstance().postFrameCallback(frameCallback)

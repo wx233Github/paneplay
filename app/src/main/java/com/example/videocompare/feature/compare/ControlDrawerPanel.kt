@@ -37,6 +37,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import com.example.videocompare.ui.theme.rememberReducedMotion
+import androidx.compose.ui.layout.layout
 import com.example.videocompare.diagnostics.RecompositionProbe
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -144,7 +145,15 @@ internal fun ControlDrawerPanel(
     RecompositionProbe.hit("panel")
 
     LazyColumn(
-        modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
+            // 布局耗时探针：滑动时组合不重跑（recomp 计数已证），但布局每帧都会跑。
+            // 用来区分「Compose 测量/布局慢」与「绘制或 RenderThread 慢」。
+            .layout { measurable, constraints ->
+                val startedAt = System.nanoTime()
+                val placeable = measurable.measure(constraints)
+                RecompositionProbe.recordTime("panelLayout", System.nanoTime() - startedAt)
+                layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+            },
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
     ) {

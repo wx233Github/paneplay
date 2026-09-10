@@ -655,7 +655,7 @@ class MainActivity : ComponentActivity() {
         )
         crashReporter = CrashReporter(this).also { it.install() }
         com.example.videocompare.diagnostics.RuntimeLog.init(applicationContext)
-        com.example.videocompare.diagnostics.FrameJankSampler.start(currentRefreshRateHz())
+        com.example.videocompare.diagnostics.FrameJankSampler.start { currentRefreshRateHz() }
         sessionStore = ComparisonSessionStore(this)
         themeMode = ThemeMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString("theme_mode", null))
         palette = AppPalette.fromStoredValue(getPreferences(MODE_PRIVATE).getString("app_palette", null))
