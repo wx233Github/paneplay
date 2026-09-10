@@ -338,6 +338,14 @@ class MainActivity : ComponentActivity() {
     /** 提交动画代际：await 期间若被新手势/新提交接管，旧的待启动画作废 */
     private var settleGeneration = 0
 
+    /**
+     * 待复位标记：换页/关抽屉落地后再把预测返回进度归零。
+     * 若在 onDone() 之后立刻复位，组合切换要等 3~4 帧（真机日志：commit 后 61ms 才卸载离场页），
+     * 这几帧里离场页已恢复 identity、动画已被清掉，屏幕上完整显示的就是旧页面
+     * ——用户报的「返回项目库时闪一下播放页画面」。
+     */
+    private var predictiveResetPending by mutableStateOf(false)
+
     /** 诊断：逐帧留痕（≤80ms 一条），分辨闪是「状态错帧」还是「表面拆卸」 */
     private var lastFlipTraceAt = 0L
     private fun traceFlip(phase: String) {
@@ -458,7 +466,8 @@ class MainActivity : ComponentActivity() {
                         predictiveFling.floatValue = 0f
                         traceFlip("end")
                         onDone()
-                        setPredictiveProgress(0f)
+                        // 复位交给下一轮组合（换页真正落地之后），见 predictiveResetPending 注释
+                        predictiveResetPending = true
                     }
                 })
                 if (!warming) {
@@ -717,6 +726,14 @@ class MainActivity : ComponentActivity() {
                         pendingLoopUndo = null
                     }
                 }
+                // 换页/关抽屉落地后再复位预测返回进度（不能抢在组合切换之前）
+                androidx.compose.runtime.LaunchedEffect(appDestination, predictiveResetPending) {
+                    if (predictiveResetPending) {
+                        predictiveResetPending = false
+                        predictiveFling.floatValue = 0f
+                        setPredictiveProgress(0f)
+                    }
+                }
                 val performBack: () -> Unit = {
                     RuntimeLog.log(
                         "flip: commit dest=$appDestination progress=${predictiveProgress.floatValue} flipOn=$predictiveFlipOn"
@@ -736,7 +753,7 @@ class MainActivity : ComponentActivity() {
                         }
                         else -> finish()
                     }
-                    setPredictiveProgress(0f)
+                    predictiveResetPending = true
                 }
                 // 两个回调都**常驻组合**，只翻 enabled：条件组合会在手势协程未跑完时 removeCallback，
                 // 平台侧接管状态悬空→项目库返回「没效果」（7edecb2 实测回归，f8dda21 已验证形状）
