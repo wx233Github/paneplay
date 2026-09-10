@@ -45,6 +45,13 @@ class PredictiveBackMotionTest {
     }
 
     @Test
+    fun scrimFadesOutAtEnd() {
+        assertEquals(0.35f, PredictiveBackMotion.backgroundScrimAlpha(0f), 1e-6f)
+        assertEquals(0f, PredictiveBackMotion.backgroundScrimAlpha(1f), 1e-6f)
+        assertTrue(PredictiveBackMotion.backgroundScrimAlpha(0.5f) in 0.05f..0.3f)
+    }
+
+    @Test
     fun backgroundParallaxSettlesToZeroAtEnd() {
         // 起始左偏 6% 页宽，结束时正好回到原位（归零=无残留位移）
         assertEquals(-0.06f, PredictiveBackMotion.backgroundParallaxFraction(0f), 1e-6f)

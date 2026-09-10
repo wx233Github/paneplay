@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -383,6 +384,9 @@ class MainActivity : ComponentActivity() {
 
     private fun settlePredictiveBack(target: Float, onDone: () -> Unit = {}) {
         val from = predictiveProgress.floatValue
+        RuntimeLog.log(
+            "flip: settle ${"%.2f".format(from)}->${"%.2f".format(target)} dur=${if (target > from) 180 else 240}ms"
+        )
         predictiveSettle?.cancel()
         if (kotlin.math.abs(target - from) < 0.01f) {
             setPredictiveProgress(target)
@@ -560,7 +564,7 @@ class MainActivity : ComponentActivity() {
             Media3PlayerController("video-$index", player)
         }) { message ->
             Log.d("VideoCompare", message)
-            com.example.videocompare.diagnostics.RuntimeLog.log("coord: $message")
+            RuntimeLog.log("coord: $message")
         }
         attachPlayerListeners()
         startPositionUpdates()
@@ -619,6 +623,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val performBack: () -> Unit = {
+                    RuntimeLog.log(
+                        "flip: commit dest=$appDestination progress=${predictiveProgress.floatValue} flipOn=$predictiveFlipOn"
+                    )
                     setPredictiveProgress(0f)
                     when {
                         controlDrawerOpen -> controlDrawerOpen = false
@@ -704,6 +711,16 @@ class MainActivity : ComponentActivity() {
                     onDismissStatus = { statusMessage = null },
                 )
                 }
+                // 底层暗化 scrim（参考图：露出的前页较暗）：盖在项目库上、对比页下，
+                // 随手势加深；每帧重算 alpha 但只重绘这一层 Box，不重组页面
+                if (predictiveFlipOn && !controlDrawerOpen && appDestination == AppDestination.COMPARE) {
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            alpha = com.example.videocompare.navigation.PredictiveBackMotion
+                                .backgroundScrimAlpha(predictiveProgress.floatValue)
+                        }.background(androidx.compose.ui.graphics.Color.Black),
+                    )
+                }
                 if (selectedUris.size >= 2 && appDestination != AppDestination.PROJECTS) {
                     CompareScreen(
                         destination = appDestination,
@@ -726,6 +743,7 @@ class MainActivity : ComponentActivity() {
                                 leaveInspection()
                             }
                             controlDrawerOpen = false
+                            RuntimeLog.log("flip: navigate dest=$destination")
                             appDestination = destination
                         },
                         videos = selectedUris.mapIndexed { index, uri ->
@@ -1468,7 +1486,7 @@ class MainActivity : ComponentActivity() {
             Media3PlayerController("video-$index", player)
         }) { message ->
             Log.d("VideoCompare", message)
-            com.example.videocompare.diagnostics.RuntimeLog.log("coord: $message")
+            RuntimeLog.log("coord: $message")
         }
         attachPlayerListeners()
         if (selectedUris.size >= 2) {
@@ -1540,7 +1558,7 @@ class MainActivity : ComponentActivity() {
                 Media3PlayerController("video-$i", player)
             }) { message ->
                 Log.d("VideoCompare", message)
-                com.example.videocompare.diagnostics.RuntimeLog.log("coord: $message")
+                RuntimeLog.log("coord: $message")
             }
             attachPlayerListeners()
             readyStates.clear()
@@ -1592,7 +1610,7 @@ class MainActivity : ComponentActivity() {
             while (SystemClock.elapsedRealtime() < deadline) {
                 val allReady = players.take(selectedUris.size).all { it.playbackState == Player.STATE_READY }
                 if (allReady) {
-                    com.example.videocompare.diagnostics.RuntimeLog.log("resume:seekTo pos=$positionMs detached=${detachedPositions.keys}")
+                    RuntimeLog.log("resume:seekTo pos=$positionMs detached=${detachedPositions.keys}")
                     detachedPositions.forEach { (sourceId, position) ->
                         coordinator.seekSource(sourceId, position, nowMs = SystemClock.elapsedRealtime())
                     }
@@ -1606,7 +1624,7 @@ class MainActivity : ComponentActivity() {
             }
             // 超时未落位：清掉暂存，否则之后所有 saveSession 都把这份过期快照写进磁盘。
             // 真落位失败才少见（15s 窗口）：日志留证，下次日志直接判定卡在哪
-            com.example.videocompare.diagnostics.RuntimeLog.log(
+            RuntimeLog.log(
                 "resume:timeout pos=$positionMs states=${players.take(selectedUris.size).map { it.playbackState }}",
             )
             resumeStoredPositions = null
@@ -1616,7 +1634,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
-        com.example.videocompare.diagnostics.RuntimeLog.log(
+        RuntimeLog.log(
             "activity:configChange orient=${newConfig.orientation} w=${newConfig.screenWidthDp} h=${newConfig.screenHeightDp}",
         )
     }
@@ -1634,7 +1652,7 @@ class MainActivity : ComponentActivity() {
                     Log.d("VideoCompare", "state src=$sourceId state=$playbackState")                    // 附带当前变速/缓存态：区分「解码墙 vs 多路 AudioTrack 写回压」（G17 缓冲振荡判定）
                     val srcIndex = sourceId.substringAfterLast('-').toIntOrNull()
                     val srcSpeed = srcIndex?.let { players.getOrNull(it)?.playbackParameters?.speed } ?: 0f
-                    com.example.videocompare.diagnostics.RuntimeLog.log(
+                    RuntimeLog.log(
                         "player:$sourceId state=$playbackState speed=${"%.1f".format(srcSpeed)}"
                     )
                     crashReporter.record("player:$sourceId state=$playbackState")
@@ -1651,7 +1669,7 @@ class MainActivity : ComponentActivity() {
                             val updated = BufferingStats(current.count + 1, current.totalMs + duration)
                             bufferingStats[sourceId] = updated
                             // 显式缓冲结束日志：spinner=本次是否真被用户看到转圈（与 BufferingIndicatorPolicy 同源），附加解码上下文
-                            com.example.videocompare.diagnostics.RuntimeLog.log(
+                            RuntimeLog.log(
                                 "buffer:end src=$sourceId dur=${duration}ms count=${updated.count} total=${updated.totalMs}ms spinner=${spinnerVisible()} ${decCtx(sourceId)}",
                             )
                         }
@@ -1663,7 +1681,7 @@ class MainActivity : ComponentActivity() {
                     } else if (playbackState == Player.STATE_BUFFERING) {
                         bufferStartsAtMs.getOrPut(sourceId) { SystemClock.elapsedRealtime() }
                         // 显式缓冲开始日志：与 onPlaybackStateChanged 同帧判定，spinner=转圈、seekAligned=seek 对齐期；附解码上下文
-                        com.example.videocompare.diagnostics.RuntimeLog.log(
+                        RuntimeLog.log(
                             "buffer:start src=$sourceId spinner=${spinnerVisible()} seekAligned=${isSeeking} ${decCtx(sourceId)}",
                         )
                     }
@@ -1731,7 +1749,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    com.example.videocompare.diagnostics.RuntimeLog.log("player:$sourceId error=${error.errorCodeName} ${error.message}")
+                    RuntimeLog.log("player:$sourceId error=${error.errorCodeName} ${error.message}")
                     crashReporter.record("player:$sourceId error=${error.message}")
                     readyStates[sourceId] = false
                     mediaPreparationPending = false
@@ -1898,7 +1916,7 @@ class MainActivity : ComponentActivity() {
                                 reason = "afd"
                             }
                         }
-                        com.example.videocompare.diagnostics.RuntimeLog.log("bitrate:$sourceId size=$size dur=$dur reason=$reason")
+                        RuntimeLog.log("bitrate:$sourceId size=$size dur=$dur reason=$reason")
                         if (size > 0L && dur > 0L) {
                             liveBitrateBps[sourceId] = size * 8_000L / dur
                         }
@@ -1933,7 +1951,7 @@ class MainActivity : ComponentActivity() {
                             "${ht?.renderedFps?.let { "%.0f".format(it) } ?: "-"}fps" +
                             "(src:${srcFps?.let { "%.0f".format(it) } ?: "?"})"
                     }.joinToString(" ")
-                    com.example.videocompare.diagnostics.RuntimeLog.log("hb pos=$logicalPositionMs $hb")
+                    RuntimeLog.log("hb pos=$logicalPositionMs $hb")
                 }
                 val activePlayersReady = readySourcesRequiredForPlay.isNotEmpty() && readySourcesRequiredForPlay.all { sourceId ->
                     val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return@all false
@@ -2093,7 +2111,7 @@ class MainActivity : ComponentActivity() {
         val uri = selectedUris.getOrNull(index) ?: return
         val dur = runCatching { player.duration }.getOrDefault(0L)
         if (dur <= 0L) {
-            com.example.videocompare.diagnostics.RuntimeLog.log("bitrate:$sourceId dur=0 size=n/a reason=dur-not-ready")
+            RuntimeLog.log("bitrate:$sourceId dur=0 size=n/a reason=dur-not-ready")
             return
         }
         var size = 0L
@@ -2105,7 +2123,7 @@ class MainActivity : ComponentActivity() {
             size = runCatching { contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length - it.startOffset } ?: 0L }.getOrDefault(0L)
             reason = "afd"
         }
-        com.example.videocompare.diagnostics.RuntimeLog.log("bitrate:$sourceId size=$size dur=$dur reason=$reason")
+        RuntimeLog.log("bitrate:$sourceId size=$size dur=$dur reason=$reason")
         if (size > 0L) {
             liveBitrateBps[sourceId] = size * 8_000L / dur
         }
@@ -2162,7 +2180,7 @@ class MainActivity : ComponentActivity() {
      * 变速方案（4x）在 4 路同时拉满必然是解码墙 → BUFFERING 常驻，已弃。
      */
     private fun startHoldStep(sourceId: String, forward: Boolean) {
-        com.example.videocompare.diagnostics.RuntimeLog.log("hold ${if (forward) "fwd" else "back"} src=$sourceId speed=${"%.1f".format(holdSpeed)}")
+        RuntimeLog.log("hold ${if (forward) "fwd" else "back"} src=$sourceId speed=${"%.1f".format(holdSpeed)}")
 
         val detached = coordinator.isSourceDetached(sourceId)
         val playing = if (detached) (playerFor(sourceId)?.isPlaying ?: false) else isPlaying
@@ -2212,7 +2230,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun endHoldStep(sourceId: String, forward: Boolean) {
-        com.example.videocompare.diagnostics.RuntimeLog.log("hold-end ${if (forward) "fwd" else "back"} src=$sourceId")
+        RuntimeLog.log("hold-end ${if (forward) "fwd" else "back"} src=$sourceId")
         synchronized(holdStepLock) {
             holdStepActive.remove(sourceId)
             holdNavigationMode.remove(sourceId)
@@ -2450,6 +2468,7 @@ class MainActivity : ComponentActivity() {
         val resume = appDestination == AppDestination.INSPECT && wasPlayingBeforeInspect
         wasPlayingBeforeInspect = false
         appDestination = AppDestination.COMPARE
+        RuntimeLog.log("flip: leaveInspect resume=$resume")
         if (resume) togglePlayback()
     }
 
@@ -2609,7 +2628,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun markRuntimeLog() {
-        com.example.videocompare.diagnostics.RuntimeLog.log("MARK: 手动打点")
+        RuntimeLog.log("MARK: 手动打点")
     }
 
     fun exportRuntimeLog() {
@@ -2866,7 +2885,7 @@ class MainActivity : ComponentActivity() {
         // 不弹「已恢复」气泡、不触发恢复定位
         if (resumeLastState) {
             val maxLastPos = session.lastPositions.maxOrNull() ?: 0L
-            com.example.videocompare.diagnostics.RuntimeLog.log(
+            RuntimeLog.log(
                 "resume:decision maxLastPos=$maxLastPos detached=${session.detachedSources} playing=${session.lastPlaying} loop=${session.autoReplay}",
             )
             if (maxLastPos > RESUME_MIN_POSITION_MS || session.detachedSources.isNotEmpty()) {

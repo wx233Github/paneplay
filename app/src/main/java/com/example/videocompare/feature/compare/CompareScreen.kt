@@ -699,6 +699,14 @@ fun CompareScreen(
         }
         }
     }
+    // 底层暗化 scrim（参考图）：盖在工作区上、检查页下，随手势加深
+    if (page == ComparePage.INSPECT && predictiveFlipOn) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                alpha = PredictiveBackMotion.backgroundScrimAlpha(predictiveBackProgress.value)
+            }.background(Color.Black),
+        )
+    }
     // 检查页＝盖在工作区之上的整页覆盖层（自带顶栏与更多菜单）。
     // 工作区全程只有一份 VideoWorkspace/PlayerView：翻页时直接露出它，不再另挂第二份
     // （第二份缺 Scaffold padding→画面偏大，卸载时清表面→落地闪烁）。

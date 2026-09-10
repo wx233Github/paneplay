@@ -54,4 +54,7 @@ object PredictiveBackMotion {
      * 用纯位移不用缩放/透明度：位移不改渲染尺寸，TextureView 纹理零重排（落地不闪）。
      */
     fun backgroundParallaxFraction(progress: Float): Float = -0.06f * (1f - slideFraction(progress))
+
+    /** 底层暗化 scrim（参考图：露出的前页较暗）：0 → 0.35，1 → 0（翻完回到正常亮度） */
+    fun backgroundScrimAlpha(progress: Float): Float = 0.35f * (1f - slideFraction(progress))
 }
