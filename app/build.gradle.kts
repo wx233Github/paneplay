@@ -76,6 +76,12 @@ kotlin {
     }
 }
 
+// 临时：Compose 编译器稳定性/重组可跳过性报告（诊断用，测定后移除）
+composeCompiler {
+    reportsDestination = layout.buildDirectory.dir("compose_compiler")
+    metricsDestination = layout.buildDirectory.dir("compose_compiler")
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
