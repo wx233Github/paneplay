@@ -181,6 +181,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -306,6 +307,8 @@ fun CompareScreen(
         androidx.compose.runtime.mutableStateOf(0f),
     /** 粗粒度开关：手势是否进行中；只用于底层「由远及近」的启停门控，静止时底层恒 identity */
     predictiveFlipOn: Boolean = false,
+    /** 本轮手势的离场页：变换只认它——导航完成后的残留 progress 不会错变换刚上台的页面 */
+    predictiveClosing: AppDestination = AppDestination.COMPARE,
     onNavigate: (AppDestination) -> Unit,
     controlDrawerOpen: Boolean,
     sessionName: String = "",
@@ -621,30 +624,60 @@ fun CompareScreen(
         )
     }
     Box(Modifier.fillMaxSize()) {
+    // 设备真实窗口圆角（AOSP 离场页圆角 = 设备圆角；API 31+ 经 WindowInsets 读取，取不到用回退值）
+    val rootView = LocalView.current
+    val rootDensity = LocalDensity.current
+    val deviceCornerRadiusDp = remember(rootView) {
+        rootView.rootWindowInsets
+            ?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)
+            ?.radius?.let { with(rootDensity) { it.toDp() } }?.value
+            ?: PredictiveBackMotion.CORNER_RADIUS_DP
+    }
     // 工作区页变换（单一 graphicsLayer 不换块，换块会重建 RenderNode 闪帧）：
-    // WORKSPACE=离场页整页翻页滑出；INSPECT=工作区作底层带视差；静止恒 identity
+    // WORKSPACE=离场页（缩到 0.9+圆角，提交段飞出+淡出）；INSPECT=工作区作底层带视差
     val flipModifier = Modifier.graphicsLayer {
         val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
-        translationX = when {
-            // 离场页整页向右滑出屏幕（+24dp 出屏余量）。只用位移：SurfaceView（HDR/DV 路，
-            // 真机日志实锤）不受祖先 alpha/裁剪影响，淡出与圆角都藏不住它，
-            // 唯有让它真出屏，落地拆表面才不可见
-            page == ComparePage.WORKSPACE ->
-                PredictiveBackMotion.closingShiftPx(p, size.width, density)
-            // 底层视差：左偏 3% 随手势滑回原位。提交段把 progress 补到 1 → 自然归位，
-            // 不在落地帧突跳（此前 progress 直接归 0，底层从 −2% 一帧弹回 0 = 用户看到的闪）
-            predictiveFlipOn ->
-                PredictiveBackMotion.backgroundParallaxFraction(p) * size.width
-            else -> 0f
+        val f = predictiveFling.value
+        if (page == ComparePage.WORKSPACE && predictiveClosing == AppDestination.COMPARE) {
+            val scale = PredictiveBackMotion.foregroundScale(p)
+            scaleX = scale
+            scaleY = scale
+            val shift = PredictiveBackMotion.foregroundShiftPx(p, size.width, density)
+            translationX = shift + f * (PredictiveBackMotion.flingTargetPx(size.width, density) - shift)
+            alpha = PredictiveBackMotion.closingAlpha(f)
+            shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p, deviceCornerRadiusDp).dp)
+            clip = true
+            shadowElevation = 0f
+        } else if (predictiveFlipOn) {
+            // 底层视差：左偏 3% 随手势滑回原位。提交段把 progress 连续补到 1 → 自然归位，
+            // 不在落地帧突跳（progress 直接归 0 会让底层从 −2% 一帧弹回原位 = 落地闪机理之一）
+            translationX = PredictiveBackMotion.backgroundParallaxFraction(p) * size.width
+            scaleX = 1f; scaleY = 1f; alpha = 1f
+            clip = false
+            shadowElevation = 0f
+        } else {
+            // 静止：恒 identity
+            scaleX = 1f; scaleY = 1f; alpha = 1f
+            translationX = 0f; clip = false; shadowElevation = 0f
         }
-        scaleX = 1f; scaleY = 1f; alpha = 1f; clip = false; shadowElevation = 0f
     }
     // 检查页覆盖层专用滑出变换：它只在检查页存在，无条件走离场分支——
     // 复用按 page 分支的 flipModifier 会落进底层分支（叠加效果的根源）
     val inspectSlideModifier = Modifier.graphicsLayer {
         val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
-        translationX = PredictiveBackMotion.closingShiftPx(p, size.width, density)
-        scaleX = 1f; scaleY = 1f; alpha = 1f; clip = false; shadowElevation = 0f
+        val f = predictiveFling.value
+        // 只有检查页确实是本轮离场页时才变换；否则（如导航后残留 progress）恒 identity
+        val q = if (predictiveClosing == AppDestination.INSPECT) p else 0f
+        val g = if (predictiveClosing == AppDestination.INSPECT) f else 0f
+        val scale = PredictiveBackMotion.foregroundScale(q)
+        scaleX = scale
+        scaleY = scale
+        val shift = PredictiveBackMotion.foregroundShiftPx(q, size.width, density)
+        translationX = shift + g * (PredictiveBackMotion.flingTargetPx(size.width, density) - shift)
+        alpha = PredictiveBackMotion.closingAlpha(g)
+        shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(q, deviceCornerRadiusDp).dp)
+        clip = true
+        shadowElevation = 0f
     }
     Scaffold(
         modifier = flipModifier,

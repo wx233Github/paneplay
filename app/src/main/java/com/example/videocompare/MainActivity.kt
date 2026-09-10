@@ -329,8 +329,28 @@ class MainActivity : ComponentActivity() {
     /** 粗粒度开关：手势进行中与否（驱动父页挂载），一次手势只翻转两次 */
     private var predictiveFlipOn by mutableStateOf(false)
 
-    /** 统一写入口：进度 + 翻转开关一起维护 */
+    /**
+     * 本轮手势的**离场页**（进度首次 >0 时定性）：变换只认它，不认「当前 page」。
+     * 否则导航完成后、复位之前那几帧里，刚上台的页面会读到手势残留的 progress 被错变换。
+     */
+    private var predictiveClosingDest by mutableStateOf(AppDestination.PROJECTS)
+
+    /** 诊断：逐帧留痕（≤80ms 一条），分辨闪是「状态错帧」还是「表面拆卸」 */
+    private var lastFlipTraceAt = 0L
+    private fun traceFlip(phase: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastFlipTraceAt < 80L) return
+        lastFlipTraceAt = now
+        RuntimeLog.log(
+            "flip: $phase p=${"%.2f".format(predictiveProgress.floatValue)} " +
+                "f=${"%.2f".format(predictiveFling.floatValue)} closing=$predictiveClosingDest " +
+                "dest=$appDestination"
+        )
+    }
+
+    /** 统一写入口：进度 + 翻转开关 + 离场页定性一起维护 */
     private fun setPredictiveProgress(value: Float) {
+        if (value > 0f && !predictiveFlipOn) predictiveClosingDest = appDestination
         predictiveProgress.floatValue = value
         val on = value > 0f
         if (on != predictiveFlipOn) predictiveFlipOn = on
@@ -403,15 +423,19 @@ class MainActivity : ComponentActivity() {
                     // （progress 若直接归 0，底层会从 −2% 一帧弹回原位 = 落地闪的机理之一）
                     setPredictiveProgress(from + (1f - from) * t)
                     predictiveFling.floatValue = t
+                    traceFlip("fling")
                 }
                 addListener(object : android.animation.AnimatorListenerAdapter() {
                     override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
                     override fun onAnimationEnd(animation: android.animation.Animator) {
                         if (cancelled) return
-                        // 离场页已完全出屏：此处一次性归位并与换页同帧提交，拆卸不可见
+                        // 先换页、后复位：复位会让离场页恢复 identity（完全可见）。
+                        // 若排在导航前，导航携带的 pause/saveSession 慢帧（日志实锤 108ms）
+                        // 就会把「弹回来的旧页面」画在屏幕上 = 用户反复报的那一下闪
                         predictiveFling.floatValue = 0f
-                        setPredictiveProgress(0f)
+                        traceFlip("end")
                         onDone()
+                        setPredictiveProgress(0f)
                     }
                 })
                 start()
@@ -660,7 +684,8 @@ class MainActivity : ComponentActivity() {
                     RuntimeLog.log(
                         "flip: commit dest=$appDestination progress=${predictiveProgress.floatValue} flipOn=$predictiveFlipOn"
                     )
-                    setPredictiveProgress(0f)
+                    // **不在导航前复位**：复位=离场页恢复 identity（完全可见），
+                    // 必须排在下面导航/存盘之后，否则慢帧里画出来的就是弹回来的旧页面
                     when {
                         controlDrawerOpen -> controlDrawerOpen = false
                         appDestination == AppDestination.INSPECT -> leaveInspection()
@@ -674,6 +699,7 @@ class MainActivity : ComponentActivity() {
                         }
                         else -> finish()
                     }
+                    setPredictiveProgress(0f)
                 }
                 // 两个回调都**常驻组合**，只翻 enabled：条件组合会在手势协程未跑完时 removeCallback，
                 // 平台侧接管状态悬空→项目库返回「没效果」（7edecb2 实测回归，f8dda21 已验证形状）
@@ -697,7 +723,7 @@ class MainActivity : ComponentActivity() {
                 // 「由远及近」只随手势生效，静止恒 identity；落地不换实例（不闪）
                 Box(
                     Modifier.fillMaxSize().then(
-                        if (predictiveFlipOn && !controlDrawerOpen && appDestination == AppDestination.COMPARE)
+                        if (predictiveFlipOn && !controlDrawerOpen && predictiveClosingDest == AppDestination.COMPARE)
                             Modifier.graphicsLayer {
                                 translationX = com.example.videocompare.navigation.PredictiveBackMotion
                                     .backgroundParallaxFraction(predictiveProgress.floatValue) * size.width
@@ -749,7 +775,7 @@ class MainActivity : ComponentActivity() {
                 }
                 // 底层暗化 scrim（参考图：露出的前页较暗）：盖在项目库上、对比页下，
                 // 随手势加深；每帧重算 alpha 但只重绘这一层 Box，不重组页面
-                if (predictiveFlipOn && !controlDrawerOpen && appDestination == AppDestination.COMPARE) {
+                if (predictiveFlipOn && !controlDrawerOpen && predictiveClosingDest == AppDestination.COMPARE) {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             alpha = com.example.videocompare.navigation.PredictiveBackMotion
@@ -762,6 +788,7 @@ class MainActivity : ComponentActivity() {
                         destination = appDestination,
                         predictiveBackProgress = predictiveProgress,
                         predictiveFling = predictiveFling,
+                        predictiveClosing = predictiveClosingDest,
                         predictiveFlipOn = predictiveFlipOn && !controlDrawerOpen,
                         onNavigate = { destination ->
                             if (destination == AppDestination.INSPECT) wasPlayingBeforeInspect = isPlaying

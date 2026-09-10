@@ -1,25 +1,40 @@
 package com.example.videocompare.navigation
 
+import kotlin.math.min
+
 /**
- * 返回预测动效参数单一真源 —— **纯位移翻页模型**。
+ * 返回预测动效参数单一真源。
  *
- * 为什么不用 AOSP 跨 Activity 返回的「缩到 0.9 + 淡出」：本应用工作区可能是
- * SurfaceView（HDR/DV 路；真机日志实锤 `pv:video-N factory surfaceClass=SurfaceView`×4），
- * 而 SurfaceView 内容由 SurfaceFlinger 独立合成：**祖先的 alpha 与裁剪都不作用于它**，
- * 只有位置/尺寸随视图矩阵变化。于是淡出藏不住画面、圆角裁不到视频，落地拆表面就是闪帧。
- * 对 TextureView 与 SurfaceView 同时成立的变换只有位移 → 离场页整页滑出屏幕（翻页）。
+ * 数值全部取自 AOSP 系统跨 Activity 预测返回（Android 14/15）：
+ * `frameworks/base/libs/WindowManager/Shell/src/com/android/wm/shell/back/`
+ * - `CrossActivityBackAnimation.kt`：MAX_SCALE=0.9、displayBoundsMargin=8dp、
+ *   enteringStartOffset=96dp、POST_COMMIT_DURATION=450ms、离场页 alpha 前 20% 清零（1−lp·5）、
+ *   scrim 浅色 0.2/深色 0.8（手势期恒定，提交后随 linearProgress 淡出）
+ * - `DefaultCrossActivityBackAnimation.kt`：离场页手势目标 = 居中缩到 0.9、右缘贴屏幕右缘 − 8dp
+ *   （整段手势页不滑出屏幕，只露出 ~5% 边条，"底层露出的画面"由此天然变少）
+ * - `BackGestureInterpolator`：跟手曲线 PathInterpolator(0.1, 0.1, 0, 1)
+ * - 圆角 = 设备窗口圆角（ScreenDecorationsUtils.getWindowCornerRadius；应用侧经
+ *   `WindowInsets.getRoundedCorner` 取真实值，取不到回退本常量）
+ * - 阴影：AOSP 未给离场页加显式阴影（窗口自带的 elevation 不可复刻）——不用
  *
- * 仍取自 AOSP 的部分（`wm/shell/back/`）：跟手曲线 `BackGestureInterpolator`
- * = PathInterpolator(0.1, 0.1, 0, 1)、提交段时长 POST_COMMIT_DURATION=450ms、
- * 取消段 240ms。换页（composition 拆卸、PlayerView 释放）发生在离场页**完全出屏之后**，
- * 拆卸过程不可见。
+ * 两段式（手势段/提交段分离）：换页（composition 拆卸、PlayerView 释放）发生在
+ * 提交段 alpha 已清零之后，拆卸过程不可见——落地闪帧的机理消除。
  *
  * 纯 Kotlin 计算，便于 JVM 单测锁死端点与单调性（不引入 Compose 依赖）。
  */
 object PredictiveBackMotion {
 
-    /** 出屏余量（dp）：整页滑出屏幕外，SurfaceView 表面随视图一起离场后再换页 */
-    const val OFFSCREEN_MARGIN_DP = 24f
+    /** 离场页圆角回退值（dp）：真实值 = 设备窗口圆角（调用方经 WindowInsets 读取） */
+    const val CORNER_RADIUS_DP = 32f
+
+    /** 离场页最大缩小量：1 → 0.9（AOSP MAX_SCALE） */
+    const val MAX_SCALE = 0.9f
+
+    /** 手势段右移余量（dp）：AOSP displayBoundsMargin（右缘距屏幕右缘） */
+    const val EDGE_MARGIN_DP = 8f
+
+    /** 提交段飞出距离（dp）：AOSP cross_activity_back_entering_start_offset */
+    const val FLING_DISTANCE_DP = 96f
 
     /** 提交段时长（ms）：AOSP POST_COMMIT_DURATION */
     const val FLING_DURATION_MS = 450L
@@ -27,34 +42,54 @@ object PredictiveBackMotion {
     /** 取消段时长（ms） */
     const val CANCEL_DURATION_MS = 240L
 
-    /** 底层暗化（手势期恒定，提交段淡出）：AOSP 浅色 0.2 / 深色 0.8，本应用取中间观感 */
+    /** 底层暗化（手势期恒定）：AOSP 浅色 0.2 / 深色 0.8；本应用取中间观感 */
     const val SCRIM_ALPHA = 0.35f
-
-    /** 底层视差幅度（页宽比例，负值=向左让位） */
-    const val PARALLAX_FRACTION = -0.03f
 
     private fun clamp(progress: Float): Float =
         progress.takeIf { !it.isNaN() }?.coerceIn(0f, 1f) ?: 0f
 
     /**
      * 跟手曲线：系统 `BackGestureInterpolator` = PathInterpolator(0.1, 0.1, 0, 1)。
-     * 前段快后段缓，手指一动页面就跟走。
+     * 前段快、后段缓——与位移上限（5% 屏宽）配合，整体观感克制。
      */
     fun slideFraction(progress: Float): Float = BackGestureCurve.transform(clamp(progress))
 
-    /**
-     * 离场页位移（px）：0 → 页宽 + 24dp（完全出屏）。
-     * 手势段跟手滑到 [progress] 处，提交段由调用方把 progress 补到 1 → 整页滑走。
-     */
-    fun closingShiftPx(progress: Float, pageWidthPx: Float, densityPxPerDp: Float): Float =
-        slideFraction(progress) * (pageWidthPx + OFFSCREEN_MARGIN_DP * densityPxPerDp)
+    /** 离场页缩放：0 → 1.0，1 → 0.9（AOSP MAX_SCALE） */
+    fun foregroundScale(progress: Float): Float = 1f - (1f - MAX_SCALE) * slideFraction(progress)
 
-    /** 底层视差（页宽比例）：手势开始即 −3%，随滑动滑回 0（提交段补到 1 时自然归位，不突跳） */
-    fun backgroundParallaxFraction(progress: Float): Float =
-        PARALLAX_FRACTION * (1f - slideFraction(progress))
+    /**
+     * 手势段右移（px）：AOSP 目标 = 右缘贴屏幕右缘 − 8dp。
+     * shift = (1 − 0.9)/2 × 页宽 − 8dp（约 5% 屏宽，整段手势页不离屏）。
+     */
+    fun foregroundShiftPx(progress: Float, pageWidthPx: Float, densityPxPerDp: Float): Float =
+        slideFraction(progress) *
+            ((1f - MAX_SCALE) / 2f * pageWidthPx - EDGE_MARGIN_DP * densityPxPerDp)
+
+    /**
+     * 提交段飞出目标（px）：整页滑出屏幕再 + 96dp（AOSP post-commit 目标含 enteringStartOffset）。
+     * 调用方对 [foregroundShiftPx] 与本值按 fling 插值。
+     */
+    fun flingTargetPx(pageWidthPx: Float, densityPxPerDp: Float): Float =
+        pageWidthPx + FLING_DISTANCE_DP * densityPxPerDp
+
+    /** 提交段离场页透明度：AOSP `closingAlpha = max(1 − linearProgress·5, 0)`——前 20% 清零 */
+    fun closingAlpha(fling: Float): Float =
+        1f - min(1f, clamp01(fling) * 5f)
 
     /** 底层暗化：手势期恒定 [SCRIM_ALPHA]，提交段随 fling 淡出（AOSP maxScrimAlpha·(1−lp)） */
-    fun backgroundScrimAlpha(fling: Float): Float = SCRIM_ALPHA * (1f - clamp(fling))
+    fun backgroundScrimAlpha(fling: Float): Float = SCRIM_ALPHA * (1f - clamp01(fling))
+
+    /** 圆角：AOSP 在手势一开始就设满设备圆角（不随进度渐长），静止时无圆角 */
+    fun foregroundCornerRadiusDp(progress: Float, maxRadiusDp: Float = CORNER_RADIUS_DP): Float =
+        if (clamp(progress) > 0f) maxRadiusDp else 0f
+
+    /**
+     * 底层视差（保留既有行为）：0 → −3% 页宽，随跟手进度滑回 0。
+     * AOSP 底层基本静止（起始即 −96dp 且被完全遮住）；应用内背景常驻挂载，用微视差补层次。
+     */
+    fun backgroundParallaxFraction(progress: Float): Float = -0.03f * (1f - slideFraction(progress))
+
+    private fun clamp01(v: Float): Float = v.takeIf { !it.isNaN() }?.coerceIn(0f, 1f) ?: 0f
 }
 
 /** 三次贝塞尔曲线求值（等价 android.view.animation.PathInterpolator 的二分实现） */

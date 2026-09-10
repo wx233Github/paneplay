@@ -142,7 +142,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 性能条：漂移当前值是唯一对外同步质量数字（peakDrift 已删不再展示）；注意态仅变橙不叠文字；detached 路漂移胶囊值恒为 '--'，「独立」文字只在视频徽章一处。
 - 设置弹窗 520dp 宽上限、88dvh 滚动高度上限；UI 验证除 320/390dp 外必须含 125%/150%/200% 字体缩放模拟。
 - 控制面板宿主=主窗口浮层（非 Dialog，全方向统一）：三分支（MOBILE/SHORT_LANDSCAPE/DESKTOP）并入 CompareScreen 主布局尾部浮层——scrim（无背景色、只接收点击关闭、让开工具条带）+ AnimatedVisibility 滑入滑出；`Modifier.align()` 必须放 AnimatedVisibility 自身（写在被包的 Surface 上会编译通过但运行时脱离 Box 布局，面板从 (0,0) 排）。竖屏几何：顶部=工具条实测底边（onGloballyPositioned 锚定，弃常量），高度封顶 66% 屏，面板延伸到屏底、内容底 padding=导航栏+2dp；横屏（SHORT_LANDSCAPE）：右缘=end 60（工具条列 48+页边距 12）+挖孔 displayCutout，四角 16dp 圆角。
-- 返回预测（设置→播放→「返回预测」，默认关）：**纯位移翻页模型**（参数单一真源 `navigation/PredictiveBackMotion`）——离场页整页向右滑出屏幕（+24dp 出屏余量），底层带 3% 视差滑回 + 恒定 scrim（提交段淡出）。不用 AOSP 跨 Activity 的「缩到 0.9+淡出+圆角」：那套靠 alpha/clip 隐藏内容，而本项目工作区非 SDR 路走 **SurfaceView**（真机日志实锤 `pv: factory surfaceClass=SurfaceView`），SurfaceView 内容由 SurfaceFlinger 独立合成，祖先 alpha/裁剪对它无效，唯有位移可用；跟手曲线取系统值 `PathInterpolator(0.1,0.1,0,1)`。两段式提交：`settlePredictiveBack` 提交段把 `progress` 从跟手值连续补到 1（450ms，AOSP POST_COMMIT_DURATION）**再换页**——离场页已完全出屏时 composition 拆卸、PlayerView 释放，拆卸不可见；progress 直接归 0 会让底层视差从 −2% 一帧弹回原位（=落地闪的机理之一，已修）；取消段 240ms 滑回，不导航不存盘。逐帧进度存 `mutableFloatStateOf` 且只在 `graphicsLayer {}` 内读，组合期改读粗粒度 `predictiveFlipOn` 布尔——每帧在组合期读进度会重组整页，是掉帧根源；补间跑在 lifecycleScope（PredictiveBackHandler 自身作用域取消后动画不会跑）；项目库根层回调**常驻组合只翻 enabled**（条件移出会在手势协程未跑完时 removeCallback，Android 16 既不播系统动画也不 finish）。
+- 返回预测（设置→播放→「返回预测」，默认关）：动效单一真源 `navigation/PredictiveBackMotion`，取 AOSP 跨 Activity 预测返回两段式——手势段离场页缩到 0.9 + 右移 5%−8dp + 设备真实窗口圆角（`WindowInsets.getRoundedCorner`，API 31+，取不到回退常量），底层 3% 视差 + 恒定 scrim；提交段 450ms 飞出（整页+96dp）且 alpha 前 20% 清零，**换页在动画末尾执行**；跟手曲线 `PathInterpolator(0.1,0.1,0,1)`；取消段 240ms 滑回、不导航不存盘。曾改为纯位移翻页模型（2026-09-10），已按用户要求撤回。**落地闪的两条真根因（勿再退回）**：① 复位时机——`setPredictiveProgress(0f)` 一旦排在导航之前，`performBack` 携带的 `pause()`/`saveSession()` 慢帧（日志实锤 jank 108ms）就把「恢复 identity 的离场页」画在屏幕上，必须**先换页、后复位**；② 变换归属——变换只认手势开始时定性的 `predictiveClosingDest`（离场页），不认实时 `page`，否则残留 progress 会把刚上台的页面错变换。逐帧状态用 `flip: fling/end p=… f=… closing=… dest=…` 打进运行日志，表面归还用 `pv:<id> handback rebound=`，下次取证直接对时间戳。逐帧进度存 `mutableFloatStateOf` 且只在 `graphicsLayer {}` 内读，组合期改读粗粒度 `predictiveFlipOn` 布尔；补间跑在 lifecycleScope；项目库根层回调**常驻组合只翻 enabled**。
 - edge-to-edge 手势条区横带三层坑：enableEdgeToEdge 需显式 SystemBarStyle.auto(TRANSPARENT, TRANSPARENT)（默认样式浅色主题垫白 scrim）；window.isNavigationBarContrastEnforced 关闭（手势模式系统自动垫对比层）；页面 Scaffold 背景会从面板下方露出——面板延伸到屏底解决。排查顺序：先看带子是否随主题翻转（系统层），再看是否页面背景色（布局层）。
 
 ### 数据与构建验证
@@ -189,7 +189,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 播放连续性、缓冲提示、ROI 手势、主题切换、能力告警、多路渲染必须真机确认，不能仅凭构建成功宣称完成。
 - 提交纪律：不要用 `git add -A`——会误带未跟踪资产进提交；只 `git add` 具体文件（曾误带，已修正）。提交信息格式细节见全局规则。
 
-**真机待验**（2026-09-05 起）：旋转不黑屏且无转圈（media3 官方修复生效的直接证据）；横屏面板右缘贴工具条列、右下角不露视频；竖屏面板顶贴工具条、66% 封顶、滑到底仅剩手势条本身；浅色/深色模式手势条区无突兀色带；返回预测翻页：滑动时 SurfaceView（HDR/DV 路）视频面是否随 Compose graphicsLayer 位移一起滑走（不跟手=翻页结构性失效，需改 PixelCopy 抓帧位图）、落地两处是否仍闪（日志看 `flip: commit` 后 `pv: release ... transient=` 归因）、拖动手势不掉帧、项目库返回能退出且有系统动画。本机无 Android 设备，需设备注入后逐项确认。
+**真机待验**（2026-09-05 起）：旋转不黑屏且无转圈（media3 官方修复生效的直接证据）；横屏面板右缘贴工具条列、右下角不露视频；竖屏面板顶贴工具条、66% 封顶、滑到底仅剩手势条本身；浅色/深色模式手势条区无突兀色带；返回预测落地两处（检查页→播放页、播放页→项目库）是否仍闪——真机日志看 `flip: fling/end` 状态行与 `pv: release ... transient=` / `pv: handback rebound=` 的时间戳对齐；圆角对 HDR/SurfaceView 路是否真裁到（TextureView 可裁，SurfaceView 打洞可能露方角）、拖动手势不掉帧、项目库返回能退出且有系统动画。本机无 Android 设备，需设备注入后逐项确认。
 
 ---
 
