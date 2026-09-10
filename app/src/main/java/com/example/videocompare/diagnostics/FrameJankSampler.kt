@@ -47,7 +47,12 @@ object FrameJankSampler {
 
     private fun flushBurst() {
         if (burstCount > 0) {
-            RuntimeLog.log("jank[@${burstSurface}] x$burstCount max=${burstMaxMs}ms")
+            // 附堆用量：本机无 adb/无法取 logcat，GC 只能靠日志里「堆量爬升→骤降且与 jank 同点」
+            // 的锯齿判定。只在结算时算一次，不进逐帧路径。
+            val rt = Runtime.getRuntime()
+            val usedMb = (rt.totalMemory() - rt.freeMemory()) shr 20
+            val maxMb = rt.maxMemory() shr 20
+            RuntimeLog.log("jank[@${burstSurface}] x$burstCount max=${burstMaxMs}ms heap=${usedMb}M/${maxMb}M")
         }
         burstSurface = ""
         burstCount = 0
