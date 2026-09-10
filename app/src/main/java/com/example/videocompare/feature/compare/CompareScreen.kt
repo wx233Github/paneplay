@@ -146,6 +146,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -2408,11 +2409,20 @@ internal fun VideoPreview(
     Box(
         modifier.background(Color.Black, RectangleShape).onSizeChanged { paneSize = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) },
     ) {
+        // 表面类型必须在 metadata 就绪后才定，且 metadata 到达时要能重选：
+        // loadVideos 里 selectedUris 是同步填充的，元数据却在 IO 协程之后才写回 videoMetadata，
+        // 所以首帧组合时 video.metadata 恒为 null；原条件 `metadata?.dynamicRange != SDR` 在 null 时
+        // 算出 true → 给 SDR 视频建了 SurfaceView，而 AndroidView 的 factory 不会重跑 →
+        // 整场会话都用错表面（真机日志 pv:…factory surfaceClass=SurfaceView × 4 路 SDR 即此）。
+        // 未知时先按 TextureView 回退（同 forceTextureView 路径）；metadata 到达后仅非 SDR 会切换一次，
+        // 此时播放器尚未 setMediaItem，无画面可闪。
+        val useSurfaceView = video.metadata?.dynamicRange?.let { it != VideoDynamicRange.SDR } == true
+        key(useSurfaceView) {
         AndroidView(
                 factory = { context ->
                     val layout = when {
                         forceTextureView -> com.example.videocompare.R.layout.view_player_texture
-                        video.metadata?.dynamicRange != com.example.videocompare.playback.VideoDynamicRange.SDR -> com.example.videocompare.R.layout.view_player_surface
+                        useSurfaceView -> com.example.videocompare.R.layout.view_player_surface
                         else -> com.example.videocompare.R.layout.view_player_texture
                     }
                     android.view.LayoutInflater.from(context)
@@ -2434,7 +2444,7 @@ internal fun VideoPreview(
                             }
                             RuntimeLog.log(
                                 "pv:${video.id} factory playerState=${player?.playbackState} orient=$orientationKey " +
-                                    "surfaceClass=${videoSurfaceView?.javaClass?.simpleName}",
+                                    "dyn=${video.metadata?.dynamicRange} surfaceClass=${videoSurfaceView?.javaClass?.simpleName}",
                             )
                         }
                 },
@@ -2481,6 +2491,7 @@ internal fun VideoPreview(
                     }
                 },
         )
+        }
         // 同画布：用 TextureView.setTransform 硬件矩阵做对齐切片裁剪（替代父 clip／叠层）
         if (cropRegion != null) {
             val cr = cropRegion
