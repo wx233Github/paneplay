@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.exoplayer.ExoPlayer
@@ -1586,6 +1587,12 @@ class MainActivity : ComponentActivity() {
         val mediaSourceFactory = ProgressiveMediaSource.Factory(dataSourceFactory)
             .setContinueLoadingCheckIntervalBytes(32 * 1024)
         return ExoPlayer.Builder(this)
+            // 关闭「显示器帧率跟随视频帧率」：media3 自 1.3 起默认开启帧率匹配，播放期会经
+            // Surface.setFrameRate(fps×速度, FIXED_SOURCE) 把整屏刷新率钉到视频帧率。本项目
+            // 4 路源帧率各异（24/25/27/30fps）、各自独立下发，最后一个写入者胜出 → 整个 App
+            // （含全部 Compose 滑动/动画）被拖动到 24~30Hz，观感即「与手机刷新率不匹配」。
+            // 比对工具要的是四路同拍呈现 + UI 跟手，不要显示器帧率匹配。
+            .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
             .setLoadControl(loadControl)
             .setMediaSourceFactory(mediaSourceFactory)
             .setRenderersFactory(videoRenderersFactory(this, decoderMode))
@@ -2036,29 +2043,10 @@ class MainActivity : ComponentActivity() {
                         crashReporter.record("telemetry:$sourceId ${it.javaClass.simpleName}")
                         PlaybackTelemetry()
                     }
-                    // 本地视频实际平均码率 = 文件字节×8000 / 时长(ms)：content:// 与 file:// 都用
-                    // PFD.statSize 取真实字节（content:// 拿不到元数据声明值或为 0，系统选择器导入全走 content://）
-                    if (liveBitrateBps[sourceId] == null) {
-                        val uri = selectedUris.getOrNull(index)
-                        val dur = safeDuration
-                        var size = 0L
-                        var reason = "uri-null"
-                        if (uri != null) {
-                            val stat = runCatching { contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull()
-                            if (stat != null && stat > 0L) {
-                                size = stat; reason = "stat"
-                            } else {
-                                size = runCatching {
-                                    contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length - it.startOffset } ?: 0L
-                                }.getOrDefault(0L)
-                                reason = "afd"
-                            }
-                        }
-                        RuntimeLog.log("bitrate:$sourceId size=$size dur=$dur reason=$reason")
-                        if (size > 0L && dur > 0L) {
-                            liveBitrateBps[sourceId] = size * 8_000L / dur
-                        }
-                    }
+                    // 码率不在位置循环里算：READY/ENDED 分支的 computeBitrateAtReady 已封顶一次；
+                    // 旧副本在时长尚未就绪（dur=TIME_UNSET）时每拍重试一遍，等于每 500ms 在
+                    // 主线程做一次 openFileDescriptor（真机日志：reason=stat dur=-9223372036854775807），
+                    // 且 prepare 阶段预取失败后永不退出。
                     if (isPlaying && isReady && sourceId in playableSourceIds) {
                         val currentPerformance = performanceStates[sourceId] ?: PerformanceSessionState()
                         performanceStates[sourceId] = currentPerformance.record(
@@ -2077,19 +2065,22 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 // 低频心跳（2.5s 一行）：一行带全部路的 playbackState/硬软解/渲染fps/(源帧率)，
-                // 画解码墙时间线——替代无电脑时的 adb logcat（重建后旧轮询任务也可能打到这，代际由循环自身保证）
+                // 画解码墙时间线——替代无电脑时的 adb logcat（重建后旧轮询任务也可能打到这，代际由循环自身保证）。
+                // 字符串拼接前置在 enabled 之外会很浪费（4 路 mapIndexed + 多次 format 每 2.5s 无条件跑）
                 val hhNow = SystemClock.elapsedRealtime()
                 if (hhNow - lastRuntimeHhMs >= 2500L && selectedUris.isNotEmpty()) {
                     lastRuntimeHhMs = hhNow
-                    val hb = players.take(selectedUris.size).mapIndexed { hi, hp ->
-                        val hs = "video-$hi"
-                        val ht = playbackTelemetry[hs]
-                        val srcFps = videoMetadata[selectedUris.getOrNull(hi)?.toString()]?.frameRate
-                        "${hs}:${hp.playbackState}${ht?.decoderLabel ?: "-"}" +
-                            "${ht?.renderedFps?.let { "%.0f".format(it) } ?: "-"}fps" +
-                            "(src:${srcFps?.let { "%.0f".format(it) } ?: "?"})"
-                    }.joinToString(" ")
-                    RuntimeLog.log("hb pos=$logicalPositionMs $hb")
+                    if (RuntimeLog.enabled) {
+                        val hb = players.take(selectedUris.size).mapIndexed { hi, hp ->
+                            val hs = "video-$hi"
+                            val ht = playbackTelemetry[hs]
+                            val srcFps = videoMetadata[selectedUris.getOrNull(hi)?.toString()]?.frameRate
+                            "${hs}:${hp.playbackState}${ht?.decoderLabel ?: "-"}" +
+                                "${ht?.renderedFps?.let { "%.0f".format(it) } ?: "-"}fps" +
+                                "(src:${srcFps?.let { "%.0f".format(it) } ?: "?"})"
+                        }.joinToString(" ")
+                        RuntimeLog.log("hb pos=$logicalPositionMs $hb")
+                    }
                 }
                 val activePlayersReady = readySourcesRequiredForPlay.isNotEmpty() && readySourcesRequiredForPlay.all { sourceId ->
                     val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return@all false
