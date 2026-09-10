@@ -1612,8 +1612,8 @@ internal fun VideoPane(
     syncTelemetry: com.example.videocompare.playback.SyncTelemetry = com.example.videocompare.playback.SyncTelemetry(),
     forceTextureView: Boolean = false,
     isInspectionTarget: Boolean = false,
-    /** 检查页冻结帧：不绑活表面（两套 PlayerView 抢同一 player 是落地闪根因） */
-    frozen: Boolean = false,
+    /** 检查页瞬态表面：拆除时把 player 归还给工作区（防落地闪） */
+    transientSurface: Boolean = false,
     inspectionMode: InspectionMode? = null,
     /** 检查页 pair：非空且模式非「并排」时，在冻结目标 tile 上渲染帧对比层 */
     inspectionPair: com.example.videocompare.analysis.FramePair? = null,
@@ -1755,7 +1755,7 @@ internal fun VideoPane(
                             ),
                             forceTextureView = forceTextureView,
                             resizeMode = resizeMode,
-                            frozen = frozen,
+                            transientSurface = transientSurface,
                         )
                     }
                     if (!isInspectionTarget && showSurfaceControls) {
@@ -1958,6 +1958,7 @@ internal fun VideoPane(
                                         ),
                                         forceTextureView = forceTextureView,
                                         resizeMode = resizeMode,
+                                        transientSurface = true,
                                     )
                                     IconButton(
                                         onClick = { fullscreen = false },
@@ -2281,6 +2282,11 @@ private fun PerfCapsule(text: String, contentColor: Color) {
     }
 }
 
+/** 工作区 PlayerView 登记表（videoId→view，主线程访问）：瞬态表面拆除时把 player 归还给它 */
+internal object WorkspaceSurfaceRegistry {
+    val views = mutableMapOf<String, androidx.media3.ui.PlayerView>()
+}
+
 @Composable
 internal fun VideoPreview(
     video: CompareVideo,
@@ -2289,12 +2295,12 @@ internal fun VideoPreview(
     resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
     cropRegion: com.example.videocompare.analysis.NormalizedRoi? = null,
     /**
-     * 冻结帧模式（检查页）：不 inflate PlayerView、不绑 player——
+     * 瞬态表面（检查页/全屏 Dialog）：不登记进 WorkspaceSurfaceRegistry。
      * 检查页与工作区两套 PlayerView 同时绑同一批 player，检查页拆除时
-     * onRelease 清 surface，工作区画面黑一帧再重绑（落地闪一下的实测根因）。
-     * 检查页语义本就是冻结帧（FrameInspectionImage/占位文案），无需活表面。
+     * onRelease 清 surface 曾把工作区画面清黑一帧（落地闪实测根因）——
+     * 现拆绑后立刻把 player 归还给登记的工作区 PlayerView，工作区不丢帧。
      */
-    frozen: Boolean = false,
+    transientSurface: Boolean = false,
 ) {
     val rm = resizeMode
     // 方向变化作强制重绑信号：反复切方向时 TextureView 的 SurfaceTexture 销毁重建，
@@ -2309,7 +2315,6 @@ internal fun VideoPreview(
     Box(
         modifier.background(Color.Black, RectangleShape).onSizeChanged { paneSize = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) },
     ) {
-        if (frozen) return@Box
         AndroidView(
                 factory = { context ->
                     val layout = when {
@@ -2329,6 +2334,7 @@ internal fun VideoPreview(
                             // surface 同步 bug（用户日志实锤：非 SDR 路走 SurfaceView，
                             // 转向后黑屏、playerState 正常）。用 API 34 SurfaceSyncGroup 协调切换
                             setEnableComposeSurfaceSyncWorkaround(true)
+                            if (!transientSurface) WorkspaceSurfaceRegistry.views[video.id] = this
                             RuntimeLog.log(
                                 "pv:${video.id} factory playerState=${player?.playbackState} orient=$orientationKey " +
                                     "surfaceClass=${videoSurfaceView?.javaClass?.simpleName}",
@@ -2342,6 +2348,13 @@ internal fun VideoPreview(
                     RuntimeLog.log("pv:${video.id} release playerState=${video.player?.playbackState}")
                     pv.player = null
                     if (playerViewRef == pv) playerViewRef = null
+                    if (WorkspaceSurfaceRegistry.views[video.id] === pv) {
+                        WorkspaceSurfaceRegistry.views.remove(video.id)
+                    } else if (transientSurface) {
+                        // 瞬态表面（检查页）拆除：把 player 归还给工作区 PlayerView，
+                        // 工作区 TextureView 的 SurfaceTexture 仍有效，画面零丢失（防落地闪）
+                        WorkspaceSurfaceRegistry.views[video.id]?.player = video.player
+                    }
                 },
                 update = { it.player = video.player; it.resizeMode = if (cropRegion != null) AspectRatioFrameLayout.RESIZE_MODE_FILL else resizeMode },
             modifier = Modifier.fillMaxSize()
