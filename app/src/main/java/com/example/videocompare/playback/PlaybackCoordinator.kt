@@ -449,23 +449,28 @@ class PlaybackCoordinator(
 
     private fun applyAudioSelection() {
         val allAudio = audioSourceId == null || audioSourceId == "all"
-        val enabledCountX = playersById.values.count { allAudio || it.sourceId == audioSourceId }
-        onDiagnostic("audioSel routes=$enabledCountX mode=${audioSourceId ?: "all"}")
+        var dispatched = 0
         playersById.values.forEach { player ->
             val enabled = allAudio || player.sourceId == audioSourceId
             // 值未变就跳过：恢复会话时 selectAudioSource/setMuted/setAudioVolume/每路音量与静音
-            // 会连环调用本函数十余次，每次都重建 trackSelectionParameters 并下发 ExoPlayer
-            // （真机日志：恢复瞬间 6ms 内 56 次）。本函数是所有音频写入的唯一出口，去重放这里。
+            // 会连环调用本函数十余次，每次都重建 trackSelectionParameters 并下发 ExoPlayer。
+            // 本函数是所有音频写入的唯一出口，去重放这里。
+            val srcVol = (sourceVolumes[player.sourceId] ?: 1f).coerceIn(0f, 1f)
+            val targetVolume = if (!isMuted && enabled && player.sourceId !in perSourceMuted) audioVolume * srcVol else 0f
             if (appliedAudioRendering[player.sourceId] != enabled) {
                 player.setAudioRenderingEnabled(enabled)
                 appliedAudioRendering[player.sourceId] = enabled
+                dispatched++
             }
-            val srcVol = (sourceVolumes[player.sourceId] ?: 1f).coerceIn(0f, 1f)
-            val target = if (!isMuted && enabled && player.sourceId !in perSourceMuted) audioVolume * srcVol else 0f
-            if (appliedVolume[player.sourceId] != target) {
-                player.volume = target
-                appliedVolume[player.sourceId] = target
+            if (appliedVolume[player.sourceId] != targetVolume) {
+                player.volume = targetVolume
+                appliedVolume[player.sourceId] = targetVolume
+                dispatched++
             }
+        }
+        // 只在真的下发时打点（附实际下发条数）：否则看不出去重是否生效
+        if (dispatched > 0) {
+            onDiagnostic("audioSel mode=${audioSourceId ?: "all"} dispatched=$dispatched")
         }
     }
 
