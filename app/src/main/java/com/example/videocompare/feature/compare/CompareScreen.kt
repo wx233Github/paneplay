@@ -2306,6 +2306,49 @@ private fun PerfCapsule(text: String, contentColor: Color) {
 /** 工作区 PlayerView 登记表（videoId→view，主线程访问）：瞬态表面拆除时把 player 归还给它 */
 internal object WorkspaceSurfaceRegistry {
     val views = mutableMapOf<String, androidx.media3.ui.PlayerView>()
+
+    /** 瞬态表面（检查页/全屏预览）登记表：用于在返回手势提交时提前收回表面所有权 */
+    val transientViews = mutableMapOf<String, androidx.media3.ui.PlayerView>()
+
+    /**
+     * 把 player 从瞬态表面收回工作区表面。**必须在提交滑出一开始调用**：
+     * 等到瞬态 View 自己销毁时（真机日志实锤比换页晚 69ms）工作区已经露出，
+     * 那一下「清 surface + 重绑」就是检查页返回的闪。
+     * 收回后瞬态 View 的 player 字段已是 null，其 onRelease 与迟到的表面销毁回调
+     * 都被 PlayerView.setPlayer 的同实例守卫早退（1.10.1 字节码 this.player == player → return），
+     * 不会再二次清 surface。
+     */
+    /** 已提前收回工作区的瞬态路（取消手势时要还回去，否则检查页画面空白） */
+    private val reclaimed = mutableSetOf<String>()
+
+    fun reclaimToWorkspace() {
+        for ((videoId, transientView) in transientViews.entries) {
+            if (videoId in reclaimed) continue
+            val player = transientView.player ?: views[videoId]?.player ?: continue
+            transientView.player = null
+            views[videoId]?.let { workspaceView ->
+                workspaceView.player = null // 绕开同实例早退，强制走完整 setPlayer 重绑
+                workspaceView.player = player
+            }
+            reclaimed.add(videoId)
+            RuntimeLog.log("pv:$videoId reclaim")
+        }
+    }
+
+    /** 该路是否已提前收回（true=已收回，拆除时不必再归还一次） */
+    fun takeReclaimed(videoId: String): Boolean = reclaimed.remove(videoId)
+
+    /** 提交滑出被新手势取消：检查页还要继续显示，把表面还给瞬态 View */
+    fun reacquireTransient() {
+        for (videoId in reclaimed.toList()) {
+            reclaimed.remove(videoId)
+            val transientView = transientViews[videoId] ?: continue
+            val player = views[videoId]?.player ?: continue
+            transientView.player = null
+            transientView.player = player
+            RuntimeLog.log("pv:$videoId reacquire")
+        }
+    }
 }
 
 @Composable
@@ -2355,7 +2398,11 @@ internal fun VideoPreview(
                             // surface 同步 bug（用户日志实锤：非 SDR 路走 SurfaceView，
                             // 转向后黑屏、playerState 正常）。用 API 34 SurfaceSyncGroup 协调切换
                             setEnableComposeSurfaceSyncWorkaround(true)
-                            if (!transientSurface) WorkspaceSurfaceRegistry.views[video.id] = this
+                            if (transientSurface) {
+                                WorkspaceSurfaceRegistry.transientViews[video.id] = this
+                            } else {
+                                WorkspaceSurfaceRegistry.views[video.id] = this
+                            }
                             RuntimeLog.log(
                                 "pv:${video.id} factory playerState=${player?.playbackState} orient=$orientationKey " +
                                     "surfaceClass=${videoSurfaceView?.javaClass?.simpleName}",
@@ -2373,7 +2420,10 @@ internal fun VideoPreview(
                     if (playerViewRef == pv) playerViewRef = null
                     if (WorkspaceSurfaceRegistry.views[video.id] === pv) {
                         WorkspaceSurfaceRegistry.views.remove(video.id)
-                    } else if (transientSurface) {
+                    } else if (transientSurface &&
+                        WorkspaceSurfaceRegistry.transientViews.remove(video.id) === pv &&
+                        !WorkspaceSurfaceRegistry.takeReclaimed(video.id)
+                    ) {
                         // 瞬态表面（检查页）拆除：把 player 归还给工作区 PlayerView。
                         // 必须先置 null 再赋值——PlayerView.setPlayer 对同一实例直接早退
                         // （1.10.1 字节码：this.player == player → return），

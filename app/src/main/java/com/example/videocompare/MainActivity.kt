@@ -412,6 +412,11 @@ class MainActivity : ComponentActivity() {
         // PlayerView 释放）发生在页面已完全出屏之后 → 拆卸不可见（防落地闪）
         if (target > from) {
             RuntimeLog.log("flip: fling from=${"%.2f".format(from)} dur=${PredictiveBackMotion.FLING_DURATION_MS}ms")
+            // 检查页→播放页：提交滑出一开始就把表面从瞬态 View 收回工作区——此刻检查页
+            // 仍盖着工作区，重绑不可见；留到瞬态 View 销毁时（实测晚 69ms）工作区已露出 = 闪
+            if (appDestination == AppDestination.INSPECT) {
+                com.example.videocompare.feature.compare.WorkspaceSurfaceRegistry.reclaimToWorkspace()
+            }
             predictiveSettle?.cancel()
             var cancelled = false
             predictiveSettle = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
@@ -428,7 +433,12 @@ class MainActivity : ComponentActivity() {
                 addListener(object : android.animation.AnimatorListenerAdapter() {
                     override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
                     override fun onAnimationEnd(animation: android.animation.Animator) {
-                        if (cancelled) return
+                        if (cancelled) {
+                            // 提交被新手势取消：页面没换，检查页还在台上——把表面还回瞬态 View
+                            com.example.videocompare.feature.compare.WorkspaceSurfaceRegistry
+                                .reacquireTransient()
+                            return
+                        }
                         // 先换页、后复位：复位会让离场页恢复 identity（完全可见）。
                         // 若排在导航前，导航携带的 pause/saveSession 慢帧（日志实锤 108ms）
                         // 就会把「弹回来的旧页面」画在屏幕上 = 用户反复报的那一下闪
