@@ -2322,17 +2322,33 @@ internal object WorkspaceSurfaceRegistry {
     private val reclaimed = mutableSetOf<String>()
 
     fun reclaimToWorkspace() {
+        val queue = ArrayDeque<String>()
         for ((videoId, transientView) in transientViews.entries) {
             if (videoId in reclaimed) continue
             val player = transientView.player ?: views[videoId]?.player ?: continue
-            transientView.player = null
-            views[videoId]?.let { workspaceView ->
-                workspaceView.player = null // 绕开同实例早退，强制走完整 setPlayer 重绑
-                workspaceView.player = player
-            }
+            transientView.player = null // 断绑瞬态表面（同实例守卫使后续拆除回调早退）
             reclaimed.add(videoId)
+            queue.addLast(videoId)
             RuntimeLog.log("pv:$videoId reclaim")
         }
+        if (queue.isEmpty()) return
+        // 重绑**按帧分摊**：4 路在同一帧内 clear+rebind 会让提交动画开头掉 2~4 帧
+        // （真机日志实锤：reclaim 后 300ms 内 jank 33/33/82ms）。瞬态表面已先全部断绑，
+        // 工作区 SurfaceView 仍显示各自最后一帧，且此刻被检查页盖着 → 逐帧重绑不可见
+        val choreographer = android.view.Choreographer.getInstance()
+        object : android.view.Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                val videoId = queue.removeFirstOrNull() ?: return
+                views[videoId]?.let { workspaceView ->
+                    val player = workspaceView.player
+                    if (player != null) {
+                        workspaceView.player = null // 绕开同实例早退，强制走完整 setPlayer 重绑
+                        workspaceView.player = player
+                    }
+                }
+                if (!queue.isEmpty()) choreographer.postFrameCallback(this)
+            }
+        }.also { choreographer.postFrameCallback(it) }
     }
 
     /** 该路是否已提前收回（true=已收回，拆除时不必再归还一次） */
