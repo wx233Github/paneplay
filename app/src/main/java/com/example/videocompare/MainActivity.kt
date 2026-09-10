@@ -96,7 +96,6 @@ import com.example.videocompare.playback.ReferenceTimeline
 import com.example.videocompare.playback.ReferencePosition
 import com.example.videocompare.playback.PlaybackTelemetry
 import com.example.videocompare.playback.PlaybackPerformanceTracker
-import com.example.videocompare.playback.PlaybackSessionState
 import com.example.videocompare.playback.PerformanceSessionState
 import com.example.videocompare.playback.PerformanceSample
 import com.example.videocompare.playback.BufferingStats
@@ -197,7 +196,8 @@ class MainActivity : ComponentActivity() {
     private val readyStates = mutableStateMapOf<String, Boolean>()
     private val blockedStates = mutableStateMapOf<String, String>()
     private val renderTrackers = mutableMapOf<String, PlaybackPerformanceTracker>()
-    private var playbackSession by mutableStateOf(PlaybackSessionState(isPlaying = false, positionMs = 0L))
+    private var isPlayingState by mutableStateOf(false)
+    private var logicalPositionState by mutableStateOf(0L)
     private var sourceSeekPreview by mutableStateOf<SeekPreviewFrames?>(null)
     private var currentSessionName by mutableStateOf("")
     private var showSourceSeekPreview by mutableStateOf(false)
@@ -529,8 +529,8 @@ class MainActivity : ComponentActivity() {
     private var lastRuntimeHhMs = 0L
 
     private var userWantsPlaying: Boolean
-        get() = playbackSession.isPlaying
-        set(value) { playbackSession = playbackSession.copy(isPlaying = value) }
+        get() = isPlayingState
+        set(value) { isPlayingState = value }
 
     private var isPlaying: Boolean
         get() = userWantsPlaying
@@ -546,8 +546,8 @@ class MainActivity : ComponentActivity() {
         get() = coordinator.hasPendingSeek || coordinator.isSeekResumePending || isHoldStepping()
 
     private var logicalPositionMs: Long
-        get() = playbackSession.positionMs
-        set(value) { playbackSession = playbackSession.copy(positionMs = value.coerceAtLeast(0L)) }
+        get() = logicalPositionState
+        set(value) { logicalPositionState = value.coerceAtLeast(0L) }
 
     private var analysisTargetSource: String?
         get() = inspectionSession.analysisTargetSource
@@ -901,8 +901,6 @@ class MainActivity : ComponentActivity() {
                         // 会漏过 isSeeking 抑制 → 单点步进闪转圈/自动隐藏收走控件。叠加步进收敛窗把它也当 seek
                         isSeeking = isSeeking ||
                             SystemClock.elapsedRealtime() - lastStepSeekAtMs < StepSeekConvergeWindowMs,
-                        logicalPositionMs = logicalPositionMs,
-                        durationMs = durationMs,
                         audioSource = audioSource,
                         isMuted = isMuted,
                         stepMs = stepMs,
@@ -932,9 +930,6 @@ class MainActivity : ComponentActivity() {
                              }
                          },
                          controls = PerVideoControls(
-                             isPlaying = isPlaying,
-                             logicalPositionMs = logicalPositionMs,
-                             durationMs = durationMs,
                              isMuted = isMuted,
                              markers = markers,
                              loopStartMs = activeLoopRange?.startMs ?: -1L,
@@ -1425,7 +1420,8 @@ class MainActivity : ComponentActivity() {
         mediaLoadJob?.cancel()
         // 新会话不继承上个会话的工具栏循环开关
         autoReplay = false
-        playbackSession = PlaybackSessionState(isPlaying = false, positionMs = 0L)
+        isPlayingState = false
+        logicalPositionState = 0L
         selectedUris.clear()
         markers.clear()
         selectedUris.addAll(uris)

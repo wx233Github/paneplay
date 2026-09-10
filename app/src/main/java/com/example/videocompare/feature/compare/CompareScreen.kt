@@ -316,8 +316,6 @@ fun CompareScreen(
     videos: List<CompareVideo>,
     isPlaying: Boolean,
     isSeeking: Boolean,
-    logicalPositionMs: Long,
-    durationMs: Long,
     audioSource: String,
     isMuted: Boolean,
     stepMs: Long,
@@ -1562,9 +1560,6 @@ private fun PreviewFrame(bitmap: android.graphics.Bitmap, label: String, modifie
 
 data class PerVideoControls(
     val enabled: Boolean = true,
-    val isPlaying: Boolean = false,
-    val logicalPositionMs: Long = 0L,
-    val durationMs: Long = 0L,
     val isMuted: Boolean = false,
     val markers: List<com.example.videocompare.session.ObservationMarker> = emptyList(),
     val loopStartMs: Long = -1L,
