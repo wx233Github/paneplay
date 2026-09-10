@@ -113,6 +113,7 @@ import com.example.videocompare.session.ComparisonSessionStore
 import com.example.videocompare.session.LoopRange
 import com.example.videocompare.session.ObservationMarker
 import com.example.videocompare.session.SessionRestorePolicy
+import com.example.videocompare.navigation.PredictiveBackMotion
 import com.example.videocompare.navigation.AppDestination
 import com.example.videocompare.navigation.WorkspaceNavigation
 import com.example.videocompare.navigation.WorkspaceDestination
@@ -323,6 +324,8 @@ class MainActivity : ComponentActivity() {
     private var predictiveBackEnabled by mutableStateOf(false)
     /** 逐帧进度：只存不组合——写入只会重跑 graphicsLayer，不会再重组整页（流畅度根源） */
     private val predictiveProgress = androidx.compose.runtime.mutableFloatStateOf(0f)
+    /** 提交段 fling 进度（0→1）：飞出+淡出，走 graphicsLayer，完成时才真正换页（拆卸不可见） */
+    private val predictiveFling = androidx.compose.runtime.mutableFloatStateOf(0f)
     /** 粗粒度开关：手势进行中与否（驱动父页挂载），一次手势只翻转两次 */
     private var predictiveFlipOn by mutableStateOf(false)
 
@@ -384,8 +387,32 @@ class MainActivity : ComponentActivity() {
 
     private fun settlePredictiveBack(target: Float, onDone: () -> Unit = {}) {
         val from = predictiveProgress.floatValue
+        // 提交段：不再先把 progress 补到 1，直接进 fling（AOSP 两段式——
+        // 手势段页面只缩到 0.9 不离屏，飞出整段发生在提交期 450ms、alpha 前 20% 清零，
+        // onDone 在动画末尾执行：换页（组件拆卸/PlayerView 释放）发生在页面已不可见时 → 无闪帧）
+        if (target > from) {
+            RuntimeLog.log("flip: fling from=${"%.2f".format(from)} dur=${PredictiveBackMotion.FLING_DURATION_MS}ms")
+            predictiveSettle?.cancel()
+            var cancelled = false
+            predictiveSettle = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = PredictiveBackMotion.FLING_DURATION_MS
+                interpolator = android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+                addUpdateListener { predictiveFling.floatValue = it.animatedValue as Float }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        if (cancelled) return
+                        predictiveFling.floatValue = 0f
+                        setPredictiveProgress(0f)
+                        onDone()
+                    }
+                })
+                start()
+            }
+            return
+        }
         RuntimeLog.log(
-            "flip: settle ${"%.2f".format(from)}->${"%.2f".format(target)} dur=${if (target > from) 180 else 240}ms"
+            "flip: settle ${"%.2f".format(from)}->${"%.2f".format(target)} dur=${PredictiveBackMotion.CANCEL_DURATION_MS}ms"
         )
         predictiveSettle?.cancel()
         if (kotlin.math.abs(target - from) < 0.01f) {
@@ -395,7 +422,7 @@ class MainActivity : ComponentActivity() {
         }
         var cancelled = false
         predictiveSettle = android.animation.ValueAnimator.ofFloat(from, target).apply {
-            duration = if (target > from) 180L else 240L
+            duration = PredictiveBackMotion.CANCEL_DURATION_MS
             interpolator = android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
             addUpdateListener { setPredictiveProgress(it.animatedValue as Float) }
             addListener(object : android.animation.AnimatorListenerAdapter() {
@@ -717,7 +744,7 @@ class MainActivity : ComponentActivity() {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             alpha = com.example.videocompare.navigation.PredictiveBackMotion
-                                .backgroundScrimAlpha(predictiveProgress.floatValue)
+                                .backgroundScrimAlpha(predictiveFling.floatValue)
                         }.background(androidx.compose.ui.graphics.Color.Black),
                     )
                 }
@@ -725,6 +752,7 @@ class MainActivity : ComponentActivity() {
                     CompareScreen(
                         destination = appDestination,
                         predictiveBackProgress = predictiveProgress,
+                        predictiveFling = predictiveFling,
                         predictiveFlipOn = predictiveFlipOn && !controlDrawerOpen,
                         onNavigate = { destination ->
                             if (destination == AppDestination.INSPECT) wasPlayingBeforeInspect = isPlaying

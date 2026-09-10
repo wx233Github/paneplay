@@ -181,6 +181,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -300,7 +301,10 @@ fun CompareScreen(
     destination: AppDestination,
     /** 逐帧进度：只在 graphicsLayer 绘制期读，不参与组合（每帧重组整页是不流畅的根源） */
     predictiveBackProgress: androidx.compose.runtime.State<Float> =
-        androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) },
+        androidx.compose.runtime.mutableStateOf(0f),
+    /** 提交段 fling（0→1）：飞出+淡出，AOSP 两段式——换页发生在 alpha 清零后 */
+    predictiveFling: androidx.compose.runtime.State<Float> =
+        androidx.compose.runtime.mutableStateOf(0f),
     /** 粗粒度开关：手势是否进行中；只用于底层「由远及近」的启停门控，静止时底层恒 identity */
     predictiveFlipOn: Boolean = false,
     onNavigate: (AppDestination) -> Unit,
@@ -618,20 +622,32 @@ fun CompareScreen(
         )
     }
     Box(Modifier.fillMaxSize()) {
+    // 设备真实窗口圆角（AOSP 离场页圆角 = 设备圆角；API 31+ 经 WindowInsets 读取，取不到用回退值）
+    val rootView = LocalView.current
+    val rootDensity = LocalDensity.current
+    val deviceCornerRadiusDp = remember(rootView) {
+        rootView.rootWindowInsets
+            ?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)
+            ?.radius?.let { with(rootDensity) { it.toDp() } }?.value
+            ?: PredictiveBackMotion.CORNER_RADIUS_DP
+    }
     // 工作区页变换（单一 graphicsLayer 不换块，换块会重建 RenderNode 闪帧）：
     // WORKSPACE=离场滑出+圆角；INSPECT=作为底层「由远及近」（只随手势生效，静止恒 identity）
     val flipModifier = Modifier.graphicsLayer {
         val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
+        val f = predictiveFling.value
         if (page == ComparePage.WORKSPACE) {
-            // 离场页：向右滑出 + 圆角 + 轻缩小 + 阴影
+            // 离场页（AOSP 两段式）：手势段=缩到 0.9+右移 5%−8dp（不离屏，底层只露边条）；
+            // 提交段=按 fling 飞出（+96dp 过屏）并快速淡出（alpha 前 20% 清零）
             val scale = PredictiveBackMotion.foregroundScale(p)
             scaleX = scale
             scaleY = scale
-            translationX = PredictiveBackMotion.foregroundSlidePx(p, size.width)
-            shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p).dp)
+            val shift = PredictiveBackMotion.foregroundShiftPx(p, size.width, density)
+            translationX = shift + f * (PredictiveBackMotion.flingTargetPx(size.width, density) - shift)
+            alpha = PredictiveBackMotion.closingAlpha(f)
+            shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p, deviceCornerRadiusDp).dp)
             clip = true
-            shadowElevation = PredictiveBackMotion.foregroundShadowDp(p).dp.toPx()
-            alpha = 1f
+            shadowElevation = 0f
         } else if (predictiveFlipOn) {
             // 底层视差：左偏 6% 随手势滑回原位。纯位移不改渲染尺寸，
             // TextureView 纹理零重排（缩放/透明度落地摘变换时会闪帧）
@@ -639,6 +655,7 @@ fun CompareScreen(
             scaleX = 1f; scaleY = 1f; alpha = 1f
             clip = false
             shadowElevation = 0f
+
         } else {
             // 静止：恒 identity
             scaleX = 1f; scaleY = 1f; alpha = 1f
@@ -649,14 +666,16 @@ fun CompareScreen(
     // 复用按 page 分支的 flipModifier 会落进底层分支（叠加效果的根源）
     val inspectSlideModifier = Modifier.graphicsLayer {
         val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
+        val f = predictiveFling.value
         val scale = PredictiveBackMotion.foregroundScale(p)
         scaleX = scale
         scaleY = scale
-        translationX = PredictiveBackMotion.foregroundSlidePx(p, size.width)
-        shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p).dp)
+        val shift = PredictiveBackMotion.foregroundShiftPx(p, size.width, density)
+        translationX = shift + f * (PredictiveBackMotion.flingTargetPx(size.width, density) - shift)
+        alpha = PredictiveBackMotion.closingAlpha(f)
+        shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p, deviceCornerRadiusDp).dp)
         clip = true
-        shadowElevation = PredictiveBackMotion.foregroundShadowDp(p).dp.toPx()
-        alpha = 1f
+        shadowElevation = 0f
     }
     Scaffold(
         modifier = flipModifier,
@@ -703,7 +722,7 @@ fun CompareScreen(
     if (page == ComparePage.INSPECT && predictiveFlipOn) {
         Box(
             Modifier.fillMaxSize().graphicsLayer {
-                alpha = PredictiveBackMotion.backgroundScrimAlpha(predictiveBackProgress.value)
+                alpha = PredictiveBackMotion.backgroundScrimAlpha(predictiveFling.value)
             }.background(Color.Black),
         )
     }
