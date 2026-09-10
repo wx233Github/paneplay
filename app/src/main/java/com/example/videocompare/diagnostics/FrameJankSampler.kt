@@ -3,30 +3,47 @@ package com.example.videocompare.diagnostics
 import android.os.SystemClock
 import android.view.Choreographer
 import kotlin.math.max
+import kotlin.math.min
 
 /**
- * 运行时帧耗时采样器：Choreographer 逐帧测距。
- * 掉帧（>32ms）按「当前界面 tag + 连续 burst」合并记录为
- * `jank[@panel] x3 max=52ms`——既精确定位「在哪滑掉帧」，又不刷屏淹没其它日志。
+ * 运行时帧耗时采样器：Choreographer 逐帧测距，每 [WINDOW_MS] 汇总一行。
+ *
+ * 为什么不是「超过 32ms 就记一笔」：32ms 是**按 60Hz 猜的**阈值，而这台机器是 120Hz
+ * （V2 面板），按 120Hz 算一帧只有 8.3ms，同一个阈值既漏判又误导。用户报的正是
+ * 「与手机刷新率不匹配」，所以必须同时给出：显示刷新率、UI 实际帧率、帧耗时分布。
+ * 现在每行输出 `ui=<实测fps>(<显示Hz>) p50/p90/p99/max slow=n/m
+ * | <界面> n=<慢帧数> max=<最慢帧>`——既能量到「到底几帧」，也能定位在哪一屏。
  */
 object FrameJankSampler {
-    /** 60Hz 一帧 16.7ms；>32ms 即至少掉 1 帧 */
-    private const val JANK_THRESHOLD_MS = 32L
+    /** 汇总窗口：2.5s 与位置循环心跳同频，便于交叉比对 heap/重建 */
+    private const val WINDOW_MS = 2_500L
 
-    /** 超过此长度不算掉帧，而是采样中断（进程被冻结/息屏/日志开关关闭） */
+    /** 超过此长度不算掉帧，而是采样中断（进程被冻结/息屏） */
     private const val GAP_THRESHOLD_MS = 2_000L
+
+    /** 帧耗时直方图桶：1ms 一档，0..255ms；上限以上并入最后一档 */
+    private const val BUCKET_COUNT = 256
+
+    private const val FALLBACK_REFRESH_HZ = 60f
 
     /** 当前界面上下文：由 Compose 面板/设置页打开关闭时更新 */
     @Volatile
     var currentSurface: String = "idle"
 
     @Volatile private var running = false
+    private var refreshRateHz = FALLBACK_REFRESH_HZ
     private var lastFrameNanos = 0L
 
-    // burst 聚合
-    private var burstSurface = ""
-    private var burstCount = 0
-    private var burstMaxMs = 0
+    // 统计窗口
+    private var frameCount = 0
+    private val buckets = IntArray(BUCKET_COUNT)
+    private val surfaceSlow = HashMap<String, Int>()
+    private val surfaceMax = HashMap<String, Int>()
+    private var windowStartMs = 0L
+
+    /** 慢帧阈值：约 2 个 vsync（60Hz→31ms，120Hz→15ms） */
+    private val slowThresholdMs: Int
+        get() = max(2, (1_000f / refreshRateHz * 1.9f).toInt())
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -34,53 +51,94 @@ object FrameJankSampler {
                 val durMs = (frameTimeNanos - lastFrameNanos) / 1_000_000L
                 if (durMs > GAP_THRESHOLD_MS) {
                     // 日志缺口定性：帧回调真停了（进程被冻结/息屏）还是日志开关被关。
-                    // 判据——真机日志里出现过 18.5s 一段「一行都没有」，连 50ms 位置循环的
-                    // hb 心跳也消失；只看日志无法区分「帧停了」和「日志关了」。
-                    // 帧真停时这里会打一行；只是开关被关则 lastFrameNanos 照常更新、不触发本分支。
+                    // 判据——真机日志出现过 18.5s 一段「一行都没有」，连 50ms 位置循环的
+                    // hb 心跳也消失；只看日志无法区分。帧真停时这里会打一行；只是开关被关
+                    // 则 lastFrameNanos 照常更新、不触发本分支。
                     RuntimeLog.log("frame-gap ${durMs}ms surface=$currentSurface")
-                    flushBurst()
-                    lastFrameNanos = frameTimeNanos
-                    if (running) Choreographer.getInstance().postFrameCallback(this)
-                    return
-                }
-                if (durMs > JANK_THRESHOLD_MS) {
-                    // 归属变化则先结算上一 burst
-                    if (burstSurface.isNotEmpty() && burstSurface != currentSurface) flushBurst()
-                    burstSurface = currentSurface
-                    burstCount++
-                    burstMaxMs = max(burstMaxMs, durMs.toInt())
+                    resetWindow()
                 } else {
-                    // 连续帧恢复则当前 burst 结算
-                    if (burstCount > 0) flushBurst()
+                    record(durMs)
                 }
             }
             lastFrameNanos = frameTimeNanos
+            maybeReport()
             if (running) Choreographer.getInstance().postFrameCallback(this)
         }
     }
 
-    private fun flushBurst() {
-        if (burstCount > 0) {
-            // 附堆用量：本机无 adb/无法取 logcat，GC 只能靠日志里「堆量爬升→骤降且与 jank 同点」
-            // 的锯齿判定。只在结算时算一次，不进逐帧路径。
+    private fun record(durMs: Long) {
+        frameCount++
+        buckets[min(durMs, (BUCKET_COUNT - 1).toLong()).toInt()]++
+        if (durMs > slowThresholdMs) {
+            surfaceSlow[currentSurface] = (surfaceSlow[currentSurface] ?: 0) + 1
+        }
+        if (durMs > (surfaceMax[currentSurface] ?: 0)) {
+            surfaceMax[currentSurface] = durMs.toInt()
+        }
+    }
+
+    private fun maybeReport() {
+        val now = SystemClock.elapsedRealtime()
+        if (windowStartMs == 0L) {
+            windowStartMs = now
+            return
+        }
+        if (now - windowStartMs < WINDOW_MS) return
+        report(now)
+    }
+
+    /** 汇总并清零；不足一帧的窗口不打行。 */
+    private fun report(nowMs: Long) {
+        if (frameCount > 0) {
+            val elapsed = (nowMs - windowStartMs).coerceAtLeast(1L)
+            val fps = frameCount * 1_000f / elapsed
+            val slow = surfaceSlow.values.sum()
             val rt = Runtime.getRuntime()
             val usedMb = (rt.totalMemory() - rt.freeMemory()) shr 20
             val maxMb = rt.maxMemory() shr 20
-            RuntimeLog.log("jank[@${burstSurface}] x$burstCount max=${burstMaxMs}ms heap=${usedMb}M/${maxMb}M")
+            val surfaces = surfaceSlow.entries
+                .sortedByDescending { it.value }
+                .joinToString(" ") { (tag, count) -> "$tag n=$count max=${surfaceMax[tag] ?: 0}" }
+            RuntimeLog.log(
+                "frame ui=${"%.0f".format(fps)}fps(${"%.0f".format(refreshRateHz)}Hz) " +
+                    "p50=${percentile(0.50)} p90=${percentile(0.90)} p99=${percentile(0.99)} " +
+                    "max=${buckets.indexOfLast { it > 0 }} slow=$slow/$frameCount heap=${usedMb}M/${maxMb}M" +
+                    if (surfaces.isEmpty()) "" else " | $surfaces",
+            )
         }
-        burstSurface = ""
-        burstCount = 0
-        burstMaxMs = 0
+        resetWindow()
     }
 
-    fun start() {
+    /** 直方图分位：返回该分位所在毫秒桶。 */
+    private fun percentile(fraction: Double): Int {
+        if (frameCount == 0) return 0
+        val target = (frameCount * fraction).toInt()
+        var acc = 0
+        for (i in buckets.indices) {
+            acc += buckets[i]
+            if (acc >= target) return i
+        }
+        return buckets.indexOfLast { it > 0 }
+    }
+
+    private fun resetWindow() {
+        frameCount = 0
+        buckets.fill(0)
+        surfaceSlow.clear()
+        surfaceMax.clear()
+        windowStartMs = SystemClock.elapsedRealtime()
+    }
+
+    fun start(refreshRateHz: Float) {
         if (running) return
+        this.refreshRateHz = if (refreshRateHz > 1f) refreshRateHz else FALLBACK_REFRESH_HZ
         running = true
+        resetWindow()
         Choreographer.getInstance().postFrameCallback(frameCallback)
     }
 
     fun stop() {
         running = false
-        flushBurst()
+        report(SystemClock.elapsedRealtime())
     }
 }

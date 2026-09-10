@@ -655,7 +655,7 @@ class MainActivity : ComponentActivity() {
         )
         crashReporter = CrashReporter(this).also { it.install() }
         com.example.videocompare.diagnostics.RuntimeLog.init(applicationContext)
-        com.example.videocompare.diagnostics.FrameJankSampler.start()
+        com.example.videocompare.diagnostics.FrameJankSampler.start(currentRefreshRateHz())
         sessionStore = ComparisonSessionStore(this)
         themeMode = ThemeMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString("theme_mode", null))
         palette = AppPalette.fromStoredValue(getPreferences(MODE_PRIVATE).getString("app_palette", null))
@@ -2510,6 +2510,13 @@ class MainActivity : ComponentActivity() {
             ?: return false
         return display.mode.supportedHdrTypes.isNotEmpty()
     }
+
+    /** 当前显示刷新率：帧耗时采样器用它算「实际帧率 vs 刷新率」，不再按 60Hz 猜阈值 */
+    private fun currentRefreshRateHz(): Float =
+        getSystemService(DisplayManager::class.java)
+            ?.getDisplay(Display.DEFAULT_DISPLAY)
+            ?.refreshRate
+            ?: 60f
 
     private fun seek(positionMs: Long) {
         seek(positionMs, isPlaying)
