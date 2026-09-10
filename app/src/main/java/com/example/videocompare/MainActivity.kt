@@ -727,7 +727,14 @@ class MainActivity : ComponentActivity() {
                         settlePredictiveBack(0f)
                     }
                 }
-                val homeSessions = remember(sessionRevision) { sessionStore.loadAll() }
+                // 会话列表：首帧同步读一次（没有旧值可显示），之后每次刷新都走 IO 线程。
+                // 原来写作 remember(sessionRevision) { sessionStore.loadAll() } —— 在合成期读盘：
+                // saveSession() 的 sessionRevision++ 正好落在返回项目库那一帧，主线程卡 223ms
+                // 且整列卡片全部重建 = 用户看到的「回项目库闪一下」（真机日志实锤）
+                var homeSessions by remember { mutableStateOf(sessionStore.loadAll()) }
+                androidx.compose.runtime.LaunchedEffect(sessionRevision) {
+                    homeSessions = withContext(Dispatchers.IO) { sessionStore.loadAll() }
+                }
                 // 项目库常驻底层（同一实例）：播放器→项目库翻页直接露出它——
                 // 放在 if/else 分支里手势期间根本没组合，露出来的是窗口白底；
                 // 「由远及近」只随手势生效，静止恒 identity；落地不换实例（不闪）
@@ -1865,7 +1872,9 @@ class MainActivity : ComponentActivity() {
             while (isActive) {
                 // 控制面板打开时整轮降频：面板挡住大半屏幕，tile 时间显示 250ms 精度足够，
                 // 重组量减半以上（面板滑动掉帧的主驱动=每 50ms 逻辑位置回写触发全 item 重组）
-                val loopDelayMs = if (controlDrawerOpen) 250L else 50L
+                // 手势进行中同样降频：50ms 一轮的逻辑位置回写会触发整页重组，
+                // 撞掉补间帧（真机日志：提交动画期间 jank 33~74ms）
+                val loopDelayMs = if (controlDrawerOpen || predictiveFlipOn) 250L else 50L
                 if (selectedUris.size < 2) {
                     delay(loopDelayMs)
                     continue
