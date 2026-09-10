@@ -13,13 +13,13 @@ package com.example.videocompare.navigation
 object PredictiveBackMotion {
 
     /** 离场页圆角半径（dp），对齐参考效果的明显大圆角 */
-    const val CORNER_RADIUS_DP = 48f
+    const val CORNER_RADIUS_DP = 32f
 
-    /** 离场页最大缩小量（1 → 0.94） */
-    private const val SHRINK = 0.06f
+    /** 离场页最大缩小量（1 → 0.97） */
+    private const val SHRINK = 0.03f
 
     /** 离场页阴影强度（dp），滑到最远时最浓 */
-    private const val SHADOW_DP = 12f
+    private const val SHADOW_DP = 8f
 
     private fun clamp(progress: Float): Float =
         progress.takeIf { !it.isNaN() }?.coerceIn(0f, 1f) ?: 0f
@@ -53,7 +53,7 @@ object PredictiveBackMotion {
      * 底层前一页视差位移系数：0 → -0.06（左偏 6% 页宽），1 → 0。
      * 用纯位移不用缩放/透明度：位移不改渲染尺寸，TextureView 纹理零重排（落地不闪）。
      */
-    fun backgroundParallaxFraction(progress: Float): Float = -0.06f * (1f - slideFraction(progress))
+    fun backgroundParallaxFraction(progress: Float): Float = -0.03f * (1f - slideFraction(progress))
 
     /** 底层暗化 scrim（参考图：露出的前页较暗）：0 → 0.35，1 → 0（翻完回到正常亮度） */
     fun backgroundScrimAlpha(progress: Float): Float = 0.35f * (1f - slideFraction(progress))

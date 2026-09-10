@@ -54,7 +54,7 @@ class PredictiveBackMotionTest {
     @Test
     fun backgroundParallaxSettlesToZeroAtEnd() {
         // 起始左偏 6% 页宽，结束时正好回到原位（归零=无残留位移）
-        assertEquals(-0.06f, PredictiveBackMotion.backgroundParallaxFraction(0f), 1e-6f)
+        assertEquals(-0.03f, PredictiveBackMotion.backgroundParallaxFraction(0f), 1e-6f)
         assertEquals(0f, PredictiveBackMotion.backgroundParallaxFraction(1f), 1e-6f)
         // 单调回正，不出现反向过冲
         var previous = -1f
