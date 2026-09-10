@@ -674,6 +674,8 @@ class MainActivity : ComponentActivity() {
                 // 项目库根层不拦截（enabled=false）：否则系统 back-to-home 动画被吃掉
                 PredictiveBackHandler(enabled = predictiveBackEnabled && appDestination != AppDestination.PROJECTS) { events ->
                     try {
+                        // 新手势接管：清掉上一轮可能被取消而残留的 fling，页面从 identity 起步
+                        predictiveFling.floatValue = 0f
                         events.collect { setPredictiveProgress(it.progress) }
                         // 手势提交：先把滑出补完再切页，避免顶层页瞬间消失的断裂感
                         settlePredictiveBack(1f) { performBack() }
