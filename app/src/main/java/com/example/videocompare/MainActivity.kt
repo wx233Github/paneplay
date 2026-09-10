@@ -143,7 +143,37 @@ import kotlinx.coroutines.flow.collect
 class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
+        applyRequestedMaxRefreshRate()
     }
+
+    /**
+     * 请求窗口按显示最高刷新率出帧。
+     *
+     * 真机实测：播放中不触碰屏幕时显示稳定在你 60Hz（`frame` 行连续 12 个窗口
+     * `ui=60fps p50=p90=p99=max=16`），手指一碰立刻回到 120Hz——系统的
+     * 视频/省电逻辑在降频。降频本身不代表卡，但它让「手指刚落下 / 面板刚开始展开」
+     * 那几十毫秒处在 60Hz 且要等模式切换，观感就是用户说的「与手机刷新率不匹配」。
+     *
+     * 用 `View.setRequestedFrameRate`（API 34+）而不是 `preferredDisplayModeId`：
+     * 后者是强制选模式，会抢掉 HDR 播放需要的模式选择（本项目要播 HDR/杜比视界）；
+     * 前者只是参与模式选择的帧率投票，不影响 HDR 路径。
+     */
+    private fun applyRequestedMaxRefreshRate() {
+        if (android.os.Build.VERSION.SDK_INT < 34) return
+        val display = getSystemService(android.hardware.display.DisplayManager::class.java)
+            ?.getDisplay(android.view.Display.DEFAULT_DISPLAY) ?: return
+        val maxRate = display.supportedRefreshRates.maxOrNull() ?: return
+        if (maxRate <= 1f) return
+        runCatching {
+            window.decorView.setRequestedFrameRate(maxRate)
+            if (lastRequestedRefreshHz != maxRate) {
+                lastRequestedRefreshHz = maxRate
+                RuntimeLog.log("display: requestedFrameRate=${maxRate}Hz")
+            }
+        }
+    }
+
+    private var lastRequestedRefreshHz = 0f
 
     private companion object {
         private const val REFERENCE_STEP_KEY = "reference"
@@ -656,6 +686,7 @@ class MainActivity : ComponentActivity() {
         crashReporter = CrashReporter(this).also { it.install() }
         com.example.videocompare.diagnostics.RuntimeLog.init(applicationContext)
         com.example.videocompare.diagnostics.FrameJankSampler.start { currentRefreshRateHz() }
+        com.example.videocompare.diagnostics.MainThreadSampler.start()
         sessionStore = ComparisonSessionStore(this)
         themeMode = ThemeMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString("theme_mode", null))
         palette = AppPalette.fromStoredValue(getPreferences(MODE_PRIVATE).getString("app_palette", null))
@@ -2079,6 +2110,10 @@ class MainActivity : ComponentActivity() {
                         // 重组计数：与心跳同频（2.5s）。某层计数接近「帧率×2.5」即说明它每帧重组
                         com.example.videocompare.diagnostics.RecompositionProbe.drain()?.let {
                             RuntimeLog.log("recomp $it")
+                        }
+                        // 主线程热点：本机无 Profiler，靠采样定位「时间花在哪个函数」
+                        com.example.videocompare.diagnostics.MainThreadSampler.drain()?.let {
+                            RuntimeLog.log("hot $it")
                         }
                     }
                 }
