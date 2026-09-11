@@ -1145,7 +1145,7 @@ internal fun WorkspaceToolbar(
             Icon(icon, "切换布局", modifier = Modifier.size(20.dp))
         }
     }
-    // 中间滑动区：作用域开关（合流/分流，浅底圆钮强调模式键）→ 同步恢复 → 音量 → 亮度 → 屏幕方向 → 检查 → 控制
+    // 中间滑动区：作用域开关（合流/分流，浅底圆钮强调模式键）→ 同步恢复 → 音量 → 亮度 → 屏幕方向 → 控制 → 检查
     val middleButtons: @Composable () -> Unit = {
         FilledTonalIconButton(onClick = { onScopeChange(!allSourcesAsync) }) {
             Icon(
