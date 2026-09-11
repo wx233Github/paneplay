@@ -441,6 +441,13 @@ class MainActivity : ComponentActivity() {
             resumeUndoPending = false
         }
     }
+    /** 收起「已恢复上次播放状态」气泡（不撤销：保留已恢复的位置） */
+    private fun dismissResumeUndo() {
+        resumeUndoJob?.cancel()
+        resumeUndoJob = null
+        resumeUndoSeconds = 0
+        resumeUndoPending = false
+    }
     /** 撤销「回到上次播放状态」：回到开头并暂停，关闭倒计时气泡 */
     private fun undoResume() {
         resumeUndoJob?.cancel()
@@ -1102,6 +1109,7 @@ class MainActivity : ComponentActivity() {
                         },
                          resumeUndoSeconds = resumeUndoSeconds,
                          onResumeUndo = ::undoResume,
+                         onDismissResumeUndo = ::dismissResumeUndo,
                         inspectionMode = inspectionMode,
                         onInspectionModeChange = { inspectionMode = it; saveSession() },
                         liveComparisonMode = liveComparisonMode,
