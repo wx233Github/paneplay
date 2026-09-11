@@ -165,11 +165,13 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 ## 构建与测试
 
 ```bash
-# 日常真机迭代（arm64 快速包，跳过 R8）——**仅用于功能验证**（debuggable=true，性能读数失真）
-./gradlew assembleQuick -PtargetAbi=arm64-v8a --max-workers=2
-
-# **性能验证专用**：非 debuggable（= release 的 AOT 路径） + 不混淆（类名保留，`hot` 行与栈追踪可用）
+# **日常真机开发 / 性能验证（默认用它）**：非 debuggable（= release 的 AOT 路径与 baseline profile）
+#   + 不混淆（类名保留，MainThreadSampler 的 `hot` 行与栈追踪可用）
 ./gradlew assemblePerf -PtargetAbi=arm64-v8a --max-workers=2
+
+# 仅在确实需要 debuggable 时才用（附加 JDWP 调试器 / `adb shell run-as` 读应用文件）；
+#   debuggable=true，性能读数失真，不得据此判断卡顿
+./gradlew assembleQuick -PtargetAbi=arm64-v8a --max-workers=2
 
 # 交付分发（压缩 + 资源收缩，最终产物；R8 后类名被重命名，追不了栈）
 ./gradlew assembleRelease -PtargetAbi=arm64-v8a --max-workers=2
@@ -191,17 +193,19 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 >
 > 其他离线通道：Compose 编译器报告（是否每拍重组）、`RecompositionProbe` 运行期计时、`testQuickUnitTest` 里的纯逻辑单测。
 
-产物：`app/build/outputs/apk/quick/app-arm64-v8a-quick.apk`（功能调试）、`.../perf/app-arm64-v8a-perf.apk`（性能验证，不混淆）、`.../release/app-arm64-v8a-release.apk`（分发）。`targetAbi` 可换 `armeabi-v7a`/`x86`/`x86_64`；不传则构建全部 ABI + 通用包，仅用于最终分发。
+产物：`app/build/outputs/apk/perf/`（**日常开发默认**）、`.../quick/`（需 debuggable 时）、`.../release/`（分发），文件名均形如 `app-arm64-v8a-<变体>.apk`。`targetAbi` 可换 `armeabi-v7a`/`x86`/`x86_64`；不传则构建全部 ABI + 通用包，仅用于最终分发。
 
-**三个变体的取舍（实测，2026-09-11）**：
+**变体取舍（实测，2026-09-11）**：
 
 | 变体 | `debuggable` | baseline.prof | R8 | 全量构建 | 增量（改 1 个 .kt） | 用途 |
 |---|---|---|---|---|---|---|
-| `quick` | **true** | 无 | 关 | 2m40s | 31s | 功能验证（性能读数失真） |
-| `perf` | false | 有 | 关 | 2m41s | 70s | **流畅度验证 + 追栈** |
+| `perf` | **false** | 有 | 关 | 2m41s | 70s | **日常开发 + 性能验证 + 追栈** |
+| `quick` | **true** | 无 | 关 | 2m40s | 31s | 仅需 debuggable 时 |
 | `release` | false | 有 | 开 | 6m05s | 更久 | 分发 |
 
 > `perf` 变体是 `initWith(release)` 后关 `isMinifyEnabled`/`isShrinkResources`，因此继承 release 的两项关键属性：**非 debuggable**（ART 走 AOT，而非 debuggable 包安装时就做 dexopt）与 **打包 baseline profile**（`assets/dexopt/baseline.prof`，ProfileInstaller 安装后预编译热点方法）——这两项就是 release 流畅的直接原因（已静态核对：`aapt2 dump xmltree` 看 `debuggable` 属性、`unzip -l` 看 `baseline.prof`）。`quick` 两者都没有，因此界面响应慢 2~4 倍。
+>
+> **`perf` 与 `quick` 的差异只有一句 `android:debuggable`（已逐个核对）**：代码里零处 `BuildConfig.DEBUG`、零处 `FLAG_DEBUGGABLE`/`isDebuggable`、`CrashReporter` 无构建类型门控，两个变体 manifest 的 diff 只有 `debuggable="true"` 一行；诊断能力（`frame`/`recomp`/`hb`/`coord`/`a11y`/`buffer:`/`hot`/崩溃报告/日志导出）在 perf 上全部可用。换用 perf 的代价只有三样，均不属本项目工作流（装包 → 用手机 → 应用内导出日志）：附加 JDWP 调试器、`adb shell run-as` 读应用文件、Android Studio profiler 挂载。
 
 **交付前验证**：告知 APK 可下载前，必须 `--rerun-tasks` 强制全量重建，并用 MD5 对比旧包或 grep dex 新字符串验证产物真的包含新代码——Gradle 增量缓存可能跳过重编译产出旧包。release 包经 R8 重命名，grep dex 失效，改查 `app/build/outputs/mapping/release/mapping.txt` 里是否出现本轮新类/新方法名。
 
