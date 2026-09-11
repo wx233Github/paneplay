@@ -42,8 +42,8 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - **单路控制层**：控制层必须位于该路视频内部（含前进/后退步进、播放/暂停、进度 Slider、时间、每路静音与音量（长按喇叭弹该路音量滑杆）、更多，更多菜单含 添加标记/重新加载/画面比例（全局三档）/全屏播放）；**长按步进键**：前进=4x 临时变速快进、后退=暂停逐跳回看（编程速度上限 8f，UI 速度菜单仍限 0.5~2）；长按期间及结束后 600ms 内抑制逻辑位置回写（参考路渲染帧位置滞后于累加目标，立即回写会时间倒退）；进度条走全局 seek 时序（onSeekStart→Preview→Commit→End，点击无位移直接 seek，位移超阈值显示预览图）；播放中自动隐藏，暂停、点击、拖动或选中后出现，隐藏用淡入淡出过渡。性能遥测置于视频顶部（角色徽章下方），不得遮挡底部进度和控制控件；状态优先级为 `ERROR > BUFFERING > SELECTED > READY`。
 - **右上角按钮语义**：每路视频右上角文件夹 `IconButton` 只表示“更换该路视频资源”，不得与 retry/刷新混用。点击后打开 `ActivityResultContracts.OpenDocument`（`video/*`），保留该路角色和 offset，替换 URI/metadata/thumbnail 并重建该路播放器，不改变参考路和逻辑时间轴。`retry` 只用于 DEGRADED/ERROR 的解码恢复。
 - **检查页职责**：由播放器全局工具进入，提供冻结位置、参考/目标帧、对照/闪烁/叠加/擦除/热力图、分析目标、ROI、当前帧 PSNR/SSIM、标记和证据导出。控制面板不得重复承载完整检查页功能。
-- **页面顶栏操作矩阵**：项目库顶栏 = 标题「项目库」+ 设置；对比页顶栏（竖屏）= 标题「当前会话名」+ 设置（**无返回按钮，2026-09-09 拍板**：回项目库走系统返回手势/返回键），横屏无顶栏行；检查页顶栏 = 返回播放器 + 标题「检查当前帧」+ 仅更多（无设置）。MoreVert 菜单：项目库与对比页不渲染，检查页含保存参考帧/保存差异图/重新选择视频。亮度与屏幕方向是播放器运行时工具，不进顶栏常驻。
-- **设置与控制**：手机控制面板使用底部 Dialog（2026-09-04 拍板，弃 ModalBottomSheet：其展开锚点不受内容限高控制；Dialog 底部容器高度上限 = 可用屏高-顶栏-工具条，顶部不超工具栏）；设置使用标准 Dialog 或完整设置页。设置至少覆盖解码方式（播放）、明暗模式与配色方案（外观）、诊断报告（诊断）、版本与开源许可（关于）；亮度与屏幕方向是播放器运行时工具，不作为启动偏好重复出现；屏幕方向三选项（跟随设备/竖屏/横屏）在设置页持久化，工具条方向键为临时直切（不写偏好）；旋转不重建 Activity（configChanges），播放器/进度/标记/循环等状态跨旋转保留
+- **页面顶栏操作矩阵**：项目库顶栏 = 标题「项目库」+ 设置；对比页顶栏（竖屏）= 标题「当前会话名」+ 设置（**无返回按钮，2026-09-09 拍板**：回项目库走系统返回手势/返回键），横屏无顶栏行；检查页顶栏 = 返回播放器 + 标题「检查当前帧」+ 仅更多（无设置）。MoreVert 菜单：项目库与对比页不渲染，检查页含保存参考帧/保存差异图/重新选择视频。亮度与屏幕方向是运行时工具：不进顶栏常驻，也不作为启动偏好重复出现。
+- **设置与控制**：手机控制面板 = 主窗口浮层（非 Dialog，全方向统一，见「UI 组件规格」）；设置使用标准 Dialog 或完整设置页。设置至少覆盖解码方式（播放）、明暗模式与配色方案（外观）、诊断报告（诊断）、版本与开源许可（关于）；亮度与屏幕方向是播放器运行时工具，不作为启动偏好重复出现；屏幕方向三选项（跟随设备/竖屏/横屏）在设置页持久化，工具条方向键为临时直切（不写偏好）；旋转不重建 Activity（configChanges），播放器/进度/标记/循环等状态跨旋转保留
 - **视觉方向**：简约手机工具界面，真实视频优先、低装饰、少容器、少阴影、单一强调色。禁止整页渐变、营销式 Hero、连续嵌套卡片、巨大黑色胶囊、Emoji/文字伪图标和仅凭颜色表达状态。
 - **排版与形状**：使用 M3 类型角色（`titleLarge/Medium/Small`、`bodyLarge/Medium/Small`、`labelLarge/Medium/Small`）；正文不得降到 8~10sp。**字号禁止硬编码 sp**（2026-09-04 拍板：按设置页字阶统一全项目）——统一走 `MaterialTheme.typography` 角色，映射基准：11sp→labelSmall、12sp→bodySmall、13/14sp→bodyMedium、15/16sp→titleMedium、22sp→titleLarge、10sp 微标签升 labelSmall；需要差异时用 `style.copy(fontWeight/fontFamily/color)` 覆盖，检查页冻结时间大数值（18sp）允许 copy 覆盖。统一形状比例：small 8dp、medium 12dp、large 16dp、extraLarge 24dp；图标按钮保持 Material 最小触控目标。
 - **版本边界**：项目当前 Compose BOM 为 `2024.12.01`；使用该版本稳定提供的 Material 3 API。未经依赖升级确认，不直接采用最新 M3 Expressive 实验 API。
@@ -68,13 +68,13 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - **降级不锁场**：某路持续缓冲或解码失败可标记为 degraded，从"必须就绪集合"剔除，不阻塞其余路播放/seek/漂移；**参考路永不降级**。
 - **播放状态**：用户播放意图与单路 READY/BUFFERING 分离；未 READY 的路不参与漂移/FPS/性能统计。
 - **预检**：4K/HDR/DV 走保守加载、低缓冲、不自动重定位；未知 metadata 交给 Media3 尝试，不臆断高风险。
-- **解码方式**：设置可切换硬解/纯软解，`DecoderMode` 持久化 `decoder_mode`；Media3 1.10.x 无 `MediaCodecVideoDecoderFactory`，软硬解通过 `DefaultRenderersFactory.setMediaCodecSelector` 控制（软解 selector 过滤 `softwareOnly`）；切换需重建播放器，工作区顶部也可直接切（保留观察状态，等全部 READY 后 seek 回原位置）；软解模式不提示硬件解码器数量，改为 CPU 提示。
+- **解码方式**：设置可切换硬解/纯软解，`DecoderMode` 持久化 `decoder_mode`；Media3 1.8.1 无 `MediaCodecVideoDecoderFactory`，软硬解通过 `DefaultRenderersFactory.setMediaCodecSelector` 控制（软解 selector 过滤 `softwareOnly`）；切换需重建播放器，工作区顶部也可直接切（保留观察状态，等全部 READY 后 seek 回原位置）；软解模式不提示硬件解码器数量，改为 CPU 提示。
 - **seek 后防来回抽动**：显式 seek 后 2 秒内 `correctDrift` 不做 reseek（速度微调平滑追上，`lastExplicitSeekAtMs` 节流）；`playAt`/`playSource` 追位置阈值 250ms（纠偏阈值内直接播不 seek）；seek 提交后 1.5s 内位置循环不回写逻辑位置（参考路收敛中，避免进度条跳到目标又被拉回）。
 - **seek 预览**：预览图只在拖动进度条时出现（位移超阈值才算拖动）；点击（无移动）不显示预览直接 seek；拖动中缓存命中秒出帧，未命中先占位、提取完成替换，手势结束立即清空。预览用窗口级 Popup（不被 tile clip 限制）；**Popup offset 是相对直接父布局的（2026-09-08 33291d1 真机实锤）**：按窗口绝对坐标传 offset 会随 tile 位置整体错位（预览跑到条下/条中），必须减去父容器 boundsInWindow 原点。
 - **ROI 状态三分离**：isRoiMode（编辑模式开关）、roiRect（已保存归一化坐标）、roiStart/roiEnd（手势临时值）；切换编辑模式不清除 ROI，只有「清除 ROI」（onRoiChange(null)）才删除；框选手势由视频表面 VideoPane 的 pointerInput drag 处理，ROI 投影到当前分析目标；坐标归一化保存，视频尺寸/旋转/同画布网格变化时仍有效。
 - **SurfaceView 裁剪限制**：SurfaceView 是独立 Surface，不能像普通视图一样可靠参与父容器的裁剪、位移与叠放；同画布裁剪拼接路径必须使用 TextureView（HDR/DV 兼容性需真机验证）。
-- **旋转黑屏终局**：非 SDR 视频走 SurfaceView（surfaceClass=SurfaceView），media3 1.10.1 官方修复（Android 14+ PlayerView 内部 setSurfaceLifecycle(FOLLOWS_ATTACHMENT)）接管旋转；重绑是毒药（clearVideoSurfaceView→setVideoSurfaceView 会引爆 ERROR_CODE_UNSPECIFIED），重建兜底已删；VideoPreview 以方向变化为强制重绑信号（orientationKey），onRelease 先 setPlayer(null) 断绑再随重组重绑，Media3 PlayerView 需 setEnableComposeSurfaceSyncWorkaround(true)；rebuildAllPlayers()（applyDecoderMode 抽出：释放全部重建 + restorePerSourcePlaybackState + restorePositionAfterReload）用于解码切换/换源；Popup 层级低于 Dialog 窗口，Dialog 内反馈须内嵌或 AlertDialog；横屏挖孔 displayCutout 推离右置工具条，右锚面板同步 windowInsetsPadding(displayCutout)。
-- **检查页表面归还**：检查页的 4 路 VideoPreview 是瞬态表面（`transientSurface=true`，不登记），与工作区 PlayerView 抢同一批 player；瞬态表面拆绑时 `pv.player=null` 会把 player 的 video surface 清成 null，必须把工作区那只 view **先 `player=null` 再赋回原 player** 才算真重绑——`PlayerView.setPlayer` 对同一实例直接早退（media3 1.10.1 字节码 `this.player == player → return`），早退则 surface 永不归还、工作区黑一帧（落地闪真根因）。诊断看运行日志 `pv:<id> release ... transient=` 与 `pv:<id> handback rebound=`。
+- **旋转黑屏终局**：非 SDR 视频走 SurfaceView（surfaceClass=SurfaceView），media3 内置 `PlayerView$Api34.setSurfaceLifecycleToFollowsAttachment`（1.8.1 起存在，SDK 34+ 生效）接管旋转；重绑是毒药（clearVideoSurfaceView→setVideoSurfaceView 会引爆 ERROR_CODE_UNSPECIFIED），重建兜底已删；VideoPreview 以方向变化为强制重绑信号（orientationKey），onRelease 先 setPlayer(null) 断绑再随重组重绑，Media3 PlayerView 需 setEnableComposeSurfaceSyncWorkaround(true)；rebuildAllPlayers()（applyDecoderMode 抽出：释放全部重建 + restorePerSourcePlaybackState + restorePositionAfterReload）用于解码切换/换源；Popup 层级低于 Dialog 窗口，Dialog 内反馈须内嵌或 AlertDialog；横屏挖孔 displayCutout 推离右置工具条，右锚面板同步 windowInsetsPadding(displayCutout)。
+- **检查页表面归还**：检查页的 4 路 VideoPreview 是瞬态表面（`transientSurface=true`，不登记），与工作区 PlayerView 抢同一批 player；瞬态表面拆绑时 `pv.player=null` 会把 player 的 video surface 清成 null，必须把工作区那只 view **先 `player=null` 再赋回原 player** 才算真重绑——`PlayerView.setPlayer` 对同一实例直接早退（media3 1.8.1 字节码 `this.player == player → return`），早退则 surface 永不归还、工作区黑一帧（落地闪真根因）。诊断看运行日志 `pv:<id> release ... transient=` 与 `pv:<id> handback rebound=`。
 - **Focus 重构边界**：Focus 重构仅重组 Compose 页面层；PlaybackCoordinator 的同步核心、播放器、会话、标记、ROI、分析与导出逻辑全部保留，不做迁移。
 
 ## 缓冲与性能（真机多路 720p 调优后沉淀）
@@ -132,7 +132,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 ### UI 组件规格
 
-- 工具条三段式：左固定「播放全部」、右固定「切换布局」，中间滑动区顺序 = 同步/异步 → 同步恢复 → 音量 → 亮度 → 屏幕方向 → 控制 → 检查；「检查」是检查页唯一入口。
+- 工具条三段式：左固定「播放全部」、右固定「切换布局」，中间滑动区顺序 = 同步/异步 → 同步恢复 → 视频循环播放 → 音量 → 亮度 → 屏幕方向 → 控制 → 检查；「检查」是检查页唯一入口。
 - 音量/亮度 popover：320dp（coerceAtMost maxWidth-16），锚定对应工具条按钮（竖屏水平居中、横屏贴列左缘），surfaceContainerLowest(alpha 0.88)；单路音量条嵌对应 tile 底部控制层上方。三条音量 bar 共享规格：圆角 12dp、高 40dp、左右 padding 12dp、间距 10dp、图标 20dp、数值区 42dp。
 - 面板内触发的操作反馈用面板内嵌状态行 panelMessage（顶层 Snackbar 会被浮层/Sheet 遮挡），3.5s 自动清除且撤销暂存随之作废；Snackbar 保留给导入/导出等非面板场景。跨屏瞬时反馈走 MainActivity 顶层 TopLevelSnackbarHost（window-level Popup，能盖过 Dialog/BottomSheet 窗口）；Snackbar 滑动关闭超阈值触发且保留撤销动作。
 - 播放页视频控件默认隐藏（controlsVisible 初始 false），换源按钮同受显隐控制；Popup 锚定 horizontalScroll 内子元素会错乱——弹层必须提升为窗口级定位；控制面板打开时位置循环 50→250ms 降频（面板挡屏时 tile 时间 250ms 精度足够，每 50ms 逻辑位置回写触发全 item 重组是面板滑动掉帧主驱动）。

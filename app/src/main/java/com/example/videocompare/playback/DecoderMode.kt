@@ -18,7 +18,7 @@ enum class DecoderMode(val label: String, val prefValue: String) {
 }
 
 /**
- * 按解码方式构建 RenderersFactory（Media3 1.5.x 通过 MediaCodecSelector 控制解码器选择）：
+ * 按解码方式构建 RenderersFactory（Media3 1.8.1 通过 MediaCodecSelector 控制解码器选择）：
  * - 软解模式：selector 过滤出 software-only 解码器，强制纯软解；
  * - 硬解模式：系统默认选择顺序（硬解优先、软解兜底）。
  */
