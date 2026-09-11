@@ -190,3 +190,40 @@ if (isLandscape) {
 **未采纳**：面板是否承载亮度与屏幕方向（用户明确排除，仍是工具栏运行时工具）。
 
 **回归门（新增）**：`ControlPanelLayoutTest` 增加 `panelNarrowFull` / `panelLargeFontFull` / `panelNarrowLargeFontFull` 三个整页出图入口，以及 `renderAtFontScale(fontScale)` 渲染参数——字阶验证从「只测宽度」变成真渲染，固定高度行的裁剪今后会直接出图可见。
+
+## 十、控制面板整体重设计（2026-09-11 晚，第三轮）
+
+**用户拍板**：删除「播放方式」，实时闪烁功能彻底删除；面板结构走「A 紧凑行内」；行高放缓到 40dp。
+
+### 1. 实时闪烁删除（已落地）
+
+删掉 `LiveComparisonMode` 枚举文件、面板「播放方式」与「闪烁频率」两行、`ComparisonDisplaySurface` 的实时闪烁分支、`CompareScreen`/`MainActivity` 的全部参数与状态、`LIVE_COMPARISON_MODE_KEY` 的 savedState 存取。
+
+**保留**：`ComparisonSession.liveComparisonMode` 字段（恒为 "SYNC"）。原因：codec 用 `parts.getOrNull(offset + N)` 按位置取后续字段，删字段会让**老存档整体错位**。字段已加注释说明其存在理由。检查页的闪烁（`InspectionSessionState.blinkIntervalMs` + `InspectionMode.BLINK`）是另一套，未动。
+
+### 2. 面板结构重写（`ControlDrawerPanel.kt`）
+
+| 项 | 旧 | 新 |
+|---|---|---|
+| 分组标题 | 主色图标 16dp + 粗体主色标题 + 分隔线 | 次要色 `labelMedium` 小字（可选灰字说明），无图标无分隔线 |
+| 行形态 | 标签与控件各自成行/靠空格凑对齐 | 行内：标签列 72dp（随字号等比放至 1.5x）+ 右侧控件，垂直居中 |
+| 行高 | 30~48dp 混杂 | `heightIn(min = 40.dp)`，字阶放大时自然变高不裁剪 |
+| 主色用途 | 十余处（标题、图标、箭头、滑块值、按钮…） | 只留「当前值 / 激活态 / 循环激活」；行内图标默认次要色 |
+| 行内图标钮 | `LoopIconButton` 32dp（低于 48dp 最小触控） | `RowIconButton` 40dp（行高上限内），图标 18dp |
+| 分区 | 同步 / 播放与显示 / 画面覆盖 | 同（不再有播放方式） |
+| 步长自定义键 | 独立一行 | 收进「步长」行尾 |
+| 同步恢复行 | 左「同步恢复」+ 右按钮「恢复对齐」（同义重复） | 左「全部路重新对齐到逻辑位置」+ 右按钮「恢复对齐」 |
+| 重置统计行 | 左「重置统计」+ 右按钮「重置」（同义重复） | 左「性能与缓冲统计」+ 右「重置」 |
+| 响应式 | 无 | `inline = 宽度 >= 380dp && fontScale < 1.3`；不满足时标签在上、分段满宽 |
+
+**高度实测**（像素扫描出图）：390dp 宽 **553dp**（旧版 635dp，缩短 82dp）；200% 字阶 760dp，**无裁剪**。
+
+### 3. 新增/更新的离线回归门
+
+- `ControlPanelLayoutTest`：`renderAtFontScale(fontScale)` 渲染参数 + `panelNarrowFull` / `panelLargeFontFull` / `panelNarrowLargeFontFull` 整页出图（200% 字阶 + 320dp 最坏组合）。
+- `scrollMeasuresContentFewTimes`：滚动不得触发内容重测（原门，继续通过）。
+
+### 4. 遗留（未做，登记）
+
+- 面板仍未承载「亮度」与「屏幕方向」（用户明确排除，仍是工具栏运行时工具）。
+- `SegmentedButton` 的 `IntrinsicSize.Min` + 两趟 measure 无法规避：M3 1.3.1 无 `contentPadding` 参数（`javap` 核对），4 项分段在 320dp@200% 实测不溢出，保留。
