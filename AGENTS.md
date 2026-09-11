@@ -194,23 +194,24 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 ## 真机待验（2026-09-11）
 
-> 本机无 Android 设备，验证靠用户装包录日志回传。当前待验证包：`app/build/outputs/apk/quick/app-arm64-v8a-quick.apk`（MD5 `197f21a244a62bab7aa12b3a027ef879`）。
+> 本机无 Android 设备，验证靠用户装包录日志回传。**待验证包改用它：`app/build/outputs/apk/release/app-arm64-v8a-release.apk`（MD5 `76d8a013a601da8ebe6cdd31c541d9fe`）**；`app/build/outputs/apk/quick/app-arm64-v8a-quick.apk`（MD5 `269e4ed78b30af04fe1ee9aaa930d9fe`）继续用于编码期快速迭代。
 >
 > ⚠ 日志别放 `app/build/outputs/apk/quick/`：`assembleQuick --rerun-tasks` 会清空该目录（已踩过，两份日志被构建删掉）。放 `/root/runtime-logs/`。
 
-**测试协议**：先开运行日志 → 切一次页面（项目库→会话，触发 `a11y:` 行）→ 重开会话 → 四段各 30s（播放静置 / 播放+面板滑动 / 暂停+面板滑动 / 设置弹窗滑动）→ 导出贴路径。
+**本轮验证基线换成 release 包（P0）**：此前所有真机读数都来自可调试构建（`quick` = `initWith(debug)`），debuggable 意味着 ART 不做 AOT（只有 JIT）、Compose 带源码信息、无 R8——Compose 界面在这种构建上普遍慢 2~4 倍；而「几乎全是静态内容的设置弹窗滑动只有 87fps、15% 的帧吃掉 2~5 个 vsync」在 release 上是异常读数、在 debug 上是正常读数。release 包需用 `assembleRelease --rerun-tasks` 构建，用 `app/build/outputs/mapping/release/mapping.txt` grep 新类名（如 `SettingsVisibility`）证明不是陈旧产物；quick 与 release 同为 debug 签名、versionCode 均为 1，可直接覆盖安装，会话与偏好不丢。
 
-**`_0911-1304` 已定性的结论（勿重开）**：
+**测试协议（无需采集日志就能做）**：同一会话下三段各滑 20~30s———① 项目库开设置并滑动内容；② 对比页控制面板滑动；③ 工具栏横向滑动。看手感即可；开日志时另看 `frame` 行的 `ui=` 与 `slow=` 占比。通过标准：三段皆无可见顿挫，且 120Hz 段 `slow=` 占比 <5%（当前 15~25%）。
 
-- `a11y: enabled=true`，服务两项：`com.omarea.vtools.AccessibilitySceneMode`、`hello.litiaotiao.app.LttService`。这只是**环境事实**，不是病因（见下方撤回记录）。
-- 坐标链（`updateMatrix`/`mapBounds`）只在交互段出现：播放静置 **0.0%**，面板滑动 29.2%/37.7%，设置弹窗滑动 44.4%；片段内 `AccessibilityDelegateCompat` 类帧占 9~11%。
-- 我方三处 `onGloballyPositioned` 的坐标查询已计时：`coords` 一次 0.1~0.3ms、通常一窗 5 次（仅恢复期出现过一次 270 次的突发）——**不是我们的代码每次布局在付钱**。
-- `rectInParent` 在 Compose 1.7.6 里只有两个调用方：`NodeCoordinator.localBoundingBoxOf()` 与 `NodeCoordinator.touchBoundsInRoot()`（字节码核实）。
-- `disp=` 全程只有 60Hz/120Hz，**没再出现 24/30Hz**——media3 帧率匹配关闭的修复成立；静置仍是 60Hz（系统降频），`setRequestedFrameRate` 投票拦不住。
-- 慢帧阈值改用实测刷新率后，60Hz 段的 `slow=` 从 `151/151` 归零（`slow=0/151`）。
-- `drawAndroidView`：静置 26.1%、滑动 0~4.4%——方案 A（回退 SurfaceView）仍不支持。
+**已排除项（附证据，勿重开）**：
 
-**已撤回的推断（勿再提）**：曾把坐标链归因于「无障碍语义机器每次滚动重算节点边界」。撤回理由 ①用户否证：无障碍是常开环境，其他应用同样开着无此问题；②自己的数字就不支持——a11y 类帧在滑动段只占 9~11%，而坐标链是 29~44%，中间 20~30% 的差额是用「dispatcher 把类名盖住了」一句带过的，那是对假设的辩护，不是证据。**坐标链的发起者仍未定**。
+- 视频层 / 视频表面：从项目库开设置（无会话、无视频）**一样卡**。
+- 探针自身（`MainThreadSampler` 每 10ms 挂起主线程）：关掉运行日志后**一样卡**。
+- 控制面板 `LazyColumn` 惰性容器：改 `Column+verticalScroll` 后手感无变化（离线门禁实测重测次数 5→0，`a7a8068`），已修但不是主因。
+- 每拍重组：设置页滚动段 `recomp` 行整段消失。
+- 我方 `onGloballyPositioned`：`coords n=5 avg=0.1~0.3ms`/窗，量级可忽略。
+- 无障碍语义机器：a11y 类帧只占滑动段 9~11%，而坐标链占 29~44%，差额无证据（已撤回，见下方）。
+
+**仍成立的事实**：滑动时主线程样本集中在「跳图层坐标查询」族（`updateMatrix`/`mapBounds`；静置 0.0%、滑动 29~44%），**发起者仍未定**；`disp=` 全程 120Hz、`ui=42~94fps`、`p99=33~66ms`。
 
 **日志到手先查两项**：
 
@@ -223,6 +224,9 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 页面根 `graphicsLayer` 条件化：返回预测默认关时它是恒 identity，但挂上就是真图层（离屏 RenderNode）且跨图层坐标查询走到它就要重算矩阵；现只在 `predictiveFlipOn` 或工作区确实是本赛季离场页时挂。
 - 出图核对：`./gradlew testDebugUnitTest --tests "*ControlPanelLayoutTest*" -Proborazzi.test.record=true` → `app/build/roborazzi/panel-top.png`（390dp）与 `panel-narrow.png`（320dp）；临时把面板宽度压到 260dp（`Box(Modifier.fillMaxSize().width(260.dp))`）出图可替代真机窄屏验字。
 - 面板滚动重测内容次数已做成**离线门禁**（`scrollMeasuresContentFewTimes`）：同一处 `panelLayout` 探针，先断言首帧量到一次（证明探针生效），再滑 5 次断言 0 次重测。A/B 实测 LazyColumn=5 次（avg 9.7ms/max 47.3ms，与真机 avg 10~17ms 同量级）、Column+verticalScroll=0 次——这处改动可离线复现、可离线回归，不必再为它采真机日志。
+
+- 位置轮询降频漏了设置弹窗：`startPositionUpdates` 原本只在控制面板/手势期间降频到 250ms，设置弹窗打开时仍是 50ms（而每 50ms 逻辑位置回写是已记录的面板掉帧主驱动）。现由 `SettingsVisibility`（设置在 `SettingsDialog.kt`，弹窗内容用 `DisposableEffect` 自登记开合）纳入门控。
+- 项目库会话上限 `.take(5)` 已放开（`SessionLibrary.upsert`）：5 条上限使项目库列表永远不可滑动（用户报「5 条本身就不合理」）；会话是纯文本配置，不复制视频。同时它也是「无视频滚动」基准页。
 
 **面板布局重的离线线索（已核字节码，待真机对照）**：M3 1.3.1 的 `SegmentedButton` 同时用了三种昂贵手段——①`Modifier.width(IntrinsicSize.Min)`（内在测量，O(子树) 重复测量，日志里 `LayoutIntrinsics_androidKt.minIntrinsicWidth ⟸ NodeMeasuringIntrinsics$DefaultIntrinsicMeasurable.measure-BRTryo0` 即此）；②`SegmentedButtonContentMeasurePolicy` 对每个子项做**两趟 measure**；③每个按钮带 `Animatable` + `createCompositionCoroutineScope`。控制面板有 4 个分段行（`seg=3~4`/窗）、设置页 3 个。我方代码零处 `IntrinsicSize`（已 grep）。
 

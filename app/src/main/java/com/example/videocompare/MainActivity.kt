@@ -1984,11 +1984,14 @@ class MainActivity : ComponentActivity() {
     private fun startPositionUpdates() {
         positionJob = lifecycleScope.launch {
             while (isActive) {
-                // 控制面板打开时整轮降频：面板挡住大半屏幕，tile 时间显示 250ms 精度足够，
+                // 控制面板 / 设置弹窗打开时整轮降频：面板挡住大半屏幕，tile 时间显示 250ms 精度足够，
                 // 重组量减半以上（面板滑动掉帧的主驱动=每 50ms 逻辑位置回写触发全 item 重组）
                 // 手势进行中同样降频：50ms 一轮的逻辑位置回写会触发整页重组，
                 // 撞掉补间帧（真机日志：提交动画期间 jank 33~74ms）
-                val loopDelayMs = if (controlDrawerOpen || predictiveFlipOn) 250L else 50L
+                val loopDelayMs = if (
+                    controlDrawerOpen || predictiveFlipOn ||
+                    com.example.videocompare.ui.theme.SettingsVisibility.isOpen
+                ) 250L else 50L
                 if (selectedUris.size < 2) {
                     delay(loopDelayMs)
                     continue

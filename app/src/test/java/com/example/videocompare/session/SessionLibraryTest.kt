@@ -1,7 +1,6 @@
 package com.example.videocompare.session
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -17,14 +16,18 @@ class SessionLibraryTest {
     }
 
     @Test
-    fun upsertKeepsOnlyTheFiveMostRecentSessions() {
-        val sessions = (1L..5L).map { session("$it", it) }
+    fun upsertKeepsEverySessionSortedByRecency() {
+        val sessions = (1L..7L).map { session("$it", it) }
 
         val result = SessionLibrary.upsert(sessions, session("latest", 10L))
 
-        assertEquals(5, result.size)
+        // 不截断：7 条旧会话 + 1 条新会话全部保留（早先限 5 条使项目库列表永远不可滑动）
+        assertEquals(8, result.size)
         assertEquals("latest", result.first().id)
-        assertFalse(result.any { it.id == "1" })
+        assertEquals(
+            listOf(10L, 7L, 6L, 5L, 4L, 3L, 2L, 1L),
+            result.map(ComparisonSession::updatedAtMs),
+        )
     }
 
     @Test

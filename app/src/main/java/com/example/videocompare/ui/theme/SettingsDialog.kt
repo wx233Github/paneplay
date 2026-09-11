@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -37,6 +38,20 @@ import com.example.videocompare.diagnostics.RuntimeLog
 import com.example.videocompare.BuildConfig
 import com.example.videocompare.playback.DecoderMode
 import com.example.videocompare.ui.theme.ThemeMode
+
+/**
+ * 设置弹窗是否打开（全局可见的最小状态）。
+ *
+ * 为什么需要它：位置轮询每 50ms 回写一次逻辑位置，会触发读该 state 的整页重组
+ * （仓库已记录的面板掉帧主驱动），所以重浮层打开时要降到 250ms；但控制面板的开关
+ * 在 MainActivity 手里，设置弹窗的开关却是各页面私有的 `remember`，主循环看不到，
+ * 真机日志里设置页滑动段与面板段同一批热点。这里由弹窗内容自己登记开合，
+ * 两个宿主页（项目库 / 对比页）共用同一份实现，弹窗关闭自动撤销。
+ */
+object SettingsVisibility {
+    @Volatile
+    var isOpen: Boolean = false
+}
 
 /**
  * 共享设置弹窗内容：首页与播放页唯一的设置实现。
@@ -67,6 +82,11 @@ fun SettingsDialogContent(
     onDismiss: () -> Unit,
 ) {
     val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
+    // 位置轮询降频门控（见 SettingsVisibility 注释）：弹窗存活期间登记，销毁即撤销
+    DisposableEffect(Unit) {
+        SettingsVisibility.isOpen = true
+        onDispose { SettingsVisibility.isOpen = false }
+    }
     // 运行日志手动开关：不持久化；导出成功后 MainActivity 置 enabled=false，
     // exportFeedback 变化时回读同步开关状态
     var recording by remember { mutableStateOf(RuntimeLog.enabled) }
