@@ -42,7 +42,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - **单路控制层**：控制层必须位于该路视频内部（含前进/后退步进、播放/暂停、进度 Slider、时间、每路静音与音量（长按喇叭弹该路音量滑杆）、更多，更多菜单含 添加标记/重新加载/画面比例（全局三档）/全屏播放）；**长按步进键**：前进=4x 临时变速快进、后退=暂停逐跳回看（编程速度上限 8f，UI 速度菜单仍限 0.5~2）；长按期间及结束后 600ms 内抑制逻辑位置回写（参考路渲染帧位置滞后于累加目标，立即回写会时间倒退）；进度条走全局 seek 时序（onSeekStart→Preview→Commit→End，点击无位移直接 seek，位移超阈值显示预览图）；播放中自动隐藏，暂停、点击、拖动或选中后出现，隐藏用淡入淡出过渡。性能遥测置于视频顶部（角色徽章下方），不得遮挡底部进度和控制控件；状态优先级为 `ERROR > BUFFERING > SELECTED > READY`。
 - **右上角按钮语义**：每路视频右上角文件夹 `IconButton` 只表示“更换该路视频资源”，不得与 retry/刷新混用。点击后打开 `ActivityResultContracts.OpenDocument`（`video/*`），保留该路角色和 offset，替换 URI/metadata/thumbnail 并重建该路播放器，不改变参考路和逻辑时间轴。`retry` 只用于 DEGRADED/ERROR 的解码恢复。
 - **检查页职责**：由播放器全局工具进入，提供冻结位置、参考/目标帧、对照/闪烁/叠加/擦除/热力图、分析目标、ROI、当前帧 PSNR/SSIM、标记和证据导出。控制面板不得重复承载完整检查页功能。
-- **页面顶栏操作矩阵**：项目库顶栏 = 标题「项目库」+ 设置（应用标记已删，2026-09-04）；对比页顶栏（竖屏）= 标题「当前会话名」+ 设置（**无返回按钮，2026-09-09 拍板**：回项目库走系统返回手势/返回键），横屏无顶栏行；检查页顶栏 = 返回播放器 + 标题「检查当前帧」+ 仅更多（无设置）。MoreVert 菜单：项目库与对比页不渲染，检查页含保存参考帧/保存差异图/重新选择视频。亮度与屏幕方向是播放器运行时工具，不进顶栏常驻。
+- **页面顶栏操作矩阵**：项目库顶栏 = 标题「项目库」+ 设置；对比页顶栏（竖屏）= 标题「当前会话名」+ 设置（**无返回按钮，2026-09-09 拍板**：回项目库走系统返回手势/返回键），横屏无顶栏行；检查页顶栏 = 返回播放器 + 标题「检查当前帧」+ 仅更多（无设置）。MoreVert 菜单：项目库与对比页不渲染，检查页含保存参考帧/保存差异图/重新选择视频。亮度与屏幕方向是播放器运行时工具，不进顶栏常驻。
 - **设置与控制**：手机控制面板使用底部 Dialog（2026-09-04 拍板，弃 ModalBottomSheet：其展开锚点不受内容限高控制；Dialog 底部容器高度上限 = 可用屏高-顶栏-工具条，顶部不超工具栏）；设置使用标准 Dialog 或完整设置页。设置至少覆盖解码方式（播放）、明暗模式与配色方案（外观）、诊断报告（诊断）、版本与开源许可（关于）；亮度与屏幕方向是播放器运行时工具，不作为启动偏好重复出现；屏幕方向三选项（跟随设备/竖屏/横屏）在设置页持久化，工具条方向键为临时直切（不写偏好）；旋转不重建 Activity（configChanges），播放器/进度/标记/循环等状态跨旋转保留
 - **视觉方向**：简约手机工具界面，真实视频优先、低装饰、少容器、少阴影、单一强调色。禁止整页渐变、营销式 Hero、连续嵌套卡片、巨大黑色胶囊、Emoji/文字伪图标和仅凭颜色表达状态。
 - **排版与形状**：使用 M3 类型角色（`titleLarge/Medium/Small`、`bodyLarge/Medium/Small`、`labelLarge/Medium/Small`）；正文不得降到 8~10sp。**字号禁止硬编码 sp**（2026-09-04 拍板：按设置页字阶统一全项目）——统一走 `MaterialTheme.typography` 角色，映射基准：11sp→labelSmall、12sp→bodySmall、13/14sp→bodyMedium、15/16sp→titleMedium、22sp→titleLarge、10sp 微标签升 labelSmall；需要差异时用 `style.copy(fontWeight/fontFamily/color)` 覆盖，检查页冻结时间大数值（18sp）允许 copy 覆盖。统一形状比例：small 8dp、medium 12dp、large 16dp、extraLarge 24dp；图标按钮保持 Material 最小触控目标。
@@ -140,7 +140,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 图标语义：同步分区 Sync、画面覆盖 Visibility、同步/异步状态 CallMerge/CallSplit（用户禁止用文字表达该状态）；操作反馈形态按语义择优（图标/文字/混合/着色），不强制图形化。
 - 播放速度档位：控制面板「播放与显示 → 速度」3 档（0.5x/1x/2x）；单路 ⋯ 菜单 4 档（0.5x/1x/1.5x/2x），选择即时生效。
 - tile 键盘闭环：Tab 聚焦、hover 显示控制层、空格操作当前路、Escape 关闭菜单。
-- 性能条：漂移当前值是唯一对外同步质量数字（peakDrift 已删不再展示）；注意态仅变橙不叠文字；detached 路漂移胶囊值恒为 '--'，「独立」文字只在视频徽章一处。
+- 性能条：漂移当前值是唯一对外同步质量数字；注意态仅变橙不叠文字；detached 路漂移胶囊值恒为 '--'，「独立」文字只在视频徽章一处。
 - 设置弹窗 520dp 宽上限、88dvh 滚动高度上限；UI 验证除 320/390dp 外必须含 125%/150%/200% 字体缩放模拟。
 - 控制面板宿主=主窗口浮层（非 Dialog，全方向统一）：三分支（MOBILE/SHORT_LANDSCAPE/DESKTOP）并入 CompareScreen 主布局尾部浮层——scrim（无背景色、只接收点击关闭、让开工具条带）+ AnimatedVisibility 滑入滑出；`Modifier.align()` 必须放 AnimatedVisibility 自身（写在被包的 Surface 上会编译通过但运行时脱离 Box 布局，面板从 (0,0) 排）。竖屏几何：顶部=工具条实测底边（onGloballyPositioned 锚定，弃常量），高度封顶 66% 屏，面板延伸到屏底、内容底 padding=导航栏+2dp；横屏（SHORT_LANDSCAPE）：右缘=end 60（工具条列 48+页边距 12）+挖孔 displayCutout，四角 16dp 圆角。
 - 返回预测动效（设置→播放→「返回预测」，默认关）：单一真源 `navigation/PredictiveBackMotion`，AOSP 跨 Activity 两段式——手势段离场页缩 0.9 + 右移 5%−8dp + 设备真实窗口圆角（`WindowInsets.getRoundedCorner`，API 31+，取不到回退常量），底层 3% 视差 + 恒定 scrim；提交段 450ms 飞出（整页+96dp）且 alpha 前 20% 清零，**换页在动画末尾执行**；跟手曲线 `PathInterpolator(0.1,0.1,0,1)`；取消段 240ms 滑回、不导航不存盘。曾改为纯位移翻页模型（2026-09-10），已按用户要求撤回。
@@ -171,7 +171,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 # 交付分发（压缩 + 资源收缩）
 ./gradlew assembleRelease -PtargetAbi=arm64-v8a --max-workers=2
 
-# 单元测试（JVM，约 155 项）
+# 单元测试（JVM）
 ./gradlew testQuickUnitTest --max-workers=2
 
 # 重组可跳过性报告（无需真机）：产出 app/build/compose_compiler/
@@ -179,7 +179,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 ./gradlew compileQuickKotlin --max-workers=2 --rerun-tasks
 ```
 
-> 本机无 Android 设备，Compose 编译器报告是验证「某处是否每拍重组」的唯一离线通道：`unused` 参数可直接删，`unstable` 参数在强跳过模式下按引用比较，实例每拍重建即跳过失败。
+> 本机无 Android 设备，Compose 编译器报告是验证「某处是否每拍重组」的离线通道之一（另一条是运行期 `RecompositionProbe`）：`unused` 参数可直接删，`unstable` 参数在强跳过模式下按引用比较，实例每拍重建即跳过失败。
 
 产物：`app/build/outputs/apk/quick/app-arm64-v8a-quick.apk`（调试）、`.../release/app-arm64-v8a-release.apk`（分发）。`targetAbi` 可换 `armeabi-v7a`/`x86`/`x86_64`；不传则构建全部 ABI + 通用包，仅用于最终分发。
 
@@ -188,9 +188,8 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 ## 环境注意事项（踩过的坑）
 
 - **项目路径**：`/root/项目/video-compare`（2026-08-04 从 `video-compare-src/` 移出）。
-- **低内存 OOM**：本机内存仅 1.9G，曾出现 `Gradle build daemon disappeared unexpectedly`（daemon 被系统 OOM 杀掉）。已处理：启用 2G swap（`/swapfile`）+ `gradle.properties` 限制 Gradle daemon `-Xmx1024m`、Kotlin daemon `-Xmx768m`。新环境若内存充足可调回 1536m，但低内存机器务必保留限制并加 swap。
+- **内存与构建**：本机内存仅 1.9G，曾出现 `Gradle build daemon disappeared unexpectedly`（被 OOM 杀掉）。已处理：2G swap（`/swapfile`）+ `gradle.properties` 限制 Gradle daemon `-Xmx1024m`、Kotlin daemon `-Xmx768m`；构建始终加 `--max-workers=2`。内存充足的环境可调回 1536m，低内存机器务必保留。
 - **SDK 路径**：Android SDK 在 `/opt/android-sdk`（platform-36 + build-tools 35.0.0 + platform-tools），环境变量写在 `/etc/profile.d/android-env.sh`（`JAVA_HOME`、`ANDROID_HOME`、`ANDROID_SDK_ROOT`）。新终端需 `source /etc/profile.d/android-env.sh`。
-- **构建内存**：始终加 `--max-workers=2`，避免并发任务叠加吃爆内存。
 
 ## 开发约定
 
