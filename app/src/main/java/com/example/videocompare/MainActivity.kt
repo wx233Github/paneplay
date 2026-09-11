@@ -2878,7 +2878,7 @@ class MainActivity : ComponentActivity() {
     fun exportRuntimeLog() {
         val name = "guanlan-runtime-log_" + SimpleDateFormat("MMdd-HHmm", Locale.US).format(Date()) + ".txt"
         val content = buildString {
-            appendLine("观澜运行日志 ${BuildConfig.VERSION_NAME}")
+            appendLine("观澜运行日志 ${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_TYPE}")
             appendLine(runtimeLogContextHeader())
             appendLine("--- 运行日志 ---")
             appendLine(com.example.videocompare.diagnostics.RuntimeLog.dump())
@@ -2902,7 +2902,7 @@ class MainActivity : ComponentActivity() {
             val info = packageManager.getPackageInfo(packageName, 0)
             val installed = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.CHINA)
                 .format(java.util.Date(info.lastUpdateTime))
-            b.appendLine("包: v" + info.versionName + " (" + info.versionCode + ") · 安装于 " + installed)
+            b.appendLine("包: v" + info.versionName + " (" + info.versionCode + ") · " + BuildConfig.BUILD_TYPE + " · 安装于 " + installed)
         }
         b.appendLine("布局: $displayMode · 异步: $allSourcesAsync · 音频: $audioSource · " +
             "速度: " + "%.1f".format(playbackSpeed) + "x · 长按: " + "%.1f".format(holdSpeed) + "x")

@@ -54,6 +54,15 @@ object SettingsVisibility {
 }
 
 /**
+ * 版本行：带上构建变体。
+ *
+ * 为什么必须显示它：`quick`（debuggable）与 `perf`（非 debuggable）外观、versionCode
+ * 完全一致，但界面响应差 2~4 倍。不看变体就分不清手上是哪个包，性能结论会错到
+ * 「拿 debug 包判卡顿」那种程度（本项目真踩过）。
+ */
+fun buildVariantLabel(): String = BuildConfig.VERSION_NAME + " · " + BuildConfig.BUILD_TYPE
+
+/**
  * 共享设置弹窗内容：首页与播放页唯一的设置实现。
  * 结构对齐 md3-live.html 基准 `.dialog`：surface-container-high 底、extraLarge 圆角、
  * 520dp 宽度上限、88dvh 高度上限内滚、组间分隔线、text 按钮 + filled「完成」。
@@ -223,7 +232,7 @@ fun SettingsDialogContent(
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("版本", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     Text(
-                        BuildConfig.VERSION_NAME,
+                        buildVariantLabel(),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontFamily = FontFamily.Monospace,
