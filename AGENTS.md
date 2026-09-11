@@ -209,15 +209,17 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 ## 真机待验（2026-09-11）
 
-> ⚠ **已结案：滑动卡顿的根因是「所有真机验证都在可调试构建上做」**。`quick` 变体是 `initWith(debug)`——debuggable 包下 ART 不做 AOT（只有 JIT）、Compose 带源码信息、无 R8，Compose 界面在这种包上普遍慢 2~4 倍；用户报的三个界面（设置页 / 控制面板 / 工具栏）**换成 `assembleRelease` 包后全部流畅**。
+> ⚠ **已结案：滑动卡顿的根因是「所有真机验证都在可调试构建上做」**。`quick` 变体是 `initWith(debug)`——debuggable 包下 ART 不做 AOT（只有 JIT）、Compose 带源码信息、无 R8，Compose 界面在这种包上普遍慢 2~4 倍；用户报的三个界面（设置页 / 控制面板 / 工具栏）换成 `assembleRelease` 与 `perf` 包后**均流畅**。
 >
-> **硬规则（流畅度 / 性能类验收）**：必须用 release 包——`./gradlew assembleRelease -PtargetAbi=arm64-v8a --max-workers=2 --rerun-tasks`（本机约 6 分钟，R8 开启）。`quick` 只用于**功能**验证与编码期迭代。**不得再拿 quick/debug 包的 `frame ui=` 读数判断真实性能**，也不得据此继续追性能问题：本轮为此烧掉多轮真机采集与探针开发，全部建立在「debug 本来就慢」这个从未被检验的前提上。功能正确性（播放连续性、缓冲提示、ROI 手势、主题切换、多路渲染）仍可在 quick 上快速验。
+> **硬规则（日常开发与性能验收都用 `perf`）**：`./gradlew assemblePerf -PtargetAbi=arm64-v8a --max-workers=2`——非 debuggable，与 release 同一 AOT 路径与 baseline profile，且不混淆所以能追栈；与 `quick` 的差异只有 `debuggable` 一句（已逐个核对，见「构建与测试」）。要验最终产物才用 `release`。**不得再拿 quick/debug 包的 `frame ui=` 读数判断真实性能**：本轮为此烧掉多轮真机采集与探针开发，全部建立在「debug 本来就慢」这个从未被检验的前提上。
+>
+> ⚠ **首次安装 `perf`/`release` 的头几次启动会偏慢**：非 debuggable 包安装时做 dexopt、baseline profile 由 ProfileInstaller 在后台分批落地，装完跑过一两次、放几分钟再评价手感；不要拿「刚装完那几秒」判卡顿。
 >
 > 覆盖安装：所有变体 `applicationId` 相同、同为 debug 签名，直接装即可，会话与偏好不丢。
 >
 > ⚠ 日志别放 `app/build/outputs/apk/quick/`：`assembleQuick --rerun-tasks` 会清空该目录（已踩过，两份日志被构建删掉）。放 `/root/runtime-logs/`。
 
-**release 包下的诊断能力差异（R8 重命名，已核 `mapping.txt`）**：`frame` / `recomp`（标签是字符串字面量，含 `panelLayout`、`coords`）/ `hb` / `coord` / `buffer:` / `a11y:` 全部照常；**`hot` 行不输出**——`MainThreadSampler` 按类名前缀过滤（`com.example.videocompare`、`androidx.compose.ui.*`），而 release 里应用类与 Compose 内部类都被重命名（`MainThreadSampler -> C2.i`、`AndroidComposeView -> s0.t`、`NodeCoordinator -> r0.a0`）。**这一项正是 `perf` 变体的存在理由**：它非 debuggable（真实性能）且不混淆（栈可用），已验 `perf` dex 里 `MainThreadSampler` / `AndroidComposeView` 类名原样保留。
+**`release` 包（R8）下的诊断能力差异（已核 `mapping.txt`）**；日常开发用 `perf` 无此限制：`frame` / `recomp`（标签是字符串字面量，含 `panelLayout`、`coords`）/ `hb` / `coord` / `buffer:` / `a11y:` 全部照常；**`hot` 行不输出**——`MainThreadSampler` 按类名前缀过滤（`com.example.videocompare`、`androidx.compose.ui.*`），而 release 里应用类与 Compose 内部类都被重命名（`MainThreadSampler -> C2.i`、`AndroidComposeView -> s0.t`、`NodeCoordinator -> r0.a0`）。**这一项正是 `perf` 变体的存在理由**：它非 debuggable（真实性能）且不混淆（栈可用），已验 `perf` dex 里 `MainThreadSampler` / `AndroidComposeView` 类名原样保留。
 
 **已排除项（附证据，勿重开）**：
 
