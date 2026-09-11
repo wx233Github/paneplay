@@ -222,6 +222,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 控制面板滚动容器：`LazyColumn`（5 个粗 item，惰性收益为零，条目进出视口就要重测一整屏）→ `Column + verticalScroll`（滚动只是平移，只首次/尺寸变化才测量）。
 - 页面根 `graphicsLayer` 条件化：返回预测默认关时它是恒 identity，但挂上就是真图层（离屏 RenderNode）且跨图层坐标查询走到它就要重算矩阵；现只在 `predictiveFlipOn` 或工作区确实是本赛季离场页时挂。
 - 出图核对：`./gradlew testDebugUnitTest --tests "*ControlPanelLayoutTest*" -Proborazzi.test.record=true` → `app/build/roborazzi/panel-top.png`（390dp）与 `panel-narrow.png`（320dp）；临时把面板宽度压到 260dp（`Box(Modifier.fillMaxSize().width(260.dp))`）出图可替代真机窄屏验字。
+- 面板滚动重测内容次数已做成**离线门禁**（`scrollMeasuresContentFewTimes`）：同一处 `panelLayout` 探针，先断言首帧量到一次（证明探针生效），再滑 5 次断言 0 次重测。A/B 实测 LazyColumn=5 次（avg 9.7ms/max 47.3ms，与真机 avg 10~17ms 同量级）、Column+verticalScroll=0 次——这处改动可离线复现、可离线回归，不必再为它采真机日志。
 
 **面板布局重的离线线索（已核字节码，待真机对照）**：M3 1.3.1 的 `SegmentedButton` 同时用了三种昂贵手段——①`Modifier.width(IntrinsicSize.Min)`（内在测量，O(子树) 重复测量，日志里 `LayoutIntrinsics_androidKt.minIntrinsicWidth ⟸ NodeMeasuringIntrinsics$DefaultIntrinsicMeasurable.measure-BRTryo0` 即此）；②`SegmentedButtonContentMeasurePolicy` 对每个子项做**两趟 measure**；③每个按钮带 `Animatable` + `createCompositionCoroutineScope`。控制面板有 4 个分段行（`seg=3~4`/窗）、设置页 3 个。我方代码零处 `IntrinsicSize`（已 grep）。
 
