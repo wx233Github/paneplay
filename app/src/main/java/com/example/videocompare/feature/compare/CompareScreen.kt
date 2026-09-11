@@ -1270,7 +1270,7 @@ internal fun WorkspaceToolbar(
     // fillMaxWidth 会抢光整行宽 → 视频区 weight 分到 0 宽（横屏画面全空真机回归根因）
     Box(
         Modifier.onGloballyPositioned { pos ->
-            onBottomInWindow?.invoke((pos.positionInWindow().y + pos.size.height).toInt())
+            onBottomInWindow?.invoke(timedCoords { (pos.positionInWindow().y + pos.size.height).toInt() })
         }
     ) {
         if (vertical) {
@@ -1717,7 +1717,14 @@ internal fun VideoPane(
                 val frameHeight = if (stretch) maxHeight else maxWidth * 0.5625f
                 Box(
                     Modifier.fillMaxWidth().height(frameHeight)
-                        .onGloballyPositioned { paneOrigin = androidx.compose.ui.unit.IntOffset(it.positionInWindow().x.toInt(), it.positionInWindow().y.toInt()) }
+                        .onGloballyPositioned {
+                            paneOrigin = timedCoords {
+                                androidx.compose.ui.unit.IntOffset(
+                                    it.positionInWindow().x.toInt(),
+                                    it.positionInWindow().y.toInt(),
+                                )
+                            }
+                        }
                         .then(if (!isRoiMode) Modifier.transformable(transformableState, canPan = { zoomScale > 1f }) else Modifier)
                         .pointerInput(video.id, isRoiMode, roiRect) {
                             detectTapGestures(
@@ -1922,7 +1929,7 @@ internal fun VideoPane(
                                     }
                                 }
                             }
-                            Box(Modifier.weight(1f).height(48.dp).onGloballyPositioned { trackBounds = it.boundsInWindow() }) {
+                            Box(Modifier.weight(1f).height(48.dp).onGloballyPositioned { trackBounds = timedCoords { it.boundsInWindow() } }) {
                                 ProgressTrack(
                                     controls.sourcePositionMs(video.id),
                                     controls.sourceDurationMs(video.id).coerceAtLeast(1L),
@@ -2665,3 +2672,17 @@ private fun formatTime(timeMs: Long): String {
 /** 总时长显示：未知/未就绪（≤0）用 --:--，与播放中占位区分。 */
 private fun formatDuration(durationMs: Long): String =
     if (durationMs > 0L) formatTime(durationMs) else "--:--"
+
+/**
+ * 坐标查询计时（诊断）：[positionInWindow] / [boundsInWindow] 会沿祖先图层链触发
+ * `GraphicsLayerOwnerLayer.mapBounds → getMatrix → updateMatrix`（每次 `new` 两个 float[16]
+ * 并跑全套 rotate/scale/timesAssign）。真机采样里这条链在滑动期占 20~40% 主线程样本，
+ * 但来源有两家（Compose 语义机器 / 我们自己的 onGloballyPositioned），需要读数分开。
+ */
+private inline fun <T> timedCoords(block: () -> T): T {
+    val startedAt = System.nanoTime()
+    val result = block()
+    com.example.videocompare.diagnostics.RecompositionProbe
+        .recordTime("coords", System.nanoTime() - startedAt)
+    return result
+}

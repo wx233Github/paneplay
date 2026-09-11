@@ -34,6 +34,23 @@ object MainThreadSampler {
         "androidx.compose.ui.platform.",
     )
 
+    /**
+     * 探针自身的类不算热点：它们是被测对象之外的开销，混进来会挤掉真实热点
+     * （真机日志里 FrameJankSampler 自己占 0.9~5.6%）。
+     */
+    private val selfClassNames = setOf(
+        "com.example.videocompare.diagnostics.FrameJankSampler",
+        "com.example.videocompare.diagnostics.MainThreadSampler",
+        "com.example.videocompare.diagnostics.RecompositionProbe",
+        "com.example.videocompare.diagnostics.RuntimeLog",
+    )
+
+    private fun isInteresting(frame: StackTraceElement): Boolean =
+        frame.className !in selfClassNames && interestingPrefixes.any { frame.className.startsWith(it) }
+
+    private fun shortName(frame: StackTraceElement): String =
+        frame.className.substringAfterLast('.') + "." + frame.methodName
+
     private val hits = ConcurrentHashMap<String, AtomicInteger>(64)
     @Volatile private var running = false
     private var worker: Thread? = null
@@ -55,15 +72,24 @@ object MainThreadSampler {
     private fun sample(target: Thread) {
         val stack = target.stackTrace
         if (stack.isEmpty()) return
-        // 取我们自己的帧 + 调用它的一侧。原来只看 index-1..index+2，结果只看到
-        // 「rotateY←updateMatrix←getMatrix←mapBounds」这种框架内部链，看不到**谁在调 mapBounds**。
-        // 现改为：leaf（具体在干什么）+ 向上第 6 帧（谁发起的），两者组合成 key。
-        val index = stack.indexOfFirst { frame -> interestingPrefixes.any { frame.className.startsWith(it) } }
-        if (index < 0) return
-        val leaf = stack[index].let { it.className.substringAfterLast('.') + "." + it.methodName }
-        val callerIndex = minOf(stack.size - 1, index + 6)
-        val caller = stack[callerIndex].let { it.className.substringAfterLast('.') + "." + it.methodName }
-        val key = if (callerIndex == index) leaf else "$leaf ⟸ $caller"
+        // 输出「叶子 ⟸ 中段 ⟸ 最外层兴趣帧」三段：
+        // - 叶子 = 当下在干什么；
+        // - 中段（向上第 3 帧）= 跳掉 mapBounds/getMatrix 这类同包包装层；
+        // - 最外层 = **谁发起的**（上一轮只给固定深度 index+6，命中的仍是框架内部链
+        //   `localBoundingBoxOf`，看不出是语义机器还是我们自己在调，下一轮必须有定论）。
+        val leafIndex = stack.indexOfFirst { isInteresting(it) }
+        if (leafIndex < 0) return
+        val entryIndex = stack.indexOfLast { isInteresting(it) }
+        val midIndex = minOf(entryIndex, leafIndex + 3)
+        val leaf = shortName(stack[leafIndex])
+        val mid = shortName(stack[midIndex])
+        val entry = shortName(stack[entryIndex])
+        val key = when {
+            entryIndex == leafIndex -> leaf
+            entryIndex == midIndex -> "$leaf ⟸ $mid"
+            midIndex == leafIndex -> "$leaf ⟸ $entry"
+            else -> "$leaf ⟸ $mid ⟸ $entry"
+        }
         hits.computeIfAbsent(key) { AtomicInteger() }?.incrementAndGet()
     }
 

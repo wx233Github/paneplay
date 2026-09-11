@@ -187,16 +187,23 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 ## 真机待验（2026-09-11）
 
-> 本机无 Android 设备，验证靠用户装包录日志回传。当前待验证包：`app/build/outputs/apk/quick/app-arm64-v8a-quick.apk`（MD5 `77e403562843221c23fd3fbf0ca98bc7`）。
+> 本机无 Android 设备，验证靠用户装包录日志回传。当前待验证包：`app/build/outputs/apk/quick/app-arm64-v8a-quick.apk`（MD5 `f5b6afb6c4e36434e8c23a85de115be2`）。
 
-**测试协议**：先开运行日志 → 重开会话 → 四段各 30s（播放静置 / 播放+面板滑动 / 暂停+面板滑动 / 设置弹窗滑动）→ 导出贴路径。
+**测试协议**：先开运行日志 → 切一次页面（项目库→会话，触发 `a11y:` 行）→ 重开会话 → 四段各 30s（播放静置 / 播放+面板滑动 / 暂停+面板滑动 / 设置弹窗滑动）→ 导出贴路径。
+
+**`_0911-1236` 已定性的结论（勿重开）**：
+
+- SDR 四路 `surfaceClass` 已全为 TextureView，刷新率投票 `ok=true` 已生效——这两项不再作为本轮检查点。
+- 播放静置掉到 60Hz 是系统/OEM 自适应降频（碰屏幕即回 120），与我方投票无关（media3 1.8.1 `CHANGE_FRAME_RATE_STRATEGY_OFF` 常量已核对，视频表面不投帧率）。
+- `drawAndroidView` 滑动段 0~4%，**方案 A（切回 SurfaceView）这轮数据不支持**，除真机出现新证据不再评估。
+- 滑动段 `updateMatrix`（经 `localBoundingBoxOf` / `getTouchBoundsInRoot` / `boundsInWindow` 的跨图层坐标查询）占 20~41%，**发起者未定**：候选只有 Compose 语义机器（无障碍/内容捕获）与我们自己三处 `onGloballyPositioned`。
 
 **日志到手先查四项**：
 
-- `pv: factory` 的 `surfaceClass`——四路应全为 TextureView（SDR 表面修复 2026-09-11 落地后的验证）
-- `samples=` 主线程占用——静置 vs 滑动对比；滑动时看 `mapBounds→updateMatrix` 链的调用方（采样深度已加 `index+6`）
-- `disp=` 刷新率分布——投票修复后播放静置不应再是 `60Hz100%`
-- `drawAndroidView` 占比——≥20% 才评估方案 A（SDR 分屏/紧凑切回 SurfaceView），且须真机复验旋转黑屏历史包袱
+- `a11y:` 行——`enabled` / `contentCapture` 是否为 true；为 true 则语义机器坐实，为 false 则回头看 `coords` 计时
+- `recomp … coords n=/avg=/max=ms`——我方坐标查询一秒占多少 ms（与 `updateMatrix` 占比对照即可判归属）
+- `hot` 行三段链 `叶子 ⟸ 中段 ⟸ 最外层`——最外层应为 `AndroidComposeViewAccessibilityDelegateCompat.*`（语义机器）或 `CompareScreenKt$*`（我们自己的布局回调）
+- `frame` 行的 `ui=…fps(NHz)` 与 `slow=`——N 应为实测主导刷新率，60Hz 段不再出现 `slow=n/n` 全慢帧
 
 ## 环境注意事项（踩过的坑）
 

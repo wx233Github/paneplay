@@ -31,7 +31,13 @@ object FrameJankSampler {
     var currentSurface: String = "idle"
 
     @Volatile private var running = false
-    private var refreshRateHz = FALLBACK_REFRESH_HZ
+    /**
+     * 慢帧阈值用的刷新率：不是启动时的名义值，而是上一窗口实测到的主导刷新率。
+     * 名义值在系统自适应降频后会把每一帧都判成慢帧（真机实测：显示掉到 60Hz 的
+     * 十个窗口全是 `ui=60fps(120Hz) … slow=151/151`，阈值还是 120Hz 的 15ms，
+     * 而 60Hz 下一帧本来就是 16ms）。
+     */
+    private var effectiveRefreshHz = FALLBACK_REFRESH_HZ
     /** 逐帧实际刷新率采样：判定「显示是否稳定在 120Hz」，而不是每次切模式时蹦一下 */
     private var refreshSample: () -> Float = { 0f }
     /** 刷新率缓存：Display.getRefreshRate() 是 Binder 调用，逐帧调它本身就是主要开销 */
@@ -47,9 +53,9 @@ object FrameJankSampler {
     private val observedRates = HashMap<Int, Int>()
     private var windowStartMs = 0L
 
-    /** 慢帧阈值：约 2 个 vsync（60Hz→31ms，120Hz→15ms） */
+    /** 慢帧阈值：约 2 个 vsync（60Hz→31ms，120Hz→15ms），按实测刷新率算 */
     private val slowThresholdMs: Int
-        get() = max(2, (1_000f / refreshRateHz * 1.9f).toInt())
+        get() = max(2, (1_000f / effectiveRefreshHz * 1.9f).toInt())
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -104,6 +110,11 @@ object FrameJankSampler {
     /** 汇总并清零；不足一帧的窗口不打行。 */
     private fun report(nowMs: Long) {
         if (frameCount > 0) {
+            // 本窗主导刷新率既是这一行该报的 Hz，也是下一窗慢帧阈值的基准
+            // （每窗一调，窗口内的帧已经按旧值记过分，跨模式切换时只有第一窗偏一档）
+            observedRates.maxByOrNull { it.value }?.key?.takeIf { it > 0 }?.let {
+                effectiveRefreshHz = it.toFloat()
+            }
             val elapsed = (nowMs - windowStartMs).coerceAtLeast(1L)
             val fps = frameCount * 1_000f / elapsed
             val slow = surfaceSlow.values.sum()
@@ -119,7 +130,7 @@ object FrameJankSampler {
                 .take(2)
                 .joinToString("+") { (hz, count) -> "${hz}Hz${count * 100 / frameCount}%" }
             RuntimeLog.log(
-                "frame ui=${"%.0f".format(fps)}fps(${"%.0f".format(refreshRateHz)}Hz) " +
+                "frame ui=${"%.0f".format(fps)}fps(${"%.0f".format(effectiveRefreshHz)}Hz) " +
                     "p50=${percentile(0.50)} p90=${percentile(0.90)} p99=${percentile(0.99)} " +
                     "max=${buckets.indexOfLast { it > 0 }} slow=$slow/$frameCount heap=${usedMb}M/${maxMb}M" +
                     " disp=$disp" + if (surfaces.isEmpty()) "" else " | $surfaces",
@@ -153,7 +164,7 @@ object FrameJankSampler {
         if (running) return
         this.refreshSample = refreshSample
         val nominal = refreshSample()
-        refreshRateHz = if (nominal > 1f) nominal else FALLBACK_REFRESH_HZ
+        effectiveRefreshHz = if (nominal > 1f) nominal else FALLBACK_REFRESH_HZ
         running = true
         resetWindow()
         Choreographer.getInstance().postFrameCallback(frameCallback)

@@ -170,6 +170,29 @@ class MainActivity : ComponentActivity() {
         RuntimeLog.log("display: requestedFrameRate=${maxRate}Hz ok=$ok")
     }
 
+    /**
+     * 无障碍/内容捕获开关快照（诊断）。
+     *
+     * 真机日志里滑动期间 20~40% 主线程样本落在「跨图层坐标查询」链
+     * （`updateMatrix ⟸ LayoutCoordinates.localBoundingBoxOf / SemanticsNode.getTouchBoundsInRoot / boundsInWindow`）。
+     * 这类查询的发起者只可能是有界面的系统消费者：Compose 语义机器（无障碍、内容捕获、滚动捕获）
+     * 与我们自己的 onGloballyPositioned。前者整体挂在 `AccessibilityManager.isEnabled` 之后，
+     * 开关状态决定该往哪边查，而日志此前从未记录过它——这一行就是判据。
+     */
+    private fun logAccessibilityState() {
+        val am = getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        val services = am?.getEnabledAccessibilityServiceList(
+            android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK,
+        )?.joinToString(",") { it.resolveInfo?.serviceInfo?.name ?: "?" } ?: ""
+        val contentCapture = getSystemService(android.view.contentcapture.ContentCaptureManager::class.java)
+            ?.isContentCaptureEnabled == true
+        RuntimeLog.log(
+            "a11y: enabled=${am?.isEnabled == true} " +
+                "touchExploration=${am?.isTouchExplorationEnabled == true} " +
+                "contentCapture=$contentCapture services=[$services]",
+        )
+    }
+
     private companion object {
         private const val REFERENCE_STEP_KEY = "reference"
 
@@ -757,6 +780,7 @@ class MainActivity : ComponentActivity() {
                 // （实测）。换页时补一次，保证日志开关打开后的下一次进页一定能看到结果。
                 androidx.compose.runtime.LaunchedEffect(appDestination) {
                     applyRequestedMaxRefreshRate()
+                    logAccessibilityState()
                 }
                 // 面板反馈行自动消失；消失时撤销暂存一并作废（真删）
                 androidx.compose.runtime.LaunchedEffect(panelMessage) {
