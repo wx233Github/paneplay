@@ -195,7 +195,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 **`_0911-1304` 已定性的结论（勿重开）**：
 
-- `a11y: enabled=true`，服务两项：`com.omarea.vtools.AccessibilitySceneMode`、`hello.litiaotiao.app.LttService`。Compose 语义机器在跑。
+- `a11y: enabled=true`，服务两项：`com.omarea.vtools.AccessibilitySceneMode`、`hello.litiaotiao.app.LttService`。这只是**环境事实**，不是病因（见下方撤回记录）。
 - 坐标链（`updateMatrix`/`mapBounds`）只在交互段出现：播放静置 **0.0%**，面板滑动 29.2%/37.7%，设置弹窗滑动 44.4%；片段内 `AccessibilityDelegateCompat` 类帧占 9~11%。
 - 我方三处 `onGloballyPositioned` 的坐标查询已计时：`coords` 一次 0.1~0.3ms、通常一窗 5 次（仅恢复期出现过一次 270 次的突发）——**不是我们的代码每次布局在付钱**。
 - `rectInParent` 在 Compose 1.7.6 里只有两个调用方：`NodeCoordinator.localBoundingBoxOf()` 与 `NodeCoordinator.touchBoundsInRoot()`（字节码核实）。
@@ -203,10 +203,14 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 慢帧阈值改用实测刷新率后，60Hz 段的 `slow=` 从 `151/151` 归零（`slow=0/151`）。
 - `drawAndroidView`：静置 26.1%、滑动 0~4.4%——方案 A（回退 SurfaceView）仍不支持。
 
+**已撤回的推断（勿再提）**：曾把坐标链归因于「无障碍语义机器每次滚动重算节点边界」。撤回理由 ①用户否证：无障碍是常开环境，其他应用同样开着无此问题；②自己的数字就不支持——a11y 类帧在滑动段只占 9~11%，而坐标链是 29~44%，中间 20~30% 的差额是用「dispatcher 把类名盖住了」一句带过的，那是对假设的辩护，不是证据。**坐标链的发起者仍未定**。
+
 **日志到手先查两项**：
 
-- `a11y:` 行的 `enabled`——本轮已确认是 true；再做「关掉两个无障碍服务」的 A/B 后对比坐标链占比差多少（这是零构建的直接实验）
-- `hot` 行三段链里**第二段**（首个非管线调用方）——已把 `NodeCoordinator`/`LayoutNode`/`GraphicsLayerOwnerLayer`/`AndroidComposeView`/`AndroidUiDispatcher` 列为管线类跳过，第二段应直接指出是 `LayoutCoordinatesKt.boundsInWindow`（语义/我们）、`SemanticsNode.getTouchBoundsInRoot`、`SemanticsModifierNodeKt.touchBoundsInRoot` 还是指针输入
+- `hot` 行三段链里**第二段**（首个非管线调用方）——已把 `NodeCoordinator`/`LayoutNode`/`GraphicsLayerOwnerLayer`/`AndroidComposeView`/`AndroidUiDispatcher` 列为管线类跳过，第二段直接就是发起者：`LayoutCoordinatesKt.boundsInWindow`（语义或我们）、`SemanticsNode.getTouchBoundsInRoot`、`SemanticsModifierNodeKt.touchBoundsInRoot`、`PointerInputEventProcessor`、还是别的
+- `recomp … panelLayout n=/avg=/max=` 与 `coords`——**panelLayout 是唯一一项由我方探针直接量我方代码的读数**（滑动期 avg 10~17ms、max 38~45ms，单这一项就超过 120Hz 一帧的 8.3ms 预算），优先级高于追坐标链归属
+
+**面板布局重的离线线索（已核字节码，待真机对照）**：M3 1.3.1 的 `SegmentedButton` 同时用了三种昂贵手段——①`Modifier.width(IntrinsicSize.Min)`（内在测量，O(子树) 重复测量，日志里 `LayoutIntrinsics_androidKt.minIntrinsicWidth ⟸ NodeMeasuringIntrinsics$DefaultIntrinsicMeasurable.measure-BRTryo0` 即此）；②`SegmentedButtonContentMeasurePolicy` 对每个子项做**两趟 measure**；③每个按钮带 `Animatable` + `createCompositionCoroutineScope`。控制面板有 4 个分段行（`seg=3~4`/窗）、设置页 3 个。我方代码零处 `IntrinsicSize`（已 grep）。
 
 ## 环境注意事项（踩过的坑）
 
