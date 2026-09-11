@@ -100,7 +100,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 ### UI 组件规格
 
 - 工具条三段式：左固定「播放全部」、右固定「切换布局」，中间滑动区顺序 = 同步/异步 → 同步恢复 → 视频循环播放 → 音量 → 亮度 → 屏幕方向 → 控制 → 检查；「检查」是检查页唯一入口。
-- **工具条胶囊**：竖屏浮在工作区之上的屏幕底部（`ToolbarCapsule`：`shapes.large` 16dp 圆角 + surfaceContainerHigh 不透明 + shadowElevation 3，高 48dp、上下外边距 8dp、宽屏上限 560dp），内容底部内缩 `ToolbarScrollInset` = 脚位+16。**不做毛玻璃**（Compose blur 糊的是自身内容不是下层视频）。自动隐藏走 `HideOnScroll` 语义（向下滚滑出、向上滚或到顶滑回，隐藏态不接点击）；紧凑同屏/同画布/横屏/闪烁无滚动可挂，改由播放态驱动同一动画（播放中隐藏、暂停回来）。检查页与控制面板打开时胶囊让位。
+- **工具条胶囊**：竖屏浮在工作区之上的屏幕底部（`ToolbarCapsule`：`shapes.large` 16dp 圆角 + surfaceContainerHigh 不透明 + shadowElevation 3，高 48dp、上下外边距 8dp、宽屏上限 560dp），内容底部内缩 `ToolbarScrollInset` = 脚位+16。**不做毛玻璃**（Compose blur 糊的是自身内容不是下层视频）。自动隐藏走 `HideOnScroll` 语义（向下滚滑出、向上滚或到顶滑回，隐藏态不接点击）：分屏用 `nestedScroll` 预付滚动连接驱动，只认用户输入、不认甩动惯性；紧凑同屏/同画布/闪烁无滚动可挂，改由播放态驱动同一动画（播放中隐藏、暂停回来）；横屏右列是**占位列不压画面**，故不自动隐藏。隐藏位移从窗口底边算起（导航栏 inset + 脚位）。检查页与控制面板打开时胶囊让位。
 - 工具条弹层方向按位置定：竖屏胶囊在底部，音量/亮度 popover 从按钮**上方**弹出（横屏仍在按钮左侧）。
 - 音量/亮度 popover：320dp（coerceAtMost maxWidth-16），锚定对应工具条按钮（竖屏水平居中、横屏贴列左缘），surfaceContainerLowest(alpha 0.88)；单路音量条嵌对应 tile 底部控制层上方。三条音量 bar 共享规格：圆角 12dp、高 40dp、左右 padding 12dp、间距 10dp、图标 20dp、数值区 42dp。
 - 面板内触发的操作反馈用面板内嵌状态行 panelMessage（顶层 Snackbar 会被浮层/Sheet 遮挡），3.5s 自动清除且撤销暂存随之作废；Snackbar 保留给导入/导出等非面板场景。跨屏瞬时反馈走 MainActivity 顶层 TopLevelSnackbarHost（window-level Popup，能盖过 Dialog/BottomSheet 窗口）；Snackbar 滑动关闭超阈值触发且保留撤销动作。

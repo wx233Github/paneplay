@@ -1,0 +1,129 @@
+# 工具条胶囊化方案（2026-09-11）
+
+> 目标：把对比页的全局工具条从「占位带里的直角色」改成参考实现（flutter_server_box `lib/view/page/server/detail/view.dart:370-415`）那种**底部悬浮圆角胶囊**，同时让视频区拿回被占位吃掉的 52dp。
+>
+> 参考实现的机制已在源码核对：`Stack`+`Positioned(bottom:0)` 浮层、滚动内容 `bottomInset = 栏高+26`、`Material(elevation:3, color:surfaceContainerHigh, borderRadius:19, clipBehavior:antiAlias)`、横向 `ListView(shrinkWrap)` 收窄到内容宽（上限=屏宽−100）。**没有毛玻璃**——不透明纯色 + 圆角 + 阴影 + 两侧留白就是全部"悬浮感"来源。
+
+## 一、选定方向（已拍板）
+
+| 项 | 决定 |
+|---|---|
+| 竖屏 | 工具条移到**屏幕底部**，浮在工作区之上（D 方案） |
+| 横屏 | 保持**右置竖列**，只把列做成圆角胶囊（C 方案） |
+| 常驻按钮 | 全部保留（10 项＋播放/布局），不从工具条移走 |
+| 高度 | 48dp（等于 Material 最小触控目标，不加高） |
+| 形状 | 圆角 16dp（`MaterialTheme.shapes.large`，48dp 高的 1/3，与参考 19/56 同比例） |
+| 配色 | `surfaceContainerHigh` 不透明 + `shadowElevation = 3.dp`（对齐参考；浅色不透明，不触碰 AGENTS「禁止巨大黑色胶囊」） |
+
+出图证据（本机离线 Roborazzi，`app/build/roborazzi/`）：
+
+- `toolbar-d-portrait-top.png` / `toolbar-d-portrait-bottom.png`：竖屏底部浮层，滚到底时胶囊落进内缩留白、不压任何东西。
+- `toolbar-c-landscape.png`：横屏右列胶囊（每格 369×207，横屏放底部横条只有 254×143，故横屏不放底部）。
+- 对照：`toolbar-a-top.png`（顶部浮层压住第 1 路徽章与换源键，已否）、`toolbar-e-portrait-band.png`（底部留白带，视频区反而比现状少 8dp，已否）、`toolbar-f-landscape-bottom.png`（横屏底部横条，已否）。
+
+净收益（390×844）：视频区高度 732 → **788dp**（+52）。2 路与 3 路内容填不满，胶囊落在底部空白里，**零遮挡**；4 路溢出，胶囊会压住最后一路中部，但内容内缩 82dp，滚到底即可移出。
+
+## 二、改动清单
+
+### 1. `feature/compare/CompareScreen.kt` — 布局位置
+
+现状（`:704-724`）：
+
+```kotlin
+if (isLandscape) {
+    Row(...) { Box(Modifier.weight(1f)) { workspace() }; toolbar(true) }
+} else {
+    Column(...) { toolbar(false); Box(Modifier.weight(1f)) { workspace() } }
+}
+```
+
+改为：
+
+- 竖屏：删掉 `toolbar(false)` 那一行（工具条移出 Column），工作区独占剩余高度；胶囊放进**外层 `Box`（`:604` 起那个）**，`Modifier.align(Alignment.BottomCenter).padding(horizontal = Spacing.page, bottom = 8.dp)`，与工作区同层级浮在其上。
+- 横屏：`Row` 结构不动，`toolbar(true)` 外面套胶囊 `Surface`（宽 48 + 内边距，列宽 48→56 或保持 60 占位不变，取"页边距 6 + 48 + 6"）。
+- 胶囊渲染放在 `WorkspaceToolbar` 内部还是包一层？**包一层**（新增 `ToolbarCapsule` composable）：`WorkspaceToolbar` 的键/滚动/弹层逻辑一行不动，纯外壳加形状——风险最低，且横竖两向共用。
+
+### 2. 中间滑动区与渐隐
+
+`WorkspaceToolbar` 内两端渐隐（`:1298-1315` 横排、`:1293-1310` 竖列）用的是 `MaterialTheme.colorScheme.background`，进胶囊后会变成**白块**（`toolbar-c-landscape.png` 里音量与布局键之间那块白底就是它）。改法：
+
+- 渐隐渐变色的两端换成胶囊底色（`surfaceContainerHigh`）；
+- 滚动容器加 `Modifier.clip(MaterialTheme.shapes.large)`，让内容不越出圆角。
+
+### 3. 控制面板（竖屏 MOBILE 分支）
+
+- 面板打开时**胶囊隐藏**（面板内有全部控制项，且底部 sheet 会直接压住底部胶囊）。
+- 随之可**删掉 `toolbarBottomPx` 整条机制**（`:548` 声明、`:600` 上报、`:869` scrim 顶部 padding、`:884/:901` 面板高度上界）：竖屏面板不再需要"顶到工具条下沿"，面板底部 sheet 从内容高起、封顶 66% 屏、底延伸到屏底，语义不变。
+  - ⚠️ 确认无其它消费者后再删；`WorkspaceToolbar` 的 `onBottomInWindow` 参数一并移除。
+- 横屏/宽屏（SHORT_LANDSCAPE / DESKTOP）面板锚在右侧，与胶囊不冲突，不动。
+
+### 4. 弹层方向（踩过两次的坑，必须改）
+
+`ToolbarPopoverPositionProvider`（`:1074-1095`）当前竖屏是 `y = anchorBounds.bottom + gap`（往下弹）。工具条到底部后往下弹会出屏，改为**按钮上方**：
+
+```
+横排（竖屏）：y = anchorBounds.top - popupContentSize.height - gapPx，x 保持水平居中
+竖列（横屏）：不变（x = anchorBounds.left - width - gap，y = anchorBounds.top + gap）
+```
+
+### 5. 底部相关的既有元素避让
+
+- 「已恢复上次播放状态」撤销气泡（`:825-850`，`Popup(BottomCenter)` + `padding(bottom = 56.dp)`）会与胶囊重叠 → 抬到胶囊 footprint 之上。
+- `TopLevelSnackbarHost`（`:822`，`padding(bottom = 24.dp)`）是窗口级 Popup，会盖住胶囊 → 给它加可选 `bottomPadding` 参数，对比页传入胶囊 footprint。
+
+### 6. 工具条自动隐藏（对照参考实现的 `HideOnScroll`，已拍板）
+
+参考实现 `packages/fl_lib/lib/src/view/widget/hide_on_scroll.dart` 的机制（**照搬，不发明**）：
+
+| 行为 | 参考做法 | 本项目取值 |
+|---|---|---|
+| 触发方向 | 手指反向拖动（`userScrollDirection == reverse`）→ 隐藏；正向拖动 / 到顶 → 显示；到位动画未完成时的滚动由手指接管 | 由 `ScrollState.value` 前后比较推导（Compose 的 `ScrollState` 没有 `userScrollDirection`） |
+| 位移 | `AnimatedSlide` 移自身高度（完全移出该边） | 单进度驱动 `translationY = progress × 高度`（与 `AnimatedVisibility` 等价，且与工作区同在一层，不引入第二套布局） |
+| 淡出 | `AnimatedOpacity` | 同一次动画里带上 alpha |
+| 隐藏时穿点 | `IgnorePointer(ignoring = !shown)` | 隐藏态不接收点击 |
+| 到位动画 | 延迟 250ms 后进入，`easeOutBack`（带回弹），300ms | 复用项目沉底的 `tween(220, FastOutSlowInEasing)`（面板/抽屉同源）；回弹曲线项目未沉淀，不新造 |
+| 跟手动画 | 200ms，`easeOutCubic` | 同 220ms，隐藏比到位快一档 |
+
+**两种模式的信号来源不同，必须分开处理**：
+
+- **SPLIT（竖屏可滚动）**：走滚动信号。工作区滚动状态目前是 `SplitComparisonSurface` 内部的 `rememberScrollState()`（`ComparisonDisplaySurface.kt:344`），胶囊在 `CompareScreen` 里，**需把该 `ScrollState` 提到 `CompareScreen` 再向下传**（`VideoWorkspace` → `SharedComparisonSurface` → `SplitComparisonSurface`），滚动容器改用它。
+- **COMPACT / 同画布 / 闪烁（有界填满、无滚动）**：没有滚动信号可挂，改成**播放态驱动同一动画**——播放中胶囊滑出隐藏，暂停后滑回。理由：① 这两种模式的语义是一屏看全，预留底部空间会让每格缩水（4 路竖屏每格少 18dp 高），比瞬时遮挡更伤；② 播放中本来就是「看画面」，与本项目 tile 控件「播放中自动隐藏、暂停后出现」同一套语言；③ 暂停后胶囊回来，全局播放键依旧可达（播放中的暂停由该路 tile 自带按钮完成）。
+  ⚠️ 这一条是从「无滚动信号」推出来的，不是参考实现直接给的：真机若觉得播放中拿不到全局键不顺手，改回「底部预留空间」即可，只动一处。
+- **横屏右列：不参与自动隐藏**（实现时的修正）：它是**占位列**，不压在画面上，隐藏只会白白拿走设置/播放/布局三个键，没有任何遮挡收益。
+- **实现方式（与本节初稿的差异）**：初稿写“把工作区 `ScrollState` 提到 CompareScreen”，实际改用了更小的 `nestedScroll` 预付滚动连接（`CompareScreen` 里的 `toolbarScrollConnection` 挂在包工作区的 Box 上）——不需要把滚动状态提升一级，也不需要穿透 `VideoWorkspace`→`SharedComparisonSurface`→`SplitComparisonSurface` 三层参数。隐藏动画用 `animateFloatAsState` + `graphicsLayer{ translationY/alpha }`，位移从**窗口底边**算起（`导航栏 inset + 脚位`，只移脚位会露出小半截）。
+
+滚动内缩（SPLIT 的 `padding(bottom = 82.dp)`，对应参考实现 `_kFuncBarInset = 栏高 + 26`）保留：滚到底时胶囊落进空档，让它在滚动停止时也不压内容。
+
+### 7. 文档
+
+`AGENTS.md` 需同步（实现完成后一并改，不提前）：
+
+- 「自适应播放器」条：竖屏工具条位置从"顶栏之下横向"改为"底部悬浮胶囊"；横屏右置竖列改胶囊。
+- 「设置与控制」/「UI 组件规格」条：控制面板锚点不再依赖工具条实测底边；面板打开时胶囊隐藏；弹层方向按位置决定。
+
+## 三、明确不做
+
+- 不做毛玻璃：Compose `Modifier.blur` 糊的是自身内容不是下层视频，真背景模糊要走 API 31+ 窗口级 blur（影响整窗）。
+- 不搬家按钮（亮度/屏幕方向/循环/同步恢复全部留在工具条）。
+- 不为隐藏态新增手动开关（不做"固定显示胶囊"的设置项）。
+- 不改三段式骨架（左固定播放 / 中间可滑 / 右固定布局）。
+- 不动 `WorkspaceToolbar` 的键位与弹层逻辑。
+
+## 四、验收
+
+1. **离线出图**（先）：`./gradlew testDebugUnitTest --tests "*ToolbarCapsuleSketchTest*" -Proborazzi.test.record=true` 的草图测试改为对真实 `WorkspaceToolbar` 出图（现有 `UiLayoutTest.toolbarSmoke/toolbarNarrowSmoke` 同步更新），覆盖 390/320dp × 125%/150%/200% 字阶 × 横竖两向。
+2. **JVM 单测**：`./gradlew testQuickUnitTest --max-workers=2`（逻辑未动，作回归）。
+3. **真机（`perf` 包）**：
+   - 竖屏 2/3 路：胶囊不压任何画面；4 路：滚到底胶囊下方无内容；
+   - 紧凑同屏/同画布：最后一行不被压（第 6 节生效）；
+   - 打开控制面板：胶囊隐藏、关闭后复现；
+   - 音量/亮度弹层：从按钮**上方**弹出、不出屏、不盖按钮（横屏仍左侧弹出）；
+   - 撤销气泡与 Snackbar 不被胶囊压住；
+   - 自动隐藏：分屏向下滚胶囊滑出、向上滚/到顶滑回（动画不跳、隐藏态不吞点击）；紧凑同屏/同画布/横屏播放中滑出、暂停滑回；
+   - 控件清单核对：作用域/同步恢复/循环/音量/亮度/方向/控制/检查 + 播放/布局 共 10 项全在，弹层功能正常；
+   - 横屏：右列胶囊不挡画面，中间区可滑且渐隐为胶囊色（无白块）。
+
+## 五、工作区状态提示
+
+- 未提交：`app/src/testDebug/.../ToolbarCapsuleSketchTest.kt`（本轮草图测试，未 tracked）。
+- 另有一个与本任务无关的未跟踪文件 `pelican-bike.svg`（非本轮产生，未处理）。
