@@ -901,7 +901,10 @@ class MainActivity : ComponentActivity() {
                     onResumeLastStateChange = ::persistResumeLastState,
                     predictiveBackEnabled = predictiveBackEnabled,
                     onPredictiveBackEnabledChange = ::persistPredictiveBack,
-                    statusMessage = statusMessage,
+                    // 只在该页可见时才喂消息：HomeScreen 常驻底层、自带一个 SnackbarHost，
+                    // 对比页那个也订阅同一个 statusMessage → 同一条提示会被两个宿主同时显示
+                    // （以前两条都压在 bottom=24dp 完全重合看不出来，改了避让高度后错位就见两条）
+                    statusMessage = if (appDestination == AppDestination.PROJECTS) statusMessage else null,
                     onDismissStatus = { statusMessage = null },
                 )
                 }

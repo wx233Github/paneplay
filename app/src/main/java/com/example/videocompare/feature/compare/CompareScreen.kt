@@ -427,6 +427,8 @@ fun CompareScreen(
     /** 回到上次播放状态撤销气泡：秒数倒计时，0 不显示 */
     resumeUndoSeconds: Int = 0,
     onResumeUndo: () -> Unit = {},
+    /** 点气泡本体：只收起提示，不撤销（撤销仍走 onResumeUndo） */
+    onDismissResumeUndo: () -> Unit = {},
     alignmentMode: AlignmentMode,
     onAlignmentModeChange: (AlignmentMode) -> Unit,
     isFrameOperationRunning: Boolean,
@@ -741,10 +743,9 @@ fun CompareScreen(
                 Box(Modifier.weight(1f)) { workspace(0.dp) }
                 // 横屏保持右置竖列（横屏卡的是高度，底部横条会把每格压扁），只把列做成胶囊。
                 // 胶囊宽 = 列宽 48，**不能加内边距**：面板与 scrim 的 end=60 让位（48+页边距 12）
-                // 是按这个数算死的，加到 56 会让面板压住胶囊 8dp
-                ToolbarCapsule(Modifier.padding(vertical = ToolbarCapsuleMargin)) {
-                    toolbar(true)
-                }
+                // 是按这个数算死的，加到 56 会让面板压住胶囊 8dp。
+                // 高度不加外边距：两端与视频区 Box 齐平（实测原差 16dp = 上下各 8dp）
+                ToolbarCapsule { toolbar(true) }
             }
         } else {
             // 竖屏：工具条搬到屏幕底部浮层（见下方胶囊），视频区独占剩余高度（有界），
@@ -876,14 +877,17 @@ fun CompareScreen(
     }
     }
     // UI-21：窗口级顶层通知，浮在弹窗之上（基准 z-index 40）
-    TopLevelSnackbarHost(snackbarHostState, bottomPadding = ToolbarFootprint + 8.dp)
-    // 回到上次播放状态的撤销气泡：5 秒倒计时自动消失（专用气泡，不挤 statusMessage 链）
+    TopLevelSnackbarHost(snackbarHostState, bottomOffset = ToolbarFootprint + 8.dp)
+    // 回到上次播放状态的撤销气泡：5 秒倒计时自动消失（专用气泡，不挤 statusMessage 链）。
+    // 底部避让同样只能走 Popup 自身的 offset：写成内容 padding 会把胶囊那片也圈进窗口，
+    // 提示在屏时工具条既不能滑也不能点（真机已复现）。
     if (resumeUndoSeconds > 0) {
-        Popup(alignment = Alignment.BottomCenter) {
+        val liftPx = with(LocalDensity.current) { (ToolbarFootprint + 8.dp).roundToPx() }
+        Popup(alignment = Alignment.BottomCenter, offset = IntOffset(0, -liftPx)) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.96f),
-                modifier = Modifier.padding(bottom = ToolbarFootprint + 8.dp),
+                modifier = Modifier.clickable { onDismissResumeUndo() },
             ) {
                 Row(
                     Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -1265,13 +1269,15 @@ internal fun WorkspaceToolbar(
         IconButton(onClick = onSyncRestore) {
             Icon(Icons.Default.Sync, "同步恢复", modifier = Modifier.size(20.dp))
         }
-        // 视频循环播放：播完自动重播（Replay 图标；关闭无背景、开启主色背景）
+        // 视频循环播放：播完自动重播（Replay 图标；关闭无背景、开启容器色底）
         FilledTonalIconButton(
             onClick = { onAutoReplayChange(!autoReplay) },
             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                // 关闭=透明无背景（同 IconButton），开启=主色底 + 反色图标
-                containerColor = if (autoReplay) MaterialTheme.colorScheme.primary else Color.Transparent,
-                contentColor = if (autoReplay) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                // 关闭=透明无背景（同 IconButton），开启=容器色底 + 容器图标色。
+                // 不能用 primary 实心：胶囊底是 surfaceContainerHigh，纯主色在这条淡底上是唯一
+                // 高饱和块，画面抢眼（播放键同一处根因）
+                containerColor = if (autoReplay) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                contentColor = if (autoReplay) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
             ),
         ) {
             Icon(

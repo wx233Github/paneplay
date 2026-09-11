@@ -139,3 +139,23 @@ if (isLandscape) {
 | 手势返回关控制面板时闪一下项目库 | 面板打开时**跟手段**已屏蔽（`p = if (controlDrawerOpen) 0f`，CompareScreen.kt:673）但**提交段**没屏蔽（`f = predictiveFling.value`）：松手后 fling 0→1，`closingAlpha` 前 20%（≈90ms）把整页 alpha 打到 0 并右移，露出常年常驻底层的项目库；飞出跑完才关面板并复位 | 面板打开时页面级预测返回整体不启用（`PredictiveBackHandler(enabled = … && !controlDrawerOpen)`，`BackHandler(enabled = … \|\| controlDrawerOpen)`），退回普通返回；并在 `flipModifier` 里把 `f` 也按 `controlDrawerOpen` 归零（防将来别处开面板又走同一组合） |
 
 横屏胶囊 `padding(vertical = 8.dp)` 让竖列比改造前矮 16dp（原来 `fillMaxHeight` 顶满）：胶囊需要留白，中段是 `weight(1f) + verticalScroll`，9 个键仍全部可达。
+
+## 七、真机二轮修正（2026-09-11 晚）
+
+| 现象 | 根因 | 修法 |
+|---|---|---|
+| 恢复状态提示在屏时，工具条既不能滑也不能点 | 撤销气泡把底部间距写成 **Popup 内容内部的 padding**（`Modifier.padding(bottom = 72.dp)`）→ Popup 窗口按内容尺寸量，那片空白也被圈进窗口且不转发触摸 = 72dp 死区 | 底部避让改挂 **Popup 自身的 `offset`**，窗口只裹气泡本体 |
+| 同一条提示显示两条 | `statusMessage` 同时喂给 HomeScreen（常驻底层）与 CompareScreen，两边各有一个 `SnackbarHostState` + 顶层 Popup；改造前两条都压 `bottom=24dp` 完全重合看不出来，错位后现形 | 按目的地分发：`appDestination == PROJECTS` 时才喂 HomeScreen |
+| 视频循环键高饱和 | 开启态用 `primary` 纯主色实心（与播放键同一处根因） | 换 `primaryContainer` + `onPrimaryContainer` |
+| 横屏胶囊与视频区两端不对齐 | 胶囊上下各 8dp 外边距 → 比视频区矮 16dp（实测 `video 0..772` vs `capsule 16..756`） | 去掉横屏胶囊的上下外边距，与视频区同为 Row 子项、两端齐平（实测 `both 0..772`） |
+
+同类排查（全项目 Popup / 宿主）：
+
+| 类别 | 命中 | 结论 |
+|---|---|---|
+| Popup 内容带底部 padding → 吞掉工具条触摸 | 撤销气泡、两个 `TopLevelSnackbarHost` | 都改 `offset`（后者影响所有 Snackbar，只是它自己会消失不易察觉） |
+| 同一状态被两个宿主渲染 | `statusMessage`；`exportFeedback` 只在各自设置弹窗内渲染 | 只修前者 |
+| 工具栏 `primary` 实心高饱和 | 播放键、视频循环键 | 都改 `primaryContainer` |
+| 其它 Popup | 音量/亮度 popover（自定义 provider + focusable）、seek 预览（用 offset） | 无问题，不动 |
+
+新增离线回归门：`ToolbarCapsuleLayoutTest.landscapeCapsuleMatchesVideoAreaHeight`——量真实 `onGloballyPositioned` 边界，胶囊与视频区上下必须齐平（<1px），这圈外边距一旦被加回来就在测试里红。

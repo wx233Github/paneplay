@@ -34,6 +34,11 @@ import androidx.media3.common.util.UnstableApi
 import com.example.videocompare.ui.theme.Spacing
 import com.example.videocompare.ui.theme.VideoCompareTheme
 import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -164,12 +169,15 @@ class ToolbarCapsuleLayoutTest {
 
     /** 横屏：右置竖列胶囊 + 固定 2×2 舞台 */
     @Composable
-    private fun landscape() {
+    private fun landscape(
+        videoBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+        capsuleBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    ) {
         Row(
             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = Spacing.page).padding(bottom = 4.dp),
         ) {
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f).onGloballyPositioned { videoBounds?.invoke(it.boundsInRoot()) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(listOf("1", "2"), listOf("3", "4")).forEach { labels ->
                         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -178,8 +186,8 @@ class ToolbarCapsuleLayoutTest {
                     }
                 }
             }
-            ToolbarCapsule(Modifier.padding(vertical = ToolbarCapsuleMargin)) {
-                Box(Modifier.padding(horizontal = 4.dp)) { toolbar(true) }
+            ToolbarCapsule(Modifier.onGloballyPositioned { capsuleBounds?.invoke(it.boundsInRoot()) }) {
+                toolbar(true)
             }
         }
     }
@@ -209,5 +217,27 @@ class ToolbarCapsuleLayoutTest {
     fun landscapeRightColumn() {
         composeRule.setContent { VideoCompareTheme { landscape() } }
         composeRule.onRoot().captureRoboImage("build/roborazzi/toolbar-capsule-landscape.png")
+    }
+
+    /**
+     * 横屏胶囊必须与视频区等高、两端齐平（实测过原差 16dp：胶囊上下各内缩 8dp 外边距）。
+     * 这是一个离线回归门：容器外观改动碰到这圈外边距就会在这里红。
+     */
+    @Test
+    @Config(sdk = [34], qualifiers = "w844dp-h390dp-xhdpi")
+    fun landscapeCapsuleMatchesVideoAreaHeight() {
+        var video: androidx.compose.ui.geometry.Rect? = null
+        var capsule: androidx.compose.ui.geometry.Rect? = null
+        composeRule.setContent {
+            VideoCompareTheme {
+                landscape(videoBounds = { video = it }, capsuleBounds = { capsule = it })
+            }
+        }
+        composeRule.waitForIdle()
+        val v = requireNotNull(video) { "未量到视频区" }
+        val c = requireNotNull(capsule) { "未量到胶囊" }
+        println("PROBE video=$v capsule=$c")
+        assertTrue("胶囊顶部 ${c.top} 未与视频区 ${v.top} 齐平", kotlin.math.abs(c.top - v.top) < 1f)
+        assertTrue("胶囊底部 ${c.bottom} 未与视频区 ${v.bottom} 齐平", kotlin.math.abs(c.bottom - v.bottom) < 1f)
     }
 }

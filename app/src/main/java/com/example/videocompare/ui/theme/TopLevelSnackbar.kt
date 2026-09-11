@@ -25,17 +25,19 @@ import kotlin.math.roundToInt
  * 窗口级顶层通知（账本 UI-21）：基准 `.snackbar z-index:40` 高于弹层 31，
  * Dialog/ModalBottomSheet 是独立窗口会盖住 Scaffold 内的 SnackbarHost。
  *
- * @param bottomPadding 底部避让：对比页传工具条胶囊脚位，避免压住胶囊。
+ * @param bottomOffset 底部避让：对比页传工具条胶囊脚位，避免压住胶囊。
+ *   必须落在 **Popup 自身的 offset** 上、不能写成内容内部的 padding——Popup 窗口按内容尺寸量，
+ *   内容带内边距时窗口会把那片空白也盖住，变成吞触摸的死区（真机现象：提示在屏时工具条点不动）。
  */
 @Composable
-fun TopLevelSnackbarHost(hostState: SnackbarHostState, bottomPadding: androidx.compose.ui.unit.Dp = 24.dp) {
+fun TopLevelSnackbarHost(hostState: SnackbarHostState, bottomOffset: androidx.compose.ui.unit.Dp = 24.dp) {
     val snackbarData = hostState.currentSnackbarData ?: return
     var dragX by remember(snackbarData) { mutableFloatStateOf(0f) }
-    Popup(alignment = Alignment.BottomCenter) {
+    val liftPx = with(androidx.compose.ui.platform.LocalDensity.current) { bottomOffset.roundToPx() }
+    Popup(alignment = Alignment.BottomCenter, offset = IntOffset(0, -liftPx)) {
         SnackbarHost(
             hostState,
             Modifier
-                .padding(bottom = bottomPadding)
                 .offset { IntOffset(dragX.roundToInt(), 0) }
                 .pointerInput(snackbarData) {
                     detectHorizontalDragGestures(
