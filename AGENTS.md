@@ -58,21 +58,21 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 ### 播放与同步
 
 - **逻辑时间轴**：以参考路为锚点，`logicalPosition = ref 位置`；各路目标位置 = `logical + offset`。
-- **参考路变独立的锚点坑（2026-09-08，2b0653b）**：位置回写块以前恒用参考路 realtime 位置推导 logical。当短路是参考路、被 tile 重看改脱成独立后：拖独立参考条→logical 仍从它新位置推导→全体同步路跟随（“拖它控制其他路”）；拖同步路→全局 seek 到目标、下一拍 logical 被没动的参考路拉回→“拖了无效退回到参考时间”。改 `derivedLogicalPosition()`：参考路未独立→以参考路为锚；参考路独立→临时换一条未独立、就绪、可播的同步路当锚；全无→返回 null 冻结不覆盖。
+- **`derivedLogicalPosition()` 锚点**：参考路未独立→以参考路为锚；参考路独立→临时换一条未独立、就绪、可播的同步路当锚；全无→返回 null 冻结不覆盖。否则参考路独立后，拖它或拖同步路都会错推 logical（拖它带跑全体、拖同步路被拉回）。
 - **seek 语义**：seek 期间所有路先 `pause()` 定位到同一目标，全部就绪后统一 `play()` 起步。禁止"先就绪先播、后面追移动时间轴"。
 - `ENDED` 的路也必须参与 seek（`seekTo` 会离开 ENDED）：短视频播完后再 seek 必须能恢复。
-- **seek 结算放行 clamp 到片尾的 ENDED 路（2026-09-09，60ee671）**：`updateSeekProgress` 的 settle 判定原来任何 ENDED 路都 return false——但自定义目标被 clamp 到自身时长的短视频一到即 ENDED，致长短不一会话全局 seek/恢复永不 settle、800ms 超时作废后全路停 0（重进从 0 起播总根因）。现 ENDED 且目标≥片尾-100ms 视为已到位。
+- **seek 结算放行 clamp 到片尾的 ENDED 路**：`updateSeekProgress` 里 ENDED 且目标 ≥ 片尾-100ms 视为已到位。若任何 ENDED 都判未到位，被 clamp 到自身时长的短路一到即 ENDED，长短不一会话的全局 seek/恢复永不 settle（800ms 超时作废后全路停 0）。
 - seek 对齐期（`hasPendingSeek || seekResumePending`）禁止单路 `playSource` 抢跑——先就绪的路去追移动中的逻辑位置会反复 seek → 无限转圈。
-- **全局 seek 每路只派发一次（2026-09-10，b98ffc1）**：`dispatchSeek` 的已派发集合必须在 seek **之前**取「就绪或已 ENDED」快照并在 seek 后立刻逐路记账；旧版在 seek 之后按 `isReady` 反查，而 `seekTo` 会让播放器立刻离开 READY → 反查恒为空 → 位置循环每拍重新 `pause`+`seekTo`，一次全局 seek 被放大成 800ms 内十余轮重派（每次都是解码器 flush）。真机日志：各路 seek 十余次、掉帧 lost 9→30 / 3→81 / 12→30、恢复定位长时间不收敛。JVM 测试 `globalSeekDispatchesEachSourceOnceWhileItSettles` 锁死此行为（修复前实测 4 次）。
+- **全局 seek 每路只派发一次**：`dispatchSeek` 的已派发集合必须在 seek **之前**取「就绪或已 ENDED」快照、seek 后立刻逐路记账。seek 之后按 `isReady` 反查恒为空（`seekTo` 立刻让播放器离开 READY）→ 位置循环每拍重派 → 一次全局 seek 放大成十余轮解码器 flush（真机掉帧 lost 9→81）。JVM 测试 `globalSeekDispatchesEachSourceOnceWhileItSettles` 锁死此行为。
 - `isSeeking` 包含对齐期，缓冲转圈只在真实播放缓冲时显示，seek 中不显示。
 - **seek 后防来回抽动**：显式 seek 后 2 秒内 `correctDrift` 不做 reseek（速度微调平滑追上，`lastExplicitSeekAtMs` 节流）；`playAt`/`playSource` 追位置阈值 250ms（纠偏阈值内直接播不 seek）；seek 提交后 1.5s 内位置循环不回写逻辑位置（参考路收敛中，避免进度条跳到目标又被拉回）。
 - seek 时序固定 `onSeekStart → onSeekPreview → onSeekCommit → onSeekEnd`，页面重组不得重复提交 seek。
 - `PlaybackCoordinator.pause()` 会清空 inFlightSeek/queuedSeek——seek 后立即 pause 会丢 seek；检查页抽帧路径已无多余 pause。
 - playSource 重入节流（<2s）用专用时间戳，不能读全局 seekTo 记录（会误伤未就绪路就绪后的合法补 seek）。
-- **恢复逻辑位取法对齐 derivedLogicalPosition 锚点（999387d）**：恢复块取 logicalPos 不能用 `lastPositions[refIdx]` 恒当参考路为锚——参考路已独立时它自己的 lastPositions 只是独立媒体位，应取一条未独立同步路的存档位（1231 日志实锤恢复 seek 到 1242 实际停在 4670）。
-- **恢复定位窗口抑制逻辑位写回（029683d）**：恢复 seek settle 后、playAt 未真正从恢复位走起前，写回块会把 logicalPositionMs 读回实时低值（1249 日志实锤 pos=2705 拖到 1554）；`saveSession` 前不得把 autoReplay 重置为 false（26d0dbc，存档写 false 恢复读不回）。
-- **系统返回必须在 saveSession 前存盘（e6d64ea）**：`BackHandler` 的 COMPARE→PROJECTS 分支与 `onReturnHome` 对齐（pause+saveSession），横屏顶栏返回已删，用户用系统返回退出不该绕过存档——否则拖动后位置不记录（1303 日志实锤重进回固定快照）。
-- **漂移纠偏**：<20ms 忽略；20~250ms 用速度 0.97/1.03 微调（渐进漂移不触发缓冲）；>250ms 才 reseek（每路 2 秒节流防 chase，目标 = 逻辑位置本身，不做前瞻）；定位期间暂停逻辑时间回写与自动纠偏；**异步档（allSourcesAsync）整体不做 correctDrift**（各路自由自走：自动循环把短路回 0 后，按逻辑轴算预期位落到片尾 clamp 值，2s 节流一过就 reseek 回片尾 → ENDED → 死循环尾部缓冲，0909 日志实锤）。
+- **恢复逻辑位取法**：恢复块取 logicalPos 不能恒用 `lastPositions[refIdx]`——参考路已独立时它只是独立媒体位；应取一条未独立同步路的存档位。
+- **恢复定位窗口抑制逻辑位写回**：恢复 seek settle 后、`playAt` 未从恢复位走起前，写回块不得把 logicalPositionMs 读回实时低值；`saveSession` 前不得把 autoReplay 重置为 false（存档写 false、恢复读不回）。
+- **系统返回必须在 saveSession 前存盘**：`BackHandler` 的 COMPARE→PROJECTS 分支与 `onReturnHome` 对齐（pause+saveSession），否则拖动后的位置不记录。
+- **漂移纠偏**：<20ms 忽略；20~250ms 用速度 0.97/1.03 微调；>250ms 才 reseek（每路 2 秒节流防 chase，目标 = 逻辑位置本身，不做前瞻）；定位期间暂停逻辑位回写与自动纠偏。**异步档（allSourcesAsync）整体不做 correctDrift**——自动循环把短路回 0 后会被按逻辑轴 reseek 回片尾，死循环尾部缓冲。
 - **降级不锁场**：某路持续缓冲或解码失败可标记为 degraded，从"必须就绪集合"剔除，不阻塞其余路播放/seek/漂移；**参考路永不降级**。
 - **播放状态**：用户播放意图与单路 READY/BUFFERING 分离；未 READY 的路不参与漂移/FPS/性能统计。
 - **预检**：4K/HDR/DV 走保守加载、低缓冲、不自动重定位；未知 metadata 交给 Media3 尝试，不臆断高风险。
@@ -81,12 +81,12 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 长按导航契约：hold-end 走 try/finally 兜底（持按中控件离组或自动隐藏会取消手势协程，漏发 hold-end 会永久污染 speed/静音/音频）；自动隐藏抑制在着手(down)即生效（pressingActive）；holdRepeats 依播放态分支（播放=变速不连发，暂停=逐跳连发）。
 - 变速期进度条位置回写必须放行（否则松手回原点）；抑制位不能用 `isSeeking`（该属性含 `isHoldStepping()`，变速时恒 true 会把放行反杀），须用 coordinator 原始 seek 分量（hasPendingSeek / isSeekResumePending / hasPendingPositionCorrection）+ 仅逐跳的 holdStepMode。整链改动一次性定清，不做隐式部分回退。
 - 单路速度按每路 basePlaybackSpeed 纠偏（同步档调任何路速度=全局速度，异步档仅本路）；单路速度不跨会话持久化（恢复忽略 sourceSpeeds，codec 字段兼容保留）。
-- 同步档拖任意路（含 REF）进度条 = 全局 seekTo；异步档单路走 seekSource 并标 detached，任何路（含 REF）都可独立定位。`sourceSeekCommit` 分支顺序：**detached 路优先单路 seekSource**（仅该路定位，不碰同步集合）→ 异步档 seekSource → 同步档全局锚定。曾漏 detached 分支：短路播完变独立路后拖其进度条落同步全局 seek，全局只动同步路、独立路不动（进度条不响应）却把其余路拉去对齐（缓冲/定位中）——18ea176 修。
+- **`sourceSeekCommit` 分支顺序**：**detached 路优先单路 `seekSource`**（仅该路定位，不碰同步集合）→ 异步档 `seekSource` → 同步档全局锚定。同步档拖任意路（含 REF）= 全局 seekTo；异步档单路定位并标 detached。漏 detached 分支会让独立路拖进度条不响应，却把其余同步路拉去对齐。
 - detached 路保持独立媒体位置但接受全局播放/暂停；全局 seek 与 A-B 循环只作用于同步集合；同步恢复清除 detached 并重对齐。
 - A-B 循环（UI 名「视频循环」）：手动激活/退出、激活态不持久化；多组列表持久化、行内互斥激活；循环回跳不拉异步路。偏移微调 ±10ms/次。
-- 长短不一的视频同步模式重播：全播完（allEnded）→ 全局 seek(0) 重播；**部分路播完（短路先到 ENDED）→ 点短路自身 tile 走单路重看并变独立路**（`toggleSourcePlay` 的 atEnd 分支：seek(0)+play、脱同步、同步恢复可拉回）。曾误改 `anyEnded 即全局归 0` 违背此语义（4e3f749 撤回）。修复（777541b）：`onToggleSourcePlay` 同步档分支原来把短路也拖进全局 togglePlayback → allActiveSourcesReady() 恒 false → 卡「等待准备」无法重播；现把 `coordinator.isSourceEnded(sourceId)` 也纳入单路重看分支，短路播完点自己 tile 即独立重看。
-- 工具栏自动循环（autoReplay，随会话存档恢复——退出时保存当前开关值，新会话 loadVideos 才重置）：同步档=同步集合全部非独立路 ENDED 才整体回 0；异步档/独立路=各自 ENDED 各自回 0 续播（走 `coordinator.replaySource`：不改 detached 标记、不看旧播放态直接 play——走 seekSource 会把异步路误转独立且 ENDED 路 isPlaying=false 落成暂停停首帧）；按路节流 800ms 防多路连续 ENDED 互吞触发。⚠ 退出存档前**不得**把 autoReplay 重置为 false——否则存档写 false、恢复读不回（26d0dbc 修）；异步档**整体不做 correctDrift**（自动循环回 0 被按逻辑轴拉回片尾死循环，0909 日志实锤，playback 同步核心需保留此约束）。
-- **seek 预览**：预览图只在拖动进度条时出现（位移超阈值才算拖动）；点击（无移动）不显示预览直接 seek；拖动中缓存命中秒出帧，未命中先占位、提取完成替换，手势结束立即清空。预览用窗口级 Popup（不被 tile clip 限制）；**Popup offset 是相对直接父布局的（2026-09-08 33291d1 真机实锤）**：按窗口绝对坐标传 offset 会随 tile 位置整体错位（预览跑到条下/条中），必须减去父容器 boundsInWindow 原点。
+- **长短不一的同步重播**：全播完（allEnded）→ 全局 seek(0) 重播；**部分路播完（短路先 ENDED）→ 点短路自身 tile 走单路重看并变独立路**（`toggleSourcePlay` 的 atEnd 分支：seek(0)+play、脱同步）。`onToggleSourcePlay` 同步档分支必须把 `coordinator.isSourceEnded(sourceId)` 也纳入单路重看，否则短路走全局 togglePlayback → `allActiveSourcesReady()` 恒 false → 卡「等待准备」。
+- **工具栏自动循环（autoReplay）**：随会话存档恢复（退出时保存当前开关值，新会话 `loadVideos` 才重置）。同步档 = 同步集合全部非独立路 ENDED 才整体回 0；异步档/独立路 = 各自 ENDED 各自回 0，走 `coordinator.replaySource`（不改 detached 标记、不看旧播放态直接 play；走 `seekSource` 会把异步路误转独立且 ENDED 路落成暂停停首帧）；按路节流 800ms 防多路连续 ENDED 互吞。⚠ 退出存档前**不得**把 autoReplay 重置为 false（存档写 false、恢复读不回）。
+- **seek 预览**：只在拖动进度条（位移超阈值）时出现；点击（无移动）直接 seek；拖动中缓存命中秒出帧，未命中先占位；手势结束立即清空。预览用窗口级 Popup（不受 tile clip 限制）；**Popup offset 相对直接父布局**——按窗口绝对坐标传会随 tile 位置整体错位，必须减父容器 `boundsInWindow` 原点。
 
 ### 检查页与证据
 
@@ -100,7 +100,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 ### UI 组件规格
 
 - 工具条三段式：左固定「播放全部」、右固定「切换布局」，中间滑动区顺序 = 同步/异步 → 同步恢复 → 视频循环播放 → 音量 → 亮度 → 屏幕方向 → 控制 → 检查；「检查」是检查页唯一入口。
-- 工具条胶囊（2026-09-11）：竖屏浮在工作区之上的屏幕底部（`ToolbarCapsule`：`shapes.large` 16dp 圆角 + surfaceContainerHigh 不透明 + shadowElevation 3，高 48dp、上下外边距 8dp、宽屏上限 560dp），内容底部内缩 `ToolbarScrollInset`=脚位+16（滚到底时胶囊落进空档，对标参考实现 `_kFuncBarInset`）；**不做毛玻璃**（Compose blur 糊自身内容不是下层视频）。自动隐藏同参考实现 `HideOnScroll` 语义：手指向下滚→滑出、向上滚/到顶→滑回，隐藏态不接收点击；紧凑同屏/同画布/横屏/闪烁无滚动可挂，改由播放态驱动同一动画（播放中隐藏、暂停回来）——要改回「底部预留空间」只动这一处。检查页与控制面板打开时胶囊让位。
+- **工具条胶囊**：竖屏浮在工作区之上的屏幕底部（`ToolbarCapsule`：`shapes.large` 16dp 圆角 + surfaceContainerHigh 不透明 + shadowElevation 3，高 48dp、上下外边距 8dp、宽屏上限 560dp），内容底部内缩 `ToolbarScrollInset` = 脚位+16。**不做毛玻璃**（Compose blur 糊的是自身内容不是下层视频）。自动隐藏走 `HideOnScroll` 语义（向下滚滑出、向上滚或到顶滑回，隐藏态不接点击）；紧凑同屏/同画布/横屏/闪烁无滚动可挂，改由播放态驱动同一动画（播放中隐藏、暂停回来）。检查页与控制面板打开时胶囊让位。
 - 工具条弹层方向按位置定：竖屏胶囊在底部，音量/亮度 popover 从按钮**上方**弹出（横屏仍在按钮左侧）。
 - 音量/亮度 popover：320dp（coerceAtMost maxWidth-16），锚定对应工具条按钮（竖屏水平居中、横屏贴列左缘），surfaceContainerLowest(alpha 0.88)；单路音量条嵌对应 tile 底部控制层上方。三条音量 bar 共享规格：圆角 12dp、高 40dp、左右 padding 12dp、间距 10dp、图标 20dp、数值区 42dp。
 - 面板内触发的操作反馈用面板内嵌状态行 panelMessage（顶层 Snackbar 会被浮层/Sheet 遮挡），3.5s 自动清除且撤销暂存随之作废；Snackbar 保留给导入/导出等非面板场景。跨屏瞬时反馈走 MainActivity 顶层 TopLevelSnackbarHost（window-level Popup，能盖过 Dialog/BottomSheet 窗口）；Snackbar 滑动关闭超阈值触发且保留撤销动作。
@@ -120,10 +120,10 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - **SurfaceView 裁剪限制**：SurfaceView 是独立 Surface，不能像普通视图一样可靠参与父容器的裁剪、位移与叠放；同画布裁剪拼接路径必须使用 TextureView（HDR/DV 兼容性需真机验证）。
 - **旋转黑屏终局**：非 SDR 视频走 SurfaceView（surfaceClass=SurfaceView），media3 内置 `PlayerView$Api34.setSurfaceLifecycleToFollowsAttachment`（1.8.1 起存在，SDK 34+ 生效）接管旋转；重绑是毒药（clearVideoSurfaceView→setVideoSurfaceView 会引爆 ERROR_CODE_UNSPECIFIED），重建兜底已删；VideoPreview 以方向变化为强制重绑信号（orientationKey），onRelease 先 setPlayer(null) 断绑再随重组重绑，Media3 PlayerView 需 setEnableComposeSurfaceSyncWorkaround(true)；rebuildAllPlayers()（applyDecoderMode 抽出：释放全部重建 + restorePerSourcePlaybackState + restorePositionAfterReload）用于解码切换/换源；Popup 层级低于 Dialog 窗口，Dialog 内反馈须内嵌或 AlertDialog；横屏挖孔 displayCutout 推离右置工具条，右锚面板同步 windowInsetsPadding(displayCutout)。
 - **检查页表面归还**：检查页的 4 路 VideoPreview 是瞬态表面（`transientSurface=true`，不登记），与工作区 PlayerView 抢同一批 player；瞬态表面拆绑时 `pv.player=null` 会把 player 的 video surface 清成 null，必须把工作区那只 view **先 `player=null` 再赋回原 player** 才算真重绑——`PlayerView.setPlayer` 对同一实例直接早退（media3 1.8.1 字节码 `this.player == player → return`），早退则 surface 永不归还、工作区黑一帧（落地闪真根因）。诊断看运行日志 `pv:<id> release ... transient=` 与 `pv:<id> handback rebound=`。
-- 返回预测动效（设置→播放→「返回预测」，默认关）：单一真源 `navigation/PredictiveBackMotion`，AOSP 跨 Activity 两段式——手势段离场页缩 0.9 + 右移 5%−8dp + 设备真实窗口圆角（`WindowInsets.getRoundedCorner`，API 31+，取不到回退常量），底层 3% 视差 + 恒定 scrim；提交段 450ms 飞出（整页+96dp）且 alpha 前 20% 清零，**换页在动画末尾执行**；跟手曲线 `PathInterpolator(0.1,0.1,0,1)`；取消段 240ms 滑回、不导航不存盘。曾改为纯位移翻页模型（2026-09-10），已按用户要求撤回。
-- 落地闪两条真根因（勿再退回）：① 复位时机——`setPredictiveProgress(0f)` 一旦排在导航之前，`performBack` 携带的 `pause()`/`saveSession()` 慢帧（日志实锤 jank 108ms）就把「恢复 identity 的离场页」画在屏幕上，必须**先换页、后复位**；② 变换归属——变换只认手势开始时定性的 `predictiveClosingDest`（离场页），不认实时 `page`，否则残留 progress 会把刚上台的页面错变换。复位（progress 与 fling 一起，fling 控制离场页 alpha，=1 时 alpha=0）还须等**换页真正落地**——组合感知到 destination 变化那一轮，实测比 commit 晚 31~60ms；抢跑会让离场页恢复 alpha 停在屏幕上几帧（`d51df26`）。
-- 黑帧定性与预热门控（录屏抽帧实锤，别再回退）：player 的 video surface 在两个 View 之间搬动 = 解码器 flush + 从关键帧重解，暂停态也一样，这段是**纯黑 80~150ms**（61.6fps 抽帧量到 4 帧全黑 + 81ms 黑段）；所以「归还时机」怎么挪都只是把黑帧搬到哪里露出，不解决。现契约：① 手势一开始（progress 首次 >0、检查页仍整页盖着工作区）就 `WorkspaceSurfaceRegistry.reclaimToWorkspace()` 收回表面并按帧逐路重绑；② 提交滑出**起跳前**必须 `awaitWorkspaceWarm`——等工作区每路真的渲染出新帧（信号=已有 `VideoFrameMetadataListener` → `PlaybackPerformanceTracker.lastRenderAtMs()`，上限 `SURFACE_WARM_TIMEOUT_MS=250ms`，超时照常滑出），日志 `flip: warm[fling|leave] ready=… waited=…ms`；③ 非手势离开检查页（返回键/箭头）走 `leaveInspectionWarmed()`，已预热时**同步换页**（走协程会让调用方在换页前复位进度，检查页弹回全屏=再造一次闪）；④ 手势取消（含提交动画被接管）`reacquireTransient()` 把表面还给检查页瞬态 View，否则页内改冻结位置不再出帧。彻底解（尚未做，用户拍板后置）：检查页不再持有活表面，进页时逐路 PixelCopy/getBitmap 抓帧显示位图，过渡期一次都不搬表面。
-- **不上 NavHost（2026-09-10 定，勿再提重构）**：底层页（项目库/工作区）必须常驻组合才能让 PlayerView 表面全程不搬迁，而 NavHost 会真正卸载离场页从而触发重绑（=黑帧）；其返回栈/深链/状态保存三个收益本项目全用不到，且官方明说「拦截根 Activity 返回会禁用回桌面动画」。代价是手写方须自己维护「动画跑完→换页→复位」的严格顺序。逐帧状态用 `flip: fling/end p=… f=… closing=… dest=…` 打进运行日志（真机实锤：commit 时 `progress=1.0` = 复位不再早于导航）。
+- **返回预测动效（设置→播放→「返回预测」，默认关）**：单一真源 `navigation/PredictiveBackMotion`，AOSP 跨 Activity 两段式——手势段离场页缩 0.9 + 右移 5%−8dp + 设备真实窗口圆角（`WindowInsets.getRoundedCorner`，API 31+，取不到回退常量），底层 3% 视差 + 恒定 scrim；提交段 450ms 飞出（整页+96dp）且 alpha 前 20% 清零、**换页在动画末尾执行**；跟手曲线 `PathInterpolator(0.1,0.1,0,1)`；取消段 240ms 滑回、不导航不存盘。勿改成纯位移翻页模型（曾试过，已撤回）。
+- **落地闪两条真根因（勿再退回）**：① 复位时机——必须**先换页、后复位**；`setPredictiveProgress(0f)` 排在导航之前会把「恢复 identity 的离场页」画上屏幕（`performBack` 携带的 `pause()`/`saveSession()` 慢帧）。② 变换归属——变换只认手势开始时定性的 `predictiveClosingDest`（离场页），不认实时 `page`，否则残留 progress 会错变换刚上台的页面。复位（progress 与 fling 一起，fling 控制离场页 alpha）还须等**换页真正落地**——组合感知到 destination 变化比 commit 晚 31~60ms，抢跑会让离场页停在屏幕上几帧。
+- **黑帧定性与预热门控（勿再退回）**：player 的 video surface 在两个 View 之间搬动 = 解码器 flush + 从关键帧重解（暂停态同样），这段是**纯黑 80~150ms**；挪「归还时机」只是把黑帧搬到别处露出，不解决。现契约：① 手势一开始（progress 首次 >0、检查页仍盖着工作区）就 `WorkspaceSurfaceRegistry.reclaimToWorkspace()` 收回表面并逐路重绑；② 提交滑出**起跳前** `awaitWorkspaceWarm`——等工作区每路真渲染出新帧（信号 = `PlaybackPerformanceTracker.lastRenderAtMs()`，上限 `SURFACE_WARM_TIMEOUT_MS=250ms`，超时照常滑出），日志 `flip: warm[fling|leave] ready=… waited=…ms`；③ 非手势离开（返回键/箭头）走 `leaveInspectionWarmed()`，已预热时**同步换页**（走协程会让调用方在换页前复位进度）；④ 手势取消（含提交动画被接管）`reacquireTransient()` 把表面还给检查页瞬态 View，否则页内改冻结位置不再出帧。彻底解（后置）：检查页不持有活表面，进页时逐路 PixelCopy 抓帧显示位图。
+- **不上 NavHost（勿再提重构）**：底层页（项目库/工作区）必须常驻组合，PlayerView 表面才能全程不搬迁；NavHost 会真正卸载离场页触发重绑（=黑帧），其返回栈/深链/状态保存本项目全用不到，官方也明说「拦截根 Activity 返回会禁用回桌面动画」。代价是手写方须自己维护「动画跑完→换页→复位」的严格顺序（逐帧状态打 `flip:` 日志便于核对）。
 
 ### 数据与构建验证
 
