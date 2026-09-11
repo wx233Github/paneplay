@@ -105,7 +105,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 ## 诊断运行日志（2026-09-08 起料齐全）
 
-**运行日志 = 应用内手动开关（设置→诊断），与构建类型无关，纯手机可导出（不需 adb）**。基标：`RuntimeLog`（内存环形缓冲 CAP=2000 + 异步落盘 filesDir/runtime.log）。标记命名：`player:`(playbackState,来自 Listener)、`buffer:start/end`(显式缓冲，附 `spinner`=转圈可见 `seekAligned`=seek对齐，同转圈策略同源；顺带 `dec=`硬软解/解码器/fps/lost)、`bitrate:`(码率 READY 触发一次)、`coord:`(onDiagnostic drift/reseek)、`hb pos=…|rN:state硬软fps(src:帧率)`(2.5s 心跳，画解码墙时间线，替代无电脑时的 logcat)、`jank[@workspace/settings]`、`activity:configChange`。**需要硬件解码证据但无电脑时**：READ_LOGS 普通应用拿不到，只能靠 `hb`/`buffer` 的 fps 下降推断解码墙。空 computer 场景：运行日志是唯一采集通道。
+**运行日志 = 应用内手动开关（设置→诊断），与构建类型无关，纯手机可导出（不需 adb）**。基标：`RuntimeLog`（内存环形缓冲 CAP=2000 + 异步落盘 filesDir/runtime.log）。标记命名：`player:`(playbackState,来自 Listener)、`buffer:start/end`(显式缓冲，附 `spinner`=转圈可见 `seekAligned`=seek对齐，同转圈策略同源；顺带 `dec=`硬软解/解码器/fps/lost)、`bitrate:`(码率 READY 触发一次)、`coord:`(onDiagnostic drift/reseek)、`hb pos=…|rN:state硬软fps(src:帧率)`(2.5s 心跳，画解码墙时间线，替代无电脑时的 logcat)、`jank[@workspace/settings]`、`activity:configChange`。**需要硬件解码证据但无电脑时**：READ_LOGS 普通应用拿不到，只能靠 `hb`/`buffer` 的 fps 下降推断解码墙。空 computer 场景：采集面 = 运行日志 **+ 自建应用内探针**（采样器/计数/计时），日志是默认通道而非唯一通道；性能/卡顿类问题优先自建探针取直接读数，别只用加日志行堆轮次。现有探针：`FrameJankSampler`（帧耗时分布/刷新率/慢帧归属）、`MainThreadSampler`（主线程栈采样热点）、`RecompositionProbe`（重组计数与布局耗时）。
 
 ## 实现细节账本（2026-09-06 自记忆库归并）
 
