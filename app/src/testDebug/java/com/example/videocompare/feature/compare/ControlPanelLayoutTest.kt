@@ -7,6 +7,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
@@ -21,6 +23,7 @@ import com.example.videocompare.session.LoopRange
 import com.example.videocompare.ui.theme.VideoCompareTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -177,6 +180,46 @@ class ControlPanelLayoutTest {
     @Config(sdk = [34], qualifiers = "w320dp-h1600dp-xhdpi")
     fun panelNarrowLargeFontFull() {
         renderAtFontScale(2f, "build/roborazzi/panel-narrow-font200-full.png")
+    }
+
+    /**
+     * 折叠分组的**行为**回归门（不只是出图）：默认只展开「同步」，点标题行可展开。
+     *
+     * 面板改折叠形态后，「改布局要先展开播放与显示」是主要交互，标题行必须可点、
+     * 且展开的段内容真的出现。这两点错了在真机上就是「点了没反应」，离线照一张图看不出来。
+     */
+    @Test
+    fun foldSectionsDefaultCollapsedAndExpandOnTap() {
+        renderPanel()
+        composeRule.waitForIdle()
+        // 默认：同步段（参考路）可见，其余两段内容不可见
+        composeRule.onNodeWithText("参考路").assertExists()
+        composeRule.onNodeWithText("布局").assertDoesNotExist()
+        composeRule.onNodeWithText("性能覆盖").assertDoesNotExist()
+        // 点「播放与显示」标题行 → 该段展开，同步段仍开着（多段可同时展开）
+        composeRule.onNodeWithText("播放与显示").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("布局").assertExists()
+        composeRule.onNodeWithText("参考路").assertExists()
+        // 点「覆盖与统计」标题行 → 第三段展开
+        composeRule.onNodeWithText("覆盖与统计").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("性能覆盖").assertExists()
+        // 再点一次可收起
+        composeRule.onNodeWithText("覆盖与统计").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("性能覆盖").assertDoesNotExist()
+    }
+
+    /** 三段全展开的出图（看得见全部内容，用来比对排版而非默认折叠态）。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun panelAllExpanded() {
+        renderPanel()
+        composeRule.onNodeWithText("播放与显示").performClick()
+        composeRule.onNodeWithText("覆盖与统计").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/panel-all-expanded.png")
     }
 
     /**

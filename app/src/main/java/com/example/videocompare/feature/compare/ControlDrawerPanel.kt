@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Repeat
@@ -42,6 +43,7 @@ import com.example.videocompare.ui.theme.rememberReducedMotion
 import androidx.compose.ui.layout.layout
 import com.example.videocompare.diagnostics.RecompositionProbe
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
@@ -59,8 +61,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -145,6 +149,8 @@ internal fun ControlDrawerPanel(
         // 窄屏（<380dp）或大字号（≥1.3x）分段控件与标签同行会挤爆，
         // 退回「标签在上、控件满宽」；宽屏且正常字号才走行内布局
         val inline = maxWidth >= 380.dp && LocalDensity.current.fontScale < 1.3f
+        // 折叠分组状态：可同时展开多个（默认只开「同步」）。属界面状态，不持久化。
+        var expandedSections by remember { mutableStateOf(setOf(0)) }
         Column(
             Modifier
                 .fillMaxWidth()
@@ -159,10 +165,9 @@ internal fun ControlDrawerPanel(
                     RecompositionProbe.recordTime("panelLayout", System.nanoTime() - startedAt)
                     layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
                 }
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // 标题随内容滚动（拍板：不固定）
             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("控制面板", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Box(
@@ -183,7 +188,13 @@ internal fun ControlDrawerPanel(
             }
 
             // ---------------------------------------------------------------- 同步
-            SectionHead("同步", desc = "以参考路（REF）为锚点，其余路按各自偏移对齐")
+            FoldSection(
+                title = "同步",
+                icon = Icons.Default.Sync,
+                desc = "以参考路（REF）为锚点，其余路按各自偏移对齐",
+                expanded = 0 in expandedSections,
+                onToggle = { expandedSections = expandedSections.toggle(0) },
+            ) {
             SettingRow("参考路") {
                 Text(
                     "视频 ${videos.firstOrNull { it.isReference }?.let(::videoNumber) ?: 1} · REF",
@@ -350,9 +361,14 @@ internal fun ControlDrawerPanel(
                     contentPadding = PaddingValues(horizontal = 14.dp),
                 ) { Text("恢复对齐", style = MaterialTheme.typography.labelLarge) }
             }
+            }
 
-            // ---------------------------------------------------------------- 播放与显示
-            SectionHead("播放与显示")
+            FoldSection(
+                title = "播放与显示",
+                icon = Icons.Default.Tune,
+                expanded = 1 in expandedSections,
+                onToggle = { expandedSections = expandedSections.toggle(1) },
+            ) {
             // 自定义步长：与「步长」同行收尾，省一整行
             val stepCustomButton: @Composable () -> Unit = {
                 RowIconButton(Icons.Default.MoreHoriz, "自定义步长") {
@@ -408,9 +424,17 @@ internal fun ControlDrawerPanel(
                 valueRange = 2f..8f,
                 steps = 5,
             )
+            }
 
             // ---------------------------------------------------------------- 画面覆盖
-            SectionHead("画面覆盖", desc = "关闭只隐藏覆盖层，不改变画面尺寸与网格位置")
+            // 第三张卡：覆盖层与统计（标题含「统计」，「重置」行放在卡内不再孤立）
+            FoldSection(
+                title = "覆盖与统计",
+                icon = Icons.Default.Visibility,
+                desc = "关闭只隐藏覆盖层，不改变画面尺寸与网格位置",
+                expanded = 2 in expandedSections,
+                onToggle = { expandedSections = expandedSections.toggle(2) },
+            ) {
             SwitchSetting("视频标识与参数", hint = "角色、分辨率、编码", checked = isVideoOverlayEnabled, onChange = onVideoOverlayEnabledChange)
             SwitchSetting("性能覆盖", hint = "fps 与漂移", checked = performanceOverlayEnabled, onChange = onPerformanceOverlayEnabledChange)
             SwitchSetting("缓冲统计", hint = "重缓冲次数与时长", checked = bufferDetailsVisible, onChange = { bufferDetailsVisible = it })
@@ -440,6 +464,7 @@ internal fun ControlDrawerPanel(
                 TextButton(onClick = onResetPerformance) {
                     Text("重置", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
             }
         }
     }
@@ -497,30 +522,75 @@ internal fun ControlDrawerPanel(
 }
 
 /**
- * 分组标题：次要色小字，不加图标、不加分隔线（层级靠留白与字色拉开，不靠容器）。
- * 2026-09-11 整体重设计：原形态是「主色图标 + 粗体主色标题 + 分隔线」，主色在面板里
- * 出现十余处等于没有强调；现在主色只留给「当前值 / 激活态」。
+ * 折叠分组（方案 C，2026-09-11 拍板）：分组头是一张卡片的标题行，点击展开/收起。
+ *
+ * 为什么用折叠而不是"标题小字 + 留白"：面板有 20 行，仅靠次要色小字标题分段时
+ * 标题与正文视觉权重持平，整片糊成一坨（真机与离线图都坐实）。卡片边界是最省心的
+ * 分段手段，代价是默认只展开一段——要改的项目都在展开的那段里。
+ * 多段可同时展开（集合而非单选），避免"改布局要先收同步"这种来回点击。
  */
 @Composable
-private fun SectionHead(title: String, desc: String = "") {
+private fun FoldSection(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    desc: String = "",
+    content: @Composable () -> Unit,
+) {
     RecompositionProbe.hit("group")
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp)) {
-        Text(
-            title,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 2.dp),
-        )
-        if (desc.isNotEmpty()) {
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
             Text(
-                desc,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                modifier = Modifier.padding(start = 2.dp, top = 2.dp),
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
+            Icon(
+                Icons.Default.ExpandMore,
+                contentDescription = if (expanded) "收起$title" else "展开$title",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp).rotate(if (expanded) 180f else 0f),
+            )
+        }
+        // 高度动画只包住内容：展开/收起时才测量，与面板既有的 animateContentSize 用法一致
+        Column(
+            Modifier.fillMaxWidth().animateContentSize(
+                animationSpec = if (rememberReducedMotion()) snap() else tween(220),
+            ),
+        ) {
+            if (expanded) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
+                    if (desc.isNotEmpty()) {
+                        Text(
+                            desc,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 2.dp, top = 6.dp),
+                        )
+                    }
+                    content()
+                }
+            }
         }
     }
 }
+
+/** 集合开关：读时不可变、写时新建集合（折叠分组状态）。 */
+private fun Set<Int>.toggle(value: Int): Set<Int> = if (value in this) this - value else this + value
 
 /**
  * 行内设置行：左侧 72dp 标签列、右侧控件。
