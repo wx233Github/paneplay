@@ -7,9 +7,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import com.example.videocompare.diagnostics.RecompositionProbe
 import com.example.videocompare.media.VideoMetadata
 import com.example.videocompare.playback.BufferingStats
 import com.example.videocompare.playback.SourceRole
@@ -17,6 +20,7 @@ import com.example.videocompare.playback.StepMode
 import com.example.videocompare.session.LoopRange
 import com.example.videocompare.ui.theme.VideoCompareTheme
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -143,5 +147,34 @@ class ControlPanelLayoutTest {
     fun panelNarrow() {
         renderPanel()
         composeRule.onRoot().captureRoboImage("build/roborazzi/panel-narrow.png")
+    }
+
+    /**
+     * 滚动 5 次，看内容被重新测量多少次。
+     *
+     * 这是一个**离线回归门**：面板从 LazyColumn（条目进出视口就要重测一整屏）改成
+     * Column + verticalScroll 后，滚动应该只平移、不再触发内容测量。数字大了就说明
+     * 惰性/重组又回来了，不用装到真机上才有感觉。开关日志时会把结果打进运行日志。
+     */
+    @Test
+    fun scrollMeasuresContentFewTimes() {
+        renderPanel()
+        composeRule.waitForIdle()
+        // 首帧必须量到（证明探针真的在工作，否则下面的 0 次毫无意义）
+        val initial = RecompositionProbe.drain()
+        assertTrue("首帧未量到面板布局，探针没生效：$initial", initial?.contains("panelLayout") == true)
+        val initialCount = Regex("panelLayout n=(\\d+)").find(initial!!)!!.groupValues[1].toInt()
+        repeat(5) {
+            composeRule.onRoot().performTouchInput { swipeUp() }
+            composeRule.waitForIdle()
+        }
+        // 滑动期间：0 次（Column + verticalScroll 只平移，不再重测内容）
+        val afterScroll = RecompositionProbe.drain()
+        val scrollCount = afterScroll?.let { Regex("panelLayout n=(\\d+)").find(it)?.groupValues?.get(1)?.toInt() } ?: 0
+        println("PANEL_SCROLL_MEASURE initial=$initialCount scroll=$scrollCount raw=$afterScroll")
+        assertTrue(
+            "滚动 5 次重测内容 $scrollCount 次（应远小于 5 次）: $afterScroll",
+            scrollCount <= 1,
+        )
     }
 }
