@@ -635,7 +635,17 @@ fun CompareScreen(
     }
     // 工作区页变换（单一 graphicsLayer 不换块，换块会重建 RenderNode 闪帧）：
     // WORKSPACE=离场页（缩到 0.9+圆角，提交段飞出+淡出）；INSPECT=工作区作底层带视差
-    val flipModifier = Modifier.graphicsLayer {
+    //
+    // 条件化：返回预测默认关、手势未开始时这三个分支全落在 identity——但 graphicsLayer
+    // 一旦挂上就是**真图层**：整屏内容先画进一个离屏 RenderNode，且任何跨图层坐标查询
+    // （localBoundingBoxOf / touchBoundsInRoot / boundsInWindow）走到这里都要重算一次矩阵
+    // （reset + translate + rotateX/Y/Z + scale + timesAssign，每次 new 两个 float[16]）。
+    // 真机日志里 "updateMatrix ← rectInParent" 只出现在滑动段（静置 0.0%），可见这笔钱是按
+    // 「一次查询」计费的；根节点上白付的一层会影响全树的每一次查询。
+    // 只在手势确实可能变换时挂：predictiveFlipOn（底层视差/检查页离场）或工作区确实是本赛季离场页。
+    val flipActive = predictiveFlipOn ||
+        (page == ComparePage.WORKSPACE && predictiveClosing == AppDestination.COMPARE)
+    val flipModifier = if (flipActive) Modifier.graphicsLayer {
         val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
         val f = predictiveFling.value
         if (page == ComparePage.WORKSPACE && predictiveClosing == AppDestination.COMPARE) {
@@ -648,18 +658,16 @@ fun CompareScreen(
             shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p, deviceCornerRadiusDp).dp)
             clip = true
             shadowElevation = 0f
-        } else if (predictiveFlipOn) {
+        } else {
             // 底层视差：左偏 3% 随手势滑回原位。提交段把 progress 连续补到 1 → 自然归位，
             // 不在落地帧突跳（progress 直接归 0 会让底层从 −2% 一帧弹回原位 = 落地闪机理之一）
             translationX = PredictiveBackMotion.backgroundParallaxFraction(p) * size.width
             scaleX = 1f; scaleY = 1f; alpha = 1f
             clip = false
             shadowElevation = 0f
-        } else {
-            // 静止：恒 identity
-            scaleX = 1f; scaleY = 1f; alpha = 1f
-            translationX = 0f; clip = false; shadowElevation = 0f
         }
+    } else {
+        Modifier
     }
     // 检查页覆盖层专用滑出变换：它只在检查页存在，无条件走离场分支——
     // 复用按 page 分支的 flipModifier 会落进底层分支（叠加效果的根源）

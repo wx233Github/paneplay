@@ -177,9 +177,16 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 # 重组可跳过性报告（无需真机）：产出 app/build/compose_compiler/
 # 看 app_quick-composables.txt：`restartable skippable` 后面列出的 unstable/unused 参数
 ./gradlew compileQuickKotlin --max-workers=2 --rerun-tasks
+
+# 离线出图（无需真机）：控制面板/工具条等 Compose 组件渲染成 png，出图在 app/build/roborazzi/
+# ⚠ 必须用 **debug** 变体：只有 debug 才带 ui-test-manifest 的 ComponentActivity；
+#   用 testQuickUnitTest 会报「Unable to resolve activity for Intent … ComponentActivity」
+./gradlew testDebugUnitTest --tests "*ControlPanelLayoutTest*" --max-workers=2 -Proborazzi.test.record=true
 ```
 
-> 本机无 Android 设备，Compose 编译器报告是验证「某处是否每拍重组」的离线通道之一（另一条是运行期 `RecompositionProbe`）：`unused` 参数可直接删，`unstable` 参数在强跳过模式下按引用比较，实例每拍重建即跳过失败。
+> **本机无设备时的离线视觉通道**：Roborazzi（Robolectric NATIVE 图形）能把 Compose 组件真渲染成 png（`app/src/testDebug/java/.../ControlPanelLayoutTest.kt`，含 390dp/320dp 两档）。改面板结构/字号/间距后先在这里出图用眼睛比，不必装包看真机。注意非 Compose 依赖要挡：面板测试用 `Proxy` 造了一个假 `Player`（只读 id/角色/元数据，不解码）。
+>
+> 其他离线通道：Compose 编译器报告（是否每拍重组）、`RecompositionProbe` 运行期计时、`testQuickUnitTest` 里的纯逻辑单测。
 
 产物：`app/build/outputs/apk/quick/app-arm64-v8a-quick.apk`（调试）、`.../release/app-arm64-v8a-release.apk`（分发）。`targetAbi` 可换 `armeabi-v7a`/`x86`/`x86_64`；不传则构建全部 ABI + 通用包，仅用于最终分发。
 
@@ -187,7 +194,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 ## 真机待验（2026-09-11）
 
-> 本机无 Android 设备，验证靠用户装包录日志回传。当前待验证包：`app/build/outputs/apk/quick/app-arm64-v8a-quick.apk`（MD5 `aee25c09ebaf357a8633c70124428dd7`）。
+> 本机无 Android 设备，验证靠用户装包录日志回传。当前待验证包：`app/build/outputs/apk/quick/app-arm64-v8a-quick.apk`（MD5 `197f21a244a62bab7aa12b3a027ef879`）。
 >
 > ⚠ 日志别放 `app/build/outputs/apk/quick/`：`assembleQuick --rerun-tasks` 会清空该目录（已踩过，两份日志被构建删掉）。放 `/root/runtime-logs/`。
 
@@ -209,6 +216,12 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 - `hot` 行三段链里**第二段**（首个非管线调用方）——已把 `NodeCoordinator`/`LayoutNode`/`GraphicsLayerOwnerLayer`/`AndroidComposeView`/`AndroidUiDispatcher` 列为管线类跳过，第二段直接就是发起者：`LayoutCoordinatesKt.boundsInWindow`（语义或我们）、`SemanticsNode.getTouchBoundsInRoot`、`SemanticsModifierNodeKt.touchBoundsInRoot`、`PointerInputEventProcessor`、还是别的
 - `recomp … panelLayout n=/avg=/max=` 与 `coords`——**panelLayout 是唯一一项由我方探针直接量我方代码的读数**（滑动期 avg 10~17ms、max 38~45ms，单这一项就超过 120Hz 一帧的 8.3ms 预算），优先级高于追坐标链归属
+
+**本轮已改（待真机看效果）**：
+
+- 控制面板滚动容器：`LazyColumn`（5 个粗 item，惰性收益为零，条目进出视口就要重测一整屏）→ `Column + verticalScroll`（滚动只是平移，只首次/尺寸变化才测量）。
+- 页面根 `graphicsLayer` 条件化：返回预测默认关时它是恒 identity，但挂上就是真图层（离屏 RenderNode）且跨图层坐标查询走到它就要重算矩阵；现只在 `predictiveFlipOn` 或工作区确实是本赛季离场页时挂。
+- 出图核对：`./gradlew testDebugUnitTest --tests "*ControlPanelLayoutTest*" -Proborazzi.test.record=true` → `app/build/roborazzi/panel-top.png`（390dp）与 `panel-narrow.png`（320dp）；临时把面板宽度压到 260dp（`Box(Modifier.fillMaxSize().width(260.dp))`）出图可替代真机窄屏验字。
 
 **面板布局重的离线线索（已核字节码，待真机对照）**：M3 1.3.1 的 `SegmentedButton` 同时用了三种昂贵手段——①`Modifier.width(IntrinsicSize.Min)`（内在测量，O(子树) 重复测量，日志里 `LayoutIntrinsics_androidKt.minIntrinsicWidth ⟸ NodeMeasuringIntrinsics$DefaultIntrinsicMeasurable.measure-BRTryo0` 即此）；②`SegmentedButtonContentMeasurePolicy` 对每个子项做**两趟 measure**；③每个按钮带 `Animatable` + `createCompositionCoroutineScope`。控制面板有 4 个分段行（`seg=3~4`/窗）、设置页 3 个。我方代码零处 `IntrinsicSize`（已 grep）。
 

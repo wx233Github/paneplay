@@ -37,6 +37,8 @@ class UiLayoutTest {
                         onDisplayModeChange = {},
                         isPlaying = false,
                         onPlayPause = {},
+                        allSourcesAsync = false,
+                        onScopeChange = {},
                         onSyncRestore = {},
                         audioVolumePercent = 80,
                         onAudioVolumeChange = {},
@@ -44,6 +46,7 @@ class UiLayoutTest {
                         onMuteChange = {},
                         brightness = 0.5f,
                         onBrightnessChange = {},
+                        onToggleScreenOrientation = {},
                         onOpenControl = {},
                         onOpenInspect = {},
                     )
@@ -65,6 +68,8 @@ class UiLayoutTest {
                         onDisplayModeChange = {},
                         isPlaying = false,
                         onPlayPause = {},
+                        allSourcesAsync = false,
+                        onScopeChange = {},
                         onSyncRestore = {},
                         audioVolumePercent = 80,
                         onAudioVolumeChange = {},
@@ -72,6 +77,7 @@ class UiLayoutTest {
                         onMuteChange = {},
                         brightness = 0.5f,
                         onBrightnessChange = {},
+                        onToggleScreenOrientation = {},
                         onOpenControl = {},
                         onOpenInspect = {},
                     )

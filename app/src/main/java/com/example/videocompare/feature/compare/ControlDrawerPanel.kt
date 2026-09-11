@@ -2,7 +2,8 @@ package com.example.videocompare.feature.compare
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -133,7 +134,7 @@ internal fun ControlDrawerPanel(
     onPerformanceOverlayEnabledChange: (Boolean) -> Unit,
     isFrameOperationRunning: Boolean,
     activeOperationMessage: String?,
-    /** 外层 Column 的高度约束：LazyColumn 必须拿到有界高度才真正惰性滚动 */
+    /** 外层 Column 的高度约束：滚动容器必须拿到有界高度才能滚动（面板顶部贴工具条、底部到屏底） */
     modifier: Modifier = Modifier,
     onClose: () -> Unit,
 ) {
@@ -144,8 +145,13 @@ internal fun ControlDrawerPanel(
     var stepDraft by remember { mutableStateOf(stepMs.toString()) }
     RecompositionProbe.hit("panel")
 
-    LazyColumn(
-        modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
+    Column(
+        modifier.fillMaxWidth()
+            // 面板滚动不用 LazyColumn：这里只有 5 个粗 item（一个 item 就是一整组，一屏重），
+            // 惰性没有收益，反而条目进出视口就要重测一整屏——真机探针实测滑动期
+            // panelLayout avg 10~17ms / max 38~45ms，单发就吃掉 120Hz 一帧的预算。
+            // Column + verticalScroll 只在首次/尺寸变化时测量，滚动本身只是平移。
+            .verticalScroll(rememberScrollState())
             // 布局耗时探针：滑动时组合不重跑（recomp 计数已证），但布局每帧都会跑。
             // 用来区分「Compose 测量/布局慢」与「绘制或 RenderThread 慢」。
             .layout { measurable, constraints ->
@@ -153,11 +159,13 @@ internal fun ControlDrawerPanel(
                 val placeable = measurable.measure(constraints)
                 RecompositionProbe.recordTime("panelLayout", System.nanoTime() - startedAt)
                 layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
-            },
+            }
+            // 原 contentPadding(bottom = 12dp) 与容器 padding 合并到内容侧
+            .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
     ) {
-        item {
+        // 下面五个 run 块原为 LazyColumn 的 item{}（惰性收益为零，改普通块后测量一次到位）
+        run {
             // 标题随内容滚动（拍板：不固定，回到旧行为）
             Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("控制面板", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -170,12 +178,12 @@ internal fun ControlDrawerPanel(
                 }
             }
         }
-        item {
+        run {
             if (isFrameOperationRunning || activeOperationMessage != null) {
                 Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelMedium)
             }
         }
-        item {
+        run {
         DrawerGroup(Icons.Default.Sync, "同步", desc = "以参考路（REF）为锚点，其余路按各自偏移对齐") {
             SettingInlineRow(
                 label = "参考路",
@@ -335,7 +343,7 @@ internal fun ControlDrawerPanel(
         }
 
         }
-        item {
+        run {
         DrawerGroup(Icons.Default.Tune, "播放与显示") {
             DrawerSegRow(
                 label = "布局",
@@ -419,7 +427,7 @@ internal fun ControlDrawerPanel(
         }
 
         }
-        item {
+        run {
         DrawerGroup(Icons.Default.Visibility, "画面覆盖", desc = "关闭只隐藏覆盖层，不改变画面尺寸与网格位置") {
             DrawerSwitchRow("视频标识与参数", hint = "角色、分辨率、编码", checked = isVideoOverlayEnabled, onChange = onVideoOverlayEnabledChange)
             DrawerSwitchRow("性能覆盖", hint = "fps 与漂移", checked = performanceOverlayEnabled, onChange = onPerformanceOverlayEnabledChange)

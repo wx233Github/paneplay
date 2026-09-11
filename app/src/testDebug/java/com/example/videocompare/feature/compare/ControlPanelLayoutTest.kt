@@ -1,0 +1,147 @@
+package com.example.videocompare.feature.compare
+
+import android.net.Uri
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import com.example.videocompare.media.VideoMetadata
+import com.example.videocompare.playback.BufferingStats
+import com.example.videocompare.playback.SourceRole
+import com.example.videocompare.playback.StepMode
+import com.example.videocompare.session.LoopRange
+import com.example.videocompare.ui.theme.VideoCompareTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.lang.reflect.Proxy
+
+/**
+ * 控制面板离线渲染（本机无设备时的视觉验证通道）。
+ *
+ * 用途：面板改结构（滚动容器、字号、间距、控件增删）后在这里出图，用眼睛比对，
+ * 不再依赖「装包→滑动→导出日志」。跑法：
+ * `./gradlew testDebugUnitTest --tests "*ControlPanelLayoutTest*" -Proborazzi.test.record=true`
+ * （debug 变体才有 ui-test-manifest 的 ComponentActivity，quick 变体没有 → 会报
+ * 「Unable to resolve activity」，这是踩过的坑）。
+ * 出图：`app/build/roborazzi/` 下的 png。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w390dp-h844dp-xhdpi")
+@UnstableApi
+class ControlPanelLayoutTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    /** 面板只读 id / isReference / role / metadata，不碰 player，用代理挡掉真实播放器 */
+    private fun fakePlayer(): Player = Proxy.newProxyInstance(
+        Player::class.java.classLoader,
+        arrayOf(Player::class.java),
+    ) { _, method, _ ->
+        when (method.returnType) {
+            Boolean::class.javaPrimitiveType -> false
+            Int::class.javaPrimitiveType -> 0
+            Long::class.javaPrimitiveType -> 0L
+            Float::class.javaPrimitiveType -> 0f
+            else -> null
+        }
+    } as Player
+
+    private fun videos(count: Int): List<CompareVideo> = List(count) { index ->
+        CompareVideo(
+            id = "video-$index",
+            uri = Uri.parse("content://fake/video-$index.mp4"),
+            player = fakePlayer(),
+            isReference = index == 0,
+            metadata = VideoMetadata(
+                width = 1920,
+                height = 1080,
+                mimeType = "video/avc",
+                codecString = "avc1.640028",
+                frameRate = if (index % 2 == 0) 30f else 24f,
+                displayName = "sample-$index.mp4",
+                bitrateBps = 8_000_000L,
+            ),
+            role = if (index == 0) SourceRole.REF else SourceRole.UPSCALE,
+        )
+    }
+
+    private fun renderPanel() {
+        composeRule.setContent {
+            VideoCompareTheme {
+                Box(Modifier.fillMaxSize()) {
+                    ControlDrawerPanel(
+                        videos = videos(4),
+                        stepMs = 5_000L,
+                        stepMode = StepMode.TIME,
+                        stepFrames = 1,
+                        referenceFrameRate = 30f,
+                        playbackSpeed = 1f,
+                        onPlaybackSpeedChange = {},
+                        holdSpeed = 2f,
+                        onHoldSpeedChange = {},
+                        onStepModeChange = {},
+                        liveComparisonMode = LiveComparisonMode.SYNC,
+                        onLiveComparisonModeChange = {},
+                        blinkIntervalMs = 500L,
+                        onBlinkIntervalChange = {},
+                        displayMode = ComparisonDisplayMode.SPLIT,
+                        onDisplayModeChange = {},
+                        offsetsMs = mapOf("video-1" to 100L, "video-2" to -40L),
+                        loopDraftStartMs = 12_000L,
+                        loopDraftEndMs = 20_000L,
+                        loopRanges = listOf(LoopRange(1_000L, 9_000L, note = "开场")),
+                        activeLoopIndex = 0,
+                        onSetLoopStart = {},
+                        onSetLoopEnd = {},
+                        onAddLoop = {},
+                        onToggleLoop = {},
+                        onDeleteLoop = {},
+                        onClearLoop = {},
+                        sourceCount = 4,
+                        panelMessage = null,
+                        panelMessageAction = null,
+                        onPanelMessageAction = {},
+                        onSyncRestore = {},
+                        onStepChange = {},
+                        onStepFramesChange = {},
+                        onOffsetChange = { _, _ -> },
+                        bufferingStats = mapOf("video-0" to BufferingStats(2, 1_200L)),
+                        onResetPerformance = {},
+                        isVideoOverlayEnabled = true,
+                        onVideoOverlayEnabledChange = {},
+                        performanceOverlayEnabled = false,
+                        onPerformanceOverlayEnabledChange = {},
+                        isFrameOperationRunning = false,
+                        activeOperationMessage = null,
+                        modifier = Modifier.fillMaxSize(),
+                        onClose = {},
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun panelTop() {
+        renderPanel()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/panel-top.png")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
+    fun panelNarrow() {
+        renderPanel()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/panel-narrow.png")
+    }
+}
