@@ -1931,7 +1931,11 @@ internal fun VideoPane(
                                 Spacer(Modifier.width(16.dp))
                                 Box(
                                     Modifier.size(50.dp).background(Color.Black.copy(alpha = 0.28f), androidx.compose.foundation.shape.CircleShape)
-                                        .clickable { controls.onToggleSourcePlay(video.id) },
+                                        // 无涟漪：圆形按钮上的默认方形涟漪与这一层的观感不符（同静音键）
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                        ) { controls.onToggleSourcePlay(video.id) },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     val icon = when {
@@ -1972,7 +1976,11 @@ internal fun VideoPane(
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             // 点音量条自身即关闭（此前只有点其他视频/其他区域才能关）
                             modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 0.dp).offset(y = (-56).dp)
-                                .clickable { controls.onSourceVolumeOpenChange(null) },
+                                // 无涟漪：点击面是「点空白处收起」，不该闪一整条（未裁剪 → 矩形涟漪）
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) { controls.onSourceVolumeOpenChange(null) },
                         ) {
                             PopoverSliderBar(
                                 icon = { Icon(Icons.AutoMirrored.Filled.VolumeUp, "音量", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) },
@@ -2049,10 +2057,21 @@ internal fun VideoPane(
                             )
                             Box {
                                 Box(
-                                    Modifier.combinedClickable(
-                                        onClick = { controls.onToggleMute(video.id) },
-                                        onLongClick = { controls.onSourceVolumeOpenChange(video.id); moreMenuOpen = false; speedMenuOpen = false },
-                                    ).size(44.dp),
+                                    Modifier.size(44.dp)
+                                        // 反馈形态照视频表面上的其他控件：无涟漪、无背景块。
+                                        // 原先用 combinedClickable 默认参数 → 点一下会闪一块圆角矩形
+                                        // （indication 默认 LocalIndication；此处在深色视频上呈方形暗色块，
+                                        // 与播放/步进/更多等控件观感不一致）
+                                        .combinedClickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = { controls.onToggleMute(video.id) },
+                                            onLongClick = {
+                                                controls.onSourceVolumeOpenChange(video.id)
+                                                moreMenuOpen = false
+                                                speedMenuOpen = false
+                                            },
+                                        ),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(if (controls.isSourceMuted(video.id)) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, "静音", tint = Color.White, modifier = Modifier.size(20.dp))

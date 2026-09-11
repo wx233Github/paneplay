@@ -86,7 +86,15 @@ class ChoicePillGroupScope internal constructor(
                 .defaultMinSize(minWidth = itemMinWidth)
                 .height(40.dp)
                 .clip(MaterialTheme.shapes.large)
-                .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                // 未选中也要有一层浅色底片（参考图：选项是"浅色块"，选中项在其上填色）——
+                // 纯透明的话在浅色卡面上只剩文字，成排看像散落的文字而不是一组选项
+                .background(
+                    when {
+                        !enabled -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)
+                        selected -> MaterialTheme.colorScheme.primaryContainer
+                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                    },
+                )
                 .clickable(enabled = enabled, onClick = onClick),
             // 刻意不加水平内边距：选中片应撑满该选项的整格（参考图里片比文字宽），
             // 文字由 Box 居中；长标签靠 maxLines=1 + Ellipsis 兜底
@@ -134,7 +142,10 @@ fun ChoicePillItem(
         modifier
             .height(40.dp)
             .clip(MaterialTheme.shapes.large)
-            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerHighest,
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
