@@ -81,31 +81,28 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 | 配置 | 值 | 依据 / 原因 |
 |------|-----|-------------|
-| LoadControl `minBuffer=maxBuffer` | 10s | 官方 issue #4014 + Akamai：min≠max 是 bursty 行为（装满→耗尽→重装），min=max 的 drip-style 显著减少 rebuffer |
-| LoadControl `maxBuffer` | ≥ 10s | 官方 issue #4014：maxBuffer 太小放不下一个完整 GOP（720p 常见 2~4s）会无限停滞 |
+| LoadControl `minBuffer=maxBuffer` | 10s | min≠max 是 bursty 行为（装满→耗尽→重装），min=max 的 drip-style 减少 rebuffer；maxBuffer 太小放不下一个完整 GOP（720p 常见 2~4s）会无限停滞（官方 issue #4014 + Akamai） |
 | LoadControl `bufferForPlayback` | 1s | seek 后快速 READY，配合"统一恢复"提速 |
 | LoadControl `bufferForPlaybackAfterRebuffer` | 5s | 重缓冲后多缓冲点再播，避免反复 |
 | LoadControl `targetBufferBytes` | 16MB/路 | 多路内存给足（依赖 largeHeap） |
 | `ProgressiveMediaSource` 加载检查间隔 | 32KB | 默认 1MB 在并发加载时反应迟钝，官方建议降到 KB 级 |
 | 音频渲染 | 默认全音频（每路启音轨）+ 每路独立音量：`player.volume = 主音量 × 该路音量`（长按单路喇叭设）；`PlaybackCoordinator.applyAudioSelection` 是多路音频写入的唯一出口，按路记录已下发的音轨开关与目标音量，值未变即跳过（恢复会话会连环调用它十余次，不去重则 6ms 内下发 56 次；两个直写入口 `setAudioRenderingDisabledAll`/`setAudioRenderingDisabled` 负责作废缓存） | **真机风险**：多路 AudioTrack 写回压会阻塞播放器 → 缓冲；G17 备好回退预案「仅参考路出声」 |
-| 显示器帧率跟随 | **关闭**：`ExoPlayer.Builder.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)` | media3 自 1.3 起默认开启帧率匹配（字节码核对：`MediaCodecVideoRenderer.changeFrameRateStrategy` 默认 0=ONLY_IF_SEAMLESS；`VideoFrameReleaseHelper.updateSurfacePlaybackFrameRate` 只在等于 OFF 时早退），播放期经 `Surface.setFrameRate(fps×速度, FIXED_SOURCE)` 把整屏刷新率钉到视频帧率。4 路源帧率各异（24/25/27/30fps）各自独立下发 → 最后一个写入者胜出，整个 App（含全部 Compose 滑动与动画）被拖到 24~30Hz（用户报「与手机刷新率不匹配」）。比对工具要四路同拍 + UI 跟手，不要帧率匹配 |
+| 显示器帧率跟随 | **关闭**：`ExoPlayer.Builder.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)` | media3 自 1.3 默认开启帧率匹配（字节码核对：`MediaCodecVideoRenderer.changeFrameRateStrategy` 默认 0=ONLY_IF_SEAMLESS），播放期经 `Surface.setFrameRate(fps×速度, FIXED_SOURCE)` 把整屏刷新率钉到视频帧率。4 路源帧率各异（24/25/27/30fps）各自独立下发 → 最后一个写入者胜出，整个 App（含全部 Compose 滑动与动画）被拖到 24~30Hz（用户报「与手机刷新率不匹配」）。比对工具要四路同拍 + UI 跟手，不要帧率匹配 |
 | `largeHeap` | 开启 | 4 路解码 + 缓冲默认堆吃紧，GC 频繁 → 卡顿 |
 | UI 遥测刷新 | 500ms | 位置循环每 100ms 写 mutableStateMap 会强制 Compose 重组拖慢 UI 线程 → 渲染延迟 → 缓冲；同步核心逻辑不依赖该频率 |
-| 高频 state 独立存放 | `isPlayingState` / `logicalPositionState` 各自一个 `mutableStateOf` | Compose 的失效粒度是 **state 对象本身**，不是字段。`isPlaying` 与 `positionMs` 原同装在一个 `PlaybackSessionState` 里，而根 `setContent` lambda 读了 `isPlaying` → 位置每 50ms 写一次就连带让整页 lambda 失效：`videos` 列表与含 40+ lambda 的 `PerVideoControls` 每拍全部重建，下游因参数引用不等而跳过失败（全项目无 stability 配置，`List`/`Map`/自定义类全判不稳定）。拆开后每拍只有读位置的 `SingleSourceControls` 重组。**新增高频 state 不得再塞进已有 state 对象** |
+| 高频 state 独立存放 | `isPlayingState` / `logicalPositionState` 各自一个 `mutableStateOf` | Compose 失效粒度是 **state 对象本身**而非字段：位置每 50ms 写一次会连带失效读过 `isPlaying` 的根 `setContent` lambda，使 `videos` 与 `PerVideoControls`（40+ lambda；全项目无 stability 配置，`List`/`Map`/自定义类全判不稳定）每拍重建且跳过失败；拆开后每拍只有读位置的 `SingleSourceControls` 重组。**新增高频 state 不得再塞进已有 state 对象** |
 | 解码方式遥测 | `onVideoDecoderInitialized` + `DecoderInfo` | 显示每路硬解/软解，排查软解瓶颈 |
 
-## 性能纵深（暂缓，待真机触发后评估，YAGNI）
+## 性能纵深（暂缓，YAGNI）
 
-> 判断为「暂不做」，但需留下触发条件以免真机测出卡顿时重头分析。
+> 判断为「暂不做」，留下触发条件以免真机测出卡顿时重头分析。
 
-| 项 | 当前状态 | 为什么暂缓 | 触发条件（再上） |
-|----|----------|-----------|-----------------|
-| libyuv（PSNR/SSIM SIMD） | 已做无依赖 Kotlin 整数化（Y 通道 + 就地算 luma），数值不变 | 需 NDK/CMake；本机内存 1.9G，装/编译整套工具链有 OOM 风险（Gradle daemon 曾被杀） | 真机 4K 暂停帧检查实测顿（单次 >80ms），且 Kotlin 优化已加不进 |
-| FrameMetrics（UI Janky） | 未接 | 需接渲染层；产品以解码 fps 为主指标 | 真机多路播放实测掉帧但解码 fps 正常（解码 fps 不含 UI 渲染卡顿） |
+- **libyuv（PSNR/SSIM SIMD）**：已做无依赖 Kotlin 整数化（Y 通道 + 就地算 luma），数值不变；暂缓因需 NDK/CMake 且本机内存 1.9G（Gradle daemon 曾被杀）。**再上条件**：真机 4K 暂停帧检查单次 >80ms，且 Kotlin 优化已加不进。
+- **FrameMetrics（UI Janky）**：未接；暂缓因需接渲染层，产品以解码 fps 为主指标。**再上条件**：真机多路播放掉帧但解码 fps 正常（解码 fps 不含 UI 渲染卡顿）。
 
 ## 诊断运行日志（2026-09-08 起料齐全）
 
-**运行日志 = 应用内手动开关（设置→诊断），与构建类型无关，纯手机可导出（不需 adb）**。基标：`RuntimeLog`（内存环形缓冲 CAP=2000 + 异步落盘 filesDir/runtime.log）。标记命名：`player:`(playbackState,来自 Listener)、`buffer:start/end`(显式缓冲，附 `spinner`=转圈可见 `seekAligned`=seek对齐，同转圈策略同源；顺带 `dec=`硬软解/解码器/fps/lost)、`bitrate:`(码率 READY 触发一次)、`coord:`(onDiagnostic drift/reseek)、`hb pos=…|rN:state硬软fps(src:帧率)`(2.5s 心跳，画解码墙时间线，替代无电脑时的 logcat)、`jank[@workspace/settings]`、`activity:configChange`。**需要硬件解码证据但无电脑时**：READ_LOGS 普通应用拿不到，只能靠 `hb`/`buffer` 的 fps 下降推断解码墙。空 computer 场景：采集面 = 运行日志 **+ 自建应用内探针**（采样器/计数/计时），日志是默认通道而非唯一通道；性能/卡顿类问题优先自建探针取直接读数，别只用加日志行堆轮次。现有探针：`FrameJankSampler`（帧耗时分布/刷新率/慢帧归属）、`MainThreadSampler`（主线程栈采样热点）、`RecompositionProbe`（重组计数与布局耗时）。
+**运行日志 = 应用内手动开关（设置→诊断），与构建类型无关，纯手机可导出（不需 adb）**。基标：`RuntimeLog`（内存环形缓冲 CAP=2000 + 异步落盘 filesDir/runtime.log）。标记命名：`player:`(playbackState,来自 Listener)、`buffer:start/end`(显式缓冲，附 `spinner`=转圈可见 `seekAligned`=seek对齐，同转圈策略同源；顺带 `dec=`硬软解/解码器/fps/lost)、`bitrate:`(码率 READY 触发一次)、`coord:`(onDiagnostic drift/reseek)、`hb pos=…|rN:state硬软fps(src:帧率)`(2.5s 心跳，画解码墙时间线，替代无电脑时的 logcat)、`jank[@workspace/settings]`、`activity:configChange`。**无电脑时的采集**：READ_LOGS 普通应用拿不到，采集面 = 运行日志 **+ 自建应用内探针**（采样器/计数/计时），日志是默认通道而非唯一通道；解码墙靠 `hb`/`buffer` 的 fps 下降推断；性能/卡顿类问题优先自建探针取直接读数，别只用加日志行堆轮次。现有探针：`FrameJankSampler`（帧耗时分布/刷新率/慢帧归属）、`MainThreadSampler`（主线程栈采样热点）、`RecompositionProbe`（重组计数与布局耗时）。
 
 ## 实现细节账本（2026-09-06 自记忆库归并）
 
@@ -123,7 +120,6 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - detached 路保持独立媒体位置但接受全局播放/暂停；全局 seek 与 A-B 循环只作用于同步集合；同步恢复清除 detached 并重对齐。
 - 单路速度按每路 basePlaybackSpeed 纠偏（同步档调任何路速度=全局速度，异步档仅本路）；单路速度不跨会话持久化（恢复忽略 sourceSpeeds，codec 字段兼容保留）。
 - A-B 循环（UI 名「视频循环」）：手动激活/退出、激活态不持久化；多组列表持久化、行内互斥激活；循环回跳不拉异步路。偏移微调 ±10ms/次。
-- REF 降级默认映射：前两路→超分，第三/四路→补帧（必需集合原则见架构约束「降级不锁场」）。
 - 长短不一的视频同步模式重播：全播完（allEnded）→ 全局 seek(0) 重播；**部分路播完（短路先到 ENDED）→ 点短路自身 tile 走单路重看并变独立路**（`toggleSourcePlay` 的 atEnd 分支：seek(0)+play、脱同步、同步恢复可拉回）。曾误改 `anyEnded 即全局归 0` 违背此语义（4e3f749 撤回）。修复（777541b）：`onToggleSourcePlay` 同步档分支原来把短路也拖进全局 togglePlayback → allActiveSourcesReady() 恒 false → 卡「等待准备」无法重播；现把 `coordinator.isSourceEnded(sourceId)` 也纳入单路重看分支，短路播完点自己 tile 即独立重看。
 - 工具栏自动循环（autoReplay，随会话存档恢复——退出时保存当前开关值，新会话 loadVideos 才重置）：同步档=同步集合全部非独立路 ENDED 才整体回 0；异步档/独立路=各自 ENDED 各自回 0 续播（走 `coordinator.replaySource`：不改 detached 标记、不看旧播放态直接 play——走 seekSource 会把异步路误转独立且 ENDED 路 isPlaying=false 落成暂停停首帧）；按路节流 800ms 防多路连续 ENDED 互吞触发。⚠ 退出存档前**不得**把 autoReplay 重置为 false——否则存档写 false、恢复读不回（26d0dbc 修）；异步档**整体不做 correctDrift**（自动循环回 0 被按逻辑轴拉回片尾死循环，0909 日志实锤，playback 同步核心需保留此约束）。
 
@@ -147,7 +143,10 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 性能条：漂移当前值是唯一对外同步质量数字（peakDrift 已删不再展示）；注意态仅变橙不叠文字；detached 路漂移胶囊值恒为 '--'，「独立」文字只在视频徽章一处。
 - 设置弹窗 520dp 宽上限、88dvh 滚动高度上限；UI 验证除 320/390dp 外必须含 125%/150%/200% 字体缩放模拟。
 - 控制面板宿主=主窗口浮层（非 Dialog，全方向统一）：三分支（MOBILE/SHORT_LANDSCAPE/DESKTOP）并入 CompareScreen 主布局尾部浮层——scrim（无背景色、只接收点击关闭、让开工具条带）+ AnimatedVisibility 滑入滑出；`Modifier.align()` 必须放 AnimatedVisibility 自身（写在被包的 Surface 上会编译通过但运行时脱离 Box 布局，面板从 (0,0) 排）。竖屏几何：顶部=工具条实测底边（onGloballyPositioned 锚定，弃常量），高度封顶 66% 屏，面板延伸到屏底、内容底 padding=导航栏+2dp；横屏（SHORT_LANDSCAPE）：右缘=end 60（工具条列 48+页边距 12）+挖孔 displayCutout，四角 16dp 圆角。
-- 返回预测（设置→播放→「返回预测」，默认关）：动效单一真源 `navigation/PredictiveBackMotion`，取 AOSP 跨 Activity 预测返回两段式——手势段离场页缩到 0.9 + 右移 5%−8dp + 设备真实窗口圆角（`WindowInsets.getRoundedCorner`，API 31+，取不到回退常量），底层 3% 视差 + 恒定 scrim；提交段 450ms 飞出（整页+96dp）且 alpha 前 20% 清零，**换页在动画末尾执行**；跟手曲线 `PathInterpolator(0.1,0.1,0,1)`；取消段 240ms 滑回、不导航不存盘。曾改为纯位移翻页模型（2026-09-10），已按用户要求撤回。**落地闪的两条真根因（勿再退回）**：① 复位时机——`setPredictiveProgress(0f)` 一旦排在导航之前，`performBack` 携带的 `pause()`/`saveSession()` 慢帧（日志实锤 jank 108ms）就把「恢复 identity 的离场页」画在屏幕上，必须**先换页、后复位**；② 变换归属——变换只认手势开始时定性的 `predictiveClosingDest`（离场页），不认实时 `page`，否则残留 progress 会把刚上台的页面错变换。逐帧状态用 `flip: fling/end p=… f=… closing=… dest=…` 打进运行日志（真机实锤：commit 时 `progress=1.0` = 复位不再早于导航）。**落地闪的最终定性与预热门控（真机录屏抽帧实锤，别再回退）**：把 player 的 video surface 在两个 View 之间搬动 = 解码器 flush + 从关键帧重解，暂停态也一样，这段时间格子是**纯黑 80~150ms**（录屏 61.6fps 抽帧量到 4 帧全黑 + 81ms 黑段）；所以「归还时机」怎么挪都只是把黑帧搬到哪里露出，不解决。现契约：① 手势一开始（progress 首次 >0、检查页仍整页盖着工作区）就 `WorkspaceSurfaceRegistry.reclaimToWorkspace()` 收回表面并按帧逐路重绑；② 提交滑出**起跳前**必须 `awaitWorkspaceWarm`——等工作区每路真的渲染出新帧（信号=已有 `VideoFrameMetadataListener` → `PlaybackPerformanceTracker.lastRenderAtMs()`，上限 `SURFACE_WARM_TIMEOUT_MS=250ms`，超时照常滑出），日志 `flip: warm[fling|leave] ready=… waited=…ms`；③ 非手势离开检查页（返回键/箭头）走 `leaveInspectionWarmed()`，已预热时**同步换页**（走协程会让调用方在换页前复位进度，检查页弹回全屏=再造一次闪）；④ 手势取消（含提交动画被接管）`reacquireTransient()` 把表面还给检查页瞬态 View，否则页内改冻结位置不再出帧。彻底解（尚未做，用户拍板后置）：检查页不再持有活表面，进页时逐路 PixelCopy/getBitmap 抓帧显示位图，过渡期一次都不搬表面。**不上 NavHost（2026-09-10 定，勿再提重构）**：底层页（项目库/工作区）必须常驻组合才能让 PlayerView 表面全程不搬迁，而 NavHost 会真正卸载离场页从而触发重绑（=黑帧）；其返回栈/深链/状态保存三个收益本项目全用不到，且官方明说「拦截根 Activity 返回会禁用回桌面动画」。代价是手写方须自己维护「动画跑完→换页→复位」的严格顺序——复位（progress 与 fling 一起，fling 控制离场页 alpha，=1 时 alpha=0）必须等**换页真正落地**（组合感知到 destination 变化那一轮；组合切换实测比 commit 晚 31~60ms）再执行，抢跑会让离场页恢复 alpha 停在屏幕上几帧 = 「回到底层时顶层内容一闪而过」（`d51df26`）。
+- 返回预测动效（设置→播放→「返回预测」，默认关）：单一真源 `navigation/PredictiveBackMotion`，AOSP 跨 Activity 两段式——手势段离场页缩 0.9 + 右移 5%−8dp + 设备真实窗口圆角（`WindowInsets.getRoundedCorner`，API 31+，取不到回退常量），底层 3% 视差 + 恒定 scrim；提交段 450ms 飞出（整页+96dp）且 alpha 前 20% 清零，**换页在动画末尾执行**；跟手曲线 `PathInterpolator(0.1,0.1,0,1)`；取消段 240ms 滑回、不导航不存盘。曾改为纯位移翻页模型（2026-09-10），已按用户要求撤回。
+- 落地闪两条真根因（勿再退回）：① 复位时机——`setPredictiveProgress(0f)` 一旦排在导航之前，`performBack` 携带的 `pause()`/`saveSession()` 慢帧（日志实锤 jank 108ms）就把「恢复 identity 的离场页」画在屏幕上，必须**先换页、后复位**；② 变换归属——变换只认手势开始时定性的 `predictiveClosingDest`（离场页），不认实时 `page`，否则残留 progress 会把刚上台的页面错变换。复位（progress 与 fling 一起，fling 控制离场页 alpha，=1 时 alpha=0）还须等**换页真正落地**——组合感知到 destination 变化那一轮，实测比 commit 晚 31~60ms；抢跑会让离场页恢复 alpha 停在屏幕上几帧（`d51df26`）。
+- 黑帧定性与预热门控（录屏抽帧实锤，别再回退）：player 的 video surface 在两个 View 之间搬动 = 解码器 flush + 从关键帧重解，暂停态也一样，这段是**纯黑 80~150ms**（61.6fps 抽帧量到 4 帧全黑 + 81ms 黑段）；所以「归还时机」怎么挪都只是把黑帧搬到哪里露出，不解决。现契约：① 手势一开始（progress 首次 >0、检查页仍整页盖着工作区）就 `WorkspaceSurfaceRegistry.reclaimToWorkspace()` 收回表面并按帧逐路重绑；② 提交滑出**起跳前**必须 `awaitWorkspaceWarm`——等工作区每路真的渲染出新帧（信号=已有 `VideoFrameMetadataListener` → `PlaybackPerformanceTracker.lastRenderAtMs()`，上限 `SURFACE_WARM_TIMEOUT_MS=250ms`，超时照常滑出），日志 `flip: warm[fling|leave] ready=… waited=…ms`；③ 非手势离开检查页（返回键/箭头）走 `leaveInspectionWarmed()`，已预热时**同步换页**（走协程会让调用方在换页前复位进度，检查页弹回全屏=再造一次闪）；④ 手势取消（含提交动画被接管）`reacquireTransient()` 把表面还给检查页瞬态 View，否则页内改冻结位置不再出帧。彻底解（尚未做，用户拍板后置）：检查页不再持有活表面，进页时逐路 PixelCopy/getBitmap 抓帧显示位图，过渡期一次都不搬表面。
+- **不上 NavHost（2026-09-10 定，勿再提重构）**：底层页（项目库/工作区）必须常驻组合才能让 PlayerView 表面全程不搬迁，而 NavHost 会真正卸载离场页从而触发重绑（=黑帧）；其返回栈/深链/状态保存三个收益本项目全用不到，且官方明说「拦截根 Activity 返回会禁用回桌面动画」。代价是手写方须自己维护「动画跑完→换页→复位」的严格顺序。逐帧状态用 `flip: fling/end p=… f=… closing=… dest=…` 打进运行日志（真机实锤：commit 时 `progress=1.0` = 复位不再早于导航）。
 - edge-to-edge 手势条区横带三层坑：enableEdgeToEdge 需显式 SystemBarStyle.auto(TRANSPARENT, TRANSPARENT)（默认样式浅色主题垫白 scrim）；window.isNavigationBarContrastEnforced 关闭（手势模式系统自动垫对比层）；页面 Scaffold 背景会从面板下方露出——面板延伸到屏底解决。排查顺序：先看带子是否随主题翻转（系统层），再看是否页面背景色（布局层）。
 
 ### 数据与构建验证
@@ -200,4 +199,3 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 播放连续性、缓冲提示、ROI 手势、主题切换、能力告警、多路渲染必须真机确认，不能仅凭构建成功宣称完成。
 - 提交纪律：不要用 `git add -A`——会误带未跟踪资产进提交；只 `git add` 具体文件（曾误带，已修正）。提交信息格式细节见全局规则。
 
-**真机待验**（2026-09-05 起）：旋转不黑屏且无转圈（media3 官方修复生效的直接证据）；横屏面板右缘贴工具条列、右下角不露视频；竖屏面板顶贴工具条、66% 封顶、滑到底仅剩手势条本身；浅色/深色模式手势条区无突兀色带；返回预测落地两处（检查页→播放页、播放页→项目库）是否仍闪——真机日志看 `flip: fling/end` 状态行与 `pv: release ... transient=` / `pv: handback rebound=` 的时间戳对齐；圆角对 HDR/SurfaceView 路是否真裁到（TextureView 可裁，SurfaceView 打洞可能露方角）、拖动手势不掉帧、项目库返回能退出且有系统动画。本机无 Android 设备，需设备注入后逐项确认。
