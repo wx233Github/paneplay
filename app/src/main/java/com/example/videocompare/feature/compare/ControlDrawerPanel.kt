@@ -49,9 +49,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+
+
+
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.videocompare.media.VideoMetadataLabel
+import com.example.videocompare.ui.theme.ChoicePillGroup
 import com.example.videocompare.playback.BufferingStats
 import com.example.videocompare.playback.FrameStepPolicy
 import com.example.videocompare.playback.InspectionSettings
@@ -644,15 +645,14 @@ private fun <T> SegSettingRow(
 ) {
     RecompositionProbe.hit("seg")
     val segments: @Composable (Modifier) -> Unit = { rowModifier ->
-        SingleChoiceSegmentedButtonRow(rowModifier) {
-            options.forEachIndexed { index, (option, optionLabel) ->
-                SegmentedButton(
+        // 全应用统一的选择器：独立 16dp 圆角胶囊、裸排、选中填 primaryContainer
+        ChoicePillGroup(rowModifier) {
+            options.forEach { (option, optionLabel) ->
+                ChoicePill(
+                    label = optionLabel,
                     selected = option == selected,
                     onClick = { onSelect(option) },
-                    // 选中态不显示默认勾图标（用户拍板：全应用选中态去勾）
-                    icon = { },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                ) { Text(optionLabel, style = MaterialTheme.typography.bodySmall, maxLines = 1) }
+                )
             }
         }
     }

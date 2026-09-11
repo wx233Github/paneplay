@@ -1,0 +1,151 @@
+package com.example.videocompare.ui.theme
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * 全应用统一的选择器：**独立圆角胶囊、裸排、选中填 `primaryContainer`**（2026-09-11 拍板）。
+ *
+ * 为什么不用 M3 的 `SingleChoiceSegmentedButtonRow`：
+ * - 它把各选项**缝在一起**（共用竖边、内建描边），与项目其余「独立圆角块」的语言不一致；
+ * - 内部用 `IntrinsicSize.Min` 做内在测量 + 每子项两趟 measure + 每按钮一个 `Animatable`，
+ *   在 1.9G 内存的真机上属已知掉帧疑点；
+ * - 选中态只能靠描边/填色区分，项目已拍板「全应用选中态去勾」，它的默认勾图标要额外传 `icon = {}`。
+ *
+ * 形态（对照参考图选定）：选项高 40dp、`shapes.large` 16dp 圆角、彼此间距 4dp、**无外层槽**；
+ * 选中项填 `primaryContainer` + `onPrimaryContainer` 文字，未选中项透明底 + `onSurfaceVariant` 文字。
+ * 不加外层软底槽是刻意的：面板本身已有卡片底色，再加一层槽会出现「槽中有片」的双层容器。
+ *
+ * 选中态用容器色而非 `primary` 实心：与工具栏/面板一致（纯主色实心在浅底上过饱和、抢画面）。
+ */
+@Composable
+fun ChoicePillGroup(
+    modifier: Modifier = Modifier,
+    spacing: Dp = 4.dp,
+    /**
+     * 各选项均分整排宽度（默认）。**放进横向滚动容器时必须传 false**：
+     * 无限宽约束下 `weight` 解析为 0 宽度，选项会缩成看不见的细条。
+     */
+    distribute: Boolean = true,
+    /** `distribute = false` 时每项的最小宽度（成为等宽项的唯一来源）。 */
+    itemMinWidth: Dp = 64.dp,
+    content: @Composable ChoicePillGroupScope.() -> Unit,
+) {
+    Row(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChoicePillGroupScope(this, distribute, itemMinWidth).content()
+    }
+}
+
+/**
+ * `ChoicePillGroup` 的作用域：把所在 `Row` 的 `weight` 能力转交给 `ChoicePill`，
+ * 让每个选项均分剩余宽度（调用侧不再需要自己写 `Modifier.weight(1f)`）。
+ */
+class ChoicePillGroupScope internal constructor(
+    private val row: RowScope,
+    private val distribute: Boolean,
+    private val itemMinWidth: Dp,
+) {
+    @Composable
+    fun ChoicePill(
+        label: String,
+        selected: Boolean,
+        onClick: () -> Unit,
+        enabled: Boolean = true,
+        icon: ImageVector? = null,
+    ) {
+        Box(
+            (if (distribute) with(row) { Modifier.weight(1f) } else Modifier)
+                .defaultMinSize(minWidth = itemMinWidth)
+                .height(40.dp)
+                .clip(MaterialTheme.shapes.large)
+                .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                .clickable(enabled = enabled, onClick = onClick),
+            // 刻意不加水平内边距：选中片应撑满该选项的整格（参考图里片比文字宽），
+            // 文字由 Box 居中；长标签靠 maxLines=1 + Ellipsis 兜底
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) {
+                    Icon(
+                        icon,
+                        null,
+                        tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = when {
+                        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                        selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 等宽单项胶囊（用于不属于成组选择的独立开关，如检查页的闪烁间隔芯片）。
+ */
+@Composable
+fun ChoicePillItem(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .height(40.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

@@ -13,9 +13,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.LaunchedEffect
@@ -127,15 +124,9 @@ fun SettingsDialogContent(
             )
             SettingsSection("播放") {
                 SettingLabel("解码方式")
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    DecoderMode.entries.forEachIndexed { index, mode ->
-                        SegmentedButton(
-                            selected = mode == decoderMode,
-                            onClick = { onDecoderModeChange(mode) },
-                            // 选中态不显示默认勾图标（用户拍板：全应用选中态去勾）
-                            icon = { },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = DecoderMode.entries.size),
-                        ) { Text(mode.label) }
+                ChoicePillGroup(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    DecoderMode.entries.forEach { mode ->
+                        ChoicePill(mode.label, selected = mode == decoderMode, onClick = { onDecoderModeChange(mode) })
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -156,32 +147,21 @@ fun SettingsDialogContent(
             HorizontalDivider()
             SettingsSection("外观") {
                 SettingLabel("明暗模式")
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    ThemeMode.entries.forEachIndexed { index, mode ->
-                        SegmentedButton(
-                            selected = mode == themeMode,
-                            onClick = { onThemeModeChange(mode) },
-                            // 选中态不显示默认勾图标（用户拍板：全应用选中态去勾）
-                            icon = { },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = ThemeMode.entries.size),
-                        ) { Text(mode.label) }
+                ChoicePillGroup(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    ThemeMode.entries.forEach { mode ->
+                        ChoicePill(mode.label, selected = mode == themeMode, onClick = { onThemeModeChange(mode) })
                     }
                 }
                 SettingLabel("配色方案", Modifier.padding(top = 4.dp, bottom = 4.dp))
                 PaletteSwatchGrid(palette) { onPaletteChange(it) }
                 SettingLabel("屏幕方向", Modifier.padding(top = 4.dp, bottom = 4.dp))
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                ChoicePillGroup(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     listOf(
                         "跟随设备" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
                         "竖屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
                         "横屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
-                    ).forEachIndexed { index, (label, value) ->
-                        SegmentedButton(
-                            selected = screenOrientation == value,
-                            onClick = { onScreenOrientationChange(value) },
-                            icon = { },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = 3),
-                        ) { Text(label) }
+                    ).forEach { (label, value) ->
+                        ChoicePill(label, selected = screenOrientation == value, onClick = { onScreenOrientationChange(value) })
                     }
                 }
             }

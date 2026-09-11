@@ -27,16 +27,15 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
+
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+
+
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,6 +54,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.example.videocompare.ui.theme.ChoicePillGroup
+import com.example.videocompare.ui.theme.ChoicePillItem
 import com.example.videocompare.ui.theme.Spacing
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -307,18 +308,18 @@ private fun InspectionTools(
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
         InspectSection("检查方式") {
-            SingleChoiceSegmentedButtonRow(
-                // 320dp 下 5 项放不下：允许横向滚动保证每项可操作（账本 UI-11）
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-            ) {
-                InspectionMode.entries.forEachIndexed { index, mode ->
-                    SegmentedButton(
-                        selected = inspectionMode == mode,
-                        onClick = { onInspectionModeChange(mode) },
-                        // 选中态不显示默认勾图标（用户拍板：全应用选中态去勾）
-                        icon = { },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = InspectionMode.entries.size),
-                    ) { Text(mode.label) }
+            // 320dp 下 5 项放不下：允许横向滚动保证每项可操作（账本 UI-11）。
+            // 横向滚动时不能用 weight 均分（无限宽约束下 weight 恒为 0，见 Compose 测量陷阱），
+            // 因此这里给每项固定最小宽度，由 ChoicePillGroup 的 minItemWidth 承担。
+            Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                ChoicePillGroup(distribute = false, itemMinWidth = 76.dp) {
+                    InspectionMode.entries.forEach { mode ->
+                        ChoicePill(
+                            label = mode.label,
+                            selected = inspectionMode == mode,
+                            onClick = { onInspectionModeChange(mode) },
+                        )
+                    }
                 }
             }
             if (analysisTargetSource == null) {
@@ -474,7 +475,8 @@ private fun InspectSection(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun CompactInspectionChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
+    // 统一到全项目选择器形态（原 M3 FilterChip：带描边的胶囊，选中态靠描边+浅底区分）
+    ChoicePillItem(label = label, selected = selected, onClick = onClick)
 }
 
 @Composable
