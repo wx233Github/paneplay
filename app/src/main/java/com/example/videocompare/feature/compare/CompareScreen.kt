@@ -670,8 +670,10 @@ fun CompareScreen(
     val flipActive = predictiveFlipOn ||
         (page == ComparePage.WORKSPACE && predictiveClosing == AppDestination.COMPARE)
     val flipModifier = if (flipActive) Modifier.graphicsLayer {
+        // 控制面板打开时页面不参与预测返回（跟手与提交段都要屏蔽）：
+        // 只屏蔽 p 会让提交段照旧把整页飞出，露出底层项目库
         val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
-        val f = predictiveFling.value
+        val f = if (controlDrawerOpen) 0f else predictiveFling.value
         if (page == ComparePage.WORKSPACE && predictiveClosing == AppDestination.COMPARE) {
             val scale = PredictiveBackMotion.foregroundScale(p)
             scaleX = scale
@@ -737,9 +739,11 @@ fun CompareScreen(
                     .padding(bottom = 4.dp),
             ) {
                 Box(Modifier.weight(1f)) { workspace(0.dp) }
-                // 横屏保持右置竖列（横屏卡的是高度，底部横条会把每格压扁），只把列做成胶囊
+                // 横屏保持右置竖列（横屏卡的是高度，底部横条会把每格压扁），只把列做成胶囊。
+                // 胶囊宽 = 列宽 48，**不能加内边距**：面板与 scrim 的 end=60 让位（48+页边距 12）
+                // 是按这个数算死的，加到 56 会让面板压住胶囊 8dp
                 ToolbarCapsule(Modifier.padding(vertical = ToolbarCapsuleMargin)) {
-                    Box(Modifier.padding(horizontal = 4.dp)) { toolbar(true) }
+                    toolbar(true)
                 }
             }
         } else {
@@ -1215,9 +1219,16 @@ internal fun WorkspaceToolbar(
     val popoverPositionProvider = remember(vertical, density) {
         ToolbarPopoverPositionProvider(vertical, with(density) { 4.dp.roundToPx() })
     }
-    // 左固定：播放全部
+    // 左固定：播放全部。底色用 primaryContainer 而非 primary：胶囊底是 surfaceContainerHigh
+    // （淡紫），实心 primary 在这条胶囊里是唯一高饱和色块，画面抢眼
     val playButton: @Composable () -> Unit = {
-        FilledIconButton(onClick = onPlayPause) {
+        FilledIconButton(
+            onClick = onPlayPause,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ),
+        ) {
             Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "暂停全部" else "播放全部", modifier = Modifier.size(20.dp))
         }
     }

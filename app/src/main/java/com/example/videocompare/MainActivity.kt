@@ -823,9 +823,14 @@ class MainActivity : ComponentActivity() {
                 }
                 // 两个回调都**常驻组合**，只翻 enabled：条件组合会在手势协程未跑完时 removeCallback，
                 // 平台侧接管状态悬空→项目库返回「没效果」（7edecb2 实测回归，f8dda21 已验证形状）
-                BackHandler(enabled = !predictiveBackEnabled, onBack = performBack)
+                // 面板打开时不走页面级预测返回：整页会飞出并淡掉（前 20% alpha 归零），
+                // 底层常驻的项目库露出来闪一下，落地才关面板并复位。面板场景退化成普通返回。
+                BackHandler(enabled = !predictiveBackEnabled || controlDrawerOpen, onBack = performBack)
                 // 项目库根层不拦截（enabled=false）：否则系统 back-to-home 动画被吃掉
-                PredictiveBackHandler(enabled = predictiveBackEnabled && appDestination != AppDestination.PROJECTS) { events ->
+                PredictiveBackHandler(
+                    enabled = predictiveBackEnabled && !controlDrawerOpen &&
+                        appDestination != AppDestination.PROJECTS,
+                ) { events ->
                     try {
                         // 新手势接管：清掉上一轮可能被取消而残留的 fling，页面从 identity 起步
                         predictiveFling.floatValue = 0f

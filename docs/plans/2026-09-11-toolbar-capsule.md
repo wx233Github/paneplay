@@ -127,3 +127,15 @@ if (isLandscape) {
 
 - 未提交：`app/src/testDebug/.../ToolbarCapsuleSketchTest.kt`（本轮草图测试，未 tracked）。
 - 另有一个与本任务无关的未跟踪文件 `pelican-bike.svg`（非本轮产生，未处理）。
+
+## 六、真机一轮后的修正（2026-09-11 晚）
+
+用户真机反馈三条，根因与修法：
+
+| 现象 | 根因 | 修法 |
+|---|---|---|
+| 横屏胶囊与控制面板重叠（之前是贴合的） | 横屏胶囊内加了 `padding(horizontal = 4.dp)` → 胶囊宽 56，而面板与 scrim 的 `end = 60` 是按「列宽 48 + 页边距 12」算死的 → 重叠 8dp（scrim 也盖住胶囊最左 8dp） | 去掉胶囊内那圈内边距，横屏胶囊宽 = 48（与竖屏胶囊厚度同值），占位回到 60，面板/scrim 一字不改 |
+| 工具条播放键饱和度过高抢眼 | `FilledIconButton` 默认容器是 `primary`（纯深紫实心圆），衬在胶囊的 surfaceContainerHigh 淡紫底上成为唯一高饱和块（代码未改，底色变了把它顶出来） | 容器换 `primaryContainer` + 图标 `onPrimaryContainer`，仍是实心主操作、饱和度降一档 |
+| 手势返回关控制面板时闪一下项目库 | 面板打开时**跟手段**已屏蔽（`p = if (controlDrawerOpen) 0f`，CompareScreen.kt:673）但**提交段**没屏蔽（`f = predictiveFling.value`）：松手后 fling 0→1，`closingAlpha` 前 20%（≈90ms）把整页 alpha 打到 0 并右移，露出常年常驻底层的项目库；飞出跑完才关面板并复位 | 面板打开时页面级预测返回整体不启用（`PredictiveBackHandler(enabled = … && !controlDrawerOpen)`，`BackHandler(enabled = … \|\| controlDrawerOpen)`），退回普通返回；并在 `flipModifier` 里把 `f` 也按 `controlDrawerOpen` 归零（防将来别处开面板又走同一组合） |
+
+横屏胶囊 `padding(vertical = 8.dp)` 让竖列比改造前矮 16dp（原来 `fillMaxHeight` 顶满）：胶囊需要留白，中段是 `weight(1f) + verticalScroll`，9 个键仍全部可达。
