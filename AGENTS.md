@@ -106,6 +106,9 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 面板内触发的操作反馈用面板内嵌状态行 panelMessage（顶层 Snackbar 会被浮层/Sheet 遮挡），3.5s 自动清除且撤销暂存随之作废；Snackbar 保留给导入/导出等非面板场景。跨屏瞬时反馈走 MainActivity 顶层 TopLevelSnackbarHost（window-level Popup，能盖过 Dialog/BottomSheet 窗口）；Snackbar 滑动关闭超阈值触发且保留撤销动作。
 - 播放页视频控件默认隐藏（controlsVisible 初始 false），换源按钮同受显隐控制；Popup 锚定 horizontalScroll 内子元素会错乱——弹层必须提升为窗口级定位；控制面板打开时位置循环 50→250ms 降频（面板挡屏时 tile 时间 250ms 精度足够，每 50ms 逻辑位置回写触发全 item 重组是面板滑动掉帧主驱动）。
 - 图标语义：同步分区 Sync、画面覆盖 Visibility、同步/异步状态 CallMerge/CallSplit（用户禁止用文字表达该状态）；操作反馈形态按语义择优（图标/文字/混合/着色），不强制图形化。
+- **命名去重（2026-09-11）**：工具栏的「播完回到片头」叫**自动重播**（`autoReplay`，图标 Replay），面板里的 A-B 区间叫**区间循环**（图标 Repeat）——两者都叫「视频循环」时一个名字指两个功能；面板内「同步恢复」只作分组标题，动作按钮叫**恢复对齐**，避免与分组标题及工具栏的恢复图标三名同词。
+- **控制面板条目归属**：「重置统计」重置的是全局性能/缓冲遥测，放在面板尾部独立一行，不属「画面覆盖」分组（放组内会让人以为只重置覆盖层）；「自定义偏移」是行内图标钮（48dp 触控，图标 18dp），不是文字钮——窄屏要靠省宽度而不是挤文字。
+- **面板必须过字阶门**：`ControlPanelLayoutTest` 的 `panelLargeFontFull` / `panelNarrowLargeFontFull` 用 `LocalDensity(fontScale = 2f)` 高屏高整页出图（`panel-font200-full.png` 等）；面板内开关行用 `heightIn(min = 48.dp)` 而非固定 `height(48.dp)`，固定高度会把提示行裁掉一半（字阶放大时已坐实）。
 - 播放速度：控制面板「播放与显示 → 速度」滑块 0.5x~2x（4 停），另有「长按快进速度」滑块 2x~8x（默认 2x，持久化 `hold_speed`）；单路 ⋯ 菜单 4 档（0.5x/1x/1.5x/2x），选择即时生效。
 - tile 键盘闭环：Tab 聚焦、hover 显示控制层、空格操作当前路、Escape 关闭菜单。
 - 性能条：漂移当前值是唯一对外同步质量数字；注意态仅变橙不叠文字；detached 路漂移胶囊值恒为 '--'，「独立」文字只在视频徽章一处。

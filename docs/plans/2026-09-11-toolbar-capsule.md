@@ -170,3 +170,23 @@ if (isLandscape) {
 
 - 恢复撤销气泡与顶层 Snackbar 是 `Popup`（独立窗口），本质上不吃 `graphicsLayer` 变换，页面离场时会留在原地。两者都是数秒即消的瞬时提示，且撤销气泡只在刚恢复状态后的 5 秒内出现，先记录不动。
 - 控制抽屉与检查页覆盖层各有自己的进出动画，不受影响。
+
+## 九、控制面板排查与修正（2026-09-11 晚，第二轮）
+
+诊断用离线图：`app/build/roborazzi/` 的 `panel-top.png`（390dp）、`panel-narrow.png`（320dp）、`panel-narrow-full.png`（320dp 整页）、`panel-font200-full.png` / `panel-narrow-font200-full.png`（200% 字阶整页）。
+
+| # | 问题 | 证据 | 修法 |
+|---|---|---|---|
+| 1 | 「同步恢复 全部路重新对齐到逻辑位置」在 320dp 窄屏**压字重叠** | `panel-narrow.png`：主标签与灰字提示互相盖住 | 提示文字加 `maxLines = 1 + Ellipsis`；行内文案改「恢复对齐」 |
+| 2 | 面板开关行固定 48dp，**200% 字阶下提示行被裁一半** | `panel-font200.png` 底部三行（角色、分辨率、编码 只剩上半截） | `height(48.dp)` → `heightIn(min = 48.dp) + padding(vertical = 4.dp)` |
+| 3 | 「自定义偏移」文字钮在窄屏挤占宽度 | 320dp 三行各占一个文字钮 | 改行内图标钮 `Edit`（48dp 触控、图标 18dp） |
+| 4 | 面板关闭键触控仅 40dp | `ControlDrawerPanel.kt:173` | 提到 48dp（Material 最小触控） |
+| 5 | 「视频循环」一名指两功能（面板 A-B 区间 vs 工具栏播完重播） | 两处文案 | 面板改「区间循环」；工具栏与提示改「自动重播」（播完回到片头） |
+| 6 | 「同步恢复」一词同时作分组标题与按钮标签 | 相邻两处 | 分组仍叫「同步」，动作按钮改「恢复对齐」 |
+| 7 | 同步恢复用 `FilledTonalButton`（整块主色底），是面板里唯一实心色块 | `panel-top.png` | 改 `OutlinedButton` |
+| 8 | 「重置统计」在「画面覆盖」分组内，语义不符 | 面板结构 | 移到面板尾部独立一行；文字改 `onSurfaceVariant`，不再是第二处主色 | 
+| 9 | 面板内 6 个分段行（`SegmentedButton`）是 `IntrinsicSize.Min` + 两趟 measure + 每按钮一个 `Animatable` | AGENTS「已结案」离线线索 | **保留**：M3 1.3.1 的 `SegmentedButton` 没有 `contentPadding` 参数（字节码核对），4 项分段在 320dp@200% 实测不溢出，无可调项 |
+
+**未采纳**：面板是否承载亮度与屏幕方向（用户明确排除，仍是工具栏运行时工具）。
+
+**回归门（新增）**：`ControlPanelLayoutTest` 增加 `panelNarrowFull` / `panelLargeFontFull` / `panelNarrowLargeFontFull` 三个整页出图入口，以及 `renderAtFontScale(fontScale)` 渲染参数——字阶验证从「只测宽度」变成真渲染，固定高度行的裁剪今后会直接出图可见。
