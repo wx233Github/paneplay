@@ -2,12 +2,12 @@ package com.example.videocompare.feature.compare
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.SettingsInputComponent
 import androidx.compose.material.icons.filled.SportsScore
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
@@ -46,7 +45,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -65,14 +63,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.videocompare.media.VideoMetadataLabel
 import com.example.videocompare.playback.BufferingStats
 import com.example.videocompare.playback.FrameStepPolicy
@@ -83,7 +82,7 @@ import com.example.videocompare.playback.SourceRole
 import com.example.videocompare.playback.StepMode
 import com.example.videocompare.playback.SyncTelemetry
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ControlDrawerPanel(
     videos: List<CompareVideo>,
@@ -142,257 +141,259 @@ internal fun ControlDrawerPanel(
     var offsetDraft by remember { mutableStateOf("") }
     var stepDraft by remember { mutableStateOf(stepMs.toString()) }
     RecompositionProbe.hit("panel")
-
-    Column(
-        modifier.fillMaxWidth()
-            // 面板滚动不用 LazyColumn：这里只有 5 个粗 item（一个 item 就是一整组，一屏重），
-            // 惰性没有收益，反而条目进出视口就要重测一整屏——真机探针实测滑动期
-            // panelLayout avg 10~17ms / max 38~45ms，单发就吃掉 120Hz 一帧的预算。
-            // Column + verticalScroll 只在首次/尺寸变化时测量，滚动本身只是平移。
-            .verticalScroll(rememberScrollState())
-            // 布局耗时探针：滑动时组合不重跑（recomp 计数已证），但布局每帧都会跑。
-            // 用来区分「Compose 测量/布局慢」与「绘制或 RenderThread 慢」。
-            .layout { measurable, constraints ->
-                val startedAt = System.nanoTime()
-                val placeable = measurable.measure(constraints)
-                RecompositionProbe.recordTime("panelLayout", System.nanoTime() - startedAt)
-                layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
-            }
-            // 原 contentPadding(bottom = 12dp) 与容器 padding 合并到内容侧
-            .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // 下面五个 run 块原为 LazyColumn 的 item{}（惰性收益为零，改普通块后测量一次到位）
-        run {
-            // 标题随内容滚动（拍板：不固定，回到旧行为）
-            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // 窄屏（<380dp）或大字号（≥1.3x）分段控件与标签同行会挤爆，
+        // 退回「标签在上、控件满宽」；宽屏且正常字号才走行内布局
+        val inline = maxWidth >= 380.dp && LocalDensity.current.fontScale < 1.3f
+        Column(
+            Modifier
+                .fillMaxWidth()
+                // 面板滚动不用 LazyColumn：条目数少且每条都重，惰性只会让进出视口重测一整屏
+                // （真机探针实测滑动期 panelLayout avg 10~17ms）。Column + verticalScroll
+                // 只在首次/尺寸变化时测量，滚动本身只是平移。
+                .verticalScroll(rememberScrollState())
+                // 布局耗时探针：滑动时组合不重跑（recomp 计数已证），但布局每帧都会跑。
+                .layout { measurable, constraints ->
+                    val startedAt = System.nanoTime()
+                    val placeable = measurable.measure(constraints)
+                    RecompositionProbe.recordTime("panelLayout", System.nanoTime() - startedAt)
+                    layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+                }
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            // 标题随内容滚动（拍板：不固定）
+            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("控制面板", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Box(
-                    // 48dp = Material 最小触控目标（原 40dp 偏小）
-                    Modifier.size(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
-                        .clickable { onClose() },
+                    // 48dp = Material 最小触控目标
+                    Modifier.size(48.dp).clip(RoundedCornerShape(9.dp)).clickable { onClose() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(androidx.compose.material.icons.Icons.Default.Close, "关闭控制面板", modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.Close, "关闭控制面板", modifier = Modifier.size(20.dp))
                 }
             }
-        }
-        run {
             if (isFrameOperationRunning || activeOperationMessage != null) {
-                Text(activeOperationMessage ?: "正在处理当前帧…", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    activeOperationMessage ?: "正在处理当前帧…",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 4.dp),
+                )
             }
-        }
-        run {
-        DrawerGroup(Icons.Default.Sync, "同步", desc = "以参考路（REF）为锚点，其余路按各自偏移对齐") {
-            SettingInlineRow(
-                label = "参考路",
-                hint = "逻辑时间轴锚点",
-                value = "视频 ${videos.firstOrNull { it.isReference }?.let(::videoNumber) ?: 1} · REF",
-            )
+
+            // ---------------------------------------------------------------- 同步
+            SectionHead("同步", desc = "以参考路（REF）为锚点，其余路按各自偏移对齐")
+            SettingRow("参考路") {
+                Text(
+                    "视频 ${videos.firstOrNull { it.isReference }?.let(::videoNumber) ?: 1} · REF",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             videos.filterNot { it.isReference }.forEach { video ->
                 val offset = offsetsMs[video.id] ?: 0L
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-                        Text("视频 ${videoNumber(video)} 偏移", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            " ${formatOffset(offset)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    }
-                    IconButton(onClick = { onOffsetChange(video.id, offset - 10L) }) {
-                        Icon(Icons.Default.ChevronLeft, "提前 10ms", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    }
-                    IconButton(onClick = { onOffsetChange(video.id, offset + 10L) }) {
-                        Icon(Icons.Default.ChevronRight, "延后 10ms", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    }
-                    DrawerIconAction(Icons.Default.Edit, "自定义偏移（手数毫秒）") {
+                SettingRow("视频 ${videoNumber(video)}") {
+                    Text(
+                        formatOffset(offset),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    RowIconButton(Icons.Default.ChevronLeft, "提前 10ms") { onOffsetChange(video.id, offset - 10L) }
+                    RowIconButton(Icons.Default.ChevronRight, "延后 10ms") { onOffsetChange(video.id, offset + 10L) }
+                    RowIconButton(Icons.Default.Edit, "自定义偏移（手数毫秒）") {
                         offsetDraft = offset.toString()
                         customOffsetIndex = video.id
                     }
                 }
             }
-            // 区间循环（A-B）：手动进入/退出（拍板）。旗标设起点/终点 → + 入列表 → 行内 Repeat 切换激活。
-            // 操作反馈走面板内嵌状态行（panelMessage）：Snackbar 会被 BottomSheet 盖住，不可用
-            // 命名：叫「区间循环」以区别工具栏的「自动重播」（autoReplay，播完回到片头），
-            // 两者都叫「视频循环」时一个名字指两个功能。
+            // 区间循环（A-B）：旗标设起点/终点 → + 入列表 → 行内 Repeat 切换激活。
+            // 命名：叫「区间循环」以区别工具栏的自动重播（autoReplay，播完回到片头）
             val draftSet = loopDraftStartMs >= 0L
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text("区间循环", style = MaterialTheme.typography.bodyMedium)
-                    if (draftSet) {
-                        Text(
-                            "  ${formatTime(loopDraftStartMs)} → " + if (loopDraftEndMs > loopDraftStartMs) formatTime(loopDraftEndMs) else "--:--",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    } else {
-                        // 空态：淡色波浪占位（不再用「未设置」文字）
-                        Icon(
-                            Icons.Default.Waves,
-                            contentDescription = "未设置循环",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.padding(start = 8.dp).size(18.dp),
-                        )
-                    }
+            SettingRow("区间循环") {
+                if (draftSet) {
+                    Text(
+                        formatTime(loopDraftStartMs) + " → " +
+                            if (loopDraftEndMs > loopDraftStartMs) formatTime(loopDraftEndMs) else "--:--",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    // 空态：淡色波浪占位（不再用「未设置」文字）
+                    Icon(
+                        Icons.Default.Waves,
+                        contentDescription = "未设置循环",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.weight(1f))
                 }
-                LoopIconButton(Icons.Default.Flag, "设循环起点为当前时间", onClick = onSetLoopStart)
-                LoopIconButton(Icons.Default.SportsScore, "设循环终点为当前时间", onClick = onSetLoopEnd)
-                LoopIconButton(Icons.Default.Add, "把当前区间加入列表", onClick = onAddLoop)
+                RowIconButton(Icons.Default.Flag, "设循环起点为当前时间", onClick = onSetLoopStart)
+                RowIconButton(Icons.Default.SportsScore, "设循环终点为当前时间", onClick = onSetLoopEnd)
+                RowIconButton(Icons.Default.Add, "把当前区间加入列表", onClick = onAddLoop)
             }
-            // 列表增删/反馈行出现只在局部做高度动画：根容器包全量内容会在滚动时
-            // 拖累绘制（面板长列表非 lazy，测量比较每帧发生，真机掉帧实锤）
+            // 列表增删/反馈行只在局部做高度动画：根容器包全量内容会在滚动时拖累绘制
             Column(
                 Modifier.fillMaxWidth().animateContentSize(
                     animationSpec = if (rememberReducedMotion()) snap() else tween(250),
                 ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-            loopRanges.forEachIndexed { index, loop ->
-                val isActive = index == activeLoopIndex
-                var targetMenu by remember(loop) { mutableStateOf(false) }
-                val targetLabel = loop.target?.let { "视频 ${it.substringAfterLast('-').toIntOrNull()?.plus(1) ?: it}" } ?: "整体"
-                Column(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                loopRanges.forEachIndexed { index, loop ->
+                    val isActive = index == activeLoopIndex
+                    var targetMenu by remember(loop) { mutableStateOf(false) }
+                    val targetLabel = loop.target?.let { "视频 ${it.substringAfterLast('-').toIntOrNull()?.plus(1) ?: it}" } ?: "整体"
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
                                 "${index + 1}. ${formatTime(loop.startMs)} → ${formatTime(loop.endMs)}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                                 color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
                             )
-                        }
-                        // 目标路：整体 / 具体某路
-                        Box {
-                            TextButton(
-                                onClick = { targetMenu = true },
-                                contentPadding = PaddingValues(horizontal = 6.dp),
-                            ) { Text(targetLabel, style = MaterialTheme.typography.labelSmall) }
-                            DropdownMenu(expanded = targetMenu, onDismissRequest = { targetMenu = false }) {
-                                DropdownMenuItem(
-                                    text = { Text("整体（同步集合）") },
-                                    onClick = { targetMenu = false; onUpdateLoop(index, loop.copy(target = null)) },
-                                )
-                                (0 until videos.size).forEach { i ->
-                                    val sid = "video-$i"
+                            // 目标路：整体 / 具体某路
+                            Box {
+                                TextButton(
+                                    onClick = { targetMenu = true },
+                                    contentPadding = PaddingValues(horizontal = 6.dp),
+                                ) { Text(targetLabel, style = MaterialTheme.typography.labelSmall) }
+                                DropdownMenu(expanded = targetMenu, onDismissRequest = { targetMenu = false }) {
                                     DropdownMenuItem(
-                                        text = { Text("视频 ${i + 1}") },
-                                        onClick = { targetMenu = false; onUpdateLoop(index, loop.copy(target = sid)) },
+                                        text = { Text("整体（同步集合）") },
+                                        onClick = { targetMenu = false; onUpdateLoop(index, loop.copy(target = null)) },
                                     )
+                                    (0 until videos.size).forEach { i ->
+                                        val sid = "video-$i"
+                                        DropdownMenuItem(
+                                            text = { Text("视频 ${i + 1}") },
+                                            onClick = { targetMenu = false; onUpdateLoop(index, loop.copy(target = sid)) },
+                                        )
+                                    }
                                 }
                             }
+                            // 循环/停止同一颗键：激活态用主色着色表达，不用文字切换
+                            RowIconButton(
+                                Icons.Default.Repeat,
+                                if (isActive) "停止该循环" else "循环该区间",
+                                tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                onClick = { onToggleLoop(index) },
+                            )
+                            RowIconButton(Icons.Default.Close, "删除该预设", onClick = { onDeleteLoop(index) })
                         }
-                        // 循环/停止同一颗键：激活态用主色着色表达，不再用文字切换
-                        LoopIconButton(
-                            Icons.Default.Repeat,
-                            if (isActive) "停止该循环" else "循环该区间",
-                            onClick = { onToggleLoop(index) },
-                            tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        // 循环备注（输入即存，经 onUpdateLoop 写回会话）
+                        OutlinedTextField(
+                            value = loop.note,
+                            onValueChange = { onUpdateLoop(index, loop.copy(note = it)) },
+                            placeholder = { Text("循环备注", style = MaterialTheme.typography.bodySmall) },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        LoopIconButton(Icons.Default.Close, "删除该预设", onClick = { onDeleteLoop(index) })
                     }
-                    // 循环备注（拖动/输入即存，经 onUpdateLoop 写回会话）
-                    OutlinedTextField(
-                        value = loop.note,
-                        onValueChange = { onUpdateLoop(index, loop.copy(note = it)) },
-                        placeholder = { Text("循环备注", style = MaterialTheme.typography.bodySmall) },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
-            }
-            if (loopRanges.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        " 清除全部预设并退出循环",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    LoopIconButton(Icons.Default.DeleteSweep, "清除全部预设并退出循环", onClick = onClearLoop)
+                if (loopRanges.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "清除全部预设并退出循环",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        RowIconButton(Icons.Default.DeleteSweep, "清除全部预设并退出循环", onClick = onClearLoop)
+                    }
                 }
-            }
-            panelMessage?.let { message ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        message,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f).padding(start = 6.dp),
-                    )
-                    panelMessageAction?.let { actionLabel ->
-                        TextButton(onClick = onPanelMessageAction) { Text(actionLabel) }
+                panelMessage?.let { message ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            message,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        panelMessageAction?.let { actionLabel ->
+                            TextButton(onClick = onPanelMessageAction) {
+                                Text(actionLabel, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                     }
                 }
             }
+            // 这一行原先左侧写「同步恢复」、右侧按钮写「恢复对齐」——两处说同一件事。
+            // 改成左侧给范围说明、右侧给动作。
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "全部路重新对齐到逻辑位置",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(
+                    onClick = onSyncRestore,
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                ) { Text("恢复对齐", style = MaterialTheme.typography.labelLarge) }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-                    Text("同步恢复", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        " 全部路重新对齐到逻辑位置",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        // 窄屏（320dp）下这行会与按钮互相压住：提示文字必须可截断
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
-                // 按钮文案与上方分组标题、工具栏的恢复图标三者别重名：分组叫「同步」，
-                // 动作叫「恢复对齐」
-                OutlinedButton(onClick = onSyncRestore) { Text("恢复对齐") }
-            }
-        }
 
-        }
-        run {
-        DrawerGroup(Icons.Default.Tune, "播放与显示") {
-            DrawerSegRow(
+            // ---------------------------------------------------------------- 播放与显示
+            SectionHead("播放与显示")
+            // 自定义步长：与「步长」同行收尾，省一整行
+            val stepCustomButton: @Composable () -> Unit = {
+                RowIconButton(Icons.Default.MoreHoriz, "自定义步长") {
+                    stepDraft = if (stepMode == StepMode.TIME) (stepMs / 1_000L).toString() else stepFrames.toString()
+                    customStepVisible = true
+                }
+            }
+            SegSettingRow(
                 label = "布局",
                 options = ComparisonDisplayMode.entries.map { it to it.label },
                 selected = displayMode,
                 onSelect = onDisplayModeChange,
+                inline = inline,
             )
-            DrawerSegRow(
+            SegSettingRow(
                 label = "步进模式",
                 options = listOf(StepMode.TIME to "时间", StepMode.FRAME to "逐帧"),
                 selected = stepMode,
                 onSelect = onStepModeChange,
+                inline = inline,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (stepMode == StepMode.TIME) {
-                    DrawerSegRow(
-                        label = "步长",
-                        options = InspectionSettings.stepTimeOptionsMs.map { it to formatStepValue(it) },
-                        selected = stepMs,
-                        onSelect = { onStepChange(it) },
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    DrawerSegRow(
-                        label = "步长",
-                        options = InspectionSettings.stepFrameOptions.map { it to "${it} 帧" },
-                        selected = stepFrames,
-                        onSelect = { onStepFramesChange(it) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        stepDraft = if (stepMode == StepMode.TIME) (stepMs / 1_000L).toString() else stepFrames.toString()
-                        customStepVisible = true
-                    },
-                ) {
-                    Icon(Icons.Default.MoreHoriz, "自定义步长")
-                }
+            if (stepMode == StepMode.TIME) {
+                SegSettingRow(
+                    label = "步长",
+                    options = InspectionSettings.stepTimeOptionsMs.map { it to formatStepValue(it) },
+                    selected = stepMs,
+                    onSelect = { onStepChange(it) },
+                    inline = inline,
+                    trailing = stepCustomButton,
+                )
+            } else {
+                SegSettingRow(
+                    label = "步长",
+                    options = InspectionSettings.stepFrameOptions.map { it to "${it} 帧" },
+                    selected = stepFrames,
+                    onSelect = { onStepFramesChange(it) },
+                    inline = inline,
+                    trailing = stepCustomButton,
+                )
             }
-            // 播放速度：两层（功能名+当前值 | 滑块），统一个位数滑块样式
-            DrawerSliderRow(
+            SliderSetting(
                 label = "速度",
                 value = playbackSpeed,
                 onValueChange = onPlaybackSpeedChange,
@@ -400,43 +401,45 @@ internal fun ControlDrawerPanel(
                 steps = 2,
             )
             // 长按快进速度：前进变速倍率，后退回看跳幅
-            DrawerSliderRow(
-                label = "长按快进速度",
+            SliderSetting(
+                label = "长按快进",
                 value = holdSpeed,
                 onValueChange = onHoldSpeedChange,
                 valueRange = 2f..8f,
                 steps = 5,
             )
-        }
 
-        }
-        run {
-        DrawerGroup(Icons.Default.Visibility, "画面覆盖", desc = "关闭只隐藏覆盖层，不改变画面尺寸与网格位置") {
-            DrawerSwitchRow("视频标识与参数", hint = "角色、分辨率、编码", checked = isVideoOverlayEnabled, onChange = onVideoOverlayEnabledChange)
-            DrawerSwitchRow("性能覆盖", hint = "fps 与漂移", checked = performanceOverlayEnabled, onChange = onPerformanceOverlayEnabledChange)
-            DrawerSwitchRow("缓冲统计", hint = "重缓冲次数与时长", checked = bufferDetailsVisible, onChange = { bufferDetailsVisible = it })
+            // ---------------------------------------------------------------- 画面覆盖
+            SectionHead("画面覆盖", desc = "关闭只隐藏覆盖层，不改变画面尺寸与网格位置")
+            SwitchSetting("视频标识与参数", hint = "角色、分辨率、编码", checked = isVideoOverlayEnabled, onChange = onVideoOverlayEnabledChange)
+            SwitchSetting("性能覆盖", hint = "fps 与漂移", checked = performanceOverlayEnabled, onChange = onPerformanceOverlayEnabledChange)
+            SwitchSetting("缓冲统计", hint = "重缓冲次数与时长", checked = bufferDetailsVisible, onChange = { bufferDetailsVisible = it })
             if (bufferDetailsVisible) {
                 videos.forEach { video ->
                     val stats = bufferingStats[video.id]
                     val count = stats?.count ?: 0
                     val seconds = stats?.totalSeconds ?: 0L
-                    DrawerStatRow("${videoLabel(video)} · ${metadataLabel(video)}", if (count > 0) "$count 次 / ${seconds}s" else "READY · 缓冲 0 次")
+                    StatRow("${videoLabel(video)} · ${metadataLabel(video)}", if (count > 0) "$count 次 / ${seconds}s" else "READY · 缓冲 0 次")
                 }
             }
-        }
-
-        }
-        run {
-            // 重置统计：重置的是全局性能/缓冲遥测，不限于当前显示哪几个覆盖层，
-            // 因此不属于「画面覆盖」分组（放在组内会让它看起来只重置覆盖层）
-            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            // 重置统计：重置的是全局性能/缓冲遥测，不属「画面覆盖」分组（放组内会让人以为只重置覆盖层），
+            // 因此放到面板末尾独立一行
+            // 同样去重：「重置统计」与按钮「重置」是一回事，左侧改给说明
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    "重置统计",
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
+                    "性能与缓冲统计",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                DrawerAction("重置", onClick = onResetPerformance, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = onResetPerformance) {
+                    Text("重置", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
@@ -493,91 +496,88 @@ internal fun ControlDrawerPanel(
     }
 }
 
+/**
+ * 分组标题：次要色小字，不加图标、不加分隔线（层级靠留白与字色拉开，不靠容器）。
+ * 2026-09-11 整体重设计：原形态是「主色图标 + 粗体主色标题 + 分隔线」，主色在面板里
+ * 出现十余处等于没有强调；现在主色只留给「当前值 / 激活态」。
+ */
 @Composable
-private fun DrawerGroup(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    desc: String = "",
-    content: @Composable () -> Unit,
-) {
+private fun SectionHead(title: String, desc: String = "") {
     RecompositionProbe.hit("group")
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp))
-        }
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 2.dp),
+        )
         if (desc.isNotEmpty()) {
-            Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                desc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                modifier = Modifier.padding(start = 2.dp, top = 2.dp),
+            )
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+/**
+ * 行内设置行：左侧 72dp 标签列、右侧控件。
+ *
+ * 标签列固定宽度是为了让各行的控件左缘对齐（此前靠空格前缀凑，字体一变就散），
+ * 但高度只给 `min`——字阶放大到 200% 时标签折行、行随之变高，不裁剪。
+ */
+@Composable
+private fun SettingRow(label: String, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    // 标签列随字号等比变宽（上限 1.3x）：125%/150% 字阶下标签不折行，
+    // 超过 1.5x 时会挤到右侧控件，但 200% 字阶下仍优于标签折行
+    val labelWidth = 72.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 40.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(labelWidth),
+        )
         content()
     }
 }
 
+/** 行内图标钮：40dp 触控（行高上限），图标 18dp，主色仅在语义需要时使用。 */
 @Composable
-private fun DrawerAction(
-    label: String,
-    onClick: () -> Unit,
-    tint: Color = MaterialTheme.colorScheme.primary,
-) {
-    TextButton(onClick = onClick) { Text(label, color = tint) }
-}
-
-/** 行内图标钮：与文字钮同高（48dp 触控），用于把「自定义」这类列压窄。 */
-@Composable
-private fun DrawerIconAction(
+private fun RowIconButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     contentDescription: String,
-    onClick: () -> Unit,
-) {
-    IconButton(onClick = onClick) {
-        Icon(icon, contentDescription, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-    }
-}
-
-/** 循环区行内图标钮：统一小尺寸（图标 16dp），保持 40dp 最小触控目标。 */
-@Composable
-private fun LoopIconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
-        Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(16.dp))
+    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+        Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(18.dp))
     }
 }
 
-/** 基准同步组 inline 行：标签+灰字提示一行靠左，值/操作靠右。 */
-@Composable
-private fun SettingInlineRow(label: String, hint: String, value: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-            Text(" $hint", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-    }
-}
-
+/** 分段设置行：宽屏标签与分段同行，窄屏（<380dp）标签在上、分段满宽。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun <T> DrawerSegRow(
+private fun <T> SegSettingRow(
     label: String,
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit,
-    optionEnabled: ((T) -> Boolean)? = null,
-    modifier: Modifier = Modifier,
+    inline: Boolean,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     RecompositionProbe.hit("seg")
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+    val segments: @Composable (Modifier) -> Unit = { rowModifier ->
+        SingleChoiceSegmentedButtonRow(rowModifier) {
             options.forEachIndexed { index, (option, optionLabel) ->
                 SegmentedButton(
                     selected = option == selected,
-                    enabled = optionEnabled?.invoke(option) != false,
                     onClick = { onSelect(option) },
                     // 选中态不显示默认勾图标（用户拍板：全应用选中态去勾）
                     icon = { },
@@ -586,14 +586,32 @@ private fun <T> DrawerSegRow(
             }
         }
     }
+    if (inline) {
+        SettingRow(label) {
+            segments(Modifier.weight(1f))
+            trailing?.invoke()
+        }
+    } else {
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 2.dp, bottom = 4.dp),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                segments(Modifier.weight(1f))
+                trailing?.invoke()
+            }
+        }
+    }
 }
 
+/** 开关设置行：标签 + 灰字说明两行（说明是必要信息，不缩成行内副标）。 */
 @Composable
-private fun DrawerSwitchRow(label: String, hint: String = "", checked: Boolean, onChange: (Boolean) -> Unit) {
-    // heightIn 而非 height：48dp 是下限不是上限——200% 字阶下固定 48dp 会把
-    // 提示行裁掉一半（离线图 panel-font200.png 坐实）
+private fun SwitchSetting(label: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -607,10 +625,54 @@ private fun DrawerSwitchRow(label: String, hint: String = "", checked: Boolean, 
 }
 
 @Composable
-private fun DrawerStatRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun StatRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Text(value, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+    }
+}
+
+/**
+ * 滑块设置行：第一层 功能名(左) + 当前值(右)，第二层滑块（项目所有倍速设置共用此形态）。
+ */
+@Composable
+private fun SliderSetting(
+    label: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+) {
+    RecompositionProbe.hit("slider")
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                label,
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                "(${formatSpeed(value)})",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            steps = steps,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -636,45 +698,6 @@ private fun formatOffset(value: Long): String = if (value >= 0L) "+${value}ms" e
 private fun formatStepValue(value: Long): String = if (value >= 1_000L) "${value / 1_000L}s" else "${value}ms"
 private fun formatSpeed(value: Float): String = "%.1fx".format(value)
 
-/**
- * 倍数/速度配置统一两层样式：第一层 功能名(左)+当前值(右)，第二层 滑块。
- * 项目所有「倍速」设置共用此形态（AGENTS：统一倍数功能样式）。
- */
-@Composable
-private fun DrawerSliderRow(
-    label: String,
-    value: Float,
-    onValueChange: (Float) -> Unit,
-    valueRange: ClosedFloatingPointRange<Float>,
-    steps: Int,
-) {
-    RecompositionProbe.hit("slider")
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                label,
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                "(${formatSpeed(value)})",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            steps = steps,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
 private fun formatTime(value: Long): String {
     val totalSeconds = value.coerceAtLeast(0L) / 1_000L
     return "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
