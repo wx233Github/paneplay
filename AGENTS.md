@@ -228,7 +228,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 >
 > 覆盖安装：所有变体 `applicationId` 相同、同为 debug 签名，直接装即可，会话与偏好不丢。
 >
-> ⚠ 日志别放 `app/build/outputs/apk/quick/`：`assembleQuick --rerun-tasks` 会清空该目录（已踩过，两份日志被构建删掉）。放 `/root/runtime-logs/`。
+> ⚠ 日志别放 `app/build/outputs/apk/<变体>/`：`assemble* --rerun-tasks` 会清空该目录（已踩过，两份日志被构建删掉）。放 `/root/runtime-logs/`。
 
 **`release` 包（R8）下的诊断能力差异（已核 `mapping.txt`）**；日常开发用 `perf` 无此限制：`frame` / `recomp`（标签是字符串字面量，含 `panelLayout`、`coords`）/ `hb` / `coord` / `buffer:` / `a11y:` 全部照常；**`hot` 行不输出**——`MainThreadSampler` 按类名前缀过滤（`com.example.videocompare`、`androidx.compose.ui.*`），而 release 里应用类与 Compose 内部类都被重命名（`MainThreadSampler -> C2.i`、`AndroidComposeView -> s0.t`、`NodeCoordinator -> r0.a0`）。**这一项正是 `perf` 变体的存在理由**：它非 debuggable（真实性能）且不混淆（栈可用），已验 `perf` dex 里 `MainThreadSampler` / `AndroidComposeView` 类名原样保留。
 
