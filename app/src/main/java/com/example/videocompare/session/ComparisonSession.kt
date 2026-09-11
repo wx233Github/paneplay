@@ -29,6 +29,11 @@ data class ComparisonSession(
     val loops: List<LoopRange> = emptyList(),
     val muted: Boolean = false,
     val displayMode: String = "SPLIT",
+    /**
+     * 实时播放的闪烁（同步播放/闪烁切换）2026-09-11 已删除，本字段保留**只为**不打乱
+     * codec 的位置索引（后续字段都按 offset 取）：恒定 "SYNC"，无任何消费点。
+     * 注意：检查页的闪烁是另一回事（InspectionSessionState.blinkIntervalMs + InspectionMode.BLINK），不在此列。
+     */
     val liveComparisonMode: String = "SYNC",
     val sourceVolumes: List<Int> = emptyList(),
     val perSourceMuted: List<Boolean> = emptyList(),

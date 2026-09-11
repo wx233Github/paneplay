@@ -97,10 +97,6 @@ internal fun ControlDrawerPanel(
     holdSpeed: Float,
     onHoldSpeedChange: (Float) -> Unit,
     onStepModeChange: (StepMode) -> Unit,
-    liveComparisonMode: LiveComparisonMode,
-    onLiveComparisonModeChange: (LiveComparisonMode) -> Unit,
-    blinkIntervalMs: Long,
-    onBlinkIntervalChange: (Long) -> Unit,
     displayMode: ComparisonDisplayMode,
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     offsetsMs: Map<String, Long>,
@@ -362,30 +358,6 @@ internal fun ControlDrawerPanel(
                 selected = displayMode,
                 onSelect = onDisplayModeChange,
             )
-            DrawerSegRow(
-                label = "播放方式",
-                options = LiveComparisonMode.entries.map { it to it.label },
-                selected = liveComparisonMode,
-                onSelect = onLiveComparisonModeChange,
-                // 闪烁只在恰好 2 路时生效（画面交替），非 2 路直接禁用避免静默无效
-                optionEnabled = { it != LiveComparisonMode.BLINK || videos.size == 2 },
-            )
-            if (liveComparisonMode == LiveComparisonMode.BLINK) {
-                if (videos.size == 2) {
-                    DrawerSegRow(
-                        label = "闪烁频率",
-                        options = listOf(250L, 500L, 1_000L).map { it to "${it}ms" },
-                        selected = blinkIntervalMs,
-                        onSelect = onBlinkIntervalChange,
-                    )
-                } else {
-                    Text(
-                        "闪烁仅支持 2 路对比，当前 ${videos.size} 路",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
             DrawerSegRow(
                 label = "步进模式",
                 options = listOf(StepMode.TIME to "时间", StepMode.FRAME to "逐帧"),

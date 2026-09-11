@@ -249,7 +249,6 @@ private fun InspectionVisual(
                 inspectionMode = inspectionMode,
                 inspectionPair = inspectionPair,
                 wipePosition = wipePosition,
-                liveComparisonMode = LiveComparisonMode.SYNC,
                 blinkIntervalMs = blinkIntervalMs,
                 overlayOpacity = overlayOpacity,
                 isVideoOverlayEnabled = isVideoOverlayEnabled,

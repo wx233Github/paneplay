@@ -351,8 +351,6 @@ fun CompareScreen(
     onReturnHome: () -> Unit,
     inspectionMode: InspectionMode,
     onInspectionModeChange: (InspectionMode) -> Unit,
-    liveComparisonMode: LiveComparisonMode,
-    onLiveComparisonModeChange: (LiveComparisonMode) -> Unit,
     /** 工具条同步/异步作用域：同步档单路操作转发全局，异步档仅本路 */
     allSourcesAsync: Boolean,
     onScopeChange: (Boolean) -> Unit,
@@ -517,10 +515,6 @@ fun CompareScreen(
             holdSpeed = holdSpeed,
             onHoldSpeedChange = onHoldSpeedChange,
             onStepModeChange = onStepModeChange,
-            liveComparisonMode = liveComparisonMode,
-            onLiveComparisonModeChange = onLiveComparisonModeChange,
-            blinkIntervalMs = blinkIntervalMs,
-            onBlinkIntervalChange = onBlinkIntervalChange,
             displayMode = displayMode,
             onDisplayModeChange = onDisplayModeChange,
             offsetsMs = offsetsMs,
@@ -577,7 +571,6 @@ fun CompareScreen(
             isSeeking = isSeeking,
             isVideoOverlayEnabled = isVideoOverlayEnabled,
             displayMode = displayMode,
-            liveComparisonMode = liveComparisonMode,
             inspectionMode = inspectionMode,
             onReferenceSourceChange = onReferenceSourceChange,
             onRoleChange = onRoleChange,
@@ -632,11 +625,9 @@ fun CompareScreen(
     }
     Box(Modifier.fillMaxSize()) {
     // 工具条自动隐藏（参考实现 HideOnScroll 同语义：手指反向拖动隐藏、正向拖动/到顶显示）。
-    // 分屏可滚：由滚动方向驱动；紧凑同屏/同画布/横屏/闪烁是有界填满、无滚动可挂，改由播放态驱动
+    // 分屏可滚：由滚动方向驱动；紧凑同屏/同画布/横屏是有界填满、无滚动可挂，改由播放态驱动
     // （播放中让出画面，暂停后回来——与 tile 控件自动隐藏同一套语言）。
-    val scrollDrivenToolbar = !isLandscape &&
-        displayMode == ComparisonDisplayMode.SPLIT &&
-        !(liveComparisonMode == LiveComparisonMode.BLINK && videos.size == 2)
+    val scrollDrivenToolbar = !isLandscape && displayMode == ComparisonDisplayMode.SPLIT
     var toolbarScrollHidden by remember { mutableStateOf(false) }
     val toolbarHidden = if (scrollDrivenToolbar) toolbarScrollHidden else isPlaying
     val toolbarScrollConnection = remember {
@@ -1060,7 +1051,6 @@ private fun VideoWorkspace(
     isSeeking: Boolean,
     isVideoOverlayEnabled: Boolean,
     displayMode: ComparisonDisplayMode,
-    liveComparisonMode: LiveComparisonMode,
     inspectionMode: InspectionMode,
     onReferenceSourceChange: (String) -> Unit,
     onRoleChange: (String, SourceRole) -> Unit,
@@ -1093,7 +1083,6 @@ private fun VideoWorkspace(
         isSeeking = isSeeking,
         displayMode = displayMode,
         inspectionMode = null,
-        liveComparisonMode = liveComparisonMode,
         blinkIntervalMs = blinkIntervalMs,
         isVideoOverlayEnabled = isVideoOverlayEnabled,
         performanceOverlayEnabled = performanceOverlayEnabled,

@@ -62,7 +62,6 @@ import com.example.videocompare.feature.compare.CompareVideo
 import com.example.videocompare.feature.compare.ComparisonDisplayMode
 import com.example.videocompare.feature.compare.InspectionMode
 import com.example.videocompare.feature.compare.InspectionSessionState
-import com.example.videocompare.feature.compare.LiveComparisonMode
 import com.example.videocompare.feature.home.HomeScreen
 import com.example.videocompare.analysis.FrameCapture
 import com.example.videocompare.analysis.FrameQualityAnalysis
@@ -217,7 +216,6 @@ class MainActivity : ComponentActivity() {
         const val PERFORMANCE_OVERLAY_KEY = "performance_overlay"
         const val DISPLAY_MODE_KEY = "display_mode"
         const val DESTINATION_KEY = "app_destination"
-        const val LIVE_COMPARISON_MODE_KEY = "live_comparison_mode"
         const val ANALYSIS_TARGET_KEY = "analysis_target"
         const val STALL_THRESHOLD_MS = 1_500L
         const val SEEK_RESUME_TIMEOUT_MS = 1_500L
@@ -359,7 +357,6 @@ class MainActivity : ComponentActivity() {
     private var palette by mutableStateOf(AppPalette.PURPLE)
     private var decoderMode by mutableStateOf(DecoderMode.HARDWARE)
     private var displayMode by mutableStateOf(ComparisonDisplayMode.SPLIT)
-    private var liveComparisonMode by mutableStateOf(LiveComparisonMode.SYNC)
     private var appDestination by mutableStateOf(AppDestination.PROJECTS)
     private var controlDrawerOpen by mutableStateOf(false)
     private var sessionRevision by mutableStateOf(0)
@@ -765,7 +762,6 @@ class MainActivity : ComponentActivity() {
         isVideoOverlayEnabled = savedInstanceState?.getBoolean(VIDEO_OVERLAY_KEY) ?: true
         performanceOverlayEnabled = savedInstanceState?.getBoolean(PERFORMANCE_OVERLAY_KEY) ?: false
         displayMode = savedInstanceState?.getString(DISPLAY_MODE_KEY)?.let { value -> runCatching { ComparisonDisplayMode.valueOf(value) }.getOrNull() } ?: ComparisonDisplayMode.SPLIT
-        liveComparisonMode = savedInstanceState?.getString(LIVE_COMPARISON_MODE_KEY)?.let { value -> runCatching { LiveComparisonMode.valueOf(value) }.getOrNull() } ?: LiveComparisonMode.SYNC
         appDestination = savedInstanceState?.getString(DESTINATION_KEY)?.let { value -> runCatching { AppDestination.valueOf(value) }.getOrNull() }
             ?: if (selectedUris.size >= 2) AppDestination.COMPARE else AppDestination.PROJECTS
         analysisTargetSource = savedInstanceState?.getString(ANALYSIS_TARGET_KEY)
@@ -1112,8 +1108,6 @@ class MainActivity : ComponentActivity() {
                          onDismissResumeUndo = ::dismissResumeUndo,
                         inspectionMode = inspectionMode,
                         onInspectionModeChange = { inspectionMode = it; saveSession() },
-                        liveComparisonMode = liveComparisonMode,
-                        onLiveComparisonModeChange = { liveComparisonMode = it; saveSession() },
                         blinkIntervalMs = blinkIntervalMs,
                         onBlinkIntervalChange = { blinkIntervalMs = it; saveSession() },
                         decoderMode = decoderMode,
@@ -1378,7 +1372,6 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean(PERFORMANCE_OVERLAY_KEY, performanceOverlayEnabled)
         outState.putString(DISPLAY_MODE_KEY, displayMode.name)
         outState.putString(DESTINATION_KEY, appDestination.name)
-        outState.putString(LIVE_COMPARISON_MODE_KEY, liveComparisonMode.name)
         outState.putFloat("playback_speed", playbackSpeed)
         outState.putInt(ORIENTATION_KEY, requestedOrientation)
         outState.putString(ANALYSIS_TARGET_KEY, analysisTargetSource)
@@ -1623,7 +1616,6 @@ class MainActivity : ComponentActivity() {
         activeLoopIndex = -1
         loopDraftStartMs = -1L
         loopDraftEndMs = -1L
-        liveComparisonMode = LiveComparisonMode.SYNC
         audioSource = "all"
         referenceSource = "video-" + sourceRoles.indexOf(SourceRole.REF).let { if (it < 0) 0 else it }
         followsReference = true
@@ -3123,7 +3115,6 @@ class MainActivity : ComponentActivity() {
         // 静音必须同步到 coordinator（UI 态恢复了但播放器音量没恢复，重播声音会回来）
         coordinator.setMuted(session.muted)
         displayMode = runCatching { ComparisonDisplayMode.valueOf(session.displayMode) }.getOrDefault(ComparisonDisplayMode.SPLIT)
-        liveComparisonMode = runCatching { LiveComparisonMode.valueOf(session.liveComparisonMode) }.getOrDefault(LiveComparisonMode.SYNC)
         // 同步/异步档随会话恢复（循环语义随档位变化，只恢复循环不恢复档位等于没恢复）
         allSourcesAsync = session.asyncMode
         session.sourceVolumes.forEachIndexed { index, value ->
@@ -3235,7 +3226,6 @@ class MainActivity : ComponentActivity() {
                 loops = loopRanges,
                 muted = isMuted,
                 displayMode = displayMode.name,
-                liveComparisonMode = liveComparisonMode.name,
                 sourceVolumes = selectedUris.indices.map { sourceVolumes["video-$it"] ?: 100 },
                 perSourceMuted = selectedUris.indices.map { sourceMutedSources["video-$it"] ?: false },
                 // 每路独立速度不跨会话保留：全部按全局速度写入（字段保留兼容）

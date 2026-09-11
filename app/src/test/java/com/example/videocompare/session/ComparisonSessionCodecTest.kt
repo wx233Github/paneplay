@@ -24,6 +24,7 @@ class ComparisonSessionCodecTest {
             loopEndMs = 12_000L,
             muted = true,
             displayMode = "SAME_CANVAS",
+            // 实时闪烁已删除（2026-09-11），字段仅为 codec 位置索引用；这里模拟旧存档
             liveComparisonMode = "BLINK",
             sourceVolumes = listOf(100, 80),
             perSourceMuted = listOf(false, true),

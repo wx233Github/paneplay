@@ -74,7 +74,6 @@ internal fun SharedComparisonSurface(
     inspectionPair: com.example.videocompare.analysis.FramePair? = null,
     wipePosition: Long = 50L,
     overlayOpacity: Long = 50L,
-    liveComparisonMode: LiveComparisonMode,
     blinkIntervalMs: Long,
     isVideoOverlayEnabled: Boolean,
     performanceOverlayEnabled: Boolean,
@@ -104,7 +103,7 @@ internal fun SharedComparisonSurface(
     if (videos.isEmpty()) return
     // 检查页 BLINK 且 pair 已就绪时走冻结帧交替（对比层），不走路画面闪烁
     val inspectionBlinkActive = inspectionMode == InspectionMode.BLINK && inspectionPair != null
-    if ((liveComparisonMode == LiveComparisonMode.BLINK || inspectionMode == InspectionMode.BLINK) && videos.size == 2 && !inspectionBlinkActive) {
+    if (inspectionMode == InspectionMode.BLINK && videos.size == 2 && !inspectionBlinkActive) {
         LiveBlinkComparisonSurface(
             videos = videos,
             blinkIntervalMs = blinkIntervalMs,
