@@ -30,6 +30,12 @@ object MainThreadSampler {
         "com.example.videocompare",
         "androidx.compose.ui.node.",
         "androidx.compose.ui.text.",
+        // 语义/布局/指针输入：坐标与边界查询的发起者就在这三个包里
+        // （SemanticsNode / SemanticsModifierNodeKt / LayoutCoordinatesKt / PointerInputEventProcessor），
+        // 上一轮没列它们，于是最外层只能看到 AndroidUiDispatcher 这个「Compose 干活入口」。
+        "androidx.compose.ui.semantics.",
+        "androidx.compose.ui.layout.",
+        "androidx.compose.ui.input.pointer.",
         "androidx.compose.foundation.lazy.",
         "androidx.compose.ui.platform.",
     )
@@ -47,6 +53,29 @@ object MainThreadSampler {
 
     private fun isInteresting(frame: StackTraceElement): Boolean =
         frame.className !in selfClassNames && interestingPrefixes.any { frame.className.startsWith(it) }
+
+    /**
+     * Compose 自己的管线类：它们是「机制」，不是「发起者」。
+     *
+     * 上一轮把最外层兴趣帧当发起者，结果几乎所有坐标查询的最外层都是
+     * `AndroidUiDispatcher$dispatchCallback$1.doFrame`（Compose 干活的入口），
+     * 或者命中的是 `NodeCoordinator.localBoundingBoxOf` 这类同管线包装层，
+     * 仍是看不出**谁**触发了这次查询。这里把管线类排除出「命名帧」，
+     * 剩下能当发起者的就只有应用代码、Compose 公共 API（语义/布局/指针输入）与子系统。
+     */
+    private val plumbingClassNames = setOf(
+        "androidx.compose.ui.platform.AndroidUiDispatcher",
+        "androidx.compose.ui.platform.AndroidUiFrameClock",
+        "androidx.compose.ui.platform.AndroidComposeView",
+        "androidx.compose.ui.platform.AndroidViewsHandler",
+        "androidx.compose.ui.platform.GraphicsLayerOwnerLayer",
+        "androidx.compose.ui.platform.RenderNodeLayer",
+        "androidx.compose.ui.node.NodeCoordinator",
+        "androidx.compose.ui.node.LayoutNode",
+    )
+
+    private fun isPlumbing(frame: StackTraceElement): Boolean =
+        frame.className in plumbingClassNames || frame.className.startsWith("androidx.compose.ui.graphics.layer.")
 
     private fun shortName(frame: StackTraceElement): String =
         frame.className.substringAfterLast('.') + "." + frame.methodName
@@ -72,24 +101,25 @@ object MainThreadSampler {
     private fun sample(target: Thread) {
         val stack = target.stackTrace
         if (stack.isEmpty()) return
-        // 输出「叶子 ⟸ 中段 ⟸ 最外层兴趣帧」三段：
-        // - 叶子 = 当下在干什么；
-        // - 中段（向上第 3 帧）= 跳掉 mapBounds/getMatrix 这类同包包装层；
-        // - 最外层 = **谁发起的**（上一轮只给固定深度 index+6，命中的仍是框架内部链
-        //   `localBoundingBoxOf`，看不出是语义机器还是我们自己在调，下一轮必须有定论）。
+        // 输出「叶子 ⟸ 首个命名调用方 ⟸ 最外层命名帧」三段：
+        // - 叶子 = 当下在干什么（可以是管线类，如 GraphicsLayerOwnerLayer.updateMatrix）；
+        // - 首个命名调用方 = 往上越过管线后第一个非管线帧，即**谁发起了它**；
+        // - 最外层 = 站在整条栈顶上的是谁（子系统 / 应用回调）。
         val leafIndex = stack.indexOfFirst { isInteresting(it) }
         if (leafIndex < 0) return
-        val entryIndex = stack.indexOfLast { isInteresting(it) }
-        val midIndex = minOf(entryIndex, leafIndex + 3)
-        val leaf = shortName(stack[leafIndex])
-        val mid = shortName(stack[midIndex])
-        val entry = shortName(stack[entryIndex])
-        val key = when {
-            entryIndex == leafIndex -> leaf
-            entryIndex == midIndex -> "$leaf ⟸ $mid"
-            midIndex == leafIndex -> "$leaf ⟸ $entry"
-            else -> "$leaf ⟸ $mid ⟸ $entry"
+        var midIndex = -1
+        var entryIndex = -1
+        for (i in stack.indices) {
+            if (!isInteresting(stack[i]) || isPlumbing(stack[i])) continue
+            if (i > leafIndex && midIndex < 0) midIndex = i
+            entryIndex = i
         }
+        val leaf = shortName(stack[leafIndex])
+        val segments = mutableListOf(leaf)
+        if (midIndex >= 0) segments += shortName(stack[midIndex])
+        // entryIndex 可能等于 midIndex（只有一层命名帧），去重后不再重复追加
+        if (entryIndex >= 0 && entryIndex != midIndex) segments += shortName(stack[entryIndex])
+        val key = segments.joinToString(" ⟸ ")
         hits.computeIfAbsent(key) { AtomicInteger() }?.incrementAndGet()
     }
 
