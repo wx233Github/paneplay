@@ -165,10 +165,10 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 ## 构建与测试
 
 ```bash
-# 日常真机迭代（arm64 快速包，跳过 R8）
+# 日常真机迭代（arm64 快速包，跳过 R8）——**仅用于功能验证**
 ./gradlew assembleQuick -PtargetAbi=arm64-v8a --max-workers=2
 
-# 交付分发（压缩 + 资源收缩）
+# 交付分发 / **流畅度与性能类真机验收的基准包**（压缩 + 资源收缩）
 ./gradlew assembleRelease -PtargetAbi=arm64-v8a --max-workers=2
 
 # 单元测试（JVM）
@@ -190,45 +190,42 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 产物：`app/build/outputs/apk/quick/app-arm64-v8a-quick.apk`（调试）、`.../release/app-arm64-v8a-release.apk`（分发）。`targetAbi` 可换 `armeabi-v7a`/`x86`/`x86_64`；不传则构建全部 ABI + 通用包，仅用于最终分发。
 
-**交付前验证**：告知 APK 可下载前，必须 `--rerun-tasks` 强制全量重建，并用 MD5 对比旧包或 grep dex 新字符串验证产物真的包含新代码——Gradle 增量缓存可能跳过重编译产出旧包。
+**交付前验证**：告知 APK 可下载前，必须 `--rerun-tasks` 强制全量重建，并用 MD5 对比旧包或 grep dex 新字符串验证产物真的包含新代码——Gradle 增量缓存可能跳过重编译产出旧包。release 包经 R8 重命名，grep dex 失效，改查 `app/build/outputs/mapping/release/mapping.txt` 里是否出现本轮新类/新方法名。
+
+⚠ **性能类结论一律以 release 包为准**：`quick`（`initWith(debug)`）是可调试构建，ART 不做 AOT、Compose 带源码信息，界面响应普遍慢 2~4 倍；用它的 `frame ui=` / `slow=` 判卡顿会得到完全失真的结论（本项目一度据此追了多轮，见「真机待验」）。
 
 ## 真机待验（2026-09-11）
 
-> 本机无 Android 设备，验证靠用户装包录日志回传。**待验证包改用它：`app/build/outputs/apk/release/app-arm64-v8a-release.apk`（MD5 `76d8a013a601da8ebe6cdd31c541d9fe`）**；`app/build/outputs/apk/quick/app-arm64-v8a-quick.apk`（MD5 `269e4ed78b30af04fe1ee9aaa930d9fe`）继续用于编码期快速迭代。
+> ⚠ **已结案：滑动卡顿的根因是「所有真机验证都在可调试构建上做」**。`quick` 变体是 `initWith(debug)`——debuggable 包下 ART 不做 AOT（只有 JIT）、Compose 带源码信息、无 R8，Compose 界面在这种包上普遍慢 2~4 倍；用户报的三个界面（设置页 / 控制面板 / 工具栏）**换成 `assembleRelease` 包后全部流畅**。
+>
+> **硬规则（流畅度 / 性能类验收）**：必须用 release 包——`./gradlew assembleRelease -PtargetAbi=arm64-v8a --max-workers=2 --rerun-tasks`（本机约 6 分钟，R8 开启）。`quick` 只用于**功能**验证与编码期迭代。**不得再拿 quick/debug 包的 `frame ui=` 读数判断真实性能**，也不得据此继续追性能问题：本轮为此烧掉多轮真机采集与探针开发，全部建立在「debug 本来就慢」这个从未被检验的前提上。功能正确性（播放连续性、缓冲提示、ROI 手势、主题切换、多路渲染）仍可在 quick 上快速验。
+>
+> 覆盖安装：所有变体 `applicationId` 相同、同为 debug 签名，直接装即可，会话与偏好不丢。
 >
 > ⚠ 日志别放 `app/build/outputs/apk/quick/`：`assembleQuick --rerun-tasks` 会清空该目录（已踩过，两份日志被构建删掉）。放 `/root/runtime-logs/`。
 
-**本轮验证基线换成 release 包（P0）**：此前所有真机读数都来自可调试构建（`quick` = `initWith(debug)`），debuggable 意味着 ART 不做 AOT（只有 JIT）、Compose 带源码信息、无 R8——Compose 界面在这种构建上普遍慢 2~4 倍；而「几乎全是静态内容的设置弹窗滑动只有 87fps、15% 的帧吃掉 2~5 个 vsync」在 release 上是异常读数、在 debug 上是正常读数。release 包需用 `assembleRelease --rerun-tasks` 构建，用 `app/build/outputs/mapping/release/mapping.txt` grep 新类名（如 `SettingsVisibility`）证明不是陈旧产物；quick 与 release 同为 debug 签名、versionCode 均为 1，可直接覆盖安装，会话与偏好不丢。
-
-**测试协议（无需采集日志就能做）**：同一会话下三段各滑 20~30s———① 项目库开设置并滑动内容；② 对比页控制面板滑动；③ 工具栏横向滑动。看手感即可；开日志时另看 `frame` 行的 `ui=` 与 `slow=` 占比。通过标准：三段皆无可见顿挫，且 120Hz 段 `slow=` 占比 <5%（当前 15~25%）。
+**release 包下的诊断能力差异（R8 重命名，已核 `mapping.txt`）**：`frame` / `recomp`（标签是字符串字面量，含 `panelLayout`、`coords`）/ `hb` / `coord` / `buffer:` / `a11y:` 全部照常；**`hot` 行不输出**——`MainThreadSampler` 按类名前缀过滤（`com.example.videocompare`、`androidx.compose.ui.*`），而 release 里应用类与 Compose 内部类都被重命名（`MainThreadSampler -> C2.i`、`AndroidComposeView -> s0.t`、`NodeCoordinator -> r0.a0`）。要在真机上追热点栈就得用非混淆包。
 
 **已排除项（附证据，勿重开）**：
 
 - 视频层 / 视频表面：从项目库开设置（无会话、无视频）**一样卡**。
 - 探针自身（`MainThreadSampler` 每 10ms 挂起主线程）：关掉运行日志后**一样卡**。
-- 控制面板 `LazyColumn` 惰性容器：改 `Column+verticalScroll` 后手感无变化（离线门禁实测重测次数 5→0，`a7a8068`），已修但不是主因。
+- 控制面板 `LazyColumn` 惰性容器：改 `Column+verticalScroll` 后手感无变化（离线门禁实测重测次数 5→0，`a7a8068`）。改动本身有效，但不是主因。
 - 每拍重组：设置页滚动段 `recomp` 行整段消失。
 - 我方 `onGloballyPositioned`：`coords n=5 avg=0.1~0.3ms`/窗，量级可忽略。
-- 无障碍语义机器：a11y 类帧只占滑动段 9~11%，而坐标链占 29~44%，差额无证据（已撤回，见下方）。
+- 无障碍语义机器：a11y 类帧只占滑动段 9~11%，而坐标链占 29~44%，差额无证据（已撤回）。
 
-**仍成立的事实**：滑动时主线程样本集中在「跳图层坐标查询」族（`updateMatrix`/`mapBounds`；静置 0.0%、滑动 29~44%），**发起者仍未定**；`disp=` 全程 120Hz、`ui=42~94fps`、`p99=33~66ms`。
+**仍成立的观察（优先级落底：只在真机再出现可感知卡顿时才动）**：滑动时主线程样本集中在「跨图层坐标查询」族（`updateMatrix`/`mapBounds`；静置 0.0%、滑动 29~44%），发起者未定；这批坐标链很可能本身就是 debug 构建的产物（JIT 下框架代码被反复采样），换 release 后未再复现卡顿。真要重开，先取 `hot` 三段链第二段（**需非混淆包**）。
 
-**日志到手先查两项**：
+**本项目已落地的性能改动（保留）**：
 
-- `hot` 行三段链里**第二段**（首个非管线调用方）——已把 `NodeCoordinator`/`LayoutNode`/`GraphicsLayerOwnerLayer`/`AndroidComposeView`/`AndroidUiDispatcher` 列为管线类跳过，第二段直接就是发起者：`LayoutCoordinatesKt.boundsInWindow`（语义或我们）、`SemanticsNode.getTouchBoundsInRoot`、`SemanticsModifierNodeKt.touchBoundsInRoot`、`PointerInputEventProcessor`、还是别的
-- `recomp … panelLayout n=/avg=/max=` 与 `coords`——**panelLayout 是唯一一项由我方探针直接量我方代码的读数**（滑动期 avg 10~17ms、max 38~45ms，单这一项就超过 120Hz 一帧的 8.3ms 预算），优先级高于追坐标链归属
+- 控制面板滚动容器：`LazyColumn` → `Column + verticalScroll`（离线门禁：滚动 5 次重测内容 5→0）。
+- 页面根 `graphicsLayer` 条件化（返回预测关时不再常挂真图层）。
+- 设置弹窗纳入位置轮询降频（`SettingsVisibility`），与控制面板同为 250ms。
+- 项目库放开 5 条会话上限（同时让它能当「无视频滚动」基准页）。
+- 出图核对：`./gradlew testDebugUnitTest --tests "*ControlPanelLayoutTest*" -Proborazzi.test.record=true` → `app/build/roborazzi/panel-top.png`（390dp）与 `panel-narrow.png`（320dp）。
 
-**本轮已改（待真机看效果）**：
-
-- 控制面板滚动容器：`LazyColumn`（5 个粗 item，惰性收益为零，条目进出视口就要重测一整屏）→ `Column + verticalScroll`（滚动只是平移，只首次/尺寸变化才测量）。
-- 页面根 `graphicsLayer` 条件化：返回预测默认关时它是恒 identity，但挂上就是真图层（离屏 RenderNode）且跨图层坐标查询走到它就要重算矩阵；现只在 `predictiveFlipOn` 或工作区确实是本赛季离场页时挂。
-- 出图核对：`./gradlew testDebugUnitTest --tests "*ControlPanelLayoutTest*" -Proborazzi.test.record=true` → `app/build/roborazzi/panel-top.png`（390dp）与 `panel-narrow.png`（320dp）；临时把面板宽度压到 260dp（`Box(Modifier.fillMaxSize().width(260.dp))`）出图可替代真机窄屏验字。
-- 面板滚动重测内容次数已做成**离线门禁**（`scrollMeasuresContentFewTimes`）：同一处 `panelLayout` 探针，先断言首帧量到一次（证明探针生效），再滑 5 次断言 0 次重测。A/B 实测 LazyColumn=5 次（avg 9.7ms/max 47.3ms，与真机 avg 10~17ms 同量级）、Column+verticalScroll=0 次——这处改动可离线复现、可离线回归，不必再为它采真机日志。
-
-- 位置轮询降频漏了设置弹窗：`startPositionUpdates` 原本只在控制面板/手势期间降频到 250ms，设置弹窗打开时仍是 50ms（而每 50ms 逻辑位置回写是已记录的面板掉帧主驱动）。现由 `SettingsVisibility`（设置在 `SettingsDialog.kt`，弹窗内容用 `DisposableEffect` 自登记开合）纳入门控。
-- 项目库会话上限 `.take(5)` 已放开（`SessionLibrary.upsert`）：5 条上限使项目库列表永远不可滑动（用户报「5 条本身就不合理」）；会话是纯文本配置，不复制视频。同时它也是「无视频滚动」基准页。
-
-**面板布局重的离线线索（已核字节码，待真机对照）**：M3 1.3.1 的 `SegmentedButton` 同时用了三种昂贵手段——①`Modifier.width(IntrinsicSize.Min)`（内在测量，O(子树) 重复测量，日志里 `LayoutIntrinsics_androidKt.minIntrinsicWidth ⟸ NodeMeasuringIntrinsics$DefaultIntrinsicMeasurable.measure-BRTryo0` 即此）；②`SegmentedButtonContentMeasurePolicy` 对每个子项做**两趟 measure**；③每个按钮带 `Animatable` + `createCompositionCoroutineScope`。控制面板有 4 个分段行（`seg=3~4`/窗）、设置页 3 个。我方代码零处 `IntrinsicSize`（已 grep）。
+**面板布局重的离线线索（已核字节码，未再验证；将来 release 下若仍觉面板滑动重再看）**：M3 1.3.1 的 `SegmentedButton` 同时用了三种昂贵手段——①`Modifier.width(IntrinsicSize.Min)`（内在测量，O(子树) 重复测量）；②`SegmentedButtonContentMeasurePolicy` 对每个子项做**两趟 measure**；③每个按钮带 `Animatable` + `createCompositionCoroutineScope`。控制面板有 4 个分段行、设置页 3 个。我方代码零处 `IntrinsicSize`（已 grep）。
 
 ## 环境注意事项（踩过的坑）
 
