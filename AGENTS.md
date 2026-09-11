@@ -207,7 +207,14 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 >
 > **`perf` 与 `quick` 的差异只有一句 `android:debuggable`（已逐个核对）**：代码里零处 `BuildConfig.DEBUG`、零处 `FLAG_DEBUGGABLE`/`isDebuggable`、`CrashReporter` 无构建类型门控，两个变体 manifest 的 diff 只有 `debuggable="true"` 一行；诊断能力（`frame`/`recomp`/`hb`/`coord`/`a11y`/`buffer:`/`hot`/崩溃报告/日志导出）在 perf 上全部可用。换用 perf 的代价只有三样，均不属本项目工作流（装包 → 用手机 → 应用内导出日志）：附加 JDWP 调试器、`adb shell run-as` 读应用文件、Android Studio profiler 挂载。
 
-**交付前验证**：告知 APK 可下载前，必须 `--rerun-tasks` 强制全量重建，并用 MD5 对比旧包或 grep dex 新字符串验证产物真的包含新代码——Gradle 增量缓存可能跳过重编译产出旧包。release 包经 R8 重命名，grep dex 失效，改查 `app/build/outputs/mapping/release/mapping.txt` 里是否出现本轮新类/新方法名。
+**交付前验证**：告知 APK 可下载前，必须 `--rerun-tasks` 强制全量重建，再验证产物真的包含新代码——Gradle 增量缓存可能跳过重编译产出旧包。
+
+> ⚠ **不要用 APK 的 MD5 判断新旧**（2026-09-11 实测）：同一个源码连跑两次 `assemblePerf --rerun-tasks`，APK MD5 分别是 `822774bf…` 与 `7357e1d4…`，而**内部三个 dex 的 MD5 逐字节一致**——APK 的差异只来自打包时间戳与签名块。拿 APK MD5 对比只会永远报「变了」，等于没查。
+>
+> **可靠做法（按产物类型选）**：
+> - 非混淆包（`perf` / `quick`）：`unzip -o -q <apk> "classes*.dex"` 后 `grep -la "<本轮新类或方法名>" classes*.dex`，或比对 dex 的 MD5；
+> - `release`（R8 重命名，dex 里没有原名）：查 `app/build/outputs/mapping/release/mapping.txt` 里是否出现本轮新类/新方法名。
+> - 应用侧还有一层保险：设置 → 关于 → 版本 / 日志头已带构建变体（如 `0.1.0 · perf`）。
 
 ⚠ **性能类结论一律以 `perf` 或 `release` 包为准**：`quick`（`initWith(debug)`）是可调试构建，ART 不做 AOT、不打 baseline profile、Compose 带源码信息，界面响应普遍慢 2~4 倍；用它的 `frame ui=` / `slow=` 判卡顿会得到完全失真的结论（本项目一度据此追了多轮，见「真机待验」）。要追热点栈就用 `perf`（类名未混淆）；`frame`/`recomp`/`hb`/`coord` 三个包都能用，`hot` 行只在 `quick`/`perf` 上有。
 
@@ -250,6 +257,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 - **项目路径**：`/root/项目/video-compare`（2026-08-04 从 `video-compare-src/` 移出）。
 - **内存与构建**：本机内存仅 1.9G，曾出现 `Gradle build daemon disappeared unexpectedly`（被 OOM 杀掉）。已处理：2G swap（`/swapfile`）+ `gradle.properties` 限制 Gradle daemon `-Xmx1024m`、Kotlin daemon `-Xmx768m`；构建始终加 `--max-workers=2`。内存充足的环境可调回 1536m，低内存机器务必保留。
+- **不要把两个 `--rerun-tasks` 任务并进一次 Gradle 调用**（2026-09-11 实测）：`./gradlew testQuickUnitTest assemblePerf --rerun-tasks` 会在 `compilePerfKotlin` 阶段抛 `java.lang.OutOfMemoryError: Java heap space`（Kotlin daemon 768m 不够同时供两个变体编译），报错形态是「Compilation error. See log for more details」，需加 `2>&1 | grep -E "^e: "` 才看得到真实原因。**改为分两条命令跑即稳定通过**（各自 1m23s / 2m53s）。另：构建前若 `free -h` 显示可用内存 <300M，先 `./gradlew --stop` 再 `pkill -f KotlinCompileDaemon` 释放残留 daemon（本机实测残留曾占 962MB）。
 - **SDK 路径**：Android SDK 在 `/opt/android-sdk`（platform-36 + build-tools 35.0.0 + platform-tools），环境变量写在 `/etc/profile.d/android-env.sh`（`JAVA_HOME`、`ANDROID_HOME`、`ANDROID_SDK_ROOT`）。新终端需 `source /etc/profile.d/android-env.sh`。
 
 ## 开发约定
