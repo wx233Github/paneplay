@@ -80,60 +80,72 @@ class ControlPanelLayoutTest {
         )
     }
 
-    private fun renderPanel() {
+    private fun renderPanel() = renderAtFontScale(1f)
+
+    /**
+     * 渲染面板。[fontScale] 用来模拟 125%/150%/200% 系统字阶：本项目 AGENTS 要求
+     * UI 验证必须含字阶，而固定高度行与长文案正是在放大后才露问题的。
+     */
+    private fun renderAtFontScale(fontScale: Float, capturePath: String? = null) {
         composeRule.setContent {
-            VideoCompareTheme {
-                Box(Modifier.fillMaxSize()) {
-                    ControlDrawerPanel(
-                        videos = videos(4),
-                        stepMs = 5_000L,
-                        stepMode = StepMode.TIME,
-                        stepFrames = 1,
-                        referenceFrameRate = 30f,
-                        playbackSpeed = 1f,
-                        onPlaybackSpeedChange = {},
-                        holdSpeed = 2f,
-                        onHoldSpeedChange = {},
-                        onStepModeChange = {},
-                        liveComparisonMode = LiveComparisonMode.SYNC,
-                        onLiveComparisonModeChange = {},
-                        blinkIntervalMs = 500L,
-                        onBlinkIntervalChange = {},
-                        displayMode = ComparisonDisplayMode.SPLIT,
-                        onDisplayModeChange = {},
-                        offsetsMs = mapOf("video-1" to 100L, "video-2" to -40L),
-                        loopDraftStartMs = 12_000L,
-                        loopDraftEndMs = 20_000L,
-                        loopRanges = listOf(LoopRange(1_000L, 9_000L, note = "开场")),
-                        activeLoopIndex = 0,
-                        onSetLoopStart = {},
-                        onSetLoopEnd = {},
-                        onAddLoop = {},
-                        onToggleLoop = {},
-                        onDeleteLoop = {},
-                        onClearLoop = {},
-                        sourceCount = 4,
-                        panelMessage = null,
-                        panelMessageAction = null,
-                        onPanelMessageAction = {},
-                        onSyncRestore = {},
-                        onStepChange = {},
-                        onStepFramesChange = {},
-                        onOffsetChange = { _, _ -> },
-                        bufferingStats = mapOf("video-0" to BufferingStats(2, 1_200L)),
-                        onResetPerformance = {},
-                        isVideoOverlayEnabled = true,
-                        onVideoOverlayEnabledChange = {},
-                        performanceOverlayEnabled = false,
-                        onPerformanceOverlayEnabledChange = {},
-                        isFrameOperationRunning = false,
-                        activeOperationMessage = null,
-                        modifier = Modifier.fillMaxSize(),
-                        onClose = {},
-                    )
-                }
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides
+                    androidx.compose.ui.unit.Density(1f, fontScale),
+            ) {
+                VideoCompareTheme {
+                    Box(Modifier.fillMaxSize()) {
+                        ControlDrawerPanel(
+                            videos = videos(4),
+                            stepMs = 5_000L,
+                            stepMode = StepMode.TIME,
+                            stepFrames = 1,
+                            referenceFrameRate = 30f,
+                            playbackSpeed = 1f,
+                            onPlaybackSpeedChange = {},
+                            holdSpeed = 2f,
+                            onHoldSpeedChange = {},
+                            onStepModeChange = {},
+                            liveComparisonMode = LiveComparisonMode.SYNC,
+                            onLiveComparisonModeChange = {},
+                            blinkIntervalMs = 500L,
+                            onBlinkIntervalChange = {},
+                            displayMode = ComparisonDisplayMode.SPLIT,
+                            onDisplayModeChange = {},
+                            offsetsMs = mapOf("video-1" to 100L, "video-2" to -40L),
+                            loopDraftStartMs = 12_000L,
+                            loopDraftEndMs = 20_000L,
+                            loopRanges = listOf(LoopRange(1_000L, 9_000L, note = "开场")),
+                            activeLoopIndex = 0,
+                            onSetLoopStart = {},
+                            onSetLoopEnd = {},
+                            onAddLoop = {},
+                            onToggleLoop = {},
+                            onDeleteLoop = {},
+                            onClearLoop = {},
+                            sourceCount = 4,
+                            panelMessage = null,
+                            panelMessageAction = null,
+                            onPanelMessageAction = {},
+                            onSyncRestore = {},
+                            onStepChange = {},
+                            onStepFramesChange = {},
+                            onOffsetChange = { _, _ -> },
+                            bufferingStats = mapOf("video-0" to BufferingStats(2, 1_200L)),
+                            onResetPerformance = {},
+                            isVideoOverlayEnabled = true,
+                            onVideoOverlayEnabledChange = {},
+                            performanceOverlayEnabled = false,
+                            onPerformanceOverlayEnabledChange = {},
+                            isFrameOperationRunning = false,
+                            activeOperationMessage = null,
+                            modifier = Modifier.fillMaxSize(),
+                            onClose = {},
+                        )
+                    }
+            }
             }
         }
+        capturePath?.let { composeRule.onRoot().captureRoboImage(it) }
     }
 
     @Test
@@ -147,6 +159,28 @@ class ControlPanelLayoutTest {
     fun panelNarrow() {
         renderPanel()
         composeRule.onRoot().captureRoboImage("build/roborazzi/panel-narrow.png")
+    }
+
+    /** 320dp 宽 + 够高：整份面板一屏出图，看分段行与长文案是否溢出。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h1600dp-xhdpi")
+    fun panelNarrowFull() {
+        renderPanel()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/panel-narrow-full.png")
+    }
+
+    /** 390dp 宽 + 够高 + 200% 字阶：固定高度行裁剪与长文案换行的真验证。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun panelLargeFontFull() {
+        renderAtFontScale(2f, "build/roborazzi/panel-font200-full.png")
+    }
+
+    /** 200% 字阶 + 320dp：最坏组合。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h1600dp-xhdpi")
+    fun panelNarrowLargeFontFull() {
+        renderAtFontScale(2f, "build/roborazzi/panel-narrow-font200-full.png")
     }
 
     /**
@@ -177,4 +211,6 @@ class ControlPanelLayoutTest {
             scrollCount <= 1,
         )
     }
+
+
 }

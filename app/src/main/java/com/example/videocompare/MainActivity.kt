@@ -1091,7 +1091,7 @@ class MainActivity : ComponentActivity() {
                          autoReplay = autoReplay,
                          onAutoReplayChange = {
                              autoReplay = it
-                             statusMessage = if (it) "视频循环播放已开启：播完自动重播" else "视频循环播放已关闭"
+                             statusMessage = if (it) "自动重播已开启：播完回到片头" else "自动重播已关闭"
                          },
                          brightness = screenBrightness,
                          onBrightnessChange = { v ->
@@ -1926,7 +1926,7 @@ class MainActivity : ComponentActivity() {
                     updatePlaybackState(sourceId, playbackState == Player.STATE_BUFFERING, null)
                     if (playbackState == Player.STATE_ENDED && selectedUris.size >= 2) {
                         if (autoReplay) {
-                            // 视频循环播放：播完自动重播（按路节流，防多路连续 ENDED 互吞触发）。
+                            // 自动重播：播完回到片头（按路节流，防多路连续 ENDED 互吞触发）。
                             // 异步档/独立路：每路播完各自回开头重播（长短不一互不等待，不误转 detached）；
                             // 同步档：同步集合全部非独立路都 ENDED 才整体回开头重播
                             val now2 = SystemClock.elapsedRealtime()

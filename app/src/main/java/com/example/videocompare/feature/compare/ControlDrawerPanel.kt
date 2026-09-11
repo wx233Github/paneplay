@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Repeat
@@ -40,7 +42,7 @@ import androidx.compose.animation.core.tween
 import com.example.videocompare.ui.theme.rememberReducedMotion
 import androidx.compose.ui.layout.layout
 import com.example.videocompare.diagnostics.RecompositionProbe
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
@@ -170,7 +172,8 @@ internal fun ControlDrawerPanel(
             Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("控制面板", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Box(
-                    Modifier.size(40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
+                    // 48dp = Material 最小触控目标（原 40dp 偏小）
+                    Modifier.size(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
                         .clickable { onClose() },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -208,18 +211,20 @@ internal fun ControlDrawerPanel(
                     IconButton(onClick = { onOffsetChange(video.id, offset + 10L) }) {
                         Icon(Icons.Default.ChevronRight, "延后 10ms", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     }
-                    DrawerAction("自定义") {
+                    DrawerIconAction(Icons.Default.Edit, "自定义偏移（手数毫秒）") {
                         offsetDraft = offset.toString()
                         customOffsetIndex = video.id
                     }
                 }
             }
-            // 视频循环：手动进入/退出（拍板）。旗标设起点/终点 → + 入列表 → 行内 Repeat 切换激活。
+            // 区间循环（A-B）：手动进入/退出（拍板）。旗标设起点/终点 → + 入列表 → 行内 Repeat 切换激活。
             // 操作反馈走面板内嵌状态行（panelMessage）：Snackbar 会被 BottomSheet 盖住，不可用
+            // 命名：叫「区间循环」以区别工具栏的「自动重播」（autoReplay，播完回到片头），
+            // 两者都叫「视频循环」时一个名字指两个功能。
             val draftSet = loopDraftStartMs >= 0L
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text("视频循环", style = MaterialTheme.typography.bodyMedium)
+                    Text("区间循环", style = MaterialTheme.typography.bodyMedium)
                     if (draftSet) {
                         Text(
                             "  ${formatTime(loopDraftStartMs)} → " + if (loopDraftEndMs > loopDraftStartMs) formatTime(loopDraftEndMs) else "--:--",
@@ -336,9 +341,15 @@ internal fun ControlDrawerPanel(
                         " 全部路重新对齐到逻辑位置",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        // 窄屏（320dp）下这行会与按钮互相压住：提示文字必须可截断
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                 }
-                FilledTonalButton(onClick = onSyncRestore) { Text("同步恢复") }
+                // 按钮文案与上方分组标题、工具栏的恢复图标三者别重名：分组叫「同步」，
+                // 动作叫「恢复对齐」
+                OutlinedButton(onClick = onSyncRestore) { Text("恢复对齐") }
             }
         }
 
@@ -440,12 +451,21 @@ internal fun ControlDrawerPanel(
                     DrawerStatRow("${videoLabel(video)} · ${metadataLabel(video)}", if (count > 0) "$count 次 / ${seconds}s" else "READY · 缓冲 0 次")
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("重置统计", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                DrawerAction("重置", onClick = onResetPerformance)
-            }
         }
 
+        }
+        run {
+            // 重置统计：重置的是全局性能/缓冲遥测，不限于当前显示哪几个覆盖层，
+            // 因此不属于「画面覆盖」分组（放在组内会让它看起来只重置覆盖层）
+            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "重置统计",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                DrawerAction("重置", onClick = onResetPerformance, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 
@@ -523,8 +543,24 @@ private fun DrawerGroup(
 }
 
 @Composable
-private fun DrawerAction(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick) { Text(label) }
+private fun DrawerAction(
+    label: String,
+    onClick: () -> Unit,
+    tint: Color = MaterialTheme.colorScheme.primary,
+) {
+    TextButton(onClick = onClick) { Text(label, color = tint) }
+}
+
+/** 行内图标钮：与文字钮同高（48dp 触控），用于把「自定义」这类列压窄。 */
+@Composable
+private fun DrawerIconAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick) {
+        Icon(icon, contentDescription, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+    }
 }
 
 /** 循环区行内图标钮：统一小尺寸（图标 16dp），保持 40dp 最小触控目标。 */
@@ -582,7 +618,12 @@ private fun <T> DrawerSegRow(
 
 @Composable
 private fun DrawerSwitchRow(label: String, hint: String = "", checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+    // heightIn 而非 height：48dp 是下限不是上限——200% 字阶下固定 48dp 会把
+    // 提示行裁掉一半（离线图 panel-font200.png 坐实）
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             if (hint.isNotEmpty()) {

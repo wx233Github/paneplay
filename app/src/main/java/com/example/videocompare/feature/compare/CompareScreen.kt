@@ -382,7 +382,7 @@ fun CompareScreen(
     onWipePositionChange: (Long) -> Unit,
     onPlayPause: () -> Unit,
     onSyncRestore: () -> Unit,
-    /** 视频循环播放开关（播完自动重播） */
+    /** 自动重播开关（autoReplay，播完回到片头） */
     autoReplay: Boolean = false,
     onAutoReplayChange: (Boolean) -> Unit = {},
     brightness: Float,
@@ -1202,7 +1202,7 @@ internal fun WorkspaceToolbar(
     allSourcesAsync: Boolean,
     onScopeChange: (Boolean) -> Unit,
     onSyncRestore: () -> Unit,
-    /** 视频循环播放：播完自动重播（与 A-B 循环无关，控制面板不承载） */
+    /** 自动重播（autoReplay，播完回到片头；与面板的「区间循环」A-B 无关） */
     autoReplay: Boolean = false,
     onAutoReplayChange: (Boolean) -> Unit = {},
     audioVolumePercent: Long,
@@ -1273,7 +1273,8 @@ internal fun WorkspaceToolbar(
         IconButton(onClick = onSyncRestore) {
             Icon(Icons.Default.Sync, "同步恢复", modifier = Modifier.size(20.dp))
         }
-        // 视频循环播放：播完自动重播（Replay 图标；关闭无背景、开启容器色底）
+        // 自动重播（autoReplay）：播完回到片头（Replay 图标；关闭无背景、开启容器色底）。
+        // 与面板里的「区间循环」（A-B）不是一件事，两者不能都叫「视频循环」
         FilledTonalIconButton(
             onClick = { onAutoReplayChange(!autoReplay) },
             colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -1286,7 +1287,7 @@ internal fun WorkspaceToolbar(
         ) {
             Icon(
                 Icons.Default.Replay,
-                if (autoReplay) "关闭视频循环播放" else "开启视频循环播放（播完自动重播）",
+                if (autoReplay) "关闭自动重播" else "开启自动重播（播完回到片头）",
                 modifier = Modifier.size(20.dp),
             )
         }
