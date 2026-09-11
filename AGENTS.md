@@ -116,6 +116,8 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - seek 时序固定 `onSeekStart → onSeekPreview → onSeekCommit → onSeekEnd`，页面重组不得重复提交 seek。
 - 步进双通道：点按走步长（40ms/200ms/1s/FPS）；长按接管=前进 4x 变速 / 后退暂停逐跳回看，连发定位走 `stepSeekAll` 轻量 seek（不走 pause/统一恢复时序——350ms 连发下完整时序 settle 不齐，inFlightSeek 常挂会吞掉后续 playAt，表现=缓冲常驻、松手不恢复）。
 - `PlaybackCoordinator.pause()` 会清空 inFlightSeek/queuedSeek——seek 后立即 pause 会丢 seek；检查页抽帧路径已无多余 pause。
+- 长按导航契约：hold-end 走 try/finally 兜底（持按中控件离组或自动隐藏会取消手势协程，漏发 hold-end 会永久污染 speed/静音/音频）；自动隐藏抑制在着手(down)即生效（pressingActive）；holdRepeats 依播放态分支（播放=变速不连发，暂停=逐跳连发）。
+- 变速期进度条位置回写必须放行（否则松手回原点）；抑制位不能用 `isSeeking`（该属性含 `isHoldStepping()`，变速时恒 true 会把放行反杀），须用 coordinator 原始 seek 分量（hasPendingSeek / isSeekResumePending / hasPendingPositionCorrection）+ 仅逐跳的 holdStepMode。整链改动一次性定清，不做隐式部分回退。
 - playSource 重入节流（<2s）用专用时间戳，不能读全局 seekTo 记录（会误伤未就绪路就绪后的合法补 seek）。
 - 同步档拖任意路（含 REF）进度条 = 全局 seekTo；异步档单路走 seekSource 并标 detached，任何路（含 REF）都可独立定位。`sourceSeekCommit` 分支顺序：**detached 路优先单路 seekSource**（仅该路定位，不碰同步集合）→ 异步档 seekSource → 同步档全局锚定。曾漏 detached 分支：短路播完变独立路后拖其进度条落同步全局 seek，全局只动同步路、独立路不动（进度条不响应）却把其余路拉去对齐（缓冲/定位中）——18ea176 修。
 - detached 路保持独立媒体位置但接受全局播放/暂停；全局 seek 与 A-B 循环只作用于同步集合；同步恢复清除 detached 并重对齐。
@@ -199,25 +201,3 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 提交纪律：不要用 `git add -A`——会误带未跟踪资产进提交；只 `git add` 具体文件（曾误带，已修正）。提交信息格式细节见全局规则。
 
 **真机待验**（2026-09-05 起）：旋转不黑屏且无转圈（media3 官方修复生效的直接证据）；横屏面板右缘贴工具条列、右下角不露视频；竖屏面板顶贴工具条、66% 封顶、滑到底仅剩手势条本身；浅色/深色模式手势条区无突兀色带；返回预测落地两处（检查页→播放页、播放页→项目库）是否仍闪——真机日志看 `flip: fling/end` 状态行与 `pv: release ... transient=` / `pv: handback rebound=` 的时间戳对齐；圆角对 HDR/SurfaceView 路是否真裁到（TextureView 可裁，SurfaceView 打洞可能露方角）、拖动手势不掉帧、项目库返回能退出且有系统动画。本机无 Android 设备，需设备注入后逐项确认。
-
----
-
-## 会话交接（2026-09-07）· 变速/长按导航链待新会话重定
-
-**已提交基线**：HEAD `a407747`（61 测试类全绿，新包 MD5 `e8a78e01`）。工作区干净。
-
-**当前导航模型（commit a407747 落定）**：进/退=单点离散步长；前进长按=变速（holdSpeed×，禁音轨 drop-to-keyframe）+ `holdRepeats=false`（不连发 step）+ 长按期间抑制控制层自动隐藏（holdActive）+ 导航期徽章冻结为「快进 2.0x ▸」/「回看 ◂」+ 导航期不显示中心转圈（isSeeking 含 isHoldStepping）。后退长按=暂停+逐跳回看。
-
-**2026-09-07 晚拍板（commit 5df5606 落定）**：保留「变速 + drop-frame」作为播放中快进（真机已证不转圈）；**暂停态长按前进降级为逐跳连发**（与后退同机制）。变速在暂停态只设速度、ExoPlayer 不渲染新帧→画面不动是内生限制，用降级消除而非硬改变速。根因修复四条：① RepeatStepButton 收尾包 try/finally——即便持按中控件离组/自动隐藏导致手势协程被取消，hold-end 也必在 finally 触发，杜绝变速残留（speed/静音/音频永久污染，日志曾实锤：变速后全程 speed=2.0、只有 `hold fwd` 无 `hold-end fwd`）；② 控制层自动隐藏抑制提前到着手(down)瞬间（新增 pressingActive，早于 350ms hold 生效），持按全程控件常驻；③ 前进钮 `holdRepeats` 依播放态动态（播放=变速不连发，暂停=逐跳连发），startHoldStep/endHoldStep 按 playing 分支；④ 工具栏同步恢复反馈改走全局 statusMessage（原 panelMessage 仅抽屉打开时可见→无反馈）。真机待验：播放中长按前进松手恢复原速且不断留、暂停中长按前进逐跳推进、徽章「前进 ▸」、松开不回跳、长按期间控件不消失。历史教训：多次单点回退旧行为都带回旧 bug（隐式部分回退即回归），要整链改就一次性定清。**变速期进度条位置回写**：必须放行（参考路实时前进，否则松手回原点）。抑制位不能用 `isSeeking`——该属性含 `isHoldStepping()`，变速时恒 true 会把放行反杀；须用 coordinator 原始 seek 分量（hasPendingSeek / isSeekResumePending / hasPendingPositionCorrection）+ 仅逐跳的 holdStepMode。
-
-**2026-09-07 轮（commit 3b45f1d）**：① 徽章行删掉状态胶囊（正常/注意/异常文字）——颜色反馈保留在 fps/漂移胶囊；缓冲/未就绪/暂停/错误不再有字面提示（中心转圈/播放键/黑屏区兜底），`statusLabel()` 死代码一并删。② 单点进退也改用轻量直驱 `stepSeekAll`（原走全局 `seek()` 完整时序 → 全路 pause→seek→就绪→统一 play 的 settle 顿感）；`seekApplying` 冻结徽章改用 `lastStepWasRapid`（连发 burst/长按才冻结，单点不进「定位中」）。
-
-**角色弱化（2026-09-08，commit c6cbaa1）**：SourceRole 增 `UNASSIGNED` 第四态（未分配，默认灰●）；导入默认 `[参考 + 未分配×N]`，不再强制给非参考路贴"超分/补帧"——检查页/控制面板/预览对未分配路只显示 `视频 x`，显式分配超分/补帧才显示后缀。徽章统一●，色系区分角色：参考青(teal 0xFF4FD6C9 独立色系)/超分橙/补帧粉/未分配灰，去 REF 文字与序号。角色对话框含"未分配"（清除已分配），REF 路禁清除（锚恒定，assignRole/normalize 保证恰好一个 REF）。导入确认环节已删（导入直进播放器），`VideoImportConfirmationSheet.kt` 死代码删除。会话 sourceRoles 兼容旧。
-
-**自研文件浏览器（2026-09-08，commit 82d3956）已回退（commit d611377）**：导入入口退回系统 OpenMultipleDocuments，删掉 自研 FilePickerDialog（feature/filepicker/）、MANAGE_EXTERNAL_STORAGE 权限、授权说明弹窗/onResume 授权检测。用户拍板回归系统内置选择器。本条遗留教训：自研浏览器结构可复用（目录树+全盘扫描+显示隐藏+多选），需要时从 git 历史 82d3956 找回。平滑实际码率保留：本地 file:// / content:// 数据源不走 onBandwidthEstimate（已否证），本地实际平均码率 = 文件字节×8000/时长(ms)，经 `CompareVideo.liveBitrateBps` 覆盖元数据 bitrate；content:// 用元数据声明值。**码率挂载点（2026-09-08 ba03c61）**：原放遥测逻辑循环里，真机日志证实该循环的 bitrate 分支不触发（buffer 日志来自播放器 listener 却稳定）；改为在 `attachPlayerListeners` 的 `onPlaybackStateChanged → READY/ENDED` 分支首次算一次（`computeBitrateAtReady`，PFD.statSize 失败 fallback afd 长度），该 listener 已被 buffer 日志证实稳定。系统 OpenDocument 仍用于单路换源。
-
-**同画布渲染重写（2026-09-08，commit c7442a4）**：原「整画布尺寸 TextureView + 负位移 + 父容器 clip」裁切在 Compose 下失效（Modifier.clip 不可靠裁 AndroidView/TextureView 表面，整画布叠层时 SurfaceFlinger 只更新最顶层 → 真机只显第一路完整画面+其余黑屏）。改为每路 TextureView 只占自身象限格 + 用 `TextureView.setTransform(matrix)` 硬件矩阵做对齐切片裁剪（FILL 铺满避免黑边）。`VideoPreview` 增 `cropRegion: NormalizedRoi?` 参数（同画布传区，其余 null 不动）。**矩阵平移单位是像素（2026-09-08 33291d1 真机实锤）**：`postTranslate(-cr.left/dw, ...)` 传归一化值≈-1px 等于没平移 → 四块全显放大 2 倍的左上区域；正确映射 view = (buffer - region起点×view尺寸)/region尺寸（`cropMatrixValues` 有 JVM 单测）。需真机验证：4 块都出画面、每块是各自对齐切片而非整帧。SurfaceView 裁剪限制仍在：非 SDR 同画布刀拼若走 SurfaceView 会黑。
-
-**关键日志事实**（第 4 份日志起 onDiagnostic 已接 RuntimeLog，`coord:`/`reseeek`/`audioSel` 可见）：正常播放零重新缓冲；漂移 reseek 只在 video-3（27fps 异帧率路）偶发；跳进/变速是唯一缓冲源；徽章横跳=状态胶囊动画/文字翻转（已用常显+导航冻结根治）。
-
-**真机设备**：OnePlus PJD110，Android 16 (API36)，骁龙 8 Gen 3，4×720p SDR (24/25/27fps 异构)。
