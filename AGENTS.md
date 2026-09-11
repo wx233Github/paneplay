@@ -205,9 +205,9 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 | `quick` | **true** | 无 | 关 | 2m40s | 31s | 仅需 debuggable 时 |
 | `release` | false | 有 | 开 | 6m05s | 更久 | 分发 |
 
-> `perf` 变体是 `initWith(release)` 后关 `isMinifyEnabled`/`isShrinkResources`，因此继承 release 的两项关键属性：**非 debuggable**（ART 走 AOT，而非 debuggable 包安装时就做 dexopt）与 **打包 baseline profile**（`assets/dexopt/baseline.prof`，ProfileInstaller 安装后预编译热点方法）——这两项就是 release 流畅的直接原因（已静态核对：`aapt2 dump xmltree` 看 `debuggable` 属性、`unzip -l` 看 `baseline.prof`）。`quick` 两者都没有，因此界面响应慢 2~4 倍。
+> `perf` 是 `initWith(release)` 后关 `isMinifyEnabled`/`isShrinkResources`，因此继承 release 的 **非 debuggable**（ART 走 AOT + 安装期 dexopt）与 **baseline profile**（`assets/dexopt/baseline.prof`）——这两项就是 release 流畅的原因，`quick` 两者都没有，界面响应慢 2~4 倍。
 >
-> **`perf` 与 `quick` 的差异只有一句 `android:debuggable`（已逐个核对）**：代码里零处 `BuildConfig.DEBUG`、零处 `FLAG_DEBUGGABLE`/`isDebuggable`、`CrashReporter` 无构建类型门控，两个变体 manifest 的 diff 只有 `debuggable="true"` 一行；诊断能力（`frame`/`recomp`/`hb`/`coord`/`a11y`/`buffer:`/`hot`/崩溃报告/日志导出）在 perf 上全部可用。换用 perf 的代价只有三样，均不属本项目工作流（装包 → 用手机 → 应用内导出日志）：附加 JDWP 调试器、`adb shell run-as` 读应用文件、Android Studio profiler 挂载。
+> **`perf` 与 `quick` 只差一句 `android:debuggable`（已逐个核对）**：代码零处 `BuildConfig.DEBUG`、零处 `FLAG_DEBUGGABLE`/`isDebuggable`，两变体 manifest 只差 `debuggable="true"` 一行；诊断能力在 perf 上全部可用，代价只有附加 JDWP、`adb shell run-as`、AS profiler 三样（均不属本项目工作流）。
 
 **交付前验证**：告知 APK 可下载前，必须 `--rerun-tasks` 强制全量重建，再验证产物真的包含新代码——Gradle 增量缓存可能跳过重编译产出旧包。
 
@@ -218,42 +218,23 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 > - `release`（R8 重命名，dex 里没有原名）：查 `app/build/outputs/mapping/release/mapping.txt` 里是否出现本轮新类/新方法名。
 > - 应用侧还有一层保险：设置 → 关于 → 版本 / 日志头已带构建变体（如 `0.1.0 · perf`）。
 
-⚠ **性能类结论一律以 `perf` 或 `release` 包为准**：`quick`（`initWith(debug)`）是可调试构建，ART 不做 AOT、不打 baseline profile、Compose 带源码信息，界面响应普遍慢 2~4 倍；用它的 `frame ui=` / `slow=` 判卡顿会得到完全失真的结论（本项目一度据此追了多轮，见「真机待验」）。要追热点栈就用 `perf`（类名未混淆）；`frame`/`recomp`/`hb`/`coord` 三个包都能用，`hot` 行只在 `quick`/`perf` 上有。
+⚠ **性能类结论一律以 `perf`/`release` 包为准**：`quick` 是 debuggable 构建，用它读 `frame ui=` 判卡顿会得到失真结论（本项目曾据此追了多轮）。
 
-## 真机待验（2026-09-11）
+## 已结案的真机调查（勿重开）
 
-> ⚠ **已结案：滑动卡顿的根因是「所有真机验证都在可调试构建上做」**。`quick` 变体是 `initWith(debug)`——debuggable 包下 ART 不做 AOT（只有 JIT）、Compose 带源码信息、无 R8，Compose 界面在这种包上普遍慢 2~4 倍；用户报的三个界面（设置页 / 控制面板 / 工具栏）换成 `assembleRelease` 与 `perf` 包后**均流畅**。
->
-> **硬规则（日常开发与性能验收都用 `perf`）**：`./gradlew assemblePerf -PtargetAbi=arm64-v8a --max-workers=2`——非 debuggable，与 release 同一 AOT 路径与 baseline profile，且不混淆所以能追栈；与 `quick` 的差异只有 `debuggable` 一句（已逐个核对，见「构建与测试」）。要验最终产物才用 `release`。**不得再拿 quick/debug 包的 `frame ui=` 读数判断真实性能**：本轮为此烧掉多轮真机采集与探针开发，全部建立在「debug 本来就慢」这个从未被检验的前提上。
->
-> ⚠ **首次安装 `perf`/`release` 的头几次启动会偏慢**：非 debuggable 包安装时做 dexopt、baseline profile 由 ProfileInstaller 在后台分批落地，装完跑过一两次、放几分钟再评价手感；不要拿「刚装完那几秒」判卡顿。
->
-> 覆盖安装：所有变体 `applicationId` 相同、同为 debug 签名，直接装即可，会话与偏好不丢。
->
-> ⚠ 日志别放 `app/build/outputs/apk/<变体>/`：`assemble* --rerun-tasks` 会清空该目录（已踩过，两份日志被构建删掉）。放 `/root/runtime-logs/`。
+**滑动卡顿根因 = 全部真机验证都在可调试包上做**：`quick` 是 `initWith(debug)`，debuggable 包 ART 只 JIT、Compose 带源码信息，界面普遍慢 2~4 倍；用户报的设置页/控制面板/工具栏换 `perf`/`release` 后均流畅。**不得再拿 quick 包的 `frame ui=` 读数判性能。**
 
-**`release` 包（R8）下的诊断能力差异（已核 `mapping.txt`）**；日常开发用 `perf` 无此限制：`frame` / `recomp`（标签是字符串字面量，含 `panelLayout`、`coords`）/ `hb` / `coord` / `buffer:` / `a11y:` 全部照常；**`hot` 行不输出**——`MainThreadSampler` 按类名前缀过滤（`com.example.videocompare`、`androidx.compose.ui.*`），而 release 里应用类与 Compose 内部类都被重命名（`MainThreadSampler -> C2.i`、`AndroidComposeView -> s0.t`、`NodeCoordinator -> r0.a0`）。**这一项正是 `perf` 变体的存在理由**：它非 debuggable（真实性能）且不混淆（栈可用），已验 `perf` dex 里 `MainThreadSampler` / `AndroidComposeView` 类名原样保留。
+**已排除项（勿重开）**：视频层与视频表面（无会话开设置一样卡）、探针自身（关日志一样卡）、`LazyColumn` 惰性容器（改 `Column+verticalScroll` 手感无变化，改动本身有效）、每拍重组（`recomp` 行整段消失）、我方 `onGloballyPositioned`（`coords avg=0.1~0.3ms`/窗）、无障碍语义机器（占滑动段 9~11%，差额无证据）。
 
-**已排除项（附证据，勿重开）**：
+**仍成立但优先级落底**：滑动时主线程样本集中在跨图层坐标查询族（`updateMatrix`/`mapBounds`，静置 0%、滑动 29~44%），发起者未定，疑为 debug 构建产物。要用非混淆包取 `hot` 三段链第二段才能定位。
 
-- 视频层 / 视频表面：从项目库开设置（无会话、无视频）**一样卡**。
-- 探针自身（`MainThreadSampler` 每 10ms 挂起主线程）：关掉运行日志后**一样卡**。
-- 控制面板 `LazyColumn` 惰性容器：改 `Column+verticalScroll` 后手感无变化（离线门禁实测重测次数 5→0，`a7a8068`）。改动本身有效，但不是主因。
-- 每拍重组：设置页滚动段 `recomp` 行整段消失。
-- 我方 `onGloballyPositioned`：`coords n=5 avg=0.1~0.3ms`/窗，量级可忽略。
-- 无障碍语义机器：a11y 类帧只占滑动段 9~11%，而坐标链占 29~44%，差额无证据（已撤回）。
+**未再验证的离线线索**：M3 1.3.1 的 `SegmentedButton` 用了三种昂贵手段——`IntrinsicSize.Min` 内在测量、每子项两趟 measure、每按钮一个 `Animatable`；控制面板 4 个分段行、设置页 3 个。我方代码零处 `IntrinsicSize`（已 grep）。
 
-**仍成立的观察（优先级落底：只在真机再出现可感知卡顿时才动）**：滑动时主线程样本集中在「跨图层坐标查询」族（`updateMatrix`/`mapBounds`；静置 0.0%、滑动 29~44%），发起者未定；这批坐标链很可能本身就是 debug 构建的产物（JIT 下框架代码被反复采样），换 release 后未再复现卡顿。真要重开，先取 `hot` 三段链第二段（**需非混淆包**）。
+**构建产物相关的三条硬事实**：
 
-**本项目已落地的性能改动（保留）**：
-
-- 控制面板滚动容器：`LazyColumn` → `Column + verticalScroll`（离线门禁：滚动 5 次重测内容 5→0）。
-- 页面根 `graphicsLayer` 条件化（返回预测关时不再常挂真图层）。
-- 设置弹窗纳入位置轮询降频（`SettingsVisibility`），与控制面板同为 250ms。
-- 项目库放开 5 条会话上限（同时让它能当「无视频滚动」基准页）。
-- 出图核对：`./gradlew testDebugUnitTest --tests "*ControlPanelLayoutTest*" -Proborazzi.test.record=true` → `app/build/roborazzi/panel-top.png`（390dp）与 `panel-narrow.png`（320dp）。
-
-**面板布局重的离线线索（已核字节码，未再验证；将来 release 下若仍觉面板滑动重再看）**：M3 1.3.1 的 `SegmentedButton` 同时用了三种昂贵手段——①`Modifier.width(IntrinsicSize.Min)`（内在测量，O(子树) 重复测量）；②`SegmentedButtonContentMeasurePolicy` 对每个子项做**两趟 measure**；③每个按钮带 `Animatable` + `createCompositionCoroutineScope`。控制面板有 4 个分段行、设置页 3 个。我方代码零处 `IntrinsicSize`（已 grep）。
+- 首次装 `perf`/`release` 头几次启动偏慢（安装期 dexopt + baseline profile 后台落地），跑过一两次再评价手感。
+- `release`（R8）下 `hot` 行不输出——`MainThreadSampler` 按类名前缀过滤，R8 把应用类与 Compose 内部类都重命名了；`frame`/`recomp`/`hb`/`coord`/`buffer:`/`a11y:` 照常。**这是 `perf` 变体存在的理由**（非 debuggable 且不混淆）。
+- 日志别放 `app/build/outputs/apk/<变体>/`——`assemble* --rerun-tasks` 会清空该目录。放 `/root/runtime-logs/`。覆盖安装（变体间同 applicationId、同 debug 签名）不丢会话与偏好。
 
 ## 环境注意事项（踩过的坑）
 
