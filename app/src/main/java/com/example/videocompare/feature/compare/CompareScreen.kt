@@ -9,7 +9,14 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.hoverable
@@ -34,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -147,7 +155,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -544,8 +551,6 @@ fun CompareScreen(
             activeOperationMessage = activeOperationMessage,
         )
     }
-    // 工具条在窗口中的实际底边（px）：浮层 scrim/面板顶部锚定它，不再用常量拼凑
-    var toolbarBottomPx by remember { mutableIntStateOf(0) }
     val controlDrawerContent: @Composable () -> Unit = {
         // 面板滚动改由 ControlDrawerPanel 内部 LazyColumn 承担（惰性组合+绘制）
         // 标题也并入滚动列表（拍板：标题随内容滚动，回到旧行为）
@@ -561,9 +566,10 @@ fun CompareScreen(
             else -> "workspace"
         }
     }
-    val workspace: @Composable () -> Unit = {
+    val workspace: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { bottomInset ->
         VideoWorkspace(
             videos = videos,
+            contentBottomInset = bottomInset,
             isLandscape = isLandscape,
             isPlaying = isPlaying,
             isSeeking = isSeeking,
@@ -597,7 +603,6 @@ fun CompareScreen(
     val toolbar: @Composable (Boolean) -> Unit = { vert ->
         WorkspaceToolbar(
             vertical = vert,
-            onBottomInWindow = if (vert) null else { px -> toolbarBottomPx = px },
             displayMode = displayMode,
             onDisplayModeChange = onDisplayModeChange,
             isPlaying = isPlaying,
@@ -624,6 +629,25 @@ fun CompareScreen(
         )
     }
     Box(Modifier.fillMaxSize()) {
+    // 工具条自动隐藏（参考实现 HideOnScroll 同语义：手指反向拖动隐藏、正向拖动/到顶显示）。
+    // 分屏可滚：由滚动方向驱动；紧凑同屏/同画布/横屏/闪烁是有界填满、无滚动可挂，改由播放态驱动
+    // （播放中让出画面，暂停后回来——与 tile 控件自动隐藏同一套语言）。
+    val scrollDrivenToolbar = !isLandscape &&
+        displayMode == ComparisonDisplayMode.SPLIT &&
+        !(liveComparisonMode == LiveComparisonMode.BLINK && videos.size == 2)
+    var toolbarScrollHidden by remember { mutableStateOf(false) }
+    val toolbarHidden = if (scrollDrivenToolbar) toolbarScrollHidden else isPlaying
+    val toolbarScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // 只认手指拖动：甩动惯性不是「用户在要」
+                if (source == NestedScrollSource.UserInput && kotlin.math.abs(available.y) > 0.5f) {
+                    toolbarScrollHidden = available.y < 0
+                }
+                return Offset.Zero
+            }
+        }
+    }
     // 设备真实窗口圆角（AOSP 离场页圆角 = 设备圆角；API 31+ 经 WindowInsets 读取，取不到用回退值）
     val rootView = LocalView.current
     val rootDensity = LocalDensity.current
@@ -712,20 +736,49 @@ fun CompareScreen(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
                     .padding(bottom = 4.dp),
             ) {
-                Box(Modifier.weight(1f)) { workspace() }
-                toolbar(true)
+                Box(Modifier.weight(1f)) { workspace(0.dp) }
+                // 横屏保持右置竖列（横屏卡的是高度，底部横条会把每格压扁），只把列做成胶囊
+                ToolbarCapsule(Modifier.padding(vertical = ToolbarCapsuleMargin)) {
+                    Box(Modifier.padding(horizontal = 4.dp)) { toolbar(true) }
+                }
             }
         } else {
-            Column(
+            // 竖屏：工具条搬到屏幕底部浮层（见下方胶囊），视频区独占剩余高度（有界），
+            // compact 依赖此约束做一屏看全；分屏滚动内容底部内缩 = 胶囊脚位
+            Box(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
-                    .padding(bottom = 4.dp),
-            ) {
-                toolbar(false)
-                // 视频区独占剩余高度（有界），compact 依赖此约束做一屏看全
-                Box(Modifier.weight(1f)) { workspace() }
-            }
+                    .nestedScroll(toolbarScrollConnection)
+            ) { workspace(ToolbarScrollInset) }
         }
         }
+        }
+    }
+    // 工具条胶囊：浮在工作区之上（参考实现 Stack + Positioned(bottom:0) 同构）。
+    // 竖屏专用；检查页/控制面板打开时让位（面板本来就盖住它）。
+    if (page == ComparePage.WORKSPACE && !isLandscape && !controlDrawerOpen) {
+        // 隐藏位移要从**窗口底边**算起：胶囊本身还垫着导航栏 inset 与下外边距，
+        // 只移脚位会露出小半截
+        val navBottomPx = with(LocalDensity.current) {
+            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx()
+        }
+        val hiddenPx = navBottomPx + with(LocalDensity.current) { ToolbarFootprint.toPx() }
+        val offsetY by animateFloatAsState(
+            targetValue = if (toolbarHidden) hiddenPx else 0f,
+            animationSpec = tween(220, easing = FastOutSlowInEasing),
+            label = "toolbarCapsule",
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = Spacing.page, vertical = ToolbarCapsuleMargin)
+                .widthIn(max = ToolbarCapsuleMaxWidth)
+                .graphicsLayer {
+                    translationY = offsetY
+                    alpha = (1f - offsetY / hiddenPx).coerceIn(0f, 1f)
+                }
+        ) {
+            ToolbarCapsule { Box(Modifier.padding(horizontal = 6.dp)) { toolbar(false) } }
         }
     }
     // 底层暗化 scrim（参考图）：盖在工作区上、检查页下，随手势加深
@@ -819,14 +872,14 @@ fun CompareScreen(
     }
     }
     // UI-21：窗口级顶层通知，浮在弹窗之上（基准 z-index 40）
-    TopLevelSnackbarHost(snackbarHostState)
+    TopLevelSnackbarHost(snackbarHostState, bottomPadding = ToolbarFootprint + 8.dp)
     // 回到上次播放状态的撤销气泡：5 秒倒计时自动消失（专用气泡，不挤 statusMessage 链）
     if (resumeUndoSeconds > 0) {
         Popup(alignment = Alignment.BottomCenter) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.96f),
-                modifier = Modifier.padding(bottom = 56.dp),
+                modifier = Modifier.padding(bottom = ToolbarFootprint + 8.dp),
             ) {
                 Row(
                     Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -851,22 +904,21 @@ fun CompareScreen(
     }
     // 控制面板浮层（三 layout 统一主窗口浮层，不用 Dialog：面板与工具条分属两个窗口
     // 坐标/inset 不可对齐（真机缝隙）、Dialog 自带 dim 变暗——同树后 padding 语义一致、
-    // 背景不暗）：SHORT/DESKTOP 右锚贴合工具条列；MOBILE 底部贴边顶部不超工具条。
+    // 背景不暗）：SHORT/DESKTOP 右锚贴合工具条列；MOBILE 底部贴边为 bottom sheet
+    // （面板打开时底部工具条胶囊已隐藏，不再需要让位）
     // 进出动画：AnimatedVisibility 置于 if 之外（visible 驱动），否则关闭时组合直接
     // 移除、退出动画永远不播
     if (controlDrawerOpen && !predictiveBackEnabled) {
         BackHandler { onControlDrawerOpenChange(false) }
     }
-    // scrim 淡入淡出，只盖内容区，让开工具条，面板打开时工具条保持明亮可点
+    // scrim 淡入淡出：桌面/短横屏让开右锚工具条列；竖屏工具条在底部胶囊且面板打开时已隐藏，
+    // 全屏接收点击即可（不再需要按工具条实测底边让位）
     val scrimModifier = when (layout) {
         WorkspaceLayout.DESKTOP ->
             Modifier.fillMaxSize().padding(top = 124.dp, end = 16.dp, bottom = 16.dp)
         WorkspaceLayout.SHORT_LANDSCAPE ->
             Modifier.fillMaxSize().padding(end = 60.dp)
-        else ->
-            // 竖屏：scrim 顶=工具条实测底边，点面板上方区域也可直接操作工具条
-            Modifier.fillMaxSize()
-                .padding(top = with(LocalDensity.current) { toolbarBottomPx.toFloat().toDp() })
+        else -> Modifier.fillMaxSize()
     }
     AnimatedVisibility(
         visible = controlDrawerOpen,
@@ -880,8 +932,6 @@ fun CompareScreen(
     }
     if (layout == WorkspaceLayout.MOBILE) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            // 顶部上限 = 工具条实测底边：面板顶恒贴工具条下沿，无常量猜测
-            val toolbarBottomDp = with(LocalDensity.current) { toolbarBottomPx.toFloat().toDp() }
             AnimatedVisibility(
                 visible = controlDrawerOpen,
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -897,10 +947,9 @@ fun CompareScreen(
                 Surface(
                     Modifier
                         .fillMaxWidth()
-                        // max 高：内容少时面板缩到内容高，不再用空白背景盖住视频
-                        .heightIn(max = maxHeight - toolbarBottomDp)
                         // 高度封顶 66% 屏：内容多时面板最多占 2/3 屏，视频上半部分常驻可见；
                         // 面板底延伸到屏底（视觉一体的标准 bottom sheet），手势条区不再露出页面背景色
+                        // （内容少时 heightIn 不生效，面板自然缩到内容高）
                         .heightIn(max = maxHeight * 0.66f)
                         .clickable(remember { MutableInteractionSource() }, indication = null) {},
                     shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
@@ -1022,6 +1071,8 @@ private fun VideoWorkspace(
     resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
+    /** 分屏滚动内容的底部内缩（工具条胶囊脚位） */
+    contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     RecompositionProbe.hit("ws")
     SharedComparisonSurface(
@@ -1052,6 +1103,7 @@ private fun VideoWorkspace(
         resizeMode = resizeMode,
         onResizeModeChange = onResizeModeChange,
         onReloadSource = onReloadSource,
+        contentBottomInset = contentBottomInset,
     )
 }
 
@@ -1086,16 +1138,50 @@ private class ToolbarPopoverPositionProvider(
         } else {
             ((windowSize.width - popupContentSize.width) / 2).coerceAtLeast(gapPx)
         }
-        val y = if (vertical) anchorBounds.top + gapPx else anchorBounds.bottom + gapPx
+        // 竖屏工具条胶囊在屏幕底部：弹层必须在按钮**上方**，往下弹会出屏
+        val y = if (vertical) {
+            anchorBounds.top + gapPx
+        } else {
+            (anchorBounds.top - popupContentSize.height - gapPx).coerceAtLeast(gapPx)
+        }
         return IntOffset(x, y)
+    }
+}
+
+/** 工具条胶囊（账本：胶囊化）：高 48dp + 上下外边距 8dp，脚位 64dp。 */
+internal val ToolbarCapsuleMargin = 8.dp
+internal val ToolbarCapsuleHeight = 48.dp
+internal val ToolbarFootprint = ToolbarCapsuleHeight + ToolbarCapsuleMargin * 2
+
+/** 胶囊宽度上限：宽屏（≥600dp）下收成居中一条，不要变成横跨页面的带子（参考实现两侧各留 50dp 的同一意图） */
+private val ToolbarCapsuleMaxWidth = 560.dp
+
+/** 分屏滚动内容底部内缩：脚位 + 一点余量，滚到底时胶囊落进空档而非压住内容。 */
+internal val ToolbarScrollInset = ToolbarFootprint + 16.dp
+
+/**
+ * 胶囊外壳：不透明 surfaceContainerHigh + 圆角 + 轻阴影（参考实现细节，非毛玻璃）。
+ * Surface 自带 clip(shape)，内部滚动与渐隐不会越出圆角。
+ */
+@Composable
+internal fun ToolbarCapsule(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 0.dp,
+        shadowElevation = 3.dp,
+    ) {
+        content()
     }
 }
 
 @Composable
 internal fun WorkspaceToolbar(
     vertical: Boolean,
-    /** 非空时上报工具条在窗口中的底边 y（px）；竖屏横排工具条用于浮层锚定 */
-    onBottomInWindow: ((Int) -> Unit)? = null,
     displayMode: ComparisonDisplayMode,
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     isPlaying: Boolean,
@@ -1124,6 +1210,8 @@ internal fun WorkspaceToolbar(
     var brightnessMenuOpen by remember { mutableStateOf(false) }
     var volumeMenuOpen by remember { mutableStateOf(false) }
     val density = LocalDensity.current
+    // 渐隐层用胶囊自身底色：用页面 background 会在胶囊内露出白块（横屏竖列已复现）
+    val capsuleColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val popoverPositionProvider = remember(vertical, density) {
         ToolbarPopoverPositionProvider(vertical, with(density) { 4.dp.roundToPx() })
     }
@@ -1276,81 +1364,75 @@ internal fun WorkspaceToolbar(
     }
     // 不能 fillMaxWidth：横屏工具条在 Row 中位于视频区（weight）之后，非 weight 子项先测，
     // fillMaxWidth 会抢光整行宽 → 视频区 weight 分到 0 宽（横屏画面全空真机回归根因）
-    Box(
-        Modifier.onGloballyPositioned { pos ->
-            onBottomInWindow?.invoke(timedCoords { (pos.positionInWindow().y + pos.size.height).toInt() })
+    if (vertical) {
+        // 横屏右置纵向：上固定设置+播放，中间滑动，下固定布局（高度跟随可用空间，键多时可滑）。
+        // 横屏无顶栏、无返回键（系统返回手势回项目库），设置键在顶部固定区，全布局模式一致
+        Column(Modifier.fillMaxHeight().padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            playButton()
+            val vScroll = rememberScrollState()
+            Box(Modifier.weight(1f)) {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(vScroll),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    middleButtons()
+                }
+                // 可滑动提示：滑动方向边缘渐隐（有未显示内容时才出现）。
+                // 渐隐层必须 matchParentSize——不参与父测量，否则 fillMaxHeight 会把工具条撑到全屏高
+                Box(Modifier.matchParentSize()) {
+                    if (vScroll.canScrollForward) {
+                        Box(
+                            Modifier.fillMaxWidth().height(14.dp).align(Alignment.BottomCenter)
+                                .background(Brush.verticalGradient(listOf(Color.Transparent, capsuleColor))),
+                        )
+                    }
+                    if (vScroll.canScrollBackward) {
+                        Box(
+                            Modifier.fillMaxWidth().height(14.dp).align(Alignment.TopCenter)
+                                .background(Brush.verticalGradient(listOf(capsuleColor, Color.Transparent))),
+                        )
+                    }
+                }
+            }
+            layoutButton()
         }
-    ) {
-        if (vertical) {
-            // 横屏右置纵向：上固定设置+播放，中间滑动，下固定布局（高度跟随可用空间，键多时可滑）。
-            // 横屏无顶栏、无返回键（系统返回手势回项目库），设置键在顶部固定区，全布局模式一致
-            Column(Modifier.fillMaxHeight().padding(top = 8.dp).width(48.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                playButton()
-                val vScroll = rememberScrollState()
-                Box(Modifier.weight(1f)) {
-                    Column(
-                        Modifier.fillMaxWidth().verticalScroll(vScroll),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        middleButtons()
-                    }
-                    // 可滑动提示：滑动方向边缘渐隐（有未显示内容时才出现）。
-                    // 渐隐层必须 matchParentSize——不参与父测量，否则 fillMaxHeight 会把工具条撑到全屏高
-                    Box(Modifier.matchParentSize()) {
-                        if (vScroll.canScrollForward) {
-                            Box(
-                                Modifier.fillMaxWidth().height(14.dp).align(Alignment.BottomCenter)
-                                    .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
-                            )
-                        }
-                        if (vScroll.canScrollBackward) {
-                            Box(
-                                Modifier.fillMaxWidth().height(14.dp).align(Alignment.TopCenter)
-                                    .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background, Color.Transparent))),
-                            )
-                        }
-                    }
-                }
-                layoutButton()
-            }
         } else {
-            // 竖屏顶部横向：左固定播放，中间滑动，右固定布局
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                playButton()
-                val hScroll = rememberScrollState()
-                Box(Modifier.weight(1f).padding(horizontal = 2.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(hScroll),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        middleButtons()
+        // 竖屏顶部横向：左固定播放，中间滑动，右固定布局
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            playButton()
+            val hScroll = rememberScrollState()
+            Box(Modifier.weight(1f).padding(horizontal = 2.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(hScroll),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    middleButtons()
+                }
+                // 渐隐层 matchParentSize 不参与父测量：fillMaxHeight 会把工具条 Row 撑到全屏高，
+                // 播放/布局键被垂直居中推走、视频区被挤出屏幕（真机已复现）
+                Box(Modifier.matchParentSize()) {
+                    if (hScroll.canScrollForward) {
+                        Box(
+                            Modifier.fillMaxHeight().width(18.dp).align(Alignment.CenterEnd)
+                                .background(Brush.horizontalGradient(listOf(Color.Transparent, capsuleColor))),
+                        )
                     }
-                    // 渐隐层 matchParentSize 不参与父测量：fillMaxHeight 会把工具条 Row 撑到全屏高，
-                    // 播放/布局键被垂直居中推走、视频区被挤出屏幕（真机已复现）
-                    Box(Modifier.matchParentSize()) {
-                        if (hScroll.canScrollForward) {
-                            Box(
-                                Modifier.fillMaxHeight().width(18.dp).align(Alignment.CenterEnd)
-                                    .background(Brush.horizontalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
-                            )
-                        }
-                        if (hScroll.canScrollBackward) {
-                            Box(
-                                Modifier.fillMaxHeight().width(12.dp).align(Alignment.CenterStart)
-                                    .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.background, Color.Transparent))),
-                            )
-                        }
+                    if (hScroll.canScrollBackward) {
+                        Box(
+                            Modifier.fillMaxHeight().width(12.dp).align(Alignment.CenterStart)
+                                .background(Brush.horizontalGradient(listOf(capsuleColor, Color.Transparent))),
+                        )
                     }
                 }
-                layoutButton()
             }
+            layoutButton()
         }
     }
 }

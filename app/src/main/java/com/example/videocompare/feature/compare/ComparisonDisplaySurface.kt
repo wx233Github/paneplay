@@ -98,6 +98,8 @@ internal fun SharedComparisonSurface(
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
     contentScrollable: Boolean = true,
+    /** 分屏滚动内容的底部内缩（工具条胶囊化后传入胶囊脚位：滚到底时胶囊落进空档） */
+    contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     if (videos.isEmpty()) return
     // 检查页 BLINK 且 pair 已就绪时走冻结帧交替（对比层），不走路画面闪烁
@@ -223,6 +225,7 @@ internal fun SharedComparisonSurface(
             onResizeModeChange = onResizeModeChange,
             onReloadSource = onReloadSource,
             contentScrollable = contentScrollable,
+            contentBottomInset = contentBottomInset,
         )
     }
 }
@@ -323,6 +326,7 @@ private fun SplitComparisonSurface(
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
     contentScrollable: Boolean = true,
+    contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val width = LocalConfiguration.current.screenWidthDp
     val height = LocalConfiguration.current.screenHeightDp
@@ -342,6 +346,7 @@ private fun SplitComparisonSurface(
     }
     val scrollModifier = if (!fixedStage && contentScrollable) {
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(bottom = contentBottomInset)
     } else {
         // 检查页整页已有 verticalScroll，再套一层会拿到无限高约束直接崩（真机 crash_1）
         Modifier.fillMaxWidth()

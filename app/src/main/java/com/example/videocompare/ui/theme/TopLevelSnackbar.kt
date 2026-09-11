@@ -24,16 +24,18 @@ import kotlin.math.roundToInt
 /**
  * 窗口级顶层通知（账本 UI-21）：基准 `.snackbar z-index:40` 高于弹层 31，
  * Dialog/ModalBottomSheet 是独立窗口会盖住 Scaffold 内的 SnackbarHost。
+ *
+ * @param bottomPadding 底部避让：对比页传工具条胶囊脚位，避免压住胶囊。
  */
 @Composable
-fun TopLevelSnackbarHost(hostState: SnackbarHostState) {
+fun TopLevelSnackbarHost(hostState: SnackbarHostState, bottomPadding: androidx.compose.ui.unit.Dp = 24.dp) {
     val snackbarData = hostState.currentSnackbarData ?: return
     var dragX by remember(snackbarData) { mutableFloatStateOf(0f) }
     Popup(alignment = Alignment.BottomCenter) {
         SnackbarHost(
             hostState,
             Modifier
-                .padding(bottom = 24.dp)
+                .padding(bottom = bottomPadding)
                 .offset { IntOffset(dragX.roundToInt(), 0) }
                 .pointerInput(snackbarData) {
                     detectHorizontalDragGestures(
