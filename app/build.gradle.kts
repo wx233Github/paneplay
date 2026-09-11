@@ -62,6 +62,17 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("debug")
         }
+        create("perf") {
+            // 性能验证专用：**非 debuggable**（走与 release 相同的 AOT 路径，界面不再慢 2~4 倍）
+            // + **不混淆不收缩**（类名保留，MainThreadSampler 的 `hot` 行与栈追踪可用）。
+            // 用途：真机验流畅度 / 抓热点。debuggable 包的性能读数完全失真（见 AGENTS.md），
+            // 而 release 包经 R8 改名后追不了栈；两者之间的空档由这个变体填。
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
 
     compileOptions {

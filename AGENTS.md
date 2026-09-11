@@ -165,10 +165,13 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 ## 构建与测试
 
 ```bash
-# 日常真机迭代（arm64 快速包，跳过 R8）——**仅用于功能验证**
+# 日常真机迭代（arm64 快速包，跳过 R8）——**仅用于功能验证**（debuggable=true，性能读数失真）
 ./gradlew assembleQuick -PtargetAbi=arm64-v8a --max-workers=2
 
-# 交付分发 / **流畅度与性能类真机验收的基准包**（压缩 + 资源收缩）
+# **性能验证专用**：非 debuggable（= release 的 AOT 路径） + 不混淆（类名保留，`hot` 行与栈追踪可用）
+./gradlew assemblePerf -PtargetAbi=arm64-v8a --max-workers=2
+
+# 交付分发（压缩 + 资源收缩，最终产物；R8 后类名被重命名，追不了栈）
 ./gradlew assembleRelease -PtargetAbi=arm64-v8a --max-workers=2
 
 # 单元测试（JVM）
@@ -188,11 +191,21 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 >
 > 其他离线通道：Compose 编译器报告（是否每拍重组）、`RecompositionProbe` 运行期计时、`testQuickUnitTest` 里的纯逻辑单测。
 
-产物：`app/build/outputs/apk/quick/app-arm64-v8a-quick.apk`（调试）、`.../release/app-arm64-v8a-release.apk`（分发）。`targetAbi` 可换 `armeabi-v7a`/`x86`/`x86_64`；不传则构建全部 ABI + 通用包，仅用于最终分发。
+产物：`app/build/outputs/apk/quick/app-arm64-v8a-quick.apk`（功能调试）、`.../perf/app-arm64-v8a-perf.apk`（性能验证，不混淆）、`.../release/app-arm64-v8a-release.apk`（分发）。`targetAbi` 可换 `armeabi-v7a`/`x86`/`x86_64`；不传则构建全部 ABI + 通用包，仅用于最终分发。
+
+**三个变体的取舍（实测，2026-09-11）**：
+
+| 变体 | `debuggable` | baseline.prof | R8 | 全量构建 | 增量（改 1 个 .kt） | 用途 |
+|---|---|---|---|---|---|---|
+| `quick` | **true** | 无 | 关 | 2m40s | 31s | 功能验证（性能读数失真） |
+| `perf` | false | 有 | 关 | 2m41s | 70s | **流畅度验证 + 追栈** |
+| `release` | false | 有 | 开 | 6m05s | 更久 | 分发 |
+
+> `perf` 变体是 `initWith(release)` 后关 `isMinifyEnabled`/`isShrinkResources`，因此继承 release 的两项关键属性：**非 debuggable**（ART 走 AOT，而非 debuggable 包安装时就做 dexopt）与 **打包 baseline profile**（`assets/dexopt/baseline.prof`，ProfileInstaller 安装后预编译热点方法）——这两项就是 release 流畅的直接原因（已静态核对：`aapt2 dump xmltree` 看 `debuggable` 属性、`unzip -l` 看 `baseline.prof`）。`quick` 两者都没有，因此界面响应慢 2~4 倍。
 
 **交付前验证**：告知 APK 可下载前，必须 `--rerun-tasks` 强制全量重建，并用 MD5 对比旧包或 grep dex 新字符串验证产物真的包含新代码——Gradle 增量缓存可能跳过重编译产出旧包。release 包经 R8 重命名，grep dex 失效，改查 `app/build/outputs/mapping/release/mapping.txt` 里是否出现本轮新类/新方法名。
 
-⚠ **性能类结论一律以 release 包为准**：`quick`（`initWith(debug)`）是可调试构建，ART 不做 AOT、Compose 带源码信息，界面响应普遍慢 2~4 倍；用它的 `frame ui=` / `slow=` 判卡顿会得到完全失真的结论（本项目一度据此追了多轮，见「真机待验」）。
+⚠ **性能类结论一律以 `perf` 或 `release` 包为准**：`quick`（`initWith(debug)`）是可调试构建，ART 不做 AOT、不打 baseline profile、Compose 带源码信息，界面响应普遍慢 2~4 倍；用它的 `frame ui=` / `slow=` 判卡顿会得到完全失真的结论（本项目一度据此追了多轮，见「真机待验」）。要追热点栈就用 `perf`（类名未混淆）；`frame`/`recomp`/`hb`/`coord` 三个包都能用，`hot` 行只在 `quick`/`perf` 上有。
 
 ## 真机待验（2026-09-11）
 
@@ -204,7 +217,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 >
 > ⚠ 日志别放 `app/build/outputs/apk/quick/`：`assembleQuick --rerun-tasks` 会清空该目录（已踩过，两份日志被构建删掉）。放 `/root/runtime-logs/`。
 
-**release 包下的诊断能力差异（R8 重命名，已核 `mapping.txt`）**：`frame` / `recomp`（标签是字符串字面量，含 `panelLayout`、`coords`）/ `hb` / `coord` / `buffer:` / `a11y:` 全部照常；**`hot` 行不输出**——`MainThreadSampler` 按类名前缀过滤（`com.example.videocompare`、`androidx.compose.ui.*`），而 release 里应用类与 Compose 内部类都被重命名（`MainThreadSampler -> C2.i`、`AndroidComposeView -> s0.t`、`NodeCoordinator -> r0.a0`）。要在真机上追热点栈就得用非混淆包。
+**release 包下的诊断能力差异（R8 重命名，已核 `mapping.txt`）**：`frame` / `recomp`（标签是字符串字面量，含 `panelLayout`、`coords`）/ `hb` / `coord` / `buffer:` / `a11y:` 全部照常；**`hot` 行不输出**——`MainThreadSampler` 按类名前缀过滤（`com.example.videocompare`、`androidx.compose.ui.*`），而 release 里应用类与 Compose 内部类都被重命名（`MainThreadSampler -> C2.i`、`AndroidComposeView -> s0.t`、`NodeCoordinator -> r0.a0`）。**这一项正是 `perf` 变体的存在理由**：它非 debuggable（真实性能）且不混淆（栈可用），已验 `perf` dex 里 `MainThreadSampler` / `AndroidComposeView` 类名原样保留。
 
 **已排除项（附证据，勿重开）**：
 
