@@ -227,3 +227,31 @@ if (isLandscape) {
 
 - 面板仍未承载「亮度」与「屏幕方向」（用户明确排除，仍是工具栏运行时工具）。
 - `SegmentedButton` 的 `IntrinsicSize.Min` + 两趟 measure 无法规避：M3 1.3.1 无 `contentPadding` 参数（`javap` 核对），4 项分段在 320dp@200% 实测不溢出，保留。
+
+## 十一、面板排布定案：折叠分组（方案 C，2026-09-11 深夜）
+
+**用户先看错、后更正**：上一轮选了「A 紧凑行内」，落地后反馈「排布太乱」，改为方案 C 折叠分组。
+
+### 对照数据（离线出图，`app/build/roborazzi/`）
+
+| 形态 | 图 | 高度 |
+|---|---|---|
+| 行内版（未落地即被否） | `panel-top.png`（旧） | 553dp（三段全展开的一整片） |
+| D 分组卡片 | `variant-d-cards.png` | 944dp |
+| E 分隔与节奏 | `variant-e-dividers.png` | 936dp |
+| **C 折叠分组（选定）** | `panel-top.png`（默认态）/ `panel-all-expanded.png`（全展开） | **323dp / 594dp** |
+
+「乱」的根因：仅靠次要色小字标题分段时，标题与正文行视觉权重持平，20 行糊成一片。
+
+### 落地形态
+
+- `FoldSection`：`shapes.medium` 圆角 + `surfaceContainer` 卡片；标题行 = 图标 16dp + 标题 + `ExpandMore`（展开时 `rotate(180f)`），行高 `heightIn(min = 48.dp)`，整行可点。
+- 三段：「同步」（默认展开）/「播放与显示」/「覆盖与统计」（第三段标题并入重置行，原「画面覆盖」+ 末尾孤立的「重置统计」合并）。
+- `expandedSections: Set<Int>`：**多段可同时展开**，避免「改布局要先收同步」的来回点击。属界面状态，不持久化。
+- 展开/收起的内容用 `animateContentSize(tween(220))`，尊重 `rememberReducedMotion`。
+
+### 新增行为回归门
+
+`ControlPanelLayoutTest.foldSectionsDefaultCollapsedAndExpandOnTap`：默认只展开同步段（`布局`/`性能覆盖` 不存在）→ 点标题行后内容出现 → 多段并存 → 再点收起。**折叠形态的主要交互是「点标题行」，错了就是真机上「点了没反应」，仅出图看不出来。**
+
+出图门补 `panelAllExpanded`（390dp 全展开）与 `panelLargeFontAllExpanded`（200% 字阶全展开，最坏组合，无裁剪）。

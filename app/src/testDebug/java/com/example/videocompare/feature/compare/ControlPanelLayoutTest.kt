@@ -211,6 +211,17 @@ class ControlPanelLayoutTest {
         composeRule.onNodeWithText("性能覆盖").assertDoesNotExist()
     }
 
+    /** 200% 字阶 + 三段全展开：折叠头与内容行都必须不裁剪（最坏组合）。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun panelLargeFontAllExpanded() {
+        renderAtFontScale(2f)
+        composeRule.onNodeWithText("播放与显示").performClick()
+        composeRule.onNodeWithText("覆盖与统计").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/panel-font200-expanded.png")
+    }
+
     /** 三段全展开的出图（看得见全部内容，用来比对排版而非默认折叠态）。 */
     @Test
     @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
