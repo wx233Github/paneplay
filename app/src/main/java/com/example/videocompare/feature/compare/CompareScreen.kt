@@ -732,6 +732,9 @@ fun CompareScreen(
             }
         },
     ) { padding ->
+        // 胶囊放在 Scaffold 内容里（不是页面根 Box 的兄弟节点）：这样它随整页的 flipModifier
+        // 一起缩放/右移/淡出；放在外面时页面飞走了它仍停在原地，要等换页才消失
+        Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
         if (isLandscape) {
@@ -757,33 +760,34 @@ fun CompareScreen(
         }
         }
         }
-    }
-    // 工具条胶囊：浮在工作区之上（参考实现 Stack + Positioned(bottom:0) 同构）。
-    // 竖屏专用；检查页/控制面板打开时让位（面板本来就盖住它）。
-    if (page == ComparePage.WORKSPACE && !isLandscape && !controlDrawerOpen) {
-        // 隐藏位移要从**窗口底边**算起：胶囊本身还垫着导航栏 inset 与下外边距，
-        // 只移脚位会露出小半截
-        val navBottomPx = with(LocalDensity.current) {
-            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx()
+        // 工具条胶囊：浮在工作区之上（参考实现 Stack + Positioned(bottom:0) 同构）。
+        // 竖屏专用；检查页/控制面板打开时让位（面板本来就盖住它）。
+        if (page == ComparePage.WORKSPACE && !isLandscape && !controlDrawerOpen) {
+            // 隐藏位移要从**窗口底边**算起：胶囊本身还垫着导航栏 inset 与下外边距，
+            // 只移脚位会露出小半截
+            val navBottomPx = with(LocalDensity.current) {
+                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx()
+            }
+            val hiddenPx = navBottomPx + with(LocalDensity.current) { ToolbarFootprint.toPx() }
+            val offsetY by animateFloatAsState(
+                targetValue = if (toolbarHidden) hiddenPx else 0f,
+                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                label = "toolbarCapsule",
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = Spacing.page, vertical = ToolbarCapsuleMargin)
+                    .widthIn(max = ToolbarCapsuleMaxWidth)
+                    .graphicsLayer {
+                        translationY = offsetY
+                        alpha = (1f - offsetY / hiddenPx).coerceIn(0f, 1f)
+                    }
+            ) {
+                ToolbarCapsule { Box(Modifier.padding(horizontal = 6.dp)) { toolbar(false) } }
+            }
         }
-        val hiddenPx = navBottomPx + with(LocalDensity.current) { ToolbarFootprint.toPx() }
-        val offsetY by animateFloatAsState(
-            targetValue = if (toolbarHidden) hiddenPx else 0f,
-            animationSpec = tween(220, easing = FastOutSlowInEasing),
-            label = "toolbarCapsule",
-        )
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(horizontal = Spacing.page, vertical = ToolbarCapsuleMargin)
-                .widthIn(max = ToolbarCapsuleMaxWidth)
-                .graphicsLayer {
-                    translationY = offsetY
-                    alpha = (1f - offsetY / hiddenPx).coerceIn(0f, 1f)
-                }
-        ) {
-            ToolbarCapsule { Box(Modifier.padding(horizontal = 6.dp)) { toolbar(false) } }
         }
     }
     // 底层暗化 scrim（参考图）：盖在工作区上、检查页下，随手势加深

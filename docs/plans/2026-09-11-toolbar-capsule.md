@@ -159,3 +159,14 @@ if (isLandscape) {
 | 其它 Popup | 音量/亮度 popover（自定义 provider + focusable）、seek 预览（用 offset） | 无问题，不动 |
 
 新增离线回归门：`ToolbarCapsuleLayoutTest.landscapeCapsuleMatchesVideoAreaHeight`——量真实 `onGloballyPositioned` 边界，胶囊与视频区上下必须齐平（<1px），这圈外边距一旦被加回来就在测试里红。
+
+## 八、真机三轮修正（2026-09-11 晚）
+
+| 现象 | 根因 | 修法 |
+|---|---|---|
+| 由播放页返回项目库时，工具条胶囊停留一段时间才消失 | 胶囊被放在 `CompareScreen` 根 `Box` 里、是 `Scaffold` 的**兄弟节点**；页面离场变换 `flipModifier` 挂在 `Scaffold` 上 → 提交段整页飞出+淡出时胶囊原地不动，要等组合真的换成项目库才消失（手势跟手阶段同理：整页缩到 0.9 并右移，胶囊不跟） | 把胶囊移进 `Scaffold` 内容层（新增一层 `Box(Modifier.fillMaxSize())` 作 `BottomCenter` 锚点），随整页变换一起动；不加自己的变换层（否则双重缩放） |
+
+同一类问题的其它成员（当前**不处理**，仅登记）：
+
+- 恢复撤销气泡与顶层 Snackbar 是 `Popup`（独立窗口），本质上不吃 `graphicsLayer` 变换，页面离场时会留在原地。两者都是数秒即消的瞬时提示，且撤销气泡只在刚恢复状态后的 5 秒内出现，先记录不动。
+- 控制抽屉与检查页覆盖层各有自己的进出动画，不受影响。
