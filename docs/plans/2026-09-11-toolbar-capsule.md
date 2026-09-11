@@ -255,3 +255,29 @@ if (isLandscape) {
 `ControlPanelLayoutTest.foldSectionsDefaultCollapsedAndExpandOnTap`：默认只展开同步段（`布局`/`性能覆盖` 不存在）→ 点标题行后内容出现 → 多段并存 → 再点收起。**折叠形态的主要交互是「点标题行」，错了就是真机上「点了没反应」，仅出图看不出来。**
 
 出图门补 `panelAllExpanded`（390dp 全展开）与 `panelLargeFontAllExpanded`（200% 字阶全展开，最坏组合，无裁剪）。
+
+## 十二、选择器统一为独立胶囊（2026-09-11 深夜，第四轮）
+
+**用户提供参考图**（两个托盘里一排独立胶囊、选中项填色）并要求"控制面板里的一些选项/按键完全可以按图片的样子设计"。经三问确认：**覆盖全部选择控件**；选中风格选**整排软底片**（最终落地为裸排 + 选中填色）；形状在两版对照图中选**16dp 圆角 + 裸排**，间距**紧凑 4dp**。
+
+### 落地：`ui/theme/ChoicePill.kt`
+
+- `ChoicePillGroup(distribute = true)`：`Row` + `spacedBy(4.dp)`，选项经 `ChoicePillGroupScope` 拿到 `RowScope` 后 `weight(1f)` 均分宽度。
+- `distribute = false` + `itemMinWidth`：供**横向滚动**容器使用（无限宽约束下 `weight` 解析为 0，选项会缩成细条）。
+- `ChoicePill`：高 40dp、`shapes.large` 16dp 圆角、选中 `primaryContainer` + `onPrimaryContainer` + Medium 字重、未选中透明底 + `onSurfaceVariant`；支持 `enabled`（置灰 0.38）与可选前置图标。
+- `ChoicePillItem`：单个独立胶囊（不属于成组选择时用）。
+
+### 替换点（全项目已无 M3 分段条与 FilterChip）
+
+| 位置 | 原形态 |
+|---|---|
+| 控制面板 布局 / 步进模式 / 步长 | `SegmentedButton`（3 处） |
+| 设置页 解码方式 / 明暗模式 / 屏幕方向 | `SegmentedButton`（3 处） |
+| 检查页 检查方式（5 项，横向滚动） | `SegmentedButton` |
+| 检查页 闪烁间隔 / 分析目标芯片 | `FilterChip` → `ChoicePillItem` |
+
+顺带清掉 `HomeScreen` / `CompareScreen` 里三行不再使用的 `SegmentedButton*` import。
+
+### 新增回归门
+
+`ChoicePillGeometryTest`（离线，量真实边界）：`distribute=true` 时四项等宽且整排铺满 374dp（390 − 2×16 页边距）；`distribute=false` 时宽度必须等于 `itemMinWidth`。**换分段条最容易错的不是配色而是宽度**（`weight` 在滚动容器里恒为 0、漏传 `RowScope` 会退化成 wrap 宽度），这两种错单张出图容易被"看着还行"糊过去。
