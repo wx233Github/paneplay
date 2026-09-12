@@ -1631,14 +1631,38 @@ class MainActivity : ComponentActivity() {
         if (persistSession) saveSession()
     }
 
+    /**
+     * 是否给缓冲保守档（64MB/路）。只认确定重载的源：像素 ≥ 4MP（3168×1440/3840×2160 命中，
+     * 2560×1440 不命中）或 HDR/DV。未知 metadata 不臆断为高码率（AGENTS 预检口径）。
+     */
+    private val conservativeBufferNeeded: Boolean
+        get() = selectedUris.any { uri ->
+            val meta = videoMetadata[uri.toString()] ?: return@any false
+            meta.width.toLong() * meta.height >= 4_000_000L ||
+                meta.dynamicRange in setOf(
+                    VideoDynamicRange.HDR10,
+                    VideoDynamicRange.HLG,
+                    VideoDynamicRange.DOLBY_VISION,
+                )
+        }
+
     private fun createExoPlayer(): ExoPlayer {
         // 缓冲策略参考 ExoPlayer 官方 issue #4014 与 Akamai 分析：
         // 1) min == max（drip-style）避免 bursty 反复装满/耗尽导致的 rebuffer；
         // 2) max ≥ 2 个 GOP（720p GOP 常见 2~4 秒），否则 seek 后一个 GOP 都放不下会无限停滞；
-        // 3) 本地多路场景 targetBufferBytes 给足（largeHeap 已开）。
+        // 3) 缓冲参数：min 10s / max 50s。min=max 的旧配方是 bursty 行为（装满 10s 立刻停、
+        //    耗尽再装），且 10s 高的上限在播放速度 >1 时会被 media3 当作「缓冲需求上限」
+        //    （shouldContinueLoading 里 minBufferUs 按速度放大后又被 maxBufferUs 夹住），
+        //    8x 长按快进时缓冲深度被压到 10s 播放量。max 放开到 50s（官方默认）让高速
+        //    快进与 4K 高码率有空间，实际缓冲量仍由下面的字节上限约束。
+        // 4) targetBufferBytes 按分辨率两档（largeHeap 已开）：16MB 只够 1080p 缓冲约 40s，
+        //    4K 高码率（15Mbps）下 10s 就要 19MB，字节顶比时长顶先到 → 4K 路周期性重缓冲。
+        //    保守档只认确定 4K 级的源（像素 ≥ 4MP 或 HDR/DV），未知 metadata 不按高码率臆断
+        //    （AGENTS：未知 metadata 交给 Media3 尝试）。改分辨率需重建播放器，故读缓存值。
+        val conservativeBufferBytes = if (conservativeBufferNeeded) 64 * 1024 * 1024 else 16 * 1024 * 1024
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(10_000, 10_000, 1_000, 5_000)
-            .setTargetBufferBytes(16 * 1024 * 1024)
+            .setBufferDurationsMs(10_000, 50_000, 1_000, 5_000)
+            .setTargetBufferBytes(conservativeBufferBytes)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         // 多路加载检查间隔调小：默认 1MB 的检查粒度在并发加载时反应迟钝，官方建议降到 KB 级
@@ -1834,9 +1858,9 @@ class MainActivity : ComponentActivity() {
                 val allReady = players.take(selectedUris.size).all { it.playbackState == Player.STATE_READY }
                 if (allReady) {
                     RuntimeLog.log("resume:seekTo pos=$positionMs detached=${detachedPositions.keys}")
-                    // 独立路批量落位：原来逐路 seekSource 会把每条路都写进
-                    // 「显式 seek 后 2s 不纠偏」窗口，恢复期位置循环整体静默（用户报独立路加载变慢）
-                    coordinator.seekDetachedSources(detachedPositions, nowMs = SystemClock.elapsedRealtime())
+                    // 独立路并入对齐链路：先登记落位目标，随下面 seekTo 同一拍派发。
+                    // 旁路直接 seek 会让独立路比同步路晚 601ms 出画面（11:49 日志实锤）
+                    coordinator.queueDetachedPositions(detachedPositions, nowMs = SystemClock.elapsedRealtime())
                     coordinator.seekTo(positionMs, resume = isPlaying, nowMs = SystemClock.elapsedRealtime())
                     // 恢复定位落位完成：之后 saveSession 写真实位置
                     resumeStoredPositions = null

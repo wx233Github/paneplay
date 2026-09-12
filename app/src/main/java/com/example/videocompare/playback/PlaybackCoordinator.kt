@@ -59,6 +59,7 @@ class PlaybackCoordinator(
         activeSourceIds = sourceIds
         detachedSourceIds.retainAll(sourceIds)
         pendingReseekTargets.clear()
+        pendingDetachedPositions.keys.retainAll(sourceIds)
         if (sourceIds.isEmpty()) {
             inFlightSeek = null
             queuedSeek = null
@@ -113,6 +114,12 @@ class PlaybackCoordinator(
      * 不能复用 [seekSource]——它会 `detachedSourceIds.add`（无害）但更关键的是
      * 每次 seek 都会 `lastExplicitSeekAtMs[sourceId] = nowMs`，4 路连点等于把 4 条路
      * 全塞进「显式 seek 后 2 秒不纠偏」的窗口，恢复期间位置循环被整体静默。
+     *
+     * 刻意**不走** `pause()`：恢复时全路本来就是暂停态（`isPlaying=false`），多一次 pause
+     * 不改变画面，但会把即将派发的 seek 作废（`pause()` 清 inFlightSeek/queuedSeek）。
+     * 曾经独立路是「不等同步路、单独直接 seek」的旁路入口，实测恢复时比同步路晚
+     * 601ms 出画面（11:49 日志：同步路 +92ms READY，独立路 +693ms）；现并入 [seekTo]
+     * 的对齐链路，由 [queueDetachedPositions] + [dispatchDetachedSeek] 与同步路同一拍定位。
      */
     fun seekDetachedSources(positions: Map<String, Long>, nowMs: Long = 0L) {
         positions.forEach { (sourceId, position) ->
@@ -123,6 +130,22 @@ class PlaybackCoordinator(
             val target = position.coerceAtLeast(0L)
             player.seekTo(if (player.durationMs > 0) target.coerceAtMost(player.durationMs) else target)
         }
+    }
+
+    /** 独立路待落位位置：被 [seekTo] 纳入对齐链路、与同步路同时定位（见 [dispatchDetachedSeek]）。 */
+    private val pendingDetachedPositions = mutableMapOf<String, Long>()
+
+    /** 登记独立路落位目标，随下一次 [seekTo] 一起派发；[seekTo] 若无事可做会立刻自行派发。 */
+    fun queueDetachedPositions(positions: Map<String, Long>, nowMs: Long = 0L) {
+        if (positions.isEmpty()) return
+        positions.forEach { (sourceId, position) ->
+            if (sourceId !in activeSourceIds) return@forEach
+            detachedSourceIds.add(sourceId)
+            pendingDetachedPositions[sourceId] = position.coerceAtLeast(0L)
+            lastExplicitSeekAtMs[sourceId] = nowMs
+        }
+        // 无同步路可对齐（全独立会话）：seekTo 无事可做，这里直接派发，别把独立路悬着
+        if (synchronizedPlayers().isEmpty()) dispatchDetachedSeek()
     }
 
     /**
@@ -280,7 +303,9 @@ class PlaybackCoordinator(
 
     fun seekTo(logicalPositionMs: Long, resume: Boolean, nowMs: Long = 0L) {
         if (synchronizedPlayers().isEmpty()) return
-        val request = SeekRequest(logicalPositionMs.coerceAtLeast(0L), resume)
+        val target = logicalPositionMs.coerceAtLeast(0L)
+        pendingDetachedPositions.keys.forEach { lastExplicitSeekAtMs[it] = nowMs }
+        val request = SeekRequest(target, resume)
         if (inFlightSeek != null) {
             queuedSeek = request
             seekResumePending = seekResumePending || resume
@@ -296,10 +321,15 @@ class PlaybackCoordinator(
         // 播完后拉到长视频位置再拉回，短视频永远无法恢复播放。
         if (synchronizedPlayers().all { it.isReady || it.isEnded }) {
             dispatchSeek(request)
+            // 独立路落位与同步路同一拍派发：旁路直接 seek 会让独立路早一整轮媒体管线
+            // 进入 seek，实测比同步路晚 601ms 出画面
+            dispatchDetachedSeek()
         }
     }
 
     fun updateSeekProgress(nowMs: Long = 0L) {
+        // 独立路落位补派：未就绪时被 [dispatchDetachedSeek] 挂起，这里每拍重试
+        dispatchDetachedSeek()
         val request = inFlightSeek ?: return
         // 超时检查必须先行：若 seek 后所有路都进入 BUFFERING，readyPlayers 为空时
         // 下面的逻辑会直接 return，inFlightSeek 将永久挂着（hasPendingSeek=true），
@@ -553,6 +583,26 @@ class PlaybackCoordinator(
                 )
                 request.dispatchedSourceIds += player.sourceId
             }
+    }
+
+    /** 独立路落位派发：与同步路同拍同样的 pause+seekTo 定位语义（此处 pause 是暂时停顿，
+     *  独立路不参与 [updateSeekProgress] 的 settle 判定，播放态由页面层 playAt 统一恢复）。 */
+    private fun dispatchDetachedSeek() {
+        if (pendingDetachedPositions.isEmpty()) return
+        val pending = pendingDetachedPositions.toMap()
+        pendingDetachedPositions.clear()
+        pending.forEach { (sourceId, position) ->
+            val player = playersById[sourceId] ?: return@forEach
+            if (sourceId !in activeSourceIds) return@forEach
+            if (!player.isReady && !player.isEnded) {
+                // 未就绪：seek 早于 prepare 会被丢弃，留到 [updateSeekProgress] 下一拍再派
+                pendingDetachedPositions[sourceId] = position
+                return@forEach
+            }
+            pendingReseekTargets.remove(sourceId)
+            player.pause()
+            player.seekTo(if (player.durationMs > 0) position.coerceAtMost(player.durationMs) else position)
+        }
     }
 
     private companion object {

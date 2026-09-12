@@ -636,6 +636,41 @@ class PlaybackCoordinatorTest {
     }
 
     @Test
+    fun queuedDetachedSourceIsPositionedTogetherWithSynchronizedSeek() {
+        val reference = FakePlayer("video-0", 60_000L)
+        val detached = FakePlayer("video-1", 60_000L)
+        val coordinator = PlaybackCoordinator(listOf(reference, detached))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+        coordinator.markSourceDetached("video-1")
+
+        // 恢复路径：先登记独立路落位，再由 seekTo 统一派发
+        coordinator.queueDetachedPositions(mapOf("video-1" to 12_345L), nowMs = 7L)
+        assertEquals(0, detached.seekCount) // 未派发前不动播放器
+
+        coordinator.seekTo(5_000L, resume = false, nowMs = 7L)
+
+        // 两路在同一拍各 seek 一次（独立路不再旁路提前定位，也不再被重复派发）
+        assertEquals(1, detached.seekCount)
+        assertEquals(12_345L, detached.positionMs)
+        assertEquals(1, reference.seekCount)
+        assertTrue(coordinator.isSourceDetached("video-1"))
+    }
+
+    @Test
+    fun queuedDetachedSourceWithoutSynchronizedPeersIsDispatchedImmediately() {
+        val only = FakePlayer("video-0", 60_000L)
+        val coordinator = PlaybackCoordinator(listOf(only))
+        coordinator.setActiveSources(setOf("video-0"))
+        coordinator.markSourceDetached("video-0")
+
+        coordinator.queueDetachedPositions(mapOf("video-0" to 4_200L), nowMs = 1L)
+
+        // 无同步路可挂：seekTo 无事可做，独立路必须立即落位，不能悬着
+        assertEquals(1, only.seekCount)
+        assertEquals(4_200L, only.positionMs)
+    }
+
+    @Test
     fun setPlaybackSpeedKeepsPerSourceOverrides() {
         // 「改全局速度」只改基准，不得顺手把单路覆盖抹掉：覆盖是那个源自己的意图
         // （旧实现把两者混为一谈的唯一出口是 MainActivity 显式 remove + clearSourceSpeed）
