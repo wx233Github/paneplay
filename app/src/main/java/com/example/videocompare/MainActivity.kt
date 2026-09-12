@@ -1005,7 +1005,11 @@ class MainActivity : ComponentActivity() {
                              loopStartMs = activeLoopRange?.startMs ?: -1L,
                              loopEndMs = activeLoopRange?.endMs ?: -1L,
                              isSourceDetached = { sourceId -> coordinator.isSourceDetached(sourceId) },
-                             onSourceDetach = { sourceId -> coordinator.markSourceDetached(sourceId) },
+                             onSourceDetach = { sourceId ->
+                                 coordinator.markSourceDetached(sourceId)
+                                 // 独立标记随会话持久化：不存盘则退出后丢（detachedSources 存档为空）
+                                 saveSession()
+                             },
                              onSourceReattach = ::reattachSource,
                              onPlayPause = ::togglePlayback,
                              isSourcePlaying = { sourceId -> coordinator.isSourcePlaying(sourceId) },
@@ -1064,29 +1068,23 @@ class MainActivity : ComponentActivity() {
                              onHoldEnd = ::endHoldStep,
                              sourceSpeed = { sourceId -> coordinator.sourcePlaybackSpeed(sourceId) },
                              onSourceSpeedChange = { sourceId, speed ->
-                                 if (allSourcesAsync) {
-                                     // 异步档：仅本路变速 + 脱同步（不同速同步路必然漂移 → 纠偏风暴）
+                                 if (allSourcesAsync || coordinator.isSourceDetached(sourceId)) {
+                                     // 异步档或该路已独立：仅本路变速。独立路本就脱离同步集合，
+                                     // 不同速不会触发纠偏；同步档下改全局速度会连带改变其它路（同名字段不同语义）
                                      sourceSpeeds[sourceId] = speed
                                      coordinator.setSourcePlaybackSpeed(sourceId, speed)
                                      coordinator.markSourceDetached(sourceId)
                                  } else {
-                                     // 同步档：调任何路速度 = 调全局速度，全体一起变速，无漂移
+                                     // 同步档的同步路：调任何路速度 = 调全局速度，全体一起变速，无漂移。
+                                     // 但要清掉 coordinator 内残留的本路覆盖，否则该路仍按旧速度跑、菜单显示也对不上
                                      sourceSpeeds.remove(sourceId)
+                                     coordinator.clearSourceSpeed(sourceId)
                                      playbackSpeed = speed
                                      coordinator.setPlaybackSpeed(speed)
-                                     saveSession()
                                  }
+                                 saveSession()
                              },
                          ),
-                         onSyncRestore = {
-                             // 恢复 = 回到完全同步状态：作用域回同步档 + 位置对齐 + 每路速度重置回全局速度
-                             allSourcesAsync = false
-                             sourceSpeeds.clear()
-                             coordinator.restoreAllSpeedsTo(playbackSpeed)
-                             coordinator.syncRestore(logicalPositionMs, SystemClock.elapsedRealtime(), resume = isPlaying)
-                             saveSession()
-                             statusMessage = "已同步恢复：全部路重新对齐到逻辑位置"
-                         },
                          autoReplay = autoReplay,
                          onAutoReplayChange = {
                              autoReplay = it
@@ -1300,9 +1298,6 @@ class MainActivity : ComponentActivity() {
                          performanceStates = performanceStates,
                          readyStates = readyStates,
                          blockedStates = blockedStates,
-                         onResetPerformance = {
-                             performanceStates.clear()
-                         },
                          advancedMetricsExpanded = advancedMetricsExpanded,
                          onAdvancedMetricsExpandedChange = { expanded ->
                              advancedMetricsExpanded = expanded

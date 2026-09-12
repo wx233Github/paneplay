@@ -124,12 +124,10 @@ internal fun ControlDrawerPanel(
     panelMessage: String?,
     panelMessageAction: String?,
     onPanelMessageAction: () -> Unit,
-    onSyncRestore: () -> Unit,
     onStepChange: (Long) -> Unit,
     /** 逐帧模式步进帧数变化 */
     onStepFramesChange: (Int) -> Unit,
     onOffsetChange: (String, Long) -> Unit,
-    onResetPerformance: () -> Unit,
     isVideoOverlayEnabled: Boolean,
     onVideoOverlayEnabledChange: (Boolean) -> Unit,
     performanceOverlayEnabled: Boolean,
@@ -143,6 +141,8 @@ internal fun ControlDrawerPanel(
     var customOffsetIndex by remember { mutableStateOf<String?>(null) }
     var customStepVisible by remember { mutableStateOf(false) }
     var offsetDraft by remember { mutableStateOf("") }
+    var noteEditingIndex by remember { mutableStateOf<Int?>(null) }
+    var noteDraft by remember { mutableStateOf("") }
     var stepDraft by remember { mutableStateOf(stepMs.toString()) }
     RecompositionProbe.hit("panel")
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -208,97 +208,41 @@ internal fun ControlDrawerPanel(
             videos.filterNot { it.isReference }.forEach { video ->
                 val offset = offsetsMs[video.id] ?: 0L
                 SettingRow("视频 ${videoNumber(video)}") {
-                    // 偏移值是这一行唯一要看的东西 → 做成可点本体（点值即改），
-                    // 右侧只留一枚「更多」（±10ms 微调在菜单里，带单位说明）。
-                    // 原来值 + 两枚箭头 + 铅笔四件并排：箭头臂 40dp 挤在一起读不出"每次 10ms"
-                    var offsetMenuOpen by remember { mutableStateOf(false) }
-                    Text(
-                        formatOffset(offset),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box {
-                        RowIconButton(Icons.Default.MoreVert, "偏移调整") { offsetMenuOpen = true }
-                        DropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text("提前 10ms") },
-                                onClick = { offsetMenuOpen = false; onOffsetChange(video.id, offset - 10L) },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("延后 10ms") },
-                                onClick = { offsetMenuOpen = false; onOffsetChange(video.id, offset + 10L) },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("输入偏移毫秒…") },
-                                onClick = {
-                                    offsetMenuOpen = false
-                                    offsetDraft = offset.toString()
-                                    customOffsetIndex = video.id
-                                },
-                            )
-                        }
+                    RowIconButton(Icons.Default.ChevronLeft, "提前 10ms") { onOffsetChange(video.id, offset - 10L) }
+                    RowIconButton(Icons.Default.ChevronRight, "延后 10ms") { onOffsetChange(video.id, offset + 10L) }
+                    RowIconButton(Icons.Default.Edit, "自定义偏移（手数毫秒）") {
+                        offsetDraft = offset.toString()
+                        customOffsetIndex = video.id
                     }
                 }
             }
             // 区间循环（A-B）：旗标设起点/终点 → + 入列表 → 行内 Repeat 切换激活。
             // 命名：叫「区间循环」以区别工具栏的自动重播（autoReplay，播完回到片头）
             val draftSet = loopDraftStartMs >= 0L
-            // 区间循环：三枚并列图标（旗标/终点/加号）→ 一枚「更多」，主行只留当前状态。
-            // 触发条件本就是一条顺序流程（设起点 → 设终点 → 加入列表），摊成三枚并排图标
-            // 既占宽又读不出顺序，且和右侧行尾其它图标视觉上糊成一片（用户反馈「样式乱」）。
-            var loopMenuOpen by remember { mutableStateOf(false) }
             SettingRow("区间循环") {
-                Text(
-                    if (draftSet) {
-                        formatTime(loopDraftStartMs) + " → " +
-                            if (loopDraftEndMs > loopDraftStartMs) formatTime(loopDraftEndMs) else "--:--"
-                    } else {
-                        "未设置"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (draftSet) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    fontFamily = if (draftSet) FontFamily.Monospace else FontFamily.Default,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (loopRanges.isNotEmpty()) {
-                    // 已有预设时左端补一枚激活指示（当前激活的是第几组），避免要滚到列表才知道
+                if (draftSet) {
                     Text(
-                        if (activeLoopIndex >= 0) "第 ${activeLoopIndex + 1} 组" else "未激活",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (activeLoopIndex >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        formatTime(loopDraftStartMs) + " → " +
+                            if (loopDraftEndMs > loopDraftStartMs) formatTime(loopDraftEndMs) else "--:--",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.width(4.dp))
+                } else {
+                    // 空态：淡色波浪占位（不再用「未设置」文字）
+                    Icon(
+                        Icons.Default.Waves,
+                        contentDescription = "未设置循环",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.weight(1f))
                 }
-                Box {
-                    RowIconButton(Icons.Default.MoreVert, "区间循环操作") { loopMenuOpen = true }
-                    DropdownMenu(expanded = loopMenuOpen, onDismissRequest = { loopMenuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("设起点为当前时间") },
-                            onClick = { loopMenuOpen = false; onSetLoopStart() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("设终点为当前时间") },
-                            onClick = { loopMenuOpen = false; onSetLoopEnd() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (draftSet) "加入循环列表" else "加入列表（先设起点）") },
-                            enabled = draftSet,
-                            onClick = { loopMenuOpen = false; onAddLoop() },
-                        )
-                        if (loopRanges.isNotEmpty()) {
-                            DropdownMenuItem(
-                                text = { Text("清除全部并退出循环") },
-                                onClick = { loopMenuOpen = false; onClearLoop() },
-                            )
-                        }
-                    }
-                }
+                RowIconButton(Icons.Default.Flag, "设循环起点为当前时间", onClick = onSetLoopStart)
+                RowIconButton(Icons.Default.SportsScore, "设循环终点为当前时间", onClick = onSetLoopEnd)
+                RowIconButton(Icons.Default.Add, "把当前区间加入列表", onClick = onAddLoop)
             }
             // 列表增删/反馈行只在局部做高度动画：根容器包全量内容会在滚动时拖累绘制
             Column(
@@ -352,16 +296,22 @@ internal fun ControlDrawerPanel(
                                 onClick = { onToggleLoop(index) },
                             )
                             RowIconButton(Icons.Default.Close, "删除该预设", onClick = { onDeleteLoop(index) })
+                            RowIconButton(Icons.Default.Edit, if (loop.note.isEmpty()) "添加循环备注" else "编辑循环备注") {
+                                noteDraft = loop.note
+                                noteEditingIndex = index
+                            }
                         }
-                        // 循环备注（输入即存，经 onUpdateLoop 写回会话）
-                        OutlinedTextField(
-                            value = loop.note,
-                            onValueChange = { onUpdateLoop(index, loop.copy(note = it)) },
-                            placeholder = { Text("循环备注", style = MaterialTheme.typography.bodySmall) },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        // 循环备注：默认一枚写字图标钮（不再占一整行输入框），有备注时只显示文字
+                        if (loop.note.isNotEmpty()) {
+                            Text(
+                                loop.note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 2.dp),
+                            )
+                        }
                     }
                 }
                 panelMessage?.let { message ->
@@ -379,24 +329,6 @@ internal fun ControlDrawerPanel(
                         }
                     }
                 }
-            }
-            // 恢复对齐是一枚**复位**（作用域回同步档 + 清单路速度 + 全体重对齐），不是日常对齐动作。
-            // 形态改成与其它设置行一致的工具行；说明写在灰字副标里，不再与按钮文案重复。
-            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("恢复对齐", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                    Text(
-                        "退出异步、清除单路变速，全部路重新对齐到逻辑位置",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                OutlinedButton(
-                    onClick = onSyncRestore,
-                    contentPadding = PaddingValues(horizontal = 14.dp),
-                ) { Text("恢复", style = MaterialTheme.typography.labelLarge) }
             }
             }
 
@@ -496,24 +428,32 @@ internal fun ControlDrawerPanel(
             SwitchSetting("视频标识与参数", hint = "角色、分辨率、编码", checked = isVideoOverlayEnabled, onChange = onVideoOverlayEnabledChange)
             SwitchSetting("性能标识", hint = "fps 与漂移", checked = performanceOverlayEnabled, onChange = onPerformanceOverlayEnabledChange)
             }
-            // 重置行不属「视频标识」分组（它重置的是性能遥测，与标识开关无关），
-            // 因此放在面板最底部、卡片之外，并写明重置的是什么
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "性能与漂移采样（fps、掉帧、漂移、缓冲）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onResetPerformance) {
-                    Text("重置采样", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+        }
+    }
+
+    noteEditingIndex?.let { index ->
+        val loop = loopRanges.getOrNull(index)
+        if (loop != null) {
+            AlertDialog(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                onDismissRequest = { noteEditingIndex = null },
+                title = { Text("循环备注") },
+                text = {
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it },
+                        placeholder = { Text("例如：对比第 3 段运动伪影", style = MaterialTheme.typography.bodySmall) },
+                        singleLine = true,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        onUpdateLoop(index, loop.copy(note = noteDraft))
+                        noteEditingIndex = null
+                    }) { Text("保存") }
+                },
+                dismissButton = { TextButton(onClick = { noteEditingIndex = null }) { Text("取消") } },
+            )
         }
     }
 

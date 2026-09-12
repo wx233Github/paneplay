@@ -380,7 +380,6 @@ fun CompareScreen(
     wipePosition: Long,
     onWipePositionChange: (Long) -> Unit,
     onPlayPause: () -> Unit,
-    onSyncRestore: () -> Unit,
     /** 自动重播开关（autoReplay，播完回到片头） */
     autoReplay: Boolean = false,
     onAutoReplayChange: (Boolean) -> Unit = {},
@@ -446,7 +445,6 @@ fun CompareScreen(
     performanceStates: Map<String, com.example.videocompare.playback.PerformanceSessionState>,
     readyStates: Map<String, Boolean>,
     blockedStates: Map<String, String>,
-    onResetPerformance: () -> Unit,
     advancedMetricsExpanded: Boolean,
     onAdvancedMetricsExpandedChange: (Boolean) -> Unit,
     onRoleChange: (String, SourceRole) -> Unit,
@@ -532,11 +530,9 @@ fun CompareScreen(
             panelMessage = panelMessage,
             panelMessageAction = panelMessageAction,
             onPanelMessageAction = onPanelMessageAction,
-            onSyncRestore = onSyncRestore,
             onStepChange = onStepChange,
             onStepFramesChange = onStepFramesChange,
             onOffsetChange = onOffsetChange,
-            onResetPerformance = onResetPerformance,
             onClose = { onControlDrawerOpenChange(false) },
             isVideoOverlayEnabled = isVideoOverlayEnabled,
             onVideoOverlayEnabledChange = onVideoOverlayEnabledChange,
@@ -608,7 +604,6 @@ fun CompareScreen(
             onPlayPause = onPlayPause,
             allSourcesAsync = allSourcesAsync,
             onScopeChange = onScopeChange,
-            onSyncRestore = onSyncRestore,
             autoReplay = autoReplay,
             onAutoReplayChange = onAutoReplayChange,
             audioVolumePercent = audioVolumePercent,
@@ -1196,7 +1191,6 @@ internal fun WorkspaceToolbar(
     /** 工具条同步/异步作用域：同步档单路操作转发全局，异步档仅本路 */
     allSourcesAsync: Boolean,
     onScopeChange: (Boolean) -> Unit,
-    onSyncRestore: () -> Unit,
     /** 自动重播（autoReplay，播完回到片头；与面板的「区间循环」A-B 无关） */
     autoReplay: Boolean = false,
     onAutoReplayChange: (Boolean) -> Unit = {},
@@ -1258,7 +1252,7 @@ internal fun WorkspaceToolbar(
             Icon(icon, "切换布局", modifier = Modifier.size(20.dp))
         }
     }
-    // 中间滑动区：作用域开关（合流/分流，浅底圆钮强调模式键）→ 同步恢复 → 音量 → 亮度 → 屏幕方向 → 控制 → 检查
+    // 中间滑动区：作用域开关（合流/分流，浅底圆钮强调模式键）→ 音量 → 亮度 → 屏幕方向 → 控制 → 检查
     val middleButtons: @Composable () -> Unit = {
         FilledTonalIconButton(onClick = { onScopeChange(!allSourcesAsync) }) {
             Icon(
@@ -1267,9 +1261,6 @@ internal fun WorkspaceToolbar(
                 modifier = Modifier.size(20.dp),
                 tint = if (allSourcesAsync) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-        IconButton(onClick = onSyncRestore) {
-            Icon(Icons.Default.Sync, "同步恢复", modifier = Modifier.size(20.dp))
         }
         // 自动重播（autoReplay）：播完回到片头（Replay 图标；关闭无背景、开启容器色底）。
         // 与面板里的「区间循环」（A-B）不是一件事，两者不能都叫「视频循环」

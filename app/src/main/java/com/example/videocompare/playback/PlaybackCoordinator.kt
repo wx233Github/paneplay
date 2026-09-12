@@ -424,6 +424,15 @@ class PlaybackCoordinator(
         playersById.values.forEach { it.playbackSpeed = speedFor(it.sourceId) }
     }
 
+    /**
+     * 清除该路的单路速度覆盖，该路回到全局速度。
+     * 「改全局速度」不等于「覆盖单路速度」：全局速度只改基准，保留各路的独立覆盖。
+     */
+    fun clearSourceSpeed(sourceId: String) {
+        sourcePlaybackSpeeds.remove(sourceId)
+        playersById[sourceId]?.let { it.playbackSpeed = speedFor(sourceId) }
+    }
+
     /** 同步恢复配套：清除全部单路覆盖，全部路回到全局速度。 */
     fun restoreAllSpeedsTo(speed: Float) {
         // 上限放宽到 8f：长按变速走 restoreAllSpeedsTo，UI 速度菜单仍限 0.5~2

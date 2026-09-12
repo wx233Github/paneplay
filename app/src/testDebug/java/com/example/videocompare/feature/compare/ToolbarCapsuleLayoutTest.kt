@@ -77,7 +77,6 @@ class ToolbarCapsuleLayoutTest {
             onPlayPause = {},
             allSourcesAsync = false,
             onScopeChange = {},
-            onSyncRestore = {},
             autoReplay = true,
             onAutoReplayChange = {},
             audioVolumePercent = 80L,

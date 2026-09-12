@@ -620,6 +620,37 @@ class PlaybackCoordinatorTest {
     }
 
     @Test
+    fun setPlaybackSpeedKeepsPerSourceOverrides() {
+        // 「改全局速度」只改基准，不得顺手把单路覆盖抹掉：覆盖是那个源自己的意图
+        // （旧实现把两者混为一谈的唯一出口是 MainActivity 显式 remove + clearSourceSpeed）
+        val reference = FakePlayer("video-0", 10_000L)
+        val other = FakePlayer("video-1", 10_000L)
+        val coordinator = PlaybackCoordinator(listOf(reference, other))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+        coordinator.setSourcePlaybackSpeed("video-1", 2f)
+
+        coordinator.setPlaybackSpeed(1.25f)
+
+        assertEquals(1.25f, reference.playbackSpeed)
+        assertEquals(2f, other.playbackSpeed)
+    }
+
+    @Test
+    fun clearSourceSpeedDropsOverrideAndKeepsGlobalSpeed() {
+        val reference = FakePlayer("video-0", 10_000L)
+        val other = FakePlayer("video-1", 10_000L)
+        val coordinator = PlaybackCoordinator(listOf(reference, other))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+        coordinator.setSourcePlaybackSpeed("video-1", 2f)
+        coordinator.setPlaybackSpeed(1.5f)
+
+        coordinator.clearSourceSpeed("video-1")
+
+        assertEquals(1.5f, other.playbackSpeed)
+        assertEquals(1.5f, coordinator.sourcePlaybackSpeed("video-1"))
+    }
+
+    @Test
     fun globalSeekDispatchesEachSourceOnceWhileItSettles() {
         // 真实 ExoPlayer 语义：seekTo 后播放器离开 READY 进入 BUFFERING，若干拍后才重新就绪。
         // 位置循环每拍都会调 updateSeekProgress；同一路不得因为「已派发集合在 seek 之后
