@@ -670,6 +670,34 @@ class PlaybackCoordinatorTest {
         assertEquals(4_200L, only.positionMs)
     }
 
+    /**
+     * 纠偏变速节流：漂移在阈值附近抖动时，速度值不能在连续几拍里反复改写。
+     * 每次改速都会让 media3 排空音频处理器链（afterDrainParameters → drainToEndOfStream），
+     * 50ms 一拍地来回改＝可听到的破音。
+     */
+    @Test
+    fun driftSpeedChangeIsThrottledWithinDwellWindow() {
+        val player = FakePlayer("video-0", 60_000L)
+        val coordinator = PlaybackCoordinator(listOf(player))
+        coordinator.setActiveSources(setOf("video-0"))
+
+        // 位置领先 100ms（>20ms 且 <250ms）→ 慢下来 0.97x
+        player.positionMs = 1_100L
+        coordinator.correctDrift(logicalPositionMs = 1_000L, nowMs = 10_000L)
+        assertEquals(0.97f, player.playbackSpeed, 0.001f)
+
+        // 紧随其后反向抖动：同一驻留窗口内不得再改（否则音频管线反复 drain）
+        player.positionMs = 900L
+        coordinator.correctDrift(logicalPositionMs = 1_000L, nowMs = 10_200L)
+        assertEquals(0.97f, player.playbackSpeed, 0.001f)
+
+        // 窗口过后漂移落回 20ms 内 → 允许改回基准速
+        player.positionMs = 1_000L
+        coordinator.correctDrift(logicalPositionMs = 1_000L, nowMs = 10_800L)
+        assertEquals(1.0f, player.playbackSpeed, 0.001f)
+        assertTrue(coordinator.driftSpeedSkips > 0)
+    }
+
     @Test
     fun setPlaybackSpeedKeepsPerSourceOverrides() {
         // 「改全局速度」只改基准，不得顺手把单路覆盖抹掉：覆盖是那个源自己的意图

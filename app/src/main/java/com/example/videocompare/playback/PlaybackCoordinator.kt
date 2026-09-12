@@ -415,6 +415,7 @@ class PlaybackCoordinator(
                     pendingReseekTargets.remove(player.sourceId)
                 } else {
                     player.playbackSpeed = speedFor(player.sourceId)
+                    lastDriftSpeedAtMs[player.sourceId] = nowMs
                     return@forEach
                 }
             }
@@ -423,22 +424,62 @@ class PlaybackCoordinator(
                 pendingReseekTargets.remove(player.sourceId)
             }
             when (val correction = SyncCorrection.forDrift(player.positionMs - expectedPosition)) {
-                SyncCorrection.None -> player.playbackSpeed = speedFor(player.sourceId)
-                is SyncCorrection.Speed -> player.playbackSpeed = correction.value * speedFor(player.sourceId)
+                SyncCorrection.None -> applyDriftSpeed(player, speedFor(player.sourceId), nowMs)
+                is SyncCorrection.Speed ->
+                    applyDriftSpeed(player, correction.value * speedFor(player.sourceId), nowMs)
                 SyncCorrection.Reseek -> if (allowReseek && canReseek(player.sourceId, nowMs)) {
                     if (pendingReseekTargets[player.sourceId] != expectedPosition) {
                         onDiagnostic("reseeek src=${player.sourceId} drift=${player.positionMs - expectedPosition} target=$expectedPosition")
-                        player.playbackSpeed = speedFor(player.sourceId)
+                        applyDriftSpeed(player, speedFor(player.sourceId), nowMs, force = true)
                         player.seekTo(expectedPosition)
                         pendingReseekTargets[player.sourceId] = expectedPosition
                         lastReseekAtMs[player.sourceId] = nowMs
                     }
                 } else {
-                    player.playbackSpeed = speedFor(player.sourceId)
+                    applyDriftSpeed(player, speedFor(player.sourceId), nowMs)
                 }
             }
         }
     }
+
+    private val lastDriftSpeedAtMs = mutableMapOf<String, Long>()
+    private val lastDriftSpeedValue = mutableMapOf<String, Float>()
+
+    /**
+     * 漂移纠偏的**变速下发节流**（破音根因）。
+     *
+     * 纠偏分档是 <20ms 忽略 / 20~250ms 速度微调 / >250ms reseek，而位置循环每 50ms 跑一拍。
+     * 漂移在阈值附近抖动时，速度值会在 1.0 ↔ 0.97/1.03 之间反复来回改。media3 侧
+     * `DefaultAudioSink.setPlaybackParameters` 在 AudioTrack 已初始化时并不立即生效，而是置
+     * `afterDrainParameters`，下一次喂数据时**先把音频处理器链 drain 到流尾**（`drainToEndOfStream`）
+     * 再应用新参数——每次改速都是一次管线排空。50ms 一拍地来回排空 = 可听到的破音/咔哒。
+     *
+     * 因此对「纠偏速度」加最小驻留时间：同一路 700ms 内不再改速度值。漂移本身是慢变量
+     * （3% 速度差一次只追 30ms/s），拉长到 700ms 只影响追上速度，不影响终值；
+     * 换来的是改速频率从「每拍可能一次」降到「最快 0.7s 一次」。
+     * [force] 用于 reseek 前必须立刻回到基准速度的场景。
+     */
+    private fun applyDriftSpeed(
+        player: PlayerController,
+        value: Float,
+        nowMs: Long,
+        force: Boolean = false,
+    ) {
+        val applied = lastDriftSpeedValue[player.sourceId]
+        if (applied != null && kotlin.math.abs(applied - value) < 0.001f) return
+        val last = lastDriftSpeedAtMs[player.sourceId]
+        if (!force && last != null && (nowMs - last).coerceAtLeast(0L) < DRIFT_SPEED_DWELL_MS) {
+            driftSpeedSkips += 1
+            return
+        }
+        player.playbackSpeed = value
+        lastDriftSpeedValue[player.sourceId] = value
+        lastDriftSpeedAtMs[player.sourceId] = nowMs
+    }
+
+    /** 被节流跳过的纠偏改速次数（诊断：证明抖动确实存在，而不是靠猜）。 */
+    var driftSpeedSkips: Int = 0
+        private set
 
     private fun canReseek(sourceId: String, nowMs: Long): Boolean {
         // 显式 seek/playAt/playSource 之后各路位置仍在收敛，2 秒内不做 reseek
@@ -610,5 +651,8 @@ class PlaybackCoordinator(
         const val SEEK_JUMP_THRESHOLD_MS = 250L
         const val SEEK_SETTLE_TIMEOUT_MS = 800L
         const val RESEEK_INTERVAL_MS = 2_000L
+
+        /** 纠偏变速的最小驻留时间：改速会触发音频管线 drain，过快即破音（见 applyDriftSpeed） */
+        const val DRIFT_SPEED_DWELL_MS = 700L
     }
 }

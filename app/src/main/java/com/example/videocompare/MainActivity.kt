@@ -578,6 +578,10 @@ class MainActivity : ComponentActivity() {
     private var mediaPreparationPending by mutableStateOf(false)
     private var lastTelemetryUpdateAtMs = 0L
     private var lastRuntimeHhMs = 0L
+    private var lastMemoryAttributionMs = 0L
+
+    /** 累计音频欠载次数（破音取证：>0 说明 AudioTrack 缺数据，与纠偏改速无关）。 */
+    private var audioUnderruns = 0
 
     private var userWantsPlaying: Boolean
         get() = isPlayingState
@@ -2018,6 +2022,25 @@ class MainActivity : ComponentActivity() {
                     renderTrackers[sourceId]?.setDroppedFrames(droppedFrames.toLong())
                 }
 
+                /**
+                 * 音频欠载（破音的直接证据）：AudioTrack 没拿到足够 PCM 就会重复/丢弃采样，
+                 * 听感即咔哒或破音。多路高码率（4K HDR）下解码挤占 CPU 时最容易发生。
+                 * 这个回调是**直接读数**——有没有欠载、多久一次，不再靠推测；
+                 * 若长时间不出现该行，说明破音来自参数变更时的音频管线排空（见 applyDriftSpeed）。
+                 */
+                override fun onAudioUnderrun(
+                    eventTime: AnalyticsListener.EventTime,
+                    bufferSize: Int,
+                    bufferSizeMs: Long,
+                    elapsedSinceLastFeedMs: Long,
+                ) {
+                    audioUnderruns += 1
+                    RuntimeLog.log(
+                        "audio:underrun src=$sourceId n=$audioUnderruns " +
+                            "buffer=${bufferSizeMs}ms sinceFeed=${elapsedSinceLastFeedMs}ms",
+                    )
+                }
+
                 override fun onVideoDecoderInitialized(
                     eventTime: AnalyticsListener.EventTime,
                     decoderName: String,
@@ -2192,7 +2215,12 @@ class MainActivity : ComponentActivity() {
                         val heapMb = (rt.totalMemory() - rt.freeMemory()) shr 20
                         val heapMaxMb = rt.maxMemory() shr 20
                         RuntimeLog.log("hb pos=$logicalPositionMs heap=$heapMb/$heapMaxMb $hb")
-                        RuntimeLog.log(memoryAttributionLine())
+                        // 归因读数降频：Debug.getMemoryInfo 读 /proc/self/smaps，且它自己占了主线程
+                        // 采样 33~50%（hot 行实锤），每 2.5s 一次是纯浪费；每 4 拍（约 10s）足够看趋势。
+                        if (hhNow - lastMemoryAttributionMs >= 10_000L) {
+                            lastMemoryAttributionMs = hhNow
+                            RuntimeLog.log(memoryAttributionLine())
+                        }
                         // 重组计数：与心跳同频（2.5s）。某层计数接近「帧率×2.5」即说明它每帧重组
                         com.example.videocompare.diagnostics.RecompositionProbe.drain()?.let {
                             RuntimeLog.log("recomp $it")
