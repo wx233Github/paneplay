@@ -166,9 +166,10 @@ class MainActivity : ComponentActivity() {
             window.decorView.setRequestedFrameRate(maxRate)
         }.isSuccess
         // 同时记**实际**刷新率：只记请求值会得出「投过票就没事了」的错误结论。
-        // 真机 2210 日志：display: 行 3 行全是 requested=120Hz ok=true，而 frame 行的
-        // 显示读数连续 17 个窗口是 60Hz100% —— 请求发出去了但没维持住，
-        // `setRequestedFrameRate` 只是「参与模式选择的投票」，系统降频后不重投就一直是 60。
+        // 真机 2210/2253 日志：连投 33 拍 requested=120Hz ok=true，actual 仍是 60Hz——
+        // LTPO 只在有触摸/内容变化时升到 120，播放这种静态内容天然停在 60（参考图刷新率
+        // 选择也看不到 120Hz 选项）。这是系统行为，不是应用能改的；
+        // 结论：不再追求 120Hz，把读数留着以便区分「系统降频」与「应用卡」。
         val actual = display.refreshRate
         RuntimeLog.log("display: requested=${maxRate}Hz actual=${"%.0f".format(actual)}Hz ok=$ok")
     }
@@ -2228,11 +2229,6 @@ class MainActivity : ComponentActivity() {
                         // skips=被节流拦下的改速次数，writes=真正下发到播放器的改速次数。
                         // 每次下发都会排空音频管线（破音）；skips 持续增长说明漂移在阈値附近抖动。
                         // 计数必须落日志才算取证——上一轮加了计数器却没接输出，等于没有读数。
-                        // 播放中周期性重投刷新率：系统在无触摸时会把面板降到 60Hz，
-                        // 而 setRequestedFrameRate 是一次性投票、降频后不会自动恢复。
-                        if (userWantsPlaying && android.os.Build.VERSION.SDK_INT >= 34) {
-                            applyRequestedMaxRefreshRate()
-                        }
                         val skips = coordinator.driftSpeedSkips
                         val speedWrites = coordinator.driftSpeedWrites
                         RuntimeLog.log(

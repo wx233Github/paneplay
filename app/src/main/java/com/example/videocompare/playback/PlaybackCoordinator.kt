@@ -444,7 +444,7 @@ class PlaybackCoordinator(
                     // 滞回需要记住「正在追」：只看漂移值的话，追到 60ms 以内就停 →
                     // 恢复 1.0x → 漂移再涨过 60ms → 又追，边界上反复改速。
                     driftCorrecting[player.sourceId] = true
-                    applyDriftSpeed(player, correction.value * speedFor(player.sourceId), nowMs)
+                    applyDriftSpeed(player, correction.value * speedFor(player.sourceId), nowMs, driftMs = driftForCorrection)
                 }
                 SyncCorrection.Reseek -> if (allowReseek && canReseek(player.sourceId, nowMs)) {
                     val recent = (reseekTimestamps[player.sourceId] ?: mutableListOf())
@@ -546,6 +546,7 @@ class PlaybackCoordinator(
         value: Float,
         nowMs: Long,
         force: Boolean = false,
+        driftMs: Long = 0L,
     ) {
         val applied = lastDriftSpeedValue[player.sourceId]
         if (applied != null && kotlin.math.abs(applied - value) < 0.001f) return
@@ -554,28 +555,13 @@ class PlaybackCoordinator(
             driftSpeedSkips += 1
             return
         }
-        // 方向锁：纠偏中不允许由「追」直接反转为「追另一侧」。
-        //
-        // 真机 2210 日志：spdW 从 0 涨到 20（80 秒），打开 hb 序列看到它在 0/3/3/5/6/6/7/7/7/8/8/10…
-        // 分批跳 —— 每批正是一次「追过头」造成的换向。换向本身是正当的（漂移真的反了），
-        // 但它把改速次数翻了倍，而每次改速都要动音频管线参数。
-        // 先放行一次归零（回到 1.0x、脱离纠偏态），下一拍若漂移仍超标再按正确方向进纠偏；
-        // 单次判定里 `lastDriftSpeedValue` 已是 1.0 之外的值，所以第二拍必然通过。
-        val reversing = applied != null &&
-            kotlin.math.abs(applied - 1.0f) > 0.001f &&
-            kotlin.math.sign(applied - 1.0f) != kotlin.math.sign(value - 1.0f)
-        if (reversing && !force) {
-            player.playbackSpeed = speedFor(player.sourceId)
-            lastDriftSpeedValue[player.sourceId] = speedFor(player.sourceId)
-            lastDriftSpeedAtMs[player.sourceId] = nowMs
-            driftSpeedWrites += 1
-            driftCorrecting.remove(player.sourceId)
-            return
-        }
         player.playbackSpeed = value
         lastDriftSpeedValue[player.sourceId] = value
         lastDriftSpeedAtMs[player.sourceId] = nowMs
         driftSpeedWrites += 1
+        // 逐次记漂移与下发值：没有这两个数就只能靠 spdW 总量猜「是边界抖动还是真的换向」。
+        // 真机 2253：spdW 93 秒涨到 26，而 hb 序列看不出是哪种，只能再取一轮读数。
+        onDiagnostic("driftspeed src=${player.sourceId} d=$driftMs spd=$value")
     }
 
     /** 被节流跳过的纠偏改速次数（诊断：证明抖动确实存在，而不是靠猜）。 */
