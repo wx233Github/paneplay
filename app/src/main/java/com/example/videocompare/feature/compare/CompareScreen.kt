@@ -329,8 +329,6 @@ fun CompareScreen(
     stepMs: Long,
     stepMode: StepMode,
     stepFrames: Int,
-    /** 步进反馈文案（"5s"/"1 帧"）：帧模式时随参考路帧率换算，由 MainActivity 统一算好 */
-    stepAmount: String = "",
     referenceFrameRate: Float?,
     onStepModeChange: (StepMode) -> Unit,
     playbackSpeed: Float,
@@ -1702,8 +1700,6 @@ data class PerVideoControls(
     val onSourceVolumeOpenChange: (String?) -> Unit = {},
     val onAddMarker: () -> Unit = {},
     val onStep: (String, Long) -> Unit = { _, _ -> },
-    /** 步进反馈文案（"5s"/"1 帧"），点按后浮现在视频中央 */
-    val stepAmount: String = "",
     /** 长按开始（forward=前进变速快进 / 后退临时暂停），松手回调恢复原状 */
     val onHoldStart: (String, Boolean) -> Unit = { _, _ -> },
     val onHoldEnd: (String, Boolean) -> Unit = { _, _ -> },
@@ -1777,17 +1773,6 @@ internal fun VideoPane(
     var dragTimeMs by remember(video.id) { mutableStateOf<Long?>(null) }
     // 步进（含长按重复）刷新自动隐藏计时：长按期间控制层不消失
     var stepTick by remember(video.id) { mutableStateOf(0) }
-    // 步进反馈：点按后在视频中央浮现「+5s」/「−1 帧」1 秒后淡出（不绑定长按——
-    // 长按时画面一直在动，数字反而干扰）
-    var stepFeedbackDir by remember(video.id) { mutableStateOf(0L) }
-    var stepFeedbackVisible by remember(video.id) { mutableStateOf(false) }
-    LaunchedEffect(stepTick) {
-        if (stepTick > 0) {
-            stepFeedbackVisible = true
-            delay(650L)
-            stepFeedbackVisible = false
-        }
-    }
     // 长按进行中（变速不触发 stepTick，需单独抑制自动隐藏，否则控制层隐身→手势取消→变速中断）
     var holdActive by remember(video.id) { mutableStateOf(false) }
     // 着手(down→up)期间抑制自动隐藏：早于 350ms hold 生效，持按全程控制层常驻
@@ -1950,7 +1935,6 @@ internal fun VideoPane(
                                     contentDescription = "后退",
                                     onStep = {
                                         controlsVisible = true
-                                        stepFeedbackDir = -1L
                                         stepTick++
                                         controls.onStep(video.id, -1L)
                                     },
@@ -1982,7 +1966,6 @@ internal fun VideoPane(
                                     contentDescription = "前进",
                                     onStep = {
                                         controlsVisible = true
-                                        stepFeedbackDir = 1L
                                         stepTick++
                                         controls.onStep(video.id, 1L)
                                     },
@@ -1995,28 +1978,6 @@ internal fun VideoPane(
                                 )
                             }
                         }
-                        }
-                    }
-                    // 步进反馈：中央控制行上方浮现「+5s」/「−1 帧」，650ms 后淡出。
-                    // 必须写全限定名：所在 Column 的 ColumnScope 会让 `ColumnScope.AnimatedVisibility`
-                    // 扩展重载赢过顶层函数（同文件中央控制行那处也这么写）
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = stepFeedbackVisible && controls.stepAmount.isNotEmpty(),
-                        modifier = Modifier.align(Alignment.Center),
-                        enter = fadeIn(tween(120)),
-                        exit = fadeOut(tween(220)),
-                    ) {
-                        Box(
-                            Modifier
-                                .offset(y = (-78).dp)
-                                .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                (if (stepFeedbackDir >= 0) "+" else "−") + controls.stepAmount,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = Color.White,
-                            )
                         }
                     }
                     // 内嵌单路音量横条（基准 source-volume-inline：控制条上方浅色横条）

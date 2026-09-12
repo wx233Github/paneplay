@@ -971,11 +971,6 @@ class MainActivity : ComponentActivity() {
                         stepMs = stepMs,
                         stepMode = stepMode,
                         stepFrames = stepFrames,
-                        // 步进反馈文案：时间模式给「5s」，帧模式按参考路帧率换算成时长（"1 帧"更直观）
-                        stepAmount = when (stepMode) {
-                            StepMode.TIME -> if (stepMs % 1_000L == 0L) "${stepMs / 1_000L}s" else "${stepMs}ms"
-                            StepMode.FRAME -> if (stepFrames == 1) "1 帧" else "$stepFrames 帧"
-                        },
                         referenceFrameRate = referenceFrameRate(),
                         onStepModeChange = { mode -> stepMode = mode; saveSession() },
                          onChooseVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
