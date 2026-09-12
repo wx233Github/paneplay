@@ -681,13 +681,13 @@ class PlaybackCoordinatorTest {
         val coordinator = PlaybackCoordinator(listOf(player))
         coordinator.setActiveSources(setOf("video-0"))
 
-        // 位置领先 100ms（>20ms 且 <250ms）→ 慢下来 0.97x
-        player.positionMs = 1_100L
+        // 位置领先 200ms（>120ms 且 <250ms）→ 慢下来 0.97x
+        player.positionMs = 1_200L
         coordinator.correctDrift(logicalPositionMs = 1_000L, nowMs = 10_000L)
         assertEquals(0.97f, player.playbackSpeed, 0.001f)
 
         // 紧随其后反向抖动：同一驻留窗口内不得再改（否则音频管线反复 drain）
-        player.positionMs = 900L
+        player.positionMs = 800L
         coordinator.correctDrift(logicalPositionMs = 1_000L, nowMs = 10_200L)
         assertEquals(0.97f, player.playbackSpeed, 0.001f)
 

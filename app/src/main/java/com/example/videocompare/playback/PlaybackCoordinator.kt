@@ -561,7 +561,8 @@ class PlaybackCoordinator(
         driftSpeedWrites += 1
         // 逐次记漂移与下发值：没有这两个数就只能靠 spdW 总量猜「是边界抖动还是真的换向」。
         // 真机 2253：spdW 93 秒涨到 26，而 hb 序列看不出是哪种，只能再取一轮读数。
-        onDiagnostic("driftspeed src=${player.sourceId} d=$driftMs spd=$value")
+        val sinceLast = lastDriftSpeedAtMs[player.sourceId]?.let { nowMs - it } ?: -1L
+        onDiagnostic("driftspeed src=${player.sourceId} d=$driftMs spd=$value dt=${sinceLast}ms")
     }
 
     /** 被节流跳过的纠偏改速次数（诊断：证明抖动确实存在，而不是靠猜）。 */

@@ -3077,6 +3077,13 @@ class MainActivity : ComponentActivity() {
                 appendLine(report)
             }
         }
+        // 导出运行日志也清掉崩溃报告：不加这一步时，旧报告会随每一份运行日志反复出现，
+        // 把「这次有没有崩」淹没（连续几份日志里的都是同一条 15:35 的旧报告，
+        // 而清逻辑原先只挂在「导出崩溃报告」那条路上，那条路你从没走过）。
+        if (crashReportAvailable) {
+            crashReporter.clear()
+            crashReportAvailable = false
+        }
         // 落到 Download/ 固定目录（原走分享选择器，落点每次不定，脚本取不到）
         lifecycleScope.launch(Dispatchers.Main) {
             val path = writeToDownloads(name, content)

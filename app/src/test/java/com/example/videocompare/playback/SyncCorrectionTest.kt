@@ -18,7 +18,11 @@ class SyncCorrectionTest {
     fun deadZoneCoversFrameQuantisationNoise() {
         assertEquals(SyncCorrection.None, SyncCorrection.forDrift(50L))
         assertEquals(SyncCorrection.None, SyncCorrection.forDrift(-50L))
-        assertEquals(SyncCorrection.None, SyncCorrection.forDrift(59L))
+        assertEquals(SyncCorrection.None, SyncCorrection.forDrift(119L))
+        // 真机实测的 ±73~78ms 周期台阶必须落在死区内：它就是上一轮反复改速的来源，
+        // 而它并非累积漂移（按心跳位算增速只有 0.9ms/s，9 秒攒不出 70ms）。
+        assertEquals(SyncCorrection.None, SyncCorrection.forDrift(73L))
+        assertEquals(SyncCorrection.None, SyncCorrection.forDrift(-78L))
     }
 
     /**
@@ -28,22 +32,22 @@ class SyncCorrectionTest {
      */
     @Test
     fun correctionLatchesUntilDriftFallsBelowExitThreshold() {
-        // 未纠偏：61ms 进入纠偏
-        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(61L, correcting = false))
-        // 已纠偏：仍是 61ms（在 20~60 之间）→ 保持纠偏，不因落回 60 以内就松手
-        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(61L, correcting = true))
-        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(50L, correcting = true))
-        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(30L, correcting = true))
+        // 未纠偏：121ms 进入纠偏
+        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(121L, correcting = false))
+        // 已纠偏：仍是 121ms（在 40~120 之间）→ 保持纠偏，不因落回 120 以内就松手
+        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(121L, correcting = true))
+        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(100L, correcting = true))
+        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(60L, correcting = true))
         // 追到退出阈值以内才放行
-        assertEquals(SyncCorrection.None, SyncCorrection.forDrift(20L, correcting = true))
+        assertEquals(SyncCorrection.None, SyncCorrection.forDrift(40L, correcting = true))
         assertEquals(SyncCorrection.None, SyncCorrection.forDrift(5L, correcting = true))
     }
 
     @Test
     fun latchedCorrectionFollowsDriftSign() {
         // 纠偏中漂移反向（追过头）→ 换向，而不是无视
-        assertEquals(SyncCorrection.Speed(1.03f), SyncCorrection.forDrift(-80L, correcting = true))
-        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(80L, correcting = true))
+        assertEquals(SyncCorrection.Speed(1.03f), SyncCorrection.forDrift(-150L, correcting = true))
+        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(150L, correcting = true))
     }
 
     @Test
@@ -53,7 +57,7 @@ class SyncCorrectionTest {
 
     @Test
     fun mediumPositiveDriftSlowsTheLeadingPlayer() {
-        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(61L))
+        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(121L))
         assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(150L))
     }
 
