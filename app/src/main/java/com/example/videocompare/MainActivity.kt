@@ -216,6 +216,12 @@ class MainActivity : ComponentActivity() {
         const val DESTINATION_KEY = "app_destination"
         const val ANALYSIS_TARGET_KEY = "analysis_target"
         const val STALL_THRESHOLD_MS = 1_500L
+
+        /**
+         * 持续缓冲多久才算「该路自己跟不上」。缓冲过的路本该等它自己恢复——
+         * 原先一被纠偏 reseek 就回 READY → 降级被立即撤销 → 下一秒再降级，
+         * 65 秒里 reseek 12 次、降级反复翻转，该路全程缓冲（真机 2154 日志）。
+         */
         const val SEEK_RESUME_TIMEOUT_MS = 1_500L
         const val TELEMETRY_UPDATE_INTERVAL_MS = 500L
         const val RESUME_LAST_STATE_KEY = "resume_last_state"
@@ -591,6 +597,22 @@ class MainActivity : ComponentActivity() {
     private var playCommandIssued = false
     private val bufferStartsAtMs = mutableMapOf<String, Long>()
     private val degradedSources = mutableSetOf<String>()
+
+    /** 降级集合的唯一写入出口：同步告知 coordinator，避免降级路仍被纠偏拽回缓冲。 */
+    private fun setDegraded(sourceId: String, degraded: Boolean) {
+        val changed = if (degraded) degradedSources.add(sourceId) else degradedSources.remove(sourceId)
+        if (changed) {
+            // 落日志：降级状态原先不可见，只能从 reseek 频率反推——没有读数就没有取证。
+            RuntimeLog.log("degraded src=$sourceId -> $degraded all=${degradedSources.sorted()}")
+            coordinator.setExcludedFromSync(degradedSources.toSet())
+        }
+    }
+
+    private fun clearDegraded() {
+        if (degradedSources.isEmpty()) return
+        degradedSources.clear()
+        coordinator.setExcludedFromSync(emptySet())
+    }
     private var seekResumePendingAtMs = 0L
     private val readySourcesRequiredForPlay: Set<String>
         get() = playableSourceIds.minus(degradedSources).ifEmpty { playableSourceIds }
@@ -1503,7 +1525,7 @@ class MainActivity : ComponentActivity() {
         readyStates.clear()
         blockedStates.clear()
         playableSourceIds = emptySet()
-        degradedSources.clear()
+        clearDegraded()
         playCommandIssued = false
         bufferStartsAtMs.clear()
         renderTrackers.clear()
@@ -1704,7 +1726,7 @@ class MainActivity : ComponentActivity() {
             // 工作区切换：保留观察状态（标记/ROI/偏移/角色/分析目标），仅重建播放器重载当前视频
             readyStates.clear()
             bufferStartsAtMs.clear()
-            degradedSources.clear()
+            clearDegraded()
             renderTrackers.clear()
             playCommandIssued = false
             coordinator.setActiveSources(playableSourceIds)
@@ -1727,7 +1749,7 @@ class MainActivity : ComponentActivity() {
         val index = videoId.substringAfterLast('-').toIntOrNull() ?: return
         if (index !in players.indices || index !in selectedUris.indices) return
         // 统一恢复链：先清错误态与降级集合，重载后由 READY 回调重新纳入就绪集合
-        degradedSources.remove(videoId)
+        setDegraded(videoId, false)
         playbackTelemetry.remove(videoId)
         readyStates[videoId] = false
         bufferStartsAtMs.remove(videoId)
@@ -1798,7 +1820,7 @@ class MainActivity : ComponentActivity() {
             attachPlayerListeners()
             readyStates.clear()
             bufferStartsAtMs.clear()
-            degradedSources.clear()
+            clearDegraded()
             renderTrackers.clear()
             playCommandIssued = false
             coordinator.setActiveSources(playableSourceIds)
@@ -1924,11 +1946,11 @@ class MainActivity : ComponentActivity() {
                         players.take(selectedUris.size).any { it !== player && it.isPlaying }
                     if (sustainedBuffer) {
                         if (sourceId != referenceSource) {
-                            degradedSources.add(sourceId)
+                            setDegraded(sourceId, true)
                         }
                     }
                     if (playbackState == Player.STATE_READY && userWantsPlaying) {
-                        degradedSources.remove(sourceId)
+                        setDegraded(sourceId, false)
                         if (!playCommandIssued && allActiveSourcesReady()) {
                             playCommandIssued = true
                             coordinator.playAt(logicalPositionMs, SystemClock.elapsedRealtime())
@@ -1985,7 +2007,7 @@ class MainActivity : ComponentActivity() {
                     readyStates[sourceId] = false
                     mediaPreparationPending = false
                     if (sourceId != referenceSource) {
-                        degradedSources.add(sourceId)
+                        setDegraded(sourceId, true)
                     }
                     updatePlaybackState(sourceId, false, error.message ?: "解码失败")
                 }
@@ -2067,7 +2089,7 @@ class MainActivity : ComponentActivity() {
                         // 互相等待导致进度条无限加载；参考路保留等待（产品原则：参考路永不降级）。
                         playableSourceIds
                             .filter { it != referenceSource && readyStates[it] != true }
-                            .forEach { degradedSources.add(it) }
+                            .forEach { setDegraded(it, true) }
                         seekResumePendingAtMs = 0L
                         if (allActiveSourcesReady()) {
                             coordinator.clearSeekResumePending()

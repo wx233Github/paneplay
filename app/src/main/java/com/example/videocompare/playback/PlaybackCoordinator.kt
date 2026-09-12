@@ -408,6 +408,7 @@ class PlaybackCoordinator(
         if (inFlightSeek != null) return
         activePlayers().forEach { player ->
             if (player.sourceId in detachedSourceIds) return@forEach
+            if (player.sourceId in excludedFromSync) return@forEach
             if (!player.isReady && !player.isEnded) return@forEach
             val pendingTarget = pendingReseekTargets[player.sourceId]
             if (pendingTarget != null) {
@@ -456,6 +457,24 @@ class PlaybackCoordinator(
 
     /** 该路当前是否处于速度微调态（SyncCorrection 滞回用）。 */
     private val driftCorrecting = mutableMapOf<String, Boolean>()
+
+    /**
+     * 不参与漂移纠偏的路（MainActivity 的降级集合）。
+     *
+     * 降级语义是「该路自己缓冲/解码跟不上，从必须就绪集合剔除、不阻塞其余路」，
+     * 但 coordinator 原先不知道降级——`correctDrift` 照旧每 2 秒把降级路 reseek 一次，
+     * 而 reseek 会让它重新进 BUFFERING，于是「降级 → 又被拽回 → 再缓冲」死循环，
+     * 该路永远回不到 READY（真机 53 秒 12 次 reseek、全程 spinner + lost 1951 帧）。
+     */
+    private var excludedFromSync: Set<String> = emptySet()
+
+    fun setExcludedFromSync(ids: Set<String>) {
+        excludedFromSync = ids
+        ids.forEach {
+            driftCorrecting.remove(it)
+            pendingReseekTargets.remove(it)
+        }
+    }
 
     /**
      * 漂移纠偏的**变速下发节流**（破音根因）。

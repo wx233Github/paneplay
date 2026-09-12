@@ -815,4 +815,33 @@ class PlaybackCoordinatorTest {
             isPlaying = false
         }
     }
+    /**
+     * 降级路不再被漂移纠偏拽回去（2026-09-12）。
+     *
+     * 降级 = 该路自己缓冲/解码跟不上，从必须就绪集合剔除。但 coordinator 原先不知道降级，
+     * 每 2 秒把它 reseek 一次 → 重新进 BUFFERING → 永回不到 READY。真机 2154 日志：
+     * 65 秒 12 次 reseek、该路全程 spinner、累计丢帧 1951（另一路 96）。
+     */
+    @Test
+    fun degradedSourceIsExcludedFromDriftCorrection() {
+        val player = FakePlayer("video-1", 60_000L, positionMs = 0L, isReady = true)
+        val coordinator = PlaybackCoordinator(listOf(player))
+
+        // 未排除：漂移 1000ms > 250ms → reseek
+        coordinator.correctDrift(1_000L, allowReseek = true, nowMs = 10_000L)
+        assertTrue("未排除时应触发 reseek", player.seekCount > 0)
+
+        // 排除后：同条件一律不动
+        val before = player.seekCount
+        coordinator.setExcludedFromSync(setOf("video-1"))
+        coordinator.correctDrift(1_000L, allowReseek = true, nowMs = 20_000L)
+        assertEquals("降级路不应再被纠偏 seek", before, player.seekCount)
+
+        // 恢复纳入后又能纠偏（先把位置放回漂移状态：上一次 reseek 已把位置追平）
+        coordinator.setExcludedFromSync(emptySet())
+        player.positionMs = 0L
+        coordinator.correctDrift(1_000L, allowReseek = true, nowMs = 40_000L)
+        assertTrue("取消排除后应恢复纠偏", player.seekCount > before)
+    }
+
 }
