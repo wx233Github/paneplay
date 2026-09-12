@@ -314,21 +314,6 @@ internal fun ControlDrawerPanel(
                         }
                     }
                 }
-                panelMessage?.let { message ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            message,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        panelMessageAction?.let { actionLabel ->
-                            TextButton(onClick = onPanelMessageAction) {
-                                Text(actionLabel, style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                    }
-                }
             }
             }
 
@@ -427,6 +412,23 @@ internal fun ControlDrawerPanel(
             ) {
             SwitchSetting("视频标识与参数", hint = "角色、分辨率、编码", checked = isVideoOverlayEnabled, onChange = onVideoOverlayEnabledChange)
             SwitchSetting("性能标识", hint = "fps 与漂移", checked = performanceOverlayEnabled, onChange = onPerformanceOverlayEnabledChange)
+            }
+            // 反馈行归面板底部、卡片之外：正文字号避免字阶放大换行再顶一行，
+            // 不插在循环列表内（循环区一动它就把下张卡整体推下去 = 用户报的「ui 退位」）
+            panelMessage?.let { message ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    panelMessageAction?.let { actionLabel ->
+                        TextButton(onClick = onPanelMessageAction) {
+                            Text(actionLabel, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
             }
         }
     }

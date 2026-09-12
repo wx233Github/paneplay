@@ -109,6 +109,23 @@ class PlaybackCoordinator(
     fun isSourceDetached(sourceId: String): Boolean = sourceId in detachedSourceIds
 
     /**
+     * 恢复会话时批量落位独立路：位置已知、detached 标记已由调用方登记，这里只 seek。
+     * 不能复用 [seekSource]——它会 `detachedSourceIds.add`（无害）但更关键的是
+     * 每次 seek 都会 `lastExplicitSeekAtMs[sourceId] = nowMs`，4 路连点等于把 4 条路
+     * 全塞进「显式 seek 后 2 秒不纠偏」的窗口，恢复期间位置循环被整体静默。
+     */
+    fun seekDetachedSources(positions: Map<String, Long>, nowMs: Long = 0L) {
+        positions.forEach { (sourceId, position) ->
+            val player = playersById[sourceId] ?: return@forEach
+            detachedSourceIds.add(sourceId)
+            pendingReseekTargets.remove(sourceId)
+            lastExplicitSeekAtMs[sourceId] = nowMs
+            val target = position.coerceAtLeast(0L)
+            player.seekTo(if (player.durationMs > 0) target.coerceAtMost(player.durationMs) else target)
+        }
+    }
+
+    /**
      * 自动循环重播专用：单路回开头并续播。与 seekSource 的差别：
      * ① 不改独立标记（异步档路循环不能被误转成 detached）；
      * ② 不看旧播放态直接 play（ENDED 路 isPlaying=false，走 seekSource 会落成暂停停在首帧）。

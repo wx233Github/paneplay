@@ -620,6 +620,22 @@ class PlaybackCoordinatorTest {
     }
 
     @Test
+    fun seekDetachedSourcesAppliesPositionsAndKeepsDetachedMarks() {
+        val reference = FakePlayer("video-0", 60_000L)
+        val other = FakePlayer("video-1", 60_000L)
+        val coordinator = PlaybackCoordinator(listOf(reference, other))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+
+        coordinator.seekDetachedSources(mapOf("video-1" to 12_345L), nowMs = 7L)
+
+        assertEquals(12_345L, other.positionMs)
+        assertTrue(coordinator.isSourceDetached("video-1"))
+        assertFalse(coordinator.isSourceDetached("video-0"))
+        // 同步路不受影响（批量落位只动独立路）
+        assertEquals(0L, reference.positionMs)
+    }
+
+    @Test
     fun setPlaybackSpeedKeepsPerSourceOverrides() {
         // 「改全局速度」只改基准，不得顺手把单路覆盖抹掉：覆盖是那个源自己的意图
         // （旧实现把两者混为一谈的唯一出口是 MainActivity 显式 remove + clearSourceSpeed）

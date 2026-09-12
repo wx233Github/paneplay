@@ -960,6 +960,15 @@ class MainActivity : ComponentActivity() {
                             allSourcesAsync = async
                             statusMessage = if (async) "异步模式：单路操作仅本路" else "同步模式：单路操作带动全局"
                         },
+                        onSyncRestore = {
+                            // 恢复 = 回到完全同步状态：作用域回同步档 + 位置对齐 + 每路速度重置回全局速度
+                            allSourcesAsync = false
+                            sourceSpeeds.clear()
+                            coordinator.restoreAllSpeedsTo(playbackSpeed)
+                            coordinator.syncRestore(logicalPositionMs, SystemClock.elapsedRealtime(), resume = isPlaying)
+                            saveSession()
+                            statusMessage = "已同步恢复：全部路重新对齐到逻辑位置"
+                        },
                         sessionName = currentSessionName,
                         isPlaying = isPlaying,
                         // 轻量步进 seek（stepSeekAll）不标记 coordinator 的 pending seek，seekTo 重定位的 BUFFERING
@@ -1825,9 +1834,9 @@ class MainActivity : ComponentActivity() {
                 val allReady = players.take(selectedUris.size).all { it.playbackState == Player.STATE_READY }
                 if (allReady) {
                     RuntimeLog.log("resume:seekTo pos=$positionMs detached=${detachedPositions.keys}")
-                    detachedPositions.forEach { (sourceId, position) ->
-                        coordinator.seekSource(sourceId, position, nowMs = SystemClock.elapsedRealtime())
-                    }
+                    // 独立路批量落位：原来逐路 seekSource 会把每条路都写进
+                    // 「显式 seek 后 2s 不纠偏」窗口，恢复期位置循环整体静默（用户报独立路加载变慢）
+                    coordinator.seekDetachedSources(detachedPositions, nowMs = SystemClock.elapsedRealtime())
                     coordinator.seekTo(positionMs, resume = isPlaying, nowMs = SystemClock.elapsedRealtime())
                     // 恢复定位落位完成：之后 saveSession 写真实位置
                     resumeStoredPositions = null
