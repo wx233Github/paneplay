@@ -246,7 +246,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 ## 已结案的真机调查（勿重开）
 
-**滑动卡顿根因 = 全部真机验证都在可调试包上做**：`quick` 是 `initWith(debug)`，debuggable 包 ART 只 JIT、Compose 带源码信息，界面普遍慢 2~4 倍；用户报的设置页/控制面板/工具栏换 `perf`/`release` 后均流畅。**不得再拿 quick 包的 `frame ui=` 读数判性能。**
+**滑动卡顿根因 = 全部真机验证都在可调试包上做**：`quick` 是 `initWith(debug)`，debuggable 包 ART 只 JIT、Compose 带源码信息，界面普遍慢 2~4 倍；用户报的设置页/控制面板/工具栏换 `perf`/`release` 后均流畅。
 
 **已排除项（勿重开）**：视频层与视频表面（无会话开设置一样卡）、探针自身（关日志一样卡）、`LazyColumn` 惰性容器（改 `Column+verticalScroll` 手感无变化，改动本身有效）、每拍重组（`recomp` 行整段消失）、我方 `onGloballyPositioned`（`coords avg=0.1~0.3ms`/窗）、无障碍语义机器（占滑动段 9~11%，差额无证据）。
 
