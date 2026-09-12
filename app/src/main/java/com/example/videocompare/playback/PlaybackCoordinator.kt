@@ -555,13 +555,15 @@ class PlaybackCoordinator(
             driftSpeedSkips += 1
             return
         }
+        // dt 必须在**覆盖时间戳之前**取：写在后面永远是 0，这个读数就废了
+        // （真机 0008 日志 8 条 driftspeed 全是 dt=0ms，无法判断两次改速的真实间隔）。
+        val sinceLast = lastDriftSpeedAtMs[player.sourceId]?.let { nowMs - it } ?: -1L
         player.playbackSpeed = value
         lastDriftSpeedValue[player.sourceId] = value
         lastDriftSpeedAtMs[player.sourceId] = nowMs
         driftSpeedWrites += 1
         // 逐次记漂移与下发值：没有这两个数就只能靠 spdW 总量猜「是边界抖动还是真的换向」。
         // 真机 2253：spdW 93 秒涨到 26，而 hb 序列看不出是哪种，只能再取一轮读数。
-        val sinceLast = lastDriftSpeedAtMs[player.sourceId]?.let { nowMs - it } ?: -1L
         onDiagnostic("driftspeed src=${player.sourceId} d=$driftMs spd=$value dt=${sinceLast}ms")
     }
 

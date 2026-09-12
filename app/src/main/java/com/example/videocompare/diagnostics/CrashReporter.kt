@@ -50,7 +50,10 @@ class CrashReporter(private val context: Context) {
         val infos = runCatching {
             manager.getHistoricalProcessExitReasons(context.packageName, 0, 5)
         }.getOrDefault(emptyList())
-        val info = infos.firstOrNull { it.reason != ApplicationExitInfo.REASON_USER_REQUESTED } ?: return
+        val info = infos.firstOrNull {
+            it.reason != ApplicationExitInfo.REASON_USER_REQUESTED &&
+                it.reason != ApplicationExitInfo.REASON_OTHER
+        } ?: return
         recentSystemExit = systemExitSummary(info)
         record("上次系统级退出: $recentSystemExit")
     }
@@ -64,11 +67,19 @@ class CrashReporter(private val context: Context) {
         }
     }
 
+    /**
+     * 系统退出原因。
+     *
+     * `REASON_OTHER(13)` 在本项目里**几乎总是「用户手动划掉/系统的 o-stop」而非崩溃**
+     * （0008 日志实证：`reason=13 … due to o-stop(40)`，那是系统回收，不是异常退出）。
+     * 原来把它当「有崩溃记录」会让导出按钮常亮、把真正的崩溃淹没。
+     */
     private fun systemExitReason(reason: Int): String = when (reason) {
         ApplicationExitInfo.REASON_ANR -> "ANR"
         ApplicationExitInfo.REASON_CRASH -> "崩溃"
         ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native崩溃"
         ApplicationExitInfo.REASON_LOW_MEMORY -> "低内存杀死"
+        ApplicationExitInfo.REASON_OTHER -> "系统回收（非崩溃）"
         else -> "reason=$reason"
     }
 

@@ -1040,6 +1040,7 @@ class MainActivity : ComponentActivity() {
                          },
                          controls = PerVideoControls(
                              isMuted = isMuted,
+                             holdSpeed = holdSpeed,
                              markers = markers,
                              loopStartMs = activeLoopRange?.startMs ?: -1L,
                              loopEndMs = activeLoopRange?.endMs ?: -1L,

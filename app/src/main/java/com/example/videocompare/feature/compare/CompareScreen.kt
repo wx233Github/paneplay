@@ -61,6 +61,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -1492,38 +1493,43 @@ internal fun RepeatStepButton(
     onPressEnd: (() -> Unit)? = null,
     /** 长按仍需连发 onStep 的模式（后退 & 暂停态前进降级逐跳） */
     holdRepeats: Boolean = true,
-    /** 仅供离线渲染核对进度环：真实交互下由手势驱动，调用方不要传 */
+    /** 长按目标倍率（前进=holdSpeed；后退不显示倍率，传 1f） */
+    holdSpeed: Float = 1f,
+    /** 是否长按快进（后退走「回看」，不显示倍速） */
+    forwardHold: Boolean = true,
+    /** 仅供离线渲染核对长按反馈：真实交互下由手势驱动，调用方不要传 */
     forcePressing: Boolean = false,
 ) {
-    /** 按住态：驱动长按进度环（抬手/长按生效即退回 0）。 */
+    /** 按住态：驱动倍率徽章（抬手即收回）。 */
     var pressing by remember { mutableStateOf(forcePressing) }
+    val reducedMotion = rememberReducedMotion()
     val latestOnStep by rememberUpdatedState(onStep)
     val latestHoldStart by rememberUpdatedState(onHoldStart)
     val latestHoldEnd by rememberUpdatedState(onHoldEnd)
     val latestPressStart by rememberUpdatedState(onPressStart)
     val latestPressEnd by rememberUpdatedState(onPressEnd)
 
-    // 长按进度环：主流长按反馈（按住时描边从 0 走到满 = 距离 hold 生效的剩余时间）。
-    // 原实现长按 350ms 内**零视觉反馈**——按下去画面只可能过 350ms 才“突然”变速，
-    // 用户不知道按住有没有生效、还要按多久。
-    val progress = remember { Animatable(0f) }
-    // 与图标同为白色：视频底色深浅不定，白环在两种底上都读得出（项目只允许单一强调色，
-    // 而强调色铺在视频上对比不足）
-    val progressTint = Color.White.copy(alpha = 0.9f)
-    // 受控收起：hold 已生效（或抬手）时立刻退回 0，不等动画自己走完
+    // 长按反馈按 B 站的做法：**不画进度环**，改成图标旁浮出「倍速播放中」文字提示。
+    //
+    // 为什么弃环：环表达的是「还要按多久才生效」（倒计时），而长按的语义是「按住期间一直
+    // 处于快进态」——两者不是一回事。B 站在播放器上方显示带 ▸▸ 符号的「倍速播放中」，
+    // 表达的是**状态**而非进度，与这里的长按语义一致。
+    //
+    // 数字用属性动画从 1x 推到 holdSpeed（约 260ms）：直接显示 4.0x 会在生效瞬间跳一下，
+    // 而「逐步升上去」正好对应真实的加速过程。
+    val shownSpeed = remember { Animatable(1f) }
+    val holdTargetSpeed = speedForBadge(holdSpeed)
     LaunchedEffect(pressing) {
         if (!pressing) {
-            progress.snapTo(0f)
+            shownSpeed.snapTo(1f)
         } else {
-            progress.snapTo(0f)
-            progress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(HOLD_TRIGGER_MS.toInt(), easing = LinearEasing),
-            )
+            shownSpeed.snapTo(1f)
+            shownSpeed.animateTo(holdTargetSpeed, animationSpec = tween(260, easing = FastOutSlowInEasing))
         }
     }
 
-    Box(
+    Box(Modifier.size(34.dp)) {
+        Box(
         Modifier
             .size(34.dp)
             .background(Color.Black.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape)
@@ -1582,39 +1588,74 @@ internal fun RepeatStepButton(
                 }
             },
         contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(18.dp))
-        if (pressing) {
-            Canvas(Modifier.size(34.dp)) {
-                val strokePx = 2.5.dp.toPx()
-                // 内缩半个线宽：drawArc 默认按整块尺寸算椭圆，描边会有一半落在 34dp 之外被裁掉
-                val inset = strokePx / 2f
-                val arcTopLeft = androidx.compose.ui.geometry.Offset(inset, inset)
-                val arcSize = Size(size.width - strokePx, size.height - strokePx)
-                // 底轨（半透明黑）：白进度环落在浅色画面（雪景/白墙）上会看不清，
-                // 底轨保证两种底色下环的位置都可读——这是主流长按反馈的标准做法
-                drawArc(
-                    color = Color.Black.copy(alpha = 0.35f),
-                    startAngle = -90f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                )
-                drawArc(
-                    color = progressTint,
-                    startAngle = -90f,
-                    sweepAngle = 360f * progress.value,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                )
-            }
+        ) {
+            Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+        // 长按态的文字提示浮在按钮**上方**：B 站的样子（图标旁带 ▸▸ 的「倍速播放中」）。
+        // 放上方而不是替换图标，是为了按住时仍能看到按的是哪个方向键。
+        androidx.compose.animation.AnimatedVisibility(
+            visible = pressing,
+            enter = if (reducedMotion) {
+                androidx.compose.animation.EnterTransition.None
+            } else {
+                fadeIn(tween(120)) + slideInVertically { it / 3 }
+            },
+            exit = if (reducedMotion) {
+                androidx.compose.animation.ExitTransition.None
+            } else {
+                fadeOut(tween(120))
+            },
+            // wrapContentSize(unbounded): 徽章比按钮宽，若不解除约束会把外层 Box 撑到徽章宽度
+            // （离线出图实测 34dp → 234dp），这一行的按钮间距随之被推开
+            modifier = Modifier
+                .wrapContentSize(Alignment.TopCenter, unbounded = true)
+                .offset(y = (-30).dp),
+        ) {
+            HoldSpeedBadge(
+                speed = if (forwardHold) shownSpeed.value else 1f,
+                showSpeed = forwardHold,
+            )
         }
     }
 }
+
+/**
+ * 长按提示徽章（B 站「▶▶ 倍速播放中」的形态）：深色胶囊 + 白色三角符号 + 说明文字。
+ *
+ * 后退长按语义是「回看」而非倍速，所以 [showSpeed]=false 时不显示数字。
+ */
+@Composable
+private fun HoldSpeedBadge(speed: Float, showSpeed: Boolean) {
+    Row(
+        Modifier
+            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        // ▸▸ 用两个小三角画，避免为这一个图标引入新依赖；白色，跟随文字色
+        repeat(2) {
+            Canvas(Modifier.size(7.dp)) {
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(size.width, size.height / 2f)
+                    lineTo(0f, size.height)
+                    close()
+                }
+                drawPath(path, Color.White)
+            }
+        }
+        Text(
+            text = if (showSpeed) "倍速播放中 ${"%.1f".format(speed)}x" else "回看中",
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+        )
+    }
+}
+
+/** 徽章上显示的倍率：与长按实际倍率一致（后端可能夹到上限）。 */
+private fun speedForBadge(holdSpeed: Float): Float = holdSpeed.coerceIn(1f, 8f)
 
 @Composable
 private fun ProgressTrack(
@@ -1756,6 +1797,8 @@ private fun PreviewFrame(bitmap: android.graphics.Bitmap, label: String, modifie
 data class PerVideoControls(
     val enabled: Boolean = true,
     val isMuted: Boolean = false,
+    /** 长按快进目标倍率（仅用于长按提示徽章显示） */
+    val holdSpeed: Float = 1f,
     val markers: List<com.example.videocompare.session.ObservationMarker> = emptyList(),
     val loopStartMs: Long = -1L,
     val loopEndMs: Long = -1L,
@@ -2016,6 +2059,7 @@ internal fun VideoPane(
                                 RepeatStepButton(
                                     icon = Icons.Default.FastRewind,
                                     contentDescription = "后退",
+                                    forwardHold = false,
                                     onStep = {
                                         controlsVisible = true
                                         stepTick++
@@ -2047,6 +2091,7 @@ internal fun VideoPane(
                                 RepeatStepButton(
                                     icon = Icons.Default.FastForward,
                                     contentDescription = "前进",
+                                    holdSpeed = controls.holdSpeed,
                                     onStep = {
                                         controlsVisible = true
                                         stepTick++
