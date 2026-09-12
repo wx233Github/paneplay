@@ -717,7 +717,27 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
-        crashReporter = CrashReporter(this).also { it.install() }
+        crashReporter = CrashReporter(this).also { reporter ->
+            reporter.install()
+            // 崩溃现场读数：两次 OOM 的栈落在完全不同的地方（String.format / 无障碍语义快照）
+            // ——「谁分配谁倒」，栈无法归因，必须带上堆分类与关键计数。
+            // OOM 时内存已满，这里只做廉价读取且整体 runCatching。
+            reporter.stateProvider = {
+                val info = android.os.Debug.MemoryInfo()
+                runCatching { android.os.Debug.getMemoryInfo(info) }
+                fun stat(key: String) = info.getMemoryStat(key)?.toLongOrNull()?.div(1024) ?: -1L
+                val rt = Runtime.getRuntime()
+                listOf(
+                    "heap=${(rt.totalMemory() - rt.freeMemory()) shr 20}M/${rt.maxMemory() shr 20}M",
+                    "pss=${info.totalPss shr 10}M java=${stat("summary.java-heap")}M " +
+                        "native=${stat("summary.native-heap")}M graphics=${stat("summary.graphics")}M",
+                    "logQ=${com.example.videocompare.diagnostics.RuntimeLog.queueDepth()} " +
+                        "preview=${seekPreviewCache.approximateByteCount() shr 20}M " +
+                        "thumb=${HomeScreenThumbnailCacheSize() shr 20}M players=${players.size}",
+                    "a11y=${runCatching { (getSystemService(ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)?.isEnabled == true }.getOrDefault(false)}",
+                )
+            }
+        }
         com.example.videocompare.diagnostics.RuntimeLog.init(applicationContext)
         com.example.videocompare.diagnostics.FrameJankSampler.start { currentRefreshRateHz() }
         com.example.videocompare.diagnostics.MainThreadSampler.start()
@@ -2241,6 +2261,16 @@ class MainActivity : ComponentActivity() {
                             lastMemoryAttributionMs = hhNow
                             RuntimeLog.log(memoryAttributionLine())
                         }
+                        // Java 堆按拍采样（每 2.5s）：Runtime 读数是纯字段读取、零成本。
+                        //
+                        // 为什么需要：10s 粒度的 mem 行显示 java 稳定在 ~186M **不涨**，而崩溃报告
+                        // 说崩溃瞬间堆已满（`<1% of heap free after GC`）——两者矛盾只能解释为
+                        // **堆是被某次突发吃满的**，10s 采样正好每次都错过。2.5s 粒度 + GC 计数
+                        // 才能看出「是持续攀爬（泄漏）还是尖峰后回落（突发分配）」。
+                        RuntimeLog.log(
+                            "java heap=$heapMb/$heapMaxMb " +
+                                "gc=${runCatching { android.os.Debug.getRuntimeStat("art.gc.gc-count") }.getOrNull() ?: "?"}",
+                        )
                         // 重组计数：与心跳同频（2.5s）。某层计数接近「帧率×2.5」即说明它每帧重组
                         com.example.videocompare.diagnostics.RecompositionProbe.drain()?.let {
                             RuntimeLog.log("recomp $it")

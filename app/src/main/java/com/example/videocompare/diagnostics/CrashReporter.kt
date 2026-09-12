@@ -21,6 +21,12 @@ class CrashReporter(private val context: Context) {
         events.addLast(event)
     }
 
+    /**
+     * 现场读数注入点：崩溃时内存已满，这里的实现必须廉价且全程 runCatching
+     * （分配失败会掩盖原始崩溃）。由 MainActivity 在 onCreate 注入。
+     */
+    var stateProvider: (() -> List<String>)? = null
+
     fun install() {
         recordRecentSystemExit()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
@@ -91,6 +97,7 @@ class CrashReporter(private val context: Context) {
             device = "${Build.MANUFACTURER} ${Build.MODEL}",
             thread = if (thread === Looper.getMainLooper().thread) "main" else thread.name,
             throwable = throwable,
+            state = runCatching { stateProvider?.invoke() }.getOrNull().orEmpty(),
             recentEvents = events.toList(),
         )
         preferences.edit().putString(KEY, CrashReportFormatter.format(snapshot)).commit()
