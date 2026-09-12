@@ -18,6 +18,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -440,7 +441,6 @@ fun CompareScreen(
     performanceOverlayEnabled: Boolean,
     onPerformanceOverlayEnabledChange: (Boolean) -> Unit,
     performanceStates: Map<String, com.example.videocompare.playback.PerformanceSessionState>,
-    bufferingStats: Map<String, com.example.videocompare.playback.BufferingStats>,
     readyStates: Map<String, Boolean>,
     blockedStates: Map<String, String>,
     onResetPerformance: () -> Unit,
@@ -533,7 +533,6 @@ fun CompareScreen(
             onStepChange = onStepChange,
             onStepFramesChange = onStepFramesChange,
             onOffsetChange = onOffsetChange,
-            bufferingStats = bufferingStats,
             onResetPerformance = onResetPerformance,
             onClose = { onControlDrawerOpenChange(false) },
             isVideoOverlayEnabled = isVideoOverlayEnabled,
@@ -622,7 +621,7 @@ fun CompareScreen(
     }
     Box(Modifier.fillMaxSize()) {
     // 工具条自动隐藏（参考实现 HideOnScroll 同语义：手指反向拖动隐藏、正向拖动/到顶显示）。
-    // 分屏可滚：由滚动方向驱动；紧凑同屏/同画布/横屏是有界填满、无滚动可挂，改由播放态驱动
+    // 滚动布局可滚：由滚动方向驱动；同屏/裁剪/整帧/横屏是有界填满、无滚动可挂，改由播放态驱动
     // （播放中让出画面，暂停后回来——与 tile 控件自动隐藏同一套语言）。
     val scrollDrivenToolbar = !isLandscape && displayMode == ComparisonDisplayMode.SPLIT
     var toolbarScrollHidden by remember { mutableStateOf(false) }
@@ -740,7 +739,7 @@ fun CompareScreen(
             }
         } else {
             // 竖屏：工具条搬到屏幕底部浮层（见下方胶囊），视频区独占剩余高度（有界），
-            // compact 依赖此约束做一屏看全；分屏滚动内容底部内缩 = 胶囊脚位
+            // 同屏依赖此约束做一屏看全；滚动布局内容底部内缩 = 胶囊脚位
             Box(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
                     .nestedScroll(toolbarScrollConnection)
@@ -1070,7 +1069,7 @@ private fun VideoWorkspace(
     resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
-    /** 分屏滚动内容的底部内缩（工具条胶囊脚位） */
+    /** 滚动布局内容的底部内缩（工具条胶囊脚位） */
     contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     RecompositionProbe.hit("ws")
@@ -1154,7 +1153,7 @@ internal val ToolbarFootprint = ToolbarCapsuleHeight + ToolbarCapsuleMargin * 2
 /** 胶囊宽度上限：宽屏（≥600dp）下收成居中一条，不要变成横跨页面的带子（参考实现两侧各留 50dp 的同一意图） */
 private val ToolbarCapsuleMaxWidth = 560.dp
 
-/** 分屏滚动内容底部内缩：脚位 + 一点余量，滚到底时胶囊落进空档而非压住内容。 */
+/** 滚动布局内容底部内缩：脚位 + 一点余量，滚到底时胶囊落进空档而非压住内容。 */
 internal val ToolbarScrollInset = ToolbarFootprint + 16.dp
 
 /**
@@ -1306,12 +1305,24 @@ internal fun WorkspaceToolbar(
                         ) {
                             PopoverSliderBar(
                                 icon = {
-                                    Icon(
-                                        if (isMuted || audioVolumePercent == 0L) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                        if (isMuted || audioVolumePercent == 0L) "取消静音" else "静音",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp).clickable { onMuteChange(!(isMuted || audioVolumePercent == 0L)) },
-                                    )
+                                    // 裸 Icon 只有 20dp：默认涟漪按这个方形铺开 → 点一下闪一块方角暗色，
+                                    // 而工具栏其余按钮都是 IconButton（圆形裁剪）所以看不出问题。
+                                    // 外套 40dp 圆形触控区 + 关掉默认反馈（与视频表面控件同规矩）
+                                    Box(
+                                        Modifier.size(40.dp).clip(CircleShape)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                            ) { onMuteChange(!(isMuted || audioVolumePercent == 0L)) },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            if (isMuted || audioVolumePercent == 0L) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                            if (isMuted || audioVolumePercent == 0L) "取消静音" else "静音",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 },
                                 value = audioVolumePercent.toFloat().coerceIn(0f, 100f),
                                 onValueChange = { onAudioVolumeChange(it.toLong()) },
@@ -1982,12 +1993,31 @@ internal fun VideoPane(
                                     indication = null,
                                 ) { controls.onSourceVolumeOpenChange(null) },
                         ) {
+                            val muted = controls.isSourceMuted(video.id)
                             PopoverSliderBar(
-                                icon = { Icon(Icons.AutoMirrored.Filled.VolumeUp, "音量", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) },
+                                icon = {
+                                    // 该图标原本是纯装饰：外层 Surface 挂着「点任意处收起」，
+                                    // 点图标只会关掉音量条，观感是「点了没用」。与工具栏音量弹层对齐，补静音切换。
+                                    Box(
+                                        Modifier.size(40.dp).clip(CircleShape)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                            ) { controls.onToggleMute(video.id) },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                            if (muted) "取消静音" else "静音",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                },
                                 value = controls.sourceVolume(video.id).toFloat().coerceIn(0f, 100f),
                                 onValueChange = { controls.onSourceVolumeChange(video.id, it.toInt()) },
                                 valueRange = 0f..100f,
-                                valueLabel = "${controls.sourceVolume(video.id)}%",
+                                valueLabel = if (muted) "静音" else "${controls.sourceVolume(video.id)}%",
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -2572,7 +2602,7 @@ internal fun VideoPreview(
                         .also { playerViewRef = it }
                         .apply {
                             player = video.player
-                            // 同画布裁剪走 FILL：视频铺满表面（无黑边），便于 TextureView 矩阵按区域缩放
+                            // 裁剪模式走 FILL：视频铺满表面（无黑边），便于 TextureView 矩阵按区域缩放
                             setResizeMode(if (cropRegion != null) AspectRatioFrameLayout.RESIZE_MODE_FILL else rm)
                             // Media3 1.5.1 官方开关：Compose 中 SurfaceView 旋转/布局变化的
                             // surface 同步 bug（用户日志实锤：非 SDR 路走 SurfaceView，
@@ -2633,7 +2663,7 @@ internal fun VideoPreview(
                 },
         )
         }
-        // 同画布：用 TextureView.setTransform 硬件矩阵做对齐切片裁剪（替代父 clip／叠层）
+        // 裁剪模式：用 TextureView.setTransform 硬件矩阵做对齐切片裁剪（替代父 clip／叠层）
         if (cropRegion != null) {
             val cr = cropRegion
             LaunchedEffect(paneSize, cr, boundKey, orientationKey, video.id) {

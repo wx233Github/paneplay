@@ -97,7 +97,6 @@ import com.example.videocompare.playback.PlaybackTelemetry
 import com.example.videocompare.playback.PlaybackPerformanceTracker
 import com.example.videocompare.playback.PerformanceSessionState
 import com.example.videocompare.playback.PerformanceSample
-import com.example.videocompare.playback.BufferingStats
 import com.example.videocompare.playback.SyncTelemetry
 import com.example.videocompare.playback.SyncTelemetryCalculator
 import com.example.videocompare.playback.SourceRole
@@ -238,7 +237,6 @@ class MainActivity : ComponentActivity() {
     private val playbackTelemetry = mutableStateMapOf<String, PlaybackTelemetry>()
     private val syncTelemetry = mutableStateMapOf<String, SyncTelemetry>()
     private val liveBitrateBps = mutableStateMapOf<String, Long>()
-    private val bufferingStats = mutableStateMapOf<String, BufferingStats>()
     private val readyStates = mutableStateMapOf<String, Boolean>()
     private val blockedStates = mutableStateMapOf<String, String>()
     private val renderTrackers = mutableMapOf<String, PlaybackPerformanceTracker>()
@@ -1295,12 +1293,10 @@ class MainActivity : ComponentActivity() {
                              saveSession()
                          },
                          performanceStates = performanceStates,
-                         bufferingStats = bufferingStats,
                          readyStates = readyStates,
                          blockedStates = blockedStates,
                          onResetPerformance = {
                              performanceStates.clear()
-                             bufferingStats.clear()
                          },
                          advancedMetricsExpanded = advancedMetricsExpanded,
                          onAdvancedMetricsExpandedChange = { expanded ->
@@ -1524,7 +1520,6 @@ class MainActivity : ComponentActivity() {
             renderTrackers["video-$index"] = PlaybackPerformanceTracker()
         }
         performanceStates.clear()
-        bufferingStats.clear()
         offsetsMs.clear()
         players.forEachIndexed { index, player ->
             if (player.isReleased) return@forEachIndexed
@@ -1694,7 +1689,6 @@ class MainActivity : ComponentActivity() {
             // 工作区切换：保留观察状态（标记/ROI/偏移/角色/分析目标），仅重建播放器重载当前视频
             readyStates.clear()
             bufferStartsAtMs.clear()
-            bufferingStats.clear()
             degradedSources.clear()
             renderTrackers.clear()
             playCommandIssued = false
@@ -1764,7 +1758,6 @@ class MainActivity : ComponentActivity() {
             attachPlayerListeners()
             readyStates.clear()
             bufferStartsAtMs.clear()
-            bufferingStats.clear()
             degradedSources.clear()
             renderTrackers.clear()
             playCommandIssued = false
@@ -1866,12 +1859,9 @@ class MainActivity : ComponentActivity() {
                         if (bufferingStartedAt != null) {
                             // 一次缓冲结束：累计次数与时长（仅真实播放缓冲，seek 对齐期不含）
                             val duration = (SystemClock.elapsedRealtime() - bufferingStartedAt).coerceAtLeast(0L)
-                            val current = bufferingStats[sourceId] ?: BufferingStats()
-                            val updated = BufferingStats(current.count + 1, current.totalMs + duration)
-                            bufferingStats[sourceId] = updated
                             // 显式缓冲结束日志：spinner=本次是否真被用户看到转圈（与 BufferingIndicatorPolicy 同源），附加解码上下文
                             RuntimeLog.log(
-                                "buffer:end src=$sourceId dur=${duration}ms count=${updated.count} total=${updated.totalMs}ms spinner=${spinnerVisible()} ${decCtx(sourceId)}",
+                                "buffer:end src=$sourceId dur=${duration}ms spinner=${spinnerVisible()} ${decCtx(sourceId)}",
                             )
                         }
                         // 码率：每次 READY（含 ENDED 重看期间）若还没算过就按文件字节×8000/时长算一次，

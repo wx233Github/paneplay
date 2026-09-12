@@ -36,7 +36,7 @@ object ComparisonDisplayGeometry {
 
     /**
      * 自适应网格（列×行）：候选排布里选“每路内切 16:9 尺度”最大的（scale = min(格宽/16, 格高/9)）。
-     * 仅用于整帧显示路径（分屏/同画布整帧）；同画布裁剪拼接不适用（每格是复合画布切片，FILL 无黑边）。
+     * 仅用于整帧显示路径（滚动/整帧）；裁剪模式不适用（每格是复合画布切片，FILL 无黑边）。
      * 并列时按候选顺序优先（列排优先），只依赖容器长宽比与路数 → 旋转才重算、播放期稳定。
      */
     fun adaptiveGrid(sourceCount: Int, containerWidth: Float, containerHeight: Float): Pair<Int, Int> {

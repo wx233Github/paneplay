@@ -17,15 +17,6 @@ enum class PerformanceStatus {
     ERROR,
 }
 
-/** 本会话累计缓冲统计：次数 + 总时长（毫秒）。 */
-data class BufferingStats(
-    val count: Int = 0,
-    val totalMs: Long = 0L,
-) {
-    val totalSeconds: Long
-        get() = totalMs / 1_000L
-}
-
 data class PerformanceSessionState(
     val samples: List<PerformanceSample> = emptyList(),
     val totalRenderedFrames: Long = 0L,

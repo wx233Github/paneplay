@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import com.example.videocompare.feature.compare.ComparisonDisplayMode
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
@@ -33,7 +34,7 @@ class ChoicePillGeometryTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val options = listOf("分屏", "紧凑同屏", "同画布", "同画布整帧")
+    private val options = ComparisonDisplayMode.entries.map { it.label }
 
     @Test
     fun distribute_makesItemsEqualWidthAndFillsRow() {
@@ -47,7 +48,7 @@ class ChoicePillGeometryTest {
             }
         }
         composeRule.waitForIdle()
-        val rowWidthPx = composeRule.onNodeWithText("同画布整帧").fetchSemanticsNode().boundsInRoot.let { it.right }
+        val rowWidthPx = composeRule.onNodeWithText(ComparisonDisplayMode.entries.last().label).fetchSemanticsNode().boundsInRoot.let { it.right }
         val widths = options.map { label ->
             composeRule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.width
         }

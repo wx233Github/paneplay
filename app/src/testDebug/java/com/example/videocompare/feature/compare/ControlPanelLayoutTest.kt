@@ -16,7 +16,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.example.videocompare.diagnostics.RecompositionProbe
 import com.example.videocompare.media.VideoMetadata
-import com.example.videocompare.playback.BufferingStats
 import com.example.videocompare.playback.SourceRole
 import com.example.videocompare.playback.StepMode
 import com.example.videocompare.session.LoopRange
@@ -129,7 +128,6 @@ class ControlPanelLayoutTest {
                             onStepChange = {},
                             onStepFramesChange = {},
                             onOffsetChange = { _, _ -> },
-                            bufferingStats = mapOf("video-0" to BufferingStats(2, 1_200L)),
                             onResetPerformance = {},
                             isVideoOverlayEnabled = true,
                             onVideoOverlayEnabledChange = {},

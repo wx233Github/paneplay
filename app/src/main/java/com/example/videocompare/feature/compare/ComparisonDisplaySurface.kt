@@ -97,7 +97,7 @@ internal fun SharedComparisonSurface(
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
     contentScrollable: Boolean = true,
-    /** 分屏滚动内容的底部内缩（工具条胶囊化后传入胶囊脚位：滚到底时胶囊落进空档） */
+    /** 滚动布局内容的底部内缩（工具条胶囊化后传入胶囊脚位：滚到底时胶囊落进空档） */
     contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     if (videos.isEmpty()) return
@@ -550,7 +550,7 @@ private fun CroppedComparisonSurface(
     fullFrame: Boolean = false,
 ) {
     var selectedIndex by remember(videos.map { it.id }) { mutableStateOf(0) }
-    // 同画布选中路的轻量控制可见性：点击选路即显示，再点同路隐藏，播放中自动隐藏
+    // 裁剪模式选中路的轻量控制可见性：点击选路即显示，再点同路隐藏，播放中自动隐藏
     var zoneControlsVisible by remember(videos.map { it.id }) { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(isPlaying, selectedIndex) {
         if (isPlaying) {
@@ -567,7 +567,7 @@ private fun CroppedComparisonSurface(
             ComparisonDisplayGeometry.regions(videos.size)
         }
         // 画布尺寸按模式区分：
-        // 裁剪（同画布）模式每格是视频按比例切片，cropMatrix 用独立 x/y 缩放铺满格子——
+        // 裁剪模式每格是视频按比例切片，cropMatrix 用独立 x/y 缩放铺满格子——
         // 画布长宽比 ≠ 视频(16:9)时切片被拉伸/黑条。画布必须维持 16:9（contain 最大化：
         // 受限则收窄/限高并居中），与视频等比才不变形。
         // 整帧模式每格 FIT 等比本身不拉伸；但横屏铺满后自适应网格排布下格子非 16:9，
@@ -785,7 +785,7 @@ private fun CroppedVideoPane(
                 cropRegion = com.example.videocompare.analysis.NormalizedRoi(region.left, region.top, region.right, region.bottom),
             )
         }
-        // 徽章与性能条同放顶部 Column（与非同画布 Split/Compact 一致）：性能条贴徽章底，
+        // 徽章与性能条同放顶部 Column（与逐路排版一致）：性能条贴徽章底，
         // 不再 align(BottomCenter) 拖到底部造成「两个条一上一下」
         val badgeShown = showBadge && VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled)
         Column(Modifier.align(Alignment.TopStart)) {

@@ -76,9 +76,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.videocompare.media.VideoMetadataLabel
 import com.example.videocompare.ui.theme.ChoicePillGroup
-import com.example.videocompare.playback.BufferingStats
 import com.example.videocompare.playback.FrameStepPolicy
 import com.example.videocompare.playback.InspectionSettings
 import com.example.videocompare.playback.PerformanceSessionState
@@ -128,7 +126,6 @@ internal fun ControlDrawerPanel(
     /** 逐帧模式步进帧数变化 */
     onStepFramesChange: (Int) -> Unit,
     onOffsetChange: (String, Long) -> Unit,
-    bufferingStats: Map<String, BufferingStats>,
     onResetPerformance: () -> Unit,
     isVideoOverlayEnabled: Boolean,
     onVideoOverlayEnabledChange: (Boolean) -> Unit,
@@ -142,7 +139,6 @@ internal fun ControlDrawerPanel(
 ) {
     var customOffsetIndex by remember { mutableStateOf<String?>(null) }
     var customStepVisible by remember { mutableStateOf(false) }
-    var bufferDetailsVisible by remember { mutableStateOf(false) }
     var offsetDraft by remember { mutableStateOf("") }
     var stepDraft by remember { mutableStateOf(stepMs.toString()) }
     RecompositionProbe.hit("panel")
@@ -391,19 +387,27 @@ internal fun ControlDrawerPanel(
                 onSelect = onStepModeChange,
                 inline = inline,
             )
+            // 自定义值作为一枚额外选项追加在预设之后并占选中态：否则输入 7s 后
+            // 四个预设都不选中，整行看起来「什么都没设」（用户反馈：自定义时间没显示出来）
             if (stepMode == StepMode.TIME) {
+                val preset = InspectionSettings.stepTimeOptionsMs
+                val options = preset.map { it to formatStepValue(it) } +
+                    (if (stepMs !in preset) listOf(stepMs to formatStepValue(stepMs)) else emptyList())
                 SegSettingRow(
                     label = "步长",
-                    options = InspectionSettings.stepTimeOptionsMs.map { it to formatStepValue(it) },
+                    options = options,
                     selected = stepMs,
                     onSelect = { onStepChange(it) },
                     inline = inline,
                     trailing = stepCustomButton,
                 )
             } else {
+                val preset = InspectionSettings.stepFrameOptions
+                val options = preset.map { it to "${it} 帧" } +
+                    (if (stepFrames !in preset) listOf(stepFrames to "${stepFrames} 帧") else emptyList())
                 SegSettingRow(
                     label = "步长",
-                    options = InspectionSettings.stepFrameOptions.map { it to "${it} 帧" },
+                    options = options,
                     selected = stepFrames,
                     onSelect = { onStepFramesChange(it) },
                     inline = inline,
@@ -438,16 +442,7 @@ internal fun ControlDrawerPanel(
             ) {
             SwitchSetting("视频标识与参数", hint = "角色、分辨率、编码", checked = isVideoOverlayEnabled, onChange = onVideoOverlayEnabledChange)
             SwitchSetting("性能覆盖", hint = "fps 与漂移", checked = performanceOverlayEnabled, onChange = onPerformanceOverlayEnabledChange)
-            SwitchSetting("缓冲统计", hint = "重缓冲次数与时长", checked = bufferDetailsVisible, onChange = { bufferDetailsVisible = it })
-            if (bufferDetailsVisible) {
-                videos.forEach { video ->
-                    val stats = bufferingStats[video.id]
-                    val count = stats?.count ?: 0
-                    val seconds = stats?.totalSeconds ?: 0L
-                    StatRow("${videoLabel(video)} · ${metadataLabel(video)}", if (count > 0) "$count 次 / ${seconds}s" else "READY · 缓冲 0 次")
-                }
-            }
-            // 重置统计：重置的是全局性能/缓冲遥测，不属「画面覆盖」分组（放组内会让人以为只重置覆盖层），
+            // 重置统计：重置的是全局性能遥测，不属「覆盖」分组（放组内会让人以为只重置覆盖层），
             // 因此放到面板末尾独立一行
             // 同样去重：「重置统计」与按钮「重置」是一回事，左侧改给说明
             Row(
@@ -694,19 +689,6 @@ private fun SwitchSetting(label: String, hint: String, checked: Boolean, onChang
     }
 }
 
-@Composable
-private fun StatRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            label,
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
-    }
-}
 
 /**
  * 滑块设置行：第一层 功能名(左) + 当前值(右)，第二层滑块（项目所有倍速设置共用此形态）。
@@ -747,22 +729,6 @@ private fun SliderSetting(
 }
 
 private fun videoNumber(video: CompareVideo): Int = video.id.substringAfterLast('-').toIntOrNull()?.plus(1) ?: 1
-
-private fun videoLabel(video: CompareVideo): String {
-    val number = videoNumber(video)
-    return "视频 $number" + when (video.role) {
-        SourceRole.REF -> " · 参考"
-        SourceRole.UNASSIGNED -> ""
-        else -> " · ${video.role.label}"
-    }
-}
-
-private fun metadataLabel(video: CompareVideo): String {
-    val metadata = video.metadata ?: return "媒体信息未知"
-    // 元数据部分读取失败（0×0）与完全缺失同样视为未知，不显示误导性 0×0
-    if (metadata.width <= 0 || metadata.height <= 0) return "媒体信息未知"
-    return "${metadata.width}×${metadata.height} · ${VideoMetadataLabel.format(metadata.width, metadata.height, metadata.mimeType, metadata.frameRate, metadata.bitrateBps)}"
-}
 
 private fun formatOffset(value: Long): String = if (value >= 0L) "+${value}ms" else "${value}ms"
 private fun formatStepValue(value: Long): String = if (value >= 1_000L) "${value / 1_000L}s" else "${value}ms"
