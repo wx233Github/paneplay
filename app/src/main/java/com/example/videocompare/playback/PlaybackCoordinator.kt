@@ -218,6 +218,7 @@ class PlaybackCoordinator(
 
     /** 同步恢复：清除所有 detached，把全部路重新对齐到逻辑位置。 */
     fun syncRestore(logicalPositionMs: Long, nowMs: Long = 0L, resume: Boolean = false) {
+        clearSyncBackoff()
         detachedSourceIds.clear()
         seekTo(logicalPositionMs, resume = resume, nowMs = nowMs)
     }
@@ -266,6 +267,7 @@ class PlaybackCoordinator(
     }
 
     fun playAt(logicalPositionMs: Long, nowMs: Long = 0L) {
+        clearSyncBackoff()
         if (inFlightSeek != null) return
         if (activePlayers().isEmpty()) return
         activePlayers().forEach { player ->
@@ -302,6 +304,7 @@ class PlaybackCoordinator(
     }
 
     fun seekTo(logicalPositionMs: Long, resume: Boolean, nowMs: Long = 0L) {
+        clearSyncBackoff()
         if (synchronizedPlayers().isEmpty()) return
         val target = logicalPositionMs.coerceAtLeast(0L)
         pendingDetachedPositions.keys.forEach { lastExplicitSeekAtMs[it] = nowMs }
@@ -409,6 +412,13 @@ class PlaybackCoordinator(
         activePlayers().forEach { player ->
             if (player.sourceId in detachedSourceIds) return@forEach
             if (player.sourceId in excludedFromSync) return@forEach
+            if (player.sourceId in syncBackoffSources) {
+                // 冷却期满放行一次，让「当时卡、后来恢复」的路能回来
+                val since = nowMs - (backoffAtMs[player.sourceId] ?: 0L)
+                if (since < RESEEK_BACKOFF_COOLDOWN_MS) return@forEach
+                syncBackoffSources.remove(player.sourceId)
+                backoffAtMs.remove(player.sourceId)
+            }
             if (!player.isReady && !player.isEnded) return@forEach
             val pendingTarget = pendingReseekTargets[player.sourceId]
             if (pendingTarget != null) {
@@ -437,6 +447,20 @@ class PlaybackCoordinator(
                     applyDriftSpeed(player, correction.value * speedFor(player.sourceId), nowMs)
                 }
                 SyncCorrection.Reseek -> if (allowReseek && canReseek(player.sourceId, nowMs)) {
+                    val recent = (reseekTimestamps[player.sourceId] ?: mutableListOf())
+                        .also { list ->
+                            list.removeAll { nowMs - it > RESEEK_BACKOFF_WINDOW_MS }
+                            list.add(nowMs)
+                        }
+                    reseekTimestamps[player.sourceId] = recent
+                    if (recent.size >= RESEEK_BACKOFF_STREAK) {
+                        syncBackoffSources.add(player.sourceId)
+                        reseekTimestamps.remove(player.sourceId)
+                        backoffAtMs[player.sourceId] = nowMs
+                        onDiagnostic(
+                            "backoff src=${player.sourceId} ${RESEEK_BACKOFF_WINDOW_MS / 1000}秒内 reseek ${recent.size} 次仍站不住，退出纠偏",
+                        )
+                    }
                     if (pendingReseekTargets[player.sourceId] != expectedPosition) {
                         onDiagnostic("reseeek src=${player.sourceId} drift=${player.positionMs - expectedPosition} target=$expectedPosition")
                         driftCorrecting.remove(player.sourceId)
@@ -467,6 +491,33 @@ class PlaybackCoordinator(
      * 该路永远回不到 READY（真机 53 秒 12 次 reseek、全程 spinner + lost 1951 帧）。
      */
     private var excludedFromSync: Set<String> = emptySet()
+
+    /**
+     * 连续 reseek 仍追不上同步的路——自动退出纠偏（自愈式退避）。
+     *
+     * 与 `excludedFromSync`（外部降级）不同，这是 coordinator 自己判的：某路「解不过来」时，
+     * 每次 reseek 都让它重新进 BUFFERING（真机 690/1505/202ms），缓冲期间又落后 → 漂移再次
+     * 超阈值 → 再 reseek。每 2 秒一次的 seekTo 还会 flush 音频管线（比改速重得多），
+     * 而它永远追不上——穷追只是用「一直缓冲 + 音频爆点」换一个不会到来的同步。
+     *
+     * 判定不能用「连续 N 次没落进容差」——实测那种路每次 reseek **都落到了目标**、只是
+     * 站不住（解码跟不上，1~2 秒内又落后回去），所以它一直在自愈、永远不触发。
+     * 改判「[RESEEK_BACKOFF_WINDOW_MS] 窗口内 reseek 次数 ≥ [RESEEK_BACKOFF_STREAK] 次」：
+     * 不管有没有追上，只要反复需要拽就是跟不上。
+     *
+     * 自愈两条路：① 用户显式 seek/playAt/恢复对齐时清零（那是重新同步的时机，值得再试）；
+     * ② 退避满 [RESEEK_BACKOFF_COOLDOWN_MS] 后放行一次，让「当时卡、后来恢复」的路能回来。
+     */
+    private val syncBackoffSources = mutableSetOf<String>()
+    private val reseekTimestamps = mutableMapOf<String, MutableList<Long>>()
+    private val backoffAtMs = mutableMapOf<String, Long>()
+
+    /** 用户显式重新同步（seek/playAt/恢复对齐）时清退避：那是值得再试一次的时机。 */
+    private fun clearSyncBackoff() {
+        syncBackoffSources.clear()
+        reseekTimestamps.clear()
+        backoffAtMs.clear()
+    }
 
     fun setExcludedFromSync(ids: Set<String>) {
         excludedFromSync = ids
@@ -687,6 +738,15 @@ class PlaybackCoordinator(
         const val SEEK_JUMP_THRESHOLD_MS = 250L
         const val SEEK_SETTLE_TIMEOUT_MS = 800L
         const val RESEEK_INTERVAL_MS = 2_000L
+
+        /** 连续多少次 reseek 都没落进容差，就认为该路追不上、退出纠偏。 */
+        const val RESEEK_BACKOFF_STREAK = 3
+
+        /** 退避判定窗口：这段时间内 reseek 次数达到上限即判「跟不上」。 */
+        const val RESEEK_BACKOFF_WINDOW_MS = 10_000L
+
+        /** 退避冷却：期满放行一次，避免永久放弃一条后来恢复的路。 */
+        const val RESEEK_BACKOFF_COOLDOWN_MS = 30_000L
 
         /** 纠偏变速的最小驻留时间：改速会触发音频管线 drain，过快即破音（见 applyDriftSpeed） */
         const val DRIFT_SPEED_DWELL_MS = 700L

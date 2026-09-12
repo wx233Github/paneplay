@@ -844,4 +844,92 @@ class PlaybackCoordinatorTest {
         assertTrue("取消排除后应恢复纠偏", player.seekCount > before)
     }
 
+    /**
+     * 模拟真机的一轮「拽到目标 → 站不住 → 又落后」（2210 日志里 video-1 每 2 秒一轮）。
+     *
+     * 必须分两步：先 seek 到目标让 pending 落位被清掉，再落后。否则 `correctDrift` 会停在
+     * 「等 pending 目标」那一步直接 return（那正是它不该反复拽同一个目标的设计）。
+     *
+     * @return 这一轮是否真的发生了 seek
+     */
+    private fun driftCycle(
+        coordinator: PlaybackCoordinator,
+        player: FakePlayer,
+        logicalMs: Long,
+        nowMs: Long,
+    ): Boolean {
+        player.positionMs = logicalMs - 3_000L
+        val before = player.seekCount
+        coordinator.correctDrift(logicalMs, allowReseek = true, nowMs = nowMs)
+        val seeked = player.seekCount > before
+        if (seeked) {
+            player.positionMs = logicalMs
+            coordinator.correctDrift(logicalMs, allowReseek = true, nowMs = nowMs + 50L)
+        }
+        return seeked
+    }
+
+    /**
+     * 反复需要 reseek 的路自动退出纠偏（2026-09-12）。
+     *
+     * 真机 2210 日志：video-1 每 2 秒被 reseek 一次，**每次都落到了目标**（settle 正常），
+     * 但解码跟不上、1~2 秒内又落后回去 —— 永远在「追上 → 落后 → 再拽」的循环里。
+     * 每次 reseek 都让它重新进 BUFFERING（真机 690/1505/202ms），并 flush 音频管线。
+     * 所以判定不能是「连续 N 次没落进容差」（它每次都落进了），必须是「N 秒内拽了几次」。
+     */
+    @Test
+    fun sourceNeedingFrequentReseekBacksOffFromReseek() {
+        val player = FakePlayer("video-1", 60_000L, positionMs = 0L, isReady = true)
+        val coordinator = PlaybackCoordinator(listOf(player))
+
+        val results = (0 until 3).map { i ->
+            driftCycle(coordinator, player, 3_000L + i * 3_000L, 10_000L + i * 3_000L)
+        }
+        assertTrue("前三次应正常 reseek", results.all { it })
+
+        // 10 秒窗口内第 4 次：退避，不再拽
+        val fourth = driftCycle(coordinator, player, 12_000L, 19_000L)
+        assertFalse("窗口内第 4 次不应再 reseek", fourth)
+    }
+
+    /** 把进行中的 seek 结算掉（`correctDrift` 在 `inFlightSeek != null` 时会整体跳过）。 */
+    private fun settleSeek(coordinator: PlaybackCoordinator, player: FakePlayer, nowMs: Long) {
+        repeat(5) { i ->
+            player.positionMs = 50_000L
+            coordinator.updateSeekProgress(nowMs + i * 20L)
+        }
+    }
+
+    /** 退避有冷却：期满放行一次，让「当时卡、后来恢复」的路能回来。 */
+    @Test
+    fun backoffReleasesAfterCooldown() {
+        val player = FakePlayer("video-1", 60_000L, positionMs = 0L, isReady = true)
+        val coordinator = PlaybackCoordinator(listOf(player))
+        repeat(3) { i -> driftCycle(coordinator, player, 3_000L + i * 3_000L, 10_000L + i * 3_000L) }
+        assertFalse("先确认已退避", driftCycle(coordinator, player, 12_000L, 19_000L))
+
+        // 让该路落到退避前的 pending 目标（9 秒处），清掉「等 pending」这个前置条件
+        player.positionMs = 9_000L
+        coordinator.correctDrift(9_000L, allowReseek = true, nowMs = 50_000L)
+
+        assertTrue("冷却期满应放行重试", driftCycle(coordinator, player, 15_000L, 50_100L))
+    }
+
+    /** 用户显式重新同步（seekTo）时清退避：那是值得再试一次的时机。 */
+    @Test
+    fun explicitSeekClearsBackoff() {
+        val player = FakePlayer("video-1", 60_000L, positionMs = 0L, isReady = true)
+        val coordinator = PlaybackCoordinator(listOf(player))
+        repeat(3) { i -> driftCycle(coordinator, player, 3_000L + i * 3_000L, 10_000L + i * 3_000L) }
+        assertFalse("先确认已退避", driftCycle(coordinator, player, 12_000L, 19_000L))
+
+        // 显式 seek 清退避；它同时把各路标成「2 秒内不纠偏」，所以从 25 秒后测
+        coordinator.seekTo(50_000L, resume = true, nowMs = 20_000L)
+        settleSeek(coordinator, player, 20_500L)
+        player.positionMs = 50_000L
+        coordinator.correctDrift(50_000L, allowReseek = true, nowMs = 25_000L)
+
+        assertTrue("显式 seek 后应恢复纠偏", driftCycle(coordinator, player, 53_000L, 25_100L))
+    }
+
 }
