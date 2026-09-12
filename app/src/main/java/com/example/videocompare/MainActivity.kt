@@ -2214,7 +2214,12 @@ class MainActivity : ComponentActivity() {
                         val rt = Runtime.getRuntime()
                         val heapMb = (rt.totalMemory() - rt.freeMemory()) shr 20
                         val heapMaxMb = rt.maxMemory() shr 20
-                        RuntimeLog.log("hb pos=$logicalPositionMs heap=$heapMb/$heapMaxMb $hb")
+                        // skips=纠偏变速被节流跳过的次数：破音取证（改速会排空音频管线）。
+                        // 计数必须落日志才算取证——上一轮加了计数器却没接输出，等于没有读数。
+                        val skips = coordinator.driftSpeedSkips
+                        RuntimeLog.log(
+                            "hb pos=$logicalPositionMs heap=$heapMb/$heapMaxMb skips=$skips $hb",
+                        )
                         // 归因读数降频：Debug.getMemoryInfo 读 /proc/self/smaps，且它自己占了主线程
                         // 采样 33~50%（hot 行实锤），每 2.5s 一次是纯浪费；每 4 拍（约 10s）足够看趋势。
                         if (hhNow - lastMemoryAttributionMs >= 10_000L) {
