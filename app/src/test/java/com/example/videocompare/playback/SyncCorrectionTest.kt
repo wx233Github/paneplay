@@ -21,6 +21,36 @@ class SyncCorrectionTest {
         assertEquals(SyncCorrection.None, SyncCorrection.forDrift(59L))
     }
 
+    /**
+     * 滞回（2026-09-12）：单阈值必然产生极限环——追到 60ms 内就停 → 恢复 1.0x →
+     * 漂移再涨过 60ms → 又追。真机实测 60ms 单阈值仍有 0.25 次/秒改速（79 秒 20 次），
+     * 每次改速都动音频参数（破音）。双阈值把一趟漂移固定成 1 次开 + 1 次关。
+     */
+    @Test
+    fun correctionLatchesUntilDriftFallsBelowExitThreshold() {
+        // 未纠偏：61ms 进入纠偏
+        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(61L, correcting = false))
+        // 已纠偏：仍是 61ms（在 20~60 之间）→ 保持纠偏，不因落回 60 以内就松手
+        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(61L, correcting = true))
+        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(50L, correcting = true))
+        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(30L, correcting = true))
+        // 追到退出阈值以内才放行
+        assertEquals(SyncCorrection.None, SyncCorrection.forDrift(20L, correcting = true))
+        assertEquals(SyncCorrection.None, SyncCorrection.forDrift(5L, correcting = true))
+    }
+
+    @Test
+    fun latchedCorrectionFollowsDriftSign() {
+        // 纠偏中漂移反向（追过头）→ 换向，而不是无视
+        assertEquals(SyncCorrection.Speed(1.03f), SyncCorrection.forDrift(-80L, correcting = true))
+        assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(80L, correcting = true))
+    }
+
+    @Test
+    fun latchedCorrectionStillReseeksWhenDriftBlowsUp() {
+        assertEquals(SyncCorrection.Reseek, SyncCorrection.forDrift(400L, correcting = true))
+    }
+
     @Test
     fun mediumPositiveDriftSlowsTheLeadingPlayer() {
         assertEquals(SyncCorrection.Speed(0.97f), SyncCorrection.forDrift(61L))

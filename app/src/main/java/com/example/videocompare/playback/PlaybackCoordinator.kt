@@ -423,13 +423,22 @@ class PlaybackCoordinator(
             if (kotlin.math.abs(player.positionMs - expectedPosition) <= SEEK_TOLERANCE_MS) {
                 pendingReseekTargets.remove(player.sourceId)
             }
-            when (val correction = SyncCorrection.forDrift(player.positionMs - expectedPosition)) {
-                SyncCorrection.None -> applyDriftSpeed(player, speedFor(player.sourceId), nowMs)
-                is SyncCorrection.Speed ->
+            val driftForCorrection = player.positionMs - expectedPosition
+            when (val correction = SyncCorrection.forDrift(driftForCorrection, driftCorrecting[player.sourceId] == true)) {
+                SyncCorrection.None -> {
+                    driftCorrecting.remove(player.sourceId)
+                    applyDriftSpeed(player, speedFor(player.sourceId), nowMs)
+                }
+                is SyncCorrection.Speed -> {
+                    // 滞回需要记住「正在追」：只看漂移值的话，追到 60ms 以内就停 →
+                    // 恢复 1.0x → 漂移再涨过 60ms → 又追，边界上反复改速。
+                    driftCorrecting[player.sourceId] = true
                     applyDriftSpeed(player, correction.value * speedFor(player.sourceId), nowMs)
+                }
                 SyncCorrection.Reseek -> if (allowReseek && canReseek(player.sourceId, nowMs)) {
                     if (pendingReseekTargets[player.sourceId] != expectedPosition) {
                         onDiagnostic("reseeek src=${player.sourceId} drift=${player.positionMs - expectedPosition} target=$expectedPosition")
+                        driftCorrecting.remove(player.sourceId)
                         applyDriftSpeed(player, speedFor(player.sourceId), nowMs, force = true)
                         player.seekTo(expectedPosition)
                         pendingReseekTargets[player.sourceId] = expectedPosition
@@ -444,6 +453,9 @@ class PlaybackCoordinator(
 
     private val lastDriftSpeedAtMs = mutableMapOf<String, Long>()
     private val lastDriftSpeedValue = mutableMapOf<String, Float>()
+
+    /** 该路当前是否处于速度微调态（SyncCorrection 滞回用）。 */
+    private val driftCorrecting = mutableMapOf<String, Boolean>()
 
     /**
      * 漂移纠偏的**变速下发节流**（破音根因）。

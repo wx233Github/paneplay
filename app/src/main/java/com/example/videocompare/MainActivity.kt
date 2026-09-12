@@ -660,6 +660,9 @@ class MainActivity : ComponentActivity() {
     var exportFeedback by mutableStateOf<String?>(null)
         private set
 
+    /** 崩溃报告可导出性。导出成功即清记录并置 false（旧报告不再反复跟着导出）。 */
+    private var crashReportAvailable by mutableStateOf(false)
+
     private val pickVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         crashReporter.record("picker:return count=${uris.size}")
         val videos = VideoSelection.limitForComparison(uris)
@@ -704,6 +707,7 @@ class MainActivity : ComponentActivity() {
                 requestedOrientation = it
             }
         holdSpeed = getPreferences(MODE_PRIVATE).getFloat("hold_speed", DEFAULT_HOLD_SPEED)
+        crashReportAvailable = crashReporter.hasExportableReport()
         repeat(4) {
             players += createExoPlayer()
         }
@@ -850,7 +854,7 @@ class MainActivity : ComponentActivity() {
                 HomeScreen(
                     onSelectVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
                     sessions = homeSessions,
-                    crashReportAvailable = crashReporter.hasExportableReport(),
+                    crashReportAvailable = crashReportAvailable,
                     onExportCrashReport = ::exportCrashReport,
                     onExportRuntimeLog = ::exportRuntimeLog,
                     onMarkLog = ::markRuntimeLog,
@@ -1109,7 +1113,7 @@ class MainActivity : ComponentActivity() {
                             palette = p
                             getPreferences(MODE_PRIVATE).edit().putString("app_palette", p.name).apply()
                         },
-                        crashReportAvailable = crashReporter.hasExportableReport(),
+                        crashReportAvailable = crashReportAvailable,
                         onExportCrashReport = ::exportCrashReport,
                         onExportRuntimeLog = ::exportRuntimeLog,
                         onMarkLog = ::markRuntimeLog,
@@ -2963,8 +2967,14 @@ class MainActivity : ComponentActivity() {
             // 反馈必须走设置 Dialog 自己的 exportFeedback（Dialog 窗口内的 AlertDialog）。
             // 写 statusMessage 不行：它的宿主 TopLevelSnackbarHost 是 Popup，层级低于
             // Dialog 窗口（AGENTS 已记），设置页开着时提示被整个盖住等于没提示。
+            if (path != null) {
+                // 导出后清报告：否则同一份旧报告每次导出都跟着带，把「这次有没有崩」
+                // 淹没（真机上连续几轮导出的都是同一条 15:35 的旧报告）。
+                crashReporter.clear()
+                crashReportAvailable = false
+            }
             exportFeedback = if (path != null) {
-                "崩溃报告已导出\n完整路径：$path"
+                "崩溃报告已导出（记录已清除）\n完整路径：$path"
             } else {
                 "崩溃报告导出失败"
             }
