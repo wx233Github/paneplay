@@ -1666,37 +1666,26 @@ class MainActivity : ComponentActivity() {
         if (persistSession) saveSession()
     }
 
-    /**
-     * 是否走缓冲保守档（maxBuffer 夹回 10s）。只认确定重载的源：像素 ≥ 4MP（3168×1440 /
-     * 3840×2160 命中，2560×1440 不命中）或 HDR/DV。未知 metadata 不臆断（AGENTS 预检口径）。
-     */
-    private val conservativeBufferNeeded: Boolean
-        get() = selectedUris.any { uri ->
-            val meta = videoMetadata[uri.toString()] ?: return@any false
-            meta.width.toLong() * meta.height >= 4_000_000L ||
-                meta.dynamicRange in setOf(
-                    VideoDynamicRange.HDR10,
-                    VideoDynamicRange.HLG,
-                    VideoDynamicRange.DOLBY_VISION,
-                )
-        }
-
     private fun createExoPlayer(): ExoPlayer {
-        // 缓冲策略：保守档（4K 级/HDR）与常规档分开。
+        // 缓冲：min 10s / max 10s，**不按分辨率或长按态分档**。
         //
-        // 常规档 min 10s / max 50s：min=max 的旧配方是 bursty（装满 10s 立刻停、耗尽再装），
-        // 且 media3 的 DefaultLoadControl.shouldContinueLoading 在 playbackSpeed>1 时会把
-        // minBufferUs 按倍率放大（Util.getMediaDurationForPlayoutDuration = duration×speed），
-        // 旧的 maxBuffer=10s 会把 8x 长按快进的缓冲深度夹到 10s 播放量。max 放开到 50s
-        // （官方默认值）解决这条。
+        // 为什么不分档：LoadControl 在 ExoPlayer.Builder 时定型、之后不可更换。首次启动时
+        // `onCreate` 先建播放器（`videoMetadata` 还空着，元数据在 loadVideos 协程里异步读），
+        // 所以「启动 → 播放 → 长按 4x」这条**真机崩溃路径**上判定恒为 false，保守档 10s/10s
+        // 从来没生效过（只有切解码方式/换源触发的重建才可能命中，行为还不一致）。
         //
-        // 保守档必须夹回 10s：4x 长按时长按会给**全体路**设 4x（restoreAllSpeedsTo），
-        // 此时 minBuffer 放大到 min(10s×4, max)——max 若 50s 就是 40s。4K 15Mbps 下
-        // 40s ≈ 75MB/路，两路 4K 叠加解码器缓冲直接压爆堆（用户实测：两路 4K @4x 崩溃）。
-        // 4K 的瓶颈本来就是解码墙（实测 3168×1440 仅 2.3fps），深缓冲无收益，夹回 10s。
-        val (minBufferMs, maxBufferMs) = if (conservativeBufferNeeded) 10_000 to 10_000 else 10_000 to 50_000
+        // 而 max=50s 在倍速下会放大成灾：media3 `DefaultLoadControl.shouldContinueLoading`
+        // 在 `playbackSpeed > 1` 时做 `minBufferUs = min(minBufferUs × speed, maxBufferUs)`，
+        // 4x 配 max=50s 就是**朝 40s 播放量加载**（4K 15Mbps ≈ 75MB/路），两路叠加把
+        // 512MB 堆顶满 → OOM（栈落在 `AsynchronousMediaCodecCallback.flush`，崩点只是
+        // 「下一个倒霉的分配处」）。且 `prioritizeTimeOverSizeThresholds = true` 使
+        // 这一支**完全绕过 targetBufferBytes 字节上限**，16MB 的字节约束在这个分支不生效。
+        // max 收到 10s 后 4x 只加载 10s（≈19MB/路），字节上限也不再被绕过。
+        //
+        // 分寸：10s 缓冲对本地文件回放足够（要观察的是同步与画质，不是抗网络抖动），
+        // 4K 的瓶颈本就是解码墙（3168×1440 实测 2.3fps），深缓冲无收益。
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(minBufferMs, maxBufferMs, 1_000, 5_000)
+            .setBufferDurationsMs(10_000, 10_000, 1_000, 5_000)
             .setTargetBufferBytes(16 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
