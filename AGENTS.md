@@ -111,6 +111,11 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - **命名去重（2026-09-11）**：工具栏的「播完回到片头」叫**自动重播**（`autoReplay`，图标 Replay），面板里的 A-B 区间叫**区间循环**（图标 Repeat）——两者都叫「视频循环」时一个名字指两个功能；面板内「同步恢复」只作分组标题，动作按钮叫**恢复对齐**，避免与分组标题及工具栏的恢复图标三名同词。
 - **布局模式命名**：`ComparisonDisplayMode` 的四个标签按两个轴组合——基准（逐路排版 ↔ 合成画布切片）× 取景（滚动看全 / 压进一屏 / 裁切 / 整帧），即「滚动 / 同屏 / 裁剪 / 整帧」。旧名「分屏/紧凑同屏/同画布/同画布整帧」互相不成体系（单路时并不分屏、紧凑同屏的差别是能否一屏看全、整帧与分屏的单路整幅同词不同义）。
 - **已删除：「缓冲统计」开关（2026-09-11）**：它显示的是每路重缓冲次数/时长，与「覆盖层」开关不同类，且行内拼接重复分辨率导致信息失真。同时删掉 `BufferingStats`、`bufferingStats` 状态与 `ControlPanelLayoutTest` 的注入。**运行日志的 `buffer:end` 行保留**（重缓冲数据仍可从日志取，去掉 count/total 字段，因为累计值只由这一处产出与消费）。
+- **重新加载该路会回写位置（2026-09-11）**：`reloadSource` 只做 stop/setMediaItem/prepare，**原先不记账位置**——参考路归零会把逻辑位置拖回 0（表现为"参考路重载后从头播放"），非参考路被纠偏按逻辑轴 reseek 拉回（表现为"缓冲很久"）。现在重载前记位置、该路 READY 后只 seek 本路（不触发全体 seek），判定抽到 `ReloadRestorePolicy`（含 `targetPositionMs` 的夹取与超窗口放弃）并由 `ReloadRestorePolicyTest` 锁住。
+- **工具条滚动位置提升到页面层（2026-09-11）**：面板打开时胶囊整个离开组合（`if (... && !controlDrawerOpen)`），`rememberScrollState()` 若留在 `WorkspaceToolbar` 内部会被重置 → 关闭面板后工具栏回到最左/最上。两条 `ScrollState` 现由 `CompareScreen` 持有并传入。
+- **真机踩坑：`ColumnScope.AnimatedVisibility` 陷阱**：`AnimatedVisibility` 放在 `Column` 内且未加限定名时，作用域扩展重载赢过顶层函数，报 "cannot be called in this context with an implicit receiver"。写 `androidx.compose.animation.AnimatedVisibility(...)` 全限定。
+- **选择器出现/消失动画只能用权重插值**：`ChoicePillGroup` 是均分行，子项宽度由 `Row` 施加，`AnimatedVisibility(expandHorizontally)` 对它无效（会瞬间出现）。新增选项从 `weightFraction = 0f` 动画到 `1f`，其余项宽度由权重重算自然滑移（`extraOption` + `extraProgress`）。
+- **步长自定义值以额外胶囊呈现**：自定义值不在预设里时追加一枚胶囊并占选中态（否则四个预设都不选中，整行看起来"什么都没设"）；出现/消失走上面的权重动画。
 - **控制面板条目归属**：「重置统计」重置的是全局性能/缓冲遥测，放在面板尾部独立一行，不属「画面覆盖」分组（放组内会让人以为只重置覆盖层）；「自定义偏移」是行内图标钮（48dp 触控，图标 18dp），不是文字钮——窄屏要靠省宽度而不是挤文字。
 - **面板必须过字阶门**：`ControlPanelLayoutTest` 的 `panelLargeFontFull` / `panelNarrowLargeFontFull` 用 `LocalDensity(fontScale = 2f)` 高屏高整页出图（`panel-font200-full.png` 等）；面板内开关行用 `heightIn(min = 48.dp)` 而非固定 `height(48.dp)`，固定高度会把提示行裁掉一半（字阶放大时已坐实）。
 - 播放速度：控制面板「播放与显示 → 速度」滑块 0.5x~2x（4 停），另有「长按快进速度」滑块 2x~8x（默认 2x，持久化 `hold_speed`）；单路 ⋯ 菜单 4 档（0.5x/1x/1.5x/2x），选择即时生效。
