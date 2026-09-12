@@ -160,11 +160,11 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - dex 内中文字符串是 Modified UTF-8，`strings` 默认抓不到；核对进包结果用 grep 直接匹配 UTF-8 字节。
 - 播放器重建/换源/分析等异步操作必须核对请求代际及 URI、目标、位置等关键状态，防旧结果覆盖当前状态，异常路径完成收尾。
 
-## 缓冲与性能（真机多路 720p 调优后沉淀）
+## 缓冲与性能（历史调优沉淀，现行为上文「缓冲参数（2026-09-12 定案）」）
 
 | 配置 | 值 | 依据 / 原因 |
 |------|-----|-------------|
-| LoadControl `minBuffer=maxBuffer` | 10s | min≠max 是 bursty 行为（装满→耗尽→重装），min=max 的 drip-style 减少 rebuffer；maxBuffer 太小放不下一个完整 GOP（720p 常见 2~4s）会无限停滞（官方 issue #4014 + Akamai） |
+| LoadControl `minBuffer`／`maxBuffer` | 10s／50s（保守档 10s／10s） | 见上文「缓冲参数（2026-09-12 定案）」。min＝max 的旧配方是 bursty（装满→耗尽→重装）；maxBuffer 太小放不下一个完整 GOP（720p 常见 2~4s）会无限停滞（官方 issue #4014 + Akamai） |
 | LoadControl `bufferForPlayback` | 1s | seek 后快速 READY，配合"统一恢复"提速 |
 | LoadControl `bufferForPlaybackAfterRebuffer` | 5s | 重缓冲后多缓冲点再播，避免反复 |
 | LoadControl `targetBufferBytes` | 16MB/路 | 多路内存给足（依赖 largeHeap） |
