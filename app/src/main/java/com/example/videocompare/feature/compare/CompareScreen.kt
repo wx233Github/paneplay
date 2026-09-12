@@ -67,6 +67,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -328,6 +329,8 @@ fun CompareScreen(
     stepMs: Long,
     stepMode: StepMode,
     stepFrames: Int,
+    /** 步进反馈文案（"5s"/"1 帧"）：帧模式时随参考路帧率换算，由 MainActivity 统一算好 */
+    stepAmount: String = "",
     referenceFrameRate: Float?,
     onStepModeChange: (StepMode) -> Unit,
     playbackSpeed: Float,
@@ -591,6 +594,11 @@ fun CompareScreen(
             onReloadSource = onReloadSource,
         )
     }
+    // 工具条内两条滚动位置**提升到页面层**：面板打开时胶囊整个离开组合
+    // （`if (... && !controlDrawerOpen)`），而 `rememberScrollState()` 定义在 WorkspaceToolbar
+    // 内部 → 关闭面板后重新 remember 就回 0（用户反馈：退出控制面板会重置工具栏滚动位置）
+    val toolbarHScroll = rememberScrollState()
+    val toolbarVScroll = rememberScrollState()
     val toolbar: @Composable (Boolean) -> Unit = { vert ->
         WorkspaceToolbar(
             vertical = vert,
@@ -610,6 +618,8 @@ fun CompareScreen(
             brightness = brightness,
             onBrightnessChange = onBrightnessChange,
             onToggleScreenOrientation = onToggleScreenOrientation,
+            hScroll = toolbarHScroll,
+            vScroll = toolbarVScroll,
             onOpenControl = {
                 controls.onSourceVolumeOpenChange(null)
                 onControlDrawerOpenChange(true)
@@ -1197,6 +1207,9 @@ internal fun WorkspaceToolbar(
     brightness: Float,
     onBrightnessChange: (Float) -> Unit,
     onToggleScreenOrientation: () -> Unit,
+    /** 提升自页面层的滚动位置：面板开关会让胶囊离开组合，状态必须活在它之上 */
+    hScroll: ScrollState,
+    vScroll: ScrollState,
     onOpenControl: () -> Unit,
     onOpenInspect: () -> Unit,
     /** 横屏：打开设置弹窗（顶栏已撤，设置键在工具条顶部固定区） */
@@ -1391,7 +1404,6 @@ internal fun WorkspaceToolbar(
                 Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             playButton()
-            val vScroll = rememberScrollState()
             Box(Modifier.weight(1f)) {
                 Column(
                     Modifier.fillMaxWidth().verticalScroll(vScroll),
@@ -1425,7 +1437,6 @@ internal fun WorkspaceToolbar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             playButton()
-            val hScroll = rememberScrollState()
             Box(Modifier.weight(1f).padding(horizontal = 2.dp)) {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(hScroll),
@@ -1700,6 +1711,8 @@ data class PerVideoControls(
     val onSourceVolumeOpenChange: (String?) -> Unit = {},
     val onAddMarker: () -> Unit = {},
     val onStep: (String, Long) -> Unit = { _, _ -> },
+    /** 步进反馈文案（"5s"/"1 帧"），点按后浮现在视频中央 */
+    val stepAmount: String = "",
     /** 长按开始（forward=前进变速快进 / 后退临时暂停），松手回调恢复原状 */
     val onHoldStart: (String, Boolean) -> Unit = { _, _ -> },
     val onHoldEnd: (String, Boolean) -> Unit = { _, _ -> },
@@ -1773,6 +1786,17 @@ internal fun VideoPane(
     var dragTimeMs by remember(video.id) { mutableStateOf<Long?>(null) }
     // 步进（含长按重复）刷新自动隐藏计时：长按期间控制层不消失
     var stepTick by remember(video.id) { mutableStateOf(0) }
+    // 步进反馈：点按后在视频中央浮现「+5s」/「−1 帧」1 秒后淡出（不绑定长按——
+    // 长按时画面一直在动，数字反而干扰）
+    var stepFeedbackDir by remember(video.id) { mutableStateOf(0L) }
+    var stepFeedbackVisible by remember(video.id) { mutableStateOf(false) }
+    LaunchedEffect(stepTick) {
+        if (stepTick > 0) {
+            stepFeedbackVisible = true
+            delay(650L)
+            stepFeedbackVisible = false
+        }
+    }
     // 长按进行中（变速不触发 stepTick，需单独抑制自动隐藏，否则控制层隐身→手势取消→变速中断）
     var holdActive by remember(video.id) { mutableStateOf(false) }
     // 着手(down→up)期间抑制自动隐藏：早于 350ms hold 生效，持按全程控制层常驻
@@ -1933,7 +1957,12 @@ internal fun VideoPane(
                                 RepeatStepButton(
                                     icon = Icons.Default.FastRewind,
                                     contentDescription = "后退",
-                                    onStep = { controlsVisible = true; stepTick++; controls.onStep(video.id, -1L) },
+                                    onStep = {
+                                        controlsVisible = true
+                                        stepFeedbackDir = -1L
+                                        stepTick++
+                                        controls.onStep(video.id, -1L)
+                                    },
                                     onHoldStart = { holdActive = true; controls.onHoldStart(video.id, false) },
                                     onHoldEnd = { holdActive = false; controls.onHoldEnd(video.id, false) },
                                     onPressStart = { pressingActive = true },
@@ -1960,7 +1989,12 @@ internal fun VideoPane(
                                 RepeatStepButton(
                                     icon = Icons.Default.FastForward,
                                     contentDescription = "前进",
-                                    onStep = { controlsVisible = true; stepTick++; controls.onStep(video.id, 1L) },
+                                    onStep = {
+                                        controlsVisible = true
+                                        stepFeedbackDir = 1L
+                                        stepTick++
+                                        controls.onStep(video.id, 1L)
+                                    },
                                     onHoldStart = { holdActive = true; controls.onHoldStart(video.id, true) },
                                     onHoldEnd = { holdActive = false; controls.onHoldEnd(video.id, true) },
                                     // 播放中=变速不连发；暂停态降级逐跳需连发 step seek
@@ -1970,6 +2004,28 @@ internal fun VideoPane(
                                 )
                             }
                         }
+                        }
+                    }
+                    // 步进反馈：中央控制行上方浮现「+5s」/「−1 帧」，650ms 后淡出。
+                    // 必须写全限定名：所在 Column 的 ColumnScope 会让 `ColumnScope.AnimatedVisibility`
+                    // 扩展重载赢过顶层函数（同文件中央控制行那处也这么写）
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = stepFeedbackVisible && controls.stepAmount.isNotEmpty(),
+                        modifier = Modifier.align(Alignment.Center),
+                        enter = fadeIn(tween(120)),
+                        exit = fadeOut(tween(220)),
+                    ) {
+                        Box(
+                            Modifier
+                                .offset(y = (-78).dp)
+                                .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                (if (stepFeedbackDir >= 0) "+" else "−") + controls.stepAmount,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color.White,
+                            )
                         }
                     }
                     // 内嵌单路音量横条（基准 source-volume-inline：控制条上方浅色横条）

@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -80,9 +81,15 @@ class ChoicePillGroupScope internal constructor(
         onClick: () -> Unit,
         enabled: Boolean = true,
         icon: ImageVector? = null,
+        /**
+         * 相对权重（默认 1）。传 <1 让该项按比例收窄——**出现/消失动画的唯一正确做法**：
+         * 均分行里各项宽度由权重决定，动画权重 = 新项从 0 宽长出来、其余项同步滑移；
+         * 而 `AnimatedVisibility(expandHorizontally)` 在这里无效（宽度由 Row 施加，不是自身测量）。
+         */
+        weightFraction: Float = 1f,
     ) {
         Box(
-            (if (distribute) with(row) { Modifier.weight(1f) } else Modifier)
+            (if (distribute) with(row) { Modifier.weight(weightFraction.coerceAtLeast(0.0001f)) } else Modifier)
                 .defaultMinSize(minWidth = itemMinWidth)
                 .height(40.dp)
                 .clip(MaterialTheme.shapes.large)
@@ -100,7 +107,10 @@ class ChoicePillGroupScope internal constructor(
             // 文字由 Box 居中；长标签靠 maxLines=1 + Ellipsis 兜底
             contentAlignment = Alignment.Center,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.alpha(if (distribute) weightFraction.coerceIn(0f, 1f) else 1f),
+            ) {
                 if (icon != null) {
                     Icon(
                         icon,

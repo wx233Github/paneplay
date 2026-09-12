@@ -87,6 +87,8 @@ class ToolbarCapsuleLayoutTest {
             brightness = 1f,
             onBrightnessChange = {},
             onToggleScreenOrientation = {},
+            hScroll = rememberScrollState(),
+            vScroll = rememberScrollState(),
             onOpenControl = {},
             onOpenInspect = {},
             onOpenSettings = {},

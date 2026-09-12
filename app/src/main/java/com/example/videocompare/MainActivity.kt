@@ -971,7 +971,12 @@ class MainActivity : ComponentActivity() {
                         stepMs = stepMs,
                         stepMode = stepMode,
                         stepFrames = stepFrames,
-                         referenceFrameRate = referenceFrameRate(),
+                        // 步进反馈文案：时间模式给「5s」，帧模式按参考路帧率换算成时长（"1 帧"更直观）
+                        stepAmount = when (stepMode) {
+                            StepMode.TIME -> if (stepMs % 1_000L == 0L) "${stepMs / 1_000L}s" else "${stepMs}ms"
+                            StepMode.FRAME -> if (stepFrames == 1) "1 帧" else "$stepFrames 帧"
+                        },
+                        referenceFrameRate = referenceFrameRate(),
                         onStepModeChange = { mode -> stepMode = mode; saveSession() },
                          onChooseVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
                          onToggleScreenOrientation = {
@@ -1716,13 +1721,38 @@ class MainActivity : ComponentActivity() {
         playbackTelemetry.remove(videoId)
         readyStates[videoId] = false
         bufferStartsAtMs.remove(videoId)
+        // 重载前记住该路位置：原先 reload 不记账，重载后播放器回到 0——
+        // 参考路归零会把逻辑位置拖回 0（表现为"参考路重载后从头播放"），
+        // 非参考路则被纠偏按逻辑轴 reseek 拉回（表现为"缓冲很久"）。两者同一根因。
+        val resumeAtMs = players[index].currentPosition
+        val wasPlaying = players[index].isPlaying
         runCatching {
             val player = players[index]
             player.stop()
             player.setMediaItem(mediaItemFor(selectedUris[index]))
             player.prepare()
         }.onFailure { crashReporter.record("reload-video-$index ${it.stackTraceToString()}") }
-        statusMessage = "第 ${index + 1} 路已重新加载"
+        // 等该路自己 READY 后 seek 回原位（只动这一路，不触发全体 seek）：
+        // 复用 rebuildAllPlayers 的"等就绪再回写"思路，但作用域限本路
+        lifecycleScope.launch {
+            val deadline = SystemClock.elapsedRealtime() + com.example.videocompare.playback.ReloadRestorePolicy.TIMEOUT_MS
+            while (SystemClock.elapsedRealtime() < deadline) {
+                if (players[index].playbackState == Player.STATE_READY) {
+                    players[index].seekTo(
+                        com.example.videocompare.playback.ReloadRestorePolicy.targetPositionMs(
+                            resumeAtMs,
+                            players[index].duration,
+                        ),
+                    )
+                    if (wasPlaying) players[index].play() else players[index].pause()
+                    RuntimeLog.log("reload:seekTo src=$videoId pos=$resumeAtMs")
+                    return@launch
+                }
+                delay(50L)
+            }
+            RuntimeLog.log("reload:seekTo timeout src=$videoId pos=$resumeAtMs")
+        }
+        statusMessage = "第 ${index + 1} 路已重新加载（回到 ${resumeAtMs / 1000}s）"
     }
 
     private fun replaceSingleVideo(index: Int, newUri: Uri) {

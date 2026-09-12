@@ -193,20 +193,20 @@ class ControlPanelLayoutTest {
         // 默认：同步段（参考路）可见，其余两段内容不可见
         composeRule.onNodeWithText("参考路").assertExists()
         composeRule.onNodeWithText("布局").assertDoesNotExist()
-        composeRule.onNodeWithText("性能覆盖").assertDoesNotExist()
+        composeRule.onNodeWithText("性能标识").assertDoesNotExist()
         // 点「播放与显示」标题行 → 该段展开，同步段仍开着（多段可同时展开）
         composeRule.onNodeWithText("播放与显示").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("布局").assertExists()
         composeRule.onNodeWithText("参考路").assertExists()
         // 点「覆盖与统计」标题行 → 第三段展开
-        composeRule.onNodeWithText("覆盖与统计").performClick()
+        composeRule.onNodeWithText("视频标识").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("性能覆盖").assertExists()
+        composeRule.onNodeWithText("性能标识").assertExists()
         // 再点一次可收起
-        composeRule.onNodeWithText("覆盖与统计").performClick()
+        composeRule.onNodeWithText("视频标识").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("性能覆盖").assertDoesNotExist()
+        composeRule.onNodeWithText("性能标识").assertDoesNotExist()
     }
 
     /** 200% 字阶 + 三段全展开：折叠头与内容行都必须不裁剪（最坏组合）。 */
@@ -215,7 +215,7 @@ class ControlPanelLayoutTest {
     fun panelLargeFontAllExpanded() {
         renderAtFontScale(2f)
         composeRule.onNodeWithText("播放与显示").performClick()
-        composeRule.onNodeWithText("覆盖与统计").performClick()
+        composeRule.onNodeWithText("视频标识").performClick()
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/roborazzi/panel-font200-expanded.png")
     }
@@ -226,7 +226,7 @@ class ControlPanelLayoutTest {
     fun panelAllExpanded() {
         renderPanel()
         composeRule.onNodeWithText("播放与显示").performClick()
-        composeRule.onNodeWithText("覆盖与统计").performClick()
+        composeRule.onNodeWithText("视频标识").performClick()
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/roborazzi/panel-all-expanded.png")
     }

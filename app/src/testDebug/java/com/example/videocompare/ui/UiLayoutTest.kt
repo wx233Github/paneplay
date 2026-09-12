@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,8 @@ class UiLayoutTest {
                         brightness = 0.5f,
                         onBrightnessChange = {},
                         onToggleScreenOrientation = {},
+                        hScroll = rememberScrollState(),
+                        vScroll = rememberScrollState(),
                         onOpenControl = {},
                         onOpenInspect = {},
                     )
@@ -78,6 +81,8 @@ class UiLayoutTest {
                         brightness = 0.5f,
                         onBrightnessChange = {},
                         onToggleScreenOrientation = {},
+                        hScroll = rememberScrollState(),
+                        vScroll = rememberScrollState(),
                         onOpenControl = {},
                         onOpenInspect = {},
                     )
