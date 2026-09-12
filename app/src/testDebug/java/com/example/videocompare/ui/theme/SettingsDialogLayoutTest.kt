@@ -47,7 +47,6 @@ class SettingsDialogLayoutTest {
                         crashReportAvailable = false,
                         onExportCrashReport = {},
                         onExportRuntimeLog = {},
-                        onMarkLog = {},
                         exportFeedback = null,
                         onDismissExportFeedback = {},
                         onOpenLicenses = {},
@@ -80,7 +79,6 @@ class SettingsDialogLayoutTest {
                         crashReportAvailable = false,
                         onExportCrashReport = {},
                         onExportRuntimeLog = {},
-                        onMarkLog = {},
                         exportFeedback = null,
                         onDismissExportFeedback = {},
                         onOpenLicenses = {},
@@ -90,5 +88,86 @@ class SettingsDialogLayoutTest {
             }
         }
         composeRule.onRoot().captureRoboImage("build/roborazzi/settings-dialog-dark.png")
+    }
+
+    /**
+     * 高屏变体：844dp 屏上弹窗被 88dvh 截断、底部（运行日志 / 关于 / 导出反馈）根本
+     * 出不到图里——只靠上面两张会让「诊断段以下全都没渲染」这种回归蒙混过去
+     * （本轮就踩过：删了「打点」行却看不出，因为图里根本看不到那一段）。
+     */
+    @Test
+    fun settingsFullHeightScrolledToBottom() {
+        composeRule.setContent {
+            VideoCompareTheme {
+                Box(Modifier.fillMaxSize()) {
+                    SettingsDialogContent(
+                        decoderMode = DecoderMode.HARDWARE,
+                        onDecoderModeChange = {},
+                        resumeLastState = true,
+                        onResumeLastStateChange = {},
+                        predictiveBackEnabled = true,
+                        onPredictiveBackEnabledChange = {},
+                        themeMode = ThemeMode.SYSTEM,
+                        onThemeModeChange = {},
+                        palette = AppPalette.ROSE,
+                        onPaletteChange = {},
+                        screenOrientation = 0,
+                        onScreenOrientationChange = {},
+                        crashReportAvailable = true,
+                        onExportCrashReport = {},
+                        onExportRuntimeLog = {},
+                        exportFeedback = "运行日志已导出\n完整路径：/storage/emulated/0/Download/guanlan-runtime-log_0913-0008.txt",
+                        onDismissExportFeedback = {},
+                        onOpenLicenses = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.onRoot().captureRoboImage("build/roborazzi/settings-dialog-full.png")
+    }
+}
+
+/**
+ * 高屏变体：弹窗被 88dvh 截断时底部（运行日志 / 关于 / 导出反馈）根本没进图，
+ * 只靠 844dp 那两张会让「诊断段以下全没渲染」这种回归蒙混过去。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w390dp-h1400dp-xhdpi")
+class SettingsDialogTallLayoutTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun settingsFullHeight() {
+        composeRule.setContent {
+            VideoCompareTheme {
+                Box(Modifier.fillMaxSize()) {
+                    SettingsDialogContent(
+                        decoderMode = DecoderMode.HARDWARE,
+                        onDecoderModeChange = {},
+                        resumeLastState = true,
+                        onResumeLastStateChange = {},
+                        predictiveBackEnabled = true,
+                        onPredictiveBackEnabledChange = {},
+                        themeMode = ThemeMode.SYSTEM,
+                        onThemeModeChange = {},
+                        palette = AppPalette.ROSE,
+                        onPaletteChange = {},
+                        screenOrientation = 0,
+                        onScreenOrientationChange = {},
+                        crashReportAvailable = true,
+                        onExportCrashReport = {},
+                        onExportRuntimeLog = {},
+                        exportFeedback = "运行日志已导出\\n完整路径：/storage/emulated/0/Download/log.txt",
+                        onDismissExportFeedback = {},
+                        onOpenLicenses = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.onRoot().captureRoboImage("build/roborazzi/settings-dialog-full.png")
     }
 }

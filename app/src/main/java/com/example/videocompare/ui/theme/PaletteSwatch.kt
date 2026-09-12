@@ -20,7 +20,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,5 +71,54 @@ fun PaletteSwatch(p: AppPalette, selected: Boolean, itemWidth: androidx.compose.
         Box(Modifier.size(22.dp).clip(CircleShape).background(p.swatchColor(isSystemInDarkTheme())))
         // 选中态靠描边与容器色表达，不叠勾图标（用户拍板：全应用选中态去勾）
         Text(p.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/**
+ * 配色方案：**一行圆形色点 + 下方标签**（设置页设计稿的形制）。
+ *
+ * 与 [PaletteSwatchGrid] 的区别：Grid 是 2 行 × 4 列的方形卡（每个带外框、22dp 色块、
+ * 标签），7 个方案占约 170dp；圆点一行放得下，高度降到约 56dp，且视觉上「一排色卡」
+ * 比「七张卡片」更直接表达「选一个颜色」。
+ *
+ * 选中态用**外描边加粗**：色点本身已是强色，选中需要的是位置指示而不是再叠一层颜色。
+ */
+@Composable
+fun PaletteDotRow(selected: AppPalette, modifier: Modifier = Modifier, onSelect: (AppPalette) -> Unit) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        AppPalette.entries.forEach { p ->
+            val isSelected = p == selected
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { onSelect(p) }
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(p.swatchColor(isSystemInDarkTheme()))
+                        .border(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = if (isSelected) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.outlineVariant,
+                            shape = CircleShape,
+                        ),
+                )
+                Text(
+                    p.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isSelected) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
+        }
     }
 }

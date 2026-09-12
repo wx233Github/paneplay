@@ -905,7 +905,6 @@ class MainActivity : ComponentActivity() {
                     crashReportAvailable = crashReportAvailable,
                     onExportCrashReport = ::exportCrashReport,
                     onExportRuntimeLog = ::exportRuntimeLog,
-                    onMarkLog = ::markRuntimeLog,
                     exportFeedback = exportFeedback,
                     onDismissExportFeedback = { exportFeedback = null },
                     onRestoreRecentSession = { session ->
@@ -1041,6 +1040,11 @@ class MainActivity : ComponentActivity() {
                          controls = PerVideoControls(
                              isMuted = isMuted,
                              holdSpeed = holdSpeed,
+                             // 长按态要画在**视频区居中顶部**（比控制层更靠内），且必须实时——
+                             // 放在位置循环里走 syncTelemetry 会被 seek 冻结逻辑掩盖（冻结时不下发）。
+                             holdForward = isHoldStepping() && holdIsFastForward(),
+                             holdActive = isHoldStepping(),
+                             holdSourceId = holdStepSource(),
                              markers = markers,
                              loopStartMs = activeLoopRange?.startMs ?: -1L,
                              loopEndMs = activeLoopRange?.endMs ?: -1L,
@@ -1165,7 +1169,6 @@ class MainActivity : ComponentActivity() {
                         crashReportAvailable = crashReportAvailable,
                         onExportCrashReport = ::exportCrashReport,
                         onExportRuntimeLog = ::exportRuntimeLog,
-                        onMarkLog = ::markRuntimeLog,
                         exportFeedback = exportFeedback,
                         onDismissExportFeedback = { exportFeedback = null },
                         displayMode = displayMode,
@@ -2596,6 +2599,14 @@ class MainActivity : ComponentActivity() {
 
     private fun isHoldStepping(): Boolean = synchronized(holdStepLock) { holdStepActive.isNotEmpty() }
 
+    /** 当前长按是否为「前进快进」（后退=回看，徽章不显示倍率）。 */
+    private fun holdIsFastForward(): Boolean = synchronized(holdStepLock) {
+        holdNavigationMode.values.any { it == NAV_FAST_FORWARD }
+    }
+
+    /** 当前长按的目标路；多路同框时长按只作用于一路，徽章只该画在那一路。 */
+    private fun holdStepSource(): String? = synchronized(holdStepLock) { holdStepActive.firstOrNull() }
+
     /** 长按连发是否逐跳模式：变速为连续播放（参考路实时前进），逐跳轻量 seek 才需抑制位置回写 */
     private fun holdIsStepMode(): Boolean = synchronized(holdStepLock) {
         holdNavigationMode.values.any { it == NAV_REWIND || it == NAV_FORWARD_STEP }
@@ -3067,24 +3078,6 @@ class MainActivity : ComponentActivity() {
         return File(downloads, actualName).absolutePath
     }
 
-    /**
-     * 手动打点：在日志里插一条带上下文的锚点。
-     *
-     * 原实现只写一行 `MARK: 手动打点`——复看日志时不知道该点对应什么状态（哪一路、什么位置、
-     * 在播还是暂停），等于加了标记却没有读数。现在带上逻辑位置、各路位置/状态与漂移计数。
-     */
-    private fun markRuntimeLog() {
-        val lines = players.take(selectedUris.size).mapIndexed { i, p ->
-            val id = "video-$i"
-            val drift = coordinator.sourcePositionMs(id) - logicalPositionMs
-            "$id=pos${p.currentPosition}ms/drift${drift}ms/state${p.playbackState}"
-        }.joinToString(" ")
-        RuntimeLog.log(
-            "MARK: logical=$logicalPositionMs playing=$isPlaying " +
-                "spdW=${coordinator.driftSpeedWrites} $lines",
-        )
-        statusMessage = "已打点"
-    }
 
     fun exportRuntimeLog() {
         val name = "guanlan-runtime-log_" + SimpleDateFormat("MMdd-HHmm", Locale.US).format(Date()) + ".txt"

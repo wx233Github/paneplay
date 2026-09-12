@@ -377,7 +377,6 @@ fun CompareScreen(
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
-    onMarkLog: () -> Unit,
     exportFeedback: String?,
     onDismissExportFeedback: () -> Unit,
     displayMode: ComparisonDisplayMode,
@@ -1046,7 +1045,6 @@ fun CompareScreen(
                 crashReportAvailable = crashReportAvailable,
                 onExportCrashReport = onExportCrashReport,
                 onExportRuntimeLog = onExportRuntimeLog,
-                onMarkLog = onMarkLog,
                 exportFeedback = exportFeedback,
                 onDismissExportFeedback = onDismissExportFeedback,
                 onOpenLicenses = { licenseVisible = true },
@@ -1500,36 +1498,22 @@ internal fun RepeatStepButton(
     /** 仅供离线渲染核对长按反馈：真实交互下由手势驱动，调用方不要传 */
     forcePressing: Boolean = false,
 ) {
-    /** 按住态：驱动倍率徽章（抬手即收回）。 */
+    /** 按住态（仅用于离线出图核对，生产徽章在视频居中顶部由 controls.holdActive 驱动）。 */
     var pressing by remember { mutableStateOf(forcePressing) }
-    val reducedMotion = rememberReducedMotion()
     val latestOnStep by rememberUpdatedState(onStep)
     val latestHoldStart by rememberUpdatedState(onHoldStart)
     val latestHoldEnd by rememberUpdatedState(onHoldEnd)
     val latestPressStart by rememberUpdatedState(onPressStart)
     val latestPressEnd by rememberUpdatedState(onPressEnd)
 
-    // 长按反馈按 B 站的做法：**不画进度环**，改成图标旁浮出「倍速播放中」文字提示。
+    // 长按反馈（B 站式倍率徽章）**不画在按钮上**，画在视频区居中顶部（见 VideoPane 里的
+    // HoldSpeedBadge 调用）。放按钮上时徽章比按钮宽，会把这一行的按钮间距推开；
+    // 而且参考图里它本来就在画面顶部的正中。
     //
-    // 为什么弃环：环表达的是「还要按多久才生效」（倒计时），而长按的语义是「按住期间一直
-    // 处于快进态」——两者不是一回事。B 站在播放器上方显示带 ▸▸ 符号的「倍速播放中」，
-    // 表达的是**状态**而非进度，与这里的长按语义一致。
-    //
-    // 数字用属性动画从 1x 推到 holdSpeed（约 260ms）：直接显示 4.0x 会在生效瞬间跳一下，
-    // 而「逐步升上去」正好对应真实的加速过程。
-    val shownSpeed = remember { Animatable(1f) }
-    val holdTargetSpeed = speedForBadge(holdSpeed)
-    LaunchedEffect(pressing) {
-        if (!pressing) {
-            shownSpeed.snapTo(1f)
-        } else {
-            shownSpeed.snapTo(1f)
-            shownSpeed.animateTo(holdTargetSpeed, animationSpec = tween(260, easing = FastOutSlowInEasing))
-        }
-    }
+    // 弃进度环的理由：环表达「还要按多久才生效」（倒计时），长按语义是「按住期间一直处于
+    // 快进态」（状态）——两者不是一回事。
 
-    Box(Modifier.size(34.dp)) {
-        Box(
+    Box(
         Modifier
             .size(34.dp)
             .background(Color.Black.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape)
@@ -1588,34 +1572,8 @@ internal fun RepeatStepButton(
                 }
             },
         contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(18.dp))
-        }
-        // 长按态的文字提示浮在按钮**上方**：B 站的样子（图标旁带 ▸▸ 的「倍速播放中」）。
-        // 放上方而不是替换图标，是为了按住时仍能看到按的是哪个方向键。
-        androidx.compose.animation.AnimatedVisibility(
-            visible = pressing,
-            enter = if (reducedMotion) {
-                androidx.compose.animation.EnterTransition.None
-            } else {
-                fadeIn(tween(120)) + slideInVertically { it / 3 }
-            },
-            exit = if (reducedMotion) {
-                androidx.compose.animation.ExitTransition.None
-            } else {
-                fadeOut(tween(120))
-            },
-            // wrapContentSize(unbounded): 徽章比按钮宽，若不解除约束会把外层 Box 撑到徽章宽度
-            // （离线出图实测 34dp → 234dp），这一行的按钮间距随之被推开
-            modifier = Modifier
-                .wrapContentSize(Alignment.TopCenter, unbounded = true)
-                .offset(y = (-30).dp),
-        ) {
-            HoldSpeedBadge(
-                speed = if (forwardHold) shownSpeed.value else 1f,
-                showSpeed = forwardHold,
-            )
-        }
+    ) {
+        Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -1625,7 +1583,7 @@ internal fun RepeatStepButton(
  * 后退长按语义是「回看」而非倍速，所以 [showSpeed]=false 时不显示数字。
  */
 @Composable
-private fun HoldSpeedBadge(speed: Float, showSpeed: Boolean) {
+internal fun HoldSpeedBadge(speed: Float, showSpeed: Boolean) {
     Row(
         Modifier
             .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50))
@@ -1799,6 +1757,12 @@ data class PerVideoControls(
     val isMuted: Boolean = false,
     /** 长按快进目标倍率（仅用于长按提示徽章显示） */
     val holdSpeed: Float = 1f,
+    /** 正在长按快进（全局任一 tile 长按前进） */
+    val holdActive: Boolean = false,
+    /** 长按方向：true=前进快进（显示倍率），false=后退回看 */
+    val holdForward: Boolean = true,
+    /** 当前长按目标路（只在该路画徽章，多路同框时不会同时出现多个） */
+    val holdSourceId: String? = null,
     val markers: List<com.example.videocompare.session.ObservationMarker> = emptyList(),
     val loopStartMs: Long = -1L,
     val loopEndMs: Long = -1L,
@@ -2345,6 +2309,28 @@ internal fun VideoPane(
                                     ),
                             )
                         }
+                    }
+                    // 长按反馈：**视频区居中顶部**（参考图位置），不是按钮上方。
+                    // 由 controls.holdActive 驱动（全局长按状态实时下发），只在本路是该长按的
+                    // 目标时才显示——多路同框时长按只作用于一路，画在每一路上会同时出现多个。
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = controls.holdActive && controls.holdSourceId == video.id,
+                        enter = if (reducedMotion) {
+                            androidx.compose.animation.EnterTransition.None
+                        } else {
+                            fadeIn(tween(140)) + androidx.compose.animation.expandVertically()
+                        },
+                        exit = if (reducedMotion) {
+                            androidx.compose.animation.ExitTransition.None
+                        } else {
+                            fadeOut(tween(140)) + androidx.compose.animation.shrinkVertically()
+                        },
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+                    ) {
+                        HoldSpeedBadge(
+                            speed = controls.holdSpeed,
+                            showSpeed = controls.holdForward,
+                        )
                     }
                     if (blockedMessage != null || errorMessage != null) {
                         Surface(

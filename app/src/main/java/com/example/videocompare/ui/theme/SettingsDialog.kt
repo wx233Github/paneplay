@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -81,7 +79,6 @@ fun SettingsDialogContent(
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
-    onMarkLog: () -> Unit,
     exportFeedback: String?,
     onDismissExportFeedback: () -> Unit,
     onOpenLicenses: () -> Unit,
@@ -144,7 +141,6 @@ fun SettingsDialogContent(
                     Switch(checked = predictiveBackEnabled, onCheckedChange = onPredictiveBackEnabledChange)
                 }
             }
-            HorizontalDivider()
             SettingsSection("外观") {
                 SettingLabel("明暗模式")
                 ChoicePillGroup(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -153,7 +149,7 @@ fun SettingsDialogContent(
                     }
                 }
                 SettingLabel("配色方案", Modifier.padding(top = 4.dp, bottom = 4.dp))
-                PaletteSwatchGrid(palette) { onPaletteChange(it) }
+                PaletteDotRow(selected = palette, onSelect = onPaletteChange)
                 SettingLabel("屏幕方向", Modifier.padding(top = 4.dp, bottom = 4.dp))
                 ChoicePillGroup(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     listOf(
@@ -165,53 +161,43 @@ fun SettingsDialogContent(
                     }
                 }
             }
-            HorizontalDivider()
             SettingsSection("诊断") {
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    Modifier.fillMaxWidth().padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("崩溃报告", style = MaterialTheme.typography.bodyLarge)
-                        // 副文本改真实状态：无记录时导出按钮置灰却不说明原因（用户报「导不出去」）
-                        Text(
-                            if (crashReportAvailable) "有记录，可导出" else "无记录",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text("崩溃报告", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    // 无记录时按钮置灰而不说明原因会被当成坏了（用户报过「导不出去」），
+                    // 所以状态直接写在按钮左边
+                    Text(
+                        if (crashReportAvailable) "" else "无记录",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     TextButton(onClick = onExportCrashReport, enabled = crashReportAvailable) { Text("导出") }
                 }
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    Modifier.fillMaxWidth().padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("运行日志", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            if (recording) "记录中 · 最近 ${RuntimeLog.CAP} 条" else "手动开启记录 · 最近 ${RuntimeLog.CAP} 条",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked = recording, onCheckedChange = { recording = it })
+                    Text("运行日志", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(
+                        if (recording) "记录中" else "未开启",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    // 状态文字与开关之间要有间距：出图实测两者贴在一起，开关像文字的一部分
+                    Switch(
+                        checked = recording,
+                        onCheckedChange = { recording = it },
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
                     TextButton(
                         onClick = onExportRuntimeLog,
                         enabled = recording,
                     ) { Text("导出") }
                 }
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("打点", style = MaterialTheme.typography.bodyLarge)
-                        Text("取证时标记关键动作，方便日志回看定位", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    TextButton(onClick = onMarkLog, enabled = recording) { Text("打点") }
-                }
             }
-            HorizontalDivider()
             SettingsSection("关于") {
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("版本", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -228,14 +214,18 @@ fun SettingsDialogContent(
                 }
             }
             }
+            // 导出反馈原先弹一层 AlertDialog：导出个日志要点两次「确定」，而且 AGENTS 已记
+            // 「Popup 层级低于 Dialog」——设置页里的反馈必须留在同一个 Dialog 窗口内。
+            // 改内联在「完成」上方：只向下增长、不把上面的行顶走，且不挡任何控件。
             exportFeedback?.let { message ->
-                AlertDialog(
-                    onDismissRequest = onDismissExportFeedback,
-                    title = { Text("诊断导出") },
-                    text = { Text(message) },
-                    confirmButton = {
-                        TextButton(onClick = onDismissExportFeedback) { Text("确定") }
-                    },
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                        .padding(horizontal = 18.dp),
                 )
             }
             // 「完成」固定底部（footer），内容超高时不再被滚动吞掉
@@ -251,13 +241,13 @@ fun SettingsDialogContent(
 
 @Composable
 private fun SettingsSection(title: String, content: @Composable () -> Unit) {
-    Column(Modifier.padding(vertical = 8.dp)) {
+    Column(Modifier.padding(top = 14.dp, bottom = 6.dp)) {
         Text(
             title,
-            style = MaterialTheme.typography.labelLarge.copy(
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-            ),
+            // 分组标题降为次要色小字：主色小标题与页面里所有主色元素抢焦点，
+            // 分组本身不是可操作项（控制面板同一条口径已经走过一遍）
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 6.dp),
         )
         content()
