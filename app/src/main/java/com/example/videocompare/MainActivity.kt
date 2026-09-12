@@ -3007,8 +3007,23 @@ class MainActivity : ComponentActivity() {
         return File(downloads, actualName).absolutePath
     }
 
+    /**
+     * 手动打点：在日志里插一条带上下文的锚点。
+     *
+     * 原实现只写一行 `MARK: 手动打点`——复看日志时不知道该点对应什么状态（哪一路、什么位置、
+     * 在播还是暂停），等于加了标记却没有读数。现在带上逻辑位置、各路位置/状态与漂移计数。
+     */
     private fun markRuntimeLog() {
-        RuntimeLog.log("MARK: 手动打点")
+        val lines = players.take(selectedUris.size).mapIndexed { i, p ->
+            val id = "video-$i"
+            val drift = coordinator.sourcePositionMs(id) - logicalPositionMs
+            "$id=pos${p.currentPosition}ms/drift${drift}ms/state${p.playbackState}"
+        }.joinToString(" ")
+        RuntimeLog.log(
+            "MARK: logical=$logicalPositionMs playing=$isPlaying " +
+                "spdW=${coordinator.driftSpeedWrites} $lines",
+        )
+        statusMessage = "已打点"
     }
 
     fun exportRuntimeLog() {
