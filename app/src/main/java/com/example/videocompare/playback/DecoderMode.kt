@@ -31,5 +31,21 @@ fun videoRenderersFactory(context: Context, mode: DecoderMode): DefaultRenderers
     } else {
         MediaCodecSelector.DEFAULT
     }
-    return DefaultRenderersFactory(context).setMediaCodecSelector(selector)
+    return DefaultRenderersFactory(context)
+        .setMediaCodecSelector(selector)
+        // 纠偏改速走 AudioTrack 原生变速（混音器层），而不是 media3 默认的
+        // 「重采样 PCM → 立即排空音频处理器链」那条路。
+        //
+        // 默认（false）时 DefaultAudioSink.setAudioProcessorPlaybackParameters 只把新参数
+        // 挂到 afterDrainParameters，等下一次喂数据先 drainToEndOfStream() 才生效——即
+        // **每改一次速度就排空一次音频处理器链**（SonicAudioProcessor 状态被 flush，产生
+        // 不连续 → 可听到的破音）。而漂移纠偏每 50ms 一拍、死区只有 20ms，两路 4K HDR
+        // 60fps 的漂移实测长期在 60~250ms 区间来回 → 速度在 1.0↔0.97/1.03 反复改，
+        // 日志 hb 的 skips 以 8~20 次/秒持续增长。
+        //
+        // 开启后参数在 AudioTrack 混音器层即刻生效（官方文档：「take effect more quickly
+        // because they are applied at the audio mixer, rather than at the point of writing
+        // data to the track」），不再排空管线。代价：缓冲区按 MAX_PLAYBACK_SPEED 放大
+        // （几档 100KB 级），且设备若不支持该速度会静默回退（回调会再报一次旧速度）。
+        .setEnableAudioTrackPlaybackParams(true)
 }

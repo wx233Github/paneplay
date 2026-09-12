@@ -1,7 +1,6 @@
 package com.example.videocompare
 
 import android.content.Intent
-import androidx.core.content.FileProvider
 import android.os.Environment
 import java.io.File
 import java.text.SimpleDateFormat
@@ -196,7 +195,6 @@ class MainActivity : ComponentActivity() {
         private const val REFERENCE_STEP_KEY = "reference"
 
         /** 分享导出的临时目录（cacheDir 下） */
-        private const val INTERNAL_EXPORT_DIR = "export"
 
         /** 默认长按速度（×）：2x 起步，兼顾多路解码余量（过高倍率多路会撞解码墙） */
         private const val DEFAULT_HOLD_SPEED = 2f
@@ -661,26 +659,6 @@ class MainActivity : ComponentActivity() {
     // 诊断导出反馈：显示在设置页内部，3.5s 自动清除
     var exportFeedback by mutableStateOf<String?>(null)
         private set
-
-    /**
-     * 导出=系统分享（ACTION_SEND，直接发微信/邮件），FileProvider 提供内容 URI。
-     * 写 cacheDir/export/<name> + 时间戳文件名，分享成功即视为导出。
-     */
-    private fun shareExport(name: String, content: String) {
-        val dir = File(cacheDir, INTERNAL_EXPORT_DIR)
-        runCatching { dir.mkdirs() }
-        val file = File(dir, name)
-        val written = runCatching { file.writeText(content) }.isSuccess
-        if (!written) { exportFeedback = "导出失败：无法写入临时文件"; return }
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, name)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivity(Intent.createChooser(send, "分享诊断文件"))
-    }
 
     private val pickVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         crashReporter.record("picker:return count=${uris.size}")
@@ -2216,9 +2194,14 @@ class MainActivity : ComponentActivity() {
                         val heapMaxMb = rt.maxMemory() shr 20
                         // skips=纠偏变速被节流跳过的次数：破音取证（改速会排空音频管线）。
                         // 计数必须落日志才算取证——上一轮加了计数器却没接输出，等于没有读数。
+                        // skips=被节流拦下的改速次数，writes=真正下发到播放器的改速次数。
+                        // 每次下发都会排空音频管线（破音）；skips 持续增长说明漂移在阈値附近抖动。
+                        // 计数必须落日志才算取证——上一轮加了计数器却没接输出，等于没有读数。
                         val skips = coordinator.driftSpeedSkips
+                        val speedWrites = coordinator.driftSpeedWrites
                         RuntimeLog.log(
-                            "hb pos=$logicalPositionMs heap=$heapMb/$heapMaxMb skips=$skips $hb",
+                            "hb pos=$logicalPositionMs heap=$heapMb/$heapMaxMb " +
+                                "skips=$skips spdW=$speedWrites $hb",
                         )
                         // 归因读数降频：Debug.getMemoryInfo 读 /proc/self/smaps，且它自己占了主线程
                         // 采样 33~50%（hot 行实锤），每 2.5s 一次是纯浪费；每 4 拍（约 10s）足够看趋势。
@@ -2975,38 +2958,40 @@ class MainActivity : ComponentActivity() {
             statusMessage = "无崩溃记录（本次未捕获系统级异常退出）"
             return
         }
-        lifecycleScope.launch(Dispatchers.IO) {
-            val path = runCatching {
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-                    // 显式落到 Download/，导出后给用户回一份可照抄的绝对路径
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                }
-                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: return@runCatching null
-                contentResolver.openOutputStream(uri)?.use { it.write(report.toByteArray()) }
-                exportedFilePath(uri, name)
-            }.getOrNull()
-            withContext(Dispatchers.Main) {
-                // 反馈必须走设置 Dialog 自己的 exportFeedback（Dialog 窗口内的 AlertDialog）。
-                // 写 statusMessage 不行：它的宿主 TopLevelSnackbarHost 是 Popup，层级低于
-                // Dialog 窗口（AGENTS 已记），设置页开着时提示被整个盖住等于没提示。
-                exportFeedback = if (path != null) {
-                    "崩溃报告已导出\n完整路径：$path"
-                } else {
-                    "崩溃报告导出失败"
-                }
+        lifecycleScope.launch(Dispatchers.Main) {
+            val path = writeToDownloads(name, report)
+            // 反馈必须走设置 Dialog 自己的 exportFeedback（Dialog 窗口内的 AlertDialog）。
+            // 写 statusMessage 不行：它的宿主 TopLevelSnackbarHost 是 Popup，层级低于
+            // Dialog 窗口（AGENTS 已记），设置页开着时提示被整个盖住等于没提示。
+            exportFeedback = if (path != null) {
+                "崩溃报告已导出\n完整路径：$path"
+            } else {
+                "崩溃报告导出失败"
             }
         }
     }
 
     /**
-     * 导出后的真实绝对路径（用于提示里给用户照抄）。
+     * 写到 Download/，返回可照抄的绝对路径（挂起在 IO 线程）。
      *
-     * MediaStore 遇到同名会**自动改名**（追加 (1)、(2)…），所以必须回读落在库里的
-     * DISPLAY_NAME，不能拿我们请求的名字拼——拼出来的是个不存在的路径。
+     * 必须回读 DisPLAY_NAME 而不是用请求名拼路径：MediaStore 遇到同名会自动改名
+     * （追加 "(1)"），拼出来的路径指向一个不存在的文件。
      */
+    private suspend fun writeToDownloads(name: String, content: String): String? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return@runCatching null
+                contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) }
+                exportedFilePath(uri, name)
+            }.getOrNull()
+        }
+
     @Suppress("DEPRECATION")
     private fun exportedFilePath(uri: Uri, fallbackName: String): String {
         val actualName = runCatching {
@@ -3039,9 +3024,16 @@ class MainActivity : ComponentActivity() {
                 appendLine(report)
             }
         }
-        shareExport(name, content)
-        com.example.videocompare.diagnostics.RuntimeLog.clear()
-        exportFeedback = "运行日志已导出（含崩溃报告），记录已停止"
+        // 落到 Download/ 固定目录（原走分享选择器，落点每次不定，脚本取不到）
+        lifecycleScope.launch(Dispatchers.Main) {
+            val path = writeToDownloads(name, content)
+            com.example.videocompare.diagnostics.RuntimeLog.clear()
+            exportFeedback = if (path != null) {
+                "运行日志已导出\n完整路径：$path"
+            } else {
+                "运行日志导出失败"
+            }
+        }
     }
 
     /** 导出头：设备/系统/会话上下文，让日志脱离手机也能读因果 */

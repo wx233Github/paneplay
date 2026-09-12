@@ -475,10 +475,15 @@ class PlaybackCoordinator(
         player.playbackSpeed = value
         lastDriftSpeedValue[player.sourceId] = value
         lastDriftSpeedAtMs[player.sourceId] = nowMs
+        driftSpeedWrites += 1
     }
 
     /** 被节流跳过的纠偏改速次数（诊断：证明抖动确实存在，而不是靠猜）。 */
     var driftSpeedSkips: Int = 0
+        private set
+
+    /** 真正下发到播放器的纠偏改速次数：每次都会排空音频管线，是破音的读数量纲。 */
+    var driftSpeedWrites: Int = 0
         private set
 
     private fun canReseek(sourceId: String, nowMs: Long): Boolean {
