@@ -2973,7 +2973,9 @@ class MainActivity : ComponentActivity() {
         }.getOrDefault(false)
         val previewBytes = seekPreviewCache.approximateByteCount() shr 20
         val thumbBytes = HomeScreenThumbnailCacheSize() shr 20
-        return "mem pss=${info.totalPss shr 10}M java=${stat("summary.java-heap")}M " +
+        // logQ=写盘队列积压：日志开着时这是 Java 堆增长的直接嫌疑（无界队列 + 每行一次文件开关）
+        val logQueue = com.example.videocompare.diagnostics.RuntimeLog.queueDepth()
+        return "mem pss=${info.totalPss shr 10}M java=${stat("summary.java-heap")}M logQ=$logQueue " +
             "native=${stat("summary.native-heap")}M graphics=${stat("summary.graphics")}M " +
             "code=${stat("summary.code")}M a11y=$accessibility " +
             "preview=${previewBytes}M thumb=${thumbBytes}M players=${players.size}"

@@ -37,9 +37,17 @@ object RuntimeLog {
             // 手动开关语义=每会话重来：启动清空历史文件
             runCatching { f.delete() }
             logFile = f
-            writerExecutor = Executors.newSingleThreadExecutor { r ->
+            // 队列上界：默认的 LinkedBlockingQueue 是**无界**的，写盘跟不上就无限积压。
+            // 满了直接丢新行（诊断日志丢行可接受，OOM 不可接受）。
+            writerExecutor = java.util.concurrent.ThreadPoolExecutor(
+                1,
+                1,
+                0L,
+                java.util.concurrent.TimeUnit.MILLISECONDS,
+                java.util.concurrent.ArrayBlockingQueue(256),
+            ) { r ->
                 Thread(r, "runtime-log-writer").apply { isDaemon = true }
-            }
+            }.apply { setRejectedExecutionHandler(java.util.concurrent.ThreadPoolExecutor.DiscardPolicy()) }
         }
     }
 
@@ -60,6 +68,16 @@ object RuntimeLog {
             }
         }
     }
+
+    /**
+     * 内存态读；**不隐藏落盘队列的积压**（做诊断探针时最容易漏的一环）。
+     *
+     * 真机上开日志后 OOM，两次栈都落在 GC 后的分配失败（`<1% of heap free after GC`）。
+     * 「谁在占堆」的第一嫌疑是这个单线程写盘队列：日志 3.1 行/秒 + 每次 `f.appendText`
+     * 都新建一个 FileOutputStream/Writer 并打开关闭文件，在低内存设备上跟随不上就积压；
+     * R8 下只看到 `Log.i` 说明末尾那批是播放器内部打的，积压时它也跟着进来。
+     */
+    fun queueDepth(): Int = writerExecutor?.let { ex -> (ex as? java.util.concurrent.ThreadPoolExecutor)?.queue?.size ?: 0 } ?: 0
 
     /** 读文件尾部 [CAP] 行（保顺序）；文件不存在退回内存。 */
     fun dump(): String {
@@ -82,6 +100,9 @@ object RuntimeLog {
     /** 清空内存与文件；设置页导出成功后调用，并关开关。 */
     fun clear() {
         synchronized(lock) { lines.clear() }
+        // 关日志时必须把积压排空：积压的是待写行的闭包，留着就是占堆对象，而且
+        // 会继续往刚删掉的文件里写。clear 语义 = 停止并清空（设置页「导出后停止」）。
+        (writerExecutor as? java.util.concurrent.ThreadPoolExecutor)?.queue?.clear()
         logFile?.delete()
         enabled = false
     }

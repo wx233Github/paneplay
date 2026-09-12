@@ -132,6 +132,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -169,7 +174,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
@@ -1472,8 +1476,11 @@ internal fun WorkspaceToolbar(
     }
 }
 
+/** 长按进入 hold 的阈值：进度环走满这段时间即触发长按（与手势里的 delay 同源）。 */
+private const val HOLD_TRIGGER_MS = 350L
+
 @Composable
-private fun RepeatStepButton(
+internal fun RepeatStepButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     contentDescription: String,
     onStep: () -> Unit,
@@ -1485,12 +1492,37 @@ private fun RepeatStepButton(
     onPressEnd: (() -> Unit)? = null,
     /** 长按仍需连发 onStep 的模式（后退 & 暂停态前进降级逐跳） */
     holdRepeats: Boolean = true,
+    /** 仅供离线渲染核对进度环：真实交互下由手势驱动，调用方不要传 */
+    forcePressing: Boolean = false,
 ) {
+    /** 按住态：驱动长按进度环（抬手/长按生效即退回 0）。 */
+    var pressing by remember { mutableStateOf(forcePressing) }
     val latestOnStep by rememberUpdatedState(onStep)
     val latestHoldStart by rememberUpdatedState(onHoldStart)
     val latestHoldEnd by rememberUpdatedState(onHoldEnd)
     val latestPressStart by rememberUpdatedState(onPressStart)
     val latestPressEnd by rememberUpdatedState(onPressEnd)
+
+    // 长按进度环：主流长按反馈（按住时描边从 0 走到满 = 距离 hold 生效的剩余时间）。
+    // 原实现长按 350ms 内**零视觉反馈**——按下去画面只可能过 350ms 才“突然”变速，
+    // 用户不知道按住有没有生效、还要按多久。
+    val progress = remember { Animatable(0f) }
+    // 与图标同为白色：视频底色深浅不定，白环在两种底上都读得出（项目只允许单一强调色，
+    // 而强调色铺在视频上对比不足）
+    val progressTint = Color.White.copy(alpha = 0.9f)
+    // 受控收起：hold 已生效（或抬手）时立刻退回 0，不等动画自己走完
+    LaunchedEffect(pressing) {
+        if (!pressing) {
+            progress.snapTo(0f)
+        } else {
+            progress.snapTo(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(HOLD_TRIGGER_MS.toInt(), easing = LinearEasing),
+            )
+        }
+    }
+
     Box(
         Modifier
             .size(34.dp)
@@ -1507,18 +1539,23 @@ private fun RepeatStepButton(
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         latestPressStart?.invoke()
+                        pressing = true
                         var holdStarted = false
                         var repeated = false
                         val repeatJob = launch {
-                            delay(350)
+                            delay(HOLD_TRIGGER_MS)
                             latestHoldStart?.invoke()
                             holdStarted = true
+                            // 长按已生效：进度环留在满格（=“已进入长按态”，主流长按反馈的收尾形态），
+                            // 抬手才由 finally 的 pressing=false 收回
                             if (!holdRepeats && latestHoldStart != null) return@launch
                             repeated = true
                             while (isActive) {
                                 latestOnStep()
-                                delay(350)
+                                delay(HOLD_TRIGGER_MS)
                             }
+                            // 说明：连发间隔沿用 HOLD_TRIGGER_MS（原实现也是 350ms 字面量），
+                            // 后退=暂停态逐跳回看、暂停态前进降级逐跳都依赖这个节奏
                         }
                         var released = false
                         try {
@@ -1534,6 +1571,7 @@ private fun RepeatStepButton(
                             }
                         } finally {
                             repeatJob.cancel()
+                            pressing = false
                             latestPressEnd?.invoke()
                             // 根因兜底：即使协程在持按中被取消（控制层离组/重组/自动隐藏），
                             // hold-end 也必须在 finally 触发，否则变速状态(速度/静音/音频)永不还原 → 残留
@@ -1546,6 +1584,35 @@ private fun RepeatStepButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(18.dp))
+        if (pressing) {
+            Canvas(Modifier.size(34.dp)) {
+                val strokePx = 2.5.dp.toPx()
+                // 内缩半个线宽：drawArc 默认按整块尺寸算椭圆，描边会有一半落在 34dp 之外被裁掉
+                val inset = strokePx / 2f
+                val arcTopLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                // 底轨（半透明黑）：白进度环落在浅色画面（雪景/白墙）上会看不清，
+                // 底轨保证两种底色下环的位置都可读——这是主流长按反馈的标准做法
+                drawArc(
+                    color = Color.Black.copy(alpha = 0.35f),
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+                drawArc(
+                    color = progressTint,
+                    startAngle = -90f,
+                    sweepAngle = 360f * progress.value,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+            }
+        }
     }
 }
 
