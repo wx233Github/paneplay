@@ -2183,14 +2183,30 @@ internal fun VideoPane(
                     // 徽章与性能条同处顶部 Column：性能条天然贴徽章底流动（弃硬编码 top=30 对位，
                     // 徽章显隐/高度变化都能自动跟随；单开性能条时紧贴顶部）
                     val badgeShown = VideoOverlayPolicy.shouldShow(isEnabled = isVideoOverlayEnabled)
-                    Column(Modifier.align(Alignment.TopStart)) {
-                        if (badgeShown) {
+                    // 独立路单独一枚（标识关时跟控件显隐，与徽章同一条淡入淡出）：见 VideoOverlayPolicy
+                    val detachedOnlyShown = !badgeShown && VideoOverlayPolicy.shouldShowDetachedBadge(
+                        isEnabled = false,
+                        detached = controls.isSourceDetached(video.id),
+                        controlsVisible = showSurfaceControls,
+                    )
+                    val overlayAlpha by androidx.compose.animation.core.animateFloatAsState(
+                        targetValue = if (badgeShown || detachedOnlyShown) 1f else 0f,
+                        animationSpec = if (reducedMotion) androidx.compose.animation.core.snap()
+                        else androidx.compose.animation.core.tween(180),
+                        label = "detachedBadgeAlpha",
+                    )
+                    Column(
+                        Modifier.align(Alignment.TopStart).graphicsLayer { alpha = overlayAlpha },
+                    ) {
+                        if (badgeShown || detachedOnlyShown) {
                             VideoMetadataOverlay(
                                 video,
                                 onRoleChange,
-                                interactive = controls.enabled,
-                                // 异步路常显「独立」，不再依赖性能覆盖才可见
+                                // 淡出中不让点击穿透到角色弹窗
+                                interactive = controls.enabled && overlayAlpha > 0.5f,
+                                // 标识条开着时并入同一行；只显独立时该行只剩「● · 独立」
                                 detached = controls.isSourceDetached(video.id),
+                                hideDetails = detachedOnlyShown,
                             )
                         }
                         if (performanceOverlayEnabled) {
@@ -2348,9 +2364,11 @@ internal fun VideoMetadataOverlay(
     onRoleChange: (String, SourceRole) -> Unit,
     interactive: Boolean = true,
     detached: Boolean = false,
+    /** 只显示「独立」标记（视频标识关闭、控件可见时）：省略参数详情，徽章只占角色点+独立 */
+    hideDetails: Boolean = false,
 ) {
     var showRoleDialog by remember(video.id) { mutableStateOf(false) }
-    val details = video.metadata?.let { m ->
+    val allDetails = video.metadata?.let { m ->
         val base = VideoMetadataLabel.format(
             m.width, m.height, m.mimeType, m.frameRate,
             // 只用容器元数据声明码率（用户拍板：不做实时/平均覆盖）
@@ -2367,6 +2385,7 @@ internal fun VideoMetadataOverlay(
     }
         ?: video.player.videoSize.height.takeIf { it > 0 }?.let { "${it}p" }
         ?: ""
+    val details = if (hideDetails) "" else allDetails
     // 徽标统一●；色系区分角色：参考青/超分橙/补帧粉/未分配灰（参考不再有文字，靠色系+固定位呈现）
     Row(
         Modifier.fillMaxWidth().padding(start = 10.dp, top = 6.dp, end = 10.dp, bottom = 10.dp),
@@ -2384,8 +2403,20 @@ internal fun VideoMetadataOverlay(
                 if (details.isNotEmpty()) {
                     Text(" · $details", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
                 }
-                // 异步路常显独立标记（拍板：不依赖性能覆盖可见）
-                if (detached) {
+                // 独立标记并入标识条同一行；淡入淡出避免整条徽章跳（开关/控件显隐时）
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = detached,
+                    enter = androidx.compose.animation.fadeIn(
+                        animationSpec = androidx.compose.animation.core.tween(180),
+                    ) + androidx.compose.animation.expandHorizontally(
+                        animationSpec = androidx.compose.animation.core.tween(180),
+                    ),
+                    exit = androidx.compose.animation.fadeOut(
+                        animationSpec = androidx.compose.animation.core.tween(140),
+                    ) + androidx.compose.animation.shrinkHorizontally(
+                        animationSpec = androidx.compose.animation.core.tween(140),
+                    ),
+                ) {
                     Text(" · 独立", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 }
             }

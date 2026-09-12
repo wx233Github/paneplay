@@ -648,6 +648,14 @@ private fun CroppedComparisonSurface(
                     onRoleChange = onRoleChange,
                     showBadge = true,
                     interactive = controls.enabled,
+                    detached = controls.isSourceDetached(video.id),
+                    // 裁剪模式的控制层是「选中该格才出现」，故控件可见性用 isSelected+zoneControlsVisible
+                    detachedOnlyShown = !VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled) &&
+                        VideoOverlayPolicy.shouldShowDetachedBadge(
+                            isEnabled = false,
+                            detached = controls.isSourceDetached(video.id),
+                            controlsVisible = isSelected && zoneControlsVisible,
+                        ),
                 )
                 if (isSelected && controls.enabled && zoneControlsVisible) {
                     ZoneLightControls(
@@ -729,6 +737,9 @@ private fun CroppedVideoPane(
     onRoleChange: (String, SourceRole) -> Unit,
     showBadge: Boolean = true,
     interactive: Boolean = true,
+    detached: Boolean = false,
+    /** 独立标识单独显示（视频标识关闭、控件可见时）：与逐路排版同一三态规则 */
+    detachedOnlyShown: Boolean = false,
 ) {
     var roiStart by remember(video.id) { mutableStateOf<Offset?>(null) }
     var roiEnd by remember(video.id) { mutableStateOf<Offset?>(null) }
@@ -789,8 +800,15 @@ private fun CroppedVideoPane(
         // 不再 align(BottomCenter) 拖到底部造成「两个条一上一下」
         val badgeShown = showBadge && VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled)
         Column(Modifier.align(Alignment.TopStart)) {
-            if (badgeShown) {
-                VideoMetadataOverlay(video, onRoleChange, interactive = interactive)
+            if (badgeShown || detachedOnlyShown) {
+                VideoMetadataOverlay(
+                    video,
+                    onRoleChange,
+                    interactive = interactive,
+                    // 原先这条路径根本没传 detached：裁剪/整帧模式下独立路没有标记
+                    detached = detached,
+                    hideDetails = detachedOnlyShown,
+                )
             }
             if (performanceOverlayEnabled) {
                 PerformanceStrip(

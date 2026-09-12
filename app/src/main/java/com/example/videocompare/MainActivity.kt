@@ -867,7 +867,7 @@ class MainActivity : ComponentActivity() {
                 HomeScreen(
                     onSelectVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
                     sessions = homeSessions,
-                    crashReportAvailable = crashReporter.hasReport(),
+                    crashReportAvailable = crashReporter.hasExportableReport(),
                     onExportCrashReport = ::exportCrashReport,
                     onExportRuntimeLog = ::exportRuntimeLog,
                     onMarkLog = ::markRuntimeLog,
@@ -1126,7 +1126,7 @@ class MainActivity : ComponentActivity() {
                             palette = p
                             getPreferences(MODE_PRIVATE).edit().putString("app_palette", p.name).apply()
                         },
-                        crashReportAvailable = crashReporter.hasReport(),
+                        crashReportAvailable = crashReporter.hasExportableReport(),
                         onExportCrashReport = ::exportCrashReport,
                         onExportRuntimeLog = ::exportRuntimeLog,
                         onMarkLog = ::markRuntimeLog,
@@ -1632,8 +1632,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * 是否给缓冲保守档（64MB/路）。只认确定重载的源：像素 ≥ 4MP（3168×1440/3840×2160 命中，
-     * 2560×1440 不命中）或 HDR/DV。未知 metadata 不臆断为高码率（AGENTS 预检口径）。
+     * 是否走缓冲保守档（maxBuffer 夹回 10s）。只认确定重载的源：像素 ≥ 4MP（3168×1440 /
+     * 3840×2160 命中，2560×1440 不命中）或 HDR/DV。未知 metadata 不臆断（AGENTS 预检口径）。
      */
     private val conservativeBufferNeeded: Boolean
         get() = selectedUris.any { uri ->
@@ -1647,22 +1647,22 @@ class MainActivity : ComponentActivity() {
         }
 
     private fun createExoPlayer(): ExoPlayer {
-        // 缓冲策略参考 ExoPlayer 官方 issue #4014 与 Akamai 分析：
-        // 1) min == max（drip-style）避免 bursty 反复装满/耗尽导致的 rebuffer；
-        // 2) max ≥ 2 个 GOP（720p GOP 常见 2~4 秒），否则 seek 后一个 GOP 都放不下会无限停滞；
-        // 3) 缓冲参数：min 10s / max 50s。min=max 的旧配方是 bursty 行为（装满 10s 立刻停、
-        //    耗尽再装），且 10s 高的上限在播放速度 >1 时会被 media3 当作「缓冲需求上限」
-        //    （shouldContinueLoading 里 minBufferUs 按速度放大后又被 maxBufferUs 夹住），
-        //    8x 长按快进时缓冲深度被压到 10s 播放量。max 放开到 50s（官方默认）让高速
-        //    快进与 4K 高码率有空间，实际缓冲量仍由下面的字节上限约束。
-        // 4) targetBufferBytes 按分辨率两档（largeHeap 已开）：16MB 只够 1080p 缓冲约 40s，
-        //    4K 高码率（15Mbps）下 10s 就要 19MB，字节顶比时长顶先到 → 4K 路周期性重缓冲。
-        //    保守档只认确定 4K 级的源（像素 ≥ 4MP 或 HDR/DV），未知 metadata 不按高码率臆断
-        //    （AGENTS：未知 metadata 交给 Media3 尝试）。改分辨率需重建播放器，故读缓存值。
-        val conservativeBufferBytes = if (conservativeBufferNeeded) 64 * 1024 * 1024 else 16 * 1024 * 1024
+        // 缓冲策略：保守档（4K 级/HDR）与常规档分开。
+        //
+        // 常规档 min 10s / max 50s：min=max 的旧配方是 bursty（装满 10s 立刻停、耗尽再装），
+        // 且 media3 的 DefaultLoadControl.shouldContinueLoading 在 playbackSpeed>1 时会把
+        // minBufferUs 按倍率放大（Util.getMediaDurationForPlayoutDuration = duration×speed），
+        // 旧的 maxBuffer=10s 会把 8x 长按快进的缓冲深度夹到 10s 播放量。max 放开到 50s
+        // （官方默认值）解决这条。
+        //
+        // 保守档必须夹回 10s：4x 长按时长按会给**全体路**设 4x（restoreAllSpeedsTo），
+        // 此时 minBuffer 放大到 min(10s×4, max)——max 若 50s 就是 40s。4K 15Mbps 下
+        // 40s ≈ 75MB/路，两路 4K 叠加解码器缓冲直接压爆堆（用户实测：两路 4K @4x 崩溃）。
+        // 4K 的瓶颈本来就是解码墙（实测 3168×1440 仅 2.3fps），深缓冲无收益，夹回 10s。
+        val (minBufferMs, maxBufferMs) = if (conservativeBufferNeeded) 10_000 to 10_000 else 10_000 to 50_000
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(10_000, 50_000, 1_000, 5_000)
-            .setTargetBufferBytes(conservativeBufferBytes)
+            .setBufferDurationsMs(minBufferMs, maxBufferMs, 1_000, 5_000)
+            .setTargetBufferBytes(16 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         // 多路加载检查间隔调小：默认 1MB 的检查粒度在并发加载时反应迟钝，官方建议降到 KB 级
@@ -2898,10 +2898,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun exportCrashReport() {
-        val report = crashReporter.read()
+        val report = crashReporter.exportableReport()
         val name = "crash-report-${System.currentTimeMillis()}.txt"
-        if (report.isNullOrBlank()) {
-            statusMessage = "无崩溃报告"
+        if (report.isBlank()) {
+            statusMessage = "无崩溃记录（本次未捕获系统级异常退出）"
             return
         }
         lifecycleScope.launch(Dispatchers.IO) {
@@ -2933,7 +2933,8 @@ class MainActivity : ComponentActivity() {
             appendLine(runtimeLogContextHeader())
             appendLine("--- 运行日志 ---")
             appendLine(com.example.videocompare.diagnostics.RuntimeLog.dump())
-            crashReporter.read()?.let { report ->
+            // 用 exportableReport：native 崩溃/低内存被杀没有 Java 栈，回落系统级退出摘要
+            crashReporter.exportableReport().takeIf { it.isNotBlank() }?.let { report ->
                 appendLine("--- 崩溃报告 ---")
                 appendLine(report)
             }

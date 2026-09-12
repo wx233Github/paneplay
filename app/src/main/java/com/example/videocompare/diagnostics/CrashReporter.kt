@@ -13,6 +13,9 @@ class CrashReporter(private val context: Context) {
     private val preferences = context.getSharedPreferences("crash_report", Context.MODE_PRIVATE)
     private val events = ArrayDeque<String>()
 
+    /** 最近一次系统级退出摘要；无 Java 崩溃栈时它是唯一的取证来源。 */
+    private var recentSystemExit: String? = null
+
     fun record(event: String) {
         if (events.size >= 40) events.removeFirst()
         events.addLast(event)
@@ -27,13 +30,32 @@ class CrashReporter(private val context: Context) {
         }
     }
 
-    /** 上报最近一次系统级异常退出（ANR / 崩溃 / 低内存杀死），不依赖任何第三方。 */
+    /**
+     * 采集系统级异常退出（ANR / 崩溃 / native 崩溃 / 低内存杀死）。
+     *
+     * pid 必须传 0（整个应用的历史退出原因）：传 `Process.myPid()` 查的是「当前活着这个
+     * pid 的旧记录」，被系统 SIGKILL 的那次 pid 不同 → 永远查不到（用户报「崩溃报告导不出」
+     * 的根因之一）。native abort / 低内存被杀也不走 Java 的 uncaught handler，
+     * 只有这条路能拿到。
+     */
     private fun recordRecentSystemExit() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
-        val info = manager.getHistoricalProcessExitReasons(context.packageName, android.os.Process.myPid(), 5)
-            .firstOrNull { it.reason != ApplicationExitInfo.REASON_USER_REQUESTED } ?: return
-        record("上次系统级退出: ${systemExitReason(info.reason)} @${info.timestamp}")
+        val infos = runCatching {
+            manager.getHistoricalProcessExitReasons(context.packageName, 0, 5)
+        }.getOrDefault(emptyList())
+        val info = infos.firstOrNull { it.reason != ApplicationExitInfo.REASON_USER_REQUESTED } ?: return
+        recentSystemExit = systemExitSummary(info)
+        record("上次系统级退出: $recentSystemExit")
+    }
+
+    private fun systemExitSummary(info: ApplicationExitInfo): String {
+        val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date(info.timestamp))
+        return buildString {
+            append(systemExitReason(info.reason)).append(" @").append(time)
+            if (info.description != null) append(" · ").append(info.description)
+            append(" (pid ").append(info.pid).append(')')
+        }
     }
 
     private fun systemExitReason(reason: Int): String = when (reason) {
@@ -47,6 +69,15 @@ class CrashReporter(private val context: Context) {
     fun hasReport(): Boolean = preferences.contains(KEY)
 
     fun read(): String? = preferences.getString(KEY, null)
+
+    /**
+     * 导出/展示用报告：Java 崩溃栈优先；无栈时回落到系统级退出摘要。
+     * native 崩溃与低内存被杀没有 Java 栈，以往这里返回 null → 导出按钮置灰、无从取证。
+     */
+    fun exportableReport(): String =
+        read() ?: recentSystemExit?.let { "无 Java 崩溃栈（native 崩溃或系统杀死）\n系统级退出: $it" } ?: ""
+
+    fun hasExportableReport(): Boolean = exportableReport().isNotBlank()
 
     fun clear() {
         preferences.edit().remove(KEY).apply()

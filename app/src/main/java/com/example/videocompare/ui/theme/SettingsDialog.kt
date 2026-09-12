@@ -173,8 +173,12 @@ fun SettingsDialogContent(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("崩溃报告", style = MaterialTheme.typography.bodyLarge)
-                        // 基准恒显「最近 1 条」副文本，无报告时也显示
-                        Text("最近 1 条", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // 副文本改真实状态：无记录时导出按钮置灰却不说明原因（用户报「导不出去」）
+                        Text(
+                            if (crashReportAvailable) "有记录，可导出" else "无记录",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     TextButton(onClick = onExportCrashReport, enabled = crashReportAvailable) { Text("导出") }
                 }
