@@ -314,6 +314,39 @@ internal fun ControlDrawerPanel(
                         }
                     }
                 }
+                if (loopRanges.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "清除全部预设并退出循环",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        RowIconButton(Icons.Default.DeleteSweep, "清除全部预设并退出循环", onClick = onClearLoop)
+                    }
+                }
+                // 反馈行回到最初版位置：同步区最下层（循环列表 + 清除行之后）。
+                // 不放卡片之内是因为折叠卡是垂直顺序布局，插在列表中间一出现就把后续内容推下去。
+                panelMessage?.let { message ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            message,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f).padding(start = 6.dp),
+                        )
+                        panelMessageAction?.let { actionLabel ->
+                            TextButton(onClick = onPanelMessageAction) {
+                                Text(actionLabel, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
             }
             }
 
@@ -412,23 +445,6 @@ internal fun ControlDrawerPanel(
             ) {
             SwitchSetting("视频标识与参数", hint = "角色、分辨率、编码", checked = isVideoOverlayEnabled, onChange = onVideoOverlayEnabledChange)
             SwitchSetting("性能标识", hint = "fps 与漂移", checked = performanceOverlayEnabled, onChange = onPerformanceOverlayEnabledChange)
-            }
-            // 反馈行归控制面板、不属任何卡片：插在循环列表内时（卡片内垂直顺序布局）
-            // 提示一出现就会把下面的卡整体推下去 = 用户报的「ui 退位」。
-            panelMessage?.let { message ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    panelMessageAction?.let { actionLabel ->
-                        TextButton(onClick = onPanelMessageAction) {
-                            Text(actionLabel, style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
             }
         }
     }

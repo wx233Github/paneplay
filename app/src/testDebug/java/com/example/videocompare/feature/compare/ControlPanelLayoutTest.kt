@@ -84,11 +84,28 @@ class ControlPanelLayoutTest {
 
     private fun renderPanel() = renderAtFontScale(1f)
 
+    /** 反馈行在屏时的同步卡形态：验证它出现后同步卡内后续内容不被推出卡外。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun panelWithPanelMessageFull() {
+        renderAtFontScale(
+            1f,
+            "build/roborazzi/panel-message-full.png",
+            panelMessage = "已删除循环 1",
+            panelMessageAction = "撤销",
+        )
+    }
+
     /**
      * 渲染面板。[fontScale] 用来模拟 125%/150%/200% 系统字阶：本项目 AGENTS 要求
      * UI 验证必须含字阶，而固定高度行与长文案正是在放大后才露问题的。
      */
-    private fun renderAtFontScale(fontScale: Float, capturePath: String? = null) {
+    private fun renderAtFontScale(
+        fontScale: Float,
+        capturePath: String? = null,
+        panelMessage: String? = null,
+        panelMessageAction: String? = null,
+    ) {
         composeRule.setContent {
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalDensity provides
@@ -121,8 +138,8 @@ class ControlPanelLayoutTest {
                             onDeleteLoop = {},
                             onClearLoop = {},
                             sourceCount = 4,
-                            panelMessage = null,
-                            panelMessageAction = null,
+                            panelMessage = panelMessage,
+                            panelMessageAction = panelMessage?.let { "撤销" },
                             onPanelMessageAction = {},
                             onStepChange = {},
                             onStepFramesChange = {},
