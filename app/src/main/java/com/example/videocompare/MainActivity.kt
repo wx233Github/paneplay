@@ -2,6 +2,7 @@ package com.example.videocompare
 
 import android.content.Intent
 import androidx.core.content.FileProvider
+import android.os.Environment
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -2185,7 +2186,13 @@ class MainActivity : ComponentActivity() {
                                 "${ht?.renderedFps?.let { "%.0f".format(it) } ?: "-"}fps" +
                                 "(src:${srcFps?.let { "%.0f".format(it) } ?: "?"})"
                         }.joinToString(" ")
-                        RuntimeLog.log("hb pos=$logicalPositionMs $hb")
+                        // 堆读数随心跳落盘：崩溃报告只有崩溃点那一帧的 footprint，
+                        // 无法区分「持续泄漏」与「播放正常占用」；带 heap 的时间线才能定案。
+                        val rt = Runtime.getRuntime()
+                        val heapMb = (rt.totalMemory() - rt.freeMemory()) shr 20
+                        val heapMaxMb = rt.maxMemory() shr 20
+                        RuntimeLog.log("hb pos=$logicalPositionMs heap=$heapMb/$heapMaxMb $hb")
+                        RuntimeLog.log(memoryAttributionLine())
                         // 重组计数：与心跳同频（2.5s）。某层计数接近「帧率×2.5」即说明它每帧重组
                         com.example.videocompare.diagnostics.RecompositionProbe.drain()?.let {
                             RuntimeLog.log("recomp $it")
@@ -2897,6 +2904,37 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * 内存**归因**读数（每心跳一行）。
+     *
+     * 崩溃报告只有崩溃那一瞬的 footprint：`Failed to allocate a 40 byte allocation ...
+     * <1% of heap free after GC` 说明堆被**存活对象**占满，但看不出占的是哪一类。
+     * 本机无 Profiler，这里用系统自带的分类统计直接给答案：
+     * - `graphics` 大 → 位图/Surface（预览帧、缩略图、PlayerView 表面）；
+     * - `java` 大 → 堆对象（无界集合/状态）；
+     * - `native` 大 → 解码器与原生缓冲（ExoPlayer/MediaCodec）；
+     * - `a11y` 打开 → Compose 每帧给整棵语义树建快照（崩溃点正在 `updateSemanticsNodesCopyAndPanes`）。
+     */
+    private fun memoryAttributionLine(): String {
+        val info = android.os.Debug.MemoryInfo()
+        runCatching { android.os.Debug.getMemoryInfo(info) }
+        fun stat(key: String) = info.getMemoryStat(key).toLongOrNull()?.div(1024) ?: -1L
+        val accessibility = runCatching {
+            (getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)
+                ?.isEnabled == true
+        }.getOrDefault(false)
+        val previewBytes = seekPreviewCache.approximateByteCount() shr 20
+        val thumbBytes = HomeScreenThumbnailCacheSize() shr 20
+        return "mem pss=${info.totalPss shr 10}M java=${stat("summary.java-heap")}M " +
+            "native=${stat("summary.native-heap")}M graphics=${stat("summary.graphics")}M " +
+            "code=${stat("summary.code")}M a11y=$accessibility " +
+            "preview=${previewBytes}M thumb=${thumbBytes}M players=${players.size}"
+    }
+
+    /** 缩略图 LruCache 占用（MB）：与预览帧并列，用来分辨是哪一类位图在涨。 */
+    private fun HomeScreenThumbnailCacheSize(): Long =
+        com.example.videocompare.feature.home.ThumbnailCache.byteCount()
+
     private fun exportCrashReport() {
         val report = crashReporter.exportableReport()
         val name = "crash-report-${System.currentTimeMillis()}.txt"
@@ -2905,24 +2943,50 @@ class MainActivity : ComponentActivity() {
             return
         }
         lifecycleScope.launch(Dispatchers.IO) {
-            val ok = runCatching {
+            val path = runCatching {
                 val values = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                     put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                    // 显式落到 Download/，导出后给用户回一份可照抄的绝对路径
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
                 }
                 val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                if (uri != null) {
-                    contentResolver.openOutputStream(uri)?.use { it.write(report.toByteArray()) }
-                }
-                uri != null
-            }.getOrDefault(false)
+                    ?: return@runCatching null
+                contentResolver.openOutputStream(uri)?.use { it.write(report.toByteArray()) }
+                exportedFilePath(uri, name)
+            }.getOrNull()
             withContext(Dispatchers.Main) {
                 // 反馈必须走设置 Dialog 自己的 exportFeedback（Dialog 窗口内的 AlertDialog）。
                 // 写 statusMessage 不行：它的宿主 TopLevelSnackbarHost 是 Popup，层级低于
                 // Dialog 窗口（AGENTS 已记），设置页开着时提示被整个盖住等于没提示。
-                exportFeedback = if (ok) "崩溃报告已导出到下载目录：$name" else "崩溃报告导出失败"
+                exportFeedback = if (path != null) {
+                    "崩溃报告已导出\n完整路径：$path"
+                } else {
+                    "崩溃报告导出失败"
+                }
             }
         }
+    }
+
+    /**
+     * 导出后的真实绝对路径（用于提示里给用户照抄）。
+     *
+     * MediaStore 遇到同名会**自动改名**（追加 (1)、(2)…），所以必须回读落在库里的
+     * DISPLAY_NAME，不能拿我们请求的名字拼——拼出来的是个不存在的路径。
+     */
+    @Suppress("DEPRECATION")
+    private fun exportedFilePath(uri: Uri, fallbackName: String): String {
+        val actualName = runCatching {
+            contentResolver.query(
+                uri,
+                arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        }.getOrNull() ?: fallbackName
+        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        return File(downloads, actualName).absolutePath
     }
 
     private fun markRuntimeLog() {

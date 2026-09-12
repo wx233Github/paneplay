@@ -347,7 +347,19 @@ private fun ProjectRow(
 }
 
 /** 进程级缩略图缓存：返回首页不重读 MediaStore（键 = 首个视频 URI，换源自动换键） */
-private val thumbnailCache = android.util.LruCache<String, android.graphics.Bitmap>(64)
+/**
+ * 首页缩略图缓存。提成具名 object 是为了让诊断心跳能读到它的占用
+ * （原来是个文件私有 val，内存归因读数看不到它，只能靠猜）。
+ */
+internal object ThumbnailCache : android.util.LruCache<String, android.graphics.Bitmap>(64) {
+    fun byteCount(): Long {
+        var total = 0L
+        for (key in snapshot().keys) total += get(key)?.allocationByteCount?.toLong() ?: 0L
+        return total
+    }
+}
+
+private val thumbnailCache = ThumbnailCache
 
 @Composable
 private fun ProjectThumbnail(session: ComparisonSession) {

@@ -36,6 +36,11 @@ class SeekPreviewCache(private val maxEntries: Int = 6) {
         entries.clear()
     }
 
+    /** 当前缓存位图总字节数（诊断用：分辨是不是预览帧把堆吃满）。 */
+    @Synchronized
+    fun approximateByteCount(): Long =
+        entries.values.sumOf { frames -> frames.frames.sumOf { it.bitmap.allocationByteCount.toLong() } }
+
     /**
      * 清空并**立即回收**位图。
      *
