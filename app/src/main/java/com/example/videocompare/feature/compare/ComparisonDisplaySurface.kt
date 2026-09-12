@@ -818,7 +818,10 @@ private fun CroppedVideoPane(
                     sourceFrameRate = video.metadata?.frameRate,
                     isReady = isReady,
                     isPlaying = isPlaying,
-                    modifier = Modifier.fillMaxWidth(),
+                    // 与逐路排版同一上提量：两条各自带 padding，不收就会留 15dp 空档
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (badgeShown || detachedOnlyShown) Modifier.offset(y = PerformanceStripOverlapOffset) else Modifier),
                 )
             }
         }

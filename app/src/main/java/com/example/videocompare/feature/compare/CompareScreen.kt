@@ -242,6 +242,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+/**
+ * 性能条上提量：视频标识条自带 bottom padding 10dp，性能条 Row 自带 vertical 5dp，
+ * 两者叠加是 15dp 空档。上提 -(10 + 5 - 目标间隙 4) = -11dp 收敛到约 4dp 紧贴。
+ * 原为 -6dp（只回收了徽章底 padding）→ 实测视觉间隙 9dp，用户报「两个条间距大」。
+ */
+internal val PerformanceStripOverlapOffset = (-11).dp
+
 data class CompareVideo(
     val id: String,
     val uri: Uri,
@@ -2189,8 +2196,10 @@ internal fun VideoPane(
                         detached = controls.isSourceDetached(video.id),
                         controlsVisible = showSurfaceControls,
                     )
+                    // 安全网：无论宿主是否透传，交互/显隐一律按「标识开 或 独立标记在」判定
+                    val overlayActive = badgeShown || detachedOnlyShown
                     val overlayAlpha by androidx.compose.animation.core.animateFloatAsState(
-                        targetValue = if (badgeShown || detachedOnlyShown) 1f else 0f,
+                        targetValue = if (overlayActive) 1f else 0f,
                         animationSpec = if (reducedMotion) androidx.compose.animation.core.snap()
                         else androidx.compose.animation.core.tween(180),
                         label = "detachedBadgeAlpha",
@@ -2198,7 +2207,7 @@ internal fun VideoPane(
                     Column(
                         Modifier.align(Alignment.TopStart).graphicsLayer { alpha = overlayAlpha },
                     ) {
-                        if (badgeShown || detachedOnlyShown) {
+                        if (overlayActive) {
                             VideoMetadataOverlay(
                                 video,
                                 onRoleChange,
@@ -2217,9 +2226,11 @@ internal fun VideoPane(
                                 sourceFrameRate = video.metadata?.frameRate,
                                 isReady = isReady,
                                 isPlaying = isPlaying,
-                                // 回收徽章自带底部 padding，恢复改前紧贴间隙（约 4dp）；单开时无需上提
                                 modifier = Modifier.padding(start = 2.dp)
-                                    .then(if (badgeShown) Modifier.offset(y = (-6).dp) else Modifier),
+                                    .then(
+                                        if (overlayActive) Modifier.offset(y = PerformanceStripOverlapOffset)
+                                        else Modifier,
+                                    ),
                             )
                         }
                     }

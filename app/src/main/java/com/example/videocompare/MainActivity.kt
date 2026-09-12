@@ -1493,7 +1493,7 @@ class MainActivity : ComponentActivity() {
         appDestination = AppDestination.COMPARE
         mediaPreparationPending = true
         coordinator.setActiveSources(emptySet())
-        seekPreviewCache.clear()
+        seekPreviewCache.clearAndRecycle()
         seekPreviewSession?.close()
         seekPreviewSession = null
         sourceRoles = SourceRolePolicy.normalize(initialRoles.orEmpty(), uris.size)
@@ -1702,7 +1702,7 @@ class MainActivity : ComponentActivity() {
             .filter { coordinator.isSourceDetached(it) }
             .associateWith { coordinator.sourcePositionMs(it) }
         coordinator.pause()
-        seekPreviewCache.clear()
+        seekPreviewCache.clearAndRecycle()
         players.forEach { runCatching { it.release() }.onFailure { crashReporter.record("decoder:release ${it.javaClass.simpleName}") } }
         players.clear()
         repeat(4) { players += createExoPlayer() }
@@ -1798,7 +1798,7 @@ class MainActivity : ComponentActivity() {
             if (oldUri != null && oldUri != newUri) videoMetadata.remove(oldUri.toString())
             selectedUris[index] = newUri
             coordinator.pause()
-            seekPreviewCache.clear()
+            seekPreviewCache.clearAndRecycle()
             players.forEach { runCatching { it.release() }.onFailure { crashReporter.record("replace:release ${it.javaClass.simpleName}") } }
             players.clear()
             repeat(4) { players += createExoPlayer() }
@@ -2917,7 +2917,10 @@ class MainActivity : ComponentActivity() {
                 uri != null
             }.getOrDefault(false)
             withContext(Dispatchers.Main) {
-                statusMessage = if (ok) "崩溃报告已导出到下载目录：$name" else "崩溃报告导出失败"
+                // 反馈必须走设置 Dialog 自己的 exportFeedback（Dialog 窗口内的 AlertDialog）。
+                // 写 statusMessage 不行：它的宿主 TopLevelSnackbarHost 是 Popup，层级低于
+                // Dialog 窗口（AGENTS 已记），设置页开着时提示被整个盖住等于没提示。
+                exportFeedback = if (ok) "崩溃报告已导出到下载目录：$name" else "崩溃报告导出失败"
             }
         }
     }
