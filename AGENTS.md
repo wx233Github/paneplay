@@ -104,7 +104,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 变速期进度条位置回写必须放行（否则松手回原点）；抑制位不能用 `isSeeking`（该属性含 `isHoldStepping()`，变速时恒 true 会把放行反杀），须用 coordinator 原始 seek 分量（hasPendingSeek / isSeekResumePending / hasPendingPositionCorrection）+ 仅逐跳的 holdStepMode。整链改动一次性定清，不做隐式部分回退。
 - 单路速度按每路 basePlaybackSpeed 纠偏（同步档调任何路速度=全局速度，异步档仅本路）；单路速度不跨会话持久化（恢复忽略 sourceSpeeds，codec 字段兼容保留）。
 - **`sourceSeekCommit` 分支顺序**：**detached 路优先单路 `seekSource`**（仅该路定位，不碰同步集合）→ 异步档 `seekSource` → 同步档全局锚定。同步档拖任意路（含 REF）= 全局 seekTo；异步档单路定位并标 detached。漏 detached 分支会让独立路拖进度条不响应，却把其余同步路拉去对齐。
-- detached 路保持独立媒体位置但接受全局播放/暂停；全局 seek 与 A-B 循环只作用于同步集合；同步恢复清除 detached 并重对齐。
+- **播放/暂停作用域分两档（2026-09-13 拍板，改自旧契约）**：独立路位置独立、**播放也独立**——用户手势（双击中央/单格播放键）只作用同步集合（`pauseSync`/`playAtSync`/`anySyncSourcePlaying`），独立路各有自己的播放态；工具栏按钮文案是「播放全部/暂停全部」，走全量（`pauseAll`/`playAt`）含独立路。离场/重建/换源用 `pauseAll`（否则退到后台独立路声音还在响），恢复链路的统一起播走 `playAt`（含独立路，避免独立路恢复后不出画面）。全局 seek 与 A-B 循环只作用于同步集合；同步恢复清除 detached 并重对齐。
 - A-B 循环（UI 名「视频循环」）：手动激活/退出、激活态不持久化；多组列表持久化、行内互斥激活；循环回跳不拉异步路。偏移微调 ±10ms/次。
 - **长短不一的同步重播**：全播完（allEnded）→ 全局 seek(0) 重播；**部分路播完（短路先 ENDED）→ 点短路自身 tile 走单路重看并变独立路**（`toggleSourcePlay` 的 atEnd 分支：seek(0)+play、脱同步）。`onToggleSourcePlay` 同步档分支必须把 `coordinator.isSourceEnded(sourceId)` 也纳入单路重看，否则短路走全局 togglePlayback → `allActiveSourcesReady()` 恒 false → 卡「等待准备」。
 - **工具栏自动循环（autoReplay）**：随会话存档恢复（退出时保存当前开关值，新会话 `loadVideos` 才重置）。同步档 = 同步集合全部非独立路 ENDED 才整体回 0；异步档/独立路 = 各自 ENDED 各自回 0，走 `coordinator.replaySource`（不改 detached 标记、不看旧播放态直接 play；走 `seekSource` 会把异步路误转独立且 ENDED 路落成暂停停首帧）；按路节流 800ms 防多路连续 ENDED 互吞。⚠ 退出存档前**不得**把 autoReplay 重置为 false（存档写 false、恢复读不回）。
