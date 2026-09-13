@@ -208,12 +208,10 @@ class MainActivity : ComponentActivity() {
         const val VIDEO_URIS_KEY = "video_uris"
         const val ORIENTATION_KEY = "screen_orientation"
         const val POSITION_KEY = "logical_position"
-        const val AUDIO_SOURCE_KEY = "audio_source"
         const val REFERENCE_SOURCE_KEY = "reference_source"
         const val OFFSET_VALUES_KEY = "offset_values"
         const val STEP_MS_KEY = "step_ms"
         const val MUTED_KEY = "muted"
-        const val FOLLOWS_REFERENCE_KEY = "follows_reference"
         const val AUDIO_VOLUME_KEY = "audio_volume"
         const val VIDEO_OVERLAY_KEY = "video_overlay"
         const val PERFORMANCE_OVERLAY_KEY = "performance_overlay"
@@ -280,13 +278,11 @@ class MainActivity : ComponentActivity() {
     private var seekPreviewSession: SeekPreviewExtractor.Session? = null
     private var seekPreviewSessionKey: String? = null
     private var durationMs by mutableLongStateOf(0L)
-    private var audioSource by mutableStateOf("video-0")
     private var referenceSource: String
         get() = inspectionSession.referenceSource
         set(value) {
             inspectionSession = inspectionSession.copy(referenceSource = value)
         }
-    private var followsReference by mutableStateOf(true)
     private var isMuted by mutableStateOf(false)
     private val sourceVolumes = mutableStateMapOf<String, Int>()
     /** 单路音量条页面级互斥：同一时间最多一个 tile 展开（null=全收起，界面态不持久化）。 */
@@ -851,9 +847,7 @@ class MainActivity : ComponentActivity() {
         savedInstanceState?.getLongArray(OFFSET_VALUES_KEY)?.forEachIndexed { index, offset ->
             updateOffset("video-$index", offset)
         }
-        audioSource = savedInstanceState?.getString(AUDIO_SOURCE_KEY) ?: "all"
         referenceSource = savedInstanceState?.getString(REFERENCE_SOURCE_KEY) ?: "video-0"
-        followsReference = savedInstanceState?.getBoolean(FOLLOWS_REFERENCE_KEY) ?: true
         isMuted = savedInstanceState?.getBoolean(MUTED_KEY) ?: false
         stepMs = savedInstanceState?.getLong(STEP_MS_KEY) ?: 5_000L
         stepFrames = savedInstanceState?.getInt("step_frames") ?: 1
@@ -871,7 +865,6 @@ class MainActivity : ComponentActivity() {
                 sessionStore.loadLatest()?.analysisTarget,
                 selectedUris.indices.map { "video-$it" },
             )
-        coordinator.selectAudioSource(audioSource)
         coordinator.setMuted(isMuted)
         coordinator.setAudioVolume(ReferenceTimeline.playerVolume(audioVolumePercent.toInt()))
         refreshReferenceTimeline()
@@ -1081,7 +1074,6 @@ class MainActivity : ComponentActivity() {
                         // 会漏过 isSeeking 抑制 → 单点步进闪转圈/自动隐藏收走控件。叠加步进收敛窗把它也当 seek
                         isSeeking = isSeeking ||
                             SystemClock.elapsedRealtime() - lastStepSeekAtMs < StepSeekConvergeWindowMs,
-                        audioSource = audioSource,
                         isMuted = isMuted,
                         stepMs = stepMs,
                         stepMode = stepMode,
@@ -1351,12 +1343,6 @@ class MainActivity : ComponentActivity() {
                                 saveSession()
                             }
                         },
-                         onAudioSourceChange = { sourceId ->
-                            audioSource = sourceId
-                            followsReference = sourceId == referenceSource
-                            coordinator.selectAudioSource(sourceId)
-                            saveSession()
-                        },
                          onReferenceSourceChange = { sourceId ->
                              clearInspectionEvidence()
                              referenceSource = sourceId
@@ -1366,12 +1352,6 @@ class MainActivity : ComponentActivity() {
                                 analysisTargetSource,
                                 selectedUris.indices.map { "video-$it" },
                             )
-                            audioSource = InspectionSettings.audioSourceAfterReferenceChange(
-                                audioSource,
-                                sourceId,
-                                followsReference,
-                            )
-                            coordinator.selectAudioSource(audioSource)
                             saveSession()
                         },
                         offsetsMs = offsetsMs,
@@ -1482,14 +1462,12 @@ class MainActivity : ComponentActivity() {
         outState.putStringArrayList(VIDEO_URIS_KEY, ArrayList(selectedUris.map(Uri::toString)))
         outState.putLong(POSITION_KEY, logicalPositionMs)
         outState.putLong("inspection_position", inspectionPositionMs)
-        outState.putString(AUDIO_SOURCE_KEY, audioSource)
         outState.putString(REFERENCE_SOURCE_KEY, referenceSource)
         outState.putLongArray(OFFSET_VALUES_KEY, selectedUris.indices.map { offsetsMs["video-$it"] ?: 0L }.toLongArray())
         outState.putLong(STEP_MS_KEY, stepMs)
         outState.putInt("step_frames", stepFrames)
         outState.putBoolean("frame_step_mode", stepMode == StepMode.FRAME)
         outState.putBoolean(MUTED_KEY, isMuted)
-        outState.putBoolean(FOLLOWS_REFERENCE_KEY, followsReference)
         outState.putLong(AUDIO_VOLUME_KEY, audioVolumePercent)
         outState.putBoolean(VIDEO_OVERLAY_KEY, isVideoOverlayEnabled)
         outState.putBoolean(PERFORMANCE_OVERLAY_KEY, performanceOverlayEnabled)
@@ -1566,12 +1544,6 @@ class MainActivity : ComponentActivity() {
                     analysisTargetSource,
                     selectedUris.indices.map { "video-$it" },
                 )
-                audioSource = InspectionSettings.audioSourceAfterReferenceChange(
-                    audioSource,
-                    referenceSource,
-                    followsReference,
-                )
-                coordinator.selectAudioSource(audioSource)
             }
         }
         saveSession()
@@ -1739,9 +1711,7 @@ class MainActivity : ComponentActivity() {
         activeLoopIndex = -1
         loopDraftStartMs = -1L
         loopDraftEndMs = -1L
-        audioSource = "all"
         referenceSource = "video-" + sourceRoles.indexOf(SourceRole.REF).let { if (it < 0) 0 else it }
-        followsReference = true
         isMuted = false
         stepMs = 5_000L
         stepFrames = 1
@@ -1749,7 +1719,6 @@ class MainActivity : ComponentActivity() {
         audioVolumePercent = 100L
         playbackSpeed = 1f
         analysisTargetSource = AnalysisTarget.resolve("video-0", null, uris.indices.map { "video-$it" })
-        coordinator.selectAudioSource(audioSource)
         coordinator.setMuted(false)
         coordinator.setAudioVolume(1f)
         if (persistSession) saveSession()
@@ -1946,7 +1915,6 @@ class MainActivity : ComponentActivity() {
     private fun restorePerSourcePlaybackState(detachedPositions: Map<String, Long> = emptyMap()) {
         offsetsMs.forEach { (sourceId, offset) -> coordinator.setOffset(sourceId, offset) }
         coordinator.setPlaybackSpeed(playbackSpeed)
-        coordinator.selectAudioSource(audioSource)
         coordinator.setMuted(isMuted)
         coordinator.setAudioVolume(ReferenceTimeline.playerVolume(audioVolumePercent.toInt()))
         sourceSpeeds.forEach { (sourceId, speed) -> coordinator.setSourcePlaybackSpeed(sourceId, speed) }
@@ -3241,7 +3209,7 @@ class MainActivity : ComponentActivity() {
                 .format(java.util.Date(info.lastUpdateTime))
             b.appendLine("包: v" + info.versionName + " (" + info.versionCode + ") · " + BuildConfig.BUILD_TYPE + " · 安装于 " + installed)
         }
-        b.appendLine("布局: $displayMode · 异步: $allSourcesAsync · 音频: $audioSource · " +
+        b.appendLine("布局: $displayMode · 异步: $allSourcesAsync · 音频: 全部出水 · " +
             "速度: " + "%.1f".format(playbackSpeed) + "x · 长按: " + "%.1f".format(holdSpeed) + "x")
         b.appendLine("参考路: $referenceSource · 方向: $screenOrientationPref · 工具栏自动循环: " + if (autoReplay) "开" else "关")
         b.appendLine("解码: ${decoderMode.label} · 步进: ${if (stepMode == com.example.videocompare.playback.StepMode.TIME) "${stepMs}ms" else "${stepFrames}帧/参考帧"} · A-B循环: ${activeLoopRange?.let { "[${it.startMs},${it.endMs}]" } ?: "关"}")
@@ -3409,8 +3377,6 @@ class MainActivity : ComponentActivity() {
                 uris.size,
             )
             referenceSource = "video-${sourceRoles.indexOf(SourceRole.REF).coerceAtLeast(0)}"
-        // 默认全音频（用户拍板 G17）：不恢复 session 的单路 audioSource 旧值，避免只有一路出声
-        audioSource = "all"
         stepMs = session.stepMs
         stepFrames = session.stepFrames
         stepMode = if (session.frameStepMode) StepMode.FRAME else StepMode.TIME
@@ -3422,7 +3388,6 @@ class MainActivity : ComponentActivity() {
             availableSources,
         )
         session.offsetsMs.forEachIndexed { index, offset -> updateOffset("video-$index", offset) }
-        coordinator.selectAudioSource(audioSource)
         coordinator.setAudioVolume(ReferenceTimeline.playerVolume(audioVolumePercent.toInt()))
         coordinator.setPlaybackSpeed(playbackSpeed)
         markers.clear()
@@ -3534,7 +3499,9 @@ class MainActivity : ComponentActivity() {
                 updatedAtMs = System.currentTimeMillis(),
                 videoUris = selectedUris.map(Uri::toString),
                 referenceSource = referenceSource,
-                audioSource = audioSource,
+                // 保留位置槽（codec 按索引读写，删掉会让老存档整体错位）：
+                // 单路出声当前无入口，恒为「全部出声」，语义与未实现该功能一致
+                audioSource = "all",
                 offsetsMs = selectedUris.indices.map { offsetsMs["video-$it"] ?: 0L },
                 stepMs = stepMs,
                 stepFrames = stepFrames,

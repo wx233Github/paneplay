@@ -577,28 +577,42 @@ class PlaybackCoordinatorTest {
     }
 
     @Test
-    fun selectedAudioSourceIsOnlyAudiblePlayer() {
+    fun allSourcesAreAudibleByDefault() {
+        // 单路出声（只让某一路出声）的选择入口已移除 —— 默认即「全部出声」，
+        // 每路独立音量/静音仍然生效（那是另一条链，走 setSourceVolume/setSourceMuted）。
         val first = FakePlayer("first", 10_000L)
         val second = FakePlayer("second", 10_000L)
         val coordinator = PlaybackCoordinator(listOf(first, second))
 
-        coordinator.selectAudioSource("second")
+        coordinator.setMuted(false)
 
-        assertEquals(0f, first.volume)
+        assertEquals(1f, first.volume)
         assertEquals(1f, second.volume)
     }
 
     @Test
-    fun muteSilencesSelectedAudioSource() {
+    fun muteSilencesEverySource() {
         val first = FakePlayer("first", 10_000L)
         val second = FakePlayer("second", 10_000L)
         val coordinator = PlaybackCoordinator(listOf(first, second))
 
-        coordinator.selectAudioSource("second")
         coordinator.setMuted(true)
 
         assertEquals(0f, first.volume)
         assertEquals(0f, second.volume)
+    }
+
+    @Test
+    fun perSourceMuteIsIndependentOfGlobalMute() {
+        // 单路静音不依赖「选中的音频源」：全局未静音时只有该路无声
+        val first = FakePlayer("first", 10_000L)
+        val second = FakePlayer("second", 10_000L)
+        val coordinator = PlaybackCoordinator(listOf(first, second))
+
+        coordinator.setSourceMuted("first", true)
+
+        assertEquals(0f, first.volume)
+        assertEquals(1f, second.volume)
     }
 
     @Test

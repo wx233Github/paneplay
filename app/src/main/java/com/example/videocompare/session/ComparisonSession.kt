@@ -6,6 +6,18 @@ data class ComparisonSession(
     val updatedAtMs: Long = System.currentTimeMillis(),
     val videoUris: List<String>,
     val referenceSource: String,
+    /**
+     * **单路出声**（只让某一路出声）的选择入口已于 2026-09-14 整体移除：
+     * 工具栏/控制面板里那枚「音频源」下拉在 md3-live 重构时丢了消费点，`audioSource`
+     * 与 `onAudioSourceChange` 在 CompareScreen 里只剩声明、零消费（死接线），
+     * 而 coordinator 的音轨开关却仍按它把所有非选中路静音。
+     *
+     * 本字段**保留仅供 codec 位置索引**（与 [liveComparisonMode] 同理）：它位于编码
+     * 第 5 位，删掉会让所有已存会话整体错位。恒写 "all"，读取后不参与任何逻辑，
+     * 音轨渲染恒开（见 PlaybackCoordinator.applyAudioSelection）。
+     *
+     * 每路音量/每路静音是**另一条链**（[sourceVolumes]/[perSourceMuted]），仍然生效。
+     */
     val audioSource: String,
     val offsetsMs: List<Long>,
     val stepMs: Long,

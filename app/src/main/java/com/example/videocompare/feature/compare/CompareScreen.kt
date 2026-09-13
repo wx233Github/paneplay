@@ -350,7 +350,6 @@ fun CompareScreen(
     /** 任一路在播（异步档下与「全局播放意图」不同）；工具条隐藏与图标读它，避免与逐路起播/暂停脱节 */
     anySourcePlaying: Boolean,
     isSeeking: Boolean,
-    audioSource: String,
     isMuted: Boolean,
     stepMs: Long,
     stepMode: StepMode,
@@ -423,7 +422,6 @@ fun CompareScreen(
     onDeleteLoop: (Int) -> Unit,
     onClearLoop: () -> Unit,
     onUpdateLoop: (Int, com.example.videocompare.session.LoopRange) -> Unit = { _, _ -> },
-    onAudioSourceChange: (String) -> Unit,
     onReferenceSourceChange: (String) -> Unit,
     offsetsMs: Map<String, Long>,
     onOffsetChange: (String, Long) -> Unit,

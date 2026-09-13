@@ -27,13 +27,4 @@ class InspectionSettingsTest {
         assertEquals(25L, FrameStepPolicy.frameIndex(1_000L, 25f))
     }
 
-    @Test
-    fun referenceChangeUsesReferenceForAudioWhenFollowingReference() {
-        assertEquals("video-2", InspectionSettings.audioSourceAfterReferenceChange("video-0", "video-2", true))
-    }
-
-    @Test
-    fun referenceChangePreservesManualAudioSelection() {
-        assertEquals("video-1", InspectionSettings.audioSourceAfterReferenceChange("video-1", "video-2", false))
-    }
 }

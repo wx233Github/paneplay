@@ -9,6 +9,7 @@ object ComparisonSessionCodec {
         session.updatedAtMs.toString(),
         session.videoUris.joinToString(",") { it.encodeField() },
         session.referenceSource.encodeField(),
+        // 恒为 "all"：单路出声入口已移除，本槽仅为不打乱位置索引而保留
         session.audioSource.encodeField(),
         session.offsetsMs.joinToString(","),
         session.stepMs.toString(),

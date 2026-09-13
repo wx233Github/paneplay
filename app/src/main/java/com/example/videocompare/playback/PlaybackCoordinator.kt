@@ -6,7 +6,6 @@ class PlaybackCoordinator(
 ) {
     private val playersById = players.associateBy { it.sourceId }
     private val offsetsMs = mutableMapOf<String, Long>()
-    private var audioSourceId: String? = null
     private var isMuted = false
     private var audioVolume = 1f
     private var basePlaybackSpeed = 1f
@@ -661,11 +660,6 @@ class PlaybackCoordinator(
         return (nowMs - last).coerceAtLeast(0L) >= RESEEK_INTERVAL_MS
     }
 
-    fun selectAudioSource(sourceId: String?) {
-        audioSourceId = sourceId
-        applyAudioSelection()
-    }
-
     fun setMuted(muted: Boolean) {
         isMuted = muted
         applyAudioSelection()
@@ -739,15 +733,17 @@ class PlaybackCoordinator(
     private val appliedVolume = mutableMapOf<String, Float>()
 
     private fun applyAudioSelection() {
-        val allAudio = audioSourceId == null || audioSourceId == "all"
         var dispatched = 0
         playersById.values.forEach { player ->
-            val enabled = allAudio || player.sourceId == audioSourceId
-            // 值未变就跳过：恢复会话时 selectAudioSource/setMuted/setAudioVolume/每路音量与静音
+            // 音轨渲染**恒开**：单路出声（只让某一路出声）的选择入口已移除，
+            // 见 ComparisonSession.audioSource 的注释。这里仍然写渲染位是为了让
+            // setAudioRenderingDisabledForSync()（长按变速关音轨）之后能恢复回来。
+            val enabled = true
+            // 值未变就跳过：恢复会话时 setMuted/setAudioVolume/每路音量与静音
             // 会连环调用本函数十余次，每次都重建 trackSelectionParameters 并下发 ExoPlayer。
             // 本函数是所有音频写入的唯一出口，去重放这里。
             val srcVol = (sourceVolumes[player.sourceId] ?: 1f).coerceIn(0f, 1f)
-            val targetVolume = if (!isMuted && enabled && player.sourceId !in perSourceMuted) audioVolume * srcVol else 0f
+            val targetVolume = if (!isMuted && player.sourceId !in perSourceMuted) audioVolume * srcVol else 0f
             if (appliedAudioRendering[player.sourceId] != enabled) {
                 player.setAudioRenderingEnabled(enabled)
                 appliedAudioRendering[player.sourceId] = enabled
@@ -761,7 +757,7 @@ class PlaybackCoordinator(
         }
         // 只在真的下发时打点（附实际下发条数）：否则看不出去重是否生效
         if (dispatched > 0) {
-            onDiagnostic("audioSel mode=${audioSourceId ?: "all"} dispatched=$dispatched")
+            onDiagnostic("audioSel mode=all dispatched=$dispatched")
         }
     }
 
@@ -770,7 +766,7 @@ class PlaybackCoordinator(
         appliedAudioRendering.remove(sourceId)
     }
 
-    /** 恢复正确音频选择（按 audioSourceId/静音状态重算每条路）。 */
+    /** 恢复正确的音频渲染与音量（按静音/每路音量重算每条路）。 */
     fun restoreAudioRendering() = applyAudioSelection()
 
     fun setSourceVolume(sourceId: String, volume: Float) {

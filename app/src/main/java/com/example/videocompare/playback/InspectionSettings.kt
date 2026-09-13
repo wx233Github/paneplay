@@ -10,10 +10,4 @@ object InspectionSettings {
         StepMode.TIME -> "${stepMs / 1_000L} 秒"
         StepMode.FRAME -> "逐帧 · $stepFrames 帧"
     }
-
-    fun audioSourceAfterReferenceChange(
-        currentAudioSource: String,
-        newReferenceSource: String,
-        followsReference: Boolean,
-    ): String = if (followsReference && currentAudioSource != "all") newReferenceSource else currentAudioSource
 }
