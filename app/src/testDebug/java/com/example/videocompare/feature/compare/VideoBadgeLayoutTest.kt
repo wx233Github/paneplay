@@ -137,6 +137,31 @@ class VideoBadgeLayoutTest {
      * `padding(horizontal = 8.dp)` + 外层补的 `padding(start = 10.dp)`（无徽章时）——
      * 两条各算各的，于是「徽章在时错 2dp、徽章不在时错 8dp」。
      */
+    /** 只开性能条 + 独立时：「独立」与 fps 必须在同一行（并入判定见 DetachedBadgeRowTest）。 */
+    @Test
+    fun detachedMarkInlineWithStrip() {
+        val path = "build/roborazzi/badge-detached-inline.png"
+        composeRule.setContent {
+            VideoCompareTheme {
+                Box(Modifier.width(390.dp).fillMaxSize().background(Color(0xFF202020))) {
+                    Column(Modifier.align(androidx.compose.ui.Alignment.TopStart)) {
+                        PerformanceStrip(
+                            performance = null,
+                            telemetry = PlaybackTelemetry(),
+                            sync = SyncTelemetry(),
+                            sourceFrameRate = 30f,
+                            isReady = true,
+                            isPlaying = true,
+                            leadingDetached = true,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(path)
+    }
+
     @Test
     fun leftEdgesAlign() {
         val path = "build/roborazzi/badge-left-align.png"
