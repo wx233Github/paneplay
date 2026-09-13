@@ -87,7 +87,7 @@ fun SettingsDialogContent(
     /** 视频表面手势开关（全局偏好，与解码方式同库） */
     gestureSettings: com.example.videocompare.playback.GestureSettings =
         com.example.videocompare.playback.GestureSettings(),
-    onGestureSettingsChange: (com.example.videocompare.playback.GestureSettings) -> Unit = {},
+    onGestureSettingsChange: (com.example.videocompare.playback.GestureSettings) -> Unit,
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,

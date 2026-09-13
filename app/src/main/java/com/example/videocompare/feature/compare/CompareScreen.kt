@@ -465,7 +465,7 @@ fun CompareScreen(
     performanceOverlayEnabled: Boolean,
     onPerformanceOverlayEnabledChange: (Boolean) -> Unit,
     gestureSettings: com.example.videocompare.playback.GestureSettings = com.example.videocompare.playback.GestureSettings(),
-    onGestureSettingsChange: (com.example.videocompare.playback.GestureSettings) -> Unit = {},
+    onGestureSettingsChange: (com.example.videocompare.playback.GestureSettings) -> Unit,
     performanceStates: Map<String, com.example.videocompare.playback.PerformanceSessionState>,
     readyStates: Map<String, Boolean>,
     blockedStates: Map<String, String>,

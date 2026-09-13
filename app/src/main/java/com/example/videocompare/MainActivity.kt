@@ -985,6 +985,9 @@ class MainActivity : ComponentActivity() {
                     screenOrientation = screenOrientationPref,
                     onScreenOrientationChange = ::setOrientationPref,
                     gestureSettings = gestureSettings,
+                    // 从项目库打开设置页也要能改手势开关。原先只传了 gestureSettings、漏了这个回调，
+                    // HomeScreen 用的是默认空实现 → 开关点了没反应（真机报障「手势各个功能无法打开关闭」）。
+                    onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
                     decoderMode = decoderMode,
                     onDecoderModeChange = ::applyDecoderMode,
                     resumeLastState = resumeLastState,
