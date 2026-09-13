@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  云备份/换机传输规则（API 31+）。
+
+  只排除 `crash_report`：崩溃报告是**设备与本次运行**的现场记录，跟着云备份恢复到另一台
+  设备后，报告里的 timestamp 早于新设备的安装时间，直接污染「这次到底有没有崩」的判断
+  —— 项目已经为同一类问题付过代价（旧报告随每一份导出反复出现，连续几轮导出的都是同一条
+  旧记录），并已改成「导出后即清除 + 按钮同步置灰」。让它在设备间迁移等于把那个坑重新打开。
+
+  其余偏好（主题、配色、解码方式、手势开关、长按速度）与项目库会话保持默认备份：
+  它们是小体积的用户设置，跨设备恢复无害。
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="crash_report.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="crash_report.xml" />
+    </device-transfer>
+</data-extraction-rules>

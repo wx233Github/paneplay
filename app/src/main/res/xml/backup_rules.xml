@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  API 30 及以下的旧备份规则（`dataExtractionRules` 到 31 才生效，低版本只认这一份）。
+  排除项与 data_extraction_rules.xml 一致，理由见该文件。
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="crash_report.xml" />
+</full-backup-content>
