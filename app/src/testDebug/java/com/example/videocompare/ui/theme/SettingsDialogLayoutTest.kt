@@ -34,6 +34,7 @@ class SettingsDialogLayoutTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     SettingsDialogContent(
+                        gestureSettings = com.example.videocompare.playback.GestureSettings(),
                         onGestureSettingsChange = {},
                         decoderMode = DecoderMode.HARDWARE,
                         onDecoderModeChange = {},
@@ -67,6 +68,7 @@ class SettingsDialogLayoutTest {
             VideoCompareTheme(themeMode = ThemeMode.DARK) {
                 Box(Modifier.fillMaxSize()) {
                     SettingsDialogContent(
+                        gestureSettings = com.example.videocompare.playback.GestureSettings(),
                         onGestureSettingsChange = {},
                         decoderMode = DecoderMode.SOFTWARE,
                         onDecoderModeChange = {},
@@ -105,6 +107,7 @@ class SettingsDialogLayoutTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     SettingsDialogContent(
+                        gestureSettings = com.example.videocompare.playback.GestureSettings(),
                         onGestureSettingsChange = {},
                         decoderMode = DecoderMode.HARDWARE,
                         onDecoderModeChange = {},
@@ -151,6 +154,7 @@ class SettingsDialogTallLayoutTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     SettingsDialogContent(
+                        gestureSettings = com.example.videocompare.playback.GestureSettings(),
                         onGestureSettingsChange = {},
                         decoderMode = DecoderMode.HARDWARE,
                         onDecoderModeChange = {},
@@ -188,6 +192,7 @@ class SettingsDialogTallLayoutTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     SettingsDialogContent(
+                        gestureSettings = com.example.videocompare.playback.GestureSettings(),
                         onGestureSettingsChange = {},
                         decoderMode = DecoderMode.HARDWARE,
                         onDecoderModeChange = {},

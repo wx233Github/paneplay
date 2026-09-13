@@ -464,7 +464,8 @@ fun CompareScreen(
     onVideoOverlayEnabledChange: (Boolean) -> Unit,
     performanceOverlayEnabled: Boolean,
     onPerformanceOverlayEnabledChange: (Boolean) -> Unit,
-    gestureSettings: com.example.videocompare.playback.GestureSettings = com.example.videocompare.playback.GestureSettings(),
+    /** 手势开关；不可给默认值：漏传会静默拿默认配置（漏传必须编译失败） */
+    gestureSettings: com.example.videocompare.playback.GestureSettings,
     onGestureSettingsChange: (com.example.videocompare.playback.GestureSettings) -> Unit,
     performanceStates: Map<String, com.example.videocompare.playback.PerformanceSessionState>,
     readyStates: Map<String, Boolean>,

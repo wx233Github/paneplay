@@ -84,9 +84,8 @@ fun SettingsDialogContent(
     onPaletteChange: (AppPalette) -> Unit,
     screenOrientation: Int,
     onScreenOrientationChange: (Int) -> Unit,
-    /** 视频表面手势开关（全局偏好，与解码方式同库） */
-    gestureSettings: com.example.videocompare.playback.GestureSettings =
-        com.example.videocompare.playback.GestureSettings(),
+    /** 视频表面手势开关（全局偏好，与解码方式同库）；不可给默认值：漏传必须编译失败 */
+    gestureSettings: com.example.videocompare.playback.GestureSettings,
     onGestureSettingsChange: (com.example.videocompare.playback.GestureSettings) -> Unit,
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
