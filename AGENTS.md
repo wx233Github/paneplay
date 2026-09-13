@@ -213,6 +213,8 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 ## 构建与测试
 
+> `--max-workers=2` 的含义：本机 1.9G 内存下限制 **Gradle 同时跑的任务数**，防止 `mergeExtDex` 这类任务并发叠加被静默中断。它**只约束 Gradle 构建/测试命令**，与 agent 发几条 bash 调用、读几个文件无关（见「环境注意事项 → `--max-workers=2` 是防并发构建任务」）。**不要把两个 Gradle 命令并发跑**（两个 daemon 叠加会重新触发 OOM）。
+
 ```bash
 # **日常真机开发 / 性能验证（默认用它）**：非 debuggable（= release 的 AOT 路径与 baseline profile）
 #   + 不混淆（类名保留，MainThreadSampler 的 `hot` 行与栈追踪可用）
@@ -301,8 +303,11 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 ## 环境注意事项（踩过的坑）
 
 - **项目路径**：`/root/项目/video-compare`（2026-08-04 从 `video-compare-src/` 移出）。
-- **内存与构建**：本机内存仅 1.9G，曾出现 `Gradle build daemon disappeared unexpectedly`（被 OOM 杀掉）。已处理：4G swap（`/swapfile`，2026-09-11 从 2G 扩；fstab 项不变，`swapoff -a && swapon -a` 可重挂）+ `gradle.properties` 限制 Gradle daemon `-Xmx1024m`、Kotlin daemon `-Xmx768m`；构建始终加 `--max-workers=2`。内存充足的环境可调回 1536m，低内存机器务必保留。
-- **不要把两个 `--rerun-tasks` 任务并进一次 Gradle 调用**（2026-09-11 实测）：`./gradlew testDebugUnitTest assemblePerf --rerun-tasks` 会在 `compilePerfKotlin` 阶段抛 `java.lang.OutOfMemoryError: Java heap space`（Kotlin daemon 768m 不够同时供两个变体编译），报错形态是「Compilation error. See log for more details」，需加 `2>&1 | grep -E "^e: "` 才看得到真实原因。**改为分两条命令跑即稳定通过**（各自 1m23s / 2m53s）。另：构建前若 `free -h` 显示可用内存 <300M，先 `./gradlew --stop` 再 `pkill -f KotlinCompileDaemon` 释放残留 daemon（本机实测残留曾占 962MB）。
+- **内存与构建**：本机内存仅 1.9G（`MemTotal: 2014856 kB`），曾出现 `Gradle build daemon disappeared unexpectedly`（被 OOM 杀掉）。已处理：4G swap（`/swapfile`，2026-09-11 从 2G 扩；fstab 项不变，`swapoff -a && swapon -a` 可重挂）+ `gradle.properties` 限制 Gradle daemon `-Xmx1024m`、Kotlin daemon `-Xmx768m`。**`--max-workers=2` 只属于 Gradle 构建/测试命令，不约束 agent 的只读操作**——读文件、grep、git 查询等不依赖 Gradle、不吃内存的探查可以一次并发多条（全局规则：可并发的独立只读任务合并同轮）。内存充足的环境可把 daemon 调回 1536m。
+- **`--max-workers=2` 是防并发构建任务，不是防并发命令**（2026-09-14 澄清）：Gradle 默认按 CPU 核数起 worker，本机 1.9G 内存在 `mergeExtDexQuick` 阶段会被静默中断（无 `BUILD SUCCESSFUL`、APK 摘要不变）。加 `--max-workers=2` 把同时跑的 Gradle 任务压到 2 个，仅此而已——它对「agent 一次发几条 bash」没有任何约束力，把两者混为一谈会白白多耗轮次（2026-09-14 实测：整轮审查每轮只发 2 条调用，用户直接指出）。同时**不要并发跑两个 Gradle 命令**（两个 daemon 叠加会重新触发 OOM）。
+- **「内存不足」先查残留 daemon，别急着调参数**（2026-09-14 实测）：看到 `free -h` 可用内存只剩两三百兆就下调构建参数是**误诊**。实测证据：构建后 `free -h` 显示 `available 303M`、`Swap used 3.4G`，`./gradlew --stop && pkill -f KotlinCompileDaemon` 之后同一台机器变成 `available 1.2G`、`Swap used 1.0G`——差额全是**自己构建留下的 Gradle/Kotlin daemon**（单个 daemon 常驻 806MB，swap 里还压着 2.4GB）。所以：构建结束后若要继续做别的事、或下一次构建前怀疑内存紧张，**先 `./gradlew --stop` 再 `pkill -f KotlinCompileDaemon`**（注意：这会连带杀掉其他会话正在用的 daemon，只在确实需要时做）。
+- **`free -h` 的 `available` 才是可用内存，`MemFree` 不是**：本机 `Cached` 常年 300~400M，`MemFree` 显示 88M 看着吓人其实可用（2026-09-14：`MemFree 88M` 而 `MemAvailable 303M`）。判断"够不够跑构建"看 `available` 与 `SwapFree` 两项。
+- **不要把两个 `--rerun-tasks` 任务并进一次 Gradle 调用**（2026-09-11 实测）：`./gradlew testDebugUnitTest assemblePerf --rerun-tasks` 会在 `compilePerfKotlin` 阶段抛 `java.lang.OutOfMemoryError: Java heap space`（Kotlin daemon 768m 不够同时供两个变体编译），报错形态是「Compilation error. See log for more details」，需加 `2>&1 | grep -E "^e: "` 才看得到真实原因。**改为分两条命令跑即稳定通过**（各自 1m23s / 2m53s）。
 - **构建输出重定向到文件后 grep，不要为读报错重跑构建**（2026-09-11 教训）：本机一次 `--rerun-tasks` 全量构建 **2m40s~3m15s**，同一轮里为换 grep 模式连跑 3 次同一个失败构建，白烧约 7.5 分钟。正确做法：`./gradlew ... > /tmp/build.log 2>&1` 跑一次，之后对文件反复 grep。**`--rerun-tasks` 只在交付/验证产物时用**；日常改代码用增量构建（约 70s），不要为了「看会不会崩」反复全量重建。
 - **SDK 路径**：Android SDK 在 `/opt/android-sdk`（platform-36 + build-tools 35.0.0 + platform-tools），环境变量写在 `/etc/profile.d/android-env.sh`（`JAVA_HOME`、`ANDROID_HOME`、`ANDROID_SDK_ROOT`）。新终端需 `source /etc/profile.d/android-env.sh`。
 
