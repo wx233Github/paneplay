@@ -555,8 +555,6 @@ fun CompareScreen(
             onVideoOverlayEnabledChange = onVideoOverlayEnabledChange,
             performanceOverlayEnabled = performanceOverlayEnabled,
             onPerformanceOverlayEnabledChange = onPerformanceOverlayEnabledChange,
-            gestureSettings = gestureSettings,
-            onGestureSettingsChange = onGestureSettingsChange,
             isFrameOperationRunning = isFrameOperationRunning,
             activeOperationMessage = activeOperationMessage,
         )
@@ -1051,6 +1049,8 @@ fun CompareScreen(
                 onPaletteChange = onPaletteChange,
                 screenOrientation = screenOrientation,
                 onScreenOrientationChange = onScreenOrientationChange,
+                gestureSettings = gestureSettings,
+                onGestureSettingsChange = onGestureSettingsChange,
                 crashReportAvailable = crashReportAvailable,
                 onExportCrashReport = onExportCrashReport,
                 onExportRuntimeLog = onExportRuntimeLog,
@@ -1779,6 +1779,8 @@ data class PerVideoControls(
     val onSourceVolumeOpenChange: (String?) -> Unit = {},
     val onAddMarker: () -> Unit = {},
     val onStep: (String, Long) -> Unit = { _, _ -> },
+    /** 步进键点按后的反馈文案（如「10 秒」「3 帧」），由上游按当前模式/步长算好 */
+    val stepFeedbackLabel: () -> String = { "" },
     /** 长按开始（forward=前进变速快进 / 后退临时暂停），松手回调恢复原状 */
     /** 长按视频 = 变速快进（仅此一种；回看走双击左半屏） */
     val onHoldStart: (String) -> Unit = { _ -> },
@@ -1865,6 +1867,19 @@ internal fun VideoPane(
     /** null=未锁定，true=竖滑（音量/亮度），false=横滑（seek） */
     var dragVerticalAxis by remember(video.id) { mutableStateOf<Boolean?>(null) }
     var gestureSeekAccumMs by remember(video.id) { mutableStateOf(0L) }
+    /**
+     * 竖滑用「**手势起始值 + 浮点累计比例**」，不能每帧从「当前值 + 本帧位移」重算。
+     *
+     * 两个坑都出在这个重算上：
+     *  · 音量是 Int 百分比，`(当前 + 0.2).toInt()` **截断向零** → 上滑时每帧都回到原整数
+     *    （正增量永不进位），下滑时每帧都能减 1。真机现象正是「下滑流畅、上滑丢失/停顿」。
+     *  · 亮度每帧读「当前亮度」，而写盘值被去重过，基准与显示值会互相追不上。
+     *
+     * 累计用浮点、只在最后取整，两侧就对称了。
+     */
+    var gestureAccumFraction by remember(video.id) { mutableStateOf(0f) }
+    var gestureStartVolume by remember(video.id) { mutableStateOf(0f) }
+    var gestureStartBrightness by remember(video.id) { mutableStateOf(1f) }
     // 竖滑/双击的瞬时提示（音量百分比、亮度百分比、进退秒数）
     /** 视频区长按（变速快进）进行中：抬手时用它触发 hold-end */
     var gestureHoldActive by remember { mutableStateOf(false) }
@@ -2079,6 +2094,9 @@ internal fun VideoPane(
                                     dragStartPos = offset
                                     dragVerticalAxis = null
                                     gestureSeekAccumMs = 0L
+                                    gestureAccumFraction = 0f
+                                    gestureStartVolume = latestControls.sourceVolume(video.id).toFloat()
+                                    gestureStartBrightness = latestControls.brightness
                                 },
                                 onDragEnd = {
                                     // 横滑结束才提交 seek：拖动中只更新提示，避免每次位移都下一次 seek
@@ -2095,6 +2113,7 @@ internal fun VideoPane(
                                     dragStartPos = null
                                     dragVerticalAxis = null
                                     gestureSeekAccumMs = 0L
+                                    gestureAccumFraction = 0f
                                 },
                                 onDragCancel = {
                                     flashLifetime.endGesture(android.os.SystemClock.elapsedRealtime())
@@ -2102,6 +2121,7 @@ internal fun VideoPane(
                                     dragStartPos = null
                                     dragVerticalAxis = null
                                     gestureSeekAccumMs = 0L
+                                    gestureAccumFraction = 0f
                                 },
                                 onDrag = { change, dragAmount ->
                                     val start = dragStartPos ?: return@detectDragGestures
@@ -2143,20 +2163,26 @@ internal fun VideoPane(
                                         // 上滑增大：屏幕 y 向下为正，故取负。
                                         // 基准用**短边**：竖屏 tíle 是 16:9，用 height 会让灵敏度随
                                         // 布局模式变化；VLC/mpv 也都用短边（`yRange`=短边 + 系数）。
+                                        // 上滑增大：屏幕 y 向下为正，故取负。
+                                        // 基准用**短边**：tile 是 16:9 宽扁容器，用 height 会让灵敏度
+                                        // 随布局模式变化；VLC/mpv 也都用短边（`yRange` + 系数）。
                                         val verticalBasis = minOf(size.width, size.height).toFloat() * GESTURE_VERTICAL_FULL_SWEEP
-                                        val delta = -dragAmount.y / verticalBasis
+                                        gestureAccumFraction += -dragAmount.y / verticalBasis
                                         // 音量为右半屏、亮度为左半屏——用**手势起点**判定，不能在拖动中按
-                                        // 当前位置重判：手指从右半滑到左半会让「音量」中途变成「亮度」
-                                        // （真机现象：上滑音量丢失、亮度自己摆动）。
+                                        // 当前位置重判：手指从右半滑到左半会让「音量」中途变成「亮度」。
                                         if (start.x > size.width / 2f) {
                                             if (gestures.volumeEnabled) {
-                                                val next = (latestControls.sourceVolume(video.id) + delta * 100f).toInt().coerceIn(0, 100)
+                                                // 从起始值 + 累计比例取整（不要从「当前 Int + 本帧位移」重算：
+                                                // 正的小增量会被 toInt() 截断吞掉，上滑就不动）
+                                                val next = (gestureStartVolume + gestureAccumFraction * 100f)
+                                                    .roundToInt().coerceIn(0, 100)
                                                 latestControls.onSourceVolumeChange(video.id, next)
-                                                flashDuringGesture("音量 ${next}%")
+                                                flashDuringGesture("音量 $next%")
                                             }
                                         } else {
                                             if (gestures.brightnessEnabled) {
-                                                val next = (latestControls.brightness + delta).coerceIn(0.01f, 1f)
+                                                val next = (gestureStartBrightness + gestureAccumFraction)
+                                                    .coerceIn(0.01f, 1f)
                                                 latestControls.onBrightnessChange(next)
                                                 flashDuringGesture("亮度 ${(next * 100).roundToInt()}%")
                                             }
@@ -2252,6 +2278,10 @@ internal fun VideoPane(
                                         controlsVisible = true
                                         stepTick++
                                         controls.onStep(video.id, -1L)
+                                        // 与手势同款反馈：点按步进也浮出「−10 秒」提示，
+                                        // 否则按键点击与双击/横滑是两套观感（用户要求统一）
+                                        val label = latestControls.stepFeedbackLabel()
+                                        if (label.isNotEmpty()) flashOnce("◂◂ $label")
                                     },
                                     onPressStart = { pressingActive = true },
                                     onPressEnd = { pressingActive = false },
@@ -2281,6 +2311,8 @@ internal fun VideoPane(
                                         controlsVisible = true
                                         stepTick++
                                         controls.onStep(video.id, 1L)
+                                        val label = latestControls.stepFeedbackLabel()
+                                        if (label.isNotEmpty()) flashOnce("$label ▸▸")
                                     },
                                     onPressStart = { pressingActive = true },
                                     onPressEnd = { pressingActive = false },
@@ -2503,17 +2535,39 @@ internal fun VideoPane(
                     // 但 alpha **只加在标识条自己身上**，不能加在这个 Column 上：
                     // `overlayAlpha` 的判据是「视频标识开 或 该路是独立路」，加在 Column 上会把
                     // 性能条也一起隐掉（真机报障「视频标识关掉后性能标识打不开」）。
+                    //
+                    // 独立徽章的渲染条件（真机报障：只开性能条时独立徽章不见了）：
+                    //  - `overlayActive` = 视频标识开 **或** 该路独立 → 覆盖「标识开」「标识关但独立且控件可见」
+                    //  - 或 `performanceOverlayEnabled` → 覆盖「标识关、控件不可见、但性能条开着」
+                    //    这一档：此时列里只有性能条，独立徽章必须挨着它一起出现，否则用户
+                    //    开了性能条却看不到独立状态。
+                    val isDetachedSource = latestControls.isSourceDetached(video.id)
+                    // 顶部标识层的显隐/形态判定收进 VideoOverlayPolicy（可单测）：
+                    // 三个开关独立，且「只开性能条」这一档也必须画出独立徽章。
+                    val overlayVisibility = VideoOverlayPolicy.resolve(
+                        videoOverlayEnabled = isVideoOverlayEnabled,
+                        performanceOverlayEnabled = performanceOverlayEnabled,
+                        detached = isDetachedSource,
+                        controlsVisible = showSurfaceControls,
+                    )
                     Column(Modifier.align(Alignment.TopStart)) {
-                        if (overlayActive) {
-                            Box(Modifier.graphicsLayer { alpha = overlayAlpha }) {
+                        if (overlayVisibility.showBadge) {
+                            // 只在「完全靠 overlayActive 撑起」时套 alpha；只开性能条那一档要实心显示
+                            Box(
+                                Modifier.graphicsLayer {
+                                    alpha = if (overlayActive) overlayAlpha else 1f
+                                },
+                            ) {
                                 VideoMetadataOverlay(
                                     video,
                                     onRoleChange,
                                     // 淡出中不让点击穿透到角色弹窗
-                                    interactive = controls.enabled && overlayAlpha > 0.5f,
+                                    interactive = latestControls.enabled && overlayAlpha > 0.5f,
                                     // 标识条开着时并入同一行；只显独立时该行只剩「● · 独立」
-                                    detached = controls.isSourceDetached(video.id),
-                                    hideDetails = detachedOnlyShown,
+                                    // （「只有性能条」这一档也只显示独立标记，不铺开参数）
+                                    detached = isDetachedSource,
+                                    hideDetails = detachedOnlyShown || !badgeShown,
+                                    markOnly = overlayVisibility.markOnly,
                                 )
                             }
                         }
@@ -2717,8 +2771,10 @@ internal fun VideoMetadataOverlay(
     onRoleChange: (String, SourceRole) -> Unit,
     interactive: Boolean = true,
     detached: Boolean = false,
-    /** 只显示「独立」标记（视频标识关闭、控件可见时）：省略参数详情，徽章只占角色点+独立 */
+    /** 只显示「独立」标记（视频标识关闭时）：省略参数详情，徽章只占角色点+独立 */
     hideDetails: Boolean = false,
+    /** 连角色圆点也省掉（只有性能条陪同的那一档不需要角色信息，只报独立状态） */
+    markOnly: Boolean = false,
 ) {
     var showRoleDialog by remember(video.id) { mutableStateOf(false) }
     val allDetails = video.metadata?.let { m ->
@@ -2752,7 +2808,9 @@ internal fun VideoMetadataOverlay(
             color = MediaTokens.mediaBadge,
         ) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("●", color = MediaTokens.roleColor(video.role), style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                if (!markOnly) {
+                    Text("●", color = MediaTokens.roleColor(video.role), style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                }
                 if (details.isNotEmpty()) {
                     Text(" · $details", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
                 }
@@ -2770,7 +2828,13 @@ internal fun VideoMetadataOverlay(
                         animationSpec = androidx.compose.animation.core.tween(140),
                     ),
                 ) {
-                    Text(" · 独立", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text(
+                        // markOnly（只开性能条那一档）时省掉前置的分隔点
+                        if (markOnly) "独立" else " · 独立",
+                        color = Color.White.copy(alpha = 0.9f),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    )
                 }
             }
         }

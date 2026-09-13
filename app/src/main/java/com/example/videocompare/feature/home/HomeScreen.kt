@@ -103,6 +103,10 @@ fun HomeScreen(
     onPaletteChange: (AppPalette) -> Unit,
     screenOrientation: Int,
     onScreenOrientationChange: (Int) -> Unit,
+    /** 视频表面手势开关（设置页「手势」分组） */
+    gestureSettings: com.example.videocompare.playback.GestureSettings =
+        com.example.videocompare.playback.GestureSettings(),
+    onGestureSettingsChange: (com.example.videocompare.playback.GestureSettings) -> Unit = {},
     decoderMode: com.example.videocompare.playback.DecoderMode,
     onDecoderModeChange: (com.example.videocompare.playback.DecoderMode) -> Unit,
     resumeLastState: Boolean = false,
@@ -198,6 +202,8 @@ fun HomeScreen(
                 onPaletteChange = onPaletteChange,
                 screenOrientation = screenOrientation,
                 onScreenOrientationChange = onScreenOrientationChange,
+                gestureSettings = gestureSettings,
+                onGestureSettingsChange = onGestureSettingsChange,
                 crashReportAvailable = crashReportAvailable,
                 onExportCrashReport = onExportCrashReport,
                 onExportRuntimeLog = onExportRuntimeLog,

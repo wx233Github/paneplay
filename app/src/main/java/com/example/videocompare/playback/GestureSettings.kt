@@ -10,8 +10,9 @@ import android.content.Context
 data class GestureSettings(
     /** 竖滑调音量（右半屏 → 该路音量） */
     val volumeEnabled: Boolean = true,
-    /** 竖滑调亮度（左半屏 → 屏幕亮度） */
-    val brightnessEnabled: Boolean = true,
+    /** 竖滑调亮度（左半屏 → 屏幕亮度）。默认**关**（用户拍板：亮度是全局显示设置，
+     *  误触代价比音量高，要用的自己开）。 */
+    val brightnessEnabled: Boolean = false,
     /** 亮度跨会话保持（默认关：亮度是运行时工具，不写偏好） */
     val rememberBrightness: Boolean = false,
     /** 横滑控制进度 */

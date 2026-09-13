@@ -47,12 +47,15 @@ class GestureZonePolicyTest {
         assertEquals(10_000L, GestureSettings().doubleTapSeekMs)
     }
 
-    /** 默认全开：手势是本项目的既有能力，不该因为新增开关而默认失效。 */
+    /**
+     * 默认值（用户拍板）：除亮度手势外全开。
+     * 亮度是全局显示设置，误触代价比该路音量高，所以默认关、要用的自己开。
+     */
     @Test
-    fun defaultsAreEnabled() {
+    fun defaultsMatchDecidedPolicy() {
         val d = GestureSettings()
         assertEquals(true, d.volumeEnabled)
-        assertEquals(true, d.brightnessEnabled)
+        assertEquals("亮度手势默认关闭", false, d.brightnessEnabled)
         assertEquals(true, d.seekEnabled)
         assertEquals(true, d.pinchZoomEnabled)
         assertEquals(true, d.doubleTapSeekEnabled)

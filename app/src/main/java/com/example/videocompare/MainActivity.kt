@@ -322,8 +322,8 @@ class MainActivity : ComponentActivity() {
     private val sourceSpeeds = mutableMapOf<String, Float>()
     private var screenBrightness by mutableFloatStateOf(1f)
 
-    /** 已写入 window.attributes 的亮度：手势拖动每帧回调，按变化量去重避免每帧 IPC。 */
-    private var lastWrittenBrightness = 1f
+    /** window.attributes 上次写入时刻：手势拖动每帧回调，靠时间节流避免每帧 IPC。 */
+    private var lastBrightnessWriteAtMs = 0L
     private var stepMs by mutableLongStateOf(5_000L)
     private var stepFrames by mutableStateOf(1)
     private var stepMode by mutableStateOf(StepMode.TIME)
@@ -968,6 +968,7 @@ class MainActivity : ComponentActivity() {
                     },
                     screenOrientation = screenOrientationPref,
                     onScreenOrientationChange = ::setOrientationPref,
+                    gestureSettings = gestureSettings,
                     decoderMode = decoderMode,
                     onDecoderModeChange = ::applyDecoderMode,
                     resumeLastState = resumeLastState,
@@ -1065,6 +1066,8 @@ class MainActivity : ComponentActivity() {
                          },
                          screenOrientation = screenOrientationPref,
                          onScreenOrientationChange = ::setOrientationPref,
+                         gestureSettings = gestureSettings,
+                         onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
                          resizeMode = videoResizeMode,
                          onResizeModeChange = { videoResizeMode = it },
                          onReloadSource = ::reloadSource,
@@ -1148,6 +1151,13 @@ class MainActivity : ComponentActivity() {
                                  saveSession()
                              },
                              onStep = ::stepSource,
+                             stepFeedbackLabel = {
+                                 if (stepMode == com.example.videocompare.playback.StepMode.FRAME) {
+                                     "$stepFrames 帧"
+                                 } else {
+                                     "${stepMs / 1000} 秒"
+                                 }
+                             },
                              onHoldStart = ::startHoldStep,
                              onHoldEnd = ::endHoldStep,
                              sourceSpeed = { sourceId -> coordinator.sourcePlaybackSpeed(sourceId) },
@@ -1178,10 +1188,13 @@ class MainActivity : ComponentActivity() {
                          onBrightnessChange = { v ->
                              screenBrightness = v
                              // 写 window.attributes 是一次 Binder IPC；手势每帧回调，不能每帧写。
-                             // 按**变化量**去重（不是按时间）：跨过 1% 才写一次，整屏拖动最多约 100 次
-                             // 而不是几百次；且最后一次一定落在 1% 内，不会出现「松手后亮度停在中途」。
-                             if (kotlin.math.abs(v - lastWrittenBrightness) >= 0.01f || v <= 0.01f || v >= 0.99f) {
-                                 lastWrittenBrightness = v
+                             // 按**时间**节流（约 60fps 的 1/4），不是按变化量：按 1% 去重时
+                             // 拖到 90% 附近会「跨不过 1% 就不写」，数值在段内来回摆动、观感像卡住
+                             // （真机报障「亮度条下滑只在 90% 多来回摆动」）。时间节流下每帧都跟手，
+                             // 且首末帧一定写入（不做首帧丢弃）。
+                             val nowMs = SystemClock.elapsedRealtime()
+                             if (nowMs - lastBrightnessWriteAtMs >= 16L) {
+                                 lastBrightnessWriteAtMs = nowMs
                                  window.attributes = window.attributes.apply { this.screenBrightness = v }
                              }
                          },
@@ -1383,12 +1396,6 @@ class MainActivity : ComponentActivity() {
                          onPerformanceOverlayEnabledChange = { enabled ->
                              performanceOverlayEnabled = enabled
                              saveSession()
-                         },
-                         gestureSettings = gestureSettings,
-                         onGestureSettingsChange = { next ->
-                             gestureSettings = next
-                             // 手势是全局偏好（跨会话有效），与解码方式同库，不走 saveSession
-                             saveGestureSettings(next)
                          },
                          performanceStates = performanceStates,
                          readyStates = readyStates,

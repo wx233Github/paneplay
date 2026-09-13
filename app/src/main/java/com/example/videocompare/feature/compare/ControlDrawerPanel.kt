@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.SportsScore
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
@@ -133,9 +132,6 @@ internal fun ControlDrawerPanel(
     onVideoOverlayEnabledChange: (Boolean) -> Unit,
     performanceOverlayEnabled: Boolean,
     onPerformanceOverlayEnabledChange: (Boolean) -> Unit,
-    /** 视频表面手势开关（全局偏好） */
-    gestureSettings: com.example.videocompare.playback.GestureSettings = com.example.videocompare.playback.GestureSettings(),
-    onGestureSettingsChange: (com.example.videocompare.playback.GestureSettings) -> Unit = {},
     isFrameOperationRunning: Boolean,
     activeOperationMessage: String?,
     /** 外层 Column 的高度约束：滚动容器必须拿到有界高度才能滚动（面板顶部贴工具条、底部到屏底） */
@@ -451,69 +447,6 @@ internal fun ControlDrawerPanel(
             SwitchSetting("性能标识", hint = "fps 与漂移", checked = performanceOverlayEnabled, onChange = onPerformanceOverlayEnabledChange)
             }
 
-            // ---------------------------------------------------------------- 手势
-            // 第四张卡：视频表面的触摸手势开关（形态照参考清单，逐项可关）
-            FoldSection(
-                title = "手势",
-                icon = Icons.Default.TouchApp,
-                desc = "视频画面上的触摸操作；关掉即完全让位给默认点击（显隐控制层）",
-                expanded = 3 in expandedSections,
-                onToggle = { expandedSections = expandedSections.toggle(3) },
-            ) {
-                SwitchSetting(
-                    "音量手势",
-                    hint = "右半屏上下滑动调该路音量",
-                    checked = gestureSettings.volumeEnabled,
-                    onChange = { onGestureSettingsChange(gestureSettings.copy(volumeEnabled = it)) },
-                )
-                SwitchSetting(
-                    "亮度手势",
-                    hint = "左半屏上下滑动调屏幕亮度",
-                    checked = gestureSettings.brightnessEnabled,
-                    onChange = { onGestureSettingsChange(gestureSettings.copy(brightnessEnabled = it)) },
-                )
-                SwitchSetting(
-                    "记住亮度级别",
-                    hint = "下次启动沿用亮度（默认不记，亮度是运行时工具）",
-                    checked = gestureSettings.rememberBrightness,
-                    onChange = { onGestureSettingsChange(gestureSettings.copy(rememberBrightness = it)) },
-                )
-                SwitchSetting(
-                    "滑动可进退",
-                    hint = "左右滑动控制进度",
-                    checked = gestureSettings.seekEnabled,
-                    onChange = { onGestureSettingsChange(gestureSettings.copy(seekEnabled = it)) },
-                )
-                SwitchSetting(
-                    "双指缩放",
-                    hint = "两根手指放大/缩小画面",
-                    checked = gestureSettings.pinchZoomEnabled,
-                    onChange = { onGestureSettingsChange(gestureSettings.copy(pinchZoomEnabled = it)) },
-                )
-                SwitchSetting(
-                    "轻按两下可进退",
-                    hint = "双击屏幕左右边缘快退/快进",
-                    checked = gestureSettings.doubleTapSeekEnabled,
-                    onChange = { onGestureSettingsChange(gestureSettings.copy(doubleTapSeekEnabled = it)) },
-                )
-                SettingRow("轻按两下的时间延迟") {
-                    ChoicePillGroup(Modifier.weight(1f)) {
-                        com.example.videocompare.playback.GestureSettings.doubleTapSeekOptionsSec.forEach { sec ->
-                            ChoicePill(
-                                "$sec 秒",
-                                selected = gestureSettings.doubleTapSeekMs == sec * 1000L,
-                                onClick = { onGestureSettingsChange(gestureSettings.copy(doubleTapSeekMs = sec * 1000L)) },
-                            )
-                        }
-                    }
-                }
-                SwitchSetting(
-                    "轻按两下可播放 / 暂停",
-                    hint = "双击屏幕中央切换播放状态",
-                    checked = gestureSettings.doubleTapPlayEnabled,
-                    onChange = { onGestureSettingsChange(gestureSettings.copy(doubleTapPlayEnabled = it)) },
-                )
-            }
         }
     }
 

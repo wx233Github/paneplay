@@ -76,6 +76,10 @@ fun SettingsDialogContent(
     onPaletteChange: (AppPalette) -> Unit,
     screenOrientation: Int,
     onScreenOrientationChange: (Int) -> Unit,
+    /** 视频表面手势开关（全局偏好，与解码方式同库） */
+    gestureSettings: com.example.videocompare.playback.GestureSettings =
+        com.example.videocompare.playback.GestureSettings(),
+    onGestureSettingsChange: (com.example.videocompare.playback.GestureSettings) -> Unit = {},
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
@@ -160,6 +164,53 @@ fun SettingsDialogContent(
                         ChoicePill(label, selected = screenOrientation == value, onClick = { onScreenOrientationChange(value) })
                     }
                 }
+            }
+            SettingsSection("手势") {
+                SettingsSwitchRow(
+                    "音量手势",
+                    "右半屏上下滑动调该路音量",
+                    gestureSettings.volumeEnabled,
+                ) { onGestureSettingsChange(gestureSettings.copy(volumeEnabled = it)) }
+                SettingsSwitchRow(
+                    "亮度手势",
+                    "左半屏上下滑动调屏幕亮度",
+                    gestureSettings.brightnessEnabled,
+                ) { onGestureSettingsChange(gestureSettings.copy(brightnessEnabled = it)) }
+                SettingsSwitchRow(
+                    "记住亮度级别",
+                    "下次启动沿用亮度（默认不记，亮度是运行时工具）",
+                    gestureSettings.rememberBrightness,
+                ) { onGestureSettingsChange(gestureSettings.copy(rememberBrightness = it)) }
+                SettingsSwitchRow(
+                    "滑动可进退",
+                    "左右滑动控制进度",
+                    gestureSettings.seekEnabled,
+                ) { onGestureSettingsChange(gestureSettings.copy(seekEnabled = it)) }
+                SettingsSwitchRow(
+                    "双指缩放",
+                    "两根手指放大/缩小画面",
+                    gestureSettings.pinchZoomEnabled,
+                ) { onGestureSettingsChange(gestureSettings.copy(pinchZoomEnabled = it)) }
+                SettingsSwitchRow(
+                    "轻按两下可进退",
+                    "双击屏幕左右边缘快退/快进",
+                    gestureSettings.doubleTapSeekEnabled,
+                ) { onGestureSettingsChange(gestureSettings.copy(doubleTapSeekEnabled = it)) }
+                SettingLabel("轻按两下的时间延迟", Modifier.padding(top = 10.dp, bottom = 4.dp))
+                ChoicePillGroup(Modifier.fillMaxWidth()) {
+                    com.example.videocompare.playback.GestureSettings.doubleTapSeekOptionsSec.forEach { sec ->
+                        ChoicePill(
+                            "$sec 秒",
+                            selected = gestureSettings.doubleTapSeekMs == sec * 1000L,
+                            onClick = { onGestureSettingsChange(gestureSettings.copy(doubleTapSeekMs = sec * 1000L)) },
+                        )
+                    }
+                }
+                SettingsSwitchRow(
+                    "轻按两下可播放 / 暂停",
+                    "双击屏幕中央切换播放状态",
+                    gestureSettings.doubleTapPlayEnabled,
+                ) { onGestureSettingsChange(gestureSettings.copy(doubleTapPlayEnabled = it)) }
             }
             SettingsSection("诊断") {
                 Row(
@@ -251,6 +302,30 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
             modifier = Modifier.padding(bottom = 6.dp),
         )
         content()
+    }
+}
+
+/** 设置页的「标题 + 说明 + 开关」行（与面板同形）。 */
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    hint: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

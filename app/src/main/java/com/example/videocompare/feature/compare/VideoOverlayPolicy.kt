@@ -12,4 +12,34 @@ object VideoOverlayPolicy {
      */
     fun shouldShowDetachedBadge(isEnabled: Boolean, detached: Boolean, controlsVisible: Boolean): Boolean =
         detached && (isEnabled || controlsVisible)
+
+    /**
+     * 顶部标识层的渲染判定（纯逻辑，可单测）。
+     *
+     * 背景：**只开性能条**时（视频标识关、该路独立、单路控件此时不可见），独立徽章原先
+     * 不渲染——用户报「只有性能条时，视频独立徽章没有和显示性能条时并排」。
+     * 三个开关是独立的，判定必须把它们都算进来，不能只看「视频标识」。
+     */
+    data class OverlayVisibility(
+        /** 是否渲染标识/独立徽章容器 */
+        val showBadge: Boolean,
+        /** 徽章只报独立状态（省掉角色圆点与参数） */
+        val markOnly: Boolean,
+    )
+
+    fun resolve(
+        videoOverlayEnabled: Boolean,
+        performanceOverlayEnabled: Boolean,
+        detached: Boolean,
+        controlsVisible: Boolean,
+    ): OverlayVisibility {
+        val badgeShown = shouldShow(videoOverlayEnabled)
+        val detachedOnly = !badgeShown && shouldShowDetachedBadge(false, detached, controlsVisible)
+        // 只有性能条陪同的那一档：徽章只报独立（不给角色/参数，避免凭空多出信息）
+        val alongsidePerformance = performanceOverlayEnabled && detached
+        return OverlayVisibility(
+            showBadge = badgeShown || detachedOnly || alongsidePerformance,
+            markOnly = alongsidePerformance && !badgeShown,
+        )
+    }
 }
