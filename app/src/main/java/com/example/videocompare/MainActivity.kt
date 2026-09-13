@@ -12,7 +12,6 @@ import android.provider.OpenableColumns
 import android.os.Bundle
 import android.os.Build
 import android.os.SystemClock
-import android.util.Log
 import android.view.Display
 import android.hardware.display.DisplayManager
 import androidx.activity.ComponentActivity
@@ -831,7 +830,6 @@ class MainActivity : ComponentActivity() {
         coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
             Media3PlayerController("video-$index", player)
         }) { message ->
-            Log.d("VideoCompare", message)
             RuntimeLog.log("coord: $message")
         }
         attachPlayerListeners()
@@ -1824,7 +1822,6 @@ class MainActivity : ComponentActivity() {
         coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
             Media3PlayerController("video-$index", player)
         }) { message ->
-            Log.d("VideoCompare", message)
             RuntimeLog.log("coord: $message")
         }
         attachPlayerListeners()
@@ -1920,7 +1917,6 @@ class MainActivity : ComponentActivity() {
             coordinator = PlaybackCoordinator(players.mapIndexed { i, player ->
                 Media3PlayerController("video-$i", player)
             }) { message ->
-                Log.d("VideoCompare", message)
                 RuntimeLog.log("coord: $message")
             }
             attachPlayerListeners()
@@ -2011,7 +2007,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    Log.d("VideoCompare", "state src=$sourceId state=$playbackState")                    // 附带当前变速/缓存态：区分「解码墙 vs 多路 AudioTrack 写回压」（G17 缓冲振荡判定）
+                    // 附带当前变速/缓存态：区分「解码墙 vs 多路 AudioTrack 写回压」（G17 缓冲振荡判定）
                     val srcIndex = sourceId.substringAfterLast('-').toIntOrNull()
                     val srcSpeed = srcIndex?.let { players.getOrNull(it)?.playbackParameters?.speed } ?: 0f
                     RuntimeLog.log(
@@ -3554,8 +3550,6 @@ class MainActivity : ComponentActivity() {
                 alignmentMode = alignmentMode.name,
                 advancedMetricsExpanded = advancedMetricsExpanded,
                 blinkIntervalMs = blinkIntervalMs,
-                loopStartMs = -1L,
-                loopEndMs = -1L,
                 loops = loopRanges,
                 muted = isMuted,
                 displayMode = displayMode.name,

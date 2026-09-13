@@ -83,9 +83,7 @@ class CrashReporter(private val context: Context) {
         else -> "reason=$reason"
     }
 
-    fun hasReport(): Boolean = preferences.contains(KEY)
-
-    fun read(): String? = preferences.getString(KEY, null)
+    private fun read(): String? = preferences.getString(KEY, null)
 
     /**
      * 导出/展示用报告：Java 崩溃栈优先；无栈时回落到系统级退出摘要。

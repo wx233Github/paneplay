@@ -413,6 +413,37 @@ class PlaybackCoordinatorTest {
     }
 
     @Test
+    fun playAtDoesNotRelocateAnEndedShortSource() {
+        // 长短不一：短片已 ENDED，其 currentPosition 就是它自己的片尾。
+        // playAt 的 `isReady || isEnded` 闸门把它纳入起播，目标按逻辑位置算再由**各自时长**
+        // clamp —— 短片的目标因此恰好等于它自己的片尾，与当前位置相同 → 不派发 seek
+        // （dispatchSeek 里 seekTo 会让路离开 READY/ENDED = 一次解码器 flush）。
+        // 这个「clamp 后等于终点」是 ENDED 路不被反复重定位的前提，改 clamp 或改闸门都会破。
+        val ref = FakePlayer("video-0", 60_000L, positionMs = 20_000L)
+        val short = FakePlayer("video-1", 5_000L, positionMs = 5_000L, isEnded = true)
+        val coordinator = PlaybackCoordinator(listOf(ref, short))
+
+        coordinator.playAt(20_000L)
+
+        assertEquals("ENDED 短片的目标被 clamp 到自身片尾，不该重新定位", 0, short.seekCount)
+        assertTrue("ENDED 短片应恢复播放", short.isPlaying)
+        assertEquals("长片按逻辑位置对齐", 20_000L, ref.positionMs)
+    }
+
+    @Test
+    fun playAtSyncDoesNotRelocateAnEndedShortSource() {
+        // 兄弟路径同源：playAtSync 用的是同一套 target+阈值判定，行为必须一致
+        val ref = FakePlayer("video-0", 60_000L, positionMs = 20_000L)
+        val short = FakePlayer("video-1", 5_000L, positionMs = 5_000L, isEnded = true)
+        val coordinator = PlaybackCoordinator(listOf(ref, short))
+
+        coordinator.playAtSync(20_000L)
+
+        assertEquals("ENDED 短片的目标被 clamp 到自身片尾，不该重新定位", 0, short.seekCount)
+        assertTrue("ENDED 短片应恢复播放", short.isPlaying)
+    }
+
+    @Test
     fun endedPlayerReseekIsAllowedByDriftCorrection() {
         val short = FakePlayer("video-1", 3_000L, positionMs = 3_000L, isEnded = true)
         val coordinator = PlaybackCoordinator(listOf(short))

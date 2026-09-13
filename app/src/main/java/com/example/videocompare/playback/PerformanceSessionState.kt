@@ -30,9 +30,6 @@ data class PerformanceSessionState(
     val averageActualFps: Float?
         get() = samples.lastOrNull()?.actualFps
 
-    val latestDriftMs: Long
-        get() = samples.lastOrNull()?.driftMs ?: 0L
-
     fun record(sample: PerformanceSample): PerformanceSessionState {
         val nextSamples = (samples + sample).filter { it.atMs >= sample.atMs - WINDOW_MS }
         val abnormal = sample.isAbnormal()

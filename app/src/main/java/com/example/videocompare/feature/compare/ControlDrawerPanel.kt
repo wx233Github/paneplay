@@ -754,8 +754,10 @@ private fun SliderSetting(
 private fun videoNumber(video: CompareVideo): Int = video.id.substringAfterLast('-').toIntOrNull()?.plus(1) ?: 1
 
 private fun formatStepValue(value: Long): String = if (value >= 1_000L) "${value / 1_000L}s" else "${value}ms"
-private fun formatSpeed(value: Float): String = "%.1fx".format(value)
 
+// formatTime 不合并：本文件只用于区间循环的起止（min:sec，够用），
+// CompareScreen 那份要处理 Long.MAX_VALUE（未就绪）与大时长（带小时位）。
+// 两者语义不同——合并会让面板出现无意义的“--:--”或占宽的小时位。
 private fun formatTime(value: Long): String {
     val totalSeconds = value.coerceAtLeast(0L) / 1_000L
     return "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
