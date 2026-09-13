@@ -81,10 +81,11 @@ class MutedVolumeSliderE2ETest {
         composeRule.waitForIdle()
         // 只拖滑杆本身。原先这里拖的是「静音」文案节点，永远不收手势——
         // 那是装置错（SlimSlider 当时零语义），不是产品缺陷，别把它当门红。
-        val sliders = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
-            .fetchSemanticsNodes()
-        println("PROBE sliders=" + sliders.size + " desc=" + sliders.map { it.config.toString() })
-        val bar = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))[0]
+        // 必须正好一条：多于一条说明选器没选中本滑杆（会拖到别的控件上而静默误绿）。
+        val slider = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+        val count = composeRule.onAllNodes(slider).fetchSemanticsNodes().size
+        assert(count == 1) { "音量弹层里应恰好一条滑杆，实际 $count" }
+        val bar = composeRule.onAllNodes(slider)[0]
         bar.performTouchInput {
             down(Offset(width * 0.2f, height * 0.5f))
             moveBy(Offset(width * 0.5f, 0f))
