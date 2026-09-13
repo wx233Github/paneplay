@@ -187,6 +187,10 @@ import androidx.compose.ui.graphics.Brush
 import com.example.videocompare.navigation.PredictiveBackMotion
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -1377,9 +1381,16 @@ internal fun WorkspaceToolbar(
                                     }
                                 },
                                 value = audioVolumePercent.toFloat().coerceIn(0f, 100f),
-                                onValueChange = { onAudioVolumeChange(it.toLong()) },
+                                // 拖动滑杆就在改音量 = 用户想听到声音：顺带解除静音。
+                                // 静音不再禁用滑杆（原 `enabled = !isMuted` 会让静音后整条滑杆
+                                // 不可交互，而静音会经长按变速与会话存档持久化 → 用户被锁死
+                                // 在静音里，只能靠点 40dp 的小喇叭解除：用户报「静音条没有
+                                // 点击/滑动了」。静音只影响出声，不该冻结控件。
+                                onValueChange = {
+                                    if (isMuted) onMuteChange(false)
+                                    onAudioVolumeChange(it.toLong())
+                                },
                                 valueRange = 0f..100f,
-                                enabled = !isMuted,
                                 valueLabel = if (isMuted) "静音" else "$audioVolumePercent%",
                             )
                         }
@@ -3277,7 +3288,16 @@ private fun SlimSlider(
 ) {
     val fraction = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
     BoxWithConstraints(
-        modifier.height(24.dp).pointerInput(enabled) {
+        // 自绘滑杆原先零语义：TalkBack 看不见它，自动化测试也拿不到可拖动的节点
+        // （只能量到旁边的文案，拖文案不触发任何手势）。补 ProgressBarRangeInfo 后
+        // 可访问性与可测性一并解决。不可用时用 disabled() 如实告知。
+        modifier = modifier
+            .height(24.dp)
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(value, valueRange)
+                if (!enabled) disabled()
+            }
+            .pointerInput(enabled) {
             if (!enabled) return@pointerInput
             val slop = 6.dp.toPx()
             awaitEachGesture {
