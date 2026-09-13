@@ -252,6 +252,21 @@ class MainActivity : ComponentActivity() {
     private val blockedStates = mutableStateMapOf<String, String>()
     private val renderTrackers = mutableMapOf<String, PlaybackPerformanceTracker>()
     private var isPlayingState by mutableStateOf(false)
+
+    /**
+     * 任一路在播的可观察镜像。
+     *
+     * 工具条的隐藏与播放图标要读「实际有没有路在播」而不是 [isPlaying] 意图位：异步档可以逐路起播
+     * （`isPlaying` 仍为 false → 工具条永不隐藏）也可以逐路暂停到一路不剩（意图位不变 → 图标不联动）。
+     *
+     * 不能直接读 `coordinator.anySourcePlaying()`：那是播放器原始状态，**不产生重组订阅**，
+     * 逐路播放/暂停不会刷新 UI（本项目踩过同一坑：`holdStepActive` 读它不触发重组，
+     * 长按徽章能显示纯靠位置循环每 50ms 顺带重组）。
+     *
+     * 刷新点：位置循环每拍汇聚一次——覆盖所有触发路径（双击/单路键/自动重播/自动暂停），
+     * 无需在十几处入口逐个记着同步。仅值变化时写入，避免 50ms 一次多余重组。
+     */
+    private var anySourcePlayingState by mutableStateOf(false)
     private var logicalPositionState by mutableStateOf(0L)
     private var sourceSeekPreview by mutableStateOf<SeekPreviewFrames?>(null)
     private var currentSessionName by mutableStateOf("")
@@ -1062,7 +1077,8 @@ class MainActivity : ComponentActivity() {
                             statusMessage = "已同步恢复：全部路重新对齐到逻辑位置"
                         },
                         sessionName = currentSessionName,
-                        isPlaying = isPlaying,
+                        // 任一路在播：异步档逐路起播/暂停时意图位不动，工具条隐藏与图标读实际播放态
+                        anySourcePlaying = anySourcePlayingState,
                         // 轻量步进 seek（stepSeekAll）不标记 coordinator 的 pending seek，seekTo 重定位的 BUFFERING
                         // 会漏过 isSeeking 抑制 → 单点步进闪转圈/自动隐藏收走控件。叠加步进收敛窗把它也当 seek
                         isSeeking = isSeeking ||
@@ -1593,6 +1609,7 @@ class MainActivity : ComponentActivity() {
         // 新会话不继承上个会话的工具栏循环开关
         autoReplay = false
         isPlayingState = false
+        anySourcePlayingState = false
         logicalPositionState = 0L
         selectedUris.clear()
         markers.clear()
@@ -2158,6 +2175,10 @@ class MainActivity : ComponentActivity() {
                     controlDrawerOpen || predictiveFlipOn ||
                     com.example.videocompare.ui.theme.SettingsVisibility.isOpen
                 ) 250L else 50L
+                // 播放态汇聚（见 anySourcePlayingState 注释）：每拍读一次实际状态，仅变化时写 state。
+                // 必须放在 `size < 2` 提前 continue 之前——单路会话下工具条也要联动
+                val anyPlayingNow = coordinator.anySourcePlaying()
+                if (anyPlayingNow != anySourcePlayingState) anySourcePlayingState = anyPlayingNow
                 if (selectedUris.size < 2) {
                     delay(loopDelayMs)
                     continue
@@ -2442,7 +2463,7 @@ class MainActivity : ComponentActivity() {
             statusMessage = "视频仍在准备，请稍候"
             return
         }
-        val shouldPlay = !isPlaying
+        val shouldPlay = !anySourcePlayingState
         isPlaying = shouldPlay
         if (!shouldPlay) {
             playCommandIssued = false
@@ -2593,10 +2614,13 @@ class MainActivity : ComponentActivity() {
         if (detached) {
             with(coordinator) { setSourcePlaybackSpeed(sourceId, holdSpeed); setSourceMuted(sourceId, true); setAudioRenderingDisabled(sourceId) }
         } else {
-            coordinator.restoreAllSpeedsTo(holdSpeed)
+            // 只作用于同步集合：独立路保持自己的速度与音轨（用户报障：同步档长按传导到独立视频）。
+            // 不能用 restoreAllSpeedsTo——它是全量的，且会 clear 掉独立路的单路速度覆盖
+            // （永久丢失，还原时读不回）。
+            coordinator.setSyncSpeedsTo(holdSpeed)
             isMuted = true
             coordinator.setMuted(true)
-            coordinator.setAudioRenderingDisabledAll()
+            coordinator.setAudioRenderingDisabledForSync()
         }
     }
 
@@ -2627,9 +2651,9 @@ class MainActivity : ComponentActivity() {
             if (wasPlaying && !(playerFor(sourceId)?.isPlaying ?: false)) playerFor(sourceId)?.play()
             return
         }
-        // 变速还原：速度/静音/音频恢复
+        // 变速还原：速度/静音/音频恢复（同样只作用于同步集合，与 startHoldStep 对称）
         holdFastRestore.remove(sourceId)?.let { restore ->
-            coordinator.restoreAllSpeedsTo(restore.first)
+            coordinator.setSyncSpeedsTo(restore.first)
             isMuted = restore.second
             coordinator.setMuted(restore.second)
             coordinator.restoreAudioRendering()

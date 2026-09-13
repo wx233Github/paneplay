@@ -347,7 +347,8 @@ fun CompareScreen(
     sessionName: String = "",
     onControlDrawerOpenChange: (Boolean) -> Unit,
     videos: List<CompareVideo>,
-    isPlaying: Boolean,
+    /** 任一路在播（异步档下与「全局播放意图」不同）；工具条隐藏与图标读它，避免与逐路起播/暂停脱节 */
+    anySourcePlaying: Boolean,
     isSeeking: Boolean,
     audioSource: String,
     isMuted: Boolean,
@@ -589,7 +590,6 @@ fun CompareScreen(
             videos = videos,
             contentBottomInset = bottomInset,
             isLandscape = isLandscape,
-            isPlaying = isPlaying,
             isSeeking = isSeeking,
             isVideoOverlayEnabled = isVideoOverlayEnabled,
             displayMode = displayMode,
@@ -627,7 +627,7 @@ fun CompareScreen(
             vertical = vert,
             displayMode = displayMode,
             onDisplayModeChange = onDisplayModeChange,
-            isPlaying = isPlaying,
+            anySourcePlaying = anySourcePlaying,
             onPlayPause = onPlayPause,
             allSourcesAsync = allSourcesAsync,
             onScopeChange = onScopeChange,
@@ -657,7 +657,9 @@ fun CompareScreen(
     // （播放中让出画面，暂停后回来——与 tile 控件自动隐藏同一套语言）。
     val scrollDrivenToolbar = !isLandscape && displayMode == ComparisonDisplayMode.SPLIT
     var toolbarScrollHidden by remember { mutableStateOf(false) }
-    val toolbarHidden = if (scrollDrivenToolbar) toolbarScrollHidden else isPlaying
+    // 判据用「任一路在播」而非 `isPlaying` 意图位：异步档可以逐路起播，意图位仍是 false，
+    // 工具条会永远不隐藏；全部逐路暂停后意图位也不变，图标不联动（用户报障）。
+    val toolbarHidden = if (scrollDrivenToolbar) toolbarScrollHidden else anySourcePlaying
     val toolbarScrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -856,7 +858,6 @@ fun CompareScreen(
                 InspectionPage(
                     modifier = Modifier.weight(1f),
                     videos = videos,
-                    isPlaying = isPlaying,
                     isSeeking = isSeeking,
                     displayMode = displayMode,
                     inspectionMode = inspectionMode,
@@ -1076,7 +1077,6 @@ fun CompareScreen(
 private fun VideoWorkspace(
     videos: List<CompareVideo>,
     isLandscape: Boolean,
-    isPlaying: Boolean,
     isSeeking: Boolean,
     isVideoOverlayEnabled: Boolean,
     gestures: com.example.videocompare.playback.GestureSettings,
@@ -1111,7 +1111,6 @@ private fun VideoWorkspace(
     RecompositionProbe.hit("ws")
     SharedComparisonSurface(
         videos = videos,
-        isPlaying = isPlaying,
         isSeeking = isSeeking,
         displayMode = displayMode,
         inspectionMode = null,
@@ -1225,7 +1224,8 @@ internal fun WorkspaceToolbar(
     vertical: Boolean,
     displayMode: ComparisonDisplayMode,
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
-    isPlaying: Boolean,
+    /** 任一路在播。**不带默认值**：带默认值会让中间层漏传时静默回落到错误值（本项目 gestures 漏传六轮） */
+    anySourcePlaying: Boolean,
     onPlayPause: () -> Unit,
     /** 工具条同步/异步作用域：同步档单路操作转发全局，异步档仅本路 */
     allSourcesAsync: Boolean,
@@ -1275,7 +1275,7 @@ internal fun WorkspaceToolbar(
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ),
         ) {
-            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "暂停全部" else "播放全部", modifier = Modifier.size(20.dp))
+            Icon(if (anySourcePlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (anySourcePlaying) "暂停全部" else "播放全部", modifier = Modifier.size(20.dp))
         }
     }
     // 右固定：切换布局
@@ -1787,7 +1787,6 @@ internal fun VideoPane(
     onRoleChange: (String, SourceRole) -> Unit,
     offsetMs: Long,
     onOffsetChange: (String, Long) -> Unit,
-    isPlaying: Boolean,
     isSeeking: Boolean,
     isGrid: Boolean,
     onReplaceSource: (String) -> Unit,
@@ -2563,7 +2562,9 @@ internal fun VideoPane(
                                 sync = syncTelemetry,
                                 sourceFrameRate = video.metadata?.frameRate,
                                 isReady = isReady,
-                                isPlaying = isPlaying,
+                                // 本路是否真在播，不是全局意图位：异步档单路在播时全局位=false，
+                                // 该路性能条会错显「暂停」（用户报「图标不联动」同类）
+                                isPlaying = latestControls.isSourcePlaying(video.id),
                                 // 标识条在时上提叠住其底边（重叠量见 PerformanceStripOverlapOffset）；
                                 // 标识条不在时性能条自己就是顶部，不需上提
                                 trailingDetached = overlayVisibility.markOnly,
@@ -2648,7 +2649,7 @@ internal fun VideoPane(
                                 }
                             }
                         }
-                    } else if (BufferingIndicatorPolicy.shouldShow(isPlaying, isSeeking, video.player.playbackState)) {
+                    } else if (BufferingIndicatorPolicy.shouldShow(latestControls.isSourcePlaying(video.id), isSeeking, video.player.playbackState)) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(32.dp).align(Alignment.Center),
                             color = MaterialTheme.colorScheme.primary,

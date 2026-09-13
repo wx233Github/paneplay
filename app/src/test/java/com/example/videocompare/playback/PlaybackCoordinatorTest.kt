@@ -757,6 +757,7 @@ class PlaybackCoordinatorTest {
             private set
         override var isEnded: Boolean = false
         override var isPlaying: Boolean = false
+        override var isPlayRequested: Boolean = false
         override var positionMs: Long = 0L
         override var volume: Float = 0f
         override var playbackSpeed: Float = 1f
@@ -784,6 +785,100 @@ class PlaybackCoordinatorTest {
         }
     }
 
+    /**
+     * 工具条「任一路在播」判定（用户报障：异步档把视频全暂停后工具栏图标不联动）。
+     *
+     * `isPlaying` 是「用户意图」位，异步档逐路起播/暂停时它不动；UI 必须读实际播放态。
+     * 反向验证：把 anySourcePlaying 改成 `playersById.values.first().isPlaying`，多路用例立刻红。
+     */
+    @Test
+    fun anySourcePlayingTrueWhenOnlyOneOfManyIsPlaying() {
+        val coordinator = PlaybackCoordinator(listOf(FakePlayer("video-0", 10_000L), FakePlayer("video-1", 10_000L)))
+
+        coordinator.toggleSourcePlay("video-1", logicalPositionMs = 0L)
+
+        assertTrue("只播一路也必须算在播", coordinator.anySourcePlaying())
+    }
+
+    @Test
+    fun anySourcePlayingFalseAfterAllPausedOneByOne() {
+        val coordinator = PlaybackCoordinator(listOf(FakePlayer("video-0", 10_000L), FakePlayer("video-1", 10_000L)))
+        coordinator.toggleSourcePlay("video-0", logicalPositionMs = 0L)
+        coordinator.toggleSourcePlay("video-1", logicalPositionMs = 0L)
+
+        coordinator.toggleSourcePlay("video-0", logicalPositionMs = 0L)
+        coordinator.toggleSourcePlay("video-1", logicalPositionMs = 0L)
+
+        assertFalse("逐路全暂停后必须回落 false（否则图标停在「暂停中」）", coordinator.anySourcePlaying())
+    }
+
+    @Test
+    fun anySourcePlayingTracksPauseAndPlayAt() {
+        val player = FakePlayer("video-0", 10_000L, isPlaying = true)
+        val coordinator = PlaybackCoordinator(listOf(player))
+
+        coordinator.pause()
+        assertFalse("暂停后不得残留 true", coordinator.anySourcePlaying())
+
+        coordinator.playAt(0L, nowMs = 100L)
+        assertTrue("起播后必须为 true", coordinator.anySourcePlaying())
+    }
+
+    /**
+     * 同步档长按变速只作用于同步集合（用户报障：长按倍数播放传导到独立视频）。
+     *
+     * 反向验证：把实现换回 `playersById.values.forEach { it.playbackSpeed = speed }`
+     * 或让还原走 restoreAllSpeedsTo，本用例立刻红。
+     */
+    @Test
+    fun syncSpeedChangeLeavesDetachedSourceSpeedIntact() {
+        val sync = FakePlayer("video-0", 10_000L)
+        val detached = FakePlayer("video-1", 10_000L, playbackSpeed = 1.5f)
+        val coordinator = PlaybackCoordinator(listOf(sync, detached))
+        coordinator.setSourcePlaybackSpeed("video-1", 1.5f)
+        coordinator.seekSource("video-1", 0L) // 标记独立
+
+        coordinator.setSyncSpeedsTo(4f)
+
+        assertEquals(4f, sync.playbackSpeed)
+        assertEquals("独立路速度不得被长按改动", 1.5f, detached.playbackSpeed)
+        assertEquals("独立路的单路速度覆盖不得被清掉", 1.5f, coordinator.sourcePlaybackSpeed("video-1"))
+
+        // 还原：独立路仍保持原值
+        coordinator.setSyncSpeedsTo(1f)
+        assertEquals(1f, sync.playbackSpeed)
+        assertEquals(1.5f, detached.playbackSpeed)
+    }
+
+    /**
+     * 缓冲期间 ExoPlayer 的 `isPlaying` 为 false，但用户并没有按暂停——UI 必须读 `playWhenReady`。
+     *
+     * 反向验证：把 isSourcePlaying/anySourcePlaying 退回读 `isPlaying`，本用例立刻红。
+     * 真机后果：每次重缓冲时图标闪回「播放」、spinner 在缓冲开始的瞬间自己消失
+     * （BufferingIndicatorPolicy.shouldShow 第一个参数就是「在播」）。
+     */
+    @Test
+    fun sourcePlayingSurvivesBufferingBecauseItReadsPlayRequested() {
+        val player = FakePlayer("video-0", 10_000L, isPlaying = true)
+        val coordinator = PlaybackCoordinator(listOf(player))
+
+        player.isPlaying = false // 缓冲：playWhenReady 仍为 true
+
+        assertTrue("缓冲不算暂停：UI 判据必须读 playWhenReady", coordinator.isSourcePlaying("video-0"))
+        assertTrue(coordinator.anySourcePlaying())
+    }
+
+    @Test
+    fun sourcePlayingFalseAfterRealPause() {
+        val player = FakePlayer("video-0", 10_000L, isPlaying = true)
+        val coordinator = PlaybackCoordinator(listOf(player))
+
+        coordinator.pause()
+
+        assertFalse("真暂停必须回落 false", coordinator.isSourcePlaying("video-0"))
+        assertFalse(coordinator.anySourcePlaying())
+    }
+
     private class FakePlayer(
         override val sourceId: String,
         override val durationMs: Long,
@@ -797,6 +892,12 @@ class PlaybackCoordinatorTest {
         var seekCount: Int = 0,
         private var audioRenderingEnabled: Boolean = true,
     ) : PlayerController {
+        /**
+         * `playWhenReady`：与 [isPlaying] 解耦，测试可直接把 isPlaying 置 false 模拟缓冲
+         * （真实 ExoPlayer 缓冲时 isPlaying=false 而 playWhenReady 仍为 true）。
+         */
+        override var isPlayRequested: Boolean = isPlaying
+
         override fun setAudioRenderingEnabled(enabled: Boolean) {
             audioRenderingEnabled = enabled
         }
@@ -809,10 +910,12 @@ class PlaybackCoordinatorTest {
 
         override fun play() {
             isPlaying = true
+            isPlayRequested = true
         }
 
         override fun pause() {
             isPlaying = false
+            isPlayRequested = false
         }
     }
     /**

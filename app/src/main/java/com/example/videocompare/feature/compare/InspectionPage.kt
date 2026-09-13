@@ -71,7 +71,6 @@ import com.example.videocompare.playback.SyncTelemetry
 internal fun InspectionPage(
     modifier: Modifier,
     videos: List<CompareVideo>,
-    isPlaying: Boolean,
     isSeeking: Boolean,
     displayMode: ComparisonDisplayMode,
     inspectionMode: InspectionMode,
@@ -131,7 +130,6 @@ internal fun InspectionPage(
             FreezeBar(inspectionPositionMs, videos.size)
             InspectionVisual(
                 videos = videos,
-            isPlaying = isPlaying,
             isSeeking = isSeeking,
             displayMode = displayMode,
             inspectionMode = inspectionMode,
@@ -214,7 +212,6 @@ internal fun InspectionPage(
 @Composable
 private fun InspectionVisual(
     videos: List<CompareVideo>,
-    isPlaying: Boolean,
     isSeeking: Boolean,
     displayMode: ComparisonDisplayMode,
     inspectionMode: InspectionMode,
@@ -244,7 +241,6 @@ private fun InspectionVisual(
     ) {
         SharedComparisonSurface(
                 videos = videos,
-                isPlaying = isPlaying,
                 isSeeking = isSeeking,
                 displayMode = displayMode,
                 inspectionMode = inspectionMode,

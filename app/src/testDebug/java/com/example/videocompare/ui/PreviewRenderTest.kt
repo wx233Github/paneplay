@@ -166,7 +166,7 @@ class PreviewRenderTest {
             vertical = vertical,
             displayMode = ComparisonDisplayMode.SPLIT,
             onDisplayModeChange = {},
-            isPlaying = false,
+            anySourcePlaying = false,
             onPlayPause = {},
             allSourcesAsync = false,
             onScopeChange = {},

@@ -67,7 +67,22 @@ class PlaybackCoordinator(
         }
     }
 
-    fun isSourcePlaying(sourceId: String): Boolean = playersById[sourceId]?.isPlaying == true
+    /**
+     * 该路是否处于「在播」（UI 用）。
+     *
+     * 读的是 `playWhenReady` 而不是 ExoPlayer 的 `isPlaying`：**缓冲期间 isPlaying 为 false**，
+     * 用后者会让图标在每次重缓冲时闪回「播放」、spinner 在缓冲开始的瞬间自己消失
+     * （`BufferingIndicatorPolicy.shouldShow` 第一个参数正是「在播」，恒 false 则 spinner 永不显示）。
+     * 用户语义上按了暂停才算暂停，重缓冲不是暂停。
+     */
+    fun isSourcePlaying(sourceId: String): Boolean = playersById[sourceId]?.isPlayRequested == true
+
+    /**
+     * 任一路在播（异步档逐路起播/暂停时与「用户意图」位不同）。工具条图标/自动隐藏据此判定。
+     *
+     * 与 [isSourcePlaying] 同源，同读 `isPlayRequested`（理由见该函数）。
+     */
+    fun anySourcePlaying(): Boolean = activePlayers().any { it.isPlayRequested }
 
     /** 单路播放/暂停：detached 路保持自身位置，普通路沿用逻辑时间轴对齐。 */
     fun toggleSourcePlay(sourceId: String, logicalPositionMs: Long) {
@@ -607,9 +622,33 @@ class PlaybackCoordinator(
         playersById[sourceId]?.let { it.playbackSpeed = speedFor(sourceId) }
     }
 
+    /**
+     * 长按变速（同步档）：只改**同步集合**的速度，独立路保持自己的速度。
+     *
+     * 不能用 [restoreAllSpeedsTo]——它 `sourcePlaybackSpeeds.clear()` 会把独立路自己的速度
+     * **永久丢掉**（不是临时变，是丢失）：契约明写「独立路在同步档下也是单路速度」，
+     * 而长按结束还原时也读不回原值。真机现象：长按一次后独立路速度不再是自己设的。
+     */
+    fun setSyncSpeedsTo(speed: Float) {
+        val clamped = speed.coerceIn(0.25f, 8f)
+        basePlaybackSpeed = clamped
+        synchronizedPlayers().forEach { it.playbackSpeed = clamped }
+    }
+
+    /**
+     * 长按变速（同步档）：**只对同步集合**禁用音频渲染——移除音频时钟让视频自由跑帧，
+     * 否则多路高倍速下解码跟不上音频时钟 → 必然 BUFFERING（转圈/缓冲常驻）。
+     * 独立路不禁用，与 [setSyncSpeedsTo] 同一作用域（用户报障：同步档长按传导到独立视频）。
+     */
+    fun setAudioRenderingDisabledForSync() {
+        synchronizedPlayers().forEach { it.setAudioRenderingEnabled(false) }
+        // 绕过去重表，缓存必须作废，否则之后 applyAudioSelection 会误判「值未变」而不恢复音轨
+        appliedAudioRendering.clear()
+    }
+
     /** 同步恢复配套：清除全部单路覆盖，全部路回到全局速度。 */
     fun restoreAllSpeedsTo(speed: Float) {
-        // 上限放宽到 8f：长按变速走 restoreAllSpeedsTo，UI 速度菜单仍限 0.5~2
+        // 上限放宽到 8f：UI 速度菜单仍限 0.5~2；长按变速走 setSyncSpeedsTo（只动同步集合）
         val clamped = speed.coerceIn(0.25f, 8f)
         sourcePlaybackSpeeds.clear()
         basePlaybackSpeed = clamped
@@ -655,14 +694,6 @@ class PlaybackCoordinator(
         if (dispatched > 0) {
             onDiagnostic("audioSel mode=${audioSourceId ?: "all"} dispatched=$dispatched")
         }
-    }
-
-    /** 变速前进专用：禁用全部路音频渲染——移除音频时钟让视频自由跑帧，
-     *  否则多路高倍速下解码跟不上音频时钟 → 必然 BUFFERING（转圈/缓冲常驻）。 */
-    fun setAudioRenderingDisabledAll() {
-        playersById.values.forEach { it.setAudioRenderingEnabled(false) }
-        // 绕过上面去重表，缓存必须作废，否则之后 applyAudioSelection 会误判“值未变”而不恢复音轨
-        appliedAudioRendering.clear()
     }
 
     fun setAudioRenderingDisabled(sourceId: String) {

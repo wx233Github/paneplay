@@ -23,6 +23,12 @@ class Media3PlayerController(
             player.playWhenReady = value
         }
 
+    override var isPlayRequested: Boolean
+        get() = player.playWhenReady
+        set(value) {
+            player.playWhenReady = value
+        }
+
     override var positionMs: Long
         get() = player.currentPosition
         set(value) = seekTo(value)

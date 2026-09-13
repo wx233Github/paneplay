@@ -92,7 +92,6 @@ class DetachedBadgeRowTest {
                         onRoleChange = { _, _ -> },
                         offsetMs = 0L,
                         onOffsetChange = { _, _ -> },
-                        isPlaying = true,
                         isSeeking = false,
                         isGrid = false,
                         onReplaceSource = {},

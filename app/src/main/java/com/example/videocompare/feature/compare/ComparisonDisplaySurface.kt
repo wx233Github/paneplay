@@ -67,7 +67,6 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun SharedComparisonSurface(
     videos: List<CompareVideo>,
-    isPlaying: Boolean,
     isSeeking: Boolean,
     displayMode: ComparisonDisplayMode,
     inspectionMode: InspectionMode?,
@@ -109,7 +108,6 @@ internal fun SharedComparisonSurface(
             videos = videos,
             blinkIntervalMs = blinkIntervalMs,
             overlayOpacity = overlayOpacity,
-            isPlaying = isPlaying,
             isSeeking = isSeeking,
             isVideoOverlayEnabled = isVideoOverlayEnabled,
             performanceOverlayEnabled = performanceOverlayEnabled,
@@ -138,7 +136,6 @@ internal fun SharedComparisonSurface(
     if (displayMode == ComparisonDisplayMode.SAME_CANVAS || displayMode == ComparisonDisplayMode.SAME_CANVAS_FULL) {
         CroppedComparisonSurface(
             videos = videos,
-            isPlaying = isPlaying,
             isSeeking = isSeeking,
             inspectionMode = inspectionMode,
             fullFrame = displayMode == ComparisonDisplayMode.SAME_CANVAS_FULL,
@@ -169,7 +166,6 @@ internal fun SharedComparisonSurface(
     } else if (displayMode == ComparisonDisplayMode.COMPACT) {
         CompactComparisonSurface(
             videos = videos,
-            isPlaying = isPlaying,
             isSeeking = isSeeking,
             inspectionMode = inspectionMode,
             inspectionPair = inspectionPair,
@@ -201,7 +197,6 @@ internal fun SharedComparisonSurface(
     } else {
         SplitComparisonSurface(
             videos = videos,
-            isPlaying = isPlaying,
             isSeeking = isSeeking,
             inspectionMode = inspectionMode,
             inspectionPair = inspectionPair,
@@ -240,7 +235,6 @@ private fun LiveBlinkComparisonSurface(
     videos: List<CompareVideo>,
     blinkIntervalMs: Long,
     overlayOpacity: Long,
-    isPlaying: Boolean,
     isSeeking: Boolean,
     isVideoOverlayEnabled: Boolean,
     performanceOverlayEnabled: Boolean,
@@ -280,7 +274,6 @@ private fun LiveBlinkComparisonSurface(
         onRoleChange = onRoleChange,
         offsetMs = offsetsMs[video.id] ?: 0L,
         onOffsetChange = onOffsetChange,
-        isPlaying = isPlaying,
         isSeeking = isSeeking,
         isGrid = false,
         onReplaceSource = onReplaceSource,
@@ -308,7 +301,6 @@ private fun LiveBlinkComparisonSurface(
 @Composable
 private fun SplitComparisonSurface(
     videos: List<CompareVideo>,
-    isPlaying: Boolean,
     isSeeking: Boolean,
     inspectionMode: InspectionMode?,
     inspectionPair: com.example.videocompare.analysis.FramePair? = null,
@@ -384,7 +376,6 @@ private fun SplitComparisonSurface(
                         onRoleChange = onRoleChange,
                         offsetMs = offsetsMs[video.id] ?: 0L,
                         onOffsetChange = onOffsetChange,
-                        isPlaying = isPlaying,
                         isSeeking = isSeeking,
                         isGrid = videos.size > 2,
                         onReplaceSource = onReplaceSource,
@@ -429,7 +420,6 @@ private fun SplitComparisonSurface(
 @Composable
 private fun CompactComparisonSurface(
     videos: List<CompareVideo>,
-    isPlaying: Boolean,
     isSeeking: Boolean,
     inspectionMode: InspectionMode?,
     inspectionPair: com.example.videocompare.analysis.FramePair? = null,
@@ -473,7 +463,6 @@ private fun CompactComparisonSurface(
             onRoleChange = onRoleChange,
             offsetMs = offsetsMs[video.id] ?: 0L,
             onOffsetChange = onOffsetChange,
-            isPlaying = isPlaying,
             isSeeking = isSeeking,
             isGrid = videos.size > 2,
             onReplaceSource = onReplaceSource,
@@ -537,7 +526,6 @@ private fun CompactComparisonSurface(
 @Composable
 private fun CroppedComparisonSurface(
     videos: List<CompareVideo>,
-    isPlaying: Boolean,
     isSeeking: Boolean,
     inspectionMode: InspectionMode?,
     inspectionPair: com.example.videocompare.analysis.FramePair? = null,
@@ -568,8 +556,8 @@ private fun CroppedComparisonSurface(
     var selectedIndex by remember(videos.map { it.id }) { mutableStateOf(0) }
     // 裁剪模式选中路的轻量控制可见性：点击选路即显示，再点同路隐藏，播放中自动隐藏
     var zoneControlsVisible by remember(videos.map { it.id }) { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(isPlaying, selectedIndex) {
-        if (isPlaying) {
+    androidx.compose.runtime.LaunchedEffect(controls.isSourcePlaying(videos.getOrNull(selectedIndex)?.id ?: ""), selectedIndex) {
+        if (controls.isSourcePlaying(videos.getOrNull(selectedIndex)?.id ?: "")) {
             kotlinx.coroutines.delay(3_000L)
             zoneControlsVisible = false
         }
@@ -642,7 +630,8 @@ private fun CroppedComparisonSurface(
                     modifier = Modifier.fillMaxSize(),
                     region = region,
                     fullFrame = fullFrame,
-                    isPlaying = isPlaying,
+                    // 本路是否真在播（同 ZoneLightControls 理由）：裁剪/整帧的 spinner 与状态字不得读全局意图位
+                    isPlaying = controls.isSourcePlaying(video.id),
                     isSeeking = isSeeking,
                     isInspectionTarget = isTarget && inspectionMode != null,
                     inspectionMode = if (isTarget) inspectionMode else null,
@@ -677,7 +666,9 @@ private fun CroppedComparisonSurface(
                                 else -> " · ${video.role.label}"
                             }
                         },
-                        isPlaying = isPlaying,
+                        // 本路是否真在播，不是全局意图位：异步档逐路起播时全局位=false，
+                        // 该格图标会错显「播放」（用户报「图标不联动」同源）
+                        isPlaying = controls.isSourcePlaying(video.id),
                         onPlayPause = controls.onPlayPause,
                         onOpenInspect = onOpenInspect,
                     )
