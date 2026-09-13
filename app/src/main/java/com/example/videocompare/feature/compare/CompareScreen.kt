@@ -1501,19 +1501,6 @@ internal fun WorkspaceToolbar(
     }
 }
 
-/** 长按进入 hold 的阈值：进度环走满这段时间即触发长按（与手势里的 delay 同源）。 */
-private const val HOLD_TRIGGER_MS = 350L
-
-/**
- * 锁轴阈值：**不能用固定 px**。
- *
- * 调研结论（VLC / mpv / CloudStream / NewPipe 源码）：没有一家用绝对像素——
- * 平台自身的 `TOUCH_SLOP` 就是 8dp（3x 屏约 24px），固定 12px 在 3x 屏只有 4dp，
- * 比平台标准还小，导致「手指还没滑出触摸抖动区就被判成某种手势」。
- * 这里直接读 `ViewConfiguration`（AOSP 8dp），与系统一致。
- */
-private const val GESTURE_AXIS_LOCK_FALLBACK_PX = 24f
-
 /** 横滑 seek 的换算基准：滑满屏幕宽度 = 这个时长。 */
 private const val SWIPE_SEEK_FULL_WIDTH_MS = 120_000L
 
