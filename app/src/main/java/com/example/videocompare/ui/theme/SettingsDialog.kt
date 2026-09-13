@@ -5,6 +5,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -165,7 +173,18 @@ fun SettingsDialogContent(
                     }
                 }
             }
-            SettingsSection("手势") {
+            // 手势默认收起：内容长（7 个开关 + 一个选择器），常开会把设置页拉成一屏滚动，
+            // 而它属于「偶尔才调」的一组。折叠语言与控制面板一致（标题行整行可点 + 箭头）。
+            var gesturesExpanded by remember { mutableStateOf(false) }
+            // 折叠标题**兼任分组标题**：不再另起一行 SettingsSection("手势")，否则「手势」两行重复
+            GestureFoldHeader(gesturesExpanded) { gesturesExpanded = !gesturesExpanded }
+            Column(
+                Modifier.fillMaxWidth().animateContentSize(
+                    animationSpec = tween(220),
+                ),
+            ) {
+            if (gesturesExpanded) {
+            Column(Modifier.fillMaxWidth()) {
                 SettingsSwitchRow(
                     "音量手势",
                     "右半屏上下滑动调该路音量",
@@ -211,6 +230,8 @@ fun SettingsDialogContent(
                     "双击屏幕中央切换播放状态",
                     gestureSettings.doubleTapPlayEnabled,
                 ) { onGestureSettingsChange(gestureSettings.copy(doubleTapPlayEnabled = it)) }
+            }
+            }
             }
             SettingsSection("诊断") {
                 Row(
@@ -302,6 +323,40 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
             modifier = Modifier.padding(bottom = 6.dp),
         )
         content()
+    }
+}
+
+/** 设置页可折叠分组的标题行（整行可点，右侧箭头随展开旋转，与控制面板同语言）。 */
+@Composable
+private fun GestureFoldHeader(expanded: Boolean, onToggle: () -> Unit) {
+    Row(
+        // 与 SettingsSection 同分段间距（上 14 / 下 6），使折叠标题读起来就是一个分组标题
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 14.dp, bottom = 6.dp)
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onToggle),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "手势",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            if (expanded) "收起" else "展开",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Icon(
+            androidx.compose.material.icons.Icons.Default.ExpandMore,
+            contentDescription = if (expanded) "收起手势" else "展开手势",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .size(20.dp)
+                .rotate(if (expanded) 180f else 0f),
+        )
     }
 }
 

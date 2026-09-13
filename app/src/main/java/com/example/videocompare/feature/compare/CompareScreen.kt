@@ -397,9 +397,6 @@ fun CompareScreen(
     /** 自动重播开关（autoReplay，播完回到片头） */
     autoReplay: Boolean = false,
     onAutoReplayChange: (Boolean) -> Unit = {},
-    /** 屏幕亮度 0f~1f */
-    brightness: Float,
-    onBrightnessChange: (Float) -> Unit,
     loopDraftStartMs: Long,
     /** 循环区面板内嵌反馈（Snackbar 被 Sheet 遮挡） */
     panelMessage: String?,
@@ -629,9 +626,8 @@ fun CompareScreen(
             onAudioVolumeChange = onAudioVolumeChange,
             isMuted = isMuted,
             onMuteChange = onMuteChange,
-            brightness = brightness,
-            onBrightnessChange = onBrightnessChange,
             onToggleScreenOrientation = onToggleScreenOrientation,
+            controls = controls,
             hScroll = toolbarHScroll,
             vScroll = toolbarVScroll,
             onOpenControl = {
@@ -1226,9 +1222,9 @@ internal fun WorkspaceToolbar(
      * 按值捕获的数值永远停在创建那一刻（亮度手势「摆动后弹回 100%」的真根因）。
      * 传 `{ screenBrightness }` 时每次调用都读委托属性的当前值，与 `isSourcePlaying` 同构。
      */
-    brightness: Float,
-    onBrightnessChange: (Float) -> Unit,
     onToggleScreenOrientation: () -> Unit,
+    /** 单路控件集：亮度弹层与视频表面手势读同一份 brightness（避免两份状态漂移） */
+    controls: PerVideoControls = PerVideoControls(),
     /** 提升自页面层的滚动位置：面板开关会让胶囊离开组合，状态必须活在它之上 */
     hScroll: ScrollState,
     vScroll: ScrollState,
@@ -1396,10 +1392,10 @@ internal fun WorkspaceToolbar(
                         ) {
                             PopoverSliderBar(
                                 icon = { Icon(Icons.Default.BrightnessMedium, "屏幕亮度", tint = MaterialTheme.colorScheme.primary) },
-                                value = brightness,
-                                onValueChange = { onBrightnessChange(it) },
+                                value = controls.brightness,
+                                onValueChange = { controls.onBrightnessChange(it) },
                                 valueRange = 0.1f..1f,
-                                valueLabel = "${(brightness * 100).roundToInt()}%",
+                                valueLabel = "${(controls.brightness * 100).roundToInt()}%",
                             )
                         }
                     }
@@ -2516,13 +2512,14 @@ internal fun VideoPane(
                     // 徽章显隐/高度变化都能自动跟随；单开性能条时紧贴顶部）
                     val badgeShown = VideoOverlayPolicy.shouldShow(isEnabled = isVideoOverlayEnabled)
                     // 独立路单独一枚（标识关时跟控件显隐，与徽章同一条淡入淡出）：见 VideoOverlayPolicy
-                    val detachedOnlyShown = !badgeShown && VideoOverlayPolicy.shouldShowDetachedBadge(
+                    // 安全网：无论宿主是否透传，交互/显隐一律按「标识开 或 独立标记在」判定
+                    val overlayActive = badgeShown || VideoOverlayPolicy.shouldShowDetachedBadge(
                         isEnabled = false,
                         detached = controls.isSourceDetached(video.id),
                         controlsVisible = showSurfaceControls,
                     )
-                    // 安全网：无论宿主是否透传，交互/显隐一律按「标识开 或 独立标记在」判定
-                    val overlayActive = badgeShown || detachedOnlyShown
+                    // 「只显独立（不铺开参数）」= 上面那条判定成立但完整标识没开
+                    val detachedOnlyShown = overlayActive && !badgeShown
                     val overlayAlpha by androidx.compose.animation.core.animateFloatAsState(
                         targetValue = if (overlayActive) 1f else 0f,
                         animationSpec = if (reducedMotion) androidx.compose.animation.core.snap()
@@ -2583,7 +2580,10 @@ internal fun VideoPane(
                                 // 标识条不在时性能条自己就是顶部，需补回左边距（标识条自带 10dp）
                                 modifier = Modifier
                                     .then(
-                                        if (overlayActive) {
+                                        // 位置只看「徽章实际有没有渲染」：不能用 overlayActive，
+                                        // 它含 controlsVisible → 控件一显隐性能条就跟着上下/左右跳
+                                        // （真机报障「性能条位置会在视频控件出现/消失时位移」）。
+                                        if (overlayVisibility.showBadge) {
                                             Modifier.offset(y = PerformanceStripOverlapOffset)
                                         } else {
                                             Modifier.padding(start = 10.dp)

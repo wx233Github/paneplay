@@ -369,6 +369,22 @@ class MainActivity : ComponentActivity() {
             .apply()
     }
 
+    /**
+     * 屏幕亮度写入（工具栏亮度弹层与视频表面亮度手势共用）。
+     *
+     * 写 `window.attributes` 是一次 Binder IPC，手势每帧回调不能每帧写。按**时间**节流
+     * （约 60fps 的 1/4），不是按变化量：按 1% 去重时拖到 90% 附近会「跨不过 1% 就不写」，
+     * 数值在段内来回摆动、观感像卡住（真机报障「亮度条只在 90% 多来回摆动」）。
+     */
+    private fun applyBrightness(v: Float) {
+        screenBrightness = v
+        val nowMs = SystemClock.elapsedRealtime()
+        if (nowMs - lastBrightnessWriteAtMs >= 16L) {
+            lastBrightnessWriteAtMs = nowMs
+            window.attributes = window.attributes.apply { this.screenBrightness = v }
+        }
+    }
+
     private fun setOrientationPref(orientation: Int) {
         screenOrientationPref = orientation
         requestedOrientation = orientation
@@ -1079,6 +1095,10 @@ class MainActivity : ComponentActivity() {
                              }
                          },
                          controls = PerVideoControls(
+                             // 手势读 controls.brightness / controls.onBrightnessChange（左侧亮度竖滑）。
+                             // 原先这两项漏传 → 用的是 data class 默认值（1f / 空实现），亮度手势等于没接线。
+                             brightness = screenBrightness,
+                             onBrightnessChange = ::applyBrightness,
                              isMuted = isMuted,
                              holdSpeed = holdSpeed,
                              // 长按态要画在**视频区居中顶部**（比控制层更靠内），且必须实时——
@@ -1183,20 +1203,6 @@ class MainActivity : ComponentActivity() {
                          onAutoReplayChange = {
                              autoReplay = it
                              statusMessage = if (it) "自动重播已开启：播完回到片头" else "自动重播已关闭"
-                         },
-                         brightness = screenBrightness,
-                         onBrightnessChange = { v ->
-                             screenBrightness = v
-                             // 写 window.attributes 是一次 Binder IPC；手势每帧回调，不能每帧写。
-                             // 按**时间**节流（约 60fps 的 1/4），不是按变化量：按 1% 去重时
-                             // 拖到 90% 附近会「跨不过 1% 就不写」，数值在段内来回摆动、观感像卡住
-                             // （真机报障「亮度条下滑只在 90% 多来回摆动」）。时间节流下每帧都跟手，
-                             // 且首末帧一定写入（不做首帧丢弃）。
-                             val nowMs = SystemClock.elapsedRealtime()
-                             if (nowMs - lastBrightnessWriteAtMs >= 16L) {
-                                 lastBrightnessWriteAtMs = nowMs
-                                 window.attributes = window.attributes.apply { this.screenBrightness = v }
-                             }
                          },
                          onReturnHome = {
                             coordinator.pause()

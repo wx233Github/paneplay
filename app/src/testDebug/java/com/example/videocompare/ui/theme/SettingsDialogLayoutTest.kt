@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import com.example.videocompare.playback.DecoderMode
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -126,6 +128,7 @@ class SettingsDialogLayoutTest {
         }
         composeRule.onRoot().captureRoboImage("build/roborazzi/settings-dialog-full.png")
     }
+
 }
 
 /**
@@ -169,5 +172,43 @@ class SettingsDialogTallLayoutTest {
             }
         }
         composeRule.onRoot().captureRoboImage("build/roborazzi/settings-dialog-full.png")
+    }
+
+    /**
+     * 手势区展开态：折叠区默认收起，「展开后长什么样」不进图就没人看得见
+     * （折叠功能改坏/内容错位都发现不了）。
+     */
+    @Test
+    fun settingsWithGesturesExpanded() {
+        composeRule.setContent {
+            VideoCompareTheme {
+                Box(Modifier.fillMaxSize()) {
+                    SettingsDialogContent(
+                        decoderMode = DecoderMode.HARDWARE,
+                        onDecoderModeChange = {},
+                        resumeLastState = true,
+                        onResumeLastStateChange = {},
+                        predictiveBackEnabled = false,
+                        onPredictiveBackEnabledChange = {},
+                        themeMode = ThemeMode.SYSTEM,
+                        onThemeModeChange = {},
+                        palette = AppPalette.PURPLE,
+                        onPaletteChange = {},
+                        screenOrientation = 0,
+                        onScreenOrientationChange = {},
+                        crashReportAvailable = false,
+                        onExportCrashReport = {},
+                        onExportRuntimeLog = {},
+                        exportFeedback = null,
+                        onDismissExportFeedback = {},
+                        onOpenLicenses = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("手势").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/settings-gestures-expanded.png")
     }
 }

@@ -1,5 +1,6 @@
 package com.example.videocompare.feature.compare
 
+import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -63,5 +64,25 @@ class VideoOverlayPolicyResolveTest {
         val v = VideoOverlayPolicy.resolve(false, false, false, false)
         assertFalse(v.showBadge)
         assertFalse(v.markOnly)
+    }
+
+    /**
+     * 顶部标识层只允许**一份**判定实现（源码级门）。
+     *
+     * 为什么需要它：本项目有两条渲染路径（逐路 VideoPane / 裁剪·整帧 CroppedVideoPane），
+     * 曾各自拼了一套显隐判定——我修了逐路那条，裁剪那条仍旧代码，于是「只开性能条时
+     * 独立徽章不并排」在裁剪模式下复发。同一判定两份实现 = 改一处必然漏一处。
+     */
+    @Test
+    fun overlayDecisionHasSingleImplementation() {
+        val dir = "src/main/java/com/example/videocompare/feature/compare"
+        listOf("CompareScreen.kt", "ComparisonDisplaySurface.kt").forEach { name ->
+            val src = File("$dir/$name").readText()
+            assertTrue("$name 必须用 VideoOverlayPolicy.resolve() 判定标识层显隐", src.contains("VideoOverlayPolicy.resolve("))
+            assertFalse(
+                "$name 不得自行拼装完整判定（showBadge && shouldShow(...)），必须走 resolve()",
+                Regex("""showBadge\s*&&\s*VideoOverlayPolicy\.shouldShow""").containsMatchIn(src),
+            )
+        }
     }
 }

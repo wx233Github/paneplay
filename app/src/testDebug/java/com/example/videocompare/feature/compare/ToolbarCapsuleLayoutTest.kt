@@ -84,8 +84,6 @@ class ToolbarCapsuleLayoutTest {
             onAudioVolumeChange = {},
             isMuted = false,
             onMuteChange = {},
-            brightness = 1f,
-            onBrightnessChange = {},
             onToggleScreenOrientation = {},
             hScroll = rememberScrollState(),
             vScroll = rememberScrollState(),

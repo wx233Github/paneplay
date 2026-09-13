@@ -658,16 +658,9 @@ private fun CroppedComparisonSurface(
                     isRoiMode = isRoiMode && isTarget,
                     onRoiChange = onRoiChange,
                     onRoleChange = onRoleChange,
-                    showBadge = true,
                     interactive = controls.enabled,
                     detached = controls.isSourceDetached(video.id),
                     // 裁剪模式的控制层是「选中该格才出现」，故控件可见性用 isSelected+zoneControlsVisible
-                    detachedOnlyShown = !VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled) &&
-                        VideoOverlayPolicy.shouldShowDetachedBadge(
-                            isEnabled = false,
-                            detached = controls.isSourceDetached(video.id),
-                            controlsVisible = isSelected && zoneControlsVisible,
-                        ),
                 )
                 if (isSelected && controls.enabled && zoneControlsVisible) {
                     ZoneLightControls(
@@ -747,11 +740,11 @@ private fun CroppedVideoPane(
     isRoiMode: Boolean,
     onRoiChange: (RectF?) -> Unit,
     onRoleChange: (String, SourceRole) -> Unit,
-    showBadge: Boolean = true,
     interactive: Boolean = true,
     detached: Boolean = false,
-    /** 独立标识单独显示（视频标识关闭、控件可见时）：与逐路排版同一三态规则 */
-    detachedOnlyShown: Boolean = false,
+    /** 裁剪模式的控制层是「选中该格才出现」，故控件可见性 = isSelected && zoneControlsVisible */
+    isSelected: Boolean = false,
+    zoneControlsVisible: Boolean = false,
 ) {
     var roiStart by remember(video.id) { mutableStateOf<Offset?>(null) }
     var roiEnd by remember(video.id) { mutableStateOf<Offset?>(null) }
@@ -810,16 +803,27 @@ private fun CroppedVideoPane(
         }
         // 徽章与性能条同放顶部 Column（与逐路排版一致）：性能条贴徽章底，
         // 不再 align(BottomCenter) 拖到底部造成「两个条一上一下」
-        val badgeShown = showBadge && VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled)
+        // 与逐路路径（VideoPane）用**同一份**判定：只开性能条时独立徽章也要并排。
+        // 原先这里自己拼了一套（showBadge && shouldShow(...)），漏掉「只开性能条」那一档，
+        // 且与逐路路径行为不一致（同一判定两份实现 = 改一处漏一处）。
+        val overlayVisibility = VideoOverlayPolicy.resolve(
+            videoOverlayEnabled = isVideoOverlayEnabled,
+            performanceOverlayEnabled = performanceOverlayEnabled,
+            detached = detached,
+            // 裁剪模式的控制层是「选中该格才出现」
+            controlsVisible = isSelected && zoneControlsVisible,
+        )
+        val badgeShown = overlayVisibility.showBadge
         Column(Modifier.align(Alignment.TopStart)) {
-            if (badgeShown || detachedOnlyShown) {
+            if (overlayVisibility.showBadge) {
                 VideoMetadataOverlay(
                     video,
                     onRoleChange,
                     interactive = interactive,
                     // 原先这条路径根本没传 detached：裁剪/整帧模式下独立路没有标记
                     detached = detached,
-                    hideDetails = detachedOnlyShown,
+                    hideDetails = !VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled),
+                    markOnly = overlayVisibility.markOnly,
                 )
             }
             if (performanceOverlayEnabled) {
@@ -833,7 +837,9 @@ private fun CroppedVideoPane(
                     // 与逐路排版同一上提量：两条各自带 padding，不收就会留 15dp 空档
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (badgeShown || detachedOnlyShown) Modifier.offset(y = PerformanceStripOverlapOffset) else Modifier),
+                        // 位置只看「徽章实际有没有占位」：与逐路路径同一键，
+                        // 不能用含 controlsVisible 的量（否则控件一显隐性能条就上下跳）
+                        .then(if (badgeShown) Modifier.offset(y = PerformanceStripOverlapOffset) else Modifier),
                 )
             }
         }
