@@ -268,10 +268,30 @@ private fun InspectionVisual(
                 isRoiMode = isRoiMode,
                 onRoiChange = onRoiChange,
                 controls = PerVideoControls(enabled = false),
+                // 检查页不提供视频表面手势（那是播放页的观察工具；检查页是冻结帧工作区，
+                // 页面内拖动留给 ROI/擦除）。这里显式传「全关」而不是让参数取默认值——
+                // 默认值会把音量/进退/双击都打开（真机报障「全关了依旧能用」的同一根因）。
+                gestures = InspectionGestureSettings,
                 contentScrollable = false,
             )
     }
 }
+
+/**
+ * 检查页的手势开关：**全关**。
+ *
+ * 检查页是冻结帧工作区，拖动留给 ROI 框选与擦除对比；视频表面手势（音量/亮度/进退/双击/缩放）
+ * 属播放期观察工具。这里显式声明全关，避免依赖「参数默认值」——默认值恰好把
+ * 音量/进退/双击都打开，这正是「设置里全关了依旧能用」那个 bug 的同源陷阱。
+ */
+private val InspectionGestureSettings = com.example.videocompare.playback.GestureSettings(
+    volumeEnabled = false,
+    brightnessEnabled = false,
+    seekEnabled = false,
+    pinchZoomEnabled = false,
+    doubleTapSeekEnabled = false,
+    doubleTapPlayEnabled = false,
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

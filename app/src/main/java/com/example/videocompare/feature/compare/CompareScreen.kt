@@ -1129,6 +1129,11 @@ private fun VideoWorkspace(
         onRoiChange = onRoiChange,
         onReplaceSource = onReplaceSource,
         controls = controls,
+        // 手势开关必须一路传到 VideoPane。原先 VideoWorkspace 收了 gestures 却没往下传，
+        // SharedComparisonSurface → VideoPane 全部落到默认 GestureSettings()（volume/seek/
+        // pinch/双击 = true、brightness = false）→ 症状：设置页把其他手势全关了依旧能用
+        // （下游根本没读设置），而亮度手势无论开关都不生效（下游恒为 false）。
+        gestures = gestures,
         resizeMode = resizeMode,
         onResizeModeChange = onResizeModeChange,
         onReloadSource = onReloadSource,
@@ -1816,7 +1821,7 @@ internal fun VideoPane(
     onReplaceSource: (String) -> Unit,
     controls: PerVideoControls,
     /** 视频表面手势开关（设置页「手势」分组，默认全开） */
-    gestures: com.example.videocompare.playback.GestureSettings = com.example.videocompare.playback.GestureSettings(),
+    gestures: com.example.videocompare.playback.GestureSettings,
     isVideoOverlayEnabled: Boolean,
     roiRect: RectF?,
     onRoiChange: (RectF?) -> Unit,
