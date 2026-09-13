@@ -1869,33 +1869,37 @@ internal fun VideoPane(
     /** 视频区长按（变速快进）进行中：抬手时用它触发 hold-end */
     var gestureHoldActive by remember { mutableStateOf(false) }
     var gestureFlashText by remember { mutableStateOf<String?>(null) }
-    /** 该提示是否长驻档（音量/亮度），见下面的 1.5s/0.7s 分档 */
-    var gestureFlashPersistent by remember { mutableStateOf(false) }
     /**
-     * 每次触发递增，**作为计时 effect 的 key**。
+     * 提示生命周期由 [GestureFlashLifetime] 管：**手势中常显、松手后延时收**。
      *
-     * 不能把 `gestureFlashText` 本身当 key：`LaunchedEffect` 只在 key 变化时重启，而拖动中
-     * 同一档位会反复给出**相同字符串**（「音量 62%」连着几十帧），effect 不会重启，计时从
-     * 第一次设置起算 → 设了 700ms 就真在 700ms 后消失，哪怕手指还在滑
-     * （真机现象：「上滑手势持续久一点，音量的提示就被收掉了」）。
+     * 不能用「每帧重开计时」近似——手指按住不动就不再刷新，计时反而先到
+     * （真机报障：上滑亮度持续久一点，提示先被收了）。
      */
+    val flashLifetime = remember { GestureFlashLifetime() }
+    /** 每次内容变化递增，驱动重组与计时 effect */
     var gestureFlashTick by remember { mutableIntStateOf(0) }
-    var gestureFlashAt by remember { mutableStateOf(Offset.Zero) }
-    val flashGesture: (String, Offset, Boolean) -> Unit = { text, at, persistent ->
-        gestureFlashText = text
-        gestureFlashAt = at
-        gestureFlashPersistent = persistent
-        gestureFlashTick++ // 同一文本也要重开计时
+    /** 手势进行中的提示（音量/亮度/横滑）：跟着手势走，抬手才起收尾计时 */
+    val flashDuringGesture: (String) -> Unit = { text ->
+        flashLifetime.showDuringGesture(text)
+        gestureFlashTick++
     }
-    // 提示时长分两档（调研：短提示 450~800ms，音量/亮度 HUD 1.5~2s）：
-    // 进退/双击是「一次性结果」，短些不挡画面；音量/亮度是「拖到哪了」的连续读数，
-    // 拖的过程中每帧都会重置计时，松手后还应留一会儿可回看。
+    /** 一次性提示（双击进退）：立刻起短计时 */
+    val flashOnce: (String) -> Unit = { text ->
+        flashLifetime.showOnce(text, android.os.SystemClock.elapsedRealtime())
+        gestureFlashTick++
+    }
+    val latestFlashLifetime by rememberUpdatedState(flashLifetime)
+    // 计时只认 deadline：手势进行中 deadline 为 null（不回收、无限等），
+    // 抬手/双击时才设置截止时间。因此「手指按住不动」不会让提示先消失。
     LaunchedEffect(gestureFlashTick) {
-        val tickAtLaunch = gestureFlashTick
-        if (gestureFlashText != null) {
-            delay(if (gestureFlashPersistent) 1_500 else 700)
-            // 这一拍之后若又触发过（tick 已前进），说明用户还在操作，交给新的一拍收尾
-            if (gestureFlashTick == tickAtLaunch) gestureFlashText = null
+        while (true) {
+            val delayMs = latestFlashLifetime.remainingDelayMs(android.os.SystemClock.elapsedRealtime())
+                ?: break // 手势进行中：不回收，退出等待（下次 tick 会重进）
+            if (delayMs > 0L) delay(delayMs)
+            if (latestFlashLifetime.tick(android.os.SystemClock.elapsedRealtime())) {
+                gestureFlashTick++ // 触发重组隐藏提示
+                break
+            }
         }
     }
     var zoomOffset by remember(video.id) { mutableStateOf(Offset.Zero) }
@@ -2006,7 +2010,8 @@ internal fun VideoPane(
                                     latestControls.onHoldStart(video.id)
                                     holdActive = true
                                     gestureHoldActive = true
-                                    gestureFlashText = null
+                                    flashLifetime.endGesture(android.os.SystemClock.elapsedRealtime())
+                                    gestureFlashTick++
                                 },
                                 onDoubleTap = { offset ->
                                     // 双击语义照主流播放器的分区做法（左 1/3 退、右 1/3 进、中 1/3 播放暂停），
@@ -2021,7 +2026,7 @@ internal fun VideoPane(
                                                 video.id,
                                                 (base - gestures.doubleTapSeekMs).coerceAtLeast(0L),
                                             )
-                                            flashGesture("◂◂ ${gestures.doubleTapSeekMs / 1000} 秒", offset, false)
+                                            flashOnce("◂◂ ${gestures.doubleTapSeekMs / 1000} 秒")
                                         }
                                         GestureZone.RIGHT -> if (gestures.doubleTapSeekEnabled) {
                                             val base = latestControls.sourcePositionMs(video.id)
@@ -2030,7 +2035,7 @@ internal fun VideoPane(
                                                 video.id,
                                                 (base + gestures.doubleTapSeekMs).coerceIn(0L, duration.coerceAtLeast(1L)),
                                             )
-                                            flashGesture("${gestures.doubleTapSeekMs / 1000} 秒 ▸▸", offset, false)
+                                            flashOnce("${gestures.doubleTapSeekMs / 1000} 秒 ▸▸")
                                         }
                                         GestureZone.CENTER ->
                                             if (gestures.doubleTapPlayEnabled) latestControls.onToggleSourcePlay(video.id)
@@ -2084,11 +2089,16 @@ internal fun VideoPane(
                                         latestControls.onSourceSeekCommit(video.id, target)
                                     }
                                     latestControls.onSourceSeekEnd(video.id)
+                                    // 抬手：开始收尾计时（手势中一直是常显）
+                                    flashLifetime.endGesture(android.os.SystemClock.elapsedRealtime())
+                                    gestureFlashTick++
                                     dragStartPos = null
                                     dragVerticalAxis = null
                                     gestureSeekAccumMs = 0L
                                 },
                                 onDragCancel = {
+                                    flashLifetime.endGesture(android.os.SystemClock.elapsedRealtime())
+                                    gestureFlashTick++
                                     dragStartPos = null
                                     dragVerticalAxis = null
                                     gestureSeekAccumMs = 0L
@@ -2114,10 +2124,8 @@ internal fun VideoPane(
                                         if (gestures.seekEnabled && size.width > 0) {
                                             gestureSeekAccumMs += ((dragAmount.x / size.width.toFloat()) * SWIPE_SEEK_FULL_WIDTH_MS).toLong()
                                             val seconds = gestureSeekAccumMs / 1000L
-                                            flashGesture(
-                                                (if (seconds >= 0) "+${seconds}s" else "${seconds}s"),
-                                                change.position,
-                                                true,
+                                            flashDuringGesture(
+                                                if (seconds >= 0) "+${seconds}s" else "${seconds}s",
                                             )
                                             // 拖动中让画面跟着走：发 seek 预览（现有链路会抽帧显示，
                                             // 拖动期间不真正 seek，抬手才提交——VLC/CloudStream 同）
@@ -2144,13 +2152,13 @@ internal fun VideoPane(
                                             if (gestures.volumeEnabled) {
                                                 val next = (latestControls.sourceVolume(video.id) + delta * 100f).toInt().coerceIn(0, 100)
                                                 latestControls.onSourceVolumeChange(video.id, next)
-                                                flashGesture("音量 ${next}%", change.position, true)
+                                                flashDuringGesture("音量 ${next}%")
                                             }
                                         } else {
                                             if (gestures.brightnessEnabled) {
                                                 val next = (latestControls.brightness + delta).coerceIn(0.01f, 1f)
                                                 latestControls.onBrightnessChange(next)
-                                                flashGesture("亮度 ${(next * 100).roundToInt()}%", change.position, true)
+                                                flashDuringGesture("亮度 ${(next * 100).roundToInt()}%")
                                             }
                                         }
                                     }
@@ -2554,7 +2562,7 @@ internal fun VideoPane(
                     }
                     // 手势瞬时提示（音量/亮度百分比、横滑进退秒数）：主流播放器的做法是
                     // 在屏幕中央浮一条小胶囊，滑到哪显示到哪，700ms 淡出。
-                    gestureFlashText?.let { text ->
+                    flashLifetime.text?.let { text ->
                         Surface(
                             modifier = Modifier.align(Alignment.Center),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
