@@ -2563,7 +2563,8 @@ internal fun VideoPane(
                         controlsVisible = showSurfaceControls,
                     )
                     Column(Modifier.align(Alignment.TopStart)) {
-                        if (overlayVisibility.showBadge) {
+                        // markOnly 档（只有性能条陪同）不渲染本行：「独立」并入性能条首枚，见下面 leadingDetached
+                        if (overlayVisibility.badgeRowRendered) {
                             // 只在「完全靠 overlayActive 撑起」时套 alpha；只开性能条那一档要实心显示
                             Box(
                                 Modifier.graphicsLayer {
@@ -2592,14 +2593,16 @@ internal fun VideoPane(
                                 isReady = isReady,
                                 isPlaying = isPlaying,
                                 // 标识条在时上提叠住其底边（重叠量见 PerformanceStripOverlapOffset）；
-                                // 标识条不在时性能条自己就是顶部，需补回左边距（标识条自带 10dp）
+                                // 标识条不在时性能条自己就是顶部，不需上提
+                                leadingDetached = overlayVisibility.markOnly,
                                 modifier = Modifier.then(
                                     // 只补**垂直**上提（叠加量见 PerformanceStripOverlapOffset）。
                                     // 水平内缩由 PerformanceStrip 自己按 OverlayHorizontalInset 管理，
                                     // 这里再补一次会加两次（真机报障过「左侧没对齐」+ 位置随显隐跳）。
-                                    // 判定键只看「徽章实际有没有渲染」：不能用含 controlsVisible 的量，
-                                    // 否则控件一显隐性能条就上下跳。
-                                    if (overlayVisibility.showBadge) {
+                                    // 判定键只看「上方那行徽章**实际有没有占位**」：
+                                    // 不能用含 controlsVisible 的量（控件一显隐性能条就上下跳），
+                                    // 也不能用 badgeShown（markOnly 档不渲染徽章行，上提会悬空）。
+                                    if (overlayVisibility.badgeRowRendered) {
                                         Modifier.offset(y = PerformanceStripOverlapOffset)
                                     } else {
                                         Modifier
@@ -2898,6 +2901,8 @@ internal fun PerformanceStrip(
     sourceFrameRate: Float?,
     isReady: Boolean,
     isPlaying: Boolean,
+    /** 独立标记并入本行首枚位置（「只开性能条」那一档；独立路且视频标识关时） */
+    leadingDetached: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val display = com.example.videocompare.playback.PerformanceDisplayPolicy.build(
@@ -2932,6 +2937,27 @@ internal fun PerformanceStrip(
         ),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        // 「独立」并入本行首枚（真机报障「独立徽章在只有性能条时没并入」——原先是单独一行）：
+        // 与「视频标识开」时那枚同样走淡入淡出/水平展开，形态一致。
+        androidx.compose.animation.AnimatedVisibility(
+            visible = leadingDetached,
+            enter = androidx.compose.animation.fadeIn(
+                animationSpec = androidx.compose.animation.core.tween(180),
+            ) + androidx.compose.animation.expandHorizontally(
+                animationSpec = androidx.compose.animation.core.tween(180),
+            ),
+            exit = androidx.compose.animation.fadeOut(
+                animationSpec = androidx.compose.animation.core.tween(140),
+            ) + androidx.compose.animation.shrinkHorizontally(
+                animationSpec = androidx.compose.animation.core.tween(140),
+            ),
+        ) {
+            PerfCapsule(
+                "独立",
+                Color.White.copy(alpha = 0.9f),
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            )
+        }
         PerfCapsule("${display.actualFps} fps", animatedFpsColor)
         if (display.droppedFrames != "--") PerfCapsule("掉帧 ${display.droppedFrames}", Color.White)
         // seek/缓冲期间 liveSync 断开会让漂移与 "--" 互切：保留最后已知字串和
@@ -2952,13 +2978,18 @@ internal fun PerformanceStrip(
 }
 
 @Composable
-private fun PerfCapsule(text: String, contentColor: Color) {
+private fun PerfCapsule(
+    text: String,
+    contentColor: Color,
+    fontWeight: androidx.compose.ui.text.font.FontWeight? = null,
+) {
     Surface(shape = RoundedCornerShape(6.dp), color = MediaTokens.mediaBadge) {
         Text(
             text,
             Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
             style = MaterialTheme.typography.labelSmall,
             color = contentColor,
+            fontWeight = fontWeight,
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
         )
     }

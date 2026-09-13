@@ -34,6 +34,7 @@ class SettingsDialogLayoutTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     SettingsDialogContent(
+                        onGestureSettingsChange = {},
                         decoderMode = DecoderMode.HARDWARE,
                         onDecoderModeChange = {},
                         resumeLastState = true,
@@ -66,6 +67,7 @@ class SettingsDialogLayoutTest {
             VideoCompareTheme(themeMode = ThemeMode.DARK) {
                 Box(Modifier.fillMaxSize()) {
                     SettingsDialogContent(
+                        onGestureSettingsChange = {},
                         decoderMode = DecoderMode.SOFTWARE,
                         onDecoderModeChange = {},
                         resumeLastState = true,
@@ -103,6 +105,7 @@ class SettingsDialogLayoutTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     SettingsDialogContent(
+                        onGestureSettingsChange = {},
                         decoderMode = DecoderMode.HARDWARE,
                         onDecoderModeChange = {},
                         resumeLastState = true,
@@ -148,6 +151,7 @@ class SettingsDialogTallLayoutTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     SettingsDialogContent(
+                        onGestureSettingsChange = {},
                         decoderMode = DecoderMode.HARDWARE,
                         onDecoderModeChange = {},
                         resumeLastState = true,
@@ -184,6 +188,7 @@ class SettingsDialogTallLayoutTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     SettingsDialogContent(
+                        onGestureSettingsChange = {},
                         decoderMode = DecoderMode.HARDWARE,
                         onDecoderModeChange = {},
                         resumeLastState = true,

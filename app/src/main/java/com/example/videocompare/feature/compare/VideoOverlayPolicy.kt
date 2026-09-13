@@ -25,7 +25,17 @@ object VideoOverlayPolicy {
         val showBadge: Boolean,
         /** 徽章只报独立状态（省掉角色圆点与参数） */
         val markOnly: Boolean,
-    )
+    ) {
+        /**
+         * 是否渲染**独立的一行**标识徽章。
+         *
+         * 「只开性能条」那一档（`markOnly`）不渲染本行：独立标记要**并入性能条同一行**
+         * （真机报障「独立视频的徽章在只存在性能条的时候怎么没有并入」——截图里
+         * 「独立」在 fps 胶囊上方单独占一行）。此时由 `PerformanceStrip(leadingDetached = true)`
+         * 在首枚位置画出「独立」。
+         */
+        val badgeRowRendered: Boolean get() = showBadge && !markOnly
+    }
 
     fun resolve(
         videoOverlayEnabled: Boolean,

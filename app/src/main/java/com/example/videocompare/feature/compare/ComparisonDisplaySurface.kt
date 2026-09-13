@@ -815,7 +815,8 @@ private fun CroppedVideoPane(
         )
         val badgeShown = overlayVisibility.showBadge
         Column(Modifier.align(Alignment.TopStart)) {
-            if (overlayVisibility.showBadge) {
+            // markOnly 档（只有性能条陪同）不渲染本行：「独立」并入性能条首枚，见 leadingDetached
+            if (overlayVisibility.badgeRowRendered) {
                 VideoMetadataOverlay(
                     video,
                     onRoleChange,
@@ -836,8 +837,10 @@ private fun CroppedVideoPane(
                     isPlaying = isPlaying,
                     // 与逐路排版同一上提量；水平内缩由 PerformanceStrip 自己管（OverlayHorizontalInset），
                     // 这里只补垂直——两条路径都不许再各自补水平 padding（会导致左侧不齐）。
+                    // 上提键只认「上方徽章行**实际有没有渲染**」：markOnly 档不渲染徽章行，上提会悬空。
+                    leadingDetached = overlayVisibility.markOnly,
                     modifier = Modifier.fillMaxWidth().then(
-                        if (badgeShown) Modifier.offset(y = PerformanceStripOverlapOffset) else Modifier,
+                        if (overlayVisibility.badgeRowRendered) Modifier.offset(y = PerformanceStripOverlapOffset) else Modifier,
                     ),
                 )
             }
