@@ -834,12 +834,11 @@ private fun CroppedVideoPane(
                     sourceFrameRate = video.metadata?.frameRate,
                     isReady = isReady,
                     isPlaying = isPlaying,
-                    // 与逐路排版同一上提量：两条各自带 padding，不收就会留 15dp 空档
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        // 位置只看「徽章实际有没有占位」：与逐路路径同一键，
-                        // 不能用含 controlsVisible 的量（否则控件一显隐性能条就上下跳）
-                        .then(if (badgeShown) Modifier.offset(y = PerformanceStripOverlapOffset) else Modifier),
+                    // 与逐路排版同一上提量；水平内缩由 PerformanceStrip 自己管（OverlayHorizontalInset），
+                    // 这里只补垂直——两条路径都不许再各自补水平 padding（会导致左侧不齐）。
+                    modifier = Modifier.fillMaxWidth().then(
+                        if (badgeShown) Modifier.offset(y = PerformanceStripOverlapOffset) else Modifier,
+                    ),
                 )
             }
         }

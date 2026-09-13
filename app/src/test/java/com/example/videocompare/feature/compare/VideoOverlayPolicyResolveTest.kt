@@ -83,6 +83,23 @@ class VideoOverlayPolicyResolveTest {
                 "$name 不得自行拼装完整判定（showBadge && shouldShow(...)），必须走 resolve()",
                 Regex("""showBadge\s*&&\s*VideoOverlayPolicy\.shouldShow""").containsMatchIn(src),
             )
+            // 水平内缩不得再由调用方自己补：两条路径各补一次会让标识条与性能条左侧错位
+            // （真机报障「视频标识条和性能条左侧没有对齐」）。内缩只由 OverlayHorizontalInset 管。
+            assertFalse(
+                "$name 不得给性能条补水平内缩（会在 OverlayHorizontalInset 之外再加一次）",
+                Regex("""Modifier\.padding\(start = 10\.dp\).*PerformanceStrip""", RegexOption.DOT_MATCHES_ALL)
+                    .containsMatchIn(src),
+            )
         }
+    }
+
+    /** 源码扫描：两条渲染路径必须共用同一个水平内缩常量。 */
+    @Test
+    fun overlayHorizontalInsetHasSingleSource() {
+        val dir = "src/main/java/com/example/videocompare/feature/compare"
+        val screen = File("$dir/CompareScreen.kt").readText()
+        assertTrue("必须定义 OverlayHorizontalInset", screen.contains("internal val OverlayHorizontalInset"))
+        assertTrue("标识条必须读 OverlayHorizontalInset", screen.contains("start = OverlayHorizontalInset"))
+        assertTrue("性能条必须读 OverlayHorizontalInset", screen.contains("start = OverlayHorizontalInset,"))
     }
 }

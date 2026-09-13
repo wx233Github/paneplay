@@ -257,6 +257,16 @@ import kotlinx.coroutines.launch
  */
 internal val PerformanceStripOverlapOffset = (-11).dp
 
+/**
+ * 顶部两层 overlay 的水平内缩（**唯一真源**）。
+ *
+ * 真机报障「视频标识条和性能条左侧没有对齐」：标识条内容起点由它自己的外层
+ * `padding(start = 10.dp)` 决定，而性能条起点 = 自身内层 `padding(horizontal = 8.dp)`
+ * 再加外层补的 `padding(start = 10.dp)`——两条各算各的，于是永远差 2dp（徽章不在时差 8dp）。
+ * 现在两条都读这一个常量，任何一条改内缩都会让 `VideoBadgeLayoutTest.leftEdgesAlign` 变红。
+ */
+internal val OverlayHorizontalInset = 10.dp
+
 data class CompareVideo(
     val id: String,
     val uri: Uri,
@@ -2578,17 +2588,18 @@ internal fun VideoPane(
                                 isPlaying = isPlaying,
                                 // 标识条在时上提叠住其底边（重叠量见 PerformanceStripOverlapOffset）；
                                 // 标识条不在时性能条自己就是顶部，需补回左边距（标识条自带 10dp）
-                                modifier = Modifier
-                                    .then(
-                                        // 位置只看「徽章实际有没有渲染」：不能用 overlayActive，
-                                        // 它含 controlsVisible → 控件一显隐性能条就跟着上下/左右跳
-                                        // （真机报障「性能条位置会在视频控件出现/消失时位移」）。
-                                        if (overlayVisibility.showBadge) {
-                                            Modifier.offset(y = PerformanceStripOverlapOffset)
-                                        } else {
-                                            Modifier.padding(start = 10.dp)
-                                        },
-                                    ),
+                                modifier = Modifier.then(
+                                    // 只补**垂直**上提（叠加量见 PerformanceStripOverlapOffset）。
+                                    // 水平内缩由 PerformanceStrip 自己按 OverlayHorizontalInset 管理，
+                                    // 这里再补一次会加两次（真机报障过「左侧没对齐」+ 位置随显隐跳）。
+                                    // 判定键只看「徽章实际有没有渲染」：不能用含 controlsVisible 的量，
+                                    // 否则控件一显隐性能条就上下跳。
+                                    if (overlayVisibility.showBadge) {
+                                        Modifier.offset(y = PerformanceStripOverlapOffset)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                             )
                         }
                     }
@@ -2797,7 +2808,12 @@ internal fun VideoMetadataOverlay(
     val details = if (hideDetails) "" else allDetails
     // 徽标统一●；色系区分角色：参考青/超分橙/补帧粉/未分配灰（参考不再有文字，靠色系+固定位呈现）
     Row(
-        Modifier.fillMaxWidth().padding(start = 10.dp, top = 6.dp, end = 10.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(
+            start = OverlayHorizontalInset,
+            top = 6.dp,
+            end = OverlayHorizontalInset,
+            bottom = 10.dp,
+        ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 左侧信息徽章：● 圆点 + 角色 + 参数；点击可分配角色
@@ -2901,7 +2917,16 @@ internal fun PerformanceStrip(
     val colorSpec: androidx.compose.animation.core.FiniteAnimationSpec<Color> =
         if (rememberReducedMotion()) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(300)
     val animatedFpsColor by androidx.compose.animation.animateColorAsState(statusColor, colorSpec, label = "perfFps")
-    Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    // 左内缩取共享常量，使首枚胶囊与标识条左边缘齐平（改前是 8dp，比标识条少 2dp）
+    Row(
+        modifier = modifier.fillMaxWidth().padding(
+            start = OverlayHorizontalInset,
+            top = 5.dp,
+            end = 8.dp,
+            bottom = 5.dp,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         PerfCapsule("${display.actualFps} fps", animatedFpsColor)
         if (display.droppedFrames != "--") PerfCapsule("掉帧 ${display.droppedFrames}", Color.White)
         // seek/缓冲期间 liveSync 断开会让漂移与 "--" 互切：保留最后已知字串和

@@ -119,7 +119,8 @@ class VideoBadgeLayoutTest {
                             sourceFrameRate = 30f,
                             isReady = true,
                             isPlaying = true,
-                            modifier = Modifier.padding(start = 2.dp).offset(y = PerformanceStripOverlapOffset),
+                            // 与生产一致：只补垂直上提，水平内缩由 PerformanceStrip 自管
+                            modifier = Modifier.offset(y = PerformanceStripOverlapOffset),
                         )
                     }
                 }
@@ -128,6 +129,45 @@ class VideoBadgeLayoutTest {
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage(path)
     }
+
+    /**
+     * 左侧对齐门：标识条与性能条**左边缘必须齐平**（真机报障「视频标识条和性能条左侧没有对齐」）。
+     *
+     * 由来：标识条内容起点 = 自身外层 `padding(start = 10.dp)`；性能条内容起点 = 自身内层
+     * `padding(horizontal = 8.dp)` + 外层补的 `padding(start = 10.dp)`（无徽章时）——
+     * 两条各算各的，于是「徽章在时错 2dp、徽章不在时错 8dp」。
+     */
+    @Test
+    fun leftEdgesAlign() {
+        val path = "build/roborazzi/badge-left-align.png"
+        renderBadgeAboveStrip(path)
+        val image = BitmapFactory.decodeFile(File(path).absolutePath)
+        val background = image.getPixel(2, image.height - 2)
+        // 取两段（标识条 / 性能条）各自最左侧的非背景像素列
+        fun leftEdgeOf(y: Int): Int {
+            for (x in 0 until image.width) if (image.getPixel(x, y) != background) return x
+            return -1
+        }
+        val runs = mutableListOf<IntRange>()
+        var start = -1
+        val probeX = (16 * density()).toInt()
+        for (y in 0 until image.height) {
+            val filled = image.getPixel(probeX, y) != background
+            if (filled && start < 0) start = y
+            if (!filled && start >= 0) {
+                runs += start until y
+                start = -1
+                if (runs.size == 2) break
+            }
+        }
+        assertEquals("应有标识条与性能条两段，实际 ${runs.size} 段", 2, runs.size)
+        val badgeLeft = leftEdgeOf(runs[0].first + (runs[0].last - runs[0].first) / 2)
+        val stripLeft = leftEdgeOf(runs[1].first + (runs[1].last - runs[1].first) / 2)
+        val deltaDp = kotlin.math.abs(badgeLeft - stripLeft) / density()
+        assertTrue("标识条左边缘 ${badgeLeft}px 与性能条 ${stripLeft}px 相差 ${deltaDp}dp（应 <1dp）", deltaDp < 1f)
+    }
+
+    private fun density() = composeRule.density.density
 
     @Test
     fun badgeWithMetadataAndDetached() {
