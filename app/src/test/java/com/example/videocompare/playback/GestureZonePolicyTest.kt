@@ -1,0 +1,59 @@
+package com.example.videocompare.playback
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * 双击分区判定：左 1/3 快退、中 1/3 播放暂停、右 1/3 快进。
+ *
+ * 门的意义：这两个动作共用一个手势，分区算错就会「想播放却倒退 10 秒」——
+ * 界面出图看不出来，只能靠这类纯逻辑断言。
+ */
+class GestureZonePolicyTest {
+    private val w = 900f // 三等分边界：300 / 600
+
+    @Test
+    fun leftThirdIsLeft() {
+        assertEquals(GestureZone.LEFT, GestureZonePolicy.zoneOf(0f, w))
+        assertEquals(GestureZone.LEFT, GestureZonePolicy.zoneOf(299f, w))
+    }
+
+    @Test
+    fun middleThirdIsCenter() {
+        assertEquals(GestureZone.CENTER, GestureZonePolicy.zoneOf(300f, w))
+        assertEquals(GestureZone.CENTER, GestureZonePolicy.zoneOf(599f, w))
+    }
+
+    @Test
+    fun rightThirdIsRight() {
+        assertEquals(GestureZone.RIGHT, GestureZonePolicy.zoneOf(600f, w))
+        assertEquals(GestureZone.RIGHT, GestureZonePolicy.zoneOf(900f, w))
+    }
+
+    /** 宽度为 0（布局未定）不能抛异常，回落中央（播放暂停无副作用）。 */
+    @Test
+    fun zeroWidthFallsBackToCenter() {
+        assertEquals(GestureZone.CENTER, GestureZonePolicy.zoneOf(0f, 0f))
+        assertEquals(GestureZone.CENTER, GestureZonePolicy.zoneOf(50f, -1f))
+    }
+
+    /** 参考清单的跳幅档位：5/10/15/30 秒，且默认 10 秒。 */
+    @Test
+    fun doubleTapSeekOptionsMatchReference() {
+        assertEquals(listOf(5, 10, 15, 30), GestureSettings.doubleTapSeekOptionsSec)
+        assertEquals(10_000L, GestureSettings().doubleTapSeekMs)
+    }
+
+    /** 默认全开：手势是本项目的既有能力，不该因为新增开关而默认失效。 */
+    @Test
+    fun defaultsAreEnabled() {
+        val d = GestureSettings()
+        assertEquals(true, d.volumeEnabled)
+        assertEquals(true, d.brightnessEnabled)
+        assertEquals(true, d.seekEnabled)
+        assertEquals(true, d.pinchZoomEnabled)
+        assertEquals(true, d.doubleTapSeekEnabled)
+        assertEquals(true, d.doubleTapPlayEnabled)
+        assertEquals(false, d.rememberBrightness)
+    }
+}

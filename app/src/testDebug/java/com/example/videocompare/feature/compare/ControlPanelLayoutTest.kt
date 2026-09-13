@@ -235,13 +235,14 @@ class ControlPanelLayoutTest {
         composeRule.onRoot().captureRoboImage("build/roborazzi/panel-font200-expanded.png")
     }
 
-    /** 三段全展开的出图（看得见全部内容，用来比对排版而非默认折叠态）。 */
+    /** 四段全展开的出图（看得见全部内容，用来比对排版而非默认折叠态）。 */
     @Test
-    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    @Config(sdk = [34], qualifiers = "w390dp-h2600dp-xhdpi")
     fun panelAllExpanded() {
         renderPanel()
         composeRule.onNodeWithText("播放与显示").performClick()
         composeRule.onNodeWithText("视频标识").performClick()
+        composeRule.onNodeWithText("手势").performClick()
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/roborazzi/panel-all-expanded.png")
     }

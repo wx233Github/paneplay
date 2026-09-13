@@ -328,6 +328,7 @@ class MainActivity : ComponentActivity() {
     private var playbackSpeed by mutableStateOf(1f)
     /** 长按快进速度（×）：前进=变速倍率，后退=回看跳幅；全局偏好持久化 */
     private var holdSpeed by mutableFloatStateOf(DEFAULT_HOLD_SPEED)
+
     /** A-B 循环：起点/终点，-1 表示未设置；两者都有效且 end > start 时循环触发 */
     private var videoResizeMode by mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT)
     /** 方向偏好（D-06：不进会话文件，仅运行期/重建期保持），供 popover 选中态显示 */
@@ -336,6 +337,33 @@ class MainActivity : ComponentActivity() {
     /** 方向偏好统一写入：状态 + 实际方向 + SharedPreferences（设置页三选项与工具条快切共用） */
     private fun persistHoldSpeed() {
         getPreferences(MODE_PRIVATE).edit().putFloat("hold_speed", holdSpeed).apply()
+    }
+
+    /** 音量偏好节流落盘：手势拖动期间每帧回调，不能每帧全量写盘。 */
+    private val volumePersistJob = mutableStateOf<kotlinx.coroutines.Job?>(null)
+
+    private fun scheduleVolumePersist() {
+        volumePersistJob.value?.cancel()
+        val id = selectedUris.joinToString("|")
+        volumePersistJob.value = lifecycleScope.launch {
+            kotlinx.coroutines.delay(400)
+            if (id == selectedUris.joinToString("|")) saveSession()
+        }
+    }
+
+    /** 手势偏好落盘（全局偏好，与解码方式同库；不随会话存档走）。 */
+    private fun saveGestureSettings(s: com.example.videocompare.playback.GestureSettings) {
+        val g = com.example.videocompare.playback.GestureSettings
+        getPreferences(MODE_PRIVATE).edit()
+            .putBoolean(g.PREF_KEY_VOLUME, s.volumeEnabled)
+            .putBoolean(g.PREF_KEY_BRIGHTNESS, s.brightnessEnabled)
+            .putBoolean(g.PREF_KEY_REMEMBER_BRIGHTNESS, s.rememberBrightness)
+            .putBoolean(g.PREF_KEY_SEEK, s.seekEnabled)
+            .putBoolean(g.PREF_KEY_PINCH, s.pinchZoomEnabled)
+            .putBoolean(g.PREF_KEY_DOUBLE_SEEK, s.doubleTapSeekEnabled)
+            .putLong(g.PREF_KEY_DOUBLE_SEEK_MS, s.doubleTapSeekMs)
+            .putBoolean(g.PREF_KEY_DOUBLE_PLAY, s.doubleTapPlayEnabled)
+            .apply()
     }
 
     private fun setOrientationPref(orientation: Int) {
@@ -358,6 +386,9 @@ class MainActivity : ComponentActivity() {
     private var inspectionPositionMs by mutableLongStateOf(0L)
     private var isVideoOverlayEnabled by mutableStateOf(true)
     private var performanceOverlayEnabled by mutableStateOf(false)
+
+    /** 视频表面手势开关（全局偏好，与解码方式/主题同库） */
+    private var gestureSettings by mutableStateOf(com.example.videocompare.playback.GestureSettings())
     private val performanceStates = mutableStateMapOf<String, PerformanceSessionState>()
     private var playableSourceIds: Set<String> = emptySet()
     private var activeOperation by mutableStateOf<OperationFeedback?>(null)
@@ -745,6 +776,10 @@ class MainActivity : ComponentActivity() {
         themeMode = ThemeMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString("theme_mode", null))
         palette = AppPalette.fromStoredValue(getPreferences(MODE_PRIVATE).getString("app_palette", null))
         decoderMode = DecoderMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString(DecoderMode.PREF_KEY, null))
+        gestureSettings = com.example.videocompare.playback.GestureSettings.load(
+            get = { key, def -> getPreferences(MODE_PRIVATE).getBoolean(key, def) },
+            getLong = { key, def -> getPreferences(MODE_PRIVATE).getLong(key, def) },
+        )
         resumeLastState = getPreferences(MODE_PRIVATE).getBoolean(RESUME_LAST_STATE_KEY, false)
         predictiveBackEnabled = getPreferences(MODE_PRIVATE).getBoolean(PREDICTIVE_BACK_KEY, false)
         // 方向偏好（设置页三选项 + 工具条快切共用）：跟随设备/锁定竖/锁定横
@@ -1042,9 +1077,8 @@ class MainActivity : ComponentActivity() {
                              holdSpeed = holdSpeed,
                              // 长按态要画在**视频区居中顶部**（比控制层更靠内），且必须实时——
                              // 放在位置循环里走 syncTelemetry 会被 seek 冻结逻辑掩盖（冻结时不下发）。
-                             holdForward = isHoldStepping() && holdIsFastForward(),
-                             holdActive = isHoldStepping(),
-                             holdSourceId = holdStepSource(),
+                             holdActive = holdActiveState,
+                             holdSourceId = holdSourceState,
                              markers = markers,
                              loopStartMs = activeLoopRange?.startMs ?: -1L,
                              loopEndMs = activeLoopRange?.endMs ?: -1L,
@@ -1100,7 +1134,10 @@ class MainActivity : ComponentActivity() {
                              onSourceVolumeChange = { sourceId, pct ->
                                  sourceVolumes[sourceId] = pct
                                  coordinator.setSourceVolume(sourceId, pct / 100f)
-                                 saveSession()
+                                 // 手势拖动每帧都会回调一次；saveSession 是全量序列化 + 写盘，
+                                 // 每帧调等于拖动期间持续做磁盘 I/O（旧路径是点滑杆、调用频次低得多）。
+                                 // 改节流：拖动中不写，松手后 400ms 落一次。
+                                 scheduleVolumePersist()
                              },
                              onAddMarker = {
                                  markers += ObservationMarker(logicalPositionMs, "标记")
@@ -1337,6 +1374,12 @@ class MainActivity : ComponentActivity() {
                          onPerformanceOverlayEnabledChange = { enabled ->
                              performanceOverlayEnabled = enabled
                              saveSession()
+                         },
+                         gestureSettings = gestureSettings,
+                         onGestureSettingsChange = { next ->
+                             gestureSettings = next
+                             // 手势是全局偏好（跨会话有效），与解码方式同库，不走 saveSession
+                             saveGestureSettings(next)
                          },
                          performanceStates = performanceStates,
                          readyStates = readyStates,
@@ -2129,7 +2172,9 @@ class MainActivity : ComponentActivity() {
                     SystemClock.elapsedRealtime() < stepFreezeUntil
                 // 进度条位置回写抑制只针对「逐跳轻量 seek」：参考路渲染帧位置滞后于累加目标，回写会把显示拉回旧值（时间倒退）；
                 // 变速是连续播放，参考路真实位置实时前进，放行回写——否则进度条静止、松手 seek 回没动过的旧逻辑位置（「回原点」）
-                val holdStepMode = isHoldStepping() && holdIsStepMode()
+                // 长按只剩「变速快进」（逐跳回看已随步进键长按一并移除），故恒 false；
+                // 保留这个具名量是为了让下面 suppressWriteback 的读法与 AGENTS 契约一致
+                val holdStepMode = false
                 // 位置回写抑制不能用 isSeeking——它含 isHoldStepping()，变速时恒 true 会反杀放行；
                 // 只认原始 seek 分量（含变速非逐跳时 lastStepAtMs 也不阻挠）
                 val suppressWriteback = coordinator.hasPendingSeek || coordinator.isSeekResumePending ||
@@ -2176,11 +2221,10 @@ class MainActivity : ComponentActivity() {
                     val navLabel = synchronized(holdStepLock) { holdNavigationMode[sourceId] }
                     syncTelemetry[sourceId] = (syncTelemetry[sourceId] ?: SyncTelemetry()).copy(
                         navigating = seekApplying && !coordinator.isSourceDetached(sourceId),
-                        navigatingLabel = when (navLabel) {
-                            NAV_FAST_FORWARD -> "快进 ${"%.1f".format(holdSpeed)}x ▸"
-                            NAV_REWIND -> "回看 ◂"
-                            NAV_FORWARD_STEP -> "前进 ▸"
-                            else -> ""
+                        navigatingLabel = if (navLabel == NAV_FAST_FORWARD) {
+                            "快进 ${"%.1f".format(holdSpeed)}x ▸"
+                        } else {
+                            ""
                         },
                     )
                     playbackTelemetry[sourceId] = runCatching {
@@ -2487,75 +2531,57 @@ class MainActivity : ComponentActivity() {
     /** 长按导航模式：前进=变速快进显示倍率，后退=回看；用于导航期徽章标签 */
     private val holdNavigationMode = mutableMapOf<String, String>()
     private val NAV_FAST_FORWARD = "ff"
-    private val NAV_REWIND = "rw"
     /** 暂停态长按前进降级逐跳的徽章标签 */
-    private val NAV_FORWARD_STEP = "fwd-step"
 
     private fun playerFor(sourceId: String) =
         sourceId.substringAfterLast('-').toIntOrNull()?.let { players.getOrNull(it) }
 
     /**
-     * 长按 seek 调和（主流方案，避开变速撞解码墙）+ 顺带在单路独立速度残留时覆盖 it：
-     *   · 前进：不暂停、解码保持 1x 工作量，每 tick seekTo 前进 HOLD_SEEK_DELTA 调和快进
-     *   · 后退：暂停后每 tick seekTo 后退 HOLD_SEEK_DELTA 逐跳回看，松手恢复播放态
-     * 变速方案（4x）在 4 路同时拉满必然是解码墙 → BUFFERING 常驻，已弃。
+     * 长按 = **变速快进**（`holdSpeed`×），长按入口只有一处：视频画面任意位置。
+     *
+     * 历史：① 原先只有步进键能长按（前进变速 / 后退逐跳回看）→ ② 步进键长按移除、
+     * 「后退回看」「暂停态降级逐跳」一并删除，只保留前进变速（2026-09-13 用户拍板）。
+     * 回看改由双击左半屏承担；暂停态长按同样变速（会自动 seek 并播放）。
      */
-    private fun startHoldStep(sourceId: String, forward: Boolean) {
-        RuntimeLog.log("hold ${if (forward) "fwd" else "back"} src=$sourceId speed=${"%.1f".format(holdSpeed)}")
+    private fun startHoldStep(sourceId: String) {
+        RuntimeLog.log("hold src=$sourceId speed=${"%.1f".format(holdSpeed)}")
 
         val detached = coordinator.isSourceDetached(sourceId)
         val playing = if (detached) (playerFor(sourceId)?.isPlaying ?: false) else isPlaying
-        // 暂停态前进：变速只设速度、ExoPlayer 不渲染新帧→画面不动，降级为逐跳连发（与后退同机制）
-        val downgradeToStep = forward && !playing
         synchronized(holdStepLock) {
             holdStepActive.add(sourceId)
-            holdNavigationMode[sourceId] =
-                when {
-                    downgradeToStep -> NAV_FORWARD_STEP
-                    forward -> NAV_FAST_FORWARD
-                    else -> NAV_REWIND
-                }
+            holdNavigationMode[sourceId] = NAV_FAST_FORWARD
         }
+        publishHoldState()
         coordinator.abandonPendingSeek()
-        // 记录长按前播放态（前进/后退共用一次捕获，供 endHold 恢复）
+        // 记录长按前播放态，供 endHold 恢复
         if (!holdWasPlaying.containsKey(sourceId)) {
             holdWasPlaying[sourceId] = playing
         }
-        if (downgradeToStep) {
-            // 暂停态：降级逐跳，按钮 holdRepeats=true 连发 step seek，不做变速、无变速残留
-            return
-        }
-        if (forward) {
-            // 前进=变速（holdSpeed×）+ 禁音轨——ExoPlayer 无音频时钟时走 drop-to-keyframe
-            // （解码跟不上就丢帧继续跑，不转圈；官方 issue #2777 同解）。
-            // 关键：前进 holdRepeats=false，变速单独跑，绝不再叠加 step seek（叠加才是转圈真因）
-            if (holdFastRestore.containsKey(sourceId)) return
-            val speed = if (detached) coordinator.sourcePlaybackSpeed(sourceId) else playbackSpeed
-            val muted = if (detached) (sourceMutedSources[sourceId] ?: false) else isMuted
-            holdFastRestore[sourceId] = speed to muted
-            if (detached) {
-                with(coordinator) { setSourcePlaybackSpeed(sourceId, holdSpeed); setSourceMuted(sourceId, true); setAudioRenderingDisabled(sourceId) }
-            } else {
-                coordinator.restoreAllSpeedsTo(holdSpeed)
-                isMuted = true
-                coordinator.setMuted(true)
-                coordinator.setAudioRenderingDisabledAll()
-            }
-        } else if (detached) {
-            playerFor(sourceId)?.pause()
-        } else if (isPlaying) {
-            isPlaying = false
-            playCommandIssued = false
-            coordinator.pause()
+        // 变速（holdSpeed×）+ 禁音轨：ExoPlayer 无音频时钟时走 drop-to-keyframe
+        // （解码跟不上就丢帧继续跑，不转圈；官方 issue #2777 同解）。
+        // 绝不叠加 step seek——叠加才是「转圈」的真因。
+        if (holdFastRestore.containsKey(sourceId)) return
+        val speed = if (detached) coordinator.sourcePlaybackSpeed(sourceId) else playbackSpeed
+        val muted = if (detached) (sourceMutedSources[sourceId] ?: false) else isMuted
+        holdFastRestore[sourceId] = speed to muted
+        if (detached) {
+            with(coordinator) { setSourcePlaybackSpeed(sourceId, holdSpeed); setSourceMuted(sourceId, true); setAudioRenderingDisabled(sourceId) }
+        } else {
+            coordinator.restoreAllSpeedsTo(holdSpeed)
+            isMuted = true
+            coordinator.setMuted(true)
+            coordinator.setAudioRenderingDisabledAll()
         }
     }
 
-    private fun endHoldStep(sourceId: String, forward: Boolean) {
-        RuntimeLog.log("hold-end ${if (forward) "fwd" else "back"} src=$sourceId")
+    private fun endHoldStep(sourceId: String) {
+        RuntimeLog.log("hold-end src=$sourceId")
         synchronized(holdStepLock) {
             holdStepActive.remove(sourceId)
             holdNavigationMode.remove(sourceId)
         }
+        publishHoldState()
         coordinator.abandonPendingSeek()
         val wasPlaying = holdWasPlaying.remove(sourceId) ?: return
         if (coordinator.isSourceDetached(sourceId)) {
@@ -2576,18 +2602,15 @@ class MainActivity : ComponentActivity() {
             if (wasPlaying && !(playerFor(sourceId)?.isPlaying ?: false)) playerFor(sourceId)?.play()
             return
         }
-        if (forward) {
-            // 变速还原：速度/静音/音频恢复；降级逐跳(restore==null)不变速、直接落统一 settle
-            val restore = holdFastRestore.remove(sourceId)
-            if (restore != null) {
-                coordinator.restoreAllSpeedsTo(restore.first)
-                isMuted = restore.second
-                coordinator.setMuted(restore.second)
-                coordinator.restoreAudioRendering()
-            }
+        // 变速还原：速度/静音/音频恢复
+        holdFastRestore.remove(sourceId)?.let { restore ->
+            coordinator.restoreAllSpeedsTo(restore.first)
+            isMuted = restore.second
+            coordinator.setMuted(restore.second)
+            coordinator.restoreAudioRendering()
         }
         // 同步档：统一 settle 对齐所有路（coord.seek 全部 pause→seek→就绪→恢复），
-        // 变速/回看/降级逐跳松手都拉平相位，避免个别路漂移 >250ms 后 correctDrift 每 2s reseek 死循环 → 缓冲常驻
+        // 松手时拉平相位，避免个别路漂移 >250ms 后 correctDrift 每 2s reseek 死循环 → 缓冲常驻
         isPlaying = wasPlaying
         playCommandIssued = wasPlaying
         coordinator.seekTo(logicalPositionMs, resume = wasPlaying)
@@ -2595,9 +2618,25 @@ class MainActivity : ComponentActivity() {
 
     /** 长按 hold 进行中的路：连发步进走轻量直驱（绕协调器时序）+ 抑制参考路位置回写 */
     private val holdStepActive = mutableSetOf<String>()
+
+    /**
+     * [holdStepActive] 的可观察镜像。
+     *
+     * 原来徽章读的是 `isHoldStepping()`（普通 mutableSetOf）——能否显示取决于「长按期间是否
+     * 恰好有别的 state 触发重组」，能工作纯属巧合（位置循环每 50ms 写一次 state 掩盖了它）。
+     * 暂停态长按不会写位置 → 徽章不出。现改为每次增删同步一份 state。
+     */
+    private var holdActiveState by mutableStateOf(false)
+    private var holdSourceState by mutableStateOf<String?>(null)
     private val holdStepLock = Any()
 
     private fun isHoldStepping(): Boolean = synchronized(holdStepLock) { holdStepActive.isNotEmpty() }
+
+    /** 增删长按映射后统一刷新可观察镜像（唯一出口，避免两处 state 走散）。 */
+    private fun publishHoldState() = synchronized(holdStepLock) {
+        holdActiveState = holdStepActive.isNotEmpty()
+        holdSourceState = holdStepActive.firstOrNull()
+    }
 
     /** 当前长按是否为「前进快进」（后退=回看，徽章不显示倍率）。 */
     private fun holdIsFastForward(): Boolean = synchronized(holdStepLock) {
@@ -2606,11 +2645,6 @@ class MainActivity : ComponentActivity() {
 
     /** 当前长按的目标路；多路同框时长按只作用于一路，徽章只该画在那一路。 */
     private fun holdStepSource(): String? = synchronized(holdStepLock) { holdStepActive.firstOrNull() }
-
-    /** 长按连发是否逐跳模式：变速为连续播放（参考路实时前进），逐跳轻量 seek 才需抑制位置回写 */
-    private fun holdIsStepMode(): Boolean = synchronized(holdStepLock) {
-        holdNavigationMode.values.any { it == NAV_REWIND || it == NAV_FORWARD_STEP }
-    }
 
     /** 快速连步（长按/连点）目标累加：seek settle 前逻辑位置不更新，基于它会重复/回退目标 */
     private var lastStepAtMs = 0L
