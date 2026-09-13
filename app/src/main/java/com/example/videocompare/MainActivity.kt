@@ -2575,8 +2575,10 @@ class MainActivity : ComponentActivity() {
     /** 长按快进（4x 临时变速+静音）/长按后退（临时暂停+连发定位）的恢复现场 */
     /** 长按前各路播放态：前进保持一致、后退暂停，endHold 恢复 */
     private val holdWasPlaying = mutableMapOf<String, Boolean>()
-    /** 变速前进前各路速度/静音还原值 */
-    private val holdFastRestore = mutableMapOf<String, Pair<Float, Boolean>>()
+    /** 长按前各路的速度还原值（静音不再参与：长按不写用户可见的静音状态） */
+    private val holdFastRestore = mutableMapOf<String, Float>()
+    /** 长按前该路的静音状态（仅独立路用：单路长按会临时静该路，松手还原） */
+    private val holdSourceMutedBefore = mutableMapOf<String, Boolean>()
     /** 长按导航模式：前进=变速快进显示倍率，后退=回看；用于导航期徽章标签 */
     private val holdNavigationMode = mutableMapOf<String, String>()
     private val NAV_FAST_FORWARD = "ff"
@@ -2612,17 +2614,25 @@ class MainActivity : ComponentActivity() {
         // 绝不叠加 step seek——叠加才是「转圈」的真因。
         if (holdFastRestore.containsKey(sourceId)) return
         val speed = if (detached) coordinator.sourcePlaybackSpeed(sourceId) else playbackSpeed
-        val muted = if (detached) (sourceMutedSources[sourceId] ?: false) else isMuted
-        holdFastRestore[sourceId] = speed to muted
+        holdFastRestore[sourceId] = speed
+        // 独立路长按会临时置该路静音（单路音量状态，松手要还原）；
+        // 同步路不写任何静音——见下方注释。
+        if (detached) holdSourceMutedBefore[sourceId] = sourceMutedSources[sourceId] ?: false
         if (detached) {
-            with(coordinator) { setSourcePlaybackSpeed(sourceId, holdSpeed); setSourceMuted(sourceId, true); setAudioRenderingDisabled(sourceId) }
+            with(coordinator) { setSourcePlaybackSpeed(sourceId, holdSpeed); setSourceMuted(sourceId, true) }
         } else {
             // 只作用于同步集合：独立路保持自己的速度与音轨（用户报障：同步档长按传导到独立视频）。
             // 不能用 restoreAllSpeedsTo——它是全量的，且会 clear 掉独立路的单路速度覆盖
             // （永久丢失，还原时读不回）。
             coordinator.setSyncSpeedsTo(holdSpeed)
-            isMuted = true
-            coordinator.setMuted(true)
+            // 关键：同步档长按**不碰全局 `isMuted`**（2026-09-14 用户拍板）。
+            // 长按只需要「关掉音轨」——ExoPlayer 无音频时钟即走 drop-to-keyframe，
+            // 这已由 setAudioRenderingDisabledForSync() 达成。
+            // 原先这里额外写 isMuted = true + setMuted(true)，有两个真问题：
+            //  ① 55873fa 把长按收进同步集合后，长按**一路**会静音**所有同步路**（用户可见的后遗症）；
+            //  ② isMuted 随会话存档持久化，而 endHoldStep 有一条在恢复之前 return 的路径
+            //     （holdWasPlaying 缺失）——静音就永久残留，且静音会把音量滑杆一并禁用
+            //     （旧 `enabled = !isMuted`），用户卡在不可交互的弹层里。
             coordinator.setAudioRenderingDisabledForSync()
         }
     }
@@ -2637,15 +2647,10 @@ class MainActivity : ComponentActivity() {
         coordinator.abandonPendingSeek()
         val wasPlaying = holdWasPlaying.remove(sourceId) ?: return
         if (coordinator.isSourceDetached(sourceId)) {
-            // 独立路：变速还原(若变速过) + 对齐本路位置，按需恢复播放
-            val restore = holdFastRestore.remove(sourceId)
-            if (restore != null) {
-                with(coordinator) {
-                    setSourcePlaybackSpeed(sourceId, restore.first)
-                    setSourceMuted(sourceId, restore.second)
-                    restoreAudioRendering()
-                }
-            }
+            // 独立路：变速还原 + 该路静音还原 + 对齐本路位置，按需恢复播放
+            holdFastRestore.remove(sourceId)?.let { coordinator.setSourcePlaybackSpeed(sourceId, it) }
+            holdSourceMutedBefore.remove(sourceId)?.let { coordinator.setSourceMuted(sourceId, it) }
+            coordinator.restoreAudioRendering()
             val now = SystemClock.elapsedRealtime()
             val pos = coordinator.sourcePositionMs(sourceId)
             if (wasPlaying) {
@@ -2654,13 +2659,10 @@ class MainActivity : ComponentActivity() {
             if (wasPlaying && !(playerFor(sourceId)?.isPlaying ?: false)) playerFor(sourceId)?.play()
             return
         }
-        // 变速还原：速度/静音/音频恢复（同样只作用于同步集合，与 startHoldStep 对称）
-        holdFastRestore.remove(sourceId)?.let { restore ->
-            coordinator.setSyncSpeedsTo(restore.first)
-            isMuted = restore.second
-            coordinator.setMuted(restore.second)
-            coordinator.restoreAudioRendering()
-        }
+        // 变速还原（同样只作用于同步集合，与 startHoldStep 对称）。
+        // 不恢复全局静音——长按从未改过 isMuted（见 startHoldStep 注释）。
+        holdFastRestore.remove(sourceId)?.let { coordinator.setSyncSpeedsTo(it) }
+        coordinator.restoreAudioRendering()
         // 同步档：统一 settle 对齐所有路（coord.seek 全部 pause→seek→就绪→恢复），
         // 松手时拉平相位，避免个别路漂移 >250ms 后 correctDrift 每 2s reseek 死循环 → 缓冲常驻
         isPlaying = wasPlaying
