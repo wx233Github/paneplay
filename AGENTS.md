@@ -250,6 +250,8 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 > - 🚫 不新增「只出图、零断言」的 `@Test`；也**不要**把能机器判的约束只写在注释里。
 > - 🚫 能用编译器强制的（漏传必传参数 → 编译失败）不再写源码字符串扫描测试（`GesturePlumbingTest` 已按此删除）。
 > - 源码字符串扫描门只保留编译器管不到的：接线是否传参（`BrightnessWiringTest`/`GestureSettingsWiringTest`）、同一判定是否只有一份实现（`VideoOverlayPolicyResolveTest.overlayDecisionHasSingleImplementation`）。
+> - **透传参数门（`GesturePlumbingTest.transitValuesHaveNoDefault`）的定位要看清**：它查的是「默认值有没有被加回来」，**不是**「有没有漏传」。三态：① 有人加回默认值 → 门红；② 中间层漏传、参数已无默认值 → 编译器报错；③ 中间层漏传、参数**有**默认值 → 静默失效（`gestures` 就是这么失效六轮）。门的作用是消灭第 ③ 态（保住编译期兜底不被削弱），名单按缺陷类选：链上「≥2 层声明 + 函数体内按名转发」的值参数（`overlayOpacity` 5 层、`blinkIntervalMs` 4 层、`resizeMode` 5 层、`gestures` 6 层）。
+> - ⚠️ **反向验证必须确认测试真的跑了**：`BUILD FAILED` 可能是编译错（改装错误）而非门红，看 `app/build/test-results/.../TEST-*.xml` 里的 `<failure message=...>` 是否为自己那条断言。另：**别用 `git checkout <file>` 还原实验用的临时改动**——它会把该文件正在做的真实改动一起丢掉（本轮踩过，CDS 的改动被清空后重做一遍）。用 `cp` 备份/还原。
 
 > **本机无设备时的离线视觉通道**：Roborazzi（Robolectric NATIVE 图形）能把 Compose 组件真渲染成 png（`app/src/testDebug/java/.../ControlPanelLayoutTest.kt`，含 390dp/320dp 两档）。改面板结构/字号/间距后先在这里出图用眼睛比，不必装包看真机。注意非 Compose 依赖要挡：面板测试用 `Proxy` 造了一个假 `Player`（只读 id/角色/元数据，不解码）。
 >
