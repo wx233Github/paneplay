@@ -61,7 +61,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - **视觉方向**：简约手机工具界面，真实视频优先、低装饰、少容器、少阴影、单一强调色。禁止整页渐变、营销式 Hero、连续嵌套卡片、巨大黑色胶囊、Emoji/文字伪图标和仅凭颜色表达状态。
 - **排版与形状**：使用 M3 类型角色（`titleLarge/Medium/Small`、`bodyLarge/Medium/Small`、`labelLarge/Medium/Small`）；正文不得降到 8~10sp。**字号禁止硬编码 sp**（2026-09-04 拍板：按设置页字阶统一全项目）——统一走 `MaterialTheme.typography` 角色，映射基准：11sp→labelSmall、12sp→bodySmall、13/14sp→bodyMedium、15/16sp→titleMedium、22sp→titleLarge、10sp 微标签升 labelSmall；需要差异时用 `style.copy(fontWeight/fontFamily/color)` 覆盖，检查页冻结时间大数值（18sp）允许 copy 覆盖。统一形状比例：small 8dp、medium 12dp、large 16dp、extraLarge 24dp；图标按钮保持 Material 最小触控目标。
 - **版本边界**：项目当前 Compose BOM 为 `2024.12.01`；使用该版本稳定提供的 Material 3 API。未经依赖升级确认，不直接采用最新 M3 Expressive 实验 API。
-- **验收门禁**：UI 结构变更至少完成编译、JVM 单测、320/390dp 手机截图、横屏截图及文本/控件溢出检查；播放连续性、多路渲染、控制层自动隐藏、资源替换、ROI、主题和屏幕方向必须真机确认。**控件清单核对**：任何 UI 重构/主题/面板重写后必须核对既有控件仍在（音量滑杆、速度控制、标记文本、模式开关、暂停帧检查、含原始视频名的媒体信息、视频徽标），对比前后控件清单——部分重写曾静默移除可用功能。
+- **验收门禁**：UI 结构变更至少完成编译、JVM 单测、320/390dp 手机截图、横屏截图及文本/控件溢出检查；播放连续性、多路渲染、控制层自动隐藏、资源替换、ROI、主题和屏幕方向必须真机确认。**控件清单核对**：任何 UI 重构/主题/面板重写后必须核对既有控件仍在（音量滑杆、速度控制、标记文本、模式开关、暂停帧检查、视频徽标），对比前后控件清单——部分重写曾静默移除可用功能。**核对时若发现某控件确实消失，先用 `git log -S"<控件名>"` 找到它是哪个提交丢的、读懂当时的意图，再决定补回还是确认删除**——2026-09-14 就是这样查出两条：① 「音频源」下拉在 md3-live 重构（`0b1c600`）丢了消费点，退出前确认**删除**（连同 coordinator 的单路出声逻辑与 `InspectionSettings.audioSourceAfterReferenceChange`，只留 codec 位置槽）；② 「含原始视频名的媒体信息」（`StatLine` + `metadataLabel`）在 `ee8b6be` 与「缓冲统计」开关一同被删，用户确认**不再补回**（视频文件名现在只在顶栏的会话名里出现）。
 
 
 
@@ -175,7 +175,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 - REF 唯一性由角色变更、导入确认与会话恢复三处共同维护（恰好一个 REF）；选择新 REF 自动降级旧参考路，角色点击同步更新 sourceRoles 与 referenceSource。
 - 会话 codec 追加式演进：新字段追加末尾，旧会话缺字段按默认读；detached 当前位置不跨应用持久化，但 Activity/播放器重建期间保留。
-- 会话持久化字段：参考/音频源、偏移、步长、步进模式、音量、每路音量与静音（sourceVolumes/perSourceMuted）、速度、角色、标记、ROI、检查/对齐模式、性能覆盖、视频标识与参数覆盖（videoOverlayEnabled）、高级指标展开、分析目标、闪烁间隔、A-B 循环区间（loopStartMs/loopEndMs）、静音、显示模式、实时比较模式、同步/异步档（asyncMode）、工具栏自动循环（autoReplay，随「回到上次播放状态」恢复）；抽屉开关、页面位置、弹窗状态属界面状态，不持久化，也不触发播放器重建、暂停或重新 seek。
+- 会话持久化字段：参考路、偏移、步长、步进模式、音量、每路音量与静音（sourceVolumes/perSourceMuted）、速度、角色、标记、ROI、检查/对齐模式、性能覆盖、视频标识与参数覆盖（videoOverlayEnabled）、高级指标展开、分析目标、闪烁间隔、A-B 循环区间（loopStartMs/loopEndMs）、静音、显示模式、同步/异步档（asyncMode）、工具栏自动循环（autoReplay，随「回到上次播放状态」恢复）；抽屉开关、页面位置、弹窗状态属界面状态，不持久化，也不触发播放器重建、暂停或重新 seek。**已废字段只保留位置槽、不删槽**：`audioSource`（单路出声入口已删）、`liveComparisonMode`（实时闪烁已删）——codec 按索引读写，删槽会让所有已存会话整体错位。
 - 步长档位：`InspectionSettings.stepTimeOptionsMs`（5/10/30/60 秒）与 `stepFrameOptions`（1/3/5/10 帧），`stepMs` 默认 5000；FPS 模式按参考路实际帧率算单帧时长（`FrameStepPolicy`）。
 - 缩略图：VideoThumbnailReader 最大宽 512 无缓存，HomeScreen 持 LruCache(64) 键 uri。
 - 保守播放判定按单帧像素量（3168×1440 这类横竖均低于 3840/2160 的 4K 级必须命中）。
@@ -193,7 +193,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 | LoadControl `targetBufferBytes` | 16MB/路 | 多路内存给足（依赖 largeHeap） |
 | LoadControl `prioritizeTimeOverSizeThresholds` | true | 装载优先级按时间而非字节，避免多路并发时按大小抢 |
 | `ProgressiveMediaSource` 加载检查间隔 | 32KB | 默认 1MB 在并发加载时反应迟钝，官方建议降到 KB 级 |
-| 音频渲染 | 默认全音频（每路启音轨）+ 每路独立音量：`player.volume = 主音量 × 该路音量`（长按单路喇叭设）；`PlaybackCoordinator.applyAudioSelection` 是多路音频写入的唯一出口，按路记录已下发的音轨开关与目标音量，值未变即跳过（恢复会话会连环调用它十余次，不去重则 6ms 内下发 56 次；两个直写入口 `setAudioRenderingDisabledAll`/`setAudioRenderingDisabled` 负责作废缓存） | **真机风险**：多路 AudioTrack 写回压会阻塞播放器 → 缓冲；G17 备好回退预案「仅参考路出声」 |
+| 音频渲染 | **恒为全音频**（每路启音轨）+ 每路独立音量：`player.volume = 主音量 × 该路音量`（长按单路喇叭设）；`PlaybackCoordinator.applyAudioSelection` 是多路音频写入的唯一出口，按路记录已下发的音轨开关与目标音量，值未变即跳过（恢复会话会连环调用它十余次，不去重则 6ms 内下发 56 次）。**两个绕过去重的直写入口 `setAudioRenderingDisabledForSync`（长按变速，只同步集合）/ `setAudioRenderingDisabled`（单路）各自的调用方负责 `appliedAudioRendering.clear()`**——本地图未清则之后 `applyAudioSelection` 会误判「值未变」而不恢复音轨（历史真机现象：长按变速后音轨渲染回不来）。**单路出声（只让某一路出声）的选择入口已于 2026-09-14 整体删除**：它原本有工具栏/控制面板的「音频源」下拉，md3-live 重构时丢了消费点，`audioSource` 与 `onAudioSourceChange` 在 `CompareScreen` 仅剩声明、零消费，而 coordinator 却仍按它把所有非选中路静音。`ComparisonSession.audioSource` 的**位置槽保留**（第 5 位，删掉会让老存档整体错位），恒写 `"all"`，音轨恒开。 | **真机风险**：多路 AudioTrack 写回压会阻塞播放器 → 缓冲；G17 备好回退预案「仅参考路出声」 |
 | 显示器帧率跟随 | **关闭**：`ExoPlayer.Builder.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)` | media3 自 1.3 默认开启帧率匹配（字节码核对：`MediaCodecVideoRenderer.changeFrameRateStrategy` 默认 0=ONLY_IF_SEAMLESS），播放期经 `Surface.setFrameRate(fps×速度, FIXED_SOURCE)` 把整屏刷新率钉到视频帧率。4 路源帧率各异（24/25/27/30fps）各自独立下发 → 最后一个写入者胜出，整个 App（含全部 Compose 滑动与动画）被拖到 24~30Hz（用户报「与手机刷新率不匹配」）。比对工具要四路同拍 + UI 跟手，不要帧率匹配 |
 | `largeHeap` | 开启 | 4 路解码 + 缓冲默认堆吃紧，GC 频繁 → 卡顿 |
 | UI 遥测刷新 | 500ms | 位置循环每 100ms 写 mutableStateMap 会强制 Compose 重组拖慢 UI 线程 → 渲染延迟 → 缓冲；同步核心逻辑不依赖该频率 |
