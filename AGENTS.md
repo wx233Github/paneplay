@@ -225,8 +225,14 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 # 交付分发（压缩 + 资源收缩，最终产物；R8 后类名被重命名，追不了栈）
 ./gradlew assembleRelease -PtargetAbi=arm64-v8a --max-workers=2
 
-# 单元测试（JVM）
-./gradlew testQuickUnitTest --max-workers=2
+# 单元测试（一律用它，**不要**再跑 testQuickUnitTest）
+#   实测 testDebugUnitTest 是 testQuickUnitTest 的严格超集（76 类 ⊇ 65 类，
+#   comm 差集为空）且耗时几乎相同（都卡在编译那 ~30s）——两个都跑是纯浪费。
+./gradlew testDebugUnitTest --max-workers=2
+
+# ⚠️ 上面的 testQuickUnitTest 已废弃。曾在本会话被调用 98 次 ≈ 50 分钟纯浪费。
+#   旧的「JVM 单测用 testQuickUnitTest」指引本身就是错的：src/test/ 是变体无关的，
+#   两个变体都会跑它，差别只在 testDebug/ 那 10 个渲染类。
 
 # 重组可跳过性报告（无需真机）：产出 app/build/compose_compiler/
 # 看 app_quick-composables.txt：`restartable skippable` 后面列出的 unstable/unused 参数
@@ -238,9 +244,16 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 ./gradlew testDebugUnitTest --tests "*ControlPanelLayoutTest*" --max-workers=2 -Proborazzi.test.record=true
 ```
 
+> **测试分层纪律（2026-09-13）**：出图（给眼睛看）与门（给机器判）分开，不得混写。
+> - **出图**：`PreviewRenderTest`（无断言的统一出图入口，一个类、切场景状态出多张；**每个测试只能调一次 `setContent`**，第二次抛 `Cannot call setContent twice per test`）。跑法 `--tests "*PreviewRenderTest*" -Proborazzi.test.record=true`，不进常规轮。
+> - **门**：必须能失败。量真实像素的几何约束走 `VideoBadgeLayoutTest`（改坏常量会红）、行/位判定走 `DetachedBadgeRowTest`（改回旧形态实测 73px 红）。**判据要选能区分两态的**——「纵向范围相交」分不出「同一行」与「上下两行」因为上提量让它们本就相交，必须用纵向**中心距**。
+> - 🚫 不新增「只出图、零断言」的 `@Test`；也**不要**把能机器判的约束只写在注释里。
+> - 🚫 能用编译器强制的（漏传必传参数 → 编译失败）不再写源码字符串扫描测试（`GesturePlumbingTest` 已按此删除）。
+> - 源码字符串扫描门只保留编译器管不到的：接线是否传参（`BrightnessWiringTest`/`GestureSettingsWiringTest`）、同一判定是否只有一份实现（`VideoOverlayPolicyResolveTest.overlayDecisionHasSingleImplementation`）。
+
 > **本机无设备时的离线视觉通道**：Roborazzi（Robolectric NATIVE 图形）能把 Compose 组件真渲染成 png（`app/src/testDebug/java/.../ControlPanelLayoutTest.kt`，含 390dp/320dp 两档）。改面板结构/字号/间距后先在这里出图用眼睛比，不必装包看真机。注意非 Compose 依赖要挡：面板测试用 `Proxy` 造了一个假 `Player`（只读 id/角色/元数据，不解码）。
 >
-> 其他离线通道：Compose 编译器报告（是否每拍重组）、`RecompositionProbe` 运行期计时、`testQuickUnitTest` 里的纯逻辑单测。
+> 其他离线通道：Compose 编译器报告（是否每拍重组）、`RecompositionProbe` 运行期计时、`testDebugUnitTest` 里的纯逻辑单测。
 
 产物：`app/build/outputs/apk/perf/`（**日常开发默认**）、`.../quick/`（需 debuggable 时）、`.../release/`（分发），文件名均形如 `app-arm64-v8a-<变体>.apk`。`targetAbi` 可换 `armeabi-v7a`/`x86`/`x86_64`；不传则构建全部 ABI + 通用包，仅用于最终分发。
 
@@ -287,12 +300,12 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 
 - **项目路径**：`/root/项目/video-compare`（2026-08-04 从 `video-compare-src/` 移出）。
 - **内存与构建**：本机内存仅 1.9G，曾出现 `Gradle build daemon disappeared unexpectedly`（被 OOM 杀掉）。已处理：4G swap（`/swapfile`，2026-09-11 从 2G 扩；fstab 项不变，`swapoff -a && swapon -a` 可重挂）+ `gradle.properties` 限制 Gradle daemon `-Xmx1024m`、Kotlin daemon `-Xmx768m`；构建始终加 `--max-workers=2`。内存充足的环境可调回 1536m，低内存机器务必保留。
-- **不要把两个 `--rerun-tasks` 任务并进一次 Gradle 调用**（2026-09-11 实测）：`./gradlew testQuickUnitTest assemblePerf --rerun-tasks` 会在 `compilePerfKotlin` 阶段抛 `java.lang.OutOfMemoryError: Java heap space`（Kotlin daemon 768m 不够同时供两个变体编译），报错形态是「Compilation error. See log for more details」，需加 `2>&1 | grep -E "^e: "` 才看得到真实原因。**改为分两条命令跑即稳定通过**（各自 1m23s / 2m53s）。另：构建前若 `free -h` 显示可用内存 <300M，先 `./gradlew --stop` 再 `pkill -f KotlinCompileDaemon` 释放残留 daemon（本机实测残留曾占 962MB）。
+- **不要把两个 `--rerun-tasks` 任务并进一次 Gradle 调用**（2026-09-11 实测）：`./gradlew testDebugUnitTest assemblePerf --rerun-tasks` 会在 `compilePerfKotlin` 阶段抛 `java.lang.OutOfMemoryError: Java heap space`（Kotlin daemon 768m 不够同时供两个变体编译），报错形态是「Compilation error. See log for more details」，需加 `2>&1 | grep -E "^e: "` 才看得到真实原因。**改为分两条命令跑即稳定通过**（各自 1m23s / 2m53s）。另：构建前若 `free -h` 显示可用内存 <300M，先 `./gradlew --stop` 再 `pkill -f KotlinCompileDaemon` 释放残留 daemon（本机实测残留曾占 962MB）。
 - **构建输出重定向到文件后 grep，不要为读报错重跑构建**（2026-09-11 教训）：本机一次 `--rerun-tasks` 全量构建 **2m40s~3m15s**，同一轮里为换 grep 模式连跑 3 次同一个失败构建，白烧约 7.5 分钟。正确做法：`./gradlew ... > /tmp/build.log 2>&1` 跑一次，之后对文件反复 grep。**`--rerun-tasks` 只在交付/验证产物时用**；日常改代码用增量构建（约 70s），不要为了「看会不会崩」反复全量重建。
 - **SDK 路径**：Android SDK 在 `/opt/android-sdk`（platform-36 + build-tools 35.0.0 + platform-tools），环境变量写在 `/etc/profile.d/android-env.sh`（`JAVA_HOME`、`ANDROID_HOME`、`ANDROID_SDK_ROOT`）。新终端需 `source /etc/profile.d/android-env.sh`。
 
 ## 开发约定
 
-- **日常节奏**：装 `perf` 验手感与性能（非 debuggable、`hot` 行可用）→ 跑 `testQuickUnitTest` 验逻辑 → 改 UI 结构/字号/间距先跑 `testDebugUnitTest` 出图核对；`quick` 只在确需 debuggable 时才装。三者互不干扰，详见「构建与测试」。
+- **日常节奏**：装 `perf` 验手感与性能（非 debuggable、`hot` 行可用）→ 跑 `testDebugUnitTest` 验逻辑（**不要**再跑已废弃的 `testQuickUnitTest`）→ 改 UI 结构/字号/间距用 `--tests "*PreviewRenderTest*"` 出图核对；`quick` 只在确需 debuggable 时才装。详见「构建与测试」。
 - 播放连续性、缓冲提示、ROI 手势、主题切换、能力告警、多路渲染必须真机确认，不能仅凭构建成功宣称完成。
 
