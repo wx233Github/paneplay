@@ -159,7 +159,7 @@ class PlaybackCoordinatorTest {
         val second = FakePlayer("second", 10_000L, isPlaying = true)
         val coordinator = PlaybackCoordinator(listOf(first, second))
 
-        coordinator.pause()
+        coordinator.pauseAll()
 
         assertFalse(first.isPlaying)
         assertFalse(second.isPlaying)
@@ -308,7 +308,7 @@ class PlaybackCoordinatorTest {
         coordinator.seekTo(4_000L, resume = false)
         assertEquals(0L, ref.positionMs) // 未全就绪，只入队不派发
 
-        coordinator.pause()
+        coordinator.pauseAll()
         notReady.isReady = true
         coordinator.updateSeekProgress()
 
@@ -817,7 +817,7 @@ class PlaybackCoordinatorTest {
         val player = FakePlayer("video-0", 10_000L, isPlaying = true)
         val coordinator = PlaybackCoordinator(listOf(player))
 
-        coordinator.pause()
+        coordinator.pauseAll()
         assertFalse("暂停后不得残留 true", coordinator.anySourcePlaying())
 
         coordinator.playAt(0L, nowMs = 100L)
@@ -873,10 +873,63 @@ class PlaybackCoordinatorTest {
         val player = FakePlayer("video-0", 10_000L, isPlaying = true)
         val coordinator = PlaybackCoordinator(listOf(player))
 
-        coordinator.pause()
+        coordinator.pauseAll()
 
         assertFalse("真暂停必须回落 false", coordinator.isSourcePlaying("video-0"))
         assertFalse(coordinator.anySourcePlaying())
+    }
+
+    /**
+     * 用户手势（双击中央/单格播放键）只作用同步集合，独立路播放态不受影响。
+     *
+     * 反向验证：把 pauseSync 换回 `activePlayers()`（全量），本用例立刻红。
+     * 真机现象：同步档双击暂停把独立路一起停了（用户报障）。
+     */
+    @Test
+    fun syncPauseAndPlayLeaveDetachedSourceAlone() {
+        val sync = FakePlayer("video-0", 10_000L, isPlaying = true)
+        val detached = FakePlayer("video-1", 10_000L, isPlaying = true)
+        val coordinator = PlaybackCoordinator(listOf(sync, detached))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+        coordinator.seekSource("video-1", 0L) // 标记独立
+
+        coordinator.pauseSync()
+
+        assertFalse(sync.isPlaying)
+        assertTrue("独立路不该被同步档暂停带走", detached.isPlaying)
+
+        coordinator.playAtSync(0L, nowMs = 100L)
+
+        assertTrue(sync.isPlaying)
+        assertTrue("独立路本来就是播的，保持", detached.isPlaying)
+    }
+
+    @Test
+    fun pauseAllStillStopsDetachedForTeardown() {
+        // 对照组：离场/重建用 pauseAll，必须含独立路（否则退到后台独立路还在响）
+        val sync = FakePlayer("video-0", 10_000L, isPlaying = true)
+        val detached = FakePlayer("video-1", 10_000L, isPlaying = true)
+        val coordinator = PlaybackCoordinator(listOf(sync, detached))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+        coordinator.seekSource("video-1", 0L)
+
+        coordinator.pauseAll()
+
+        assertFalse(sync.isPlaying)
+        assertFalse("离场必须停独立路", detached.isPlaying)
+    }
+
+    @Test
+    fun anySyncSourcePlayingIgnoresDetached() {
+        // 取反依据必须与作用域同范围：独立路在播、同步路全停时不能误判为「在播」
+        val sync = FakePlayer("video-0", 10_000L, isPlaying = false)
+        val detached = FakePlayer("video-1", 10_000L, isPlaying = true)
+        val coordinator = PlaybackCoordinator(listOf(sync, detached))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+        coordinator.seekSource("video-1", 0L)
+
+        assertFalse("独立路在播不代表同步集合在播", coordinator.anySyncSourcePlaying())
+        assertTrue(coordinator.anySourcePlaying())
     }
 
     private class FakePlayer(

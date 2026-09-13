@@ -84,6 +84,14 @@ class PlaybackCoordinator(
      */
     fun anySourcePlaying(): Boolean = activePlayers().any { it.isPlayRequested }
 
+    /**
+     * 同步集合里是否还有路在播（用户手势的播放/暂停取反依据）。
+     *
+     * 与 [anySourcePlaying] 的区别：后者含独立路。手势只作用同步集合，取反依据也必须同范围——
+     * 否则「独立路在播、同步路全停」时会误判为「在播」→ 按下却去暂停（永远起不动）。
+     */
+    fun anySyncSourcePlaying(): Boolean = synchronizedPlayers().any { it.isPlayRequested }
+
     /** 单路播放/暂停：detached 路保持自身位置，普通路沿用逻辑时间轴对齐。 */
     fun toggleSourcePlay(sourceId: String, logicalPositionMs: Long) {
         val player = playersById[sourceId] ?: return
@@ -281,17 +289,54 @@ class PlaybackCoordinator(
         offsetsMs[sourceId] = offsetMs
     }
 
+    /**
+     * 全局起播：**含独立路**（独立路只 play，不重定位）。
+     *
+     * ⚠ 这是 seek 恢复链路的复用入口（恢复定位后统一起播），必须覆盖全部路——
+     * 用户按钮/双击中央的起播走 [playAtSync]（只作用同步集合）。
+     */
     fun playAt(logicalPositionMs: Long, nowMs: Long = 0L) {
         clearSyncBackoff()
         if (inFlightSeek != null) return
         if (activePlayers().isEmpty()) return
         activePlayers().forEach { player ->
             if (!player.isReady && !player.isEnded) return@forEach
-            // detached 路保持自身位置，但接受全局播放（拍板语义：位置独立，播放/暂停跟随全局）
+            // detached 路保持自身位置，但接受全局播放（恢复链路语义：位置独立，播放跟随）
             if (player.sourceId in detachedSourceIds) {
                 player.play()
                 return@forEach
             }
+            val targetPosition = LogicalTime.playerPosition(
+                logicalPositionMs,
+                offsetsMs[player.sourceId] ?: 0L,
+                player.durationMs,
+            )
+            if (kotlin.math.abs(player.positionMs - targetPosition) > SEEK_JUMP_THRESHOLD_MS) {
+                if (pendingReseekTargets[player.sourceId] != targetPosition) {
+                    pendingReseekTargets[player.sourceId] = targetPosition
+                    lastExplicitSeekAtMs[player.sourceId] = nowMs
+                    player.seekTo(targetPosition)
+                }
+            } else {
+                pendingReseekTargets.remove(player.sourceId)
+            }
+            player.play()
+        }
+    }
+
+    /**
+     * 全局起播（用户按钮/双击中央）：只起播**同步集合**，独立路不受影响。
+     *
+     * 与 [pauseSync] 同作用域——用户按播放/暂停只应管同步集合；
+     * 独立路的播放态由它自己的单路按钮/双击该格决定。
+     * 恢复链路的统一起播走 [playAt]（含独立路）。
+     */
+    fun playAtSync(logicalPositionMs: Long, nowMs: Long = 0L) {
+        clearSyncBackoff()
+        if (inFlightSeek != null) return
+        val targets = synchronizedPlayers().filter { it.isReady || it.isEnded }
+        if (targets.isEmpty()) return
+        targets.forEach { player ->
             val targetPosition = LogicalTime.playerPosition(
                 logicalPositionMs,
                 offsetsMs[player.sourceId] ?: 0L,
@@ -404,7 +449,31 @@ class PlaybackCoordinator(
         queuedSeek = null
     }
 
-    fun pause() {
+    /**
+     * **全局播放/暂停（用户按钮/双击中央）**：只作用于**同步集合**，独立路不受影响。
+     *
+     * 契约：独立路「位置独立、播放也独立」——双击某格只该管该格（与长按同语义），
+     * 长按变速早已收进同步集合，播放/暂停不跟着收就仍呈「同步档手势传导到独立视频」。
+     *
+     * ⚠ 与 [pauseAll] 区分：**离开页面/停止全部**这种场景必须停独立路（否则页面退到后台
+     * 独立路声音还在响），所以不用本方法。
+     */
+    fun pauseSync() {
+        inFlightSeek = null
+        queuedSeek = null
+        seekResumePending = false
+        synchronizedPlayers().forEach { player ->
+            player.playbackSpeed = speedFor(player.sourceId)
+            player.pause()
+        }
+    }
+
+    /**
+     * **暂停全部**：含独立路。用于离场/重建/换源/新会话加载等「必须静音收尾」的场景。
+     *
+     * 用户播放按钮不走这里（见 [pauseSync]）——但清 seek 分量两者都要做。
+     */
+    fun pauseAll() {
         inFlightSeek = null
         queuedSeek = null
         seekResumePending = false

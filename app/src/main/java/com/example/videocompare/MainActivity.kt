@@ -525,7 +525,7 @@ class MainActivity : ComponentActivity() {
         resumeUndoJob = null
         resumeUndoSeconds = 0
         resumeUndoPending = false
-        coordinator.pause()
+        coordinator.pauseAll()
         isPlaying = false
         coordinator.seekTo(0L, resume = false, nowMs = SystemClock.elapsedRealtime())
     }
@@ -917,7 +917,7 @@ class MainActivity : ComponentActivity() {
                         appDestination == AppDestination.COMPARE -> {
                             // 与 onReturnHome 对齐：必须先存盘（含拖后每路位置/独立/播停/循环），
                             // 系统返回手势不该绕过存档——否则重进恢复的是更早的固定快照（1303 日志实锤）
-                            coordinator.pause()
+                            coordinator.pauseAll()
                             isPlaying = false
                             saveSession()
                             appDestination = AppDestination.PROJECTS
@@ -1036,7 +1036,7 @@ class MainActivity : ComponentActivity() {
                         onNavigate = { destination ->
                             if (destination == AppDestination.INSPECT) wasPlayingBeforeInspect = isPlaying
                             if (destination == AppDestination.PROJECTS || destination == AppDestination.INSPECT) {
-                                coordinator.pause()
+                                coordinator.pauseAll()
                                 isPlaying = false
                             }
                             if (destination == AppDestination.INSPECT) {
@@ -1146,8 +1146,10 @@ class MainActivity : ComponentActivity() {
                                      // （否则同步档短路也被拖进全局 togglePlayback → allActiveSourcesReady() 恒 false → 卡「等待准备」）
                                      allSourcesAsync || coordinator.isSourceDetached(sourceId) || coordinator.isSourceEnded(sourceId) ->
                                          coordinator.toggleSourcePlay(sourceId, logicalPositionMs)
-                                     // 同步档：全局播放/暂停（同步档所有操作=全局操作）
-                                     else -> togglePlayback()
+                                     // 同步档：作用于同步集合的播放/暂停。
+                                     // 不能用 togglePlayback——那是工具栏的「全部」语义，
+                                     // 会把独立路一起停掉（用户报障：同步档双击传导到独立视频）
+                                     else -> toggleSyncPlayback()
                                  }
                              },
                              isEnded = { sourceId -> coordinator.isSourceEnded(sourceId) },
@@ -1224,7 +1226,7 @@ class MainActivity : ComponentActivity() {
                              statusMessage = if (it) "自动重播已开启：播完回到片头" else "自动重播已关闭"
                          },
                          onReturnHome = {
-                            coordinator.pause()
+                            coordinator.pauseAll()
                             isPlaying = false
                             // 循环播放只在本次工作区会话内有效，不跨会话残留
                             autoReplay = false
@@ -1604,7 +1606,7 @@ class MainActivity : ComponentActivity() {
     ) {
         val generation = ++mediaLoadGeneration
         crashReporter.record("load:start count=${uris.size}")
-        coordinator.pause()
+        coordinator.pauseAll()
         mediaLoadJob?.cancel()
         // 新会话不继承上个会话的工具栏循环开关
         autoReplay = false
@@ -1814,7 +1816,7 @@ class MainActivity : ComponentActivity() {
             .map { "video-$it" }
             .filter { coordinator.isSourceDetached(it) }
             .associateWith { coordinator.sourcePositionMs(it) }
-        coordinator.pause()
+        coordinator.pauseAll()
         seekPreviewCache.clearAndRecycle()
         players.forEach { runCatching { it.release() }.onFailure { crashReporter.record("decoder:release ${it.javaClass.simpleName}") } }
         players.clear()
@@ -1910,7 +1912,7 @@ class MainActivity : ComponentActivity() {
             if (meta != null) videoMetadata[newUri.toString()] = meta
             if (oldUri != null && oldUri != newUri) videoMetadata.remove(oldUri.toString())
             selectedUris[index] = newUri
-            coordinator.pause()
+            coordinator.pauseAll()
             seekPreviewCache.clearAndRecycle()
             players.forEach { runCatching { it.release() }.onFailure { crashReporter.record("replace:release ${it.javaClass.simpleName}") } }
             players.clear()
@@ -2467,7 +2469,9 @@ class MainActivity : ComponentActivity() {
         isPlaying = shouldPlay
         if (!shouldPlay) {
             playCommandIssued = false
-            coordinator.pause()
+            // 工具栏按钮文案是「暂停全部」：含独立路。单路入口（双击中央/该格播放键）
+            // 走 toggleSyncPlayback（只作用同步集合），两者语义不同，不要合并。
+            coordinator.pauseAll()
         } else {
             val activeRange = players.take(selectedUris.size)
             val allEnded = activeRange.isNotEmpty() && activeRange.all { it.playbackState == Player.STATE_ENDED }
@@ -2489,7 +2493,42 @@ class MainActivity : ComponentActivity() {
                 }
             } else if (allActiveSourcesReady()) {
                 playCommandIssued = true
+                // 与上面 pauseAll 对称：工具栏起播含独立路（「播放全部」）
                 coordinator.playAt(logicalPositionMs, SystemClock.elapsedRealtime())
+            } else {
+                statusMessage = "等待所有视频准备完成"
+            }
+        }
+    }
+
+    /**
+     * 用户手势/单格按钮的全局播放暂停：**只作用同步集合**，独立路不受影响。
+     *
+     * 与工具栏 [togglePlayback] 的区别（用户报障「同步档双击传导到独立视频」）：
+     *  · 工具栏按钮文案是「播放全部/暂停全部」→ [togglePlayback]，含独立路；
+     *  · 双击画面中央 / 单格播放键是**对这一格的动作** → 本方法，独立路各有自己的播放态。
+     *
+     * 长按变速早已收进同步集合（setSyncSpeedsTo），播放/暂停不收就会仍呈传导。
+     */
+    private fun toggleSyncPlayback() {
+        if (mediaPreparationPending) {
+            statusMessage = "视频仍在准备，请稍候"
+            return
+        }
+        val shouldPlay = !coordinator.anySyncSourcePlaying()
+        isPlaying = shouldPlay
+        if (!shouldPlay) {
+            playCommandIssued = false
+            coordinator.pauseSync()
+        } else {
+            val activeRange = players.take(selectedUris.size)
+            val allEnded = activeRange.isNotEmpty() && activeRange.all { it.playbackState == Player.STATE_ENDED }
+            if (allEnded) {
+                playCommandIssued = false
+                seek(0L)
+            } else if (allActiveSourcesReady()) {
+                playCommandIssued = true
+                coordinator.playAtSync(logicalPositionMs, SystemClock.elapsedRealtime())
             } else {
                 statusMessage = "等待所有视频准备完成"
             }
