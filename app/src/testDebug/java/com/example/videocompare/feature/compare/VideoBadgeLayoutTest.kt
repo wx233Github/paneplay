@@ -152,7 +152,7 @@ class VideoBadgeLayoutTest {
                             sourceFrameRate = 30f,
                             isReady = true,
                             isPlaying = true,
-                            leadingDetached = true,
+                            trailingDetached = true,
                         )
                     }
                 }

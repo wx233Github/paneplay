@@ -2563,7 +2563,7 @@ internal fun VideoPane(
                         controlsVisible = showSurfaceControls,
                     )
                     Column(Modifier.align(Alignment.TopStart)) {
-                        // markOnly 档（只有性能条陪同）不渲染本行：「独立」并入性能条首枚，见下面 leadingDetached
+                        // markOnly 档（只有性能条陪同）不渲染本行：「独立」并入性能条首枚，见下面 trailingDetached
                         if (overlayVisibility.badgeRowRendered) {
                             // 只在「完全靠 overlayActive 撑起」时套 alpha；只开性能条那一档要实心显示
                             Box(
@@ -2594,7 +2594,7 @@ internal fun VideoPane(
                                 isPlaying = isPlaying,
                                 // 标识条在时上提叠住其底边（重叠量见 PerformanceStripOverlapOffset）；
                                 // 标识条不在时性能条自己就是顶部，不需上提
-                                leadingDetached = overlayVisibility.markOnly,
+                                trailingDetached = overlayVisibility.markOnly,
                                 modifier = Modifier.then(
                                     // 只补**垂直**上提（叠加量见 PerformanceStripOverlapOffset）。
                                     // 水平内缩由 PerformanceStrip 自己按 OverlayHorizontalInset 管理，
@@ -2901,8 +2901,8 @@ internal fun PerformanceStrip(
     sourceFrameRate: Float?,
     isReady: Boolean,
     isPlaying: Boolean,
-    /** 独立标记并入本行首枚位置（「只开性能条」那一档；独立路且视频标识关时） */
-    leadingDetached: Boolean = false,
+    /** 独立标记并入本行（「只开性能条」那一档；独立路且视频标识关时），落在**末位** */
+    trailingDetached: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val display = com.example.videocompare.playback.PerformanceDisplayPolicy.build(
@@ -2937,10 +2937,26 @@ internal fun PerformanceStrip(
         ),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // 「独立」并入本行首枚（真机报障「独立徽章在只有性能条时没并入」——原先是单独一行）：
+        PerfCapsule("${display.actualFps} fps", animatedFpsColor)
+        if (display.droppedFrames != "--") PerfCapsule("掉帧 ${display.droppedFrames}", Color.White)
+        // seek/缓冲期间 liveSync 断开会让漂移与 "--" 互切：保留最后已知字串和
+        // 稳定不透明度；缓冲只是状态胶囊的职责，不再驱动漂移文字/颜色闪烁
+        val lastDriftText = remember { mutableStateOf("--") }
+        if (display.drift != "--") lastDriftText.value = display.drift
+        val stableDriftColor by androidx.compose.animation.animateColorAsState(
+            targetValue = when {
+                telemetry.errorMessage != null -> MediaTokens.statusError
+                liveDriftMs >= 100L -> MediaTokens.statusWarning
+                else -> MediaTokens.statusNormal
+            },
+            animationSpec = colorSpec,
+            label = "stableDrift",
+        )
+        PerfCapsule("漂移 ${lastDriftText.value}", stableDriftColor)
+        // 「独立」并入本行**末位**（用户拍板：只在性能条陪同那一档出现）：
         // 与「视频标识开」时那枚同样走淡入淡出/水平展开，形态一致。
         androidx.compose.animation.AnimatedVisibility(
-            visible = leadingDetached,
+            visible = trailingDetached,
             enter = androidx.compose.animation.fadeIn(
                 animationSpec = androidx.compose.animation.core.tween(180),
             ) + androidx.compose.animation.expandHorizontally(
@@ -2958,22 +2974,6 @@ internal fun PerformanceStrip(
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
             )
         }
-        PerfCapsule("${display.actualFps} fps", animatedFpsColor)
-        if (display.droppedFrames != "--") PerfCapsule("掉帧 ${display.droppedFrames}", Color.White)
-        // seek/缓冲期间 liveSync 断开会让漂移与 "--" 互切：保留最后已知字串和
-        // 稳定不透明度；缓冲只是状态胶囊的职责，不再驱动漂移文字/颜色闪烁
-        val lastDriftText = remember { mutableStateOf("--") }
-        if (display.drift != "--") lastDriftText.value = display.drift
-        val stableDriftColor by androidx.compose.animation.animateColorAsState(
-            targetValue = when {
-                telemetry.errorMessage != null -> MediaTokens.statusError
-                liveDriftMs >= 100L -> MediaTokens.statusWarning
-                else -> MediaTokens.statusNormal
-            },
-            animationSpec = colorSpec,
-            label = "stableDrift",
-        )
-        PerfCapsule("漂移 ${lastDriftText.value}", stableDriftColor)
     }
 }
 

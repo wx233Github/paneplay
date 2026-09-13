@@ -125,5 +125,10 @@ class DetachedBadgeRowTest {
                 "一整行高即为真机报障的「独立单独占一行」形态",
             centerDelta < 6f,
         )
+        // 末位：用户拍板独立徽章落在性能条**最后一个**（改前在首枚，会占掉 fps 的位置）
+        assertTrue(
+            "「独立」必须在性能条末位（右侧），实际 detached.left=${detached.left} fps.left=${fps.left}",
+            detached.left > fps.left,
+        )
     }
 }
