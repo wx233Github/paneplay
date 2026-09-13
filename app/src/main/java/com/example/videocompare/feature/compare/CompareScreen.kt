@@ -368,7 +368,7 @@ fun CompareScreen(
     screenOrientation: Int = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
     onScreenOrientationChange: (Int) -> Unit = {},
     onReplaceSource: (String) -> Unit,
-    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    resizeMode: Int,
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
     controls: PerVideoControls,
@@ -585,6 +585,7 @@ fun CompareScreen(
     val workspace: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { bottomInset ->
         VideoWorkspace(
             gestures = gestureSettings,
+            overlayOpacity = overlayOpacity,
             videos = videos,
             contentBottomInset = bottomInset,
             isLandscape = isLandscape,
@@ -1079,6 +1080,8 @@ private fun VideoWorkspace(
     isSeeking: Boolean,
     isVideoOverlayEnabled: Boolean,
     gestures: com.example.videocompare.playback.GestureSettings,
+    /** 检查页叠层透明度；不可给默认值：漏传必须编译失败 */
+    overlayOpacity: Long,
     displayMode: ComparisonDisplayMode,
     inspectionMode: InspectionMode,
     onReferenceSourceChange: (String) -> Unit,
@@ -1099,7 +1102,7 @@ private fun VideoWorkspace(
     onReplaceSource: (String) -> Unit,
     controls: PerVideoControls,
     onOpenInspect: () -> Unit = {},
-    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    resizeMode: Int,
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
     /** 滚动布局内容的底部内缩（工具条胶囊脚位） */
@@ -1139,6 +1142,9 @@ private fun VideoWorkspace(
         onResizeModeChange = onResizeModeChange,
         onReloadSource = onReloadSource,
         contentBottomInset = contentBottomInset,
+        // 检查页叠层透明度：原先这条也没进 SharedComparisonSurface，值停在默认 50L，
+        // 与检查页 host（CompareScreen 直传 overlayOpacity）不同源。
+        overlayOpacity = overlayOpacity,
     )
 }
 
@@ -1806,11 +1812,11 @@ internal fun VideoPane(
     inspectionMode: InspectionMode? = null,
     /** 检查页 pair：非空且模式非「并排」时，在冻结目标 tile 上渲染帧对比层 */
     inspectionPair: com.example.videocompare.analysis.FramePair? = null,
-    inspectionOverlayOpacity: Long = 50L,
-    inspectionBlinkIntervalMs: Long = 500L,
+    inspectionOverlayOpacity: Long,
+    inspectionBlinkIntervalMs: Long,
     wipePosition: Long = 50L,
     stretch: Boolean = false,
-    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    resizeMode: Int,
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
 ) {
@@ -3045,7 +3051,7 @@ internal fun VideoPreview(
     video: CompareVideo,
     modifier: Modifier,
     forceTextureView: Boolean = false,
-    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    resizeMode: Int,
     cropRegion: com.example.videocompare.analysis.NormalizedRoi? = null,
     /**
      * 瞬态表面（检查页/全屏 Dialog）：不登记进 WorkspaceSurfaceRegistry。

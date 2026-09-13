@@ -273,6 +273,10 @@ private fun InspectionVisual(
                 // 默认值会把音量/进退/双击都打开（真机报障「全关了依旧能用」的同一根因）。
                 gestures = InspectionGestureSettings,
                 contentScrollable = false,
+                // 检查页是冻结帧观察，画面比例固定适配（原来是 SharedComparisonSurface 的默认值）
+                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                onResizeModeChange = {},
+                onReloadSource = {},
             )
     }
 }

@@ -92,7 +92,10 @@ class GestureBrightnessE2ETest {
                         roiRect = null,
                         onRoiChange = {},
                         isRoiMode = false,
-                    )
+                    
+                        inspectionOverlayOpacity = 50L,
+                        inspectionBlinkIntervalMs = 500L,
+                        resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,)
                 }
             }
         }
@@ -140,7 +143,10 @@ class GestureBrightnessE2ETest {
                         roiRect = null,
                         onRoiChange = {},
                         isRoiMode = false,
-                    )
+                    
+                        inspectionOverlayOpacity = 50L,
+                        inspectionBlinkIntervalMs = 500L,
+                        resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,)
                 }
             }
         }

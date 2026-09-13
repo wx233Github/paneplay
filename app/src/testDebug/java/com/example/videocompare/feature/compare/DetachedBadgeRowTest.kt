@@ -105,7 +105,10 @@ class DetachedBadgeRowTest {
                         isRoiMode = false,
                         performanceOverlayEnabled = true,
                         isReady = true,
-                    )
+                    
+                        inspectionOverlayOpacity = 50L,
+                        inspectionBlinkIntervalMs = 500L,
+                        resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,)
                 }
             }
         }

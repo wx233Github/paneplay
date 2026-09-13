@@ -22,8 +22,20 @@ import org.junit.Test
  * （曾以此为由删过一次，属判断错误）。
  */
 class GesturePlumbingTest {
+    /**
+     * 透传链上所有「值参数」都不得带默认值。
+     *
+     * 名单是按缺陷类选的，不是按名字：这些都是**在 ≥2 层声明、且函数体内按名转发**的值参数
+     * （`overlayOpacity` 5 层、`blinkIntervalMs` 4 层、`resizeMode` 5 层……）。
+     * 只要中间层漏写一行转发，值就静默停在默认值，编译器不响——`gestures` 就是这么失效六轮的。
+     *
+     * ⚠️ 门查的是「默认值有没有被加回来」，不是「有没有漏传」：
+     *   · 有人加回默认值 → 门红（保住编译期兜底不被削弱）
+     *   · 中间层漏传（参数已无默认值）→ 编译器报错，不需要门
+     *   · 中间层漏传（参数有默认值）→ 静默失效，正是本门要消除的状态
+     */
     @Test
-    fun gesturesParametersHaveNoDefault() {
+    fun transitValuesHaveNoDefault() {
         listOf(
             "src/main/java/com/example/videocompare/feature/compare/CompareScreen.kt",
             "src/main/java/com/example/videocompare/feature/compare/ComparisonDisplaySurface.kt",
@@ -36,10 +48,11 @@ class GesturePlumbingTest {
             // 也可能写成「=」后换行再接 GestureSettings()（本项目两种都有）。
             // 只查单行字面量会有**假阴性**——反向验证时加回多行默认值，门照样绿。
             val declaredWithDefault = Regex(
-                """(gestures|gestureSettings)\s*:\s*[\w.]*\.GestureSettings\s*=\s*[\r\n ]*[\w.]*\.GestureSettings\(""",
+                """(gestures|gestureSettings|overlayOpacity|blinkIntervalMs|inspectionBlinkIntervalMs|resizeMode)\s*:\s*""" +
+                    """[\w.]*(GestureSettings|Long|Int)\s*=\s*[\r\n ]*([\w.]+\(|[\w.]+)""",
             ).findAll(src).map { it.value.lineSequence().first().trim() }.toList()
             assertTrue(
-                "$path 的 gestures/gestureSettings 参数不得带默认值（漏传必须编译失败，不能静默拿默认值）：$declaredWithDefault",
+                "$path 的透传参数不得带默认值（漏传必须编译失败，不能静默拿默认值）：$declaredWithDefault",
                 declaredWithDefault.isEmpty(),
             )
         }

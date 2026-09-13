@@ -73,7 +73,7 @@ internal fun SharedComparisonSurface(
     inspectionMode: InspectionMode?,
     inspectionPair: com.example.videocompare.analysis.FramePair? = null,
     wipePosition: Long = 50L,
-    overlayOpacity: Long = 50L,
+    overlayOpacity: Long,
     blinkIntervalMs: Long,
     isVideoOverlayEnabled: Boolean,
     performanceOverlayEnabled: Boolean,
@@ -94,7 +94,7 @@ internal fun SharedComparisonSurface(
     controls: PerVideoControls = PerVideoControls(),
     gestures: com.example.videocompare.playback.GestureSettings,
     onOpenInspect: () -> Unit = {},
-    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    resizeMode: Int,
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
     contentScrollable: Boolean = true,
@@ -108,6 +108,7 @@ internal fun SharedComparisonSurface(
         LiveBlinkComparisonSurface(
             videos = videos,
             blinkIntervalMs = blinkIntervalMs,
+            overlayOpacity = overlayOpacity,
             isPlaying = isPlaying,
             isSeeking = isSeeking,
             isVideoOverlayEnabled = isVideoOverlayEnabled,
@@ -238,6 +239,7 @@ internal fun SharedComparisonSurface(
 private fun LiveBlinkComparisonSurface(
     videos: List<CompareVideo>,
     blinkIntervalMs: Long,
+    overlayOpacity: Long,
     isPlaying: Boolean,
     isSeeking: Boolean,
     isVideoOverlayEnabled: Boolean,
@@ -258,7 +260,7 @@ private fun LiveBlinkComparisonSurface(
     onReplaceSource: (String) -> Unit,
     controls: PerVideoControls,
     gestures: com.example.videocompare.playback.GestureSettings,
-    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    resizeMode: Int,
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
 ) {
@@ -298,6 +300,8 @@ private fun LiveBlinkComparisonSurface(
         blockedMessage = blockedStates[video.id],
         telemetry = playbackTelemetry[video.id] ?: PlaybackTelemetry(),
         syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
+        inspectionOverlayOpacity = overlayOpacity,
+        inspectionBlinkIntervalMs = blinkIntervalMs,
     )
 }
 
@@ -309,8 +313,8 @@ private fun SplitComparisonSurface(
     inspectionMode: InspectionMode?,
     inspectionPair: com.example.videocompare.analysis.FramePair? = null,
     wipePosition: Long,
-    overlayOpacity: Long = 50L,
-    blinkIntervalMs: Long = 500L,
+    overlayOpacity: Long,
+    blinkIntervalMs: Long,
     isVideoOverlayEnabled: Boolean,
     performanceOverlayEnabled: Boolean,
     performanceStates: Map<String, PerformanceSessionState>,
@@ -329,7 +333,7 @@ private fun SplitComparisonSurface(
     onReplaceSource: (String) -> Unit,
     controls: PerVideoControls,
     gestures: com.example.videocompare.playback.GestureSettings,
-    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    resizeMode: Int,
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
     contentScrollable: Boolean = true,
@@ -430,8 +434,8 @@ private fun CompactComparisonSurface(
     inspectionMode: InspectionMode?,
     inspectionPair: com.example.videocompare.analysis.FramePair? = null,
     wipePosition: Long,
-    overlayOpacity: Long = 50L,
-    blinkIntervalMs: Long = 500L,
+    overlayOpacity: Long,
+    blinkIntervalMs: Long,
     isVideoOverlayEnabled: Boolean,
     performanceOverlayEnabled: Boolean,
     performanceStates: Map<String, PerformanceSessionState>,
@@ -450,7 +454,7 @@ private fun CompactComparisonSurface(
     onReplaceSource: (String) -> Unit,
     controls: PerVideoControls,
     gestures: com.example.videocompare.playback.GestureSettings,
-    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    resizeMode: Int,
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
 ) {
@@ -538,8 +542,8 @@ private fun CroppedComparisonSurface(
     inspectionMode: InspectionMode?,
     inspectionPair: com.example.videocompare.analysis.FramePair? = null,
     wipePosition: Long,
-    overlayOpacity: Long = 50L,
-    blinkIntervalMs: Long = 500L,
+    overlayOpacity: Long,
+    blinkIntervalMs: Long,
     isVideoOverlayEnabled: Boolean,
     performanceOverlayEnabled: Boolean,
     performanceStates: Map<String, PerformanceSessionState>,
@@ -726,8 +730,8 @@ private fun CroppedVideoPane(
     inspectionMode: InspectionMode?,
     inspectionPair: com.example.videocompare.analysis.FramePair? = null,
     wipePosition: Long = 50L,
-    overlayOpacity: Long = 50L,
-    blinkIntervalMs: Long = 500L,
+    overlayOpacity: Long,
+    blinkIntervalMs: Long,
     isVideoOverlayEnabled: Boolean,
     performanceOverlayEnabled: Boolean,
     performanceState: PerformanceSessionState?,
@@ -792,12 +796,18 @@ private fun CroppedVideoPane(
         // 整画布叠层时 SurfaceFlinger 只更新最顶层 → 其余路黑屏。
         // fullFrame=true：不裁切片，每块显示完整画面（FIT 无黑边）
         if (fullFrame) {
-            VideoPreview(video, Modifier.fillMaxSize(), forceTextureView = true)
+            VideoPreview(
+                video,
+                Modifier.fillMaxSize(),
+                forceTextureView = true,
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+            )
         } else {
             VideoPreview(
                 video,
                 Modifier.fillMaxSize(),
                 forceTextureView = true,
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT,
                 cropRegion = com.example.videocompare.analysis.NormalizedRoi(region.left, region.top, region.right, region.bottom),
             )
         }
