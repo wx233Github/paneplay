@@ -1,6 +1,7 @@
 package com.example.videocompare.session
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ComparisonSessionCodecTest {
@@ -39,6 +40,41 @@ class ComparisonSessionCodecTest {
         )
 
         assertEquals(session, ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session)))
+    }
+
+    @Test
+    fun decodeSurvivesFieldsAppendedByANewerBuild() {
+        // 会话是追加式演进：新版本加的字段在旧版本里必须被**忽略**而不是让整条会话解码失败。
+        // 这个门防的是一条静默数据丢失路径 —— ComparisonSessionStore.loadAll 用
+        // runCatching{}.getOrNull() 吞掉解码异常，所以「解码失败」在用户眼里就是
+        // 「项目库里的会话无故消失」。原实现硬编码 require(parts.size in 6..36)，
+        // 上界与 encode 的字段数**正好相等**，加第 37 个字段就会踩中。
+        val session = ComparisonSession(
+            videoUris = listOf("content://video/1", "content://video/2"),
+            referenceSource = "video-0",
+            audioSource = "all",
+            offsetsMs = listOf(0L, 0L),
+            stepMs = 5_000L,
+            audioVolumePercent = 100L,
+        )
+
+        val decoded = ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session))
+        assertEquals("现有字段必须能往返", session.videoUris, decoded.videoUris)
+        assertEquals(session.referenceSource, decoded.referenceSource)
+
+        // 模拟「被新版本写入的会话」：末尾多两个未知字段
+        val fromNewerBuild = ComparisonSessionCodec.encode(session) + "|futureFlag=true|futureNumber=7"
+        val decodedFromNewer = ComparisonSessionCodec.decode(fromNewerBuild)
+        assertEquals("新版本追加的字段不得使旧版本丢弃整条会话", session.videoUris, decodedFromNewer.videoUris)
+        assertEquals(session.offsetsMs, decodedFromNewer.offsetsMs)
+    }
+
+    @Test
+    fun decodeRejectsTruncatedLegacyPayloads() {
+        // 下界仍要守：字段太少说明不是本应用写的数据
+        val tooShort = listOf("a", "b", "c").joinToString("|")
+        val error = runCatching { ComparisonSessionCodec.decode(tooShort) }.exceptionOrNull()
+        assertTrue("字段数不足 6 时应拒绝", error is IllegalArgumentException)
     }
 
     @Test

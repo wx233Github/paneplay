@@ -44,7 +44,12 @@ object ComparisonSessionCodec {
 
     fun decode(raw: String): ComparisonSession {
         val parts = raw.split("|")
-        require(parts.size in 6..36) { "Invalid comparison session." }
+        // 只校验**下界**（旧会话缺字段由下面的 getOrNull 兜底）。上界原先硬编码成 36，
+        // 与 encode 的字段数**正好相等**——追加一个字段而忘了同步抬高上界，decode 会抛
+        // require 失败，而 ComparisonSessionStore.loadAll 是 runCatching{}.getOrNull()，
+        // 于是**整条会话被静默丢弃**（用户看到的是「项目库里的会话无故消失」）。
+        // 上界还挡不住真正的坏数据（随便一个多余分隔符就能绕过），所以直接去掉它。
+        require(parts.size >= 6) { "Invalid comparison session." }
         val hasMetadata = parts.size >= 9
         val offset = if (hasMetadata) 3 else 0
         val legacyLoopStart = parts.getOrNull(offset + 17)?.toLongOrNull() ?: -1L
