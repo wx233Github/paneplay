@@ -37,10 +37,13 @@ class GestureZonePolicyTest {
         assertEquals(GestureZone.CENTER, GestureZonePolicy.zoneOf(50f, -1f))
     }
 
-    /** 参考清单的跳幅档位：5/10/15/30 秒，且默认 10 秒。 */
+    /**
+     * 跳幅档位与主流播放器一致（NewPipe `seek_duration_default_value` 同款集合），默认 10 秒
+     * ——VLC / mpv / CloudStream 默认也都是 10。
+     */
     @Test
     fun doubleTapSeekOptionsMatchReference() {
-        assertEquals(listOf(5, 10, 15, 30), GestureSettings.doubleTapSeekOptionsSec)
+        assertEquals(listOf(5, 10, 15, 20, 25, 30), GestureSettings.doubleTapSeekOptionsSec)
         assertEquals(10_000L, GestureSettings().doubleTapSeekMs)
     }
 

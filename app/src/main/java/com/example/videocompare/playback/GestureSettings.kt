@@ -35,8 +35,11 @@ data class GestureSettings(
         const val PREF_KEY_DOUBLE_SEEK_MS = "gesture_double_seek_ms"
         const val PREF_KEY_DOUBLE_PLAY = "gesture_double_play"
 
-        /** 双击跳幅档位（秒）：跟主流播放器的 5/10/15/30 一致。 */
-        val doubleTapSeekOptionsSec = listOf(5, 10, 15, 30)
+        /**
+         * 双击跳幅档位（秒）：NewPipe `seek_duration_default_value` 同款
+         * （5/10/15/20/25/30，默认 10）。VLC 默认 10、mpv 10、CloudStream 10 亦同。
+         */
+        val doubleTapSeekOptionsSec = listOf(5, 10, 15, 20, 25, 30)
 
         /**
          * 读偏好。调用方传 Activity 自己的 `getPreferences(MODE_PRIVATE)` 实例——

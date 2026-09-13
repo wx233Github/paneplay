@@ -1486,14 +1486,26 @@ internal fun WorkspaceToolbar(
 /** 长按进入 hold 的阈值：进度环走满这段时间即触发长按（与手势里的 delay 同源）。 */
 private const val HOLD_TRIGGER_MS = 350L
 
-/** 单指拖动锁轴的位移阈值（px）：小于它不判方向、也不动作。 */
-private const val GESTURE_AXIS_LOCK_SLOP_PX = 12f
+/**
+ * 锁轴阈值：**不能用固定 px**。
+ *
+ * 调研结论（VLC / mpv / CloudStream / NewPipe 源码）：没有一家用绝对像素——
+ * 平台自身的 `TOUCH_SLOP` 就是 8dp（3x 屏约 24px），固定 12px 在 3x 屏只有 4dp，
+ * 比平台标准还小，导致「手指还没滑出触摸抖动区就被判成某种手势」。
+ * 这里直接读 `ViewConfiguration`（AOSP 8dp），与系统一致。
+ */
+private const val GESTURE_AXIS_LOCK_FALLBACK_PX = 24f
 
 /** 横滑 seek 的换算基准：滑满屏幕宽度 = 这个时长。 */
 private const val SWIPE_SEEK_FULL_WIDTH_MS = 120_000L
 
-/** 竖滑换算基准：滑满屏幕高度 = 这个比例的音量/亮度。 */
-private const val GESTURE_VERTICAL_FULL_SWEEP = 0.7f
+/**
+ * 竖滑换算基准：滑满「短边 × 这个系数」= 100% 音量/亮度。
+ *
+ * 调研：VLC `-(Δy/yRange)*1.25` → 0.8×短边到满；mpv `height/1.5` → 0.667；
+ * CloudStream `Δy*2.0/height` → 0.5。取 VLC 的 0.8（最不灵敏、最容易精确停在某档）。
+ */
+private const val GESTURE_VERTICAL_FULL_SWEEP = 0.8f
 
 @Composable
 internal fun RepeatStepButton(
@@ -1821,6 +1833,13 @@ internal fun VideoPane(
     // 手势状态：单指拖动要分「竖滑（音量/亮度）」与「横滑（seek）」，靠首个有效位移
     // 锁定轴向（touchSlop 级），锁定后本次手势不再改判——否则斜着滑会两条路都触发。
     var dragStartPos by remember(video.id) { mutableStateOf<Offset?>(null) }
+    // 平台触摸抖动阈值（AOSP TOUCH_SLOP = 8dp；3x 屏约 24px）。不在 pointerInput 闭包里
+    // 读 LocalViewConfiguration（那里不是 @Composable 上下文）。
+    val axisLockSlopPx = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
+    // 多指监视：`transformable` 与单指拖动是两条独立手势通道，两个手指落下时
+    // 单指拖动仍会继续跟踪第一根手指——两指张开/并拢天然带横向分量，就被判成「滑动进退」。
+    // 调研里 Accepted 的解法是按 pointer 数量分流（SO 79795135）：两指及以上时单指分支放弃。
+    var multiTouchActive by remember(video.id) { mutableStateOf(false) }
     /** null=未锁定，true=竖滑（音量/亮度），false=横滑（seek） */
     var dragVerticalAxis by remember(video.id) { mutableStateOf<Boolean?>(null) }
     var gestureSeekAccumMs by remember(video.id) { mutableStateOf(0L) }
@@ -1828,14 +1847,20 @@ internal fun VideoPane(
     /** 视频区长按（变速快进）进行中：抬手时用它触发 hold-end */
     var gestureHoldActive by remember { mutableStateOf(false) }
     var gestureFlashText by remember { mutableStateOf<String?>(null) }
+    /** 该提示是否长驻档（音量/亮度），见下面的 1.5s/0.7s 分档 */
+    var gestureFlashPersistent by remember { mutableStateOf(false) }
     var gestureFlashAt by remember { mutableStateOf(Offset.Zero) }
-    val flashGesture: (String, Offset) -> Unit = { text, at ->
+    val flashGesture: (String, Offset, Boolean) -> Unit = { text, at, persistent ->
         gestureFlashText = text
         gestureFlashAt = at
+        gestureFlashPersistent = persistent
     }
+    // 提示时长分两档（调研：短提示 450~800ms，音量/亮度 HUD 1.5~2s）：
+    // 进退/双击是「一次性结果」，短些不挡画面；音量/亮度是「拖到哪了」的连续读数，
+    // 拖的过程中每帧都会重置计时，松手后还应留一会儿可回看。
     LaunchedEffect(gestureFlashText) {
         if (gestureFlashText != null) {
-            delay(700)
+            delay(if (gestureFlashPersistent) 1_500 else 700)
             gestureFlashText = null
         }
     }
@@ -1936,9 +1961,14 @@ internal fun VideoPane(
                                 },
                                 onLongPress = { offset ->
                                     // 长按视频任意位置 = 变速快进（用户拍板：替代原先只有步进键才有的长按）。
-                                    // 后退不再有长按入口——暂停态的「逐跳回看」也已一并移除，
                                     // 回看走双击左半屏（见 onDoubleTap）。
-                                    if (isRoiMode) return@detectTapGestures
+                                    //
+                                    // **暂停态不进入**：暂停时长按没有任何可感知效果（不改位置、不播放），
+                                    // 只会在画面上留一个假的「倍速播放中」徽章（用户报障）。
+                                    // YouTube 的长按快进同样只在播放态有意义。
+                                    if (isRoiMode || !controls.isSourcePlaying(video.id)) {
+                                        return@detectTapGestures
+                                    }
                                     controls.onHoldStart(video.id)
                                     holdActive = true
                                     gestureHoldActive = true
@@ -1950,15 +1980,39 @@ internal fun VideoPane(
                                     // 「长按一拍后自动复位」与设置项承担，避免与进退/播放暂停抢同一手势。
                                     if (isRoiMode) return@detectTapGestures
                                     when (GestureZonePolicy.zoneOf(offset.x, size.width.toFloat())) {
-                                        GestureZone.LEFT ->
-                                            if (gestures.doubleTapSeekEnabled) flashGesture("◂◂ ${gestures.doubleTapSeekMs / 1000}s", offset)
-                                        GestureZone.RIGHT ->
-                                            if (gestures.doubleTapSeekEnabled) flashGesture("${gestures.doubleTapSeekMs / 1000}s ▸▸", offset)
+                                        GestureZone.LEFT -> if (gestures.doubleTapSeekEnabled) {
+                                            // 原先只闪提示、不真的跳——用户报「有提示但不生效」。
+                                            val base = controls.sourcePositionMs(video.id)
+                                            controls.onSourceSeekCommit(
+                                                video.id,
+                                                (base - gestures.doubleTapSeekMs).coerceAtLeast(0L),
+                                            )
+                                            flashGesture("◂◂ ${gestures.doubleTapSeekMs / 1000} 秒", offset, false)
+                                        }
+                                        GestureZone.RIGHT -> if (gestures.doubleTapSeekEnabled) {
+                                            val base = controls.sourcePositionMs(video.id)
+                                            val duration = controls.sourceDurationMs(video.id)
+                                            controls.onSourceSeekCommit(
+                                                video.id,
+                                                (base + gestures.doubleTapSeekMs).coerceIn(0L, duration.coerceAtLeast(1L)),
+                                            )
+                                            flashGesture("${gestures.doubleTapSeekMs / 1000} 秒 ▸▸", offset, false)
+                                        }
                                         GestureZone.CENTER ->
                                             if (gestures.doubleTapPlayEnabled) controls.onToggleSourcePlay(video.id)
                                     }
                                 },
                             )
+                        }
+                        .pointerInput(video.id) {
+                            // 只做一件事：实时维护「当前是否多指」。不消费事件，不参与判定。
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val pressed = event.changes.count { it.pressed }
+                                    multiTouchActive = pressed > 1
+                                }
+                            }
                         }
                         .pointerInput(video.id, isRoiMode, gestureHoldActive) {
                             // 长按收尾：`detectTapGestures` 的 onLongPress 触发后不会再有回调，
@@ -1995,6 +2049,7 @@ internal fun VideoPane(
                                         val target = (base + gestureSeekAccumMs).coerceIn(0L, duration.coerceAtLeast(1L))
                                         controls.onSourceSeekCommit(video.id, target)
                                     }
+                                    controls.onSourceSeekEnd(video.id)
                                     dragStartPos = null
                                     dragVerticalAxis = null
                                     gestureSeekAccumMs = 0L
@@ -2006,14 +2061,20 @@ internal fun VideoPane(
                                 },
                                 onDrag = { change, dragAmount ->
                                     val start = dragStartPos ?: return@detectDragGestures
+                                    // 两指落下的那一刻起，本次手势交给捏合缩放，单指分支不再动作
+                                    // （否则放大/缩小会顺带把进度拖走）
+                                    if (multiTouchActive) return@detectDragGestures
                                     if (dragVerticalAxis == null) {
                                         val dx = kotlin.math.abs(change.position.x - start.x)
                                         val dy = kotlin.math.abs(change.position.y - start.y)
                                         // 位移太小还判不出方向：不锁、也不动作（touchSlop 由父层保证）
-                                        if (dx < GESTURE_AXIS_LOCK_SLOP_PX && dy < GESTURE_AXIS_LOCK_SLOP_PX) {
+                                        if (dx < axisLockSlopPx && dy < axisLockSlopPx) {
                                             return@detectDragGestures
                                         }
                                         dragVerticalAxis = dy > dx
+                                        // 锁定为横滑即开 seek 会话（与进度条拖动同一条链路：
+                                        // onSeekStart → Preview → Commit → End），使预览帧有归属的 gestureId
+                                        if (dragVerticalAxis == false) controls.onSourceSeekStart(video.id)
                                     }
                                     if (dragVerticalAxis == false) {
                                         if (gestures.seekEnabled && size.width > 0) {
@@ -2022,22 +2083,40 @@ internal fun VideoPane(
                                             flashGesture(
                                                 (if (seconds >= 0) "+${seconds}s" else "${seconds}s"),
                                                 change.position,
+                                                true,
                                             )
+                                            // 拖动中让画面跟着走：发 seek 预览（现有链路会抽帧显示，
+                                            // 拖动期间不真正 seek，抬手才提交——VLC/CloudStream 同）
+                                            val start = dragStartPos
+                                            if (start != null) {
+                                                val base = controls.sourcePositionMs(video.id)
+                                                val duration = controls.sourceDurationMs(video.id)
+                                                controls.onSourceSeekPreview(
+                                                    video.id,
+                                                    (base + gestureSeekAccumMs).coerceIn(0L, duration.coerceAtLeast(1L)),
+                                                )
+                                            }
                                         }
                                     } else if (size.height > 0) {
-                                        // 上滑增大：屏幕 y 向下为正，故取负
-                                        val delta = -dragAmount.y / (size.height.toFloat() * GESTURE_VERTICAL_FULL_SWEEP)
-                                        if (change.position.x > size.width / 2f) {
+                                        // 上滑增大：屏幕 y 向下为正，故取负。
+                                        // 基准用**短边**：竖屏 tíle 是 16:9，用 height 会让灵敏度随
+                                        // 布局模式变化；VLC/mpv 也都用短边（`yRange`=短边 + 系数）。
+                                        val verticalBasis = minOf(size.width, size.height).toFloat() * GESTURE_VERTICAL_FULL_SWEEP
+                                        val delta = -dragAmount.y / verticalBasis
+                                        // 音量为右半屏、亮度为左半屏——用**手势起点**判定，不能在拖动中按
+                                        // 当前位置重判：手指从右半滑到左半会让「音量」中途变成「亮度」
+                                        // （真机现象：上滑音量丢失、亮度自己摆动）。
+                                        if (start.x > size.width / 2f) {
                                             if (gestures.volumeEnabled) {
                                                 val next = (controls.sourceVolume(video.id) + delta * 100f).toInt().coerceIn(0, 100)
                                                 controls.onSourceVolumeChange(video.id, next)
-                                                flashGesture("音量 ${next}%", change.position)
+                                                flashGesture("音量 ${next}%", change.position, true)
                                             }
                                         } else {
                                             if (gestures.brightnessEnabled) {
                                                 val next = (controls.brightness + delta).coerceIn(0.01f, 1f)
                                                 controls.onBrightnessChange(next)
-                                                flashGesture("亮度 ${(next * 100).roundToInt()}%", change.position)
+                                                flashGesture("亮度 ${(next * 100).roundToInt()}%", change.position, true)
                                             }
                                         }
                                     }
@@ -2376,45 +2455,46 @@ internal fun VideoPane(
                         else androidx.compose.animation.core.tween(180),
                         label = "detachedBadgeAlpha",
                     )
-                    // 标识条与独立标记共用一个淡入淡出层；**性能条不在这一层里**——
-                    // 它的开关独立（performanceOverlayEnabled），被这条 alpha 带走就会出现
-                    // 「视频标识关掉后性能标识打不开」（真机报障）。
-                    Column(
-                        Modifier.align(Alignment.TopStart).graphicsLayer { alpha = overlayAlpha },
-                    ) {
+                    // 标识条与性能条**同处一个顶部 Column**：这样性能条自然贴着标识条底边流动
+                    // （不需要硬编码 top 对位，标识条显隐/高度变化都能自动跟随）。
+                    //
+                    // 但 alpha **只加在标识条自己身上**，不能加在这个 Column 上：
+                    // `overlayAlpha` 的判据是「视频标识开 或 该路是独立路」，加在 Column 上会把
+                    // 性能条也一起隐掉（真机报障「视频标识关掉后性能标识打不开」）。
+                    Column(Modifier.align(Alignment.TopStart)) {
                         if (overlayActive) {
-                            VideoMetadataOverlay(
-                                video,
-                                onRoleChange,
-                                // 淡出中不让点击穿透到角色弹窗
-                                interactive = controls.enabled && overlayAlpha > 0.5f,
-                                // 标识条开着时并入同一行；只显独立时该行只剩「● · 独立」
-                                detached = controls.isSourceDetached(video.id),
-                                hideDetails = detachedOnlyShown,
+                            Box(Modifier.graphicsLayer { alpha = overlayAlpha }) {
+                                VideoMetadataOverlay(
+                                    video,
+                                    onRoleChange,
+                                    // 淡出中不让点击穿透到角色弹窗
+                                    interactive = controls.enabled && overlayAlpha > 0.5f,
+                                    // 标识条开着时并入同一行；只显独立时该行只剩「● · 独立」
+                                    detached = controls.isSourceDetached(video.id),
+                                    hideDetails = detachedOnlyShown,
+                                )
+                            }
+                        }
+                        if (performanceOverlayEnabled) {
+                            PerformanceStrip(
+                                performance = performanceState,
+                                telemetry = telemetry.copy(errorMessage = errorMessage ?: telemetry.errorMessage),
+                                sync = syncTelemetry,
+                                sourceFrameRate = video.metadata?.frameRate,
+                                isReady = isReady,
+                                isPlaying = isPlaying,
+                                // 标识条在时上提叠住其底边（重叠量见 PerformanceStripOverlapOffset）；
+                                // 标识条不在时性能条自己就是顶部，需补回左边距（标识条自带 10dp）
+                                modifier = Modifier
+                                    .then(
+                                        if (overlayActive) {
+                                            Modifier.offset(y = PerformanceStripOverlapOffset)
+                                        } else {
+                                            Modifier.padding(start = 10.dp)
+                                        },
+                                    ),
                             )
                         }
-                    }
-                    if (performanceOverlayEnabled) {
-                        PerformanceStrip(
-                            performance = performanceState,
-                            telemetry = telemetry.copy(errorMessage = errorMessage ?: telemetry.errorMessage),
-                            sync = syncTelemetry,
-                            sourceFrameRate = video.metadata?.frameRate,
-                            isReady = isReady,
-                            isPlaying = isPlaying,
-                            // 与标识条同处顶部：标识条在时叠住其底边（重叠量见
-                            // PerformanceStripOverlapOffset），标识条不在时距顶 8dp 起
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(start = 10.dp)
-                                .then(
-                                    if (overlayActive) {
-                                        Modifier.offset(y = 26.dp + PerformanceStripOverlapOffset)
-                                    } else {
-                                        Modifier.offset(y = 8.dp)
-                                    },
-                                ),
-                        )
                     }
                     // 长按反馈：**视频区居中顶部**（参考图位置），不是按钮上方。
                     // 由 controls.holdActive 驱动（全局长按状态实时下发），只在本路是该长按的
@@ -2703,12 +2783,8 @@ internal fun PerformanceStrip(
     )
     // 长按导航有明确动作标签（快进/回看/前进）时整行冻结为单胶囊，免 fps/漂移每 350ms 横跳（「徽章横跳」真身）；
     // 纯 seek/步进/纠偏这类无动作标签的短导航不冻结——直接显示实时徽章（很快，不引入「定位中」僵停观感）
-    if (sync.navigating && sync.navigatingLabel.isNotEmpty()) {
-        Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            PerfCapsule(sync.navigatingLabel, MediaTokens.statusNormal)
-        }
-        return
-    }
+    // 长按提示已统一由**视频居中的倍率徽章**承担（HoldSpeedBadge）；性能条不再重复显示
+    // 同一件事——原先前者把 fps/掉帧/漂移整行顶掉，等于一条提示换掉三条读数。
     val liveDriftMs = kotlin.math.abs(sync?.driftMs ?: 0L)
     val statusColor = when {
         telemetry.errorMessage != null -> MediaTokens.statusError
