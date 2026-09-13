@@ -295,14 +295,6 @@ class PlaybackCoordinator(
         }
     }
 
-    /** Pause peers during a temporary buffer without discarding a pending seek. */
-    fun pauseForStall() {
-        activePlayers().forEach { player ->
-            player.playbackSpeed = speedFor(player.sourceId)
-            player.pause()
-        }
-    }
-
     fun seekTo(logicalPositionMs: Long, resume: Boolean, nowMs: Long = 0L) {
         clearSyncBackoff()
         if (synchronizedPlayers().isEmpty()) return

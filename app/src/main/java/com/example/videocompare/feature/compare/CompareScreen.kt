@@ -1598,9 +1598,6 @@ internal fun HoldSpeedBadge(speed: Float, showSpeed: Boolean) {
     }
 }
 
-/** 徽章上显示的倍率：与长按实际倍率一致（后端可能夹到上限）。 */
-private fun speedForBadge(holdSpeed: Float): Float = holdSpeed.coerceIn(1f, 8f)
-
 @Composable
 private fun ProgressTrack(
     positionMs: Long,
@@ -1697,25 +1694,6 @@ private fun ProgressTrack(
                     .offset(x = maxWidth * markerFraction - 4.dp)
                     .background(MaterialTheme.colorScheme.tertiary, RoundedCornerShape(50)),
             )
-        }
-    }
-}
-
-@Composable
-private fun SeekPreviewStrip(preview: SeekPreviewFrames, modifier: Modifier = Modifier) {
-    val frames = preview.frames
-    Surface(
-        modifier = modifier.height(78.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            frames.forEach { frame ->
-                PreviewFrame(frame.bitmap, frame.label, Modifier.weight(1f))
-            }
         }
     }
 }

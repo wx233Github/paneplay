@@ -117,14 +117,6 @@ object VideoMetadataReader {
         return codecList.codecInfos.count { !it.isSoftwareOnly && !it.isEncoder }
     }
 
-    fun countHardwareDecodersForMime(mimeType: String): Int {
-        val codecList = MediaCodecList(MediaCodecList.ALL_CODECS)
-        return codecList.codecInfos.count { info ->
-            !info.isSoftwareOnly && !info.isEncoder &&
-                info.supportedTypes.any { it.equals(mimeType, ignoreCase = true) }
-        }
-    }
-
     private fun bitrateBps(format: MediaFormat, descriptor: AssetFileDescriptor?): Long? {
         // 优先取轨道元数据里的码率；缺失时用文件大小 / 时长估算
         format.getIntegerOrNull(MediaFormat.KEY_BIT_RATE)?.let { return it.toLong() }

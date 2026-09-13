@@ -500,11 +500,6 @@ private fun CompactInspectionChip(label: String, selected: Boolean, onClick: () 
 }
 
 @Composable
-private fun CompactInspectionTextAction(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick) { Text(label) }
-}
-
-@Composable
 private fun InspectionActionButton(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,

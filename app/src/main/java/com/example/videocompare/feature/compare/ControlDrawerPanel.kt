@@ -753,7 +753,6 @@ private fun SliderSetting(
 
 private fun videoNumber(video: CompareVideo): Int = video.id.substringAfterLast('-').toIntOrNull()?.plus(1) ?: 1
 
-private fun formatOffset(value: Long): String = if (value >= 0L) "+${value}ms" else "${value}ms"
 private fun formatStepValue(value: Long): String = if (value >= 1_000L) "${value / 1_000L}s" else "${value}ms"
 private fun formatSpeed(value: Float): String = "%.1fx".format(value)
 
