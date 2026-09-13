@@ -12,6 +12,40 @@ import org.junit.Test
  * 三个开关独立，原先判定只看视频标识开关 → 这一档漏掉。
  */
 class VideoOverlayPolicyResolveTest {
+    // ── 以下 5 条由 VideoOverlayPolicyTest 合并而来 ──
+    // 合并理由：shouldShowDetachedBadge 在生产里**只被 resolve() 调用**（CompareScreen 那处
+    // overlayActive 也走同一判定），所以旧文件那 5 条“单函数三态”用例与上面 resolve() 的
+    // 组合用例覆盖同一逻辑，却多占一个类（Robolectric/JUnit 每类都有固定启动成本）。
+
+    @Test
+    fun showsMetadataWhenOverlayEnabled() {
+        assertTrue(VideoOverlayPolicy.shouldShow(isEnabled = true))
+    }
+
+    @Test
+    fun hidesMetadataWhenOverlayDisabled() {
+        assertFalse(VideoOverlayPolicy.shouldShow(isEnabled = false))
+    }
+
+    /** 「独立」三态：标识开则常显；标识关则跟控件显隐；非独立路永不显示 */
+    @Test
+    fun detachedBadgeFollowsMetadataOverlayWhenEnabled() {
+        assertTrue(VideoOverlayPolicy.shouldShowDetachedBadge(isEnabled = true, detached = true, controlsVisible = false))
+        assertTrue(VideoOverlayPolicy.shouldShowDetachedBadge(isEnabled = true, detached = true, controlsVisible = true))
+    }
+
+    @Test
+    fun detachedBadgeFollowsControlsWhenMetadataOverlayDisabled() {
+        assertTrue(VideoOverlayPolicy.shouldShowDetachedBadge(isEnabled = false, detached = true, controlsVisible = true))
+        assertFalse(VideoOverlayPolicy.shouldShowDetachedBadge(isEnabled = false, detached = true, controlsVisible = false))
+    }
+
+    @Test
+    fun detachedBadgeHiddenForSynchronizedSource() {
+        assertFalse(VideoOverlayPolicy.shouldShowDetachedBadge(isEnabled = true, detached = false, controlsVisible = true))
+        assertFalse(VideoOverlayPolicy.shouldShowDetachedBadge(isEnabled = false, detached = false, controlsVisible = true))
+    }
+
     @Test
     fun performanceOnlyWithDetachedStillShowsBadge() {
         val v = VideoOverlayPolicy.resolve(
