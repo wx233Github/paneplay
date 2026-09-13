@@ -160,6 +160,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -396,6 +397,7 @@ fun CompareScreen(
     /** 自动重播开关（autoReplay，播完回到片头） */
     autoReplay: Boolean = false,
     onAutoReplayChange: (Boolean) -> Unit = {},
+    /** 屏幕亮度 0f~1f */
     brightness: Float,
     onBrightnessChange: (Float) -> Unit,
     loopDraftStartMs: Long,
@@ -1219,6 +1221,11 @@ internal fun WorkspaceToolbar(
     onAudioVolumeChange: (Long) -> Unit,
     isMuted: Boolean,
     onMuteChange: (Boolean) -> Unit,
+    /**
+     * 屏幕亮度 0f~1f。**传 lambda 不传值**：手势的 pointerInput 闭包键不含 `controls`，
+     * 按值捕获的数值永远停在创建那一刻（亮度手势「摆动后弹回 100%」的真根因）。
+     * 传 `{ screenBrightness }` 时每次调用都读委托属性的当前值，与 `isSourcePlaying` 同构。
+     */
     brightness: Float,
     onBrightnessChange: (Float) -> Unit,
     onToggleScreenOrientation: () -> Unit,
@@ -1742,7 +1749,7 @@ data class PerVideoControls(
     val holdActive: Boolean = false,
     /** 当前长按目标路（只在该路画徽章，多路同框时不会同时出现多个） */
     val holdSourceId: String? = null,
-    /** 屏幕亮度 0f~1f：竖滑手势的当前值与回调（原先只在工具栏 popover 里） */
+    /** 屏幕亮度 0f~1f（手势闭包经 `latestControls` 读，见 VideoPane 里的说明） */
     val brightness: Float = 1f,
     val onBrightnessChange: (Float) -> Unit = {},
     val markers: List<com.example.videocompare.session.ObservationMarker> = emptyList(),
@@ -1836,6 +1843,21 @@ internal fun VideoPane(
     // 平台触摸抖动阈值（AOSP TOUCH_SLOP = 8dp；3x 屏约 24px）。不在 pointerInput 闭包里
     // 读 LocalViewConfiguration（那里不是 @Composable 上下文）。
     val axisLockSlopPx = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
+    /**
+     * 手势闭包必须读**最新**的 `controls`。
+     *
+     * 闭包挂在下述 `pointerInput` 里，而那些块的 key 只有 `video.id/isRoiMode/gestures`——
+     * **没有 `controls`**（它每拍都重建，若当 key 会让手势在拖动中被反复重启）。
+     * 于是闭包按值捕获的是创建那一刻的整个 `controls` 快照：
+     *  · `brightness`（值型）永远停在初始值 → 亮度手势「摆动后弹回 100%」
+     *  · `sourceVolumeOpenFor`（值型）永远为 null → 点画面时无法收起音量浮层
+     *  · `sourceVolume`/`isSourcePlaying` 是 lambda，每次调用读实时 state，所以一直正常
+     * 这正是「音量手势好、亮度手势坏」不对称的来源。
+     *
+     * 用 `rememberUpdatedState` 是这类问题的通行解法（Compose 官方推荐用法），
+     * 一处覆盖全部值型字段，不必逐个把字段改成 lambda。
+     */
+    val latestControls by rememberUpdatedState(controls)
     // 多指监视：`transformable` 与单指拖动是两条独立手势通道，两个手指落下时
     // 单指拖动仍会继续跟踪第一根手指——两指张开/并拢天然带横向分量，就被判成「滑动进退」。
     // 调研里 Accepted 的解法是按 pointer 数量分流（SO 79795135）：两指及以上时单指分支放弃。
@@ -1849,19 +1871,31 @@ internal fun VideoPane(
     var gestureFlashText by remember { mutableStateOf<String?>(null) }
     /** 该提示是否长驻档（音量/亮度），见下面的 1.5s/0.7s 分档 */
     var gestureFlashPersistent by remember { mutableStateOf(false) }
+    /**
+     * 每次触发递增，**作为计时 effect 的 key**。
+     *
+     * 不能把 `gestureFlashText` 本身当 key：`LaunchedEffect` 只在 key 变化时重启，而拖动中
+     * 同一档位会反复给出**相同字符串**（「音量 62%」连着几十帧），effect 不会重启，计时从
+     * 第一次设置起算 → 设了 700ms 就真在 700ms 后消失，哪怕手指还在滑
+     * （真机现象：「上滑手势持续久一点，音量的提示就被收掉了」）。
+     */
+    var gestureFlashTick by remember { mutableIntStateOf(0) }
     var gestureFlashAt by remember { mutableStateOf(Offset.Zero) }
     val flashGesture: (String, Offset, Boolean) -> Unit = { text, at, persistent ->
         gestureFlashText = text
         gestureFlashAt = at
         gestureFlashPersistent = persistent
+        gestureFlashTick++ // 同一文本也要重开计时
     }
     // 提示时长分两档（调研：短提示 450~800ms，音量/亮度 HUD 1.5~2s）：
     // 进退/双击是「一次性结果」，短些不挡画面；音量/亮度是「拖到哪了」的连续读数，
     // 拖的过程中每帧都会重置计时，松手后还应留一会儿可回看。
-    LaunchedEffect(gestureFlashText) {
+    LaunchedEffect(gestureFlashTick) {
+        val tickAtLaunch = gestureFlashTick
         if (gestureFlashText != null) {
             delay(if (gestureFlashPersistent) 1_500 else 700)
-            gestureFlashText = null
+            // 这一拍之后若又触发过（tick 已前进），说明用户还在操作，交给新的一拍收尾
+            if (gestureFlashTick == tickAtLaunch) gestureFlashText = null
         }
     }
     var zoomOffset by remember(video.id) { mutableStateOf(Offset.Zero) }
@@ -1917,7 +1951,7 @@ internal fun VideoPane(
                         true
                     }
                     event.key == Key.Escape && event.type == KeyEventType.KeyDown -> {
-                        controls.onSourceVolumeOpenChange(null)
+                        latestControls.onSourceVolumeOpenChange(null)
                         moreMenuOpen = false
                         speedMenuOpen = false
                         true
@@ -1953,7 +1987,7 @@ internal fun VideoPane(
                         .pointerInput(video.id, isRoiMode, roiRect, gestures) {
                             detectTapGestures(
                                 onTap = {
-                                    if (controls.sourceVolumeOpenFor != null) controls.onSourceVolumeOpenChange(null)
+                                    if (latestControls.sourceVolumeOpenFor != null) latestControls.onSourceVolumeOpenChange(null)
                                     else if (!isRoiMode) {
                                         hideControlsImmediately = controlsVisible
                                         controlsVisible = !controlsVisible
@@ -1966,10 +2000,10 @@ internal fun VideoPane(
                                     // **暂停态不进入**：暂停时长按没有任何可感知效果（不改位置、不播放），
                                     // 只会在画面上留一个假的「倍速播放中」徽章（用户报障）。
                                     // YouTube 的长按快进同样只在播放态有意义。
-                                    if (isRoiMode || !controls.isSourcePlaying(video.id)) {
+                                    if (isRoiMode || !latestControls.isSourcePlaying(video.id)) {
                                         return@detectTapGestures
                                     }
-                                    controls.onHoldStart(video.id)
+                                    latestControls.onHoldStart(video.id)
                                     holdActive = true
                                     gestureHoldActive = true
                                     gestureFlashText = null
@@ -1982,24 +2016,24 @@ internal fun VideoPane(
                                     when (GestureZonePolicy.zoneOf(offset.x, size.width.toFloat())) {
                                         GestureZone.LEFT -> if (gestures.doubleTapSeekEnabled) {
                                             // 原先只闪提示、不真的跳——用户报「有提示但不生效」。
-                                            val base = controls.sourcePositionMs(video.id)
-                                            controls.onSourceSeekCommit(
+                                            val base = latestControls.sourcePositionMs(video.id)
+                                            latestControls.onSourceSeekCommit(
                                                 video.id,
                                                 (base - gestures.doubleTapSeekMs).coerceAtLeast(0L),
                                             )
                                             flashGesture("◂◂ ${gestures.doubleTapSeekMs / 1000} 秒", offset, false)
                                         }
                                         GestureZone.RIGHT -> if (gestures.doubleTapSeekEnabled) {
-                                            val base = controls.sourcePositionMs(video.id)
-                                            val duration = controls.sourceDurationMs(video.id)
-                                            controls.onSourceSeekCommit(
+                                            val base = latestControls.sourcePositionMs(video.id)
+                                            val duration = latestControls.sourceDurationMs(video.id)
+                                            latestControls.onSourceSeekCommit(
                                                 video.id,
                                                 (base + gestures.doubleTapSeekMs).coerceIn(0L, duration.coerceAtLeast(1L)),
                                             )
                                             flashGesture("${gestures.doubleTapSeekMs / 1000} 秒 ▸▸", offset, false)
                                         }
                                         GestureZone.CENTER ->
-                                            if (gestures.doubleTapPlayEnabled) controls.onToggleSourcePlay(video.id)
+                                            if (gestures.doubleTapPlayEnabled) latestControls.onToggleSourcePlay(video.id)
                                     }
                                 },
                             )
@@ -2023,7 +2057,7 @@ internal fun VideoPane(
                                 while (true) {
                                     val event = awaitPointerEvent()
                                     if (event.changes.all { !it.pressed }) {
-                                        controls.onHoldEnd(video.id)
+                                        latestControls.onHoldEnd(video.id)
                                         holdActive = false
                                         gestureHoldActive = false
                                         break
@@ -2044,12 +2078,12 @@ internal fun VideoPane(
                                 onDragEnd = {
                                     // 横滑结束才提交 seek：拖动中只更新提示，避免每次位移都下一次 seek
                                     if (dragStartPos != null && gestureSeekAccumMs != 0L) {
-                                        val base = controls.sourcePositionMs(video.id)
-                                        val duration = controls.sourceDurationMs(video.id)
+                                        val base = latestControls.sourcePositionMs(video.id)
+                                        val duration = latestControls.sourceDurationMs(video.id)
                                         val target = (base + gestureSeekAccumMs).coerceIn(0L, duration.coerceAtLeast(1L))
-                                        controls.onSourceSeekCommit(video.id, target)
+                                        latestControls.onSourceSeekCommit(video.id, target)
                                     }
-                                    controls.onSourceSeekEnd(video.id)
+                                    latestControls.onSourceSeekEnd(video.id)
                                     dragStartPos = null
                                     dragVerticalAxis = null
                                     gestureSeekAccumMs = 0L
@@ -2074,7 +2108,7 @@ internal fun VideoPane(
                                         dragVerticalAxis = dy > dx
                                         // 锁定为横滑即开 seek 会话（与进度条拖动同一条链路：
                                         // onSeekStart → Preview → Commit → End），使预览帧有归属的 gestureId
-                                        if (dragVerticalAxis == false) controls.onSourceSeekStart(video.id)
+                                        if (dragVerticalAxis == false) latestControls.onSourceSeekStart(video.id)
                                     }
                                     if (dragVerticalAxis == false) {
                                         if (gestures.seekEnabled && size.width > 0) {
@@ -2089,9 +2123,9 @@ internal fun VideoPane(
                                             // 拖动期间不真正 seek，抬手才提交——VLC/CloudStream 同）
                                             val start = dragStartPos
                                             if (start != null) {
-                                                val base = controls.sourcePositionMs(video.id)
-                                                val duration = controls.sourceDurationMs(video.id)
-                                                controls.onSourceSeekPreview(
+                                                val base = latestControls.sourcePositionMs(video.id)
+                                                val duration = latestControls.sourceDurationMs(video.id)
+                                                latestControls.onSourceSeekPreview(
                                                     video.id,
                                                     (base + gestureSeekAccumMs).coerceIn(0L, duration.coerceAtLeast(1L)),
                                                 )
@@ -2108,14 +2142,14 @@ internal fun VideoPane(
                                         // （真机现象：上滑音量丢失、亮度自己摆动）。
                                         if (start.x > size.width / 2f) {
                                             if (gestures.volumeEnabled) {
-                                                val next = (controls.sourceVolume(video.id) + delta * 100f).toInt().coerceIn(0, 100)
-                                                controls.onSourceVolumeChange(video.id, next)
+                                                val next = (latestControls.sourceVolume(video.id) + delta * 100f).toInt().coerceIn(0, 100)
+                                                latestControls.onSourceVolumeChange(video.id, next)
                                                 flashGesture("音量 ${next}%", change.position, true)
                                             }
                                         } else {
                                             if (gestures.brightnessEnabled) {
-                                                val next = (controls.brightness + delta).coerceIn(0.01f, 1f)
-                                                controls.onBrightnessChange(next)
+                                                val next = (latestControls.brightness + delta).coerceIn(0.01f, 1f)
+                                                latestControls.onBrightnessChange(next)
                                                 flashGesture("亮度 ${(next * 100).roundToInt()}%", change.position, true)
                                             }
                                         }

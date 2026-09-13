@@ -321,6 +321,9 @@ class MainActivity : ComponentActivity() {
     /** 每路独立速度覆盖（用户拍板：速度单路化）；无覆盖时跟随全局速度。 */
     private val sourceSpeeds = mutableMapOf<String, Float>()
     private var screenBrightness by mutableFloatStateOf(1f)
+
+    /** 已写入 window.attributes 的亮度：手势拖动每帧回调，按变化量去重避免每帧 IPC。 */
+    private var lastWrittenBrightness = 1f
     private var stepMs by mutableLongStateOf(5_000L)
     private var stepFrames by mutableStateOf(1)
     private var stepMode by mutableStateOf(StepMode.TIME)
@@ -1174,7 +1177,13 @@ class MainActivity : ComponentActivity() {
                          brightness = screenBrightness,
                          onBrightnessChange = { v ->
                              screenBrightness = v
-                             window.attributes = window.attributes.apply { this.screenBrightness = v }
+                             // 写 window.attributes 是一次 Binder IPC；手势每帧回调，不能每帧写。
+                             // 按**变化量**去重（不是按时间）：跨过 1% 才写一次，整屏拖动最多约 100 次
+                             // 而不是几百次；且最后一次一定落在 1% 内，不会出现「松手后亮度停在中途」。
+                             if (kotlin.math.abs(v - lastWrittenBrightness) >= 0.01f || v <= 0.01f || v >= 0.99f) {
+                                 lastWrittenBrightness = v
+                                 window.attributes = window.attributes.apply { this.screenBrightness = v }
+                             }
                          },
                          onReturnHome = {
                             coordinator.pause()
