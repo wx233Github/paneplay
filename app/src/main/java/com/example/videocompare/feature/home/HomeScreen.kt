@@ -384,9 +384,12 @@ private fun ProjectThumbnail(session: ComparisonSession) {
         Modifier.size(thumbnailSize.first, thumbnailSize.second).clip(MaterialTheme.shapes.medium).background(Brush.linearGradient(colors)),
         contentAlignment = Alignment.Center,
     ) {
-        if (thumbnail != null) {
+        // `thumbnail` 是 produceState 的值：同一帧内它可能从 null 变成非空，
+        // 用 `!!` 会在重组竞态下崩在组合里（这里是首页列表，路径很短）。
+        val thumbnailBitmap = thumbnail
+        if (thumbnailBitmap != null) {
             Image(
-                bitmap = thumbnail!!.asImageBitmap(),
+                bitmap = thumbnailBitmap.asImageBitmap(),
                 contentDescription = "会话视频缩略图",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,

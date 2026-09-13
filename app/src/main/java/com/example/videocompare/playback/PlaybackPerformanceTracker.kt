@@ -69,11 +69,11 @@ class PlaybackPerformanceTracker {
             // 窗口太短时样本无意义（一帧/几毫秒算出几百 fps），保留上一次的平滑值
             if (deltaMs < MIN_SAMPLE_WINDOW_MS) return lastRenderedFps
             val instant = deltaRendered * 1_000f / deltaMs
-            lastRenderedFps = if (lastRenderedFps == null) {
-                instant
-            } else {
-                lastRenderedFps!! * SMOOTHING_WEIGHT + instant * (1f - SMOOTHING_WEIGHT)
-            }
+            // 用局部量而不是 `lastRenderedFps!!`：这个字段是可变的（下面的 stale 分支会置 null），
+            // 「先判空再非空断言」在字段被并发改写时仍会抛 NPE。
+            val previous = lastRenderedFps
+            lastRenderedFps = if (previous == null) instant
+            else previous * SMOOTHING_WEIGHT + instant * (1f - SMOOTHING_WEIGHT)
             lastSampleAtMs = nowMs
             lastSampleRendered = rendered
             return lastRenderedFps

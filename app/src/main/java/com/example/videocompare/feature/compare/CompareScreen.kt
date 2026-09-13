@@ -1865,7 +1865,6 @@ internal fun VideoPane(
     // 竖滑/双击的瞬时提示（音量百分比、亮度百分比、进退秒数）
     /** 视频区长按（变速快进）进行中：抬手时用它触发 hold-end */
     var gestureHoldActive by remember { mutableStateOf(false) }
-    var gestureFlashText by remember { mutableStateOf<String?>(null) }
     /**
      * 提示生命周期由 [GestureFlashLifetime] 管：**手势中常显、松手后延时收**。
      *
@@ -2678,10 +2677,10 @@ internal fun VideoPane(
                             )
                         }
                     }
-                    if (roiStart != null && roiEnd != null) {
+                    val start = roiStart
+                    val end = roiEnd
+                    if (start != null && end != null) {
                         Canvas(Modifier.fillMaxSize()) {
-                            val start = roiStart!!
-                            val end = roiEnd!!
                             drawRect(
                                 color = MediaTokens.telemetryDot,
                                 topLeft = Offset(minOf(start.x, end.x), minOf(start.y, end.y)),
@@ -3038,8 +3037,17 @@ internal object WorkspaceSurfaceRegistry {
         warmIds = emptyList()
         for (videoId in reclaimed.toList()) {
             reclaimed.remove(videoId)
-            val transientView = transientViews[videoId] ?: continue
-            val player = views[videoId]?.player ?: continue
+            val transientView = transientViews[videoId]
+            val player = views[videoId]?.player
+            // 两个前置条件任一不满足，表面就还不回去——检查页会停在旧帧/空白，
+            // 而这是「取消返回手势」才走到的路径（难复现）。原先 continue 无声，
+            // 现场只剩「画面黑了」这一个观测；补一行日志让这条分支可取证。
+            if (transientView == null || player == null) {
+                RuntimeLog.log(
+                    "pv:$videoId reacquire-skip transient=${transientView != null} player=${player != null}",
+                )
+                continue
+            }
             transientView.player = null
             transientView.player = player
             RuntimeLog.log("pv:$videoId reacquire")
@@ -3209,7 +3217,8 @@ private fun resizeLabel(mode: Int): String = when (mode) {
     else -> "适配"
 }
 
-private fun formatSpeed(value: Float): String = "%.1fx".format(value)
+/** 倍速显示：面板与进度条共用同一份（原先两文件各写一份，改一处就会两边显示不一致）。 */
+internal fun formatSpeed(value: Float): String = "%.1fx".format(value)
 
 /** popover 进入动画：淡入+轻缩放（150ms；退出随 Popup 移除瞬时，平台同类行为） */
 @Composable
