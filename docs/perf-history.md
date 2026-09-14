@@ -143,6 +143,9 @@ Compose 带源码信息，界面普遍慢 2~4 倍。换 `perf`/`release`（非 d
 - `--max-workers=2` 在本机等于默认值：`nproc=2`，`gradle.startParameter.maxWorkerCount` 探针实测
   **不传 = 2**（另用最小 Gradle 工程独立复现该读数）。它的价值只是「不依赖环境默认值」，不是并行上限，
   与 agent 一次发几条 bash 无关。
+- **agent 单轮并发 bash 无闸门**（2026-09-14 实测）：单轮发 8 条各 `sleep 12` 的 bash，
+  起止时间戳各落在 0.47s 内、总墙钟 12.5s——**全并发**（若串行应为 96s）。并发数的真正天花板是
+  **上下文预算**：每次调用最多 50KB / 2000 行，8 条最坏 ≈ 400KB ≈ 10 万 token。
 - `free -h` 的 `available` 才是可用内存：本机 `Cached` 常年 300~400M，`MemFree 88M` 而 `MemAvailable 303M`。
 - 唯一验证回路是用户手动装 APK（VPS 无 adb/设备）——每条未验证的结论都换一次用户往返，所以
   math/logic 先跑单测、性能类先取运行日志读数，再宣称修好。
