@@ -1468,7 +1468,7 @@ class MainActivity : ComponentActivity() {
                             onExportRuntimeLog = ::exportRuntimeLog,
                             exportFeedback = exportFeedback,
                             onDismissExportFeedback = { exportFeedback = null },
-                                onDismiss = { closeSettings() },
+                            onDismiss = { closeSettings() },
                         )
                     }
                 }
