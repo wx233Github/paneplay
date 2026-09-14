@@ -89,13 +89,19 @@ enum class SettingsGroup(val title: String, val summary: String, val icon: Image
 }
 
 /**
- * 共享设置弹窗内容：首页（一卡一类的导航列表）+ 二级页，首页与播放页唯一的设置实现。
+ * 共享设置弹窗内容：**首页（一卡一类的导航列表）+ 二级页**，首页与播放页唯一的设置实现。
  *
  * 形态 2026-09-14 按参考图重做：导航首页 → 二级页；组内容装在 `surfaceContainerHigh`
- * 圆角卡里、组标题进卡内左上（原先是无框小标题靠留白分段）。
+ * 圆角卡里（原先是无框小标题靠留白分段）。弹窗外壳不变：520dp 宽度上限、88dvh 内滚、
+ * `shapes.extraLarge` 圆角、底部固定「完成」。
  *
- * 弹窗外壳不变：520dp 宽度上限、88dvh 高度上限内滚、`shapes.extraLarge` 圆角、
- * 底部固定「完成」。
+ * **手势分组原先「默认收起」是被删掉的**：那把长内容压进单页的权宜之计；二级页本身就是
+ * 收纳层，再套一层折叠是两层抽屉，所以 `gesturesExpanded` 及其动画一并删除（设置项一项不少）。
+ *
+ * ⚠ 参数表是这个页面与 `MainActivity` 之间的完整契约，**注释已压缩**：每项归属哪个二级页
+ * 见 `SettingsGroup`，逐项含义见各 Section 实现（`PlaybackSection`/`AppearanceSection`/
+ * `GesturesSection`/`DiagnosticsSection`/`AboutSection`），不要在这里再抄一遍。
+ * 宿主调用点：`HomeScreen:191`、`CompareScreen:1050`。
  */
 @Composable
 fun SettingsDialogContent(
@@ -403,39 +409,39 @@ private fun AppearanceSection(
  */
 @Composable
 private fun GesturesSection(
-    gestureSettings: com.example.videocompare.playback.GestureSettings,
-    onGestureSettingsChange: (com.example.videocompare.playback.GestureSettings) -> Unit,
+    gestures: com.example.videocompare.playback.GestureSettings,
+    onChange: (com.example.videocompare.playback.GestureSettings) -> Unit,
 ) {
     SettingsSwitchRow(
         "音量手势",
         "右半屏上下滑动调该路音量",
-        gestureSettings.volumeEnabled,
-    ) { onGestureSettingsChange(gestureSettings.copy(volumeEnabled = it)) }
+        gestures.volumeEnabled,
+    ) { onChange(gestures.copy(volumeEnabled = it)) }
     SettingsSwitchRow(
         "亮度手势",
         "左半屏上下滑动调屏幕亮度",
-        gestureSettings.brightnessEnabled,
-    ) { onGestureSettingsChange(gestureSettings.copy(brightnessEnabled = it)) }
+        gestures.brightnessEnabled,
+    ) { onChange(gestures.copy(brightnessEnabled = it)) }
     SettingsSwitchRow(
         "记住亮度级别",
         "下次启动沿用亮度（默认不记，亮度是运行时工具）",
-        gestureSettings.rememberBrightness,
-    ) { onGestureSettingsChange(gestureSettings.copy(rememberBrightness = it)) }
+        gestures.rememberBrightness,
+    ) { onChange(gestures.copy(rememberBrightness = it)) }
     SettingsSwitchRow(
         "滑动可进退",
         "左右滑动控制进度",
-        gestureSettings.seekEnabled,
-    ) { onGestureSettingsChange(gestureSettings.copy(seekEnabled = it)) }
+        gestures.seekEnabled,
+    ) { onChange(gestures.copy(seekEnabled = it)) }
     SettingsSwitchRow(
         "双指缩放",
         "两根手指放大/缩小画面",
-        gestureSettings.pinchZoomEnabled,
-    ) { onGestureSettingsChange(gestureSettings.copy(pinchZoomEnabled = it)) }
+        gestures.pinchZoomEnabled,
+    ) { onChange(gestures.copy(pinchZoomEnabled = it)) }
     SettingsSwitchRow(
         "轻按两下可进退",
         "双击屏幕左右边缘快退/快进",
-        gestureSettings.doubleTapSeekEnabled,
-    ) { onGestureSettingsChange(gestureSettings.copy(doubleTapSeekEnabled = it)) }
+        gestures.doubleTapSeekEnabled,
+    ) { onChange(gestures.copy(doubleTapSeekEnabled = it)) }
     SettingLabel("轻按两下的时间延迟", Modifier.padding(top = 10.dp, bottom = 4.dp))
     // 6 档在 320dp 上放不下：横向滚动兜底。横向滚动里 **不能均分**（无限宽约束下 weight 恒为 0）
     Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
@@ -443,8 +449,8 @@ private fun GesturesSection(
             com.example.videocompare.playback.GestureSettings.doubleTapSeekOptionsSec.forEach { sec ->
                 ChoiceBlock(
                     "$sec 秒",
-                    selected = gestureSettings.doubleTapSeekMs == sec * 1000L,
-                    onClick = { onGestureSettingsChange(gestureSettings.copy(doubleTapSeekMs = sec * 1000L)) },
+                    selected = gestures.doubleTapSeekMs == sec * 1000L,
+                    onClick = { onChange(gestures.copy(doubleTapSeekMs = sec * 1000L)) },
                 )
             }
         }
@@ -452,8 +458,8 @@ private fun GesturesSection(
     SettingsSwitchRow(
         "轻按两下可播放 / 暂停",
         "双击屏幕中央切换播放状态",
-        gestureSettings.doubleTapPlayEnabled,
-    ) { onGestureSettingsChange(gestureSettings.copy(doubleTapPlayEnabled = it)) }
+        gestures.doubleTapPlayEnabled,
+    ) { onChange(gestures.copy(doubleTapPlayEnabled = it)) }
 }
 
 @Composable
