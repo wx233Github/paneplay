@@ -193,3 +193,23 @@
 **控件清单核对方法**：UI 重构/主题/面板重写后对比前后控件清单；若发现某控件消失，先用 `git log -S"<控件名>"` 找到它是哪个提交丢的、读懂当时的意图，再决定补回还是确认删除。2026-09-14 这样查出两条：①「音频源」下拉在 md3-live 重构（`0b1c600`）丢了消费点，退出前确认**删除**（连同 coordinator 的单路出声逻辑与 `InspectionSettings.audioSourceAfterReferenceChange`，只留 codec 位置槽）；②「含原始视频名的媒体信息」（`StatLine` + `metadataLabel`）在 `ee8b6be` 与「缓冲统计」开关一同被删，用户确认**不再补回**（视频文件名现在只在顶栏的会话名里出现）。
 
 **「缓冲统计」开关已于 2026-09-11 删除**：它显示的是每路重缓冲次数/时长，与「覆盖层」开关不同类，且行内拼接重复分辨率导致信息失真。运行日志的 `buffer:end` 行保留（重缓冲数据仍可从日志取，去掉 count/total 字段，因为累计值只由这一处产出与消费）。
+
+## 十、设置页改整屏（2026-09-14 二次改造）
+
+**起因**：用户指出列表形状该学参考图（分段、首末大圆角），改完后又要求「设置页改成独立界面」。
+
+**调研结论（官方口径，不是自己拍的）**：
+- [Android 设置指引](https://developer.android.com/design/ui/mobile/guides/patterns/settings)：「For 15 or more settings, group related settings under a subscreen」→ 本项目 20 项，「首页分类 → 二级页」是官方要求的形态；「Use visual or intrinsic containment and headings between groups instead of individual items」→ 容器分组优先于留白；「Don''t allow single pane settings items to stretch to full width, instead set a max-width」→ 宽屏限宽。
+- [AOSP Settings 指引](https://source.android.com/docs/core/settings/settings-guidelines)：「if the form has several fields, consider using a full-screen dialog」→ 整屏对话框是官方认可形态（跟独立 Activity 同一类），不是野路子。
+- [M3 转场](https://m3.material.io/styles/motion/transitions/applying-transitions)：「Both Android and iOS should use platform defaults for forward and backward navigation」+「Don''t use a Lateral transition for navigating hierarchical screens」→ **上下级页面切换不要左右滑**（左右滑属于同级 tab 切换，会误导层级关系）；现用的 Crossfade 反而合规，做成「从左滑入」才是违背规范。
+- [Apple HIG](https://developer.apple.com/documentation/foundation/adding-a-settings-interface-to-your-app)：官方明说 iOS「There is no standard way」，按改动频率决定入口位置。
+
+**被否决的方案**：新增 `AppDestination.SETTINGS` 当独立目的地。理由是仓库既有硬约束「🚫 不上 NavHost」——它的 flip/预测返回状态机是按「离场页有视频表面可飞」设计的（缩 0.9 + 右移 + 底层视差），插进一张纯设置页要么飞得莫名其妙，要么要改 5 处 `appDestination` 分支与离场页判定。选了**顶层覆盖层**：项目库/播放器全程留在组合里、`PlayerView` 表面不搬迁（不会黑帧），两个入口只翻同一个开关。
+
+**顺带删掉的**：「开源许可」整行（连同它的 `AlertDialog`）——原先它是挂在设置弹窗里的窗口级弹窗，而设置页已不是 Dialog，再挂要多一套宿主；官方也明确「不要在设置里放许可信息」。当前依赖仅 AndroidX Media3 / Compose / Material 3，均为 Apache-2.0 且不要求应用内展示许可文本。用户拍板「关于」组保留、内容只留版本行。
+
+**踩到的坑**：
+1. 设置页是覆盖层 → 页面级 `BackHandler` 与 `PredictiveBackHandler` 都必须叠加 `!settingsOpen`，否则系统返回手势会命中底下的页面级预测返回，把对比页翻走、设置还盖在上面。
+2. 覆盖层最初被写在了项目库那个「常驻底层」`Box` **里面**，层级错了。改成与它平级。
+3. 离线出图门 `SettingsSegmentGeometryTest` 之前用「非背景色」判段边界，会把 3dp 缝并进卡里（5 段判成 1 段）；必须按**卡片色本身**判，且探针列不能取太左（会落进首段圆角）。
+4. `SettingsDialogLayoutTest` 里「关于」组的锚点文案是「开源许可」，删掉那行后门变红——改成「版本」。
