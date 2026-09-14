@@ -49,3 +49,6 @@ x86_64
 # —— Gradle API ——
 maxWorkerCount
 nproc
+
+# —— media3 / ExoPlayer 官方错误码常量 ——
+ERROR_CODE_UNSPECIFIED

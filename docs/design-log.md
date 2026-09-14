@@ -1,0 +1,189 @@
+# 设计与取舍记录（VideoCompare）
+
+> 这里回答「为什么长成这样」：被否决的方案、踩过的坑、演化结论、真机报障的原始症状。
+> 常驻规则 `AGENTS.md` 只留「现在该怎么做」，每条禁令/判据在本文件里能查到它是怎么来的。
+> 新增内容带**日期 + 症状或读数**；没有依据的推测不要写进来。
+
+## 一、顶部覆盖层（视频标识 / 性能条 / 独立徽章）
+
+**结构约定**：徽章与性能条同处一个顶部 `Column`，性能条靠流动自然贴徽章底边，不写硬编码 `top=30`（徽章显隐/高度变化都要能自动跟随）。
+
+**alpha 只能加在标识条自己身上，不能加在 Column 上**。`overlayAlpha` 的判据是「视频标识开 或 该路是独立路」，加在 Column 上会把性能条一起隐掉——真机报障「视频标识关掉后性能标识打不开」。同理 `PerformanceStrip` 与长按徽章原先被圈在 `VideoMetadataOverlay` 外面的 `graphicsLayer(alpha)` 层里，关掉视频标识后跟着一起不可见，现各自独立 `if` 渲染。
+
+**水平内缩只有一份真源**。标识条与性能条曾各带自己的水平 padding（徽章在时差 2dp、不在时差 8dp），真机报障「两条左侧没对齐」。现统一 `OverlayHorizontalInset`，谁都不许再补，调用方只补垂直上提。
+
+**上提键只认「上方那行徽章实际有没有占位」**（`badgeRowRendered`）。曾用含 `controlsVisible` 的量作判据 → 控件一显隐性能条就上下跳；曾用 `badgeShown` → markOnly 档不渲染徽章行，上提会悬空。
+
+**「独立」标识的演化**：① 最早并进「视频标识」开关；② 改成三态（标识开=并入同一行常显 / 标识关=跟控件显隐 / 非独立不渲染）；③ 用户报「只有性能条时，独立徽章没有和显示性能条时并排」→ 补 `markOnly` 档：只开性能条时**不渲染单独的徽章行**，由 `PerformanceStrip(trailingDetached = true)` 在**末位**画「独立」（用户拍板落末位；放首枚会占掉 fps 的位置）。
+
+该档的判据**只能用渲染后的纵向中心距**——两档在 `PerformanceStripOverlapOffset` 下纵向范围都相交，用「相交」分不出「同一行」与「上下两行」；退回两行实测中心距 73px，门锁 <6px。
+
+**「独立」文字只在视频徽章一处**；detached 路无对齐关系，性能条漂移胶囊恒为 `'--'`（早期显示巨大残差）。
+
+## 二、手势
+
+**阈值用 `LocalViewConfiguration.touchSlop`（AOSP 8dp），不用固定 px**。初版写死 12px，3x 屏只有 4dp，比平台抖动阈值还小。调研过的先例：VLC 用 Δy/Δx>2 比例、mpv `min(w,h)/30`、CloudStream 2% 屏宽——无一家用绝对像素。
+
+**轴向锁定**：单指拖动先判竖/横，锁定后本次不再改判，否则斜滑会同时触发音量与 seek。
+
+**音量/亮度按手势起点判左右半屏**：用拖动中的当前位置会让手指滑过中线时中途换功能。
+
+**竖滑必须用「起始值 + 浮点累计比例」**：每帧从「当前值 + 本帧位移」重算时，音量是 Int，`(当前 + 0.2).toInt()` 截断向零会让正增量永不进位、负增量每帧都生效——症状是下滑流畅、上滑丢失。
+
+**亮度按时间节流（≥16ms）而不是按变化量去重**：按 1% 去重会「跨不过 1% 就不写」，观感像卡住。
+
+**手势闭包经 `rememberUpdatedState(controls)` 读最新值**：`pointerInput` 的 key 只有 `video.id/isRoiMode/gestures`（加 `controls` 会让拖动中的手势反复重启），闭包按值捕获创建那刻的 `controls` 快照，值型字段（`brightness`、`sourceVolumeOpenFor`）会永久停在初始值。
+
+**双击分区**取 NewPipe 同款「左/中/右三分 + 中央播放暂停」（VLC 是 1/4-3/4、mpv 28/72）。初版双击只闪提示没真的 seek，用户报「有提示但不生效」。
+
+**长按收尾必须另挂 `pointerInput`**：`detectTapGestures.onLongPress` 触发后不再有回调；漏发 hold-end 会永久污染速度/静音/音频。自动隐藏抑制在着手(down)即生效。
+
+**长按只在播放态进入**：暂停态长按没有任何可感知效果，只会在画面上留一个假的「倍速播放中」徽章（用户报障）。YouTube 的长按快进同样只在播放态有意义。
+
+**手势提示的生命周期**由 `GestureFlashLifetime` 统管：早期用「每帧重开计时」近似「常显」，手指按住不动就不再刷新，计时反倒在手指还按着时先到——真机报障「上滑亮度持续久一点，提示一直不消失」。
+
+**视频表面按钮禁用默认涟漪**：`combinedClickable`/`clickable` 默认带 `LocalIndication`，在视频上表现为一块与控件形状无关的方形暗色块（真机现象：点静音图标闪方形暗块）；圆形按钮上尤其突兀。
+
+**长按反馈形态**：环表达「还要按多久才生效」（倒计时），长按语义是「按住期间一直处于快进态」（状态），故弃环取徽章。徽章比步进键宽，放按钮上会把整行按钮间距推开（实测 34dp → 234dp），因此搬到视频区居中顶部；深色 0.6 alpha 在浅色视频底上实测可读。
+
+**已知缺口**：`CroppedVideoPane`（裁剪/整帧路径）没有手势层，音量/亮度/进退/双击/缩放/长按全缺，`DetachedGestureCoverageTest` 以 `@Ignore` 记着，等方向拍板（补手势层 / 明示不支持）。
+
+## 三、独立路（detached）
+
+**「独立」曾名不副实**：早期独立只对 seek/循环/纠偏生效、不对速度生效，用户报「独立视频的逻辑没有了」→ 现同步档下独立路也走单路速度。
+
+**播放作用域分两档是 2026-09-13 拍板改的**：旧契约是「独立路位置独立、播放不独立」。
+
+**恢复时独立路并入全局 seek 对齐链路**：原先独立路走旁路入口，在「全部 READY 之前」就下 seek，与同步路的统一时序落在不同媒体管线阶段，日志实测独立路比同步路晚 601ms 出画面（同步 +92ms / 独立 +693ms）。
+
+**恢复时独立路批量落位**：原先逐路 `seekSource`，而它每调用一次就把**全体**同步路写进 `lastExplicitSeekAtMs`（显式 seek 后 2 秒不纠偏的窗口），4 路连点等于恢复期间位置循环被整体静默——用户报「点独立播放后退出重进，独立路加载明显变慢」。
+
+**`onSourceDetach` 必须 saveSession**：detachedSources 随会话持久化，不存盘退出即丢。
+
+## 四、seek、同步与音频
+
+**`dispatchSeek` 的资格快照必须在 seek 之前取**：`seekTo` 会立刻让路离开 READY，若用 seek 之后的 `isReady` 反查已派发集合，集合恒为空 → 每拍重新 `pause+seekTo`。真机日志：一次全局 seek 被放大成十余轮解码器 flush，掉帧 lost 9→81。
+
+**ENDED 且目标贴近片尾视为已到位**：若任何 ENDED 都判未到位，被 clamp 到自身时长的短路一到即 ENDED，长短不一会话的全局 seek/恢复永不 settle（800ms 超时作废后全路停 0）。
+
+**seek 期间禁止单路抢跑**：先就绪的路去追移动中的逻辑位置会反复 seek → 无限转圈。seek 期间所有路先 pause 定位到同一目标，全部就绪后统一 play。
+
+**漂移纠偏死区 120ms（进）/ 40ms（出）**：2306 日志的 `driftspeed` 逐次读数显示漂移生命周期是 `d=0 → 73 → 72 → 0`，每 9 秒一轮；按 2.5s 心跳位对比算出漂移增速**恰好 0.9ms/s**——9 秒只攒得出 8ms，不可能从 0 涨到 73。那 ±70ms 是**周期性量测台阶**（渲染帧位置相对逻辑时钟的整帧量化），不存在的累积漂移。此前所有阈值调参（20→60ms、驻留 700ms、双阈值滞回、方向锁）都在追这个不存在的东西：每 9 秒为一次台阶改两次速，代价是音频爆点，收益近乎零（追完仍残留 5ms）。2319 日志实测：85 秒稳态播放 `spdW` 冻结在 2（改前 93 秒 26 次），`skips=3` 不再增长。
+
+**教训：`spdW` 这类总量计数器读不出「抖动 / 真漂移 / 周期性台阶」**，必须先有逐次的原因读数（`driftspeed` 行）再调参数。
+
+**破音真根因 = 纠偏反复改速触发音频管线排空**：`DefaultAudioSink.setPlaybackParameters` 在 AudioTrack 已初始化时置 `afterDrainParameters`，每改一次速就 drain 一次音频处理器链（Sonic 被 flush → 不连续 → 破音）。真机日志 `audio:underrun` **0 次**（解码没饿着 AudioTrack）而 `skips` 以 8~20 次/秒增长，两者并置即锁定「改速」而非「解码」。三项配套：`setEnableAudioTrackPlaybackParams(true)`（改速走 AudioTrack 混音器层即时生效）、双阈值滞回（单阈值必然极限环：追到阈值内就停 → 恢复 1.0x → 漂移再超标 → 又追，实测 0.25 次/秒）、改速最小驻留 700ms。
+
+**追不上的路要主动退避**：某路解码跟不上时，每次 reseek 都让它重新进 BUFFERING（真机 690/1505/202ms），缓冲期间又落后 → 漂移再超阈值 → 再拽，每 2 秒一轮永不停。判定**不能**用「连续 N 次没落进容差」——那种路每次都落到了目标、只是站不住（1~2 秒内又落后回去），会一直自愈、永不触发。
+
+**降级必须告知 SyncCoordinator**：coordinator 原先不知道降级，`correctDrift` 每 2 秒把降级路 reseek 一次，reseek 让它重新 BUFFERING、回 READY 又立刻撤销降级，形成「降级 → 拽回 → 再缓冲」死循环（真机 2154 日志：65 秒 12 次 reseek、该路全程 spinner、累计丢帧 1951 而另一路仅 96）。
+
+**恢复位取法与写回抑制**：恢复块取 logicalPos 不能恒用 `lastPositions[refIdx]`——参考路已独立时它只是独立媒体位。恢复 seek settle 后、`playAt` 未从恢复位走起前，写回块不得把 logicalPositionMs 读回实时低值（1249 日志实锤：pos=2705 被拖到 1554）。
+
+**autoReplay 不得在存档前重置**：先重置再 `saveSession` 会把 false 写进存档、恢复读不回。
+
+**长按变速的音频边界归口（2026-09-14）**：`isMuted` 用户可见、随会话存档持久化，而 `endHoldStep` 有一条在恢复之前 return 的路径（`holdWasPlaying` 缺失）——静音就永久残留，且旧代码 `enabled = !isMuted` 会把用户锁死在不可交互的弹层里。历史上 `55873fa` 把长按收进同步集合后，长按**一路**会静音**所有同步路**。
+
+**恢复会话时的音频写入必须去重**：`applyAudioSelection` 会被连环调用十余次（setMuted/setAudioVolume/每路音量与静音各一次），不去重则 6ms 内下发 56 次、每次都重建 trackSelectionParameters；因此按路记录已下发的音轨开关与目标音量、值未变即跳过。
+
+**变速期进度条位置回写**：抑制位不能用 `isSeeking`（该属性含 `isHoldStepping()`，变速时恒 true 会把放行反杀）；曾用 `holdStepMode` 具名量表达「逐跳模式」，逐跳回看删除后该量恒 false，仅作读法保留。
+
+**`sourceSeekCommit` 漏 detached 分支**：独立路拖进度条不响应，却把其余同步路拉去对齐。
+
+**播放态 UI 读「请求」不读「出帧」**：`ExoPlayer.isPlaying` 表示正在出帧，缓冲期为 false——读它会让缓冲 spinner 不显示、重缓冲时图标闪回「播放」。裸 ExoPlayer 状态不驱动 Compose 重组，必须经可观察镜像。
+
+## 五、缓冲、内存与崩溃
+
+**`max=50s` 的历史**：r16（`2334b27`）为解决「min=max bursty / 8x 快进缓冲深度被夹」引入，同期加了「保守档 64MB」，而崩溃随 r16 之后出现——r18（`aa07817`）夹回了保守档但留下了通用的 `max=50s`，直到 r34 才彻底统一。分档从未生效：`LoadControl` 在 `ExoPlayer.Builder` 时定型、之后不可更换，而 `createExoPlayer()` 在 `onCreate` 就先建了播放器（元数据在 `loadVideos` 协程里异步读，那一刻 `videoMetadata` 是空的），所以「启动→播放→长按 4x」这条真机崩溃路径上判定恒 false。**数字**：4x 配 max=50s = 朝 40s 播放量加载（4K 15Mbps ≈ 75MB/路），两路叠加把 512MB 堆顶满 → OOM；max 收到 10s 后 4x 只加载 10s（≈19MB/路）。min＝max 的旧配方是 bursty（装满→耗尽→重装）；maxBuffer 太小放不下一个完整 GOP（720p 常见 2~4s）会无限停滞（官方 issue #4014 + Akamai）。
+
+**「无栈崩溃」的定性次序**：崩溃报告拿到 `Failed to allocate a N byte allocation ... <1% of heap free after GC` 指向**存活对象占满堆**，不是某处申请大块、更不是缓冲配置——两次崩在完全不同的分配点（`String.format` 的 `formatTime`、无障碍语义快照 `updateSemanticsNodesCopyAndPanes`）正是「堆已被别处吃满、谁分配谁倒」的特征。2319 日志的 `java` 稳定在 ~186M 不涨而崩溃瞬间堆已满，两者矛盾只能解释为堆被**某次突发**吃满、10s 采样每次都错过（`hot` 行实证 `Debug.getMemoryInfo` 自己占主线程 33~50%）。探针（`MainThreadSampler`/`FrameJankSampler`/`RecompositionProbe`）与状态累积结构均已核实为有界，不是泄漏源。**残留读数**：`available 303M / Swap 3.4G` 时 `./gradlew --stop && pkill -f KotlinCompileDaemon` 实测变成 `available 1.2G / Swap 1.0G`（差额全是自己构建留下的 daemon，单个常驻 806MB）。返回预测的提交段飞出是「整页 +96dp、450ms」。
+
+**崩溃三条通道**：native abort / 低内存被杀 / ANR 不走 `setDefaultUncaughtExceptionHandler`，只能靠 `getHistoricalProcessExitReasons`。**pid 必须传 0**——传 `Process.myPid()` 只查当前活着这个 pid 的旧记录，被 SIGKILL 的那次 pid 不同永远查不到，这是「崩溃报告导不出」的根因。
+
+**`RuntimeLog` 写盘队列**：原用 `Executors.newSingleThreadExecutor`，其 `LinkedBlockingQueue` **无界**——每行日志都要新建 `FileOutputStream`/`Writer` 开关一次文件，低内存设备上写盘跟不上就无限积压，积压项是待写闭包（Java 堆对象）。
+
+**导出不清的后果**：`CrashReporter.clear()` 原从未被调用，连续几轮导出的都是同一条 15:35 的旧报告，把「这次有没有崩」淹没。
+
+**播放中停在 60Hz 是 LTPO 系统行为（结案）**：2253 日志显示**连投 33 拍**（每 2.5s 重投）`requested=120Hz ok=true`、`actual` 恒为 60Hz，同一时段系统刷新率选择里**看不到 120Hz 选项**——面板只在触摸/内容变化时升频，播放静态视频天然停在 60。曾用 `preferredDisplayModeId` 强制选模式：会抢掉 HDR 播放需要的模式。
+
+**`buffer:end` 的 `lost` 是累计内插丢帧**：同源同帧率两路各跑一份播放器、解码器独立工作，4K60 HDR 下各漏若干帧属正常，持续两位数增长不等于解码失败。
+
+**真机解码墙实测**：3168×1440@30（15.2Mbps）与 1440×3168@60 的 HEVC 多路解码 fps 仅 2.3/1.1 且掉帧 0——多路卡顿源于解码器产不动帧。
+
+## 六、页面过渡与视频表面
+
+**SurfaceView 是独立 Surface**，不能像普通视图一样可靠参与父容器的裁剪、位移与叠放（同画布裁剪拼接路径因此必须用 TextureView）。
+
+**旋转黑屏**：重绑是毒药（`clearVideoSurfaceView→setVideoSurfaceView` 会引爆 `ERROR_CODE_UNSPECIFIED`），重建兜底已删。
+
+**检查页表面归还**：瞬态表面拆绑时 `pv.player=null` 会把 player 的 video surface 清成 null，必须把工作区那只 view 先 `player=null` 再赋回原 player 才算真重绑——`PlayerView.setPlayer` 对同一实例直接早退（media3 1.8.1 字节码 `this.player == player → return`），早退则 surface 永不归还、工作区黑一帧（落地闪真根因）。
+
+**落地闪两条真根因**：① 复位时机——`setPredictiveProgress(0f)` 排在导航之前会把「恢复 identity 的离场页」画上屏幕（`performBack` 携带的 `pause()`/`saveSession()` 慢帧）；② 变换归属——变换只认手势开始时定性的离场页，不认实时 page，否则残留 progress 会错变换刚上台的页面。复位还须等换页真正落地：组合感知到 destination 变化比 commit 晚 31~60ms，抢跑会让离场页停在屏幕上几帧。
+
+**黑帧定性**：player 的 video surface 在两个 View 之间搬动 = 解码器 flush + 从关键帧重解（暂停态同样），这段是**纯黑 80~150ms**；挪「归还时机」只是把黑帧搬到别处露出。彻底解（后置）：检查页不持有活表面，进页时逐路 PixelCopy 抓帧显示位图。
+
+**不上 NavHost**：底层页必须常驻组合，PlayerView 表面才能全程不搬迁；NavHost 会真正卸载离场页触发重绑（=黑帧），其返回栈/深链/状态保存本项目全用不到，官方也明说「拦截根 Activity 返回会禁用回桌面动画」。代价是手写方须自己维护「动画跑完→换页→复位」的严格顺序。
+
+**返回预测动效**：AOSP 跨 Activity 两段式。曾试过纯位移翻页模型，已撤回。
+
+## 七、检查页
+
+**ROI 状态三分离**：切换编辑模式不清除 ROI，只有「清除 ROI」才删除（曾出现切模式丢框选）。坐标归一化保存，视频尺寸/旋转/同画布网格变化时仍有效。
+
+**实时闪烁仅 2 路**：非 2 路会话禁用选项并显示原因。
+
+**指标初始为空**：点击「分析当前帧」后才显示，禁止预填演示数据。
+
+**检查页手势显式传全关**：默认值恰好把音量/进退/双击都打开——这正是「设置里全关了依旧能用」那个 bug 的同源陷阱。
+
+## 八、布局与工具条
+
+**工具条胶囊化（2026-09-11）**：竖屏原为顶栏下的横向占位带，视频区因此损失约 52dp。
+
+**不做毛玻璃**：Compose blur 糊的是自身内容，不是下层视频。
+
+**自动隐藏**：分屏用 `nestedScroll` 预付滚动连接驱动，只认用户输入、不认甩动惯性；紧凑同屏/同画布/闪烁无滚动可挂，改由播放态驱动同一动画；横屏右列是占位列不压画面，故不自动隐藏。隐藏位移从窗口底边算起（导航栏 inset + 脚位），只移脚位会露出小半截。
+
+**胶囊必须渲染在 Scaffold 内容层内**：页面离场变换挂在 Scaffold 上，放外面时页面飞走了胶囊还停在原地（真机现象：返回项目库时胶囊停留一段时间才消失）。
+
+**弹层方向按位置定**：竖屏胶囊在底部，音量/亮度 popover 从按钮**上方**弹出。Popup 必须提升为窗口级定位——锚定 `horizontalScroll` 内子元素会错乱。
+
+**edge-to-edge 手势条区横带三层坑**：`enableEdgeToEdge` 需显式 `SystemBarStyle.auto(TRANSPARENT, TRANSPARENT)`（默认样式浅色主题垫白 scrim）；`window.isNavigationBarContrastEnforced` 关闭（手势模式系统自动垫对比层）；页面 Scaffold 背景会从面板下方露出——面板延伸到屏底解决。排查顺序：先看带子是否随主题翻转（系统层），再看是否页面背景色（布局层）。
+
+**控制面板宿主**：主窗口浮层而非 Dialog，三分支统一。`Modifier.align()` 必须放 `AnimatedVisibility` 自身——写在被包的 Surface 上会编译通过但运行时脱离 Box 布局，面板从 (0,0) 排。竖屏：bottom sheet 从内容高起并封顶 66% 屏、面板延伸到屏底；横屏：右缘=end 60 + 挖孔 `displayCutout`。
+
+**工具条滚动位置必须提升到页面层**：面板打开时胶囊整个离开组合，`rememberScrollState()` 若留在 `WorkspaceToolbar` 内部会被重置 → 关闭面板后工具栏回到最左/最上。
+
+**`ColumnScope.AnimatedVisibility` 陷阱**：放在 `Column` 内且未加限定名时作用域扩展重载赢过顶层函数，报 "cannot be called in this context with an implicit receiver"。
+
+**选择器出现/消失动画只能用权重插值**：`ChoicePillGroup` 是均分行，子项宽度由 `Row` 施加，`AnimatedVisibility(expandHorizontally)` 对它无效（会瞬间出现）。
+
+**禁用 `SingleChoiceSegmentedButtonRow`/`SegmentedButton` 的理由**：它把选项缝在一起、内建描边、内用 `IntrinsicSize.Min` + 两趟 measure + 每按钮一个 `Animatable`（M3 1.3.1 实测三种昂贵手段），且默认勾图标须手动去掉。已实（证）测：`ControlPanelLayoutTest.panelLargeFontFull` 用 `LocalDensity(fontScale = 2f)` 高屏整页出图，面板内开关行用固定 `height(48.dp)` 会把提示行裁掉一半。
+
+**「重置统计」行已于 2026-09-11 删除**（原在面板第三张卡；`onResetPerformance`/`performanceStates.clear()` 一并移除，性能标识改走自愈窗口）。
+
+## 九、设置页
+
+**形制**：分区标题用 `labelMedium` + `onSurfaceVariant`（主色小标题与页面里所有主色元素抢焦点，分组本身不是可操作项）；去掉组间 `HorizontalDivider`，由 `SettingsSection` 的上下间距分段；配色方案是一行 7 个圆形色点（方形卡 2 行 ×4 列占约 170dp 而信息量相同，圆点一行约 56dp）；导出反馈内联在「完成」上方（导出个日志要点两次「确定」，且 Popup 层级低于 Dialog）。
+
+**「打点」已删**（用户拍板，`markRuntimeLog` 全链一并移除）。
+
+**手势分组默认收起、亮度手势默认关**：亮度是全局显示设置，误触代价比该路音量高。
+
+**手势设置必须一路透传且参数无默认值**：`VideoWorkspace` 曾漏传（收下 `gestures` 却没往下给），真机报障因此呈现两个看似无关的症状：**设置里把其他手势全关了依旧能用**（下游根本没读设置）、**亮度手势无论开关都不生效**（下游恒为默认 `brightness = false`）。当初是「有默认值 → 静默拿默认值」，`gestures` 就这么失效了六轮。
+
+**两个设置页宿主都必须传 `onGestureSettingsChange`**：`MainActivity → HomeScreen` 曾只传了值、漏了回调，HomeScreen 落到默认空实现 `{}` → 从项目库进设置页时**任何手势开关都点不动**。危害链很容易误导排查：`brightnessEnabled` 默认 false 打不开 → 亮度手势必然无效；`volumeEnabled` 默认 true 不用打开就能用 → 症状呈「同一模式里音量能用、亮度不能用」的不对称。
+
+## 十、命名与已废字段
+
+**「自动重播」vs「区间循环」**：两者都叫「视频循环」时一个名字指两个功能（工具栏的 `autoReplay` / 面板里的 A-B 区间）。面板内「同步恢复」只作分组标题，动作按钮叫**恢复对齐**，避免与分组标题及工具栏的恢复图标三名同词。
+
+**布局模式命名**按两个轴组合：基准（逐路排版 ↔ 合成画布切片）× 取景（滚动看全 / 压进一屏 / 裁切 / 整帧）。旧名「分屏/紧凑同屏/同画布/同画布整帧」互相不成体系（单路时并不分屏、紧凑同屏的差别是能否一屏看全、整帧与分屏的单路整幅同词不同义）。
+
+**已废 codec 槽不能删**：`audioSource`（第 5 位，单路出声入口已删）、`liveComparisonMode`（第 21 位，实时闪烁已删）——codec 按索引读写，删槽会让所有已存会话整体错位。另：`decode` 的字段数**上界**已去掉——上界原先硬编码成 36 与 encode 字段数正好相等，追加字段忘了抬高会让 `require` 失败，而存档读取是 `runCatching{}.getOrNull()`，于是**整条会话被静默丢弃**（用户看到「项目库里的会话无故消失」）。
+
+## 十一、菜单与控件清单
+
+**控件清单核对方法**：UI 重构/主题/面板重写后对比前后控件清单；若发现某控件消失，先用 `git log -S"<控件名>"` 找到它是哪个提交丢的、读懂当时的意图，再决定补回还是确认删除。2026-09-14 这样查出两条：①「音频源」下拉在 md3-live 重构（`0b1c600`）丢了消费点，退出前确认**删除**（连同 coordinator 的单路出声逻辑与 `InspectionSettings.audioSourceAfterReferenceChange`，只留 codec 位置槽）；②「含原始视频名的媒体信息」（`StatLine` + `metadataLabel`）在 `ee8b6be` 与「缓冲统计」开关一同被删，用户确认**不再补回**（视频文件名现在只在顶栏的会话名里出现）。
+
+**「缓冲统计」开关已于 2026-09-11 删除**：它显示的是每路重缓冲次数/时长，与「覆盖层」开关不同类，且行内拼接重复分辨率导致信息失真。运行日志的 `buffer:end` 行保留（重缓冲数据仍可从日志取，去掉 count/total 字段，因为累计值只由这一处产出与消费）。
