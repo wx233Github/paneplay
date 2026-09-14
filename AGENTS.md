@@ -1,6 +1,6 @@
 # AGENTS.md
 
-> 仓库内协作规格：架构约束、构建测试、环境与开发约定。产品语义的完整档案在 MindOS 知识库 `🚀 项目/产品/VideoCompare/`（`00-项目总览.md`、`10-项目进度.md`），改动前先对照。
+> 仓库内协作规格：架构约束、构建测试、环境与开发约定。产品语义的完整档案在 MindOS 知识库 `🚀 项目/产品/VideoCompare/`（`00-项目总览.md`、`10-项目进度.md`）；性能/卡顿/内存类调查的**过程与证据**在 `docs/perf-history.md`。改动前先对照，改完跑 `tools/agents_doc_check.sh`。
 
 ## 项目定位
 
@@ -127,7 +127,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 - 图标语义：同步分区 Sync、画面覆盖 Visibility、同步/异步状态 CallMerge/CallSplit（用户禁止用文字表达该状态）；操作反馈形态按语义择优（图标/文字/混合/着色），不强制图形化。
 - **选择器统一为 `ChoicePillGroup` / `ChoicePillItem`（`ui/theme/ChoicePill.kt`，2026-09-11 拍板）**：独立 16dp 圆角胶囊、裸排（无外层软底槽）、彼此 4dp 间距、高 40dp，选中填 `primaryContainer` + `onPrimaryContainer` 文字，**未选中也有浅色底片 `surfaceContainerHighest`**（参考图里选项是浅色块、选中项在其上填色；纯透明时在浅色卡面上只剩文字、成排看像散落文字而非一组选项）+ `onSurfaceVariant` 文字。**全项目禁用 M3 `SingleChoiceSegmentedButtonRow` / `SegmentedButton`**（它把选项缝在一起、内建描边、内用 `IntrinsicSize.Min` + 两趟 measure + 每按钮一个 `Animatable`；且默认勾图标须手动去掉）。另禁 `FilterChip`（检查页原闪烁/分析目标芯片已并入 `ChoicePillItem`）。横向滚动容器里必须 `distribute = false` + `itemMinWidth`（无限宽约束下 `weight` 解析为 0，选项会缩成细条）。几何由 `ChoicePillGeometryTest` 守住（等宽、铺满、`distribute=false` 时等于最小宽度）。底色对比由 `SettingsDialogLayoutTest` 守住（同一选择器落在白色对话框面与 `surfaceContainer` 卡片面上都要看得见）。
 - **视频表面控件禁用默认涟漪（2026-09-11 真机反馈）**：铺在视频画面上的按钮一律 `interactionSource = remember { MutableInteractionSource() }` + `indication = null`（或 `pointerInput` + `detectTapGestures`）。`combinedClickable`/`clickable` 默认带 `LocalIndication` 涟漪，在深色/亮色视频上都表现为**一块与控件形状无关的方形暗色块**（真机现象：点静音图标闪方形暗块）；圆形按钮上的方形涟漪尤其突兀。已统一处：单路静音键、中央播放键、音量条点空白收起。
-- **长按反馈＝视频区居中顶部倍率徽章（2026-09-12 定稿）**：`RepeatStepButton` 原实现长按 350ms 内**零视觉反馈**。形态演化：① 无 → ② 按钮上的描边进度环 → ③ 按钮上方的徽章 → ④ **视频区居中顶部**的深色胶囊徽章 `▸▸ 倍速播放中 4.0x`（参考图位置，定稿）。徽章由 `controls.holdActive` + `controls.holdSourceId` 驱动且只在该长按**目标路**上渲染（多路同框时长按只作用一路，画在每路上会同时出现多个），放在 `VideoPane` 内 `Alignment.TopCenter`。弃环的理由是语义——环表达「还要按多久才生效」（倒计时），而长按语义是「按住期间一直处于快进态」（状态）；B 站那枚表达的正是状态。后退长按语义是回看，`showSpeed=false` 时显示「回看中」不显示数字。**出图才暴露的坑**：徽章比按钮宽，早期放按钮上时把整行按钮间距推开（实测 34dp → 234dp）——这是搬到视频居中的直接原因之一。深色胶囊 0.6 alpha 在浅色视频底上实测可读。离线出图门 `StepHoldFeedbackTest`（deep/light 两种底色 + 动画半程/满程 + 后退态），走受控时钟 `mainClock.advanceTimeBy`——只捕 idle 的话倍率恒为 1.0x，看不出「数字在涨」。
+- **长按反馈＝视频区居中顶部倍率徽章（2026-09-12 定稿）**：胶囊徽章 `▸▸ 倍速播放中 4.0x`（深色 0.6 alpha，浅色视频底上实测可读），由 `controls.holdActive` + `controls.holdSourceId` 驱动、**只在该长按目标路**渲染（多路同框时长按只作用一路，画每路上会同时出现多个），放 `VideoPane` 内 `Alignment.TopCenter`。形态演化的结论：环表达「还要按多久才生效」（倒计时），长按语义是「按住期间一直处于快进态」（状态），所以弃环取徽章；徽章比步进键宽，放在按钮上会把整行按钮间距推开（实测 34dp → 234dp），这是搬到视频居中的直接原因。**测试分层**：出图看它归 `PreviewRenderTest`（deep/light 底色 + 徽章三态），提示**时长**归 `GestureFlashLifetimeTest`（原 `StepHoldFeedbackTest` 已随出图类合并删除）。
 - **单路速度与独立路（2026-09-12）**：`onSourceSpeedChange` 的判定是 `allSourcesAsync || coordinator.isSourceDetached(sourceId)`——**独立路在同步档下也是单路速度**（独立只对 seek/循环/纠偏生效而不对速度生效，等于「独立」名不副实，用户报「独立视频的逻辑没有了」）。同步档的同步路调速度=改全局，但必须显式 `coordinator.clearSourceSpeed(sourceId)` 清掉 coordinator 内残留覆盖（`setPlaybackSpeed` 的 `speedFor` 会保留旧覆盖，表现是「改全局速度后某一路卡在旧速度、菜单显示也对不上」）。`onSourceDetach` 必须 `saveSession()`（detachedSources 随会话持久化，不存盘退出即丢）。
 - **命名去重（2026-09-11）**：工具栏的「播完回到片头」叫**自动重播**（`autoReplay`，图标 Replay），面板里的 A-B 区间叫**区间循环**（图标 Repeat）——两者都叫「视频循环」时一个名字指两个功能；面板内「同步恢复」只作分组标题，动作按钮叫**恢复对齐**，避免与分组标题及工具栏的恢复图标三名同词。
 - **布局模式命名**：`ComparisonDisplayMode` 的四个标签按两个轴组合——基准（逐路排版 ↔ 合成画布切片）× 取景（滚动看全 / 压进一屏 / 裁切 / 整帧），即「滚动 / 同屏 / 裁剪 / 整帧」。旧名「分屏/紧凑同屏/同画布/同画布整帧」互相不成体系（单路时并不分屏、紧凑同屏的差别是能否一屏看全、整帧与分屏的单路整幅同词不同义）。
@@ -190,7 +190,7 @@ Android 端**多路视频同框同步观察**工具「**观澜**」（2026-09-04
 | 显示器帧率跟随 | **关闭**：`ExoPlayer.Builder.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)` | media3 自 1.3 默认开启帧率匹配（字节码核对：`MediaCodecVideoRenderer.changeFrameRateStrategy` 默认 0=ONLY_IF_SEAMLESS），播放期经 `Surface.setFrameRate(fps×速度, FIXED_SOURCE)` 把整屏刷新率钉到视频帧率。4 路源帧率各异（24/25/27/30fps）各自独立下发 → 最后一个写入者胜出，整个 App（含全部 Compose 滑动与动画）被拖到 24~30Hz（用户报「与手机刷新率不匹配」）。比对工具要四路同拍 + UI 跟手，不要帧率匹配 |
 | `largeHeap` | 开启 | 4 路解码 + 缓冲默认堆吃紧，GC 频繁 → 卡顿 |
 | UI 遥测刷新 | 500ms | 位置循环每 100ms 写 mutableStateMap 会强制 Compose 重组拖慢 UI 线程 → 渲染延迟 → 缓冲；同步核心逻辑不依赖该频率。控制面板打开时位置循环降频到 250ms（面板挡屏时 tile 时间精度 250ms 足够，每 50ms 回写触发全 item 重组是面板滑动掉帧主驱动） |
-| 高频 state 独立存放 | `isPlayingState` / `logicalPositionState` 各自一个 `mutableStateOf` | Compose 失效粒度是 **state 对象本身**而非字段：位置每 50ms 写一次会连带失效读过 `isPlaying` 的根 `setContent` lambda，使 `videos` 与 `PerVideoControls`（40+ lambda；全项目无 stability 配置，`List`/`Map`/自定义类全判不稳定）每拍重建且跳过失败；拆开后每拍只有读位置的 `SingleSourceControls` 重组。**新增高频 state 不得再塞进已有 state 对象** |
+| 高频 state 独立存放 | `isPlayingState` / `logicalPositionState` 各自一个 `mutableStateOf` | Compose 失效粒度是 **state 对象本身**而非字段：位置每 50ms 写一次会连带失效读过 `isPlaying` 的根 `setContent` lambda，使 `videos` 与 `PerVideoControls`（40+ lambda；全项目无 stability 配置，`List`/`Map`/自定义类全判不稳定）每拍重建且跳过失败；拆开后每拍只有读位置的那部分子树重组。**新增高频 state 不得再塞进已有 state 对象** |
 | 解码方式遥测 | `onVideoDecoderInitialized` + `DecoderInfo` | 显示每路硬解/软解，排查软解瓶颈 |
 
 **性能纵深（暂缓，YAGNI）**：libyuv（PSNR/SSIM SIMD）已做无依赖 Kotlin 整数化（Y 通道 + 就地算 luma），暂缓因需 NDK/CMake 且本机内存吃紧——**再上条件**：真机 4K 暂停帧检查单次 >80ms 且 Kotlin 优化已加不进。
@@ -205,23 +205,23 @@ FrameMetrics（UI Janky）未接，产品以解码 fps 为主指标——**再�
 > `--max-workers=2` 的含义：限 **Gradle 同时跑的任务数**，防止 `mergeExtDex` 这类任务并发叠加被静默中断。本机 `nproc = 2`，传与不传都是 2——它的价值是**不依赖环境默认值**（换机器或有人改了 `gradle.properties` 时才有实际约束）。它**只约束 Gradle 构建/测试命令**，与 agent 一次发几条 bash、读几个文件无关。**不要把两个 Gradle 命令并发跑**（两个 daemon 叠加会重新触发 OOM）。
 
 ```bash
-# **日常真机开发 / 性能验证（默认用它）**：非 debuggable（= release 的 AOT 路径与 baseline profile）
+# **日常真机开发 / 性能验证（默认用它）**：非 debuggable（= release 的 AOT 路径与 baseline profile）+ 不混淆（类名保留，`hot` 行与栈追踪可用）
 #   + 不混淆（类名保留，MainThreadSampler 的 `hot` 行与栈追踪可用）
 ./gradlew assemblePerf -PtargetAbi=arm64-v8a --max-workers=2
 
-# 仅在确实需要 debuggable 时才用（附加 JDWP 调试器 / `adb shell run-as` 读应用文件）；
+# 仅在确实需要 debuggable 时才用（附加 JDWP / `adb shell run-as` 读应用文件）；
 #   debuggable=true，性能读数失真，不得据此判断卡顿
 ./gradlew assembleQuick -PtargetAbi=arm64-v8a --max-workers=2
 
 # 交付分发（压缩 + 资源收缩，最终产物；R8 后类名被重命名，追不了栈）
 ./gradlew assembleRelease -PtargetAbi=arm64-v8a --max-workers=2
 
-# 单元测试（一律用它，**不要**再跑 testQuickUnitTest）
-#   实测 testDebugUnitTest 是 testQuickUnitTest 的严格超集（76 类 ⊇ 65 类，
-#   comm 差集为空）且耗时几乎相同（都卡在编译那 ~30s）——两个都跑是纯浪费。
+# 单元测试（一律用它；testQuickUnitTest 已废弃——前者是它的严格超集且耗时几乎相同）
+
+
 ./gradlew testDebugUnitTest --max-workers=2
 
-#   废弃理由：src/test/ 是变体无关的，两个变体都会跑它，差别只在 testDebug/ 那 10 个渲染类。
+#   src/test/ 是变体无关的：两个变体都会跑它，差别只在 testDebug/ 那 10 个渲染类。
 
 # 重组可跳过性报告（无需真机）：产出 app/build/compose_compiler/
 # 看 app_quick-composables.txt：`restartable skippable` 后面列出的 unstable/unused 参数
@@ -269,27 +269,20 @@ FrameMetrics（UI Janky）未接，产品以解码 fps 为主指标——**再�
 
 ⚠ **性能类结论一律以 `perf`/`release` 包为准**：`quick` 是 debuggable 构建，用它读 `frame ui=` 判卡顿会得到失真结论（本项目曾据此追了多轮）。
 
-## 已结案的真机调查（勿重开）
-
-**滑动卡顿根因 = 真机验证全在可调试包上做**：`quick` 是 `initWith(debug)`，debuggable 包 ART 只 JIT、Compose 带源码信息，界面普遍慢 2~4 倍；换 `perf`/`release` 后设置页/控制面板/工具栏均流畅。**性能类结论一律以 `perf`/`release` 为准**；`quick` 只在确需 debuggable（JDWP、`run-as`、AS profiler）时用。
-
-**已排除项（勿重开）**：视频层与视频表面、探针自身、`LazyColumn` 惰性容器（改 `Column+verticalScroll` 手感无变化，改动本身有效）、每拍重组（`recomp` 行整段消失）、我方 `onGloballyPositioned`（`coords avg=0.1~0.3ms`/窗）、无障碍语义机器（占滑动段 9~11%，差额无证据）。
-
-**仍成立但优先级落底**：滑动时主线程样本集中在跨图层坐标查询族（`updateMatrix`/`mapBounds`，静置 0%、滑动 29~44%），发起者未定、疑为 debug 构建产物，需用非混淆包取 `hot` 三段链第二段定位。
-
-**未再验证的离线线索**：M3 1.3.1 的 `SegmentedButton` 用了三种昂贵手段（`IntrinsicSize.Min` 内在测量、每子项两趟 measure、每按钮一个 `Animatable`）；我方代码零处 `IntrinsicSize`（已 grep）。
-
-**构建产物三条硬事实**：① 首次装 `perf`/`release` 头几次启动偏慢（安装期 dexopt + baseline profile 后台落地），跑过一两次再评价手感；② `release`（R8）下 `hot` 行不输出（`MainThreadSampler` 按类名前缀过滤，类名被重命名）——**这是 `perf` 变体存在的理由**；③ 日志别放 `app/build/outputs/apk/<变体>/`（`assemble* --rerun-tasks` 会清空该目录），放 `/root/runtime-logs/`。覆盖安装（同 applicationId、同 debug 签名）不丢会话与偏好。
-
 ## 环境注意事项（踩过的坑）
 
-- **项目路径**：`/root/项目/video-compare`（2026-08-04 从 `video-compare-src/` 移出）。**SDK**：Android SDK 在 `/opt/android-sdk`（platform-36 + build-tools 35.0.0 + platform-tools），环境变量（`JAVA_HOME`/`ANDROID_HOME`/`ANDROID_SDK_ROOT`）在 `/etc/profile.d/android-env.sh`，新终端先 `source /etc/profile.d/android-env.sh`。
-- **内存与构建**：本机内存仅 1.9G（`MemTotal: 2014856 kB`），曾出现 `Gradle build daemon disappeared unexpectedly`（被 OOM 杀掉）。已处理：4GB swap（`/swapfile`，fstab 已持久化，`swapoff -a && swapon -a` 可重挂）+ `gradle.properties` 限制 Gradle daemon `-Xmx1024m`、Kotlin daemon `-Xmx768m`；内存充足的环境可调回 1536m。
-- **判断「内存够不够」看 `available` 与 `SwapFree`，不是 `MemFree`**（本机 `Cached` 常年 300~400M，`MemFree 88M` 而 `MemAvailable 303M` 属正常）。可用内存只剩两三百兆时**先查残留 daemon 再谈调参**：`./gradlew --stop && pkill -f KotlinCompileDaemon` 实测把 `available 303M / Swap used 3.4G` 变成 `available 1.2G / Swap used 1.0G`——差额全是自己构建留下的 daemon（单个常驻 806MB）。⚠ 这会连带杀掉其他会话在用的 daemon，只在确实需要时做。
+- **项目路径 `/root/项目/video-compare`；SDK 在 `/opt/android-sdk`**（platform-36 + build-tools 35.0.0 + platform-tools）。环境变量（`JAVA_HOME`/`ANDROID_HOME`/`ANDROID_SDK_ROOT`）写在 `/etc/profile.d/android-env.sh`，**每个新 shell 先 `source /etc/profile.d/android-env.sh`**——不 source 时 Gradle 报「SDK location not found」（本机没有 `local.properties`，靠环境变量解析）。
+- **内存与构建**：本机内存仅 1.9G（`MemTotal: 2014856 kB`），曾出现 `Gradle build daemon disappeared unexpectedly`（被 OOM 杀掉）。已处理：4GB swap（`/swapfile`，fstab 已持久化，`swapoff -a && swapon -a` 可重挂）+ `gradle.properties` 限制 Gradle daemon `-Xmx1024m`、Kotlin daemon `-Xmx768m`；内存充足的环境可调回 1536m。判断「够不够」看 `available` 与 `SwapFree`、不看 `MemFree`（`Cached` 常年 300~400M，`MemFree 88M` 而 `available 303M` 属正常）；只剩两三百兆时**先查残留 daemon 再谈调参**——`./gradlew --stop && pkill -f KotlinCompileDaemon` 实测把 `available 303M / Swap 3.4G` 变成 `available 1.2G / Swap 1.0G`（差额全是自己构建留下的 daemon，单个常驻 806MB）。⚠ 会连带杀掉其他会话在用的 daemon，只在确实需要时做。
 - **一次 Gradle 调用只跑一个 `--rerun-tasks` 任务**：`testDebugUnitTest assemblePerf --rerun-tasks` 会在 `compilePerfKotlin` 阶段抛 `OutOfMemoryError: Java heap space`（Kotlin daemon 768m 不够同时供两个变体编译），报错形态是「Compilation error. See log for more details」，需 `2>&1 | grep -E "^e: "` 才看得到真实原因；拆成两条命令即稳定通过。全量构建 2m40s~3m15s——**输出先重定向到文件再反复 grep，不要为读报错重跑构建**；日常改代码用增量构建（约 70s），`--rerun-tasks` 只留给交付/验证产物。
 
 ## 开发约定
 
 - **日常节奏**：装 `perf` 验手感与性能（非 debuggable、`hot` 行可用）→ 跑 `testDebugUnitTest` 验逻辑（**不要**再跑已废弃的 `testQuickUnitTest`）→ 改 UI 结构/字号/间距用 `--tests "*PreviewRenderTest*"` 出图核对；`quick` 只在确需 debuggable 时才装。详见「构建与测试」。
 - 播放连续性、缓冲提示、ROI 手势、主题切换、能力告警、多路渲染必须真机确认，不能仅凭构建成功宣称完成。
+- **改完本文件必须跑 `tools/agents_doc_check.sh`**：它校验本文件点名的测试/标识符是否还存在、写进去的常量（缓冲、阈值、尺寸）是否与代码一致、有没有把已删除的符号当现役引用；确属外部名的加进 `tools/agents_doc_allowlist.txt`（不查这个，文档会像 2026-09-14 那样一次攒出五条失效事实）。
 
+
+
+## 附：调查档案
+
+界面卡顿、构建产物、内存/OOM 归因、刷新率、缓冲参数与同步纠偏的**过程与证据**（日期、日志读数、实测数字）在 `docs/perf-history.md`——排查相关问题时按需查，改约束前先看那里有没有被判死的方案。

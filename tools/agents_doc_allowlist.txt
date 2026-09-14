@@ -1,0 +1,47 @@
+# agents_doc_check.sh 白名单：文档里合法出现、但本就不在 app/src 里的名字。
+# 一行一个；# 开头为注释。新增前先确认它确实不该在 Kotlin 源码里找到。
+# 这些不是「源码标识符」，所以逐段匹配（A.B 只要 A 或 B 在源码里出现即算命中）也救不了：
+
+# —— 环境变量 / 系统与 shell ——
+JAVA_HOME
+ANDROID_HOME
+ANDROID_SDK_ROOT
+Cached
+MemFree
+SwapFree
+strings
+retry
+
+# —— Gradle 任务名、属性与构建开关 ——
+compilePerfKotlin
+mergeExtDex
+testQuickUnitTest
+targetAbi
+isMinifyEnabled
+isShrinkResources
+FLAG_DEBUGGABLE
+isDebuggable
+
+# —— Gradle / Android 官方 API 名（本项目未直接引用，只在文档里指认）——
+MediaCodecVideoDecoderFactory
+MediaCodecVideoRenderer.changeFrameRateStrategy
+
+# —— media3 LoadControl 的官方参数名 ——
+minBuffer
+maxBuffer
+bufferForPlayback
+bufferForPlaybackAfterRebuffer
+
+# —— 已删除的符号：文档里合法出现（回顾「它删了什么」），但不得当作现役引用 ——
+BufferingStats
+bufferingStats
+StatLine
+metadataLabel
+StepHoldFeedbackTest
+markRuntimeLog
+onResetPerformance
+toolbarBottomPx
+
+# —— ABI 名 ——
+x86
+x86_64
