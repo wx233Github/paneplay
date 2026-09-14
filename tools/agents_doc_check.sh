@@ -94,6 +94,8 @@ done <<'TABLE'
 工具条胶囊宽上限|宽屏上限 560dp|feature/compare/CompareScreen.kt|ToolbarCapsuleMaxWidth = 560.dp
 设置弹窗宽上限|520dp 宽上限|ui/theme/SettingsDialog.kt|widthIn\(max = 520.dp\)
 设置弹窗高上限|88dvh|ui/theme/SettingsDialog.kt|screenHeightDp \* 0.88f
+设置页配色数量|一行 5 个圆形色点|ui/theme/Theme.kt|^\s*ROSE\("玫红"\);$
+设置页色点尺寸|44dp 圆点|ui/theme/PaletteSwatch.kt|\.size\(44\.dp\)
 返回预热超时|250ms|navigation/PredictiveBackMotion.kt|SURFACE_WARM_TIMEOUT_MS = 250L
 TABLE
 
@@ -126,6 +128,14 @@ audioSourceAfterReferenceChange
 holdNavigationMode
 holdIsFastForward
 BLACKLIST
+
+# 体积门（软提示，不参与 fail）：32KiB 是 Codex 的 AGENTS.md 硬截断线（超了整段指令静默丢弃），
+# 150 行是注意力预算的经验值。见 https://github.com/openai/codex/issues/7138
+BYTES=$(wc -c < "$DOC")
+LINES=$(wc -l < "$DOC")
+if [ "$BYTES" -gt 32768 ] || [ "$LINES" -gt 150 ]; then
+    printf '⚠ 体积：%s 行 / %s B（建议 ≤150 行、硬门 32KiB）——审核有没有「史书」混进来，而非删判据\n' "$LINES" "$BYTES"
+fi
 
 if [ "$fail" -eq 0 ]; then
     echo "✅ AGENTS.md 与代码一致（$pass 项检查通过）"
