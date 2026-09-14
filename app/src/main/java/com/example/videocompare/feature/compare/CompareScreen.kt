@@ -239,7 +239,6 @@ import com.example.videocompare.ui.theme.AppPalette
 import com.example.videocompare.ui.theme.MediaTokens
 import com.example.videocompare.ui.theme.rememberReducedMotion
 import com.example.videocompare.ui.theme.Spacing
-import com.example.videocompare.ui.theme.SettingsDialogContent
 import com.example.videocompare.ui.theme.TopLevelSnackbarHost
 import com.example.videocompare.ui.theme.ThemeMode
 import com.example.videocompare.playback.InspectionSettings
@@ -386,23 +385,8 @@ fun CompareScreen(
     onSyncRestore: () -> Unit,
     blinkIntervalMs: Long,
     onBlinkIntervalChange: (Long) -> Unit,
-    decoderMode: com.example.videocompare.playback.DecoderMode,
-    themeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit,
-    palette: AppPalette,
-    onPaletteChange: (AppPalette) -> Unit,
-    crashReportAvailable: Boolean,
-    onExportCrashReport: () -> Unit,
-    onExportRuntimeLog: () -> Unit,
-    exportFeedback: String?,
-    onDismissExportFeedback: () -> Unit,
     displayMode: ComparisonDisplayMode,
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
-    onDecoderModeChange: (com.example.videocompare.playback.DecoderMode) -> Unit,
-    resumeLastState: Boolean = false,
-    onResumeLastStateChange: (Boolean) -> Unit = {},
-    predictiveBackEnabled: Boolean = false,
-    onPredictiveBackEnabledChange: (Boolean) -> Unit = {},
     overlayOpacity: Long,
     onOverlayOpacityChange: (Long) -> Unit,
     wipePosition: Long,
@@ -468,8 +452,6 @@ fun CompareScreen(
     performanceOverlayEnabled: Boolean,
     onPerformanceOverlayEnabledChange: (Boolean) -> Unit,
     /** 手势开关；不可给默认值：漏传会静默拿默认配置（漏传必须编译失败） */
-    gestureSettings: com.example.videocompare.playback.GestureSettings,
-    onGestureSettingsChange: (com.example.videocompare.playback.GestureSettings) -> Unit,
     performanceStates: Map<String, com.example.videocompare.playback.PerformanceSessionState>,
     readyStates: Map<String, Boolean>,
     blockedStates: Map<String, String>,
@@ -483,6 +465,15 @@ fun CompareScreen(
     onSeekMarker: (Long) -> Unit,
     roiRect: RectF?,
     onRoiChange: (RectF?) -> Unit,
+    /** 手势开关；不可给默认值：漏传会静默拿默认配置（漏传必须编译失败）。视频表面仍在工作区里 */
+    gestureSettings: com.example.videocompare.playback.GestureSettings,
+    onGestureSettingsChange: (com.example.videocompare.playback.GestureSettings) -> Unit,
+    /** 返回预测是否开启：面板返回键的拦截分支要读它 */
+    predictiveBackEnabled: Boolean,
+    /** 设置整屏页由 MainActivity 顶层覆盖层渲染；本页只把入口接到同一个开关。 */
+    onOpenSettings: () -> Unit,
+    /** 设置页是否开着（掉帧采样的界面归属标签）。 */
+    settingsOpen: Boolean,
 ) {
     val configuration = LocalConfiguration.current
     val layout = WorkspaceLayout.resolve(configuration.screenWidthDp, configuration.screenHeightDp)
@@ -575,13 +566,11 @@ fun CompareScreen(
         // 标题也并入滚动列表（拍板：标题随内容滚动，回到旧行为）
         controlPanelContent(Modifier.fillMaxSize())
     }
-    var showSettingsSheet by remember { mutableStateOf(false) }
-    var licenseVisible by remember { mutableStateOf(false) }
     // 掉帧采样界面 tag：区分面板/设置页/工作区（含工具条滑动的掉帧归属）
-    androidx.compose.runtime.LaunchedEffect(controlDrawerOpen, showSettingsSheet) {
+    androidx.compose.runtime.LaunchedEffect(controlDrawerOpen, settingsOpen) {
         com.example.videocompare.diagnostics.FrameJankSampler.currentSurface = when {
             controlDrawerOpen -> "panel"
-            showSettingsSheet -> "settings"
+            settingsOpen -> "settings"
             else -> "workspace"
         }
     }
@@ -649,7 +638,7 @@ fun CompareScreen(
                 onControlDrawerOpenChange(true)
             },
             onOpenInspect = { onNavigate(AppDestination.INSPECT) },
-            onOpenSettings = { showSettingsSheet = true },
+            onOpenSettings = onOpenSettings,
             onPopoverOpen = { controls.onSourceVolumeOpenChange(null) },
         )
     }
@@ -749,7 +738,7 @@ fun CompareScreen(
                     page = ComparePage.WORKSPACE,
                     sessionName = sessionName,
                     onBack = onReturnHome,
-                    onOpenSettings = { showSettingsSheet = true },
+                    onOpenSettings = onOpenSettings,
                     moreMenuContent = null,
                 )
             }
@@ -838,7 +827,7 @@ fun CompareScreen(
                 page = ComparePage.INSPECT,
                 sessionName = sessionName,
                 onBack = { onNavigate(AppDestination.COMPARE) },
-                onOpenSettings = { showSettingsSheet = true },
+                onOpenSettings = onOpenSettings,
                 moreMenuContent = { closeMore ->
                     DropdownMenuItem(
                         text = { Text("保存参考帧") },
@@ -1033,47 +1022,7 @@ fun CompareScreen(
                 }
             }
     }
-    if (licenseVisible) {
-        AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            onDismissRequest = { licenseVisible = false },
-            title = { Text("开源许可") },
-            text = { Text("本应用基于以下开源库：\n\n· AndroidX Media3 (ExoPlayer)\n· Jetpack Compose\n· Material 3\n\nMedia3 采用 Apache License 2.0。") },
-            confirmButton = { TextButton(onClick = { licenseVisible = false }) { Text("关闭") } },
-        )
-    }
-    if (showSettingsSheet) {
-        Dialog(
-            onDismissRequest = { showSettingsSheet = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            SettingsDialogContent(
-                decoderMode = decoderMode,
-                onDecoderModeChange = onDecoderModeChange,
-                resumeLastState = resumeLastState,
-                onResumeLastStateChange = onResumeLastStateChange,
-                predictiveBackEnabled = predictiveBackEnabled,
-                onPredictiveBackEnabledChange = onPredictiveBackEnabledChange,
-                themeMode = themeMode,
-                onThemeModeChange = onThemeModeChange,
-                palette = palette,
-                onPaletteChange = onPaletteChange,
-                screenOrientation = screenOrientation,
-                onScreenOrientationChange = onScreenOrientationChange,
-                gestureSettings = gestureSettings,
-                onGestureSettingsChange = onGestureSettingsChange,
-                crashReportAvailable = crashReportAvailable,
-                onExportCrashReport = onExportCrashReport,
-                onExportRuntimeLog = onExportRuntimeLog,
-                exportFeedback = exportFeedback,
-                onDismissExportFeedback = onDismissExportFeedback,
-                onOpenLicenses = { licenseVisible = true },
-                onDismiss = { showSettingsSheet = false },
-            )
-        }
-    }
 }
-
 
 @Composable
 private fun VideoWorkspace(

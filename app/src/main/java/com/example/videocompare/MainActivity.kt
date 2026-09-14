@@ -101,6 +101,8 @@ import com.example.videocompare.playback.SyncTelemetryCalculator
 import com.example.videocompare.playback.SourceRole
 import com.example.videocompare.playback.SourceRolePolicy
 import com.example.videocompare.selection.VideoSelection
+import androidx.compose.material3.MaterialTheme
+import com.example.videocompare.ui.theme.SettingsScreen
 import com.example.videocompare.ui.theme.VideoCompareTheme
 import com.example.videocompare.ui.theme.AppPalette
 import com.example.videocompare.ui.theme.ThemeMode
@@ -427,6 +429,18 @@ class MainActivity : ComponentActivity() {
     private var decoderMode by mutableStateOf(DecoderMode.HARDWARE)
     private var displayMode by mutableStateOf(ComparisonDisplayMode.SPLIT)
     private var appDestination by mutableStateOf(AppDestination.PROJECTS)
+
+    /**
+     * 设置整屏页是否打开。
+     *
+     * 由 MainActivity 顶层持有：它是**两个入口（项目库 / 对比页）共用的唯一开关**；
+     * 设置页本身渲染在两层页面之上的顶层覆盖层里（不是 Dialog，也不进 AppDestination）——
+     * 底层页面常驻组合、`PlayerView` 表面不搬迁（仓库硬约束：🚫 不上 NavHost）。
+     */
+    private var settingsOpen by mutableStateOf(false)
+
+    /** 进设置页前是否在播放（关页后按这个恢复；见 openSettings/closeSettings）。 */
+    private var settingsResumePlayback = false
     private var controlDrawerOpen by mutableStateOf(false)
     private var sessionRevision by mutableStateOf(0)
     private var positionJob: Job? = null
@@ -921,10 +935,17 @@ class MainActivity : ComponentActivity() {
                 // 平台侧接管状态悬空→项目库返回「没效果」（7edecb2 实测回归，f8dda21 已验证形状）
                 // 面板打开时不走页面级预测返回：整页会飞出并淡掉（前 20% alpha 归零），
                 // 底层常驻的项目库露出来闪一下，落地才关面板并复位。面板场景退化成普通返回。
-                BackHandler(enabled = !predictiveBackEnabled || controlDrawerOpen, onBack = performBack)
+                // 设置页开着时页面级返回一律让位（见下面 PredictiveBackHandler 同款注释）
+                BackHandler(
+                    enabled = (!predictiveBackEnabled || controlDrawerOpen) && !settingsOpen,
+                    onBack = performBack,
+                )
                 // 项目库根层不拦截（enabled=false）：否则系统 back-to-home 动画被吃掉
+                // ⚠ 必须叠加 !settingsOpen：设置页是**顶层覆盖层**，不是 AppDestination。
+                // 不拦的话系统返回手势会命中这个页面级预测返回 → 底下的对比页被翻走
+                // （设置页还盖在上面），落地后用户看到的是「返回把播放器关了、设置还在」。
                 PredictiveBackHandler(
-                    enabled = predictiveBackEnabled && !controlDrawerOpen &&
+                    enabled = predictiveBackEnabled && !controlDrawerOpen && !settingsOpen &&
                         appDestination != AppDestination.PROJECTS,
                 ) { events ->
                     try {
@@ -962,11 +983,6 @@ class MainActivity : ComponentActivity() {
                 HomeScreen(
                     onSelectVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
                     sessions = homeSessions,
-                    crashReportAvailable = crashReportAvailable,
-                    onExportCrashReport = ::exportCrashReport,
-                    onExportRuntimeLog = ::exportRuntimeLog,
-                    exportFeedback = exportFeedback,
-                    onDismissExportFeedback = { exportFeedback = null },
                     onRestoreRecentSession = { session ->
                         if (SessionRestorePolicy.restoreAfterUserSelection()) restoreSession(session)
                     },
@@ -978,28 +994,7 @@ class MainActivity : ComponentActivity() {
                         sessionStore.rename(session.id, name)
                         sessionRevision++
                     },
-                    themeMode = themeMode,
-                    onThemeModeChange = { mode ->
-                        themeMode = mode
-                        getPreferences(MODE_PRIVATE).edit().putString("theme_mode", mode.name).apply()
-                    },
-                    palette = palette,
-                    onPaletteChange = { p ->
-                        palette = p
-                        getPreferences(MODE_PRIVATE).edit().putString("app_palette", p.name).apply()
-                    },
-                    screenOrientation = screenOrientationPref,
-                    onScreenOrientationChange = ::setOrientationPref,
-                    gestureSettings = gestureSettings,
-                    // 从项目库打开设置页也要能改手势开关。原先只传了 gestureSettings、漏了这个回调，
-                    // HomeScreen 用的是默认空实现 → 开关点了没反应（真机报障「手势各个功能无法打开关闭」）。
-                    onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
-                    decoderMode = decoderMode,
-                    onDecoderModeChange = ::applyDecoderMode,
-                    resumeLastState = resumeLastState,
-                    onResumeLastStateChange = ::persistResumeLastState,
-                    predictiveBackEnabled = predictiveBackEnabled,
-                    onPredictiveBackEnabledChange = ::persistPredictiveBack,
+                    onOpenSettings = ::openSettings,
                     // 只在该页可见时才喂消息：HomeScreen 常驻底层、自带一个 SnackbarHost，
                     // 对比页那个也订阅同一个 statusMessage → 同一条提示会被两个宿主同时显示
                     // （以前两条都压在 bottom=24dp 完全重合看不出来，改了避让高度后错位就见两条）
@@ -1089,10 +1084,6 @@ class MainActivity : ComponentActivity() {
                                  if (landscapeNow) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                                  else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                          },
-                         screenOrientation = screenOrientationPref,
-                         onScreenOrientationChange = ::setOrientationPref,
-                         gestureSettings = gestureSettings,
-                         onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
                          resizeMode = videoResizeMode,
                          onResizeModeChange = { videoResizeMode = it },
                          onReloadSource = ::reloadSource,
@@ -1231,29 +1222,13 @@ class MainActivity : ComponentActivity() {
                         onInspectionModeChange = { inspectionMode = it; saveSession() },
                         blinkIntervalMs = blinkIntervalMs,
                         onBlinkIntervalChange = { blinkIntervalMs = it; saveSession() },
-                        decoderMode = decoderMode,
-                        themeMode = themeMode,
-                        onThemeModeChange = { mode ->
-                            themeMode = mode
-                            getPreferences(MODE_PRIVATE).edit().putString("theme_mode", mode.name).apply()
-                        },
-                        palette = palette,
-                        onPaletteChange = { p ->
-                            palette = p
-                            getPreferences(MODE_PRIVATE).edit().putString("app_palette", p.name).apply()
-                        },
-                        crashReportAvailable = crashReportAvailable,
-                        onExportCrashReport = ::exportCrashReport,
-                        onExportRuntimeLog = ::exportRuntimeLog,
-                        exportFeedback = exportFeedback,
-                        onDismissExportFeedback = { exportFeedback = null },
                         displayMode = displayMode,
                         onDisplayModeChange = { displayMode = it; saveSession() },
-                        onDecoderModeChange = ::applyDecoderMode,
-                        resumeLastState = resumeLastState,
-                        onResumeLastStateChange = ::persistResumeLastState,
+                        gestureSettings = gestureSettings,
+                        onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
                         predictiveBackEnabled = predictiveBackEnabled,
-                        onPredictiveBackEnabledChange = ::persistPredictiveBack,
+                        onOpenSettings = ::openSettings,
+                        settingsOpen = settingsOpen,
                         overlayOpacity = overlayOpacity,
                         onOverlayOpacityChange = { overlayOpacity = it },
                         wipePosition = wipePosition,
@@ -1453,10 +1428,55 @@ class MainActivity : ComponentActivity() {
                             saveSession()
                         },
                       )
+                // ── 设置整屏页（顶层覆盖层）─────────────────────────────────────
+                // 为什么盖在最外层而不是进了 AppDestination：设置页没有视频表面可飞，
+                // 插进 flip/预测返回的状态机会让「离场页缩 0.9 + 右移」作用在一张纯设置页上；
+                // 覆盖层则保证项目库/播放器**全程留在组合里**（PlayerView 表面不搬迁 → 不黑帧）。
+                // 打开时暂停全部播放器、关闭时恢复（整屏后视频不可见，继续播只耗解码与电）。
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = settingsOpen,
+                    enter = androidx.compose.animation.fadeIn(),
+                    exit = androidx.compose.animation.fadeOut(),
+                ) {
+                    androidx.compose.material3.Surface(
+                        Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        SettingsScreen(
+                            decoderMode = decoderMode,
+                            onDecoderModeChange = ::applyDecoderMode,
+                            resumeLastState = resumeLastState,
+                            onResumeLastStateChange = ::persistResumeLastState,
+                            predictiveBackEnabled = predictiveBackEnabled,
+                            onPredictiveBackEnabledChange = ::persistPredictiveBack,
+                            themeMode = themeMode,
+                            onThemeModeChange = { mode ->
+                                themeMode = mode
+                                getPreferences(MODE_PRIVATE).edit().putString("theme_mode", mode.name).apply()
+                            },
+                            palette = palette,
+                            onPaletteChange = { p ->
+                                palette = p
+                                getPreferences(MODE_PRIVATE).edit().putString("app_palette", p.name).apply()
+                            },
+                            screenOrientation = screenOrientationPref,
+                            onScreenOrientationChange = ::setOrientationPref,
+                            gestureSettings = gestureSettings,
+                            onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
+                            crashReportAvailable = crashReportAvailable,
+                            onExportCrashReport = ::exportCrashReport,
+                            onExportRuntimeLog = ::exportRuntimeLog,
+                            exportFeedback = exportFeedback,
+                            onDismissExportFeedback = { exportFeedback = null },
+                                onDismiss = { closeSettings() },
+                        )
+                    }
+                }
                 }
             }
         }
     }
+
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putStringArrayList(VIDEO_URIS_KEY, ArrayList(selectedUris.map(Uri::toString)))
@@ -2411,6 +2431,31 @@ class MainActivity : ComponentActivity() {
         showSourceSeekPreview = false
         sourceSeekPreview = null
         sourceSeekPreviewSource = null
+    }
+
+    /**
+     * 打开设置整屏页：暂停全部播放器但**记住进页前的播放意图**，关页后恢复。
+     *
+     * 为什么要暂停：设置页是整屏的，视频完全不可见；继续播只耗解码与电（4 路 4K 尤其明显）。
+     * 为什么恢复而不是一律停：用户「改个配色再接着看」是主路径，回来还得手动再点播放就很烦。
+     */
+    private fun openSettings() {
+        settingsResumePlayback = isPlaying || anySourcePlayingState
+        if (anySourcePlayingState) {
+            coordinator.pauseAll()
+            isPlaying = false
+            playCommandIssued = false
+        }
+        settingsOpen = true
+    }
+
+    /** 关闭设置页：只在进页前确实在播时才自动续播（进页前是暂停态就保持暂停）。 */
+    private fun closeSettings() {
+        settingsOpen = false
+        if (settingsResumePlayback) {
+            settingsResumePlayback = false
+            togglePlayback()
+        }
     }
 
     private fun togglePlayback() {

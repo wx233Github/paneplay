@@ -52,7 +52,7 @@ class SettingsDialogLayoutTest {
         composeRule.setContent {
             VideoCompareTheme(themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT, palette = palette) {
                 Box(Modifier.fillMaxSize()) {
-                    SettingsDialogContent(
+                    SettingsScreen(
                         gestureSettings = gestureSettings,
                         onGestureSettingsChange = {},
                         decoderMode = DecoderMode.HARDWARE,
@@ -72,7 +72,6 @@ class SettingsDialogLayoutTest {
                         onExportRuntimeLog = {},
                         exportFeedback = exportFeedback,
                         onDismissExportFeedback = {},
-                        onOpenLicenses = {},
                         onDismiss = {},
                     )
                 }
@@ -145,7 +144,7 @@ class SettingsDialogLayoutTest {
             SettingsGroup.APPEARANCE to "屏幕方向",
             SettingsGroup.GESTURES to "轻按两下的时间延迟",
             SettingsGroup.DIAGNOSTICS to "崩溃报告",
-            SettingsGroup.ABOUT to "开源许可",
+            SettingsGroup.ABOUT to "版本",
         )
         // 逐页开关：每次先回首页再进下一组，确认「这一组的内容」出现且「上一组的内容」不在
         var previous: String? = null
@@ -182,7 +181,7 @@ class SettingsSegmentGeometryTest {
         composeRule.setContent {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
-                    SettingsDialogContent(
+                    SettingsScreen(
                         gestureSettings = com.example.videocompare.playback.GestureSettings(),
                         onGestureSettingsChange = {},
                         decoderMode = DecoderMode.HARDWARE,
@@ -202,7 +201,6 @@ class SettingsSegmentGeometryTest {
                         onExportRuntimeLog = {},
                         exportFeedback = null,
                         onDismissExportFeedback = {},
-                        onOpenLicenses = {},
                         onDismiss = {},
                     )
                 }
@@ -328,7 +326,7 @@ class SettingsDialogNarrowLayoutTest {
             ) {
                 VideoCompareTheme {
                     Box(Modifier.fillMaxSize()) {
-                        SettingsDialogContent(
+                        SettingsScreen(
                             gestureSettings = com.example.videocompare.playback.GestureSettings(),
                             onGestureSettingsChange = {},
                             decoderMode = DecoderMode.HARDWARE,
@@ -348,8 +346,7 @@ class SettingsDialogNarrowLayoutTest {
                             onExportRuntimeLog = {},
                             exportFeedback = null,
                             onDismissExportFeedback = {},
-                            onOpenLicenses = {},
-                            onDismiss = {},
+                                onDismiss = {},
                         )
                     }
                 }

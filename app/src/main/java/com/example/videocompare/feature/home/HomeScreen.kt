@@ -73,7 +73,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.videocompare.feature.compare.WorkspaceLayout
 import com.example.videocompare.ui.theme.AppPalette
-import com.example.videocompare.ui.theme.SettingsDialogContent
 import com.example.videocompare.ui.theme.TopLevelSnackbarHost
 import com.example.videocompare.ui.theme.ThemeMode
 import com.example.videocompare.session.ComparisonSession
@@ -89,36 +88,17 @@ import kotlinx.coroutines.withContext
 fun HomeScreen(
     onSelectVideos: () -> Unit,
     sessions: List<ComparisonSession>,
-    crashReportAvailable: Boolean,
-    onExportCrashReport: () -> Unit,
-    onExportRuntimeLog: () -> Unit,
-    exportFeedback: String?,
-    onDismissExportFeedback: () -> Unit,
     onRestoreRecentSession: (ComparisonSession) -> Unit,
     onDeleteSession: (ComparisonSession) -> Unit,
     onRenameSession: (ComparisonSession, String) -> Unit,
-    themeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit,
-    palette: AppPalette,
-    onPaletteChange: (AppPalette) -> Unit,
-    screenOrientation: Int,
-    onScreenOrientationChange: (Int) -> Unit,
     /** 视频表面手势开关（设置页「手势」分组）；不可给默认值：漏传必须编译失败 */
-    gestureSettings: com.example.videocompare.playback.GestureSettings,
-    onGestureSettingsChange: (com.example.videocompare.playback.GestureSettings) -> Unit,
-    decoderMode: com.example.videocompare.playback.DecoderMode,
-    onDecoderModeChange: (com.example.videocompare.playback.DecoderMode) -> Unit,
-    resumeLastState: Boolean = false,
-    onResumeLastStateChange: (Boolean) -> Unit = {},
-    predictiveBackEnabled: Boolean = false,
-    onPredictiveBackEnabledChange: (Boolean) -> Unit = {},
     statusMessage: String?,
     onDismissStatus: () -> Unit,
+    /** 设置整屏页由 MainActivity 顶层覆盖层渲染；本页只把入口接到同一个开关。 */
+    onOpenSettings: () -> Unit,
 ) {
     val layout = WorkspaceLayout.forWidth(LocalConfiguration.current.screenWidthDp)
     val snackbarHostState = remember { SnackbarHostState() }
-    var showThemeSheet by remember { mutableStateOf(false) }
-    var licenseVisible by remember { mutableStateOf(false) }
     val sortedSessions = remember(sessions) {
         sessions.sortedByDescending { it.updatedAtMs }
     }
@@ -138,7 +118,7 @@ fun HomeScreen(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {},
         topBar = {
-            ProjectBrandTopBar(onSettings = { showThemeSheet = true })
+            ProjectBrandTopBar(onSettings = onOpenSettings)
         },
     ) { insets ->
         // 横屏内容限宽居中，消除右侧大片空缺；定宽 min(屏宽-32, 640)，
@@ -173,45 +153,6 @@ fun HomeScreen(
             }
         }
     }
-    }
-    if (licenseVisible) {
-        AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            onDismissRequest = { licenseVisible = false },
-            title = { Text("开源许可") },
-            text = { Text("本应用基于以下开源库：\n\n· AndroidX Media3 (ExoPlayer)\n· Jetpack Compose\n· Material 3\n\nMedia3 采用 Apache License 2.0。") },
-            confirmButton = { TextButton(onClick = { licenseVisible = false }) { Text("关闭") } },
-        )
-    }
-    if (showThemeSheet) {
-        Dialog(
-            onDismissRequest = { showThemeSheet = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            SettingsDialogContent(
-                decoderMode = decoderMode,
-                onDecoderModeChange = onDecoderModeChange,
-                resumeLastState = resumeLastState,
-                onResumeLastStateChange = onResumeLastStateChange,
-                predictiveBackEnabled = predictiveBackEnabled,
-                onPredictiveBackEnabledChange = onPredictiveBackEnabledChange,
-                themeMode = themeMode,
-                onThemeModeChange = onThemeModeChange,
-                palette = palette,
-                onPaletteChange = onPaletteChange,
-                screenOrientation = screenOrientation,
-                onScreenOrientationChange = onScreenOrientationChange,
-                gestureSettings = gestureSettings,
-                onGestureSettingsChange = onGestureSettingsChange,
-                crashReportAvailable = crashReportAvailable,
-                onExportCrashReport = onExportCrashReport,
-                onExportRuntimeLog = onExportRuntimeLog,
-                exportFeedback = exportFeedback,
-                onDismissExportFeedback = onDismissExportFeedback,
-                onOpenLicenses = { licenseVisible = true },
-                onDismiss = { showThemeSheet = false },
-            )
-        }
     }
     // UI-21：窗口级顶层通知，浮在弹窗之上（基准 z-index 40）
     TopLevelSnackbarHost(snackbarHostState)

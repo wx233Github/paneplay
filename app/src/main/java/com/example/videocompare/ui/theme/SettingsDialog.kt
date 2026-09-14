@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -22,17 +24,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.videocompare.BuildConfig
 import com.example.videocompare.diagnostics.RuntimeLog
@@ -86,11 +91,18 @@ enum class SettingsGroup(val title: String, val summary: String, val icon: Image
     APPEARANCE("外观", "明暗模式、配色方案、屏幕方向", Icons.Default.Palette),
     GESTURES("手势", "音量、亮度、进退、缩放、双击", Icons.Default.TouchApp),
     DIAGNOSTICS("诊断", "崩溃报告、运行日志", Icons.Default.BugReport),
-    ABOUT("关于", "版本、开源许可", Icons.Default.Info),
+    ABOUT("关于", "版本与构建变体", Icons.Default.Info),
 }
 
 /**
- * 共享设置弹窗内容：**首页（一卡一类的导航列表）+ 二级页**，首页与播放页唯一的设置实现。
+ * 设置**整屏页**（首页 = 分类列表 → 二级页），项目库与播放器共用的唯一设置实现。
+ *
+ * 形态（2026-09-14 二次改造）：官方 [Android 设置指引](https://developer.android.com/design/ui/mobile/guides/patterns/settings)
+ * 明确「15 项以上要收进二级页」「用容器分组而不是靠留白分隔」，AOSP 指引则写明
+ * 「字段多时用 **full-screen dialog**」——所以这不是「弹窗调大」，是**整屏页面**：
+ * 铺满全屏、顶部 `TopAppBar`（首页 =「设置」+ 关闭；二级页 =「← 组名」）、
+ * 内容在宽屏上限宽居中（官方：「不要让单栏设置项拉满全宽」）。
+ * 🚫 不要退回 520dp 浮层：20 项设置塞进浮层必然要滚动 + 底部固定按钮，是两层壳。
  *
  * 形态 2026-09-14 按参考图重做：导航首页 → 二级页；组内容装在 `surfaceContainerHigh`
  * 圆角卡里（原先是无框小标题靠留白分段）。弹窗外壳不变：520dp 宽度上限、88dvh 内滚、
@@ -104,8 +116,9 @@ enum class SettingsGroup(val title: String, val summary: String, val icon: Image
  * `GesturesSection`/`DiagnosticsSection`/`AboutSection`），不要在这里再抄一遍。
  * 宿主调用点：`HomeScreen:191`、`CompareScreen:1050`。
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsDialogContent(
+fun SettingsScreen(
     decoderMode: DecoderMode,
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
@@ -126,10 +139,8 @@ fun SettingsDialogContent(
     onExportRuntimeLog: () -> Unit,
     exportFeedback: String?,
     onDismissExportFeedback: () -> Unit,
-    onOpenLicenses: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
     // 位置轮询降频门控（见 SettingsVisibility 注释）：挂在最外层，切子页不撤销
     DisposableEffect(Unit) {
         SettingsVisibility.isOpen = true
@@ -142,93 +153,107 @@ fun SettingsDialogContent(
     LaunchedEffect(exportFeedback) { recording = RuntimeLog.enabled }
 
     var currentGroup by remember { mutableStateOf<SettingsGroup?>(null) }
-    // 二级页的返回 = 回首页；首页再返回才交给系统关闭弹窗（弹窗本体的 onDismissRequest）
-    BackHandler(enabled = currentGroup != null) { currentGroup = null }
+    // 二级页的返回 = 回首页；首页再返回才关闭设置页（与顶栏返回箭头同一条路径）
+    BackHandler { if (currentGroup == null) onDismiss() else currentGroup = null }
 
-    Surface(
-        modifier = Modifier
-            // 基准 .dialog 宽 min(520px, 100vw-24px)：两侧各留 12dp
-            .padding(horizontal = 12.dp)
-            // widthIn 必须在 fillMaxWidth 之前：反序时 fillMaxWidth 的最小宽与 max 冲突、min 赢，
-            // 横屏会撑到 1200dp+ 溢出屏幕
-            .widthIn(max = 520.dp)
-            .fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-    ) {
-        Column(Modifier.heightIn(max = maxDialogHeight)) {
-            Crossfade(
-                targetState = currentGroup,
-                animationSpec = tween(180),
-                modifier = Modifier.weight(1f, fill = false),
-                label = "settingsPage",
-            ) { group ->
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (group == null) {
-                        SettingsHome(onOpen = { currentGroup = it })
-                    } else {
-                        SettingsSubPage(
-                            group = group,
-                            onBack = { currentGroup = null },
-                            decoderMode = decoderMode,
-                            onDecoderModeChange = onDecoderModeChange,
-                            resumeLastState = resumeLastState,
-                            onResumeLastStateChange = onResumeLastStateChange,
-                            predictiveBackEnabled = predictiveBackEnabled,
-                            onPredictiveBackEnabledChange = onPredictiveBackEnabledChange,
-                            themeMode = themeMode,
-                            onThemeModeChange = onThemeModeChange,
-                            palette = palette,
-                            onPaletteChange = onPaletteChange,
-                            screenOrientation = screenOrientation,
-                            onScreenOrientationChange = onScreenOrientationChange,
-                            gestureSettings = gestureSettings,
-                            onGestureSettingsChange = onGestureSettingsChange,
-                            crashReportAvailable = crashReportAvailable,
-                            onExportCrashReport = onExportCrashReport,
-                            onExportRuntimeLog = onExportRuntimeLog,
-                            recording = recording,
-                            onRecordingChange = { recording = it },
-                            onOpenLicenses = onOpenLicenses,
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text(currentGroup?.title ?: "设置") },
+                navigationIcon = {
+                    IconButton(
+                        onClick = { if (currentGroup == null) onDismiss() else currentGroup = null },
+                    ) {
+                        Icon(
+                            if (currentGroup == null) Icons.Default.Close
+                            else Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = if (currentGroup == null) "关闭设置" else "返回设置",
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-                }
-            }
-            // 导出反馈所在的诊断子页自己显示（留在 Dialog 窗口内，不能用 Popup/Snackbar：
-            // 层级低于 Dialog 窗口，设置页开着时提示会被整个盖住等于没提示）
-            if (currentGroup == SettingsGroup.DIAGNOSTICS && exportFeedback != null) {
-                Text(
-                    exportFeedback,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp)
-                        .padding(horizontal = 18.dp),
-                )
-            }
-            // 「完成」固定底部（footer），内容超高时不再被滚动吞掉；两层都在
-            Row(
-                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 18.dp).padding(horizontal = 18.dp),
-                horizontalArrangement = Arrangement.End,
+                },
+            )
+        },
+    ) { insets ->
+        // 宽屏限宽居中：官方「不要让单栏设置项拉满全宽」；竖屏不足 640 自然回退原宽
+        Row(
+            Modifier.fillMaxSize().padding(insets),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxHeight()
+                    .width((LocalConfiguration.current.screenWidthDp - 24).dp.coerceAtMost(640.dp))
+                    .verticalScroll(rememberScrollState()),
             ) {
-                Button(onClick = onDismiss) { Text("完成") }
+                Crossfade(
+                    targetState = currentGroup,
+                    animationSpec = tween(180),
+                    label = "settingsPage",
+                ) { group ->
+                    Column {
+                        if (group == null) {
+                            SettingsHome(onOpen = { currentGroup = it })
+                        } else {
+                            SettingsSubPage(
+                                group = group,
+                                decoderMode = decoderMode,
+                                onDecoderModeChange = onDecoderModeChange,
+                                resumeLastState = resumeLastState,
+                                onResumeLastStateChange = onResumeLastStateChange,
+                                predictiveBackEnabled = predictiveBackEnabled,
+                                onPredictiveBackEnabledChange = onPredictiveBackEnabledChange,
+                                themeMode = themeMode,
+                                onThemeModeChange = onThemeModeChange,
+                                palette = palette,
+                                onPaletteChange = onPaletteChange,
+                                screenOrientation = screenOrientation,
+                                onScreenOrientationChange = onScreenOrientationChange,
+                                gestureSettings = gestureSettings,
+                                onGestureSettingsChange = onGestureSettingsChange,
+                                crashReportAvailable = crashReportAvailable,
+                                onExportCrashReport = onExportCrashReport,
+                                onExportRuntimeLog = onExportRuntimeLog,
+                                recording = recording,
+                                onRecordingChange = { recording = it },
+                            )
+                        }
+                    }
+                }
+                // 导出反馈写在这一页里（不用 Snackbar/Popup：那两种宿主在设置页之上层级更乱，
+                // 且验收要求「反馈必须真的看得见」）
+                if (currentGroup == SettingsGroup.DIAGNOSTICS && exportFeedback != null) {
+                    Text(
+                        exportFeedback,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 10.dp).padding(horizontal = 18.dp),
+                    )
+                }
+                // 版本号放首页页脚：排查「手上是哪个包」时第一屏就能看到（设置页是唯一入口）。
+                // 原先「关于」组里也有一次，等于同一事实写两处，故只留页脚。
+                if (currentGroup == null) {
+                    Text(
+                        "观澜 " + buildVariantLabel(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                    )
+                }
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
 }
 
-/** 设置首页：一段一类的分段列表，整段可点。 */
+/** 设置首页：一段一类的分段列表，整段可点。标题在顶栏，页内不再重复。 */
 @Composable
 private fun SettingsHome(onOpen: (SettingsGroup) -> Unit) {
-    Text(
-        "设置",
-        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 8.dp),
-    )
     // ⚠ 必须走 SettingsSegmentColumn（带 3dp 段间距）：直接塞进普通 Column 时段与段相连，
     // 只有相邻边界抗锯齿的一线浅色，看起来仍是一整块——「首末大圆角、中间小圆角」就白做了
-    Column(Modifier.padding(horizontal = 12.dp)) {
+    Column(Modifier.padding(top = 8.dp)) {
         SettingsSegmentColumn {
             SettingsGroup.entries.forEachIndexed { index, group ->
                 SettingsSegment(index = index, count = SettingsGroup.entries.size, onClick = { onOpen(group) }) {
@@ -263,7 +288,6 @@ private fun SettingsHome(onOpen: (SettingsGroup) -> Unit) {
 @Composable
 private fun SettingsSubPage(
     group: SettingsGroup,
-    onBack: () -> Unit,
     decoderMode: DecoderMode,
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
@@ -283,22 +307,8 @@ private fun SettingsSubPage(
     onExportRuntimeLog: () -> Unit,
     recording: Boolean,
     onRecordingChange: (Boolean) -> Unit,
-    onOpenLicenses: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 6.dp, end = 18.dp, top = 8.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回设置", modifier = Modifier.size(20.dp))
-        }
-        Text(
-            group.title,
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.weight(1f),
-        )
-    }
-    Column(Modifier.padding(horizontal = 12.dp)) {
+    Column(Modifier.padding(top = 8.dp)) {
         when (group) {
             SettingsGroup.PLAYBACK -> PlaybackSection(
                 decoderMode, onDecoderModeChange,
@@ -314,7 +324,7 @@ private fun SettingsSubPage(
                 crashReportAvailable, onExportCrashReport, onExportRuntimeLog,
                 recording, onRecordingChange,
             )
-            SettingsGroup.ABOUT -> AboutSection(onOpenLicenses)
+            SettingsGroup.ABOUT -> AboutSection()
         }
     }
 }
@@ -542,10 +552,21 @@ private fun DiagnosticRow(label: String, trailing: @Composable () -> Unit) {
     }
 }
 
+/**
+ * 关于页：**只剩版本号**。
+ *
+ * 「开源许可」整行在本次改造里删除——它原来是一个挂在设置弹窗里的 `AlertDialog`，而
+ * [SettingsScreen] 已经不是 Dialog（是整屏页），再挂窗口级弹窗就要多一套宿主；且官方指引
+ * 明确「不要在设置里放许可信息」。当前依赖只有 AndroidX Media3 / Compose / Material 3，
+ * 三者都是 Apache-2.0 且不要求应用内展示许可文本。
+ *
+ * ⚠ 版本号在**首页页脚**（排查「手上是哪个包」要第一屏可见），这里保留同一行的目的是给
+ * 二级页一个稳定锚点（`AboutSection` 只有一项时不要把整组做成空页）。
+ */
 @Composable
-private fun AboutSection(onOpenLicenses: () -> Unit) {
+private fun AboutSection() {
     SettingsSegmentColumn {
-        SettingsSegment(index = 0, count = 2) {
+        SettingsSegment(index = 0, count = 1) {
             DiagnosticRow(label = "版本") {
                 Text(
                     buildVariantLabel(),
@@ -553,11 +574,6 @@ private fun AboutSection(onOpenLicenses: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontFamily = FontFamily.Monospace,
                 )
-            }
-        }
-        SettingsSegment(index = 1, count = 2) {
-            DiagnosticRow(label = "开源许可") {
-                TextButton(onClick = onOpenLicenses) { Text("查看") }
             }
         }
     }

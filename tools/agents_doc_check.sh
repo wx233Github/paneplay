@@ -92,8 +92,7 @@ done <<'TABLE'
 标识层水平内缩|OverlayHorizontalInset = 10.dp|feature/compare/CompareScreen.kt|OverlayHorizontalInset = 10.dp
 性能条上提量|PerformanceStripOverlapOffset = \(-11\).dp|feature/compare/CompareScreen.kt|PerformanceStripOverlapOffset = \(-11\).dp
 工具条胶囊宽上限|宽屏上限 560dp|feature/compare/CompareScreen.kt|ToolbarCapsuleMaxWidth = 560.dp
-设置弹窗宽上限|520dp 宽上限|ui/theme/SettingsDialog.kt|widthIn\(max = 520.dp\)
-设置弹窗高上限|88dvh|ui/theme/SettingsDialog.kt|screenHeightDp \* 0.88f
+设置页宽上限|限宽 640dp|ui/theme/SettingsDialog.kt|coerceAtMost\(640.dp\)
 设置页配色数量|一行 5 个圆形色点|ui/theme/Theme.kt|^\s*ROSE\("玫红"\);$
 设置页色点尺寸|44dp 圆点|ui/theme/PaletteSwatch.kt|\.size\(44\.dp\)
 返回预热超时|250ms|navigation/PredictiveBackMotion.kt|SURFACE_WARM_TIMEOUT_MS = 250L
