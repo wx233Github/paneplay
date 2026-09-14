@@ -15,3 +15,6 @@ captures/
 
 # 原型预览（本地服务器产物，不入库）
 ui-preview/
+
+# playwright-mcp 会话产物（截图/snapshot，不入库）
+.playwright-mcp/
