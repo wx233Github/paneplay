@@ -202,35 +202,30 @@ FrameMetrics（UI Janky）未接，产品以解码 fps 为主指标——**再�
 
 ## 构建与测试
 
-> `--max-workers=2` 的含义：限 **Gradle 同时跑的任务数**，防止 `mergeExtDex` 这类任务并发叠加被静默中断。本机 `nproc = 2`，传与不传都是 2——它的价值是**不依赖环境默认值**（换机器或有人改了 `gradle.properties` 时才有实际约束）。它**只约束 Gradle 构建/测试命令**，与 agent 一次发几条 bash、读几个文件无关。**不要把两个 Gradle 命令并发跑**（两个 daemon 叠加会重新触发 OOM）。
+> **本机 `nproc = 2`，Gradle 默认就是 2 workers（`maxWorkerCount` 探针实测：传与不传都是 2）**，所以命令里不必再写 `--max-workers=2`——它是「本机内存 1.9G，别让任务并发叠加」的防御性声明，只在换到多核机器、或有人改了 `gradle.properties` 时才需要显式加回。**真正要守的纪律是：不要把两个 Gradle 命令并发跑**（两个 daemon 叠加会 OOM）。
 
 ```bash
 # **日常真机开发 / 性能验证（默认用它）**：非 debuggable（= release 的 AOT 路径与 baseline profile）+ 不混淆（类名保留，`hot` 行与栈追踪可用）
-#   + 不混淆（类名保留，MainThreadSampler 的 `hot` 行与栈追踪可用）
-./gradlew assemblePerf -PtargetAbi=arm64-v8a --max-workers=2
+./gradlew assemblePerf -PtargetAbi=arm64-v8a
 
 # 仅在确实需要 debuggable 时才用（附加 JDWP / `adb shell run-as` 读应用文件）；
 #   debuggable=true，性能读数失真，不得据此判断卡顿
-./gradlew assembleQuick -PtargetAbi=arm64-v8a --max-workers=2
+./gradlew assembleQuick -PtargetAbi=arm64-v8a
 
 # 交付分发（压缩 + 资源收缩，最终产物；R8 后类名被重命名，追不了栈）
-./gradlew assembleRelease -PtargetAbi=arm64-v8a --max-workers=2
+./gradlew assembleRelease -PtargetAbi=arm64-v8a
 
-# 单元测试（一律用它；testQuickUnitTest 已废弃——前者是它的严格超集且耗时几乎相同）
-
-
-./gradlew testDebugUnitTest --max-workers=2
-
-#   src/test/ 是变体无关的：两个变体都会跑它，差别只在 testDebug/ 那 10 个渲染类。
+# 单元测试（一律用它；testQuickUnitTest 已废弃——前者是它的严格超集且耗时几乎相同；
+#   src/test/ 是变体无关的：两个变体都会跑它，差别只在 testDebug/ 那 10 个渲染类）
+./gradlew testDebugUnitTest
 
 # 重组可跳过性报告（无需真机）：产出 app/build/compose_compiler/
 # 看 app_quick-composables.txt：`restartable skippable` 后面列出的 unstable/unused 参数
-./gradlew compileQuickKotlin --max-workers=2 --rerun-tasks
+./gradlew compileQuickKotlin --rerun-tasks
 
 # 离线出图（无需真机）：控制面板/工具条等 Compose 组件渲染成 png，出图在 app/build/roborazzi/
-# ⚠ 必须用 **debug** 变体：只有 debug 才带 ui-test-manifest 的 ComponentActivity；
-#   用 testQuickUnitTest 会报「Unable to resolve activity for Intent … ComponentActivity」
-./gradlew testDebugUnitTest --tests "*ControlPanelLayoutTest*" --max-workers=2 -Proborazzi.test.record=true
+# ⚠ 必须用 **debug** 变体：只有 debug 才带 ui-test-manifest 的 ComponentActivity
+./gradlew testDebugUnitTest --tests "*ControlPanelLayoutTest*" -Proborazzi.test.record=true
 ```
 
 > **测试分层纪律（2026-09-13）**：出图（给眼睛看）与门（给机器判）分开，不得混写。

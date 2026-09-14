@@ -4,18 +4,18 @@
 
 ## 前置环境
 
-- JDK 17、Android SDK（已装 `platforms/android-35`、`android-36`、`build-tools/34.0.0`、`35.0.0`、`platform-tools`）
+- JDK 17、Android SDK（已装 `platforms/android-36`、`build-tools/34.0.0`、`35.0.0`、`platform-tools`）
 - 项目 `compileSdk = 36` / `targetSdk = 35` / `minSdk = 29`
 - SDK 路径 `/opt/android-sdk`，环境变量见 `/etc/profile.d/android-env.sh`（**新终端需 `source` 它**，否则报 `SDK location not found`）
-- 内存：本机 1.9G，`gradle.properties` 已限 Gradle daemon 1024m / Kotlin daemon 768m，**构建命令一律加 `--max-workers=2`**
+- 内存：本机 1.9G，`gradle.properties` 已限 Gradle daemon 1024m / Kotlin daemon 768m；本机 `nproc=2`，Gradle 默认即 2 workers，命令无需再写 `--max-workers=2`
 
-> `--max-workers=2` 只限制 **Gradle 同时执行的任务数**，不是通用的「并发上限」。但**不要同时跑两个 Gradle 命令**（两个 daemon 叠加会 OOM）。
+> `--max-workers=2` 只限制 **Gradle 同时执行的任务数**（本机等于默认值），不是通用的「并发上限」。**不要同时跑两个 Gradle 命令**（两个 daemon 叠加会 OOM）。
 > 构建后若 `free -h` 看着紧张，先 `./gradlew --stop && pkill -f KotlinCompileDaemon`——实测能追回 800MB+ 常驻与 2.4GB swap。
 
 ## 日常真机迭代（默认）
 
 ```bash
-./gradlew assemblePerf -PtargetAbi=arm64-v8a --max-workers=2
+./gradlew assemblePerf -PtargetAbi=arm64-v8a
 ```
 
 产物 `app/build/outputs/apk/perf/app-arm64-v8a-perf.apk`。
@@ -25,7 +25,7 @@
 ## 交付分发
 
 ```bash
-./gradlew assembleRelease -PtargetAbi=arm64-v8a --max-workers=2
+./gradlew assembleRelease -PtargetAbi=arm64-v8a
 ```
 
 产物 `app/build/outputs/apk/release/app-arm64-v8a-release.apk`。R8 会重命名类，追不了栈。
@@ -38,7 +38,7 @@
 ## 单元测试
 
 ```bash
-./gradlew testDebugUnitTest --max-workers=2
+./gradlew testDebugUnitTest
 ```
 
 当前 **300 项**（含 1 项刻意 `@Ignore` 的已知缺陷记录）。
@@ -48,7 +48,7 @@
 ## 离线出图（无需真机）
 
 ```bash
-./gradlew testDebugUnitTest --tests "*PreviewRenderTest*" --max-workers=2 -Proborazzi.test.record=true
+./gradlew testDebugUnitTest --tests "*PreviewRenderTest*" -Proborazzi.test.record=true
 ```
 
 出图在 `app/build/roborazzi/`。⚠ 必须用 **debug** 变体（只有它带 `ui-test-manifest` 的 `ComponentActivity`）。

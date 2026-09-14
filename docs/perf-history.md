@@ -136,9 +136,13 @@ Compose 带源码信息，界面普遍慢 2~4 倍。换 `perf`/`release`（非 d
 
 ## 八、跑不掉的约束（供决策时对照）
 
-- 本机内存 1.9G（`MemTotal: 2014856 kB`），多 worker 全量构建会在 `mergeExtDex*` 阶段被静默中断
-  （无 `BUILD SUCCESSFUL`、APK 摘要不变）。`--max-workers=2` 在本机等于默认值（`nproc=2`，
-  用 `gradle.startParameter.maxWorkerCount` 探针实测：不传 = 2），保留它是**不依赖环境默认值**。
+- 本机内存 1.9G（`MemTotal: 2014856 kB`）。**「多 worker 全量构建会在 `mergeExtDex*` 被静默中断」
+  （无 `BUILD SUCCESSFUL`、APK 摘要不变）是 2026-09-11 的现象，当时的 swap 只有 2G**；
+  2026-09-14 扩到 4GB 后，用不传 `--max-workers` 的 `assemblePerf --rerun-tasks` 复测**成功**
+  （3m1s）——即该现象当前未复现，别再当成必然会发生的事来规划构建。
+- `--max-workers=2` 在本机等于默认值：`nproc=2`，`gradle.startParameter.maxWorkerCount` 探针实测
+  **不传 = 2**（另用最小 Gradle 工程独立复现该读数）。它的价值只是「不依赖环境默认值」，不是并行上限，
+  与 agent 一次发几条 bash 无关。
 - `free -h` 的 `available` 才是可用内存：本机 `Cached` 常年 300~400M，`MemFree 88M` 而 `MemAvailable 303M`。
 - 唯一验证回路是用户手动装 APK（VPS 无 adb/设备）——每条未验证的结论都换一次用户往返，所以
   math/logic 先跑单测、性能类先取运行日志读数，再宣称修好。

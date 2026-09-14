@@ -45,3 +45,6 @@ toolbarBottomPx
 # —— ABI 名 ——
 x86
 x86_64
+
+# —— Gradle API ——
+maxWorkerCount
