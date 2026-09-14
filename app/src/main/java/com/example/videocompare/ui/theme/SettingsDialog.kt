@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -217,7 +218,7 @@ fun SettingsDialogContent(
     }
 }
 
-/** 设置首页：一卡一类，整行可点。 */
+/** 设置首页：一段一类的分段列表，整段可点。 */
 @Composable
 private fun SettingsHome(onOpen: (SettingsGroup) -> Unit) {
     Text(
@@ -225,41 +226,35 @@ private fun SettingsHome(onOpen: (SettingsGroup) -> Unit) {
         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
         modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 8.dp),
     )
+    // ⚠ 必须走 SettingsSegmentColumn（带 3dp 段间距）：直接塞进普通 Column 时段与段相连，
+    // 只有相邻边界抗锯齿的一线浅色，看起来仍是一整块——「首末大圆角、中间小圆角」就白做了
     Column(Modifier.padding(horizontal = 12.dp)) {
-        SettingsGroup.entries.forEach { group ->
-            SettingsNavCard(group, onOpen = { onOpen(group) })
-        }
-    }
-}
-
-@Composable
-private fun SettingsNavCard(group: SettingsGroup, onOpen: () -> Unit) {
-    Surface(
-        onClick = onOpen,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Row(
-            Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(group.icon, null, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(group.title, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    group.summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        SettingsSegmentColumn {
+            SettingsGroup.entries.forEachIndexed { index, group ->
+                SettingsSegment(index = index, count = SettingsGroup.entries.size, onClick = { onOpen(group) }) {
+                    Row(
+                        Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(group.icon, null, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(group.title, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                group.summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForwardIos,
+                            null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowForwardIos,
-                null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
         }
     }
 }
@@ -304,43 +299,78 @@ private fun SettingsSubPage(
         )
     }
     Column(Modifier.padding(horizontal = 12.dp)) {
-        SettingsCard {
-            when (group) {
-                SettingsGroup.PLAYBACK -> PlaybackSection(
-                    decoderMode, onDecoderModeChange,
-                    resumeLastState, onResumeLastStateChange,
-                    predictiveBackEnabled, onPredictiveBackEnabledChange,
-                )
-                SettingsGroup.APPEARANCE -> AppearanceSection(
-                    themeMode, onThemeModeChange, palette, onPaletteChange,
-                    screenOrientation, onScreenOrientationChange,
-                )
-                SettingsGroup.GESTURES -> GesturesSection(gestureSettings, onGestureSettingsChange)
-                SettingsGroup.DIAGNOSTICS -> DiagnosticsSection(
-                    crashReportAvailable, onExportCrashReport, onExportRuntimeLog,
-                    recording, onRecordingChange,
-                )
-                SettingsGroup.ABOUT -> AboutSection(onOpenLicenses)
-            }
+        when (group) {
+            SettingsGroup.PLAYBACK -> PlaybackSection(
+                decoderMode, onDecoderModeChange,
+                resumeLastState, onResumeLastStateChange,
+                predictiveBackEnabled, onPredictiveBackEnabledChange,
+            )
+            SettingsGroup.APPEARANCE -> AppearanceSection(
+                themeMode, onThemeModeChange, palette, onPaletteChange,
+                screenOrientation, onScreenOrientationChange,
+            )
+            SettingsGroup.GESTURES -> GesturesSection(gestureSettings, onGestureSettingsChange)
+            SettingsGroup.DIAGNOSTICS -> DiagnosticsSection(
+                crashReportAvailable, onExportCrashReport, onExportRuntimeLog,
+                recording, onRecordingChange,
+            )
+            SettingsGroup.ABOUT -> AboutSection(onOpenLicenses)
         }
     }
 }
 
 /**
- * 分组卡片：整组一块 `surfaceContainerHigh` 圆角容器。
+ * 设置列表的「段」：**首段圆上两角、末段圆下两角，中间段四角都是 4dp**。
  *
- * 组标题**进卡内**左上（参考图形态）——原先是无框小标题靠留白分段，那套在卡片分组下会
- * 出现「标题飘在卡外、卡看起来没有名字」的问题。
+ * 来自参考图的实测（`img01`，1440 宽 / 3x，用最小二乘拟合圆角半径）：段间距 8px =
+ * **2.7dp**，首段上角 / 末段下角 **≈18dp**（raw 55px），中间所有角 **≈6dp**（raw 18px）。
+ * 也就是说整屏读起来是**一条列表被细缝分成若干段**，而不是一叠各自独立的卡片——每张卡都给自己画 24dp 圆角时，视觉上会散成
+ * 5 张浮卡（本项目改前就是这样）。
+ *
+ * 实现上不做「嵌套容器 + 内部行」，而是**每一行本身就是一段**：段与段之间只有 3dp，
+ * 圆角按位置取，于是首末自动成外框。
  */
 @Composable
-private fun SettingsCard(content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { content() }
+private fun SettingsSegment(
+    index: Int,
+    count: Int,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    val shape = segmentShape(index, count)
+    val color = MaterialTheme.colorScheme.surfaceContainerHigh
+    val body: @Composable () -> Unit = { Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { content() } }
+    if (onClick != null) {
+        Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, color = color) { body() }
+    } else {
+        Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = color) { body() }
     }
+}
+
+/**
+ * 段圆角：首段上两角、末段下两角 16dp（= 本主题 `shapes.large`），其余一律 8dp
+ * （= `shapes.small`）。
+ *
+ * 数值直接与 token 对齐而不是另定一套：参考图实测首末角 ≈18dp、中间角 ≈6dp，
+ * 最接近仓库既有的 large/small 两档；另写「24+6」会与外层弹窗、底部按钮的圆角体系脱钩。
+ * （写成常量而非读 `MaterialTheme.shapes`：本函数不是 `@Composable`。）
+ */
+private fun segmentShape(index: Int, count: Int): RoundedCornerShape {
+    val outer = 16.dp
+    val inner = 8.dp
+    return RoundedCornerShape(
+        topStart = if (index == 0) outer else inner,
+        topEnd = if (index == 0) outer else inner,
+        bottomStart = if (index == count - 1) outer else inner,
+        bottomEnd = if (index == count - 1) outer else inner,
+    )
+}
+
+/** 段列表的容器：段间 3dp（参考图实测 2.7dp）。 */
+@Composable
+private fun SettingsSegmentColumn(content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { content() }
 }
 
 @Composable
@@ -352,24 +382,23 @@ private fun PlaybackSection(
     predictiveBackEnabled: Boolean,
     onPredictiveBackEnabledChange: (Boolean) -> Unit,
 ) {
-    SettingLabel("解码方式")
-    ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        DecoderMode.entries.forEach { mode ->
-            ChoiceBlock(mode.label, selected = mode == decoderMode, onClick = { onDecoderModeChange(mode) })
+    // 每项各自一段：段与段之间只有 3dp，等同参考图里「一条列表被细缝分成若干段」
+    SettingsSegmentColumn {
+        SettingsSegment(index = 0, count = 3) {
+            SettingLabel("解码方式")
+            ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                DecoderMode.entries.forEach { mode ->
+                    ChoiceBlock(mode.label, selected = mode == decoderMode, onClick = { onDecoderModeChange(mode) })
+                }
+            }
+        }
+        SettingsSegment(index = 1, count = 3) {
+            SettingsSwitchRow("回到上次播放状态", "重开会话时恢复到上次播放位置与独立态", resumeLastState, onResumeLastStateChange)
+        }
+        SettingsSegment(index = 2, count = 3) {
+            SettingsSwitchRow("返回预测", "返回手势中预览播放器或项目库", predictiveBackEnabled, onPredictiveBackEnabledChange)
         }
     }
-    SettingsSwitchRow(
-        "回到上次播放状态",
-        "重开会话时恢复到上次播放位置与独立态",
-        resumeLastState,
-        onResumeLastStateChange,
-    )
-    SettingsSwitchRow(
-        "返回预测",
-        "返回手势中预览播放器或项目库",
-        predictiveBackEnabled,
-        onPredictiveBackEnabledChange,
-    )
 }
 
 @Composable
@@ -381,22 +410,30 @@ private fun AppearanceSection(
     screenOrientation: Int,
     onScreenOrientationChange: (Int) -> Unit,
 ) {
-    SettingLabel("明暗模式")
-    ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        ThemeMode.entries.forEach { mode ->
-            ChoiceBlock(mode.label, selected = mode == themeMode, onClick = { onThemeModeChange(mode) })
+    SettingsSegmentColumn {
+        SettingsSegment(index = 0, count = 3) {
+            SettingLabel("明暗模式")
+            ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                ThemeMode.entries.forEach { mode ->
+                    ChoiceBlock(mode.label, selected = mode == themeMode, onClick = { onThemeModeChange(mode) })
+                }
+            }
         }
-    }
-    SettingLabel("配色方案", Modifier.padding(top = 12.dp))
-    PaletteDotRow(selected = palette, onSelect = onPaletteChange)
-    SettingLabel("屏幕方向", Modifier.padding(top = 12.dp))
-    ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        listOf(
-            "跟随设备" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
-            "竖屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
-            "横屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
-        ).forEach { (label, value) ->
-            ChoiceBlock(label, selected = screenOrientation == value, onClick = { onScreenOrientationChange(value) })
+        SettingsSegment(index = 1, count = 3) {
+            SettingLabel("配色方案")
+            PaletteDotRow(selected = palette, onSelect = onPaletteChange)
+        }
+        SettingsSegment(index = 2, count = 3) {
+            SettingLabel("屏幕方向")
+            ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                listOf(
+                    "跟随设备" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+                    "竖屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+                    "横屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+                ).forEach { (label, value) ->
+                    ChoiceBlock(label, selected = screenOrientation == value, onClick = { onScreenOrientationChange(value) })
+                }
+            }
         }
     }
 }
@@ -412,54 +449,45 @@ private fun GesturesSection(
     gestures: com.example.videocompare.playback.GestureSettings,
     onChange: (com.example.videocompare.playback.GestureSettings) -> Unit,
 ) {
-    SettingsSwitchRow(
-        "音量手势",
-        "右半屏上下滑动调该路音量",
-        gestures.volumeEnabled,
-    ) { onChange(gestures.copy(volumeEnabled = it)) }
-    SettingsSwitchRow(
-        "亮度手势",
-        "左半屏上下滑动调屏幕亮度",
-        gestures.brightnessEnabled,
-    ) { onChange(gestures.copy(brightnessEnabled = it)) }
-    SettingsSwitchRow(
-        "记住亮度级别",
-        "下次启动沿用亮度（默认不记，亮度是运行时工具）",
-        gestures.rememberBrightness,
-    ) { onChange(gestures.copy(rememberBrightness = it)) }
-    SettingsSwitchRow(
-        "滑动可进退",
-        "左右滑动控制进度",
-        gestures.seekEnabled,
-    ) { onChange(gestures.copy(seekEnabled = it)) }
-    SettingsSwitchRow(
-        "双指缩放",
-        "两根手指放大/缩小画面",
-        gestures.pinchZoomEnabled,
-    ) { onChange(gestures.copy(pinchZoomEnabled = it)) }
-    SettingsSwitchRow(
-        "轻按两下可进退",
-        "双击屏幕左右边缘快退/快进",
-        gestures.doubleTapSeekEnabled,
-    ) { onChange(gestures.copy(doubleTapSeekEnabled = it)) }
-    SettingLabel("轻按两下的时间延迟", Modifier.padding(top = 10.dp, bottom = 4.dp))
-    // 6 档在 320dp 上放不下：横向滚动兜底。横向滚动里 **不能均分**（无限宽约束下 weight 恒为 0）
-    Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-        ChoiceBlockGroup(distribute = false, itemMinWidth = 72.dp) {
-            com.example.videocompare.playback.GestureSettings.doubleTapSeekOptionsSec.forEach { sec ->
-                ChoiceBlock(
-                    "$sec 秒",
-                    selected = gestures.doubleTapSeekMs == sec * 1000L,
-                    onClick = { onChange(gestures.copy(doubleTapSeekMs = sec * 1000L)) },
-                )
+    // 每项一段（与参考图一致：开关行各自成段、段间 3dp 细缝）
+    val switches: List<Triple<String, String, Pair<Boolean, (Boolean) -> Unit>>> = listOf(
+        Triple("音量手势", "右半屏上下滑动调该路音量", gestures.volumeEnabled to { v: Boolean -> onChange(gestures.copy(volumeEnabled = v)) }),
+        Triple("亮度手势", "左半屏上下滑动调屏幕亮度", gestures.brightnessEnabled to { v: Boolean -> onChange(gestures.copy(brightnessEnabled = v)) }),
+        Triple("记住亮度级别", "下次启动沿用亮度（默认不记，亮度是运行时工具）", gestures.rememberBrightness to { v: Boolean -> onChange(gestures.copy(rememberBrightness = v)) }),
+        Triple("滑动可进退", "左右滑动控制进度", gestures.seekEnabled to { v: Boolean -> onChange(gestures.copy(seekEnabled = v)) }),
+        Triple("双指缩放", "两根手指放大/缩小画面", gestures.pinchZoomEnabled to { v: Boolean -> onChange(gestures.copy(pinchZoomEnabled = v)) }),
+        Triple("轻按两下可进退", "双击屏幕左右边缘快退/快进", gestures.doubleTapSeekEnabled to { v: Boolean -> onChange(gestures.copy(doubleTapSeekEnabled = v)) }),
+    )
+    val total = switches.size + 2
+    SettingsSegmentColumn {
+        switches.forEachIndexed { index, (title, hint, state) ->
+            SettingsSegment(index = index, count = total) {
+                SettingsSwitchRow(title, hint, state.first, state.second)
             }
         }
+        SettingsSegment(index = switches.size, count = total) {
+            SettingLabel("轻按两下的时间延迟")
+            // 6 档在 320dp 上放不下：横向滚动兜底。横向滚动里 **不能均分**（无限宽约束下 weight 恒为 0）
+            Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                ChoiceBlockGroup(distribute = false, itemMinWidth = 72.dp) {
+                    com.example.videocompare.playback.GestureSettings.doubleTapSeekOptionsSec.forEach { sec ->
+                        ChoiceBlock(
+                            "$sec 秒",
+                            selected = gestures.doubleTapSeekMs == sec * 1000L,
+                            onClick = { onChange(gestures.copy(doubleTapSeekMs = sec * 1000L)) },
+                        )
+                    }
+                }
+            }
+        }
+        SettingsSegment(index = switches.size + 1, count = total) {
+            SettingsSwitchRow(
+                "轻按两下可播放 / 暂停",
+                "双击屏幕中央切换播放状态",
+                gestures.doubleTapPlayEnabled,
+            ) { onChange(gestures.copy(doubleTapPlayEnabled = it)) }
+        }
     }
-    SettingsSwitchRow(
-        "轻按两下可播放 / 暂停",
-        "双击屏幕中央切换播放状态",
-        gestures.doubleTapPlayEnabled,
-    ) { onChange(gestures.copy(doubleTapPlayEnabled = it)) }
 }
 
 @Composable
@@ -470,54 +498,68 @@ private fun DiagnosticsSection(
     recording: Boolean,
     onRecordingChange: (Boolean) -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("崩溃报告", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        // 无记录时按钮置灰而不说明原因会被当成坏了（用户报过「导不出去」），
-        // 所以状态直接写在按钮左边
-        Text(
-            if (crashReportAvailable) "" else "无记录",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        TextButton(onClick = onExportCrashReport, enabled = crashReportAvailable) { Text("导出") }
+    SettingsSegmentColumn {
+        SettingsSegment(index = 0, count = 2) {
+            DiagnosticRow(label = "崩溃报告") {
+                // 无记录时按钮置灰而不说明原因会被当成坏了（用户报过「导不出去」），
+                // 所以状态直接写在按钮左边
+                Text(
+                    if (crashReportAvailable) "" else "无记录",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = onExportCrashReport, enabled = crashReportAvailable) { Text("导出") }
+            }
+        }
+        SettingsSegment(index = 1, count = 2) {
+            DiagnosticRow(label = "运行日志") {
+                Text(
+                    if (recording) "记录中" else "未开启",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // 状态文字与开关之间要有间距：出图实测两者贴在一起，开关像文字的一部分
+                Switch(
+                    checked = recording,
+                    onCheckedChange = onRecordingChange,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+                TextButton(onClick = onExportRuntimeLog, enabled = recording) { Text("导出") }
+            }
+        }
     }
+}
+
+/** 诊断页的“标签 + 行尾控件”行（开关与状态文字都在行尾）。 */
+@Composable
+private fun DiagnosticRow(label: String, trailing: @Composable () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("运行日志", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Text(
-            if (recording) "记录中" else "未开启",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        // 状态文字与开关之间要有间距：出图实测两者贴在一起，开关像文字的一部分
-        Switch(
-            checked = recording,
-            onCheckedChange = onRecordingChange,
-            modifier = Modifier.padding(start = 8.dp),
-        )
-        TextButton(onClick = onExportRuntimeLog, enabled = recording) { Text("导出") }
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        trailing()
     }
 }
 
 @Composable
 private fun AboutSection(onOpenLicenses: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("版本", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Text(
-            buildVariantLabel(),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontFamily = FontFamily.Monospace,
-        )
-    }
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("开源许可", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        TextButton(onClick = onOpenLicenses) { Text("查看") }
+    SettingsSegmentColumn {
+        SettingsSegment(index = 0, count = 2) {
+            DiagnosticRow(label = "版本") {
+                Text(
+                    buildVariantLabel(),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
+        }
+        SettingsSegment(index = 1, count = 2) {
+            DiagnosticRow(label = "开源许可") {
+                TextButton(onClick = onOpenLicenses) { Text("查看") }
+            }
+        }
     }
 }
 
@@ -537,7 +579,7 @@ private fun SettingsSwitchRow(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
             ) { onChange(!checked) }
-            .padding(vertical = 8.dp),
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
