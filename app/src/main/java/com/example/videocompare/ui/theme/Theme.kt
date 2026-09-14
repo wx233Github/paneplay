@@ -23,9 +23,7 @@ enum class AppPalette(val label: String) {
     BLUE("蓝"),
     GREEN("绿"),
     ORANGE("橙"),
-    ROSE("玫红"),
-    INDIGO("靛青"),
-    TEAL("青绿");
+    ROSE("玫红");
 
     companion object {
         fun fromStoredValue(value: String?): AppPalette =
@@ -85,24 +83,6 @@ private fun accent(palette: AppPalette, dark: Boolean): PaletteAccent = when (pa
         Color(0xFF984061), Color(0xFFFFFFFF), Color(0xFFFFD9E2), Color(0xFF3E001D),
         Color(0xFF74565F), Color(0xFFFFFFFF), Color(0xFFFFD9E2), Color(0xFF2B151C),
         Color(0xFF7C5635), Color(0xFFFFFFFF), Color(0xFFFFDCBD), Color(0xFF2C1600),
-    )
-    AppPalette.INDIGO -> if (dark) PaletteAccent(
-        Color(0xFFB9C3FF), Color(0xFF0B1F7A), Color(0xFF2A3C9B), Color(0xFFDEE0FF),
-        Color(0xFFC2C5DD), Color(0xFF1D1B20), Color(0xFF42445A), Color(0xFFDFE1F9),
-        Color(0xFFE6BAD8), Color(0xFF1D1B20), Color(0xFF5E3C55), Color(0xFFFFD8F1),
-    ) else PaletteAccent(
-        Color(0xFF4355B9), Color(0xFFFFFFFF), Color(0xFFDEE0FF), Color(0xFF00105C),
-        Color(0xFF5B5D72), Color(0xFFFFFFFF), Color(0xFFDFE1F9), Color(0xFF181A2C),
-        Color(0xFF77536D), Color(0xFFFFFFFF), Color(0xFFFFD8F1), Color(0xFF2C1225),
-    )
-    AppPalette.TEAL -> if (dark) PaletteAccent(
-        Color(0xFF4CD9DF), Color(0xFF003739), Color(0xFF004F52), Color(0xFF6FF6FC),
-        Color(0xFFB0CCCF), Color(0xFF1D1B20), Color(0xFF324C4E), Color(0xFFCCE8EA),
-        Color(0xFFB0C9EB), Color(0xFF1D1B20), Color(0xFF33495F), Color(0xFFD1E4FF),
-    ) else PaletteAccent(
-        Color(0xFF00696E), Color(0xFFFFFFFF), Color(0xFF6FF6FC), Color(0xFF002021),
-        Color(0xFF4A6365), Color(0xFFFFFFFF), Color(0xFFCCE8EA), Color(0xFF051F21),
-        Color(0xFF4B607C), Color(0xFFFFFFFF), Color(0xFFD1E4FF), Color(0xFF041C35),
     )
 }
 
