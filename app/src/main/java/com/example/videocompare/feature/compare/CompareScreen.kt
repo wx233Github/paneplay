@@ -1580,12 +1580,13 @@ internal fun RepeatStepButton(
 }
 
 /**
- * 长按提示徽章（B 站「▶▶ 倍速播放中」的形态）：深色胶囊 + 白色三角符号 + 说明文字。
+ * 长按提示徽章（B 站「▶▶ 倍速播放中」的形态）：深色胶囊 + 白色三角符号 + 倍率文字。
  *
- * 后退长按语义是「回看」而非倍速，所以 [showSpeed]=false 时不显示数字。
+ * 只服务「长按＝变速快进」这一条路径（长按入口已收拢到视频画面一处，后退回看与
+ * 暂停态降级逐跳均已删除），所以不再有「回看中」分支。
  */
 @Composable
-internal fun HoldSpeedBadge(speed: Float, showSpeed: Boolean) {
+internal fun HoldSpeedBadge(speed: Float) {
     Row(
         Modifier
             .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50))
@@ -1606,7 +1607,7 @@ internal fun HoldSpeedBadge(speed: Float, showSpeed: Boolean) {
             }
         }
         Text(
-            text = if (showSpeed) "倍速播放中 ${"%.1f".format(speed)}x" else "回看中",
+            text = "倍速播放中 ${"%.1f".format(speed)}x",
             color = Color.White,
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
@@ -2609,10 +2610,7 @@ internal fun VideoPane(
                         },
                         modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
                     ) {
-                        HoldSpeedBadge(
-                            speed = controls.holdSpeed,
-                            showSpeed = true,
-                        )
+                        HoldSpeedBadge(speed = controls.holdSpeed)
                     }
                     // 手势瞬时提示（音量/亮度百分比、横滑进退秒数）：主流播放器的做法是
                     // 在屏幕中央浮一条小胶囊，滑到哪显示到哪，700ms 淡出。

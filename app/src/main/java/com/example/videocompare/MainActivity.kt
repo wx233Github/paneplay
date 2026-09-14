@@ -2228,17 +2228,6 @@ class MainActivity : ComponentActivity() {
                     } else if (!isReady) {
                         syncTelemetry[sourceId] = SyncTelemetry()
                     }
-                    // 导航中（seek/hold/reseek）冻结徽章行：fps/漂移/状态瞬时值全无意义，防「缓冲↔正常」反复切换
-                    // 独立(detached)路不参与同步 seek，故不受全局 seekApplying 影响，否则拖同步路它也跟着闪「定位中」
-                    val navLabel = synchronized(holdStepLock) { holdNavigationMode[sourceId] }
-                    syncTelemetry[sourceId] = (syncTelemetry[sourceId] ?: SyncTelemetry()).copy(
-                        navigating = seekApplying && !coordinator.isSourceDetached(sourceId),
-                        navigatingLabel = if (navLabel == NAV_FAST_FORWARD) {
-                            "快进 ${"%.1f".format(holdSpeed)}x ▸"
-                        } else {
-                            ""
-                        },
-                    )
                     playbackTelemetry[sourceId] = runCatching {
                         renderTrackers[sourceId]?.snapshot(
                             SystemClock.elapsedRealtime(),
@@ -2579,10 +2568,6 @@ class MainActivity : ComponentActivity() {
     private val holdFastRestore = mutableMapOf<String, Float>()
     /** 长按前该路的静音状态（仅独立路用：单路长按会临时静该路，松手还原） */
     private val holdSourceMutedBefore = mutableMapOf<String, Boolean>()
-    /** 长按导航模式：前进=变速快进显示倍率，后退=回看；用于导航期徽章标签 */
-    private val holdNavigationMode = mutableMapOf<String, String>()
-    private val NAV_FAST_FORWARD = "ff"
-    /** 暂停态长按前进降级逐跳的徽章标签 */
 
     private fun playerFor(sourceId: String) =
         sourceId.substringAfterLast('-').toIntOrNull()?.let { players.getOrNull(it) }
@@ -2599,10 +2584,7 @@ class MainActivity : ComponentActivity() {
 
         val detached = coordinator.isSourceDetached(sourceId)
         val playing = if (detached) (playerFor(sourceId)?.isPlaying ?: false) else isPlaying
-        synchronized(holdStepLock) {
-            holdStepActive.add(sourceId)
-            holdNavigationMode[sourceId] = NAV_FAST_FORWARD
-        }
+        synchronized(holdStepLock) { holdStepActive.add(sourceId) }
         publishHoldState()
         coordinator.abandonPendingSeek()
         // 记录长按前播放态，供 endHold 恢复
@@ -2639,10 +2621,7 @@ class MainActivity : ComponentActivity() {
 
     private fun endHoldStep(sourceId: String) {
         RuntimeLog.log("hold-end src=$sourceId")
-        synchronized(holdStepLock) {
-            holdStepActive.remove(sourceId)
-            holdNavigationMode.remove(sourceId)
-        }
+        synchronized(holdStepLock) { holdStepActive.remove(sourceId) }
         publishHoldState()
         coordinator.abandonPendingSeek()
         val wasPlaying = holdWasPlaying.remove(sourceId) ?: return
@@ -2692,13 +2671,6 @@ class MainActivity : ComponentActivity() {
         holdSourceState = holdStepActive.firstOrNull()
     }
 
-    /** 当前长按是否为「前进快进」（后退=回看，徽章不显示倍率）。 */
-    private fun holdIsFastForward(): Boolean = synchronized(holdStepLock) {
-        holdNavigationMode.values.any { it == NAV_FAST_FORWARD }
-    }
-
-    /** 当前长按的目标路；多路同框时长按只作用于一路，徽章只该画在那一路。 */
-    private fun holdStepSource(): String? = synchronized(holdStepLock) { holdStepActive.firstOrNull() }
 
     /** 快速连步（长按/连点）目标累加：seek settle 前逻辑位置不更新，基于它会重复/回退目标 */
     private var lastStepAtMs = 0L

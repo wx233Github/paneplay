@@ -62,7 +62,7 @@ class PreviewRenderTest {
     /** 当前场景（由测试切换，见上面「每个测试只 setContent 一次」的说明）。 */
     private var scene by mutableStateOf(Scene.VOLUME_FLASH)
 
-    private enum class Scene { VOLUME_FLASH, SEEK_FLASH_LIGHT, FLASH_WITH_BADGE, HOLD_FWD_DARK, HOLD_FWD_LIGHT, HOLD_BACKWARD }
+    private enum class Scene { VOLUME_FLASH, SEEK_FLASH_LIGHT, FLASH_WITH_BADGE, HOLD_FWD_DARK, HOLD_FWD_LIGHT }
 
     private fun shoot(vararg scenes: Scene) {
         scenes.forEach { target ->
@@ -79,7 +79,6 @@ class PreviewRenderTest {
             Scene.FLASH_WITH_BADGE -> "gesture-flash-with-badge"
             Scene.HOLD_FWD_DARK -> "step-hold-forward-dark"
             Scene.HOLD_FWD_LIGHT -> "step-hold-forward-light"
-            Scene.HOLD_BACKWARD -> "step-hold-backward-dark"
         }
 
     /**
@@ -97,14 +96,12 @@ class PreviewRenderTest {
                 }
                 Box(Modifier.fillMaxSize().background(backdrop)) {
                     val badge = when (scene) {
-                        Scene.FLASH_WITH_BADGE -> 4f to true
-                        Scene.HOLD_FWD_DARK, Scene.HOLD_FWD_LIGHT -> 4f to true
-                        Scene.HOLD_BACKWARD -> 4f to false
+                        Scene.FLASH_WITH_BADGE, Scene.HOLD_FWD_DARK, Scene.HOLD_FWD_LIGHT -> 4f
                         else -> null
                     }
                     if (badge != null) {
                         Box(Modifier.align(Alignment.TopCenter).padding(top = 12.dp)) {
-                            HoldSpeedBadge(speed = badge.first, showSpeed = badge.second)
+                            HoldSpeedBadge(speed = badge)
                         }
                     }
                     val flash = when (scene) {
@@ -123,7 +120,6 @@ class PreviewRenderTest {
             Scene.FLASH_WITH_BADGE,
             Scene.HOLD_FWD_DARK,
             Scene.HOLD_FWD_LIGHT,
-            Scene.HOLD_BACKWARD,
         )
     }
 
