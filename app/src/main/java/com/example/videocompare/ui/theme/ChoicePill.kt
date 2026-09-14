@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,8 +39,13 @@ import androidx.compose.ui.unit.dp
  * - 选中态只能靠描边/填色区分，项目已拍板「全应用选中态去勾」，它的默认勾图标要额外传 `icon = {}`。
  *
  * 形态（对照参考图选定）：选项高 40dp、`shapes.large` 16dp 圆角、彼此间距 4dp、**无外层槽**；
- * 选中项填 `primaryContainer` + `onPrimaryContainer` 文字，未选中项透明底 + `onSurfaceVariant` 文字。
- * 不加外层软底槽是刻意的：面板本身已有卡片底色，再加一层槽会出现「槽中有片」的双层容器。
+ * 选中项填 `primaryContainer` + `onPrimaryContainer` 文字。
+ *
+ * 未选中底片取 `surfaceContainerHighest`——这是**压在卡片上的值**（控制面板、设置页的卡片分组
+ * 都是 `surfaceContainerHigh`，两层刚好差一档）。
+ * ⚠ 选项**直接坐在弹出窗体面上**时不要用这个组件：窗体面（`surfaceContainerLowest`）与
+ * `Highest` 只差 3~6% 亮度，成排看像一排灰印子。那个场景用
+ * [ChoiceBlock]（底片取 `surfaceContainerLowest`，与面板同色、靠选中色与形状区分）。
  *
  * 选中态用容器色而非 `primary` 实心：与工具栏/面板一致（纯主色实心在浅底上过饱和、抢画面）。
  */
@@ -128,6 +134,92 @@ class ChoicePillGroupScope internal constructor(
                         selected -> MaterialTheme.colorScheme.onPrimaryContainer
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     },
+                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 参考图里的「大块选择器」：图标 + 标签的**高块**，只用于设置页（弹窗面/卡片面上）。
+ *
+ * 与 [ChoicePillGroup] 的差别只有三处：高 44dp（可带图标）、圆角 16dp、底片取
+ * `surfaceContainerLowest`——即**与弹窗同色**。之所以不照参考图用「卡上的白块」：本项目的
+ * 卡片本身就是浅色（`surfaceContainerHigh`），白块压在浅紫卡上会显出脏蓝头；
+ * 同色块则靠选中填色 + 未选中的浅描边区分，在明暗两套主题下都成立。
+ *
+ * 形态与几何与 [ChoicePillGroup] 同源，只多了 `icon` 与高度差，**几何与交互继续由
+ * `ChoicePillGeometryTest` / 设置页出图门覆盖**。
+ */
+@Composable
+fun ChoiceBlockGroup(
+    modifier: Modifier = Modifier,
+    spacing: Dp = 4.dp,
+    /** 放进横向滚动容器时必须传 false（无限宽约束下 weight 恒为 0）。 */
+    distribute: Boolean = true,
+    itemMinWidth: Dp = 64.dp,
+    content: @Composable ChoiceBlockGroupScope.() -> Unit,
+) {
+    Row(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChoiceBlockGroupScope(this, distribute, itemMinWidth).content()
+    }
+}
+
+/** [ChoiceBlockGroup] 的作用域：把 `weight` 能力转交给 [ChoiceBlock]。 */
+class ChoiceBlockGroupScope internal constructor(
+    private val row: RowScope,
+    private val distribute: Boolean,
+    private val itemMinWidth: Dp,
+) {
+    @Composable
+    fun ChoiceBlock(
+        label: String,
+        selected: Boolean,
+        onClick: () -> Unit,
+        icon: ImageVector? = null,
+        weightFraction: Float = 1f,
+    ) {
+        Box(
+            (if (distribute) with(row) { Modifier.weight(weightFraction.coerceAtLeast(0.0001f)) } else Modifier)
+                .defaultMinSize(minWidth = itemMinWidth)
+                // heightIn 而不是 height：200% 字阶下固定高度会把标签裁掉半行
+                .heightIn(min = 44.dp)
+                .clip(MaterialTheme.shapes.large)
+                .background(
+                    if (selected) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerLowest,
+                )
+                .clickable(onClick = onClick)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.alpha(if (distribute) weightFraction.coerceIn(0f, 1f) else 1f),
+            ) {
+                if (icon != null) {
+                    Icon(
+                        icon,
+                        null,
+                        tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
