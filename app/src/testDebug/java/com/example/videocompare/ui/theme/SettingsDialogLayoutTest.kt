@@ -1,5 +1,7 @@
 package com.example.videocompare.ui.theme
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +14,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import com.example.videocompare.playback.DecoderMode
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -155,6 +159,151 @@ class SettingsDialogLayoutTest {
             composeRule.onNodeWithContentDescription("返回设置").performClick()
             composeRule.waitForIdle()
         }
+    }
+}
+
+/**
+ * 设置列表**分段几何门**：段间距 3dp；首段上两角 ≈16dp、中间段四角 ≈8dp、末段下两角 ≈16dp。
+ *
+ * 为什么必须量像素：这三个数是照参考图实测定的（参考图 3x：段间距 8px、首末角 55px、
+ * 中间角 18px），而「首末大圆角 + 中间小圆角」在代码里只体现为 [segmentShape] 的两个分支——
+ * 把 `index == 0` 写成 `index >= 0`、或忘了给末段传 `count`，画面就退回「5 张各自圆角的浮卡」，
+ * 出图能看出来，但测试不看图就永远绿。这里用「同一段的上/下角半径不同」当判据：
+ * 只有首末两段才允许出现「上角 ≥12dp 而下角 ≤10dp」这种不对称。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w390dp-h844dp-xhdpi")
+class SettingsSegmentGeometryTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private fun renderHome(): Bitmap {
+        composeRule.setContent {
+            VideoCompareTheme {
+                Box(Modifier.fillMaxSize()) {
+                    SettingsDialogContent(
+                        gestureSettings = com.example.videocompare.playback.GestureSettings(),
+                        onGestureSettingsChange = {},
+                        decoderMode = DecoderMode.HARDWARE,
+                        onDecoderModeChange = {},
+                        resumeLastState = true,
+                        onResumeLastStateChange = {},
+                        predictiveBackEnabled = true,
+                        onPredictiveBackEnabledChange = {},
+                        themeMode = ThemeMode.SYSTEM,
+                        onThemeModeChange = {},
+                        palette = AppPalette.PURPLE,
+                        onPaletteChange = {},
+                        screenOrientation = 0,
+                        onScreenOrientationChange = {},
+                        crashReportAvailable = false,
+                        onExportCrashReport = {},
+                        onExportRuntimeLog = {},
+                        exportFeedback = null,
+                        onDismissExportFeedback = {},
+                        onOpenLicenses = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val view = composeRule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        return bitmap
+    }
+
+    /**
+     * 段 = 卡片色在某一列上的连续区段。
+     *
+     * 卡片色不硬编码：取该列上出现的、**出现次数最多且不等于页面背景**的那个颜色
+     * （背景 = 弹窗外的页面色，段间缝 = 弹窗体面色，两者都可能是近白，用「非背景」判定
+     * 会把 3dp 缝当成没有缝 → 实测 5 段被并成 1 段）。
+     */
+    private fun segments(bitmap: Bitmap): List<IntRange> {
+        val d = composeRule.density.density
+        // 探针列取 42dp：卡片左缘在 12dp、首末段圆角 16dp，靠太左会落进圆角里
+        val x = (42 * d).toInt()
+        val counts = HashMap<Int, Int>()
+        for (y in 0 until bitmap.height) {
+            val c = bitmap.getPixel(x, y)
+            counts[c] = (counts[c] ?: 0) + 1
+        }
+        val background = bitmap.getPixel(2, 2)
+        val card = counts.entries
+            .filter { it.key != background }
+            .maxByOrNull { it.value }?.key ?: error("这一列上找不到卡片色")
+        val out = mutableListOf<IntRange>()
+        var start = -1
+        for (y in 0 until bitmap.height) {
+            val filled = bitmap.getPixel(x, y) == card
+            if (filled && start < 0) start = y
+            if (!filled && start >= 0) {
+                if (y - start > 16) out += start until y
+                start = -1
+            }
+        }
+        return out
+    }
+
+    /** 圆角半径（px）：沿上/下边界量「边到满宽」的收敛行数，再按圆拟合。 */
+    private fun cornerRadius(bitmap: Bitmap, seg: IntRange, top: Boolean): Double {
+        // 卡片色 = 该段纵向中点、水平中线上取到的颜色（此时一定在卡内）
+        val card = bitmap.getPixel(bitmap.width / 2, (seg.first + seg.last) / 2)
+        fun leftEdge(y: Int): Int {
+            for (x in 0 until bitmap.width) if (bitmap.getPixel(x, y) == card) return x
+            return -1
+        }
+        val mid = (seg.first + seg.last) / 2
+        val fullLeft = leftEdge(mid)
+        if (fullLeft < 0) return -1.0
+        val pts = mutableListOf<Pair<Int, Int>>()
+        for (d in 0 until 70) {
+            val y = if (top) seg.first + d else seg.last - d
+            if (y !in 0 until bitmap.height) break
+            val l = leftEdge(y)
+            if (l < 0) continue
+            pts += d to (l - fullLeft)
+        }
+        var best = -1 to Double.MAX_VALUE
+        for (r in 4..140) {
+            var err = 0.0
+            var n = 0
+            for ((dy, dx) in pts) {
+                if (dy > r || dx > r) continue
+                val pred = r - kotlin.math.sqrt((r * r - (r - dy) * (r - dy)).toDouble())
+                err += (pred - dx) * (pred - dx)
+                n++
+            }
+            if (n > 5 && err / n < best.second) best = r to err / n
+        }
+        return best.first.toDouble()
+    }
+
+    @Test
+    fun segmentsAreSplitWithOuterCornersOnly() {
+        val bitmap = renderHome()
+        val d = composeRule.density.density
+        val segs = segments(bitmap)
+        assertEquals("首页应恰好 5 段（5 个设置组），实际 ${segs.size} 段", 5, segs.size)
+        val gaps = segs.zipWithNext { a, b -> (b.first - a.last - 1) / d }
+        assertTrue("段间距应约 3dp（参考图实测 2.7dp），实际 $gaps dp", gaps.all { it in 2f..4f })
+        val first = segs.first()
+        val last = segs.last()
+        val firstTop = cornerRadius(bitmap, first, top = true) / d
+        val firstBottom = cornerRadius(bitmap, first, top = false) / d
+        val lastBottom = cornerRadius(bitmap, last, top = false) / d
+        val lastTop = cornerRadius(bitmap, last, top = true) / d
+        assertTrue("首段上角应 ≥12dp（大圆角），实际 ${"%.1f".format(firstTop)}dp", firstTop >= 12f)
+        assertTrue("首段下角应 ≤10dp（小圆角），实际 ${"%.1f".format(firstBottom)}dp", firstBottom <= 10f)
+        assertTrue("末段下角应 ≥12dp（大圆角），实际 ${"%.1f".format(lastBottom)}dp", lastBottom >= 12f)
+        assertTrue("末段上角应 ≤10dp（小圆角），实际 ${"%.1f".format(lastTop)}dp", lastTop <= 10f)
+        // 中间段：四角都小（这里只量第 3 段的上角，代表性最强）
+        val middle = segs[2]
+        val middleTop = cornerRadius(bitmap, middle, top = true) / d
+        assertTrue("中间段上角应 ≤10dp（小圆角），实际 ${"%.1f".format(middleTop)}dp", middleTop <= 10f)
     }
 }
 
