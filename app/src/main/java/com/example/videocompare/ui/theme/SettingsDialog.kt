@@ -1,46 +1,57 @@
 package com.example.videocompare.ui.theme
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.animation.animateContentSize
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.Icon
-import androidx.compose.ui.draw.rotate
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.videocompare.diagnostics.RuntimeLog
 import com.example.videocompare.BuildConfig
+import com.example.videocompare.diagnostics.RuntimeLog
 import com.example.videocompare.playback.DecoderMode
-import com.example.videocompare.ui.theme.ThemeMode
 
 /**
  * 设置弹窗是否打开（全局可见的最小状态）。
@@ -50,6 +61,9 @@ import com.example.videocompare.ui.theme.ThemeMode
  * 在 MainActivity 手里，设置弹窗的开关却是各页面私有的 `remember`，主循环看不到，
  * 真机日志里设置页滑动段与面板段同一批热点。这里由弹窗内容自己登记开合，
  * 两个宿主页（项目库 / 对比页）共用同一份实现，弹窗关闭自动撤销。
+ *
+ * ⚠ 登记点必须在**弹窗最外层**（导航首页/二级页的共同父级）：挂到某一页上时，
+ * 切页会把整段降频一起撤销。
  */
 object SettingsVisibility {
     @Volatile
@@ -65,10 +79,23 @@ object SettingsVisibility {
  */
 fun buildVariantLabel(): String = BuildConfig.VERSION_NAME + " · " + BuildConfig.BUILD_TYPE
 
+/** 设置分组：首页一张导航卡 = 一个二级页。顺序即首页顺序。 */
+enum class SettingsGroup(val title: String, val summary: String, val icon: ImageVector) {
+    PLAYBACK("播放", "解码方式、回到上次播放状态、返回预测", Icons.Default.PlayArrow),
+    APPEARANCE("外观", "明暗模式、配色方案、屏幕方向", Icons.Default.Palette),
+    GESTURES("手势", "音量、亮度、进退、缩放、双击", Icons.Default.TouchApp),
+    DIAGNOSTICS("诊断", "崩溃报告、运行日志", Icons.Default.BugReport),
+    ABOUT("关于", "版本、开源许可", Icons.Default.Info),
+}
+
 /**
- * 共享设置弹窗内容：首页与播放页唯一的设置实现。
- * 结构对齐 md3-live.html 基准 `.dialog`：surface-container-high 底、extraLarge 圆角、
- * 520dp 宽度上限、88dvh 高度上限内滚、组间分隔线、text 按钮 + filled「完成」。
+ * 共享设置弹窗内容：首页（一卡一类的导航列表）+ 二级页，首页与播放页唯一的设置实现。
+ *
+ * 形态 2026-09-14 按参考图重做：导航首页 → 二级页；组内容装在 `surfaceContainerHigh`
+ * 圆角卡里、组标题进卡内左上（原先是无框小标题靠留白分段）。
+ *
+ * 弹窗外壳不变：520dp 宽度上限、88dvh 高度上限内滚、`shapes.extraLarge` 圆角、
+ * 底部固定「完成」。
  */
 @Composable
 fun SettingsDialogContent(
@@ -96,7 +123,7 @@ fun SettingsDialogContent(
     onDismiss: () -> Unit,
 ) {
     val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
-    // 位置轮询降频门控（见 SettingsVisibility 注释）：弹窗存活期间登记，销毁即撤销
+    // 位置轮询降频门控（见 SettingsVisibility 注释）：挂在最外层，切子页不撤销
     DisposableEffect(Unit) {
         SettingsVisibility.isOpen = true
         onDispose { SettingsVisibility.isOpen = false }
@@ -106,9 +133,14 @@ fun SettingsDialogContent(
     var recording by remember { mutableStateOf(RuntimeLog.enabled) }
     LaunchedEffect(recording) { RuntimeLog.enabled = recording }
     LaunchedEffect(exportFeedback) { recording = RuntimeLog.enabled }
+
+    var currentGroup by remember { mutableStateOf<SettingsGroup?>(null) }
+    // 二级页的返回 = 回首页；首页再返回才交给系统关闭弹窗（弹窗本体的 onDismissRequest）
+    BackHandler(enabled = currentGroup != null) { currentGroup = null }
+
     Surface(
         modifier = Modifier
-            // 基准 .dialog 宽 min(520px, 100vw-24px)：两侧各留 12dp；用户拍板容器统一白色
+            // 基准 .dialog 宽 min(520px, 100vw-24px)：两侧各留 12dp
             .padding(horizontal = 12.dp)
             // widthIn 必须在 fillMaxWidth 之前：反序时 fillMaxWidth 的最小宽与 max 冲突、min 赢，
             // 横屏会撑到 1200dp+ 溢出屏幕
@@ -118,179 +150,48 @@ fun SettingsDialogContent(
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         Column(Modifier.heightIn(max = maxDialogHeight)) {
-            Column(
-                Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp),
-            ) {
-            // 标题随内容滚动（用户拍板：不吸顶）
-            Text(
-                "设置",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp),
-            )
-            SettingsSection("播放") {
-                SettingLabel("解码方式")
-                ChoicePillGroup(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    DecoderMode.entries.forEach { mode ->
-                        ChoicePill(mode.label, selected = mode == decoderMode, onClick = { onDecoderModeChange(mode) })
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("回到上次播放状态", style = MaterialTheme.typography.bodyMedium)
-                        Text("重开会话时恢复到上次播放位置与独立态", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(checked = resumeLastState, onCheckedChange = onResumeLastStateChange)
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("返回预测", style = MaterialTheme.typography.bodyMedium)
-                        Text("返回手势中预览播放器或项目库", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(checked = predictiveBackEnabled, onCheckedChange = onPredictiveBackEnabledChange)
-                }
-            }
-            SettingsSection("外观") {
-                SettingLabel("明暗模式")
-                ChoicePillGroup(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    ThemeMode.entries.forEach { mode ->
-                        ChoicePill(mode.label, selected = mode == themeMode, onClick = { onThemeModeChange(mode) })
-                    }
-                }
-                SettingLabel("配色方案", Modifier.padding(top = 4.dp, bottom = 4.dp))
-                PaletteDotRow(selected = palette, onSelect = onPaletteChange)
-                SettingLabel("屏幕方向", Modifier.padding(top = 4.dp, bottom = 4.dp))
-                ChoicePillGroup(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    listOf(
-                        "跟随设备" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
-                        "竖屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
-                        "横屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
-                    ).forEach { (label, value) ->
-                        ChoicePill(label, selected = screenOrientation == value, onClick = { onScreenOrientationChange(value) })
-                    }
-                }
-            }
-            // 手势默认收起：内容长（7 个开关 + 一个选择器），常开会把设置页拉成一屏滚动，
-            // 而它属于「偶尔才调」的一组。折叠语言与控制面板一致（标题行整行可点 + 箭头）。
-            var gesturesExpanded by remember { mutableStateOf(false) }
-            // 折叠标题**兼任分组标题**：不再另起一行 SettingsSection("手势")，否则「手势」两行重复
-            GestureFoldHeader(gesturesExpanded) { gesturesExpanded = !gesturesExpanded }
-            Column(
-                Modifier.fillMaxWidth().animateContentSize(
-                    animationSpec = tween(220),
-                ),
-            ) {
-            if (gesturesExpanded) {
-            Column(Modifier.fillMaxWidth()) {
-                SettingsSwitchRow(
-                    "音量手势",
-                    "右半屏上下滑动调该路音量",
-                    gestureSettings.volumeEnabled,
-                ) { onGestureSettingsChange(gestureSettings.copy(volumeEnabled = it)) }
-                SettingsSwitchRow(
-                    "亮度手势",
-                    "左半屏上下滑动调屏幕亮度",
-                    gestureSettings.brightnessEnabled,
-                ) { onGestureSettingsChange(gestureSettings.copy(brightnessEnabled = it)) }
-                SettingsSwitchRow(
-                    "记住亮度级别",
-                    "下次启动沿用亮度（默认不记，亮度是运行时工具）",
-                    gestureSettings.rememberBrightness,
-                ) { onGestureSettingsChange(gestureSettings.copy(rememberBrightness = it)) }
-                SettingsSwitchRow(
-                    "滑动可进退",
-                    "左右滑动控制进度",
-                    gestureSettings.seekEnabled,
-                ) { onGestureSettingsChange(gestureSettings.copy(seekEnabled = it)) }
-                SettingsSwitchRow(
-                    "双指缩放",
-                    "两根手指放大/缩小画面",
-                    gestureSettings.pinchZoomEnabled,
-                ) { onGestureSettingsChange(gestureSettings.copy(pinchZoomEnabled = it)) }
-                SettingsSwitchRow(
-                    "轻按两下可进退",
-                    "双击屏幕左右边缘快退/快进",
-                    gestureSettings.doubleTapSeekEnabled,
-                ) { onGestureSettingsChange(gestureSettings.copy(doubleTapSeekEnabled = it)) }
-                SettingLabel("轻按两下的时间延迟", Modifier.padding(top = 10.dp, bottom = 4.dp))
-                ChoicePillGroup(Modifier.fillMaxWidth()) {
-                    com.example.videocompare.playback.GestureSettings.doubleTapSeekOptionsSec.forEach { sec ->
-                        ChoicePill(
-                            "$sec 秒",
-                            selected = gestureSettings.doubleTapSeekMs == sec * 1000L,
-                            onClick = { onGestureSettingsChange(gestureSettings.copy(doubleTapSeekMs = sec * 1000L)) },
+            Crossfade(
+                targetState = currentGroup,
+                animationSpec = tween(180),
+                modifier = Modifier.weight(1f, fill = false),
+                label = "settingsPage",
+            ) { group ->
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (group == null) {
+                        SettingsHome(onOpen = { currentGroup = it })
+                    } else {
+                        SettingsSubPage(
+                            group = group,
+                            onBack = { currentGroup = null },
+                            decoderMode = decoderMode,
+                            onDecoderModeChange = onDecoderModeChange,
+                            resumeLastState = resumeLastState,
+                            onResumeLastStateChange = onResumeLastStateChange,
+                            predictiveBackEnabled = predictiveBackEnabled,
+                            onPredictiveBackEnabledChange = onPredictiveBackEnabledChange,
+                            themeMode = themeMode,
+                            onThemeModeChange = onThemeModeChange,
+                            palette = palette,
+                            onPaletteChange = onPaletteChange,
+                            screenOrientation = screenOrientation,
+                            onScreenOrientationChange = onScreenOrientationChange,
+                            gestureSettings = gestureSettings,
+                            onGestureSettingsChange = onGestureSettingsChange,
+                            crashReportAvailable = crashReportAvailable,
+                            onExportCrashReport = onExportCrashReport,
+                            onExportRuntimeLog = onExportRuntimeLog,
+                            recording = recording,
+                            onRecordingChange = { recording = it },
+                            onOpenLicenses = onOpenLicenses,
                         )
                     }
                 }
-                SettingsSwitchRow(
-                    "轻按两下可播放 / 暂停",
-                    "双击屏幕中央切换播放状态",
-                    gestureSettings.doubleTapPlayEnabled,
-                ) { onGestureSettingsChange(gestureSettings.copy(doubleTapPlayEnabled = it)) }
             }
-            }
-            }
-            SettingsSection("诊断") {
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("崩溃报告", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    // 无记录时按钮置灰而不说明原因会被当成坏了（用户报过「导不出去」），
-                    // 所以状态直接写在按钮左边
-                    Text(
-                        if (crashReportAvailable) "" else "无记录",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = onExportCrashReport, enabled = crashReportAvailable) { Text("导出") }
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("运行日志", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Text(
-                        if (recording) "记录中" else "未开启",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    // 状态文字与开关之间要有间距：出图实测两者贴在一起，开关像文字的一部分
-                    Switch(
-                        checked = recording,
-                        onCheckedChange = { recording = it },
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
-                    TextButton(
-                        onClick = onExportRuntimeLog,
-                        enabled = recording,
-                    ) { Text("导出") }
-                }
-            }
-            SettingsSection("关于") {
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("版本", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Text(
-                        buildVariantLabel(),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                }
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("开源许可", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onOpenLicenses) { Text("查看") }
-                }
-            }
-            }
-            // 导出反馈原先弹一层 AlertDialog：导出个日志要点两次「确定」，而且 AGENTS 已记
-            // 「Popup 层级低于 Dialog」——设置页里的反馈必须留在同一个 Dialog 窗口内。
-            // 改内联在「完成」上方：只向下增长、不把上面的行顶走，且不挡任何控件。
-            exportFeedback?.let { message ->
+            // 导出反馈所在的诊断子页自己显示（留在 Dialog 窗口内，不能用 Popup/Snackbar：
+            // 层级低于 Dialog 窗口，设置页开着时提示会被整个盖住等于没提示）
+            if (currentGroup == SettingsGroup.DIAGNOSTICS && exportFeedback != null) {
                 Text(
-                    message,
+                    exportFeedback,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
@@ -299,7 +200,7 @@ fun SettingsDialogContent(
                         .padding(horizontal = 18.dp),
                 )
             }
-            // 「完成」固定底部（footer），内容超高时不再被滚动吞掉
+            // 「完成」固定底部（footer），内容超高时不再被滚动吞掉；两层都在
             Row(
                 Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 18.dp).padding(horizontal = 18.dp),
                 horizontalArrangement = Arrangement.End,
@@ -310,56 +211,311 @@ fun SettingsDialogContent(
     }
 }
 
+/** 设置首页：一卡一类，整行可点。 */
 @Composable
-private fun SettingsSection(title: String, content: @Composable () -> Unit) {
-    Column(Modifier.padding(top = 14.dp, bottom = 6.dp)) {
-        Text(
-            title,
-            // 分组标题降为次要色小字：主色小标题与页面里所有主色元素抢焦点，
-            // 分组本身不是可操作项（控制面板同一条口径已经走过一遍）
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 6.dp),
-        )
-        content()
+private fun SettingsHome(onOpen: (SettingsGroup) -> Unit) {
+    Text(
+        "设置",
+        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 8.dp),
+    )
+    Column(Modifier.padding(horizontal = 12.dp)) {
+        SettingsGroup.entries.forEach { group ->
+            SettingsNavCard(group, onOpen = { onOpen(group) })
+        }
     }
 }
 
-/** 设置页可折叠分组的标题行（整行可点，右侧箭头随展开旋转，与控制面板同语言）。 */
 @Composable
-private fun GestureFoldHeader(expanded: Boolean, onToggle: () -> Unit) {
+private fun SettingsNavCard(group: SettingsGroup, onOpen: () -> Unit) {
+    Surface(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(group.icon, null, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(group.title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    group.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForwardIos,
+                null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/** 二级页：返回行 + 该组内容（内容装在卡片里）。 */
+@Composable
+private fun SettingsSubPage(
+    group: SettingsGroup,
+    onBack: () -> Unit,
+    decoderMode: DecoderMode,
+    onDecoderModeChange: (DecoderMode) -> Unit,
+    resumeLastState: Boolean,
+    onResumeLastStateChange: (Boolean) -> Unit,
+    predictiveBackEnabled: Boolean,
+    onPredictiveBackEnabledChange: (Boolean) -> Unit,
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    palette: AppPalette,
+    onPaletteChange: (AppPalette) -> Unit,
+    screenOrientation: Int,
+    onScreenOrientationChange: (Int) -> Unit,
+    gestureSettings: com.example.videocompare.playback.GestureSettings,
+    onGestureSettingsChange: (com.example.videocompare.playback.GestureSettings) -> Unit,
+    crashReportAvailable: Boolean,
+    onExportCrashReport: () -> Unit,
+    onExportRuntimeLog: () -> Unit,
+    recording: Boolean,
+    onRecordingChange: (Boolean) -> Unit,
+    onOpenLicenses: () -> Unit,
+) {
     Row(
-        // 与 SettingsSection 同分段间距（上 14 / 下 6），使折叠标题读起来就是一个分组标题
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 14.dp, bottom = 6.dp)
-            .heightIn(min = 48.dp)
-            .clickable(onClick = onToggle),
+        Modifier.fillMaxWidth().padding(start = 6.dp, end = 18.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回设置", modifier = Modifier.size(20.dp))
+        }
         Text(
-            "手势",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            group.title,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             modifier = Modifier.weight(1f),
         )
-        Text(
-            if (expanded) "收起" else "展开",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Icon(
-            androidx.compose.material.icons.Icons.Default.ExpandMore,
-            contentDescription = if (expanded) "收起手势" else "展开手势",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .size(20.dp)
-                .rotate(if (expanded) 180f else 0f),
-        )
+    }
+    Column(Modifier.padding(horizontal = 12.dp)) {
+        SettingsCard {
+            when (group) {
+                SettingsGroup.PLAYBACK -> PlaybackSection(
+                    decoderMode, onDecoderModeChange,
+                    resumeLastState, onResumeLastStateChange,
+                    predictiveBackEnabled, onPredictiveBackEnabledChange,
+                )
+                SettingsGroup.APPEARANCE -> AppearanceSection(
+                    themeMode, onThemeModeChange, palette, onPaletteChange,
+                    screenOrientation, onScreenOrientationChange,
+                )
+                SettingsGroup.GESTURES -> GesturesSection(gestureSettings, onGestureSettingsChange)
+                SettingsGroup.DIAGNOSTICS -> DiagnosticsSection(
+                    crashReportAvailable, onExportCrashReport, onExportRuntimeLog,
+                    recording, onRecordingChange,
+                )
+                SettingsGroup.ABOUT -> AboutSection(onOpenLicenses)
+            }
+        }
     }
 }
 
-/** 设置页的「标题 + 说明 + 开关」行（与面板同形）。 */
+/**
+ * 分组卡片：整组一块 `surfaceContainerHigh` 圆角容器。
+ *
+ * 组标题**进卡内**左上（参考图形态）——原先是无框小标题靠留白分段，那套在卡片分组下会
+ * 出现「标题飘在卡外、卡看起来没有名字」的问题。
+ */
+@Composable
+private fun SettingsCard(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { content() }
+    }
+}
+
+@Composable
+private fun PlaybackSection(
+    decoderMode: DecoderMode,
+    onDecoderModeChange: (DecoderMode) -> Unit,
+    resumeLastState: Boolean,
+    onResumeLastStateChange: (Boolean) -> Unit,
+    predictiveBackEnabled: Boolean,
+    onPredictiveBackEnabledChange: (Boolean) -> Unit,
+) {
+    SettingLabel("解码方式")
+    ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        DecoderMode.entries.forEach { mode ->
+            ChoiceBlock(mode.label, selected = mode == decoderMode, onClick = { onDecoderModeChange(mode) })
+        }
+    }
+    SettingsSwitchRow(
+        "回到上次播放状态",
+        "重开会话时恢复到上次播放位置与独立态",
+        resumeLastState,
+        onResumeLastStateChange,
+    )
+    SettingsSwitchRow(
+        "返回预测",
+        "返回手势中预览播放器或项目库",
+        predictiveBackEnabled,
+        onPredictiveBackEnabledChange,
+    )
+}
+
+@Composable
+private fun AppearanceSection(
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    palette: AppPalette,
+    onPaletteChange: (AppPalette) -> Unit,
+    screenOrientation: Int,
+    onScreenOrientationChange: (Int) -> Unit,
+) {
+    SettingLabel("明暗模式")
+    ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        ThemeMode.entries.forEach { mode ->
+            ChoiceBlock(mode.label, selected = mode == themeMode, onClick = { onThemeModeChange(mode) })
+        }
+    }
+    SettingLabel("配色方案", Modifier.padding(top = 12.dp))
+    PaletteDotRow(selected = palette, onSelect = onPaletteChange)
+    SettingLabel("屏幕方向", Modifier.padding(top = 12.dp))
+    ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        listOf(
+            "跟随设备" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            "竖屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+            "横屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+        ).forEach { (label, value) ->
+            ChoiceBlock(label, selected = screenOrientation == value, onClick = { onScreenOrientationChange(value) })
+        }
+    }
+}
+
+/**
+ * 手势组：原先默认收起（内容长、且属偶尔才调的一组）。
+ *
+ * 二级页本身就是收纳层，再套一层折叠是两层抽屉（用户口径同「子页不再折叠」），所以这里
+ * 直接全量展开；设置项一个不少。
+ */
+@Composable
+private fun GesturesSection(
+    gestureSettings: com.example.videocompare.playback.GestureSettings,
+    onGestureSettingsChange: (com.example.videocompare.playback.GestureSettings) -> Unit,
+) {
+    SettingsSwitchRow(
+        "音量手势",
+        "右半屏上下滑动调该路音量",
+        gestureSettings.volumeEnabled,
+    ) { onGestureSettingsChange(gestureSettings.copy(volumeEnabled = it)) }
+    SettingsSwitchRow(
+        "亮度手势",
+        "左半屏上下滑动调屏幕亮度",
+        gestureSettings.brightnessEnabled,
+    ) { onGestureSettingsChange(gestureSettings.copy(brightnessEnabled = it)) }
+    SettingsSwitchRow(
+        "记住亮度级别",
+        "下次启动沿用亮度（默认不记，亮度是运行时工具）",
+        gestureSettings.rememberBrightness,
+    ) { onGestureSettingsChange(gestureSettings.copy(rememberBrightness = it)) }
+    SettingsSwitchRow(
+        "滑动可进退",
+        "左右滑动控制进度",
+        gestureSettings.seekEnabled,
+    ) { onGestureSettingsChange(gestureSettings.copy(seekEnabled = it)) }
+    SettingsSwitchRow(
+        "双指缩放",
+        "两根手指放大/缩小画面",
+        gestureSettings.pinchZoomEnabled,
+    ) { onGestureSettingsChange(gestureSettings.copy(pinchZoomEnabled = it)) }
+    SettingsSwitchRow(
+        "轻按两下可进退",
+        "双击屏幕左右边缘快退/快进",
+        gestureSettings.doubleTapSeekEnabled,
+    ) { onGestureSettingsChange(gestureSettings.copy(doubleTapSeekEnabled = it)) }
+    SettingLabel("轻按两下的时间延迟", Modifier.padding(top = 10.dp, bottom = 4.dp))
+    // 6 档在 320dp 上放不下：横向滚动兜底。横向滚动里 **不能均分**（无限宽约束下 weight 恒为 0）
+    Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        ChoiceBlockGroup(distribute = false, itemMinWidth = 72.dp) {
+            com.example.videocompare.playback.GestureSettings.doubleTapSeekOptionsSec.forEach { sec ->
+                ChoiceBlock(
+                    "$sec 秒",
+                    selected = gestureSettings.doubleTapSeekMs == sec * 1000L,
+                    onClick = { onGestureSettingsChange(gestureSettings.copy(doubleTapSeekMs = sec * 1000L)) },
+                )
+            }
+        }
+    }
+    SettingsSwitchRow(
+        "轻按两下可播放 / 暂停",
+        "双击屏幕中央切换播放状态",
+        gestureSettings.doubleTapPlayEnabled,
+    ) { onGestureSettingsChange(gestureSettings.copy(doubleTapPlayEnabled = it)) }
+}
+
+@Composable
+private fun DiagnosticsSection(
+    crashReportAvailable: Boolean,
+    onExportCrashReport: () -> Unit,
+    onExportRuntimeLog: () -> Unit,
+    recording: Boolean,
+    onRecordingChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("崩溃报告", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        // 无记录时按钮置灰而不说明原因会被当成坏了（用户报过「导不出去」），
+        // 所以状态直接写在按钮左边
+        Text(
+            if (crashReportAvailable) "" else "无记录",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = onExportCrashReport, enabled = crashReportAvailable) { Text("导出") }
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("运行日志", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(
+            if (recording) "记录中" else "未开启",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        // 状态文字与开关之间要有间距：出图实测两者贴在一起，开关像文字的一部分
+        Switch(
+            checked = recording,
+            onCheckedChange = onRecordingChange,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+        TextButton(onClick = onExportRuntimeLog, enabled = recording) { Text("导出") }
+    }
+}
+
+@Composable
+private fun AboutSection(onOpenLicenses: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("版本", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(
+            buildVariantLabel(),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontFamily = FontFamily.Monospace,
+        )
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("开源许可", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        TextButton(onClick = onOpenLicenses) { Text("查看") }
+    }
+}
+
+/** 设置页的「标题 + 说明 + 开关」行。 */
 @Composable
 private fun SettingsSwitchRow(
     title: String,
@@ -368,7 +524,14 @@ private fun SettingsSwitchRow(
     onChange: (Boolean) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { onChange(!checked) }
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
