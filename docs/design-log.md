@@ -279,3 +279,32 @@
 ### 横屏返回项目库转竖仍要等
 
 上一轮把 `applyOrientation()` 挪到了换页处同拍，但**排在 `saveSession()` 之后**——存盘是主线程同步写盘（snapshot 序列化 + 写文件，实测约 200ms），于是顺序变成「先卡 200ms 再发转向请求」。改成 `applyOrientation()` → `appDestination = PROJECTS` → `saveSession()`：转向请求先发出去让系统开始转，存盘那 200ms 与转屏动画并行。
+
+## 十四、第四轮真机反馈（2026-09-15）：设置页三条，其中两条是上一轮自己修的产物
+
+### 二级页返回先「白屏一下」
+
+设置页只有**一层** `Scaffold`，二级页和首页是同一个 `Crossfade` 的两个状态。离场动效把整层 alpha 推到 0（`closingAlpha` 前 20% 清零）后，底下**什么都没有** → 露出的是更外层 `Surface` 的底色 = 一整屏空白。
+
+对照项目库/播放页那一套，它们本来就是「底层常驻 + 前景飞走」：飞走时露出的底层是真实内容，所以没有白屏。设置页缺的正是这层底。
+
+改成 `Box { 首页层（常驻）; 二级页层（叠上去做动效） }`，两层各有自己的顶栏与内容（`SettingsLayer` 复用一个私有 Composable）。顶层要 `pointerInput { detectTapGestures { } }` 吞掉空白处点击——否则点子页空白会命中底层的首页卡片、打开另一个设置组。
+
+### 返回后立刻点设置偶尔没反应
+
+上一轮我把复位挪到 `openSettings()` 之后，漏了另一半：**关页那一发 450ms 补间动画没有任何机制取消它**。用户在动画途中重开设置：
+
+① 动画下一帧继续写 `settingsPredictiveProgress`（`from + (1-from)*t`）把刚清零的进度顶回 1 → 页面被平移到屏外；
+② 动画末尾执行它闭包捕获的 `onDone()` = `closeSettings()` → 把刚打开的设置又关掉。
+
+加上代际号（`settingsSettleGeneration`）与句柄 `settingsSettle`：`openSettings()` 里 `++` 并 `cancel()`，动画的 update/end 回调先比对代际号再生效。同款机制项目里已有先例（`settleGeneration` / `predictiveSettle` 用于页面级）。
+
+### 横屏返回项目库还是要等
+
+上一轮我为了「先转屏再存盘」调整了顺序，**把 `applyOrientation()` 放到了 `appDestination = PROJECTS` 之前**——而它正是按 `appDestination == PROJECTS` 决定要不要强制竖屏的。排在赋值前读到的是 `COMPARE`，算出普通偏好值 → 等于没转，只能等下一拍 `LaunchedEffect(appDestination)` 补救，于是又回到「等一下才竖」。
+
+正确顺序三步：`appDestination = PROJECTS` → `applyOrientation()` → `saveSession()`（转屏须在存盘前，因为存盘是主线程同步写盘约 200ms）。
+
+### 三道门
+
+`SettingsOverlayWiringTest` 新增三条：`subPageFloatsAbovePersistentHomeLayer`（首页层不得被条件包住）、`predictiveProgressResetIsPaired` 补上「openSettings 必须 cancel+递增」、`returnToProjectsOrdersOrientationBetweenDestinationAndSave`（三步连写、且不得出现「存盘→转屏」）。三条均做反向实验确认会红——其中第一条**第一版是假门**（正则只匹配紧邻的 `{\s*SettingsHome`，而反例中间夹了一层 `SettingsLayer(...) {` 就被放过），补 `[^}]*` 后才真的红。
