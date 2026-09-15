@@ -199,8 +199,7 @@ internal fun ControlDrawerPanel(
             SettingRow("参考路") {
                 Text(
                     "视频 ${videos.firstOrNull { it.isReference }?.let(::videoNumber) ?: 1} · REF",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall,
                     textAlign = TextAlign.End,
                     modifier = Modifier.weight(1f),
                 )
@@ -262,9 +261,12 @@ internal fun ControlDrawerPanel(
                         ) {
                             Text(
                                 "${index + 1}. ${formatTime(loop.startMs)} → ${formatTime(loop.endMs)}",
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = if (isActive) {
+                                    MaterialTheme.typography.titleSmall
+                                } else {
+                                    MaterialTheme.typography.bodyMedium
+                                },
                                 fontFamily = FontFamily.Monospace,
-                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                                 color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
                             )

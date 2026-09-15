@@ -467,6 +467,9 @@ class MainActivity : ComponentActivity() {
     private val settingsPredictiveProgress = androidx.compose.runtime.mutableFloatStateOf(0f)
     private val settingsPredictiveFling = androidx.compose.runtime.mutableFloatStateOf(0f)
 
+    /** 关闭设置页后待复位（见 [closeSettings]：复位要等覆盖层真的不可见了再做）。 */
+    private var settingsPredictiveResetPending by mutableStateOf(false)
+
     /** 进设置页前是否在播放（关页后按这个恢复；见 openSettings/closeSettings）。 */
     private var settingsResumePlayback = false
     private var controlDrawerOpen by mutableStateOf(false)
@@ -968,6 +971,14 @@ class MainActivity : ComponentActivity() {
                         pendingLoopUndo = null
                     }
                 }
+                // 设置页关闭后复位（与下面页面级同一个理由：复位=离场页恢复可见，必须晚于消失）
+                androidx.compose.runtime.LaunchedEffect(settingsOpen, settingsPredictiveResetPending) {
+                    if (settingsPredictiveResetPending && !settingsOpen) {
+                        settingsPredictiveResetPending = false
+                        settingsPredictiveProgress.floatValue = 0f
+                        settingsPredictiveFling.floatValue = 0f
+                    }
+                }
                 // 换页/关抽屉落地后再复位预测返回进度（不能抢在组合切换之前）
                 androidx.compose.runtime.LaunchedEffect(appDestination, predictiveResetPending) {
                     if (predictiveResetPending) {
@@ -993,6 +1004,10 @@ class MainActivity : ComponentActivity() {
                             isPlaying = false
                             saveSession()
                             appDestination = AppDestination.PROJECTS
+                            // 立即转竖，**不等下一轮组合的 LaunchedEffect**：那条路径要等新目的地
+                            // 组合出来才跑，中间隔着预测返回的收起动画（几百毫秒），真机观感就是
+                            // 「横屏返回项目库后要等一会儿才转过来」。这里与赋值同拍执行。
+                            applyOrientation()
                         }
                         else -> finish()
                     }
@@ -1297,6 +1312,7 @@ class MainActivity : ComponentActivity() {
                             // 离开前保存当前每路位置/独立/播停态，「回到上次播放状态」下次恢复用
                             saveSession()
                             appDestination = AppDestination.PROJECTS
+                            applyOrientation()
                         },
                          resumeUndoSeconds = resumeUndoSeconds,
                          onResumeUndo = ::undoResume,
@@ -2556,9 +2572,11 @@ class MainActivity : ComponentActivity() {
     /** 关闭设置页：只在进页前确实在播时才自动续播（进页前是暂停态就保持暂停）。 */
     private fun closeSettings() {
         settingsOpen = false
-        // 非手势路径（点 × / 系统返回）也要复位，否则下次打开会带着上一次的位移
-        settingsPredictiveProgress.floatValue = 0f
-        settingsPredictiveFling.floatValue = 0f
+        // ⚠ 复位**不能**与 settingsOpen=false 同拍：关闭动画（除非手势已把它推到终点）还要跑
+        // 约 450ms，这期间离场页会被画出来，而复位=恢复 identity=完全可见，
+        // 真机观感就是「退出设置页时闪一下设置页的画面」。
+        // 交回给下一轮组合（覆盖层已不可见时再清），与页面级 predictiveResetPending 同一个套路。
+        settingsPredictiveResetPending = true
         if (settingsResumePlayback) {
             settingsResumePlayback = false
             togglePlayback()

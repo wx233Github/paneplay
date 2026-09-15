@@ -134,7 +134,7 @@ class ChoicePillGroupScope internal constructor(
                         selected -> MaterialTheme.colorScheme.onPrimaryContainer
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                    fontWeight = pillLabelWeight(selected),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
@@ -220,7 +220,7 @@ class ChoiceBlockGroupScope internal constructor(
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                    fontWeight = pillLabelWeight(selected),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
@@ -256,9 +256,18 @@ fun ChoicePillItem(
             label,
             style = MaterialTheme.typography.bodyMedium,
             color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            fontWeight = pillLabelWeight(selected),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
+
+/**
+ * 选择器选中态的**唯一**字重规则：选中用 Medium、未选中 Normal。
+ *
+ * 此前这条规则在本文件里复制了三遍（胶囊 / 块式 / 行内三处各一份），改一处忘两处就会
+ * 出现「同一个选中态两种字重」。字号仍走 `Type.kt` 的 bodyMedium。
+ */
+private fun pillLabelWeight(selected: Boolean): FontWeight =
+    if (selected) FontWeight.Medium else FontWeight.Normal

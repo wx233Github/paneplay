@@ -1,9 +1,11 @@
 package com.example.videocompare.ui.theme
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
@@ -157,24 +160,39 @@ fun SettingsScreen(
     // ⚠ 只在二级页注册：回到首页这一层的返回由 MainActivity 统一管（它要按「返回预测」开关
     // 决定走预测返回动效还是直接关页）。这里若常驻注册，按 Compose 返回回调的 LIFO 顺序，
     // 它会比 MainActivity 后注册而**吃掉预测返回手势** → 动效永远不播。
-    BackHandler(enabled = currentGroup != null) { currentGroup = null }
+    BackHandler(enabled = currentGroup != null && !predictiveBackEnabled) { currentGroup = null }
+
+    // 二级页的预测返回：动效作用在**二级页内容**上（离场的是子页，顶栏不动），落地 = 回首页。
+    // 与 MainActivity 那个「关设置页」的处理器按 enabled 互斥：本页在 CompositionLocal 树里
+    // 更深、注册更晚，两者同时 enabled 时由本处理器先接管（Compose 返回回调是 LIFO）。
+    // 这也正是「二级页返回走子页动效、首页返回才关整页」能不加参数就成立的原因。
+    val subProgress = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val subFling = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    PredictiveBackHandler(enabled = currentGroup != null && predictiveBackEnabled) { events ->
+        try {
+            subFling.floatValue = 0f
+            events.collect { subProgress.floatValue = it.progress }
+            animateSubPage(subProgress, subFling, 1f) { currentGroup = null }
+        } catch (e: java.util.concurrent.CancellationException) {
+            animateSubPage(subProgress, subFling, 0f)
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                // 标题字阶抄参考实现（`FolkPatch` 的 Settings/GeneralSettingsScreen）：
-                // titleLarge + SemiBold。默认 TopAppBar 用 titleLarge/Regular，字重偏轻。
-                title = {
-                    Text(
-                        currentGroup?.title ?: "设置",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                },
+                // 字重不在这里定：`Type.kt` 是唯一真源，titleLarge = 22sp/Bold。
+                // （曾照参考实现就地压成 SemiBold，结果是本页顶栏比项目库/播放页顶栏轻一档，
+                // 同一语义两字号两字重。）
+                title = { Text(currentGroup?.title ?: "设置") },
                 navigationIcon = {
                     IconButton(
-                        onClick = { if (currentGroup == null) onDismiss() else currentGroup = null },
+                        onClick = {
+                            if (currentGroup == null) onDismiss()
+                            else animateSubPage(subProgress, subFling, 1f) { currentGroup = null }
+                        },
                     ) {
                         Icon(
                             if (currentGroup == null) Icons.Default.Close
@@ -203,7 +221,22 @@ fun SettingsScreen(
                     animationSpec = tween(180),
                     label = "settingsPage",
                 ) { group ->
-                    Column {
+                    val subFlip = Modifier.graphicsLayer {
+                        val p = subProgress.floatValue
+                        val f = subFling.floatValue
+                        val motion = com.example.videocompare.navigation.PredictiveBackMotion
+                        val scale = motion.foregroundScale(p)
+                        scaleX = scale
+                        scaleY = scale
+                        val shift = motion.foregroundShiftPx(p, size.width, density)
+                        translationX = shift + f * (motion.flingTargetPx(size.width, density) - shift)
+                        alpha = motion.closingAlpha(f)
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                            motion.foregroundCornerRadiusDp(p).dp,
+                        )
+                        clip = true
+                    }
+                    Column(Modifier.then(if (group != null) subFlip else Modifier)) {
                         if (group == null) {
                             SettingsHome(onOpen = { currentGroup = it })
                         } else {
@@ -242,20 +275,55 @@ fun SettingsScreen(
                         modifier = Modifier.padding(top = 10.dp).padding(horizontal = 18.dp),
                     )
                 }
-                // 版本号放首页页脚：排查「手上是哪个包」时第一屏就能看到（设置页是唯一入口）。
-                // 原先「关于」组里也有一次，等于同一事实写两处，故只留页脚。
-                if (currentGroup == null) {
-                    Text(
-                        "观澜 " + buildVariantLabel(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
-                    )
-                }
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+}
+
+/**
+ * 二级页的返回预测补间：提交滑出 [PredictiveBackMotion.FLING_DURATION_MS] 后 onDone，
+ * 取消滑回 [PredictiveBackMotion.CANCEL_DURATION_MS]。与 MainActivity 那套同源同曲线。
+ */
+private fun animateSubPage(
+    progress: androidx.compose.runtime.MutableFloatState,
+    fling: androidx.compose.runtime.MutableFloatState,
+    target: Float,
+    onDone: () -> Unit = {},
+) {
+    val from = progress.floatValue
+    val duration = if (target >= 1f) {
+        com.example.videocompare.navigation.PredictiveBackMotion.FLING_DURATION_MS
+    } else {
+        com.example.videocompare.navigation.PredictiveBackMotion.CANCEL_DURATION_MS
+    }
+    android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+        this.duration = duration
+        interpolator = if (target >= 1f) {
+            android.animation.TimeInterpolator { t ->
+                com.example.videocompare.navigation.PredictiveBackMotion.slideFraction(t)
+            }
+        } else {
+            android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+        }
+        addUpdateListener { anim ->
+            val t = anim.animatedValue as Float
+            progress.floatValue = from + (target - from) * t
+            if (target >= 1f) fling.floatValue = t
+        }
+        addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                progress.floatValue = target
+                fling.floatValue = if (target >= 1f) 1f else 0f
+                if (target >= 1f) {
+                    onDone()
+                    // 回首页后立即复位（子页已不可见；不复位则下次进子页会带着上次的位移）
+                    progress.floatValue = 0f
+                    fling.floatValue = 0f
+                }
+            }
+        })
+        start()
     }
 }
 

@@ -497,7 +497,7 @@ fun CompareScreen(
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Analytics, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    Text(" 当前帧分析", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text(" 当前帧分析")
                 }
             },
             text = {
@@ -2761,7 +2761,7 @@ internal fun VideoMetadataOverlay(
         ) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!markOnly) {
-                    Text("●", color = MediaTokens.roleColor(video.role), style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text("●", color = MediaTokens.roleColor(video.role), style = MaterialTheme.typography.labelSmall)
                 }
                 if (details.isNotEmpty()) {
                     Text(" · $details", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
@@ -2785,7 +2785,6 @@ internal fun VideoMetadataOverlay(
                         if (markOnly) "独立" else " · 独立",
                         color = Color.White.copy(alpha = 0.9f),
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     )
                 }
             }
@@ -2896,11 +2895,7 @@ internal fun PerformanceStrip(
                 animationSpec = androidx.compose.animation.core.tween(140),
             ),
         ) {
-            PerfCapsule(
-                "独立",
-                Color.White.copy(alpha = 0.9f),
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-            )
+            PerfCapsule("独立", Color.White.copy(alpha = 0.9f))
         }
     }
 }
@@ -2909,7 +2904,6 @@ internal fun PerformanceStrip(
 private fun PerfCapsule(
     text: String,
     contentColor: Color,
-    fontWeight: androidx.compose.ui.text.font.FontWeight? = null,
 ) {
     Surface(shape = RoundedCornerShape(6.dp), color = MediaTokens.mediaBadge) {
         Text(
@@ -2917,7 +2911,6 @@ private fun PerfCapsule(
             Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
             style = MaterialTheme.typography.labelSmall,
             color = contentColor,
-            fontWeight = fontWeight,
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
         )
     }

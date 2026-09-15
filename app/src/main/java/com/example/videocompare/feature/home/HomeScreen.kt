@@ -205,7 +205,7 @@ private fun NewProjectEntry(
             Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text("新建对比", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text("新建对比", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
             Text("导入 2~4 路视频并确认角色", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.76f))
         }
     }
@@ -216,7 +216,6 @@ private fun SessionsHeading() {
     Text(
         "最近项目",
         style = MaterialTheme.typography.titleMedium,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
         modifier = Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 12.dp),
     )
 }
@@ -243,8 +242,8 @@ private fun ProjectRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     session.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    // 行内强调位用 titleSmall（14sp/Medium），不给正文打 Bold
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

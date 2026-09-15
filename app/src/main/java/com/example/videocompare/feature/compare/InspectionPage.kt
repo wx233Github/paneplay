@@ -485,8 +485,9 @@ private fun InspectSection(title: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text(
             title,
+            // 分组标题：labelLarge/Medium 已由 Type.kt 定义，不再就地加粗（检查页曾是全项目
+            // 唯一把按钮与分组标题都加粗的页面，同语义比其他页面重一档）
             style = MaterialTheme.typography.labelLarge.copy(color = MaterialTheme.colorScheme.primary),
-            fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 8.dp),
         )
         content()
@@ -510,7 +511,7 @@ private fun InspectionActionButton(
     val content: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(icon, null, modifier = Modifier.size(17.dp))
-            Text(label, fontWeight = FontWeight.Bold)
+            Text(label)
         }
     }
     if (primary) {
@@ -529,7 +530,9 @@ private fun MetricValue(label: String, value: String, modifier: Modifier) {
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(10.dp)) {
-            Text(value, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), fontFamily = FontFamily.Monospace)
+            // 18sp 是「大数值」的设计意图，但硬编码 sp 全项目只此一处：改成 titleLarge 角色
+            // （22sp/Bold），超出的宽度由外层卡片自适应——不留无出处的例外值
+            Text(value, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace)
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -565,8 +568,7 @@ internal fun FreezeBar(positionMs: Long, routeCount: Int) {
             Box(Modifier.size(9.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
             Text(
                 "冻结位置 ${formatInspectMs(positionMs)}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.padding(start = 6.dp),
             )
