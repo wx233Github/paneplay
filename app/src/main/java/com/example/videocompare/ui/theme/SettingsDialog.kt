@@ -208,11 +208,18 @@ fun SettingsScreen(
     // 为什么必须分两层：原实现只有一层 Scaffold、底下什么都没有，离场动效把 alpha 推到 0 后
     // 露出的是更外层 Surface 的底色 = 一整屏空白，也就是用户报的「二级页返回先白屏一下」。
     Box(Modifier.fillMaxSize()) {
+        // 底层（首页）也要参与相对平移：子页右移时首页左移，与工作区→项目库同一套。
+        // 只给子页加位移时，两层是「一层动、一层钉住」，读起来还是浮卡而不是翻页。
+        val homeShift = Modifier.graphicsLayer {
+            translationX = com.example.videocompare.navigation.PredictiveBackMotion
+                .backgroundShiftPx(subProgress.floatValue, size.width)
+        }
         SettingsLayer(
             title = "设置",
             icon = Icons.Default.Close,
             iconDescription = "关闭设置",
             onIconClick = onDismiss,
+            modifier = homeShift,
         ) {
             SettingsHome(
                 onOpen = {

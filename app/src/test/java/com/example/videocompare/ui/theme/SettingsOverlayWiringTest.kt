@@ -253,6 +253,23 @@ class SettingsOverlayWiringTest {
             )
         }
     }
+    /**
+     * 设置页内部的**两层相对平移**：首页（底层）必须跟着用户手势反向平移。
+     *
+     * 只给子页加位移时，两层是「一层动、一层钉住」，读起来仍是浮卡；工作区→项目库
+     * 那套是两层反向的。用户 2026-09-15 定案改成相对平移后，这里也要跟上。
+     */
+    @Test
+    fun subPageHomeLayerMovesOppositeToSubPage() {
+        val src = File("src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt").readText()
+        assertTrue(
+            "首页层必须挂自己的变换（modifier = homeShift），不能只让子页动",
+            src.contains("modifier = homeShift"),
+        )
+        assertTrue("子页（顶层）要用 foregroundShiftPx", src.contains("foregroundShiftPx"))
+        assertTrue("首页（底层）要用 backgroundShiftPx", src.contains("backgroundShiftPx"))
+    }
+
     @Test
     fun deviceCornerRadiusIsReadPerPage() {
         val src = File("src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt").readText()
