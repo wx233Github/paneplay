@@ -234,3 +234,25 @@
 **保留的一处偏离**：参考实现的单行段（只有一行时）也撑到 65dp，我方诊断/关于页以 `padding(vertical = 12.dp)` 让单行段落在 47.5dp——行内是按钮/开关，48dp 触控目标足够，不必额外留白。
 
 **其它同批改动**：功能名去口语化（轻按两下可进退 → 双击进退、轻按两下的时间延迟 → 双击时间间隔、滑动可进退 → 滑动进退、记住亮度级别 → 记住亮度）；双击时间间隔的 6 档加右缘渐隐提示（`scrollState.canScrollForward` 驱动，滚到底自动消失）；「开源许可」加回（用户要求，改由 `AlertDialog` 承接）；设置页接入返回预测动效；项目库在手机上恒竖屏。
+
+## 十二、第二轮真机反馈（2026-09-15）：字重收口与关页闪屏
+
+**用户报 6 条**：横屏返回项目库转竖太慢、二级页也要返回预测、去掉设置页版本页脚、字重统一到项目各处、从设置页返回闪一下设置页画面、多用并发任务。
+
+### 字重：真源一直在，被系统性绕过
+
+`ui/theme/Type.kt` 的 `AppTypography` **本来就是唯一真源**（8 个角色的字重全部显式定义，不是走 M3 默认）。问题是有 **16 处就地 `fontWeight =` 覆盖**绕过了它，包括我自己上一轮照参考实现加的那处（把已是 Bold 的 `titleLarge` 压回 SemiBold）。后果是同一语义在不同页面各成一个字重——子代理审计实测：**「卡片标题」5 种组合**（16/Bold、16/SemiBold、16/Normal、14/Normal、14/Bold）、顶栏 2 种、AlertDialog 标题 2 种。
+
+收口动作：`Type.kt` 补 `headlineSmall`（M3 的 `DialogTokens.HeadlineFont` 指向它，不定义则 8 个弹窗标题全落 24sp/Regular，有人因此就地补 Bold 造出「24/Bold 孤例」）与 `titleSmall`（14sp/Medium，行内强调与等宽数值的语义位，此前全项目未使用）；删掉 13 处 `fontWeight =` 覆盖、把 3 处硬编码尺寸归位；`ChoicePill` 里复制三遍的「选中 Medium / 未选中 Normal」收成单点函数 `pillLabelWeight()`。
+
+### 关页闪一下设置页：复位的时机错了
+
+`closeSettings()` 里与 `settingsOpen = false` **同拍**复位预测返回进度。但退场动画还要跑约 300ms，这期间覆盖层仍在画，而复位 = 离场页恢复 identity = **完全可见**——用户看到的就是「退出设置页时闪一下设置页画面」。改成复位放在覆盖层 `DisposableEffect.onDispose`（真正离开组合那一刻）：早一拍会闪，晚一拍下次打开会带着上次位移。这与页面级 `predictiveResetPending` 是同一个坑的第二次出现。
+
+### 转竖太慢：等错了时机
+
+`applyOrientation()` 原本只挂在 `LaunchedEffect(appDestination)` 上，要等新目的地组合出来才跑，中间隔着预测返回的收起动画（几百毫秒）。改成在 `appDestination = PROJECTS` **赋值同拍**调用。
+
+### 其余
+
+二级页进出的返回预测动效（作用在子页内容上，顶栏不动；与 MainActivity 的关页处理器按 `enabled` 互斥，靠 Compose 返回回调的 LIFO 顺序天然分流）；设置页版本页脚删除（版本只在「关于」组）。
