@@ -2,11 +2,10 @@ package com.example.videocompare.ui.theme
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
@@ -197,28 +197,90 @@ fun SettingsScreen(
         )
         clip = true
     }
+    // 两层结构（与项目库「底层常驻 + 前景飞走」同一套路）：
+    //   底层 = 首页整屏（含自己的顶栏），**恒常驻**；
+    //   顶层 = 二级页整屏（含自己的顶栏），离场动效作用在这一整层上。
+    // 为什么必须分两层：原实现只有一层 Scaffold、底下什么都没有，离场动效把 alpha 推到 0 后
+    // 露出的是更外层 Surface 的底色 = 一整屏空白，也就是用户报的「二级页返回先白屏一下」。
+    Box(Modifier.fillMaxSize()) {
+        SettingsLayer(
+            title = "设置",
+            icon = Icons.Default.Close,
+            iconDescription = "关闭设置",
+            onIconClick = onDismiss,
+        ) {
+            SettingsHome(onOpen = { currentGroup = it })
+        }
+        currentGroup?.let { group ->
+            SettingsLayer(
+                title = group.title,
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                iconDescription = "返回设置",
+                onIconClick = { animateSubPage(subProgress, subFling, 1f) { currentGroup = null } },
+                modifier = subFlip
+                    // 顶层要吞掉落在空白处的点击：底层的首页卡片就在同一位置，
+                    // 不吞就会「点子页的空白 → 打开了另一个设置组」。
+                    // 子项先命中，所以卡片/开关自己的点击不受影响。
+                    .pointerInput(Unit) { detectTapGestures { } },
+            ) {
+                SettingsSubPage(
+                    group = group,
+                    decoderMode = decoderMode,
+                    onDecoderModeChange = onDecoderModeChange,
+                    resumeLastState = resumeLastState,
+                    onResumeLastStateChange = onResumeLastStateChange,
+                    predictiveBackEnabled = predictiveBackEnabled,
+                    onPredictiveBackEnabledChange = onPredictiveBackEnabledChange,
+                    themeMode = themeMode,
+                    onThemeModeChange = onThemeModeChange,
+                    palette = palette,
+                    onPaletteChange = onPaletteChange,
+                    screenOrientation = screenOrientation,
+                    onScreenOrientationChange = onScreenOrientationChange,
+                    gestureSettings = gestureSettings,
+                    onGestureSettingsChange = onGestureSettingsChange,
+                    crashReportAvailable = crashReportAvailable,
+                    onExportCrashReport = onExportCrashReport,
+                    onExportRuntimeLog = onExportRuntimeLog,
+                    recording = recording,
+                    onRecordingChange = { recording = it },
+                )
+                // 导出反馈写在这一页里（不用 Snackbar/Popup：那两种宿主在设置页之上层级更乱，
+                // 且验收要求「反馈必须真的看得见」）
+                if (group == SettingsGroup.DIAGNOSTICS && exportFeedback != null) {
+                    Text(
+                        exportFeedback,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 10.dp).padding(horizontal = 18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 设置页的一层（整屏）：自己的顶栏 + 限宽居中的可滚动内容。 */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsLayer(
+    title: String,
+    icon: ImageVector,
+    iconDescription: String,
+    onIconClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     Scaffold(
-        modifier = if (currentGroup != null) subFlip else Modifier,
+        modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 // 字重不在这里定：`Type.kt` 是唯一真源，titleLarge = 22sp/Bold。
-                // （曾照参考实现就地压成 SemiBold，结果是本页顶栏比项目库/播放页顶栏轻一档，
-                // 同一语义两字号两字重。）
-                title = { Text(currentGroup?.title ?: "设置") },
+                title = { Text(title) },
                 navigationIcon = {
-                    IconButton(
-                        onClick = {
-                            if (currentGroup == null) onDismiss()
-                            else animateSubPage(subProgress, subFling, 1f) { currentGroup = null }
-                        },
-                    ) {
-                        Icon(
-                            if (currentGroup == null) Icons.Default.Close
-                            else Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = if (currentGroup == null) "关闭设置" else "返回设置",
-                            modifier = Modifier.size(20.dp),
-                        )
+                    IconButton(onClick = onIconClick) {
+                        Icon(icon, iconDescription, modifier = Modifier.size(20.dp))
                     }
                 },
             )
@@ -235,50 +297,7 @@ fun SettingsScreen(
                     .width((LocalConfiguration.current.screenWidthDp - 24).dp.coerceAtMost(640.dp))
                     .verticalScroll(rememberScrollState()),
             ) {
-                Crossfade(
-                    targetState = currentGroup,
-                    animationSpec = tween(180),
-                    label = "settingsPage",
-                ) { group ->
-                    Column {
-                        if (group == null) {
-                            SettingsHome(onOpen = { currentGroup = it })
-                        } else {
-                            SettingsSubPage(
-                                group = group,
-                                decoderMode = decoderMode,
-                                onDecoderModeChange = onDecoderModeChange,
-                                resumeLastState = resumeLastState,
-                                onResumeLastStateChange = onResumeLastStateChange,
-                                predictiveBackEnabled = predictiveBackEnabled,
-                                onPredictiveBackEnabledChange = onPredictiveBackEnabledChange,
-                                themeMode = themeMode,
-                                onThemeModeChange = onThemeModeChange,
-                                palette = palette,
-                                onPaletteChange = onPaletteChange,
-                                screenOrientation = screenOrientation,
-                                onScreenOrientationChange = onScreenOrientationChange,
-                                gestureSettings = gestureSettings,
-                                onGestureSettingsChange = onGestureSettingsChange,
-                                crashReportAvailable = crashReportAvailable,
-                                onExportCrashReport = onExportCrashReport,
-                                onExportRuntimeLog = onExportRuntimeLog,
-                                recording = recording,
-                                onRecordingChange = { recording = it },
-                            )
-                        }
-                    }
-                }
-                // 导出反馈写在这一页里（不用 Snackbar/Popup：那两种宿主在设置页之上层级更乱，
-                // 且验收要求「反馈必须真的看得见」）
-                if (currentGroup == SettingsGroup.DIAGNOSTICS && exportFeedback != null) {
-                    Text(
-                        exportFeedback,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 10.dp).padding(horizontal = 18.dp),
-                    )
-                }
+                content()
                 Spacer(Modifier.height(24.dp))
             }
         }

@@ -48,6 +48,73 @@ class SettingsOverlayWiringTest {
             src.contains("onDispose {") && Regex("onDispose \\{[^}]*settingsPredictiveProgress", RegexOption.DOT_MATCHES_ALL)
                 .containsMatchIn(src),
         )
+        // ③ 重开时必须**作废**还在跑的关页补间：否则那一发动画下一帧把 progress 顶回 1
+        //    （页面飞走），末尾还会执行它捕获的 `closeSettings()` 把刚开的设置关掉
+        //    ——「返回后立刻点设置偶尔没反应」的机理。
+        assertTrue(
+            "openSettings() 必须 cancel 掉在跑的关页补间并 +1 代际号",
+            Regex(
+                "private fun openSettings\\(\\)[^}]*settingsSettleGeneration\\+\\+[^}]*settingsSettle\\?\\.cancel\\(\\)",
+                RegexOption.DOT_MATCHES_ALL,
+            ).containsMatchIn(src),
+        )
+    }
+
+    /**
+     * 回项目库三步的**顺序**门（源码级；真机两轮报障都出在这条顺序上）。
+     *
+     * 正确顺序：`appDestination = PROJECTS` → `applyOrientation()` → `saveSession()`。
+     *
+     * ① `applyOrientation()` 排在赋值**之前**：它读 `appDestination` 判要不要强制竖屏，
+     *    此时还是 COMPARE → 算出普通偏好值 → 等于没转，只能等下一拍 `LaunchedEffect` 补救，
+     *    用户看到「返回项目库后还要等一下才竖屏」；
+     * ② 排在 `saveSession()` **之后**：存盘是主线程同步写盘（实测约 200ms），
+     *    用户看到「先卡 200ms 再转屏」。
+     */
+    @Test
+    fun returnToProjectsOrdersOrientationBetweenDestinationAndSave() {
+        val src = main
+        // 允许中间夹注释行（第二处就有一行说明），所以用「按行过滤掉注释后再比对」，
+        // 而不是在正则里硬拼 \s*——第一版正则因注释挡在中间而漏数。
+        val code = src.lines().filterNot { it.trimStart().startsWith("//") }.joinToString("\n")
+        val blocks = Regex(
+            "appDestination = AppDestination\\.PROJECTS\\s*\\n\\s*applyOrientation\\(\\)\\s*\\n\\s*saveSession\\(\\)",
+        ).findAll(code).count()
+        assertTrue("回项目库必须出现「换页 → 转屏 → 存盘」的连写（实际 $blocks 处符合）", blocks >= 2)
+        assertTrue(
+            "转屏不得排在 saveSession() 之后（那会先卡 200ms 再转）",
+            !Regex("saveSession\\(\\)\\s*\\n\\s*applyOrientation\\(\\)").containsMatchIn(code),
+        )
+    }
+
+    /**
+     * 二级页必须叠在一个**常驻**的首页层之上。
+     *
+     * 反例（真机报障「二级页返回先白屏一下」）：只有一层 Scaffold，底下什么都没有——
+     * 离场动效把 alpha 推到 0 后露出的是一整屏空底色。修法是分两层：
+     * 首页层恒在，二级页整层叠上去做离场动效，动效期间露出的是首页而不是空白。
+     * 这个结构编译期查不出（写成 `if (currentGroup == null) SettingsHome(...)` 完全合法），
+     * 只能靠本门。
+     */
+    @Test
+    fun subPageFloatsAbovePersistentHomeLayer() {
+        val src = File("src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt").readText()
+        // 判据 = 「`SettingsHome` 之前最近的 `if (currentGroup == null) {` 之间没有闭合花括号」。
+        // `[^}]*` 不能省：包住首页层的写法官检时中间会夹一层 `SettingsLayer(...) {`，
+        // 只匹配紧邻的 `{\s*SettingsHome` 会**放过**那个反例（本门第一版就是假门，实测没红）。
+        val guarded = Regex(
+            "if \\(currentGroup == null\\) \\{[^}]*SettingsHome",
+            RegexOption.DOT_MATCHES_ALL,
+        )
+        assertTrue(
+            "首页层必须无条件渲染（写在 `if (currentGroup == null)` 里时，二级页离场会露出空白底）",
+            !guarded.containsMatchIn(src),
+        )
+        assertTrue("首页层要作为常驻底层调用 SettingsHome", src.contains("SettingsHome(onOpen ="))
+        assertTrue(
+            "二级页要叠在单独一层上（SettingsLayer + 离场变换 subFlip）",
+            Regex("currentGroup\\?\\.let").containsMatchIn(src) && src.contains("modifier = subFlip"),
+        )
     }
 
     @Test

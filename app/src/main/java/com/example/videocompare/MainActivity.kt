@@ -588,6 +588,13 @@ class MainActivity : ComponentActivity() {
      */
     private fun settleSettingsPredictive(target: Float, onDone: () -> Unit = {}) {
         val from = settingsPredictiveProgress.floatValue
+        // 每段补间带代际号：新手势/重新打开设置会 +1，旧动画的 onAnimationEnd 据此作废。
+        // 没有它就会出现「返回后立刻点设置 → 开了一下又被关掉」（真机报障的偶发没反应）：
+        // 关页那发 450ms 补间还在跑，用户这一拍重开，动画下一帧把 progress 顶回 1（页面飞走），
+        // 末尾再执行 `closeSettings()` 把刚开的设置关掉。
+        settingsSettleGeneration++
+        val generation = settingsSettleGeneration
+        settingsSettle?.cancel()
         val spec = if (target >= 1f) {
             android.animation.TimeInterpolator { t -> PredictiveBackMotion.slideFraction(t) }
         } else {
@@ -595,16 +602,18 @@ class MainActivity : ComponentActivity() {
         }
         val duration = if (target >= 1f) PredictiveBackMotion.FLING_DURATION_MS
         else PredictiveBackMotion.CANCEL_DURATION_MS
-        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+        settingsSettle = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             this.duration = duration
             interpolator = spec
             addUpdateListener { anim ->
+                if (generation != settingsSettleGeneration) return@addUpdateListener
                 val t = anim.animatedValue as Float
                 settingsPredictiveProgress.floatValue = from + (target - from) * t
                 if (target >= 1f) settingsPredictiveFling.floatValue = t
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (generation != settingsSettleGeneration) return
                     settingsPredictiveProgress.floatValue = target
                     settingsPredictiveFling.floatValue = if (target >= 1f) 1f else 0f
                     // 复位不在这里：见 closeSettings 的注释，改由覆盖层离组时统一做
@@ -614,6 +623,10 @@ class MainActivity : ComponentActivity() {
             start()
         }
     }
+
+    /** 设置页补间动画句柄与代际号（见 [settleSettingsPredictive] 的竞态注释）。 */
+    private var settingsSettle: android.animation.ValueAnimator? = null
+    private var settingsSettleGeneration = 0
 
     /**
      * 返回预测进度补间到端点后再执行 onDone（提交滑出 180ms / 取消滑回 240ms）。
@@ -987,14 +1000,17 @@ class MainActivity : ComponentActivity() {
                             // 系统返回手势不该绕过存档——否则重进恢复的是更早的固定快照（1303 日志实锤）
                             coordinator.pauseAll()
                             isPlaying = false
-                            // ⚠ 转竖必须排在 saveSession() **之前**：存盘是主线程同步写盘
-                            // （snapshot 序列化 + 写文件，实测约 200ms），排在它后面等于
-                            // 「先卡 200ms 再转屏」，真机观感就是「返回项目库后要等一会儿才转过来」。
-                            // 方向请求走系统侧，与存盘无依赖，先发出去让系统开始转。
-                            applyOrientation()
-                            // 目标页已经是项目库了：先把目的地落位，再存盘（存盘读的是会话状态，
-                            // 与 appDestination 无关），这样存盘那 200ms 与转屏动画并行
+                            // 顺序：先落目的地 → 再发转向请求 → 最后存盘。
+                            // ⚠ `applyOrientation()` **必须**在 `appDestination` 赋值之后：它按
+                            // `appDestination == PROJECTS` 决定要不要强制竖屏，排在赋值前面时读到的
+                            // 还是 COMPARE，算出的是普通偏好值 → 等于没转，只能等下一拍
+                            // `LaunchedEffect(appDestination)` 补救 = 用户看到的「还是要等一下才竖屏」。
+                            // ⚠ 它又必须排在 `saveSession()` 之前：存盘是主线程同步写盘（snapshot
+                            // 序列化 + 写文件，实测约 200ms），排在后面等于「先卡 200ms 再转屏」。
+                            // 转向请求走系统侧、与存盘无依赖，先发出去让系统立刻开始转，
+                            // 存盘那 200ms 与转屏动画并行。
                             appDestination = AppDestination.PROJECTS
+                            applyOrientation()
                             saveSession()
                         }
                         else -> finish()
@@ -1297,9 +1313,9 @@ class MainActivity : ComponentActivity() {
                             isPlaying = false
                             // 循环播放只在本次工作区会话内有效，不跨会话残留
                             autoReplay = false
-                            // 同 performBack：先转屏、先换页，最后才做那次同步写盘
-                            applyOrientation()
+                            // 同 performBack：换页 → 转屏 → 最后才做那次同步写盘
                             appDestination = AppDestination.PROJECTS
+                            applyOrientation()
                             // 离开前保存当前每路位置/独立/播停态，「回到上次播放状态」下次恢复用
                             saveSession()
                         },
@@ -2562,6 +2578,10 @@ class MainActivity : ComponentActivity() {
     private fun openSettings() {
         // 强制从 identity 打开：上一次关闭若仍在退场动画里（覆盖层被复用、onDispose 没跑），
         // progress 会停在 1 → 页被平移出屏 → 用户点不到顶栏的 ×（真机报障过一次）
+        // 同时作废还在跑的关页补间：否则它下一帧就把 progress 顶回 1，末尾还会把设置关掉
+        settingsSettleGeneration++
+        settingsSettle?.cancel()
+        settingsSettle = null
         settingsPredictiveProgress.floatValue = 0f
         settingsPredictiveFling.floatValue = 0f
         settingsResumePlayback = isPlaying || anySourcePlayingState
