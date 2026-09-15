@@ -171,7 +171,9 @@ fun SettingsScreen(
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     PredictiveBackHandler(enabled = currentGroup != null && predictiveBackEnabled) { events ->
         try {
+            // 同页面级/设置页：新手势从 identity 起步（只清 fling 不够，progress 残留会突跳）
             subFling.floatValue = 0f
+            subProgress.floatValue = 0f
             events.collect { subProgress.floatValue = it.progress }
             animateSubPage(subProgress, subFling, 1f) { currentGroup = null }
         } catch (e: java.util.concurrent.CancellationException) {
@@ -182,6 +184,9 @@ fun SettingsScreen(
     // 二级页返回动效作用在**整页**（含顶栏）上，不是只作用在内容列上。
     // 只动内容列时顶栏原地不动，观感是「只有内容在缩放」；主页面那套（CompareScreen 的
     // flipModifier）本来就是套在 Scaffold 上的，这里对齐同一层级。
+    // 圆角必须带**设备真实窗口圆角**（这里原先漏了第二个参数，落成 32dp 常量回退值，
+    // 而工作区/设置页用的是设备圆角 → 同一次返回里三个页面的圆角不一样 = 用户说的「没统一」）
+    val subDeviceCorner = com.example.videocompare.navigation.rememberDeviceCornerRadiusDp()
     val subFlip = Modifier.graphicsLayer {
         val p = subProgress.floatValue
         val f = subFling.floatValue
@@ -193,7 +198,7 @@ fun SettingsScreen(
         translationX = shift + f * (motion.flingTargetPx(size.width, density) - shift)
         alpha = motion.closingAlpha(f)
         shape = androidx.compose.foundation.shape.RoundedCornerShape(
-            motion.foregroundCornerRadiusDp(p).dp,
+            motion.foregroundCornerRadiusDp(p, subDeviceCorner).dp,
         )
         clip = true
     }
@@ -234,6 +239,17 @@ fun SettingsScreen(
                 text = {
                     Text(exportFeedback, style = MaterialTheme.typography.bodyMedium)
                 },
+            )
+        }
+        // 二级页的底层暗化：子页叠在首页之上，离场时首页要被压暗。
+        // 与工作区→项目库、工作区→检查页同源（`backgroundScrimAlpha`）——缺这层时
+        // 子页飞走、底下首页是全亮的，观感比播放页返回差一档（用户报「底层没有阴影效果」）。
+        if (subProgress.floatValue > 0f || subFling.floatValue > 0f) {
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    alpha = com.example.videocompare.navigation.PredictiveBackMotion
+                        .backgroundScrimAlpha(subFling.floatValue)
+                }.background(androidx.compose.ui.graphics.Color.Black),
             )
         }
         currentGroup?.let { group ->

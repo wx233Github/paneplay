@@ -139,6 +139,129 @@ class SettingsOverlayWiringTest {
         )
     }
 
+    /**
+     * 「返回预测统一」的机器判据：**每个离场页都必须① 取设备真实窗口圆角、② 有底层 scrim**。
+     *
+     * 用户连报两轮「返回预测没有统一」「底层没有阴影效果」，逐处比对才发现：
+     * 圆角参数有地方漏传（落回 32dp 常量），而设置页/二级页压根没画 scrim。
+     * 这类漏法编译期全合法（`foregroundCornerRadiusDp(p)` 有默认值），只能靠本门。
+     */
+    @Test
+    fun everyExitingPageUsesDeviceCornerAndScrim() {
+        val files = listOf(
+            "src/main/java/com/example/videocompare/feature/compare/CompareScreen.kt",
+            "src/main/java/com/example/videocompare/MainActivity.kt",
+            "src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt",
+        ).associateWith { File(it).readText() }
+
+        files.forEach { (path, raw) ->
+            val name = path.substringAfterLast('/')
+            // 注释里也会提到这个函数名（解释为什么要有 scrim），先剔掉注释行再计数
+            val src = raw.lines().filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }.joinToString("\n")
+            // ① 所有 foregroundCornerRadiusDp 调用都必须带第二个实参（设备圆角）
+            Regex("foregroundCornerRadiusDp\\([^)]*\\)").findAll(src).forEach { m ->
+                assertTrue(
+                    "$name 的圆角必须传设备圆角：${
+                    m.value}",
+                    m.value.contains(","),
+                )
+            }
+            // ② 每个离场页都要有底层 scrim。**必须计数**：只判「字符串出现过」时，
+            //    MainActivity 里工作区那一处就能让「设置页那处被删」蒙混过关
+            //    （本门第一版正是如此，反向实验实测没红）。
+            val scrims = Regex("backgroundScrimAlpha").findAll(src).count()
+            val expected = when {
+                name == "MainActivity.kt" -> 2      // 工作区 → 项目库、设置页 → 底层
+                name == "SettingsDialog.kt" -> 1    // 二级页 → 首页
+                else -> 1                            // CompareScreen：工作区 → 检查页
+            }
+            assertTrue(
+                "$name 的底层暗化处数应为 $expected（工作区/检查页/设置页/二级页各一处），实际 $scrims",
+                scrims == expected,
+            )
+        }
+    }
+
+    /**
+     * 「返回预测统一」的完整契约：**四个离场页都必须走同一套原语**。
+     *
+     * 已经踩过的四类漏法（用户连报两轮「没有统一」）：
+     *   ① 圆角漏传设备圆角参数 → 落回 32dp 常量；
+     *   ② 压根没画底层 scrim；
+     *   ③ 自己写一条插值曲线（设置页误用跟手曲线当提交曲线）；
+     *   ④ 新手势起跳时只清 fling 不清 progress。
+     * 全部是编译期合法写法，只能靠本门。
+     */
+    @Test
+    fun allExitingPagesShareTheSameMotionPrimitives() {
+        // 变换原语：每个离场页都要用（插值曲线不在此列——它住在补间动画里，
+        // 工作区那发动画在 MainActivity.settlePredictiveBack，CompareScreen 只是消费者）。
+        val transformPrimitives = listOf(
+            "foregroundScale", "foregroundShiftPx", "flingTargetPx", "closingAlpha",
+            "foregroundCornerRadiusDp", "backgroundScrimAlpha",
+        )
+        val pages = mapOf(
+            "CompareScreen.kt" to "src/main/java/com/example/videocompare/feature/compare/CompareScreen.kt",
+            "SettingsDialog.kt" to "src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt",
+        )
+        pages.forEach { (name, path) ->
+            val src = File(path).readText()
+            transformPrimitives.forEach { prim ->
+                assertTrue("$name 必须使用共享原语 $prim（各写一份就会出现观感差异）", src.contains(prim))
+            }
+        }
+        // 插值曲线：两处**补间动画**（页面级 + 设置页）都必须从真源取
+        listOf(
+            "MainActivity.kt" to "src/main/java/com/example/videocompare/MainActivity.kt",
+            "SettingsDialog.kt" to "src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt",
+        ).forEach { (name, path) ->
+            val src = File(path).readText()
+            listOf("commitInterpolator", "cancelInterpolator").forEach { prim ->
+                assertTrue("$name 的补间曲线必须取 $prim", src.contains(prim))
+            }
+        }
+        // MainActivity 里额外挂了圆角取值与 scrim（见上一条门的计数）
+        val main = main
+        listOf("rememberDeviceCornerRadiusDp", "commitInterpolator", "cancelInterpolator", "backgroundScrimAlpha")
+            .forEach { assertTrue("MainActivity 必须使用共享原语 $it", main.contains(it)) }
+        // 四处都不得再出现手写的插值曲线常量
+        pages.values.plus("src/main/java/com/example/videocompare/MainActivity.kt").forEach { path ->
+            val src = File(path).readText()
+            assertTrue(
+                "$path 不得自己写 PathInterpolator（曲线只能来自 PredictiveBackMotion）",
+                !src.contains("PathInterpolator(0.05f") && !src.contains("PathInterpolator(0.2f"),
+            )
+        }
+    }
+
+    /** 新手势起跳点：四处都必须把 progress 也清掉，不只是 fling。 */
+    @Test
+    fun newGestureResetsProgressNotJustFling() {
+        listOf(
+            "src/main/java/com/example/videocompare/MainActivity.kt",
+            "src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt",
+        ).forEach { path ->
+            val src = File(path).readText()
+            assertTrue(
+                "$path 的新手势起跳必须同时清 progress 与 fling（只清 fling 时残留进度会让视口突跳）",
+                Regex(
+                    "floatValue = 0f\\s*\\n\\s*(?:[a-zA-Z.]*\\.)?(?:settingsPredictive|sub|predictive)Progress\\.floatValue = 0f",
+                ).containsMatchIn(src) ||
+                    Regex(
+                        "(settingsPredictive|sub|predictive)Progress\\.floatValue = 0f\\s*\\n\\s*(?:[a-zA-Z.]*\\.)?(?:settingsPredictive|sub|predictive)Fling\\.floatValue = 0f",
+                    ).containsMatchIn(src),
+            )
+        }
+    }
+    @Test
+    fun deviceCornerRadiusIsReadPerPage() {
+        val src = File("src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt").readText()
+        assertTrue(
+            "设置二级页必须取设备真实圆角（漏传会落回 32dp 常量，与工作区不一致）",
+            Regex("subDeviceCorner|rememberDeviceCornerRadiusDp").containsMatchIn(src),
+        )
+    }
+
     @Test
     fun settingsIsSingleCallSite() {
         val count = Regex("\\bSettingsScreen\\(").findAll(main).count()

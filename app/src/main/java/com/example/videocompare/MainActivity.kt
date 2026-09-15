@@ -740,7 +740,9 @@ class MainActivity : ComponentActivity() {
         var cancelled = false
         predictiveSettle = android.animation.ValueAnimator.ofFloat(from, target).apply {
             duration = PredictiveBackMotion.CANCEL_DURATION_MS
-            interpolator = android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+            // 曲线取共享真源。此处是**取消段**（target<from，滑回原位）——
+            // 原来错用了提交段的曲线常量，与设置页/二级页的取消段对不上。
+            interpolator = PredictiveBackMotion.cancelInterpolator()
             addUpdateListener { setPredictiveProgress(it.animatedValue as Float) }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
@@ -1075,7 +1077,11 @@ class MainActivity : ComponentActivity() {
                 // 关掉「返回预测」开关时退化成普通返回（下面的 BackHandler 那一路）。
                 PredictiveBackHandler(enabled = settingsOpen && predictiveBackEnabled) { events ->
                     try {
+                        // 与页面级同款起跳点处理：新手势必须从 identity 起步。
+                        // 只清 fling 是不够的——上一轮若在动画中被取消，progress 会残留非 0
+                        // （那时页面停在半缩放状态，新手势第一帧直接跳到手势值 = 视口突跳）。
                         settingsPredictiveFling.floatValue = 0f
+                        settingsPredictiveProgress.floatValue = 0f
                         events.collect { settingsPredictiveProgress.floatValue = it.progress }
                         settleSettingsPredictive(1f) { closeSettings() }
                     } catch (e: java.util.concurrent.CancellationException) {
@@ -1559,6 +1565,19 @@ class MainActivity : ComponentActivity() {
                 // 插进 flip/预测返回的状态机会让「离场页缩 0.9 + 右移」作用在一张纯设置页上；
                 // 覆盖层则保证项目库/播放器**全程留在组合里**（PlayerView 表面不搬迁 → 不黑帧）。
                 // 打开时暂停全部播放器、关闭时恢复（整屏后视频不可见，继续播只耗解码与电）。
+                // 设置页的底层暗化：设置页是「盖在最上面的整页覆盖层」，
+                // 与工作区→项目库、工作区→检查页一样，离场时底层要被压暗
+                // （不放 scrim 时设置页飞走、底下的播放器/项目库是全亮的，比原生返回预览亮一档）。
+                // 只在预测返回进行中画（与工作区 `predictiveFlipOn` 同一语义）：
+                // 平常打开设置页时它是整屏不透明页，垫一层黑影没有意义，还会在淡入期压暗底层。
+                if (settingsPredictiveProgress.floatValue > 0f || settingsPredictiveFling.floatValue > 0f) {
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            alpha = com.example.videocompare.navigation.PredictiveBackMotion
+                                .backgroundScrimAlpha(settingsPredictiveFling.floatValue)
+                        }.background(androidx.compose.ui.graphics.Color.Black),
+                    )
+                }
                 androidx.compose.animation.AnimatedVisibility(
                     visible = settingsOpen,
                     enter = androidx.compose.animation.fadeIn(),
