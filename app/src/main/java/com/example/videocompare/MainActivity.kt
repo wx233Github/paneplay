@@ -1428,6 +1428,7 @@ class MainActivity : ComponentActivity() {
                             saveSession()
                         },
                       )
+                }
                 // ── 设置整屏页（顶层覆盖层）─────────────────────────────────────
                 // 为什么盖在最外层而不是进了 AppDestination：设置页没有视频表面可飞，
                 // 插进 flip/预测返回的状态机会让「离场页缩 0.9 + 右移」作用在一张纯设置页上；
@@ -1471,7 +1472,6 @@ class MainActivity : ComponentActivity() {
                             onDismiss = { closeSettings() },
                         )
                     }
-                }
                 }
             }
         }
