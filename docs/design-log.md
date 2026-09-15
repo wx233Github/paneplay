@@ -256,3 +256,26 @@
 ### 其余
 
 二级页进出的返回预测动效（作用在子页内容上，顶栏不动；与 MainActivity 的关页处理器按 `enabled` 互斥，靠 Compose 返回回调的 LIFO 顺序天然分流）；设置页版本页脚删除（版本只在「关于」组）。
+
+## 十三、第三轮真机反馈（2026-09-15）：设置页三条时序缺陷
+
+### 二级页返回「只有内容在缩放」
+
+变换挂在了内容 `Column` 上，顶栏 `TopAppBar` 在 `Scaffold` 里、不受影响 → 顶栏原地不动。主页面那套（`CompareScreen.flipModifier`）本来就是套在 **Scaffold** 上的。把 `subFlip` 上提到 `Scaffold(modifier = ...)`，层级对齐。
+
+### 返回后立刻点设置点不动；再返回闪一下设置页
+
+同一处代码造成的两个症状，都出在「复位时机」这一次改动上。复位只有**两个安全时机，缺一不可**：
+
+| 复位位置 | 后果 |
+|---|---|
+| `closeSettings()` 同拍 | 淡出动画期间离场页恢复 identity → **闪一下设置页画面** |
+| 覆盖层 `DisposableEffect.onDispose`（当前） | 正确 |
+
+而只有 `onDispose` 会漏掉一种情况：**退场动画期间重新打开设置**——覆盖层是被**复用**的，`onDispose` 永不触发，`progress` 停在 1 → 整页被 `flingTargetPx` 平移到屏外（约一屏宽 + 96dp）→ 用户点不到顶栏的 `×`。故 `openSettings()` 必须**强制清零**，与 `onDispose` 成对。
+
+两条约束写成一道门 `SettingsOverlayWiringTest.predictiveProgressResetIsPaired`，双向反向实验均实测变红（删 `openSettings` 清零 → 红；把复位搬回 `closeSettings` → 红）。
+
+### 横屏返回项目库转竖仍要等
+
+上一轮把 `applyOrientation()` 挪到了换页处同拍，但**排在 `saveSession()` 之后**——存盘是主线程同步写盘（snapshot 序列化 + 写文件，实测约 200ms），于是顺序变成「先卡 200ms 再发转向请求」。改成 `applyOrientation()` → `appDestination = PROJECTS` → `saveSession()`：转向请求先发出去让系统开始转，存盘那 200ms 与转屏动画并行。
