@@ -308,3 +308,39 @@
 ### 三道门
 
 `SettingsOverlayWiringTest` 新增三条：`subPageFloatsAbovePersistentHomeLayer`（首页层不得被条件包住）、`predictiveProgressResetIsPaired` 补上「openSettings 必须 cancel+递增」、`returnToProjectsOrdersOrientationBetweenDestinationAndSave`（三步连写、且不得出现「存盘→转屏」）。三条均做反向实验确认会红——其中第一条**第一版是假门**（正则只匹配紧邻的 `{\s*SettingsHome`，而反例中间夹了一层 `SettingsLayer(...) {` 就被放过），补 `[^}]*` 后才真的红。
+
+## 十五、第五轮真机反馈（2026-09-15）：转屏时机定案 + 动效统一 + 导出弹窗
+
+本轮拿到了实际运行日志 `guanlan-runtime-log_0915-2116.txt`（145 行），三件事里有两件直接由日志定案。
+
+### 转屏「还是要等一下」：第三次，这次有读数
+
+日志时间线（两次返回都一样）：
+
+| 时刻 | 事件 |
+|---|---|
+| 21:16:39.733 | `flip: fling from=0.07 dur=450ms`（松手，飞出动画开始） |
+| 21:16:40.194 | `flip: commit`（动画跑完，才执行 `performBack` → `applyOrientation()`） |
+| 21:16:40.337 | `activity:configChange orient=1`（系统真的转了） |
+
+关键读数：**松手 → 转屏请求间隔 604ms**，而 `applyOrientation()` 本身只要约 1ms（它与 `configChange` 同毫秒）。也就是说这 604ms 全部是「等飞出动画 + 中间的多路暂停与存盘」。
+
+前两轮我在改的是 `performBack` **内部**的顺序（`applyOrientation` 相对 `appDestination`/`pauseAll`/`saveSession` 的位置），那只能省下 142ms 与 200ms 两段；真正的大头是**根本没在松手时发请求**。血里还有一条独立证据：`hot` 栈采样显示 `MainActivity.applyOrientation ⟸ MainActivity$settlePredictiveBack$2$2.onAnimationEnd`——转屏确实是在动画末尾被调用的。
+
+改法：`settlePredictiveBack` 的提交分支一进来就 `applyOrientation(AppDestination.PROJECTS)`（传目标页，不动 `appDestination`——提前换页会让飞出中的工作区被立刻卸载，可见跳变）；手势取消分支补 `applyOrientation()` 还原（否则「手势取消了、屏幕却转竖了」）。
+
+### 「返回预测统一用播放页效果」
+
+原本两套曲线并存：工作区提交段用 `PathInterpolator(0.05, 0.7, 0.1, 1)`，设置页与二级页各自写了一条（设置页误用 `slideFraction` 当提交插值器）。三条曲线三个观感。抽成 `PredictiveBackMotion.commitInterpolator()` / `cancelInterpolator()` 单一真源，四处离场页（工作区、检查页、设置页、设置二级页）全部改读它；圆角也统一经新增的 `rememberDeviceCornerRadiusDp()` 取设备真实窗口圆角。
+
+### 「从二级页返回会闪一下」
+
+`animateSubPage` 在 `onAnimationEnd` 里 `onDone()` 之后紧接着把 `progress`/`fling` 清 0。但 `graphicsLayer {}` 的块是**绘制期**求值、不是重组期：同一拍里「清 0」与「移除子页层」会让绘制跑在重组之前，画出一帧 identity 的子页盖在首页上。改成**进子页时**复位（`SettingsHome.onOpen`），与设置覆盖层那套配对复位同构。
+
+### 日志导出改弹窗
+
+原先是诊断页内的一行文字（当时理由是「Snackbar/Popup 宿主层级更乱」）。改成 `AlertDialog`，宿主是本覆盖层自己——**不能用 `MainActivity.statusMessage`**，它的宿主是 Popup，设置页开着时会被整个盖住等于没提示。出图门 `diagnosticsWithFeedback` 随之调整：弹窗有自己的窗口，`onRoot()` 会因「找到 2 个 root」失败，改用 `isDialog()` 那个窗口断言与出图。
+
+### 新增门
+
+`SettingsOverlayWiringTest` 补两条：提交段必须提前发转屏（`settlePredictiveBack` 里 `applyOrientation(AppDestination.PROJECTS)`）、取消分支必须还原方向。均做反向实验确认会红。
