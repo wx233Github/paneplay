@@ -586,15 +586,14 @@ class MainActivity : ComponentActivity() {
      * 设置页的返回预测补间：提交滑出 [PredictiveBackMotion.FLING_DURATION_MS] 后关页，
      * 取消滑回 [PredictiveBackMotion.CANCEL_DURATION_MS]。曲线与页面级同一套。
      */
-    private fun settleSettingsPredictive(target: Float, durationMs: Long = 0L, onDone: () -> Unit = {}) {
+    private fun settleSettingsPredictive(target: Float, onDone: () -> Unit = {}) {
         val from = settingsPredictiveProgress.floatValue
         val spec = if (target >= 1f) {
             android.animation.TimeInterpolator { t -> PredictiveBackMotion.slideFraction(t) }
         } else {
             android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
         }
-        val duration = if (durationMs > 0L) durationMs
-        else if (target >= 1f) PredictiveBackMotion.FLING_DURATION_MS
+        val duration = if (target >= 1f) PredictiveBackMotion.FLING_DURATION_MS
         else PredictiveBackMotion.CANCEL_DURATION_MS
         android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             this.duration = duration
@@ -2584,19 +2583,10 @@ class MainActivity : ComponentActivity() {
      * 复位改在覆盖层**真正离开组合**时做（下面的 `DisposableEffect.onDispose`）。
      */
     private fun closeSettings() {
-        if (!settingsOpen) return
-        // ① 先把离场页推到终点、alpha 归零，**再**让它消失。
-        // 原先直接 `settingsOpen = false` 会连带触发两件坏事：
-        //   a) 重建会话（打开设置时因「回到上次播放状态」跳过了一次存盘，关闭时补存）要跑
-        //      ~200ms，这期间覆盖层还在退场动画里画着，点顶栏设置键没反应（真机报障）；
-        //   b) 覆盖层被复用而不是重进，复位被跳过 → 再按返回就闪出「恢复 identity 的旧画面」。
-        // 推满后 alpha 已是 0，此时消失与出现都不再有可见过渡。
-        if (settingsPredictiveProgress.floatValue >= 1f) {
-            // 手势提交段（PredictiveBackHandler 那一路）已经推满：直接落地，别再等一轮动画
-            settingsOpen = false
-        } else {
-            settleSettingsPredictive(1f) { settingsOpen = false }
-        }
+        // 这里**不动**预测返回进度：关页走 `AnimatedVisibility` 的淡出（手势提交那一路
+        // 已经自己把进度推满并让 alpha 归零了）。复位只在覆盖层真正离组时做——
+        // 放在这里同拍复位会在淡出期间把离场页恢复成 identity，表现为「退出时闪一下设置页」。
+        settingsOpen = false
         if (settingsResumePlayback) {
             settingsResumePlayback = false
             togglePlayback()
