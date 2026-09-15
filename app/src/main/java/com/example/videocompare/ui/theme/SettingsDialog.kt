@@ -179,7 +179,26 @@ fun SettingsScreen(
         }
     }
 
+    // 二级页返回动效作用在**整页**（含顶栏）上，不是只作用在内容列上。
+    // 只动内容列时顶栏原地不动，观感是「只有内容在缩放」；主页面那套（CompareScreen 的
+    // flipModifier）本来就是套在 Scaffold 上的，这里对齐同一层级。
+    val subFlip = Modifier.graphicsLayer {
+        val p = subProgress.floatValue
+        val f = subFling.floatValue
+        val motion = com.example.videocompare.navigation.PredictiveBackMotion
+        val scale = motion.foregroundScale(p)
+        scaleX = scale
+        scaleY = scale
+        val shift = motion.foregroundShiftPx(p, size.width, density)
+        translationX = shift + f * (motion.flingTargetPx(size.width, density) - shift)
+        alpha = motion.closingAlpha(f)
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(
+            motion.foregroundCornerRadiusDp(p).dp,
+        )
+        clip = true
+    }
     Scaffold(
+        modifier = if (currentGroup != null) subFlip else Modifier,
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -221,22 +240,7 @@ fun SettingsScreen(
                     animationSpec = tween(180),
                     label = "settingsPage",
                 ) { group ->
-                    val subFlip = Modifier.graphicsLayer {
-                        val p = subProgress.floatValue
-                        val f = subFling.floatValue
-                        val motion = com.example.videocompare.navigation.PredictiveBackMotion
-                        val scale = motion.foregroundScale(p)
-                        scaleX = scale
-                        scaleY = scale
-                        val shift = motion.foregroundShiftPx(p, size.width, density)
-                        translationX = shift + f * (motion.flingTargetPx(size.width, density) - shift)
-                        alpha = motion.closingAlpha(f)
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(
-                            motion.foregroundCornerRadiusDp(p).dp,
-                        )
-                        clip = true
-                    }
-                    Column(Modifier.then(if (group != null) subFlip else Modifier)) {
+                    Column {
                         if (group == null) {
                             SettingsHome(onOpen = { currentGroup = it })
                         } else {

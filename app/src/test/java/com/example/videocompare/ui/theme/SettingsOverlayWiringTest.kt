@@ -27,6 +27,29 @@ class SettingsOverlayWiringTest {
         assertTrue("handleBack 必须调 closeSettings", src.contains("private fun closeSettings()"))
     }
 
+    /**
+     * 预测返回进度的**成对**约束（两条一起才安全，各自单用都出过真机故障）：
+     *
+     * ① `openSettings()` 必须清零——上一次关闭若还在退场动画里，覆盖层是被复用的、
+     *    `onDispose` 不触发，progress 停在 1 会把整页平移出屏，用户点不到顶栏的 ×；
+     * ② 复位必须在覆盖层 `DisposableEffect.onDispose` 里——放到 `closeSettings()`
+     *    同拍复位会在淡出期间恢复 identity，表现为「退出设置页时闪一下设置页画面」。
+     */
+    @Test
+    fun predictiveProgressResetIsPaired() {
+        val src = main
+        assertTrue(
+            "openSettings() 必须把预测返回进度清零（否则退场动画期间重开设置会点不到 ×）",
+            Regex("private fun openSettings\\(\\)\\s*\\{[^}]*settingsPredictiveProgress\\.floatValue = 0f", RegexOption.DOT_MATCHES_ALL)
+                .containsMatchIn(src),
+        )
+        assertTrue(
+            "复位必须在覆盖层 DisposableEffect.onDispose 里（不得放进 closeSettings：会闪一下旧画面）",
+            src.contains("onDispose {") && Regex("onDispose \\{[^}]*settingsPredictiveProgress", RegexOption.DOT_MATCHES_ALL)
+                .containsMatchIn(src),
+        )
+    }
+
     @Test
     fun settingsIsSingleCallSite() {
         val count = Regex("\\bSettingsScreen\\(").findAll(main).count()

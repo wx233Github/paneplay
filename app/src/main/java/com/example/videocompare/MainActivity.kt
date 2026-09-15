@@ -586,14 +586,15 @@ class MainActivity : ComponentActivity() {
      * 设置页的返回预测补间：提交滑出 [PredictiveBackMotion.FLING_DURATION_MS] 后关页，
      * 取消滑回 [PredictiveBackMotion.CANCEL_DURATION_MS]。曲线与页面级同一套。
      */
-    private fun settleSettingsPredictive(target: Float, onDone: () -> Unit = {}) {
+    private fun settleSettingsPredictive(target: Float, durationMs: Long = 0L, onDone: () -> Unit = {}) {
         val from = settingsPredictiveProgress.floatValue
         val spec = if (target >= 1f) {
             android.animation.TimeInterpolator { t -> PredictiveBackMotion.slideFraction(t) }
         } else {
             android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
         }
-        val duration = if (target >= 1f) PredictiveBackMotion.FLING_DURATION_MS
+        val duration = if (durationMs > 0L) durationMs
+        else if (target >= 1f) PredictiveBackMotion.FLING_DURATION_MS
         else PredictiveBackMotion.CANCEL_DURATION_MS
         android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             this.duration = duration
@@ -987,12 +988,15 @@ class MainActivity : ComponentActivity() {
                             // 系统返回手势不该绕过存档——否则重进恢复的是更早的固定快照（1303 日志实锤）
                             coordinator.pauseAll()
                             isPlaying = false
-                            saveSession()
-                            appDestination = AppDestination.PROJECTS
-                            // 立即转竖，**不等下一轮组合的 LaunchedEffect**：那条路径要等新目的地
-                            // 组合出来才跑，中间隔着预测返回的收起动画（几百毫秒），真机观感就是
-                            // 「横屏返回项目库后要等一会儿才转过来」。这里与赋值同拍执行。
+                            // ⚠ 转竖必须排在 saveSession() **之前**：存盘是主线程同步写盘
+                            // （snapshot 序列化 + 写文件，实测约 200ms），排在它后面等于
+                            // 「先卡 200ms 再转屏」，真机观感就是「返回项目库后要等一会儿才转过来」。
+                            // 方向请求走系统侧，与存盘无依赖，先发出去让系统开始转。
                             applyOrientation()
+                            // 目标页已经是项目库了：先把目的地落位，再存盘（存盘读的是会话状态，
+                            // 与 appDestination 无关），这样存盘那 200ms 与转屏动画并行
+                            appDestination = AppDestination.PROJECTS
+                            saveSession()
                         }
                         else -> finish()
                     }
@@ -1294,10 +1298,11 @@ class MainActivity : ComponentActivity() {
                             isPlaying = false
                             // 循环播放只在本次工作区会话内有效，不跨会话残留
                             autoReplay = false
+                            // 同 performBack：先转屏、先换页，最后才做那次同步写盘
+                            applyOrientation()
+                            appDestination = AppDestination.PROJECTS
                             // 离开前保存当前每路位置/独立/播停态，「回到上次播放状态」下次恢复用
                             saveSession()
-                            appDestination = AppDestination.PROJECTS
-                            applyOrientation()
                         },
                          resumeUndoSeconds = resumeUndoSeconds,
                          onResumeUndo = ::undoResume,
@@ -1523,9 +1528,11 @@ class MainActivity : ComponentActivity() {
                     enter = androidx.compose.animation.fadeIn(),
                     exit = androidx.compose.animation.fadeOut(),
                 ) {
-                    // 复位时机 = 覆盖层真正离开组合（退场动画跑完）的那一刻。
-                    // 这是唯一不会画出「恢复 identity 的设置页」的时刻：早一拍（closeSettings 里）
-                    // 会闪一下设置页画面，晚一拍则在下次打开时带着上次的位移。
+                    // 复位只有两个安全时机，缺一不可（两个都踩过）：
+                    //   ① 这里（覆盖层真正离开组合）：此时淡出已结束，复位不会画出旧画面。
+                    //      若改到 `settingsOpen=false` 同拍复位，淡出期间离场页恢复 identity → 闪一下。
+                    //   ② `openSettings()` 里强制清零：退场动画期间重开设置时，覆盖层是被**复用**
+                    //      的，onDispose 永不触发，progress 会停在 1 → 整页被平移到屏外 → 点不到 ×。
                     androidx.compose.runtime.DisposableEffect(Unit) {
                         onDispose {
                             settingsPredictiveProgress.floatValue = 0f
@@ -2554,6 +2561,10 @@ class MainActivity : ComponentActivity() {
      * 为什么恢复而不是一律停：用户「改个配色再接着看」是主路径，回来还得手动再点播放就很烦。
      */
     private fun openSettings() {
+        // 强制从 identity 打开：上一次关闭若仍在退场动画里（覆盖层被复用、onDispose 没跑），
+        // progress 会停在 1 → 页被平移出屏 → 用户点不到顶栏的 ×（真机报障过一次）
+        settingsPredictiveProgress.floatValue = 0f
+        settingsPredictiveFling.floatValue = 0f
         settingsResumePlayback = isPlaying || anySourcePlayingState
         if (anySourcePlayingState) {
             coordinator.pauseAll()
@@ -2573,7 +2584,19 @@ class MainActivity : ComponentActivity() {
      * 复位改在覆盖层**真正离开组合**时做（下面的 `DisposableEffect.onDispose`）。
      */
     private fun closeSettings() {
-        settingsOpen = false
+        if (!settingsOpen) return
+        // ① 先把离场页推到终点、alpha 归零，**再**让它消失。
+        // 原先直接 `settingsOpen = false` 会连带触发两件坏事：
+        //   a) 重建会话（打开设置时因「回到上次播放状态」跳过了一次存盘，关闭时补存）要跑
+        //      ~200ms，这期间覆盖层还在退场动画里画着，点顶栏设置键没反应（真机报障）；
+        //   b) 覆盖层被复用而不是重进，复位被跳过 → 再按返回就闪出「恢复 identity 的旧画面」。
+        // 推满后 alpha 已是 0，此时消失与出现都不再有可见过渡。
+        if (settingsPredictiveProgress.floatValue >= 1f) {
+            // 手势提交段（PredictiveBackHandler 那一路）已经推满：直接落地，别再等一轮动画
+            settingsOpen = false
+        } else {
+            settleSettingsPredictive(1f) { settingsOpen = false }
+        }
         if (settingsResumePlayback) {
             settingsResumePlayback = false
             togglePlayback()
