@@ -413,9 +413,16 @@ class MainActivity : ComponentActivity() {
      * ⚠ 工具条的方向键（[onToggleScreenOrientation]）不写偏好、直接改 `requestedOrientation`，
      * 是有意的临时直切；本函数只在**换页**与**改偏好**时调用，不会把它冲掉。
      */
-    private fun applyOrientation() {
+    /**
+     * 应用屏幕方向。
+     *
+     * [forDestination] 默认当前目的地；预测返回**提交**时要提前传目标页：
+     * 那时 `appDestination` 还是离场页（页面正在飞出，不能提前换），但用户已经提交离场，
+     * 转屏请求可以立刻发（真机日志：等 450ms 飞出动画跑完才转 = 用户报的「还是要等一下」）。
+     */
+    private fun applyOrientation(forDestination: AppDestination = appDestination) {
         val isPhone = resources.configuration.smallestScreenWidthDp < 600
-        val desired = if (isPhone && appDestination == AppDestination.PROJECTS) {
+        val desired = if (isPhone && forDestination == AppDestination.PROJECTS) {
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         } else {
             screenOrientationPref
@@ -645,6 +652,15 @@ class MainActivity : ComponentActivity() {
         // PlayerView 释放）发生在页面已完全出屏之后 → 拆卸不可见（防落地闪）
         if (target > from) {
             RuntimeLog.log("flip: fling from=${"%.2f".format(from)} dur=${PredictiveBackMotion.FLING_DURATION_MS}ms")
+            // 转屏在**松手即发**，不等 450ms 飞出动画跑完。
+            // 为什么可以提前：离场页 alpha 在前 20%（约 90ms）就归零，剩下的行程里转屏动画
+            // 与飞出动画并行；而转屏请求本身只要 ~1ms（日志实测 applyOrientation 与
+            // activity:configChange 同一毫秒）。等到动画末尾再发，用户就要先看完 450ms
+            // 飞出才看到屏幕开始转——真机连报三轮的就是这个。
+            // 只传目标页、不动 `appDestination`：提前换页会让飞出中的工作区被立刻卸载（可见跳变）。
+            if (appDestination == AppDestination.COMPARE) {
+                applyOrientation(AppDestination.PROJECTS)
+            }
             // 幂等兜底：极快手势没经过跟手起跳点时，这里补一次回收
             if (appDestination == AppDestination.INSPECT) {
                 com.example.videocompare.feature.compare.WorkspaceSurfaceRegistry.reclaimToWorkspace()
@@ -674,6 +690,9 @@ class MainActivity : ComponentActivity() {
                             // 并把 fling 清零（否则离场页 alpha 卡在 0，页面会半透明）
                             predictiveFling.floatValue = 0f
                             registry.reacquireTransient()
+                            // 转屏请求已提前发出，这一下取消要收回来：页面还在工作区，
+                            // 不还原就会「手势取消了、屏幕却转竖了」。
+                            applyOrientation()
                             return
                         }
                         settleGeneration++

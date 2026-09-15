@@ -90,6 +90,20 @@ class SettingsOverlayWiringTest {
             "转屏不得排在 pauseAll() 之后（真机日志：那中间隔 142ms 的多路暂停 + 表面拆除）",
             !Regex("pauseAll\\(\\)\\s*\\n\\s*applyOrientation\\(\\)").containsMatchIn(code),
         )
+        // 预测返回提交时**松手即发**转屏请求，不等 450ms 飞出动画跑完（真机日志实测：
+        // 等到 onAnimationEnd 才发时，commit→configChange 隔了 604ms = 用户报的「等一下」）。
+        assertTrue(
+            "提交段（settlePredictiveBack）必须提前发转屏请求",
+            Regex(
+                "if \\(appDestination == AppDestination\\.COMPARE\\) \\{\\s*\\n\\s*applyOrientation\\(AppDestination\\.PROJECTS\\)",
+            ).containsMatchIn(src),
+        )
+        // 提前发了就要能收回来：手势取消（cancelled）时必须还原方向
+        assertTrue(
+            "手势取消分支必须还原方向（否则「手势取消了、屏幕却转竖了」）",
+            Regex("if \\(cancelled\\)[^}]*applyOrientation\\(\\)", RegexOption.DOT_MATCHES_ALL)
+                .containsMatchIn(src),
+        )
     }
 
     /**
