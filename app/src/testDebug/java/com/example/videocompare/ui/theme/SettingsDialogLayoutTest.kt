@@ -142,7 +142,7 @@ class SettingsDialogLayoutTest {
         val probe = mapOf(
             SettingsGroup.PLAYBACK to "回到上次播放状态",
             SettingsGroup.APPEARANCE to "屏幕方向",
-            SettingsGroup.GESTURES to "轻按两下的时间延迟",
+            SettingsGroup.GESTURES to "双击时间间隔",
             SettingsGroup.DIAGNOSTICS to "崩溃报告",
             SettingsGroup.ABOUT to "版本",
         )
@@ -222,7 +222,10 @@ class SettingsSegmentGeometryTest {
      */
     private fun segments(bitmap: Bitmap): List<IntRange> {
         val d = composeRule.density.density
-        // 探针列取 42dp：卡片左缘在 12dp、首末段圆角 16dp，靠太左会落进圆角里
+        // 探针列取 42dp：卡片左缘在 12dp、首末段圆角 16dp，靠太左会落进圆角里。
+        // 卡内文字（图标/标题）会盖住这一列，所以判定不能只看「是不是卡色」，还要允许
+        // **被文字覆盖的像素**：段边界 = 「卡色或该行的其它像素都不属于背景」。
+        // （改成只认严格卡色后，一行里的图标与文字把段切成好几节，5 段被数成 10 段。）
         val x = (42 * d).toInt()
         val counts = HashMap<Int, Int>()
         for (y in 0 until bitmap.height) {
@@ -236,9 +239,13 @@ class SettingsSegmentGeometryTest {
         val out = mutableListOf<IntRange>()
         var start = -1
         for (y in 0 until bitmap.height) {
-            val filled = bitmap.getPixel(x, y) == card
-            if (filled && start < 0) start = y
-            if (!filled && start >= 0) {
+            // 段内 = 该行「横向有卡色像素」：文字把探针列涂成其它颜色时，同一行其它位置仍有卡色
+            var rowHasCard = false
+            for (px in 0 until bitmap.width) {
+                if (bitmap.getPixel(px, y) == card) { rowHasCard = true; break }
+            }
+            if (rowHasCard && start < 0) start = y
+            if (!rowHasCard && start >= 0) {
                 if (y - start > 16) out += start until y
                 start = -1
             }

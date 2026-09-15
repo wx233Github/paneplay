@@ -3,6 +3,7 @@ package com.example.videocompare.ui.theme
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -91,7 +92,7 @@ enum class SettingsGroup(val title: String, val summary: String, val icon: Image
     APPEARANCE("外观", "明暗模式、配色方案、屏幕方向", Icons.Default.Palette),
     GESTURES("手势", "音量、亮度、进退、缩放、双击", Icons.Default.TouchApp),
     DIAGNOSTICS("诊断", "崩溃报告、运行日志", Icons.Default.BugReport),
-    ABOUT("关于", "版本与构建变体", Icons.Default.Info),
+    ABOUT("关于", "版本、开源许可", Icons.Default.Info),
 }
 
 /**
@@ -153,14 +154,24 @@ fun SettingsScreen(
     LaunchedEffect(exportFeedback) { recording = RuntimeLog.enabled }
 
     var currentGroup by remember { mutableStateOf<SettingsGroup?>(null) }
-    // 二级页的返回 = 回首页；首页再返回才关闭设置页（与顶栏返回箭头同一条路径）
-    BackHandler { if (currentGroup == null) onDismiss() else currentGroup = null }
+    // ⚠ 只在二级页注册：回到首页这一层的返回由 MainActivity 统一管（它要按「返回预测」开关
+    // 决定走预测返回动效还是直接关页）。这里若常驻注册，按 Compose 返回回调的 LIFO 顺序，
+    // 它会比 MainActivity 后注册而**吃掉预测返回手势** → 动效永远不播。
+    BackHandler(enabled = currentGroup != null) { currentGroup = null }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(currentGroup?.title ?: "设置") },
+                // 标题字阶抄参考实现（`FolkPatch` 的 Settings/GeneralSettingsScreen）：
+                // titleLarge + SemiBold。默认 TopAppBar 用 titleLarge/Regular，字重偏轻。
+                title = {
+                    Text(
+                        currentGroup?.title ?: "设置",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
                 navigationIcon = {
                     IconButton(
                         onClick = { if (currentGroup == null) onDismiss() else currentGroup = null },
@@ -257,14 +268,18 @@ private fun SettingsHome(onOpen: (SettingsGroup) -> Unit) {
         SettingsSegmentColumn {
             SettingsGroup.entries.forEachIndexed { index, group ->
                 SettingsSegment(index = index, count = SettingsGroup.entries.size, onClick = { onOpen(group) }) {
-                    Row(
-                        Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(group.icon, null, modifier = Modifier.size(24.dp))
-                        Spacer(Modifier.width(16.dp))
+                    // 内边距与图标间距全抄参考实现（icon 24dp / Spacer 20dp / arrow 20dp），
+                    // 标题用 bodyLarge（不是 titleMedium）——参考图里卡片标题与开关行标题同级。
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            group.icon,
+                            null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Spacer(Modifier.width(20.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(group.title, style = MaterialTheme.typography.titleMedium)
+                            Text(group.title, style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 group.summary,
                                 style = MaterialTheme.typography.bodySmall,
@@ -275,7 +290,7 @@ private fun SettingsHome(onOpen: (SettingsGroup) -> Unit) {
                             Icons.AutoMirrored.Filled.ArrowForwardIos,
                             null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
@@ -350,7 +365,10 @@ private fun SettingsSegment(
 ) {
     val shape = segmentShape(index, count)
     val color = MaterialTheme.colorScheme.surfaceContainerHigh
-    val body: @Composable () -> Unit = { Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { content() } }
+    // 内边距只有这一套：行高由内容撑（标题 bodyLarge 24dp + 副标题 bodySmall 16dp = 40dp，
+    // 加 2×12 得 64dp，与参考图实测 65.2dp 对齐）。此前首页 18/16、开关行 minHeight 48 + 2、
+    // 诊断行 6dp 三套规格并存，同一屏里段高从 32.5 到 93.5dp 不等——「尺寸不统一」即由此而来。
+    val body: @Composable () -> Unit = { Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { content() } }
     if (onClick != null) {
         Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, color = color) { body() }
     } else {
@@ -359,16 +377,16 @@ private fun SettingsSegment(
 }
 
 /**
- * 段圆角：首段上两角、末段下两角 16dp（= 本主题 `shapes.large`），其余一律 8dp
- * （= `shapes.small`）。
+ * 段圆角：首段上两角、末段下两角 16dp，其余 5dp。
  *
- * 数值直接与 token 对齐而不是另定一套：参考图实测首末角 ≈18dp、中间角 ≈6dp，
- * 最接近仓库既有的 large/small 两档；另写「24+6」会与外层弹窗、底部按钮的圆角体系脱钩。
+ * 数值直接抄参考实现（`FolkPatch` 的 `SplicedColumnGroup`：`CornerRadius = 16.dp`、
+ * `ConnectionRadius = 5.dp`），不是目测拟合——上一版把它当成「16 / 8dp」是拿错了缩放比例
+ * 反推的（截图是 360dp/4x，此前误按 3x 换算，整组数值都偏大）。
  * （写成常量而非读 `MaterialTheme.shapes`：本函数不是 `@Composable`。）
  */
 private fun segmentShape(index: Int, count: Int): RoundedCornerShape {
     val outer = 16.dp
-    val inner = 8.dp
+    val inner = 5.dp
     return RoundedCornerShape(
         topStart = if (index == 0) outer else inner,
         topEnd = if (index == 0) outer else inner,
@@ -377,10 +395,10 @@ private fun segmentShape(index: Int, count: Int): RoundedCornerShape {
     )
 }
 
-/** 段列表的容器：段间 3dp（参考图实测 2.7dp）。 */
+/** 段列表的容器：段间 2dp（对齐参考实现 `SplicedColumnGroup.targetTopPadding = 2.dp`）。 */
 @Composable
 private fun SettingsSegmentColumn(content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { content() }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
 }
 
 @Composable
@@ -463,10 +481,10 @@ private fun GesturesSection(
     val switches: List<Triple<String, String, Pair<Boolean, (Boolean) -> Unit>>> = listOf(
         Triple("音量手势", "右半屏上下滑动调该路音量", gestures.volumeEnabled to { v: Boolean -> onChange(gestures.copy(volumeEnabled = v)) }),
         Triple("亮度手势", "左半屏上下滑动调屏幕亮度", gestures.brightnessEnabled to { v: Boolean -> onChange(gestures.copy(brightnessEnabled = v)) }),
-        Triple("记住亮度级别", "下次启动沿用亮度（默认不记，亮度是运行时工具）", gestures.rememberBrightness to { v: Boolean -> onChange(gestures.copy(rememberBrightness = v)) }),
-        Triple("滑动可进退", "左右滑动控制进度", gestures.seekEnabled to { v: Boolean -> onChange(gestures.copy(seekEnabled = v)) }),
+        Triple("记住亮度", "下次启动沿用亮度，默认不记", gestures.rememberBrightness to { v: Boolean -> onChange(gestures.copy(rememberBrightness = v)) }),
+        Triple("滑动进退", "左右滑动控制进度", gestures.seekEnabled to { v: Boolean -> onChange(gestures.copy(seekEnabled = v)) }),
         Triple("双指缩放", "两根手指放大/缩小画面", gestures.pinchZoomEnabled to { v: Boolean -> onChange(gestures.copy(pinchZoomEnabled = v)) }),
-        Triple("轻按两下可进退", "双击屏幕左右边缘快退/快进", gestures.doubleTapSeekEnabled to { v: Boolean -> onChange(gestures.copy(doubleTapSeekEnabled = v)) }),
+        Triple("双击进退", "双击屏幕左/右边缘后退/前进", gestures.doubleTapSeekEnabled to { v: Boolean -> onChange(gestures.copy(doubleTapSeekEnabled = v)) }),
     )
     val total = switches.size + 2
     SettingsSegmentColumn {
@@ -476,24 +494,45 @@ private fun GesturesSection(
             }
         }
         SettingsSegment(index = switches.size, count = total) {
-            SettingLabel("轻按两下的时间延迟")
-            // 6 档在 320dp 上放不下：横向滚动兜底。横向滚动里 **不能均分**（无限宽约束下 weight 恒为 0）
-            Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                ChoiceBlockGroup(distribute = false, itemMinWidth = 72.dp) {
-                    com.example.videocompare.playback.GestureSettings.doubleTapSeekOptionsSec.forEach { sec ->
-                        ChoiceBlock(
-                            "$sec 秒",
-                            selected = gestures.doubleTapSeekMs == sec * 1000L,
-                            onClick = { onChange(gestures.copy(doubleTapSeekMs = sec * 1000L)) },
-                        )
+            SettingLabel("双击时间间隔")
+            // 6 档在窄屏放不下：横向滚动兜底。横向滚动里 **不能均分**（无限宽约束下 weight 恒为 0）。
+            // 右缘渐隐 = 「还能往左滑」的唯一提示（真机报障：只看得出 4 档、不知道后面还有）。
+            // 滚到底后 canScrollForward 变 false，渐隐自动消失，所以它不会骗人。
+            val scrollState = rememberScrollState()
+            Box(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().horizontalScroll(scrollState)) {
+                    ChoiceBlockGroup(distribute = false, itemMinWidth = 72.dp) {
+                        com.example.videocompare.playback.GestureSettings.doubleTapSeekOptionsSec.forEach { sec ->
+                            ChoiceBlock(
+                                "$sec 秒",
+                                selected = gestures.doubleTapSeekMs == sec * 1000L,
+                                onClick = { onChange(gestures.copy(doubleTapSeekMs = sec * 1000L)) },
+                            )
+                        }
                     }
+                }
+                if (scrollState.canScrollForward) {
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(28.dp)
+                            .height(40.dp)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0f),
+                                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    ),
+                                ),
+                            ),
+                    )
                 }
             }
         }
         SettingsSegment(index = switches.size + 1, count = total) {
             SettingsSwitchRow(
-                "轻按两下可播放 / 暂停",
-                "双击屏幕中央切换播放状态",
+                "双击播放/暂停",
+                "双击屏幕中央切换播放/暂停",
                 gestures.doubleTapPlayEnabled,
             ) { onChange(gestures.copy(doubleTapPlayEnabled = it)) }
         }
@@ -544,29 +583,28 @@ private fun DiagnosticsSection(
 @Composable
 private fun DiagnosticRow(label: String, trailing: @Composable () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         trailing()
     }
 }
 
 /**
- * 关于页：**只剩版本号**。
+ * 关于页：版本 + 开源许可。
  *
- * 「开源许可」整行在本次改造里删除——它原来是一个挂在设置弹窗里的 `AlertDialog`，而
- * [SettingsScreen] 已经不是 Dialog（是整屏页），再挂窗口级弹窗就要多一套宿主；且官方指引
- * 明确「不要在设置里放许可信息」。当前依赖只有 AndroidX Media3 / Compose / Material 3，
- * 三者都是 Apache-2.0 且不要求应用内展示许可文本。
+ * 「开源许可」曾于 2026-09-14 整屏改造时删除（原实现是挂在设置弹窗里的 `AlertDialog`，
+ * 而设置页已不是 Dialog），2026-09-15 用户要求加回 —— 这里用 [androidx.compose.ui.window.Dialog]
+ * 承接：该 Composable 本来就是窗口级，挂在整屏页里与挂在弹窗里行为一致。
  *
- * ⚠ 版本号在**首页页脚**（排查「手上是哪个包」要第一屏可见），这里保留同一行的目的是给
- * 二级页一个稳定锚点（`AboutSection` 只有一项时不要把整组做成空页）。
+ * ⚠ 版本号同时出现在**首页页脚**（排查「手上是哪个包」要第一屏可见）。
  */
 @Composable
 private fun AboutSection() {
+    var showLicenses by remember { mutableStateOf(false) }
     SettingsSegmentColumn {
-        SettingsSegment(index = 0, count = 1) {
+        SettingsSegment(index = 0, count = 2) {
             DiagnosticRow(label = "版本") {
                 Text(
                     buildVariantLabel(),
@@ -576,8 +614,45 @@ private fun AboutSection() {
                 )
             }
         }
+        SettingsSegment(index = 1, count = 2) {
+            DiagnosticRow(label = "开源许可") {
+                TextButton(onClick = { showLicenses = true }) { Text("查看") }
+            }
+        }
+    }
+    if (showLicenses) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showLicenses = false },
+            title = { Text("开源许可") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        OPEN_SOURCE_LICENSES,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { showLicenses = false }) { Text("关闭") } },
+        )
     }
 }
+
+/** 依赖清单（与 `app/build.gradle.kts` / `gradle/libs.versions.toml` 一致）。 */
+private val OPEN_SOURCE_LICENSES = """本应用使用以下开源组件：
+
+AndroidX Media3 (ExoPlayer) — Apache License 2.0
+Copyright (C) The Android Open Source Project
+
+Jetpack Compose / Material 3 — Apache License 2.0
+Copyright (C) The Android Open Source Project
+
+Kotlin & kotlinx.coroutines — Apache License 2.0
+Copyright (C) JetBrains s.r.o.
+
+AndroidX 其它组件（Activity / Lifecycle / Core）— Apache License 2.0
+
+完整许可文本见 https://www.apache.org/licenses/LICENSE-2.0""".trimIndent()
 
 /** 设置页的「标题 + 说明 + 开关」行。 */
 @Composable
@@ -590,16 +665,17 @@ private fun SettingsSwitchRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            // 不设 heightIn(min)：段内 12dp×2 + 标题/副标题两行已达 65dp，远高于 48dp 触控目标；
+            // 留着它会让开关行（48+24=72dp）比导航卡（41.5+24=65.5dp）高一档，同屏两种高度
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) { onChange(!checked) }
-            .padding(vertical = 2.dp),
+            ) { onChange(!checked) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Spacer(Modifier.height(4.dp))
             Text(
                 hint,
                 style = MaterialTheme.typography.bodySmall,
@@ -614,7 +690,7 @@ private fun SettingsSwitchRow(
 private fun SettingLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier,
     )

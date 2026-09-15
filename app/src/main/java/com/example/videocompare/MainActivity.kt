@@ -399,8 +399,28 @@ class MainActivity : ComponentActivity() {
 
     private fun setOrientationPref(orientation: Int) {
         screenOrientationPref = orientation
-        requestedOrientation = orientation
+        applyOrientation()
         getPreferences(MODE_PRIVATE).edit().putInt("screen_orientation", orientation).apply()
+    }
+
+    /**
+     * 屏幕方向唯一出口：项目库在手机上恒竖屏，其余页面听设置里的偏好。
+     *
+     * 为什么项目库要强制竖屏：它是一列纵向列表，横屏下卡片被拉成宽条、缩略图与标题都变形，
+     * 而且它是会话入口——用户从横屏播放页按返回时，如果项目库跟着横着，就得再手动转回来。
+     * 只在**手机**（最小宽度 < 600dp）强制：平板上项目库横屏是正常用法。
+     *
+     * ⚠ 工具条的方向键（[onToggleScreenOrientation]）不写偏好、直接改 `requestedOrientation`，
+     * 是有意的临时直切；本函数只在**换页**与**改偏好**时调用，不会把它冲掉。
+     */
+    private fun applyOrientation() {
+        val isPhone = resources.configuration.smallestScreenWidthDp < 600
+        val desired = if (isPhone && appDestination == AppDestination.PROJECTS) {
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        } else {
+            screenOrientationPref
+        }
+        if (requestedOrientation != desired) requestedOrientation = desired
     }
     private var sourceRoles by mutableStateOf(SourceRolePolicy.defaults(0))
     private var analysisMessage by mutableStateOf<String?>(null)
@@ -438,6 +458,14 @@ class MainActivity : ComponentActivity() {
      * 底层页面常驻组合、`PlayerView` 表面不搬迁（仓库硬约束：🚫 不上 NavHost）。
      */
     private var settingsOpen by mutableStateOf(false)
+
+    /**
+     * 设置页预测返回的两个进度量（与页面级 `predictiveProgress`/`predictiveFling` 同源，
+     * 但**不复用**：两者可以同时处于非零（设置页开着时底下的页面也在动画），共用会让
+     * 「设置飞出去了、底下的播放器也跟着变形」）。
+     */
+    private val settingsPredictiveProgress = androidx.compose.runtime.mutableFloatStateOf(0f)
+    private val settingsPredictiveFling = androidx.compose.runtime.mutableFloatStateOf(0f)
 
     /** 进设置页前是否在播放（关页后按这个恢复；见 openSettings/closeSettings）。 */
     private var settingsResumePlayback = false
@@ -552,6 +580,43 @@ class MainActivity : ComponentActivity() {
         predictiveBackEnabled = value
         setPredictiveProgress(0f)
         getPreferences(MODE_PRIVATE).edit().putBoolean(PREDICTIVE_BACK_KEY, value).apply()
+    }
+
+    /**
+     * 设置页的返回预测补间：提交滑出 [PredictiveBackMotion.FLING_DURATION_MS] 后关页，
+     * 取消滑回 [PredictiveBackMotion.CANCEL_DURATION_MS]。曲线与页面级同一套。
+     */
+    private fun settleSettingsPredictive(target: Float, onDone: () -> Unit = {}) {
+        val from = settingsPredictiveProgress.floatValue
+        val spec = if (target >= 1f) {
+            android.animation.TimeInterpolator { t -> PredictiveBackMotion.slideFraction(t) }
+        } else {
+            android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+        }
+        val duration = if (target >= 1f) PredictiveBackMotion.FLING_DURATION_MS
+        else PredictiveBackMotion.CANCEL_DURATION_MS
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            this.duration = duration
+            interpolator = spec
+            addUpdateListener { anim ->
+                val t = anim.animatedValue as Float
+                settingsPredictiveProgress.floatValue = from + (target - from) * t
+                if (target >= 1f) settingsPredictiveFling.floatValue = t
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    settingsPredictiveProgress.floatValue = target
+                    settingsPredictiveFling.floatValue = if (target >= 1f) 1f else 0f
+                    if (target >= 1f) {
+                        onDone()
+                        // 关页后复位：此时覆盖层已不可见，复位不会画出「恢复 identity 的设置页」
+                        settingsPredictiveProgress.floatValue = 0f
+                        settingsPredictiveFling.floatValue = 0f
+                    }
+                }
+            })
+            start()
+        }
     }
 
     /**
@@ -891,6 +956,8 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.LaunchedEffect(appDestination) {
                     applyRequestedMaxRefreshRate()
                     logAccessibilityState()
+                    // 项目库强制竖屏在这里落地：从横屏播放页返回时，这一拍把屏幕转回竖直
+                    applyOrientation()
                 }
                 // 面板反馈行自动消失；消失时撤销暂存一并作废（真删）
                 androidx.compose.runtime.LaunchedEffect(panelMessage) {
@@ -957,6 +1024,22 @@ class MainActivity : ComponentActivity() {
                     } catch (e: java.util.concurrent.CancellationException) {
                         // 手势取消：滑回原位，不导航不存盘
                         settlePredictiveBack(0f)
+                    }
+                }
+                // 关掉「返回预测」开关时，设置页那层的返回走这条普通路径（预测手势回调是关的，
+                // 而页面级 BackHandler 又因 !settingsOpen 让位——没有这条，按返回会直接退出应用）
+                BackHandler(enabled = settingsOpen && !predictiveBackEnabled) { closeSettings() }
+                // 设置页的预测返回：与页面级同款两段式动效（手势段跟手缩 0.9 + 右移，
+                // 提交段 450ms 飞出并淡掉），区别只是「离场页」是设置覆盖层自身、
+                // 「落地」是关掉设置页而不是换 AppDestination。
+                // 关掉「返回预测」开关时退化成普通返回（下面的 BackHandler 那一路）。
+                PredictiveBackHandler(enabled = settingsOpen && predictiveBackEnabled) { events ->
+                    try {
+                        settingsPredictiveFling.floatValue = 0f
+                        events.collect { settingsPredictiveProgress.floatValue = it.progress }
+                        settleSettingsPredictive(1f) { closeSettings() }
+                    } catch (e: java.util.concurrent.CancellationException) {
+                        settleSettingsPredictive(0f)
                     }
                 }
                 // 会话列表：首帧同步读一次（没有旧值可显示），之后每次刷新都走 IO 线程。
@@ -1439,8 +1522,29 @@ class MainActivity : ComponentActivity() {
                     enter = androidx.compose.animation.fadeIn(),
                     exit = androidx.compose.animation.fadeOut(),
                 ) {
+                    // 返回预测动效与页面级同源（`PredictiveBackMotion`）：跟手缩放 + 右移 + 圆角，
+                    // 提交段飞出并淡掉。没这个当「手势预测返回」时系统只画默认的整屏淡出，
+                    // 在 4 路视频之上很容易被当成「没反应」。
+                    val settingsFlip = Modifier.graphicsLayer {
+                        val p = settingsPredictiveProgress.floatValue
+                        val f = settingsPredictiveFling.floatValue
+                        val scale = com.example.videocompare.navigation.PredictiveBackMotion.foregroundScale(p)
+                        scaleX = scale
+                        scaleY = scale
+                        val shift = com.example.videocompare.navigation.PredictiveBackMotion
+                            .foregroundShiftPx(p, size.width, density)
+                        translationX = shift + f * (
+                            com.example.videocompare.navigation.PredictiveBackMotion
+                                .flingTargetPx(size.width, density) - shift
+                            )
+                        alpha = com.example.videocompare.navigation.PredictiveBackMotion.closingAlpha(f)
+                        val r = com.example.videocompare.navigation.PredictiveBackMotion
+                            .foregroundCornerRadiusDp(p).dp
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(r)
+                        clip = true
+                    }
                     androidx.compose.material3.Surface(
-                        Modifier.fillMaxSize(),
+                        Modifier.fillMaxSize().then(settingsFlip),
                         color = MaterialTheme.colorScheme.background,
                     ) {
                         SettingsScreen(
@@ -2452,6 +2556,9 @@ class MainActivity : ComponentActivity() {
     /** 关闭设置页：只在进页前确实在播时才自动续播（进页前是暂停态就保持暂停）。 */
     private fun closeSettings() {
         settingsOpen = false
+        // 非手势路径（点 × / 系统返回）也要复位，否则下次打开会带着上一次的位移
+        settingsPredictiveProgress.floatValue = 0f
+        settingsPredictiveFling.floatValue = 0f
         if (settingsResumePlayback) {
             settingsResumePlayback = false
             togglePlayback()
