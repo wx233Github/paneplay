@@ -209,7 +209,32 @@ fun SettingsScreen(
             iconDescription = "关闭设置",
             onIconClick = onDismiss,
         ) {
-            SettingsHome(onOpen = { currentGroup = it })
+            SettingsHome(
+                onOpen = {
+                    // 进子页前强制 identity：上一次退场可能把 progress 留在 1
+                    // （不能放在退场动画末尾复位，那样会闪一帧 identity 子页）
+                    subProgress.floatValue = 0f
+                    subFling.floatValue = 0f
+                    currentGroup = it
+                },
+            )
+        }
+        // 导出反馈弹窗（用户 2026-09-15 要求：日志导出用弹窗通知）。
+        // 宿主是本覆盖层自己，不是 MainActivity 的 statusMessage（它的宿主是 Popup，
+        // 设置页开着时会被整个盖住等于没提示）。
+        if (exportFeedback != null) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = onDismissExportFeedback,
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = onDismissExportFeedback) {
+                        Text("好")
+                    }
+                },
+                title = { Text("导出完成") },
+                text = {
+                    Text(exportFeedback, style = MaterialTheme.typography.bodyMedium)
+                },
+            )
         }
         currentGroup?.let { group ->
             SettingsLayer(
@@ -245,16 +270,7 @@ fun SettingsScreen(
                     recording = recording,
                     onRecordingChange = { recording = it },
                 )
-                // 导出反馈写在这一页里（不用 Snackbar/Popup：那两种宿主在设置页之上层级更乱，
-                // 且验收要求「反馈必须真的看得见」）
-                if (group == SettingsGroup.DIAGNOSTICS && exportFeedback != null) {
-                    Text(
-                        exportFeedback,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 10.dp).padding(horizontal = 18.dp),
-                    )
-                }
+                // 导出反馈不在这里渲染：用户要求用弹窗通知（见下面 exportFeedback 的 AlertDialog）。
             }
         }
     }
@@ -322,12 +338,11 @@ private fun animateSubPage(
     }
     android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
         this.duration = duration
+        // 与工作区/设置页同一真源，不另写一条曲线（用户要求「统一用播放页返回项目页的效果」）
         interpolator = if (target >= 1f) {
-            android.animation.TimeInterpolator { t ->
-                com.example.videocompare.navigation.PredictiveBackMotion.slideFraction(t)
-            }
+            com.example.videocompare.navigation.PredictiveBackMotion.commitInterpolator()
         } else {
-            android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+            com.example.videocompare.navigation.PredictiveBackMotion.cancelInterpolator()
         }
         addUpdateListener { anim ->
             val t = anim.animatedValue as Float
@@ -338,12 +353,11 @@ private fun animateSubPage(
             override fun onAnimationEnd(animation: android.animation.Animator) {
                 progress.floatValue = target
                 fling.floatValue = if (target >= 1f) 1f else 0f
-                if (target >= 1f) {
-                    onDone()
-                    // 回首页后立即复位（子页已不可见；不复位则下次进子页会带着上次的位移）
-                    progress.floatValue = 0f
-                    fling.floatValue = 0f
-                }
+                // ⚠ 这里**不复位**。`graphicsLayer {}` 的块是**绘制期**求值（不是重组期），
+                // 同一拍里「把 progress 清 0」与「移除子页层」会让绘制跑在重组之前，
+                // 画出一帧 identity 的子页盖在首页上 = 用户报的「从二级页返回会闪一下」。
+                // 复位改到**下次打开子页时**（见下面 SettingsHome 的 onOpen），配对成立。
+                if (target >= 1f) onDone()
             }
         })
         start()

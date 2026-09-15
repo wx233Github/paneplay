@@ -74,16 +74,21 @@ class SettingsOverlayWiringTest {
     @Test
     fun returnToProjectsOrdersOrientationBetweenDestinationAndSave() {
         val src = main
-        // 允许中间夹注释行（第二处就有一行说明），所以用「按行过滤掉注释后再比对」，
-        // 而不是在正则里硬拼 \s*——第一版正则因注释挡在中间而漏数。
+        // 允许中间夹注释行，所以先按行过滤注释再比对——第一版正则因注释挡在中间而漏数。
         val code = src.lines().filterNot { it.trimStart().startsWith("//") }.joinToString("\n")
-        val blocks = Regex(
-            "appDestination = AppDestination\\.PROJECTS\\s*\\n\\s*applyOrientation\\(\\)\\s*\\n\\s*saveSession\\(\\)",
+        // 契约 = 「落目的地」与「发转向请求」相邻（顺序不能反），且转向**不晚于** saveSession。
+        // 中间允许夹收尾工作（pauseAll 等）——转屏只要不排在它后面就行。
+        val pairs = Regex(
+            "appDestination = AppDestination\\.PROJECTS\\s*\\n\\s*applyOrientation\\(\\)",
         ).findAll(code).count()
-        assertTrue("回项目库必须出现「换页 → 转屏 → 存盘」的连写（实际 $blocks 处符合）", blocks >= 2)
+        assertTrue("回项目库必须出现「落目的地 → 发转向请求」的相邻连写（实际 $pairs 处）", pairs >= 2)
         assertTrue(
-            "转屏不得排在 saveSession() 之后（那会先卡 200ms 再转）",
+            "转屏不得排在 saveSession() 之后（那会先卡住写盘再转）",
             !Regex("saveSession\\(\\)\\s*\\n\\s*applyOrientation\\(\\)").containsMatchIn(code),
+        )
+        assertTrue(
+            "转屏不得排在 pauseAll() 之后（真机日志：那中间隔 142ms 的多路暂停 + 表面拆除）",
+            !Regex("pauseAll\\(\\)\\s*\\n\\s*applyOrientation\\(\\)").containsMatchIn(code),
         )
     }
 
@@ -110,7 +115,10 @@ class SettingsOverlayWiringTest {
             "首页层必须无条件渲染（写在 `if (currentGroup == null)` 里时，二级页离场会露出空白底）",
             !guarded.containsMatchIn(src),
         )
-        assertTrue("首页层要作为常驻底层调用 SettingsHome", src.contains("SettingsHome(onOpen ="))
+        assertTrue(
+            "首页层要作为常驻底层调用 SettingsHome（且带 onOpen）",
+            Regex("SettingsHome\\(\\s*\\n?\\s*onOpen =").containsMatchIn(src),
+        )
         assertTrue(
             "二级页要叠在单独一层上（SettingsLayer + 离场变换 subFlip）",
             Regex("currentGroup\\?\\.let").containsMatchIn(src) && src.contains("modifier = subFlip"),

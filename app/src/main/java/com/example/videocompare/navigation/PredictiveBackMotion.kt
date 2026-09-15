@@ -78,6 +78,20 @@ object PredictiveBackMotion {
     fun flingTargetPx(pageWidthPx: Float, densityPxPerDp: Float): Float =
         pageWidthPx + FLING_DISTANCE_DP * densityPxPerDp
 
+    /**
+     * 提交段（松手后飞出）的插值曲线：与工作区离场用的同一条。
+     *
+     * 单一真源的意义：设置页/二级页/检查页/工作区**四个离场页**共用它，
+     * 各写一份时会出现「设置页飞出比播放页利落/拖沓」这类对不上的观感。
+     * 取值来自 Page 级实装的 `PathInterpolator(0.05f, 0.7f, 0.1f, 1f)`。
+     */
+    fun commitInterpolator(): android.view.animation.Interpolator =
+        android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+
+    /** 取消段（手势取消滑回）的插值曲线，同源。 */
+    fun cancelInterpolator(): android.view.animation.Interpolator =
+        android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+
     /** 提交段离场页透明度：AOSP `closingAlpha = max(1 − linearProgress·5, 0)`——前 20% 清零 */
     fun closingAlpha(fling: Float): Float =
         1f - min(1f, clamp01(fling) * 5f)
@@ -85,7 +99,13 @@ object PredictiveBackMotion {
     /** 底层暗化：手势期恒定 [SCRIM_ALPHA]，提交段随 fling 淡出（AOSP maxScrimAlpha·(1−lp)） */
     fun backgroundScrimAlpha(fling: Float): Float = SCRIM_ALPHA * (1f - clamp01(fling))
 
-    /** 圆角：AOSP 在手势一开始就设满设备圆角（不随进度渐长），静止时无圆角 */
+    /**
+     * 圆角：AOSP 在手势一开始就设满设备圆角（不随进度渐长），静止时无圆角。
+     *
+     * [maxRadiusDp] 传设备真实窗口圆角（`WindowInsets.getRoundedCorner`，API 31+），
+     * 取不到时回退 [CORNER_RADIUS_DP]。**设置页也必须走这一条**——它是「返回预测」
+     * 的第二个离场页，圆角口径不一致时两个页面的观感会对不上。
+     */
     fun foregroundCornerRadiusDp(progress: Float, maxRadiusDp: Float = CORNER_RADIUS_DP): Float =
         if (clamp(progress) > 0f) maxRadiusDp else 0f
 
@@ -122,5 +142,28 @@ private object BackGestureCurve {
     private fun bezier(t: Float, a: Float, b: Float): Float {
         val u = 1f - t
         return 3f * u * u * t * a + 3f * u * t * t * b + t * t * t
+    }
+}
+
+/**
+ * 设备真实窗口圆角（dp）：AOSP 的离场页圆角取设备圆角，不是固定常量。
+ * API 31+ 经 `WindowInsets.getRoundedCorner` 读取，取不到回退 [PredictiveBackMotion.CORNER_RADIUS_DP]。
+ *
+ * 抽成共享函数是因为「返回预测」现在有**三个**离场页（工作区、检查页、设置页/设置二级页）：
+ * 各写一份时圆角口径会漂移，观感上就是「设置页飞出去比播放页方」。
+ */
+@androidx.compose.runtime.Composable
+fun rememberDeviceCornerRadiusDp(): Float {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    return androidx.compose.runtime.remember(view) {
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            view.rootWindowInsets
+                ?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)
+                ?.radius?.let { with(density) { it.toDp() } }?.value
+                ?: PredictiveBackMotion.CORNER_RADIUS_DP
+        } else {
+            PredictiveBackMotion.CORNER_RADIUS_DP
+        }
     }
 }

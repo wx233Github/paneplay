@@ -595,10 +595,13 @@ class MainActivity : ComponentActivity() {
         settingsSettleGeneration++
         val generation = settingsSettleGeneration
         settingsSettle?.cancel()
+        // 曲线取自 PredictiveBackMotion（与工作区那套同一真源）：原来这里用 slideFraction
+        // 当提交段插值器，与播放页实际用的 PathInterpolator(0.05,0.7,0.1,1) 不是一条曲线，
+        // 观感对不上——用户要求「返回预测统一用播放页返回项目页的效果」。
         val spec = if (target >= 1f) {
-            android.animation.TimeInterpolator { t -> PredictiveBackMotion.slideFraction(t) }
+            PredictiveBackMotion.commitInterpolator()
         } else {
-            android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+            PredictiveBackMotion.cancelInterpolator()
         }
         val duration = if (target >= 1f) PredictiveBackMotion.FLING_DURATION_MS
         else PredictiveBackMotion.CANCEL_DURATION_MS
@@ -654,7 +657,7 @@ class MainActivity : ComponentActivity() {
             var cancelled = false
             predictiveSettle = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = PredictiveBackMotion.FLING_DURATION_MS
-                interpolator = android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+                interpolator = PredictiveBackMotion.commitInterpolator()
                 addUpdateListener {
                     val t = it.animatedValue as Float
                     // 提交段把 progress 连续补到 1：离场页整页滑出屏幕、底层视差同步归位
@@ -996,21 +999,20 @@ class MainActivity : ComponentActivity() {
                         controlDrawerOpen -> controlDrawerOpen = false
                         appDestination == AppDestination.INSPECT -> leaveInspectionWarmed()
                         appDestination == AppDestination.COMPARE -> {
+                            // ⚠ 顺序：**先落目的地 → 立刻发转向请求 → 再干别的活**。
+                            // `applyOrientation()` 按 `appDestination == PROJECTS` 决定要不要强制竖屏，
+                            // 所以必须排在赋值之后；但它又必须排在 `pauseAll()`/`saveSession()` **之前**。
+                            // 真机日志实测这段顺序的代价（`flip: commit` → `activity:configChange`）：
+                            // 排在 pauseAll 之后时中间隔 142ms（暂停多路 + 拆表面），
+                            // 排在 saveSession 之后时还要叠加约 200ms 的同步写盘。
+                            // 转向请求本身只要 1ms（日志里 applyOrientation 与 configChange 同一毫秒），
+                            // 所以越早发越好——剩下的转屏动画与后面的收尾工作并行。
+                            appDestination = AppDestination.PROJECTS
+                            applyOrientation()
                             // 与 onReturnHome 对齐：必须先存盘（含拖后每路位置/独立/播停/循环），
                             // 系统返回手势不该绕过存档——否则重进恢复的是更早的固定快照（1303 日志实锤）
                             coordinator.pauseAll()
                             isPlaying = false
-                            // 顺序：先落目的地 → 再发转向请求 → 最后存盘。
-                            // ⚠ `applyOrientation()` **必须**在 `appDestination` 赋值之后：它按
-                            // `appDestination == PROJECTS` 决定要不要强制竖屏，排在赋值前面时读到的
-                            // 还是 COMPARE，算出的是普通偏好值 → 等于没转，只能等下一拍
-                            // `LaunchedEffect(appDestination)` 补救 = 用户看到的「还是要等一下才竖屏」。
-                            // ⚠ 它又必须排在 `saveSession()` 之前：存盘是主线程同步写盘（snapshot
-                            // 序列化 + 写文件，实测约 200ms），排在后面等于「先卡 200ms 再转屏」。
-                            // 转向请求走系统侧、与存盘无依赖，先发出去让系统立刻开始转，
-                            // 存盘那 200ms 与转屏动画并行。
-                            appDestination = AppDestination.PROJECTS
-                            applyOrientation()
                             saveSession()
                         }
                         else -> finish()
@@ -1557,6 +1559,8 @@ class MainActivity : ComponentActivity() {
                     // 返回预测动效与页面级同源（`PredictiveBackMotion`）：跟手缩放 + 右移 + 圆角，
                     // 提交段飞出并淡掉。没这个当「手势预测返回」时系统只画默认的整屏淡出，
                     // 在 4 路视频之上很容易被当成「没反应」。
+                    // 圆角取设备真实窗口圆角，与工作区/检查页同源（口径不一致时设置页飞出去会「更方」）
+                    val settingsDeviceCorner = com.example.videocompare.navigation.rememberDeviceCornerRadiusDp()
                     val settingsFlip = Modifier.graphicsLayer {
                         val p = settingsPredictiveProgress.floatValue
                         val f = settingsPredictiveFling.floatValue
@@ -1571,7 +1575,7 @@ class MainActivity : ComponentActivity() {
                             )
                         alpha = com.example.videocompare.navigation.PredictiveBackMotion.closingAlpha(f)
                         val r = com.example.videocompare.navigation.PredictiveBackMotion
-                            .foregroundCornerRadiusDp(p).dp
+                            .foregroundCornerRadiusDp(p, settingsDeviceCorner).dp
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(r)
                         clip = true
                     }

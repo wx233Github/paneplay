@@ -113,7 +113,14 @@ class SettingsDialogLayoutTest {
         )
         composeRule.onNodeWithText("诊断").performClick()
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/roborazzi/settings-diagnostics-feedback.png")
+        // 导出反馈改成**弹窗**（用户 2026-09-15 要求）后：
+        // ① 弹窗跑在**自己的窗口**里，主窗口 root 截不到它，且 `onRoot()` 会因
+        //    「找到 2 个 root」直接失败——所以断言与出图都针对 `isDialog()` 那个窗口；
+        // ② 这条测试的旧意图（「反馈行必须留在诊断页里」）随之作废：弹窗是窗口级宿主，
+        //    位置与页无关，不再需要「跟着这一页走」。
+        composeRule.onNodeWithText("导出完成").assertIsDisplayed()
+        composeRule.onNode(androidx.compose.ui.test.isDialog())
+            .captureRoboImage("build/roborazzi/settings-diagnostics-feedback.png")
     }
 
     /**
