@@ -344,3 +344,24 @@
 ### 新增门
 
 `SettingsOverlayWiringTest` 补两条：提交段必须提前发转屏（`settlePredictiveBack` 里 `applyOrientation(AppDestination.PROJECTS)`）、取消分支必须还原方向。均做反向实验确认会红。
+
+## 十六、第六轮真机反馈（2026-09-15）：返回预测「统一」到底统一什么
+
+用户说「返回预测没有统一啊，设置页、子页面返回底层没有阴影效果」——前半句我上一轮理解成「曲线统一」就收工了，实际有**四类**不一致，逐处比对才全部暴露：
+
+| # | 不一致 | 后果 | 修法 |
+|---|---|---|---|
+| ① | 二级页圆角调 `foregroundCornerRadiusDp(p)` **漏传第二个实参** → 落回 32dp 常量 | 同一次返回里三个页面圆角不同 | 传 `subDeviceCorner` |
+| ② | 设置页、二级页**压根没画底层 scrim** | 离场时底层全亮，比播放页返回亮一档 | 各补一层 `backgroundScrimAlpha` |
+| ③ | 设置页补间误用跟手曲线 `slideFraction` 当提交曲线；页面级取消段误用提交曲线常量 | 三段行程的手感不一致 | 全部改取 `commitInterpolator()`/`cancelInterpolator()` |
+| ④ | 设置页/二级页手势起跳只清 `fling` 不清 `progress` | 上一轮动画被取消后残留进度，新手势第一帧视口突跳 | 两处都补清 `progress` |
+
+根源是「同一套动效有四个消费点、每个都手写一遍变换链」。收口方式：把 `PredictiveBackMotion` 的原语作为唯一入口，并用门把四类漏法都钉住。
+
+### 门自身踩的两个坑（都是「假门」）
+
+`everyExitingPageUsesDeviceCornerAndScrim` 第一版判 `src.contains("backgroundScrimAlpha")`——但 `MainActivity.kt` 里**工作区那一处**就能让「设置页那处被删」蒙混过关，反向实验实测**没红**。改成按文件**计数**（MainActivity 2 处 = 工作区→项目库、设置页→底层）后才红。
+
+第二版又因**注释里也提到函数名**而多数一处（`SettingsDialog.kt` 数出 2），先把注释行剔掉再计数才稳定。
+
+`allExitingPagesShareTheSameMotionPrimitives` 同理：第一版把插值曲线也要求 `CompareScreen.kt` 出现，而它只是消费者（动画住在 `MainActivity.settlePredictiveBack`），门错了不是代码错了——按「变换原语 / 补间曲线」分两组判。
