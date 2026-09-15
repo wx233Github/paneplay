@@ -467,9 +467,6 @@ class MainActivity : ComponentActivity() {
     private val settingsPredictiveProgress = androidx.compose.runtime.mutableFloatStateOf(0f)
     private val settingsPredictiveFling = androidx.compose.runtime.mutableFloatStateOf(0f)
 
-    /** 关闭设置页后待复位（见 [closeSettings]：复位要等覆盖层真的不可见了再做）。 */
-    private var settingsPredictiveResetPending by mutableStateOf(false)
-
     /** 进设置页前是否在播放（关页后按这个恢复；见 openSettings/closeSettings）。 */
     private var settingsResumePlayback = false
     private var controlDrawerOpen by mutableStateOf(false)
@@ -610,12 +607,8 @@ class MainActivity : ComponentActivity() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     settingsPredictiveProgress.floatValue = target
                     settingsPredictiveFling.floatValue = if (target >= 1f) 1f else 0f
-                    if (target >= 1f) {
-                        onDone()
-                        // 关页后复位：此时覆盖层已不可见，复位不会画出「恢复 identity 的设置页」
-                        settingsPredictiveProgress.floatValue = 0f
-                        settingsPredictiveFling.floatValue = 0f
-                    }
+                    // 复位不在这里：见 closeSettings 的注释，改由覆盖层离组时统一做
+                    if (target >= 1f) onDone()
                 }
             })
             start()
@@ -969,14 +962,6 @@ class MainActivity : ComponentActivity() {
                         panelMessage = null
                         panelMessageAction = null
                         pendingLoopUndo = null
-                    }
-                }
-                // 设置页关闭后复位（与下面页面级同一个理由：复位=离场页恢复可见，必须晚于消失）
-                androidx.compose.runtime.LaunchedEffect(settingsOpen, settingsPredictiveResetPending) {
-                    if (settingsPredictiveResetPending && !settingsOpen) {
-                        settingsPredictiveResetPending = false
-                        settingsPredictiveProgress.floatValue = 0f
-                        settingsPredictiveFling.floatValue = 0f
                     }
                 }
                 // 换页/关抽屉落地后再复位预测返回进度（不能抢在组合切换之前）
@@ -1538,6 +1523,15 @@ class MainActivity : ComponentActivity() {
                     enter = androidx.compose.animation.fadeIn(),
                     exit = androidx.compose.animation.fadeOut(),
                 ) {
+                    // 复位时机 = 覆盖层真正离开组合（退场动画跑完）的那一刻。
+                    // 这是唯一不会画出「恢复 identity 的设置页」的时刻：早一拍（closeSettings 里）
+                    // 会闪一下设置页画面，晚一拍则在下次打开时带着上次的位移。
+                    androidx.compose.runtime.DisposableEffect(Unit) {
+                        onDispose {
+                            settingsPredictiveProgress.floatValue = 0f
+                            settingsPredictiveFling.floatValue = 0f
+                        }
+                    }
                     // 返回预测动效与页面级同源（`PredictiveBackMotion`）：跟手缩放 + 右移 + 圆角，
                     // 提交段飞出并淡掉。没这个当「手势预测返回」时系统只画默认的整屏淡出，
                     // 在 4 路视频之上很容易被当成「没反应」。
@@ -2570,13 +2564,16 @@ class MainActivity : ComponentActivity() {
     }
 
     /** 关闭设置页：只在进页前确实在播时才自动续播（进页前是暂停态就保持暂停）。 */
+    /**
+     * 关闭设置页。
+     *
+     * ⚠ 这里**不复位**预测返回进度：`AnimatedVisibility` 的退场动画还要跑约 300ms，
+     * 期间覆盖层仍在画；此时把进度清 0 等于「离场页恢复 identity = 完全可见」，
+     * 真机观感就是「退出设置页时闪一下设置页的画面」。
+     * 复位改在覆盖层**真正离开组合**时做（下面的 `DisposableEffect.onDispose`）。
+     */
     private fun closeSettings() {
         settingsOpen = false
-        // ⚠ 复位**不能**与 settingsOpen=false 同拍：关闭动画（除非手势已把它推到终点）还要跑
-        // 约 450ms，这期间离场页会被画出来，而复位=恢复 identity=完全可见，
-        // 真机观感就是「退出设置页时闪一下设置页的画面」。
-        // 交回给下一轮组合（覆盖层已不可见时再清），与页面级 predictiveResetPending 同一个套路。
-        settingsPredictiveResetPending = true
         if (settingsResumePlayback) {
             settingsResumePlayback = false
             togglePlayback()
