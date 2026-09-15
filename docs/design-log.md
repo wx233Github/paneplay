@@ -213,3 +213,24 @@
 2. 覆盖层最初被写在了项目库那个「常驻底层」`Box` **里面**，层级错了。改成与它平级。
 3. 离线出图门 `SettingsSegmentGeometryTest` 之前用「非背景色」判段边界，会把 3dp 缝并进卡里（5 段判成 1 段）；必须按**卡片色本身**判，且探针列不能取太左（会落进首段圆角）。
 4. `SettingsDialogLayoutTest` 里「关于」组的锚点文案是「开源许可」，删掉那行后门变红——改成「版本」。
+
+## 十一、设置页按参考实现的源码对齐（2026-09-15）
+
+**触发**：用户装机后报 7 条，其中三条是「尺寸不统一」「字体字重不统一」「诊断页比设置页大」，并给出参考仓库 <https://github.com/LyraVoid/FolkPatch>，要求**按它的源码实现**而不是照截图目测。
+
+**踩到的最大一个坑**：此前所有数值是「量参考截图 + 猜缩放比例」得来的，猜的是 3x，实际是 **360dp/4x**。于是整组数值系统性偏大（段间距 2dp→量成 2.7dp、内圆角 5dp→量成 6dp、卡边距 16dp→量成 36dp），而「每组数值都略大一点」正好解释了用户看到的「大了些」。拿到源码后全部直接抄常量：
+
+| 项 | 抄来的值 | 出处 |
+|---|---|---|
+| 外圆角 / 连接圆角 | 16dp / **5dp** | `SplicedColumnGroup.CornerRadius` / `.ConnectionRadius` |
+| 段间距 | **2dp** | 同文件 `targetTopPadding` |
+| 卡横向边距 | **16dp** | `SplicedColumnGroup` 外层 `padding(horizontal = 16.dp)` |
+| 导航卡行 | `padding(horizontal = 24.dp, vertical = 14.dp)`、icon 24dp、间隔 20dp、箭头 20dp、标题 **bodyLarge** | `Settings.kt` 的 `SplicedSettingsItem` |
+| 开关卡行 | `padding(16.dp)`、标题 **bodyLarge** + `Spacer(4.dp)` + 说明 `bodySmall` | `ToggleSettingCard.kt` |
+| 顶栏标题 | `titleLarge` + **SemiBold** | `Settings.kt` / `GeneralSettingsScreen.kt` |
+
+**「不统一」的真实成因**：我方首页用 `titleMedium` + 18/16dp、开关行用 `bodyMedium` + `heightIn(min=48.dp)`、诊断行用 `bodyMedium` + 6dp 纵向内边距——**三套互不相干的规格**，导致同一屏里段高从 32.5dp 到 93.5dp。参考实现只有一套（段内 padding + bodyLarge 标题 + bodySmall 副标题 = 65dp）。改后首页 5 段全是 **65.5dp**（参考图 65.2dp），播放/手势/诊断/关于页的两行段全部 72dp、单行段 47.5dp。
+
+**保留的一处偏离**：参考实现的单行段（只有一行时）也撑到 65dp，我方诊断/关于页以 `padding(vertical = 12.dp)` 让单行段落在 47.5dp——行内是按钮/开关，48dp 触控目标足够，不必额外留白。
+
+**其它同批改动**：功能名去口语化（轻按两下可进退 → 双击进退、轻按两下的时间延迟 → 双击时间间隔、滑动可进退 → 滑动进退、记住亮度级别 → 记住亮度）；双击时间间隔的 6 档加右缘渐隐提示（`scrollState.canScrollForward` 驱动，滚到底自动消失）；「开源许可」加回（用户要求，改由 `AlertDialog` 承接）；设置页接入返回预测动效；项目库在手机上恒竖屏。

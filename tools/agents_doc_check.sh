@@ -93,6 +93,8 @@ done <<'TABLE'
 性能条上提量|PerformanceStripOverlapOffset = \(-11\).dp|feature/compare/CompareScreen.kt|PerformanceStripOverlapOffset = \(-11\).dp
 工具条胶囊宽上限|宽屏上限 560dp|feature/compare/CompareScreen.kt|ToolbarCapsuleMaxWidth = 560.dp
 设置页宽上限|限宽 640dp|ui/theme/SettingsDialog.kt|coerceAtMost\(640.dp\)
+设置页段间距|段间距 2dp|ui/theme/SettingsDialog.kt|spacedBy\(2.dp\)
+设置页段内边距|padding\(horizontal = 16.dp, vertical = 12.dp\)|ui/theme/SettingsDialog.kt|vertical = 12.dp
 设置页配色数量|一行 5 个圆形色点|ui/theme/Theme.kt|^\s*ROSE\("玫红"\);$
 设置页色点尺寸|44dp 圆点|ui/theme/PaletteSwatch.kt|\.size\(44\.dp\)
 返回预热超时|250ms|navigation/PredictiveBackMotion.kt|SURFACE_WARM_TIMEOUT_MS = 250L
