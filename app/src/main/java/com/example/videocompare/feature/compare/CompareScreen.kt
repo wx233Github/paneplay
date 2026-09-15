@@ -699,9 +699,10 @@ fun CompareScreen(
             clip = true
             shadowElevation = 0f
         } else {
-            // 底层视差：左偏 3% 随手势滑回原位。提交段把 progress 连续补到 1 → 自然归位，
-            // 不在落地帧突跳（progress 直接归 0 会让底层从 −2% 一帧弹回原位 = 落地闪机理之一）
-            translationX = PredictiveBackMotion.backgroundParallaxFraction(p) * size.width
+            // 底层反向平移（左移 8%，与顶层右移 25% 构成相对平移）。提交段把 progress
+            // 连续补到 1 → 位移跟着走到底，不在落地帧突跳
+            // （progress 直接归 0 会让底层一帧弹回原位 = 落地闪机理之一）
+            translationX = PredictiveBackMotion.backgroundShiftPx(p, size.width)
             scaleX = 1f; scaleY = 1f; alpha = 1f
             clip = false
             shadowElevation = 0f
@@ -717,6 +718,7 @@ fun CompareScreen(
         // 只有检查页确实是本轮离场页时才变换；否则（如导航后残留 progress）恒 identity
         val q = if (predictiveClosing == AppDestination.INSPECT) p else 0f
         val g = if (predictiveClosing == AppDestination.INSPECT) f else 0f
+        // 与工作区同一套：不缩放（foregroundScale 现恒 1.0）、只平移
         val scale = PredictiveBackMotion.foregroundScale(q)
         scaleX = scale
         scaleY = scale

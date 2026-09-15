@@ -1104,7 +1104,7 @@ class MainActivity : ComponentActivity() {
                         if (predictiveFlipOn && !controlDrawerOpen && predictiveClosingDest == AppDestination.COMPARE)
                             Modifier.graphicsLayer {
                                 translationX = com.example.videocompare.navigation.PredictiveBackMotion
-                                    .backgroundParallaxFraction(predictiveProgress.floatValue) * size.width
+                                    .backgroundShiftPx(predictiveProgress.floatValue, size.width)
                             }
                         else Modifier
                     ),

@@ -27,11 +27,15 @@ object PredictiveBackMotion {
     /** 离场页圆角回退值（dp）：真实值 = 设备窗口圆角（调用方经 WindowInsets 读取） */
     const val CORNER_RADIUS_DP = 32f
 
-    /** 离场页最大缩小量：1 → 0.9（AOSP MAX_SCALE） */
-    const val MAX_SCALE = 0.9f
+    /**
+     * 手势段顶层右移幅度（屏宽比例）。2026-09-15 用户定案：**不再缩放**，改为两层相对平移。
+     * 顶层跟手右移 [FOREGROUND_SHIFT_FRACTION] 屏宽，同时底层反向左移
+     * [BACKGROUND_SHIFT_FRACTION] 屏宽；松手后顶层继续飞出屏幕（提交段不变）。
+     */
+    const val FOREGROUND_SHIFT_FRACTION = 0.25f
 
-    /** 手势段右移余量（dp）：AOSP displayBoundsMargin（右缘距屏幕右缘） */
-    const val EDGE_MARGIN_DP = 8f
+    /** 手势段底层反向左移幅度（屏宽比例），与顶层构成相对平移。 */
+    const val BACKGROUND_SHIFT_FRACTION = 0.08f
 
     /** 提交段飞出距离（dp）：AOSP cross_activity_back_entering_start_offset */
     const val FLING_DISTANCE_DP = 96f
@@ -56,20 +60,26 @@ object PredictiveBackMotion {
 
     /**
      * 跟手曲线：系统 `BackGestureInterpolator` = PathInterpolator(0.1, 0.1, 0, 1)。
-     * 前段快、后段缓——与位移上限（5% 屏宽）配合，整体观感克制。
+     *
+     * ⚠ 2026-09-15 用户要求「线性幅度增大一些」后，位移**不再**走这条曲线——
+     * 它前段快后段缓，在 25% 屏宽这样的大位移下会读成「先猛冲再拖住」。
+     * 现在只保留给 [closingAlpha] 等同族弱动效使用；位移一律直接用 clamped progress。
      */
     fun slideFraction(progress: Float): Float = BackGestureCurve.transform(clamp(progress))
 
-    /** 离场页缩放：0 → 1.0，1 → 0.9（AOSP MAX_SCALE） */
-    fun foregroundScale(progress: Float): Float = 1f - (1f - MAX_SCALE) * slideFraction(progress)
+    /**
+     * 离场页缩放：**恒 1.0**（2026-09-15 用户定案：返回动画不再缩放）。
+     * 保留函数是因为四个离场页都调它——删掉会让「不缩放」变成各自删一行，
+     * 下次想加回缩放就找不到收口处。
+     */
+    fun foregroundScale(progress: Float): Float = 1f
 
     /**
-     * 手势段右移（px）：AOSP 目标 = 右缘贴屏幕右缘 − 8dp。
-     * shift = (1 − 0.9)/2 × 页宽 − 8dp（约 5% 屏宽，整段手势页不离屏）。
+     * 手势段顶层右移（px）= [FOREGROUND_SHIFT_FRACTION] × 页宽 × 跟手进度。
+     * 走 clamped progress（线性）而非 [slideFraction]：见其注释。
      */
     fun foregroundShiftPx(progress: Float, pageWidthPx: Float, densityPxPerDp: Float): Float =
-        slideFraction(progress) *
-            ((1f - MAX_SCALE) / 2f * pageWidthPx - EDGE_MARGIN_DP * densityPxPerDp)
+        FOREGROUND_SHIFT_FRACTION * pageWidthPx * clamp(progress)
 
     /**
      * 提交段飞出目标（px）：整页滑出屏幕再 + 96dp（AOSP post-commit 目标含 enteringStartOffset）。
@@ -110,10 +120,12 @@ object PredictiveBackMotion {
         if (clamp(progress) > 0f) maxRadiusDp else 0f
 
     /**
-     * 底层视差（保留既有行为）：0 → −3% 页宽，随跟手进度滑回 0。
-     * AOSP 底层基本静止（起始即 −96dp 且被完全遮住）；应用内背景常驻挂载，用微视差补层次。
+     * 底层平移（屏宽比例，负值 = 左移）：跟手越深越左，与顶层右移构成**相对平移**。
+     * 2026-09-15 用户定案：从「几乎不动的 −3% 视差」改成实打实的反向位移
+     * （配合顶层 25%，两层明显分开），且同样走线性 clamped progress。
      */
-    fun backgroundParallaxFraction(progress: Float): Float = -0.03f * (1f - slideFraction(progress))
+    fun backgroundShiftPx(progress: Float, pageWidthPx: Float): Float =
+        -BACKGROUND_SHIFT_FRACTION * pageWidthPx * clamp(progress)
 
     private fun clamp01(v: Float): Float = v.takeIf { !it.isNaN() }?.coerceIn(0f, 1f) ?: 0f
 }
