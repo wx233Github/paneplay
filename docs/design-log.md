@@ -389,3 +389,24 @@
 「不缩放 + 位移线性 + 两层反向」三条都写进 `PredictiveBackMotionTest`（新增 4 条：不缩放（逐点断言 21 个采样）、顶层 25% 且半程线性、底层反向、位移单调 + 越界 clamp）。反向实验（把缩放与曲线加回来）实测两条红。
 
 > 旧常量 `MAX_SCALE` / `EDGE_MARGIN_DP` 随之删除（无引用），`backgroundParallaxFraction` 改名 `backgroundShiftPx`。
+
+## 十八、返回动效第三次定形（2026-09-15）：两层同向推进一整屏
+
+用户否掉上一版（「方向错了」）后给出准确描述：「**顶层和底层的都向右移动，顶层刚好消失，底层也刚好完全出现的线性动画效果**」。
+
+先做 HTML 交互原型（`ui-preview/back-motion/index.html`，4 种方向可拖可比）确认几何，并当场问清了两个会再次翻车的点：
+
+① **底层是自己滑进来还是一直不动**——「刚好完全出现」有两种解法。用户选「甲：从左侧滑入补位」，于是几何闭合为
+   顶层 `x = W·p`、底层 `x = W·(p−1)`：两层**速度相同、方向相同、右缘始终相差一个屏宽**，所以全程既无空隙（不会露白）也不会重叠，p=1 时顶层正好整屏出屏、底层正好整屏占满。
+
+② 由此推出两个必须**删掉**的东西：提交段的额外 96dp 飞出（`FLING_DISTANCE_DP`）与离场页淡出（`closingAlpha`）——只要多飞 96dp 或多一层淡出，「刚好」那一刻就不成立。两者连同 `closingAlpha` 函数一并删除。
+
+### 又一个「静止态没被条件包住」的 bug
+
+底层位移挂成了无条件 `Modifier.graphicsLayer`——而 `backgroundShiftPx(0f, W) = −W`，静止时首页被整页推到屏幕左边。表现是设置首页**整片空白**。
+
+**是出图门抓到的**（`SettingsSegmentGeometryTest` 报「这一列上找不到卡片色」），不是我看出来的。修完补了源码门 `backgroundShiftIsOnlyAppliedWhileGestureActive`（两处底层位移都必须被手势条件包住），反向实验确认会红。
+
+### 门与测试的同步
+
+`PredictiveBackMotionTest` 重写为新几何：`bothLayersAdvanceTogetherAndTileExactly`（两层右缘必须相差恰好一个屏宽）、`atGestureEndTopIsGoneAndBottomFillsScreen`（p=1 的两端）、`linearNotCurved`（半程必须正好一半，显式排除系统曲线给出的 0.895）、`flingTargetEqualsOneFullScreen`（提交终点必须**等于**跟手到底的位移）。
