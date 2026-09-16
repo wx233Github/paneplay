@@ -191,9 +191,15 @@ fun SettingsScreen(
             // 同页面级/设置页：落地复核「还在这一组」再回首页。补间跑 900ms，
             // 期间用户可能已经点了别的组（`currentGroup` 变了）——无条件置 null 会把新页关掉。
             val departure = currentGroup
-            animateSubPage(subProgress, subFling, 1f) { if (currentGroup == departure) currentGroup = null }
+            // 同页面级/设置页：置位「已提交」，此后 catch 不得撤销它
+            subCommitInFlight = true
+            animateSubPage(subProgress, subFling, 1f) {
+                subCommitInFlight = false
+                if (currentGroup == departure) currentGroup = null
+            }
         } catch (e: java.util.concurrent.CancellationException) {
-            animateSubPage(subProgress, subFling, 0f)
+            // 已提交的返回不可被后续手势的取消撤销（连续快滑会取消本协程）
+            if (!subCommitInFlight) animateSubPage(subProgress, subFling, 0f)
         }
     }
 
@@ -416,6 +422,13 @@ private fun SettingsLayer(
  */
 private var subSettleGeneration = 0
 private var subSettle: android.animation.ValueAnimator? = null
+
+/**
+ * 子页「返回已提交」标志：见 [animateSubPage] 同名说明。
+ * 连续快滑时后续手势会取消上一个 PredictiveBackHandler 的协程，
+ * 若无条件走 catch 分支就会把已提交的返回撤销掉。
+ */
+private var subCommitInFlight = false
 
 private fun animateSubPage(
     progress: androidx.compose.runtime.MutableFloatState,

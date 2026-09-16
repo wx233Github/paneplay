@@ -347,6 +347,14 @@ fun CompareScreen(
     predictiveClosing: AppDestination = AppDestination.COMPARE,
     /** 入场进度（1=完全在屏外右侧，0=完全就位）：照参考实现的 slideInHorizontally */
     entryProgress: androidx.compose.runtime.State<Float> = androidx.compose.runtime.mutableStateOf(0f),
+    /**
+     * 入场图层是否已挂（**组合期唯一读的入场量**）。
+     *
+     * ⚠ 不能在组合期读 [entryProgress]：那会让动画每帧重组整个 CompareScreen
+     * （真机日志实测进入播放页 `frame ui=98fps p99=33 max=107 slow=24/246`）。
+     * 浮点值只在 graphicsLayer 的绘制期读。
+     */
+    entryActive: Boolean = false,
     onNavigate: (AppDestination) -> Unit,
     controlDrawerOpen: Boolean,
     sessionName: String = "",
@@ -685,13 +693,13 @@ fun CompareScreen(
     // 只在手势确实可能变换时挂：predictiveFlipOn（底层视差/检查页离场）或工作区确实是本赛季离场页。
     val flipActive = predictiveFlipOn ||
         (page == ComparePage.WORKSPACE && predictiveClosing == AppDestination.COMPARE) ||
-        entryProgress.value > 0f
+        entryActive
     val flipModifier = if (flipActive) Modifier.graphicsLayer {
         // 控制面板打开时页面不参与预测返回（跟手与提交段都要屏蔽）：
         // 只屏蔽 p 会让提交段照旧把整页飞出，露出底层项目库
         val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
         val f = if (controlDrawerOpen) 0f else predictiveFling.value
-        if (entryProgress.value > 0f && page == ComparePage.WORKSPACE) {
+        if (entryActive && page == ComparePage.WORKSPACE) {
             // 入场：从右缘整屏滑入（参考实现 `slideInHorizontally(initialOffsetX = { it })`）。
             // 复用返回动效同一套位移定义，只是方向相反——`foregroundShiftPx(1f)` 恰是「整屏」。
             val e = entryProgress.value

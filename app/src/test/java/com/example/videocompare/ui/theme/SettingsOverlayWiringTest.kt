@@ -381,6 +381,73 @@ class SettingsOverlayWiringTest {
         assertTrue("animateSubPage 必须调 onDone", body.contains("onDone()"))
     }
 
+    /**
+     * **已提交的返回不可被后续手势的取消撤销**（真机日志实锤的无限循环根因）。
+     *
+     * 日志（14:32:55）：`fling p=1.00 f=1.00` 后**同一毫秒**冒出 `settle 1.00->0.00`，
+     * 此后没有 `flip: commit`、下次手势 `dest=` 仍是 COMPARE → 页面根本没换。
+     * 用户「立即滑动返回立即松手」连续快滑时，后续手势取消上一发处理器协程，
+     * `catch (CancellationException)` 把**已经决定的那次返回**连动画带 onDone 一起撤销。
+     *
+     * 三处处理器（页面级/设置页/子页）都必须有「提交中」标志且 catch 里判它。
+     */
+    @Test
+    fun committedBackCannotBeUndoneByLaterGesture() {
+        listOf(
+            "MainActivity.kt" to File("src/main/java/com/example/videocompare/MainActivity.kt").readText(),
+            "SettingsDialog.kt" to File("src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt").readText(),
+        ).forEach { (name, full) ->
+            // ⚠ 先剥注释：本仓库的注释里大量引用这些标识符（说明为什么必须这么写），
+            // 不剥的话门会被自己的说明文字喂饱 —— 这个假阳性在本文件已经踩过两次。
+            val src = full.lines().filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
+                .joinToString("\n")
+            val flags = Regex("CommitInFlight").findAll(src).count()
+            assertTrue("$name 必须声明并判断「提交中」标志（实际 $flags 处，至少 4 处）", flags >= 4)
+            // 关键：catch(CancellationException) 分支里必须**先判**标志，而不是无条件 settle(0f)。
+            // 按「catch 关键字 → 其后 200 字符」切片判，且要求这段里出现标志名。
+            val catches = Regex("catch \\(e?:? ?[^)]*CancellationException[^)]*\\)").findAll(src)
+            assertTrue("$name 应至少有一处捕获 CancellationException", catches.count() >= 1)
+            catches.forEach { m ->
+                val body = src.substring(m.range.last, minOf(src.length, m.range.last + 260))
+                assertTrue(
+                    "$name 的 CancellationException 分支必须先判「提交中」标志（不该无条件 settle(0f)）",
+                    body.contains("CommitInFlight"),
+                )
+            }
+        }
+    }
+
+    /**
+     * **入场进度不得在组合期读**（否则动画每帧重组整个 CompareScreen）。
+     *
+     * 真机日志实测进入播放页时 `frame ui=98fps p99=33 max=107 slow=24/246`，
+     * hot 栈落在 `CompareScreenKt.VideoPane`/`CompareScreen` —— 与本文件设计铁律
+     * 「逐帧进度只在 graphicsLayer 绘制期读，不参与组合」直接冲突。
+     * 组合期只允许读布尔量 `entryActive`。
+     *
+     * 反向实验：把 `|| entryActive` 改回 `|| entryProgress.value > 0f` 时本门变红。
+     */
+    @Test
+    fun entryProgressIsNotReadDuringComposition() {
+        val full = File("src/main/java/com/example/videocompare/feature/compare/CompareScreen.kt").readText()
+        val src = full.lines().filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
+            .joinToString("\n")
+        assertTrue("组合期必须读布尔量 entryActive", src.contains("entryActive"))
+        // ⚠ 只判 **flipActive 那一句**：`entryProgress.value` 出现在 graphicsLayer{} 里是**正确**的
+        // （绘制期读，不触发重组）。第一版门判「全文不得出现」→ 对自己的正解报警（实测踩过）。
+        // ⚠ 表达式跨三行（`predictiveFlipOn ||` / `(page == …)` / `entryActive`），
+        // 第一版正则 `val flipActive =[^\n]*` 只吃到第一行 → 反向实验**没红**（假门）。
+        // 改成取「val flipActive」到下一个顶层 `val ` 之间整段。
+        val start = src.indexOf("val flipActive")
+        val end = src.indexOf("\n    val ", start + 10).let { if (it > 0) it else src.length }
+        val flipActive = if (start >= 0) src.substring(start, end) else ""
+        assertTrue("应能找到 flipActive 定义", flipActive.isNotEmpty())
+        assertTrue(
+            "flipActive（组合期）不得读 entryProgress.value —— 会让动画每帧重组整页。实际：$flipActive",
+            !flipActive.contains("entryProgress.value"),
+        )
+    }
+
     @Test
     fun settingsIsSingleCallSite() {
         val count = Regex("\\bSettingsScreen\\(").findAll(main).count()

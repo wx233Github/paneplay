@@ -177,4 +177,30 @@ class PredictiveBackMotionTest {
         // NaN 按 p=0 处理：暗化取最大值（不半途消失）
         assertEquals(PredictiveBackMotion.BACKGROUND_SCRIM_MAX, PredictiveBackMotion.backgroundScrimAlpha(Float.NaN), 1e-6f)
     }
+
+    /**
+     * **提交段必须线性**（2026-09-16 用户「松手时返回动画慢一点结束」）。
+     *
+     * 反向实验：改回 `PathInterpolator(0.05,0.7,0.1,1)` 时本测试立刻红 ——
+     * 那条曲线前 10% 就走完 0.62（真机日志实测），900ms 行程前 90ms 用光、后面拖着不动。
+     */
+    @Test
+    fun commitPhaseIsLinear() {
+        val it = PredictiveBackMotion.commitInterpolator()
+        // 线性：任意 10% 时点应等于 0.10（容差给插值器求值误差）
+        for (step in 1..9) {
+            val x = step / 10f
+            assertEquals("提交段 $x 处应线性", x, it.getInterpolation(x), 0.02f)
+        }
+    }
+
+    /**
+     * **入场时长 420ms**（用户「进入播放页的动画太快了」）。
+     *
+     * 反向实验：改回 340 时立即红。
+     */
+    @Test
+    fun enterDurationIsLongEnough() {
+        assertEquals(420L, PredictiveBackMotion.ENTER_DURATION_MS)
+    }
 }

@@ -507,8 +507,35 @@ class MainActivity : ComponentActivity() {
      */
     private val entryProgress = androidx.compose.runtime.mutableFloatStateOf(0f)
 
+    /**
+     * 入场「图层是否已挂」的**布尔**开关（组合期唯一读的量）。
+     *
+     * ⚠ 不能让 `CompareScreen` 在组合期读 [entryProgress]（浮点）：那等于动画每帧
+     * 重组整个 CompareScreen —— 真机日志实测进入播放页时
+     * `frame ui=98fps p99=33 max=107 slow=24/246`（慢帧 24 次），
+     * 而同文件的设计铁律正是「逐帧进度只在 graphicsLayer 绘制期读，不参与组合」。
+     * 这里只在动画起止各翻转一次：起手 true（挂图层）、结束 false（卸掉，静置零成本）。
+     */
+    private var entryActive by mutableStateOf(false)
+
     /** 提交动画代际：await 期间若被新手势/新提交接管，旧的待启动画作废 */
     private var settleGeneration = 0
+
+    /**
+     * 「返回**已经提交**」标志：松手决定返回后置位，换页落地时清。
+     *
+     * ⚠ 为什么必须有它（真机日志实锤）：用户「立即滑动返回立即松手」连续快滑时，
+     * 后续手势会取消上一个 `PredictiveBackHandler` 的协程 → `catch (CancellationException)`
+     * 分支跑 `settlePredictiveBack(0f)`，而它第一件事是 `predictiveSettle?.cancel()` ——
+     * 把**已经决定的那次返回**连动画带 onDone 一起撤销。
+     * 日志（14:32:55）：`fling p=1.00 f=1.00` 后**同一毫秒**冒出 `settle 1.00->0.00`，
+     * 且此后没有 `flip: commit`、下次手势的 `dest=` 仍是 COMPARE → 页面根本没换。
+     * 表现就是用户报的「在设置页无限循环返回、回不到项目库」。
+     */
+    private var predictiveCommitInFlight = false
+
+    /** 设置页那层的同款标志（关闭已提交后不可被后续取消撤销）。 */
+    private var settingsCommitInFlight = false
 
     /**
      * 待复位标记：换页/关抽屉落地后再把预测返回进度归零。
@@ -1031,14 +1058,21 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.LaunchedEffect(appDestination) {
                     if (appDestination == AppDestination.PROJECTS) {
                         entryProgress.floatValue = 0f
+                        entryActive = false
                         return@LaunchedEffect
                     }
                     // 从 identity（=完全离场，x=W）动画到 0（=完全就位）
                     entryProgress.floatValue = 1f
+                    entryActive = true
                     android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
                         duration = com.example.videocompare.navigation.PredictiveBackMotion.ENTER_DURATION_MS
                         interpolator = com.example.videocompare.navigation.PredictiveBackMotion.enterInterpolator()
                         addUpdateListener { entryProgress.floatValue = it.animatedValue as Float }
+                        addListener(object : android.animation.AnimatorListenerAdapter() {
+                            override fun onAnimationEnd(animation: android.animation.Animator) {
+                                entryActive = false
+                            }
+                        })
                         start()
                     }
                 }
@@ -1099,12 +1133,17 @@ class MainActivity : ComponentActivity() {
                         // 再切一次 → 用户报的「从播放页回到项目页立即点击视频不会立即进入」。
                         // 补间代际号拦不住它（`onAnimationEnd` 是在递增之后才调 onDone 的）。
                         val departure = appDestination
+                        // ⚠ 置位「已提交」：此后任何 catch(CancellationException) 都不得撤销它
+                        predictiveCommitInFlight = true
                         settlePredictiveBack(1f) {
+                            predictiveCommitInFlight = false
                             if (appDestination == departure) performBack()
                         }
                     } catch (e: java.util.concurrent.CancellationException) {
-                        // 手势取消：滑回原位，不导航不存盘
-                        settlePredictiveBack(0f)
+                        // 手势取消：滑回原位，不导航不存盘。
+                        // ⚠ 但**已经提交过**的返回不可撤销（见 predictiveCommitInFlight 注释）：
+                        // 连续快滑时后续手势会取消本协程，若无条件走这里就会把上一次返回吃掉。
+                        if (!predictiveCommitInFlight) settlePredictiveBack(0f)
                     }
                 }
                 // 关掉「返回预测」开关时，设置页那层的返回走这条普通路径（预测手势回调是关的，
@@ -1124,9 +1163,14 @@ class MainActivity : ComponentActivity() {
                         events.collect { settingsPredictiveProgress.floatValue = it.progress }
                         // 同页面级：落地时复核「设置页还开着」再关。补间跑 900ms，
                         // 期间用户可能已经又切了页/重新打开了设置。
-                        settleSettingsPredictive(1f) { if (settingsOpen) closeSettings() }
+                        settingsCommitInFlight = true
+                        settleSettingsPredictive(1f) {
+                            settingsCommitInFlight = false
+                            if (settingsOpen) closeSettings()
+                        }
                     } catch (e: java.util.concurrent.CancellationException) {
-                        settleSettingsPredictive(0f)
+                        // 同页面级：已提交的关闭不可被后续手势取消撤销
+                        if (!settingsCommitInFlight) settleSettingsPredictive(0f)
                     }
                 }
                 // 会话列表：首帧同步读一次（没有旧值可显示），之后每次刷新都走 IO 线程。
@@ -1198,8 +1242,10 @@ class MainActivity : ComponentActivity() {
                         predictiveFling = predictiveFling,
                         predictiveClosing = predictiveClosingDest,
                         predictiveFlipOn = predictiveFlipOn && !controlDrawerOpen,
-                        // 入场进度：`if/else` 分支里那两页都吃它（页面自己按 destination 决定谁动）
+                        // 入场进度（组合期只读 entryActive 布尔量，浮点值只在 graphicsLayer 绘制期读，
+                        // 否则动画每帧重组整个 CompareScreen —— 见 entryActive 注释）
                         entryProgress = entryProgress,
+                        entryActive = entryActive,
                         onNavigate = { destination ->
                             if (destination == AppDestination.INSPECT) wasPlayingBeforeInspect = isPlaying
                             if (destination == AppDestination.PROJECTS || destination == AppDestination.INSPECT) {

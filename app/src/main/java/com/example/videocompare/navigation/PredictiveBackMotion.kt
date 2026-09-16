@@ -79,13 +79,17 @@ object PredictiveBackMotion {
     const val CANCEL_DURATION_MS = 240L
 
     /**
-     * 点击进入子页的时长（ms）：**340**。
+     * 点击进入子页/播放页的时长（ms）：**420**。
+     *
+     * ⚠ 2026-09-16 用户「进入播放页的动画太快了」：原取参考实现同文件淡入淡出的
+     * `tween(340)`，实测偏快（340ms 里还要前段重地走完，肉眼只剩一瞬）。加长到 420ms，
+     * 并配 [enterInterpolator] 的减速曲线（前快后慢），结束更稳。
      *
      * 参考实现 `LyraVoid/FolkPatch` 的 `NavTransitions.kt` 里，非底栏路由的进入用
      * `slideInHorizontally(initialOffsetX = { it })`，未指定 animationSpec → 走 Compose
      * 默认 spring（无固定时长）；同文件的淡入淡出分支显式用 `tween(340)`，取该值。
      */
-    const val ENTER_DURATION_MS = 340L
+    const val ENTER_DURATION_MS = 420L
 
     /** 一屏宽（[foregroundShiftPx] 在 p=1 时的系数，写在常量里避免魔数散落） */
     private const val SHIFT_ONE_SCREEN = 1f
@@ -123,14 +127,27 @@ object PredictiveBackMotion {
     fun flingTargetPx(pageWidthPx: Float): Float = SHIFT_ONE_SCREEN * pageWidthPx
 
     /**
-     * 提交段（松手后飞出）的插值曲线：与工作区离场用的同一条。
+     * 提交段（松手后飞出）的插值曲线：**线性**。
      *
-     * 单一真源的意义：设置页/二级页/检查页/工作区**四个离场页**共用它，
-     * 各写一份时会出现「设置页飞出比播放页利落/拖沓」这类对不上的观感。
-     * 取值来自 Page 级实装的 `PathInterpolator(0.05f, 0.7f, 0.1f, 1f)`。
+     * ⚠ 2026-09-16 用户「松手时返回动画慢一点结束」定案。原来用
+     * `PathInterpolator(0.05f, 0.7f, 0.1f, 1f)`（系统 Emphasized 系）——它极度前段重：
+     * 真机日志实测 900ms 的行程里，**前 90ms 就走完 0.06→0.62**，剩下 800ms 只在
+     * 0.62→1.00 之间爬。观感就是「一松手页面瞬间飞走、然后拖着不动」，
+     * 用户读成「结束得太快」。改线性后位移均摊到整段，结束点才真的落到 900ms。
+     * 与跟手段的线性口径一致（用户此前也要求过跟手线性，见 [slideFraction] 注释）。
      */
-    fun commitInterpolator(): android.view.animation.Interpolator =
-        android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+    fun commitInterpolator(): android.animation.TimeInterpolator = LinearTimeInterpolator
+
+    /**
+     * 线性插值器，**纯 Kotlin 实现**。
+     *
+     * ⚠ 不用 `android.view.animation.LinearInterpolator`：它的 `getInterpolation` 在
+     * 普通 JVM 单测里是 not-mocked（抛 RuntimeException），门就只能退化成「判源码字符串」。
+     * 自实现只是 `return input`，能让 `commitPhaseIsLinear` 真的量到数值。
+     */
+    private object LinearTimeInterpolator : android.animation.TimeInterpolator {
+        override fun getInterpolation(input: Float): Float = input
+    }
 
     /** 取消段（手势取消滑回）的插值曲线，同源。 */
     fun cancelInterpolator(): android.view.animation.Interpolator =
