@@ -499,6 +499,14 @@ class MainActivity : ComponentActivity() {
      */
     private var predictiveClosingDest by mutableStateOf(AppDestination.PROJECTS)
 
+    /**
+     * 「进入播放页/检查页」的入场进度（1=完全在屏外右侧，0=完全就位）。
+     *
+     * 与 [predictiveProgress] 分开持有：那个是返回预测状态机驱动的（手势 + 提交 + 复位配对），
+     * 复用它会让两套状态互相复位。这里只由 [LaunchedEffect] 驱动一次，纯入场用。
+     */
+    private val entryProgress = androidx.compose.runtime.mutableFloatStateOf(0f)
+
     /** 提交动画代际：await 期间若被新手势/新提交接管，旧的待启动画作废 */
     private var settleGeneration = 0
 
@@ -675,6 +683,10 @@ class MainActivity : ComponentActivity() {
                 duration = PredictiveBackMotion.FLING_DURATION_MS
                 interpolator = PredictiveBackMotion.commitInterpolator()
                 addUpdateListener {
+                    // ⚠ 代际号守卫：与取消段对称。没有它时「提交动画被新一轮接管」会继续
+                    // 按旧的 from/target 写 progress —— 用户「返回项目库后立即点视频」，
+                    // 换页已发生、这发动画还在推旧页位移，表现为「点了没反应 / 页面卡一下」。
+                    if (generation != settleGeneration) return@addUpdateListener
                     val t = it.animatedValue as Float
                     // 提交段把 progress 连续补到 1：离场页整页滑出屏幕、底层视差同步归位
                     // （progress 若直接归 0，底层会从 −2% 一帧弹回原位 = 落地闪的机理之一）
@@ -1010,6 +1022,26 @@ class MainActivity : ComponentActivity() {
                         setPredictiveProgress(0f)
                     }
                 }
+                // ── 进入动画（照参考实现 `LyraVoid/FolkPatch` 的 NavTransitions.kt）──
+                // 进入非底栏路由：子页 `slideInHorizontally(initialOffsetX = { it })`（从右缘整屏滑入）
+                // + 底层 `slideOutHorizontally(targetOffsetX = { -it / 4 }) + fadeOut()`。
+                // 本项目复用同一套原语：把「离场进度」反向当「进入进度」用——
+                // 复用 `predictiveProgress` 会让它和返回预测状态机打架（复位/代际号全纠缠），
+                // 所以单独一个只读的进入进度，由 LaunchedEffect 驱动一次。
+                androidx.compose.runtime.LaunchedEffect(appDestination) {
+                    if (appDestination == AppDestination.PROJECTS) {
+                        entryProgress.floatValue = 0f
+                        return@LaunchedEffect
+                    }
+                    // 从 identity（=完全离场，x=W）动画到 0（=完全就位）
+                    entryProgress.floatValue = 1f
+                    android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
+                        duration = com.example.videocompare.navigation.PredictiveBackMotion.ENTER_DURATION_MS
+                        interpolator = com.example.videocompare.navigation.PredictiveBackMotion.enterInterpolator()
+                        addUpdateListener { entryProgress.floatValue = it.animatedValue as Float }
+                        start()
+                    }
+                }
                 val performBack: () -> Unit = {
                     RuntimeLog.log(
                         "flip: commit dest=$appDestination progress=${predictiveProgress.floatValue} flipOn=$predictiveFlipOn"
@@ -1061,8 +1093,15 @@ class MainActivity : ComponentActivity() {
                         // 新手势接管：清掉上一轮可能被取消而残留的 fling，页面从 identity 起步
                         predictiveFling.floatValue = 0f
                         events.collect { setPredictiveProgress(it.progress) }
-                        // 手势提交：先把滑出补完再切页，避免顶层页瞬间消失的断裂感
-                        settlePredictiveBack(1f) { performBack() }
+                        // ★ 手势提交：先把滑出补完再切页，避免顶层页瞬间消失的断裂感。
+                        // **必须捕获出发地并在落地时复核**：这发补间跑 900ms，期间用户完全可以
+                        // 已经点了视频/切了页；末尾无条件 `performBack()` 会拿新的 appDestination
+                        // 再切一次 → 用户报的「从播放页回到项目页立即点击视频不会立即进入」。
+                        // 补间代际号拦不住它（`onAnimationEnd` 是在递增之后才调 onDone 的）。
+                        val departure = appDestination
+                        settlePredictiveBack(1f) {
+                            if (appDestination == departure) performBack()
+                        }
                     } catch (e: java.util.concurrent.CancellationException) {
                         // 手势取消：滑回原位，不导航不存盘
                         settlePredictiveBack(0f)
@@ -1083,7 +1122,9 @@ class MainActivity : ComponentActivity() {
                         settingsPredictiveFling.floatValue = 0f
                         settingsPredictiveProgress.floatValue = 0f
                         events.collect { settingsPredictiveProgress.floatValue = it.progress }
-                        settleSettingsPredictive(1f) { closeSettings() }
+                        // 同页面级：落地时复核「设置页还开着」再关。补间跑 900ms，
+                        // 期间用户可能已经又切了页/重新打开了设置。
+                        settleSettingsPredictive(1f) { if (settingsOpen) closeSettings() }
                     } catch (e: java.util.concurrent.CancellationException) {
                         settleSettingsPredictive(0f)
                     }
@@ -1157,6 +1198,8 @@ class MainActivity : ComponentActivity() {
                         predictiveFling = predictiveFling,
                         predictiveClosing = predictiveClosingDest,
                         predictiveFlipOn = predictiveFlipOn && !controlDrawerOpen,
+                        // 入场进度：`if/else` 分支里那两页都吃它（页面自己按 destination 决定谁动）
+                        entryProgress = entryProgress,
                         onNavigate = { destination ->
                             if (destination == AppDestination.INSPECT) wasPlayingBeforeInspect = isPlaying
                             if (destination == AppDestination.PROJECTS || destination == AppDestination.INSPECT) {
@@ -1635,6 +1678,9 @@ class MainActivity : ComponentActivity() {
                         color = MaterialTheme.colorScheme.background,
                     ) {
                         SettingsScreen(
+                            // 覆盖层淡出期间 composable 仍活着：返回处理器必须同步让位，
+                            // 否则它会吃掉页面级返回（只把子页置空，用户看不到任何变化）
+                            overlayVisible = settingsOpen,
                             decoderMode = decoderMode,
                             onDecoderModeChange = ::applyDecoderMode,
                             resumeLastState = resumeLastState,

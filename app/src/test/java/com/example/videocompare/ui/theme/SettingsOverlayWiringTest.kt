@@ -337,6 +337,50 @@ class SettingsOverlayWiringTest {
         assertTrue("打开设置页时必须作废在跑的补间", main.contains("settingsSettle?.cancel()"))
     }
 
+    /**
+     * **补间的 onDone 必须在落地时复核前置条件**。
+     *
+     * 补间跑 900ms，期间用户完全可以已经切了页/点了视频。末尾无条件执行捕获的
+     * `performBack()` / `closeSettings()` / `currentGroup = null` 会拿**新的**状态再切一次 ——
+     * 用户报的「从播放页回到项目库立即点视频不会立即进入」「其它地方也点不了」就是这个。
+     *
+     * 补间代际号拦不住它：`onAnimationEnd` 是在递增代际号**之后**才调 onDone 的。
+     */
+    @Test
+    fun settleCallbacksRecheckPreconditionAtLanding() {
+        val main = File("src/main/java/com/example/videocompare/MainActivity.kt").readText()
+        val dlg = File("src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt").readText()
+        // 页面级：捕获出发地、落地复核
+        assertTrue("页面级提交必须在落地复核 appDestination", main.contains("if (appDestination == departure) performBack()"))
+        assertTrue("页面级提交必须捕获出发地", main.contains("val departure = appDestination"))
+        // 设置页：落地复核还开着
+        assertTrue("设置页提交必须在落地复核 settingsOpen", main.contains("if (settingsOpen) closeSettings()"))
+        // 子页：落地复核还在同一组
+        assertTrue("子页返回必须在落地复核 currentGroup", dlg.contains("if (currentGroup == departure) currentGroup = null"))
+    }
+
+    /**
+     * 子页补间的 `onDone` 必须**无条件**调用。
+     *
+     * 原来写成 `if (target >= 1f) onDone()`，而「点击进入」那发 target=0f → 回调永不执行
+     * → `subEntering` 永卡 true → 首页 alpha 恒 0（返回先闪一帧）+ scrim 被永久跳过
+     * （用户报的「其它地方的暗度和播放页回项目页不一致」）。
+     */
+    @Test
+    fun subPageCallbackRunsOnEnterToo() {
+        val dlg = File("src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt").readText()
+        val i = dlg.indexOf("private fun animateSubPage(")
+        val raw = dlg.substring(i, dlg.indexOf("\nprivate fun ", i + 10).let { if (it > 0) it else dlg.length })
+        // 先剥注释：本函数的注释里就写着那句错写法（说明为什么不能那样写），
+        // 不剥的话门会对自己的说明文字报警（本门第一版实测如此）
+        val body = raw.lines().filterNot { it.trimStart().startsWith("//") }.joinToString("\n")
+        assertTrue(
+            "onDone 不得被 target>=1f 条件包住（进入动画 target=0 会永不回调）",
+            !body.contains("if (target >= 1f) onDone()"),
+        )
+        assertTrue("animateSubPage 必须调 onDone", body.contains("onDone()"))
+    }
+
     @Test
     fun settingsIsSingleCallSite() {
         val count = Regex("\\bSettingsScreen\\(").findAll(main).count()

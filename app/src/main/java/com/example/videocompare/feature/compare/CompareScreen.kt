@@ -345,6 +345,8 @@ fun CompareScreen(
     predictiveFlipOn: Boolean = false,
     /** 本轮手势的离场页：变换只认它——导航完成后的残留 progress 不会错变换刚上台的页面 */
     predictiveClosing: AppDestination = AppDestination.COMPARE,
+    /** 入场进度（1=完全在屏外右侧，0=完全就位）：照参考实现的 slideInHorizontally */
+    entryProgress: androidx.compose.runtime.State<Float> = androidx.compose.runtime.mutableStateOf(0f),
     onNavigate: (AppDestination) -> Unit,
     controlDrawerOpen: Boolean,
     sessionName: String = "",
@@ -682,13 +684,24 @@ fun CompareScreen(
     // 「一次查询」计费的；根节点上白付的一层会影响全树的每一次查询。
     // 只在手势确实可能变换时挂：predictiveFlipOn（底层视差/检查页离场）或工作区确实是本赛季离场页。
     val flipActive = predictiveFlipOn ||
-        (page == ComparePage.WORKSPACE && predictiveClosing == AppDestination.COMPARE)
+        (page == ComparePage.WORKSPACE && predictiveClosing == AppDestination.COMPARE) ||
+        entryProgress.value > 0f
     val flipModifier = if (flipActive) Modifier.graphicsLayer {
         // 控制面板打开时页面不参与预测返回（跟手与提交段都要屏蔽）：
         // 只屏蔽 p 会让提交段照旧把整页飞出，露出底层项目库
         val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
         val f = if (controlDrawerOpen) 0f else predictiveFling.value
-        if (page == ComparePage.WORKSPACE && predictiveClosing == AppDestination.COMPARE) {
+        if (entryProgress.value > 0f && page == ComparePage.WORKSPACE) {
+            // 入场：从右缘整屏滑入（参考实现 `slideInHorizontally(initialOffsetX = { it })`）。
+            // 复用返回动效同一套位移定义，只是方向相反——`foregroundShiftPx(1f)` 恰是「整屏」。
+            val e = entryProgress.value
+            translationX = PredictiveBackMotion.foregroundShiftPx(e, size.width)
+            scaleX = 1f
+            scaleY = 1f
+            alpha = 1f
+            clip = false
+            shadowElevation = 0f
+        } else if (page == ComparePage.WORKSPACE && predictiveClosing == AppDestination.COMPARE) {
             val scale = PredictiveBackMotion.foregroundScale(p)
             scaleX = scale
             scaleY = scale

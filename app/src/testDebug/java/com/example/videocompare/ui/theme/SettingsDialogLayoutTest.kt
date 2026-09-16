@@ -53,6 +53,7 @@ class SettingsDialogLayoutTest {
             VideoCompareTheme(themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT, palette = palette) {
                 Box(Modifier.fillMaxSize()) {
                     SettingsScreen(
+                        overlayVisible = true,
                         gestureSettings = gestureSettings,
                         onGestureSettingsChange = {},
                         decoderMode = DecoderMode.HARDWARE,
@@ -189,6 +190,7 @@ class SettingsSegmentGeometryTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     SettingsScreen(
+                        overlayVisible = true,
                         gestureSettings = com.example.videocompare.playback.GestureSettings(),
                         onGestureSettingsChange = {},
                         decoderMode = DecoderMode.HARDWARE,
@@ -341,6 +343,7 @@ class SettingsDialogNarrowLayoutTest {
                 VideoCompareTheme {
                     Box(Modifier.fillMaxSize()) {
                         SettingsScreen(
+                        overlayVisible = true,
                             gestureSettings = com.example.videocompare.playback.GestureSettings(),
                             onGestureSettingsChange = {},
                             decoderMode = DecoderMode.HARDWARE,

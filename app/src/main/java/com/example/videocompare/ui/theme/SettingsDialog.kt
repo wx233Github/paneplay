@@ -123,6 +123,8 @@ enum class SettingsGroup(val title: String, val summary: String, val icon: Image
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    /** 覆盖层是否仍然可见（= MainActivity 的 `settingsOpen`）。 */
+    overlayVisible: Boolean,
     decoderMode: DecoderMode,
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
@@ -160,7 +162,15 @@ fun SettingsScreen(
     // ⚠ 只在二级页注册：回到首页这一层的返回由 MainActivity 统一管（它要按「返回预测」开关
     // 决定走预测返回动效还是直接关页）。这里若常驻注册，按 Compose 返回回调的 LIFO 顺序，
     // 它会比 MainActivity 后注册而**吃掉预测返回手势** → 动效永远不播。
-    BackHandler(enabled = currentGroup != null && !predictiveBackEnabled) { currentGroup = null }
+    // ⚠ `predictiveBackEnabled` 只决定「走不走动效」，**不能**用来决定「注册不注册」：
+    // 关掉返回预测时这个 BackHandler 与下面那个 PredictiveBackHandler 都还在，而设置页
+    // 一旦被关闭（`settingsOpen=false`）覆盖层仍在做 300ms 淡出、这个 composable 还活着，
+    // 此时系统返回会命中这里的处理器 → 只把 currentGroup 置空（用户看不到任何变化）
+    // → 表现就是「按返回没反应 / 回不到项目库、只能一直循环」。
+    // 让位条件与 MainActivity 那两处保持一致：`settingsOpen && ...`（由宿主传入）。
+    BackHandler(enabled = overlayVisible && currentGroup != null && !predictiveBackEnabled) {
+        currentGroup = null
+    }
 
     // 二级页的预测返回：动效作用在**二级页内容**上（离场的是子页，顶栏不动），落地 = 回首页。
     // 与 MainActivity 那个「关设置页」的处理器按 enabled 互斥：本页在 CompositionLocal 树里
@@ -172,13 +182,16 @@ fun SettingsScreen(
     // 不走 scrim；离场才走 scrim。两者同时开会让首页被压暗两次。
     val subEntering = remember { androidx.compose.runtime.mutableStateOf(false) }
     val density = androidx.compose.ui.platform.LocalDensity.current.density
-    PredictiveBackHandler(enabled = currentGroup != null && predictiveBackEnabled) { events ->
+    PredictiveBackHandler(enabled = overlayVisible && currentGroup != null && predictiveBackEnabled) { events ->
         try {
             // 同页面级/设置页：新手势从 identity 起步（只清 fling 不够，progress 残留会突跳）
             subFling.floatValue = 0f
             subProgress.floatValue = 0f
             events.collect { subProgress.floatValue = it.progress }
-            animateSubPage(subProgress, subFling, 1f) { currentGroup = null }
+            // 同页面级/设置页：落地复核「还在这一组」再回首页。补间跑 900ms，
+            // 期间用户可能已经点了别的组（`currentGroup` 变了）——无条件置 null 会把新页关掉。
+            val departure = currentGroup
+            animateSubPage(subProgress, subFling, 1f) { if (currentGroup == departure) currentGroup = null }
         } catch (e: java.util.concurrent.CancellationException) {
             animateSubPage(subProgress, subFling, 0f)
         }
@@ -194,7 +207,10 @@ fun SettingsScreen(
         val p = subProgress.floatValue
         val f = subFling.floatValue
         val motion = com.example.videocompare.navigation.PredictiveBackMotion
-        val scale = motion.foregroundScale(p)
+        // 进入动画中（子页正在滑入）不缩放：参考 `LyraVoid/FolkPatch` 的
+        // `slideInHorizontally(initialOffsetX = { it })` 是**纯位移、无缩放**。
+        // 返回/手势路径才缩到 0.9。区分两者靠 subEntering。
+        val scale = if (subEntering.value) 1f else motion.foregroundScale(p)
         scaleX = scale
         scaleY = scale
         val shift = motion.foregroundShiftPx(p, size.width)
@@ -282,10 +298,11 @@ fun SettingsScreen(
         // 二级页的底层暗化：子页叠在首页之上，离场时首页要被压暗。
         // 与工作区→项目库、工作区→检查页同源（`backgroundScrimAlpha`）——缺这层时
         // 子页飞走、底下首页是全亮的，观感比播放页返回差一档（用户报「底层没有阴影效果」）。
-        // ⚠ scrim 与「首页自身 alpha」是**两条互斥通路**，同时开会双倍压暗：
-        //   实测（用户截图两点拟合）纯手势场景首页亮度 = 1 − 0.5(1−p)，即首页 alpha 保持 1、
-        //   只靠 scrim 压暗；而参考实现的**点击进入**是 `fadeOut()`（首页自己淡），不叠 scrim。
-        //   所以只在「离场」路径画 scrim（子页正在走/退场），进入路径交给首页 alpha。
+        // scrim 与「首页自身 alpha」是**两条互斥通路**，同时开会双倍压暗：
+        //   实测（用户截图两点拟合）返回路径首页亮度 = 1 − 0.5(1−p)，即首页 alpha 保持 1、
+        //   只靠 scrim 压暗；而参考实现的点击进入是 `fadeOut()`（首页自己淡），不叠 scrim。
+        // 进入段由 subEntering 分流——⚠ 这个标志曾因 onDone 只在 target>=1 回调而永卡 true，
+        // 直接导致「其它地方的暗度和播放页回项目页不一致」（scrim 被永久跳过）。
         if (subActive && !subEntering.value) {
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
@@ -303,7 +320,10 @@ fun SettingsScreen(
                 title = group.title,
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                 iconDescription = "返回设置",
-                onIconClick = { animateSubPage(subProgress, subFling, 1f) { currentGroup = null } },
+                onIconClick = {
+                    val departure = currentGroup
+                    animateSubPage(subProgress, subFling, 1f) { if (currentGroup == departure) currentGroup = null }
+                },
                 modifier = subFlip
                     // 顶层要吞掉落在空白处的点击：底层的首页卡片就在同一位置，
                     // 不吞就会「点子页的空白 → 打开了另一个设置组」。
@@ -440,7 +460,11 @@ private fun animateSubPage(
                 // 同一拍里「把 progress 清 0」与「移除子页层」会让绘制跑在重组之前，
                 // 画出一帧 identity 的子页盖在首页上 = 用户报的「从二级页返回会闪一下」。
                 // 复位改到**下次打开子页时**（见下面 SettingsHome 的 onOpen），配对成立。
-                if (target >= 1f) onDone()
+                // ⚠ onDone 必须**无条件**调：原来写成 `if (target >= 1f) onDone()`，
+                // 而「点击进入」那发补间 target=0f → 回调永不执行 → `subEntering` 卡在 true
+                // → 首页 alpha 恒 0（返回时先闪一帧空白）+ scrim 被 `!subEntering` 永久关掉
+                // （用户报的「其它地方的暗度和播放页回项目页不一致」）。
+                onDone()
             }
         })
         start()
