@@ -168,6 +168,9 @@ fun SettingsScreen(
     // 这也正是「二级页返回走子页动效、首页返回才关整页」能不加参数就成立的原因。
     val subProgress = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val subFling = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    // 是否处于「点击进入子页」的动画中：进入走首页淡出（参考实现 fadeOut），
+    // 不走 scrim；离场才走 scrim。两者同时开会让首页被压暗两次。
+    val subEntering = remember { androidx.compose.runtime.mutableStateOf(false) }
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     PredictiveBackHandler(enabled = currentGroup != null && predictiveBackEnabled) { events ->
         try {
@@ -220,6 +223,11 @@ fun SettingsScreen(
                     subFling.floatValue * (motion.flingTargetPx(size.width) -
                         motion.foregroundShiftPx(subProgress.floatValue, size.width))
                 translationX = motion.backgroundShiftPx(fg, size.width)
+                // 首页自身 alpha **只在点击进入时**淡出（参考实现 `LyraVoid/FolkPatch` 的
+                // `NavTransitions.kt`：非底栏路由进入时 `slideOutHorizontally(-it/4) + fadeOut()`）。
+                // 返回/手势路径不淡——那条路径靠 scrim 压暗（实测首页亮度 = 1 − 0.5(1−p)，
+                // 即首页 alpha 恒 1）。两条通路同时开会双倍压暗。
+                alpha = if (subEntering.value) motion.mergedProgress(subProgress.floatValue, subFling.floatValue) else 1f
             }
         } else {
             Modifier
@@ -233,11 +241,24 @@ fun SettingsScreen(
         ) {
             SettingsHome(
                 onOpen = {
-                    // 进子页前强制 identity：上一次退场可能把 progress 留在 1
-                    // （不能放在退场动画末尾复位，那样会闪一帧 identity 子页）
-                    subProgress.floatValue = 0f
+                    // 作废还在跑的补间：只清 progress 不够——上一发补间下一帧就会把它顶回 1
+                    // （子页立刻又飞出屏，表现为「点了没反应」）
+                    subSettleGeneration++
+                    subSettle?.cancel()
+                    subSettle = null
                     subFling.floatValue = 0f
+                    // 点击进入的动画（参考 `LyraVoid/FolkPatch` 的 `NavTransitions.kt`）：
+                    //   子页 `slideInHorizontally(initialOffsetX = { it })` —— 从右缘整屏滑入
+                    //   首页 `slideOutHorizontally(targetOffsetX = { -it / 4 }) + fadeOut()`
+                    // `subProgress` 的语义是「子页离场进度」（0=子页盖满，1=子页完全离场），
+                    // 所以进入 = 从 1 动画到 0：起点子页在屏外右侧（x=W）、首页归位；
+                    // 终点子页盖满（x=0）、首页左移 1/4 屏并淡出。
+                    subProgress.floatValue = 1f
+                    subEntering.value = true
                     currentGroup = it
+                    animateSubPage(subProgress, subFling, 0f, entering = true) {
+                        subEntering.value = false
+                    }
                 },
             )
         }
@@ -261,7 +282,11 @@ fun SettingsScreen(
         // 二级页的底层暗化：子页叠在首页之上，离场时首页要被压暗。
         // 与工作区→项目库、工作区→检查页同源（`backgroundScrimAlpha`）——缺这层时
         // 子页飞走、底下首页是全亮的，观感比播放页返回差一档（用户报「底层没有阴影效果」）。
-        if (subProgress.floatValue > 0f || subFling.floatValue > 0f) {
+        // ⚠ scrim 与「首页自身 alpha」是**两条互斥通路**，同时开会双倍压暗：
+        //   实测（用户截图两点拟合）纯手势场景首页亮度 = 1 − 0.5(1−p)，即首页 alpha 保持 1、
+        //   只靠 scrim 压暗；而参考实现的**点击进入**是 `fadeOut()`（首页自己淡），不叠 scrim。
+        //   所以只在「离场」路径画 scrim（子页正在走/退场），进入路径交给首页 alpha。
+        if (subActive && !subEntering.value) {
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
                     alpha = com.example.videocompare.navigation.PredictiveBackMotion
@@ -361,33 +386,54 @@ private fun SettingsLayer(
  * 二级页的返回预测补间：提交滑出 [PredictiveBackMotion.FLING_DURATION_MS] 后 onDone，
  * 取消滑回 [PredictiveBackMotion.CANCEL_DURATION_MS]。与 MainActivity 那套同源同曲线。
  */
+/**
+ * 二级页进出补间。
+ *
+ * ⚠ 必须带**代际号 + cancel 句柄**，与设置页那发补间同款（`settingsSettleGeneration`）：
+ * 用户「返回设置页然后立即点击设置」时，上一发补间**仍在跑**，下一帧它会把刚清零的
+ * progress 顶回 1（页面立刻飞出屏），末尾还要执行它捕获的 `onDone()`（把刚打开的又关掉）。
+ * 表现就是「点了没反应」。设置页那处修过同样的坑，这里漏了——同类缺陷一并收口。
+ */
+private var subSettleGeneration = 0
+private var subSettle: android.animation.ValueAnimator? = null
+
 private fun animateSubPage(
     progress: androidx.compose.runtime.MutableFloatState,
     fling: androidx.compose.runtime.MutableFloatState,
     target: Float,
+    entering: Boolean = false,
     onDone: () -> Unit = {},
 ) {
     val from = progress.floatValue
-    val duration = if (target >= 1f) {
-        com.example.videocompare.navigation.PredictiveBackMotion.FLING_DURATION_MS
-    } else {
-        com.example.videocompare.navigation.PredictiveBackMotion.CANCEL_DURATION_MS
+    val duration = when {
+        target >= 1f -> com.example.videocompare.navigation.PredictiveBackMotion.FLING_DURATION_MS
+        entering -> com.example.videocompare.navigation.PredictiveBackMotion.ENTER_DURATION_MS
+        else -> com.example.videocompare.navigation.PredictiveBackMotion.CANCEL_DURATION_MS
     }
-    android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+    // 作废还在跑的那一发（否则它下一帧顶回 progress、末尾还会执行旧 onDone）
+    subSettleGeneration++
+    val generation = subSettleGeneration
+    subSettle?.cancel()
+    subSettle = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
         this.duration = duration
         // 与工作区/设置页同一真源，不另写一条曲线（用户要求「统一用播放页返回项目页的效果」）
         interpolator = if (target >= 1f) {
             com.example.videocompare.navigation.PredictiveBackMotion.commitInterpolator()
+        } else if (entering) {
+            com.example.videocompare.navigation.PredictiveBackMotion.enterInterpolator()
         } else {
             com.example.videocompare.navigation.PredictiveBackMotion.cancelInterpolator()
         }
         addUpdateListener { anim ->
+            if (generation != subSettleGeneration) return@addUpdateListener
             val t = anim.animatedValue as Float
             progress.floatValue = from + (target - from) * t
             if (target >= 1f) fling.floatValue = t
         }
         addListener(object : android.animation.AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: android.animation.Animator) {
+                // 被新手势/新补间接管时丢掉收尾，否则会拿旧目标莫名切页
+                if (generation != subSettleGeneration) return
                 progress.floatValue = target
                 fling.floatValue = if (target >= 1f) 1f else 0f
                 // ⚠ 这里**不复位**。`graphicsLayer {}` 的块是**绘制期**求值（不是重组期），

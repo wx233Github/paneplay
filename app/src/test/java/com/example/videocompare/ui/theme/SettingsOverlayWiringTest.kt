@@ -301,6 +301,42 @@ class SettingsOverlayWiringTest {
         )
     }
 
+    /**
+     * **每一发补间动画都必须能被取消**（代际号 + cancel 句柄）。
+     *
+     * 用户两次报「返回后立即点击没反应」：关页补间 / 子页补间在跑，下一帧把刚清零的
+     * progress 顶回 1（页面立刻飞出屏），末尾还执行它捕获的旧 onDone（把刚打开的关掉）。
+     * 设置页那发先修了，子页那发漏了一整轮 —— 所以这条门按「每个动画定义处」计数，
+     * 而不是只看有没有出现过 `Generation`。
+     */
+    @Test
+    fun everySettleAnimationIsCancellable() {
+        val main = File("src/main/java/com/example/videocompare/MainActivity.kt").readText()
+        val dlg = File("src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt").readText()
+        // ⚠ 必须**按函数体**判：`subSettleGeneration` 这个标识符在别处（声明、onOpen 递增）
+        //   也会出现，只判「字符串存在」时把递增删掉门照样绿（本门第一版实测如此）。
+        fun bodyOf(src: String, fn: String): String {
+            val i = src.indexOf("private fun $fn(")
+            assertTrue("找不到函数 $fn", i >= 0)
+            // 取到下一个顶层 private fun 为止
+            val j = src.indexOf("\nprivate fun ", i + 10)
+            return src.substring(i, if (j > 0) j else src.length)
+        }
+        // 子页补间：递增代际号 + cancel 句柄 + 两处守卫（update 监听 + 结束回调）
+        val subBody = bodyOf(dlg, "animateSubPage")
+        assertTrue("animateSubPage 必须递增子页代际号", subBody.contains("subSettleGeneration++"))
+        assertTrue("animateSubPage 必须 cancel 上一发", subBody.contains("subSettle?.cancel()"))
+        val guards = Regex("generation != subSettleGeneration").findAll(subBody).count()
+        assertTrue("animateSubPage 的 update 监听与结束回调都必须守卫代际号（实际 $guards 处）", guards >= 2)
+        // 设置页补间：同款
+        val setBody = bodyOf(main, "settleSettingsPredictive")
+        assertTrue("settleSettingsPredictive 必须递增代际号", setBody.contains("settingsSettleGeneration++"))
+        assertTrue("settleSettingsPredictive 必须 cancel 上一发", setBody.contains("settingsSettle?.cancel()"))
+        // 打开子页/打开设置页时也要作废在跑的那发
+        assertTrue("打开子页时必须作废在跑的补间", dlg.contains("subSettle?.cancel()"))
+        assertTrue("打开设置页时必须作废在跑的补间", main.contains("settingsSettle?.cancel()"))
+    }
+
     @Test
     fun settingsIsSingleCallSite() {
         val count = Regex("\\bSettingsScreen\\(").findAll(main).count()

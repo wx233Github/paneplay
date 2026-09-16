@@ -78,6 +78,15 @@ object PredictiveBackMotion {
     /** 取消段时长（ms） */
     const val CANCEL_DURATION_MS = 240L
 
+    /**
+     * 点击进入子页的时长（ms）：**340**。
+     *
+     * 参考实现 `LyraVoid/FolkPatch` 的 `NavTransitions.kt` 里，非底栏路由的进入用
+     * `slideInHorizontally(initialOffsetX = { it })`，未指定 animationSpec → 走 Compose
+     * 默认 spring（无固定时长）；同文件的淡入淡出分支显式用 `tween(340)`，取该值。
+     */
+    const val ENTER_DURATION_MS = 340L
+
     /** 一屏宽（[foregroundShiftPx] 在 p=1 时的系数，写在常量里避免魔数散落） */
     private const val SHIFT_ONE_SCREEN = 1f
 
@@ -125,6 +134,16 @@ object PredictiveBackMotion {
 
     /** 取消段（手势取消滑回）的插值曲线，同源。 */
     fun cancelInterpolator(): android.view.animation.Interpolator =
+        android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+
+    /**
+     * 点击进入的插值曲线（减速落入）。
+     *
+     * 参考实现 `LyraVoid/FolkPatch` 的 `NavTransitions.kt` 用 `slideInHorizontally` 的
+     * **默认 spring** 做进入（阻尼无回弹、快速减速），这里取同形曲线。
+     * 与 [cancelInterpolator] 形状相同但不是同一语义——分开命名，避免以后调一个动到另一个。
+     */
+    fun enterInterpolator(): android.view.animation.Interpolator =
         android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
 
     /**
