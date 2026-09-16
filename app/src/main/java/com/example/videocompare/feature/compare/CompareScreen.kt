@@ -815,7 +815,10 @@ fun CompareScreen(
     if (page == ComparePage.INSPECT && predictiveFlipOn) {
         Box(
             Modifier.fillMaxSize().graphicsLayer {
-                alpha = PredictiveBackMotion.backgroundScrimAlpha(predictiveFling.value)
+                // 入参是「跟手进度 + fling 补完量」的合成进度：暗化随跟手渐亮、提交段继续亮到 0
+                alpha = PredictiveBackMotion.backgroundScrimAlpha(
+                    PredictiveBackMotion.mergedProgress(predictiveBackProgress.value, predictiveFling.value)
+                )
             }.background(Color.Black),
         )
     }

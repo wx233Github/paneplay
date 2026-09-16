@@ -28,14 +28,38 @@ object PredictiveBackMotion {
     const val CORNER_RADIUS_DP = 32f
 
     /**
-     * 跟手段推进幅度上限（屏宽比例）：**0.537**。
+     * 跟手段推进幅度上限（屏宽比例）：**1.0**。
      *
-     * 2026-09-16 按用户实拍视频（酷安返回手势，1080×2376，60fps）逐帧实测：
-     * 拖动段顶层页左缘从 7.4% 推到 53.7% 屏宽，且 Δedge 稳定 ≈2.2px/帧（@540 半分辨率）
-     * = **匀速**；同时底层内容的自身位移 ≈2.3px/帧，即**两层同速同向**。
-     * 松手后补完：实测约 900ms（1.95s 释放 → 2.07s 离屏），故 [FLING_DURATION_MS] 取 900。
+     * 2026-09-16 用户确认：「从右边直线滑到左边，能把整个顶层划出去，然后把整个底层
+     * 显示出来」——即跟手全程 = 整屏宽。用户同时给了参照：「一次自然滑动大概能出现多少
+     * 底层内容比例参考图案 2」= 18%（约 259/1440），那是**一次自然滑动**落点，不是上限。
      */
-    const val GESTURE_SHIFT_SCREENS = 0.537f
+    const val GESTURE_SHIFT_SCREENS = 1f
+
+    /**
+     * 底层平移系数：**0.25**。
+     *
+     * 实测拟合（用用户给的图1/图2 两帧做两点拟合，再拿视频 12 个采样点交叉验证）：
+     * 顶层位移 `p·W`、底层位移 `0.25·(p·W − W)`，拟合误差 0.5~1.2px（@1440 宽），
+     * 视频交叉验证误差 2.7~3.7px（@540 宽）。
+     *
+     * 物理含义：两层**同向向右**，底层速度是顶层的 1/4 —— 这就是用户描述的
+     * 「叠加显示、同步向右移动」。🚫 **不是反向**（反向是 2026-09-15 那版，方向错了）；
+     * 也不是同速（同速是 2026-09-16 上午那版，用户说「方向还是不对」）。
+     *
+     * p=1 时底层位移归 0 → 顶层正好完全划出去、底层正好完全显示，与用户描述一致。
+     */
+    const val BACKGROUND_PARALLAX_FACTOR = 0.25f
+
+    /**
+     * 底层暗化最大值：**0.5**（纯黑遮罩）。
+     *
+     * 实测：图1 底层露出区亮度 / 图3 同内容亮度 = 0.552，图2 = 0.593；
+     * 拟合 `alpha = 0.5·(1 − p)`（误差 0.002/0.007）：p=0.101→0.450（实测 0.448）、
+     * p=0.180→0.410（实测 0.407）。RGB 三通道比值完全相同（0.552/0.553/0.552）
+     * → 是**纯黑**遮罩，不是带色叠加。
+     */
+    const val BACKGROUND_SCRIM_MAX = 0.5f
 
     /**
      * 提交段（松手后补完）时长（ms）：**900**。
@@ -54,8 +78,8 @@ object PredictiveBackMotion {
     /** 取消段时长（ms） */
     const val CANCEL_DURATION_MS = 240L
 
-    /** 底层暗化（手势期恒定）：AOSP 浅色 0.2 / 深色 0.8；本应用取中间观感 */
-    const val SCRIM_ALPHA = 0.35f
+    /** 一屏宽（[foregroundShiftPx] 在 p=1 时的系数，写在常量里避免魔数散落） */
+    private const val SHIFT_ONE_SCREEN = 1f
 
     private fun clamp(progress: Float): Float =
         progress.takeIf { !it.isNaN() }?.coerceIn(0f, 1f) ?: 0f
@@ -85,10 +109,9 @@ object PredictiveBackMotion {
         GESTURE_SHIFT_SCREENS * pageWidthPx * clamp(progress)
 
     /**
-     * 提交段终点（px）= **整屏宽**（不是跟手段上限）：松手后顶层要完全离屏，
-     * 所以还要从 0.537W 再补到 1.0W。实测视频正是如此（释放点 53.7% → 补到 100%）。
+     * 提交段终点（px）= 整屏宽 —— 与跟手到 p=1 的位移**相等**（跟手上限本就是整屏）。
      */
-    fun flingTargetPx(pageWidthPx: Float): Float = pageWidthPx
+    fun flingTargetPx(pageWidthPx: Float): Float = SHIFT_ONE_SCREEN * pageWidthPx
 
     /**
      * 提交段（松手后飞出）的插值曲线：与工作区离场用的同一条。
@@ -104,8 +127,25 @@ object PredictiveBackMotion {
     fun cancelInterpolator(): android.view.animation.Interpolator =
         android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
 
-    /** 底层暗化：手势期恒定 [SCRIM_ALPHA]，提交段随 fling 淡出（AOSP maxScrimAlpha·(1−lp)） */
-    fun backgroundScrimAlpha(fling: Float): Float = SCRIM_ALPHA * (1f - clamp01(fling))
+    /**
+     * 合成进度 = 跟手进度 + 提交段补完量。
+     *
+     * 手势中：fling=0 → 返回跟手进度；提交段：progress 停在释放点、fling 从 0 补到 1
+     * → 返回 0→1 的连续值。暗化与底层位移都该吃**这个**值，而不是单独吃 fling
+     * （吃 fling 会让暗化从释放点重新从 0 开始 → 到底时底层又变暗回去）。
+     */
+    fun mergedProgress(progress: Float, fling: Float): Float =
+        clamp(progress) + clamp01(fling) * (1f - clamp(progress))
+
+    /**
+     * 底层暗化：`[BACKGROUND_SCRIM_MAX] × (1 − 合成进度)` —— 跟手越深越亮，到底（p=1）完全不暗。
+     *
+     * ⚠ 入参用 [mergedProgress] 的合成值（跟手进度 + fling 补完量），不是单独的 fling。
+     * 用户描述：「暗色也是一个道理，也是从右往左逐渐地就亮了起来」——划到底（合成进度=1）
+     * 时底层完全不暗。
+     */
+    fun backgroundScrimAlpha(progress: Float): Float =
+        BACKGROUND_SCRIM_MAX * (1f - clamp(progress))
 
     /**
      * 圆角：AOSP 在手势一开始就设满设备圆角（不随进度渐长），静止时无圆角。
@@ -118,19 +158,15 @@ object PredictiveBackMotion {
         if (clamp(progress) > 0f) maxRadiusDp else 0f
 
     /**
-     * 底层（被露出的那一页）的位移（px）：与顶层**同速同向**，贴着顶层的右缘走。
+     * 底层（被露出的那一页）的位移（px）：**同向向右**，速度是顶层的 [BACKGROUND_PARALLAX_FACTOR]。
      *
-     * 实测视频（见 [GESTURE_SHIFT_SCREENS]）：底层内容的自身位移 ≈ 顶层边缘位移，
-     * 两层速度相同、方向相同，所以底层紧跟在顶层右侧、全程无空隙。
+     * `= 0.25 ×（顶层位移 − 屏宽）`。p=0 → −0.25W（在屏幕左侧外）；p=1 → 0（正好归位）。
      *
-     * ⚠ 入参必须是**顶层当前的实际位移**（即已经把 fling 补完量算进去的那个值），
-     * 不是裸 `progress`：
-     * `backgroundShiftPx(顶层位移) = 顶层位移 − W`。
-     * 传 progress 会让松手补完段脱节——顶层飞到 W、底层还停在 0.537W−W，
-     * 最后几帧直接露白（本函数的第一个版本就是这个错）。
+     * ⚠ 入参必须是**顶层当前的实际位移**（含 fling 补完量），不是裸 progress：
+     * 传 progress 会让松手补完段脱节（顶层飞到 W、底层还按旧速度算）→ 末帧露白。
      */
     fun backgroundShiftPx(foregroundShiftPx: Float, pageWidthPx: Float): Float =
-        foregroundShiftPx - pageWidthPx
+        BACKGROUND_PARALLAX_FACTOR * (foregroundShiftPx - pageWidthPx)
 
     private fun clamp01(v: Float): Float = v.takeIf { !it.isNaN() }?.coerceIn(0f, 1f) ?: 0f
 }

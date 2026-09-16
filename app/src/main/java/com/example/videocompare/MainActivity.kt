@@ -1142,7 +1142,11 @@ class MainActivity : ComponentActivity() {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             alpha = com.example.videocompare.navigation.PredictiveBackMotion
-                                .backgroundScrimAlpha(predictiveFling.floatValue)
+                                .backgroundScrimAlpha(
+                                    com.example.videocompare.navigation.PredictiveBackMotion.mergedProgress(
+                                        predictiveProgress.floatValue, predictiveFling.floatValue,
+                                    )
+                                )
                         }.background(androidx.compose.ui.graphics.Color.Black),
                     )
                 }
@@ -1579,7 +1583,11 @@ class MainActivity : ComponentActivity() {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             alpha = com.example.videocompare.navigation.PredictiveBackMotion
-                                .backgroundScrimAlpha(settingsPredictiveFling.floatValue)
+                                .backgroundScrimAlpha(
+                                    com.example.videocompare.navigation.PredictiveBackMotion.mergedProgress(
+                                        settingsPredictiveProgress.floatValue, settingsPredictiveFling.floatValue,
+                                    )
+                                )
                         }.background(androidx.compose.ui.graphics.Color.Black),
                     )
                 }

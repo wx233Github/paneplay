@@ -265,7 +265,11 @@ fun SettingsScreen(
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
                     alpha = com.example.videocompare.navigation.PredictiveBackMotion
-                        .backgroundScrimAlpha(subFling.floatValue)
+                        .backgroundScrimAlpha(
+                            com.example.videocompare.navigation.PredictiveBackMotion.mergedProgress(
+                                subProgress.floatValue, subFling.floatValue,
+                            )
+                        )
                 }.background(androidx.compose.ui.graphics.Color.Black),
             )
         }
