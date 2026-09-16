@@ -692,9 +692,12 @@ fun CompareScreen(
             val scale = PredictiveBackMotion.foregroundScale(p)
             scaleX = scale
             scaleY = scale
-            val shift = PredictiveBackMotion.foregroundShiftPx(p, size.width, density)
-            translationX = shift + f * (PredictiveBackMotion.flingTargetPx(size.width, density) - shift)
-            alpha = PredictiveBackMotion.closingAlpha(f)
+            // 推进模型：位移是 progress 的纯函数（提交段只是把 progress 补到 1），
+            // 所以这里有 fling 就不再叠加任何额外位移/淡出——多位移或淡出都会破坏
+            // 「顶层刚走完、底层刚好补满」那一刻。
+            val shift = PredictiveBackMotion.foregroundShiftPx(p, size.width)
+            translationX = shift + f * (PredictiveBackMotion.flingTargetPx(size.width) - shift)
+            alpha = 1f
             shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p, deviceCornerRadiusDp).dp)
             clip = true
             shadowElevation = 0f
@@ -722,9 +725,9 @@ fun CompareScreen(
         val scale = PredictiveBackMotion.foregroundScale(q)
         scaleX = scale
         scaleY = scale
-        val shift = PredictiveBackMotion.foregroundShiftPx(q, size.width, density)
-        translationX = shift + g * (PredictiveBackMotion.flingTargetPx(size.width, density) - shift)
-        alpha = PredictiveBackMotion.closingAlpha(g)
+        val shift = PredictiveBackMotion.foregroundShiftPx(q, size.width)
+        translationX = shift + g * (PredictiveBackMotion.flingTargetPx(size.width) - shift)
+        alpha = 1f
         shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(q, deviceCornerRadiusDp).dp)
         clip = true
         shadowElevation = 0f

@@ -7,9 +7,10 @@ import org.junit.Test
 /**
  * 返回预测动效契约。
  *
- * ⚠ 2026-09-15 用户定案改了手势段形态：**不再缩放**，改为顶层右移 25% 屏宽 +
- * 底层反向左移 8% 屏宽的**相对平移**，且位移走线性（不再用系统的前快后缓曲线——
- * 大位移下会读成「先猛冲再拖住」）。提交段（450ms 飞出 + 前 20% 淡出）保持不变。
+ * ⚠ 2026-09-15 用户定案改出手势段形态：**不缩放、两层同向推进一整屏宽、位移线性**。
+ * 顶层 `x = W·p`、底层 `x = W·(p−1)`——速度相同、首尾相接，跟手到底时顶层刚好完全
+ * 出屏、底层刚好完全占满。提交段只是把 progress 补到 1（不再多飞 96dp、不再淡出，
+ * 否则「刚好」不成立）。
  *
  * 本文件是这次改动的**反向门**：若有人把缩放或曲线加回来，这里立刻红。
  */
@@ -37,48 +38,64 @@ class PredictiveBackMotionTest {
         }
     }
 
+    /**
+     * 推进模型的核心几何：**顶层与底层速度相同、首尾相接**。
+     *
+     * 顶层 `x = W·p`，底层 `x = W·(p−1)`。两者右缘始终相差一个屏宽 ——
+     * 所以跟手全程都不会出现空隙（不会露出下面什么都没有的背景色），
+     * 且 p=1 时顶层正好整屏出屏、底层正好整屏占满。
+     */
     @Test
-    fun gesturePhaseTranslatesBothLayersRelatively() {
+    fun bothLayersAdvanceTogetherAndTileExactly() {
         val width = 1080f
-        val density = 2.75f // 420dpi
-        // 顶层右移 25% 屏宽（仍在屏内，松手后才飞出）
-        assertEquals(0f, PredictiveBackMotion.foregroundShiftPx(0f, width, density), 1e-3f)
-        assertEquals(width * 0.25f, PredictiveBackMotion.foregroundShiftPx(1f, width, density), 1e-3f)
-        // 线性：半程 = 一半位移（不是系统曲线那条「先猛冲再拖住」）
+        for (step in 0..20) {
+            val p = step / 20f
+            val fg = PredictiveBackMotion.foregroundShiftPx(p, width)
+            val bg = PredictiveBackMotion.backgroundShiftPx(p, width)
+            assertEquals("顶层位移 = W·p", width * p, fg, 1e-3f)
+            assertEquals("底层位移 = W·(p−1)", width * (p - 1f), bg, 1e-3f)
+            // 两层右缘相差恰好一个屏宽 → 永远首尾相接、无空隙
+            assertEquals("两层右缘必须相差一个屏宽", width, (fg + width) - (bg + width), 1e-3f)
+            // 同向（都向右）
+            if (p > 0f) assertTrue("底层也必须是向右推进（不是反向）", bg > width * (p - 1f) - 1f)
+        }
+    }
+
+    @Test
+    fun atGestureEndTopIsGoneAndBottomFillsScreen() {
+        val width = 1080f
+        // 跟手到底：顶层左缘 = 屏宽（正好完全出屏）
+        assertEquals(width, PredictiveBackMotion.foregroundShiftPx(1f, width), 1e-3f)
+        // 跟手到底：底层位移 = 0（正好与屏幕重合、完全占满）
+        assertEquals(0f, PredictiveBackMotion.backgroundShiftPx(1f, width), 1e-3f)
+        // 手势起点：顶层在原位，底层完全在屏外左侧
+        assertEquals(0f, PredictiveBackMotion.foregroundShiftPx(0f, width), 1e-3f)
+        assertEquals(-width, PredictiveBackMotion.backgroundShiftPx(0f, width), 1e-3f)
+    }
+
+    @Test
+    fun linearNotCurved() {
+        val width = 1080f
+        // 半程位移必须正好是一半（线性）。系统曲线 (0.1,0.1,0,1) 会给出 0.895·W ≈ 966px。
+        assertEquals("跟手必须是线性的", width * 0.5f, PredictiveBackMotion.foregroundShiftPx(0.5f, width), 1e-3f)
+        assertEquals(width * 0.25f, PredictiveBackMotion.foregroundShiftPx(0.25f, width), 1e-3f)
+        assertTrue(
+            "位移不得走系统曲线（那会读成先猛冲再拖住）",
+            kotlin.math.abs(PredictiveBackMotion.foregroundShiftPx(0.5f, width) - width * 0.5f) < 1f,
+        )
+    }
+
+    @Test
+    fun flingTargetEqualsOneFullScreen() {
+        val width = 1080f
+        // 提交段终点 = 整屏宽，与 progress=1 的位移**相等**（不多飞 96dp）
+        assertEquals(width, PredictiveBackMotion.flingTargetPx(width), 1e-3f)
         assertEquals(
-            width * 0.125f,
-            PredictiveBackMotion.foregroundShiftPx(0.5f, width, density),
+            "提交段终点必须等于跟手到底的位移（多飞会破坏「刚好」）",
+            PredictiveBackMotion.foregroundShiftPx(1f, width),
+            PredictiveBackMotion.flingTargetPx(width),
             1e-3f,
         )
-        assertTrue("顶层位移不得超出屏宽", PredictiveBackMotion.foregroundShiftPx(1f, width, density) < width)
-    }
-
-    @Test
-    fun backgroundLayerMovesOppositeDirection() {
-        val width = 1080f
-        assertEquals(0f, PredictiveBackMotion.backgroundShiftPx(0f, width), 1e-3f)
-        // 底层左移 8%（负值），与顶层右移构成相对平移
-        assertEquals(-width * 0.08f, PredictiveBackMotion.backgroundShiftPx(1f, width), 1e-3f)
-        assertEquals(-width * 0.04f, PredictiveBackMotion.backgroundShiftPx(0.5f, width), 1e-3f)
-        // 方向相反：同一进度下顶层为正、底层为负
-        assertTrue(PredictiveBackMotion.foregroundShiftPx(0.5f, width, 2.75f) > 0f)
-        assertTrue(PredictiveBackMotion.backgroundShiftPx(0.5f, width) < 0f)
-    }
-
-    @Test
-    fun flingPhaseFliesOutAndFadesFast() {
-        val width = 1080f
-        val density = 2.75f
-        // 飞出目标 = 整页宽 + 96dp：完全离屏
-        assertTrue(PredictiveBackMotion.flingTargetPx(width, density) > width)
-        // alpha 前 20% 清零（AOSP 1−lp·5）
-        assertEquals(1f, PredictiveBackMotion.closingAlpha(0f), 1e-6f)
-        assertEquals(0f, PredictiveBackMotion.closingAlpha(0.2f), 1e-6f)
-        assertEquals(0f, PredictiveBackMotion.closingAlpha(1f), 1e-6f)
-        assertTrue(PredictiveBackMotion.closingAlpha(0.1f) in 0.4f..0.6f)
-        // scrim 提交段随 fling 淡出
-        assertEquals(PredictiveBackMotion.SCRIM_ALPHA, PredictiveBackMotion.backgroundScrimAlpha(0f), 1e-6f)
-        assertEquals(0f, PredictiveBackMotion.backgroundScrimAlpha(1f), 1e-6f)
     }
 
     @Test
@@ -99,13 +116,13 @@ class PredictiveBackMotionTest {
     fun bothShiftsAreMonotonic() {
         val width = 1080f
         var prevFg = Float.NEGATIVE_INFINITY
-        var prevBg = Float.POSITIVE_INFINITY
+        var prevBg = Float.NEGATIVE_INFINITY
         for (step in 0..20) {
             val p = step / 20f
-            val fg = PredictiveBackMotion.foregroundShiftPx(p, width, 2.75f)
+            val fg = PredictiveBackMotion.foregroundShiftPx(p, width)
             val bg = PredictiveBackMotion.backgroundShiftPx(p, width)
             assertTrue("顶层位移在 $p 回退", fg >= prevFg)
-            assertTrue("底层位移在 $p 回退（应越来越左）", bg <= prevBg)
+            assertTrue("底层位移在 $p 回退（应越来越靠右）", bg >= prevBg)
             prevFg = fg
             prevBg = bg
         }
@@ -114,11 +131,11 @@ class PredictiveBackMotionTest {
     @Test
     fun outOfRangeProgressIsClampedForShifts() {
         val width = 1080f
-        assertEquals(width * 0.25f, PredictiveBackMotion.foregroundShiftPx(9f, width, 2.75f), 1e-3f)
-        assertEquals(0f, PredictiveBackMotion.foregroundShiftPx(-9f, width, 2.75f), 1e-3f)
-        assertEquals(0f, PredictiveBackMotion.foregroundShiftPx(Float.NaN, width, 2.75f), 1e-3f)
-        assertEquals(-width * 0.08f, PredictiveBackMotion.backgroundShiftPx(9f, width), 1e-3f)
-        assertEquals(0f, PredictiveBackMotion.backgroundShiftPx(Float.NaN, width), 1e-3f)
+        assertEquals(width, PredictiveBackMotion.foregroundShiftPx(9f, width), 1e-3f)
+        assertEquals(0f, PredictiveBackMotion.foregroundShiftPx(-9f, width), 1e-3f)
+        assertEquals(0f, PredictiveBackMotion.foregroundShiftPx(Float.NaN, width), 1e-3f)
+        assertEquals(0f, PredictiveBackMotion.backgroundShiftPx(9f, width), 1e-3f)
+        assertEquals(-width, PredictiveBackMotion.backgroundShiftPx(Float.NaN, width), 1e-3f)
     }
 
     @Test
@@ -126,8 +143,7 @@ class PredictiveBackMotionTest {
         assertEquals(1f, PredictiveBackMotion.slideFraction(2f), 1e-6f)
         assertEquals(0f, PredictiveBackMotion.slideFraction(-3f), 1e-6f)
         assertEquals(0f, PredictiveBackMotion.slideFraction(Float.NaN), 1e-6f)
-        // NaN 按 fling=0 处理：页面完全可见、scrim 恒定（不半途消失）
-        assertEquals(1f, PredictiveBackMotion.closingAlpha(Float.NaN), 1e-6f)
+        // NaN 按 fling=0 处理：scrim 恒定（不半途消失）
         assertEquals(PredictiveBackMotion.SCRIM_ALPHA, PredictiveBackMotion.backgroundScrimAlpha(Float.NaN), 1e-6f)
     }
 }

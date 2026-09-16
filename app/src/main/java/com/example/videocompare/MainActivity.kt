@@ -1606,12 +1606,12 @@ class MainActivity : ComponentActivity() {
                         scaleX = scale
                         scaleY = scale
                         val shift = com.example.videocompare.navigation.PredictiveBackMotion
-                            .foregroundShiftPx(p, size.width, density)
+                            .foregroundShiftPx(p, size.width)
                         translationX = shift + f * (
                             com.example.videocompare.navigation.PredictiveBackMotion
-                                .flingTargetPx(size.width, density) - shift
+                                .flingTargetPx(size.width) - shift
                             )
-                        alpha = com.example.videocompare.navigation.PredictiveBackMotion.closingAlpha(f)
+                        alpha = 1f
                         val r = com.example.videocompare.navigation.PredictiveBackMotion
                             .foregroundCornerRadiusDp(p, settingsDeviceCorner).dp
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(r)

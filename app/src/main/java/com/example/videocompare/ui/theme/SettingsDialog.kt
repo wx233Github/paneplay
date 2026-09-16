@@ -194,9 +194,9 @@ fun SettingsScreen(
         val scale = motion.foregroundScale(p)
         scaleX = scale
         scaleY = scale
-        val shift = motion.foregroundShiftPx(p, size.width, density)
-        translationX = shift + f * (motion.flingTargetPx(size.width, density) - shift)
-        alpha = motion.closingAlpha(f)
+        val shift = motion.foregroundShiftPx(p, size.width)
+        translationX = shift + f * (motion.flingTargetPx(size.width) - shift)
+        alpha = 1f
         shape = androidx.compose.foundation.shape.RoundedCornerShape(
             motion.foregroundCornerRadiusDp(p, subDeviceCorner).dp,
         )
@@ -208,11 +208,18 @@ fun SettingsScreen(
     // 为什么必须分两层：原实现只有一层 Scaffold、底下什么都没有，离场动效把 alpha 推到 0 后
     // 露出的是更外层 Surface 的底色 = 一整屏空白，也就是用户报的「二级页返回先白屏一下」。
     Box(Modifier.fillMaxSize()) {
-        // 底层（首页）也要参与相对平移：子页右移时首页左移，与工作区→项目库同一套。
-        // 只给子页加位移时，两层是「一层动、一层钉住」，读起来还是浮卡而不是翻页。
-        val homeShift = Modifier.graphicsLayer {
-            translationX = com.example.videocompare.navigation.PredictiveBackMotion
-                .backgroundShiftPx(subProgress.floatValue, size.width)
+        // 底层（首页）也要参与推进：手势期间从左侧滑入补位。
+        // ⚠ 必须**只在手势期间**挂变换——`backgroundShiftPx(0f, W) = −W`（完全在屏外），
+        // 静止时挂上会把首页整页推到屏幕左边（出图门实测：卡片色一个都找不到）。
+        // 与工作区那一侧同款（那边也是包在 `if (predictiveFlipOn ...)` 里）。
+        val subActive = subProgress.floatValue > 0f || subFling.floatValue > 0f
+        val homeShift = if (subActive) {
+            Modifier.graphicsLayer {
+                translationX = com.example.videocompare.navigation.PredictiveBackMotion
+                    .backgroundShiftPx(subProgress.floatValue, size.width)
+            }
+        } else {
+            Modifier
         }
         SettingsLayer(
             title = "设置",

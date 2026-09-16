@@ -197,7 +197,7 @@ class SettingsOverlayWiringTest {
         // 变换原语：每个离场页都要用（插值曲线不在此列——它住在补间动画里，
         // 工作区那发动画在 MainActivity.settlePredictiveBack，CompareScreen 只是消费者）。
         val transformPrimitives = listOf(
-            "foregroundScale", "foregroundShiftPx", "flingTargetPx", "closingAlpha",
+            "foregroundScale", "foregroundShiftPx", "flingTargetPx",
             "foregroundCornerRadiusDp", "backgroundScrimAlpha",
         )
         val pages = mapOf(
@@ -268,6 +268,28 @@ class SettingsOverlayWiringTest {
         )
         assertTrue("子页（顶层）要用 foregroundShiftPx", src.contains("foregroundShiftPx"))
         assertTrue("首页（底层）要用 backgroundShiftPx", src.contains("backgroundShiftPx"))
+    }
+
+    /**
+     * 底层（首页 / 项目库）的推进变换**只能在手势期间挂**。
+     *
+     * `backgroundShiftPx(0f, W) = −W`（完全在屏外左侧，这是「从左侧滑入」的起点）。
+     * 静止时也挂上，就会把整页推到屏幕左边——真机表现是设置首页**整片空白**。
+     * 这个 bug 做到了出图阶段才被发现（出图门「这一列上找不到卡片色」），
+     * 所以补一道源码门。
+     */
+    @Test
+    fun backgroundShiftIsOnlyAppliedWhileGestureActive() {
+        listOf(
+            "src/main/java/com/example/videocompare/MainActivity.kt" to "predictiveFlipOn",
+            "src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt" to "subActive",
+        ).forEach { (path, guard) ->
+            val src = File(path).readText()
+            assertTrue(
+                "$path 的底层位移必须被 $guard 之类的条件包住（否则静止时整页被推到屏外）",
+                src.contains(guard),
+            )
+        }
     }
 
     @Test
