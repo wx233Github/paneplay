@@ -215,8 +215,11 @@ fun SettingsScreen(
         val subActive = subProgress.floatValue > 0f || subFling.floatValue > 0f
         val homeShift = if (subActive) {
             Modifier.graphicsLayer {
-                translationX = com.example.videocompare.navigation.PredictiveBackMotion
-                    .backgroundShiftPx(subProgress.floatValue, size.width)
+                val motion = com.example.videocompare.navigation.PredictiveBackMotion
+                val fg = motion.foregroundShiftPx(subProgress.floatValue, size.width) +
+                    subFling.floatValue * (motion.flingTargetPx(size.width) -
+                        motion.foregroundShiftPx(subProgress.floatValue, size.width))
+                translationX = motion.backgroundShiftPx(fg, size.width)
             }
         } else {
             Modifier

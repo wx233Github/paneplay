@@ -1103,8 +1103,13 @@ class MainActivity : ComponentActivity() {
                     Modifier.fillMaxSize().then(
                         if (predictiveFlipOn && !controlDrawerOpen && predictiveClosingDest == AppDestination.COMPARE)
                             Modifier.graphicsLayer {
-                                translationX = com.example.videocompare.navigation.PredictiveBackMotion
-                                    .backgroundShiftPx(predictiveProgress.floatValue, size.width)
+                                val motion = com.example.videocompare.navigation.PredictiveBackMotion
+                                val pv = predictiveProgress.floatValue
+                                val fv = predictiveFling.floatValue
+                                val fg = motion.foregroundShiftPx(pv, size.width) +
+                                    fv * (motion.flingTargetPx(size.width) -
+                                        motion.foregroundShiftPx(pv, size.width))
+                                translationX = motion.backgroundShiftPx(fg, size.width)
                             }
                         else Modifier
                     ),

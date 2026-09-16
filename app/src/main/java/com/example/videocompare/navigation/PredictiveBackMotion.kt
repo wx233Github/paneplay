@@ -28,16 +28,22 @@ object PredictiveBackMotion {
     const val CORNER_RADIUS_DP = 32f
 
     /**
-     * 手势段推进幅度：**整整一屏宽**（2026-09-15 用户定案）。
+     * 跟手段推进幅度上限（屏宽比例）：**0.537**。
      *
-     * 模型 = 「两层同向推进、速度相同、首尾相接」：
-     * 顶层 `x = W·p`（p=1 时正好整屏出屏）、底层 `x = W·(p−1)`（p=1 时正好占满全屏）。
-     * 跟手到底的那一刻，顶层刚好完全走掉、底层刚好完全出现——这是用户要的「刚好」。
+     * 2026-09-16 按用户实拍视频（酷安返回手势，1080×2376，60fps）逐帧实测：
+     * 拖动段顶层页左缘从 7.4% 推到 53.7% 屏宽，且 Δedge 稳定 ≈2.2px/帧（@540 半分辨率）
+     * = **匀速**；同时底层内容的自身位移 ≈2.3px/帧，即**两层同速同向**。
+     * 松手后补完：实测约 900ms（1.95s 释放 → 2.07s 离屏），故 [FLING_DURATION_MS] 取 900。
      */
-    const val SHIFT_SCREENS = 1f
+    const val GESTURE_SHIFT_SCREENS = 0.537f
 
-    /** 提交段时长（ms）：AOSP POST_COMMIT_DURATION */
-    const val FLING_DURATION_MS = 450L
+    /**
+     * 提交段（松手后补完）时长（ms）：**900**。
+     *
+     * 原来取 AOSP 的 POST_COMMIT_DURATION=450，但用户实拍视频里松手后要飞约 900ms
+     * 才完全离屏（1.95s 释放 → 2.07s 走完），且期间匀速——照实测改。
+     */
+    const val FLING_DURATION_MS = 900L
 
     /**
      * 提交滑出前等工作区重新出帧的上限。表面重绑会让解码器 flush 并从关键帧重解，
@@ -72,20 +78,17 @@ object PredictiveBackMotion {
     fun foregroundScale(progress: Float): Float = 1f
 
     /**
-     * 离场页（顶层）向右推进的位移（px）= 屏宽 × 跟手进度。
+     * 离场页（顶层）向右推进的位移（px）= 屏宽 × [GESTURE_SHIFT_SCREENS] × 跟手进度。
      * 线性（直接用 clamped progress），🚫 不用 [slideFraction]——见其注释。
      */
     fun foregroundShiftPx(progress: Float, pageWidthPx: Float): Float =
-        SHIFT_SCREENS * pageWidthPx * clamp(progress)
+        GESTURE_SHIFT_SCREENS * pageWidthPx * clamp(progress)
 
     /**
-     * 提交段终点（px）= 整屏宽：离场页正好完全出屏，不再额外多飞。
-     *
-     * ⚠ 与 `foregroundShiftPx(1f, W)` 相等是**有意的**：提交段只是把 progress 补到 1，
-     * 位移公式不变。原来这里额外加 96dp（AOSP 的 enteringStartOffset），
-     * 会让「顶层刚走完、底层刚好补满」那一刻被破坏（顶层多飞出 96dp 才停）。
+     * 提交段终点（px）= **整屏宽**（不是跟手段上限）：松手后顶层要完全离屏，
+     * 所以还要从 0.537W 再补到 1.0W。实测视频正是如此（释放点 53.7% → 补到 100%）。
      */
-    fun flingTargetPx(pageWidthPx: Float): Float = SHIFT_SCREENS * pageWidthPx
+    fun flingTargetPx(pageWidthPx: Float): Float = pageWidthPx
 
     /**
      * 提交段（松手后飞出）的插值曲线：与工作区离场用的同一条。
@@ -115,14 +118,19 @@ object PredictiveBackMotion {
         if (clamp(progress) > 0f) maxRadiusDp else 0f
 
     /**
-     * 底层（被露出的那一页）的位移（px）= 屏宽 ×（进度 − 1）：从屏幕左侧滑入补位。
+     * 底层（被露出的那一页）的位移（px）：与顶层**同速同向**，贴着顶层的右缘走。
      *
-     * p=0 → −W（完全在屏外左侧，被顶层完全遮住）；p=1 → 0（正好占满全屏）。
-     * 与 [foregroundShiftPx] **速度相同、方向相同、首尾相接**——顶层右缘与底层右缘
-     * 始终相差一个屏宽，所以两层之间永远没有空隙、也不会露白。
+     * 实测视频（见 [GESTURE_SHIFT_SCREENS]）：底层内容的自身位移 ≈ 顶层边缘位移，
+     * 两层速度相同、方向相同，所以底层紧跟在顶层右侧、全程无空隙。
+     *
+     * ⚠ 入参必须是**顶层当前的实际位移**（即已经把 fling 补完量算进去的那个值），
+     * 不是裸 `progress`：
+     * `backgroundShiftPx(顶层位移) = 顶层位移 − W`。
+     * 传 progress 会让松手补完段脱节——顶层飞到 W、底层还停在 0.537W−W，
+     * 最后几帧直接露白（本函数的第一个版本就是这个错）。
      */
-    fun backgroundShiftPx(progress: Float, pageWidthPx: Float): Float =
-        pageWidthPx * (clamp(progress) - 1f)
+    fun backgroundShiftPx(foregroundShiftPx: Float, pageWidthPx: Float): Float =
+        foregroundShiftPx - pageWidthPx
 
     private fun clamp01(v: Float): Float = v.takeIf { !it.isNaN() }?.coerceIn(0f, 1f) ?: 0f
 }

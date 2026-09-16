@@ -705,7 +705,11 @@ fun CompareScreen(
             // 底层反向平移（左移 8%，与顶层右移 25% 构成相对平移）。提交段把 progress
             // 连续补到 1 → 位移跟着走到底，不在落地帧突跳
             // （progress 直接归 0 会让底层一帧弹回原位 = 落地闪机理之一）
-            translationX = PredictiveBackMotion.backgroundShiftPx(p, size.width)
+            // 传「顶层当前的实际位移」（含 fling 补完量），不要传裸进度
+            val fgShift = PredictiveBackMotion.foregroundShiftPx(p, size.width) +
+                f * (PredictiveBackMotion.flingTargetPx(size.width) -
+                    PredictiveBackMotion.foregroundShiftPx(p, size.width))
+            translationX = PredictiveBackMotion.backgroundShiftPx(fgShift, size.width)
             scaleX = 1f; scaleY = 1f; alpha = 1f
             clip = false
             shadowElevation = 0f
