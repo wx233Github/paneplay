@@ -522,20 +522,53 @@ class MainActivity : ComponentActivity() {
     private var settleGeneration = 0
 
     /**
-     * 「返回**已经提交**」标志：松手决定返回后置位，换页落地时清。
+     * 「已被新手指接管」的**代际**标记，不是「已提交」标记。
      *
-     * ⚠ 为什么必须有它（真机日志实锤）：用户「立即滑动返回立即松手」连续快滑时，
-     * 后续手势会取消上一个 `PredictiveBackHandler` 的协程 → `catch (CancellationException)`
-     * 分支跑 `settlePredictiveBack(0f)`，而它第一件事是 `predictiveSettle?.cancel()` ——
-     * 把**已经决定的那次返回**连动画带 onDone 一起撤销。
-     * 日志（14:32:55）：`fling p=1.00 f=1.00` 后**同一毫秒**冒出 `settle 1.00->0.00`，
-     * 且此后没有 `flip: commit`、下次手势的 `dest=` 仍是 COMPARE → 页面根本没换。
-     * 表现就是用户报的「在设置页无限循环返回、回不到项目库」。
+     * 历史：这里曾有一对「已提交」布尔量，用来表达「已提交的返回
+     * 不可被后续手势取消撤销」。它们的致命缺陷是**只在 onDone 里清，而 onDone 在被取消时
+     * 不执行** —— 被取消一次就永久为真，此后每次取消都不滑回、progress 卡在半路。
+     * 真机表现正是用户报的两条：连续快滑返回循环 + 返回后底层变暗（滑动一下才恢复）。
+     *
+     * 退役理由：真正的解法是**打断动画**（见 `PredictiveBackMotion.interruptStart`）——
+     * 新手势从页面当前位移接管，被取消的那发本来就不需要任何人去撤销，标志随之多余。
      */
-    private var predictiveCommitInFlight = false
 
-    /** 设置页那层的同款标志（关闭已提交后不可被后续取消撤销）。 */
-    private var settingsCommitInFlight = false
+    /**
+     * 页面级**提交补间正在进行**（动画开始时置位、结束时清零）。
+     *
+     * 与已退役的 `predictiveCommitInFlight` 的关键区别：它的生命周期**绑在动画本身**，
+     * 无论动画正常结束还是被取消都会清掉，所以不存在「被取消一次就永久为真」。
+     *
+     * 用途：提交期间**吞掉新手势**。用户连续快滑的真实意图是「连按两次返回」，
+     * 而不是「取消上一次返回」；让第二发把第一发的补间顶掉，第一发的导航（onDone）
+     * 就被丢弃了 —— 这正是用户报的「连续快滑返回还是会循环」。
+     */
+    private var predictiveCommitAnimating = false
+
+    /**
+     * 设置页那层的同款标记。
+     */
+    private var settingsCommitAnimating = false
+
+    /**
+     * 页面级返回的**打断交接口**（新手势按下时调用）：把「离场进度」折算成「已完成的行程比例」。
+     *
+     * 打断语义取自 AOSP PredictiveBack：手指落到哪、页面就从哪继续——
+     * 被打断的页面**不回到 identity**，所以不会出现「上一发被取消后停在半路」的残留。
+     *
+     * ⚠ 为什么必须折算而不能原样留着：`progress` 是**手势位移比例**（0→1 对应手指从右缘滑到左缘），
+     * 而提交段已经把位移推到**整屏**（`fling` 补完量）。只留 progress 会让新手指一按住就把
+     * 已飞走的页面**拽回 53.7%**——那是可见的跳变。折算成 `from` 后，新动画从「页面当前的
+     * 实际位置」起步，位移连续。
+     */
+    private fun pageInterruptStart(): Float {
+        val complete = PredictiveBackMotion.interruptStart(
+            predictiveProgress.floatValue, predictiveFling.floatValue,
+        )
+        predictiveFling.floatValue = 0f
+        predictiveProgress.floatValue = complete
+        return complete
+    }
 
     /**
      * 待复位标记：换页/关抽屉落地后再把预测返回进度归零。
@@ -647,6 +680,7 @@ class MainActivity : ComponentActivity() {
         }
         val duration = if (target >= 1f) PredictiveBackMotion.FLING_DURATION_MS
         else PredictiveBackMotion.CANCEL_DURATION_MS
+        if (target >= 1f) settingsCommitAnimating = true
         settingsSettle = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             this.duration = duration
             interpolator = spec
@@ -658,6 +692,10 @@ class MainActivity : ComponentActivity() {
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
+                    // ⚠ 标记清零必须在代际号检查**之前**：代际不匹配时直接 return 会把标记永久留在
+                    // 「提交中」，此后新手势全被吞掉（设置页返回再也进不去）。它描述的是
+                    // 「本动画是否还在跑」，与代际无关。
+                    if (target >= 1f) settingsCommitAnimating = false
                     if (generation != settingsSettleGeneration) return
                     settingsPredictiveProgress.floatValue = target
                     settingsPredictiveFling.floatValue = if (target >= 1f) 1f else 0f
@@ -703,6 +741,7 @@ class MainActivity : ComponentActivity() {
             predictiveSettle?.cancel()
             settleGeneration++
             val generation = settleGeneration
+            predictiveCommitAnimating = true
             val registry = com.example.videocompare.feature.compare.WorkspaceSurfaceRegistry
             val warming = appDestination == AppDestination.INSPECT && registry.warmIds.isNotEmpty()
             var cancelled = false
@@ -724,10 +763,16 @@ class MainActivity : ComponentActivity() {
                 addListener(object : android.animation.AnimatorListenerAdapter() {
                     override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
                     override fun onAnimationEnd(animation: android.animation.Animator) {
+                        // ⚠ 标记必须在**两条路径**都清：只清正常结束那条，会让标记在取消后永久为真
+                        // （已退役的 `*CommitInFlight` 正是死在这个形态上）
+                        predictiveCommitAnimating = false
                         if (cancelled) {
-                            // 提交被新手势取消：页面没换，检查页还在台上——把表面还回瞬态 View，
-                            // 并把 fling 清零（否则离场页 alpha 卡在 0，页面会半透明）
+                            // 提交被取消：页面没换，检查页还在台上——把表面还回瞬态 View，
+                            // 并把进度与 fling 一并归零。**只清 fling 会让 progress 留在半路**，
+                            // 而 scrim 用的是合成进度 → 一层半透明黑罩留在页面上
+                            // （用户报的「返回后界面会变暗，滑动一下又恢复」）。
                             predictiveFling.floatValue = 0f
+                            setPredictiveProgress(0f)
                             registry.reacquireTransient()
                             // 转屏请求已提前发出，这一下取消要收回来：页面还在工作区，
                             // 不还原就会「手势取消了、屏幕却转竖了」。
@@ -1123,27 +1168,34 @@ class MainActivity : ComponentActivity() {
                     enabled = predictiveBackEnabled && !controlDrawerOpen && !settingsOpen &&
                         appDestination != AppDestination.PROJECTS,
                 ) { events ->
+                    if (predictiveCommitAnimating) {
+                        // 提交补间进行中：吞掉这一发手势（连按两次返回 = 想退两层，不是取消上一层）
+                        RuntimeLog.log("flip: gesture swallowed (commit animating)")
+                        events.collect { }
+                        return@PredictiveBackHandler
+                    }
                     try {
-                        // 新手势接管：清掉上一轮可能被取消而残留的 fling，页面从 identity 起步
-                        predictiveFling.floatValue = 0f
-                        events.collect { setPredictiveProgress(it.progress) }
+                        // 新手势接管（打断语义）：从**页面当前的实际位移**续上，不回到 identity。
+                        val from0 = pageInterruptStart()
+                        events.collect {
+                            setPredictiveProgress(PredictiveBackMotion.applyGestureProgress(from0, it.progress))
+                        }
                         // ★ 手势提交：先把滑出补完再切页，避免顶层页瞬间消失的断裂感。
                         // **必须捕获出发地并在落地时复核**：这发补间跑 900ms，期间用户完全可以
                         // 已经点了视频/切了页；末尾无条件 `performBack()` 会拿新的 appDestination
                         // 再切一次 → 用户报的「从播放页回到项目页立即点击视频不会立即进入」。
                         // 补间代际号拦不住它（`onAnimationEnd` 是在递增之后才调 onDone 的）。
                         val departure = appDestination
-                        // ⚠ 置位「已提交」：此后任何 catch(CancellationException) 都不得撤销它
-                        predictiveCommitInFlight = true
                         settlePredictiveBack(1f) {
-                            predictiveCommitInFlight = false
                             if (appDestination == departure) performBack()
                         }
                     } catch (e: java.util.concurrent.CancellationException) {
                         // 手势取消：滑回原位，不导航不存盘。
-                        // ⚠ 但**已经提交过**的返回不可撤销（见 predictiveCommitInFlight 注释）：
-                        // 连续快滑时后续手势会取消本协程，若无条件走这里就会把上一次返回吃掉。
-                        if (!predictiveCommitInFlight) settlePredictiveBack(0f)
+                        // ⚠ 不再需要 `if (!commitInFlight)` 守卫：本发若已提交，说明 collect 段早已
+                        // 结束、协程不会停在这里；能走到这条 catch 的一定是「本发被新手指打断」。
+                        // 旧写法把「上一发」的提交状态留给「这一发」判断，标志一旦没被清掉就永久为真
+                        // → 此后再也不滑回 → progress 卡在半路（用户报的连续快滑循环 + 返回后变暗）。
+                        settlePredictiveBack(0f)
                     }
                 }
                 // 关掉「返回预测」开关时，设置页那层的返回走这条普通路径（预测手势回调是关的，
@@ -1154,23 +1206,31 @@ class MainActivity : ComponentActivity() {
                 // 「落地」是关掉设置页而不是换 AppDestination。
                 // 关掉「返回预测」开关时退化成普通返回（下面的 BackHandler 那一路）。
                 PredictiveBackHandler(enabled = settingsOpen && predictiveBackEnabled) { events ->
+                    if (settingsCommitAnimating) {
+                        events.collect { }
+                        return@PredictiveBackHandler
+                    }
                     try {
                         // 与页面级同款起跳点处理：新手势必须从 identity 起步。
                         // 只清 fling 是不够的——上一轮若在动画中被取消，progress 会残留非 0
                         // （那时页面停在半缩放状态，新手势第一帧直接跳到手势值 = 视口突跳）。
+                        val from0 = PredictiveBackMotion.interruptStart(
+                            settingsPredictiveProgress.floatValue, settingsPredictiveFling.floatValue,
+                        )
                         settingsPredictiveFling.floatValue = 0f
-                        settingsPredictiveProgress.floatValue = 0f
-                        events.collect { settingsPredictiveProgress.floatValue = it.progress }
+                        settingsPredictiveProgress.floatValue = from0
+                        events.collect {
+                            settingsPredictiveProgress.floatValue =
+                                PredictiveBackMotion.applyGestureProgress(from0, it.progress)
+                        }
                         // 同页面级：落地时复核「设置页还开着」再关。补间跑 900ms，
                         // 期间用户可能已经又切了页/重新打开了设置。
-                        settingsCommitInFlight = true
                         settleSettingsPredictive(1f) {
-                            settingsCommitInFlight = false
                             if (settingsOpen) closeSettings()
                         }
                     } catch (e: java.util.concurrent.CancellationException) {
-                        // 同页面级：已提交的关闭不可被后续手势取消撤销
-                        if (!settingsCommitInFlight) settleSettingsPredictive(0f)
+                        // 同页面级：能走到这里的必是「本发被打断」，直接滑回（见那边注释）
+                        settleSettingsPredictive(0f)
                     }
                 }
                 // 会话列表：首帧同步读一次（没有旧值可显示），之后每次刷新都走 IO 线程。
@@ -1990,7 +2050,10 @@ class MainActivity : ComponentActivity() {
                         }
                         if ("video-$index" !in playableSourceIds) return@runCatching
                         blockedStates.remove("video-$index")
-                        player.setMediaItem(mediaItemFor(uri))
+                        player.setMediaItem(
+                            mediaItemFor(uri),
+                            startPositionFor(index, logicalPositionMs, builtDetachedPositions()),
+                        )
                         player.prepare()
                     }.onFailure { crashReporter.record("load:video-$index ${it.stackTraceToString()}") }
                 }
@@ -2109,7 +2172,10 @@ class MainActivity : ComponentActivity() {
             players.forEachIndexed { index, player ->
                 selectedUris.getOrNull(index)?.let { uri ->
                     runCatching {
-                        player.setMediaItem(mediaItemFor(uri))
+                        player.setMediaItem(
+                            mediaItemFor(uri),
+                            startPositionFor(index, resumePosition, detachedPositions),
+                        )
                         player.prepare()
                     }.onFailure { crashReporter.record("decoder:reload-video-$index ${it.stackTraceToString()}") }
                 }
@@ -2136,7 +2202,7 @@ class MainActivity : ComponentActivity() {
         runCatching {
             val player = players[index]
             player.stop()
-            player.setMediaItem(mediaItemFor(selectedUris[index]))
+            player.setMediaItem(mediaItemFor(selectedUris[index]), resumeAtMs)
             player.prepare()
         }.onFailure { crashReporter.record("reload-video-$index ${it.stackTraceToString()}") }
         // 等该路自己 READY 后 seek 回原位（只动这一路，不触发全体 seek）：
@@ -2203,7 +2269,7 @@ class MainActivity : ComponentActivity() {
                 val u = selectedUris.getOrNull(i)
                 if (u != null) {
                     runCatching {
-                        player.setMediaItem(mediaItemFor(u))
+                        player.setMediaItem(mediaItemFor(u), startPositionFor(i, resumePosition, detachedPositions))
                         player.prepare()
                     }.onFailure { crashReporter.record("replace:reload-video-$i ${it.stackTraceToString()}") }
                 }
@@ -2213,6 +2279,33 @@ class MainActivity : ComponentActivity() {
             saveSession()
         }
     }
+
+
+    /**
+     * 从 setMediaItem 到真正 READY 之间的**起播位置**（ms）。
+     *
+     * 为什么需要它：`setMediaItem(uri)` 的起点恒为 0，只能靠 prepare 完成后再 `seekTo`
+     * 追回去——用户看到的就是「先从头开始再跳一下」。media3 提供了
+     * `setMediaItem(item, startPositionMs)`，起点在 prepare 时就定好，这段跳变不存在。
+     *
+     * 逻辑位 + 该路偏移即目标（与 `LogicalTime.playerPosition` 同一算式）；
+     * duration 未知时传 0 让它不做上界夹取（播放器自己会夹到片长）。
+     */
+    private fun startPositionFor(index: Int, logicalPos: Long, detached: Map<String, Long>): Long {
+        val sourceId = "video-$index"
+        return com.example.videocompare.playback.StartPositionPolicy.resolve(
+            logicalPos,
+            offsetsMs[sourceId] ?: 0L,
+            detached[sourceId],
+        )
+    }
+
+
+    /** 当前各独立路的位置快照（恢复/重建链路共用同一算式）。 */
+    private fun builtDetachedPositions(): Map<String, Long> = selectedUris.indices
+        .map { "video-$it" }
+        .filter { coordinator.isSourceDetached(it) }
+        .associateWith { coordinator.sourcePositionMs(it) }
 
     /** 播放器重建后恢复每路观察状态：偏移、速度、音量、静音与 detached 脱同步标记。 */
     private fun restorePerSourcePlaybackState(detachedPositions: Map<String, Long> = emptyMap()) {

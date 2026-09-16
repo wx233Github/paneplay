@@ -174,6 +174,27 @@ object PredictiveBackMotion {
         clamp(progress) + clamp01(fling) * (1f - clamp(progress))
 
     /**
+     * **打断交接**：新手势按下时，把上一发（跟手或提交）的视觉进度折算成新一段的起点。
+     *
+     * 打断语义取自 AOSP PredictiveBack：手指落到哪、页面就从哪继续，被打断的页面
+     * **不回到 identity**。`progress` 是**手势位移比例**，而提交段已把位移推到整屏
+     * （`fling` 补完量），所以起点必须取**合成进度**；只留 progress 会让已飞走的页面
+     * 被新手指一按就拽回，成为可见跳变。
+     */
+    fun interruptStart(progress: Float, fling: Float): Float = mergedProgress(progress, fling)
+
+    /**
+     * 把新手势的原始 progress 映射到「从 [start] 续上的行程」。
+     *
+     * `start = 0`（静止态）时退化为恒等映射——这正是绝大多数情况，保证常规手势的手感不变。
+     * `start > 0` 时新手指只需滑完剩下的 `1 − start` 行程即可到达终态。
+     */
+    fun applyGestureProgress(start: Float, rawProgress: Float): Float {
+        val s = clamp(start)
+        return s + (1f - s) * clamp(rawProgress)
+    }
+
+    /**
      * 底层暗化：`[BACKGROUND_SCRIM_MAX] × (1 − 合成进度)` —— 跟手越深越亮，到底（p=1）完全不暗。
      *
      * ⚠ 入参用 [mergedProgress] 的合成值（跟手进度 + fling 补完量），不是单独的 fling。

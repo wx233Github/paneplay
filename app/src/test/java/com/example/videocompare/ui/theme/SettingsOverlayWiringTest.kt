@@ -236,20 +236,27 @@ class SettingsOverlayWiringTest {
 
     /** 新手势起跳点：四处都必须把 progress 也清掉，不只是 fling。 */
     @Test
-    fun newGestureResetsProgressNotJustFling() {
+    fun newGestureTakesOverFromCurrentPosition() {
+        // 2026-09-16 反转：原门要求「新手势起跳把 progress 与 fling 都清 0」。
+        // 那条要求现在**恰好是错的** —— 清 0 等于让已飞走的页面被新手指拽回 identity。
+        // 改后的契约是「从当前实际位移续上」，残留由映射消化而非靠清零。
         listOf(
             "src/main/java/com/example/videocompare/MainActivity.kt",
             "src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt",
         ).forEach { path ->
-            val src = File(path).readText()
+            val src = File(path).readText().lines()
+                .filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
+                .joinToString("\n")
             assertTrue(
-                "$path 的新手势起跳必须同时清 progress 与 fling（只清 fling 时残留进度会让视口突跳）",
-                Regex(
-                    "floatValue = 0f\\s*\\n\\s*(?:[a-zA-Z.]*\\.)?(?:settingsPredictive|sub|predictive)Progress\\.floatValue = 0f",
-                ).containsMatchIn(src) ||
-                    Regex(
-                        "(settingsPredictive|sub|predictive)Progress\\.floatValue = 0f\\s*\\n\\s*(?:[a-zA-Z.]*\\.)?(?:settingsPredictive|sub|predictive)Fling\\.floatValue = 0f",
-                    ).containsMatchIn(src),
+                "$path 的新手势起跳必须用 interruptStart 取当前实际位移（不能用 0f 硬清）",
+                src.contains("interruptStart("),
+            )
+            // 反例：把 collector 的原始 progress 直接写进状态（不经 applyGestureProgress 映射）
+            // 会在打断场景下把页面拽回 identity。
+            val raw = Regex("\\{ setPredictiveProgress\\(it\\.progress\\) \\}|Progress\\.floatValue = it\\.progress")
+            assertTrue(
+                "$path 不得把手势原始 progress 直写状态（须经 applyGestureProgress 映射）",
+                !raw.containsMatchIn(src),
             )
         }
     }
@@ -392,41 +399,67 @@ class SettingsOverlayWiringTest {
      * 三处处理器（页面级/设置页/子页）都必须有「提交中」标志且 catch 里判它。
      */
     @Test
-    fun committedBackCannotBeUndoneByLaterGesture() {
+    fun everyBackHandlerTakesOverFromCurrentPosition() {
+        // 2026-09-16 重写（原门要求「已提交标志」存在且 catch 里判它，那个方案已整体退役）。
+        // 两条契约，各挡一类真机缺陷：
+        //   ① 打断起步：返回处理器必须从「页面当前的实际位移」续上，不能硬清成 0
+        //      （硬清会让已飞走的页面被新手指拽回 identity = 可见跳变）。
+        //   ② 提交期间吞手势：「连按两次返回」是想退两层，不是取消上一层；让第二发顶掉
+        //      第一发的补间，第一发的导航 onDone 就被丢弃 = 用户报的「连续快滑返回循环」。
+        //
+        // ⚠ 计数一律**排除声明行**：`private var xCommitAnimating = false` 本身就能匹配
+        // 「xCommitAnimating = false」，不排除的话门会被声明喂饱（本文件第 3 次踩这个坑）。
         listOf(
             "MainActivity.kt" to File("src/main/java/com/example/videocompare/MainActivity.kt").readText(),
             "SettingsDialog.kt" to File("src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt").readText(),
         ).forEach { (name, full) ->
-            // ⚠ 先剥注释：本仓库的注释里大量引用这些标识符（说明为什么必须这么写），
-            // 不剥的话门会被自己的说明文字喂饱 —— 这个假阳性在本文件已经踩过两次。
-            val src = full.lines().filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
+            val src = full.lines()
+                .filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
+                .filterNot { Regex("private var \\w*CommitAnimating").containsMatchIn(it) }
                 .joinToString("\n")
-            val flags = Regex("CommitInFlight").findAll(src).count()
-            assertTrue("$name 必须声明并判断「提交中」标志（实际 $flags 处，至少 4 处）", flags >= 4)
-            // 关键：catch(CancellationException) 分支里必须**先判**标志，而不是无条件 settle(0f)。
-            // 按「catch 关键字 → 其后 200 字符」切片判，且要求这段里出现标志名。
-            val catches = Regex("catch \\(e?:? ?[^)]*CancellationException[^)]*\\)").findAll(src)
-            assertTrue("$name 应至少有一处捕获 CancellationException", catches.count() >= 1)
-            catches.forEach { m ->
-                val body = src.substring(m.range.last, minOf(src.length, m.range.last + 260))
+            assertTrue("$name 必须用 interruptStart 取打断起点", src.contains("interruptStart("))
+            assertTrue("$name 必须用 applyGestureProgress 映射手势", src.contains("applyGestureProgress("))
+
+            // ②a 每个声明的标记都必须有「清零」出现（只声明不清 = 永久为真）
+            val flags = Regex("private var (\\w*CommitAnimating) = false")
+                .findAll(full).map { it.groupValues[1] }.toList()
+            assertTrue("$name 应至少声明一个 *CommitAnimating 标记", flags.isNotEmpty())
+            flags.forEach { flag ->
                 assertTrue(
-                    "$name 的 CancellationException 分支必须先判「提交中」标志（不该无条件 settle(0f)）",
-                    body.contains("CommitInFlight"),
+                    "$name 的 $flag 必须被清零（否则提交期间的手势会被永久吞掉）",
+                    src.contains("$flag = false"),
                 )
             }
+            // ②b 每个返回处理器都要有吞手势分支（数量对齐，不靠「文件里出现过」）
+            val handlers = Regex("PredictiveBackHandler\\(").findAll(src).count()
+            val swallows = Regex("events\\.collect \\{ \\}").findAll(src).count()
+            assertTrue(
+                "$name 的每个返回处理器都要吞掉提交期间的新手势（处理器 $handlers 个，吞手势仅 $swallows 处）",
+                swallows >= handlers && handlers >= 1,
+            )
         }
     }
+    @Test
+    fun cancelBranchClearsBothProgressAndFling() {
+        // 用户报「从设置页返回到项目页界面会变暗，滑动一下又恢复过来了」。
+        // 根因：提交补间被取消时只清了 fling、没清 progress；而 scrim 的 alpha = 0.5×(1−合成进度)，
+        // 合成进度在有 fling 残留时 = progress → 半路进度留下半透明黑罩（0.5×0.5 = 25% 黑）。
+        // 「滑动一下恢复」也正是因为新手势会把两者都归零。
+        val src = File("src/main/java/com/example/videocompare/MainActivity.kt").readText()
+        val commit = src.substring(
+            src.indexOf("private fun settlePredictiveBack"),
+            src.indexOf("private var mediaLoadGeneration"),
+        )
+        val cancelIdx = commit.indexOf("if (cancelled) {")
+        assertTrue("settlePredictiveBack 必须有取消分支", cancelIdx > 0)
+        val cancelBody = commit.substring(cancelIdx, minOf(commit.length, cancelIdx + 900))
+        assertTrue("取消分支必须清 fling", cancelBody.contains("predictiveFling.floatValue = 0f"))
+        assertTrue(
+            "取消分支必须**同时**清进度（只清 fling 会让 scrim 黑罩留在页面上）",
+            cancelBody.contains("setPredictiveProgress(0f)"),
+        )
+    }
 
-    /**
-     * **入场进度不得在组合期读**（否则动画每帧重组整个 CompareScreen）。
-     *
-     * 真机日志实测进入播放页时 `frame ui=98fps p99=33 max=107 slow=24/246`，
-     * hot 栈落在 `CompareScreenKt.VideoPane`/`CompareScreen` —— 与本文件设计铁律
-     * 「逐帧进度只在 graphicsLayer 绘制期读，不参与组合」直接冲突。
-     * 组合期只允许读布尔量 `entryActive`。
-     *
-     * 反向实验：把 `|| entryActive` 改回 `|| entryProgress.value > 0f` 时本门变红。
-     */
     @Test
     fun entryProgressIsNotReadDuringComposition() {
         val full = File("src/main/java/com/example/videocompare/feature/compare/CompareScreen.kt").readText()

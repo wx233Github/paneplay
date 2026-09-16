@@ -183,23 +183,35 @@ fun SettingsScreen(
     val subEntering = remember { androidx.compose.runtime.mutableStateOf(false) }
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     PredictiveBackHandler(enabled = overlayVisible && currentGroup != null && predictiveBackEnabled) { events ->
+        if (subCommitAnimating) {
+            // 提交补间进行中：吞掉这一发（连按两次返回 = 想退两层，不是取消上一层）
+            events.collect { }
+            return@PredictiveBackHandler
+        }
         try {
-            // 同页面级/设置页：新手势从 identity 起步（只清 fling 不够，progress 残留会突跳）
+            // 打断语义：从子页**当前的实际位移**续上，不回到 identity（否则已飞走的子页被拽回）
+            val from0 = com.example.videocompare.navigation.PredictiveBackMotion.interruptStart(
+                subProgress.floatValue, subFling.floatValue,
+            )
             subFling.floatValue = 0f
-            subProgress.floatValue = 0f
-            events.collect { subProgress.floatValue = it.progress }
+            subProgress.floatValue = from0
+            events.collect {
+                subProgress.floatValue = com.example.videocompare.navigation.PredictiveBackMotion
+                    .applyGestureProgress(from0, it.progress)
+            }
             // 同页面级/设置页：落地复核「还在这一组」再回首页。补间跑 900ms，
             // 期间用户可能已经点了别的组（`currentGroup` 变了）——无条件置 null 会把新页关掉。
             val departure = currentGroup
             // 同页面级/设置页：置位「已提交」，此后 catch 不得撤销它
-            subCommitInFlight = true
             animateSubPage(subProgress, subFling, 1f) {
-                subCommitInFlight = false
                 if (currentGroup == departure) currentGroup = null
             }
         } catch (e: java.util.concurrent.CancellationException) {
-            // 已提交的返回不可被后续手势的取消撤销（连续快滑会取消本协程）
-            if (!subCommitInFlight) animateSubPage(subProgress, subFling, 0f)
+            // 能走到这里的必是「本发被新手指打断」——滑回原位。
+            // 旧写法靠一个「已提交」标志挡「上一发的提交」，但本发自己的取消也被它挡住；
+            // 而标志只在 onDone 里清、onDone 在被取消时不执行 → 一旦被取消就永久为真，
+            // 此后每次取消都不滑回，progress 卡在半路（同页面级那个 bug）。
+            animateSubPage(subProgress, subFling, 0f)
         }
     }
 
@@ -424,11 +436,14 @@ private var subSettleGeneration = 0
 private var subSettle: android.animation.ValueAnimator? = null
 
 /**
- * 子页「返回已提交」标志：见 [animateSubPage] 同名说明。
- * 连续快滑时后续手势会取消上一个 PredictiveBackHandler 的协程，
- * 若无条件走 catch 分支就会把已提交的返回撤销掉。
+ * 子页提交补间进行中：吞掉新手势。
+ *
+ * 「连按两次返回」的真实意图是退两层，不是取消上一层；让第二发顶掉第一发的补间，
+ * 第一发的导航（onDone）就被丢弃 → 表现为「返回循环、退不出去」。
+ * 生命周期**绑在动画本身**（开始置位、结束/取消都清零），不会被取消卡住——
+ * 这正是已退役的「已提交标志」（只在 onDone 里清）栽的地方。
  */
-private var subCommitInFlight = false
+private var subCommitAnimating = false
 
 private fun animateSubPage(
     progress: androidx.compose.runtime.MutableFloatState,
@@ -457,6 +472,7 @@ private fun animateSubPage(
         } else {
             com.example.videocompare.navigation.PredictiveBackMotion.cancelInterpolator()
         }
+        if (target >= 1f) subCommitAnimating = true
         addUpdateListener { anim ->
             if (generation != subSettleGeneration) return@addUpdateListener
             val t = anim.animatedValue as Float
@@ -465,6 +481,9 @@ private fun animateSubPage(
         }
         addListener(object : android.animation.AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: android.animation.Animator) {
+                // ⚠ 标记清零必须在代际检查**之前**：代际不匹配就 return 会让「提交中」永久为真，
+                // 此后子页返回手势全被吞掉（再也退不回首页）。
+                if (target >= 1f) subCommitAnimating = false
                 // 被新手势/新补间接管时丢掉收尾，否则会拿旧目标莫名切页
                 if (generation != subSettleGeneration) return
                 progress.floatValue = target

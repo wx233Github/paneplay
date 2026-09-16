@@ -27,3 +27,24 @@ object ReloadRestorePolicy {
     fun shouldRestore(playbackState: Int, elapsedMs: Long, readyState: Int = 4, timeoutMs: Long = TIMEOUT_MS): Boolean =
         playbackState == readyState && elapsedMs <= timeoutMs
 }
+
+/**
+ * `setMediaItem` 时的**起播位置**（ms）——把「先从头播再跳一下」消掉。
+ *
+ * 背景：`setMediaItem(uri)` 的起点恒为 0，只能等 prepare 完成后再 `seekTo` 追回去，
+ * 用户看到的就是先从头开始、随后跳一下。media3 另有
+ * `setMediaItem(item, startPositionMs)`（`media3-common` 1.8.1 字节码确认存在），
+ * 起点在 prepare 时即定好，这段跳变不存在。
+ */
+object StartPositionPolicy {
+    /**
+     * @param logicalPos      逻辑时间轴位置
+     * @param offsetMs        该路偏移
+     * @param detachedPosMs   该路若已独立，用它自己的位置；null 表示未独立
+     * @return 起播位置（非负）。时长未知时不做上界夹取（播放器自己会夹到片长）
+     */
+    fun resolve(logicalPos: Long, offsetMs: Long, detachedPosMs: Long?): Long {
+        if (detachedPosMs != null) return detachedPosMs.coerceAtLeast(0L)
+        return LogicalTime.playerPosition(logicalPos, offsetMs, 0L)
+    }
+}
