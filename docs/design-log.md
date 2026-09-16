@@ -505,3 +505,41 @@
 给首页层加 `alpha = mergedProgress(p)` 之后，**scrim 仍在画**：p=0.5 时首页亮度变成 `0.5 × 0.75 = 0.375`，而实测应为 `1 − 0.5×0.5 = 0.75`。
 
 根因：scrim 与「首页自身 alpha」是**两条互斥通路** —— 手势/返回路径只走 scrim（实测首页 alpha 恒 1），点击进入只走首页淡出（参考实现是 `fadeOut`，不叠 scrim）。加 `subEntering` 状态把两者分开。
+
+## 二十二、「点不了 / 回不去」的真根因（2026-09-16 第 5 轮）
+
+用户连报五条，日志（`guanlan-runtime-log_0916-1340.txt`）只覆盖**进程启动后约 6 秒**（安装 13:37:23、首行 13:40:30、末行 13:40:36），**不含所描述的操作**，没有 `flip:` 行可读。改从代码落地。
+
+### 真根因：补间的 onDone 没有复核前置条件
+
+这是本会话第三次修同一个家族，前两次只修了「谁去 cancel 动画」，**没修「onDone 无条件执行」**：
+
+```
+t=0    松手 → settlePredictiveBack(1f) { performBack() }，这发补间跑 900ms
+t=X    用户已经点了视频 → appDestination = COMPARE
+t=900  onAnimationEnd → onDone() = performBack()
+       performBack 看 appDestination == COMPARE → 把页面又切回 PROJECTS
+```
+
+表现就是「从播放页回到项目库立即点视频不会立即进入」。**补间代际号拦不住它** —— `onAnimationEnd` 是在 `settleGeneration++` **之后**才调 `onDone()` 的。
+
+修法：调用点捕获出发地，落地复核。三处同款（页面级 `appDestination` / 设置页 `settingsOpen` / 子页 `currentGroup`）。
+
+### 我自己在本轮引入的 bug
+
+「点击进入子页」那发补间 `target=0f`，而 `animateSubPage` 的收尾写成 `if (target >= 1f) onDone()` → **回调永不执行** → `subEntering` 永卡 true →
+
+- 首页 `alpha = mergedProgress(...)` 返回时从 0 起 → **返回先闪一帧空白**；
+- scrim 条件 `subActive && !subEntering` 恒 false → **永不压暗** = 用户报的「其它地方暗度和播放页不一致」。
+
+### 返回处理器没让位 → 无限循环
+
+覆盖层 `settingsOpen=false` 后仍在做 300ms 淡出、composable 还活着，而子页那两个返回处理器只判 `currentGroup != null`、**不判设置页是否还开着** → 系统返回被它吃掉，只把 `currentGroup` 置空（用户看不到任何变化）→「回不到项目库、只能一直循环」。补 `overlayVisible = settingsOpen` 让位（与 MainActivity 两处口径一致）。
+
+### 首次进入播放页/检查页没有动画
+
+参考实现 `NavTransitions.kt` 里非底栏路由进入用 `slideInHorizontally(initialOffsetX = { it })`。本项目此前**只在返回方向有动效**。加 `entryProgress`（与 `predictiveProgress` 分开持有，避免两套状态互相复位），由 `LaunchedEffect(appDestination)` 驱动一次 340ms，复用同一套位移原语。
+
+### 门又踩一次假阳性
+
+`subPageCallbackRunsOnEnterToo` 第一版**对自己的注释报警**——那段注释里就写着错写法 `if (target >= 1f) onDone()`（用来说明为什么不能那样写）。加「先剥注释行」后才准。这与上一节「按函数体切片」是同一类教训：**源码门必须先把注释与别处引用排除掉**。
