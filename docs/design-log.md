@@ -543,3 +543,68 @@ t=900  onAnimationEnd → onDone() = performBack()
 ### 门又踩一次假阳性
 
 `subPageCallbackRunsOnEnterToo` 第一版**对自己的注释报警**——那段注释里就写着错写法 `if (target >= 1f) onDone()`（用来说明为什么不能那样写）。加「先剥注释行」后才准。这与上一节「按函数体切片」是同一类教训：**源码门必须先把注释与别处引用排除掉**。
+
+## 二十三、连续快滑把手势取消当成返回撤销（2026-09-16 第 6 轮）
+
+用户：「没法从设置页子页面连续返回到项目页，会在设置页无限循环返回，手势是立即滑动返回立即松手」，
+并附 `guanlan-runtime-log_0916-1433.txt`（这份覆盖了操作，是**决定性证据**）。
+
+### 日志钉死的机理
+
+```
+55.791  flip: fling from=0.06 dur=900ms    提交段启动
+56.542  flip: fling p=1.00 f=1.00          已推进到终点
+56.543  flip: settle 1.00->0.00 dur=240ms  ★ 同一毫秒整发被撤销
+57.383  下一次手势 trace dest=COMPARE      页面根本没换（此后无 flip: commit）
+```
+
+`flip: settle` 只由 `catch (CancellationException)` 触发，而它第一件事是
+`predictiveSettle?.cancel()` —— 把已经推到终点的提交动画连同 `onDone()` 一起废掉。
+
+关键认知：**`CancellationException` 不只表示「用户中途取消了手势」**。
+`PredictiveBackHandler` 的协程在处理器被重新注册/新一轮手势接管时同样被取消。
+用户「立即滑动返回立即松手」＝ 连续快滑，于是**上一发已经决定的返回**被下一发撤销掉。
+
+修法：三个处理器各持「提交中」标志（`predictiveCommitInFlight` / `settingsCommitInFlight` /
+`subCommitInFlight`），松手提交时置位、落地时清；`catch` 里 `if (!commitInFlight)` 才滑回。
+
+### 「松手时返回动画慢一点结束」
+
+原来提交段用 `PathInterpolator(0.05, 0.7, 0.1, 1)`（系统 Emphasized 系）。真机日志实测
+900ms 的行程里**前 90ms 就走完 0.06→0.62**，剩下 800ms 只在 0.62→1.00 之间爬——
+观感就是「一松手瞬间飞走、然后拖着不动」，用户读成「结束得太快」。改**线性**，
+位移均摊到整段。与跟手段的线性口径也一致（用户此前同样要求过）。
+
+### 「进入播放页的动画太快了，还会导致卡顿」
+
+两件事，第二件是我自己上一步引入的：
+
+| 问题 | 机理 |
+|---|---|
+| 太快 | 340ms 取自参考实现里**淡入淡出**分支的 `tween(340)`，配减速曲线后肉眼只剩一瞬 → 改 420ms |
+| 卡顿 | `flipActive = ... \|\| entryProgress.value > 0f` 在**组合期**读动画浮点值 → 动画每帧重组整个 `CompareScreen`。真机日志 `frame ui=98fps p99=33 max=107 slow=24/246`，hot 栈正落在 `CompareScreenKt.VideoPane` |
+
+第二件与同文件既有的设计铁律直接冲突：「逐帧进度只在 `graphicsLayer` 绘制期读，
+不参与组合」。改成组合期只读布尔 `entryActive`（起手 true 挂图层、结束 false 卸掉），
+浮点值只留在绘制期。
+
+### 门
+
+| 门 | 内容 |
+|---|---|
+| `committedBackCannotBeUndoneByLaterGesture` | 三处标志存在 + `catch` 分支必须先判它 |
+| `commitPhaseIsLinear` | 逐点断言插值器输出等于输入 |
+| `enterDurationIsLongEnough` | `ENTER_DURATION_MS == 420` |
+| `entryProgressIsNotReadDuringComposition` | `flipActive` 那一句不得出现 `entryProgress.value` |
+
+**自实现线性插值器**：`android.view.animation.LinearInterpolator.getInterpolation` 在普通 JVM
+单测里是 not-mocked（抛 RuntimeException），用它门就只能退化成判字符串。改纯 Kotlin
+`object` 后 `commitPhaseIsLinear` 才真的量到数值。
+
+**这一轮的门又踩了两次假阳性**（同一类，第三次）：
+① `committedBackCannotBeUndoneByLaterGesture` 第一版正则匹配到了**注释**（注释里
+   正引用着 `CancellationException` 与 `CommitInFlight`），反向实验**没红**；
+② `entryProgressIsNotReadDuringComposition` 第一版判「全文不得出现 `entryProgress.value`」，
+   而它出现在 `graphicsLayer{}` 里是**正解** → 对自己的正解报警；改成只判 `flipActive` 那一句，
+   又因为该表达式跨三行、正则只吃第一行而**再次没红**。
+教训固化：源码门一律「先剥注释 + 按语义切片（表达式取整段，不取第一行）+ 反向实验必须红」。
