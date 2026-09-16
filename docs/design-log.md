@@ -467,3 +467,41 @@
 ### 门
 
 `PredictiveBackMotionTest` 按实测重写：底层 = 0.25·(顶层−W)、方向必须同向（反向会红）、跟手上限 = 整屏、p=1 时底层归位 0、暗化两个实测采样点（p=0.101→0.448、p=0.180→0.407）、`mergedProgress` 连续性。反向实验（改回反向 1/4 速 + 0.537 跟手上限 + 恒定暗化）实测 **8 条全红**。
+
+## 二十一、点击进入的动画 + 「点了没反应」的同类排查（2026-09-16）
+
+用户报「**其他地方**也出现了返回设置页然后立即点击设置点不了」，并要求「参考它源代码写出点击进入的动画」（FolkPatch）。
+
+### 一、同类排查（用户报的是一个点，实际是三处）
+
+全项目补间动画清单：`settlePredictiveBack`（页面级）✅ 有代际号、`settleSettingsPredictive`（设置页）✅ 有、**`animateSubPage`（子页）❌ 既无代际号也无 cancel 句柄**。
+
+子页那处的失败机理与设置页那处**完全相同**：用户「从子页返回首页、立刻再点某个组」时，上一发 340ms 补间仍在跑 ——
+
+① 它的 `addUpdateListener` 下一帧把刚清零的 `subProgress` 顶回 1 → 子页立刻又飞出屏；
+② 它的 `onAnimationEnd` 执行捕获的旧 `onDone()` → **把刚打开的子页关掉**（`currentGroup = null`）。
+
+两件叠加 = 用户看到的「点了没反应」。修法与设置页同款：`subSettleGeneration` + `subSettle` 句柄 + 两处守卫（update 监听 / 结束回调），并在 `onOpen` 里 `cancel()` + 递增。
+
+### 二、门的第一版是假门
+
+先写的是「`SettingsDialog.kt` 里必须有 `subSettleGeneration` 这个标识符」——反向实验（删掉递增）**没红**，因为标识符在声明处、`onOpen` 递增处都还在。改成**按函数体切片**判（取 `private fun animateSubPage(` 到下一个顶层 `private fun` 之间），再断言「必须有 `subSettleGeneration++`、必须有 cancel、守卫出现 ≥2 次」，反向实验才真的红。
+
+### 三、点击进入动画（照 `LyraVoid/FolkPatch` 的 `NavTransitions.kt`）
+
+读参考实现（179 行全文）得到的关键定义：
+
+| 时机 | 参考实现 | 本项目落地 |
+|---|---|---|
+| 进入设置页 | `slideInHorizontally(initialOffsetX = { it })`（从右缘整屏滑入） | 子页进度 1 → 0，顶层 `x = W·p` 自然给出整屏滑入 |
+| 首页随进入 | `slideOutHorizontally(targetOffsetX = { -it / 4 }) + fadeOut()` | 首页位移 `0.25·(顶层−W)`（**与实测拟合一致**）+ alpha 淡出 |
+| 返回 | `popExitTransition = scaleOut(0.9) + fadeOut()` / `popEnterTransition = slideInHorizontally(-it/4)` | 已有（离场缩放那套） |
+| 时长 | 进入未指定 spec（Compose 默认 spring）；同文件淡入淡出用 `tween(340)` | 取 340ms，曲线 `enterInterpolator` |
+
+⚠ **参考实现的底层 `-it/4` 与上一节的实测拟合值 0.25 完全一致**——两路独立证据互证，这个数可以放心。
+
+### 四、差点发出一个双倍压暗的 bug
+
+给首页层加 `alpha = mergedProgress(p)` 之后，**scrim 仍在画**：p=0.5 时首页亮度变成 `0.5 × 0.75 = 0.375`，而实测应为 `1 − 0.5×0.5 = 0.75`。
+
+根因：scrim 与「首页自身 alpha」是**两条互斥通路** —— 手势/返回路径只走 scrim（实测首页 alpha 恒 1），点击进入只走首页淡出（参考实现是 `fadeOut`，不叠 scrim）。加 `subEntering` 状态把两者分开。
