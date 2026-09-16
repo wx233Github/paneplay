@@ -473,6 +473,7 @@ private fun animateSubPage(
             com.example.videocompare.navigation.PredictiveBackMotion.cancelInterpolator()
         }
         if (target >= 1f) subCommitAnimating = true
+        var cancelled = false
         addUpdateListener { anim ->
             if (generation != subSettleGeneration) return@addUpdateListener
             val t = anim.animatedValue as Float
@@ -480,10 +481,19 @@ private fun animateSubPage(
             if (target >= 1f) fling.floatValue = t
         }
         addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
             override fun onAnimationEnd(animation: android.animation.Animator) {
                 // ⚠ 标记清零必须在代际检查**之前**：代际不匹配就 return 会让「提交中」永久为真，
                 // 此后子页返回手势全被吞掉（再也退不回首页）。
                 if (target >= 1f) subCommitAnimating = false
+                if (cancelled) {
+                    // 提交被接管：子页还在台上，两个量都归零——scrim 的条件是
+                    // `subActive && !subEntering`（subActive 就是「两个量任一 > 0」），
+                    // 留着就会在黑罩下露出已半滑出的子页。与页面级/设置页同口径。
+                    progress.floatValue = 0f
+                    fling.floatValue = 0f
+                    return
+                }
                 // 被新手势/新补间接管时丢掉收尾，否则会拿旧目标莫名切页
                 if (generation != subSettleGeneration) return
                 progress.floatValue = target

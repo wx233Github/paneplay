@@ -440,6 +440,90 @@ class SettingsOverlayWiringTest {
         }
     }
     @Test
+    fun everySettleAnimatorClearsBothValuesOnCancel() {
+        // ★ 这条是「同类排查」的机械化版本 —— 上轮只修了页面级、漏了设置页，用户又报一次变暗。
+        //
+        // 契约：**每一个**补间动画都必须
+        //   ① 监听 onAnimationCancel（否则「被接管」这一路无从知晓）；
+        //   ② 在取消分支里把**进度与 fling 都归零**（scrim 的 alpha 由二者合成；
+        //      只清 fling 会让进度留在半路 = 一层半透明黑罩留在屏幕上）。
+        //
+        // 用「逐个动画体」判而不是「文件里出现过」：本文件的同类假阳性已踩过多次。
+        val src = File("src/main/java/com/example/videocompare/MainActivity.kt").readText() + "\n" +
+            File("src/main/java/com/example/videocompare/ui/theme/SettingsDialog.kt").readText()
+        // 每个 ValueAnimator 构造点到下一个构造点（或文件尾）切一段，逐段检查
+        val starts = Regex("ValueAnimator\\.ofFloat").findAll(src).map { it.range.first }.toList()
+        assertTrue("应至少有 4 个补间动画（页面级提交/取消、设置页、子页、入场）", starts.size >= 4)
+        starts.forEachIndexed { idx, start ->
+            val end = starts.getOrNull(idx + 1) ?: src.length
+            val body = src.substring(start, end)
+            // 入场动画（1f→0f）不参与返回预测，不要求取消处理
+            if (body.contains("ofFloat(1f, 0f)")) return@forEachIndexed
+            // 滑回段（`ofFloat(from, target)`，target < from）是**唯一**允许取消时不清零的：
+            // 它只会被「新手势接管」取消，而接管方会先读当前值再从那里续上（打断语义）。
+            // 清零反而会造成一次可见回弹。其余补间（提交段/设置页/子页）取消必须清零。
+            val isSlideBack = body.contains("ValueAnimator.ofFloat(from, target)")
+            if (isSlideBack) {
+                assertTrue(
+                    "第 ${idx + 1} 个是滑回段：取消时必须**保持**当前值（清零会造成回弹）",
+                    body.substring(body.indexOf("if (cancelled)")).contains("return"),
+                )
+                return@forEachIndexed
+            }
+            assertTrue(
+                "第 ${idx + 1} 个补间缺 onAnimationCancel —— 「被新手势接管」这一路会留下残留状态",
+                body.contains("onAnimationCancel"),
+            )
+            val ci = body.indexOf("if (cancelled)")
+            assertTrue("第 ${idx + 1} 个补间的取消分支必须判 cancelled 标记", ci > 0)
+            val cb = body.substring(ci, minOf(body.length, ci + 700))
+            assertTrue(
+                "第 ${idx + 1} 个补间的取消分支必须把进度归零（只清 fling 会留下 scrim 黑罩）",
+                Regex("(Progress|progress)\\.floatValue = 0f|setPredictiveProgress\\(0f\\)").containsMatchIn(cb),
+            )
+            assertTrue(
+                "第 ${idx + 1} 个补间的取消分支必须把 fling 归零",
+                Regex("(Fling|fling)\\.floatValue = 0f").containsMatchIn(cb),
+            )
+        }
+    }
+
+    @Test
+    fun restoreParamsAreInjectedBeforeSetMediaItem() {
+        // 用户报「回到上次播放没有对同步模式的独立视频处理」。
+        // 根因：恢复链的顺序是「loadVideos → 恢复 offsets/detached → 事后 seek」，
+        // 而 `setMediaItem(item, pos)` 的 pos 只能在 prepare 之前给 —— 那一刻 offsets 还是空的、
+        // 独立路标记还没恢复，于是同步路缺偏移、独立路被当成同步路，用户看到「先从头跳一下」。
+        //
+        // 契约：loadVideos 内部必须**先**把恢复参数灌进 offsetsMs / coordinator，
+        // **再**调用 setMediaItem；且 restoreSession 必须把参数传进来（不能只靠事后 seek）。
+        val src = File("src/main/java/com/example/videocompare/MainActivity.kt").readText()
+        val loadFn = src.substring(
+            src.indexOf("private fun loadVideos("),
+            src.indexOf("private fun reloadSource("),
+        )
+        val injectOffsets = loadFn.indexOf("restoreOffsets.forEachIndexed")
+        val injectDetached = loadFn.indexOf("restoreDetached.keys.forEach")
+        val setMedia = loadFn.indexOf("player.setMediaItem(")
+        assertTrue("loadVideos 必须注入恢复偏移", injectOffsets > 0)
+        assertTrue("loadVideos 必须注入恢复的独立路标记", injectDetached > 0)
+        assertTrue("setMediaItem 必须存在", setMedia > 0)
+        assertTrue(
+            "恢复偏移与独立路标记必须都排在 setMediaItem **之前**（否则起播位置算错 = 先从头跳一下）",
+            injectOffsets < setMedia && injectDetached < setMedia,
+        )
+        // 起播位置必须用恢复参数（而不是恒用当前 logicalPositionMs）
+        assertTrue(
+            "setMediaItem 的起播位置必须取自恢复参数",
+            loadFn.substring(setMedia, setMedia + 400).contains("restoreLogicalPos"),
+        )
+        // restoreSession 必须真的把参数传进去
+        val restoreFn = src.substring(src.indexOf("private fun restoreSession("))
+        assertTrue("restoreSession 必须构造并传入 RestoreStart", restoreFn.contains("RestoreStart("))
+        assertTrue("restoreSession 必须把 restore 参数传给 loadVideos", restoreFn.contains("restore = restoreStart"))
+    }
+
+    @Test
     fun cancelBranchClearsBothProgressAndFling() {
         // 用户报「从设置页返回到项目页界面会变暗，滑动一下又恢复过来了」。
         // 根因：提交补间被取消时只清了 fling、没清 progress；而 scrim 的 alpha = 0.5×(1−合成进度)，

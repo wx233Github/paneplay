@@ -62,12 +62,16 @@ object PredictiveBackMotion {
     const val BACKGROUND_SCRIM_MAX = 0.5f
 
     /**
-     * 提交段（松手后补完）时长（ms）：**900**。
+     * 提交段（松手后补完）时长（ms）：**450**（= AOSP `POST_COMMIT_DURATION`）。
      *
-     * 原来取 AOSP 的 POST_COMMIT_DURATION=450，但用户实拍视频里松手后要飞约 900ms
-     * 才完全离屏（1.95s 释放 → 2.07s 走完），且期间匀速——照实测改。
+     * 2026-09-16 从 900 改回：900 那次是按用户录屏实测的**行程**量出来的，但当时顶层只走
+     * 53.7%→100%；现在模型已改成顶层**从 0 走到整屏**（`foregroundShiftPx`），同样的时长
+     * 等于速度减半，用户报「线性动画太久了」。
+     *
+     * 450 的依据：用户同一段录屏里**跟手**滑满一屏约 Δ2.2px/帧 @60fps ≈ 450ms ——
+     * 松手补完与跟手同速，手感才连续。也与 AOSP 该常量一致。
      */
-    const val FLING_DURATION_MS = 900L
+    const val FLING_DURATION_MS = 450L
 
     /**
      * 提交滑出前等工作区重新出帧的上限。表面重绑会让解码器 flush 并从关键帧重解，

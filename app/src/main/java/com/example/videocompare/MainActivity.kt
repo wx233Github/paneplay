@@ -681,6 +681,7 @@ class MainActivity : ComponentActivity() {
         val duration = if (target >= 1f) PredictiveBackMotion.FLING_DURATION_MS
         else PredictiveBackMotion.CANCEL_DURATION_MS
         if (target >= 1f) settingsCommitAnimating = true
+        var cancelled = false
         settingsSettle = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             this.duration = duration
             interpolator = spec
@@ -691,11 +692,22 @@ class MainActivity : ComponentActivity() {
                 if (target >= 1f) settingsPredictiveFling.floatValue = t
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     // ⚠ 标记清零必须在代际号检查**之前**：代际不匹配时直接 return 会把标记永久留在
                     // 「提交中」，此后新手势全被吞掉（设置页返回再也进不去）。它描述的是
                     // 「本动画是否还在跑」，与代际无关。
                     if (target >= 1f) settingsCommitAnimating = false
+                    if (cancelled) {
+                        // 提交被接管：页面没关，**必须把两个量都归零**。
+                        // 只靠「覆盖层 onDispose 复位」不够——它要等 AnimatedVisibility 的淡出跑完，
+                        // 而 scrim 的渲染条件正是 `settingsProgress > 0 || settingsFling > 0`，
+                        // 中间这段窗口黑罩就留在屏幕上（用户报「设置页返回后还是变暗」）。
+                        // 与页面级 settlePredictiveBack 的取消分支同口径。
+                        settingsPredictiveProgress.floatValue = 0f
+                        settingsPredictiveFling.floatValue = 0f
+                        return
+                    }
                     if (generation != settingsSettleGeneration) return
                     settingsPredictiveProgress.floatValue = target
                     settingsPredictiveFling.floatValue = if (target >= 1f) 1f else 0f
@@ -831,7 +843,12 @@ class MainActivity : ComponentActivity() {
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
                 override fun onAnimationEnd(animation: android.animation.Animator) {
-                    // 被新手势接管而取消时丢掉 onDone，否则会拿旧目标莫名切页
+                    // ⚠ 这里**刻意不清零**（与提交段相反，别按「统一口径」改掉）：
+                    // 本动画是**滑回段**（from → target < from），被取消只可能是「新手势接管」，
+                    // 而 `pageInterruptStart()` 会**先读当前值**再从那里续上（打断语义）。
+                    // 清零会让进度从半路（如 0.3）瞬间跳到 0 = 一次可见的回弹。
+                    // 与提交段的差别在「谁取消」：提交段有 `predictiveCommitAnimating` 吞掉新手势，
+                    // 能被取消只可能是重置 → 那时必须清零，否则黑罩留下。
                     if (cancelled) return
                     setPredictiveProgress(target)
                     onDone()
@@ -1912,6 +1929,16 @@ class MainActivity : ComponentActivity() {
         saveSession()
     }
 
+    /**
+     * 会话恢复的**起始状态**：必须在 `setMediaItem(item, pos)` 之前就位，
+     * 否则算出的起播位置会缺偏移、独立路会被当成同步路（表现=「先从头跳一下」）。
+     */
+    private data class RestoreStart(
+        val logicalPositionMs: Long,
+        val offsetsMs: List<Long>,
+        val detachedPositions: Map<String, Long>,
+    )
+
     /** 读取分享意图中的视频 URI。API 33+ 走新签名，低版本保留旧签名。 */
     /** 读取分享意图中的视频 URI。API 33+ 走新签名，低版本保留旧签名。 */
     private fun Intent.shareStreamUris(): List<Uri>? {
@@ -1936,6 +1963,15 @@ class MainActivity : ComponentActivity() {
         uris: List<Uri>,
         initialRoles: List<SourceRole>? = null,
         persistSession: Boolean = true,
+        /**
+         * 会话恢复用的起始位置（逻辑位 + 各路偏移 + 独立路位置）。
+         *
+         * ⚠ 为什么必须**传进来**而不是恢复完再 seek：`setMediaItem(item, pos)` 的 pos 只能在
+         * prepare 之前给。而恢复链原本的顺序是「loadVideos → 恢复 offsets/detached → 事后 seek」，
+         * 于是 setMediaItem 那一刻 offsets 还是空的、独立路标记也还没恢复 —— 算出来的位置全错
+         * （同步路缺偏移、独立路被当成同步路），用户看到的就是「先从头跳一下」。
+         */
+        restore: RestoreStart? = null,
     ) {
         val generation = ++mediaLoadGeneration
         crashReporter.record("load:start count=${uris.size}")
@@ -2032,6 +2068,20 @@ class MainActivity : ComponentActivity() {
                 mediaPreparationPending = false
                 statusMessage = "没有可在当前设备上正确解码的视频"
             }
+            // ⚠ 恢复链的参数必须在这里就位，且**早于下面的 setMediaItem**：
+            // 偏移决定同步路的起播位置、独立路标记决定它用自己的位置还是逻辑位。
+            // 原来这两样都在 loadVideos 返回之后才恢复 → setMediaItem 拿到的是错值。
+            val restoreLogicalPos = restore?.logicalPositionMs
+            val restoreOffsets = restore?.offsetsMs.orEmpty()
+            val restoreDetached = restore?.detachedPositions.orEmpty()
+            if (restoreOffsets.isNotEmpty()) {
+                restoreOffsets.forEachIndexed { index, offset -> offsetsMs["video-$index"] = offset }
+            }
+            if (restoreDetached.isNotEmpty()) {
+                // 先只标同步集合的排除关系——位置随下面的 setMediaItem(item, pos) 一起落位，
+                // 不再需要 queueDetachedPositions 的事后派发（那条路保留给重建/换源）
+                restoreDetached.keys.forEach { coordinator.markSourceDetached(it) }
+            }
             players.forEachIndexed { index, player ->
                 uris.getOrNull(index)?.let { uri ->
                     runCatching {
@@ -2052,7 +2102,11 @@ class MainActivity : ComponentActivity() {
                         blockedStates.remove("video-$index")
                         player.setMediaItem(
                             mediaItemFor(uri),
-                            startPositionFor(index, logicalPositionMs, builtDetachedPositions()),
+                            startPositionFor(
+                                index,
+                                restoreLogicalPos ?: logicalPositionMs,
+                                restoreDetached.ifEmpty { builtDetachedPositions() },
+                            ),
                         )
                         player.prepare()
                     }.onFailure { crashReporter.record("load:video-$index ${it.stackTraceToString()}") }
@@ -3784,12 +3838,57 @@ class MainActivity : ComponentActivity() {
                 isRestoringSession = false
                 return@launch
             }
-            loadVideos(uris, persistSession = false)
-            val availableSources = uris.indices.map { "video-$it" }
-            sourceRoles = SourceRolePolicy.normalize(
+            // ★ 恢复起始位置必须在 loadVideos **之前**算好并传进去：
+            // `setMediaItem(item, pos)` 的 pos 只在 prepare 前能定，而 loadVideos 内部会清 offsets；
+            // 原先「先 loadVideos、再恢复 offsets/detached、最后事后 seek」的顺序会让
+            // setMediaItem 拿到缺偏移的逻辑位（独立路还会被当成同步路）→ 用户看到「先从头跳一下」。
+            val restoredRoles = SourceRolePolicy.normalize(
                 session.sourceRoles.mapNotNull { value -> SourceRole.entries.find { it.name == value } },
                 uris.size,
             )
+            val restoreStart: RestoreStart? = if (resumeLastState) {
+                val maxLastPos = session.lastPositions.maxOrNull() ?: 0L
+                RuntimeLog.log(
+                    "resume:decision maxLastPos=$maxLastPos detached=${session.detachedSources} playing=${session.lastPlaying} loop=${session.autoReplay}",
+                )
+                if (maxLastPos > RESUME_MIN_POSITION_MS || session.detachedSources.isNotEmpty()) {
+                    val rIdx = restoredRoles.indexOf(SourceRole.REF).coerceAtLeast(0)
+                    val rDetached = session.detachedSources.contains("video-$rIdx")
+                    // 逻辑位取法须与 derivedLogicalPosition 锚点逻辑一致（参考路已独立时它的
+                    // lastPositions 只是独立媒体位，不是逻辑轴）。此处 durationMs 传 0 表示不上界夹取——
+                    // 锚点值本就是播过的真实位置，且此刻新时长还没读出来。
+                    val lPos = if (!rDetached) {
+                        session.lastPositions.getOrNull(rIdx)?.coerceAtLeast(0L) ?: 0L
+                    } else {
+                        val anchorIdx = (0 until uris.size).firstOrNull { i ->
+                            val sid = "video-$i"
+                            sid != "video-$rIdx" && sid !in session.detachedSources
+                        }
+                        if (anchorIdx != null) {
+                            com.example.videocompare.playback.LogicalTime.logicalPosition(
+                                session.lastPositions.getOrNull(anchorIdx) ?: 0L,
+                                session.offsetsMs.getOrNull(anchorIdx) ?: 0L,
+                                0L,
+                            )
+                        } else {
+                            session.lastPositions.getOrNull(rIdx)?.coerceAtLeast(0L) ?: 0L
+                        }
+                    }
+                    val dPos = session.detachedSources.mapNotNull { sid ->
+                        val i = sid.substringAfterLast('-').toIntOrNull()
+                        i?.takeIf { it in session.lastPositions.indices }?.let { sid to session.lastPositions[it] }
+                    }.toMap()
+                    RestoreStart(lPos, session.offsetsMs, dPos)
+                } else null
+            } else null
+            loadVideos(
+                uris,
+                initialRoles = restoredRoles,
+                persistSession = false,
+                restore = restoreStart,
+            )
+            val availableSources = uris.indices.map { "video-$it" }
+            sourceRoles = restoredRoles
             referenceSource = "video-${sourceRoles.indexOf(SourceRole.REF).coerceAtLeast(0)}"
         stepMs = session.stepMs
         stepFrames = session.stepFrames
@@ -3842,53 +3941,23 @@ class MainActivity : ComponentActivity() {
         refreshReferenceTimeline()
         // 回到上次播放状态（设置开关）：有实质位置才恢复（阈值 3s）——视频在初始态时退出重进
         // 不弹「已恢复」气泡、不触发恢复定位
-        if (resumeLastState) {
-            val maxLastPos = session.lastPositions.maxOrNull() ?: 0L
-            RuntimeLog.log(
-                "resume:decision maxLastPos=$maxLastPos detached=${session.detachedSources} playing=${session.lastPlaying} loop=${session.autoReplay}",
-            )
-            if (maxLastPos > RESUME_MIN_POSITION_MS || session.detachedSources.isNotEmpty()) {
-            val refIdx = sourceRoles.indexOf(SourceRole.REF).coerceAtLeast(0)
-            val refDetached = session.detachedSources.contains("video-$refIdx")
-            // 逻辑位取法须与 derivedLogicalPosition 锚点逻辑一致：
-            // 参考路未独立→逻辑位=参考路媒体位；参考路已独立→逻辑位=一条未独立同步路的媒体位
-            // （参考路脱同步后它自己的 lastPositions 只是独立媒体位，不是逻辑轴——1231 日志实锤：
-            // 恢复把同步路 seek 到 1242、用户实际停在 maxLastPos=4670）。
-            val logicalPos = if (!refDetached) {
-                session.lastPositions.getOrNull(refIdx)?.coerceAtLeast(0L) ?: 0L
-            } else {
-                val anchorIdx = (0 until uris.size).firstOrNull { i ->
-                    val sid = "video-$i"
-                    sid != referenceSource && sid !in session.detachedSources
-                }
-                if (anchorIdx != null) {
-                    com.example.videocompare.playback.LogicalTime.logicalPosition(
-                        session.lastPositions.getOrNull(anchorIdx) ?: 0L,
-                        session.offsetsMs.getOrNull(anchorIdx) ?: 0L,
-                        durationMs,
-                    )
-                } else {
-                    session.lastPositions.getOrNull(refIdx)?.coerceAtLeast(0L) ?: 0L
-                }
-            }
-            val detachedPos = session.detachedSources.mapNotNull { sid ->
-                val i = sid.substringAfterLast('-').toIntOrNull()
-                i?.takeIf { it in session.lastPositions.indices }?.let { sid to session.lastPositions[it] }
-            }.toMap()
+        // 恢复参数早在 loadVideos 之前就算好了（见上面的 restoreStart）。
+        // 这里只落「播放态 + 逻辑位 + 撤销气泡」，并让 restorePositionAfterReload 做一次
+        // settle 确认（起播位置已经在 setMediaItem 定好，这一步是幂等兜底）。
+        restoreStart?.let { start ->
             isPlaying = session.lastPlaying
             // 工具栏自动循环随「回到上次播放状态」一并恢复（上次开了循环，重进还是开）
             autoReplay = session.autoReplay
             // 逻辑位置同步设为恢复位置：否则位置循环的统一恢复 playAt(0) 会把刚 seek 到
             // 恢复位的参考路拽回 0（1142 日志实锤：重进后 pos 永远从 0 开始）
-            logicalPositionMs = logicalPos
+            logicalPositionMs = start.logicalPositionMs
             // 恢复定位完成前（restorePositionAfterReload 成功分支）saveSession 用暂存位置，避免覆写成 0
             resumeStoredPositions = session.lastPositions
             resumeStoredDetached = session.detachedSources
-            restorePositionAfterReload(logicalPos, detachedPos)
+            restorePositionAfterReload(start.logicalPositionMs, start.detachedPositions)
             // 进播放页即弹「已恢复上次播放状态」撤销气泡（5 秒倒计时自动消失），可点撤销回到开头
             resumeUndoPending = true
             startResumeUndo()
-            }
         }
         isRestoringSession = false
         saveSession()
