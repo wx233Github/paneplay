@@ -343,7 +343,7 @@ class SettingsDialogNarrowLayoutTest {
                 VideoCompareTheme {
                     Box(Modifier.fillMaxSize()) {
                         SettingsScreen(
-                        overlayVisible = true,
+                            overlayVisible = true,
                             gestureSettings = com.example.videocompare.playback.GestureSettings(),
                             onGestureSettingsChange = {},
                             decoderMode = DecoderMode.HARDWARE,
