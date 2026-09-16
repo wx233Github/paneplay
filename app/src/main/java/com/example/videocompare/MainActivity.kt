@@ -518,6 +518,18 @@ class MainActivity : ComponentActivity() {
      */
     private var entryActive by mutableStateOf(false)
 
+    /**
+     * 立刻把「进入动画」置到起点（进度 1 = 页面在整屏外）。
+     *
+     * ⚠ 必须在**改 `appDestination` 的同一拍**调用，不能只靠下面那个 `LaunchedEffect`：
+     * effect 在组合**之后**才跑，于是变化的那一帧会先以 identity（x=0，整页已就位）画一次，
+     * 下一帧才跳到屏外开始滑入 —— 真机看到的就是「从项目页进入播放页会闪一下」。
+     */
+    private fun beginEntryAnimation() {
+        entryProgress.floatValue = 1f
+        entryActive = true
+    }
+
     /** 提交动画代际：await 期间若被新手势/新提交接管，旧的待启动画作废 */
     private var settleGeneration = 0
 
@@ -1123,9 +1135,9 @@ class MainActivity : ComponentActivity() {
                         entryActive = false
                         return@LaunchedEffect
                     }
-                    // 从 identity（=完全离场，x=W）动画到 0（=完全就位）
-                    entryProgress.floatValue = 1f
-                    entryActive = true
+                    // 从 identity（=完全离场，x=W）动画到 0（=完全就位）。
+                    // 已由 beginEntryAnimation() 置过位时是幂等重写（值相同，不产生多余重组）
+                    beginEntryAnimation()
                     android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
                         duration = com.example.videocompare.navigation.PredictiveBackMotion.ENTER_DURATION_MS
                         interpolator = com.example.videocompare.navigation.PredictiveBackMotion.enterInterpolator()
@@ -1745,7 +1757,14 @@ class MainActivity : ComponentActivity() {
                 // （不放 scrim 时设置页飞走、底下的播放器/项目库是全亮的，比原生返回预览亮一档）。
                 // 只在预测返回进行中画（与工作区 `predictiveFlipOn` 同一语义）：
                 // 平常打开设置页时它是整屏不透明页，垫一层黑影没有意义，还会在淡入期压暗底层。
-                if (settingsPredictiveProgress.floatValue > 0f || settingsPredictiveFling.floatValue > 0f) {
+                //
+                // ⚠ 必须叠 `settingsOpen`：这一层是**独立于设置页之外**画的（AnimatedVisibility
+                // 消失后它照样在），只要进度被哪条路径留在 (0,1) 就会**永久压暗底下的播放器**——
+                // 用户报的「设置页返回后还是变暗」。设置页开着时它被整屏页盖住、本来也看不见，
+                // 所以这个门不会误伤任何可见状态；关页后则彻底杜绝残留黑罩。
+                if (settingsOpen &&
+                    (settingsPredictiveProgress.floatValue > 0f || settingsPredictiveFling.floatValue > 0f)
+                ) {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             alpha = com.example.videocompare.navigation.PredictiveBackMotion
@@ -1985,7 +2004,13 @@ class MainActivity : ComponentActivity() {
         selectedUris.clear()
         markers.clear()
         selectedUris.addAll(uris)
+        // 进入动画只在**换页**时起：本函数也会被「Activity 重建后恢复」调用
+        // （那时已在播放页，再滑一次会是一次多余的整屏位移）。
+        val enteringFromAnotherPage = appDestination != AppDestination.COMPARE
         appDestination = AppDestination.COMPARE
+        // 与上面赋值同拍：否则这一帧先画一次「已就位的整页」= 用户报的进入闪一下。
+        // `LaunchedEffect(appDestination)` 在**组合之后**才跑，只靠它救不了这一帧。
+        if (enteringFromAnotherPage) beginEntryAnimation()
         mediaPreparationPending = true
         coordinator.setActiveSources(emptySet())
         seekPreviewCache.clearAndRecycle()
@@ -2900,6 +2925,12 @@ class MainActivity : ComponentActivity() {
         // 这里**不动**预测返回进度：关页走 `AnimatedVisibility` 的淡出（手势提交那一路
         // 已经自己把进度推满并让 alpha 归零了）。复位只在覆盖层真正离组时做——
         // 放在这里同拍复位会在淡出期间把离场页恢复成 identity，表现为「退出时闪一下设置页」。
+        // 落一行读数：真机上若再报「返回后还是变暗」，这行直接给出关页那一刻的进度残值
+        // （scrim 的 alpha 由它算），不必再靠肉眼猜是哪条路径留的。
+        RuntimeLog.log(
+            "settings:close p=${"%.2f".format(settingsPredictiveProgress.floatValue)} " +
+                "f=${"%.2f".format(settingsPredictiveFling.floatValue)}",
+        )
         settingsOpen = false
         if (settingsResumePlayback) {
             settingsResumePlayback = false

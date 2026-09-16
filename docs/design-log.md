@@ -608,3 +608,48 @@ t=900  onAnimationEnd → onDone() = performBack()
    而它出现在 `graphicsLayer{}` 里是**正解** → 对自己的正解报警；改成只判 `flipActive` 那一句，
    又因为该表达式跨三行、正则只吃第一行而**再次没红**。
 教训固化：源码门一律「先剥注释 + 按语义切片（表达式取整段，不取第一行）+ 反向实验必须红」。
+
+## 二十、第七轮真机反馈（2026-09-16）：面板横屏行距 + 设置页暗化残留 + 进播放页闪一帧
+
+### 横屏控制面板「播放与显示的选项都粘在一起」
+
+不是横向被拉伸（实测胶囊宽 74dp、右余量 76dp 都正常），而是**纵向相邻行首尾相接**：
+`SettingRow` 只有 `heightIn(min = 40.dp)`，而胶囊本身就是 40dp 高，三行紧挨时
+「布局」`bottom=548` / 「步进模式」`top=548`、`bottom=588` / 「步长」`top=588` ——竖直间隙 **0dp**。
+成排读起来像一整块，竖屏因为行数少一直没被注意。
+
+修法：`SettingRow` 加 `modifier` 参数，`SegSettingRow` 的 inline 分支传
+`Modifier.padding(vertical = 4.dp)`（等价 8dp 行距）。
+
+**这道门原先只有竖屏 390/320dp 两档，横屏从未被任何出图/断言覆盖**——所以问题一路漏到用户手上。
+新增横屏 480dp 档（真机 SHORT_LANDSCAPE 上面板宽 = `(屏宽−96).coerceAtMost(480)`），
+并按**节点边界**断言相邻行间隙 ≥3dp（`pillRowsAreNotTouchingInLandscape` / `...InPortrait`），
+反向实验（去掉纵向留白）实测两条都红：`间隙只有 0.0dp`。
+
+### 设置页返回后「还是变暗」
+
+上一轮只修了页面级 `settlePredictiveBack` 的取消分支，**设置页那层 scrim 的渲染条件**
+没改。它画在 `AnimatedVisibility` **外面**（覆盖层淡出后它仍在组合里），条件只有
+`settingsProgress > 0 || settingsFling > 0`：只要进度被任何路径留在 (0,1)，黑罩就永久压在底下的
+播放器上。修法：条件叠 `settingsOpen &&`——设置页开着时这层被整屏页盖住、本来也看不见，
+不误伤任何可见状态。另在 `closeSettings()` 落一行读数（`settings:close p= f=`），
+真机若再报，日志直接给出残值、不必再靠肉眼猜是哪条路径留的。
+
+### 从项目页进入播放页「会闪一下」
+
+`loadVideos` 里 `appDestination = COMPARE` 之后，进入动画的起点是由
+`LaunchedEffect(appDestination)` 置的——effect 在**组合之后**才跑，于是目的地变化的那一帧
+先以 identity（x=0，整页已就位）画一次，下一帧才跳到屏外开始滑入。
+
+修法：抽 `beginEntryAnimation()`，在赋值**同一拍**调用（`LaunchedEffect` 里的调用保留为幂等兜底）。
+加 `enteringFromAnotherPage` 守卫：`loadVideos` 也会被「Activity 重建后恢复」调用，那时已在播放页，
+再滑一次是多余的整屏位移。
+
+门：`entryAnimationStartsAtTheSameBeatAsNavigation`（`appDestination = COMPARE` 之后必须紧跟
+`if (enteringFromAnotherPage) beginEntryAnimation()`，且该函数只允许一处实现）、
+`settingsScrimRequiresSettingsOpen`。两条各自反向实验实测变红。
+
+### 本轮提交前发现的一处不确定项（记录，未动手）
+
+「回到上次播放没有对同步模式的独立视频处理」是上一轮（第六轮）的反馈项，本轮未复现、
+未取证，也不在本次三条之内——根因未确认前不猜改（全局 §5）。留待有日志/复现路径时再定位。

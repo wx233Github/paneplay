@@ -18,6 +18,45 @@ import org.junit.Test
 class SettingsOverlayWiringTest {
     private val main get() = File("src/main/java/com/example/videocompare/MainActivity.kt").readText()
 
+    /**
+     * 设置页的底层暗化层必须叠 `settingsOpen`。
+     *
+     * 这一层是**独立于设置页之外**画的（`AnimatedVisibility` 消失后它照样在组合里），
+     * 只要进度被任何路径留在 (0,1)，就会**永久压暗底下的播放器/项目库**——
+     * 用户连报两轮「设置页返回后还是变暗」。设置页开着时它被整屏页盖住、本来也看不见，
+     * 所以这个门不误伤任何可见状态。
+     */
+    @Test
+    fun settingsScrimRequiresSettingsOpen() {
+        val src = main
+        assertTrue(
+            "设置页 scrim 的渲染条件必须叠 settingsOpen",
+            Regex(
+                "if \\(settingsOpen &&\\s*\\n?\\s*\\(settingsPredictiveProgress\\.floatValue > 0f",
+                RegexOption.DOT_MATCHES_ALL,
+            ).containsMatchIn(src),
+        )
+    }
+
+    /**
+     * 进入播放页的动画起点必须在**改目的地的那一拍**就置好。
+     *
+     * `LaunchedEffect(appDestination)` 在组合**之后**才跑：只靠它的话，目的地变化的
+     * 那一帧会先以 identity（x=0，整页已就位）画一次，下一帧才跳到屏外开始滑入——
+     * 用户看到的就是「从项目页进入播放页会闪一下」。
+     */
+    @Test
+    fun entryAnimationStartsAtTheSameBeatAsNavigation() {
+        val src = main
+        assertTrue(
+            "loadVideos 里设置 appDestination = COMPARE 之后必须立刻置进入动画起点",
+            Regex(
+                "appDestination = AppDestination\\.COMPARE\\s*\\n\\s*(//[^\\n]*\\n\\s*)*if \\(enteringFromAnotherPage\\) beginEntryAnimation\\(\\)",
+            ).containsMatchIn(src),
+        )
+        assertTrue("进入动画起点只允许一处实现", Regex("private fun beginEntryAnimation\\(\\)").findAll(src).count() == 1)
+    }
+
     @Test
     fun overlayCloseGoesThroughCloseSettings() {
         val src = main

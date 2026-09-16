@@ -2,15 +2,19 @@ package com.example.videocompare.feature.compare
 
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -96,6 +100,54 @@ class ControlPanelLayoutTest {
         )
     }
 
+    /** 面板本体（参数固定），供各档位复用；横屏档只换外层宽度约束。 */
+    @androidx.compose.runtime.Composable
+    private fun ControlDrawerPanelUnderTest(
+        panelMessage: String? = null,
+        panelMessageAction: String? = null,
+    ) {
+        ControlDrawerPanel(
+            videos = videos(4),
+            stepMs = 5_000L,
+            stepMode = StepMode.TIME,
+            stepFrames = 1,
+            referenceFrameRate = 30f,
+            playbackSpeed = 1f,
+            onPlaybackSpeedChange = {},
+            holdSpeed = 2f,
+            onHoldSpeedChange = {},
+            onStepModeChange = {},
+            displayMode = ComparisonDisplayMode.SPLIT,
+            onDisplayModeChange = {},
+            offsetsMs = mapOf("video-1" to 100L, "video-2" to -40L),
+            loopDraftStartMs = 12_000L,
+            loopDraftEndMs = 20_000L,
+            loopRanges = listOf(LoopRange(1_000L, 9_000L, note = "开场")),
+            activeLoopIndex = 0,
+            onSetLoopStart = {},
+            onSetLoopEnd = {},
+            onAddLoop = {},
+            onToggleLoop = {},
+            onDeleteLoop = {},
+            onClearLoop = {},
+            sourceCount = 4,
+            panelMessage = panelMessage,
+            panelMessageAction = panelMessage?.let { "撤销" },
+            onPanelMessageAction = {},
+            onStepChange = {},
+            onStepFramesChange = {},
+            onOffsetChange = { _, _ -> },
+            isVideoOverlayEnabled = true,
+            onVideoOverlayEnabledChange = {},
+            performanceOverlayEnabled = false,
+            onPerformanceOverlayEnabledChange = {},
+            isFrameOperationRunning = false,
+            activeOperationMessage = null,
+            modifier = Modifier.fillMaxSize(),
+            onClose = {},
+        )
+    }
+
     /**
      * 渲染面板。[fontScale] 用来模拟 125%/150%/200% 系统字阶：本项目 AGENTS 要求
      * UI 验证必须含字阶，而固定高度行与长文案正是在放大后才露问题的。
@@ -113,51 +165,74 @@ class ControlPanelLayoutTest {
             ) {
                 VideoCompareTheme {
                     Box(Modifier.fillMaxSize()) {
-                        ControlDrawerPanel(
-                            videos = videos(4),
-                            stepMs = 5_000L,
-                            stepMode = StepMode.TIME,
-                            stepFrames = 1,
-                            referenceFrameRate = 30f,
-                            playbackSpeed = 1f,
-                            onPlaybackSpeedChange = {},
-                            holdSpeed = 2f,
-                            onHoldSpeedChange = {},
-                            onStepModeChange = {},
-                            displayMode = ComparisonDisplayMode.SPLIT,
-                            onDisplayModeChange = {},
-                            offsetsMs = mapOf("video-1" to 100L, "video-2" to -40L),
-                            loopDraftStartMs = 12_000L,
-                            loopDraftEndMs = 20_000L,
-                            loopRanges = listOf(LoopRange(1_000L, 9_000L, note = "开场")),
-                            activeLoopIndex = 0,
-                            onSetLoopStart = {},
-                            onSetLoopEnd = {},
-                            onAddLoop = {},
-                            onToggleLoop = {},
-                            onDeleteLoop = {},
-                            onClearLoop = {},
-                            sourceCount = 4,
-                            panelMessage = panelMessage,
-                            panelMessageAction = panelMessage?.let { "撤销" },
-                            onPanelMessageAction = {},
-                            onStepChange = {},
-                            onStepFramesChange = {},
-                            onOffsetChange = { _, _ -> },
-                            isVideoOverlayEnabled = true,
-                            onVideoOverlayEnabledChange = {},
-                            performanceOverlayEnabled = false,
-                            onPerformanceOverlayEnabledChange = {},
-                            isFrameOperationRunning = false,
-                            activeOperationMessage = null,
-                            modifier = Modifier.fillMaxSize(),
-                            onClose = {},
-                        )
+                        ControlDrawerPanelUnderTest(panelMessage, panelMessageAction)
                     }
-            }
+                }
             }
         }
         capturePath?.let { composeRule.onRoot().captureRoboImage(it) }
+    }
+
+    /**
+     * 横屏宿主几何：屏 792×360dp（SHORT_LANDSCAPE）时面板宽
+     * `(maxWidth − 96).coerceAtMost(480)` = **480dp**（CompareScreen 的约束）。
+     * 这道门原先只有竖屏 390/320dp 两档，横屏从未被出图/断言覆盖 —— 选项行的问题
+     * 因此一路漏到用户手上。
+     */
+    private fun renderPanelAtWidth(width: Dp?) {
+        composeRule.setContent {
+            VideoCompareTheme {
+                val inner: @androidx.compose.runtime.Composable () -> Unit = {
+                    ControlDrawerPanelUnderTest()
+                }
+                if (width == null) Box(Modifier.fillMaxSize()) { inner() }
+                else Box(Modifier.fillMaxSize()) { Box(Modifier.width(width).fillMaxHeight()) { inner() } }
+            }
+        }
+    }
+
+    /** 取某文案节点的根坐标边界（判定行与行的相对位置，不依赖像素色彩）。 */
+    private fun boundsOf(text: String): androidx.compose.ui.geometry.Rect =
+        composeRule.onAllNodesWithText(text)[0].fetchSemanticsNode().boundsInRoot
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w792dp-h1600dp-xhdpi")
+    fun panelLandscape() {
+        renderPanelAtWidth(480.dp)
+        composeRule.onNodeWithText("播放与显示").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/panel-landscape.png")
+    }
+
+    /**
+     * 相邻两行的胶囊不得相接 —— 真机报障「横屏面板里播放与显示的选项都粘在一起」。
+     *
+     * 实测（本文件 dump 出的真实边界）：三行胶囊首尾相接，布局 bottom=548 /
+     * 步进模式 top=548、步进模式 bottom=588 / 步长 top=588 → 竖直间隙 **0dp**，
+     * 成排读起来就是一整块。只出图不判抓不到这种「看着不对但说不清哪不对」。
+     */
+    @Test
+    @Config(sdk = [34], qualifiers = "w792dp-h1600dp-xhdpi")
+    fun pillRowsAreNotTouchingInLandscape() = assertPillRowsSeparated(480.dp)
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun pillRowsAreNotTouchingInPortrait() = assertPillRowsSeparated(null)
+
+    private fun assertPillRowsSeparated(width: Dp?) {
+        renderPanelAtWidth(width)
+        composeRule.onNodeWithText("播放与显示").performClick()
+        composeRule.waitForIdle()
+        // 「布局/步进模式/步长」三行的当前选项 —— 竖直相邻，就是粘在一起的那三行
+        val rows = listOf("滚动", "时间", "5s").map { it to boundsOf(it) }
+        rows.zipWithNext().forEach { (a, b) ->
+            val gap = b.second.top - a.second.bottom
+            assertTrue(
+                "「${a.first}」底=${a.second.bottom} 与「${b.first}」顶=${b.second.top} " +
+                    "间隙只有 ${gap}dp，成排胶囊会粘在一起（应 ≥ 3dp）",
+                gap >= 3f,
+            )
+        }
     }
 
     @Test

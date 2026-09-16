@@ -608,12 +608,16 @@ private fun Set<Int>.toggle(value: Int): Set<Int> = if (value in this) this - va
  * 但高度只给 `min`——字阶放大到 200% 时标签折行、行随之变高，不裁剪。
  */
 @Composable
-private fun SettingRow(label: String, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+private fun SettingRow(
+    label: String,
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
     // 标签列随字号等比变宽（上限 1.3x）：125%/150% 字阶下标签不折行，
     // 超过 1.5x 时会挤到右侧控件，但 200% 字阶下仍优于标签折行
     val labelWidth = 72.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 40.dp),
+        modifier.fillMaxWidth().heightIn(min = 40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -677,7 +681,10 @@ private fun <T> SegSettingRow(
         }
     }
     if (inline) {
-        SettingRow(label) {
+        // ⚠ 行间必须有纵向留白：胶囊高 40dp，而三行紧挨时 top/bottom 首尾相接
+        // （实测 508/548/588 → 零间隙），成排读起来像「粘在一起的一整块」。
+        // 用户真机横屏报障即此（竖屏同样存在，只是行少没注意）。
+        SettingRow(label, Modifier.padding(vertical = 4.dp)) {
             segments(Modifier.weight(1f))
             trailing?.invoke()
         }
