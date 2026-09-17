@@ -3,10 +3,6 @@
 # 这些不是「源码标识符」，所以逐段匹配（A.B 只要 A 或 B 在源码里出现即算命中）也救不了：
 
 # —— 环境变量 / 系统与 shell ——
-JAVA_HOME
-ANDROID_HOME
-ANDROID_SDK_ROOT
-Cached
 MemFree
 SwapFree
 strings
@@ -14,17 +10,11 @@ retry
 
 # —— Gradle 任务名、属性与构建开关 ——
 compilePerfKotlin
-mergeExtDex
 testQuickUnitTest
 targetAbi
-isMinifyEnabled
-isShrinkResources
-FLAG_DEBUGGABLE
-isDebuggable
 
 # —— Gradle / Android 官方 API 名（本项目未直接引用，只在文档里指认）——
 MediaCodecVideoDecoderFactory
-MediaCodecVideoRenderer.changeFrameRateStrategy
 
 # —— media3 LoadControl 的官方参数名 ——
 minBuffer
@@ -33,23 +23,17 @@ bufferForPlayback
 bufferForPlaybackAfterRebuffer
 
 # —— 已删除的符号：文档里合法出现（回顾「它删了什么」），但不得当作现役引用 ——
-BufferingStats
-bufferingStats
-StatLine
-metadataLabel
-StepHoldFeedbackTest
-markRuntimeLog
-onResetPerformance
-toolbarBottomPx
 
 # —— ABI 名 ——
 x86
 x86_64
 
 # —— Gradle API ——
-maxWorkerCount
 nproc
 
 # —— media3 / ExoPlayer 官方错误码常量 ——
 ERROR_CODE_UNSPECIFIED
+# —— Codex 的 AGENTS.md 体积门（外部工具配置，不在本项目源码里）——
 PROJECT_DOC_MAX_BYTES
+DEFAULT_PROJECT_DOC_MAX_BYTES
+project_doc_max_bytes
