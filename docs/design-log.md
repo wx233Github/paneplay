@@ -772,3 +772,13 @@ t=900  onAnimationEnd → onDone() = performBack()
 匹配到了我自己刚写的那句注释（「只清进度的话，在跑的那只 ValueAnimator…」）→ 加 `code()`
 先剥整行注释再判。顺带踩一个 Kotlin 坑：**块注释可嵌套**，KDoc 正文里写块注释起始符
 会让整个文件变成未闭合注释（`e: Missing '}'` / `Unclosed comment`）。
+
+### 同一函数里只修了一半：`contentResolver.getType` 也是主线程 binder 往返
+
+`mediaItemFor()` 里问 provider 的事实有**两个**：`displayNameFor`（`ContentResolver.query`）
+与 `contentResolver.getType`。第一版只缓存了前者，第二次真机采样的 `mediaItemFor` **仍有 17%（x6）**
+—— 剩下的就是 getType。两者同类、同函数、同拍，必须成对缓存（`resolverMimeCache` +
+`warmUriQueries` 一次预热两个）。`isVideoUri()` 是同一个函数的兄弟调用点，一并走缓存。
+
+门也按「成对」写：既判两个缓存都存在，也判它们的**热路径**（`mediaItemFor` / `isVideoUri`）
+不得直拨 `contentResolver.getType`。两条反向实验（绕过缓存 / 预热只留一个）各自实测变红。

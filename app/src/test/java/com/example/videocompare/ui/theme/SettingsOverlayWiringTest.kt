@@ -172,21 +172,47 @@ class SettingsOverlayWiringTest {
      * 两者都正落在进入动画那几帧里（`frame ui=91fps max=140ms slow=51/234`）。
      *
      * 判法是「该调用是否被 `withContext(Dispatchers.IO)` 包住」这类语义，编译期管不到 ——
-     * 把 `warmDisplayNames(uris)` 从 IO 块里挪出来、或把 fd 读取搬回主线程，都必须红。
+     * 把 `warmUriQueries(uris)` 从 IO 块里挪出来、或把 fd 读取搬回主线程，都必须红。
+     *
+     * ⚠ 两个事实必须**成对**判：显示名与 resolver MIME 是同一个函数里的**同类** binder 往返。
+     * 只缓存显示名时，第二次真机采样的 `mediaItemFor` 仍有 17%（x6）—— 剩下的就是 getType。
+     * 所以这里同时锁「两个缓存都存在」与「预热把两个都覆盖」。
      */
     @Test
     fun mainThreadIoStaysOffTheEntryPath() {
         val src = main
         assertTrue(
-            "displayNameFor 必须在 withContext(IO) 里预热（循环里的媒体项构造只许读缓存）",
+            "两个 URI 事实都必须在 withContext(IO) 里预热（循环里的媒体项构造只许读缓存）",
             Regex(
-                "withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)\\s*\\{[^}]*warmDisplayNames\\(uris\\)",
+                "withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)\\s*\\{[^}]*warmUriQueries\\(uris\\)",
                 RegexOption.DOT_MATCHES_ALL,
             ).containsMatchIn(src),
+        )
+        // 预热必须把**两个**事实都算上：只预热显示名 = 修一半。
+        val warmBody = memberBody(src, "warmUriQueries")
+        assertTrue(
+            "warmUriQueries 必须同时预热 displayNameFor 与 resolverMimeFor（只预热一个 = 剩一次主线程 binder 往返）",
+            warmBody.contains("displayNameFor(uri)") && warmBody.contains("resolverMimeFor(uri)"),
         )
         assertTrue(
             "displayNameFor 必须有缓存（否则每路一次 binder 查询照旧）",
             Regex("private val displayNameCache =").containsMatchIn(src),
+        )
+        assertTrue(
+            "resolverMimeFor 也必须有缓存（ContentResolver.getType 是第二次同类 binder 往返）",
+            Regex("private val resolverMimeCache =\\s*\\n?\\s*java\\.util\\.Collections\\.synchronizedMap").containsMatchIn(src),
+        )
+        // 热路径（mediaItemFor / isVideoUri）不得再直接问 provider：一旦绕过缓存，
+        // 这个门就会红 —— 而不是等到真机 hot 采样再发现「只修了一半」。
+        val mediaBody = memberBody(src, "mediaItemFor")
+        assertTrue(
+            "mediaItemFor 不得直拨 contentResolver.getType（必须走 resolverMimeFor 缓存）",
+            !mediaBody.contains("contentResolver.getType"),
+        )
+        val isVideoBody = memberBody(src, "isVideoUri")
+        assertTrue(
+            "isVideoUri 不得直拨 contentResolver.getType（必须走 resolverMimeFor 缓存）",
+            !isVideoBody.contains("contentResolver.getType"),
         )
         // 缓存必须线程安全：预热在 IO 线程写、主线程读。普通 HashMap 并发扩容会 rehash 成环。
         assertTrue(

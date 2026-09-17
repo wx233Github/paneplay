@@ -2159,8 +2159,9 @@ class MainActivity : ComponentActivity() {
         }
         mediaLoadJob = lifecycleScope.launch {
             val metadataByUri = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                // 显示名（binder 查询）也在这里预热：下面循环里 mediaItemFor() 就只读缓存了
-                warmDisplayNames(uris)
+                // 显示名 + resolver MIME（两次 binder 查询）都在这里预热：
+                // 下面循环里 mediaItemFor() 就只读缓存了，不在主线程再问一次 provider。
+                warmUriQueries(uris)
                 uris.associateWith { uri -> VideoMetadataReader.read(this@MainActivity, uri) }
             }
             if (generation != mediaLoadGeneration) return@launch
@@ -3410,7 +3411,7 @@ class MainActivity : ComponentActivity() {
 
     private fun mediaItemFor(uri: Uri): MediaItem {
         val name = displayNameFor(uri)
-        val mimeType = VideoContainerMime.preferFor(name, contentResolver.getType(uri))
+        val mimeType = VideoContainerMime.preferFor(name, resolverMimeFor(uri))
         return MediaItem.Builder()
             .setUri(uri)
             .apply { mimeType?.let(::setMimeType) }
@@ -3419,7 +3420,7 @@ class MainActivity : ComponentActivity() {
 
     private fun isVideoUri(uri: Uri): Boolean {
         val name = displayNameFor(uri)
-        val resolverMime = contentResolver.getType(uri)
+        val resolverMime = resolverMimeFor(uri)
         return VideoContainerMime.fromFileName(name) != null || resolverMime?.startsWith("video/") == true
     }
 
@@ -4192,22 +4193,34 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * 与 `videoOverlayPolicy` 的收口同理：`displayNameFor` 只在**导入/恢复时就预热好**。
+     * 与 `videoOverlayPolicy` 的收口同理：这一对「按 URI 问 provider」的事实只在**导入/恢复时预热一次**。
      *
-     * 原先它每次调用都同步跑一次 `ContentResolver.query`（一次 binder 往返 + provider 查询），
-     * 而 `mediaItemFor()` 在 `loadVideos` 的循环里逐路调它 —— 4 路就是 4 次主线程查询。
-     * 真机 hot 采样点名 `MainActivity.mediaItemFor ⟸ displayNameFor` 占 10%，
-     * 且正落在进入动画那几帧里。
+     * 原先 `displayNameFor` 每次调用都同步跑一次 `ContentResolver.query`（一次 binder 往返 +
+     * provider 查询），而 `mediaItemFor()` 在 `loadVideos` 的循环里逐路调它 —— 4 路就是 4 次。
+     * 真机 hot 采样点名 `MainActivity.mediaItemFor ⟸ displayNameFor` 占 10%。
+     *
+     * ⚠ 同一个函数里还有**同类**的第二次 binder 往返：`contentResolver.getType(uri)`。
+     * 只缓存显示名后，第二次真机采样的 `mediaItemFor` 仍有 **17%** —— 剩下的就是它。
+     * 所以两个事实必须成对缓存（见 [warmUriQueries]），少一个就只修掉一半。
      */
     // ⚠ 必须线程安全：预热在 IO 线程写、`mediaItemFor`/`isVideoUri` 在主线程读。
     // 普通 HashMap 并发扩容会死循环（rehash 成环），这是经典事故，不是理论风险。
-    // 用 synchronizedMap 而不是 ConcurrentHashMap：后者不接受 null 值，而显示名允许为 null。
+    // 用 synchronizedMap 而不是 ConcurrentHashMap：后者不接受 null 值，而这两个事实都允许为 null。
     private val displayNameCache =
         java.util.Collections.synchronizedMap(HashMap<String, String?>())
+    private val resolverMimeCache =
+        java.util.Collections.synchronizedMap(HashMap<String, String?>())
 
-    /** 预热：在 `withContext(Dispatchers.IO)` 里调，把 binder 往返挪出主线程。 */
-    private fun warmDisplayNames(uris: List<Uri>) {
-        uris.forEach { uri -> displayNameFor(uri) }
+    /**
+     * 预热：在 `withContext(Dispatchers.IO)` 里调，把两次 binder 往返都挪出主线程。
+     *
+     * 两个事实一起预热是有意的——只预热一个，`mediaItemFor` 里剩下的那次仍是主线程往返。
+     */
+    private fun warmUriQueries(uris: List<Uri>) {
+        uris.forEach { uri ->
+            displayNameFor(uri)
+            resolverMimeFor(uri)
+        }
     }
 
     /** 上限只是防守：条数等于导入过的视频数，正常远低于此。 */
@@ -4223,6 +4236,18 @@ class MainActivity : ComponentActivity() {
         if (displayNameCache.size > DISPLAY_NAME_CACHE_MAX) displayNameCache.clear()
         displayNameCache[key] = name
         return name
+    }
+
+    /** [displayNameFor] 的同款缓存，对 `ContentResolver.getType`（另一次 binder 往返）。 */
+    private fun resolverMimeFor(uri: Uri): String? {
+        val key = uri.toString()
+        synchronized(resolverMimeCache) {
+            if (resolverMimeCache.containsKey(key)) return resolverMimeCache[key]
+        }
+        val mime = runCatching { contentResolver.getType(uri) }.getOrNull()
+        if (resolverMimeCache.size > DISPLAY_NAME_CACHE_MAX) resolverMimeCache.clear()
+        resolverMimeCache[key] = mime
+        return mime
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {
