@@ -72,6 +72,49 @@ class FrameJankWindowTest {
     }
 
     @Test
+    fun mixedRateWindowJudgesEachFrameByItsOwnRefreshRate() {
+        // 真机窗口实例：`disp=120Hz75%+60Hz24%` 时旧实现报 slow=37/243，
+        // 而那 24% 的 60Hz 帧标准帧长就是 16ms > 15ms 阈值，一帧不落全被记成慢帧。
+        val w = FrameJankWindow()
+        repeat(180) { w.add(durMs = 8, surface = "workspace", refreshHz = 120) }
+        repeat(60) { w.add(durMs = 16, surface = "workspace", refreshHz = 60) }
+        val s = w.summarize()
+
+        assertEquals("60Hz 的 16ms 是标准帧，不得计慢", 0, s.slowCount)
+        assertEquals(240, s.frameCount)
+    }
+
+    @Test
+    fun mixedRateWindowStillCatchesTheRealStallOnTheSlowerRate() {
+        // 反向：不能因为「多口径」就把 60Hz 下的真长帧一起放过（阈值分支写错成恒 31 或恒 15 都会红）
+        val w = FrameJankWindow()
+        repeat(100) { w.add(durMs = 8, surface = "workspace", refreshHz = 120) }
+        repeat(100) { w.add(durMs = 16, surface = "workspace", refreshHz = 60) }
+        // 120Hz 口径下 40ms 是慢帧（>15）；60Hz 口径下 40ms 也是慢帧（>31）
+        repeat(2) { w.add(durMs = 40, surface = "workspace", refreshHz = 120) }
+        repeat(3) { w.add(durMs = 40, surface = "workspace", refreshHz = 60) }
+        val s = w.summarize()
+
+        assertEquals(5, s.slowCount)
+        assertEquals("逐界面分解必须与总数自洽", 5, s.surfaces.sumOf { it.slowCount })
+        assertEquals(
+            "多口径窗口要能点名每口径各自的慢帧数",
+            mapOf(120 to 2, 60 to 3),
+            s.slowByRate,
+        )
+    }
+
+    @Test
+    fun singleRateWindowHasExactlyOneRateEntry() {
+        // 单口径窗口只有一种阈值，读数不应退化成多行噪音
+        val w = FrameJankWindow()
+        repeat(50) { w.add(durMs = 8, surface = "workspace", refreshHz = 120) }
+        repeat(4) { w.add(durMs = 40, surface = "workspace", refreshHz = 120) }
+        assertEquals(4, w.summarize().slowCount)
+        assertEquals(mapOf(120 to 4), w.summarize().slowByRate)
+    }
+
+    @Test
     fun emptyWindowSummarizesWithoutCrashing() {
         val s = FrameJankWindow().summarize()
         assertEquals(0, s.frameCount)

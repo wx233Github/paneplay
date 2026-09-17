@@ -98,10 +98,17 @@ object FrameJankSampler {
             // 显示刷新率分布：只用 p50 帧耗时推不出「模式是否稳定」，这里直接给逐帧采样结果
             val disp = s.rateDistribution
                 .joinToString("+") { (hz, count) -> "${hz}Hz${count * 100 / s.frameCount}%" }
+            // 多刷新率口径的窗口里阈值不唯一（LTPO 在进/退播放页会掉 60Hz），所以除了主口径
+            // 的 threshold=，另报各口径下的慢帧数：`slow=4/281 threshold=15ms slow@60=0`。
+            // 不报的话「slow 里有多少是被错阀的 60Hz 标准帧」只能靠事后估算。
+            val byRate = if (s.slowByRate.size <= 1) "" else s.slowByRate.entries
+                .sortedByDescending { it.value }
+                .joinToString(" ") { "slow@${it.key}Hz=${it.value}" }
             RuntimeLog.log(
                 "frame ui=${"%.0f".format(fps)}fps(${s.effectiveRefreshHz}Hz) " +
                     "p50=${s.p50} p90=${s.p90} p99=${s.p99} " +
                     "max=${s.maxMs} slow=${s.slowCount}/${s.frameCount} threshold=${s.slowThresholdMs}ms " +
+                    (if (byRate.isEmpty()) "" else "$byRate ") +
                     "heap=${usedMb}M/${maxMb}M" +
                     " disp=$disp" + if (surfaces.isEmpty()) "" else " | $surfaces",
             )
@@ -143,8 +150,15 @@ object FrameJankSampler {
 internal class FrameJankWindow {
     private var frameCount = 0
     private val buckets = IntArray(BUCKET_COUNT)
-    /** 每界面一张直方图：慢帧数按本窗阈值逐界面算，采样时不算 */
-    private val surfaceBuckets = HashMap<String, IntArray>()
+    /**
+     * 每「界面 × 刷新率」一张直方图。
+     *
+     * ⚠ 慢帧必须**按该帧自己的刷新率**判，不能按整窗主导刷新率判：LTPO 面板在进/退播放页
+     * 那两拍会掉到 60Hz，而 60Hz 的标准帧长是 16.6ms——用整窗 120Hz 的阈值（15ms）去判，
+     * 每一帧 60Hz 标准帧都被记成慢帧。真机日志里 `slow=37/243 disp=120Hz75%+60Hz24%`
+     * 与 `slow=34/248 disp=120Hz83%+60Hz16%` 正是这种窗口，而它们恰好就是入场动画那两拍。
+     */
+    private val rateBuckets = HashMap<Int, HashMap<String, IntArray>>()
     /** 逐帧实际刷新率采样：判定「显示是否稳定」，而不是每次切模式时蹦一下 */
     private val observedRates = HashMap<Int, Int>()
 
@@ -152,9 +166,14 @@ internal class FrameJankWindow {
         val bucket = durMs.coerceIn(0, BUCKET_COUNT - 1)
         frameCount++
         buckets[bucket]++
-        surfaceBuckets.getOrPut(surface) { IntArray(BUCKET_COUNT) }[bucket]++
+        rateBuckets.getOrPut(refreshHz) { HashMap() }
+            .getOrPut(surface) { IntArray(BUCKET_COUNT) }[bucket]++
         if (refreshHz > 0) observedRates[refreshHz] = (observedRates[refreshHz] ?: 0) + 1
     }
+
+    /** 该刷新率下的慢帧阈值；无采样（0）时回退到 60Hz 口径。 */
+    private fun thresholdFor(refreshHz: Int): Int =
+        slowThresholdMs((refreshHz.takeIf { it > 0 } ?: FALLBACK_REFRESH_HZ.toInt()).toFloat())
 
     fun summarize(): Summary {
         val hz = observedRates.maxByOrNull { it.value }?.key?.takeIf { it > 0 }
@@ -162,15 +181,25 @@ internal class FrameJankWindow {
         // 切刷新率的窗口（正好是进/退播放页那两拍）系统性失真。
         val effectiveHz = hz ?: FALLBACK_REFRESH_HZ.toInt()
         val threshold = slowThresholdMs(effectiveHz.toFloat())
-        val surfaces = surfaceBuckets.entries
-            .map { (tag, hist) ->
-                SurfaceStat(
+        // 逐帧按自身刷新率判慢，再按界面归并
+        val surfaceStats = HashMap<String, SurfaceStat>()
+        // 只报有慢帧的刷新率口径，供读数自证（多口径窗口下阈值不唯一）
+        val slowByRate = HashMap<Int, Int>()
+        for ((rate, surfaces) in rateBuckets) {
+            val th = thresholdFor(rate)
+            for ((tag, hist) in surfaces) {
+                val slow = (th + 1 until BUCKET_COUNT).sumOf { hist[it] }
+                val maxMs = hist.indexOfLast { it > 0 }.coerceAtLeast(0)
+                if (slow > 0) slowByRate[rate] = (slowByRate[rate] ?: 0) + slow
+                val prev = surfaceStats[tag]
+                surfaceStats[tag] = SurfaceStat(
                     tag = tag,
-                    slowCount = (threshold + 1 until BUCKET_COUNT).sumOf { hist[it] },
-                    maxMs = hist.indexOfLast { it > 0 }.coerceAtLeast(0),
+                    slowCount = (prev?.slowCount ?: 0) + slow,
+                    maxMs = maxOf(prev?.maxMs ?: 0, maxMs),
                 )
             }
-            .sortedByDescending { it.slowCount }
+        }
+        val surfaces = surfaceStats.values.sortedByDescending { it.slowCount }
         return Summary(
             frameCount = frameCount,
             p50 = percentile(0.50),
@@ -183,6 +212,7 @@ internal class FrameJankWindow {
             // 打印用值：与阈值同源（见上）。无实测刷新率时回落 60Hz。
             effectiveRefreshHz = effectiveHz,
             surfaces = surfaces,
+            slowByRate = slowByRate,
             rateDistribution = observedRates.entries
                 .sortedByDescending { it.value }
                 .take(2)
@@ -193,7 +223,7 @@ internal class FrameJankWindow {
     fun reset() {
         frameCount = 0
         buckets.fill(0)
-        surfaceBuckets.clear()
+        rateBuckets.clear()
         observedRates.clear()
     }
 
@@ -227,6 +257,13 @@ internal class FrameJankWindow {
          */
         val effectiveRefreshHz: Int,
         val surfaces: List<SurfaceStat>,
+        /**
+         * 各刷新率口径下的慢帧数（只含有慢帧的口径）。
+         *
+         * 关掉「用整窗主导 Hz 判每一帧」之后，一个窗口里可能同时有 120Hz 与 60Hz 两种
+         * 阈值，单报一个 `threshold=` 会再次变成误导——这张表就是让读数自证来源。
+         */
+        val slowByRate: Map<Int, Int>,
         val rateDistribution: List<Pair<Int, Int>>,
     )
 
