@@ -742,3 +742,33 @@ t=900  onAnimationEnd → onDone() = performBack()
 ① 预热在 IO 线程写、主线程读，普通 HashMap 并发扩容会 rehash 成环；
 ② 显示名**允许为 null**，用「查出来是 null 就重查」等于 null 永不入缓存、缓存形同虚设。
 改 `Collections.synchronizedMap`（不用 `ConcurrentHashMap`——它不接受 null 值）+ `containsKey` 判命中。
+
+## 2026-09-17 11:40 真机报「直接进不去播放页了」——上轮 P0 修复自己造成的回归
+
+用户装机后报「直接进不去了播放页了」。日志 `flip: enter start` 有、**`enter end` 一次都没有**：
+
+```
+11:40:36.260  flip: enter start dur=420ms   ← 进入播放页
+11:40:40.519  flip: fling ...               ← 用户只能靠返回手势出来
+```
+
+`beginEntryAnimation()` 只剩「把进度置成 1f（页面在整屏外）」，**没有任何人再把它动画回 0**。
+上一轮为消灭「两个写者」把 `LaunchedEffect` 里的重复 `ValueAnimator` 删掉，**却忘了把动画本体
+搬进 `beginEntryAnimation`**——两半拆开、各留一处，等于把动画整个删掉。
+
+不可自愈是这次最要命的地方：再点一次视频时 `appDestination` 已是 `COMPARE`，
+`enteringFromAnotherPage` 恒 false → 不再启动动画 → 永久停在屏外。
+
+**门为什么没拦住**：旧门判的是「`entryProgress` 写入点恰好 2 处」。删掉动画后恰好剩
+「置起点 1 处 + 回项目库复位 1 处」= 2 处，**全绿**。教训：数量类判据只能发现「多了一个写者」，
+发现不了「唯一的写者少做了一半」。改成结构性判据——置起点与「动画回就位」必须在**同一个成员**里、
+且 `enter start` / `enter end` 两条读数成对。反向实验（把动画本体再删一次）实测变红。
+
+配套两处：① `LaunchedEffect(PROJECTS)` 复位时要连动画一起 `cancel()`，否则下一帧照旧把值写回来；
+② `onAnimationCancel` 后 Android **仍会**调 `onAnimationEnd`，用 `cancelled` 把「被打断」与「真跑完」
+分开——否则「start/end 成对」这条回归探针会被重入时的假 end 蒙过去。
+
+**假阳性第 5 次**：新门判「`LaunchedEffect(appDestination)` 里不得有 `ValueAnimator`」时，
+匹配到了我自己刚写的那句注释（「只清进度的话，在跑的那只 ValueAnimator…」）→ 加 `code()`
+先剥整行注释再判。顺带踩一个 Kotlin 坑：**块注释可嵌套**，KDoc 正文里写块注释起始符
+会让整个文件变成未闭合注释（`e: Missing '}'` / `Unclosed comment`）。

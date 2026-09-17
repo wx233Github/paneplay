@@ -19,6 +19,22 @@ class SettingsOverlayWiringTest {
     private val main get() = File("src/main/java/com/example/videocompare/MainActivity.kt").readText()
 
     /**
+     * 剥掉**整行注释**后的源码。
+     *
+     * ⚠ 本项目已被这类假阳性骗过五次：判字符串时匹配到了注释本身。
+     * 最典型的一次就是下面的 `LaunchedEffect(appDestination)` 里不得有 `ValueAnimator`——
+     * 代码里已经把动画删掉了，却因为旁边一句「只清进度的话，在跑的那只 ValueAnimator …」
+     * 的注释而报红。注释里引用标识符是**正常的**，所以判据必须先剥注释。
+     * 只剥整行（以行注释符或块注释符开头的行），不碰行内 `//`：那会误削带 URL 的字符串。
+     */
+    private fun code(src: String): String = src
+        .lines()
+        .joinToString("\n") { line ->
+            val t = line.trimStart()
+            if (t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")) "" else line
+        }
+
+    /**
      * 设置页的底层暗化层必须叠 `settingsOpen`。
      *
      * 这一层是**独立于设置页之外**画的（`AnimatedVisibility` 消失后它照样在组合里），
@@ -55,23 +71,59 @@ class SettingsOverlayWiringTest {
             ).containsMatchIn(src),
         )
         assertTrue("进入动画起点只允许一处实现", Regex("private fun beginEntryAnimation\\(\\)").findAll(src).count() == 1)
-        // ⚠ 本门原先只判到上面三条，抓不到真机上真正发生的那件事：**进入进度有两个写者**。
-        // `loadVideos` 为了「不闪一帧」改成同拍置位之后，`LaunchedEffect(appDestination)` 里
-        // 那份 `ValueAnimator` 没删，于是两处各起一个动画、往同一个 `entryProgress` 写：
-        // 真机日志 `flip: enter start` 出现 4 次、`enter end` 只有 2 次 —— 第二个动画把
-        // progress 重设回 1，页面「滑到 65% 啪一下弹回屏外」，再抖动、再被先结束的那个硬切。
-        // 所以这里按「谁可以写 entryProgress」判，而不是只判函数存在。
-        val progressWriters = Regex("entryProgress\\.floatValue\\s*=").findAll(src).count()
+        // ⚠ 本门原先只判到上面三条 + 「entryProgress 写入点恰好 2 处」，结果**没拦住真机事故**：
+        // 把那两份动画合并成「只留一个写者」时，若把动画本体一起删掉，写入点恰好只剩
+        // 「置起点 1 处 + 回项目库复位 1 处」= 2 处，旧门全绿，而进度被永久钉在 1
+        // （页面停在屏外、且 `appDestination` 已是 COMPARE 救不回来）——
+        // 真机症状「直接进不去播放页了」，日志证据「`flip: enter start` 有、`enter end` 一次都没有」。
+        //
+        // 教训：数量类判据只能发现「多了一个写者」，发现不了「唯一的写者少做了一半」。
+        // 所以改成结构性判据：**置起点与「动画回就位」必须在同一个持有者里**，
+        // 且 start/end 两条读数必须成对。
+        val entryBody = memberBody(src, "beginEntryAnimation")
         assertTrue(
-            "entryProgress 的写入点只允许 2 处（beginEntryAnimation 置起点 + 回项目库复位），实际 $progressWriters 处" +
-                "——多出来的一定是 LaunchedEffect 里那份重复动画",
-            progressWriters == 2,
+            "beginEntryAnimation 必须自己持有把进度动画回 0 的 ValueAnimator" +
+                "（只有「置起点」而没有它 = 页面永久停在屏外）",
+            entryBody.contains("ValueAnimator.ofFloat(1f, 0f)"),
         )
+        assertTrue(
+            "beginEntryAnimation 的动画必须用 addUpdateListener 写 entryProgress",
+            Regex("addUpdateListener \\{ entryProgress\\.floatValue").containsMatchIn(entryBody),
+        )
+        assertTrue(
+            "进入动画的 start / end 两条读数必须成对在同一处（只有 start = 又回到了那场回归）",
+            entryBody.contains("flip: enter start") && entryBody.contains("flip: enter end"),
+        )
+        // 通用规则：**每一处**「把进入进度置到起点」都必须与 ValueAnimator 在同一个成员体内。
+        // 这条能抓住「起点在此、动画在别处」的任何再犯（无论叫不叫 beginEntryAnimation）。
+        Regex("entryProgress\\.floatValue = 1f").findAll(src).forEach { m ->
+            val from = src.lastIndexOf("\n    private ", m.range.first)
+            val to = src.indexOf("\n    private ", m.range.last + 1)
+            val owner = src.substring(if (from > 0) from else 0, if (to > 0) to else src.length)
+            assertTrue(
+                "置起点 entryProgress = 1f 的那个成员里必须有 ValueAnimator" +
+                    "（否则没人把它动画回 0，页面停在屏外）",
+                owner.contains("ValueAnimator"),
+            )
+        }
         assertTrue(
             "LaunchedEffect(appDestination) 里不得再起 ValueAnimator（进入动画只允许一个写者）",
             !Regex("LaunchedEffect\\(appDestination\\)\\s*\\{[^}]*ValueAnimator", RegexOption.DOT_MATCHES_ALL)
-                .containsMatchIn(src),
+                .containsMatchIn(code(src)),
         )
+    }
+
+    /**
+     * 取 MainActivity 里某个**成员函数**的函数体（成员缩进 4 空格，到下一个成员声明为止）。
+     *
+     * 不能沿用下面 `bodyOf` 的 `\nprivate fun ` 切法：那是给顶层 private fun 用的，
+     * MainActivity 的成员都带缩进，切不出来。
+     */
+    private fun memberBody(src: String, fn: String): String {
+        val i = src.indexOf("private fun $fn(")
+        assertTrue("找不到成员函数 $fn", i >= 0)
+        val j = src.indexOf("\n    private ", i + 10)
+        return src.substring(i, if (j > 0) j else src.length)
     }
 
     /**

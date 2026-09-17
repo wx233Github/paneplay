@@ -510,7 +510,7 @@ class MainActivity : ComponentActivity() {
      * 「进入播放页/检查页」的入场进度（1=完全在屏外右侧，0=完全就位）。
      *
      * 与 [predictiveProgress] 分开持有：那个是返回预测状态机驱动的（手势 + 提交 + 复位配对），
-     * 复用它会让两套状态互相复位。这里只由 [LaunchedEffect] 驱动一次，纯入场用。
+     * 复用它会让两套状态互相复位。这里只由 [beginEntryAnimation] 驱动一次，纯入场用。
      */
     private val entryProgress = androidx.compose.runtime.mutableFloatStateOf(0f)
 
@@ -525,22 +525,62 @@ class MainActivity : ComponentActivity() {
      */
     private var entryActive by mutableStateOf(false)
 
+    /** 进入动画的句柄（进位动画的唯一持有者，见 [beginEntryAnimation]）。 */
+    private var entryAnim: android.animation.ValueAnimator? = null
+
     /**
-     * 立刻把「进入动画」置到起点（进度 1 = 页面在整屏外）。
+     * 起「进入播放页」的入场动画：从右缘整屏滑入。
      *
-     * ⚠ 必须在**改 `appDestination` 的同一拍**调用，不能只靠下面那个 `LaunchedEffect`：
-     * effect 在组合**之后**才跑，于是变化的那一帧会先以 identity（x=0，整页已就位）画一次，
-     * 下一帧才跳到屏外开始滑入 —— 真机看到的就是「从项目页进入播放页会闪一下」。
+     * ⚠ 本函数必须**同时**做两件事：① 立刻把进度置到起点（1 = 页面在整屏外）；
+     * ② **自己持有把进度动画回 0 的那只 `ValueAnimator`**。
+     *
+     * 只剩 ① 是本项目踩过的机型级事故：曾为了「不闪一帧」在改 `appDestination` 的同拍调用本
+     * 函数，却把动画本体留在 `LaunchedEffect(appDestination)` 里，于是有两处各起一个动画；
+     * 随后又为「只留一个写者」把 `LaunchedEffect` 里那份删掉，**却忘了把动画搬进来** ——
+     * 结果进度被永久钉在 1（页面停在屏外），且因为 `appDestination` 已是 COMPARE、
+     * `enteringFromAnotherPage` 恒 false，再点也救不回来。真机症状 = 「直接进不去播放页了」，
+     * 日志证据 = `flip: enter start` 有、`enter end` 一次都没有。
+     *
+     * 「置起点」与「动画回就位」是一件事的两半，必须同一个持有者，任何一半单独存在都是缺陷。
+     * 取值与曲线复用 [com.example.videocompare.navigation.PredictiveBackMotion]（与设置页进场、
+     * 子页点击进入同一条曲线），不另造。
      */
     private fun beginEntryAnimation() {
+        // ⚠ 顺序不能反：cancel 会触发旧动画的 onAnimationEnd（把进度归 0、卸图层），
+        // 所以必须**先 cancel 再置起点**；反过来写会被那一下归零抹掉起点，
+        // 表现就变成「没有进入动画」（或从半路开始滑）。
+        entryAnim?.cancel()
         entryProgress.floatValue = 1f
         entryActive = true
         // 归入 flip: 族（与 fling/settle/commit/reset 同前缀）：用户报「进入播放页动画卡顿」，
         // 下次日志里这两行的时间戳就是动画区间，直接与 `frame ... | workspace` 的
         // 慢帧数/最慢帧对齐，不必再靠「哪个窗口慢」反推。
+        // ⚠ 首行必须**同时**出现在同一份日志里（见上面注释：只有 start 没有 end = 回归）。
         RuntimeLog.log(
             "flip: enter start dur=${com.example.videocompare.navigation.PredictiveBackMotion.ENTER_DURATION_MS}ms",
         )
+        entryAnim = android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = com.example.videocompare.navigation.PredictiveBackMotion.ENTER_DURATION_MS
+            interpolator = com.example.videocompare.navigation.PredictiveBackMotion.enterInterpolator()
+            addUpdateListener { entryProgress.floatValue = it.animatedValue as Float }
+            // ⚠ Android 在 cancel 之后**仍会**调 onAnimationEnd，所以「被打断的动画」也会走到下头。
+            // 用 cancelled 把两者分开：`enter end` 必须**只**代表「真的跑完了」，
+            // 否则「start / end 成对」这条判断（本项目的回归探针）会被重入时的假 end 蒙过去。
+            // 归位与卸图层两件事无论如何都要做（重入时调用方也会再置起点，幂等）。
+            var cancelled = false
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    entryProgress.floatValue = 0f
+                    entryActive = false
+                    if (!cancelled) RuntimeLog.log("flip: enter end")
+                }
+            })
+            start()
+        }
     }
 
     /**
@@ -1195,6 +1235,10 @@ class MainActivity : ComponentActivity() {
                 // 观感就是用户报的「进入播放页的动画有些卡顿」——所以进入进度**只允许一个写者**。
                 androidx.compose.runtime.LaunchedEffect(appDestination) {
                     if (appDestination == AppDestination.PROJECTS) {
+                        // 连动画一起停：只清进度的话，在跑的那只 ValueAnimator
+                        // 下一帧还会把 1f→0f 的值写回来（与设置页 closeSettings 同款处理）。
+                        entryAnim?.cancel()
+                        entryAnim = null
                         entryProgress.floatValue = 0f
                         entryActive = false
                     }
