@@ -37,3 +37,5 @@ ERROR_CODE_UNSPECIFIED
 PROJECT_DOC_MAX_BYTES
 DEFAULT_PROJECT_DOC_MAX_BYTES
 project_doc_max_bytes
+# —— 本仓工具脚本内的变量名（文档点名，不在 app/src）——
+DOCS

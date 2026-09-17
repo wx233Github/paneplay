@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# 文档-代码一致性检查：AGENTS.md 里点名的东西必须真的还存在。
+# 文档-代码一致性检查：AGENTS.md 及下沉明细里点名的东西必须真的还存在。
 #
 # 为什么需要：审查发现的失效条目（缓冲值写成已废的 50s、已删的「打点」、
 # 已删的测试被当作现役门、主语丢失的残句）没有任何机制能自动发现，只能靠人翻代码比对。
 # 本脚本把「能机器判的那部分」固化下来：每类都对应一次真实踩过的坑。
 #
 # 用法：tools/agents_doc_check.sh [AGENTS.md 路径]
+# 检查对象 = 根 AGENTS.md + DOCS 数组里的下沉明细（docs/rules-*.md）；新增下沉文件须加进 DOCS。
 # 退出码：0 = 全部通过；1 = 有失效项（逐条打印）。
 
 set -uo pipefail
@@ -13,6 +14,9 @@ set -uo pipefail
 DOC=${1:-AGENTS.md}
 cd "$(dirname "$0")/.." || exit 2
 ALLOW=tools/agents_doc_allowlist.txt
+# 下沉明细：约束按主题拆到 docs/ 后，全部检查必须对「整套文档」生效，
+# 否则拆出去的那半再也无人校验（「未读 = 不生效」不该变成「未读 = 没人查」）。
+DOCS=("$DOC" docs/rules-playback.md docs/rules-ui.md)
 fail=0
 pass=0
 
@@ -20,6 +24,7 @@ bad() { printf '\342\235\214 %s\n' "$*"; fail=$((fail + 1)); }
 ok() { pass=$((pass + 1)); }
 
 [ -f "$DOC" ] || { echo "找不到 $DOC"; exit 2; }
+for d in "${DOCS[@]}"; do [ -f "$d" ] || { echo "找不到下沉文档 $d"; exit 2; }; done
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -34,11 +39,11 @@ while read -r t; do
     if grep -rqE "class[[:space:]]+$t\b" --include=*.kt app/src; then continue; fi
     if [ -f "$ALLOW" ] && grep -qxF "$t" "$ALLOW"; then continue; fi   # 已删测试的回顾性引用走白名单
     bad "文档引用的测试不存在：$t"
-done < <(grep -oE '`[A-Z][A-Za-z0-9_]*Test`' "$DOC" | tr -d '`' | sort -u)
+done < <(cat "${DOCS[@]}" | grep -oE '`[A-Z][A-Za-z0-9_]*Test`'  | tr -d '`' | sort -u)
 
 # ── 2. 反引号里的标识符必须能在源码里找到 ─────────────────────
 # 白名单放外部工具/系统名/Gradle 配置等本就不在 app/src 的东西。
-grep -oE '`[A-Za-z_][A-Za-z0-9_.]{2,}`' "$DOC" | tr -d '`' | sort -u > "$tmp/doc_ids"
+cat "${DOCS[@]}" | grep -oE '`[A-Za-z_][A-Za-z0-9_.]{2,}`'  | tr -d '`' | sort -u > "$tmp/doc_ids"
 grep -rhoE '[A-Za-z_][A-Za-z0-9_]*' --include=*.kt app/src | sort -u > "$tmp/code_ids"
 if [ -f "$ALLOW" ]; then
     grep -vE '^\s*(#|$)' "$ALLOW" | sed 's/[[:space:]]*#.*//' | grep -vE '^\s*$' | sort -u > "$tmp/allow" || true
@@ -71,7 +76,7 @@ done < <(comm -23 "$tmp/doc_ids" "$tmp/code_ids")
 while IFS='|' read -r label docpat file codepat; do
     [ -z "${label// }" ] && continue
     case "$label" in \#*) continue ;; esac
-    grep -qE "$docpat" "$DOC" || bad "常量[$label]：文档里找不到「$docpat」"
+    grep -qE "$docpat" "${DOCS[@]}" || bad "常量[$label]：文档里找不到「$docpat」"
     grep -qE "$codepat" "app/src/main/java/com/example/videocompare/$file" \
         || bad "常量[$label]：$file 里找不到「$codepat」"
     ok
@@ -106,7 +111,7 @@ TABLE
 DELETED_RE='已删|删除|移除|废弃|作废|不再|历史上|曾经的'
 while read -r sym; do
     [ -z "$sym" ] && continue
-    hits=$(grep -nF "$sym" "$DOC" | grep -vE "$DELETED_RE" || true)
+    hits=$(grep -nHF "$sym" "${DOCS[@]}" | grep -vE "$DELETED_RE" || true)
     if [ -n "$hits" ]; then
         while IFS= read -r line; do
             bad "文档把已删除的符号当现役引用：$sym → $(printf '%s' "$line" | cut -c1-100)"
@@ -132,11 +137,15 @@ BLACKLIST
 
 # 体积门（软提示，不参与 fail）：32KiB 是 Codex 的 AGENTS.md 硬截断线（超了整段指令静默丢弃），
 # 150 行是注意力预算的经验值。见 https://github.com/openai/codex/issues/7138
+# 体积门只算常驻根文件：Codex 只截断根 AGENTS.md，下沉明细不进常驻预算。
+# 但明细过大意味着「一次触发的必读量」没降下来，故单独提示。
 BYTES=$(wc -c < "$DOC")
 LINES=$(wc -l < "$DOC")
+DETAIL_BYTES=$(cat "${DOCS[@]:1}" | wc -c)
 if [ "$BYTES" -gt 32768 ] || [ "$LINES" -gt 150 ]; then
-    printf '⚠ 体积：%s 行 / %s B（建议 ≤150 行、硬门 32KiB）——审核有没有「史书」混进来，而非删判据\n' "$LINES" "$BYTES"
+    printf '⚠ 体积：根文件 %s 行 / %s B（建议 ≤150 行、硬门 32KiB）——审核有没有「史书」混进来，而非删判据\n' "$LINES" "$BYTES"
 fi
+printf 'ℹ 常驻根 %s B（进 Codex 预算）；下沉明细 %s B（按主题按需读，不进常驻）\n' "$BYTES" "$DETAIL_BYTES"
 
 if [ "$fail" -eq 0 ]; then
     echo "✅ AGENTS.md 与代码一致（$pass 项检查通过）"
