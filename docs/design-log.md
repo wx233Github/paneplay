@@ -653,3 +653,48 @@ t=900  onAnimationEnd → onDone() = performBack()
 
 「回到上次播放没有对同步模式的独立视频处理」是上一轮（第六轮）的反馈项，本轮未复现、
 未取证，也不在本次三条之内——根因未确认前不猜改（全局 §5）。留待有日志/复现路径时再定位。
+
+### 设置页进场动画（2026-09-17）
+
+原先打开设置只有 `AnimatedVisibility` 的默认淡入，在 4 路视频之上读起来像「突然盖上来」。
+补一条**从右缘整屏滑入**，取值与曲线直接复用 `PredictiveBackMotion`：这正是本项目
+「点进子页」已定的动画语言（`slideInHorizontally(initialOffsetX = { it })` + 420ms 减速 +
+`enterInterpolator`），设置页作为同级整屏页不该另起一条曲线。
+
+三个持有量分开，互不复位：
+
+| 量 | 驱动 |
+|---|---|
+| `settingsPredictiveProgress` / `settingsPredictiveFling` | 手势跟手 + 提交补完（离场） |
+| `settingsEntryProgress` / `settingsEntryActive` | 进场那一次动画 |
+
+复用离场那对会让两套状态互相复位（二级页的 `subProgress`/`subEntering` 也是同样理由）。
+组合期只读 `settingsEntryActive` 布尔量，浮点值只在 `graphicsLayer` 绘制期读——
+与工作区那条铁律同源，否则动画每帧重组整个覆盖层。
+
+`closeSettings()` 里补一句 cancel：进场动画若还在跑，退场淡出会带着「整屏外」的位移走，
+观感像又滑了一下；停掉并归位后，退场回到纯淡出（与原行为一致）。
+
+### 「项目页进播放页动画卡顿」——候选定位（尚未取证）
+
+用户报的是**已经装了「组合期不读浮点」那一版**之后的卡顿，所以上一轮那个修复没吃干净。
+读代码得到三个候选，都在动画起始的那几帧里，但**是哪一条占主导、现在无从判定**：
+
+| 候选 | 依据 |
+|---|---|
+| 同一拍有 39 条同步语句 | `beginEntryAnimation()`（L2013）到 `lifecycleScope.launch`（L2053）之间实测 39 条，含 5 个集合 `clear()`、`SeekPreviewCache.clearAndRecycle()`、`coordinator.setActiveSources(emptySet())` |
+| 4 路 `player.stop() + clearMediaItems()` | 同段末尾，主线程、每路都要拆解码/表面 |
+| 整个 `CompareScreen` 首次套上 `graphicsLayer` | `flipActive` 从 false 翻 true 会把含 4 个 PlayerView 的整棵子树重新渲染进一个图层，且正好与两路 4K60 起播叠在一起 |
+
+**上一轮的日志不能用来定这个案**：`guanlan-runtime-log_0916-2303.txt` 里 `flip:` 行数为 0
+（进入动作没被录到），`workspace n=71` 那些窗口对应的是已进页后的操作。
+所以这一轮只补取证手段，不改实现（全局 §5：根因不明禁止直接实施修复）：
+
+- `beginEntryAnimation()` / 动画结束各落一行 `flip: enter start dur=…ms` / `flip: enter end`，
+  归入既有 `flip:` 族 —— 下次日志里这两行的时间戳就是动画区间，直接与
+  `frame ui=… | workspace n=… max=…` 的慢帧数对齐，不必再靠「哪个窗口慢」反推。
+
+进场与退场在 `AnimatedVisibility` 上**不再叠 BUFF 淡入**：位移已承担动画，再叠淡入会在头
+150ms 把半透明整页压在 4 路视频上（观感发虚）。参考实现的 `slideInHorizontally` 本身不淡入，
+工作区那只也是 `alpha = 1f`。退场保持淡出不变。门 `settingsEntryAnimationIsWiredAndGuarded`
+第三条锁这一点（本项目在「scrim 与首页 alpha 两条通路同时开 = 双倍压暗」上已踩过一次，同类收口）。

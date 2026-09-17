@@ -57,6 +57,44 @@ class SettingsOverlayWiringTest {
         assertTrue("进入动画起点只允许一处实现", Regex("private fun beginEntryAnimation\\(\\)").findAll(src).count() == 1)
     }
 
+    /**
+     * 设置页的进场动画：`openSettings()` 必须起动画，且位移只在动画期间挂。
+     *
+     * 两条都是编译期管不到的：
+     * ① 只写「有 `beginSettingsEntryAnimation()` 这个函数」证明不了有人调它
+     *    （本项目已踩过「只出图不判」「只判声明处」两类空门）；
+     * ② 位移若无条件挂，静止时 `p` 停在 1 → 整页被推到屏幕右缘之外，
+     *    打开设置会看到**一整屏空白**（`backgroundShiftPx` 那处就是这么踩的，
+     *    出图门报「这一列找不到卡片色」才暴露）。
+     */
+    @Test
+    fun settingsEntryAnimationIsWiredAndGuarded() {
+        val src = main
+        assertTrue(
+            "openSettings() 必须起进场动画",
+            Regex(
+                "settingsOpen = true\\s*\\n\\s*beginSettingsEntryAnimation\\(\\)",
+                RegexOption.DOT_MATCHES_ALL,
+            ).containsMatchIn(src),
+        )
+        assertTrue(
+            "进场位移必须被 settingsEntryActive 守住（否则静止时整页在屏外 = 空白）",
+            Regex(
+                "if \\(settingsEntryActive\\) \\{\\s*\\n\\s*com\\.example\\.videocompare\\.navigation\\.PredictiveBackMotion\\s*\\n?\\s*\\.foregroundShiftPx\\(settingsEntryProgress",
+                RegexOption.DOT_MATCHES_ALL,
+            ).containsMatchIn(src),
+        )
+        assertTrue("进场动画只允许一处实现", Regex("private fun beginSettingsEntryAnimation\\(\\)").findAll(src).count() == 1)
+        // 位移 + 淡入同时挂 = 双倍动画（头 150ms 半透明整页压在 4 路视频上，观感发虚）。
+        // 本项目在「scrim 与首页 alpha 两条通路同时开 → 双倍压暗」上已踩过一次，同类收口。
+        assertTrue(
+            "进场不得再叠淡入（位移已承担动画）",
+            Regex(
+                "visible = settingsOpen,\\s*\\n\\s*(//[^\\n]*\\n\\s*)*enter = androidx\\.compose\\.animation\\.EnterTransition\\.None",
+            ).containsMatchIn(src),
+        )
+    }
+
     @Test
     fun overlayCloseGoesThroughCloseSettings() {
         val src = main

@@ -528,6 +528,53 @@ class MainActivity : ComponentActivity() {
     private fun beginEntryAnimation() {
         entryProgress.floatValue = 1f
         entryActive = true
+        // 归入 flip: 族（与 fling/settle/commit/reset 同前缀）：用户报「进入播放页动画卡顿」，
+        // 下次日志里这两行的时间戳就是动画区间，直接与 `frame ... | workspace` 的
+        // 慢帧数/最慢帧对齐，不必再靠「哪个窗口慢」反推。
+        RuntimeLog.log(
+            "flip: enter start dur=${com.example.videocompare.navigation.PredictiveBackMotion.ENTER_DURATION_MS}ms",
+        )
+    }
+
+    /**
+     * 设置页的**进场**进度（1 = 整屏在右缘之外，0 = 就位）。与离场用的
+     * [settingsPredictiveProgress] 分开持有：那个由手势/提交/复位配对驱动，
+     * 复用它会让两套状态互相复位（二级页那对也是同样理由）。
+     */
+    private val settingsEntryProgress = androidx.compose.runtime.mutableFloatStateOf(1f)
+
+    /** 进场图层是否已挂（组合期只读它；浮点值只在 graphicsLayer 绘制期读）。 */
+    private var settingsEntryActive by mutableStateOf(false)
+    private var settingsEntryAnim: android.animation.ValueAnimator? = null
+
+    /**
+     * 打开设置页的进场动画：从右缘整屏滑入。
+     *
+     * 取值与曲线直接复用 [com.example.videocompare.navigation.PredictiveBackMotion]：
+     * 「点进子页」那套（`slideInHorizontally(initialOffsetX = { it })` + 420ms 减速）
+     * 是本项目已定的动画语言，设置页作为同级整屏页不该另起一条曲线。
+     * 原先只靠 `AnimatedVisibility` 的默认淡入，在 4 路视频之上读起来像「突然盖上来」。
+     *
+     * ⚠ 与 `openSettings()` 里那处「作废在跑的关页补间」是两件事：关页补间写的是
+     * `settingsPredictiveProgress`，这里写的是 `settingsEntryProgress`（互不干扰）。
+     */
+    private fun beginSettingsEntryAnimation() {
+        settingsEntryAnim?.cancel()
+        settingsEntryProgress.floatValue = 1f
+        settingsEntryActive = true
+        settingsEntryAnim = android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = com.example.videocompare.navigation.PredictiveBackMotion.ENTER_DURATION_MS
+            interpolator = com.example.videocompare.navigation.PredictiveBackMotion.enterInterpolator()
+            addUpdateListener { settingsEntryProgress.floatValue = it.animatedValue as Float }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    // 结束即归位并卸图层：静置时零成本（与工作区那只同款）
+                    settingsEntryActive = false
+                    settingsEntryProgress.floatValue = 0f
+                }
+            })
+            start()
+        }
     }
 
     /** 提交动画代际：await 期间若被新手势/新提交接管，旧的待启动画作废 */
@@ -1145,6 +1192,7 @@ class MainActivity : ComponentActivity() {
                         addListener(object : android.animation.AnimatorListenerAdapter() {
                             override fun onAnimationEnd(animation: android.animation.Animator) {
                                 entryActive = false
+                                RuntimeLog.log("flip: enter end")
                             }
                         })
                         start()
@@ -1778,7 +1826,11 @@ class MainActivity : ComponentActivity() {
                 }
                 androidx.compose.animation.AnimatedVisibility(
                     visible = settingsOpen,
-                    enter = androidx.compose.animation.fadeIn(),
+                    // 进场不淡入：位移已由 beginSettingsEntryAnimation() 承担，
+                    // 叠加淡入会在头 150ms 里把半透明的整页压在 4 路视频上（观感发虚）。
+                    // 参考实现 `slideInHorizontally` 本身也不淡入，工作区那只同样 `alpha = 1f`。
+                    // 退场保持淡出不变。
+                    enter = androidx.compose.animation.EnterTransition.None,
                     exit = androidx.compose.animation.fadeOut(),
                 ) {
                     // 复位只有两个安全时机，缺一不可（两个都踩过）：
@@ -1805,10 +1857,19 @@ class MainActivity : ComponentActivity() {
                         scaleY = scale
                         val shift = com.example.videocompare.navigation.PredictiveBackMotion
                             .foregroundShiftPx(p, size.width)
-                        translationX = shift + f * (
+                        // 离场（手势/提交）位移
+                        val exiting = shift + f * (
                             com.example.videocompare.navigation.PredictiveBackMotion
                                 .flingTargetPx(size.width) - shift
                             )
+                        // 进场位移：从整屏外滑入，用与离场同一套位移原语（p=1 恰是一屏宽）。
+                        // 两个量都只在这里的绘制期读（本块就是 graphicsLayer 的 lambda），
+                        // 不进组合期 —— 否则动画每帧重组整个覆盖层。
+                        val entering = if (settingsEntryActive) {
+                            com.example.videocompare.navigation.PredictiveBackMotion
+                                .foregroundShiftPx(settingsEntryProgress.floatValue, size.width)
+                        } else 0f
+                        translationX = exiting + entering
                         alpha = 1f
                         val r = com.example.videocompare.navigation.PredictiveBackMotion
                             .foregroundCornerRadiusDp(p, settingsDeviceCorner).dp
@@ -2910,6 +2971,7 @@ class MainActivity : ComponentActivity() {
             playCommandIssued = false
         }
         settingsOpen = true
+        beginSettingsEntryAnimation()
     }
 
     /** 关闭设置页：只在进页前确实在播时才自动续播（进页前是暂停态就保持暂停）。 */
@@ -2931,6 +2993,13 @@ class MainActivity : ComponentActivity() {
             "settings:close p=${"%.2f".format(settingsPredictiveProgress.floatValue)} " +
                 "f=${"%.2f".format(settingsPredictiveFling.floatValue)}",
         )
+        // 进场动画若还在跑就停掉：退场淡出期间若仍挂着「整屏外」的位移，
+        // 那一下淡出会带着位移走（观感像又滑了一下）。停在这儿并把进度归位，
+        // 退场就只是纯淡出（与原行为一致）。
+        settingsEntryAnim?.cancel()
+        settingsEntryAnim = null
+        settingsEntryActive = false
+        settingsEntryProgress.floatValue = 0f
         settingsOpen = false
         if (settingsResumePlayback) {
             settingsResumePlayback = false
