@@ -135,17 +135,15 @@ holdNavigationMode
 holdIsFastForward
 BLACKLIST
 
-# 体积门（软提示，不参与 fail）：32KiB 是 Codex 的 AGENTS.md 硬截断线（超了整段指令静默丢弃），
-# 150 行是注意力预算的经验值。见 https://github.com/openai/codex/issues/7138
-# 体积门只算常驻根文件：Codex 只截断根 AGENTS.md，下沉明细不进常驻预算。
-# 但明细过大意味着「一次触发的必读量」没降下来，故单独提示。
+# 体积门（软提示，不参与 fail）：150 行是注意力预算的经验值，超了 agent 注意力会稀释。
+# 只算常驻根文件；下沉明细不进常驻，但它过大意味着「一次触发的必读量」没降下来，故单独提示。
 BYTES=$(wc -c < "$DOC")
 LINES=$(wc -l < "$DOC")
 DETAIL_BYTES=$(cat "${DOCS[@]:1}" | wc -c)
-if [ "$BYTES" -gt 32768 ] || [ "$LINES" -gt 150 ]; then
-    printf '⚠ 体积：根文件 %s 行 / %s B（建议 ≤150 行、硬门 32KiB）——审核有没有「史书」混进来，而非删判据\n' "$LINES" "$BYTES"
+if [ "$LINES" -gt 150 ]; then
+    printf '⚠ 体积：根文件 %s 行 / %s B（建议 ≤150 行）——审核有没有「史书」混进来，而非删判据\n' "$LINES" "$BYTES"
 fi
-printf 'ℹ 常驻根 %s B（进 Codex 预算）；下沉明细 %s B（按主题按需读，不进常驻）\n' "$BYTES" "$DETAIL_BYTES"
+printf 'ℹ 常驻根 %s 行 / %s B；下沉明细 %s B（按主题按需读）\n' "$LINES" "$BYTES" "$DETAIL_BYTES"
 
 if [ "$fail" -eq 0 ]; then
     echo "✅ AGENTS.md 与代码一致（$pass 项检查通过）"

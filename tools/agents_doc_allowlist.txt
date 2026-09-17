@@ -33,9 +33,5 @@ nproc
 
 # —— media3 / ExoPlayer 官方错误码常量 ——
 ERROR_CODE_UNSPECIFIED
-# —— Codex 的 AGENTS.md 体积门（外部工具配置，不在本项目源码里）——
-PROJECT_DOC_MAX_BYTES
-DEFAULT_PROJECT_DOC_MAX_BYTES
-project_doc_max_bytes
 # —— 本仓工具脚本内的变量名（文档点名，不在 app/src）——
 DOCS
