@@ -2878,11 +2878,24 @@ class MainActivity : ComponentActivity() {
                             "hb pos=$logicalPositionMs heap=$heapMb/$heapMaxMb " +
                                 "skips=$skips spdW=$speedWrites $hb",
                         )
-                        // 归因读数降频：Debug.getMemoryInfo 读 /proc/self/smaps，且它自己占了主线程
-                        // 采样 33~50%（hot 行实锤），每 2.5s 一次是纯浪费；每 4 拍（约 10s）足够看趋势。
+                        // 归因读数降频：每 4 拍（约 10s）一次就够看趋势，而 Debug.getMemoryInfo
+                        // 读 /proc/self/smaps 很慢，每 2.5s 一次是纯浪费。
+                        //
+                        // ⚠ 整行必须到 IO 线程去算：它是一个**纯诊断字符串**，没有任何东西等它。
+                        // 主线程采样里它的命中形态是 `memoryAttributionLine ⟸
+                        // MainActivity.access$memoryAttributionLine ⟸
+                        // MainActivity$startPositionUpdates$1.invokeSuspend`（占 8~9%）。
+                        // ⚠ 别把它说成「每个 124ms 重帧的元凶」——实测 `mem` 行前的主线程空洞只有
+                        // 42~44ms，落在 124ms 帧之内但只占其中一部分（同一窗里还有 pv: factory、
+                        // buffer:start 等）。它是被证实的一段，不是全部。
                         if (hhNow - lastMemoryAttributionMs >= 10_000L) {
                             lastMemoryAttributionMs = hhNow
-                            RuntimeLog.log(memoryAttributionLine())
+                            // players 是主线程持有的 mutableListOf：在主线程取快照再交给 IO 线程
+                            val playerCount = players.size
+                            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                // 诊断读数抛异常会崩掉整个 App——整体 runCatching（同 CrashReporter.stateProvider 的写法）
+                                runCatching { RuntimeLog.log(memoryAttributionLine(playerCount)) }
+                            }
                         }
                         // Java 堆按拍采样（每 2.5s）：Runtime 读数是纯字段读取、零成本。
                         //
@@ -3719,7 +3732,7 @@ class MainActivity : ComponentActivity() {
      * - `native` 大 → 解码器与原生缓冲（ExoPlayer/MediaCodec）；
      * - `a11y` 打开 → Compose 每帧给整棵语义树建快照（崩溃点正在 `updateSemanticsNodesCopyAndPanes`）。
      */
-    private fun memoryAttributionLine(): String {
+    private fun memoryAttributionLine(playerCount: Int): String {
         val info = android.os.Debug.MemoryInfo()
         runCatching { android.os.Debug.getMemoryInfo(info) }
         fun stat(key: String) = info.getMemoryStat(key).toLongOrNull()?.div(1024) ?: -1L
@@ -3734,7 +3747,7 @@ class MainActivity : ComponentActivity() {
         return "mem pss=${info.totalPss shr 10}M java=${stat("summary.java-heap")}M logQ=$logQueue " +
             "native=${stat("summary.native-heap")}M graphics=${stat("summary.graphics")}M " +
             "code=${stat("summary.code")}M a11y=$accessibility " +
-            "preview=${previewBytes}M thumb=${thumbBytes}M players=${players.size}"
+            "preview=${previewBytes}M thumb=${thumbBytes}M players=$playerCount"
     }
 
     /** 缩略图 LruCache 占用（MB）：与预览帧并列，用来分辨是哪一类位图在涨。 */

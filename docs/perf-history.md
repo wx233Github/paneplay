@@ -149,3 +149,39 @@ Compose 带源码信息，界面普遍慢 2~4 倍。换 `perf`/`release`（非 d
 - `free -h` 的 `available` 才是可用内存：本机 `Cached` 常年 300~400M，`MemFree 88M` 而 `MemAvailable 303M`。
 - 唯一验证回路是用户手动装 APK（VPS 无 adb/设备）——每条未验证的结论都换一次用户往返，所以
   math/logic 先跑单测、性能类先取运行日志读数，再宣称修好。
+
+---
+
+## 九、进入播放页 124ms 重帧的归因（2026-09-17）
+
+**症状**：`PROJECTS→COMPARE` 的 420ms 入场动画期间出现 `max=124ms` 重帧（4 份真机日志共 30 个
+`frame` 窗、7 个重帧窗，重帧 100% 落在入场那两拍）。
+
+**⚠ 先把仪器修对再谈结论**——本轮先修掉两个自有探针缺陷，否则下面所有读数都不可信：
+
+| 仪器 | 缺陷 | 后果 |
+|---|---|---|
+| `FrameJankWindow` | 慢帧阈值读**上一窗**的刷新率、行尾打印读**本窗**主导 Hz | 60↔120Hz 切换窗（正是入场那两拍）`slow=` 系统性虚高：标签 60Hz、`p99=22ms` 却报 `slow=107/189` |
+| `FrameJankWindow` | 慢帧按**整窗主导 Hz** 判，不按该帧自身刷新率 | LTPO 掉到 60Hz 时每帧 16.6ms 标准帧被 120Hz 阈值（15ms）记成慢帧 |
+| `MainThreadSampler` | `className in set` 漏掉所有**嵌套类** | 探针自己的 `FrameJankSampler$frameCallback$1` 占 6~9% 样本（注释说排掉、实际没排）；`AndroidUiDispatcher$dispatchCallback$1` 等管线类也漏，导致「排掉管线后能当发起者的只有应用代码」这条意图整个失效 |
+
+**归因结论（分层，可证的部分与不可证的部分分开）**：
+
+- **可证**：`memoryAttributionLine()`（`Debug.getMemoryInfo` 读 `/proc/self/smaps` + 无障碍查询）
+  每 10s 在主线程算一次，主线程采样点名它 **8~9%**，栈是
+  `memoryAttributionLine ⟸ access$memoryAttributionLine ⟸ startPositionUpdates$1.invokeSuspend`。
+  实测 **每一行 `mem` 前都有 36~44ms 主线程空洞**（8/8，四份日志一致）——即这一处实占约 40ms。
+- **可证**：7 个重帧窗 **全部**含 `pv: factory`（`release`-only 的窗 0 个），4 路 PlayerView 重建
+  合计约 64ms。
+- **❌ 不可证**：这两处**加起来也到不了 124ms**。另有两处重帧窗内**既无 `mem` 也无采样点名**，
+  且有 `VideoPreview$lambda / AbstractComposeView.onMeasure / StaticLayoutFactory23.create` 的强样本。
+  124ms **不是单一 owner**，写「= mem 行」或「= 表面重建」都是过度断言（本轮各自犯了两次，已改）。
+  分布口径下 `max` 是每窗最大值，三处共存，**不能按加法分解**。
+
+**已落地的改动（一处）**：`memoryAttributionLine` 整行移到 `Dispatchers.IO` + `runCatching`
+（诊断读数抛异常会崩 App），`players.size` 在主线程取快照再传入（跨线程读 `mutableListOf` 是数据竞争）。
+门 `MemoryAttributionOffMainThreadTest`（位置判据，非数量判据）+ 反向实验实测变红。
+
+**⚠ 未做**：`p99` 每窗 16~33ms、`slop` 50 左右的持续面仍在，7 个重帧窗里只有 4 个有两处 owner 之一。
+`a11y=true`（`com.omarea.vtools` / `hello.litiaotiao.app` 两个第三方无障碍服务开启）与重帧的
+相关性很高但不构成因果——需要断言「关掉无障碍后重帧消失」才成立，目前没有该实验数据。

@@ -52,7 +52,7 @@ object MainThreadSampler {
     )
 
     private fun isInteresting(frame: StackTraceElement): Boolean =
-        frame.className !in selfClassNames && interestingPrefixes.any { frame.className.startsWith(it) }
+        !isSelf(frame.className) && interestingPrefixes.any { frame.className.startsWith(it) }
 
     /**
      * Compose 自己的管线类：它们是「机制」，不是「发起者」。
@@ -75,7 +75,21 @@ object MainThreadSampler {
     )
 
     private fun isPlumbing(frame: StackTraceElement): Boolean =
-        frame.className in plumbingClassNames || frame.className.startsWith("androidx.compose.ui.graphics.layer.")
+        ClassNameFilter.matches(frame.className, plumbingClassNames) ||
+            frame.className.startsWith("androidx.compose.ui.graphics.layer.")
+
+    /**
+     * 类名集合匹配，**含嵌套类**。
+     *
+     * ⚠ 只写 `className in set` 会漏掉所有嵌套类：探针自己的 `FrameJankSampler$frameCallback$1`
+     * 与被排除的管线类 `AndroidUiDispatcher$dispatchCallback$1` / `AndroidComposeView$snapshotObserver$1`
+     * 都是嵌套类，精确匹配一律 miss。真机日志里两个后果都能看到：
+     * - 探针自身 `FrameJankSampler$frameCallback$1.doFrame` 占 6~9% 主线程样本（上面注释
+     *   明说「探针不算热点」，实际根本没排掉），把真实热点挤掉；
+     * - 「排除管线类后能当发起者的就只有应用代码/公共 API」这条意图失效——几乎所有行的
+     *   最外层仍是被点名要排掉的 `AndroidUiDispatcher$dispatchCallback$1.doFrame`。
+     */
+    private fun isSelf(className: String): Boolean = ClassNameFilter.matches(className, selfClassNames)
 
     private fun shortName(frame: StackTraceElement): String =
         frame.className.substringAfterLast('.') + "." + frame.methodName
@@ -146,4 +160,14 @@ object MainThreadSampler {
         worker?.interrupt()
         worker = null
     }
+}
+
+/**
+ * 类名集合匹配（含嵌套类），抽成纯 Kotlin 以便单测。
+ *
+ * 缺陷与后果写在 [MainThreadSampler.isSelf] 的 KDoc 里；这里只负责「一个类名是否属于该集合」。
+ */
+internal object ClassNameFilter {
+    fun matches(className: String, names: Set<String>): Boolean =
+        names.any { className == it || className.startsWith("$it$") }
 }
