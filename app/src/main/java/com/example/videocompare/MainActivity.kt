@@ -247,6 +247,13 @@ class MainActivity : ComponentActivity() {
     private val playbackTelemetry = mutableStateMapOf<String, PlaybackTelemetry>()
     private val syncTelemetry = mutableStateMapOf<String, SyncTelemetry>()
     private val liveBitrateBps = mutableStateMapOf<String, Long>()
+
+    /**
+     * 已在飞（IO 线程正读文件大小）的码率请求。
+     *
+     * 不是状态、不该触发重组，所以是普通 set —— 它只挡「READY 反复触发 → 重复派发 IO」。
+     */
+    private val bitrateInFlight = HashSet<String>()
     private val readyStates = mutableStateMapOf<String, Boolean>()
     private val blockedStates = mutableStateMapOf<String, String>()
     private val renderTrackers = mutableMapOf<String, PlaybackPerformanceTracker>()
@@ -917,6 +924,12 @@ class MainActivity : ComponentActivity() {
         }
     }
     private var mediaLoadGeneration = 0L
+
+    /**
+     * 显示名缓存上限。显示名是**不变**的（与 URI 一对一），缓存与 `videoMetadata` 同寿命；
+     * 上限只是防守，条数等于导入过的视频数。
+     */
+    private val DISPLAY_NAME_CACHE_MAX = 256
     private var mediaPreparationPending by mutableStateOf(false)
     private var lastTelemetryUpdateAtMs = 0L
     private var lastRuntimeHhMs = 0L
@@ -1171,31 +1184,19 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 // ── 进入动画（照参考实现 `LyraVoid/FolkPatch` 的 NavTransitions.kt）──
-                // 进入非底栏路由：子页 `slideInHorizontally(initialOffsetX = { it })`（从右缘整屏滑入）
-                // + 底层 `slideOutHorizontally(targetOffsetX = { -it / 4 }) + fadeOut()`。
-                // 本项目复用同一套原语：把「离场进度」反向当「进入进度」用——
-                // 复用 `predictiveProgress` 会让它和返回预测状态机打架（复位/代际号全纠缠），
-                // 所以单独一个只读的进入进度，由 LaunchedEffect 驱动一次。
+                // 进入非底栏路由：子页 `slideInHorizontally(initialOffsetX = { it })`（从右缘整屏滑入）。
+                //
+                // ⚠ 这里**只负责回项目库时的复位**，起动画是 `beginEntryAnimation()` 一个人的事。
+                // 原先这里也起一份动画（`ValueAnimator` + 自己的 `addUpdateListener`），而
+                // `loadVideos` 那边为了「不闪一帧」改成同拍置位之后，**两处都会起动画**：
+                // 真机日志 `flip: enter start` 4 次 / `enter end` 2 次 —— 第二个动画在
+                // 39.064ms 把 progress 重设回 1，页面「滑到 65% 啪一下弹回屏外」，
+                // 随后两个动画逐帧互相覆盖同一个值（抖动），最后先结束的那个把图层摘掉（硬切）。
+                // 观感就是用户报的「进入播放页的动画有些卡顿」——所以进入进度**只允许一个写者**。
                 androidx.compose.runtime.LaunchedEffect(appDestination) {
                     if (appDestination == AppDestination.PROJECTS) {
                         entryProgress.floatValue = 0f
                         entryActive = false
-                        return@LaunchedEffect
-                    }
-                    // 从 identity（=完全离场，x=W）动画到 0（=完全就位）。
-                    // 已由 beginEntryAnimation() 置过位时是幂等重写（值相同，不产生多余重组）
-                    beginEntryAnimation()
-                    android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
-                        duration = com.example.videocompare.navigation.PredictiveBackMotion.ENTER_DURATION_MS
-                        interpolator = com.example.videocompare.navigation.PredictiveBackMotion.enterInterpolator()
-                        addUpdateListener { entryProgress.floatValue = it.animatedValue as Float }
-                        addListener(object : android.animation.AnimatorListenerAdapter() {
-                            override fun onAnimationEnd(animation: android.animation.Animator) {
-                                entryActive = false
-                                RuntimeLog.log("flip: enter end")
-                            }
-                        })
-                        start()
                     }
                 }
                 val performBack: () -> Unit = {
@@ -2094,6 +2095,7 @@ class MainActivity : ComponentActivity() {
         playbackTelemetry.clear()
         syncTelemetry.clear()
         liveBitrateBps.clear()
+        bitrateInFlight.clear()
         readyStates.clear()
         blockedStates.clear()
         playableSourceIds = emptySet()
@@ -2113,6 +2115,8 @@ class MainActivity : ComponentActivity() {
         }
         mediaLoadJob = lifecycleScope.launch {
             val metadataByUri = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                // 显示名（binder 查询）也在这里预热：下面循环里 mediaItemFor() 就只读缓存了
+                warmDisplayNames(uris)
                 uris.associateWith { uri -> VideoMetadataReader.read(this@MainActivity, uri) }
             }
             if (generation != mediaLoadGeneration) return@launch
@@ -2534,7 +2538,7 @@ class MainActivity : ComponentActivity() {
                         }
                         // 码率：每次 READY（含 ENDED 重看期间）若还没算过就按文件字节×8000/时长算一次，
                         // 覆盖容器 `KEY_BIT_RATE` 声明固定值。此 listener 已被证实在实机稳定触发（buffer 日志同源）。
-                        if (liveBitrateBps[sourceId] == null) {
+                        if (liveBitrateBps[sourceId] == null && sourceId !in bitrateInFlight) {
                             computeBitrateAtReady(sourceId, player)
                         }
                     } else if (playbackState == Player.STATE_BUFFERING) {
@@ -3102,7 +3106,19 @@ class MainActivity : ComponentActivity() {
         return isPlaying && !seekActive
     }
 
-    /** 实际平均码率 = 文件字节×8000 / 时长(ms)；READY 后时长可用时算一次，覆盖容器 KEY_BIT_RATE 声明固定值 */
+    /**
+     * 码率封顶一次：实际平均码率 = 文件字节×8000 / 时长(ms)，READY 后时长可用时算一次，
+     * 覆盖容器 KEY_BIT_RATE 声明的固定值。
+     *
+     * ⚠ 文件大小（`openFileDescriptor`/`openAssetFileDescriptor`）必须走 IO 线程：
+     * 本函数由 `onPlaybackStateChanged` 的 READY 分支调用，**恒在主线程**，而真机 hot 采样
+     * 点名 `MainActivity.computeBitrateAtReady` 占 9%、且正落在进入动画那几帧里——
+     * 4 路各一次 fd 打开就是 4 次主线程存储往返。
+     *
+     * 在飞标记单独用 [bitrateInFlight]，**不用 `-1L` 往 `liveBitrateBps` 里塞哨兵**：
+     * 那是 `Long?` 数据字段，哨兵值将来被谁格式化了就是一个假码率。
+     * 代际校验同 `loadVideos`，换会话后旧结果不回写。
+     */
     private fun computeBitrateAtReady(sourceId: String, player: ExoPlayer) {
         val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return
         val uri = selectedUris.getOrNull(index) ?: return
@@ -3111,18 +3127,28 @@ class MainActivity : ComponentActivity() {
             RuntimeLog.log("bitrate:$sourceId dur=0 size=n/a reason=dur-not-ready")
             return
         }
-        var size = 0L
-        var reason = "size-0"
-        val stat = runCatching { contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull()
-        if (stat != null && stat > 0L) {
-            size = stat; reason = "stat"
-        } else {
-            size = runCatching { contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length - it.startOffset } ?: 0L }.getOrDefault(0L)
-            reason = "afd"
-        }
-        RuntimeLog.log("bitrate:$sourceId size=$size dur=$dur reason=$reason")
-        if (size > 0L) {
-            liveBitrateBps[sourceId] = size * 8_000L / dur
+        val generation = mediaLoadGeneration
+        bitrateInFlight += sourceId
+        lifecycleScope.launch {
+            val result: Pair<Long, String> = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val stat = runCatching {
+                    contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
+                }.getOrNull()
+                if (stat != null && stat > 0L) {
+                    stat to "stat"
+                } else {
+                    val afd = runCatching {
+                        contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length - it.startOffset } ?: 0L
+                    }.getOrDefault(0L)
+                    afd to "afd"
+                }
+            }
+            val (size, reason) = result
+            bitrateInFlight -= sourceId
+            if (generation != mediaLoadGeneration) return@launch
+            RuntimeLog.log("bitrate:$sourceId size=$size dur=$dur reason=$reason")
+            // 读不到大小就保持键缺席（与原行为一致：下次 READY 再试一次）
+            if (size > 0L) liveBitrateBps[sourceId] = size * 8_000L / dur
         }
     }
 
@@ -4121,7 +4147,41 @@ class MainActivity : ComponentActivity() {
         sessionRevision++
     }
 
-    private fun displayNameFor(uri: Uri): String? = runCatching {
+    /**
+     * 与 `videoOverlayPolicy` 的收口同理：`displayNameFor` 只在**导入/恢复时就预热好**。
+     *
+     * 原先它每次调用都同步跑一次 `ContentResolver.query`（一次 binder 往返 + provider 查询），
+     * 而 `mediaItemFor()` 在 `loadVideos` 的循环里逐路调它 —— 4 路就是 4 次主线程查询。
+     * 真机 hot 采样点名 `MainActivity.mediaItemFor ⟸ displayNameFor` 占 10%，
+     * 且正落在进入动画那几帧里。
+     */
+    // ⚠ 必须线程安全：预热在 IO 线程写、`mediaItemFor`/`isVideoUri` 在主线程读。
+    // 普通 HashMap 并发扩容会死循环（rehash 成环），这是经典事故，不是理论风险。
+    // 用 synchronizedMap 而不是 ConcurrentHashMap：后者不接受 null 值，而显示名允许为 null。
+    private val displayNameCache =
+        java.util.Collections.synchronizedMap(HashMap<String, String?>())
+
+    /** 预热：在 `withContext(Dispatchers.IO)` 里调，把 binder 往返挪出主线程。 */
+    private fun warmDisplayNames(uris: List<Uri>) {
+        uris.forEach { uri -> displayNameFor(uri) }
+    }
+
+    /** 上限只是防守：条数等于导入过的视频数，正常远低于此。 */
+    private fun displayNameFor(uri: Uri): String? {
+        val key = uri.toString()
+        // ⚠ 用 containsKey 而不是「查出来是 null 就重查」：显示名**允许**为 null
+        // （`uri.lastPathSegment` 也可能是 null），那样写等于 null 永远不进缓存、
+        // 每次调用照旧一次 binder 查询，缓存形同虚设。
+        synchronized(displayNameCache) {
+            if (displayNameCache.containsKey(key)) return displayNameCache[key]
+        }
+        val name = queryDisplayName(uri)
+        if (displayNameCache.size > DISPLAY_NAME_CACHE_MAX) displayNameCache.clear()
+        displayNameCache[key] = name
+        return name
+    }
+
+    private fun queryDisplayName(uri: Uri): String? = runCatching {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }

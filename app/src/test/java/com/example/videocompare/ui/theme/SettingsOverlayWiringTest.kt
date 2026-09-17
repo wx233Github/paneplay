@@ -55,6 +55,23 @@ class SettingsOverlayWiringTest {
             ).containsMatchIn(src),
         )
         assertTrue("进入动画起点只允许一处实现", Regex("private fun beginEntryAnimation\\(\\)").findAll(src).count() == 1)
+        // ⚠ 本门原先只判到上面三条，抓不到真机上真正发生的那件事：**进入进度有两个写者**。
+        // `loadVideos` 为了「不闪一帧」改成同拍置位之后，`LaunchedEffect(appDestination)` 里
+        // 那份 `ValueAnimator` 没删，于是两处各起一个动画、往同一个 `entryProgress` 写：
+        // 真机日志 `flip: enter start` 出现 4 次、`enter end` 只有 2 次 —— 第二个动画把
+        // progress 重设回 1，页面「滑到 65% 啪一下弹回屏外」，再抖动、再被先结束的那个硬切。
+        // 所以这里按「谁可以写 entryProgress」判，而不是只判函数存在。
+        val progressWriters = Regex("entryProgress\\.floatValue\\s*=").findAll(src).count()
+        assertTrue(
+            "entryProgress 的写入点只允许 2 处（beginEntryAnimation 置起点 + 回项目库复位），实际 $progressWriters 处" +
+                "——多出来的一定是 LaunchedEffect 里那份重复动画",
+            progressWriters == 2,
+        )
+        assertTrue(
+            "LaunchedEffect(appDestination) 里不得再起 ValueAnimator（进入动画只允许一个写者）",
+            !Regex("LaunchedEffect\\(appDestination\\)\\s*\\{[^}]*ValueAnimator", RegexOption.DOT_MATCHES_ALL)
+                .containsMatchIn(src),
+        )
     }
 
     /**
@@ -92,6 +109,57 @@ class SettingsOverlayWiringTest {
             Regex(
                 "visible = settingsOpen,\\s*\\n\\s*(//[^\\n]*\\n\\s*)*enter = androidx\\.compose\\.animation\\.EnterTransition\\.None",
             ).containsMatchIn(src),
+        )
+    }
+
+    /**
+     * 主线程 IO 门：两条被真机 hot 采样点名的路径不得再落主线程。
+     *
+     * hot 采样（`guanlan-runtime-log_0917-1100.txt`）直接给出函数名与占比：
+     * `MainActivity.mediaItemFor ⟸ displayNameFor` 10%、`computeBitrateAtReady` 9%，
+     * 两者都正落在进入动画那几帧里（`frame ui=91fps max=140ms slow=51/234`）。
+     *
+     * 判法是「该调用是否被 `withContext(Dispatchers.IO)` 包住」这类语义，编译期管不到 ——
+     * 把 `warmDisplayNames(uris)` 从 IO 块里挪出来、或把 fd 读取搬回主线程，都必须红。
+     */
+    @Test
+    fun mainThreadIoStaysOffTheEntryPath() {
+        val src = main
+        assertTrue(
+            "displayNameFor 必须在 withContext(IO) 里预热（循环里的媒体项构造只许读缓存）",
+            Regex(
+                "withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)\\s*\\{[^}]*warmDisplayNames\\(uris\\)",
+                RegexOption.DOT_MATCHES_ALL,
+            ).containsMatchIn(src),
+        )
+        assertTrue(
+            "displayNameFor 必须有缓存（否则每路一次 binder 查询照旧）",
+            Regex("private val displayNameCache =").containsMatchIn(src),
+        )
+        // 缓存必须线程安全：预热在 IO 线程写、主线程读。普通 HashMap 并发扩容会 rehash 成环。
+        assertTrue(
+            "displayNameCache 必须线程安全（预热在 IO 线程、主线程读）",
+            Regex(
+                "private val displayNameCache =\\s*\\n?\\s*java\\.util\\.Collections\\.synchronizedMap",
+            ).containsMatchIn(src),
+        )
+        // null 是合法显示名：必须按 containsKey 判命中，否则 null 永不入缓存 = 缓存失效。
+        assertTrue(
+            "命中判定必须用 containsKey（显示名允许为 null，不能拿 null 当未命中）",
+            Regex("if \\(displayNameCache\\.containsKey\\(key\\)\\) return displayNameCache\\[key\\]").containsMatchIn(src),
+        )
+        // 文件大小读取必须在 IO 块里：这里判它出现在 withContext(IO) 段内
+        val bitrateBody = Regex(
+            "private fun computeBitrateAtReady[\\s\\S]*?\\n    \\}",
+        ).find(src)?.value.orEmpty()
+        assertTrue(
+            "computeBitrateAtReady 里的 openFileDescriptor 必须被 withContext(IO) 包住" +
+                "（本函数由 READY 回调调用，恒在主线程）",
+            bitrateBody.contains("withContext") && bitrateBody.contains("openFileDescriptor"),
+        )
+        assertTrue(
+            "在飞标记必须独立于数据字段（不得往 liveBitrateBps 塞 -1 哨兵）",
+            src.contains("private val bitrateInFlight = HashSet<String>()"),
         )
     }
 

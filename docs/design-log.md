@@ -698,3 +698,47 @@ t=900  onAnimationEnd → onDone() = performBack()
 150ms 把半透明整页压在 4 路视频上（观感发虚）。参考实现的 `slideInHorizontally` 本身不淡入，
 工作区那只也是 `alpha = 1f`。退场保持淡出不变。门 `settingsEntryAnimationIsWiredAndGuarded`
 第三条锁这一点（本项目在「scrim 与首页 alpha 两条通路同时开 = 双倍压暗」上已踩过一次，同类收口）。
+
+### 进入播放页卡顿定位（2026-09-17，日志定案）
+
+用户附 `guanlan-runtime-log_0917-1100.txt`。第一条决定性证据来自我上一轮自己加的读数：
+
+```
+38.927  flip: enter start dur=420ms   ← ① loadVideos 改 appDestination 同拍
+39.064  flip: enter start dur=420ms   ← ② LaunchedEffect(appDestination) 又启动一次
+39.507  flip: enter end               ← 只等到 ② 结束
+```
+
+`enter start` 共 **4 次**、`enter end` 只 **2 次** —— **进入进度有两个写者**。第二个动画在
+39.064ms 把 `entryProgress` 重设回 1：页面「滑到约 65% 啪一下弹回屏外」，随后两个动画逐帧
+互相覆盖同一个值（抖动），最后先结束的那个把 `entryActive=false` 摘掉图层（硬切）。
+
+这是我上一轮「修闪一帧」留下的半成品：加了同拍启动却**没删** `LaunchedEffect` 里那份重复实现。
+所以「卡顿」的主因不是性能，是**重复动画**——观感坏掉，不是慢。
+
+### 两个主线程 IO：探针点名，非推测
+
+`hot` 采样直接给出函数名与占比，且正落在动画那几帧：
+
+| 热点 | 占比 | 位置 |
+|---|---|---|
+| `MainActivity.mediaItemFor ⟸ displayNameFor` | 10% | `loadVideos` 循环内，每路一次同步 `ContentResolver.query` |
+| `MainActivity.computeBitrateAtReady` | 9% | READY 回调（恒主线程），每路开一次 fd 读文件大小 |
+
+`setMediaItem`（L2189）在 `withContext(Dispatchers.IO)` **块外**，所以整段落主线程。
+帧读数佐证：`frame ui=104fps max=124ms slow=19/261`、`ui=91fps max=140ms slow=51/234`。
+
+修法：`displayNameFor` 加缓存并在已有的 IO 块里 `warmDisplayNames(uris)` 预热；
+`computeBitrateAtReady` 的文件大小读取挪进 `withContext(IO)`，在飞标记用独立 `HashSet`
+（不往 `liveBitrateBps` 塞 `-1` 哨兵——那是数据字段，哨兵被谁格式化了就是假码率）。
+
+**上一轮列的三个候选两个被否掉**：同拍 39 条同步语句、4 路 `stop()+clearMediaItems()`
+都没出现在 hot 采样里；`CompareScreen` 首次套 `graphicsLayer` 在 hot 里但基线窗口同样出现，
+非进入独有。这正是不猜改的价值——猜就会去优化那 39 条，而真凶是重复动画。
+
+### 自己写出来的两个 bug（记录，供同类排查）
+
+`displayNameCache` 第一版是普通 `HashMap` + `displayNameCache[key]?.let { return it }`：
+① 预热在 IO 线程写、主线程读，普通 HashMap 并发扩容会 rehash 成环；
+② 显示名**允许为 null**，用「查出来是 null 就重查」等于 null 永不入缓存、缓存形同虚设。
+改 `Collections.synchronizedMap`（不用 `ConcurrentHashMap`——它不接受 null 值）+ `containsKey` 判命中。
