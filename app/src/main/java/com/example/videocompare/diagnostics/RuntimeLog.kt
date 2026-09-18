@@ -29,6 +29,37 @@ object RuntimeLog {
     private var logFile: File? = null
     private var writerExecutor: ExecutorService? = null
 
+    /** 本次会话（自 [clear] 以来）已记录的行数——含已被 CAP 淘汰的旧行。UI 的容量条用。 */
+    private var recordedCount = 0L
+
+    /**
+     * 被丢弃的行数（写盘队列满 + CAP 淘汰）。
+     *
+     * 原来是 `DiscardPolicy` 静默丢——导出的是一份**看起来完整、实际漏行**的日志，
+     * 比没有日志更误导。现在计数并打进导出头。
+     */
+    private var droppedCount = 0L
+
+    /** 当前缓冲里还有多少行（受 [CAP] 约束，可安全在主线程读）。UI 容量条用。 */
+    fun bufferedCount(): Int = synchronized(lock) { lines.size }
+
+    /** 本次会话（自 [clear] 以来）记录了多少行，含已被 CAP 淘汰的旧行。 */
+    fun recordedCount(): Long = synchronized(lock) { recordedCount }
+
+    /** 丢行数：>0 时导出头必须写明，否则读者会以为日志是完整的。 */
+    fun droppedCount(): Long = synchronized(lock) { droppedCount }
+
+    /**
+     * 有没有东西可导出。
+     *
+     * ⚠ 这是导出按钮的**唯一**判据，🚫 不要用 `enabled`（开关状态）：关掉开关不会删掉
+     * 已经记下的内容（只有导出后的 [clear] 才删），拿开关当判据会出现「数据在、按钮却灰着」
+     * ——用户手滑关一下开关就再也导不出来。
+     *
+     * 纯内存判定：🚫 不要在这里读文件（它会在主线程被 Compose 每帧调）。
+     */
+    fun hasContent(): Boolean = synchronized(lock) { recordedCount > 0 }
+
     /** 在 App onCreate 注入一次：清旧文件、准备异步写盘。 */
     fun init(appContext: Context) {
         synchronized(lock) {
@@ -47,7 +78,12 @@ object RuntimeLog {
                 java.util.concurrent.ArrayBlockingQueue(256),
             ) { r ->
                 Thread(r, "runtime-log-writer").apply { isDaemon = true }
-            }.apply { setRejectedExecutionHandler(java.util.concurrent.ThreadPoolExecutor.DiscardPolicy()) }
+            }.apply {
+                // 队列满时**计数**丢弃而不是静默丢：导出头会打出来，读者能判新日志是否完整
+                setRejectedExecutionHandler { _, _ ->
+                    synchronized(lock) { droppedCount++ }
+                }
+            }
         }
     }
 
@@ -57,15 +93,26 @@ object RuntimeLog {
         val thread = Thread.currentThread().name.ifEmpty { "?" }.take(20)
         val line = "${fmt.format(Date())} [$thread] $event"
         synchronized(lock) {
-            if (lines.size >= CAP) lines.pollFirst()
+            if (lines.size >= CAP) {
+                lines.pollFirst()
+                // CAP 淘汰同样计入丢行：否则「缓冲满了」这件事只表现为行数停在 2000，
+                // 读者看不出更早的行已经没了。
+                droppedCount++
+            }
             lines.addLast(line)
+            recordedCount++
         }
         // 写盘不阻塞生产方
-        writerExecutor?.execute {
-            val f = logFile ?: return@execute
-            runCatching {
-                f.appendText(line + "\n")
+        runCatching {
+            writerExecutor?.execute {
+                val f = logFile ?: return@execute
+                runCatching {
+                    f.appendText(line + "\n")
+                }
             }
+        }.onFailure {
+            // DiscardPolicy 只对「队列已满」返回而不抛，走到这里的是线程池已停摆：同样计数
+            synchronized(lock) { droppedCount++ }
         }
     }
 
@@ -97,9 +144,13 @@ object RuntimeLog {
         synchronized(lock) { return lines.joinToString(separator = "\n") }
     }
 
-    /** 清空内存与文件；设置页导出成功后调用，并关开关。 */
+    /** 清空内存与文件并归零计数；设置页导出成功后调用，并关开关。 */
     fun clear() {
-        synchronized(lock) { lines.clear() }
+        synchronized(lock) {
+            lines.clear()
+            recordedCount = 0L
+            droppedCount = 0L
+        }
         // 关日志时必须把积压排空：积压的是待写行的闭包，留着就是占堆对象，而且
         // 会继续往刚删掉的文件里写。clear 语义 = 停止并清空（设置页「导出后停止」）。
         (writerExecutor as? java.util.concurrent.ThreadPoolExecutor)?.queue?.clear()
