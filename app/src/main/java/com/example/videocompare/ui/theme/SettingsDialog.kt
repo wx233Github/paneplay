@@ -49,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -147,6 +148,10 @@ fun SettingsScreen(
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
+    /** 导出进行中（写 MediaStore 是异步的）：禁用两个导出按钮，拦连点。 */
+    exportInFlight: Boolean,
+    /** 本次崩溃报告的落盘路径（确认弹窗显示它，不写提示词）。 */
+    crashReportTargetPath: String,
     exportFeedback: String?,
     onDismissExportFeedback: () -> Unit,
     onDismiss: () -> Unit,
@@ -162,6 +167,13 @@ fun SettingsScreen(
     LaunchedEffect(recording) { RuntimeLog.enabled = recording }
     LaunchedEffect(exportFeedback) { recording = RuntimeLog.enabled }
 
+    // 轻提示宿主：诊断页「开始记录」这类只告知一句的反馈走它（不用弹窗打断）。
+    // 必须提升到这一层——宿主是 `SettingsLayer` 的 Scaffold，而产生方在二级页内部。
+    // ⚠ 必须 `remember`：直接构造的话每次重组都换一个新实例，
+    // `showSnackbar` 挂起在新实例上、宿主订阅的是旧实例 → 提示永远不显示（实测节点为 0）。
+    val settingsSnackbar = androidx.compose.runtime.remember {
+        androidx.compose.material3.SnackbarHostState()
+    }
     var currentGroup by remember { mutableStateOf<SettingsGroup?>(null) }
     // ⚠ 只在二级页注册：回到首页这一层的返回由 MainActivity 统一管（它要按「返回预测」开关
     // 决定走预测返回动效还是直接关页）。这里若常驻注册，按 Compose 返回回调的 LIFO 顺序，
@@ -346,6 +358,7 @@ fun SettingsScreen(
                     val departure = currentGroup
                     animateSubPage(subProgress, subFling, 1f) { if (currentGroup == departure) currentGroup = null }
                 },
+                snackbarHost = { androidx.compose.material3.SnackbarHost(settingsSnackbar) },
                 modifier = subFlip
                     // 顶层要吞掉落在空白处的点击：底层的首页卡片就在同一位置，
                     // 不吞就会「点子页的空白 → 打开了另一个设置组」。
@@ -371,8 +384,11 @@ fun SettingsScreen(
                     crashReportAvailable = crashReportAvailable,
                     onExportCrashReport = onExportCrashReport,
                     onExportRuntimeLog = onExportRuntimeLog,
+                    exportInFlight = exportInFlight,
                     recording = recording,
                     onRecordingChange = { recording = it },
+                    snackbarHostState = settingsSnackbar,
+                    crashReportTargetPath = crashReportTargetPath,
                 )
                 // 导出反馈不在这里渲染：用户要求用弹窗通知（见下面 exportFeedback 的 AlertDialog）。
             }
@@ -389,11 +405,14 @@ private fun SettingsLayer(
     iconDescription: String,
     onIconClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 轻提示宿主（「开始记录」这类只告知一句的反馈走这里，不用弹窗）。 */
+    snackbarHost: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = snackbarHost,
         topBar = {
             TopAppBar(
                 // 字重不在这里定：`Type.kt` 是唯一真源，titleLarge = 22sp/Bold。
@@ -578,8 +597,11 @@ private fun SettingsSubPage(
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
+    exportInFlight: Boolean,
     recording: Boolean,
     onRecordingChange: (Boolean) -> Unit,
+    snackbarHostState: androidx.compose.material3.SnackbarHostState,
+    crashReportTargetPath: String,
 ) {
     Column(Modifier.padding(top = 8.dp)) {
         when (group) {
@@ -595,7 +617,9 @@ private fun SettingsSubPage(
             SettingsGroup.GESTURES -> GesturesSection(gestureSettings, onGestureSettingsChange)
             SettingsGroup.DIAGNOSTICS -> DiagnosticsSection(
                 crashReportAvailable, onExportCrashReport, onExportRuntimeLog,
-                recording, onRecordingChange,
+                exportInFlight, recording, onRecordingChange,
+                snackbarHostState = snackbarHostState,
+                crashReportTargetPath = crashReportTargetPath,
             )
             SettingsGroup.ABOUT -> AboutSection()
         }
@@ -862,39 +886,151 @@ private fun DiagnosticsSection(
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
+    exportInFlight: Boolean,
     recording: Boolean,
     onRecordingChange: (Boolean) -> Unit,
+    snackbarHostState: androidx.compose.material3.SnackbarHostState,
+    /** 本次崩溃报告的落盘路径：二次确认弹窗的内容就是它（不写提示词）。 */
+    crashReportTargetPath: String,
 ) {
+    // 崩溃报告导出同样二次确认（与日志导出一致：都是不可撤销的清除动作）
+    var confirmingCrashExport by remember { mutableStateOf(false) }
+    // 「开始记录」轻提示：开关**已生效**，只用一句 Snackbar 告知适用范围，不用弹窗打断
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // 应用内只读查看：没电脑时要看日志只能导出到 Download 再找文件管理器，这条省掉那两步
+    var viewing by remember { mutableStateOf(false) }
+
     SettingsSegmentColumn {
         SettingsSegment(index = 0, count = 2) {
             DiagnosticRow(label = "崩溃报告") {
-                // 无记录时按钮置灰而不说明原因会被当成坏了（用户报过「导不出去」），
-                // 所以状态直接写在按钮左边
-                Text(
-                    if (crashReportAvailable) "" else "无记录",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(onClick = onExportCrashReport, enabled = crashReportAvailable) { Text("导出") }
+                // 🚫 不再显示「无记录」：按钮的亮/灰已经表达有没有东西可导（用户 2026-09-23 要求去掉）
+                TextButton(
+                    onClick = { confirmingCrashExport = true },
+                    enabled = crashReportAvailable && !exportInFlight,
+                ) { Text("导出崩溃") }
             }
         }
         SettingsSegment(index = 1, count = 2) {
             DiagnosticRow(label = "运行日志") {
-                Text(
-                    if (recording) "记录中" else "未开启",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                // 状态文字与开关之间要有间距：出图实测两者贴在一起，开关像文字的一部分
                 Switch(
                     checked = recording,
-                    onCheckedChange = onRecordingChange,
-                    modifier = Modifier.padding(start = 8.dp),
+                    // 拨开**立即生效**，同时弹一条提示告知适用范围——是「提示」不是「确认」：
+                    // 日志只覆盖最近约 10.7 分钟且不跨重启，不说清楚用户会拿着残缺日志做因果推断。
+                    // 🚫 不要做成「先确认再开始」：那样开关拨到位了实际没在记，状态与开关不一致。
+                    // 轻提示只用四个字（用户 2026-09-23 要求），🚫 不附任何说明词
+                    onCheckedChange = { on ->
+                        onRecordingChange(on)
+                        if (on) {
+                            scope.launch { snackbarHostState.showSnackbar("开始记录") }
+                        }
+                    },
                 )
-                TextButton(onClick = onExportRuntimeLog, enabled = recording) { Text("导出") }
+                // 只有一个入口：点开看内容，在弹窗里复制或导出。
+                // 为什么不做「查看 + 导出日志」两个按钮：320dp 内容宽 264dp 下放不下。
+                TextButton(
+                    onClick = { viewing = true },
+                    modifier = Modifier.padding(start = 8.dp),
+                ) { Text("日志") }
             }
         }
     }
+
+    if (viewing) {
+        LogViewerDialog(
+            content = RuntimeLog.dump(),
+            exportInFlight = exportInFlight,
+            canExport = RuntimeLog.hasContent(),
+            // 日志导出**不要二次确认**（用户 2026-09-23 要求）：日志本来就要清，
+            // 点按钮的意图已经明确；崩溃报告才需要确认（那份是唯一现场证据）。
+            onExport = { viewing = false; onExportRuntimeLog() },
+            onDismiss = { viewing = false },
+        )
+    }
+
+    // 崩溃报告导出的二次确认：**只给路径，不写提示词**（用户 2026-09-23 要求）
+    if (confirmingCrashExport) {
+        ConfirmDialog(
+            title = "崩溃报告",
+            // 内容 = 报告路径（用户 2026-09-23 要求），🚫 不要写「导出后会清除」这类提示词
+            message = crashReportTargetPath,
+            confirmLabel = "导出",
+            onConfirm = {
+                confirmingCrashExport = false
+                onExportCrashReport()
+            },
+            onDismiss = { confirmingCrashExport = false },
+        )
+    }
+}
+
+/** 二次确认弹窗（带「取消」）：用于导出这类会清空记录、不可撤销的动作。 */
+@Composable
+private fun ConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+/**
+ * 日志窗：应用内查看 + 复制 + 导出三个入口合一。
+ *
+ * 为什么加查看：没电脑时唯一通道是「导出到下载 → 打开文件管理器 → 找到文件」，
+ * 现场常常只想着「看一眼」或「直接粘出来」。
+ * 为什么复制：真机现场最常见的是直接粘到聊天窗口发出来，导出到文件再去找是多余两步。
+ * 为什么导出走这里而不是行内按钮：行内放不下（见 `DiagnosticsSection` 的按钮注释），
+ * 而且「先看一眼、确认是这段、再导出」本来就是同一个动作序列。
+ */
+@Composable
+private fun LogViewerDialog(
+    content: String,
+    exportInFlight: Boolean,
+    canExport: Boolean,
+    onExport: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("运行日志") },
+        text = {
+            if (content.isBlank()) {
+                Text("还没有记录。打开上面的开关后再复现问题。", style = MaterialTheme.typography.bodyMedium)
+            } else {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(
+                        content,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onExport,
+                enabled = canExport && !exportInFlight,
+            ) { Text("导出") }
+        },
+        dismissButton = {
+            // 复制一份到剪贴板：可直接粘给别人，不用先落文件
+            TextButton(
+                onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(content)) },
+                enabled = content.isNotBlank(),
+            ) { Text("复制") }
+        },
+    )
+    // ⚠ 关闭只收起弹窗，**不清空**：清空只发生在导出成功后（见 RuntimeLog.clear 的调用点）
 }
 
 /** 诊断页的“标签 + 行尾控件”行（开关与状态文字都在行尾）。 */

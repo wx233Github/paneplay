@@ -1076,6 +1076,32 @@ class MainActivity : ComponentActivity() {
     /** 崩溃报告可导出性。导出成功即清记录并置 false（旧报告不再反复跟着导出）。 */
     private var crashReportAvailable by mutableStateOf(false)
 
+    /**
+     * 导出是否进行中（写 MediaStore 是异步的）。
+     *
+     * 不给这个标志时连点会插多条记录（验收门要求的导出前确认也拦不住双击）。
+     */
+    private var exportInFlight by mutableStateOf(false)
+
+    /** 会话内导出序号：同一分钟内导多次时靠它区分文件名。 */
+    private var exportSeq = 0
+
+    /**
+     * 本次崩溃报告的**目标文件名**。确认弹窗要显示具体路径（用户要求「内容改成报告路径，
+     * 不写提示词」），而路径里的文件名必须与真正写出的那个一致，否则弹窗内容就是假的。
+     * 导出成功后换一个新名字（下一次导出用新时间戳）。
+     */
+    private var crashReportFileName by mutableStateOf(newCrashReportName())
+
+    /** 本次崩溃报告的落盘路径（Downloads 目录 + 上面的文件名）。 */
+    private fun crashReportTargetPath(): String =
+        File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            crashReportFileName,
+        ).absolutePath
+
+    private fun newCrashReportName(): String = "crash-report-${System.currentTimeMillis()}.txt"
+
     private val pickVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         crashReporter.record("picker:return count=${uris.size}")
         val videos = VideoSelection.limitForComparison(uris)
@@ -1952,6 +1978,8 @@ class MainActivity : ComponentActivity() {
                             crashReportAvailable = crashReportAvailable,
                             onExportCrashReport = ::exportCrashReport,
                             onExportRuntimeLog = ::exportRuntimeLog,
+                            exportInFlight = exportInFlight,
+                            crashReportTargetPath = crashReportTargetPath(),
                             exportFeedback = exportFeedback,
                             onDismissExportFeedback = { exportFeedback = null },
                             onDismiss = { closeSettings() },
@@ -3755,12 +3783,15 @@ class MainActivity : ComponentActivity() {
         com.example.videocompare.feature.home.ThumbnailCache.byteCount()
 
     private fun exportCrashReport() {
+        if (exportInFlight) return
         val report = crashReporter.exportableReport()
-        val name = "crash-report-${System.currentTimeMillis()}.txt"
+        // 用与弹窗显示一致的文件名（弹窗显示的就是这个路径）
+        val name = crashReportFileName
         if (report.isBlank()) {
             statusMessage = "无崩溃记录（本次未捕获系统级异常退出）"
             return
         }
+        exportInFlight = true
         lifecycleScope.launch(Dispatchers.Main) {
             val path = writeToDownloads(name, report)
             // 反馈必须走设置 Dialog 自己的 exportFeedback（Dialog 窗口内的 AlertDialog）。
@@ -3771,7 +3802,10 @@ class MainActivity : ComponentActivity() {
                 // 淹没（真机上连续几轮导出的都是同一条 15:35 的旧报告）。
                 crashReporter.clear()
                 crashReportAvailable = false
+                // 换新文件名：下一次导出是一个新路径（弹窗显示的那个）
+                crashReportFileName = newCrashReportName()
             }
+            exportInFlight = false
             exportFeedback = if (path != null) {
                 "崩溃报告已导出（记录已清除）\n完整路径：$path"
             } else {
@@ -3818,12 +3852,25 @@ class MainActivity : ComponentActivity() {
 
 
     fun exportRuntimeLog() {
-        val name = "guanlan-runtime-log_" + SimpleDateFormat("MMdd-HHmm", Locale.US).format(Date()) + ".txt"
+        if (exportInFlight) return
+        val runtimeLog = com.example.videocompare.diagnostics.RuntimeLog
+        val buffered = runtimeLog.bufferedCount()
+        val dropped = runtimeLog.droppedCount()
+        exportSeq++
+        // 文件名带会话序号：同一分钟内导多份时靠时间戳分不出哪份是「复现卡顿那次」
+        val name = "guanlan-runtime-log_" +
+            SimpleDateFormat("MMdd-HHmm", Locale.US).format(Date()) + "_" + exportSeq + ".txt"
         val content = buildString {
             appendLine("观澜运行日志 ${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_TYPE}")
             appendLine(runtimeLogContextHeader())
+            appendLine("--- 日志完整性 ---")
+            appendLine("本次缓冲 $buffered 行（上限 ${runtimeLog.CAP}）；丢弃 $dropped 行")
+            if (dropped > 0) {
+                appendLine("⚠ 有丢行：队列积压或缓冲溢出，更早的行已被冲掉，因果链可能不完整")
+            }
+            appendLine("注意：日志不跨重启（每次启动清空），且只保留最近约 10.7 分钟")
             appendLine("--- 运行日志 ---")
-            appendLine(com.example.videocompare.diagnostics.RuntimeLog.dump())
+            appendLine(runtimeLog.dump())
             // 用 exportableReport：native 崩溃/低内存被杀没有 Java 栈，回落系统级退出摘要
             crashReporter.exportableReport().takeIf { it.isNotBlank() }?.let { report ->
                 appendLine("--- 崩溃报告 ---")
@@ -3833,16 +3880,23 @@ class MainActivity : ComponentActivity() {
         // 导出运行日志也清掉崩溃报告：不加这一步时，旧报告会随每一份运行日志反复出现，
         // 把「这次有没有崩」淹没（连续几份日志里的都是同一条 15:35 的旧报告，
         // 而清逻辑原先只挂在「导出崩溃报告」那条路上，那条路你从没走过）。
+        val clearedCrashReport = crashReportAvailable
         if (crashReportAvailable) {
             crashReporter.clear()
             crashReportAvailable = false
         }
+        exportInFlight = true
         // 落到 Download/ 固定目录（原走分享选择器，落点每次不定，脚本取不到）
         lifecycleScope.launch(Dispatchers.Main) {
             val path = writeToDownloads(name, content)
-            com.example.videocompare.diagnostics.RuntimeLog.clear()
+            runtimeLog.clear()
+            exportInFlight = false
             exportFeedback = if (path != null) {
-                "运行日志已导出\n完整路径：$path"
+                buildString {
+                    appendLine("运行日志已导出（$buffered 行，记录已清除）")
+                    if (clearedCrashReport) appendLine("崩溃报告一并清除")
+                    append("完整路径：$path")
+                }
             } else {
                 "运行日志导出失败"
             }

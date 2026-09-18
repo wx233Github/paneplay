@@ -131,7 +131,7 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 
 ### 诊断与取证流程
 
-**运行日志 = 应用内手动开关（设置→诊断），与构建类型无关，纯手机可导出（不需 adb）**，每次启动清空一次。基标：`RuntimeLog`（内存环形缓冲 CAP=2000 + 异步落盘 `filesDir/runtime.log`，写盘队列是 `ArrayBlockingQueue(256)` + `DiscardPolicy`）。实测约 3.1 行/秒 → 只覆盖最近 **10.7 分钟**，更早的被冲掉，导出要趁早。
+**运行日志 = 应用内手动开关（设置→诊断），与构建类型无关，纯手机可导出（不需 adb）**，每次启动清空一次。基标：`RuntimeLog`（内存环形缓冲 CAP=2000 + 异步落盘 `filesDir/runtime.log`，写盘队列是 `ArrayBlockingQueue(256)` + **计数式拒收**（原 `DiscardPolicy` 静默丢行，导出的是「看似完整实际漏行」的日志）；`droppedCount()` 计入队列拒收与 CAP 淘汰，导出头必打）。实测约 3.1 行/秒 → 只覆盖最近 **10.7 分钟**，更早的被冲掉，导出要趁早。**导出按钮的判据是 `RuntimeLog.hasContent()`（有没有内容），🚫 不是开关状态**：关开关不删内容（只有导出成功后的 `clear()` 才删），拿开关当判据会出现「数据在、按钮却灰着」而导不出来（`RuntimeLogTest` + `SettingsDialogLayoutTest` 各守一面）。诊断页行内只有「开关 + 日志按钮」，**不放任何状态文字/容量条/「无记录」**（按钮亮灰已表达）；日志的查看/复制/导出三个入口合并在「日志」弹窗里。**日志开关一拨开就生效**，用 `SnackbarHost` 轻提示（就四个字「开始记录」，🚫 不附说明词）（🚫 弹窗打断、🚫 做成确认弹窗——那样开关拨到位却没在记；⚠ `SnackbarHostState` 必须 `remember`，否则每次重组换实例、提示永不显示）。**只有崩溃报告导出要二次确认**，弹窗标题「崩溃报告」、内容**就是本次落盘路径**（`crashReportTargetPath`，🚫 不写提示词）；日志导出不要确认。**系统级退出记录（`getHistoricalProcessExitReasons`）读的是系统记录、不随应用数据清除**——🚫 把它当「本次可导出的崩溃报告」：导出只清 SharedPreferences 会让同一条旧记录每次启动复活（用户报的 bug）；用已导出时间戳过滤（`CrashReporterTest` 两态门：导出过的不复活、导出后新崩的仍要报）。
 
 **导出成功后 `RuntimeLog.clear()` + `crashReporter.clear()` 并置 `crashReportAvailable=false`**——不自动清就会「同一份旧报告跟着每一份导出反复出现」，把「这次有没有崩」淹没。**判断有无新崩溃一律看报告里的 `timestamp=` 是否晚于安装时间**。设置页副文本须反映真实有无。
 

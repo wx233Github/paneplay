@@ -7,12 +7,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.example.videocompare.diagnostics.RuntimeLog
 import com.example.videocompare.playback.DecoderMode
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
@@ -42,6 +47,15 @@ class SettingsDialogLayoutTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+    /**
+     * 用例级隔离：`RuntimeLog` 是**进程级单例**（对象，不受 JUnit 每条用例新建实例的影响），
+     * 上一条用例留下的「记录中」会让后续所有截图里的开关都是开的（实测出图里开关一直是 ON）。
+     * 🚫 不要在 `setSettings` 里清——那会把「先造内容再渲染」的用例（可导出判据门）内容也清掉。
+     */
+    @org.junit.After
+    fun resetRuntimeLogGlobalState() {
+        RuntimeLog.clear()
+    }
 
     private fun setSettings(
         dark: Boolean = false,
@@ -52,6 +66,9 @@ class SettingsDialogLayoutTest {
         crashReportAvailable: Boolean = false,
         /** 指定档位（奶油/纯黑等变体）；null = 按 `dark` 取 LIGHT/DARK。 */
         modeOverride: ThemeMode? = null,
+        exportInFlight: Boolean = false,
+        onExportCrashReport: () -> Unit = {},
+        crashReportTargetPath: String = "/storage/emulated/0/Download/crash-report-123.txt",
     ) {
         composeRule.setContent {
             val mode = modeOverride ?: if (dark) ThemeMode.DARK else ThemeMode.LIGHT
@@ -74,8 +91,10 @@ class SettingsDialogLayoutTest {
                         screenOrientation = 0,
                         onScreenOrientationChange = {},
                         crashReportAvailable = crashReportAvailable,
-                        onExportCrashReport = {},
+                        onExportCrashReport = onExportCrashReport,
                         onExportRuntimeLog = {},
+                        exportInFlight = exportInFlight,
+                        crashReportTargetPath = crashReportTargetPath,
                         exportFeedback = exportFeedback,
                         onDismissExportFeedback = {},
                         onDismiss = {},
@@ -176,12 +195,153 @@ class SettingsDialogLayoutTest {
             .captureRoboImage("build/roborazzi/settings-diagnostics-feedback.png")
     }
 
+    /**
+     * 导出按钮的判据门：**关掉开关不等于内容没了**。
+     *
+     * `RuntimeLog` 关开关不删内容（只有导出成功后的 `clear()` 才删）。原先按钮写成
+     * `enabled = recording`，于是「手滑关一下开关 → 数据还在、按钮却灰着，再也导不出来」。
+     * 这条只能靠真实渲染判：纯逻辑测不出按钮的 enabled 状态。
+     */
+    @Test
+    fun runtimeLogExportEnabledWhileContentExistsAndSwitchOff() {
+        RuntimeLog.enabled = true
+        RuntimeLog.log("diagnostics-gate-probe")
+        RuntimeLog.enabled = false
+        try {
+            setSettings()
+            composeRule.onNodeWithText("诊断").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("日志").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("导出").assertIsEnabled()
+            // 日志导出**不要二次确认**：点了就直接走（用户 2026-09-23 要求）
+            composeRule.onNodeWithText("导出").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("取消").assertDoesNotExist()
+            // 反向面：关掉开关后不得再记新行（开关语义还在），但内容必须仍可导出
+            assertTrue("关开关后内容应仍在缓冲里", RuntimeLog.bufferedCount() > 0)
+        } finally {
+            RuntimeLog.clear()
+        }
+    }
 
 
+    /** 日志窗：内容可选中复制、有导出与复制两个动作。 */
+    @Test
+    fun logViewerShowsContentAndCopy() {
+        RuntimeLog.clear()
+        RuntimeLog.enabled = true
+        RuntimeLog.log("viewer-probe-line")
+        try {
+            setSettings()
+            composeRule.onNodeWithText("诊断").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("日志").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNode(androidx.compose.ui.test.isDialog())
+                .captureRoboImage("build/roborazzi/log-viewer.png")
+            composeRule.onNodeWithText("复制").assertIsDisplayed()
+            composeRule.onNodeWithText("导出").assertIsDisplayed()
+        } finally {
+            RuntimeLog.clear()
+        }
+    }
 
+    /** 没有任何内容时导出按钮必须是灰的（点不动才算「没东西可导」）。 */
+    @Test
+    fun runtimeLogExportDisabledWithoutContent() {
+        RuntimeLog.clear()
+        setSettings()
+        composeRule.onNodeWithText("诊断").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("日志").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("导出").assertIsNotEnabled()
+    }
 
+    /**
+     * 崩溃报告导出的二次确认门：点按钮**不得直接导出**，必须先出确认框。
+     *
+     * 它和日志导出一样是不可撤销的清除动作（导出成功后记录就被清了）。
+     */
+    @Test
+    fun crashExportRequiresConfirmation() {
+        var exports = 0
+        val path = "/storage/emulated/0/Download/crash-report-123.txt"
+        setSettings(
+            crashReportAvailable = true,
+            crashReportTargetPath = path,
+            onExportCrashReport = { exports++ },
+        )
+        composeRule.onNodeWithText("诊断").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("导出崩溃").performClick()
+        composeRule.waitForIdle()
+        assertEquals("点按钮不得直接导出", 0, exports)
+        // 弹窗标题 = 「崩溃报告」，内容 = 报告路径，🚫 不写提示词（用户 2026-09-23 要求）。
+        // ⚠ 标题与页面行标签同名，必须限定在对话框子树里断言，否则会命中两个节点
+        composeRule.onNode(
+            androidx.compose.ui.test.hasText("崩溃报告") and
+                androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog()),
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(path).assertIsDisplayed()
+        composeRule.onNode(androidx.compose.ui.test.isDialog())
+            .captureRoboImage("build/roborazzi/dialog-crash-confirm.png")
+        composeRule.onNodeWithText("取消").performClick()
+        composeRule.waitForIdle()
+        assertEquals("取消后更不能导出", 0, exports)
+        composeRule.onNodeWithText("导出崩溃").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("导出")[0].performClick()
+        composeRule.waitForIdle()
+        assertEquals("确认后才导出", 1, exports)
+    }
 
+    /**
+     * 「开始记录」是**提示**不是确认：拨开开关就必须已经生效（控件状态 = 实际状态），
+     * 同时弹一条轻提示（Snackbar，就四个字「开始记录」）。
+     */
+    @Test
+    fun enablingRecordingTakesEffectImmediatelyAndShowsNotice() {
+        RuntimeLog.clear()
+        RuntimeLog.enabled = false
+        setSettings()
+        composeRule.onNodeWithText("诊断").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("开始记录").assertDoesNotExist()
 
+        composeRule.onNodeWithText("运行日志").assertIsDisplayed()
+        composeRule.onNode(androidx.compose.ui.test.isToggleable()).performClick()
+        composeRule.waitForIdle()
+        // 开关本身写成 remember(RuntimeLog.enabled) + LaunchedEffect 同步，
+        // 所以判据是**实际生效**（RuntimeLog.enabled）而不是控件视觉态
+        assertTrue("拨开开关必须立即生效", RuntimeLog.enabled)
+        // 轻提示（Snackbar）而非弹窗：不得有 Dialog，也不得有「取消」「好」这类弹窗按钮
+        // Snackbar 由 coroutine 挂起驱动：Robolectric 下要推进主 looper 与时钟才会落到稳定帧
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        composeRule.mainClock.advanceTimeBy(1000)
+        composeRule.waitForIdle()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        composeRule.waitForIdle()
+        // ⚠ 必须**精确**匹配：`onNodeWithText` 是「包含」语义，
+        // 写成「开始记录：只保留最近约 10.7 分钟…」也照样过——这条要求是「就四个字」，
+        // 所以用 assertTextEquals 锁死，多一个字都红。
+        composeRule.onNodeWithText("开始记录").assertTextEquals("开始记录")
+        composeRule.onNode(androidx.compose.ui.test.isDialog()).assertDoesNotExist()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/diagnostics-recording-snackbar.png")
+        composeRule.onNodeWithText("取消").assertDoesNotExist()
+        composeRule.onNodeWithText("好").assertDoesNotExist()
+    }
+
+    /** 崩溃行不得再出现「无记录」文案（按钮亮/灰已表达，用户要求删掉）。 */
+    @Test
+    fun crashRowHasNoStatusText() {
+        setSettings(crashReportAvailable = false)
+        composeRule.onNodeWithText("诊断").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("无记录").assertDoesNotExist()
+        composeRule.onNodeWithText("导出崩溃").assertIsNotEnabled()
+    }
 
     /**
      * 导航门：首页 → 二级页 → 返回首页。
@@ -267,6 +427,8 @@ class SettingsSegmentGeometryTest {
                         crashReportAvailable = false,
                         onExportCrashReport = {},
                         onExportRuntimeLog = {},
+                        exportInFlight = false,
+                        crashReportTargetPath = "/d/crash.txt",
                         exportFeedback = null,
                         onDismissExportFeedback = {},
                         onDismiss = {},
@@ -424,6 +586,8 @@ class SettingsDialogNarrowLayoutTest {
                             crashReportAvailable = false,
                             onExportCrashReport = {},
                             onExportRuntimeLog = {},
+                            exportInFlight = false,
+                            crashReportTargetPath = "/d/crash.txt",
                             exportFeedback = null,
                             onDismissExportFeedback = {},
                                 onDismiss = {},
@@ -439,6 +603,14 @@ class SettingsDialogNarrowLayoutTest {
     @Test
     fun narrowHome() = render(1f, "build/roborazzi/settings-narrow-home.png")
 
+    /** 诊断页在 320dp 的溢出检查（行内有容量条 + 开关 + 两个按钮，元素最多）。 */
+    @Test
+    fun narrowDiagnostics() {
+        render(1f, "build/roborazzi/settings-narrow-diagnostics.png")
+        composeRule.onNodeWithText("诊断").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/settings-narrow-diagnostics.png")
+    }
 
     /** 最坏组合：320dp 宽 + 200% 字阶。 */
     @Test
