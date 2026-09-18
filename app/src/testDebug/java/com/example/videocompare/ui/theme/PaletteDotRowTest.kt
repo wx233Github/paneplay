@@ -55,7 +55,7 @@ class PaletteDotRowTest {
         composeRule.setContent {
             VideoCompareTheme {
                 Box(Modifier.width(320.dp).fillMaxSize().padding(horizontal = 18.dp)) {
-                    PaletteDotRow(selected = AppPalette.PURPLE, onSelect = {})
+                    PaletteDotRow(selected = AppPalette.PURPLE, isDark = false, onSelect = {})
                 }
             }
         }

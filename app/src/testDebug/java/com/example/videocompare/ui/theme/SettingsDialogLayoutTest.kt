@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.example.videocompare.playback.DecoderMode
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
@@ -41,6 +42,7 @@ class SettingsDialogLayoutTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+
     private fun setSettings(
         dark: Boolean = false,
         palette: AppPalette = AppPalette.PURPLE,
@@ -48,9 +50,12 @@ class SettingsDialogLayoutTest {
             com.example.videocompare.playback.GestureSettings(),
         exportFeedback: String? = null,
         crashReportAvailable: Boolean = false,
+        /** 指定档位（奶油/纯黑等变体）；null = 按 `dark` 取 LIGHT/DARK。 */
+        modeOverride: ThemeMode? = null,
     ) {
         composeRule.setContent {
-            VideoCompareTheme(themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT, palette = palette) {
+            val mode = modeOverride ?: if (dark) ThemeMode.DARK else ThemeMode.LIGHT
+            VideoCompareTheme(themeMode = mode, palette = palette) {
                 Box(Modifier.fillMaxSize()) {
                     SettingsScreen(
                         overlayVisible = true,
@@ -62,7 +67,7 @@ class SettingsDialogLayoutTest {
                         onResumeLastStateChange = {},
                         predictiveBackEnabled = false,
                         onPredictiveBackEnabledChange = {},
-                        themeMode = ThemeMode.SYSTEM,
+                        themeMode = mode,
                         onThemeModeChange = {},
                         palette = palette,
                         onPaletteChange = {},
@@ -105,6 +110,53 @@ class SettingsDialogLayoutTest {
         shootAllPages("settings-dark")
     }
 
+    /**
+     * 变体两档（奶油 / 纯黑）的外观页实拍 + **接线判据**。
+     *
+     * 断言量的是渲染出来的真实像素：`ThemeSurfaceVariantTest` 只保证色值表本身自洽，
+     * 证不了「档位真的传到了主题」（接线漏改时那条纯 JVM 门照样绿）。
+     */
+    @Test
+    fun creamyAppearance() {
+        val cream = renderAppearance(ThemeMode.CREAM)
+        cream.writePng("settings-cream-appearance")
+        // 奶油底 R−B 必须为正且能看出来（纯白/冷白都是 0 或负）
+        val warm = pixelChannels(cream, 0.75f)
+        assertTrue("奶油档页面底应偏暖，实际 R−B = ${warm.first - warm.third}", warm.first - warm.third >= 3)
+        assertTrue("奶油档底色必须不是纯白（走的是暖白而非浅色档）", warm.third < 0xFF)
+    }
+
+    @Test
+    fun amoledAppearance() {
+        val amoled = renderAppearance(ThemeMode.AMOLED)
+        amoled.writePng("settings-amoled-appearance")
+        val page = pixelChannels(amoled, 0.97f)
+        assertTrue("AMOLED 档页面底必须近纯黑，实际 ${page}", page.first + page.second + page.third <= 24)
+    }
+
+    /** 渲染外观二级页（点「外观」卡片）并取像素。 */
+    private fun renderAppearance(mode: ThemeMode): Bitmap {
+        setSettings(modeOverride = mode)
+        composeRule.onNodeWithText("外观").performClick()
+        composeRule.waitForIdle()
+        val view = composeRule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        return bitmap
+    }
+
+    /** 在页面纵向 [fraction] 处、水平居中取一像素的 (R, G, B)。 */
+    private fun pixelChannels(bitmap: Bitmap, fraction: Float): Triple<Int, Int, Int> {
+        val p = bitmap.getPixel(bitmap.width / 2, (bitmap.height * fraction).toInt())
+        return Triple(p shr 16 and 0xFF, p shr 8 and 0xFF, p and 0xFF)
+    }
+
+    private fun Bitmap.writePng(name: String) {
+        val file = java.io.File("build/roborazzi/$name.png")
+        file.parentFile?.mkdirs()
+        java.io.FileOutputStream(file).use { compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     /** 诊断页两态：有记录 + 导出反馈（反馈行在二级页里，位置必须跟着这一页走）。 */
     @Test
     fun diagnosticsWithFeedback() {
@@ -123,6 +175,13 @@ class SettingsDialogLayoutTest {
         composeRule.onNode(androidx.compose.ui.test.isDialog())
             .captureRoboImage("build/roborazzi/settings-diagnostics-feedback.png")
     }
+
+
+
+
+
+
+
 
     /**
      * 导航门：首页 → 二级页 → 返回首页。
@@ -241,7 +300,11 @@ class SettingsSegmentGeometryTest {
             val c = bitmap.getPixel(x, y)
             counts[c] = (counts[c] ?: 0) + 1
         }
-        val background = bitmap.getPixel(2, 2)
+        // 页面底色取**探针列最底部**那一像素：列表下方一定是页面底。
+        // 🚫 不要用 `getPixel(2, 2)`——那里是窗口状态栏区域的默认白底（Activity 主题色），
+        // 与页面底同色只是巧合；主题把 background 从纯白改成 #F8F9FA 后，探针会把真正的
+        // 页面底误判成卡片色，整屏连成一段、门以「实际 0 段」变红（本项目实测踩过）。
+        val background = bitmap.getPixel(x, bitmap.height - 1)
         val card = counts.entries
             .filter { it.key != background }
             .maxByOrNull { it.value }?.key ?: error("这一列上找不到卡片色")
@@ -334,7 +397,7 @@ class SettingsDialogNarrowLayoutTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private fun render(fontScale: Float, capturePath: String) {
+    private fun render(fontScale: Float, capturePath: String, fontThemeMode: ThemeMode = ThemeMode.SYSTEM) {
         composeRule.setContent {
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalDensity provides
@@ -352,7 +415,7 @@ class SettingsDialogNarrowLayoutTest {
                             onResumeLastStateChange = {},
                             predictiveBackEnabled = true,
                             onPredictiveBackEnabledChange = {},
-                            themeMode = ThemeMode.SYSTEM,
+                            themeMode = fontThemeMode,
                             onThemeModeChange = {},
                             palette = AppPalette.ROSE,
                             onPaletteChange = {},
@@ -376,7 +439,52 @@ class SettingsDialogNarrowLayoutTest {
     @Test
     fun narrowHome() = render(1f, "build/roborazzi/settings-narrow-home.png")
 
+
     /** 最坏组合：320dp 宽 + 200% 字阶。 */
     @Test
     fun narrowHomeLargeFont() = render(2f, "build/roborazzi/settings-narrow-font200-home.png")
+
+    /**
+     * 最坏组合叠加：320dp + 200% 字阶 + **5 档主题选项**。
+     *
+     * 门只验「点得开外观页且五个标签都在」——字阶 200% 下 `ChoiceBlock` 的
+     * `heightIn(min = 44.dp)` 是自适应高度，横向均分会不会把「跟随」压成省略号必须看图；
+     * 这里用文本仍存在兜住「整页崩掉/选项消失」这一类。
+     */
+    @Test
+    fun narrowAppearanceAtLargeFont() {
+        render(2f, "build/roborazzi/settings-narrow-font200-appearance.png", fontThemeMode = ThemeMode.SYSTEM)
+        composeRule.onNodeWithText("外观").performClick()
+        composeRule.waitForIdle()
+        // 五个选项都在。
+        ThemeMode.entries.forEach { composeRule.onNodeWithText(it.label).assertExists() }
+        // 大字阶下必须**真的挂了横向滚动**（= 走了滚动分支，标签才完整可读）。
+        // ⚠ 三条判据都试过，前两条无区分力（反向实验把分支改成「永远均分」实测照样全绿）：
+        //   ① 五个都 assertIsDisplayed —— 滚动分支里屏幕外的选项本就不可见，必红；
+        //   ② performScrollTo().assertIsDisplayed() —— 对**没有**横向滚动的容器同样通过；
+        //   ③ 量「最右项右边缘是否超出根宽」—— 均分分支下文字溢出自己的格子（被省略号截断）
+        //      但未裁剪边界照样超出，两分支都是 452 > 320。
+        // 真判据只能读机制：横向滚动会给内容挂 `HorizontalScrollAxisRange` 语义，
+        // 均分分支没有。外观页本身不含其它横向滚动容器，所以「恰好 1 个」可用。
+        assertTrue(
+            "200% 字阶下主题行必须挂横向滚动语义（均分分支没有此语义）",
+            horizontalScrollRangeCount() >= 1,
+        )
+        // 滚过去之后五个标签都完整可读。
+        ThemeMode.entries.forEach {
+            composeRule.onNodeWithText(it.label).performScrollTo().assertIsDisplayed()
+        }
+        composeRule.onRoot().captureRoboImage("build/roborazzi/settings-narrow-font200-appearance.png")
+    }
+
+    /** 语义树里挂了 `HorizontalScrollAxisRange` 的节点数（横向滚动容器的机器判据）。 */
+    private fun horizontalScrollRangeCount(): Int {
+        var count = 0
+        fun walk(node: androidx.compose.ui.semantics.SemanticsNode) {
+            if (node.config.any { it.key.name == "HorizontalScrollAxisRange" }) count++
+            node.children.forEach { walk(it) }
+        }
+        walk(composeRule.onRoot().fetchSemanticsNode())
+        return count
+    }
 }

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,7 +45,14 @@ import androidx.compose.ui.unit.dp
  * 衬一圈深色描边后明暗两套主题共用同一个勾，不必按主题换色。
  */
 @Composable
-fun PaletteDotRow(selected: AppPalette, modifier: Modifier = Modifier, onSelect: (AppPalette) -> Unit) {
+fun PaletteDotRow(
+    selected: AppPalette,
+    modifier: Modifier = Modifier,
+    /** 当前明暗档位。色点必须显示**选中档位下**的实际主色，🚫 不要读 `isSystemInDarkTheme()`：
+     * 用户选「深色」而系统停在浅色时，那一排点会全显示浅色版主色，与实际配色对不上。 */
+    isDark: Boolean,
+    onSelect: (AppPalette) -> Unit,
+) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         AppPalette.entries.forEach { p ->
             val isSelected = p == selected
@@ -71,7 +77,7 @@ fun PaletteDotRow(selected: AppPalette, modifier: Modifier = Modifier, onSelect:
                     Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(p.swatchColor(isSystemInDarkTheme())),
+                        .background(p.swatchColor(isDark)),
                 ) {
                     if (isSelected) PaletteCheckMark()
                 }

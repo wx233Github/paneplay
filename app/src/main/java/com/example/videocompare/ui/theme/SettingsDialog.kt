@@ -3,11 +3,15 @@ package com.example.videocompare.ui.theme
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -92,7 +96,7 @@ fun buildVariantLabel(): String = BuildConfig.VERSION_NAME + " · " + BuildConfi
 /** 设置分组：首页一张导航卡 = 一个二级页。顺序即首页顺序。 */
 enum class SettingsGroup(val title: String, val summary: String, val icon: ImageVector) {
     PLAYBACK("播放", "解码方式、回到上次播放状态、返回预测", Icons.Default.PlayArrow),
-    APPEARANCE("外观", "明暗模式、配色方案、屏幕方向", Icons.Default.Palette),
+    APPEARANCE("外观", "主题模式、配色方案、屏幕方向", Icons.Default.Palette),
     GESTURES("手势", "音量、亮度、进退、缩放、双击", Icons.Default.TouchApp),
     DIAGNOSTICS("诊断", "崩溃报告、运行日志", Icons.Default.BugReport),
     ABOUT("关于", "版本、开源许可", Icons.Default.Info),
@@ -694,16 +698,12 @@ private fun AppearanceSection(
 ) {
     SettingsSegmentColumn {
         SettingsSegment(index = 0, count = 3) {
-            SettingLabel("明暗模式")
-            ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                ThemeMode.entries.forEach { mode ->
-                    ChoiceBlock(mode.label, selected = mode == themeMode, onClick = { onThemeModeChange(mode) })
-                }
-            }
+            SettingLabel("主题模式")
+            ThemeModeChoiceRow(themeMode, onThemeModeChange)
         }
         SettingsSegment(index = 1, count = 3) {
             SettingLabel("配色方案")
-            PaletteDotRow(selected = palette, onSelect = onPaletteChange)
+            PaletteDotRow(selected = palette, isDark = themeMode.resolveDark(isSystemInDarkTheme()), onSelect = onPaletteChange)
         }
         SettingsSegment(index = 2, count = 3) {
             SettingLabel("屏幕方向")
@@ -714,6 +714,70 @@ private fun AppearanceSection(
                     "横屏" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
                 ).forEach { (label, value) ->
                     ChoiceBlock(label, selected = screenOrientation == value, onClick = { onScreenOrientationChange(value) })
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 主题模式五档选择器。
+ *
+ * **为什么需要条件分支**：5 项里最长标签 2 字（跟随/浅色/奶油/深色/纯黑），320dp 内容宽
+ * 284dp 均分后每项约 53dp，1x 字阶下刚好放得下；但 200% 字阶下两字要 56dp 以上，
+ * 五个选项会全被压成「…」（离线实拍复现过）。所以大字号/窄屏改走横向滚动。
+ *
+ * 🚫 不要靠「选更短的标签」或「缩小字号」绕过去：字号受 `Type.kt` 唯一真源约束，
+ * 而项目验收门要求 200% 字阶不能截断。横向滚动的右缘渐隐同「双击时间间隔」，
+ * 滚到底后 `canScrollForward` 变 false、渐隐自动消失，不会骗人。
+ */
+@Composable
+private fun ThemeModeChoiceRow(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
+    val labelPadding = 16.dp
+    val measured = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodyMedium
+    // 选项文字**完整**排下所需宽度：标签真实测宽 + 左右各 8dp padding。
+    // 用 TextMeasurer 而不是「字数 × 估值」：不同字体/字阶下两字宽度不同。
+    val widest = ThemeMode.entries.maxOf { measured.measure(it.label, style).size.width }
+    val requiredEach = with(androidx.compose.ui.platform.LocalDensity.current) { widest.toDp() } + labelPadding
+    // 容器宽 - 4 道 4dp 选项间距，再均分给 5 项 = 均分能给出的每项宽度。
+    // 用 BoxWithConstraints 实测容器而不是按屏幕宽手算（手算要扣段内边距、卡片、限宽 640dp，
+    // 多一处会漂移的估算）。
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        val perItem = (maxWidth - 4.dp * 4) / ThemeMode.entries.size
+        if (perItem >= requiredEach) {
+            ChoiceBlockGroup(Modifier.fillMaxWidth()) {
+                ThemeMode.entries.forEach { mode ->
+                    ChoiceBlock(mode.label, selected = mode == themeMode, onClick = { onThemeModeChange(mode) })
+                }
+            }
+        } else {
+            // 窄屏/大字阶下均分必然截断（320dp + 200% 字阶下五个选项全被压成「…」）：
+            // 改走横向滚动，与「双击时间间隔」同一套做法。无限宽约束里🚫 不能均分（weight 恒为 0）。
+            val scrollState = rememberScrollState()
+            Box(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().horizontalScroll(scrollState)) {
+                    ChoiceBlockGroup(distribute = false, itemMinWidth = requiredEach) {
+                        ThemeMode.entries.forEach { mode ->
+                            ChoiceBlock(mode.label, selected = mode == themeMode, onClick = { onThemeModeChange(mode) })
+                        }
+                    }
+                }
+                if (scrollState.canScrollForward) {
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(28.dp)
+                            .height(44.dp)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0f),
+                                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    ),
+                                ),
+                            ),
+                    )
                 }
             }
         }
