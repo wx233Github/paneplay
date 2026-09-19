@@ -8,6 +8,7 @@ lifecycle = "2.8.7"
 media3 = "1.8.1"
 junit = "4.13.2"
 roborazzi = "1.26.0"
+materialKolor = "2.0.0"
 robolectric = "4.14.1"
 androidxTestJunit = "1.2.1"
 
@@ -31,6 +32,7 @@ roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose"
 roborazzi-junit-rule = { module = "io.github.takahirom.roborazzi:roborazzi-junit-rule", version.ref = "roborazzi" }
 androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
+material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
