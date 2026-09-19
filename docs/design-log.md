@@ -96,21 +96,10 @@
 
 ## 五、缓冲、内存与崩溃
 
-**`max=50s` 的历史**：r16（`2334b27`）为解决「min=max bursty / 8x 快进缓冲深度被夹」引入，同期加了「保守档 64MB」，而崩溃随 r16 之后出现——r18（`aa07817`）夹回了保守档但留下了通用的 `max=50s`，直到 r34 才彻底统一。分档从未生效：`LoadControl` 在 `ExoPlayer.Builder` 时定型、之后不可更换，而 `createExoPlayer()` 在 `onCreate` 就先建了播放器（元数据在 `loadVideos` 协程里异步读，那一刻 `videoMetadata` 是空的），所以「启动→播放→长按 4x」这条真机崩溃路径上判定恒 false。**数字**：4x 配 max=50s = 朝 40s 播放量加载（4K 15Mbps ≈ 75MB/路），两路叠加把 512MB 堆顶满 → OOM；max 收到 10s 后 4x 只加载 10s（≈19MB/路）。min＝max 的旧配方是 bursty（装满→耗尽→重装）；maxBuffer 太小放不下一个完整 GOP（720p 常见 2~4s）会无限停滞（官方 issue #4014 + Akamai）。
-
-**「无栈崩溃」的定性次序**：崩溃报告拿到 `Failed to allocate a N byte allocation ... <1% of heap free after GC` 指向**存活对象占满堆**，不是某处申请大块、更不是缓冲配置——两次崩在完全不同的分配点（`String.format` 的 `formatTime`、无障碍语义快照 `updateSemanticsNodesCopyAndPanes`）正是「堆已被别处吃满、谁分配谁倒」的特征。2319 日志的 `java` 稳定在 ~186M 不涨而崩溃瞬间堆已满，两者矛盾只能解释为堆被**某次突发**吃满、10s 采样每次都错过（`hot` 行实证 `Debug.getMemoryInfo` 自己占主线程 33~50%）。探针（`MainThreadSampler`/`FrameJankSampler`/`RecompositionProbe`）与状态累积结构均已核实为有界，不是泄漏源。**残留读数**：`available 303M / Swap 3.4G` 时 `./gradlew --stop && pkill -f KotlinCompileDaemon` 实测变成 `available 1.2G / Swap 1.0G`（差额全是自己构建留下的 daemon，单个常驻 806MB）。返回预测的提交段飞出是「整页 +96dp、450ms」。
-
-**崩溃三条通道**：native abort / 低内存被杀 / ANR 不走 `setDefaultUncaughtExceptionHandler`，只能靠 `getHistoricalProcessExitReasons`。**pid 必须传 0**——传 `Process.myPid()` 只查当前活着这个 pid 的旧记录，被 SIGKILL 的那次 pid 不同永远查不到，这是「崩溃报告导不出」的根因。
-
-**`RuntimeLog` 写盘队列**：原用 `Executors.newSingleThreadExecutor`，其 `LinkedBlockingQueue` **无界**——每行日志都要新建 `FileOutputStream`/`Writer` 开关一次文件，低内存设备上写盘跟不上就无限积压，积压项是待写闭包（Java 堆对象）。
-
-**导出不清的后果**：`CrashReporter.clear()` 原从未被调用，连续几轮导出的都是同一条 15:35 的旧报告，把「这次有没有崩」淹没。
-
-**播放中停在 60Hz 是 LTPO 系统行为（结案）**：2253 日志显示**连投 33 拍**（每 2.5s 重投）`requested=120Hz ok=true`、`actual` 恒为 60Hz，同一时段系统刷新率选择里**看不到 120Hz 选项**——面板只在触摸/内容变化时升频，播放静态视频天然停在 60。曾用 `preferredDisplayModeId` 强制选模式：会抢掉 HDR 播放需要的模式。
-
-**`buffer:end` 的 `lost` 是累计内插丢帧**：同源同帧率两路各跑一份播放器、解码器独立工作，4K60 HDR 下各漏若干帧属正常，持续两位数增长不等于解码失败。
-
-**真机解码墙实测**：3168×1440@30（15.2Mbps）与 1440×3168@60 的 HEVC 多路解码 fps 仅 2.3/1.1 且掉帧 0——多路卡顿源于解码器产不动帧。
+> **本节已去重（2026-09-19）**：这些读数的正本在各专门档案，此处不再重复，避免同一读数两处漂移。
+> · `max=50s` 的历史、`RuntimeLog` 写盘队列、60Hz/LTPO、`buffer:end lost`、真机解码墙 → `docs/perf-history.md` 第三/四/五节
+> · 「无栈崩溃」的定性次序 → `docs/perf-history.md` 第三节
+> · 崩溃三条通道、导出不清的后果 → `docs/rules-diagnostics.md`
 
 ## 六、页面过渡与视频表面
 
@@ -118,7 +107,7 @@
 
 **旋转黑屏**：重绑是毒药（`clearVideoSurfaceView→setVideoSurfaceView` 会引爆 `ERROR_CODE_UNSPECIFIED`），重建兜底已删。
 
-**检查页表面归还**：瞬态表面拆绑时 `pv.player=null` 会把 player 的 video surface 清成 null，必须把工作区那只 view 先 `player=null` 再赋回原 player 才算真重绑——`PlayerView.setPlayer` 对同一实例直接早退（media3 1.8.1 字节码 `this.player == player → return`），早退则 surface 永不归还、工作区黑一帧（落地闪真根因）。
+**检查页表面归还**：瞬态表面拆绑时 `pv.player=null` 会把 player 的 video surface 清成 null，必须把工作区那只 view 先 `player=null` 再赋回原 player 才算真重绑——`PlayerView.setPlayer` 对同一实例直接早退（media3 1.11.0 字节码 `this.player == player → return`；2026-09-19 升级后复核仍在），早退则 surface 永不归还、工作区黑一帧（落地闪真根因）。
 
 **落地闪两条真根因**：① 复位时机——`setPredictiveProgress(0f)` 排在导航之前会把「恢复 identity 的离场页」画上屏幕（`performBack` 携带的 `pause()`/`saveSession()` 慢帧）；② 变换归属——变换只认手势开始时定性的离场页，不认实时 page，否则残留 progress 会错变换刚上台的页面。复位还须等换页真正落地：组合感知到 destination 变化比 commit 晚 31~60ms，抢跑会让离场页停在屏幕上几帧。
 
@@ -162,7 +151,7 @@
 
 **禁用 `SingleChoiceSegmentedButtonRow`/`SegmentedButton` 的理由**：它把选项缝在一起、内建描边、内用 `IntrinsicSize.Min` + 两趟 measure + 每按钮一个 `Animatable`（M3 1.3.1 实测三种昂贵手段），且默认勾图标须手动去掉。已实（证）测：`ControlPanelLayoutTest.panelLargeFontFull` 用 `LocalDensity(fontScale = 2f)` 高屏整页出图，面板内开关行用固定 `height(48.dp)` 会把提示行裁掉一半。
 
-**「重置统计」行已于 2026-09-11 删除**（原在面板第三张卡；`onResetPerformance`/`performanceStates.clear()` 一并移除，性能标识改走自愈窗口）。
+**「重置统计」行已于 2026-09-11 删除**（原在面板第三张卡；`onResetPerformance` 与其专用重置逻辑一并移除，性能标识改走自愈窗口。⚠ `performanceStates` 本身**仍在**（现用于每路性能态，`MainActivity.kt:2245` `performanceStates.clear()`））。
 
 ## 九、设置页
 
@@ -176,9 +165,9 @@
 
 **两个设置页宿主都必须传 `onGestureSettingsChange`**：`MainActivity → HomeScreen` 曾只传了值、漏了回调，HomeScreen 落到默认空实现 `{}` → 从项目库进设置页时**任何手势开关都点不动**。危害链很容易误导排查：`brightnessEnabled` 默认 false 打不开 → 亮度手势必然无效；`volumeEnabled` 默认 true 不用打开就能用 → 症状呈「同一模式里音量能用、亮度不能用」的不对称。
 
-**配色方案 7 → 5，色点形态重做（2026-09-14 拍板）**：参考图给的方向是「卡片分组 + 大块选择器 + 色点 + 带勾开关」，据此把 `AppPalette` 从 7 个砍到 5 个（紫罗兰 / 蓝 / 绿 / 橙 / 玫红，删 `INDIGO`/`TEAL`）、色点从 30dp 放大到 44dp 并改用**双色勾**（白勾 + 深色描边，浅色主题用 `onSurface`、深色主题用 `onPrimary`）。砍配色的直接原因是**尺寸**：7 个 44dp 色点 = 308dp，320dp 窄机上色点之间一点空隙都不剩、选中环会被容器切掉（实拍 `ui-preview/settings-redesign/dot-style-44dp-320.png`）；5 个 = 220dp，每个色点还能余约 12dp。
+**配色方案 7 → 5，色点形态重做（2026-09-14 拍板）**：参考图给的方向是「卡片分组 + 大块选择器 + 色点 + 带勾开关」，~~据此把 `AppPalette` 从 7 个砍到 5 个~~ **⚠ 本段所述 `AppPalette` 机制已于 2026-09-19 整体废弃**：现行为 8 个 `ToneSeed` + 自定义色调，`app_palette` 键不再读取（`ui/theme/ToneSeed.kt:10`「旧 AppPalette 已删」、`MainActivity.kt:236`）。以下保留当时推理：当时把 `AppPalette` 从 7 个砍到 5 个（紫罗兰 / 蓝 / 绿 / 橙 / 玫红，删 `INDIGO`/`TEAL`）、色点从 30dp 放大到 44dp 并改用**双色勾**（白勾 + 深色描边，浅色主题用 `onSurface`、深色主题用 `onPrimary`）。砍配色的直接原因是**尺寸**：7 个 44dp 色点 = 308dp，320dp 窄机上色点之间一点空隙都不剩、选中环会被容器切掉（实拍 `ui-preview/settings-redesign/dot-style-44dp-320.png`）；5 个 = 220dp，每个色点还能余约 12dp。
 
-> ⚠ **项目未上线、当前无外部用户**：砍配色只影响开发机上的本地偏好（`app_palette` 里若存了 `INDIGO`/`TEAL` 会回落紫罗兰），不需要写迁移代码，也**不需要**在交付说明里提兼容性。`AppPalette.fromStoredValue` 本就对未知值回落 `PURPLE`。
+> ⚠ **项目未上线、当前无外部用户**：砍配色只影响开发机上的本地偏好（`app_palette` 里若存了 `INDIGO`/`TEAL` 会回落紫罗兰），不需要写迁移代码，也**不需要**在交付说明里提兼容性。`AppPalette.fromStoredValue` 本就对未知值回落 `PURPLE`。（⚠ 该机制已废，见上一段。）
 >
 > 被否决的备选：枚举保留 7 项、只在设置页显示前 5 个——`accent()` 会留下永不生效的分支，违反「新定义的函数/配置项必须有真实调用点」。
 
@@ -196,7 +185,7 @@
 
 **「缓冲统计」开关已于 2026-09-11 删除**：它显示的是每路重缓冲次数/时长，与「覆盖层」开关不同类，且行内拼接重复分辨率导致信息失真。运行日志的 `buffer:end` 行保留（重缓冲数据仍可从日志取，去掉 count/total 字段，因为累计值只由这一处产出与消费）。
 
-## 十、设置页改整屏（2026-09-14 二次改造）
+## 十二、设置页改整屏（2026-09-14 二次改造）
 
 **起因**：用户指出列表形状该学参考图（分段、首末大圆角），改完后又要求「设置页改成独立界面」。
 
@@ -216,7 +205,7 @@
 3. 离线出图门 `SettingsSegmentGeometryTest` 之前用「非背景色」判段边界，会把 3dp 缝并进卡里（5 段判成 1 段）；必须按**卡片色本身**判，且探针列不能取太左（会落进首段圆角）。
 4. `SettingsDialogLayoutTest` 里「关于」组的锚点文案是「开源许可」，删掉那行后门变红——改成「版本」。
 
-## 十一、设置页按参考实现的源码对齐（2026-09-15）
+## 十三、设置页按参考实现的源码对齐（2026-09-15）
 
 **触发**：用户装机后报 7 条，其中三条是「尺寸不统一」「字体字重不统一」「诊断页比设置页大」，并给出参考仓库 <https://github.com/LyraVoid/FolkPatch>，要求**按它的源码实现**而不是照截图目测。
 
@@ -237,7 +226,7 @@
 
 **其它同批改动**：功能名去口语化（轻按两下可进退 → 双击进退、轻按两下的时间延迟 → 双击时间间隔、滑动可进退 → 滑动进退、记住亮度级别 → 记住亮度）；双击时间间隔的 6 档加右缘渐隐提示（`scrollState.canScrollForward` 驱动，滚到底自动消失）；「开源许可」加回（用户要求，改由 `AlertDialog` 承接）；设置页接入返回预测动效；项目库在手机上恒竖屏。
 
-## 十二、第二轮真机反馈（2026-09-15）：字重收口与关页闪屏
+## 十四、第二轮真机反馈（2026-09-15）：字重收口与关页闪屏
 
 **用户报 6 条**：横屏返回项目库转竖太慢、二级页也要返回预测、去掉设置页版本页脚、字重统一到项目各处、从设置页返回闪一下设置页画面、多用并发任务。
 
@@ -259,7 +248,7 @@
 
 二级页进出的返回预测动效（作用在子页内容上，顶栏不动；与 MainActivity 的关页处理器按 `enabled` 互斥，靠 Compose 返回回调的 LIFO 顺序天然分流）；设置页版本页脚删除（版本只在「关于」组）。
 
-## 十三、第三轮真机反馈（2026-09-15）：设置页三条时序缺陷
+## 十五、第三轮真机反馈（2026-09-15）：设置页三条时序缺陷
 
 ### 二级页返回「只有内容在缩放」
 
@@ -282,7 +271,7 @@
 
 上一轮把 `applyOrientation()` 挪到了换页处同拍，但**排在 `saveSession()` 之后**——存盘是主线程同步写盘（snapshot 序列化 + 写文件，实测约 200ms），于是顺序变成「先卡 200ms 再发转向请求」。改成 `applyOrientation()` → `appDestination = PROJECTS` → `saveSession()`：转向请求先发出去让系统开始转，存盘那 200ms 与转屏动画并行。
 
-## 十四、第四轮真机反馈（2026-09-15）：设置页三条，其中两条是上一轮自己修的产物
+## 十六、第四轮真机反馈（2026-09-15）：设置页三条，其中两条是上一轮自己修的产物
 
 ### 二级页返回先「白屏一下」
 
@@ -311,7 +300,7 @@
 
 `SettingsOverlayWiringTest` 新增三条：`subPageFloatsAbovePersistentHomeLayer`（首页层不得被条件包住）、`predictiveProgressResetIsPaired` 补上「openSettings 必须 cancel+递增」、`returnToProjectsOrdersOrientationBetweenDestinationAndSave`（三步连写、且不得出现「存盘→转屏」）。三条均做反向实验确认会红——其中第一条**第一版是假门**（正则只匹配紧邻的 `{\s*SettingsHome`，而反例中间夹了一层 `SettingsLayer(...) {` 就被放过），补 `[^}]*` 后才真的红。
 
-## 十五、第五轮真机反馈（2026-09-15）：转屏时机定案 + 动效统一 + 导出弹窗
+## 十七、第五轮真机反馈（2026-09-15）：转屏时机定案 + 动效统一 + 导出弹窗
 
 本轮拿到了实际运行日志 `guanlan-runtime-log_0915-2116.txt`（145 行），三件事里有两件直接由日志定案。
 
@@ -347,7 +336,7 @@
 
 `SettingsOverlayWiringTest` 补两条：提交段必须提前发转屏（`settlePredictiveBack` 里 `applyOrientation(AppDestination.PROJECTS)`）、取消分支必须还原方向。均做反向实验确认会红。
 
-## 十六、第六轮真机反馈（2026-09-15）：返回预测「统一」到底统一什么
+## 十八、第六轮真机反馈（2026-09-15）：返回预测「统一」到底统一什么
 
 用户说「返回预测没有统一啊，设置页、子页面返回底层没有阴影效果」——前半句我上一轮理解成「曲线统一」就收工了，实际有**四类**不一致，逐处比对才全部暴露：
 
@@ -368,7 +357,7 @@
 
 `allExitingPagesShareTheSameMotionPrimitives` 同理：第一版把插值曲线也要求 `CompareScreen.kt` 出现，而它只是消费者（动画住在 `MainActivity.settlePredictiveBack`），门错了不是代码错了——按「变换原语 / 补间曲线」分两组判。
 
-## 十七、返回动效改形态（2026-09-15）：去缩放、两层相对平移
+## 十九、返回动效改形态（2026-09-15）：去缩放、两层相对平移
 
 用户原话：「返回动画不再缩放，而是底层和顶层相对平移，层级还是那个效果（只需去掉缩放），层级需要改变（保持变暗），返回的线性幅度增大一些。」
 
@@ -392,7 +381,7 @@
 
 > 旧常量 `MAX_SCALE` / `EDGE_MARGIN_DP` 随之删除（无引用），`backgroundParallaxFraction` 改名 `backgroundShiftPx`。
 
-## 十八、返回动效第三次定形（2026-09-15）：两层同向推进一整屏
+## 二十、返回动效第三次定形（2026-09-15）：两层同向推进一整屏
 
 用户否掉上一版（「方向错了」）后给出准确描述：「**顶层和底层的都向右移动，顶层刚好消失，底层也刚好完全出现的线性动画效果**」。
 
@@ -413,7 +402,7 @@
 
 `PredictiveBackMotionTest` 重写为新几何：`bothLayersAdvanceTogetherAndTileExactly`（两层右缘必须相差恰好一个屏宽）、`atGestureEndTopIsGoneAndBottomFillsScreen`（p=1 的两端）、`linearNotCurved`（半程必须正好一半，显式排除系统曲线给出的 0.895）、`flingTargetEqualsOneFullScreen`（提交终点必须**等于**跟手到底的位移）。
 
-## 十九、拿实拍视频定参（2026-09-16）：酷安返回手势的逐帧实测
+## 二十一、拿实拍视频定参（2026-09-16）：酷安返回手势的逐帧实测
 
 用户给了 12s 录屏（1080×2376，酷安 App 的返回手势），要求「我要视频中的这个效果」。**不靠眼睛猜**，用 ffmpeg 抽帧 + 像素剖面做定量测量：
 
@@ -433,6 +422,7 @@
 ### 定案与踩到的坑
 
 跟手用 `0.537W`、补完 `900ms` 到整屏、底层 `= 顶层位移 − W`。
+⚠ **时长已改**：`FLING_DURATION_MS` 于 2026-09-16 由 900 改为 **450**（`navigation/PredictiveBackMotion.kt:74`）。本节及其后各节出现的 900ms **均为此前的实测读数**，不是现行值。
 
 ⚠ **底层函数的第一个版本传错了参数**：写成 `backgroundShiftPx(progress, W)`，即底层只跟随 `progress`。跟手段看不出问题（两层都动），但**松手段脱节**——顶层被 fling 补到整屏、底层还停在 `0.537W − W`，最后几帧直接露白。改成入参 = **顶层当前实际位移**（已含 fling 补完量），两个函数由同一个值驱动。
 
@@ -442,7 +432,7 @@
 
 `PredictiveBackMotionTest` 按实测重写：两层恒差一屏、跟手终点 = 0.537W（且断言 < 0.6W，防止又改回整屏）、提交终点 > 跟手终点（保证有补完段）、补完段末帧底层必须落到 0（防脱节）、`FLING_DURATION_MS == 900`、跟手半程 = 一半（线性，显式排除系统曲线给的 0.895 倍）。
 
-## 二十、返回动效第四次定形（2026-09-16）：同向 1/4 速的叠加视差
+## 二十二、返回动效第四次定形（2026-09-16）：同向 1/4 速的叠加视差
 
 用户否掉「两层同速推进」那版（「方向还是不对」），改给三张截图 + 一段视频当基准。
 
@@ -470,7 +460,7 @@
 
 `PredictiveBackMotionTest` 按实测重写：底层 = 0.25·(顶层−W)、方向必须同向（反向会红）、跟手上限 = 整屏、p=1 时底层归位 0、暗化两个实测采样点（p=0.101→0.448、p=0.180→0.407）、`mergedProgress` 连续性。反向实验（改回反向 1/4 速 + 0.537 跟手上限 + 恒定暗化）实测 **8 条全红**。
 
-## 二十一、点击进入的动画 + 「点了没反应」的同类排查（2026-09-16）
+## 二十三、点击进入的动画 + 「点了没反应」的同类排查（2026-09-16）
 
 用户报「**其他地方**也出现了返回设置页然后立即点击设置点不了」，并要求「参考它源代码写出点击进入的动画」（FolkPatch）。
 
@@ -508,7 +498,7 @@
 
 根因：scrim 与「首页自身 alpha」是**两条互斥通路** —— 手势/返回路径只走 scrim（实测首页 alpha 恒 1），点击进入只走首页淡出（参考实现是 `fadeOut`，不叠 scrim）。加 `subEntering` 状态把两者分开。
 
-## 二十二、「点不了 / 回不去」的真根因（2026-09-16 第 5 轮）
+## 二十四、「点不了 / 回不去」的真根因（2026-09-16 第 5 轮）
 
 用户连报五条，日志（`guanlan-runtime-log_0916-1340.txt`）只覆盖**进程启动后约 6 秒**（安装 13:37:23、首行 13:40:30、末行 13:40:36），**不含所描述的操作**，没有 `flip:` 行可读。改从代码落地。
 
@@ -546,7 +536,7 @@ t=900  onAnimationEnd → onDone() = performBack()
 
 `subPageCallbackRunsOnEnterToo` 第一版**对自己的注释报警**——那段注释里就写着错写法 `if (target >= 1f) onDone()`（用来说明为什么不能那样写）。加「先剥注释行」后才准。这与上一节「按函数体切片」是同一类教训：**源码门必须先把注释与别处引用排除掉**。
 
-## 二十三、连续快滑把手势取消当成返回撤销（2026-09-16 第 6 轮）
+## 二十五、连续快滑把手势取消当成返回撤销（2026-09-16 第 6 轮）
 
 用户：「没法从设置页子页面连续返回到项目页，会在设置页无限循环返回，手势是立即滑动返回立即松手」，
 并附 `guanlan-runtime-log_0916-1433.txt`（这份覆盖了操作，是**决定性证据**）。
@@ -611,7 +601,7 @@ t=900  onAnimationEnd → onDone() = performBack()
    又因为该表达式跨三行、正则只吃第一行而**再次没红**。
 教训固化：源码门一律「先剥注释 + 按语义切片（表达式取整段，不取第一行）+ 反向实验必须红」。
 
-## 二十、第七轮真机反馈（2026-09-16）：面板横屏行距 + 设置页暗化残留 + 进播放页闪一帧
+## 二十六、第七轮真机反馈（2026-09-16）：面板横屏行距 + 设置页暗化残留 + 进播放页闪一帧
 
 ### 横屏控制面板「播放与显示的选项都粘在一起」
 

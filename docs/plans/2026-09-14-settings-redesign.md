@@ -45,7 +45,7 @@
 | 页面架构 | **B 案：导航卡首页 + 二级页** | 用户 2026-09-14 选「用 b 方案」 |
 | 开关形态 | **不自绘**，维持 M3 `Switch` | 用户拍「不带✔」（参考图开关带勾，M3 无此形态） |
 | 色点选中态 | **④ 双色勾**：44dp 色点 + 「白勾 + 深色描边」 | 用户拍「用 4 双色勾」 |
-| 配色数量 | **7 → 5**（紫罗兰 / 蓝 / 绿 / 橙 / 玫红），色点可放到 44dp | 用户拍「砍到 5 个」 |
+| 配色数量 | ~~**7 → 5**（紫罗兰 / 蓝 / 绿 / 橙 / 玫红）~~ → **已被 2026-09-19 取代**：现行为 **8 个 `ToneSeed`** + 自定义色调（`ui/theme/ToneSeed.kt`、`docs/rules-ui.md:19`） | 用户拍「砍到 5 个」（当时） |
 
 ## 二、差异审计（参考图 vs 现状）
 
@@ -118,7 +118,7 @@
 ### 8-9. 测试
 
 - `testDebug/.../ui/theme/SettingsDialogLayoutTest.kt`：改造为「首页 + 5 个子页」逐个出图；**字阶用 200% 且加屏高 1600dp**（参照 `ControlPanelLayoutTest.renderAtFontScale` 的 `CompositionLocalProvider(LocalDensity provides Density(1f, fontScale))`，**不要**用 `LocalConfiguration` 覆盖——该 local 在 API 34+ 由 Compose 自管，改了不生效）。
-- 新增 `SettingsNavTest`（若做）：断言 5 张卡可见、点「外观」后出现「明暗模式」与返回行。
+- 新增 ~~`SettingsNavTest`~~（**最终未做**，仅方案设想）：断言 5 张卡可见、点「外观」后出现「明暗模式」与返回行。
 
 ## 四、契约与连带影响
 
@@ -127,7 +127,7 @@
 | 返回键 | 弹窗只有「关闭」一层（用户手动点） | 二级页按返回 → 回首页；首页按返回 → 关闭弹窗 | 需 `BackHandler`；弹窗内已有 `onDismissRequest`，注意不要双重关闭 |
 | `SettingsVisibility.isOpen` | 弹窗开合登记，驱动位置轮询 50ms→250ms 降频 | 不变，但登记点必须在最外层 | 挂错层会让整段降频失效（面板掉帧主驱动） |
 | 导出反馈 | 内联在「完成」上方（`exportFeedback`） | 移到诊断子页内 | AGENTS 已记「Popup 层级低于 Dialog」，反馈必须留在 Dialog 窗口内 → 保持 `exportFeedback` 通道不变 |
-| 弹窗尺寸 | 520dp 宽上限 + 88dvh 高上限、内容滚动 | 同上 | 首页 5 张卡在 844dp 屏约 480dp 高，不再滚动；子页更高但内容少 |
+| 弹窗尺寸 | ~~520dp 宽上限 + 88dvh 高上限~~ → **已废弃**：现行是**整屏页**、宽屏限宽 640dp（`ui/theme/SettingsDialog.kt:114`「🚫 不要退回 520dp 浮层」、`:444`） | 同上 | — |
 | 偏好持久化 | `app_palette` 存 `AppPalette.name` | 同上（5 个名字） | 见 §三.1 的兼容性警告 |
 | 折叠状态 | 「手势」组默认收起（`gesturesExpanded`） | 手势二级页内容直接展开（不再需要折叠） | 设置项**不减少**，只是搬家 |
 

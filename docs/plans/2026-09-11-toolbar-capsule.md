@@ -111,8 +111,8 @@ if (isLandscape) {
 
 ## 四、验收
 
-1. **离线出图**（先）：`./gradlew testDebugUnitTest --tests "*ToolbarCapsuleSketchTest*" -Proborazzi.test.record=true` 的草图测试改为对真实 `WorkspaceToolbar` 出图（现有 `UiLayoutTest.toolbarSmoke/toolbarNarrowSmoke` 同步更新），覆盖 390/320dp × 125%/150%/200% 字阶 × 横竖两向。
-2. **JVM 单测**：`./gradlew testQuickUnitTest --max-workers=2`（逻辑未动，作回归）。
+1. **离线出图**（先）：~~`--tests "*ToolbarCapsuleSketchTest*"`（现有 `UiLayoutTest.toolbarSmoke/toolbarNarrowSmoke` 同步更新）~~ → 这两个测试均**不存在**（草图测试未提交，见本文 §五）；现行出图入口是 `ToolbarCapsuleLayoutTest` / `PreviewRenderTest`（`./gradlew testDebugUnitTest --tests "*ToolbarCapsuleLayoutTest*" -Proborazzi.test.record=true`），覆盖 390/320dp × 125%/150%/200% 字阶 × 横竖两向。
+2. **JVM 单测**：~~`./gradlew testQuickUnitTest --max-workers=2`~~ → **该任务已废弃**（`BUILDING.md:46`/`AGENTS.md`），现行命令是 `./gradlew testDebugUnitTest`（严格超集；`nproc=2` 即默认 worker 数，不必写 `--max-workers`）。
 3. **真机（`perf` 包）**：
    - 竖屏 2/3 路：胶囊不压任何画面；4 路：滚到底胶囊下方无内容；
    - 紧凑同屏/同画布：最后一行不被压（第 6 节生效）；
