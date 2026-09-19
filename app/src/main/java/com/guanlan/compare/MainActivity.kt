@@ -279,6 +279,23 @@ class MainActivity : ComponentActivity() {
      * 无需在十几处入口逐个记着同步。仅值变化时写入，避免 50ms 一次多余重组。
      */
     private var anySourcePlayingState by mutableStateOf(false)
+    /**
+     * 已播完的路（`STATE_ENDED`）汇聚，判据见 [anySourcePlayingState] 注释：裸 ExoPlayer 状态
+     * 不产生重组订阅，逐路播完不会刷新 UI。位置循环每拍读一次、仅变化时写 state。
+     *
+     * 用途：「播完显示重播」的判据。不能直接读 `coordinator.isSourceEnded`——它只是
+     * `playersById[id].isEnded` 的转发（PlaybackCoordinator.kt:782），读它不订阅任何 state，
+     * 播完这个事件就驱动不了重组，按钮永远不出现。
+     */
+    private var endedSourcesState by mutableStateOf<Set<String>>(emptySet())
+    /**
+     * 全部活动路是否都已播完（工具栏左固定键据此把「播放全部」切成「重播全部」）。
+     *
+     * 与 [endedSourcesState] 分开：后者只统计可播路（供单格重播判定），本值按
+     * `players.take(selectedUris.size)` 全体判——降级路也算，与 `togglePlayback()` 里
+     * 的 `allEnded`（MainActivity.kt 全播完分支）保持同一判据，避免按钮说重播、点下去却起播。
+     */
+    private var allSourcesEndedState by mutableStateOf(false)
     private var logicalPositionState by mutableStateOf(0L)
     private var sourceSeekPreview by mutableStateOf<SeekPreviewFrames?>(null)
     private var currentSessionName by mutableStateOf("")
@@ -1537,6 +1554,8 @@ class MainActivity : ComponentActivity() {
                         sessionName = currentSessionName,
                         // 任一路在播：异步档逐路起播/暂停时意图位不动，工具条隐藏与图标读实际播放态
                         anySourcePlaying = anySourcePlayingState,
+                        // 全播完：工具栏左固定键切「重播全部」（判据与 togglePlayback 全播完分支同源）
+                        allEnded = allSourcesEndedState,
                         // 轻量步进 seek（stepSeekAll）不标记 coordinator 的 pending seek，seekTo 重定位的 BUFFERING
                         // 会漏过 isSeeking 抑制 → 单点步进闪转圈/自动隐藏收走控件。叠加步进收敛窗把它也当 seek
                         isSeeking = isSeeking ||
@@ -1605,7 +1624,11 @@ class MainActivity : ComponentActivity() {
                                      else -> toggleSyncPlayback()
                                  }
                              },
-                             isEnded = { sourceId -> coordinator.isSourceEnded(sourceId) },
+                             // 读汇聚后的 state 而不是 coordinator.isSourceEnded：后者的裸 ExoPlayer
+                             // 状态不产生 Compose 订阅，播完事件驱动不了重组、重播钮永远不出现
+                             // （与 anySourcePlayingState 同类，见该字段注释）
+                             isEnded = { sourceId -> sourceId in endedSourcesState },
+                             autoReplay = autoReplay,
                              onSourceSeekCommit = ::sourceSeekCommit,
                              onSourceSeekPreview = ::previewSourceSeek,
                              onSourceSeekStart = ::sourceSeekStart,
@@ -2172,6 +2195,9 @@ class MainActivity : ComponentActivity() {
         autoReplay = false
         isPlayingState = false
         anySourcePlayingState = false
+        // 新会话必须清空播完态：留着上一个会话的 id 会让新导入的路一进页面就显示「重播」
+        endedSourcesState = emptySet()
+        allSourcesEndedState = false
         logicalPositionState = 0L
         selectedUris.clear()
         markers.clear()
@@ -2796,6 +2822,16 @@ class MainActivity : ComponentActivity() {
                 // 必须放在 `size < 2` 提前 continue 之前——单路会话下工具条也要联动
                 val anyPlayingNow = coordinator.anySourcePlaying()
                 if (anyPlayingNow != anySourcePlayingState) anySourcePlayingState = anyPlayingNow
+                // 播完路汇聚：判据 = 该路 STATE_ENDED，与 tile 中央键（isEnded -> Replay）同源。
+                // 只统计当前活动路，换源/减少路数时不得残留旧 id（残留会让已不存在的路显示重播）。
+                val endedNow = players.take(selectedUris.size).withIndex()
+                    .mapNotNull { (i, p) -> "video-$i".takeIf { p.playbackState == Player.STATE_ENDED } }
+                    .toSet()
+                if (endedNow != endedSourcesState) endedSourcesState = endedNow
+                // 全体播完（与 togglePlayback 的 allEnded 同判据）。必须放在 `size < 2` 提前 continue
+                // 之前，单路会话也要联动。
+                val allEndedNow = selectedUris.isNotEmpty() && endedNow.size == selectedUris.size
+                if (allEndedNow != allSourcesEndedState) allSourcesEndedState = allEndedNow
                 if (selectedUris.size < 2) {
                     delay(loopDelayMs)
                     continue

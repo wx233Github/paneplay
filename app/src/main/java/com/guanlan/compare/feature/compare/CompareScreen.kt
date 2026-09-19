@@ -361,6 +361,8 @@ fun CompareScreen(
     videos: List<CompareVideo>,
     /** 任一路在播（异步档下与「全局播放意图」不同）；工具条隐藏与图标读它，避免与逐路起播/暂停脱节 */
     anySourcePlaying: Boolean,
+    /** 全部活动路已播完（工具栏左固定键切「重播全部」）；判据见 ReplayEntryPolicy.isGlobalReplay */
+    allEnded: Boolean,
     isSeeking: Boolean,
     isMuted: Boolean,
     stepMs: Long,
@@ -628,6 +630,7 @@ fun CompareScreen(
             displayMode = displayMode,
             onDisplayModeChange = onDisplayModeChange,
             anySourcePlaying = anySourcePlaying,
+            allEnded = allEnded,
             onPlayPause = onPlayPause,
             allSourcesAsync = allSourcesAsync,
             onScopeChange = onScopeChange,
@@ -1209,6 +1212,12 @@ internal fun WorkspaceToolbar(
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     /** 任一路在播。**不带默认值**：带默认值会让中间层漏传时静默回落到错误值（本项目 gestures 漏传六轮） */
     anySourcePlaying: Boolean,
+    /**
+     * 全部活动路已播完（`players.take(selectedUris.size)` 全 `STATE_ENDED`，与 `togglePlayback`
+     * 全播完分支同判据）。左固定键据此从「播放全部」切到「重播全部」——原先全播完时它仍显示
+     * `PlayArrow` +「播放全部」，用户看不出点下去是从头重播。**不带默认值**，理由同上。
+     */
+    allEnded: Boolean,
     onPlayPause: () -> Unit,
     /** 工具条同步/异步作用域：同步档单路操作转发全局，异步档仅本路 */
     allSourcesAsync: Boolean,
@@ -1258,7 +1267,16 @@ internal fun WorkspaceToolbar(
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ),
         ) {
-            Icon(if (anySourcePlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (anySourcePlaying) "暂停全部" else "播放全部", modifier = Modifier.size(20.dp))
+            Icon(
+                when {
+                    // 全播完 = 点下去是从头重播，图标/文案都必须说清楚（原先恒 PlayArrow+「播放全部」）
+                    ReplayEntryPolicy.isGlobalReplay(allEnded, autoReplay, anySourcePlaying) -> Icons.Default.Replay
+                    anySourcePlaying -> Icons.Default.Pause
+                    else -> Icons.Default.PlayArrow
+                },
+                ReplayEntryPolicy.globalPlayLabel(allEnded, autoReplay, anySourcePlaying),
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
     // 右固定：切换布局
@@ -1733,6 +1751,12 @@ data class PerVideoControls(
     val isSourcePlaying: (String) -> Boolean = { _ -> false },
     val onToggleSourcePlay: (String) -> Unit = { _ -> },
     val isEnded: (String) -> Boolean = { _ -> false },
+    /**
+     * 工具栏「自动重播」开关（autoReplay）。放进本控件集而不是另开参数：它只被 VideoPane 的
+     * 「播完露出重播」判据读，走既有 `controls` 透传链路最省且不会漏传——本项目为
+     * 「gestures 漏传六轮」付过代价，透传链越长越危险（见本文件里相关注释）。
+     */
+    val autoReplay: Boolean = false,
     val onSourceSeekCommit: (String, Long) -> Unit = { _, _ -> },
     val onSourceSeekPreview: (String, Long) -> Unit = { _, _ -> },
     val onSourceSeekStart: (String) -> Unit = { _ -> },
@@ -1914,7 +1938,12 @@ internal fun VideoPane(
     var tileFocused by remember(video.id) { mutableStateOf(false) }
     val tileInteractionSource = remember(video.id) { MutableInteractionSource() }
     val tileHovered by tileInteractionSource.collectIsHoveredAsState()
-    val showSurfaceControls = controls.enabled && (controlsVisible || tileFocused || tileHovered)
+    val showSurfaceControls = controls.enabled && (
+        controlsVisible || tileFocused || tileHovered ||
+            // 播完强制露出：否则控制层已自动隐藏时，中央那枚重播键（isEnded -> Replay）
+            // 根本不在屏幕上 —— 用户看不到任何重播入口。判据见 ReplayEntryPolicy。
+            ReplayEntryPolicy.shouldRevealControlsOnEnded(controls.isEnded(video.id), controls.autoReplay)
+        )
     val reducedMotion = rememberReducedMotion()
     LaunchedEffect(video.id, controls.isSourcePlaying(video.id), stepTick, controlsVisible, holdActive, pressingActive, isSeeking, controls.sourceSeekPreviewFor) {
         // 拖动进度条（本路是 seek 预览目标）期间不自动隐藏——否则拖到一半控制条被收走

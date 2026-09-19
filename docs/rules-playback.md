@@ -94,3 +94,4 @@
 | UI 遥测刷新 | 500ms | 每 100ms 写 mutableStateMap 会强制 Compose 重组拖慢 UI 线程 → 渲染延迟 → 缓冲；控制面板打开时降频到 250ms |
 | 高频 state 独立存放 | `isPlayingState` / `logicalPositionState` 各自一个 `mutableStateOf` | Compose 失效粒度是 **state 对象本身**：位置每 50ms 写一次会连带失效读过 `isPlaying` 的根 lambda，使 `videos` 与 `PerVideoControls` 每拍重建且跳过失败。**新增高频 state 不得再塞进已有 state 对象** |
 | 解码方式遥测 | `onVideoDecoderInitialized` + `DecoderInfo` | 显示每路硬解/软解，排查软解瓶颈 |
+- **播完露出重播入口**（判据 `ReplayEntryPolicy`）：单路 `ENDED` 时该路控制层强制露出（`shouldRevealControlsOnEnded`），否则「单格播放键」的播完态图标虽已是 `Replay`，但整颗被 `showSurfaceControls` 藏着，手机无 hover/焦点 = 看不到任何重播入口。工具栏左固定键在全播完时切 `Replay` +「重播全部」（`isGlobalReplay`），🚫 仍显 PlayArrow+「播放全部」。两处判定在 `autoReplay` 开启时**一律为假**（正在循环，没有停留态）。`isGlobalReplay` 里 `anySourcePlaying` 优先于 `allEnded`——播完态由位置循环汇聚、与播放态差一拍，两值同真时按「在播」显示。判定读**可观察镜像**（`endedSourcesState`/`allSourcesEndedState`，位置循环内汇聚），🚫 直读 `coordinator.isSourceEnded`（裸 ExoPlayer 状态不驱动重组）。

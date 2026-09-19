@@ -184,6 +184,93 @@ class PreviewRenderTest {
         composeRule.onRoot().captureRoboImage("build/roborazzi/toolbar.png")
     }
 
+    /**
+     * 左固定键的「重播全部」形态：全播完（Replay + 重播全部）/ 部分播完（仍是 PlayArrow +
+     * 播放全部）/ 在播（Pause + 暂停全部）三档。
+     *
+     * 为什么要出图：换图标后文案变长（「重播全部」比「播放全部」同宽，但「暂停全部」不是），
+     * 窄屏 + 放大字阶下这枚键会不会把右侧的档位胶囊挤出去，纯逻辑测不出。
+     */
+    @Test
+    fun toolbarReplayStates() {
+        var allEnded by mutableStateOf(true)
+        var anyPlaying by mutableStateOf(false)
+        composeRule.setContent {
+            MaterialTheme {
+                Column { Toolbar(vertical = false, allEnded = allEnded, anySourcePlaying = anyPlaying) }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/toolbar-replay-all-ended.png")
+        allEnded = false
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/toolbar-replay-partial-ended.png")
+        anyPlaying = true
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/toolbar-replay-playing.png")
+    }
+
+    /**
+     * 字阶档：**每档一个 @Test**（`fontScale` 作参数、不靠状态切换）。
+     *
+     * 教训：把 `fontScale` 做成状态、在同一测试里连抓三张，三张 png 的 MD5 完全相同 ——
+     * 等于没出图而看起来出了。项目里已验证可行的是 `ControlPanelLayoutTest.renderAtFontScale`
+     * 那种「参数进、一次 setContent」的写法，这里照搬。
+     */
+    private fun shootToolbarAtFontScale(fontScale: Float, path: String) {
+        composeRule.setContent {
+            val base = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides
+                    androidx.compose.ui.unit.Density(base.density, fontScale),
+            ) {
+                MaterialTheme {
+                    Column { Toolbar(vertical = false, allEnded = true) }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(path)
+    }
+
+    @Test
+    fun toolbarReplayFont100() =
+        shootToolbarAtFontScale(1f, "build/roborazzi/toolbar-replay-font100.png")
+
+    @Test
+    fun toolbarReplayFont125() =
+        shootToolbarAtFontScale(1.25f, "build/roborazzi/toolbar-replay-font125.png")
+
+    @Test
+    fun toolbarReplayFont150() =
+        shootToolbarAtFontScale(1.5f, "build/roborazzi/toolbar-replay-font150.png")
+
+    @Test
+    fun toolbarReplayFont200() =
+        shootToolbarAtFontScale(2f, "build/roborazzi/toolbar-replay-font200.png")
+
+    /** 窄屏 320dp 下的「重播全部」：这是最容易被挤爆的一档。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
+    fun toolbarReplayNarrow() {
+        composeRule.setContent {
+            MaterialTheme { Column { Toolbar(vertical = false, allEnded = true) } }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/toolbar-replay-narrow320.png")
+    }
+
+    /** 横屏（右列胶囊）下的「重播全部」。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w844dp-h390dp-xhdpi")
+    fun toolbarReplayLandscape() {
+        composeRule.setContent {
+            MaterialTheme { Column { Toolbar(vertical = true, allEnded = true) } }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/toolbar-replay-landscape.png")
+    }
+
     /** 冻结条独立出图（大数值 + 路数） */
     @Test
     fun freezeBar() {
@@ -198,12 +285,17 @@ class PreviewRenderTest {
     }
 
     @androidx.compose.runtime.Composable
-    private fun Toolbar(vertical: Boolean) {
+    private fun Toolbar(
+        vertical: Boolean,
+        allEnded: Boolean = false,
+        anySourcePlaying: Boolean = false,
+    ) {
         WorkspaceToolbar(
             vertical = vertical,
             displayMode = ComparisonDisplayMode.SPLIT,
             onDisplayModeChange = {},
-            anySourcePlaying = false,
+            anySourcePlaying = anySourcePlaying,
+            allEnded = allEnded,
             onPlayPause = {},
             allSourcesAsync = false,
             onScopeChange = {},

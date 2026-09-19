@@ -59,6 +59,7 @@ class MutedVolumeSliderE2ETest {
                         displayMode = ComparisonDisplayMode.SPLIT,
                         onDisplayModeChange = {},
                         anySourcePlaying = false,
+                        allEnded = false,
                         onPlayPause = {},
                         allSourcesAsync = false,
                         onScopeChange = {},
