@@ -114,7 +114,7 @@ enum class SettingsGroup(val title: String, val summary: String, val icon: Image
  * 🚫 不要退回 520dp 浮层：20 项设置塞进浮层必然要滚动 + 底部固定按钮，是两层壳。
  *
  * 形态 2026-09-14 按参考图重做：导航首页 → 二级页；组内容装在 `surfaceContainerHigh`
- * 圆角卡里（原先是无框小标题靠留白分段）。弹窗外壳不变：520dp 宽度上限、88dvh 内滚、
+ * 圆角卡里（原先是无框小标题靠留白分段）。当时外壳：520dp 宽度上限、88dvh 内滚（**现已改整屏页**，见上方 🚫）、
  * `shapes.extraLarge` 圆角、底部固定「完成」。
  *
  * **手势分组原先「默认收起」是被删掉的**：那把长内容压进单页的权宜之计；二级页本身就是
