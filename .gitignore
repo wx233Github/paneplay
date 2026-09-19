@@ -18,3 +18,6 @@ ui-preview/
 
 # playwright-mcp 会话产物（截图/snapshot，不入库）
 .playwright-mcp/
+
+# Stitch 设计稿与生成产物（本地素材，不入库）
+.stitch/
