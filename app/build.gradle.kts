@@ -12,11 +12,11 @@ val targetAbi = providers.gradleProperty("targetAbi").orNull
 val selectedAbis = targetAbi?.let { listOf(it) } ?: allAbis
 
 android {
-    namespace = "com.example.videocompare"
+    namespace = "com.guanlan.compare"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.example.videocompare"
+        applicationId = "com.guanlan.compare"
         minSdk = 29
         targetSdk = 35
         versionCode = 1

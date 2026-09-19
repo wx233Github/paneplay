@@ -33,7 +33,7 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 | `media/` `selection/` `navigation/` `ui/theme/` | 容器 MIME/元数据/缩略图、多选导入、导航、主题 |
 | `diagnostics/` `export/` `feedback/` | 崩溃报告、观察证据导出、UI 反馈 |
 
-完整包清单见 `app/src/main/java/com/example/videocompare/`；测试在 `app/src/test`、`app/src/testDebug`。
+完整包清单见 `app/src/main/java/com/guanlan/compare/`；测试在 `app/src/test`、`app/src/testDebug`。
 
 ## 3. 开发约束
 
