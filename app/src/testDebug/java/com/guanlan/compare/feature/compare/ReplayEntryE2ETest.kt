@@ -6,18 +6,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.guanlan.compare.playback.GestureSettings
+import com.guanlan.compare.playback.PlaybackCoordinator
+import com.guanlan.compare.playback.PlayerController
 import com.guanlan.compare.playback.SourceRole
 import com.guanlan.compare.ui.theme.VideoCompareTheme
 import java.lang.reflect.Proxy
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,11 +46,13 @@ import org.robolectric.annotation.GraphicsMode
  *  · 未播完            → 必须不存在（否则控制层永远关不掉、压住画面）；
  *  · 已播完 + 自动重播开 → 必须不存在（用户拍板：循环中不显示重播钮）。
  *
- * ⚠ **本门的已知缺口**：它直接喂 `isEnded` lambda，**绕过了 `PlaybackCoordinator` 的谓词**，
+ * ⚠ **前三条的已知缺口**：它们直接喂 `isEnded` lambda，**绕过了 `PlaybackCoordinator` 的谓词**，
  * 所以真机上「`playWhenReady` 在播完后仍为 true → `anySourcePlaying` 恒 true → 工具栏不切重播、
- * 首点被判成暂停」这个 bug 本门发现不了。那条路径由
- * `PlaybackCoordinatorTest.endedSourceIsNotPlayingEvenThoughPlayWhenReadyStaysTrue` 守
- * （直接测谓词，不经 UI）。两门合起来才是完整覆盖，🚫 不要以为本门绿了就没事。
+ * 首点被判成暂停」这个 bug 它们发现不了（实测：谓词退回缺陷版，这三条依旧全绿）。
+ * **该缺口已由下面三条 `toolbar…` 补齐**（真 `PlaybackCoordinator` + 真 `WorkspaceToolbar`，
+ * 把谓词纳入同一条链）：同一缺陷版下 `toolbarBecomesReplayAfterAllSourcesEnded` 与
+ * `toolbarKeepsPauseDuringReplaySeekResume` 立刻红。
+ * 🚫 不要因为「这三条绿了」就以为工具栏那条链已被覆盖。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -138,5 +146,130 @@ class ReplayEntryE2ETest {
     fun autoReplaySuppressesReplayEntryWhileLooping() {
         render(isEnded = true, autoReplay = true)
         composeRule.onAllNodesWithContentDescription("播放/暂停").assertCountEquals(0)
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // 跨层门：真 PlaybackCoordinator → 真 WorkspaceToolbar
+    //
+    // 为什么必须补这一层：上面三条只喂 `isEnded` lambda，**绕过了在播谓词**，所以第一版上线后
+    // 真机报障（工具栏不自动变重播、点一下才变）它们全绿却毫无察觉。本层把
+    // `PlaybackCoordinator.isActivelyPlaying()` → `anySourcePlaying` → 工具栏图标 串成一条链，
+    // 谓词一旦退回「只读 playWhenReady」（或漏掉 !isEnded / seekResumePending）这里立刻红。
+    //
+    // 关键装置：`FakeController.isPlayRequested` 与 `isPlaying` **解耦**且播完时保持 true
+    // ——这正是真实 ExoPlayer 在 STATE_ENDED 的行为，也是当初 bug 的土壤。
+    // ---------------------------------------------------------------------------------------
+
+    /** 真 ExoPlayer 播完的现场：`playWhenReady` 仍为 true，只有 `playbackState` 变成 ENDED。 */
+    private class FakeController(
+        override val sourceId: String,
+        override val durationMs: Long,
+        override var isPlaying: Boolean = false,
+        override var isEnded: Boolean = false,
+        override var isReady: Boolean = true,
+    ) : PlayerController {
+        override var isPlayRequested: Boolean = false
+        override var positionMs: Long = 0L
+        override var volume: Float = 1f
+        override var playbackSpeed: Float = 1f
+        override fun setAudioRenderingEnabled(enabled: Boolean) = Unit
+        override fun seekTo(positionMs: Long) {
+            this.positionMs = positionMs
+            isEnded = false
+        }
+        override fun play() { isPlaying = true; isPlayRequested = true }
+        override fun pause() { isPlaying = false; isPlayRequested = false }
+    }
+
+    /** 渲染真工具栏，`anySourcePlaying`/`allEnded` 由**真 coordinator** 推导（不手工喂）。 */
+    private fun renderToolbarFromCoordinator(
+        coordinator: PlaybackCoordinator,
+        sourceIds: List<String>,
+        autoReplay: Boolean = false,
+    ) {
+        val anySourcePlaying = coordinator.anySourcePlaying()
+        // 与 MainActivity 位置循环同判据：全部活动路都已 ENDED
+        val allEnded = sourceIds.isNotEmpty() && sourceIds.all { coordinator.isSourceEnded(it) }
+        composeRule.setContent {
+            VideoCompareTheme {
+                WorkspaceToolbar(
+                    vertical = false,
+                    displayMode = ComparisonDisplayMode.SPLIT,
+                    onDisplayModeChange = {},
+                    anySourcePlaying = anySourcePlaying,
+                    allEnded = allEnded,
+                    onPlayPause = {},
+                    allSourcesAsync = false,
+                    onScopeChange = {},
+                    onSyncRestore = {},
+                    autoReplay = autoReplay,
+                    onAutoReplayChange = {},
+                    audioVolumePercent = 80L,
+                    onAudioVolumeChange = {},
+                    isMuted = false,
+                    onMuteChange = {},
+                    onToggleScreenOrientation = {},
+                    hScroll = rememberScrollState(),
+                    vScroll = rememberScrollState(),
+                    onOpenControl = {},
+                    onOpenInspect = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    /** 播放键的 contentDescription 是 `globalPlayLabel` 的结果，直接按文案找。 */
+    private fun assertToolbarPlayKeyLabel(expected: String) {
+        composeRule.onNodeWithContentDescription(expected).assertExists(
+            "工具栏播放键应显示「$expected」",
+        )
+    }
+
+    @Test
+    fun toolbarBecomesReplayAfterAllSourcesEnded() {
+        // 真现场：两路都播完，且 playWhenReady 仍为 true（复刻用户报障的那一刻）
+        val a = FakeController("video-0", 10_000L).apply { play(); isEnded = true }
+        val b = FakeController("video-1", 10_000L).apply { play(); isEnded = true }
+        val coordinator = PlaybackCoordinator(listOf(a, b))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+
+        assertFalse("前提：播完不得算在播", coordinator.anySourcePlaying())
+        renderToolbarFromCoordinator(coordinator, listOf("video-0", "video-1"))
+        assertToolbarPlayKeyLabel("重播全部")
+    }
+
+    /**
+     * 真在播时必须是「暂停全部」（对照）——证明上一条不是「无脑永远显示重播」。
+     */
+    @Test
+    fun toolbarStaysPauseWhileAnySourceActuallyPlaying() {
+        val a = FakeController("video-0", 10_000L).apply { play() }
+        val b = FakeController("video-1", 10_000L).apply { play() }
+        val coordinator = PlaybackCoordinator(listOf(a, b))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+
+        assertTrue(coordinator.anySourcePlaying())
+        renderToolbarFromCoordinator(coordinator, listOf("video-0", "video-1"))
+        assertToolbarPlayKeyLabel("暂停全部")
+    }
+
+    /**
+     * seek 恢复期（播完重播的中间态）必须仍显示「暂停全部」，不得闪回「播放全部」。
+     *
+     * 这是用户第二例报障（「点重播先显示未播放状态」）在**工具栏**上的对应读数。
+     */
+    @Test
+    fun toolbarKeepsPauseDuringReplaySeekResume() {
+        val a = FakeController("video-0", 10_000L).apply { play(); isEnded = true }
+        val b = FakeController("video-1", 10_000L).apply { play(); isEnded = true }
+        val coordinator = PlaybackCoordinator(listOf(a, b))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+
+        // 播完重播：resume=true 走 seek 链，dispatchSeek 会 pause() 把意图位擦掉
+        coordinator.seekTo(0L, resume = true, nowMs = 100L)
+
+        renderToolbarFromCoordinator(coordinator, listOf("video-0", "video-1"))
+        assertToolbarPlayKeyLabel("暂停全部")
     }
 }
