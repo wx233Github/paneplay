@@ -925,6 +925,102 @@ class PlaybackCoordinatorTest {
     }
 
     /**
+     * **播完不算在播**：ExoPlayer 播到 `STATE_ENDED` 时 `playWhenReady` 仍为 true。
+     *
+     * 真机报障「工具栏播放按钮不会自动变重播，要手动点一下」的根因：
+     *  · 图标恒显「暂停全部」（因为判成在播），不切「重播全部」；
+     *  · 第一次点击被 `togglePlayback` 的 `shouldPlay = !anySourcePlayingState` 判成暂停，
+     *    用户得点第二下才真重播。
+     *
+     * 反向验证：把 `isActivelyPlaying()` 里的 `&& !isEnded` 删掉 → 本用例立刻红。
+     */
+    @Test
+    fun endedSourceIsNotPlayingEvenThoughPlayWhenReadyStaysTrue() {
+        // 真实 ExoPlayer 播完的现场：playWhenReady 仍为 true，playbackState 变成 ENDED
+        val player = FakePlayer("video-0", 10_000L, isPlaying = true)
+        player.isEnded = true
+
+        val coordinator = PlaybackCoordinator(listOf(player))
+
+        assertFalse("播完不得算在播（否则工具栏不切重播、首点被判成暂停）", coordinator.isSourcePlaying("video-0"))
+        assertFalse(coordinator.anySourcePlaying())
+        assertFalse("同步集合判据同理", coordinator.anySyncSourcePlaying())
+    }
+
+    /** 播完的判定只针对该路：多路里一路播完、另一路仍在播，整体仍算在播。 */
+    @Test
+    fun oneEndedAmongPlayingSourcesStillCountsAsPlaying() {
+        val ended = FakePlayer("video-0", 10_000L, isPlaying = true).apply { isEnded = true }
+        val playing = FakePlayer("video-1", 10_000L, isPlaying = true)
+        val coordinator = PlaybackCoordinator(listOf(ended, playing))
+
+        assertFalse(coordinator.isSourcePlaying("video-0"))
+        assertTrue("还有一路在播", coordinator.anySourcePlaying())
+    }
+
+    /**
+     * **重播的 seek 对齐期不得闪回「未播放」**。
+     *
+     * 用户报障「点重播时按键先显示未播放状态，再显示正常暂停状态」的根因：
+     * `dispatchSeek` 定位前必须 `pause()`（把 `playWhenReady` 擦成 false），而 seek 又让路离开
+     * `STATE_ENDED`；于是「想播=false + 未播完」在这一瞬被读成未播放。待恢复重播
+     * （`seekResumePending`）本身就是要播的意图，与「重缓冲不算暂停」同一条原则。
+     *
+     * 反向验证：把 `isActivelyPlaying()` 里的 `|| seekResumePending` 删掉 → 本用例立刻红。
+     */
+    @Test
+    fun pendingSeekResumeCountsAsPlayingSoReplayDoesNotFlashPlayIcon() {
+        val player = FakePlayer("video-0", 10_000L, isPlaying = true).apply { isEnded = true }
+        val coordinator = PlaybackCoordinator(listOf(player))
+
+        // 播完重播：resume=true 走 seek 链（与 MainActivity.togglePlayback 的 seek(0L) 同语义）
+        coordinator.seekTo(0L, resume = true, nowMs = 100L)
+
+        assertTrue("seek 对齐期仍算在播，否则按钮闪回播放键", coordinator.isSourcePlaying("video-0"))
+        assertTrue(coordinator.anySourcePlaying())
+    }
+
+    /**
+     * 对照：**用户主动暂停**必须立刻显示暂停（不得被 seekResumePending 残留撑成在播）。
+     *
+     * 这条防的是上一条修复的反面——暂停路径必须清掉待恢复位。
+     */
+    @Test
+    fun userPauseDuringPendingSeekResumeStillShowsPaused() {
+        val player = FakePlayer("video-0", 10_000L, isPlaying = true).apply { isEnded = true }
+        val coordinator = PlaybackCoordinator(listOf(player))
+
+        coordinator.seekTo(0L, resume = true, nowMs = 100L)
+        coordinator.pauseSync() // 用户点暂停
+
+        assertFalse("用户按了暂停就是暂停", coordinator.isSourcePlaying("video-0"))
+        assertFalse(coordinator.anySourcePlaying())
+    }
+
+    /**
+     * 待恢复重播的意图覆盖**所有会被 `playAt` 起播的路**（含独立路）——既有契约
+     * 「位置独立、**播放跟随**」：`playAt` 遍历 `activePlayers()`，独立路也 `play()`。
+     *
+     * 故这条被单独暂停的独立路在 seek 对齐期读作「在播」是**前瞻正确**的，不是泄漏——
+     * 它马上会被 `playAt` 起播；此处若读作暂停，它会在对齐完成时跳一下（暂停→播放）。
+     * 前提是用户真按暂停时 `pauseSync`/`pauseAll` 已清掉该位。
+     */
+    @Test
+    fun pendingSeekResumeAnticipatesPlaybackForDetachedSourceToo() {
+        val sync = FakePlayer("video-0", 10_000L, isPlaying = true)
+        val detached = FakePlayer("video-1", 10_000L, isPlaying = true)
+        val coordinator = PlaybackCoordinator(listOf(sync, detached))
+        coordinator.setActiveSources(setOf("video-0", "video-1"))
+        coordinator.seekSource("video-1", 0L) // 标记独立
+        coordinator.pauseSync()
+        coordinator.seekTo(1_000L, resume = true, nowMs = 100L)
+
+        coordinator.playAt(1_000L, nowMs = 200L) // 对齐完成后的恢复
+
+        assertTrue("播放跟随位置独立：独立路也会被 playAt 起播", detached.isPlayRequested)
+    }
+
+    /**
      * 用户手势（双击中央/单格播放键）只作用同步集合，独立路播放态不受影响。
      *
      * 反向验证：把 pauseSync 换回 `activePlayers()`（全量），本用例立刻红。

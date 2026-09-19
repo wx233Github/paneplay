@@ -73,15 +73,20 @@ class PlaybackCoordinator(
      * 用后者会让图标在每次重缓冲时闪回「播放」、spinner 在缓冲开始的瞬间自己消失
      * （`BufferingIndicatorPolicy.shouldShow` 第一个参数正是「在播」，恒 false 则 spinner 永不显示）。
      * 用户语义上按了暂停才算暂停，重缓冲不是暂停。
+     *
+     * ⚠ 还必须排除 `isEnded`：**播到结尾时 ExoPlayer 的 `playWhenReady` 仍为 true**
+     * （它是「意图播放」不是「正在出帧」），只读它会把播完的路算成在播。后果是真机上
+     * 工具栏全播完后仍显示「暂停全部」，且第一次点击被判成暂停（`togglePlayback` 取反失效），
+     * 要再点一次才是重播——用户报障「播放按钮不会自动变重播，要手动点一下」的真根因。
      */
-    fun isSourcePlaying(sourceId: String): Boolean = playersById[sourceId]?.isPlayRequested == true
+    fun isSourcePlaying(sourceId: String): Boolean = playersById[sourceId]?.isActivelyPlaying() == true
 
     /**
      * 任一路在播（异步档逐路起播/暂停时与「用户意图」位不同）。工具条图标/自动隐藏据此判定。
      *
-     * 与 [isSourcePlaying] 同源，同读 `isPlayRequested`（理由见该函数）。
+     * 与 [isSourcePlaying] 同源，同读 `isActivelyPlaying()`（理由见该函数）。
      */
-    fun anySourcePlaying(): Boolean = activePlayers().any { it.isPlayRequested }
+    fun anySourcePlaying(): Boolean = activePlayers().any { it.isActivelyPlaying() }
 
     /**
      * 同步集合里是否还有路在播（用户手势的播放/暂停取反依据）。
@@ -89,7 +94,27 @@ class PlaybackCoordinator(
      * 与 [anySourcePlaying] 的区别：后者含独立路。手势只作用同步集合，取反依据也必须同范围——
      * 否则「独立路在播、同步路全停」时会误判为「在播」→ 按下却去暂停（永远起不动）。
      */
-    fun anySyncSourcePlaying(): Boolean = synchronizedPlayers().any { it.isPlayRequested }
+    fun anySyncSourcePlaying(): Boolean = synchronizedPlayers().any { it.isActivelyPlaying() }
+
+    /**
+     * 「在播」的唯一实现：意图播放 **且** 未播完。
+     *
+     * 同一判定只留一份——三处（单路/全部/同步集合）曾各写一遍 `isPlayRequested`，
+     * 漏掉 `!isEnded` 时只有部分入口出错，正是「工具栏要手点一下才变重播」的表现。
+     *
+     * ⚠ 第二个条件 `seekResumePending` 同样不可省：`dispatchSeek` 定位前必须 `pause()`，
+     * 那会把 `playWhenReady` 一并擦掉。播完重播走的是 seek 链（`seek(0, resume=true)`），
+     * 于是 seek 对齐期间「想播=false + 已离开 ENDED」= 被读成未播放态，工具栏先闪一下
+     * 播放键再跳回暂停键（用户报障「点重播时先显示未播放状态」）。待恢复重播本身就是
+     * 「用户要播」的意图，与「重缓冲不算暂停」同一条原则。
+     *
+     * 这个位对**独立路**也成立（不加 detached 限定）：恢复期 `playAt` 遍历 `activePlayers()`、
+     * 独立路同样 `play()`（既有契约「位置独立、播放跟随」），所以提前读作「在播」是前瞻正确；
+     * 在此处读作暂停反而会让该路在对齐完成时跳一下。用户真按暂停时 `pauseSync`/`pauseAll`
+     * 已把此位清掉，不存在残留。
+     */
+    private fun PlayerController.isActivelyPlaying(): Boolean =
+        (isPlayRequested || seekResumePending) && !isEnded
 
     /** 单路播放/暂停：detached 路保持自身位置，普通路沿用逻辑时间轴对齐。 */
     fun toggleSourcePlay(sourceId: String, logicalPositionMs: Long) {
