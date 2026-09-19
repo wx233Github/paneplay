@@ -235,7 +235,6 @@ import com.guanlan.compare.playback.BufferingIndicatorPolicy
 import com.guanlan.compare.playback.FrameStepPolicy
 import com.guanlan.compare.playback.GestureZone
 import com.guanlan.compare.playback.GestureZonePolicy
-import com.guanlan.compare.ui.theme.AppPalette
 import com.guanlan.compare.ui.theme.MediaTokens
 import com.guanlan.compare.ui.theme.rememberReducedMotion
 import com.guanlan.compare.ui.theme.Spacing

@@ -72,7 +72,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.guanlan.compare.feature.compare.WorkspaceLayout
-import com.guanlan.compare.ui.theme.AppPalette
 import com.guanlan.compare.ui.theme.TopLevelSnackbarHost
 import com.guanlan.compare.ui.theme.ThemeMode
 import com.guanlan.compare.session.ComparisonSession
