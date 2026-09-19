@@ -1,9 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 观澜 · 映月：背景层（夜色渐变，顶蓝 -> 底深） -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <gradient
-        android:type="linear"
-        android:angle="270"
-        android:startColor="#1C2B4D"
-        android:endColor="#101A30" />
-</shape>
+<!-- 观澜 · 启动图标背景层（对应 Stitch 方案 01 · Language）
+     源稿 280 单位 SVG 的 c1-bg 线性渐变 + c1-prism-glow 径向辉光，
+     按前景同一纯映射（scale 0.257143 / translate 18,18）折算到 108dp 画布：
+       渐变 (0,0)->(280,280) → (18,18)->(90,90)
+       辉光 (135.80,140) r=105 → (52.92, 54) r=27（占面 37.5%，与源稿一致） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 米白纸底：源稿渐变贯穿整个 280 图标面 → 折算到 108 画布的可见面 (18,18)-(90,90) -->
+    <path android:pathData="M0,0 h108 v108 h-108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="18"
+                android:startY="18"
+                android:endX="90"
+                android:endY="90">
+                <item android:offset="0" android:color="#FCFAF6" />
+                <item android:offset="1" android:color="#F2EDE4" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 棱镜暖色辉光：暖黄 -> 橙，向外完全淡出 -->
+    <path android:pathData="M52.92,54 m-27,0 a27,27 0 1,1 54,0 a27,27 0 1,1 -54,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="52.92"
+                android:centerY="54"
+                android:gradientRadius="27">
+                <item android:offset="0" android:color="#73FEF08A" />
+                <item android:offset="0.5" android:color="#26F97316" />
+                <item android:offset="1" android:color="#00F97316" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

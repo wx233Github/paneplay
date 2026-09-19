@@ -1,25 +1,112 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 观澜 · 映月：前景层（月悬于上、澜起于下），内容按 66/108 安全区绘制 -->
+<!-- 观澜 · 启动图标前景层（对应 Stitch 方案 01 · Language：光学棱镜播放三角 + 金胶胶片环 + 齿孔）
+     换算＝源稿视框 (0,0)-(280,280) 纯映射到自适应图标可见面 (18,18)-(90,90)：
+       scale = 72/280 = 0.257143     translate = (18, 18)
+     🚫 不做「内容包围盒居中」之类的二次拟合——源稿图形本就在视框内偏左下
+     （内容 bbox 中心 (134.72,157.26) vs 视框中心 (140,140)），居中会破坏原稿构图。
+     实测：内容 310x310px 与设计稿逐像素同尺寸；纯映射后与设计稿内容区平均差 5.4/255。
+     渐变坐标为 SVG objectBoundingBox 百分比按各自包围盒折算后的绝对值。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 月 -->
-    <path
-        android:fillColor="#F0E9D6"
-        android:pathData="M54,41.5 m-17,0 a17,17 0 1,1 34,0 a17,17 0 1,1 -34,0" />
-    <!-- 澜一 -->
-    <path
-        android:strokeColor="#7FA8D9"
-        android:strokeWidth="4.5"
-        android:strokeLineCap="round"
-        android:pathData="M22.5,65.3 Q33.75,56.25 45,65.3 T67.5,65.3 T90,65.3" />
-    <!-- 澜二（淡） -->
-    <path
-        android:strokeColor="#5D82B5"
-        android:strokeWidth="3.4"
-        android:strokeLineCap="round"
-        android:strokeAlpha="0.6"
-        android:pathData="M27,79.9 Q37.1,72 47.3,79.9 T67.5,79.9 T85.5,79.9" />
+    <group
+        android:scaleX="0.257143"
+        android:scaleY="0.257143"
+        android:translateX="18"
+        android:translateY="18">
+
+        <!-- 光学三棱镜（播放三角）：半透明白填充 -->
+        <path
+            android:fillAlpha="0.55"
+            android:fillColor="#FFFFFF"
+            android:pathData="M102,78 L206,140 L102,202 Z" />
+        <!-- 三角亮白描边 -->
+        <path
+            android:pathData="M102,78 L206,140 L102,202 Z"
+            android:strokeAlpha="0.95"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="2.5" />
+
+        <!-- 35mm 胶片环：柯达明胶暖色渐变（c1-film，相对胶片环自身包围盒） -->
+        <path
+            android:pathData="M64,210 C88,175 102,96 156,90 C205,84 220,148 190,196 C165,235 110,236 84,190"
+            android:strokeAlpha="0.88"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="28">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="92.29"
+                    android:startY="103.14"
+                    android:endX="177.15"
+                    android:endY="211.37">
+                    <item android:offset="0" android:color="#E6B45309" />
+                    <item android:offset="0.35" android:color="#BFD97706" />
+                    <item android:offset="0.7" android:color="#99F59E0B" />
+                    <item android:offset="1" android:color="#F278350F" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- 35mm 齿孔（沿胶片环分布，透出米白底） -->
+        <group android:pivotX="76" android:pivotY="196" android:rotation="-30">
+            <path android:fillAlpha="0.95" android:fillColor="#FAF7F2" android:pathData="M76,196 h3.5 v6.5 h-3.5 Z" />
+        </group>
+        <group android:pivotX="88" android:pivotY="162" android:rotation="-20">
+            <path android:fillAlpha="0.95" android:fillColor="#FAF7F2" android:pathData="M88,162 h3.5 v6.5 h-3.5 Z" />
+        </group>
+        <group android:pivotX="106" android:pivotY="126" android:rotation="-5">
+            <path android:fillAlpha="0.95" android:fillColor="#FAF7F2" android:pathData="M106,126 h3.5 v6.5 h-3.5 Z" />
+        </group>
+        <group android:pivotX="132" android:pivotY="98" android:rotation="10">
+            <path android:fillAlpha="0.95" android:fillColor="#FAF7F2" android:pathData="M132,98 h3.5 v6.5 h-3.5 Z" />
+        </group>
+        <group android:pivotX="164" android:pivotY="94" android:rotation="30">
+            <path android:fillAlpha="0.95" android:fillColor="#FAF7F2" android:pathData="M164,94 h3.5 v6.5 h-3.5 Z" />
+        </group>
+        <group android:pivotX="195" android:pivotY="118" android:rotation="65">
+            <path android:fillAlpha="0.95" android:fillColor="#FAF7F2" android:pathData="M195,118 h3.5 v6.5 h-3.5 Z" />
+        </group>
+        <group android:pivotX="198" android:pivotY="156" android:rotation="95">
+            <path android:fillAlpha="0.95" android:fillColor="#FAF7F2" android:pathData="M198,156 h3.5 v6.5 h-3.5 Z" />
+        </group>
+        <group android:pivotX="178" android:pivotY="192" android:rotation="125">
+            <path android:fillAlpha="0.95" android:fillColor="#FAF7F2" android:pathData="M178,192 h3.5 v6.5 h-3.5 Z" />
+        </group>
+        <group android:pivotX="142" android:pivotY="210" android:rotation="160">
+            <path android:fillAlpha="0.95" android:fillColor="#FAF7F2" android:pathData="M142,210 h3.5 v6.5 h-3.5 Z" />
+        </group>
+        <group android:pivotX="108" android:pivotY="202" android:rotation="190">
+            <path android:fillAlpha="0.95" android:fillColor="#FAF7F2" android:pathData="M108,202 h3.5 v6.5 h-3.5 Z" />
+        </group>
+
+        <!-- 三角内的棱镜焦散高光（c1-film，但按此元素自身包围盒折算） -->
+        <path
+            android:pathData="M125,118 L170,142 L125,166 Z"
+            android:strokeAlpha="0.65"
+            android:strokeWidth="3">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="134.00"
+                    android:startY="122.80"
+                    android:endX="161.00"
+                    android:endY="161.20">
+                    <item android:offset="0" android:color="#E6B45309" />
+                    <item android:offset="0.35" android:color="#BFD97706" />
+                    <item android:offset="0.7" android:color="#99F59E0B" />
+                    <item android:offset="1" android:color="#F278350F" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- 中心光点 -->
+        <path
+            android:fillColor="#B45309"
+            android:pathData="M140,140 m-2.5,0 a2.5,2.5 0 1,1 5,0 a2.5,2.5 0 1,1 -5,0" />
+    </group>
 </vector>
