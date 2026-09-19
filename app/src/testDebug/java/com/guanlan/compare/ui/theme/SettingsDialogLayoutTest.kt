@@ -59,7 +59,7 @@ class SettingsDialogLayoutTest {
 
     private fun setSettings(
         dark: Boolean = false,
-        palette: AppPalette = AppPalette.PURPLE,
+        palette: ToneSeed = ToneSeed.PURPLE,
         gestureSettings: com.guanlan.compare.playback.GestureSettings =
             com.guanlan.compare.playback.GestureSettings(),
         exportFeedback: String? = null,
@@ -72,7 +72,7 @@ class SettingsDialogLayoutTest {
     ) {
         composeRule.setContent {
             val mode = modeOverride ?: if (dark) ThemeMode.DARK else ThemeMode.LIGHT
-            VideoCompareTheme(themeMode = mode, palette = palette) {
+            VideoCompareTheme(themeMode = mode, toneSeed = palette) {
                 Box(Modifier.fillMaxSize()) {
                     SettingsScreen(
                         overlayVisible = true,
@@ -86,8 +86,12 @@ class SettingsDialogLayoutTest {
                         onPredictiveBackEnabledChange = {},
                         themeMode = mode,
                         onThemeModeChange = {},
-                        palette = palette,
-                        onPaletteChange = {},
+                        toneSeed = palette,
+                        onToneSeedChange = {},
+                        customSeed = null,
+                        onCustomSeedChange = {},
+                        tonePalette = emptyList(),
+                        onTonePaletteChange = {},
                         screenOrientation = 0,
                         onScreenOrientationChange = {},
                         crashReportAvailable = crashReportAvailable,
@@ -420,8 +424,12 @@ class SettingsSegmentGeometryTest {
                         onPredictiveBackEnabledChange = {},
                         themeMode = ThemeMode.SYSTEM,
                         onThemeModeChange = {},
-                        palette = AppPalette.PURPLE,
-                        onPaletteChange = {},
+                        toneSeed = ToneSeed.PURPLE,
+                        onToneSeedChange = {},
+                        customSeed = null,
+                        onCustomSeedChange = {},
+                        tonePalette = emptyList(),
+                        onTonePaletteChange = {},
                         screenOrientation = 0,
                         onScreenOrientationChange = {},
                         crashReportAvailable = false,
@@ -579,8 +587,12 @@ class SettingsDialogNarrowLayoutTest {
                             onPredictiveBackEnabledChange = {},
                             themeMode = fontThemeMode,
                             onThemeModeChange = {},
-                            palette = AppPalette.ROSE,
-                            onPaletteChange = {},
+                            toneSeed = ToneSeed.ROSE,
+                            onToneSeedChange = {},
+                            customSeed = null,
+                            onCustomSeedChange = {},
+                            tonePalette = emptyList(),
+                            onTonePaletteChange = {},
                             screenOrientation = 0,
                             onScreenOrientationChange = {},
                             crashReportAvailable = false,

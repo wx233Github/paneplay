@@ -1,9 +1,10 @@
 package com.guanlan.compare.ui
 
 import androidx.compose.material3.ColorScheme
-import com.guanlan.compare.ui.theme.AppPalette
+import com.guanlan.compare.ui.theme.ToneSeed
 import com.guanlan.compare.ui.theme.ThemeMode
 import com.guanlan.compare.ui.theme.colorSchemeFor
+import com.guanlan.compare.ui.theme.seedColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,7 +18,7 @@ import org.junit.Test
 class ThemeSurfaceVariantTest {
 
     private fun scheme(mode: ThemeMode): ColorScheme =
-        colorSchemeFor(AppPalette.PURPLE, mode, systemDark = false)
+        colorSchemeFor(ToneSeed.PURPLE.seedColor(), mode, systemDark = false)
 
     /** 五档必须有四套不同底色——写错 copy 参数会让某两档悄悄变成同一个颜色。 */
     @Test
