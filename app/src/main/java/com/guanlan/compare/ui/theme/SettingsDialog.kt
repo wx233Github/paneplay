@@ -138,8 +138,12 @@ fun SettingsScreen(
     onPredictiveBackEnabledChange: (Boolean) -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
-    palette: AppPalette,
-    onPaletteChange: (AppPalette) -> Unit,
+    toneSeed: ToneSeed,
+    onToneSeedChange: (ToneSeed) -> Unit,
+    customSeed: Int?,
+    onCustomSeedChange: (Int?) -> Unit,
+    tonePalette: List<Int>,
+    onTonePaletteChange: (List<Int>) -> Unit,
     screenOrientation: Int,
     onScreenOrientationChange: (Int) -> Unit,
     /** 视频表面手势开关（全局偏好，与解码方式同库）；不可给默认值：漏传必须编译失败 */
@@ -375,8 +379,12 @@ fun SettingsScreen(
                     onPredictiveBackEnabledChange = onPredictiveBackEnabledChange,
                     themeMode = themeMode,
                     onThemeModeChange = onThemeModeChange,
-                    palette = palette,
-                    onPaletteChange = onPaletteChange,
+                    toneSeed = toneSeed,
+                    onToneSeedChange = onToneSeedChange,
+                    customSeed = customSeed,
+                    onCustomSeedChange = onCustomSeedChange,
+                    tonePalette = tonePalette,
+                    onTonePaletteChange = onTonePaletteChange,
                     screenOrientation = screenOrientation,
                     onScreenOrientationChange = onScreenOrientationChange,
                     gestureSettings = gestureSettings,
@@ -588,8 +596,12 @@ private fun SettingsSubPage(
     onPredictiveBackEnabledChange: (Boolean) -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
-    palette: AppPalette,
-    onPaletteChange: (AppPalette) -> Unit,
+    toneSeed: ToneSeed,
+    onToneSeedChange: (ToneSeed) -> Unit,
+    customSeed: Int?,
+    onCustomSeedChange: (Int?) -> Unit,
+    tonePalette: List<Int>,
+    onTonePaletteChange: (List<Int>) -> Unit,
     screenOrientation: Int,
     onScreenOrientationChange: (Int) -> Unit,
     gestureSettings: com.guanlan.compare.playback.GestureSettings,
@@ -611,7 +623,9 @@ private fun SettingsSubPage(
                 predictiveBackEnabled, onPredictiveBackEnabledChange,
             )
             SettingsGroup.APPEARANCE -> AppearanceSection(
-                themeMode, onThemeModeChange, palette, onPaletteChange,
+                themeMode, onThemeModeChange,
+                toneSeed, onToneSeedChange, customSeed, onCustomSeedChange,
+                tonePalette, onTonePaletteChange,
                 screenOrientation, onScreenOrientationChange,
             )
             SettingsGroup.GESTURES -> GesturesSection(gestureSettings, onGestureSettingsChange)
@@ -715,21 +729,18 @@ private fun PlaybackSection(
 private fun AppearanceSection(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
-    palette: AppPalette,
-    onPaletteChange: (AppPalette) -> Unit,
+    toneSeed: ToneSeed,
+    onToneSeedChange: (ToneSeed) -> Unit,
+    customSeed: Int?,
+    onCustomSeedChange: (Int?) -> Unit,
+    tonePalette: List<Int>,
+    onTonePaletteChange: (List<Int>) -> Unit,
     screenOrientation: Int,
     onScreenOrientationChange: (Int) -> Unit,
 ) {
     SettingsSegmentColumn {
+        // 顺序：屏幕方向 → 主题模式 → 色调。方向是「进设置最常改的一项」（横竖屏切换），放首位。
         SettingsSegment(index = 0, count = 3) {
-            SettingLabel("主题模式")
-            ThemeModeChoiceRow(themeMode, onThemeModeChange)
-        }
-        SettingsSegment(index = 1, count = 3) {
-            SettingLabel("配色方案")
-            PaletteDotRow(selected = palette, isDark = themeMode.resolveDark(isSystemInDarkTheme()), onSelect = onPaletteChange)
-        }
-        SettingsSegment(index = 2, count = 3) {
             SettingLabel("屏幕方向")
             ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                 listOf(
@@ -740,6 +751,23 @@ private fun AppearanceSection(
                     ChoiceBlock(label, selected = screenOrientation == value, onClick = { onScreenOrientationChange(value) })
                 }
             }
+        }
+        SettingsSegment(index = 1, count = 3) {
+            SettingLabel("主题模式")
+            ThemeModeChoiceRow(themeMode, onThemeModeChange)
+        }
+        SettingsSegment(index = 2, count = 3) {
+            SettingLabel("色调")
+            ToneSection(
+                toneSeed = toneSeed,
+                onToneSeedChange = onToneSeedChange,
+                customSeed = customSeed,
+                onCustomSeedChange = onCustomSeedChange,
+                tonePalette = tonePalette,
+                onTonePaletteChange = onTonePaletteChange,
+                // 色点必须显示**当前档位**下的主色，🚫 不读 isSystemInDarkTheme()
+                isDark = themeMode.resolveDark(isSystemInDarkTheme()),
+            )
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.guanlan.compare.ui.theme
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -9,8 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,99 +23,153 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.foundation.Canvas
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlin.math.pow
+
+/** 每行色点数。8 个固定色调 ÷ 4 = 两行；改它必须同步 `PaletteDotRowTest` 的列数断言。 */
+internal const val ToneDotColumns = 4
+
+/** 色点直径。44dp = Material 最小触控目标，也是本项目色点的既有规格。 */
+internal val ToneDotSize = 44.dp
 
 /**
- * 配色方案：**一行圆形色点 + 下方标签**。
+ * 固定色调色点网格：**每行 4 个，8 个色调正好两行**。
  *
- * 形态为 2026-09-14 按参考图重做（原 `PaletteSwatchGrid` 2 行 ×4 列的方形卡已删）：
- * 色点 44dp、选中态是**双色勾**（白勾 + 深色描边），不再画描边圆环——圆环在 44dp 上
- * 只是「描边变粗」，读起来像按下而非选中；勾不受色盲影响，是主流色板的标准选中符号。
+ * **为什么不是一行 8 个 / 一行 5 个**：5 个是旧色板（5 套手写配色）时的上限；色调扩到 8 个后，
+ * 一排放 8 个在 320dp 窄机（分段内容宽 284dp）下每格仅约 35dp，色点之间一个空隙都不剩、
+ * 选中勾会被容器切掉，只能靠横向滑动看全。4 列两行后每格 71dp，44dp 色点还剩 27dp 余量，
+ * **320dp 到 200% 字阶都稳定两行四列**（`PaletteDotRowTest` 守这条）。
  *
- * **为什么一行只放 5 个**：44dp × 7 = 308dp，320dp 窄机上色点之间一个空隙都不剩、
- * 选中环会被容器切掉（实拍 `ui-preview/settings-redesign/dot-style-44dp-320.png`）。
- * 5 个 = 220dp，每个还能余约 12dp，标签（两字到三字，如「紫罗兰」）也不折行。
- *
- * 勾是双色描边而非单色：白色勾压在浅色主题的 7 个主色上对比度只有 6.4:1 尚可，
- * 但深色主题主色是很亮的浅紫/浅蓝（如紫罗兰 `#D0BCFF`），白勾只有 1.7:1 直接看不见；
- * 衬一圈深色描边后明暗两套主题共用同一个勾，不必按主题换色。
+ * ⚠ 色点显示的是**该色调在当前明暗档下实际生效的主色**（种子 `#FBC02D` 的黄显示为 `#795900`）——
+ * 用户对着色点挑的是「屏幕会变成什么样」，不是种子值本身。也因此**必须传当前档位的明暗**，
+ * 🚫 不要读 `isSystemInDarkTheme()`：用户选「深色」而系统停在浅色时，那排点会全显示浅色版主色。
  */
 @Composable
-fun PaletteDotRow(
-    selected: AppPalette,
-    modifier: Modifier = Modifier,
-    /** 当前明暗档位。色点必须显示**选中档位下**的实际主色，🚫 不要读 `isSystemInDarkTheme()`：
-     * 用户选「深色」而系统停在浅色时，那一排点会全显示浅色版主色，与实际配色对不上。 */
+fun ToneDotGrid(
+    selected: ToneSeed?,
     isDark: Boolean,
-    onSelect: (AppPalette) -> Unit,
+    onSelect: (ToneSeed) -> Unit,
+    modifier: Modifier = Modifier,
+    /** 自定义色被选中时非 null：此时固定色一律不显示选中（两者互斥）。 */
+    customSelected: Int? = null,
 ) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        AppPalette.entries.forEach { p ->
-            val isSelected = p == selected
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { onSelect(p) }
-                    .padding(horizontal = 2.dp, vertical = 2.dp)
-                    // 触控目标 ≥44dp：色点放到 44dp 后本身已达标，但标签窄于色点时整格会缩，
-                    // 这里兜住最小宽高，避免窄屏上「点不中」
-                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics {
-                        this.selected = isSelected
-                        contentDescription = "配色方案 ${p.label}"
-                    },
-            ) {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(p.swatchColor(isDark)),
-                ) {
-                    if (isSelected) PaletteCheckMark()
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ToneSeed.entries.chunked(ToneDotColumns).forEach { rowItems ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                rowItems.forEach { tone ->
+                    ToneDot(
+                        color = tone.primaryColor(isDark),
+                        label = tone.label,
+                        isSelected = customSelected == null && tone == selected,
+                        onClick = { onSelect(tone) },
+                    )
                 }
-                Text(
-                    p.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelected) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
             }
         }
     }
 }
 
 /**
- * 双色勾（白勾 + 深色描边）。
+ * 单个色点（44dp 圆 + 下方标签 + 选中双色勾）。自定义色板条目也复用它。
  *
- * 为什么不用 `Icons.Default.Check` 叠两层：矢量图标要两个 `Icon` 手动对齐到像素，且线宽是
- * 图标自带的；这里用 Canvas 精确控制两笔的粗细差，深色只在白勾外缘露出约 1dp。
+ * @param accessibilityName 无障碍名称；标签被截短时（自定义色只显示 hex 后三位）读全值。
  */
 @Composable
-private fun PaletteCheckMark() {
-    val outline = MaterialTheme.colorScheme.onSurface
-    Canvas(Modifier.size(44.dp)) {
-        val w = size.width
-        val start = Offset(w * 0.29f, w * 0.52f)
-        val mid = Offset(w * 0.43f, w * 0.66f)
-        val end = Offset(w * 0.72f, w * 0.35f)
-        val outerWidth = w * 0.14f
-        val innerWidth = w * 0.09f
-        // 先画粗的深色底，再压细的白勾：深色只在白勾外缘露出约 1dp 的一圈
-        drawLine(outline, start, mid, strokeWidth = outerWidth, cap = StrokeCap.Round)
-        drawLine(outline, mid, end, strokeWidth = outerWidth, cap = StrokeCap.Round)
-        drawLine(Color.White, start, mid, strokeWidth = innerWidth, cap = StrokeCap.Round)
-        drawLine(Color.White, mid, end, strokeWidth = innerWidth, cap = StrokeCap.Round)
+internal fun ToneDot(
+    color: Color,
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    accessibilityName: String = label,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 2.dp, vertical = 2.dp)
+            // 触控目标 ≥44dp：色点本身已 44dp，但标签窄于色点时整格会缩，这里兜住最小宽高
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics {
+                this.selected = isSelected
+                contentDescription = "色调 $accessibilityName"
+            },
+    ) {
+        Box(
+            Modifier
+                .size(ToneDotSize)
+                .clip(CircleShape)
+                .background(color),
+        ) {
+            if (isSelected) ToneCheckMark(color = toneCheckMarkColor(color))
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isSelected) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 3.dp),
+        )
     }
 }
+
+/**
+ * 选中勾：**白色单色勾、无描边**（参考图样式）。
+ *
+ * 几何：两段直线 + `StrokeCap.Round`，端点落在 24 格制下的 (6.5,12.5)→(10,16)→(17.5,8.5)
+ * （即原型的 `M6.5 12.5 10 16 17.5 8.5`），线宽 24 格制下的 3 = 12.5%。
+ *
+ * **为什么不再是双色勾**：双色为了深色主题的亮主色（如 `#D0BCFF`，白勾只有 1.7:1）牺牲勾本身尺寸，
+ * 在 44dp 里叠两层描边后勾只剩 10dp。参考图的做法是纯白勾、不做衬底。
+ * ⚠ 深色主题的勾色由调用方按「主色亮度」给（[toneCheckMarkColor]）——八色调里的浅紫/浅蓝/黄/青绿
+ * 四色在白底白字上不够，得改用深色；这比统一衬底描边轻，也不丢勾的尺寸。
+ */
+@Composable
+internal fun ToneCheckMark(
+    color: Color,
+    diameter: androidx.compose.ui.unit.Dp = ToneDotSize,
+) {
+    Canvas(Modifier.size(diameter)) {
+        // 24 格制 → 实际尺寸；线宽 3/24 = 12.5%
+        val unit = size.width / 24f
+        val start = Offset(6.5f * unit, 12.5f * unit)
+        val mid = Offset(10f * unit, 16f * unit)
+        val end = Offset(17.5f * unit, 8.5f * unit)
+        val stroke = 3f * unit
+        drawLine(color, start, mid, strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(color, mid, end, strokeWidth = stroke, cap = StrokeCap.Round)
+    }
+}
+
+/**
+ * 勾色：按**色点自身亮度**选白或深色。
+ *
+ * 为什么不能统一白色：深色主题的主色是很亮的浅紫 `#D0BCFF`（白勾对比度 1.7:1，等于看不见），
+ * 而浅色主题的黄 `#795900` 白勾够用。按相对亮度分界（0.45）即可覆盖两套主题的八个色调——
+ * 这比给每枚勾衬一圈描边轻，也不牺牲勾的尺寸。
+ */
+internal fun toneCheckMarkColor(dotColor: Color): Color =
+    if (dotColor.luminance() > 0.45f) Color(0xFF1C1B1F) else Color.White
+
+/** 相对亮度（WCAG 定义），用于决定叠在色块上的文字/图标用白还是深色。 */
+internal fun Color.luminance(): Float {
+    fun channel(v: Float): Float = if (v <= 0.03928f) v / 12.92f else ((v + 0.055f) / 1.055f).pow(2.4f)
+    return 0.2126f * channel(red) + 0.7152f * channel(green) + 0.0722f * channel(blue)
+}
+
+/** 自定义色的短标签：hex 后三位（完整值给无障碍名称，避免窄屏折行）。 */
+internal fun customToneLabel(argb: Int): String = String.format("%06X", argb and 0xFFFFFF).takeLast(3)
+
+/** 自定义色的无障碍名称：完整 hex。 */
+internal fun customToneAccessibilityName(argb: Int): String = "#" + String.format("%06X", argb and 0xFFFFFF)

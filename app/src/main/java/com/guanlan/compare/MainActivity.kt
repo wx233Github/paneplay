@@ -104,7 +104,7 @@ import com.guanlan.compare.selection.VideoSelection
 import androidx.compose.material3.MaterialTheme
 import com.guanlan.compare.ui.theme.SettingsScreen
 import com.guanlan.compare.ui.theme.VideoCompareTheme
-import com.guanlan.compare.ui.theme.AppPalette
+import com.guanlan.compare.ui.theme.ToneSeed
 import com.guanlan.compare.ui.theme.ThemeMode
 import com.guanlan.compare.feedback.MarkerFeedback
 import com.guanlan.compare.session.ComparisonSession
@@ -231,6 +231,12 @@ class MainActivity : ComponentActivity() {
         const val TELEMETRY_UPDATE_INTERVAL_MS = 500L
         const val RESUME_LAST_STATE_KEY = "resume_last_state"
         const val PREDICTIVE_BACK_KEY = "predictive_back"
+
+        /** 色调三键：固定色调名 / 自定义色（`0xRRGGBB`，缺省 = -1 表示未选）/ 色板（逗号分隔的 hex）。
+         * 旧的 `app_palette` 键不再读取（旧存档静默回落默认色）。 */
+        const val TONE_SEED_KEY = "tone_seed"
+        const val TONE_CUSTOM_KEY = "tone_custom"
+        const val TONE_PALETTE_KEY = "tone_palette"
         /** 「回到上次播放状态」最小有效位置：低于此值视为初始态不恢复/不提示 */
         const val RESUME_MIN_POSITION_MS = 3_000L
     }
@@ -459,7 +465,11 @@ class MainActivity : ComponentActivity() {
     private var activeOperation by mutableStateOf<OperationFeedback?>(null)
     private val markers = mutableStateListOf<ObservationMarker>()
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
-    private var palette by mutableStateOf(AppPalette.PURPLE)
+    private var toneSeed by mutableStateOf(ToneSeed.DEFAULT)
+    /** 非 null = 当前生效的是自定义色（与 [toneSeed] 互斥，选中态由它俩共同决定）。 */
+    private var customSeed by mutableStateOf<Int?>(null)
+    /** 用户加过的自定义色板（`0xRRGGBB`，不含 alpha）。 */
+    private var tonePalette by mutableStateOf<List<Int>>(emptyList())
     private var decoderMode by mutableStateOf(DecoderMode.HARDWARE)
     private var displayMode by mutableStateOf(ComparisonDisplayMode.SPLIT)
     private var appDestination by mutableStateOf(AppDestination.PROJECTS)
@@ -761,6 +771,30 @@ class MainActivity : ComponentActivity() {
         predictiveBackEnabled = value
         setPredictiveProgress(0f)
         getPreferences(MODE_PRIVATE).edit().putBoolean(PREDICTIVE_BACK_KEY, value).apply()
+    }
+
+    /** 选固定色调：同时清掉自定义色（两者互斥，不能即选固定色又让自定义色生效）。 */
+    private fun persistToneSeed(seed: ToneSeed) {
+        toneSeed = seed
+        customSeed = null
+        getPreferences(MODE_PRIVATE).edit()
+            .putString(TONE_SEED_KEY, seed.name)
+            .remove(TONE_CUSTOM_KEY)
+            .apply()
+    }
+
+    private fun persistCustomSeed(argb: Int?) {
+        customSeed = argb
+        getPreferences(MODE_PRIVATE).edit().apply {
+            if (argb == null) remove(TONE_CUSTOM_KEY) else putInt(TONE_CUSTOM_KEY, argb)
+        }.apply()
+    }
+
+    private fun persistTonePalette(colors: List<Int>) {
+        tonePalette = colors
+        getPreferences(MODE_PRIVATE).edit()
+            .putString(TONE_PALETTE_KEY, colors.joinToString(",") { Integer.toHexString(it) })
+            .apply()
     }
 
     /**
@@ -1154,7 +1188,10 @@ class MainActivity : ComponentActivity() {
         com.guanlan.compare.diagnostics.MainThreadSampler.start()
         sessionStore = ComparisonSessionStore(this)
         themeMode = ThemeMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString("theme_mode", null))
-        palette = AppPalette.fromStoredValue(getPreferences(MODE_PRIVATE).getString("app_palette", null))
+        toneSeed = ToneSeed.fromStoredValue(getPreferences(MODE_PRIVATE).getString(TONE_SEED_KEY, null))
+        customSeed = getPreferences(MODE_PRIVATE).getInt(TONE_CUSTOM_KEY, -1).takeIf { it >= 0 }
+        tonePalette = getPreferences(MODE_PRIVATE).getString(TONE_PALETTE_KEY, null)
+            ?.split(',')?.mapNotNull { it.toIntOrNull(16) } ?: emptyList()
         decoderMode = DecoderMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString(DecoderMode.PREF_KEY, null))
         gestureSettings = com.guanlan.compare.playback.GestureSettings.load(
             get = { key, def -> getPreferences(MODE_PRIVATE).getBoolean(key, def) },
@@ -1221,7 +1258,7 @@ class MainActivity : ComponentActivity() {
         refreshReferenceTimeline()
 
         setContent {
-            VideoCompareTheme(themeMode = themeMode, palette = palette) {
+            VideoCompareTheme(themeMode = themeMode, toneSeed = toneSeed, customSeed = customSeed) {
                 // 刷新率投票不能只靠 onResume：同 Activity 内「回项目库→打开会话」不会触发
                 // onResume，而日志开关是进应用后才打开的，于是真机日志里 display: 一行都没有
                 // （实测）。换页时补一次，保证日志开关打开后的下一次进页一定能看到结果。
@@ -1966,11 +2003,12 @@ class MainActivity : ComponentActivity() {
                                 themeMode = mode
                                 getPreferences(MODE_PRIVATE).edit().putString("theme_mode", mode.name).apply()
                             },
-                            palette = palette,
-                            onPaletteChange = { p ->
-                                palette = p
-                                getPreferences(MODE_PRIVATE).edit().putString("app_palette", p.name).apply()
-                            },
+                            toneSeed = toneSeed,
+                            onToneSeedChange = ::persistToneSeed,
+                            customSeed = customSeed,
+                            onCustomSeedChange = ::persistCustomSeed,
+                            tonePalette = tonePalette,
+                            onTonePaletteChange = ::persistTonePalette,
                             screenOrientation = screenOrientationPref,
                             onScreenOrientationChange = ::setOrientationPref,
                             gestureSettings = gestureSettings,
