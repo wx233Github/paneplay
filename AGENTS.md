@@ -15,7 +15,7 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 
 | 层 | 选型 |
 |----|------|
-| UI | Jetpack Compose + Material 3（BOM `2024.12.01`，只用该版本稳定 API，🚫 不碰最新 M3 Expressive 实验 API）；主题 token 规则见 §4「设计来源与视觉方向」 |
+| UI | Jetpack Compose + Material 3（BOM 版本见 `gradle/libs.versions.toml`，**跟随官方最新稳定版**；新 API 与实验 API 按收益评估后可用）；主题 token 规则见 §4「设计来源与视觉方向」 |
 | 播放 | Media3 ExoPlayer，每路一个播放器；视频表面按内容分流：SDR → `TextureView`，非 SDR（HDR/DV）→ `SurfaceView` |
 | 构建 | AGP 8.9.3 / Kotlin 2.0.21 / Gradle 8.11.1 / JDK 17 / compileSdk 36 / targetSdk 35 / minSdk 29 |
 
@@ -119,7 +119,7 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 ## 7. 外部依赖
 
 - **版本唯一真源**：`gradle/libs.versions.toml`；改依赖先改它，不在 `build.gradle.kts` 写死版本。技术栈版本号见 §1 表格，本节点名坐标与约束。
-- **Compose Material 3**：版本与「只用稳定 API」禁令见 §1 表格，不重复。
+- **Compose Material 3**：版本见 §1 表格与 `gradle/libs.versions.toml`，不重复。
 - **Media3**（`media3-exoplayer` / `media3-ui`）：软硬解机制与 `DecoderMode` 见 §3「播放与同步 → 解码方式」。
 - **测试依赖**：JUnit + Robolectric + Roborazzi + `androidx.compose.ui:ui-test-junit4`（详见 §6）。
 - **无第三方服务**：manifest 零 `uses-permission`、无 INTERNET 权限（不联网、不上传、无分析后端，见 §1「明确不做」）。
