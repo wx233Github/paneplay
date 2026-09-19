@@ -2989,7 +2989,7 @@ internal object WorkspaceSurfaceRegistry {
      * 等到瞬态 View 自己销毁时（真机日志实锤比换页晚 69ms）工作区已经露出，
      * 那一下「清 surface + 重绑」就是检查页返回的闪。
      * 收回后瞬态 View 的 player 字段已是 null，其 onRelease 与迟到的表面销毁回调
-     * 都被 PlayerView.setPlayer 的同实例守卫早退（1.10.1 字节码 this.player == player → return），
+     * 都被 PlayerView.setPlayer 的同实例守卫早退（1.11.0 字节码 this.player == player → return，升级后已复核），
      * 不会再二次清 surface。
      */
     /** 已提前收回工作区的瞬态路（取消手势时要还回去，否则检查页画面空白） */
