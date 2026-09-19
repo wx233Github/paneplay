@@ -41,7 +41,7 @@
 ./gradlew testDebugUnitTest
 ```
 
-当前 **300 项**（含 1 项刻意 `@Ignore` 的已知缺陷记录）。
+当前 **424 项**（含 1 项刻意 `@Ignore` 的已知缺陷记录）。
 
 > 🚫 **不要再跑 `testQuickUnitTest`（已废弃）**：`testDebugUnitTest` 是它的严格超集且耗时几乎相同（都卡在编译那 ~30s）。
 
