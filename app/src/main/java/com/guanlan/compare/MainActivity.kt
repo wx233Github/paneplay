@@ -449,7 +449,7 @@ class MainActivity : ComponentActivity() {
     private var frameInspectionPair by mutableStateOf<FramePair?>(null)
     private var frameInspectionPositionMs by mutableLongStateOf(0L)
     private var inspectionPositionMs by mutableLongStateOf(0L)
-    private var isVideoOverlayEnabled by mutableStateOf(true)
+    private var isVideoOverlayEnabled by mutableStateOf(false)
     private var performanceOverlayEnabled by mutableStateOf(false)
 
     /** 视频表面手势开关（全局偏好，与解码方式/主题同库） */
@@ -1204,7 +1204,7 @@ class MainActivity : ComponentActivity() {
         stepFrames = savedInstanceState?.getInt("step_frames") ?: 1
         playbackSpeed = savedInstanceState?.getFloat("playback_speed") ?: 1f
         audioVolumePercent = savedInstanceState?.getLong(AUDIO_VOLUME_KEY) ?: 100L
-        isVideoOverlayEnabled = savedInstanceState?.getBoolean(VIDEO_OVERLAY_KEY) ?: true
+        isVideoOverlayEnabled = savedInstanceState?.getBoolean(VIDEO_OVERLAY_KEY) ?: false
         performanceOverlayEnabled = savedInstanceState?.getBoolean(PERFORMANCE_OVERLAY_KEY) ?: false
         displayMode = savedInstanceState?.getString(DISPLAY_MODE_KEY)?.let { value -> runCatching { ComparisonDisplayMode.valueOf(value) }.getOrNull() } ?: ComparisonDisplayMode.SPLIT
         appDestination = savedInstanceState?.getString(DESTINATION_KEY)?.let { value -> runCatching { AppDestination.valueOf(value) }.getOrNull() }

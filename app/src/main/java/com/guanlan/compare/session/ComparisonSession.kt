@@ -50,7 +50,7 @@ data class ComparisonSession(
     val sourceVolumes: List<Int> = emptyList(),
     val perSourceMuted: List<Boolean> = emptyList(),
     val sourceSpeeds: List<Float> = emptyList(),
-    val videoOverlayEnabled: Boolean = true,
+    val videoOverlayEnabled: Boolean = false,
     /** 上次播放位置（每路，逻辑/独立皆按各自源位持久化）；「回到上次播放状态」恢复用 */
     val lastPositions: List<Long> = emptyList(),
     /** 上次独立(detached)的路 */

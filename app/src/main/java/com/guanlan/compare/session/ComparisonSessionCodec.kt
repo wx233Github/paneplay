@@ -118,7 +118,7 @@ object ComparisonSessionCodec {
             sourceVolumes = parts.getOrNull(offset + 22)?.split(",")?.filter(String::isNotEmpty)?.mapNotNull(String::toIntOrNull) ?: emptyList(),
             perSourceMuted = parts.getOrNull(offset + 23)?.split(",")?.filter(String::isNotEmpty)?.map { it == "true" } ?: emptyList(),
             sourceSpeeds = parts.getOrNull(offset + 24)?.split(",")?.filter(String::isNotEmpty)?.mapNotNull(String::toFloatOrNull) ?: emptyList(),
-            videoOverlayEnabled = parts.getOrNull(offset + 25)?.toBooleanStrictOrNull() ?: true,
+            videoOverlayEnabled = parts.getOrNull(offset + 25)?.toBooleanStrictOrNull() ?: false,
             stepFrames = parts.getOrNull(offset + 27)?.toIntOrNull()?.coerceAtLeast(1) ?: 1,
             lastPositions = parts.getOrNull(offset + 28)?.split(",")?.filter(String::isNotEmpty)?.mapNotNull(String::toLongOrNull) ?: emptyList(),
             detachedSources = parts.getOrNull(offset + 29)?.split(",")?.filter(String::isNotEmpty) ?: emptyList(),

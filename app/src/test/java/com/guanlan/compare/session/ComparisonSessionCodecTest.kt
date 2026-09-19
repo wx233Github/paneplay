@@ -151,4 +151,27 @@ class ComparisonSessionCodecTest {
         assertEquals("SPLIT", decoded.displayMode)
         assertEquals("SYNC", decoded.liveComparisonMode)
     }
+
+    @Test
+    fun videoOverlayDefaultsOffWhenFieldAbsentButArchiveValueWins() {
+        // 2026-09-19：视频标识与参数默认关。缺字段的旧存档落默认关；
+        // 已显式写过 true 的存档必须仍读回 true，不能被新默认值改写成关。
+        val base = ComparisonSession(
+            videoUris = listOf("content://video/1", "content://video/2"),
+            referenceSource = "video-0",
+            audioSource = "video-0",
+            offsetsMs = listOf(0L, 0L),
+            stepMs = 500L,
+            audioVolumePercent = 100L,
+        )
+        // 元数据 3 段 + offset 25 = parts[28] 是 videoOverlay，codec 的 hasMetadata 分支
+        // 用的 offset 也是 3。截到 parts[27] 即模拟「旧版本根本没写过该字段」。
+        val withoutVideoOverlayField = ComparisonSessionCodec.encode(base)
+            .split("|").take(3 + 25).joinToString("|")
+
+        assertEquals(false, ComparisonSessionCodec.decode(withoutVideoOverlayField).videoOverlayEnabled)
+
+        val overlayOn = base.copy(videoOverlayEnabled = true)
+        assertEquals(true, ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(overlayOn)).videoOverlayEnabled)
+    }
 }

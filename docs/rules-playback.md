@@ -53,7 +53,7 @@
 
 - REF 唯一性由角色变更、导入确认与会话恢复三处共同维护（恰好一个 REF）；选择新 REF 自动降级旧参考路，角色点击同步更新 sourceRoles 与 referenceSource。
 - **会话 codec 追加式演进**：新字段追加末尾，旧会话缺字段按默认读；**已废字段只保留位置槽、不删槽**（`audioSource` 第 5 位、`liveComparisonMode` 第 21 位）——codec 按索引读写，删槽会让所有已存会话整体错位。`decode` 的字段数**上界必须去掉**（曾硬编码成 36 与 encode 字段数正好相等，追加字段忘抬高就 `require` 失败 → `runCatching{}.getOrNull()` 静默丢弃整条会话）。detached 当前位置不跨应用持久化，但 Activity/播放器重建期间保留。
-- 会话持久化字段：参考路、偏移、步长、步进模式、音量、每路音量与静音（sourceVolumes/perSourceMuted）、速度、角色、标记、ROI、检查/对齐模式、性能覆盖、视频标识与参数覆盖（videoOverlayEnabled）、高级指标展开、分析目标、闪烁间隔、A-B 循环区间（loopStartMs/loopEndMs）、静音、显示模式、同步/异步档（asyncMode）、工具栏自动循环（autoReplay）；抽屉开关、页面位置、弹窗状态属界面状态，不持久化，也不触发播放器重建、暂停或重新 seek。
+- 会话持久化字段：参考路、偏移、步长、步进模式、音量、每路音量与静音（sourceVolumes/perSourceMuted）、速度、角色、标记、ROI、检查/对齐模式、性能覆盖、视频标识与参数覆盖（videoOverlayEnabled，**默认关**）、高级指标展开、分析目标、闪烁间隔、A-B 循环区间（loopStartMs/loopEndMs）、静音、显示模式、同步/异步档（asyncMode）、工具栏自动循环（autoReplay）；抽屉开关、页面位置、弹窗状态属界面状态，不持久化，也不触发播放器重建、暂停或重新 seek。
 - 步长档位：`InspectionSettings.stepTimeOptionsMs`（5/10/30/60 秒）与 `stepFrameOptions`（1/3/5/10 帧），`stepMs` 默认 5000；FPS 模式按参考路实际帧率算单帧时长（`FrameStepPolicy`）。
 - 缩略图：`VideoThumbnailReader` 最大宽 512 无缓存，HomeScreen 持 `LruCache(64)` 键 uri。
 - 保守播放判定按单帧像素量（3168×1440 这类横竖均低于 3840/2160 的 4K 级必须命中）。

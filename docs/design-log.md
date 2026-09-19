@@ -8,6 +8,8 @@
 
 **结构约定**：徽章与性能条同处一个顶部 `Column`，性能条靠流动自然贴徽章底边，不写硬编码 `top=30`（徽章显隐/高度变化都要能自动跟随）。
 
+**默认关（2026-09-19 用户拍板）**：视频标识与参数默认不显示。默认值改在四处真源——`MainActivity.isVideoOverlayEnabled` 初值、`onCreate` 的 `savedInstanceState` 回落、`ComparisonSession.videoOverlayEnabled` 默认参数、`ComparisonSessionCodec` 的 `offset + 25` 缺省；旧存档里已显式写 `true/false` 的仍按存档走，只有字段缺失才落默认。
+
 **alpha 只能加在标识条自己身上，不能加在 Column 上**。`overlayAlpha` 的判据是「视频标识开 或 该路是独立路」，加在 Column 上会把性能条一起隐掉——真机报障「视频标识关掉后性能标识打不开」。同理 `PerformanceStrip` 与长按徽章原先被圈在 `VideoMetadataOverlay` 外面的 `graphicsLayer(alpha)` 层里，关掉视频标识后跟着一起不可见，现各自独立 `if` 渲染。
 
 **水平内缩只有一份真源**。标识条与性能条曾各带自己的水平 padding（徽章在时差 2dp、不在时差 8dp），真机报障「两条左侧没对齐」。现统一 `OverlayHorizontalInset`，谁都不许再补，调用方只补垂直上提。
