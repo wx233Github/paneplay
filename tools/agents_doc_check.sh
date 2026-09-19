@@ -135,6 +135,38 @@ holdNavigationMode
 holdIsFastForward
 BLACKLIST
 
+# ── 4. 方案存档（docs/plans/）：只查「会让人照抄出跑不通命令」的两类 ──
+# 为什么不整份纳入 DOCS：史书里的历史读数、已删符号、当时的行号都是正常记述，
+# 全量标识符检查会大面积误报。只挂这两类——它们的共同后果是命令跑不通。
+# 先剥删除线（波浪线对）与 HTML 注释：被显式标注为已废弃的历史命令不算现役引用，
+# 与源码门「先剥注释再判」是同一条纪律。
+PLANS=docs/plans
+plans_txt="$tmp/plans.txt"
+: > "$plans_txt"
+if [ -d "$PLANS" ]; then
+    for f in "$PLANS"/*.md; do
+        [ -f "$f" ] || continue
+        sed -E 's/~~[^~]*~~//g; s/<!--[^>]*-->//g' "$f" >> "$plans_txt"
+    done
+fi
+
+# 4a. 已废弃的 Gradle 任务不得以可执行形式出现
+# 坑：testQuickUnitTest 废弃后，plans 里的验收步骤仍写着它，照抄会跑到废弃任务上。
+for dep in testQuickUnitTest; do
+    if grep -qE "gradlew[^|]*${dep}" "$plans_txt"; then
+        bad "plans/ 以现役形式引用已废弃任务：$dep（现行用 testDebugUnitTest）"
+    fi
+done
+
+# 4b. plans/ 点名的测试类必须存在（判据与第 1 段一致，含白名单兜底）
+while read -r t; do
+    [ -z "$t" ] && continue
+    if find app/src -name "$t.kt" | grep -q .; then continue; fi
+    if grep -rqE "class[[:space:]]+$t\b" --include=*.kt app/src; then continue; fi
+    if [ -f "$ALLOW" ] && grep -qxF "$t" "$ALLOW"; then continue; fi
+    bad "plans/ 引用的测试不存在：$t"
+done < <(grep -oE '`[A-Z][A-Za-z0-9_]*Test`' "$plans_txt" | tr -d '`' | sort -u)
+
 # 体积门（软提示，不参与 fail）：150 行是注意力预算的经验值，超了 agent 注意力会稀释。
 # 只算常驻根文件；下沉明细不进常驻，但它过大意味着「一次触发的必读量」没降下来，故单独提示。
 BYTES=$(wc -c < "$DOC")
