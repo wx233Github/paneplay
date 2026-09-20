@@ -98,7 +98,9 @@ fun buildVariantLabel(): String = BuildConfig.VERSION_NAME + " · " + BuildConfi
 /** 设置分组：首页一张导航卡 = 一个二级页。顺序即首页顺序。 */
 enum class SettingsGroup(val title: String, val summary: String, val icon: ImageVector) {
     PLAYBACK("播放", "解码方式、回到上次播放状态", Icons.Default.PlayArrow),
-    APPEARANCE("外观", "主题模式、配色方案、屏幕方向", Icons.Default.Palette),
+    // 副标题必须与段内**实际顺序与用词**一致：原先写「主题模式、配色方案、屏幕方向」，
+    // 实际顺序是 屏幕方向 → 主题模式 → 色调，且正文里那一项叫「色调」不叫「配色方案」。
+    APPEARANCE("外观", "屏幕方向、主题模式、色调", Icons.Default.Palette),
     GESTURES("手势", "音量、亮度、进退、缩放、双击、返回预测", Icons.Default.TouchApp),
     DIAGNOSTICS("诊断", "崩溃报告、运行日志", Icons.Default.BugReport),
     ABOUT("关于", "版本、开源许可", Icons.Default.Info),

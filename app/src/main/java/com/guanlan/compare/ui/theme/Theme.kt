@@ -43,7 +43,9 @@ private val LightSurfaceBase: ColorScheme = lightColorScheme(
     surface = Color(0xFFF8F9FA),
     onSurface = Color(0xFF202124),
     surfaceVariant = Color(0xFFE1E3E6),
-    onSurfaceVariant = Color(0xFF5F6368),
+    // 原 #5F6368 对 surfaceContainerHighest / surfaceDim(#DADCE0) 只有 4.41:1，
+    // 低于 WCAG 正文门槛 4.5；沿明度轴压到刚好达标（色相/饱和不变）。
+    onSurfaceVariant = Color(0xFF5D6166),
     surfaceTint = Color(0xFF6750A4),
     inverseSurface = Color(0xFF202124),
     inverseOnSurface = Color(0xFFF1F3F4),
@@ -55,7 +57,9 @@ private val LightSurfaceBase: ColorScheme = lightColorScheme(
     // 描边色是**控件外形**的唯一来源（`Switch` 关态的track/thumb 描边、`DropdownMenu` 外框都取它），
     // 所以它必须比最高一档容器色明显更暗。omni 原值 `#DADCE0` 与 `surfaceContainerHighest`
     // 撞成同一个值（亮度差 0/255）——本项目实测后果是「关态开关整个看不见」，🚫 不得再取同值。
-    outline = Color(0xFFB6BABF),
+    // 原 #B6BABF 对容器只有 1.42:1。outline 是 Switch 关态描边与输入框外框的
+    // 唯一来源，属「识别控件所必需」的图形，WCAG 1.4.11 要求 3:1。
+    outline = Color(0xFF7A7D80),
     outlineVariant = Color(0xFFD6D9DC),
     scrim = Color(0x6B000000),
     surfaceBright = Color(0xFFFFFFFF),
@@ -74,10 +78,11 @@ private val CreamSurfaceBase: ColorScheme = LightSurfaceBase.copy(
     surface = Color(0xFFFAF8F5),
     onSurface = Color(0xFF202124),
     surfaceVariant = Color(0xFFE0D9CE),
-    onSurfaceVariant = Color(0xFF5F6368),
+    // 奶油容器更暖更深，同一个 #5F6368 只有 4.16:1，单独再压一档。
+    onSurfaceVariant = Color(0xFF595D62),
     inverseSurface = Color(0xFF202124),
     inverseOnSurface = Color(0xFFF3EFE9),
-    outline = Color(0xFFC0AFA0),
+    outline = Color(0xFF81756B),
     outlineVariant = Color(0xFFDFD8CE),
     surfaceBright = Color(0xFFFDFCFA),
     surfaceDim = Color(0xFFDFD8CB),
@@ -115,7 +120,8 @@ private val DarkSurfaceBase: ColorScheme = darkColorScheme(
     onError = Color(0xFF601410),
     errorContainer = Color(0xFF8C1D18),
     onErrorContainer = Color(0xFFF9DEDC),
-    outline = Color(0xFF3F4346),
+    // 深色下原 #3F4346 对容器只有 1.30:1（近黑描边在深底上几乎不可见）。
+    outline = Color(0xFF747C81),
     outlineVariant = Color(0xFF3A3D40),
     scrim = Color(0xA3000000),
     surfaceBright = Color(0xFF3C4043),
@@ -132,7 +138,7 @@ private val AmoledSurfaceBase: ColorScheme = DarkSurfaceBase.copy(
     background = Color(0xFF000000),
     surface = Color(0xFF000000),
     surfaceVariant = Color(0xFF242424),
-    outline = Color(0xFF3F3F3F),
+    outline = Color(0xFF676767),
     outlineVariant = Color(0xFF2A2A2A),
     surfaceBright = Color(0xFF282828),
     surfaceDim = Color(0xFF000000),
