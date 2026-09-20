@@ -34,7 +34,7 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 
 ## 3. 开发约束
 
-> **明细已下沉** → 改以下模块前**必读**对应文件（🚫 未读 = 该约束不生效）。
+> **明细已下沉** → 改以下模块前**必读**对应文件（未读 = 该约束不生效）。
 
 | 文件 | 何时必读 | 含 |
 |---|---|---|
@@ -43,21 +43,21 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 | `docs/rules-diagnostics.md` | 排查问题、取证据、改日志/崩溃报告/探针 | 运行日志与导出判据 · 崩溃三通道 · 写盘队列与堆归因 · 应用内探针 |
 
 **常驻总则（不下沉）**：
-- **缓冲参数＝统一 `10s/10s`，不分档**（`setBufferDurationsMs(10_000, 10_000, 1_000, 5_000)`）。🚫 改回 `max=50s`，🚫 按分辨率/长按态分档（`LoadControl` 在 Builder 时定型，分档判定恒 false；4x 配 max=50s 会朝 40s 播放量加载 → OOM）。
+- **缓冲参数＝统一 `10s/10s`，不分档**（`setBufferDurationsMs(10_000, 10_000, 1_000, 5_000)`）。禁止改回 `max=50s`，禁止按分辨率/长按态分档（`LoadControl` 在 Builder 时定型，分档判定恒 false；4x 配 max=50s 会朝 40s 播放量加载 → OOM）。
 - **`buffer:end` 的 `lost` 是累计内插丢帧**（4K60 HDR 下漏若干帧属正常；判「这条路不行」看是否持续 BUFFERING + reseek 纠缠）。
 - **异步操作必须核对请求代际**及 URI/目标/位置，防旧结果覆盖当前状态。
-- **🚫 不上 NavHost**：底层页（项目库/工作区）必须常驻组合，PlayerView 表面才能全程不搬迁。
+- **不上 NavHost**：底层页（项目库/工作区）必须常驻组合，PlayerView 表面才能全程不搬迁。
 - **Focus 重构边界**：仅重组 Compose 页面层；同步核心、播放器、会话、标记、ROI、分析与导出逻辑全部保留。
 
 ## 4. UI / 交互规范
 
 > **明细已下沉** → `docs/rules-ui.md`（6 个子节：页面与布局结构 · 设计来源与视觉方向 · 尺寸字体与颜色 · 组件复用与约束 · 交互行为 · 修改前后的验证要求）。
-> 总则：以 Android Compose 实现为准，静态 HTML 只做行为镜像，🚫 禁止用静态稿反向决定架构。
+> 总则：以 Android Compose 实现为准，静态 HTML 只做行为镜像，禁止用静态稿反向决定架构。
 
 **常驻总则（不下沉）**：
-- **视觉方向**：简约手机工具界面、真实视频优先、低装饰、单一强调色——完整方向与 🚫 禁令清单见 `docs/rules-ui.md`「设计来源与视觉方向」（此处不重复，防两处漂移）。
-- **官方基线**：遵循 Android 官方 Compose Material 3 文档；主题统一定义 `ColorScheme`、`Typography`、`Shapes`，一律经 `MaterialTheme(colorScheme, typography, shapes)` 读 token，🚫 不在业务组件散落 raw hex、临时字号和无规则圆角。
-- **组件优先**：用稳定 M3 `IconButton`/`FilledIconButton`/`FilledTonalIconButton`、`Slider`、`Switch`、`DropdownMenu`、`Dialog`、`ModalBottomSheet`、`SnackbarHost`。🚫 为已有 M3 组件再造低配仿制品。
+- **视觉方向**：简约手机工具界面、真实视频优先、低装饰、单一强调色——完整方向与禁令清单见 `docs/rules-ui.md`「设计来源与视觉方向」（此处不重复，防两处漂移）。
+- **官方基线**：遵循 Android 官方 Compose Material 3 文档；主题统一定义 `ColorScheme`、`Typography`、`Shapes`，一律经 `MaterialTheme(colorScheme, typography, shapes)` 读 token，不在业务组件散落 raw hex、临时字号和无规则圆角。
+- **组件优先**：用稳定 M3 `IconButton`/`FilledIconButton`/`FilledTonalIconButton`、`Slider`、`Switch`、`DropdownMenu`、`Dialog`、`ModalBottomSheet`、`SnackbarHost`。禁止为已有 M3 组件再造低配仿制品。
 - **验收门禁**：UI 结构变更的必过项（编译 / JVM 单测 / 320·390dp 与横屏出图 / 文本·控件溢出检查 / **125%·150%·200% 字阶模拟**，以及必须真机确认的清单）见 `docs/rules-ui.md`「修改前后的验证要求」。
 
 ## 5. 构建与运行
@@ -75,7 +75,7 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 ./gradlew testDebugUnitTest
 # 重组可跳过性报告（无需真机）→ app/build/compose_compiler/，看 app_quick-composables.txt
 ./gradlew compileQuickKotlin --rerun-tasks
-# 离线出图（无需真机）→ app/build/roborazzi/；⚠ 必须 debug 变体（ui-test-manifest 的 ComponentActivity）
+# 离线出图（无需真机）→ app/build/roborazzi/；必须 debug 变体（ui-test-manifest 的 ComponentActivity）
 ./gradlew testDebugUnitTest --tests "*PreviewRenderTest*" -Proborazzi.test.record=true
 ```
 
@@ -89,16 +89,16 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 | `quick` | **true** | 无 | 关 | 未重测 | 未重测 | 仅需 debuggable 时 |
 | `release` | false | 有 | 开 | 未重测 | 未重测 | 分发 |
 
-- ⚠ **性能类结论一律以 `perf`/`release` 包为准**：`quick` 是 debuggable 构建，用它读 `frame ui=` 判卡顿会得到失真结论（曾据此追了多轮）。
+- **性能类结论一律以 `perf`/`release` 包为准**：`quick` 是 debuggable 构建，用它读 `frame ui=` 判卡顿会得到失真结论（曾据此追了多轮）。
 - **不要用 APK MD5 判新旧**：同一源码连跑两次 `--rerun-tasks`，APK MD5 变而内部 dex 逐字节一致（差异只来自打包时间戳与签名块）。非混淆包解 dex 后 `grep -la "<本轮新类或方法名>" classes*.dex`；`release` 查 `app/build/outputs/mapping/release/mapping.txt`。设置→关于→版本也会带变体（如 `0.1.0 · perf`）。
 - **交付轮**必须 `--rerun-tasks` 全量重建，再按上一条验证产物真含新代码（增量缓存可能跳过重编译产出旧包）。**中间轮次出包用增量即可**（只为自检/取证，不交用户），只有「要给用户装的那一轮」才全量。
-- **验证按交付节点集中执行**（全局 §6）：改源码门时只跑该门（`--tests "*Wiring*"` 实测 3s），全量单测（实测 ~1 分钟，13 个 Robolectric 类占大头）与多档出图只在收尾轮做；反向实验**合并成一次调用**（多道门用多个 `--tests` 一并跑），🚫 一道门一次 gradle。
+- **验证按交付节点集中执行**（全局 §6）：改源码门时只跑该门（`--tests "*Wiring*"` 实测 3s），全量单测（实测 ~1 分钟，13 个 Robolectric 类占大头）与多档出图只在收尾轮做；反向实验**合并成一次调用**（多道门用多个 `--tests` 一并跑），禁止一道门一次 gradle。
 
 ### 环境与前置约束
 
 - **无 Lint / 格式检查命令**：本仓未接 ktlint/detekt/spotless，唯一自动检查是 `tools/agents_doc_check.sh`（文档-代码一致性）。
 - 项目路径 `/root/项目/video-compare`；SDK 在 `/opt/android-sdk`（platform-37 + build-tools 34.0.0/35.0.0/36.0.0 + platform-tools）。**每个新 shell 先 `source /etc/profile.d/android-env.sh`**——不 source 时 Gradle 报「SDK location not found」（本机没有 `local.properties`）。
-- **内存与构建**：本机 `nproc = 2`（Gradle 默认也是 2 workers，命令里不必再写 `--max-workers=2`）；内存 1.9G + 4GB swap，`gradle.properties` 限 Gradle daemon `-Xmx1024m`、Kotlin daemon `-Xmx768m`。**不要把两个 Gradle 命令并发跑**（daemon 叠加会 OOM）。判断够不够看 `available` 与 `SwapFree`、不看 `MemFree`；只剩两三百兆时先 `./gradlew --stop && pkill -f KotlinCompileDaemon`（⚠ 会连带杀掉其他会话在用的 daemon，只在确实需要时做）。
+- **内存与构建**：本机 `nproc = 2`（Gradle 默认也是 2 workers，命令里不必再写 `--max-workers=2`）；内存 1.9G + 4GB swap，`gradle.properties` 限 Gradle daemon `-Xmx1024m`、Kotlin daemon `-Xmx768m`。**不要把两个 Gradle 命令并发跑**（daemon 叠加会 OOM）。判断够不够看 `available` 与 `SwapFree`、不看 `MemFree`；只剩两三百兆时先 `./gradlew --stop && pkill -f KotlinCompileDaemon`（会连带杀掉其他会话在用的 daemon，只在确实需要时做）。
 - **一次 Gradle 调用只跑一个 `--rerun-tasks` 任务**：两个一起会在 `compilePerfKotlin` 抛 `OutOfMemoryError: Java heap space`，报错形态是「Compilation error. See log for more details」，需 `2>&1 | grep -E "^e: "` 才看得到真实原因。**输出先重定向到文件再反复 grep，不要为读报错重跑构建**。
 - 涉及真机验证的改动，VPS 上没有 adb/设备，只有用户手动安装 APK 这一条回路——每一轮未经验证的断言都要花掉一次完整往返，所以先跑单测/源码门、再用运行日志取证，最后才请用户装包。
 
@@ -109,9 +109,9 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 - **出图**：`PreviewRenderTest`（无断言的统一入口，切场景状态出多张；**每个测试只能调一次 `setContent`**），不进常规轮。
 - **门**：必须能失败，判据要能区分两态——量真实像素的几何约束走 `VideoBadgeLayoutTest`（`leftEdgesAlign` 锁两条左边缘 <1dp、`stripGapStaysTight` 锁 2~6dp 间隙），行/位判定走 `DetachedBadgeRowTest`（改回旧形态实测 73px 红）；「纵向范围相交」分不出「同一行」与「上下两行」，必须用纵向**中心距**。提示**时长**归 `GestureFlashLifetimeTest`（手势中常显、抬手后延时收、一次性提示三个时刻）。
 - **手势类改动必须补端到端门**：源码字符串扫描只能证明「参数传了」，证不了「手势真的会调到它」。`GestureBrightnessE2ETest` 用真实 `VideoPane` + 左半屏竖滑断言回调被调用，并带**右半屏音量对照组**（区分装置坏了与分支坏了）。装置坑两条：假 `Player` 要让 `getApplicationLooper()` 返回主 Looper（否则 `PlayerView.setPlayer` 抛 IllegalArgumentException）；测试根 Box 必须限成视频 pane 的真实高度（16:9），用全屏高度时 `0.8*height` 落到 pane 外、手势收不到事件。
-- 🚫 不新增「只出图、零断言」的 `@Test`；不要把能机器判的约束只写在注释里，也不要用源码扫描替代编译器能强制的（漏传必传参数 → 编译失败）。
+- 不新增「只出图、零断言」的 `@Test`；不要把能机器判的约束只写在注释里，也不要用源码扫描替代编译器能强制的（漏传必传参数 → 编译失败）。
 - 源码字符串扫描门只留编译器管不到的：接线是否传参（`BrightnessWiringTest`/`GestureSettingsWiringTest`）、同一判定是否只有一份实现（`VideoOverlayPolicyResolveTest`）、透传参数有没有被加回默认值（`GesturePlumbingTest`——参数无默认值时漏传必然编译失败，门只为消灭「有默认值 → 静默拿默认值」那一态）。
-- ⚠ **反向验证必须确认测试真的跑了**：看 `app/build/test-results/.../TEST-*.xml` 里的 `<failure message=…>` 是否为自己那条断言，`BUILD FAILED` 也可能是编译错。**别用 `git checkout <file>` 还原实验用的临时改动**（会丢掉该文件正在做的真实改动），用 `cp` 备份/还原。
+- **反向验证必须确认测试真的跑了**：看 `app/build/test-results/.../TEST-*.xml` 里的 `<failure message=…>` 是否为自己那条断言，`BUILD FAILED` 也可能是编译错。**别用 `git checkout <file>` 还原实验用的临时改动**（会丢掉该文件正在做的真实改动），用 `cp` 备份/还原。
 - **无真机时的离线视觉通道**：Roborazzi（Robolectric NATIVE 图形）能把 Compose 组件真渲染成 png（`app/src/testDebug/.../ControlPanelLayoutTest.kt`，含 390dp/320dp 两档）；非 Compose 依赖要用 `Proxy` 造一个假 `Player`（只读 id/角色/元数据）挡掉。改面板结构/字号/间距后先在这里出图比，不必装包。
 
 **测试框架**：JUnit 4 + Robolectric（NATIVE 图形，可断言真实像素）+ Roborazzi（离线出图）+ `androidx.compose.ui:ui-test-junit4`（Compose 测试规则）。**测试位置**：`app/src/test`（JVM 单测 + Robolectric 出图门）、`app/src/testDebug`（Roborazzi 出图，必须 debug 变体）。运行命令见 §5「命令」。**验收门禁 / 控件清单核对**见 §4 末两条。
@@ -135,7 +135,7 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 
 - **改代码顺序**：先跑单测/源码门（快）→ 再用运行日志取证 → 最后才请用户装包；VPS 无 adb，一次往返成本高（见 §5「环境与前置约束」末条）。
 - **交付**：交付轮 `--rerun-tasks` 全量重建并核对产物真含新代码，交付物 = APK 路径由用户手动安装（见 §5「构建变体」）。
-- **改数据/存档格式**：会话 codec **追加式演进、🚫 不删位置槽**（见 `docs/rules-playback.md`「数据与实现纪律」）；设置持久化键改名会让老存档回落默认（如 `ComparisonDisplayMode` 按 `name` 存）。
+- **改数据/存档格式**：会话 codec **追加式演进、不删位置槽**（见 `docs/rules-playback.md`「数据与实现纪律」）；设置持久化键改名会让老存档回落默认（如 `ComparisonDisplayMode` 按 `name` 存）。
 - **改规则文件**：见下条「文档维护流程」。
 
 ### 文档维护流程
@@ -156,4 +156,4 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 
 根目录 `AGENTS.md` 是**唯一常驻**文件；子目录**不新建** `AGENTS.md`（本项目统一走本文件 + §3/§4 索引 + 按需读的下沉明细）。
 `docs/rules-playback.md`、`docs/rules-ui.md`、`docs/rules-diagnostics.md` 是**下沉明细**（按需读、不进常驻预算），由本文件 §3/§4 的索引表点名；新增下沉文件必须在索引表登记，并把 `tools/agents_doc_check.sh` 的 `DOCS` 数组同步（否则拆出去的一半无人校验）。
-🚫 不为「更细一点」而拆分——同一事实只在一处写（见 §8）。
+不为「更细一点」而拆分——同一事实只在一处写（见 §8）。

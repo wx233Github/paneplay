@@ -54,7 +54,7 @@ if (isLandscape) {
 
 - 面板打开时**胶囊隐藏**（面板内有全部控制项，且底部 sheet 会直接压住底部胶囊）。
 - 随之可**删掉 `toolbarBottomPx` 整条机制**（`:548` 声明、`:600` 上报、`:869` scrim 顶部 padding、`:884/:901` 面板高度上界）：竖屏面板不再需要"顶到工具条下沿"，面板底部 sheet 从内容高起、封顶 66% 屏、底延伸到屏底，语义不变。
-  - ⚠️ 确认无其它消费者后再删；`WorkspaceToolbar` 的 `onBottomInWindow` 参数一并移除。
+  - 确认无其它消费者后再删；`WorkspaceToolbar` 的 `onBottomInWindow` 参数一并移除。
 - 横屏/宽屏（SHORT_LANDSCAPE / DESKTOP）面板锚在右侧，与胶囊不冲突，不动。
 
 ### 4. 弹层方向（踩过两次的坑，必须改）
@@ -88,7 +88,7 @@ if (isLandscape) {
 
 - **SPLIT（竖屏可滚动）**：走滚动信号。工作区滚动状态目前是 `SplitComparisonSurface` 内部的 `rememberScrollState()`（`ComparisonDisplaySurface.kt:344`），胶囊在 `CompareScreen` 里，**需把该 `ScrollState` 提到 `CompareScreen` 再向下传**（`VideoWorkspace` → `SharedComparisonSurface` → `SplitComparisonSurface`），滚动容器改用它。
 - **COMPACT / 同画布 / 闪烁（有界填满、无滚动）**：没有滚动信号可挂，改成**播放态驱动同一动画**——播放中胶囊滑出隐藏，暂停后滑回。理由：① 这两种模式的语义是一屏看全，预留底部空间会让每格缩水（4 路竖屏每格少 18dp 高），比瞬时遮挡更伤；② 播放中本来就是「看画面」，与本项目 tile 控件「播放中自动隐藏、暂停后出现」同一套语言；③ 暂停后胶囊回来，全局播放键依旧可达（播放中的暂停由该路 tile 自带按钮完成）。
-  ⚠️ 这一条是从「无滚动信号」推出来的，不是参考实现直接给的：真机若觉得播放中拿不到全局键不顺手，改回「底部预留空间」即可，只动一处。
+  这一条是从「无滚动信号」推出来的，不是参考实现直接给的：真机若觉得播放中拿不到全局键不顺手，改回「底部预留空间」即可，只动一处。
 - **横屏右列：不参与自动隐藏**（实现时的修正）：它是**占位列**，不压在画面上，隐藏只会白白拿走设置/播放/布局三个键，没有任何遮挡收益。
 - **实现方式（与本节初稿的差异）**：初稿写“把工作区 `ScrollState` 提到 CompareScreen”，实际改用了更小的 `nestedScroll` 预付滚动连接（`CompareScreen` 里的 `toolbarScrollConnection` 挂在包工作区的 Box 上）——不需要把滚动状态提升一级，也不需要穿透 `VideoWorkspace`→`SharedComparisonSurface`→`SplitComparisonSurface` 三层参数。隐藏动画用 `animateFloatAsState` + `graphicsLayer{ translationY/alpha }`，位移从**窗口底边**算起（`导航栏 inset + 脚位`，只移脚位会露出小半截）。
 

@@ -33,7 +33,7 @@
 `targetAbi` 可替换为 `armeabi-v7a`、`x86`、`x86_64`；不传则构建全部 ABI + 通用包（仅用于最终分发）。
 
 > 告知 APK 可下载前必须 `--rerun-tasks` 强制全量重建，再**反查产物真的含新代码**（非混淆包：`unzip` 出 `classes*.dex` 后 `grep -la "<新符号>"`；release 包查 `mapping.txt`）。
-> 🚫 **不要用 APK 的 MD5/文件大小判断新旧**——实测同一源码连跑两次，APK 摘要不同而内部三个 dex 逐字节一致，差异只来自打包时间戳与签名块。
+> 禁止**不要用 APK 的 MD5/文件大小判断新旧**——实测同一源码连跑两次，APK 摘要不同而内部三个 dex 逐字节一致，差异只来自打包时间戳与签名块。
 
 ## 单元测试
 
@@ -43,7 +43,7 @@
 
 当前 **424 项**（含 1 项刻意 `@Ignore` 的已知缺陷记录）。
 
-> 🚫 **不要再跑 `testQuickUnitTest`（已废弃）**：`testDebugUnitTest` 是它的严格超集且耗时几乎相同（都卡在编译那 ~30s）。
+> 禁止**不要再跑 `testQuickUnitTest`（已废弃）**：`testDebugUnitTest` 是它的严格超集且耗时几乎相同（都卡在编译那 ~30s）。
 
 ## 离线出图（无需真机）
 
@@ -51,4 +51,4 @@
 ./gradlew testDebugUnitTest --tests "*PreviewRenderTest*" -Proborazzi.test.record=true
 ```
 
-出图在 `app/build/roborazzi/`。⚠ 必须用 **debug** 变体（只有它带 `ui-test-manifest` 的 `ComponentActivity`）。
+出图在 `app/build/roborazzi/`。必须用 **debug** 变体（只有它带 `ui-test-manifest` 的 `ComponentActivity`）。

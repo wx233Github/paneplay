@@ -151,7 +151,7 @@
 
 **禁用 `SingleChoiceSegmentedButtonRow`/`SegmentedButton` 的理由**：它把选项缝在一起、内建描边、内用 `IntrinsicSize.Min` + 两趟 measure + 每按钮一个 `Animatable`（M3 1.3.1 实测三种昂贵手段），且默认勾图标须手动去掉。已实（证）测：`ControlPanelLayoutTest.panelLargeFontFull` 用 `LocalDensity(fontScale = 2f)` 高屏整页出图，面板内开关行用固定 `height(48.dp)` 会把提示行裁掉一半。
 
-**「重置统计」行已于 2026-09-11 删除**（原在面板第三张卡；`onResetPerformance` 与其专用重置逻辑一并移除，性能标识改走自愈窗口。⚠ `performanceStates` 本身**仍在**（现用于每路性能态，`MainActivity.kt:2245` `performanceStates.clear()`））。
+**「重置统计」行已于 2026-09-11 删除**（原在面板第三张卡；`onResetPerformance` 与其专用重置逻辑一并移除，性能标识改走自愈窗口。`performanceStates` 本身**仍在**（现用于每路性能态，`MainActivity.kt:2245` `performanceStates.clear()`））。
 
 ## 九、设置页
 
@@ -165,9 +165,9 @@
 
 **两个设置页宿主都必须传 `onGestureSettingsChange`**：`MainActivity → HomeScreen` 曾只传了值、漏了回调，HomeScreen 落到默认空实现 `{}` → 从项目库进设置页时**任何手势开关都点不动**。危害链很容易误导排查：`brightnessEnabled` 默认 false 打不开 → 亮度手势必然无效；`volumeEnabled` 默认 true 不用打开就能用 → 症状呈「同一模式里音量能用、亮度不能用」的不对称。
 
-**配色方案 7 → 5，色点形态重做（2026-09-14 拍板）**：参考图给的方向是「卡片分组 + 大块选择器 + 色点 + 带勾开关」，~~据此把 `AppPalette` 从 7 个砍到 5 个~~ **⚠ 本段所述 `AppPalette` 机制已于 2026-09-19 整体废弃**：现行为 8 个 `ToneSeed` + 自定义色调，`app_palette` 键不再读取（`ui/theme/ToneSeed.kt:10`「旧 AppPalette 已删」、`MainActivity.kt:236`）。以下保留当时推理：当时把 `AppPalette` 从 7 个砍到 5 个（紫罗兰 / 蓝 / 绿 / 橙 / 玫红，删 `INDIGO`/`TEAL`）、色点从 30dp 放大到 44dp 并改用**双色勾**（白勾 + 深色描边，浅色主题用 `onSurface`、深色主题用 `onPrimary`）。砍配色的直接原因是**尺寸**：7 个 44dp 色点 = 308dp，320dp 窄机上色点之间一点空隙都不剩、选中环会被容器切掉（实拍 `ui-preview/settings-redesign/dot-style-44dp-320.png`）；5 个 = 220dp，每个色点还能余约 12dp。
+**配色方案 7 → 5，色点形态重做（2026-09-14 拍板）**：参考图给的方向是「卡片分组 + 大块选择器 + 色点 + 带勾开关」，~~据此把 `AppPalette` 从 7 个砍到 5 个~~ **本段所述 `AppPalette` 机制已于 2026-09-19 整体废弃**：现行为 8 个 `ToneSeed` + 自定义色调，`app_palette` 键不再读取（`ui/theme/ToneSeed.kt:10`「旧 AppPalette 已删」、`MainActivity.kt:236`）。以下保留当时推理：当时把 `AppPalette` 从 7 个砍到 5 个（紫罗兰 / 蓝 / 绿 / 橙 / 玫红，删 `INDIGO`/`TEAL`）、色点从 30dp 放大到 44dp 并改用**双色勾**（白勾 + 深色描边，浅色主题用 `onSurface`、深色主题用 `onPrimary`）。砍配色的直接原因是**尺寸**：7 个 44dp 色点 = 308dp，320dp 窄机上色点之间一点空隙都不剩、选中环会被容器切掉（实拍 `ui-preview/settings-redesign/dot-style-44dp-320.png`）；5 个 = 220dp，每个色点还能余约 12dp。
 
-> ⚠ **项目未上线、当前无外部用户**：砍配色只影响开发机上的本地偏好（`app_palette` 里若存了 `INDIGO`/`TEAL` 会回落紫罗兰），不需要写迁移代码，也**不需要**在交付说明里提兼容性。`AppPalette.fromStoredValue` 本就对未知值回落 `PURPLE`。（⚠ 该机制已废，见上一段。）
+> **项目未上线、当前无外部用户**：砍配色只影响开发机上的本地偏好（`app_palette` 里若存了 `INDIGO`/`TEAL` 会回落紫罗兰），不需要写迁移代码，也**不需要**在交付说明里提兼容性。`AppPalette.fromStoredValue` 本就对未知值回落 `PURPLE`。（该机制已废，见上一段。）
 >
 > 被否决的备选：枚举保留 7 项、只在设置页显示前 5 个——`accent()` 会留下永不生效的分支，违反「新定义的函数/配置项必须有真实调用点」。
 
@@ -195,7 +195,7 @@
 - [M3 转场](https://m3.material.io/styles/motion/transitions/applying-transitions)：「Both Android and iOS should use platform defaults for forward and backward navigation」+「Don''t use a Lateral transition for navigating hierarchical screens」→ **上下级页面切换不要左右滑**（左右滑属于同级 tab 切换，会误导层级关系）；现用的 Crossfade 反而合规，做成「从左滑入」才是违背规范。
 - [Apple HIG](https://developer.apple.com/documentation/foundation/adding-a-settings-interface-to-your-app)：官方明说 iOS「There is no standard way」，按改动频率决定入口位置。
 
-**被否决的方案**：新增 `AppDestination.SETTINGS` 当独立目的地。理由是仓库既有硬约束「🚫 不上 NavHost」——它的 flip/预测返回状态机是按「离场页有视频表面可飞」设计的（缩 0.9 + 右移 + 底层视差），插进一张纯设置页要么飞得莫名其妙，要么要改 5 处 `appDestination` 分支与离场页判定。选了**顶层覆盖层**：项目库/播放器全程留在组合里、`PlayerView` 表面不搬迁（不会黑帧），两个入口只翻同一个开关。
+**被否决的方案**：新增 `AppDestination.SETTINGS` 当独立目的地。理由是仓库既有硬约束「不上 NavHost」——它的 flip/预测返回状态机是按「离场页有视频表面可飞」设计的（缩 0.9 + 右移 + 底层视差），插进一张纯设置页要么飞得莫名其妙，要么要改 5 处 `appDestination` 分支与离场页判定。选了**顶层覆盖层**：项目库/播放器全程留在组合里、`PlayerView` 表面不搬迁（不会黑帧），两个入口只翻同一个开关。
 
 **顺带删掉的**：「开源许可」整行（连同它的 `AlertDialog`）——原先它是挂在设置弹窗里的窗口级弹窗，而设置页已不是 Dialog，再挂要多一套宿主；官方也明确「不要在设置里放许可信息」。当前依赖仅 AndroidX Media3 / Compose / Material 3，均为 Apache-2.0 且不要求应用内展示许可文本。用户拍板「关于」组保留、内容只留版本行。
 
@@ -422,11 +422,11 @@
 ### 定案与踩到的坑
 
 跟手用 `0.537W`、补完 `900ms` 到整屏、底层 `= 顶层位移 − W`。
-⚠ **时长已改**：`FLING_DURATION_MS` 于 2026-09-16 由 900 改为 **450**（`navigation/PredictiveBackMotion.kt:74`）。本节及其后各节出现的 900ms **均为此前的实测读数**，不是现行值。
+**时长已改**：`FLING_DURATION_MS` 于 2026-09-16 由 900 改为 **450**（`navigation/PredictiveBackMotion.kt:74`）。本节及其后各节出现的 900ms **均为此前的实测读数**，不是现行值。
 
-⚠ **底层函数的第一个版本传错了参数**：写成 `backgroundShiftPx(progress, W)`，即底层只跟随 `progress`。跟手段看不出问题（两层都动），但**松手段脱节**——顶层被 fling 补到整屏、底层还停在 `0.537W − W`，最后几帧直接露白。改成入参 = **顶层当前实际位移**（已含 fling 补完量），两个函数由同一个值驱动。
+**底层函数的第一个版本传错了参数**：写成 `backgroundShiftPx(progress, W)`，即底层只跟随 `progress`。跟手段看不出问题（两层都动），但**松手段脱节**——顶层被 fling 补到整屏、底层还停在 `0.537W − W`，最后几帧直接露白。改成入参 = **顶层当前实际位移**（已含 fling 补完量），两个函数由同一个值驱动。
 
-⚠ 另一处「读表读错」：我看到「释放点 53.7%」就先写成了跟手终点。实际 53.7% 只是**用户松手那一刻**的位置——松手后页面还在继续加速推进（2.05→2.07s 冲到 382/540=70.7% 才换页）。跟手终点与提交终点是两个量，不能混。
+另一处「读表读错」：我看到「释放点 53.7%」就先写成了跟手终点。实际 53.7% 只是**用户松手那一刻**的位置——松手后页面还在继续加速推进（2.05→2.07s 冲到 382/540=70.7% 才换页）。跟手终点与提交终点是两个量，不能混。
 
 ### 门
 
@@ -466,7 +466,7 @@
 
 ### 一、同类排查（用户报的是一个点，实际是三处）
 
-全项目补间动画清单：`settlePredictiveBack`（页面级）✅ 有代际号、`settleSettingsPredictive`（设置页）✅ 有、**`animateSubPage`（子页）❌ 既无代际号也无 cancel 句柄**。
+全项目补间动画清单：`settlePredictiveBack`（页面级）有代际号、`settleSettingsPredictive`（设置页）有、**`animateSubPage`（子页）既无代际号也无 cancel 句柄**。
 
 子页那处的失败机理与设置页那处**完全相同**：用户「从子页返回首页、立刻再点某个组」时，上一发 340ms 补间仍在跑 ——
 
@@ -490,7 +490,7 @@
 | 返回 | `popExitTransition = scaleOut(0.9) + fadeOut()` / `popEnterTransition = slideInHorizontally(-it/4)` | 已有（离场缩放那套） |
 | 时长 | 进入未指定 spec（Compose 默认 spring）；同文件淡入淡出用 `tween(340)` | 取 340ms，曲线 `enterInterpolator` |
 
-⚠ **参考实现的底层 `-it/4` 与上一节的实测拟合值 0.25 完全一致**——两路独立证据互证，这个数可以放心。
+**参考实现的底层 `-it/4` 与上一节的实测拟合值 0.25 完全一致**——两路独立证据互证，这个数可以放心。
 
 ### 四、差点发出一个双倍压暗的 bug
 
@@ -830,7 +830,7 @@ t=900  onAnimationEnd → onDone() = performBack()
 ## 2026-09-18 规则文件重构：按模板重排 → 结构审计 → 结构性下沉 → 移除外部工具体积门
 
 **背景**：`AGENTS.md` 长到 234 行 / 65KB 单文件，靠「删减」已无出路——实测删净史书与全部
-解释性括注仍剩 42KB，因为**全文 42% 的体量就是 🚫 条款本身**（禁令是资产，不是水分）。
+解释性括注仍剩 42KB，因为**全文 42% 的体量就是禁止条款本身**（禁令是资产，不是水分）。
 
 **四步**：
 1. **按模板重排**（10 节：概述/结构/开发约束/UI 交互/构建运行/测试验证/外部依赖/工作流/已知限制/目录规则）。
