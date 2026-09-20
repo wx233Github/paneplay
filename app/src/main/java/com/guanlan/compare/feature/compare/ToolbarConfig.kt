@@ -12,7 +12,7 @@ package com.guanlan.compare.feature.compare
 enum class ToolbarItem(val id: String, val label: String) {
     PLAY_ALL("play_all", "播放全部"),
     SCOPE("scope", "同步/异步"),
-    SYNC_RESTORE("sync_restore", "同步恢复"),
+    SYNC_RESTORE("sync_restore", "恢复对齐"),
     AUTO_REPLAY("auto_replay", "自动重播"),
     VOLUME("volume", "音量"),
     BRIGHTNESS("brightness", "亮度"),
