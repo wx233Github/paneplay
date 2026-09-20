@@ -1510,7 +1510,7 @@ class MainActivity : ComponentActivity() {
                             coordinator.restoreAllSpeedsTo(playbackSpeed)
                             coordinator.syncRestore(logicalPositionMs, SystemClock.elapsedRealtime(), resume = isPlaying)
                             saveSession()
-                            statusMessage = "已同步恢复：全部路重新对齐到逻辑位置"
+                            statusMessage = "已恢复对齐：全部路重新对齐到逻辑位置"
                         },
                         sessionName = currentSessionName,
                         // 任一路在播：异步档逐路起播/暂停时意图位不动，工具条隐藏与图标读实际播放态

@@ -1326,7 +1326,7 @@ internal fun WorkspaceToolbar(
         // 同步恢复：复位动作（回同步档 + 清单路速度覆盖 + 全体重新对齐）
     val midSyncRestore: @Composable () -> Unit = {
         IconButton(onClick = onSyncRestore) {
-            Icon(Icons.Default.Sync, "同步恢复：全部路重新对齐", modifier = Modifier.size(20.dp))
+            Icon(Icons.Default.Sync, "恢复对齐：全部路重新对齐", modifier = Modifier.size(20.dp))
         }
     }
 
