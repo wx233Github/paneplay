@@ -16,7 +16,7 @@ enum class ComparisonDisplayMode(val label: String) {
     /** 逐路排版，压进一屏（谁都不裁） */
     COMPACT("同屏"),
     /** 合成画布按切片显示，每格裁切填满 */
-    SAME_CANVAS("裁剪"),
+    SAME_CANVAS("切片"),
     /** 合成画布整帧显示（不裁切，留黑边） */
     SAME_CANVAS_FULL("整帧"),
 }

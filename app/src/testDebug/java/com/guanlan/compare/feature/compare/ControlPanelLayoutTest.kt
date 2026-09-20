@@ -118,6 +118,8 @@ class ControlPanelLayoutTest {
             onHoldSpeedChange = {},
             onStepModeChange = {},
             displayMode = ComparisonDisplayMode.SPLIT,
+            resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+            onResizeModeChange = {},
             onDisplayModeChange = {},
             offsetsMs = mapOf("video-1" to 100L, "video-2" to -40L),
             loopDraftStartMs = 12_000L,

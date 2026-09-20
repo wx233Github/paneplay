@@ -41,6 +41,7 @@ object ComparisonSessionCodec {
         session.lastPlaying.toString(),
         session.autoReplay.toString(),
         session.asyncMode.toString(),
+        session.toolbarConfig,
     ).joinToString("|")
 
     fun decode(raw: String): ComparisonSession {
@@ -125,6 +126,7 @@ object ComparisonSessionCodec {
             lastPlaying = parts.getOrNull(offset + 30)?.toBooleanStrictOrNull() ?: false,
             autoReplay = parts.getOrNull(offset + 31)?.toBooleanStrictOrNull() ?: false,
             asyncMode = parts.getOrNull(offset + 32)?.toBooleanStrictOrNull() ?: false,
+            toolbarConfig = parts.getOrNull(offset + 33)?.takeIf(String::isNotEmpty) ?: "",
         )
     }
 

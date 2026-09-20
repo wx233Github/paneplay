@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.guanlan.compare.analysis.AlignmentMode
 import com.guanlan.compare.ui.theme.ChoicePillGroup
 import com.guanlan.compare.ui.theme.ChoicePillItem
 import com.guanlan.compare.ui.theme.Spacing
@@ -99,6 +100,8 @@ internal fun InspectionPage(
     isRoiMode: Boolean,
     onRoiModeChange: (Boolean) -> Unit,
     onRoiChange: (RectF?) -> Unit,
+    alignmentMode: AlignmentMode,
+    onAlignmentModeChange: (AlignmentMode) -> Unit,
     onAnalyzeFrame: () -> Unit,
     analysisMessage: String?,
     analysisMetricSnapshot: ObservationMetricSnapshot?,
@@ -170,7 +173,9 @@ internal fun InspectionPage(
             onWipePositionChange = onWipePositionChange,
             roiRect = roiRect,
             isRoiMode = isRoiMode,
-            onRoiModeChange = onRoiModeChange,
+            alignmentMode = alignmentMode,
+                onAlignmentModeChange = onAlignmentModeChange,
+                onRoiModeChange = onRoiModeChange,
             onRoiChange = onRoiChange,
             onAnalyzeFrame = onAnalyzeFrame,
             analysisMessage = analysisMessage,
@@ -309,6 +314,8 @@ private fun InspectionTools(
     onWipePositionChange: (Long) -> Unit,
     roiRect: RectF?,
     isRoiMode: Boolean,
+    alignmentMode: AlignmentMode,
+    onAlignmentModeChange: (AlignmentMode) -> Unit,
     onRoiModeChange: (Boolean) -> Unit,
     onRoiChange: (RectF?) -> Unit,
     onAnalyzeFrame: () -> Unit,
@@ -382,6 +389,17 @@ private fun InspectionTools(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
                 videos.filterNot { it.isReference }.forEach { video ->
                     CompactInspectionChip(inspectionVideoLabel(video), selected = video.id == analysisTargetSource) { onAnalysisTargetChange(video.id) }
+                }
+            }
+            // 对齐方式：此前是**死设置**——MainActivity 持久化它、还写进导出证据的「对齐：…」，
+            // 界面上却没有入口，用户改不了、只能吃默认值（STRICT）。它直接决定 PSNR/SSIM 的配对方式，
+            // 必须让用户看得见、改得动，否则分析读数无法归因。
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                Text("对齐方式", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                AlignmentMode.entries.forEach { mode ->
+                    CompactInspectionChip(mode.displayName, selected = mode == alignmentMode) { onAlignmentModeChange(mode) }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {

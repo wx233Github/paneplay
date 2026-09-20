@@ -56,6 +56,8 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import com.guanlan.compare.feature.compare.CompareScreen
+import com.guanlan.compare.feature.compare.ToolbarConfig
+import com.guanlan.compare.feature.compare.ToolbarEditorDialog
 import com.guanlan.compare.feature.compare.PerVideoControls
 import com.guanlan.compare.feature.compare.CompareVideo
 import com.guanlan.compare.feature.compare.ComparisonDisplayMode
@@ -776,6 +778,13 @@ class MainActivity : ComponentActivity() {
     }
     /** 循环播放：播完自动重播（工具栏开关，不持久化） */
     private var autoReplay by mutableStateOf(false)
+    /**
+     * 工具栏功能项的显示与顺序（「编辑工具栏」弹窗改的就是它）。
+     * 随会话存档：用户排好的工具栏不应该每次开 App 都回到默认。
+     */
+    private var toolbarConfig by mutableStateOf(ToolbarConfig.DEFAULT)
+    /** 编辑器弹窗开合。 */
+    private var toolbarEditorOpen by mutableStateOf(false)
     private val lastAutoReplayAtMs = mutableMapOf<String, Long>()
     /** 「回到上次播放状态」应用后暂存位置：恢复定位完成前 saveSession 不覆写磁盘位置 */
     private var resumeStoredPositions: List<Long>? = null
@@ -1556,6 +1565,7 @@ class MainActivity : ComponentActivity() {
                         anySourcePlaying = anySourcePlayingState,
                         // 全播完：工具栏左固定键切「重播全部」（判据与 togglePlayback 全播完分支同源）
                         allEnded = allSourcesEndedState,
+                        toolbarConfig = toolbarConfig,
                         // 轻量步进 seek（stepSeekAll）不标记 coordinator 的 pending seek，seekTo 重定位的 BUFFERING
                         // 会漏过 isSeeking 抑制 → 单点步进闪转圈/自动隐藏收走控件。叠加步进收敛窗把它也当 seek
                         isSeeking = isSeeking ||
@@ -1586,6 +1596,10 @@ class MainActivity : ComponentActivity() {
                              }
                          },
                          controls = PerVideoControls(
+                            // 工作区的逐路控件恒可用；检查页那边才用 enabled=false 关掉。
+                            // 显式写出（原先靠默认值 true）——否则这条会被「漏传=静默默认」
+                            // 覆盖，40 个字段里就它没接线也看不出来。
+                            enabled = true,
                              // 手势读 controls.brightness / controls.onBrightnessChange（左侧亮度竖滑）。
                              // 原先这两项漏传 → 用的是 data class 默认值（1f / 空实现），亮度手势等于没接线。
                              brightness = screenBrightness,
@@ -2011,7 +2025,19 @@ class MainActivity : ComponentActivity() {
                         Modifier.fillMaxSize().then(settingsFlip),
                         color = MaterialTheme.colorScheme.background,
                     ) {
+                        // 「编辑工具栏」弹窗：托管在 MainActivity（toolbarConfig 的唯一真相也在这里）
+                        if (toolbarEditorOpen) {
+                            ToolbarEditorDialog(
+                                initial = toolbarConfig,
+                                onConfirm = {
+                                    toolbarConfig = it
+                                    toolbarEditorOpen = false
+                                },
+                                onDismiss = { toolbarEditorOpen = false },
+                            )
+                        }
                         SettingsScreen(
+                            onOpenToolbarEditor = { toolbarEditorOpen = true },
                             // 覆盖层淡出期间 composable 仍活着：返回处理器必须同步让位，
                             // 否则它会吃掉页面级返回（只把子页置空，用户看不到任何变化）
                             overlayVisible = settingsOpen,
@@ -2193,6 +2219,8 @@ class MainActivity : ComponentActivity() {
         mediaLoadJob?.cancel()
         // 新会话不继承上个会话的工具栏循环开关
         autoReplay = false
+        // 同上：新会话回到默认工具栏布局
+        toolbarConfig = ToolbarConfig.DEFAULT
         isPlayingState = false
         anySourcePlayingState = false
         // 新会话必须清空播完态：留着上一个会话的 id 会让新导入的路一进页面就显示「重播」
@@ -4260,6 +4288,8 @@ class MainActivity : ComponentActivity() {
             isPlaying = session.lastPlaying
             // 工具栏自动循环随「回到上次播放状态」一并恢复（上次开了循环，重进还是开）
             autoReplay = session.autoReplay
+            // 工具栏布局随会话恢复（用户排好的顺序不该每次开 App 回到默认）
+            toolbarConfig = ToolbarConfig.parse(session.toolbarConfig)
             // 逻辑位置同步设为恢复位置：否则位置循环的统一恢复 playAt(0) 会把刚 seek 到
             // 恢复位的参考路拽回 0（1142 日志实锤：重进后 pos 永远从 0 开始）
             logicalPositionMs = start.logicalPositionMs
@@ -4328,6 +4358,7 @@ class MainActivity : ComponentActivity() {
                 lastPlaying = isPlaying,
                 autoReplay = autoReplay,
                 asyncMode = allSourcesAsync,
+                toolbarConfig = toolbarConfig.serialize(),
             ),
         )
         sessionRevision++

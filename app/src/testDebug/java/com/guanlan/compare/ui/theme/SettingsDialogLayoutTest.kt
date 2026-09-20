@@ -75,6 +75,7 @@ class SettingsDialogLayoutTest {
             VideoCompareTheme(themeMode = mode, toneSeed = palette) {
                 Box(Modifier.fillMaxSize()) {
                     SettingsScreen(
+                        onOpenToolbarEditor = {},
                         overlayVisible = true,
                         gestureSettings = gestureSettings,
                         onGestureSettingsChange = {},
@@ -413,6 +414,7 @@ class SettingsSegmentGeometryTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     SettingsScreen(
+                        onOpenToolbarEditor = {},
                         overlayVisible = true,
                         gestureSettings = com.guanlan.compare.playback.GestureSettings(),
                         onGestureSettingsChange = {},
@@ -576,6 +578,7 @@ class SettingsDialogNarrowLayoutTest {
                 VideoCompareTheme {
                     Box(Modifier.fillMaxSize()) {
                         SettingsScreen(
+                            onOpenToolbarEditor = {},
                             overlayVisible = true,
                             gestureSettings = com.guanlan.compare.playback.GestureSettings(),
                             onGestureSettingsChange = {},

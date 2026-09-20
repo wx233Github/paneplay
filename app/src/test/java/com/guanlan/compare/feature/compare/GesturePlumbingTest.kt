@@ -57,4 +57,52 @@ class GesturePlumbingTest {
             )
         }
     }
+
+    /**
+     * `PerVideoControls` 的每个字段都必须在 MainActivity 的构造处**显式传值**。
+     *
+     * 为什么不能用编译器兜底：这 40 个字段自带默认值（有正当理由——测试与检查页要能只构造
+     * 需要的那两项），所以漏传不会编译失败。而真出过事：**亮度**整整一个版本没接线，
+     * 手势成了空转，编译器不出声、既有测试也不覆盖（见 [BrightnessWiringTest]）。
+     *
+     * 门查的是「构造处有没有把每个字段都写上」——新增字段忘了接线 → 门红；
+     * 若将来把某个字段的默认值去掉使编译器能兜底，本门对该字段仍然成立，不会失效。
+     */
+    @Test
+    fun perVideoControlsWiresEveryDeclaredField() {
+        val screen = File("src/main/java/com/guanlan/compare/feature/compare/CompareScreen.kt").readText()
+        val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").readText()
+        val declared = Regex("""^\s*val (\w+):""", RegexOption.MULTILINE)
+            .findAll(balanced("data class PerVideoControls(", screen))
+            .map { it.groupValues[1] }
+            .toList()
+        assertTrue("PerVideoControls 字段解析失败，只拿到 ${declared.size} 个", declared.size >= 35)
+        val passed = Regex("""^\s*(\w+) =""", RegexOption.MULTILINE)
+            .findAll(balanced("controls = PerVideoControls(", main))
+            .map { it.groupValues[1] }
+            .toSet()
+        val missing = declared.filterNot { it in passed }
+        assertTrue(
+            "MainActivity 构造 PerVideoControls 时漏传 $missing —— 这些字段会静默拿默认值，" +
+                "编译器不报错（亮度漏传过一整个版本，就是这么漏的）",
+            missing.isEmpty(),
+        )
+    }
+
+    /** 取出以 [head] 开头的那段括号配平文本。 */
+    private fun balanced(head: String, src: String): String {
+        val start = src.indexOf(head)
+        assertTrue("找不到 $head", start >= 0)
+        var depth = 0
+        for (i in start until src.length) {
+            when (src[i]) {
+                '(' -> depth++
+                ')' -> {
+                    depth--
+                    if (depth == 0) return src.substring(start, i + 1)
+                }
+            }
+        }
+        error("括号未配平: $head")
+    }
 }

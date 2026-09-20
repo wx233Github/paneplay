@@ -363,6 +363,8 @@ fun CompareScreen(
     anySourcePlaying: Boolean,
     /** 全部活动路已播完（工具栏左固定键切「重播全部」）；判据见 ReplayEntryPolicy.isGlobalReplay */
     allEnded: Boolean,
+    /** 工具栏功能项的显示与顺序（用户可在「编辑工具栏」里改） */
+    toolbarConfig: ToolbarConfig,
     isSeeking: Boolean,
     isMuted: Boolean,
     stepMs: Long,
@@ -545,6 +547,8 @@ fun CompareScreen(
             onStepModeChange = onStepModeChange,
             displayMode = displayMode,
             onDisplayModeChange = onDisplayModeChange,
+            resizeMode = resizeMode,
+            onResizeModeChange = onResizeModeChange,
             offsetsMs = offsetsMs,
             loopDraftStartMs = loopDraftStartMs,
             loopDraftEndMs = loopDraftEndMs,
@@ -631,6 +635,7 @@ fun CompareScreen(
             onDisplayModeChange = onDisplayModeChange,
             anySourcePlaying = anySourcePlaying,
             allEnded = allEnded,
+                toolbarConfig = toolbarConfig,
             onPlayPause = onPlayPause,
             allSourcesAsync = allSourcesAsync,
             onScopeChange = onScopeChange,
@@ -912,6 +917,8 @@ fun CompareScreen(
                     isRoiMode = isRoiMode,
                     onRoiModeChange = { isRoiMode = it },
                     onRoiChange = onRoiChange,
+                    alignmentMode = alignmentMode,
+                    onAlignmentModeChange = onAlignmentModeChange,
                     onAnalyzeFrame = onAnalyzeFrame,
                     analysisMessage = analysisMessage,
                     analysisMetricSnapshot = analysisMetricSnapshot,
@@ -1218,6 +1225,8 @@ internal fun WorkspaceToolbar(
      * `PlayArrow` +「播放全部」，用户看不出点下去是从头重播。**不带默认值**，理由同上。
      */
     allEnded: Boolean,
+    /** 工具栏功能项的显示与顺序（用户可在「编辑工具栏」里改） */
+    toolbarConfig: ToolbarConfig,
     onPlayPause: () -> Unit,
     /** 工具条同步/异步作用域：同步档单路操作转发全局，异步档仅本路 */
     allSourcesAsync: Boolean,
@@ -1279,28 +1288,28 @@ internal fun WorkspaceToolbar(
             )
         }
     }
-    // 右固定：切换布局
+    // 右固定：切换布局（点一下到下一档，四档循环）
+    val nextDisplayMode = when (displayMode) {
+        ComparisonDisplayMode.SPLIT -> ComparisonDisplayMode.COMPACT
+        ComparisonDisplayMode.COMPACT -> ComparisonDisplayMode.SAME_CANVAS
+        ComparisonDisplayMode.SAME_CANVAS -> ComparisonDisplayMode.SAME_CANVAS_FULL
+        ComparisonDisplayMode.SAME_CANVAS_FULL -> ComparisonDisplayMode.SPLIT
+    }
     val layoutButton: @Composable () -> Unit = {
-        FilledTonalIconButton(onClick = {
-            val next = when (displayMode) {
-                ComparisonDisplayMode.SPLIT -> ComparisonDisplayMode.COMPACT
-                ComparisonDisplayMode.COMPACT -> ComparisonDisplayMode.SAME_CANVAS
-                ComparisonDisplayMode.SAME_CANVAS -> ComparisonDisplayMode.SAME_CANVAS_FULL
-                ComparisonDisplayMode.SAME_CANVAS_FULL -> ComparisonDisplayMode.SPLIT
-            }
-            onDisplayModeChange(next)
-        }) {
+        FilledTonalIconButton(onClick = { onDisplayModeChange(nextDisplayMode) }) {
             val icon = when (displayMode) {
                 ComparisonDisplayMode.SPLIT -> Icons.Default.ViewColumn
                 ComparisonDisplayMode.COMPACT -> Icons.Default.ViewAgenda
                 ComparisonDisplayMode.SAME_CANVAS -> Icons.Default.GridView
                 ComparisonDisplayMode.SAME_CANVAS_FULL -> Icons.Default.Dashboard
             }
-            Icon(icon, "切换布局", modifier = Modifier.size(20.dp))
+            // 读屏必须说清"点下去会变成哪种"：原先四种模式恒读「切换布局」，
+            // 读屏用户既不知道当前是哪种、也不知道点下去会到哪种。
+            Icon(icon, "切换到${nextDisplayMode.label}", modifier = Modifier.size(20.dp))
         }
     }
     // 中间滑动区：作用域开关（合流/分流，浅底圆钮强调模式键）→ 同步恢复 → 音量 → 亮度 → 屏幕方向 → 控制 → 检查
-    val middleButtons: @Composable () -> Unit = {
+    val midScope: @Composable () -> Unit = {
         FilledTonalIconButton(onClick = { onScopeChange(!allSourcesAsync) }) {
             Icon(
                 if (allSourcesAsync) Icons.AutoMirrored.Filled.CallSplit else Icons.AutoMirrored.Filled.CallMerge,
@@ -1309,12 +1318,18 @@ internal fun WorkspaceToolbar(
                 tint = if (allSourcesAsync) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+
         // 同步恢复：复位动作（回同步档 + 清单路速度覆盖 + 全体重新对齐）
+    val midSyncRestore: @Composable () -> Unit = {
         IconButton(onClick = onSyncRestore) {
             Icon(Icons.Default.Sync, "同步恢复：全部路重新对齐", modifier = Modifier.size(20.dp))
         }
+    }
+
         // 自动重播（autoReplay）：播完回到片头（Replay 图标；关闭无背景、开启容器色底）。
         // 与面板里的「区间循环」（A-B）不是一件事，两者不能都叫「视频循环」
+    val midAutoReplay: @Composable () -> Unit = {
         FilledTonalIconButton(
             onClick = { onAutoReplayChange(!autoReplay) },
             colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -1331,6 +1346,9 @@ internal fun WorkspaceToolbar(
                 modifier = Modifier.size(20.dp),
             )
         }
+    }
+
+    val midVolume: @Composable () -> Unit = {
         Box {
             IconButton(onClick = {
                 volumeMenuOpen = !volumeMenuOpen
@@ -1398,6 +1416,9 @@ internal fun WorkspaceToolbar(
                 }
             }
         }
+    }
+
+    val midBrightness: @Composable () -> Unit = {
         Box {
             IconButton(onClick = {
                 brightnessMenuOpen = !brightnessMenuOpen
@@ -1433,17 +1454,42 @@ internal fun WorkspaceToolbar(
                 }
             }
         }
+    }
+
+    val midOrientation: @Composable () -> Unit = {
         IconButton(onClick = onToggleScreenOrientation) {
             Icon(Icons.Default.ScreenRotation, "切换屏幕方向", modifier = Modifier.size(20.dp))
         }
+    }
+
+    val midControl: @Composable () -> Unit = {
         IconButton(onClick = onOpenControl) {
             Icon(Icons.Default.Tune, "打开控制面板", modifier = Modifier.size(20.dp))
         }
+    }
+
+    val midInspect: @Composable () -> Unit = {
         IconButton(onClick = onOpenInspect) {
             Icon(Icons.Default.Visibility, "检查当前帧", modifier = Modifier.size(20.dp))
         }
     }
     // 不能 fillMaxWidth：横屏工具条在 Row 中位于视频区（weight）之后，非 weight 子项先测，
+    // 单个功能项的渲染入口。**位置与出现与否完全由 toolbarConfig 决定**——这里只管"长什么样"，
+    // 不再像原先那样写死「左播放 / 中八项 / 右布局」，所以用户可以自行增删与排序。
+    val renderItem: @Composable (ToolbarItem) -> Unit = { item ->
+        when (item) {
+            ToolbarItem.PLAY_ALL -> playButton()
+            ToolbarItem.LAYOUT -> layoutButton()
+            ToolbarItem.SCOPE -> midScope()
+            ToolbarItem.SYNC_RESTORE -> midSyncRestore()
+            ToolbarItem.AUTO_REPLAY -> midAutoReplay()
+            ToolbarItem.VOLUME -> midVolume()
+            ToolbarItem.BRIGHTNESS -> midBrightness()
+            ToolbarItem.ORIENTATION -> midOrientation()
+            ToolbarItem.CONTROL -> midControl()
+            ToolbarItem.INSPECT -> midInspect()
+        }
+    }
     // fillMaxWidth 会抢光整行宽 → 视频区 weight 分到 0 宽（横屏画面全空真机回归根因）
     if (vertical) {
         // 横屏右置纵向：上固定设置+播放，中间滑动，下固定布局（高度跟随可用空间，键多时可滑）。
@@ -1452,13 +1498,13 @@ internal fun WorkspaceToolbar(
             IconButton(onClick = onOpenSettings) {
                 Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            playButton()
+            toolbarConfig.pinnedLeft?.let { renderItem(it) }
             Box(Modifier.weight(1f)) {
                 Column(
                     Modifier.fillMaxWidth().verticalScroll(vScroll),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    middleButtons()
+                    toolbarConfig.scrolling.forEach { renderItem(it) }
                 }
                 // 可滑动提示：滑动方向边缘渐隐（有未显示内容时才出现）。
                 // 渐隐层必须 matchParentSize——不参与父测量，否则 fillMaxHeight 会把工具条撑到全屏高
@@ -1477,7 +1523,7 @@ internal fun WorkspaceToolbar(
                     }
                 }
             }
-            layoutButton()
+            toolbarConfig.pinnedRight?.let { renderItem(it) }
         }
         } else {
         // 竖屏顶部横向：左固定播放，中间滑动，右固定布局
@@ -1485,14 +1531,14 @@ internal fun WorkspaceToolbar(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            playButton()
+            toolbarConfig.pinnedLeft?.let { renderItem(it) }
             Box(Modifier.weight(1f).padding(horizontal = 2.dp)) {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(hScroll),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    middleButtons()
+                    toolbarConfig.scrolling.forEach { renderItem(it) }
                 }
                 // 渐隐层 matchParentSize 不参与父测量：fillMaxHeight 会把工具条 Row 撑到全屏高，
                 // 播放/布局键被垂直居中推走、视频区被挤出屏幕（真机已复现）
@@ -1511,7 +1557,7 @@ internal fun WorkspaceToolbar(
                     }
                 }
             }
-            layoutButton()
+            toolbarConfig.pinnedRight?.let { renderItem(it) }
         }
     }
 }
@@ -2302,7 +2348,18 @@ internal fun VideoPane(
                                         controls.isSourcePlaying(video.id) -> Icons.Default.Pause
                                         else -> Icons.Default.PlayArrow
                                     }
-                                    Icon(icon, "播放/暂停", tint = Color.White, modifier = Modifier.size(26.dp))
+                                    // 读屏随状态：播完读「重播」、在播读「暂停」、否则读「播放」。
+                                    // 原先恒读「播放/暂停」，播完那一刻读屏说的动作与实际相反。
+                                    Icon(
+                                        icon,
+                                        when {
+                                            controls.isEnded(video.id) -> "重播"
+                                            controls.isSourcePlaying(video.id) -> "暂停"
+                                            else -> "播放"
+                                        },
+                                        tint = Color.White,
+                                        modifier = Modifier.size(26.dp),
+                                    )
                                 }
                                 Spacer(Modifier.width(16.dp))
                                 RepeatStepButton(
@@ -2454,7 +2511,14 @@ internal fun VideoPane(
                                         ),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(if (controls.isSourceMuted(video.id)) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, "静音", tint = Color.White, modifier = Modifier.size(20.dp))
+                                    // 描述随静音态：已静音时点它是「取消静音」。原先恒读「静音」，
+                                    // 读屏播报的动作与实际相反（同文件下方的 PopoverSliderBar 已写对）。
+                                    Icon(
+                                        if (controls.isSourceMuted(video.id)) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                        if (controls.isSourceMuted(video.id)) "取消静音" else "静音",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp),
+                                    )
                                 }
                             }
                             Box {
@@ -2472,7 +2536,6 @@ internal fun VideoPane(
                                     }
                                     DropdownMenuItem(text = { Text("添加标记") }, onClick = { moreMenuOpen = false; controls.onAddMarker() })
                                     DropdownMenuItem(text = { Text("重新加载") }, onClick = { moreMenuOpen = false; onReloadSource(video.id) })
-                                    DropdownMenuItem(text = { Text("画面比例 · ${resizeLabel(resizeMode)}") }, onClick = { moreMenuOpen = false; onResizeModeChange(nextResizeMode(resizeMode)) })
                                     DropdownMenuItem(text = { Text("全屏播放") }, onClick = { moreMenuOpen = false; fullscreen = true })
                                 }
                             }
@@ -3213,18 +3276,6 @@ internal fun cropMatrixValues(
         0f, 1f / dh, -cr.top * viewH / dh,
         0f, 0f, 1f,
     )
-}
-
-private fun nextResizeMode(current: Int): Int = when (current) {
-    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-    AspectRatioFrameLayout.RESIZE_MODE_FILL -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-    else -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-}
-
-private fun resizeLabel(mode: Int): String = when (mode) {
-    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "裁剪"
-    AspectRatioFrameLayout.RESIZE_MODE_FILL -> "填充"
-    else -> "适配"
 }
 
 /** 倍速显示：面板与进度条共用同一份（原先两文件各写一份，改一处就会两边显示不一致）。 */

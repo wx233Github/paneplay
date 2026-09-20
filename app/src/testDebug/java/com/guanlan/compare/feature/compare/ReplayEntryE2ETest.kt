@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -38,7 +37,8 @@ import org.robolectric.annotation.GraphicsMode
  * 本项目 `GestureBrightnessE2ETest` 就是为这一课建立的（参数传了但手势不生效）。
  * 本门走**真实 `VideoPane`**，只喂参数、不复制生产布局。
  *
- * 判据：中央键的 contentDescription 恒为「播放/暂停」（图标三态：Replay/Pause/PlayArrow），
+ * 判据：中央键的 contentDescription **随状态变**（读屏要说清动作，原先恒为「播放/暂停」，
+ * 播完那一刻读屏说的动作与实际相反）：播完 =「重播」/ 在播 =「暂停」/ 否则 =「播放」。
  * 故用**它是否存在于语义树**作为「控制层有没有露出来」的读数。
  *
  * 对照组分三档，缺一不可：
@@ -123,29 +123,39 @@ class ReplayEntryE2ETest {
         composeRule.waitForIdle()
     }
 
-    /** 中央键恒为这一条 description（图标随状态变，描述不变，见 VideoPane 中央键）。 */
-    private fun centerKeyCount() =
-        composeRule.onAllNodesWithContentDescription("播放/暂停").fetchSemanticsNodes().size
+    /**
+     * 「控制层露出来了吗」的读数：中央键的三态描述任一命中即算露出来了。
+     * 用三态合集而不是单串，是为了让读数只反映**可见性**（本门要测的东西），
+     * 不随读屏文案的措辞变化而失效。
+     */
+    private fun centerKeyCount() = listOf("重播", "暂停", "播放").sumOf {
+        composeRule.onAllNodesWithContentDescription(it).fetchSemanticsNodes().size
+    }
+
+    /** 播完态的中央键必须读「重播」——这就是本功能的名字。 */
+    private fun replayEntryCount() =
+        composeRule.onAllNodesWithContentDescription("重播").fetchSemanticsNodes().size
 
     @Test
     fun endedSourceShowsReplayEntryWithoutAnyUserTap() {
         render(isEnded = true, autoReplay = false)
-        val count = centerKeyCount()
-        composeRule.onAllNodesWithContentDescription("播放/暂停").assertCountEquals(1)
-        check(count == 1) { "播完必须露出控制层（含中央重播键），实际节点数 $count" }
+        check(centerKeyCount() == 1) {
+            "播完必须露出控制层（含中央重播键），实际中央键节点数 ${centerKeyCount()}"
+        }
+        check(replayEntryCount() == 1) { "播完态的中央键必须读「重播」，实际 ${replayEntryCount()}" }
     }
 
     @Test
     fun playingSourceKeepsControlsHiddenUntilUserTaps() {
         // 对照组（区分「装置坏了」与「分支坏了」）：未播完时必须保持原自动隐藏行为
         render(isEnded = false, autoReplay = false)
-        composeRule.onAllNodesWithContentDescription("播放/暂停").assertCountEquals(0)
+        check(centerKeyCount() == 0) { "未播完不得强制露出控制层，实际 ${centerKeyCount()}" }
     }
 
     @Test
     fun autoReplaySuppressesReplayEntryWhileLooping() {
         render(isEnded = true, autoReplay = true)
-        composeRule.onAllNodesWithContentDescription("播放/暂停").assertCountEquals(0)
+        check(replayEntryCount() == 0) { "自动重播开启时不得显示重播钮，实际 ${replayEntryCount()}" }
     }
 
     // ---------------------------------------------------------------------------------------
@@ -198,6 +208,7 @@ class ReplayEntryE2ETest {
                     onDisplayModeChange = {},
                     anySourcePlaying = anySourcePlaying,
                     allEnded = allEnded,
+                    toolbarConfig = ToolbarConfig.DEFAULT,
                     onPlayPause = {},
                     allSourcesAsync = false,
                     onScopeChange = {},

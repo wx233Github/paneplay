@@ -75,6 +75,7 @@ class ToolbarCapsuleLayoutTest {
             onDisplayModeChange = {},
             anySourcePlaying = false,
             allEnded = false,
+            toolbarConfig = ToolbarConfig.DEFAULT,
             onPlayPause = {},
             allSourcesAsync = false,
             onScopeChange = {},

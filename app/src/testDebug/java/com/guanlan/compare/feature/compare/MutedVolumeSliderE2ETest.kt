@@ -60,6 +60,7 @@ class MutedVolumeSliderE2ETest {
                         onDisplayModeChange = {},
                         anySourcePlaying = false,
                         allEnded = false,
+                        toolbarConfig = ToolbarConfig.DEFAULT,
                         onPlayPause = {},
                         allSourcesAsync = false,
                         onScopeChange = {},

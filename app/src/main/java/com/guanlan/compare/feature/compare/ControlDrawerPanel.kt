@@ -88,8 +88,21 @@ import com.guanlan.compare.playback.SourceRole
 import com.guanlan.compare.playback.StepMode
 import com.guanlan.compare.playback.SyncTelemetry
 
+/**
+ * 「画面比例」三档。**必须用 ExoPlayer 自己的 RESIZE_MODE 常量**：
+ * 曾误写成 `ViewGroup.LayoutParams.MATCH_PARENT`（-1），而 `RESIZE_MODE_FIT` 是 0——
+ * 于是「适配」与「填充」实际都落到填充，且再也回不到适配（用户报障）。
+ * 抽成具名常量是为了能被单测直接断言三档互不相同。
+ */
+internal val RESIZE_MODE_OPTIONS: List<Pair<Int, String>> = listOf(
+    androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT to "适配",
+    androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL to "填充",
+    androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "裁剪",
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+
 internal fun ControlDrawerPanel(
     videos: List<CompareVideo>,
     stepMs: Long,
@@ -104,6 +117,8 @@ internal fun ControlDrawerPanel(
     onStepModeChange: (StepMode) -> Unit,
     displayMode: ComparisonDisplayMode,
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
+    resizeMode: Int,
+    onResizeModeChange: (Int) -> Unit,
     offsetsMs: Map<String, Long>,
     /** 循环草稿：起点/终点设完点「添加」入列表 */
     loopDraftStartMs: Long,
@@ -370,6 +385,15 @@ internal fun ControlDrawerPanel(
                 options = ComparisonDisplayMode.entries.map { it to it.label },
                 selected = displayMode,
                 onSelect = onDisplayModeChange,
+                inline = inline,
+            )
+            // 画面比例：原本只藏在**单路 ⋯ 菜单**里，但它改的是整个工作区所有路的画面，
+            // 属全局设置（rules-ui 也是这么写的）——挪到面板，与「布局」并列。
+            SegSettingRow(
+                label = "画面比例",
+                options = RESIZE_MODE_OPTIONS,
+                selected = resizeMode,
+                onSelect = onResizeModeChange,
                 inline = inline,
             )
             SegSettingRow(

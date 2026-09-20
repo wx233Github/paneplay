@@ -42,9 +42,45 @@ class ComparisonSessionCodecTest {
         assertEquals(session, ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session)))
     }
 
+    /**
+     * 工具栏布局（用户在「编辑工具栏」里排的显示与顺序）必须随会话存下来。
+     *
+     * 两态都要锁：有槽位时原样往返；**旧存档没有这个槽位时回落空串**
+     * （MainActivity 侧 `ToolbarConfig.parse("")` 再回落 DEFAULT，不能让老会话解不开）。
+     */
     @Test
-    fun decodeSurvivesFieldsAppendedByANewerBuild() {
-        // 会话是追加式演进：新版本加的字段在旧版本里必须被**忽略**而不是让整条会话解码失败。
+    fun toolbarLayoutSurvivesRoundTripAndAbsentFieldFallsBackEmpty() {
+        val layout = "play_all=L,layout=R,scope=S,volume=S,inspect=H"
+        val session = ComparisonSession(
+            videoUris = listOf("content://video/0"),
+            referenceSource = "video-0",
+            audioSource = "video-0",
+            offsetsMs = listOf(0L),
+            stepMs = 100L,
+            audioVolumePercent = 100L,
+            toolbarConfig = layout,
+        )
+        assertEquals(
+            layout,
+            ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session)).toolbarConfig,
+        )
+
+        // 模拟旧存档：把末尾这个还没被写过的槽位切掉
+        val legacy = ComparisonSessionCodec.encode(
+            ComparisonSession(
+                videoUris = listOf("content://video/0"),
+                referenceSource = "video-0",
+                audioSource = "video-0",
+                offsetsMs = listOf(0L),
+                stepMs = 100L,
+                audioVolumePercent = 100L,
+            ),
+        ).dropLast(1)
+        assertEquals("", ComparisonSessionCodec.decode(legacy).toolbarConfig)
+    }
+
+    @Test
+    fun decodeSurvivesFieldsAppendedByANewerBuild() {        // 会话是追加式演进：新版本加的字段在旧版本里必须被**忽略**而不是让整条会话解码失败。
         // 这个门防的是一条静默数据丢失路径 —— ComparisonSessionStore.loadAll 用
         // runCatching{}.getOrNull() 吞掉解码异常，所以「解码失败」在用户眼里就是
         // 「项目库里的会话无故消失」。原实现硬编码 require(parts.size in 6..36)，

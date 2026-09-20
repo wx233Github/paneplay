@@ -59,6 +59,13 @@ data class ComparisonSession(
     val lastPlaying: Boolean = false,
     /** 上次工具栏自动循环开关（随「回到上次播放状态」恢复，不单独跨会话残留） */
     val autoReplay: Boolean = false,
+    /**
+     * 工具栏功能项的显示与顺序，存 [com.guanlan.compare.feature.compare.ToolbarConfig.serialize] 的
+     * 字符串形态。**刻意不存 ToolbarConfig 类型**：session 包对 UI 层零依赖是本项目的既有分层
+     * 约束（`session`/`playback`/`analysis`/`media`/`diagnostics` 对 UI 的 import 均为 0），
+     * 引一个 UI 类型进来就把这条破了。同 displayMode 存 `"SPLIT"` 字符串一个路子。
+     */
+    val toolbarConfig: String = "",
     /** 上次同步/异步档（循环语义随档位变化，恢复循环必须连同档位） */
     val asyncMode: Boolean = false,
 )

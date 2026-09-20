@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
@@ -96,9 +97,9 @@ fun buildVariantLabel(): String = BuildConfig.VERSION_NAME + " · " + BuildConfi
 
 /** 设置分组：首页一张导航卡 = 一个二级页。顺序即首页顺序。 */
 enum class SettingsGroup(val title: String, val summary: String, val icon: ImageVector) {
-    PLAYBACK("播放", "解码方式、回到上次播放状态、返回预测", Icons.Default.PlayArrow),
+    PLAYBACK("播放", "解码方式、回到上次播放状态", Icons.Default.PlayArrow),
     APPEARANCE("外观", "主题模式、配色方案、屏幕方向", Icons.Default.Palette),
-    GESTURES("手势", "音量、亮度、进退、缩放、双击", Icons.Default.TouchApp),
+    GESTURES("手势", "音量、亮度、进退、缩放、双击、返回预测", Icons.Default.TouchApp),
     DIAGNOSTICS("诊断", "崩溃报告、运行日志", Icons.Default.BugReport),
     ABOUT("关于", "版本、开源许可", Icons.Default.Info),
 }
@@ -130,6 +131,8 @@ enum class SettingsGroup(val title: String, val summary: String, val icon: Image
 fun SettingsScreen(
     /** 覆盖层是否仍然可见（= MainActivity 的 `settingsOpen`）。 */
     overlayVisible: Boolean,
+    /** 打开「编辑工具栏」弹窗（弹窗本体托管在 MainActivity）。 */
+    onOpenToolbarEditor: () -> Unit,
     decoderMode: DecoderMode,
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
@@ -371,6 +374,7 @@ fun SettingsScreen(
             ) {
                 SettingsSubPage(
                     group = group,
+                    onOpenToolbarEditor = onOpenToolbarEditor,
                     decoderMode = decoderMode,
                     onDecoderModeChange = onDecoderModeChange,
                     resumeLastState = resumeLastState,
@@ -588,6 +592,7 @@ private fun SettingsHome(onOpen: (SettingsGroup) -> Unit) {
 @Composable
 private fun SettingsSubPage(
     group: SettingsGroup,
+    onOpenToolbarEditor: () -> Unit,
     decoderMode: DecoderMode,
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
@@ -620,15 +625,18 @@ private fun SettingsSubPage(
             SettingsGroup.PLAYBACK -> PlaybackSection(
                 decoderMode, onDecoderModeChange,
                 resumeLastState, onResumeLastStateChange,
-                predictiveBackEnabled, onPredictiveBackEnabledChange,
             )
             SettingsGroup.APPEARANCE -> AppearanceSection(
                 themeMode, onThemeModeChange,
                 toneSeed, onToneSeedChange, customSeed, onCustomSeedChange,
                 tonePalette, onTonePaletteChange,
                 screenOrientation, onScreenOrientationChange,
+                onOpenToolbarEditor = onOpenToolbarEditor,
             )
-            SettingsGroup.GESTURES -> GesturesSection(gestureSettings, onGestureSettingsChange)
+            SettingsGroup.GESTURES -> GesturesSection(
+                gestureSettings, onGestureSettingsChange,
+                predictiveBackEnabled, onPredictiveBackEnabledChange,
+            )
             SettingsGroup.DIAGNOSTICS -> DiagnosticsSection(
                 crashReportAvailable, onExportCrashReport, onExportRuntimeLog,
                 exportInFlight, recording, onRecordingChange,
@@ -703,12 +711,10 @@ private fun PlaybackSection(
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
     onResumeLastStateChange: (Boolean) -> Unit,
-    predictiveBackEnabled: Boolean,
-    onPredictiveBackEnabledChange: (Boolean) -> Unit,
 ) {
     // 每项各自一段：段与段之间只有 3dp，等同参考图里「一条列表被细缝分成若干段」
     SettingsSegmentColumn {
-        SettingsSegment(index = 0, count = 3) {
+        SettingsSegment(index = 0, count = 2) {
             SettingLabel("解码方式")
             ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                 DecoderMode.entries.forEach { mode ->
@@ -716,11 +722,8 @@ private fun PlaybackSection(
                 }
             }
         }
-        SettingsSegment(index = 1, count = 3) {
+        SettingsSegment(index = 1, count = 2) {
             SettingsSwitchRow("回到上次播放状态", "重开会话时恢复到上次播放位置与独立态", resumeLastState, onResumeLastStateChange)
-        }
-        SettingsSegment(index = 2, count = 3) {
-            SettingsSwitchRow("返回预测", "返回手势中预览播放器或项目库", predictiveBackEnabled, onPredictiveBackEnabledChange)
         }
     }
 }
@@ -737,10 +740,11 @@ private fun AppearanceSection(
     onTonePaletteChange: (List<Int>) -> Unit,
     screenOrientation: Int,
     onScreenOrientationChange: (Int) -> Unit,
+    onOpenToolbarEditor: () -> Unit,
 ) {
     SettingsSegmentColumn {
         // 顺序：屏幕方向 → 主题模式 → 色调。方向是「进设置最常改的一项」（横竖屏切换），放首位。
-        SettingsSegment(index = 0, count = 3) {
+        SettingsSegment(index = 0, count = 4) {
             SettingLabel("屏幕方向")
             ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                 listOf(
@@ -752,11 +756,11 @@ private fun AppearanceSection(
                 }
             }
         }
-        SettingsSegment(index = 1, count = 3) {
+        SettingsSegment(index = 1, count = 4) {
             SettingLabel("主题模式")
             ThemeModeChoiceRow(themeMode, onThemeModeChange)
         }
-        SettingsSegment(index = 2, count = 3) {
+        SettingsSegment(index = 2, count = 4) {
             SettingLabel("色调")
             ToneSection(
                 toneSeed = toneSeed,
@@ -768,6 +772,28 @@ private fun AppearanceSection(
                 // 色点必须显示**当前档位**下的主色，🚫 不读 isSystemInDarkTheme()
                 isDark = themeMode.resolveDark(isSystemInDarkTheme()),
             )
+        }
+        SettingsSegment(index = 3, count = 4) {
+            // 与 SettingsSwitchRow 同构：说明在左、控件在右（整行也可点，图标只是视觉入口）
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { onOpenToolbarEditor() },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 16.dp)) {
+                    Text("编辑工具栏", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "选择底部工具栏显示哪些功能，长按可拖动排序",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(Icons.Default.Edit, null, modifier = Modifier.size(20.dp))
+            }
         }
     }
 }
@@ -846,6 +872,9 @@ private fun ThemeModeChoiceRow(themeMode: ThemeMode, onThemeModeChange: (ThemeMo
 private fun GesturesSection(
     gestures: com.guanlan.compare.playback.GestureSettings,
     onChange: (com.guanlan.compare.playback.GestureSettings) -> Unit,
+    // 原在「播放」组，但它描述的是**返回手势**的动效，与解码/续播无关 —— 挪到手势组
+    predictiveBackEnabled: Boolean,
+    onPredictiveBackEnabledChange: (Boolean) -> Unit,
 ) {
     // 每项一段（与参考图一致：开关行各自成段、段间 3dp 细缝）
     val switches: List<Triple<String, String, Pair<Boolean, (Boolean) -> Unit>>> = listOf(
@@ -855,6 +884,7 @@ private fun GesturesSection(
         Triple("滑动进退", "左右滑动控制进度", gestures.seekEnabled to { v: Boolean -> onChange(gestures.copy(seekEnabled = v)) }),
         Triple("双指缩放", "两根手指放大/缩小画面", gestures.pinchZoomEnabled to { v: Boolean -> onChange(gestures.copy(pinchZoomEnabled = v)) }),
         Triple("双击进退", "双击屏幕左/右边缘后退/前进", gestures.doubleTapSeekEnabled to { v: Boolean -> onChange(gestures.copy(doubleTapSeekEnabled = v)) }),
+        Triple("返回预测", "返回手势中预览播放器或项目库", predictiveBackEnabled to onPredictiveBackEnabledChange),
     )
     val total = switches.size + 2
     SettingsSegmentColumn {

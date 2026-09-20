@@ -29,6 +29,7 @@ import com.guanlan.compare.feature.compare.ComparisonDisplayMode
 import com.guanlan.compare.feature.compare.FreezeBar
 import com.guanlan.compare.feature.compare.HoldSpeedBadge
 import com.guanlan.compare.feature.compare.WorkspaceToolbar
+import com.guanlan.compare.feature.compare.ToolbarConfig
 import com.guanlan.compare.ui.theme.ToneSection
 import com.guanlan.compare.ui.theme.ToneSeed
 import com.guanlan.compare.ui.theme.VideoCompareTheme
@@ -296,6 +297,7 @@ class PreviewRenderTest {
             onDisplayModeChange = {},
             anySourcePlaying = anySourcePlaying,
             allEnded = allEnded,
+            toolbarConfig = ToolbarConfig.DEFAULT,
             onPlayPause = {},
             allSourcesAsync = false,
             onScopeChange = {},
