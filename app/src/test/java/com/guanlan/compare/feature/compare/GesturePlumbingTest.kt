@@ -61,12 +61,13 @@ class GesturePlumbingTest {
     /**
      * `PerVideoControls` 的每个字段都必须在 MainActivity 的构造处**显式传值**。
      *
-     * 为什么不能用编译器兜底：这 40 个字段自带默认值（有正当理由——测试与检查页要能只构造
-     * 需要的那两项），所以漏传不会编译失败。而真出过事：**亮度**整整一个版本没接线，
+     * 字段已全部去掉默认值（漏传 = 编译错误），本门仍保留：它把「构造处写全了没有」变成一条
+     * 机器判的读数，而不必等到编译器在某个调用点报错。真出过事：**亮度**整整一个版本没接线，
      * 手势成了空转，编译器不出声、既有测试也不覆盖（见 [BrightnessWiringTest]）。
      *
-     * 门查的是「构造处有没有把每个字段都写上」——新增字段忘了接线 → 门红；
-     * 若将来把某个字段的默认值去掉使编译器能兜底，本门对该字段仍然成立，不会失效。
+     * 门查的是「构造处有没有把每个字段都写上」——新增字段忘了接线 → 门红。
+     * 它**管不了**「有人把默认值加回来」：那一手让编译期兜底重新失效，由
+     * [perVideoControlsFieldsHaveNoDefault] 单独把守。
      */
     @Test
     fun perVideoControlsWiresEveryDeclaredField() {
@@ -83,9 +84,34 @@ class GesturePlumbingTest {
             .toSet()
         val missing = declared.filterNot { it in passed }
         assertTrue(
-            "MainActivity 构造 PerVideoControls 时漏传 $missing —— 这些字段会静默拿默认值，" +
-                "编译器不报错（亮度漏传过一整个版本，就是这么漏的）",
+            "MainActivity 构造 PerVideoControls 时漏传 $missing —— 这些字段在构造处没接线" +
+                "（亮度漏传过一整个版本，就是这么漏的）",
             missing.isEmpty(),
+        )
+    }
+
+    /**
+     * `PerVideoControls` 的字段**不得带默认值**——这是「漏传 = 编译错误」的前提。
+     *
+     * 一旦有人为图省事给某个字段加回默认值，编译器兜底就对该字段重新失效，
+     * 而 [perVideoControlsWiresEveryDeclaredField] 只查 MainActivity 的构造处、查不出这一手。
+     * 测试要少写 40 个参数 → 用 [testControls]（默认值只允许出现在那个测试助手里）。
+     */
+    @Test
+    fun perVideoControlsFieldsHaveNoDefault() {
+        val screen = File("src/main/java/com/guanlan/compare/feature/compare/CompareScreen.kt").readText()
+        val withDefault = balanced("data class PerVideoControls(", screen)
+            .lineSequence()
+            .mapNotNull { line ->
+                Regex("""^\s*val (\w+):(.*)$""").find(line)
+                    // 函数类型里的 `->` 不含 `=`；出现 `=` 即带默认值
+                    ?.takeIf { it.groupValues[2].contains("=") }
+                    ?.groupValues?.get(1)
+            }
+            .toList()
+        assertTrue(
+            "PerVideoControls 的字段不得带默认值（漏传必须编译失败，不能静默拿默认值）：$withDefault",
+            withDefault.isEmpty(),
         )
     }
 

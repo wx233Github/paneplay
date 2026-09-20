@@ -268,7 +268,7 @@ private fun InspectionVisual(
                 analysisTargetSource = analysisTargetSource,
                 isRoiMode = isRoiMode,
                 onRoiChange = onRoiChange,
-                controls = PerVideoControls(enabled = false),
+                controls = PerVideoControls.disabled(),
                 // 检查页不提供视频表面手势（那是播放页的观察工具；检查页是冻结帧工作区，
                 // 页面内拖动留给 ROI/擦除）。这里显式传「全关」而不是让参数取默认值——
                 // 默认值会把音量/进退/双击都打开（真机报障「全关了依旧能用」的同一根因）。

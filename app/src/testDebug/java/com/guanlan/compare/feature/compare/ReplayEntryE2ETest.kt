@@ -103,7 +103,7 @@ class ReplayEntryE2ETest {
                         isSeeking = false,
                         isGrid = false,
                         onReplaceSource = {},
-                        controls = PerVideoControls(
+                        controls = testControls(
                             isEnded = { isEnded },
                             autoReplay = autoReplay,
                         ),
@@ -220,6 +220,7 @@ class ReplayEntryE2ETest {
                     isMuted = false,
                     onMuteChange = {},
                     onToggleScreenOrientation = {},
+                    controls = testControls(),
                     hScroll = rememberScrollState(),
                     vScroll = rememberScrollState(),
                     onOpenControl = {},

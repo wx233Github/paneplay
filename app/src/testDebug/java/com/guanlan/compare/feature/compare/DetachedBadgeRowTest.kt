@@ -96,7 +96,7 @@ class DetachedBadgeRowTest {
                         isGrid = false,
                         onReplaceSource = {},
                         // 该路独立由此判定（生产同一出口）
-                        controls = PerVideoControls(isSourceDetached = { it == "video-0" }),
+                        controls = testControls(isSourceDetached = { it == "video-0" }),
                         gestures = GestureSettings(),
                         isVideoOverlayEnabled = false,
                         roiRect = null,

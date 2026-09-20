@@ -70,6 +70,7 @@ class MutedVolumeSliderE2ETest {
                         isMuted = true,
                         onMuteChange = { muteChanges += it },
                         onToggleScreenOrientation = {},
+                        controls = testControls(),
                         hScroll = rememberScrollState(),
                         vScroll = rememberScrollState(),
                         onOpenControl = {},

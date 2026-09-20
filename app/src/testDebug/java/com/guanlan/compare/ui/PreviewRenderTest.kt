@@ -30,6 +30,7 @@ import com.guanlan.compare.feature.compare.FreezeBar
 import com.guanlan.compare.feature.compare.HoldSpeedBadge
 import com.guanlan.compare.feature.compare.WorkspaceToolbar
 import com.guanlan.compare.feature.compare.ToolbarConfig
+import com.guanlan.compare.feature.compare.testControls
 import com.guanlan.compare.ui.theme.ToneSection
 import com.guanlan.compare.ui.theme.ToneSeed
 import com.guanlan.compare.ui.theme.VideoCompareTheme
@@ -307,6 +308,7 @@ class PreviewRenderTest {
             isMuted = false,
             onMuteChange = {},
             onToggleScreenOrientation = {},
+            controls = testControls(),
             hScroll = rememberScrollState(),
             vScroll = rememberScrollState(),
             onOpenControl = {},

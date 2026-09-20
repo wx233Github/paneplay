@@ -1246,8 +1246,11 @@ internal fun WorkspaceToolbar(
      * 传 `{ screenBrightness }` 时每次调用都读委托属性的当前值，与 `isSourcePlaying` 同构。
      */
     onToggleScreenOrientation: () -> Unit,
-    /** 单路控件集：亮度弹层与视频表面手势读同一份 brightness（避免两份状态漂移） */
-    controls: PerVideoControls = PerVideoControls(),
+    /**
+     * 单路控件集：亮度弹层与视频表面手势读同一份 brightness（避免两份状态漂移）。
+     * **不带默认值**：带默认值会让中间层漏传时静默回落成「全惰性空控件」（本项目 gestures 漏传六轮）。
+     */
+    controls: PerVideoControls,
     /** 提升自页面层的滚动位置：面板开关会让胶囊离开组合，状态必须活在它之上 */
     hScroll: ScrollState,
     vScroll: ScrollState,
@@ -1779,65 +1782,118 @@ private fun PreviewFrame(bitmap: android.graphics.Bitmap, label: String, modifie
 }
 
 data class PerVideoControls(
-    val enabled: Boolean = true,
-    val isMuted: Boolean = false,
+    val enabled: Boolean,
+    val isMuted: Boolean,
     /** 长按快进目标倍率（仅用于长按提示徽章显示） */
-    val holdSpeed: Float = 1f,
+    val holdSpeed: Float,
     /** 正在长按快进（全局任一 tile 长按前进） */
-    val holdActive: Boolean = false,
+    val holdActive: Boolean,
     /** 当前长按目标路（只在该路画徽章，多路同框时不会同时出现多个） */
-    val holdSourceId: String? = null,
+    val holdSourceId: String?,
     /** 屏幕亮度 0f~1f（手势闭包经 `latestControls` 读，见 VideoPane 里的说明） */
-    val brightness: Float = 1f,
-    val onBrightnessChange: (Float) -> Unit = {},
-    val markers: List<com.guanlan.compare.session.ObservationMarker> = emptyList(),
-    val loopStartMs: Long = -1L,
-    val loopEndMs: Long = -1L,
-    val onPlayPause: () -> Unit = {},
-    val isSourcePlaying: (String) -> Boolean = { _ -> false },
-    val onToggleSourcePlay: (String) -> Unit = { _ -> },
-    val isEnded: (String) -> Boolean = { _ -> false },
+    val brightness: Float,
+    val onBrightnessChange: (Float) -> Unit,
+    val markers: List<com.guanlan.compare.session.ObservationMarker>,
+    val loopStartMs: Long,
+    val loopEndMs: Long,
+    val onPlayPause: () -> Unit,
+    val isSourcePlaying: (String) -> Boolean,
+    val onToggleSourcePlay: (String) -> Unit,
+    val isEnded: (String) -> Boolean,
     /**
      * 工具栏「自动重播」开关（autoReplay）。放进本控件集而不是另开参数：它只被 VideoPane 的
      * 「播完露出重播」判据读，走既有 `controls` 透传链路最省且不会漏传——本项目为
      * 「gestures 漏传六轮」付过代价，透传链越长越危险（见本文件里相关注释）。
      */
-    val autoReplay: Boolean = false,
-    val onSourceSeekCommit: (String, Long) -> Unit = { _, _ -> },
-    val onSourceSeekPreview: (String, Long) -> Unit = { _, _ -> },
-    val onSourceSeekStart: (String) -> Unit = { _ -> },
-    val onSourceSeekEnd: (String) -> Unit = { _ -> },
-    val onSourceSeekCancel: (String) -> Unit = { _ -> },
+    val autoReplay: Boolean,
+    val onSourceSeekCommit: (String, Long) -> Unit,
+    val onSourceSeekPreview: (String, Long) -> Unit,
+    val onSourceSeekStart: (String) -> Unit,
+    val onSourceSeekEnd: (String) -> Unit,
+    val onSourceSeekCancel: (String) -> Unit,
     /** 当前拖动预览归属的路；null=无拖动。 */
-    val sourceSeekPreviewFor: String? = null,
+    val sourceSeekPreviewFor: String?,
     /** 拖动中已提取的预览帧（单路）；null=尚未提取完成。 */
-    val sourceSeekPreview: SeekPreviewFrames? = null,
-    val sourcePositionMs: (String) -> Long = { _ -> 0L },
-    val sourceDurationMs: (String) -> Long = { _ -> 0L },
-    val onToggleMute: (String) -> Unit = { _ -> },
-    val isSourceMuted: (String) -> Boolean = { _ -> false },
-    val sourceVolume: (String) -> Int = { _ -> 100 },
-    val onSourceVolumeChange: (String, Int) -> Unit = { _, _ -> },
+    val sourceSeekPreview: SeekPreviewFrames?,
+    val sourcePositionMs: (String) -> Long,
+    val sourceDurationMs: (String) -> Long,
+    val onToggleMute: (String) -> Unit,
+    val isSourceMuted: (String) -> Boolean,
+    val sourceVolume: (String) -> Int,
+    val onSourceVolumeChange: (String, Int) -> Unit,
     /** 单路音量条页面级互斥：同一时间最多一个 tile 展开（null=全收起）。 */
-    val sourceVolumeOpenFor: String? = null,
-    val onSourceVolumeOpenChange: (String?) -> Unit = {},
-    val onAddMarker: () -> Unit = {},
-    val onStep: (String, Long) -> Unit = { _, _ -> },
+    val sourceVolumeOpenFor: String?,
+    val onSourceVolumeOpenChange: (String?) -> Unit,
+    val onAddMarker: () -> Unit,
+    val onStep: (String, Long) -> Unit,
     /** 步进键点按后的反馈文案（如「10 秒」「3 帧」），由上游按当前模式/步长算好 */
-    val stepFeedbackLabel: () -> String = { "" },
+    val stepFeedbackLabel: () -> String,
     /** 长按开始（forward=前进变速快进 / 后退临时暂停），松手回调恢复原状 */
     /** 长按视频 = 变速快进（仅此一种；回看走双击左半屏） */
-    val onHoldStart: (String) -> Unit = { _ -> },
-    val onHoldEnd: (String) -> Unit = { _ -> },
-    val sourceSpeed: (String) -> Float = { _ -> 1f },
-    val onSourceSpeedChange: (String, Float) -> Unit = { _, _ -> },
+    val onHoldStart: (String) -> Unit,
+    val onHoldEnd: (String) -> Unit,
+    val sourceSpeed: (String) -> Float,
+    val onSourceSpeedChange: (String, Float) -> Unit,
     /** 该路是否处于异步（独立）态：控制进度条取自身位置、徽章「·独立」、菜单切换文案 */
-    val isSourceDetached: (String) -> Boolean = { _ -> false },
+    val isSourceDetached: (String) -> Boolean,
     /** 显式转入异步（位置保持当前，不 seek） */
-    val onSourceDetach: (String) -> Unit = { _ -> },
+    val onSourceDetach: (String) -> Unit,
     /** 回归同步：清速度覆盖、对齐到逻辑位置并恢复播放状态 */
-    val onSourceReattach: (String) -> Unit = { _ -> },
-)
+    val onSourceReattach: (String) -> Unit,
+) {
+    companion object {
+        /**
+         * 「全惰性」控件集：只读冻结帧场景（检查页）用，逐路交互全部失效。
+         *
+         * 为什么收成工厂而不是让调用点只传 `enabled = false`：本类全部字段**不带默认值**
+         * （漏传必须编译失败，门见 [GesturePlumbingTest.perVideoControlsWiresEveryDeclaredField]），
+         * 调用点必须写满 40 个字段。检查页的取值是固定的（不播放、不回调、数值取中性值），
+         * 收在一处定义，避免调用点各抄一份易漂移的默认值。
+         */
+        fun disabled(): PerVideoControls = PerVideoControls(
+            enabled = false,
+            isMuted = false,
+            holdSpeed = 1f,
+            holdActive = false,
+            holdSourceId = null,
+            brightness = 1f,
+            onBrightnessChange = {},
+            markers = emptyList(),
+            loopStartMs = -1L,
+            loopEndMs = -1L,
+            onPlayPause = {},
+            isSourcePlaying = { false },
+            onToggleSourcePlay = {},
+            isEnded = { false },
+            autoReplay = false,
+            onSourceSeekCommit = { _, _ -> },
+            onSourceSeekPreview = { _, _ -> },
+            onSourceSeekStart = {},
+            onSourceSeekEnd = {},
+            onSourceSeekCancel = {},
+            sourceSeekPreviewFor = null,
+            sourceSeekPreview = null,
+            sourcePositionMs = { 0L },
+            sourceDurationMs = { 0L },
+            onToggleMute = {},
+            isSourceMuted = { false },
+            sourceVolume = { 100 },
+            onSourceVolumeChange = { _, _ -> },
+            sourceVolumeOpenFor = null,
+            onSourceVolumeOpenChange = {},
+            onAddMarker = {},
+            onStep = { _, _ -> },
+            stepFeedbackLabel = { "" },
+            onHoldStart = {},
+            onHoldEnd = {},
+            sourceSpeed = { 1f },
+            onSourceSpeedChange = { _, _ -> },
+            isSourceDetached = { false },
+            onSourceDetach = {},
+            onSourceReattach = {},
+        )
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable

@@ -87,6 +87,7 @@ class ToolbarCapsuleLayoutTest {
             isMuted = false,
             onMuteChange = {},
             onToggleScreenOrientation = {},
+            controls = testControls(),
             hScroll = rememberScrollState(),
             vScroll = rememberScrollState(),
             onOpenControl = {},

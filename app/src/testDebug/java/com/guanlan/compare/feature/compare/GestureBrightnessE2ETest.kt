@@ -85,7 +85,7 @@ class GestureBrightnessE2ETest {
                         isSeeking = false,
                         isGrid = false,
                         onReplaceSource = {},
-                        controls = PerVideoControls(onSourceVolumeChange = { _, v -> seen += v }),
+                        controls = testControls(onSourceVolumeChange = { _, v -> seen += v }),
                         gestures = GestureSettings(brightnessEnabled = true, pinchZoomEnabled = true),
                         isVideoOverlayEnabled = false,
                         roiRect = null,
@@ -132,7 +132,7 @@ class GestureBrightnessE2ETest {
                         isSeeking = false,
                         isGrid = false,
                         onReplaceSource = {},
-                        controls = PerVideoControls(
+                        controls = testControls(
                             onBrightnessChange = { seen += it },
                             brightness = 1f,
                         ),

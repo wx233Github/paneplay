@@ -90,7 +90,8 @@ internal fun SharedComparisonSurface(
     isRoiMode: Boolean,
     onRoiChange: (RectF?) -> Unit,
     onReplaceSource: (String) -> Unit = {},
-    controls: PerVideoControls = PerVideoControls(),
+    /** 单路控件集。**不带默认值**：带默认值会让中间层漏传静默回落（本项目 gestures 漏传六轮）。 */
+    controls: PerVideoControls,
     gestures: com.guanlan.compare.playback.GestureSettings,
     onOpenInspect: () -> Unit = {},
     resizeMode: Int,
