@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +92,9 @@ fun ToneSection(
             onToggle = { expanded = !expanded },
         )
 
-        if (expanded) {
+        // 展开/折叠要有过渡。原先 `if (expanded)` 硬切，面板整块瞬移出现/消失；
+        // 用 AnimatedVisibility 让高度自然撑开/收起（与工具栏编辑器换行同一观感）。
+        androidx.compose.animation.AnimatedVisibility(visible = expanded) {
             ToneCustomPanel(
                 activeColor = customColor ?: toneSeed.primaryColor(isDark),
                 palette = tonePalette,
@@ -125,11 +130,12 @@ private fun ToneCustomRow(activeColor: Color, expanded: Boolean, onToggle: () ->
         Spacer(Modifier.size(12.dp))
         Text("自定义色调", style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.weight(1f))
-        // 展开箭头用文字符号而不是图标：只是 180° 翻转，不值得再引一个 vector
-        Text(
-            if (expanded) "⌃" else "⌄",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // 展开箭头：必须用矢量图标。原先用 Text("⌃"/"⌄") 文字充当图标，
+        // 不同字体会渲染成不同形状/基线，且违 rules-ui「🚫 Emoji/文字伪图标」。
+        Icon(
+            if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -252,10 +258,19 @@ private fun PaletteChip(
         }
         Box(
             Modifier
-                .size(20.dp)
+                // 24dp 触控区（视觉仍是 20dp 圆）：原先这里**没有 clickable**，
+                // 点击直接穿透到外层 44dp 的 onClick（=选中该色），而形参 onRemove
+                // 在整个函数体里 0 次调用 —— 读屏播报「从色板删除」、实际却是选中，
+                // 播报与行为相反。
+                .size(24.dp)
                 .align(Alignment.TopEnd)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onSurface),
+                .background(MaterialTheme.colorScheme.onSurface)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onRemove,
+                ),
         ) {
             Icon(
                 Icons.Default.Close,
@@ -283,6 +298,12 @@ private fun ToneSlider(
     trackOf: () -> List<Color>,
     onChange: (Float) -> Unit,
 ) {
+    // ⚠️ pointerInput 的 block 只在 key 变化时重启，**启动时捕获的 lambda 会一直用旧的**。
+    // 面板切换主色调时 `remember(activeColor)` 会把 hue/sat/value 换成新的 state 对象，
+    // 旧 lambda 仍在写已被丢弃的旧对象 —— 写进去没人读，滑杆表现为「拖不动」
+    // （用户报障：选中主色调后色相无法调整）。必须走 rememberUpdatedState 读最新回调，
+    // 与 `VideoPane` 手势闭包读 `latestControls` 是同一解法。
+    val currentOnChange by rememberUpdatedState(onChange)
     // 轨道几何：把手半径 10dp，轨道两端留出把手宽度，避免把手凸出容器
     val thumbRadius = 10.dp
     val trackHeight = 8.dp
@@ -313,13 +334,13 @@ private fun ToneSlider(
                 .onSizeChanged { trackWidth = it.width.toFloat() }
                 .pointerInput(range) {
                     detectTapGestures { offset ->
-                        onChange(fractionToValue(offset.x / size.width))
+                        currentOnChange(fractionToValue(offset.x / size.width))
                     }
                 }
                 .pointerInput(range) {
                     detectDragGestures { change, _ ->
                         change.consume()
-                        onChange(fractionToValue(change.position.x / size.width))
+                        currentOnChange(fractionToValue(change.position.x / size.width))
                     }
                 }
                 .semantics {
