@@ -82,10 +82,10 @@ while IFS='|' read -r label docpat file codepat; do
     ok
 done <<'TABLE'
 # 注意：移动文件后这里的路径要跟着改（比如 SURFACE_WARM_TIMEOUT_MS 随返回预测动效搬到 navigation/）
-缓冲 min/max|10s／10s|MainActivity.kt|setBufferDurationsMs\(10_000, 10_000
-目标缓冲字节|16MB/路|MainActivity.kt|setTargetBufferBytes\(16 \* 1024 \* 1024\)
-加载检查间隔|32KB|MainActivity.kt|setContinueLoadingCheckIntervalBytes\(32 \* 1024\)
-帧率跟随关闭|VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF|MainActivity.kt|setVideoChangeFrameRateStrategy\(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF\)
+缓冲 min/max|10s／10s|MainActivityPlayers.kt|setBufferDurationsMs\(10_000, 10_000
+目标缓冲字节|16MB/路|MainActivityPlayers.kt|setTargetBufferBytes\(16 \* 1024 \* 1024\)
+加载检查间隔|32KB|MainActivityPlayers.kt|setContinueLoadingCheckIntervalBytes\(32 \* 1024\)
+帧率跟随关闭|VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF|MainActivityPlayers.kt|setVideoChangeFrameRateStrategy\(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF\)
 音频变速走混音器|setEnableAudioTrackPlaybackParams\(true\)|playback/DecoderMode.kt|setEnableAudioTrackPlaybackParams\(true\)
 纠偏进阈|120ms|playback/SyncCorrection.kt|ENTER_CORRECTION_MS = 120L
 纠偏出阈|40ms|playback/SyncCorrection.kt|EXIT_CORRECTION_MS = 40L

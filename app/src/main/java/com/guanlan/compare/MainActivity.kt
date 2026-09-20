@@ -5,7 +5,6 @@ import android.os.Environment
 import java.io.File
 import android.content.pm.ActivityInfo
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.os.Bundle
 import android.os.Build
 import android.os.SystemClock
@@ -41,16 +40,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.lifecycle.lifecycleScope
-import androidx.media3.common.MediaItem
-import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.exoplayer.analytics.AnalyticsListener
-import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import com.guanlan.compare.feature.compare.CompareScreen
 import com.guanlan.compare.feature.compare.ToolbarConfig
 import com.guanlan.compare.feature.compare.ToolbarEditorDialog
@@ -75,9 +67,7 @@ import com.guanlan.compare.analysis.AnalysisOperation
 import com.guanlan.compare.analysis.AnalysisTarget
 import com.guanlan.compare.analysis.AlignmentMode
 import com.guanlan.compare.playback.Media3PlayerController
-import com.guanlan.compare.playback.DecoderInfo
 import com.guanlan.compare.playback.DecoderMode
-import com.guanlan.compare.playback.videoRenderersFactory
 import com.guanlan.compare.playback.PlaybackAction
 import com.guanlan.compare.playback.PlaybackCoordinator
 import com.guanlan.compare.playback.FrameStepPolicy
@@ -112,7 +102,6 @@ import com.guanlan.compare.navigation.WorkspaceDestination
 import com.guanlan.compare.media.VideoMetadata
 import com.guanlan.compare.media.VideoMetadataReader
 import com.guanlan.compare.media.VideoPlaybackProfile
-import com.guanlan.compare.media.VideoContainerMime
 import com.guanlan.compare.playback.VideoDynamicRange
 import com.guanlan.compare.playback.VideoPlaybackDecision
 import com.guanlan.compare.playback.VideoPlaybackDecisionPolicy
@@ -199,7 +188,6 @@ class MainActivity : ComponentActivity() {
         const val DISPLAY_MODE_KEY = "display_mode"
         const val DESTINATION_KEY = "app_destination"
         const val ANALYSIS_TARGET_KEY = "analysis_target"
-        const val STALL_THRESHOLD_MS = 1_500L
 
         /**
          * 持续缓冲多久才算「该路自己跟不上」。缓冲过的路本该等它自己恢复——
@@ -231,17 +219,17 @@ class MainActivity : ComponentActivity() {
     internal val videoMetadata = mutableStateMapOf<String, VideoMetadata>()
     internal val playbackTelemetry = mutableStateMapOf<String, PlaybackTelemetry>()
     private val syncTelemetry = mutableStateMapOf<String, SyncTelemetry>()
-    private val liveBitrateBps = mutableStateMapOf<String, Long>()
+    internal val liveBitrateBps = mutableStateMapOf<String, Long>()
 
     /**
      * 已在飞（IO 线程正读文件大小）的码率请求。
      *
      * 不是状态、不该触发重组，所以是普通 set —— 它只挡「READY 反复触发 → 重复派发 IO」。
      */
-    private val bitrateInFlight = HashSet<String>()
+    internal val bitrateInFlight = HashSet<String>()
     internal val readyStates = mutableStateMapOf<String, Boolean>()
     private val blockedStates = mutableStateMapOf<String, String>()
-    private val renderTrackers = mutableMapOf<String, PlaybackPerformanceTracker>()
+    internal val renderTrackers = mutableMapOf<String, PlaybackPerformanceTracker>()
     private var isPlayingState by mutableStateOf(false)
 
     /**
@@ -457,7 +445,7 @@ class MainActivity : ComponentActivity() {
     /** 视频表面手势开关（全局偏好，与解码方式/主题同库） */
     private var gestureSettings by mutableStateOf(com.guanlan.compare.playback.GestureSettings())
     internal val performanceStates = mutableStateMapOf<String, PerformanceSessionState>()
-    private var playableSourceIds: Set<String> = emptySet()
+    internal var playableSourceIds: Set<String> = emptySet()
     internal var activeOperation by mutableStateOf<OperationFeedback?>(null)
     private val markers = mutableStateListOf<ObservationMarker>()
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
@@ -762,7 +750,7 @@ class MainActivity : ComponentActivity() {
     private var toolbarConfig by mutableStateOf(ToolbarConfig.DEFAULT)
     /** 编辑器弹窗开合。 */
     private var toolbarEditorOpen by mutableStateOf(false)
-    private val lastAutoReplayAtMs = mutableMapOf<String, Long>()
+    internal val lastAutoReplayAtMs = mutableMapOf<String, Long>()
     /** 「回到上次播放状态」应用后暂存位置：恢复定位完成前 saveSession 不覆写磁盘位置 */
     internal var resumeStoredPositions: List<Long>? = null
     internal var resumeStoredDetached: List<String>? = null
@@ -1002,20 +990,15 @@ class MainActivity : ComponentActivity() {
     }
     private var mediaLoadGeneration = 0L
 
-    /**
-     * 显示名缓存上限。显示名是**不变**的（与 URI 一对一），缓存与 `videoMetadata` 同寿命；
-     * 上限只是防守，条数等于导入过的视频数。
-     */
-    private val DISPLAY_NAME_CACHE_MAX = 256
     internal var mediaPreparationPending by mutableStateOf(false)
     private var lastTelemetryUpdateAtMs = 0L
     private var lastRuntimeHhMs = 0L
     private var lastMemoryAttributionMs = 0L
 
     /** 累计音频欠载次数（破音取证：>0 说明 AudioTrack 缺数据，与纠偏改速无关）。 */
-    private var audioUnderruns = 0
+    internal var audioUnderruns = 0
 
-    private var userWantsPlaying: Boolean
+    internal var userWantsPlaying: Boolean
         get() = isPlayingState
         set(value) { isPlayingState = value }
 
@@ -1023,11 +1006,11 @@ class MainActivity : ComponentActivity() {
         get() = userWantsPlaying
         set(value) { userWantsPlaying = value }
     internal var playCommandIssued = false
-    private val bufferStartsAtMs = mutableMapOf<String, Long>()
+    internal val bufferStartsAtMs = mutableMapOf<String, Long>()
     private val degradedSources = mutableSetOf<String>()
 
     /** 降级集合的唯一写入出口：同步告知 coordinator，避免降级路仍被纠偏拽回缓冲。 */
-    private fun setDegraded(sourceId: String, degraded: Boolean) {
+    internal fun setDegraded(sourceId: String, degraded: Boolean) {
         val changed = if (degraded) degradedSources.add(sourceId) else degradedSources.remove(sourceId)
         if (changed) {
             // 落日志：降级状态原先不可见，只能从 reseek 频率反推——没有读数就没有取证。
@@ -1036,7 +1019,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun clearDegraded() {
+    internal fun clearDegraded() {
         if (degradedSources.isEmpty()) return
         degradedSources.clear()
         coordinator.setExcludedFromSync(emptySet())
@@ -2368,367 +2351,11 @@ class MainActivity : ComponentActivity() {
         if (persistSession) saveSession()
     }
 
-    private fun createExoPlayer(): ExoPlayer {
-        // 缓冲：min 10s / max 10s，**不按分辨率或长按态分档**。
-        //
-        // 为什么不分档：LoadControl 在 ExoPlayer.Builder 时定型、之后不可更换。首次启动时
-        // `onCreate` 先建播放器（`videoMetadata` 还空着，元数据在 loadVideos 协程里异步读），
-        // 所以「启动 → 播放 → 长按 4x」这条**真机崩溃路径**上判定恒为 false，保守档 10s/10s
-        // 从来没生效过（只有切解码方式/换源触发的重建才可能命中，行为还不一致）。
-        //
-        // 而 max=50s 在倍速下会放大成灾：media3 `DefaultLoadControl.shouldContinueLoading`
-        // 在 `playbackSpeed > 1` 时做 `minBufferUs = min(minBufferUs × speed, maxBufferUs)`，
-        // 4x 配 max=50s 就是**朝 40s 播放量加载**（4K 15Mbps ≈ 75MB/路），两路叠加把
-        // 512MB 堆顶满 → OOM（栈落在 `AsynchronousMediaCodecCallback.flush`，崩点只是
-        // 「下一个倒霉的分配处」）。且 `prioritizeTimeOverSizeThresholds = true` 使
-        // 这一支**完全绕过 targetBufferBytes 字节上限**，16MB 的字节约束在这个分支不生效。
-        // max 收到 10s 后 4x 只加载 10s（≈19MB/路），字节上限也不再被绕过。
-        //
-        // 分寸：10s 缓冲对本地文件回放足够（要观察的是同步与画质，不是抗网络抖动），
-        // 4K 的瓶颈本就是解码墙（3168×1440 实测 2.3fps），深缓冲无收益。
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(10_000, 10_000, 1_000, 5_000)
-            .setTargetBufferBytes(16 * 1024 * 1024)
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .build()
-        // 多路加载检查间隔调小：默认 1MB 的检查粒度在并发加载时反应迟钝，官方建议降到 KB 级
-        val dataSourceFactory = DefaultDataSource.Factory(this)
-        val mediaSourceFactory = ProgressiveMediaSource.Factory(dataSourceFactory)
-            .setContinueLoadingCheckIntervalBytes(32 * 1024)
-        return ExoPlayer.Builder(this)
-            // 关闭「显示器帧率跟随视频帧率」：media3 自 1.3 起默认开启帧率匹配，播放期会经
-            // Surface.setFrameRate(fps×速度, FIXED_SOURCE) 把整屏刷新率钉到视频帧率。本项目
-            // 4 路源帧率各异（24/25/27/30fps）、各自独立下发，最后一个写入者胜出 → 整个 App
-            // （含全部 Compose 滑动/动画）被拖动到 24~30Hz，观感即「与手机刷新率不匹配」。
-            // 比对工具要的是四路同拍呈现 + UI 跟手，不要显示器帧率匹配。
-            .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
-            .setLoadControl(loadControl)
-            .setMediaSourceFactory(mediaSourceFactory)
-            .setRenderersFactory(videoRenderersFactory(this, decoderMode))
-            .build()
-    }
-
-    /** 切换解码方式：持久化偏好，并立即按新模式重建播放器（decoder 选择不可热替换）。 */
-    private fun applyDecoderMode(mode: DecoderMode) {
-        if (mode == decoderMode) return
-        decoderMode = mode
-        getPreferences(MODE_PRIVATE).edit().putString(DecoderMode.PREF_KEY, mode.prefValue).apply()
-        rebuildAllPlayers(rebuildNotice = "已切换${mode.label}，正在重新加载")
-    }
-
-    /**
-     * 释放并重建全部播放器（全新 codec + surface），保留观察状态并恢复位置。
-     * 用途：解码方式切换；方向变化后主动重建（SurfaceView 旋转黑屏的唯一可靠解，
-     * 用户日志实证：转向后新表面不渲染、playerState 正常，重绑反而引爆 codec ERROR）。
-     */
-    private fun rebuildAllPlayers(rebuildNotice: String? = null) {
-        val resumePosition = logicalPositionMs
-        val detachedPositions = selectedUris.indices
-            .map { "video-$it" }
-            .filter { coordinator.isSourceDetached(it) }
-            .associateWith { coordinator.sourcePositionMs(it) }
-        coordinator.pauseAll()
-        seekPreviewCache.clearAndRecycle()
-        players.forEach { runCatching { it.release() }.onFailure { crashReporter.record("decoder:release ${it.javaClass.simpleName}") } }
-        players.clear()
-        repeat(4) { players += createExoPlayer() }
-        coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
-            Media3PlayerController("video-$index", player)
-        }) { message ->
-            RuntimeLog.log("coord: $message")
-        }
-        attachPlayerListeners()
-        if (selectedUris.size >= 2) {
-            // 工作区切换：保留观察状态（标记/ROI/偏移/角色/分析目标），仅重建播放器重载当前视频
-            readyStates.clear()
-            bufferStartsAtMs.clear()
-            clearDegraded()
-            renderTrackers.clear()
-            playCommandIssued = false
-            coordinator.setActiveSources(playableSourceIds)
-            restorePerSourcePlaybackState(detachedPositions)
-            players.forEachIndexed { index, player ->
-                selectedUris.getOrNull(index)?.let { uri ->
-                    runCatching {
-                        player.setMediaItem(
-                            mediaItemFor(uri),
-                            startPositionFor(index, resumePosition, detachedPositions),
-                        )
-                        player.prepare()
-                    }.onFailure { crashReporter.record("decoder:reload-video-$index ${it.stackTraceToString()}") }
-                }
-            }
-            rebuildNotice?.let { statusMessage = it }
-            restorePositionAfterReload(resumePosition, detachedPositions)
-        }
-        RuntimeLog.log("players:rebuildAll done pos=$resumePosition")
-    }
-
-    private fun reloadSource(videoId: String) {
-        val index = videoId.substringAfterLast('-').toIntOrNull() ?: return
-        if (index !in players.indices || index !in selectedUris.indices) return
-        // 统一恢复链：先清错误态与降级集合，重载后由 READY 回调重新纳入就绪集合
-        setDegraded(videoId, false)
-        playbackTelemetry.remove(videoId)
-        readyStates[videoId] = false
-        bufferStartsAtMs.remove(videoId)
-        // 重载前记住该路位置：原先 reload 不记账，重载后播放器回到 0——
-        // 参考路归零会把逻辑位置拖回 0（表现为"参考路重载后从头播放"），
-        // 非参考路则被纠偏按逻辑轴 reseek 拉回（表现为"缓冲很久"）。两者同一根因。
-        val resumeAtMs = players[index].currentPosition
-        val wasPlaying = players[index].isPlaying
-        runCatching {
-            val player = players[index]
-            player.stop()
-            player.setMediaItem(mediaItemFor(selectedUris[index]), resumeAtMs)
-            player.prepare()
-        }.onFailure { crashReporter.record("reload-video-$index ${it.stackTraceToString()}") }
-        // 等该路自己 READY 后 seek 回原位（只动这一路，不触发全体 seek）：
-        // 复用 rebuildAllPlayers 的"等就绪再回写"思路，但作用域限本路
-        lifecycleScope.launch {
-            val deadline = SystemClock.elapsedRealtime() + com.guanlan.compare.playback.ReloadRestorePolicy.TIMEOUT_MS
-            while (SystemClock.elapsedRealtime() < deadline) {
-                if (players[index].playbackState == Player.STATE_READY) {
-                    players[index].seekTo(
-                        com.guanlan.compare.playback.ReloadRestorePolicy.targetPositionMs(
-                            resumeAtMs,
-                            players[index].duration,
-                        ),
-                    )
-                    if (wasPlaying) players[index].play() else players[index].pause()
-                    RuntimeLog.log("reload:seekTo src=$videoId pos=$resumeAtMs")
-                    return@launch
-                }
-                delay(50L)
-            }
-            RuntimeLog.log("reload:seekTo timeout src=$videoId pos=$resumeAtMs")
-        }
-        statusMessage = "第 ${index + 1} 路已重新加载（回到 ${resumeAtMs / 1000}s）"
-    }
-
-    private fun replaceSingleVideo(index: Int, newUri: Uri) {
-        if (index !in selectedUris.indices) return
-        clearInspectionEvidence()
-        val resumePosition = logicalPositionMs
-        val detachedPositions = selectedUris.indices
-            .map { "video-$it" }
-            .filter { coordinator.isSourceDetached(it) }
-            .associateWith { coordinator.sourcePositionMs(it) }
-        val oldUri = selectedUris.getOrNull(index)
-        runCatching {
-            contentResolver.takePersistableUriPermission(newUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }.onFailure { crashReporter.record("uri:persist-replace ${it.javaClass.simpleName}") }
-        lifecycleScope.launch {
-            val meta = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                VideoMetadataReader.read(this@MainActivity, newUri)
-            }
-            if (meta != null) videoMetadata[newUri.toString()] = meta
-            if (oldUri != null && oldUri != newUri) videoMetadata.remove(oldUri.toString())
-            selectedUris[index] = newUri
-            coordinator.pauseAll()
-            seekPreviewCache.clearAndRecycle()
-            players.forEach { runCatching { it.release() }.onFailure { crashReporter.record("replace:release ${it.javaClass.simpleName}") } }
-            players.clear()
-            repeat(4) { players += createExoPlayer() }
-            coordinator = PlaybackCoordinator(players.mapIndexed { i, player ->
-                Media3PlayerController("video-$i", player)
-            }) { message ->
-                RuntimeLog.log("coord: $message")
-            }
-            attachPlayerListeners()
-            readyStates.clear()
-            bufferStartsAtMs.clear()
-            clearDegraded()
-            renderTrackers.clear()
-            playCommandIssued = false
-            coordinator.setActiveSources(playableSourceIds)
-            restorePerSourcePlaybackState(detachedPositions)
-            players.forEachIndexed { i, player ->
-                val u = selectedUris.getOrNull(i)
-                if (u != null) {
-                    runCatching {
-                        player.setMediaItem(mediaItemFor(u), startPositionFor(i, resumePosition, detachedPositions))
-                        player.prepare()
-                    }.onFailure { crashReporter.record("replace:reload-video-$i ${it.stackTraceToString()}") }
-                }
-            }
-            statusMessage = "第 ${index + 1} 路已替换（保留角色与偏移）"
-            restorePositionAfterReload(resumePosition, detachedPositions)
-            saveSession()
-        }
-    }
-
-
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         RuntimeLog.log(
             "activity:configChange orient=${newConfig.orientation} w=${newConfig.screenWidthDp} h=${newConfig.screenHeightDp}",
         )
-    }
-
-    private fun attachPlayerListeners() {
-        players.forEachIndexed { index, player ->
-            val sourceId = "video-$index"
-            renderTrackers[sourceId] = PlaybackPerformanceTracker()
-            player.addListener(object : Player.Listener {
-                override fun onIsPlayingChanged(playing: Boolean) {
-                    if (isSeeking) return
-                }
-
-                override fun onPlaybackStateChanged(playbackState: Int) {
-                    // 附带当前变速/缓存态：区分「解码墙 vs 多路 AudioTrack 写回压」（G17 缓冲振荡判定）
-                    val srcIndex = sourceId.substringAfterLast('-').toIntOrNull()
-                    val srcSpeed = srcIndex?.let { players.getOrNull(it)?.playbackParameters?.speed } ?: 0f
-                    RuntimeLog.log(
-                        "player:$sourceId state=$playbackState speed=${"%.1f".format(srcSpeed)}"
-                    )
-                    crashReporter.record("player:$sourceId state=$playbackState")
-                    readyStates[sourceId] = playbackState == Player.STATE_READY
-                    if (playbackState == Player.STATE_READY && allActiveSourcesReady()) {
-                        mediaPreparationPending = false
-                    }
-                    if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) {
-                        val bufferingStartedAt = bufferStartsAtMs.remove(sourceId)
-                        if (bufferingStartedAt != null) {
-                            // 一次缓冲结束：累计次数与时长（仅真实播放缓冲，seek 对齐期不含）
-                            val duration = (SystemClock.elapsedRealtime() - bufferingStartedAt).coerceAtLeast(0L)
-                            // 显式缓冲结束日志：spinner=本次是否真被用户看到转圈（与 BufferingIndicatorPolicy 同源），附加解码上下文
-                            RuntimeLog.log(
-                                "buffer:end src=$sourceId dur=${duration}ms spinner=${spinnerVisible()} ${decCtx(sourceId)}",
-                            )
-                        }
-                        // 码率：每次 READY（含 ENDED 重看期间）若还没算过就按文件字节×8000/时长算一次，
-                        // 覆盖容器 `KEY_BIT_RATE` 声明固定值。此 listener 已被证实在实机稳定触发（buffer 日志同源）。
-                        if (liveBitrateBps[sourceId] == null && sourceId !in bitrateInFlight) {
-                            computeBitrateAtReady(sourceId, player)
-                        }
-                    } else if (playbackState == Player.STATE_BUFFERING) {
-                        bufferStartsAtMs.getOrPut(sourceId) { SystemClock.elapsedRealtime() }
-                        // 显式缓冲开始日志：与 onPlaybackStateChanged 同帧判定，spinner=转圈、seekAligned=seek 对齐期；附解码上下文
-                        RuntimeLog.log(
-                            "buffer:start src=$sourceId spinner=${spinnerVisible()} seekAligned=${isSeeking} ${decCtx(sourceId)}",
-                        )
-                    }
-                    val sustainedBuffer = playbackState == Player.STATE_BUFFERING &&
-                        userWantsPlaying &&
-                        !isSeeking &&
-                        !coordinator.hasPendingSeek &&
-                        (SystemClock.elapsedRealtime() - (bufferStartsAtMs[sourceId] ?: Long.MAX_VALUE)) >= STALL_THRESHOLD_MS &&
-                        players.take(selectedUris.size).any { it !== player && it.isPlaying }
-                    if (sustainedBuffer) {
-                        if (sourceId != referenceSource) {
-                            setDegraded(sourceId, true)
-                        }
-                    }
-                    if (playbackState == Player.STATE_READY && userWantsPlaying) {
-                        setDegraded(sourceId, false)
-                        if (!playCommandIssued && allActiveSourcesReady()) {
-                            playCommandIssued = true
-                            coordinator.playAt(logicalPositionMs, SystemClock.elapsedRealtime())
-                        } else if (
-                            playCommandIssued &&
-                            !player.isPlaying &&
-                            !coordinator.hasPendingSeek &&
-                            !coordinator.isSeekResumePending
-                        ) {
-                            // 仅在非 seek 对齐期才单路重入：seek 后各路就绪时间不同，若先就绪的路
-                            // 用 playSource 去追“此刻逻辑位置”（移动目标）会反复 seek → 转圈。
-                            // seek 对齐期统一由位置循环在全部就绪后 playAt。
-                            coordinator.playSource(sourceId, logicalPositionMs, SystemClock.elapsedRealtime())
-                        }
-                    }
-                    refreshReferenceTimeline()
-                    updatePlaybackState(sourceId, playbackState == Player.STATE_BUFFERING, null)
-                    if (playbackState == Player.STATE_ENDED && selectedUris.size >= 2) {
-                        if (autoReplay) {
-                            // 自动重播：播完回到片头（按路节流，防多路连续 ENDED 互吞触发）。
-                            // 异步档/独立路：每路播完各自回开头重播（长短不一互不等待，不误转 detached）；
-                            // 同步档：同步集合全部非独立路都 ENDED 才整体回开头重播
-                            val now2 = SystemClock.elapsedRealtime()
-                            if (now2 - (lastAutoReplayAtMs[sourceId] ?: 0L) > 800L) {
-                                lastAutoReplayAtMs[sourceId] = now2
-                                if (allSourcesAsync || coordinator.isSourceDetached(sourceId)) {
-                                    coordinator.replaySource(sourceId, now2)
-                                } else {
-                                    val syncAllEnded = players.take(selectedUris.size).withIndex().all { (i, p) ->
-                                        coordinator.isSourceDetached("video-$i") || p.playbackState == Player.STATE_ENDED
-                                    }
-                                    if (syncAllEnded) {
-                                        userWantsPlaying = true
-                                        isPlaying = true
-                                        seek(0L, resume = true)
-                                    }
-                                }
-                            }
-                        } else {
-                            // 重置播放态：否则 tile/工具栏播放键的 toggle 取反基于过期
-                            // isPlaying=true，第一次点击走暂停分支表现为「无法重播」
-                            val allEnded = players.take(selectedUris.size).all { it.playbackState == Player.STATE_ENDED }
-                            if (allEnded) {
-                                userWantsPlaying = false
-                                isPlaying = false
-                            }
-                        }
-                    }
-                }
-
-                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    RuntimeLog.log("player:$sourceId error=${error.errorCodeName} ${error.message}")
-                    crashReporter.record("player:$sourceId error=${error.message}")
-                    readyStates[sourceId] = false
-                    mediaPreparationPending = false
-                    if (sourceId != referenceSource) {
-                        setDegraded(sourceId, true)
-                    }
-                    updatePlaybackState(sourceId, false, error.message ?: "解码失败")
-                }
-            })
-            player.setVideoFrameMetadataListener(VideoFrameMetadataListener { _, _, _, _ ->
-                renderTrackers[sourceId]?.record(SystemClock.elapsedRealtime())
-            })
-            // 说明：换 surface 后 ExoPlayer 会把当前帧重新渲染一遍，上面的逐帧元数据回调
-            // 随之触发 → 返回预测的「等工作区出帧」门控就用它作信号（时刻统一 elapsedRealtime）
-            player.addAnalyticsListener(object : AnalyticsListener {
-                override fun onDroppedVideoFrames(
-                    eventTime: AnalyticsListener.EventTime,
-                    droppedFrames: Int,
-                    elapsedMs: Long,
-                ) {
-                    renderTrackers[sourceId]?.setDroppedFrames(droppedFrames.toLong())
-                }
-
-                /**
-                 * 音频欠载（破音的直接证据）：AudioTrack 没拿到足够 PCM 就会重复/丢弃采样，
-                 * 听感即咔哒或破音。多路高码率（4K HDR）下解码挤占 CPU 时最容易发生。
-                 * 这个回调是**直接读数**——有没有欠载、多久一次，不再靠推测；
-                 * 若长时间不出现该行，说明破音来自参数变更时的音频管线排空（见 applyDriftSpeed）。
-                 */
-                override fun onAudioUnderrun(
-                    eventTime: AnalyticsListener.EventTime,
-                    bufferSize: Int,
-                    bufferSizeMs: Long,
-                    elapsedSinceLastFeedMs: Long,
-                ) {
-                    audioUnderruns += 1
-                    RuntimeLog.log(
-                        "audio:underrun src=$sourceId n=$audioUnderruns " +
-                            "buffer=${bufferSizeMs}ms sinceFeed=${elapsedSinceLastFeedMs}ms",
-                    )
-                }
-
-                override fun onVideoDecoderInitialized(
-                    eventTime: AnalyticsListener.EventTime,
-                    decoderName: String,
-                    decoderInitializationDurationMs: Long,
-                ) {
-                    val current = playbackTelemetry[sourceId] ?: PlaybackTelemetry()
-                    playbackTelemetry[sourceId] = current.copy(
-                        decoderName = decoderName,
-                        isHardwareDecoder = DecoderInfo.isHardware(decoderName),
-                    )
-                }
-            })
-        }
     }
 
     private fun startPositionUpdates() {
@@ -2972,7 +2599,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun updatePlaybackState(sourceId: String, isBuffering: Boolean, errorMessage: String?) {
+    internal fun updatePlaybackState(sourceId: String, isBuffering: Boolean, errorMessage: String?) {
         val current = playbackTelemetry[sourceId] ?: PlaybackTelemetry()
         playbackTelemetry[sourceId] = current.copy(isBuffering = isBuffering, errorMessage = errorMessage)
     }
@@ -3057,7 +2684,7 @@ class MainActivity : ComponentActivity() {
      * 那是 `Long?` 数据字段，哨兵值将来被谁格式化了就是一个假码率。
      * 代际校验同 `loadVideos`，换会话后旧结果不回写。
      */
-    private fun computeBitrateAtReady(sourceId: String, player: ExoPlayer) {
+    internal fun computeBitrateAtReady(sourceId: String, player: ExoPlayer) {
         val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return
         val uri = selectedUris.getOrNull(index) ?: return
         val dur = runCatching { player.duration }.getOrDefault(0L)
@@ -3302,21 +2929,6 @@ class MainActivity : ComponentActivity() {
         return videoMetadata[selectedUris.getOrNull(index)?.toString()]?.frameRate
     }
 
-    private fun mediaItemFor(uri: Uri): MediaItem {
-        val name = displayNameFor(uri)
-        val mimeType = VideoContainerMime.preferFor(name, resolverMimeFor(uri))
-        return MediaItem.Builder()
-            .setUri(uri)
-            .apply { mimeType?.let(::setMimeType) }
-            .build()
-    }
-
-    private fun isVideoUri(uri: Uri): Boolean {
-        val name = displayNameFor(uri)
-        val resolverMime = resolverMimeFor(uri)
-        return VideoContainerMime.fromFileName(name) != null || resolverMime?.startsWith("video/") == true
-    }
-
     private fun supportsDolbyVisionDisplay(): Boolean {
         val display = getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
             ?: return false
@@ -3351,7 +2963,7 @@ class MainActivity : ComponentActivity() {
         saveSession()
     }
 
-    private fun refreshReferenceTimeline() {
+    internal fun refreshReferenceTimeline() {
         if (selectedUris.isEmpty()) {
             durationMs = 0L
             return
@@ -3365,7 +2977,7 @@ class MainActivity : ComponentActivity() {
     internal fun currentEvidencePositionMs(): Long =
         if (appDestination == AppDestination.INSPECT) inspectionPositionMs else logicalPositionMs
 
-    private fun clearInspectionEvidence() {
+    internal fun clearInspectionEvidence() {
         analysisMessage = null
         analysisMetricSnapshot = null
         frameInspectionPair = null
@@ -3757,7 +3369,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun saveSession() {
+    internal fun saveSession() {
         if (selectedUris.size < 2 || !::sessionStore.isInitialized) return
         // 会话恢复过程中禁止中途写入：部分恢复的状态覆盖磁盘完整会话
         if (isRestoringSession) return
@@ -3826,55 +3438,10 @@ class MainActivity : ComponentActivity() {
     // ⚠ 必须线程安全：预热在 IO 线程写、`mediaItemFor`/`isVideoUri` 在主线程读。
     // 普通 HashMap 并发扩容会死循环（rehash 成环），这是经典事故，不是理论风险。
     // 用 synchronizedMap 而不是 ConcurrentHashMap：后者不接受 null 值，而这两个事实都允许为 null。
-    private val displayNameCache =
+    internal val displayNameCache =
         java.util.Collections.synchronizedMap(HashMap<String, String?>())
-    private val resolverMimeCache =
+    internal val resolverMimeCache =
         java.util.Collections.synchronizedMap(HashMap<String, String?>())
-
-    /**
-     * 预热：在 `withContext(Dispatchers.IO)` 里调，把两次 binder 往返都挪出主线程。
-     *
-     * 两个事实一起预热是有意的——只预热一个，`mediaItemFor` 里剩下的那次仍是主线程往返。
-     */
-    private fun warmUriQueries(uris: List<Uri>) {
-        uris.forEach { uri ->
-            displayNameFor(uri)
-            resolverMimeFor(uri)
-        }
-    }
-
-    /** 上限只是防守：条数等于导入过的视频数，正常远低于此。 */
-    private fun displayNameFor(uri: Uri): String? {
-        val key = uri.toString()
-        // ⚠ 用 containsKey 而不是「查出来是 null 就重查」：显示名**允许**为 null
-        // （`uri.lastPathSegment` 也可能是 null），那样写等于 null 永远不进缓存、
-        // 每次调用照旧一次 binder 查询，缓存形同虚设。
-        synchronized(displayNameCache) {
-            if (displayNameCache.containsKey(key)) return displayNameCache[key]
-        }
-        val name = queryDisplayName(uri)
-        if (displayNameCache.size > DISPLAY_NAME_CACHE_MAX) displayNameCache.clear()
-        displayNameCache[key] = name
-        return name
-    }
-
-    /** [displayNameFor] 的同款缓存，对 `ContentResolver.getType`（另一次 binder 往返）。 */
-    private fun resolverMimeFor(uri: Uri): String? {
-        val key = uri.toString()
-        synchronized(resolverMimeCache) {
-            if (resolverMimeCache.containsKey(key)) return resolverMimeCache[key]
-        }
-        val mime = runCatching { contentResolver.getType(uri) }.getOrNull()
-        if (resolverMimeCache.size > DISPLAY_NAME_CACHE_MAX) resolverMimeCache.clear()
-        resolverMimeCache[key] = mime
-        return mime
-    }
-
-    private fun queryDisplayName(uri: Uri): String? = runCatching {
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
-        }
-    }.getOrNull() ?: uri.lastPathSegment
 
     private fun formatTimeMs(ms: Long): String {
         val totalSeconds = ms / 1000

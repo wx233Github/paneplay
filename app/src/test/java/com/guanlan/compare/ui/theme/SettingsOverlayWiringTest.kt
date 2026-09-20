@@ -16,7 +16,19 @@ import org.junit.Test
  *    （Box 是「常驻底层」的那个，缩进对不上就是层级搞错）。
  */
 class SettingsOverlayWiringTest {
-    private val main get() = File("src/main/java/com/guanlan/compare/MainActivity.kt").readText()
+    /**
+     * 主源文件集合：把 MainActivity 及其**职责分包文件**拼成一份源码。
+     *
+     * assertions 只关心「这段代码存在、且长什么样」，不关心它落在哪个文件里 ——
+     * 所以按前缀收集而不是写死单文件。这样把内聚的函数块搬到独立文件时，
+     * 门的强度一点不变，**不用为了搬家去削弱断言**。
+     */
+    private val main get() = File("src/main/java/com/guanlan/compare")
+        .listFiles()
+        .orEmpty()
+        .filter { it.isFile && it.name.startsWith("MainActivity") && it.name.endsWith(".kt") }
+        .sortedBy { it.name }
+        .joinToString("\n") { it.readText() }
 
     /**
      * 剥掉**整行注释**后的源码。
@@ -120,9 +132,20 @@ class SettingsOverlayWiringTest {
      * MainActivity 的成员都带缩进，切不出来。
      */
     private fun memberBody(src: String, fn: String): String {
-        val i = src.indexOf("private fun $fn(")
-        assertTrue("找不到成员函数 $fn", i >= 0)
-        val j = src.indexOf("\n    private ", i + 10)
+        // 职责分包后，成员函数会搬到 `MainActivity*.kt` 顶层、变成
+        // `internal fun MainActivity.fn(`——这里只放宽「声明长什么样」，判据本身
+        //（函数体里必须有哪几行）一字未动：`private` → `(private|internal)`，
+        // 并允许 `MainActivity.` 接收者前缀。
+        val m = Regex("(?m)^(?: {4})?(?:private|internal) fun (?:MainActivity\\.)?$fn\\(").find(src)
+        assertTrue("找不到成员函数 $fn", m != null)
+        val i = m!!.range.first
+        val j = if (src.startsWith("    ", i)) {
+            // 类成员（4 空格缩进）：到下一个成员声明为止
+            src.indexOf("\n    private ", i + 10)
+        } else {
+            // 顶层扩展函数：到下一个列 0 的行为止（函数自己的收尾 `}` 就在列 0）
+            Regex("(?m)^\\S").find(src, i + 10)?.range?.first ?: -1
+        }
         return src.substring(i, if (j > 0) j else src.length)
     }
 
@@ -196,11 +219,11 @@ class SettingsOverlayWiringTest {
         )
         assertTrue(
             "displayNameFor 必须有缓存（否则每路一次 binder 查询照旧）",
-            Regex("private val displayNameCache =").containsMatchIn(src),
+            Regex("(private|internal) val displayNameCache =").containsMatchIn(src),
         )
         assertTrue(
             "resolverMimeFor 也必须有缓存（ContentResolver.getType 是第二次同类 binder 往返）",
-            Regex("private val resolverMimeCache =\\s*\\n?\\s*java\\.util\\.Collections\\.synchronizedMap").containsMatchIn(src),
+            Regex("(private|internal) val resolverMimeCache =\\s*\\n?\\s*java\\.util\\.Collections\\.synchronizedMap").containsMatchIn(src),
         )
         // 热路径（mediaItemFor / isVideoUri）不得再直接问 provider：一旦绕过缓存，
         // 这个门就会红 —— 而不是等到真机 hot 采样再发现「只修了一半」。
@@ -218,7 +241,7 @@ class SettingsOverlayWiringTest {
         assertTrue(
             "displayNameCache 必须线程安全（预热在 IO 线程、主线程读）",
             Regex(
-                "private val displayNameCache =\\s*\\n?\\s*java\\.util\\.Collections\\.synchronizedMap",
+                "(private|internal) val displayNameCache =\\s*\\n?\\s*java\\.util\\.Collections\\.synchronizedMap",
             ).containsMatchIn(src),
         )
         // null 是合法显示名：必须按 containsKey 判命中，否则 null 永不入缓存 = 缓存失效。
@@ -228,7 +251,7 @@ class SettingsOverlayWiringTest {
         )
         // 文件大小读取必须在 IO 块里：这里判它出现在 withContext(IO) 段内
         val bitrateBody = Regex(
-            "private fun computeBitrateAtReady[\\s\\S]*?\\n    \\}",
+            "(private|internal) fun computeBitrateAtReady[\\s\\S]*?\\n    \\}",
         ).find(src)?.value.orEmpty()
         assertTrue(
             "computeBitrateAtReady 里的 openFileDescriptor 必须被 withContext(IO) 包住" +
@@ -237,7 +260,7 @@ class SettingsOverlayWiringTest {
         )
         assertTrue(
             "在飞标记必须独立于数据字段（不得往 liveBitrateBps 塞 -1 哨兵）",
-            src.contains("private val bitrateInFlight = HashSet<String>()"),
+            Regex("(private|internal) val bitrateInFlight = HashSet<String>\\(\\)").containsMatchIn(src),
         )
     }
 
@@ -721,10 +744,10 @@ class SettingsOverlayWiringTest {
         // 契约：loadVideos 内部必须**先**把恢复参数灌进 offsetsMs / coordinator，
         // **再**调用 setMediaItem；且 restoreSession 必须把参数传进来（不能只靠事后 seek）。
         val src = File("src/main/java/com/guanlan/compare/MainActivity.kt").readText()
-        val loadFn = src.substring(
-            src.indexOf("private fun loadVideos("),
-            src.indexOf("private fun reloadSource("),
-        )
+        // 终点锚原先写死 `private fun reloadSource(`；reloadSource 已搬到
+        // MainActivityPlayers.kt，再拿它当锚会越界。改用 memberBody（同一把尺子：
+        // 到下一个 4 空格缩进的成员声明为止），判据（三段代码的先后顺序）不变。
+        val loadFn = memberBody(src, "loadVideos")
         val injectOffsets = loadFn.indexOf("restoreOffsets.forEachIndexed")
         val injectDetached = loadFn.indexOf("restoreDetached.keys.forEach")
         val setMedia = loadFn.indexOf("player.setMediaItem(")
