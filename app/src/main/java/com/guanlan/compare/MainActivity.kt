@@ -3,9 +3,6 @@ package com.guanlan.compare
 import android.content.Intent
 import android.os.Environment
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -22,7 +19,6 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import android.content.ContentValues
 import android.provider.MediaStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -69,16 +65,11 @@ import com.guanlan.compare.analysis.FrameQualityAnalysis
 import com.guanlan.compare.analysis.FramePair
 import com.guanlan.compare.analysis.FramePairExtractor
 import com.guanlan.compare.analysis.DifferenceFrameCapture
-import com.guanlan.compare.analysis.DifferenceImageGenerator
-import com.guanlan.compare.analysis.HeatmapGenerator
 import com.guanlan.compare.analysis.SeekPreviewExtractor
 import com.guanlan.compare.analysis.SeekPreviewFrames
 import com.guanlan.compare.analysis.SeekPreviewFrame
 import com.guanlan.compare.analysis.SeekPreviewCache
-import com.guanlan.compare.analysis.SeekPreviewKey
 import com.guanlan.compare.analysis.NormalizedRoi
-import com.guanlan.compare.export.ObservationPngComposer
-import com.guanlan.compare.export.ObservationEvidenceMetadata
 import com.guanlan.compare.export.ObservationMetricSnapshot
 import com.guanlan.compare.analysis.AnalysisOperation
 import com.guanlan.compare.analysis.AnalysisTarget
@@ -120,7 +111,6 @@ import com.guanlan.compare.navigation.WorkspaceNavigation
 import com.guanlan.compare.navigation.WorkspaceDestination
 import com.guanlan.compare.media.VideoMetadata
 import com.guanlan.compare.media.VideoMetadataReader
-import com.guanlan.compare.media.VideoMetadataLabel
 import com.guanlan.compare.media.VideoPlaybackProfile
 import com.guanlan.compare.media.VideoContainerMime
 import com.guanlan.compare.playback.VideoDynamicRange
@@ -186,19 +176,6 @@ class MainActivity : ComponentActivity() {
      * 与我们自己的 onGloballyPositioned。前者整体挂在 `AccessibilityManager.isEnabled` 之后，
      * 开关状态决定该往哪边查，而日志此前从未记录过它——这一行就是判据。
      */
-    private fun logAccessibilityState() {
-        val am = getSystemService(android.view.accessibility.AccessibilityManager::class.java)
-        val services = am?.getEnabledAccessibilityServiceList(
-            android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK,
-        )?.joinToString(",") { it.resolveInfo?.serviceInfo?.name ?: "?" } ?: ""
-        val contentCapture = getSystemService(android.view.contentcapture.ContentCaptureManager::class.java)
-            ?.isContentCaptureEnabled == true
-        RuntimeLog.log(
-            "a11y: enabled=${am?.isEnabled == true} " +
-                "touchExploration=${am?.isTouchExplorationEnabled == true} " +
-                "contentCapture=$contentCapture services=[$services]",
-        )
-    }
 
     private companion object {
         private const val REFERENCE_STEP_KEY = "reference"
@@ -243,16 +220,16 @@ class MainActivity : ComponentActivity() {
         const val RESUME_MIN_POSITION_MS = 3_000L
     }
 
-    private val players = mutableListOf<ExoPlayer>()
-    private lateinit var coordinator: PlaybackCoordinator
+    internal val players = mutableListOf<ExoPlayer>()
+    internal lateinit var coordinator: PlaybackCoordinator
     private lateinit var sessionStore: ComparisonSessionStore
-    private lateinit var crashReporter: CrashReporter
-    private val selectedUris = mutableStateListOf<Uri>()
+    internal lateinit var crashReporter: CrashReporter
+    internal val selectedUris = mutableStateListOf<Uri>()
     /** 删除标记撤销（D-08）：暂存被删标记与位置，Snackbar 动作或过期时清理。 */
     private var markerUndoPending by mutableStateOf<Pair<Int, com.guanlan.compare.session.ObservationMarker>?>(null)
-    private val offsetsMs = mutableStateMapOf<String, Long>()
-    private val videoMetadata = mutableStateMapOf<String, VideoMetadata>()
-    private val playbackTelemetry = mutableStateMapOf<String, PlaybackTelemetry>()
+    internal val offsetsMs = mutableStateMapOf<String, Long>()
+    internal val videoMetadata = mutableStateMapOf<String, VideoMetadata>()
+    internal val playbackTelemetry = mutableStateMapOf<String, PlaybackTelemetry>()
     private val syncTelemetry = mutableStateMapOf<String, SyncTelemetry>()
     private val liveBitrateBps = mutableStateMapOf<String, Long>()
 
@@ -262,7 +239,7 @@ class MainActivity : ComponentActivity() {
      * 不是状态、不该触发重组，所以是普通 set —— 它只挡「READY 反复触发 → 重复派发 IO」。
      */
     private val bitrateInFlight = HashSet<String>()
-    private val readyStates = mutableStateMapOf<String, Boolean>()
+    internal val readyStates = mutableStateMapOf<String, Boolean>()
     private val blockedStates = mutableStateMapOf<String, String>()
     private val renderTrackers = mutableMapOf<String, PlaybackPerformanceTracker>()
     private var isPlayingState by mutableStateOf(false)
@@ -280,7 +257,7 @@ class MainActivity : ComponentActivity() {
      * 刷新点：位置循环每拍汇聚一次——覆盖所有触发路径（双击/单路键/自动重播/自动暂停），
      * 无需在十几处入口逐个记着同步。仅值变化时写入，避免 50ms 一次多余重组。
      */
-    private var anySourcePlayingState by mutableStateOf(false)
+    internal var anySourcePlayingState by mutableStateOf(false)
     /**
      * 已播完的路（`STATE_ENDED`）汇聚，判据见 [anySourcePlayingState] 注释：裸 ExoPlayer 状态
      * 不产生重组订阅，逐路播完不会刷新 UI。位置循环每拍读一次、仅变化时写 state。
@@ -299,26 +276,26 @@ class MainActivity : ComponentActivity() {
      */
     private var allSourcesEndedState by mutableStateOf(false)
     private var logicalPositionState by mutableStateOf(0L)
-    private var sourceSeekPreview by mutableStateOf<SeekPreviewFrames?>(null)
+    internal var sourceSeekPreview by mutableStateOf<SeekPreviewFrames?>(null)
     private var currentSessionName by mutableStateOf("")
-    private var showSourceSeekPreview by mutableStateOf(false)
+    internal var showSourceSeekPreview by mutableStateOf(false)
     /** 当前拖动预览归属的路；null=无拖动。 */
-    private var sourceSeekPreviewSource by mutableStateOf<String?>(null)
-    private var seekPreviewJob: Job? = null
-    private var seekPreviewRequestId = 0L
-    private var seekGestureId = 0L
-    private val seekPreviewCache = SeekPreviewCache()
-    private val seekPreviewRequests = Channel<SeekPreviewRequest>(Channel.CONFLATED)
-    private var seekPreviewSession: SeekPreviewExtractor.Session? = null
-    private var seekPreviewSessionKey: String? = null
-    private var durationMs by mutableLongStateOf(0L)
-    private var referenceSource: String
+    internal var sourceSeekPreviewSource by mutableStateOf<String?>(null)
+    internal var seekPreviewJob: Job? = null
+    internal var seekPreviewRequestId = 0L
+    internal var seekGestureId = 0L
+    internal val seekPreviewCache = SeekPreviewCache()
+    internal val seekPreviewRequests = Channel<SeekPreviewRequest>(Channel.CONFLATED)
+    internal var seekPreviewSession: SeekPreviewExtractor.Session? = null
+    internal var seekPreviewSessionKey: String? = null
+    internal var durationMs by mutableLongStateOf(0L)
+    internal var referenceSource: String
         get() = inspectionSession.referenceSource
         set(value) {
             inspectionSession = inspectionSession.copy(referenceSource = value)
         }
-    private var isMuted by mutableStateOf(false)
-    private val sourceVolumes = mutableStateMapOf<String, Int>()
+    internal var isMuted by mutableStateOf(false)
+    internal val sourceVolumes = mutableStateMapOf<String, Int>()
     /** 单路音量条页面级互斥：同一时间最多一个 tile 展开（null=全收起，界面态不持久化）。 */
     private var sourceVolumeOpenFor by mutableStateOf<String?>(null)
     /** 检查页强制关闭画面覆盖：暂存进页前状态，返回播放器时恢复 */
@@ -330,7 +307,7 @@ class MainActivity : ComponentActivity() {
      * 同步档所有单路操作转发全局（拖进度条=全局 seek、步进=全局步进、调速=全局速度）；
      * 异步档操作仅本路（detach，位置/速度独立，纠偏不拉）。
      */
-    private var allSourcesAsync by mutableStateOf(false)
+    internal var allSourcesAsync by mutableStateOf(false)
     /** 多循环预设（持久化）；激活项属界面状态，重进默认不循环 */
     private var loopRanges by mutableStateOf<List<LoopRange>>(emptyList())
     private var activeLoopIndex by mutableStateOf(-1)
@@ -359,27 +336,27 @@ class MainActivity : ComponentActivity() {
     private var pendingLoopUndo: (() -> Unit)? = null
 
     /** 当前激活的循环区间；null=未循环。手动进入/退出，回跳只作用于同步路。 */
-    private val activeLoopRange: LoopRange?
+    internal val activeLoopRange: LoopRange?
         get() = activeLoopIndex.takeIf { it in loopRanges.indices }?.let { loopRanges[it] }
-    private val sourceMutedSources = mutableStateMapOf<String, Boolean>()
+    internal val sourceMutedSources = mutableStateMapOf<String, Boolean>()
     /** 每路独立速度覆盖（用户拍板：速度单路化）；无覆盖时跟随全局速度。 */
-    private val sourceSpeeds = mutableMapOf<String, Float>()
+    internal val sourceSpeeds = mutableMapOf<String, Float>()
     private var screenBrightness by mutableFloatStateOf(1f)
 
     /** window.attributes 上次写入时刻：手势拖动每帧回调，靠时间节流避免每帧 IPC。 */
     private var lastBrightnessWriteAtMs = 0L
-    private var stepMs by mutableLongStateOf(5_000L)
-    private var stepFrames by mutableStateOf(1)
-    private var stepMode by mutableStateOf(StepMode.TIME)
-    private var audioVolumePercent by mutableLongStateOf(100L)
-    private var playbackSpeed by mutableStateOf(1f)
+    internal var stepMs by mutableLongStateOf(5_000L)
+    internal var stepFrames by mutableStateOf(1)
+    internal var stepMode by mutableStateOf(StepMode.TIME)
+    internal var audioVolumePercent by mutableLongStateOf(100L)
+    internal var playbackSpeed by mutableStateOf(1f)
     /** 长按快进速度（×）：前进=变速倍率，后退=回看跳幅；全局偏好持久化 */
-    private var holdSpeed by mutableFloatStateOf(DEFAULT_HOLD_SPEED)
+    internal var holdSpeed by mutableFloatStateOf(DEFAULT_HOLD_SPEED)
 
     /** A-B 循环：起点/终点，-1 表示未设置；两者都有效且 end > start 时循环触发 */
     private var videoResizeMode by mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT)
     /** 方向偏好（D-06：不进会话文件，仅运行期/重建期保持），供 popover 选中态显示 */
-    private var screenOrientationPref by mutableIntStateOf(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
+    internal var screenOrientationPref by mutableIntStateOf(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
 
     /** 方向偏好统一写入：状态 + 实际方向 + SharedPreferences（设置页三选项与工具条快切共用） */
     private fun persistHoldSpeed() {
@@ -461,27 +438,27 @@ class MainActivity : ComponentActivity() {
         }
         if (requestedOrientation != desired) requestedOrientation = desired
     }
-    private var sourceRoles by mutableStateOf(SourceRolePolicy.defaults(0))
+    internal var sourceRoles by mutableStateOf(SourceRolePolicy.defaults(0))
     private var analysisMessage by mutableStateOf<String?>(null)
-    private var analysisMetricSnapshot by mutableStateOf<ObservationMetricSnapshot?>(null)
-    private var statusMessage by mutableStateOf<String?>(null)
+    internal var analysisMetricSnapshot by mutableStateOf<ObservationMetricSnapshot?>(null)
+    internal var statusMessage by mutableStateOf<String?>(null)
     private var inspectionSession by mutableStateOf(
         InspectionSessionState(referenceSource = "video-0", analysisTargetSource = null),
     )
-    private var isFrameOperationRunning by mutableStateOf(false)
+    internal var isFrameOperationRunning by mutableStateOf(false)
     private var overlayOpacity by mutableLongStateOf(50L)
     private var wipePosition by mutableLongStateOf(50L)
-    private var frameInspectionPair by mutableStateOf<FramePair?>(null)
-    private var frameInspectionPositionMs by mutableLongStateOf(0L)
+    internal var frameInspectionPair by mutableStateOf<FramePair?>(null)
+    internal var frameInspectionPositionMs by mutableLongStateOf(0L)
     private var inspectionPositionMs by mutableLongStateOf(0L)
     private var isVideoOverlayEnabled by mutableStateOf(false)
-    private var performanceOverlayEnabled by mutableStateOf(false)
+    internal var performanceOverlayEnabled by mutableStateOf(false)
 
     /** 视频表面手势开关（全局偏好，与解码方式/主题同库） */
     private var gestureSettings by mutableStateOf(com.guanlan.compare.playback.GestureSettings())
-    private val performanceStates = mutableStateMapOf<String, PerformanceSessionState>()
+    internal val performanceStates = mutableStateMapOf<String, PerformanceSessionState>()
     private var playableSourceIds: Set<String> = emptySet()
-    private var activeOperation by mutableStateOf<OperationFeedback?>(null)
+    internal var activeOperation by mutableStateOf<OperationFeedback?>(null)
     private val markers = mutableStateListOf<ObservationMarker>()
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
     private var toneSeed by mutableStateOf(ToneSeed.DEFAULT)
@@ -489,8 +466,8 @@ class MainActivity : ComponentActivity() {
     private var customSeed by mutableStateOf<Int?>(null)
     /** 用户加过的自定义色板（`0xRRGGBB`，不含 alpha）。 */
     private var tonePalette by mutableStateOf<List<Int>>(emptyList())
-    private var decoderMode by mutableStateOf(DecoderMode.HARDWARE)
-    private var displayMode by mutableStateOf(ComparisonDisplayMode.SPLIT)
+    internal var decoderMode by mutableStateOf(DecoderMode.HARDWARE)
+    internal var displayMode by mutableStateOf(ComparisonDisplayMode.SPLIT)
     private var appDestination by mutableStateOf(AppDestination.PROJECTS)
 
     /**
@@ -516,7 +493,7 @@ class MainActivity : ComponentActivity() {
     private var sessionRevision by mutableStateOf(0)
     private var positionJob: Job? = null
     private var mediaLoadJob: Job? = null
-    private var restorePositionJob: Job? = null
+    internal var restorePositionJob: Job? = null
     private var isRestoringSession = false
     /** 设置→回到上次播放状态开关 */
     private var resumeLastState by mutableStateOf(false)
@@ -777,7 +754,7 @@ class MainActivity : ComponentActivity() {
         coordinator.seekTo(0L, resume = false, nowMs = SystemClock.elapsedRealtime())
     }
     /** 循环播放：播完自动重播（工具栏开关，不持久化） */
-    private var autoReplay by mutableStateOf(false)
+    internal var autoReplay by mutableStateOf(false)
     /**
      * 工具栏功能项的显示与顺序（「编辑工具栏」弹窗改的就是它）。
      * 随会话存档：用户排好的工具栏不应该每次开 App 都回到默认。
@@ -787,8 +764,8 @@ class MainActivity : ComponentActivity() {
     private var toolbarEditorOpen by mutableStateOf(false)
     private val lastAutoReplayAtMs = mutableMapOf<String, Long>()
     /** 「回到上次播放状态」应用后暂存位置：恢复定位完成前 saveSession 不覆写磁盘位置 */
-    private var resumeStoredPositions: List<Long>? = null
-    private var resumeStoredDetached: List<String>? = null
+    internal var resumeStoredPositions: List<Long>? = null
+    internal var resumeStoredDetached: List<String>? = null
     private fun persistResumeLastState(value: Boolean) {
         resumeLastState = value
         getPreferences(MODE_PRIVATE).edit().putBoolean(RESUME_LAST_STATE_KEY, value).apply()
@@ -1030,7 +1007,7 @@ class MainActivity : ComponentActivity() {
      * 上限只是防守，条数等于导入过的视频数。
      */
     private val DISPLAY_NAME_CACHE_MAX = 256
-    private var mediaPreparationPending by mutableStateOf(false)
+    internal var mediaPreparationPending by mutableStateOf(false)
     private var lastTelemetryUpdateAtMs = 0L
     private var lastRuntimeHhMs = 0L
     private var lastMemoryAttributionMs = 0L
@@ -1042,10 +1019,10 @@ class MainActivity : ComponentActivity() {
         get() = isPlayingState
         set(value) { isPlayingState = value }
 
-    private var isPlaying: Boolean
+    internal var isPlaying: Boolean
         get() = userWantsPlaying
         set(value) { userWantsPlaying = value }
-    private var playCommandIssued = false
+    internal var playCommandIssued = false
     private val bufferStartsAtMs = mutableMapOf<String, Long>()
     private val degradedSources = mutableSetOf<String>()
 
@@ -1065,17 +1042,17 @@ class MainActivity : ComponentActivity() {
         coordinator.setExcludedFromSync(emptySet())
     }
     private var seekResumePendingAtMs = 0L
-    private val readySourcesRequiredForPlay: Set<String>
+    internal val readySourcesRequiredForPlay: Set<String>
         get() = playableSourceIds.minus(degradedSources).ifEmpty { playableSourceIds }
 
-    private val isSeeking: Boolean
+    internal val isSeeking: Boolean
         get() = coordinator.hasPendingSeek || coordinator.isSeekResumePending || isHoldStepping()
 
-    private var logicalPositionMs: Long
+    internal var logicalPositionMs: Long
         get() = logicalPositionState
         set(value) { logicalPositionState = value.coerceAtLeast(0L) }
 
-    private var analysisTargetSource: String?
+    internal var analysisTargetSource: String?
         get() = inspectionSession.analysisTargetSource
         set(value) {
             inspectionSession = inspectionSession.copy(analysisTargetSource = value)
@@ -1087,13 +1064,13 @@ class MainActivity : ComponentActivity() {
             inspectionSession = inspectionSession.copy(blinkIntervalMs = value)
         }
 
-    private var inspectionMode: InspectionMode
+    internal var inspectionMode: InspectionMode
         get() = inspectionSession.mode
         set(value) {
             inspectionSession = inspectionSession.copy(mode = value)
         }
 
-    private var alignmentMode: AlignmentMode
+    internal var alignmentMode: AlignmentMode
         get() = inspectionSession.alignmentMode
         set(value) {
             if (inspectionSession.alignmentMode != value) {
@@ -1109,19 +1086,11 @@ class MainActivity : ComponentActivity() {
             inspectionSession = inspectionSession.copy(advancedMetricsExpanded = value)
         }
 
-    private var roiRect: android.graphics.RectF?
+    internal var roiRect: android.graphics.RectF?
         get() = inspectionSession.roi?.let { android.graphics.RectF(it.left, it.top, it.right, it.bottom) }
         set(value) {
             inspectionSession = inspectionSession.copy(roi = value?.toNormalizedRoi())
         }
-
-    private data class SeekPreviewRequest(
-        val requestId: Long,
-        val gestureId: Long,
-        val uris: List<Uri>,
-        val labels: List<String>,
-        val positionMs: Long,
-    )
 
     private var pendingReplaceIndex = -1
     private val singleVideoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -1131,27 +1100,27 @@ class MainActivity : ComponentActivity() {
     }
     // 诊断导出反馈：显示在设置页内部，3.5s 自动清除
     var exportFeedback by mutableStateOf<String?>(null)
-        private set
+        internal set
 
     /** 崩溃报告可导出性。导出成功即清记录并置 false（旧报告不再反复跟着导出）。 */
-    private var crashReportAvailable by mutableStateOf(false)
+    internal var crashReportAvailable by mutableStateOf(false)
 
     /**
      * 导出是否进行中（写 MediaStore 是异步的）。
      *
      * 不给这个标志时连点会插多条记录（验收门要求的导出前确认也拦不住双击）。
      */
-    private var exportInFlight by mutableStateOf(false)
+    internal var exportInFlight by mutableStateOf(false)
 
     /** 会话内导出序号：同一分钟内导多次时靠它区分文件名。 */
-    private var exportSeq = 0
+    internal var exportSeq = 0
 
     /**
      * 本次崩溃报告的**目标文件名**。确认弹窗要显示具体路径（用户要求「内容改成报告路径，
      * 不写提示词」），而路径里的文件名必须与真正写出的那个一致，否则弹窗内容就是假的。
      * 导出成功后换一个新名字（下一次导出用新时间戳）。
      */
-    private var crashReportFileName by mutableStateOf(newCrashReportName())
+    internal var crashReportFileName by mutableStateOf(newCrashReportName())
 
     /** 本次崩溃报告的落盘路径（Downloads 目录 + 上面的文件名）。 */
     private fun crashReportTargetPath(): String =
@@ -1160,7 +1129,7 @@ class MainActivity : ComponentActivity() {
             crashReportFileName,
         ).absolutePath
 
-    private fun newCrashReportName(): String = "crash-report-${System.currentTimeMillis()}.txt"
+    internal fun newCrashReportName(): String = "crash-report-${System.currentTimeMillis()}.txt"
 
     private val pickVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         crashReporter.record("picker:return count=${uris.size}")
@@ -2590,79 +2559,6 @@ class MainActivity : ComponentActivity() {
     }
 
 
-    /**
-     * 从 setMediaItem 到真正 READY 之间的**起播位置**（ms）。
-     *
-     * 为什么需要它：`setMediaItem(uri)` 的起点恒为 0，只能靠 prepare 完成后再 `seekTo`
-     * 追回去——用户看到的就是「先从头开始再跳一下」。media3 提供了
-     * `setMediaItem(item, startPositionMs)`，起点在 prepare 时就定好，这段跳变不存在。
-     *
-     * 逻辑位 + 该路偏移即目标（与 `LogicalTime.playerPosition` 同一算式）；
-     * duration 未知时传 0 让它不做上界夹取（播放器自己会夹到片长）。
-     */
-    private fun startPositionFor(index: Int, logicalPos: Long, detached: Map<String, Long>): Long {
-        val sourceId = "video-$index"
-        return com.guanlan.compare.playback.StartPositionPolicy.resolve(
-            logicalPos,
-            offsetsMs[sourceId] ?: 0L,
-            detached[sourceId],
-        )
-    }
-
-
-    /** 当前各独立路的位置快照（恢复/重建链路共用同一算式）。 */
-    private fun builtDetachedPositions(): Map<String, Long> = selectedUris.indices
-        .map { "video-$it" }
-        .filter { coordinator.isSourceDetached(it) }
-        .associateWith { coordinator.sourcePositionMs(it) }
-
-    /** 播放器重建后恢复每路观察状态：偏移、速度、音量、静音与 detached 脱同步标记。 */
-    private fun restorePerSourcePlaybackState(detachedPositions: Map<String, Long> = emptyMap()) {
-        offsetsMs.forEach { (sourceId, offset) -> coordinator.setOffset(sourceId, offset) }
-        coordinator.setPlaybackSpeed(playbackSpeed)
-        coordinator.setMuted(isMuted)
-        coordinator.setAudioVolume(ReferenceTimeline.playerVolume(audioVolumePercent.toInt()))
-        sourceSpeeds.forEach { (sourceId, speed) -> coordinator.setSourcePlaybackSpeed(sourceId, speed) }
-        sourceVolumes.forEach { (sourceId, percent) -> coordinator.setSourceVolume(sourceId, percent / 100f) }
-        sourceMutedSources.forEach { (sourceId, muted) -> coordinator.setSourceMuted(sourceId, muted) }
-        // detached 路先脱同步（避免对齐窗口内被拉回逻辑位置），位置等全部 READY 后再恢复
-        detachedPositions.keys.forEach { coordinator.markSourceDetached(it) }
-    }
-
-    /** 播放器重建后等所有路 READY，再 seek 回原位置；后续统一恢复由位置循环接管。 */
-    private fun restorePositionAfterReload(positionMs: Long, detachedPositions: Map<String, Long> = emptyMap()) {
-        if (selectedUris.isEmpty()) return
-        // 快速连续重建（解码切换/换源）时，旧轮询任务会把旧位置写入新播放器
-        restorePositionJob?.cancel()
-        restorePositionJob = lifecycleScope.launch {
-            // 窗口 15s：restoreSession 的恢复轮询与媒体准备异步任务并发——大文件元数据/prepare
-            // 超 5s 时旧窗口到点作废（1204 日志实锤：恢复从未落位、从 0 起播），5s 不够用
-            val deadline = SystemClock.elapsedRealtime() + 15_000L
-            while (SystemClock.elapsedRealtime() < deadline) {
-                val allReady = players.take(selectedUris.size).all { it.playbackState == Player.STATE_READY }
-                if (allReady) {
-                    RuntimeLog.log("resume:seekTo pos=$positionMs detached=${detachedPositions.keys}")
-                    // 独立路并入对齐链路：先登记落位目标，随下面 seekTo 同一拍派发。
-                    // 旁路直接 seek 会让独立路比同步路晚 601ms 出画面（11:49 日志实锤）
-                    coordinator.queueDetachedPositions(detachedPositions, nowMs = SystemClock.elapsedRealtime())
-                    coordinator.seekTo(positionMs, resume = isPlaying, nowMs = SystemClock.elapsedRealtime())
-                    // 恢复定位落位完成：之后 saveSession 写真实位置
-                    resumeStoredPositions = null
-                    resumeStoredDetached = null
-                    return@launch
-                }
-                delay(50L)
-            }
-            // 超时未落位：清掉暂存，否则之后所有 saveSession 都把这份过期快照写进磁盘。
-            // 真落位失败才少见（15s 窗口）：日志留证，下次日志直接判定卡在哪
-            RuntimeLog.log(
-                "resume:timeout pos=$positionMs states=${players.take(selectedUris.size).map { it.playbackState }}",
-            )
-            resumeStoredPositions = null
-            resumeStoredDetached = null
-        }
-    }
-
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         RuntimeLog.log(
@@ -3090,57 +2986,6 @@ class MainActivity : ComponentActivity() {
         sourceSeekPreviewSource = sourceId
     }
 
-    private fun previewSourceSeek(sourceId: String, positionMs: Long) {
-        val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return
-        val uri = selectedUris.getOrNull(index) ?: return
-        sourceSeekPreviewSource = sourceId
-        showSourceSeekPreview = true
-        val label = sourceRoles.getOrNull(index)?.let { role ->
-            when (role) {
-                SourceRole.REF -> "参考"
-                SourceRole.UNASSIGNED -> null
-                else -> role.label
-            }
-        } ?: "视频 ${index + 1}"
-        // 缓存命中立即显示，拖过的位置秒出预览，不等异步提取
-        seekPreviewCache.get(SeekPreviewKey.from(listOf(uri.toString()), positionMs))?.let { sourceSeekPreview = it }
-        seekPreviewRequests.trySend(
-            SeekPreviewRequest(++seekPreviewRequestId, seekGestureId, listOf(uri), listOf(label), positionMs),
-        )
-    }
-
-    private fun sourceSeekCommit(sourceId: String, positionMs: Long) {
-        if (coordinator.isSourceDetached(sourceId)) {
-            // 独立（detached）路拖进度条：仅该路定位，不碰同步集合——否则全局 seek 只作用于
-            // 同步路不动独立路（进度条不响应）却把其余路拉去对齐（缓冲/定位中）。
-            coordinator.seekSource(sourceId, positionMs, SystemClock.elapsedRealtime())
-        } else if (allSourcesAsync) {
-            // 异步档：仅本路脱同步定位，其余路不动
-            coordinator.seekSource(sourceId, positionMs, SystemClock.elapsedRealtime())
-        } else {
-            // 同步档：以被拖路面为锚——拖动值=该路面实际位置，换算逻辑=拖值−该路偏移，
-            // 使被拖路面正好落到用户拖的点 t，其余路面 (t−offset)+各自offset 看齐被拖画面
-            // （REF 路 offset=0，行为与“拖逻辑轴”一致）
-            val offset = offsetsMs[sourceId] ?: 0L
-            seek((positionMs - offset).coerceAtLeast(0L), resume = isPlaying)
-        }
-        clearSourceSeekPreview()
-    }
-
-    private fun sourceSeekEnd(sourceId: String) = clearSourceSeekPreview()
-
-    private fun sourceSeekCancel(sourceId: String) {
-        seekGestureId += 1L
-        seekPreviewRequestId += 1L
-        clearSourceSeekPreview()
-    }
-
-    private fun clearSourceSeekPreview() {
-        showSourceSeekPreview = false
-        sourceSeekPreview = null
-        sourceSeekPreviewSource = null
-    }
-
     /**
      * 打开设置整屏页：暂停全部播放器但**记住进页前的播放意图**，关页后恢复。
      *
@@ -3197,101 +3042,6 @@ class MainActivity : ComponentActivity() {
             settingsResumePlayback = false
             togglePlayback()
         }
-    }
-
-    private fun togglePlayback() {
-        if (mediaPreparationPending) {
-            statusMessage = "视频仍在准备，请稍候"
-            return
-        }
-        val shouldPlay = !anySourcePlayingState
-        isPlaying = shouldPlay
-        if (!shouldPlay) {
-            playCommandIssued = false
-            // 工具栏按钮文案是「暂停全部」：含独立路。单路入口（双击中央/该格播放键）
-            // 走 toggleSyncPlayback（只作用同步集合），两者语义不同，不要合并。
-            coordinator.pauseAll()
-        } else {
-            val activeRange = players.take(selectedUris.size)
-            val allEnded = activeRange.isNotEmpty() && activeRange.all { it.playbackState == Player.STATE_ENDED }
-            logicalPositionMs = if (allEnded) 0L else PlaybackAction.playPosition(logicalPositionMs, durationMs)
-            if (allEnded) {
-                // 全部播完后重播：ENDED 路的 readyStates 已被置 false（READY 才为 true），
-                // allActiveSourcesReady() 恒 false，直接 playAt 会死锁在「等待准备」——
-                // 改走 seek 链：seekTo 让 ENDED 路离开 ENDED，READY 后统一恢复播放
-                playCommandIssued = false
-                seek(0L)
-            } else if (activeRange.any { it.playbackState == Player.STATE_ENDED } && allSourcesAsync) {
-                // 异步档部分路已播完 + 按全局播放：ENDED 路各自回 0 重播，未完的照常续播。
-                // 同步档不走此分支（短路等全局播完的语义不变，点短路画面可单独重看）
-                val now = SystemClock.elapsedRealtime()
-                playCommandIssued = true
-                activeRange.forEachIndexed { i, p ->
-                    if (p.playbackState == Player.STATE_ENDED) coordinator.replaySource("video-$i", now)
-                    else if (!p.isPlaying) p.play()
-                }
-            } else if (allActiveSourcesReady()) {
-                playCommandIssued = true
-                // 与上面 pauseAll 对称：工具栏起播含独立路（「播放全部」）
-                coordinator.playAt(logicalPositionMs, SystemClock.elapsedRealtime())
-            } else {
-                statusMessage = "等待所有视频准备完成"
-            }
-        }
-    }
-
-    /**
-     * 用户手势/单格按钮的全局播放暂停：**只作用同步集合**，独立路不受影响。
-     *
-     * 与工具栏 [togglePlayback] 的区别（用户报障「同步档双击传导到独立视频」）：
-     *  · 工具栏按钮文案是「播放全部/暂停全部」→ [togglePlayback]，含独立路；
-     *  · 双击画面中央 / 单格播放键是**对这一格的动作** → 本方法，独立路各有自己的播放态。
-     *
-     * 长按变速早已收进同步集合（setSyncSpeedsTo），播放/暂停不收就会仍呈传导。
-     */
-    private fun toggleSyncPlayback() {
-        if (mediaPreparationPending) {
-            statusMessage = "视频仍在准备，请稍候"
-            return
-        }
-        val shouldPlay = !coordinator.anySyncSourcePlaying()
-        isPlaying = shouldPlay
-        if (!shouldPlay) {
-            playCommandIssued = false
-            coordinator.pauseSync()
-        } else {
-            val activeRange = players.take(selectedUris.size)
-            val allEnded = activeRange.isNotEmpty() && activeRange.all { it.playbackState == Player.STATE_ENDED }
-            if (allEnded) {
-                playCommandIssued = false
-                seek(0L)
-            } else if (allActiveSourcesReady()) {
-                playCommandIssued = true
-                coordinator.playAtSync(logicalPositionMs, SystemClock.elapsedRealtime())
-            } else {
-                statusMessage = "等待所有视频准备完成"
-            }
-        }
-    }
-
-    private fun allActiveSourcesReady(): Boolean =
-        com.guanlan.compare.playback.PlaybackStartPolicy.canStart(readySourcesRequiredForPlay, readyStates)
-
-    /** 解码上下文：从最近一次遥测快照取解码器/硬软解/渲染fps/丢失帧 —— buffer/heartbeat 诊断共用 */
-    private fun decCtx(sourceId: String): String {
-        val t = playbackTelemetry[sourceId]
-        val dec = t?.decoderName?.substringAfterLast('.')?.takeLast(18) ?: "-"
-        val hw = when (t?.isHardwareDecoder) { true -> "硬"; false -> "软"; else -> "-" }
-        val fps = t?.renderedFps?.let { "%.0f".format(it) } ?: "-"
-        val lost = t?.let { it.droppedFrames + it.skippedFrames } ?: -1L
-        return "dec=$dec hw=$hw fps=$fps lost=$lost"
-    }
-
-    /** 转圈可见性 = 播放意图 && 非 seek（含轻量步进收敛窗）——与 BufferingIndicatorPolicy 同源 */
-    private fun spinnerVisible(): Boolean {
-        val seekActive = isSeeking ||
-            SystemClock.elapsedRealtime() - lastStepSeekAtMs < StepSeekConvergeWindowMs
-        return isPlaying && !seekActive
     }
 
     /**
@@ -3485,9 +3235,9 @@ class MainActivity : ComponentActivity() {
     /** 连发 burst 冻结窗（毫秒）：burst（距上次步进<600ms）时置 now+600，单点置 0；徽章只在窗内显示定位中 */
     private var stepFreezeUntil = 0L
     /** 轻量步进 seek 收敛窗时长：seekTo 重定位到 READY 的窗口，期间当 isSeeking 抑制转圈/自动隐藏 */
-    private val StepSeekConvergeWindowMs = 1200L
+    internal val StepSeekConvergeWindowMs = 1200L
     /** 最近一次轻量步进 seek 时刻 */
-    private var lastStepSeekAtMs = 0L
+    internal var lastStepSeekAtMs = 0L
     private val rapidStepTargets = mutableMapOf<String, Long>()
 
     private fun stepTargetFor(key: String, current: Long, direction: Long, durationMs: Long): Long {
@@ -3586,52 +3336,13 @@ class MainActivity : ComponentActivity() {
             ?.refreshRate
             ?: 60f
 
-    private fun seek(positionMs: Long) {
+    internal fun seek(positionMs: Long) {
         seek(positionMs, isPlaying)
     }
 
-    private fun seek(positionMs: Long, resume: Boolean) {
+    internal fun seek(positionMs: Long, resume: Boolean) {
         logicalPositionMs = positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
         coordinator.seekTo(logicalPositionMs, resume = resume, nowMs = SystemClock.elapsedRealtime())
-    }
-
-    private fun startSeekPreviewWorker() {
-        seekPreviewJob = lifecycleScope.launch(Dispatchers.IO) {
-            for (request in seekPreviewRequests) {
-                var currentRequest = request
-                while (true) {
-                    val newerRequest = seekPreviewRequests.tryReceive().getOrNull() ?: break
-                    currentRequest = newerRequest
-                }
-                val sessionKey = currentRequest.uris.joinToString("|")
-                if (seekPreviewSession == null || seekPreviewSessionKey != sessionKey) {
-                    seekPreviewSession?.close()
-                    seekPreviewSession = runCatching {
-                        SeekPreviewExtractor.Session(
-                            this@MainActivity,
-                            currentRequest.uris,
-                            currentRequest.labels,
-                            // 单路预览 Popup 展示更大，清晰度同步提高：单路 1280 / 多路 640（一帧/路，内存可接受）
-                            maxWidth = if (currentRequest.uris.size == 1) 1280 else 640,
-                        )
-                    }.getOrNull()
-                    seekPreviewSessionKey = sessionKey
-                }
-                val key = SeekPreviewKey.from(
-                    currentRequest.uris.map { it.toString() },
-                    currentRequest.positionMs,
-                )
-                val preview = seekPreviewCache.get(key) ?: seekPreviewSession?.extract(currentRequest.positionMs)
-                    ?.also { seekPreviewCache.put(key, it) }
-                withContext(Dispatchers.Main) {
-                    // 只在拖动中且手势未取消时显示提取结果；
-                    // 手势结束或点击场景不写状态，避免预览图一闪而逝。
-                    if (showSourceSeekPreview && currentRequest.gestureId == seekGestureId && preview != null) {
-                        sourceSeekPreview = preview
-                    }
-                }
-            }
-        }
     }
 
     private fun updateOffset(sourceId: String, offsetMs: Long) {
@@ -3651,7 +3362,7 @@ class MainActivity : ComponentActivity() {
         durationMs = ReferenceTimeline.durationMs(referenceSource, durations)
     }
 
-    private fun currentEvidencePositionMs(): Long =
+    internal fun currentEvidencePositionMs(): Long =
         if (appDestination == AppDestination.INSPECT) inspectionPositionMs else logicalPositionMs
 
     private fun clearInspectionEvidence() {
@@ -3845,269 +3556,6 @@ class MainActivity : ComponentActivity() {
                 ) {
                     statusMessage = if (saved) OperationFeedback.DIFFERENCE_FRAME.success else OperationFeedback.DIFFERENCE_FRAME.failure
                 }
-                isFrameOperationRunning = false
-                activeOperation = null
-            }
-        }
-    }
-
-    /**
-     * 内存**归因**读数（每心跳一行）。
-     *
-     * 崩溃报告只有崩溃那一瞬的 footprint：`Failed to allocate a 40 byte allocation ...
-     * <1% of heap free after GC` 说明堆被**存活对象**占满，但看不出占的是哪一类。
-     * 本机无 Profiler，这里用系统自带的分类统计直接给答案：
-     * - `graphics` 大 → 位图/Surface（预览帧、缩略图、PlayerView 表面）；
-     * - `java` 大 → 堆对象（无界集合/状态）；
-     * - `native` 大 → 解码器与原生缓冲（ExoPlayer/MediaCodec）；
-     * - `a11y` 打开 → Compose 每帧给整棵语义树建快照（崩溃点正在 `updateSemanticsNodesCopyAndPanes`）。
-     */
-    private fun memoryAttributionLine(playerCount: Int): String {
-        val info = android.os.Debug.MemoryInfo()
-        runCatching { android.os.Debug.getMemoryInfo(info) }
-        fun stat(key: String) = info.getMemoryStat(key).toLongOrNull()?.div(1024) ?: -1L
-        val accessibility = runCatching {
-            (getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)
-                ?.isEnabled == true
-        }.getOrDefault(false)
-        val previewBytes = seekPreviewCache.approximateByteCount() shr 20
-        val thumbBytes = HomeScreenThumbnailCacheSize() shr 20
-        // logQ=写盘队列积压：日志开着时这是 Java 堆增长的直接嫌疑（无界队列 + 每行一次文件开关）
-        val logQueue = com.guanlan.compare.diagnostics.RuntimeLog.queueDepth()
-        return "mem pss=${info.totalPss shr 10}M java=${stat("summary.java-heap")}M logQ=$logQueue " +
-            "native=${stat("summary.native-heap")}M graphics=${stat("summary.graphics")}M " +
-            "code=${stat("summary.code")}M a11y=$accessibility " +
-            "preview=${previewBytes}M thumb=${thumbBytes}M players=$playerCount"
-    }
-
-    /** 缩略图 LruCache 占用（MB）：与预览帧并列，用来分辨是哪一类位图在涨。 */
-    private fun HomeScreenThumbnailCacheSize(): Long =
-        com.guanlan.compare.feature.home.ThumbnailCache.byteCount()
-
-    private fun exportCrashReport() {
-        if (exportInFlight) return
-        val report = crashReporter.exportableReport()
-        // 用与弹窗显示一致的文件名（弹窗显示的就是这个路径）
-        val name = crashReportFileName
-        if (report.isBlank()) {
-            statusMessage = "无崩溃记录（本次未捕获系统级异常退出）"
-            return
-        }
-        exportInFlight = true
-        lifecycleScope.launch(Dispatchers.Main) {
-            val path = writeToDownloads(name, report)
-            // 反馈必须走设置 Dialog 自己的 exportFeedback（Dialog 窗口内的 AlertDialog）。
-            // 写 statusMessage 不行：它的宿主 TopLevelSnackbarHost 是 Popup，层级低于
-            // Dialog 窗口（AGENTS 已记），设置页开着时提示被整个盖住等于没提示。
-            if (path != null) {
-                // 导出后清报告：否则同一份旧报告每次导出都跟着带，把「这次有没有崩」
-                // 淹没（真机上连续几轮导出的都是同一条 15:35 的旧报告）。
-                crashReporter.clear()
-                crashReportAvailable = false
-                // 换新文件名：下一次导出是一个新路径（弹窗显示的那个）
-                crashReportFileName = newCrashReportName()
-            }
-            exportInFlight = false
-            exportFeedback = if (path != null) {
-                "崩溃报告已导出（记录已清除）\n完整路径：$path"
-            } else {
-                "崩溃报告导出失败"
-            }
-        }
-    }
-
-    /**
-     * 写到 Download/，返回可照抄的绝对路径（挂起在 IO 线程）。
-     *
-     * 必须回读 DisPLAY_NAME 而不是用请求名拼路径：MediaStore 遇到同名会自动改名
-     * （追加 "(1)"），拼出来的路径指向一个不存在的文件。
-     */
-    private suspend fun writeToDownloads(name: String, content: String): String? =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                }
-                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: return@runCatching null
-                contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) }
-                exportedFilePath(uri, name)
-            }.getOrNull()
-        }
-
-    @Suppress("DEPRECATION")
-    private fun exportedFilePath(uri: Uri, fallbackName: String): String {
-        val actualName = runCatching {
-            contentResolver.query(
-                uri,
-                arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
-                null,
-                null,
-                null,
-            )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-        }.getOrNull() ?: fallbackName
-        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        return File(downloads, actualName).absolutePath
-    }
-
-
-    fun exportRuntimeLog() {
-        if (exportInFlight) return
-        val runtimeLog = com.guanlan.compare.diagnostics.RuntimeLog
-        val buffered = runtimeLog.bufferedCount()
-        val dropped = runtimeLog.droppedCount()
-        exportSeq++
-        // 文件名带会话序号：同一分钟内导多份时靠时间戳分不出哪份是「复现卡顿那次」
-        val name = "guanlan-runtime-log_" +
-            SimpleDateFormat("MMdd-HHmm", Locale.US).format(Date()) + "_" + exportSeq + ".txt"
-        val content = buildString {
-            appendLine("观澜运行日志 ${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_TYPE}")
-            appendLine(runtimeLogContextHeader())
-            appendLine("--- 日志完整性 ---")
-            appendLine("本次缓冲 $buffered 行（上限 ${runtimeLog.CAP}）；丢弃 $dropped 行")
-            if (dropped > 0) {
-                appendLine("⚠ 有丢行：队列积压或缓冲溢出，更早的行已被冲掉，因果链可能不完整")
-            }
-            appendLine("注意：日志不跨重启（每次启动清空），且只保留最近约 10.7 分钟")
-            appendLine("--- 运行日志 ---")
-            appendLine(runtimeLog.dump())
-            // 用 exportableReport：native 崩溃/低内存被杀没有 Java 栈，回落系统级退出摘要
-            crashReporter.exportableReport().takeIf { it.isNotBlank() }?.let { report ->
-                appendLine("--- 崩溃报告 ---")
-                appendLine(report)
-            }
-        }
-        // 导出运行日志也清掉崩溃报告：不加这一步时，旧报告会随每一份运行日志反复出现，
-        // 把「这次有没有崩」淹没（连续几份日志里的都是同一条 15:35 的旧报告，
-        // 而清逻辑原先只挂在「导出崩溃报告」那条路上，那条路你从没走过）。
-        val clearedCrashReport = crashReportAvailable
-        if (crashReportAvailable) {
-            crashReporter.clear()
-            crashReportAvailable = false
-        }
-        exportInFlight = true
-        // 落到 Download/ 固定目录（原走分享选择器，落点每次不定，脚本取不到）
-        lifecycleScope.launch(Dispatchers.Main) {
-            val path = writeToDownloads(name, content)
-            runtimeLog.clear()
-            exportInFlight = false
-            exportFeedback = if (path != null) {
-                buildString {
-                    appendLine("运行日志已导出（$buffered 行，记录已清除）")
-                    if (clearedCrashReport) appendLine("崩溃报告一并清除")
-                    append("完整路径：$path")
-                }
-            } else {
-                "运行日志导出失败"
-            }
-        }
-    }
-
-    /** 导出头：设备/系统/会话上下文，让日志脱离手机也能读因果 */
-    private fun runtimeLogContextHeader(): String {
-        val b = StringBuilder()
-        b.appendLine("设备: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL +
-            " (" + android.os.Build.VERSION.RELEASE + " API " + android.os.Build.VERSION.SDK_INT + ")")
-        // 包标识：versionName + 安装时间——每次覆盖安装都会变，日志一眼判定新旧包（旧包排查成本过高）
-        runCatching {
-            val info = packageManager.getPackageInfo(packageName, 0)
-            val installed = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.CHINA)
-                .format(java.util.Date(info.lastUpdateTime))
-            b.appendLine("包: v" + info.versionName + " (" + info.versionCode + ") · " + BuildConfig.BUILD_TYPE + " · 安装于 " + installed)
-        }
-        b.appendLine("布局: $displayMode · 异步: $allSourcesAsync · 音频: 全部出水 · " +
-            "速度: " + "%.1f".format(playbackSpeed) + "x · 长按: " + "%.1f".format(holdSpeed) + "x")
-        b.appendLine("参考路: $referenceSource · 方向: $screenOrientationPref · 工具栏自动循环: " + if (autoReplay) "开" else "关")
-        b.appendLine("解码: ${decoderMode.label} · 步进: ${if (stepMode == com.guanlan.compare.playback.StepMode.TIME) "${stepMs}ms" else "${stepFrames}帧/参考帧"} · A-B循环: ${activeLoopRange?.let { "[${it.startMs},${it.endMs}]" } ?: "关"}")
-        b.appendLine("会话:")
-        selectedUris.forEachIndexed { i, uri ->
-            val m = videoMetadata[uri.toString()]
-            val dim = if (m != null) "${m.width}x${m.height} ${m.dynamicRange}" else "?"
-            val fps = m?.frameRate?.let { "%.1f".format(it) + "fps" } ?: "?"
-            b.appendLine("  video-$i ${m?.displayName ?: "?"} $dim $fps ${m?.codecString ?: ""}")
-        }
-        return b.toString()
-    }
-
-    private fun saveObservation() {
-        if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
-        val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
-        val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: return
-        val referenceUri = selectedUris.getOrNull(referenceIndex) ?: return
-        val targetUri = selectedUris.getOrNull(targetIndex) ?: return
-        val positionMs = if (frameInspectionPair != null) frameInspectionPositionMs else currentEvidencePositionMs()
-        val selectedRoi = roiRect?.toNormalizedRoi()
-        val selectedRoiRect = roiRect?.let { android.graphics.RectF(it) }
-        val selectedAlignmentMode = alignmentMode
-        val selectedInspectionMode = inspectionMode
-        val selectedReferenceSource = referenceSource
-        val selectedTargetSource = analysisTargetSource ?: return
-        val cachedPair = frameInspectionPair
-        val selectedMetrics = analysisMetricSnapshot
-        val selectedPerformanceOverlayEnabled = performanceOverlayEnabled
-        val selectedPerformanceStates = performanceStates.toMap()
-        val selectedDecoderLabel = decoderMode.label
-        val referenceMetadata = videoMetadata[referenceUri.toString()]
-        val targetMetadata = videoMetadata[targetUri.toString()]
-        isFrameOperationRunning = true
-        activeOperation = OperationFeedback.OBSERVATION
-        lifecycleScope.launch(Dispatchers.IO) {
-            val saved = runCatching {
-                val pair = cachedPair ?: FramePairExtractor.extract(
-                    this@MainActivity,
-                    referenceUri,
-                    targetUri,
-                    positionMs,
-                    selectedAlignmentMode,
-                ) ?: return@runCatching false
-                val matchingMetrics = selectedMetrics?.forObservation(
-                    positionMs = positionMs,
-                    referenceSource = selectedReferenceSource,
-                    compareSource = selectedTargetSource,
-                    roi = selectedRoi?.let(::roiKey),
-                    alignmentMode = selectedAlignmentMode.name,
-                )
-                val performanceLabel = if (selectedPerformanceOverlayEnabled) {
-                    val referenceState = selectedPerformanceStates[selectedReferenceSource]
-                    val targetState = selectedPerformanceStates[selectedTargetSource]
-                    "REF 平均 ${referenceState?.averageActualFps?.let { "%.1f".format(it) } ?: "--"}fps / 掉帧 ${referenceState?.totalDroppedFrames ?: 0} · " +
-                        "CMP 平均 ${targetState?.averageActualFps?.let { "%.1f".format(it) } ?: "--"}fps / 掉帧 ${targetState?.totalDroppedFrames ?: 0}"
-                } else {
-                    null
-                }
-                val exportReference = ObservationPngComposer.downscale(pair.reference)
-                val exportTarget = ObservationPngComposer.downscale(pair.target)
-                val composed = ObservationPngComposer.compose(
-                    reference = exportReference,
-                    compare = exportTarget,
-                    roi = selectedRoiRect,
-                    difference = if (selectedInspectionMode == InspectionMode.HEATMAP) {
-                        HeatmapGenerator.create(exportReference, exportTarget, selectedRoi)
-                    } else {
-                        DifferenceImageGenerator.create(exportReference, exportTarget)
-                    },
-                    metadata = ObservationEvidenceMetadata.summary(
-                        positionMs = positionMs,
-                        referenceLabel = "${referenceMetadata?.displayName ?: "未命名视频"} · ${VideoMetadataLabel.format(referenceMetadata?.width ?: 0, referenceMetadata?.height ?: 0, referenceMetadata?.mimeType, referenceMetadata?.frameRate, referenceMetadata?.bitrateBps).ifEmpty { "未知规格" }}",
-                        compareLabel = "${targetMetadata?.displayName ?: "未命名视频"} · ${VideoMetadataLabel.format(targetMetadata?.width ?: 0, targetMetadata?.height ?: 0, targetMetadata?.mimeType, targetMetadata?.frameRate, targetMetadata?.bitrateBps).ifEmpty { "未知规格" }}",
-                        mode = selectedInspectionMode.label,
-                        roiLabel = selectedRoi?.let(::roiKey),
-                        metrics = matchingMetrics,
-                        performanceLabel = performanceLabel,
-                        decoderLabel = selectedDecoderLabel,
-                    ),
-                )
-                composed?.let {
-                    ObservationPngComposer.save(this@MainActivity, it, positionMs, referenceMetadata?.displayName)
-                } == true
-            }.getOrElse { error ->
-                crashReporter.record("observation:save ${error.stackTraceToString()}")
-                false
-            }
-            withContext(Dispatchers.Main) {
-                statusMessage = if (saved) OperationFeedback.OBSERVATION.success else OperationFeedback.OBSERVATION.failure
                 isFrameOperationRunning = false
                 activeOperation = null
             }
@@ -4436,9 +3884,9 @@ class MainActivity : ComponentActivity() {
         return "%02d:%02d.%03d".format(minutes, seconds, millis)
     }
 
-    private fun android.graphics.RectF.toNormalizedRoi(): NormalizedRoi =
+    internal fun android.graphics.RectF.toNormalizedRoi(): NormalizedRoi =
         NormalizedRoi(left, top, right, bottom)
 
-    private fun roiKey(roi: NormalizedRoi): String =
+    internal fun roiKey(roi: NormalizedRoi): String =
         listOf(roi.left, roi.top, roi.right, roi.bottom).joinToString(",") { "%.4f".format(it) }
 }
