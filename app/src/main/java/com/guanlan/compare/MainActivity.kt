@@ -2325,6 +2325,10 @@ class MainActivity : ComponentActivity() {
                     }.onFailure { crashReporter.record("load:video-$index ${it.stackTraceToString()}") }
                 }
             }
+            // 进入播放页即自动播放：**必须**放在媒体项设置之后。
+            // 放早（例如会话应用那一刻）会让旧会话残留的播放器先满足
+            // 「READY 且用户想播」而一起出声 —— player listener 的起播判据正是这两条。
+            isPlaying = true
             if (uris.size >= 3) {
                 if (decoderMode == DecoderMode.HARDWARE) {
                     val maxDecoders = withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -3351,7 +3355,6 @@ class MainActivity : ComponentActivity() {
         // 这里只落「播放态 + 逻辑位 + 撤销气泡」，并让 restorePositionAfterReload 做一次
         // settle 确认（起播位置已经在 setMediaItem 定好，这一步是幂等兜底）。
         restoreStart?.let { start ->
-            isPlaying = session.lastPlaying
             // 工具栏自动循环随「回到上次播放状态」一并恢复（上次开了循环，重进还是开）
             autoReplay = session.autoReplay
             // 工具栏布局随会话恢复（用户排好的顺序不该每次开 App 回到默认）

@@ -94,7 +94,13 @@ internal fun MainActivity.allActiveSourcesReady(): Boolean =
 /** 解码上下文：从最近一次遥测快照取解码器/硬软解/渲染fps/丢失帧 —— buffer/heartbeat 诊断共用 */
 internal fun MainActivity.decCtx(sourceId: String): String {
     val t = playbackTelemetry[sourceId]
-    val dec = t?.decoderName?.substringAfterLast('.')?.takeLast(18) ?: "-"
+    // 只取最后一段的话所有解码器都显示成 "decoder"，等于没记：
+    // 去掉末尾的 .decoder/.secure，保留能区分的实现前缀（c2.qti.hevc / OMX.qcom.video.decoder.avc）
+    val dec = t?.decoderName
+        ?.removeSuffix(".secure")
+        ?.removeSuffix(".decoder")
+        ?.takeLast(28)
+        ?: "-"
     val hw = when (t?.isHardwareDecoder) { true -> "硬"; false -> "软"; else -> "-" }
     val fps = t?.renderedFps?.let { "%.0f".format(it) } ?: "-"
     val lost = t?.let { it.droppedFrames + it.skippedFrames } ?: -1L
