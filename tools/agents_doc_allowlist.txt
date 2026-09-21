@@ -16,6 +16,10 @@ targetAbi
 # —— Gradle / Android 官方 API 名（本项目未直接引用，只在文档里指认）——
 MediaCodecVideoDecoderFactory
 
+# —— media3 官方类名（本项目只在文档里指认「为什么不用它」，未直接引用）——
+MediaParserExtractorAdapter
+ProgressiveMediaExtractor
+
 # —— media3 LoadControl 的官方参数名 ——
 minBuffer
 maxBuffer
@@ -23,6 +27,9 @@ bufferForPlayback
 bufferForPlaybackAfterRebuffer
 
 # —— 已删除的符号：文档里合法出现（回顾「它删了什么」），但不得当作现役引用 ——
+# DolbyVisionFormatRewriter：2026-09-21 随「方案 A」删除（TS 的 DV 改由 media/ts/ 的解析链接管）。
+# 同时在 agents_doc_check.sh 的 BLACKLIST 里登记，防止它被当成现役引用写回来。
+DolbyVisionFormatRewriter
 
 # —— ABI 名 ——
 x86

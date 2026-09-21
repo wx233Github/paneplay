@@ -35,8 +35,10 @@ trap 'rm -rf "$tmp"' EXIT
 # SettingsDialogLayoutTest 同文件，按文件名判会假红）。
 while read -r t; do
     [ -z "$t" ] && continue
-    if find app/src -name "$t.kt" | grep -q .; then continue; fi
-    if grep -rqE "class[[:space:]]+$t\b" --include=*.kt app/src; then continue; fi
+    # 源码语言两种都扫：media/ts/ 下的杜比视界 fork 是 .java（逐字对齐 media3 上游），
+    # 只扫 .kt 会把它们当成「不存在的类」（2026-09-21 踩过）。
+    if find app/src -name "$t.kt" -o -name "$t.java" | grep -q .; then continue; fi
+    if grep -rqE "class[[:space:]]+$t\b" --include=*.kt --include=*.java app/src; then continue; fi
     if [ -f "$ALLOW" ] && grep -qxF "$t" "$ALLOW"; then continue; fi   # 已删测试的回顾性引用走白名单
     bad "文档引用的测试不存在：$t"
 done < <(cat "${DOCS[@]}" | grep -oE '`[A-Z][A-Za-z0-9_]*Test`'  | tr -d '`' | sort -u)
@@ -44,7 +46,7 @@ done < <(cat "${DOCS[@]}" | grep -oE '`[A-Z][A-Za-z0-9_]*Test`'  | tr -d '`' | s
 # ── 2. 反引号里的标识符必须能在源码里找到 ─────────────────────
 # 白名单放外部工具/系统名/Gradle 配置等本就不在 app/src 的东西。
 cat "${DOCS[@]}" | grep -oE '`[A-Za-z_][A-Za-z0-9_.]{2,}`'  | tr -d '`' | sort -u > "$tmp/doc_ids"
-grep -rhoE '[A-Za-z_][A-Za-z0-9_]*' --include=*.kt app/src | sort -u > "$tmp/code_ids"
+grep -rhoE '[A-Za-z_][A-Za-z0-9_]*' --include=*.kt --include=*.java app/src | sort -u > "$tmp/code_ids"
 if [ -f "$ALLOW" ]; then
     grep -vE '^\s*(#|$)' "$ALLOW" | sed 's/[[:space:]]*#.*//' | grep -vE '^\s*$' | sort -u > "$tmp/allow" || true
 else
@@ -86,7 +88,7 @@ done <<'TABLE'
 目标缓冲字节|16MB/路|MainActivityPlayers.kt|setTargetBufferBytes\(16 \* 1024 \* 1024\)
 加载检查间隔|32KB|MainActivityPlayers.kt|setContinueLoadingCheckIntervalBytes\(32 \* 1024\)
 帧率跟随关闭|VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF|MainActivityPlayers.kt|setVideoChangeFrameRateStrategy\(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF\)
-音频变速走混音器|setEnableAudioTrackPlaybackParams\(true\)|playback/DecoderMode.kt|setEnableAudioTrackPlaybackParams\(true\)
+音频改速|setEnableAudioOutputPlaybackParameters\(false\)|playback/DecoderMode.kt|setEnableAudioOutputPlaybackParameters\(false\)
 纠偏进阈|120ms|playback/SyncCorrection.kt|ENTER_CORRECTION_MS = 120L
 纠偏出阈|40ms|playback/SyncCorrection.kt|EXIT_CORRECTION_MS = 40L
 改速驻留|700ms|playback/PlaybackCoordinator.kt|DRIFT_SPEED_DWELL_MS = 700L
@@ -133,6 +135,7 @@ onResetPerformance
 audioSourceAfterReferenceChange
 holdNavigationMode
 holdIsFastForward
+DolbyVisionFormatRewriter
 BLACKLIST
 
 # ── 4. 方案存档（docs/plans/）：只查「会让人照抄出跑不通命令」的两类 ──
@@ -161,8 +164,8 @@ done
 # 4b. plans/ 点名的测试类必须存在（判据与第 1 段一致，含白名单兜底）
 while read -r t; do
     [ -z "$t" ] && continue
-    if find app/src -name "$t.kt" | grep -q .; then continue; fi
-    if grep -rqE "class[[:space:]]+$t\b" --include=*.kt app/src; then continue; fi
+    if find app/src -name "$t.kt" -o -name "$t.java" | grep -q .; then continue; fi
+    if grep -rqE "class[[:space:]]+$t\b" --include=*.kt --include=*.java app/src; then continue; fi
     if [ -f "$ALLOW" ] && grep -qxF "$t" "$ALLOW"; then continue; fi
     bad "plans/ 引用的测试不存在：$t"
 done < <(grep -oE '`[A-Z][A-Za-z0-9_]*Test`' "$plans_txt" | tr -d '`' | sort -u)

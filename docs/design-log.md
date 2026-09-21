@@ -911,3 +911,75 @@ t=900  onAnimationEnd → onDone() = performBack()
 
 **回归保护**：面板分组标题与工具栏标签都没有测试钉住（已 grep 确认），
 所以本次只改了文案；`docs/rules-ui.md` 的工具栏顺序清单同步更新。
+
+## 2026-09-21 杜比视界 TS 偏绿 + media3 1.11 爆音：两条根因与方案 A
+
+**症状（用户报障，按出现顺序）**：
+
+| 报障 | 说明 |
+|---|---|
+| TS 杜比视界画面偏绿 | MP4 正常，`.ts` 偏绿；且**旧版两者都不正常**，所以不是本轮引入的回归 |
+| 两路爆音 | 「特定时间段、两路都有」，1.8.1 无此现象 |
+| TS 无项目库缩略图 | 用户同意暂缓（`thumb:null ... stage=init`） |
+
+**爆音根因 = media3 升级本身，不是项目代码**。项目音频代码与 1.8.1 时代**逐字节相同**（只差包名），
+升到 1.11 后出现爆音。1.11.x 里 `setEnableAudioTrackPlaybackParams` 已废弃、只是转发到
+`setEnableAudioOutputPlaybackParameters`，音频管线同时被重做（`AudioSink.configure` 参数改 data class、
+`AudioProcessor` 感知 seek、PCM 缓冲默认固定 500ms）。关掉该开关即消失 —— 同一个开关在两代实现下行为不同。
+→ 现行值 `setEnableAudioOutputPlaybackParameters(false)`，见 `docs/rules-playback.md`「音频」三项配套。
+
+**偏绿根因 = 容器解析层，不是解码器层**。真机日志把 mime / codecs / 解码器三者逐一排除：
+
+- `malformed` TS 的视频轨对系统 `MediaExtractor` **根本不可见**（`meta:novideo seg=.../Dolby OnOff.ts tracks=1`）；
+- 靠自写 PMT 探针才拿到 profile 5 / level 6（`dv:probe ... via=b0`）；
+- 一旦把 mime、codecs、解码器**全部**对齐到 DV（`video:format src=video-0 mime=video/dolby-vision codecs=dvhe.05.06`、
+  `buffer:end ... dec=c2.qti.dv hw=硬`），**仍然偏绿**，且唯一残留差异是色彩未设（`transfer=null space=null`）。
+
+精确定位在 media3 真源（解包 1.11.1 的 sources jar 逐行读）：
+`H265Reader.SampleReader.isVclBodyNalUnit(int)` 是 `nalUnitType < 32 || nalUnitType == 40`，
+于是杜比 RPU（NAL 62）与增强层（NAL 63）**既不算画面体也不算前缀**，被排除在样本之外。
+仪表实证：600 个样本 `written` 比 `committed` 多 432,299 字节 ≈ 587 个 RPU（≈736 B/帧）。
+MP4 路不受影响 —— 它从样本表读整段样本，不经这套 NAL 分类。**该实现 1.8.1 与 1.11.1 逐字节相同**，
+所以升级解决不了它（上游 commit `5e2e577 Fix Dolby Vision NAL unit handling` 只改了 `NalUnitUtil.isNalUnitSei`，没碰这个分类）。
+
+**Profile 5 为什么特别**：它是唯一非交叉兼容档，基础层用私有 IPT-PQ-c2 色彩空间，SPS VUI 不带色彩信令
+→ 解码器收到 0:0:0:0 就渲染成绿/品红。交叉兼容档（8.x）基础层是标准 HEVC、SPS 已给正确色彩（可能是 HLG 而非 PQ），
+**不得覆盖**。合成条件因此必须是「仅 profile 5，且逐字段仅在 `NO_VALUE` 时才填」——
+真实 SPS 实测 `colorSpace=-1 colorTransfer=-1 colorRange=1`，`colorRange` 已有值就不该被覆盖成 LIMITED。
+
+**被否决的方案（每条都真跑过）**：
+
+| 方案 | 否决原因 |
+|---|---|
+| 换 MediaParser 后端（API 30+） | 真机实测**无效**：mime/codecs/解码器仍全部对齐、画面照样偏绿（`dv:path 后端=MediaParser API=36`）。且平台无 TS 时间戳搜索窗口参数 → 顺带把已修好的 TS 时长**打回未知**（`bitrate:video-0 dur=0 reason=dur-not-ready`，进度条拖不动）。 |
+| 自写 `ProgressiveMediaExtractor` 做 sniff | 「sniff 失败未复位读指针 + 全部失败当成成功」→ Loader 反复重新 init，**13 秒 1961 次**，所有视频都播不了。教训：官方 `BundledExtractorsAdapter` 已处理好 init 幂等/peek 复位/首个候选兜底，**能委托就不要自己实现**。 |
+| 在 `MediaCodecSelector` 里硬塞 DV 解码器（不改 Format） | 被 ExoPlayer 丢弃：候选解码器 mime 必须与 `Format.sampleMimeType` 一致。只换解码器不够。 |
+| 只 fork `H265Reader` 再把 profile/level 从外部注入 | 一度是工作假设（因 1.11.1 的 `EsInfo` 没有 `dolbyVisionConfig` 字段）。后来发现 `EsInfo.descriptorBytes` 保留了 PMT 原始描述符 → 可在自定义工厂里解析，于是**保留了这条路，但数据源改为解析器自己读 PMT**，不再依赖外部探针缓存。 |
+
+**方案 A（用户拍板，已实施）= 移植上游 PR #3280「support Dolby Vision in HLS/TS streams」**。
+该 PR 截至 media3 1.11.1 **未合入任何发布版**（Google Maven 最新就是 1.11.1，无 1.12.x）。落地形态：
+
+- `media/ts/DolbyVisionH265Reader.java` —— 逐字 fork 官方 `H265Reader`，只改 3 处：
+  ① 构造器多接 `DolbyVisionConfig`；② `parseMediaFormat` 标 DV mime/codecs + 仅 profile 5 合成色彩；
+  ③ `isVclBodyNalUnit` 追加 NAL 62/63（本地常量，因 1.11.1 的 `NalUnitUtil` 没有 DV_RPU/DV_EL）。
+- `media/ts/DolbyVisionTsPayloadReaderFactory.java` —— **不需要 fork `TsExtractor`**（它是 final，但是 public 构造
+  可注入 `TsPayloadReader.Factory`）：在工厂里从 `esInfo.descriptorBytes` 认 `0xB0`（交给上面的 reader）
+  与 `0x05 + "DOVI"`（把 `stream_type=0x06` 的 private PES 接回 H265 分支 —— 1.11.1 不认 DOVI 会传出 `-1`，
+  视频轨会**整条丢失**）。官方 `getClosedCaptionFormats` 是 private，**完整移植**（用户指定），CC 能力不缩水。
+- `media/ts/DolbyVisionExtractorsFactory.java` —— `DefaultExtractorsFactory` 是 final 且无「自定义 payload reader 工厂」
+  配置项，所以包装它并把产出的 `TsExtractor` 换成带我们工厂的那个（保留 `setTsExtractorTimestampSearchBytes`）。
+- `media/DolbyVisionFormatRewriter.kt` **已删**（用户指定），连带 MediaParser 后端一起撤掉 → 回 bundled 路径，
+  TS 时长回归**一并修好**。
+
+**验证（用户真机确认 1 / 2 / 3 全部正常）**：TS 颜色、TS 进度条可拖动、普通视频播放。
+
+**装置坑（写下来免得再踩）**：给解析器写端到端门时，手写 PSI section 极易出错且排查成本极高 ——
+media3 的 `SectionReader` 用 `Util.crc32(...) != 0` 校验，**CRC 不对整段 section 被丢弃**（症状是「一条轨道都建不出来」，
+很容易误判成解析器有 bug）；第二字节还必须带 `section_syntax_indicator=1`（`0xB0`）。
+最终改为**用 ffmpeg 产出真实 TS 固化成测试资源**（`app/src/test/resources/ts/`，两个 gz 合计 22KB）：
+`plain_hevc.ts.gz` 是 ffmpeg 原样，`dovi_profile5.ts.gz` 在其后追加 `0xB0` 描述符并重算 CRC32。
+另一条：驱动 `BundledExtractorsAdapter` 时必须复刻 ExoPlayer Loader 对 `RESULT_SEEK` 的语义
+（**重开数据源再 init**，`init` 在 extractor 已存在时只替换 input 并返回）——自己 seek 会死循环（实测 1998 次）。
+
+**保留的已知限制**：只有 `registration` 描述符而没有 `0xB0` 时，规范里读不到 profile/level，构造不出 DV 配置，
+该流仍按 HEVC 处理（靠 DV 解码器优先序兜底）。用户样本命中 `0xB0`，不受影响。
