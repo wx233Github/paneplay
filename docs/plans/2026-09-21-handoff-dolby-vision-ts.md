@@ -1,15 +1,35 @@
 # 交接：杜比视界 TS 修复已完成，未实施项与后续方向 2026-09-21
 
-> **状态：本轮已交付并真机验证通过，改动已提交（8 个提交，未推送）。**
+> **状态：本轮已交付并真机验证通过，改动已提交（本会话 9 个提交，未推送）。**
 > 本文件给下一个会话用：做过什么、为什么这么做、还剩什么、下一步怎么走。
 > 根规则 `AGENTS.md`、`docs/rules-playback.md`、`docs/design-log.md` 已同步，正常读它们即可。
 
-## 〇、一句话现状
+## 〇、新会话怎么开头（直接抄这段）
+
+把下面这句连同文件路径发给新会话即可：
+
+> 读 `docs/plans/2026-09-21-handoff-dolby-vision-ts.md`，按它接手。
+> 本轮已完成杜比视界 TS 修复，我要继续做 **TS 缩略图**（该文件 §四.1）。
+> 开工前先按全局规则 §3.5 走需求确认闸门。
+
+**不要**让新会话做这几件事（都已被证伪或有更省的替代，理由见 §五）：
+重试 `MediaParserExtractorAdapter`、恢复 `DolbyVisionFormatRewriter`、
+在没补 `onPlayerError` 读数前就改缩略图代码。
+
+**新会话必须先读的三份材料**（都很短）：
+1. 本文件——本轮全貌与未实施项；
+2. `AGENTS.md` §5「环境与前置约束」——无 adb、内存吃紧、`source /etc/profile.d/android-env.sh`；
+3. `docs/rules-playback.md`「播放与同步」段的杜比视界两条判据（含禁项）。
+
+**接手时若要动 `media/ts/` 三个文件**：先读本文件 §三 与 `docs/design-log.md` 末节，
+那个 fork 是逐字对齐 media3 1.11.1 的，只许改三处（见规则）。
+
+## 一、一句话现状
 
 用户的 `.ts` 杜比视界偏绿 + media3 1.11 爆音**两个问题都已修好并经真机确认**，
-改动全部落在本地 `feature/theme-settings` 分支（32 个提交，**无远端**，未推送）。
+改动全部落在本地 `feature/theme-settings` 分支（领先 `main` 34 个提交，**无远端**，未推送）。
 
-## 一、本轮交付内容（已提交，均已真机验证）
+## 二、本轮交付内容（已提交；真机验证情况见右列）
 
 | 提交 | 内容 | 真机验证 |
 |---|---|---|
@@ -21,12 +41,15 @@
 | `575dae2` | 文档与检查脚本同步 | 文档门 38 项通过 |
 | `eac1f5e` | 爆音修复（关 `setEnableAudioOutputPlaybackParameters`）+ media3 1.11.1 | 爆音消失 |
 | `6e83d07` | `AGENTS.md` §9 补两个已知缺口 | 文档门 38 项通过 |
-| `d1c9979` | 本交接文档 | — |
+| `7842cc5` | 本交接文档 | — |
 
-全量单测 479 个 / 0 失败 / 0 错误。APK 产物
-`app/build/outputs/apk/perf/app-arm64-v8a-perf.apk`（53,463,579 B，09-21 12:03）。
+全量单测 479 个 / 0 失败 / 0 错误（**实测记录，非当前可复读取数**：交付轮之后再跑过
+增量构建，`app/build/test-results/` 已被覆盖，现在只剩
+`DolbyVisionExtractorWiringTest` 的 4 个；要复核请重跑 `./gradlew testDebugUnitTest`）。
+真机日志已被交付轮的 `--rerun-tasks` 清掉（`/tmp/guanlan-logs/` 只剩 09-20 的 8 份）。
+APK 产物仍在：`app/build/outputs/apk/perf/app-arm64-v8a-perf.apk`（53,463,579 B，09-21 12:03）。
 
-## 二、两条根因（复述，便于接着推理）
+## 三、两条根因（复述，便于接着推理）
 
 **偏绿 = 容器解析层，不是解码器层**。media3 `H265Reader.SampleReader.isVclBodyNalUnit(int)`
 是 `nalUnitType < 32 || nalUnitType == 40`，杜比 RPU（NAL 62）与增强层（NAL 63）既不算
@@ -37,7 +60,7 @@
 1.11.x 里 `setEnableAudioTrackPlaybackParams` 废弃并改名为
 `setEnableAudioOutputPlaybackParameters`，音频管线同期被重做 → 同一个开关两代行为不同。
 
-## 三、未实施项（本次交接的重点）
+## 四、未实施项（本次交接的重点）
 
 ### 1. MPEG-TS 缩略图仍为 null（用户已同意暂缓）
 
@@ -86,17 +109,27 @@ DV 字节仍报 `video/hevc` —— **报得出 mime 就说明轨道建出来了
 - `1c52bfb` 的容器后缀扩展：只有单测，没有真实 flv/3gp 等文件试播放。
   风险低（纯准入白名单，ExoPlayer 官方 extractor 清单已逐个核对）。
 
-### 4. 提交尚未推送
+### 4. 工作区状态与未跟踪文件
+
+`git status --short` 只剩一个未跟踪文件：
+`icon_explorations_8_named_design_languages.html`（25,662 B，mtime 09-18 13:25）。
+它是**上一轮图标设计探索的遗留产物，不属于本次杜比视界/爆音修复**，从未提交过。
+本轮**没有**处理它（未删、未加、未提交）。若用户要清理仓库，需单独确认它的去留。
+
+### 5. 提交尚未推送
 
 `git remote -v` **为空**，本仓库没有配置远端。分支 `feature/theme-settings` 领先
-`main` 32 个提交。若用户要推送，需先确认远端地址与推送授权（全局规则 §10）。
+`main` 34 个提交。本会话产出 9 个提交（`eac1f5e` 音频、`1c52bfb` 容器、`36f61b6` 探针、
+`65f626a` 解析链、`5695691` 缩略图、`ad2d7f2` 播放时序、`575dae2`/`6e83d07`/`7842cc5` 文档）。
+若用户要推送，需先确认远端地址与推送授权（全局规则 §10）。
 
-## 四、后续方向（若用户要继续）
+## 五、后续方向（若用户要继续）
 
 优先级建议：
 
-1. **TS 缩略图**——最可能的修法见上面 §三.1 第 2 条（给缩略图播放器挂我们的
-   `DolbyVisionExtractorsFactory`），改动小、可离线用已有测试资源验证。
+1. **TS 缩略图**——先按 §四.1 的第 1 步补 `onPlayerError`/`onPlaybackStateChanged`
+   读数取证，再决定改什么；第 3 步（挂 `DolbyVisionExtractorsFactory`）是候选方案之一，
+   但**不是已确认结论**——旧日志显示官方 `TsExtractor` 能建出该 TS 的视频轨。
 2. **HDR / 杜比视界的显示正确性**——本轮只保证「Format 标对、解码器选对」，
    HDR 元数据到屏幕的链路（`SurfaceView` 的 HDR 模式切换、`hdrStaticInfo` 是否下发）
    没有真机比色验证。若用户报「颜色对但亮度/对比不对」，从这条查。
@@ -106,7 +139,7 @@ DV 字节仍报 `video/hevc` —— **报得出 mime 就说明轨道建出来了
 **不建议做**：再试 `MediaParserExtractorAdapter`（已证伪两次：对偏绿无效，且让 TS 时长回归
 未知）、恢复 `DolbyVisionFormatRewriter`（已删，规则里已列为禁项并进了检查脚本黑名单）。
 
-## 五、复现与验证的现成材料
+## 六、复现与验证的现成材料
 
 - **测试资源**：`app/src/test/resources/ts/plain_hevc.ts.gz`（ffmpeg 原样）与
   `dovi_profile5.ts.gz`（在 PMT 的 HEVC registration 后追加 `0xB0` 并重算 CRC32），
@@ -122,7 +155,7 @@ DV 字节仍报 `video/hevc` —— **报得出 mime 就说明轨道建出来了
 - **驱动 `BundledExtractorsAdapter` 必须复刻 Loader 对 `RESULT_SEEK` 的语义**（重开数据源
   再 init）；自己 seek 会死循环（实测 1998 次）。
 
-## 六、给下一个会话的环境提醒
+## 七、给下一个会话的环境提醒
 
 - 每个新 shell 先 `source /etc/profile.d/android-env.sh`，否则 Gradle 报「SDK location not found」。
 - 本机 1.9G 内存 + 4G swap。**不要并发跑两个 Gradle 命令**；一次调用只跑一个
