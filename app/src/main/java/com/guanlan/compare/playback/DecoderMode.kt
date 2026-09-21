@@ -1,6 +1,8 @@
 package com.guanlan.compare.playback
 
 import android.content.Context
+import androidx.media3.common.MimeTypes
+import com.guanlan.compare.diagnostics.RuntimeLog
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 
@@ -18,18 +20,49 @@ enum class DecoderMode(val label: String, val prefValue: String) {
 }
 
 /**
- * 按解码方式构建 RenderersFactory（Media3 1.8.1 通过 MediaCodecSelector 控制解码器选择）：
+ * 按解码方式构建 RenderersFactory（Media3 通过 MediaCodecSelector 控制解码器选择）：
  * - 软解模式：selector 过滤出 software-only 解码器，强制纯软解；
  * - 硬解模式：系统默认选择顺序（硬解优先、软解兜底）。
+ *
+ * [dolbyVisionHint] 为 true 表示「这一路已被判定为杜比视界，但容器没带系统解析器认得的
+ * DV 信令」（判定见 `media/TsDolbyVisionProbe.kt`）：把 `video/dolby-vision` 的解码器
+ * 排到 HEVC 之前。原因：这路报的 mime 是 `video/hevc`，普通 HEVC 解码器会把杜比视界
+ * Profile 5 的 IPTPQc2 当 BT.2020 解 → 画面偏色。**优先而非替换**：设备没有 DV 解码器
+ * 时自动回退到原顺序，不会把本来能播的流变成不能播。
  */
-fun videoRenderersFactory(context: Context, mode: DecoderMode): DefaultRenderersFactory {
-    val selector = if (mode == DecoderMode.SOFTWARE) {
+fun videoRenderersFactory(
+    context: Context,
+    mode: DecoderMode,
+    dolbyVisionHint: Boolean = false,
+): DefaultRenderersFactory {
+    val baseSelector = if (mode == DecoderMode.SOFTWARE) {
         MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
             MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
                 .filter { it.softwareOnly }
         }
     } else {
         MediaCodecSelector.DEFAULT
+    }
+    val selector = if (dolbyVisionHint) {
+        MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+            val fallback = baseSelector.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
+            if (mimeType != MimeTypes.VIDEO_H265) {
+                fallback
+            } else {
+                val dolbyVision = baseSelector.getDecoderInfos(
+                    MimeTypes.VIDEO_DOLBY_VISION,
+                    requiresSecureDecoder,
+                    requiresTunnelingDecoder,
+                )
+                RuntimeLog.log(
+                    "dv:selector mime=$mimeType dv=[${dolbyVision.joinToString { it.name }}] " +
+                        "fallback=[${fallback.joinToString { it.name }}]",
+                )
+                if (dolbyVision.isEmpty()) fallback else dolbyVision + fallback
+            }
+        }
+    } else {
+        baseSelector
     }
     return DefaultRenderersFactory(context)
         .setMediaCodecSelector(selector)

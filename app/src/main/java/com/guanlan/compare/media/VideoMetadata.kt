@@ -8,6 +8,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.playback.VideoDynamicRange
 import com.guanlan.compare.playback.VideoDynamicRangeDetector
 
@@ -64,25 +65,68 @@ object VideoMetadataLabel {
 }
 
 object VideoMetadataReader {
-    fun read(context: Context, uri: Uri): VideoMetadata? = runCatching {
-        val extractor = MediaExtractor()
-        val descriptor = runCatching {
-            context.contentResolver.openAssetFileDescriptor(uri, "r")
-        }.getOrNull()
-        try {
-            if (descriptor != null) {
-                if (descriptor.startOffset > 0L || descriptor.length >= 0L) {
-                    extractor.setDataSource(descriptor.fileDescriptor, descriptor.startOffset, descriptor.length)
+    /**
+     * 读容器轨道元数据。
+     *
+     * ⚠ 与播放器（ExoPlayer）是**两套独立实现**：这里走系统 `MediaExtractor`，它对某些容器的
+     * 特征识别不出来（真机实证：`.ts` 里的 Dolby Vision 读不出 → `dynamicRange` 缺失 →
+     * 调用方按 SDR 播 → 画面偏色）。因此成功与失败两条路都必须留读数，
+     * 否则「为什么读不出、读出来的是什么」只能靠猜。
+     */
+    fun read(context: Context, uri: Uri): VideoMetadata? {
+        // 数据源形态：失败时它区分「拿不到 fd」与「fd 拿到了但解析不了」
+        var source = "none"
+        val outcome = runCatching {
+            val extractor = MediaExtractor()
+            val descriptor = runCatching {
+                context.contentResolver.openAssetFileDescriptor(uri, "r")
+            }.getOrNull()
+            try {
+                if (descriptor != null) {
+                    source = "fd(len=${descriptor.length} offset=${descriptor.startOffset})"
+                    if (descriptor.startOffset > 0L || descriptor.length >= 0L) {
+                        extractor.setDataSource(descriptor.fileDescriptor, descriptor.startOffset, descriptor.length)
+                    } else {
+                        extractor.setDataSource(descriptor.fileDescriptor)
+                    }
                 } else {
-                    extractor.setDataSource(descriptor.fileDescriptor)
+                    source = "uri"
+                    extractor.setDataSource(context, uri, null)
                 }
-            } else {
-                extractor.setDataSource(context, uri, null)
-            }
-            (0 until extractor.trackCount)
-                .map { extractor.getTrackFormat(it) }
-                .firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
-                ?.let { format ->
+                val formats = (0 until extractor.trackCount).map { extractor.getTrackFormat(it) }
+                val format = formats.firstOrNull {
+                    it.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
+                }
+                if (format == null) {
+                    // 有轨道但没有视频轨：纯音频，或容器里的编码系统识别不出来
+                    RuntimeLog.log(
+                        "meta:novideo seg=${uri.lastPathSegment} tracks=${formats.size} source=$source",
+                    )
+                    // 系统解析器认不出视频轨时，自己到 TS 的 PMT 里找杜比视界信令。
+                    // 杜比视界在 TS 里只写在 PMT 描述符（0xB0 DOVI Video Stream Descriptor，
+                    // 或 0x05 registration + "DOVI"），而 Android 的 MediaExtractor 与
+                    // media3 的 TsExtractor 都不解析它们 —— 结果是 DV 被当成普通 HEVC：
+                    // 解码器选错（画面偏色），表面类型与 HDR 决策也一并走错。
+                    if (TsDolbyVisionProbe.probe(context, uri) != null) {
+                        VideoMetadata(
+                            width = 0,
+                            height = 0,
+                            mimeType = null,
+                            dynamicRange = VideoDynamicRange.DOLBY_VISION,
+                        )
+                    } else {
+                        null
+                    }
+                } else {
+                    RuntimeLog.log(
+                        "meta:ok seg=${uri.lastPathSegment} tracks=${formats.size} " +
+                            "mime=${format.getString(MediaFormat.KEY_MIME)} " +
+                            "codecs=${format.getString(MediaFormat.KEY_CODECS_STRING)} " +
+                            "size=${format.getIntegerOrNull(MediaFormat.KEY_WIDTH)}" +
+                            "x${format.getIntegerOrNull(MediaFormat.KEY_HEIGHT)} " +
+                            "transfer=${format.getIntegerOrNull(MediaFormat.KEY_COLOR_TRANSFER)} " +
+                            "source=$source",
+                    )
                     VideoMetadata(
                         width = if (format.containsKey(MediaFormat.KEY_WIDTH)) format.getInteger(MediaFormat.KEY_WIDTH) else 0,
                         height = if (format.containsKey(MediaFormat.KEY_HEIGHT)) format.getInteger(MediaFormat.KEY_HEIGHT) else 0,
@@ -106,11 +150,30 @@ object VideoMetadataReader {
                         bitrateBps = bitrateBps(format, descriptor),
                     )
                 }
-        } finally {
-            extractor.release()
-            descriptor?.close()
+            } finally {
+                extractor.release()
+                descriptor?.close()
+            }
         }
-    }.getOrNull()
+        outcome.exceptionOrNull()?.let { e ->
+            // 失败是罕见路径，这里的两次 binder 查询不在热路径上
+            val name = runCatching {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { if (it.moveToFirst()) it.getString(0) else null }
+            }.getOrNull() ?: uri.lastPathSegment
+            val resolverMime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+            RuntimeLog.log(
+                "meta:fail name=$name uri=$uri resolverMime=$resolverMime source=$source " +
+                    "ex=${e.javaClass.simpleName} msg=${e.message}",
+            )
+        }
+        return outcome.getOrNull()
+    }
 
     fun maxConcurrentHardwareDecoders(): Int {
         val codecList = MediaCodecList(MediaCodecList.ALL_CODECS)

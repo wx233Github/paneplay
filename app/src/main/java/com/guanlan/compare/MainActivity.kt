@@ -2240,6 +2240,12 @@ class MainActivity : ComponentActivity() {
             metadataByUri.forEach { (uri, metadata) ->
                 metadata?.let { videoMetadata[uri.toString()] = it }
             }
+            // 杜比视界路的解码器必须按 DV 重建播放器才选得对：RenderersFactory 在
+            // ExoPlayer.Builder 时定型、之后不可更换。此刻媒体项还没设（上面已 stop +
+            // clearMediaItems），所以重建不需要恢复位置。
+            if (hasDolbyVisionSource()) {
+                rebuildAllPlayers(reloadVideos = false)
+            }
             val metadataFailed = metadataByUri.values.count { it == null }
             if (metadataFailed > 0) {
                 statusMessage = "$metadataFailed 路视频元数据读取失败，已交给播放器直接尝试解码"

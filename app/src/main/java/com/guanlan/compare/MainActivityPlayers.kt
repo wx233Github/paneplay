@@ -15,14 +15,17 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import com.guanlan.compare.diagnostics.RuntimeLog
+import com.guanlan.compare.media.TsDolbyVisionProbe
 import com.guanlan.compare.media.VideoContainerMime
 import com.guanlan.compare.media.VideoMetadataReader
+import com.guanlan.compare.media.ts.DolbyVisionExtractorsFactory
 import com.guanlan.compare.playback.DecoderInfo
 import com.guanlan.compare.playback.DecoderMode
 import com.guanlan.compare.playback.Media3PlayerController
 import com.guanlan.compare.playback.PlaybackCoordinator
 import com.guanlan.compare.playback.PlaybackPerformanceTracker
 import com.guanlan.compare.playback.PlaybackTelemetry
+import com.guanlan.compare.playback.VideoDynamicRange
 import com.guanlan.compare.playback.videoRenderersFactory
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -54,7 +57,50 @@ private val DISPLAY_NAME_CACHE_MAX = 256
 /** 单路持续缓冲多久才算「该路自己跟不上」（原 MainActivity 私有 companion 常量，随监听器一并搬迁）。 */
 private const val STALL_THRESHOLD_MS = 1_500L
 
-internal fun MainActivity.createExoPlayer(): ExoPlayer {
+/**
+ * MPEG-TS 时长扫描窗口（字节）。
+ *
+ * media3 算 TS 时长的方式是「扫文件尾部取最后一个 PCR、再扫头部取第一个 PCR，两者相减」，
+ * 且**只扫有限字节**。默认窗口 600 包 × 188 字节 ≈ 110 KB，对 4K 高码率 TS 太小 ——
+ * PCR 扫不到时时长就是 TIME_UNSET，进度条取到 0（拖动量恒为 0 毫秒，等于拖不动）。
+ * 6851 包这个值来自 androidx/media issue #1796 的实测：同一类 4K 大文件要这么大才够。
+ *
+ * 代价：算时长期间要缓冲这么多字节，4 路同时 prepare 的峰值约为 4 × 该窗口。
+ */
+private const val TS_TIMESTAMP_SEARCH_BYTES = 6851 * 188
+
+/**
+ * 该路是否被判定为杜比视界。判定来自两处：系统元数据解析（MP4 的 dvcC/dvvC 配置盒），
+ * 或 TS 的 PMT 描述符探测（`media/TsDolbyVisionProbe.kt`）。
+ */
+internal fun MainActivity.isDolbyVisionSource(index: Int): Boolean =
+    selectedUris.getOrNull(index)?.let {
+        videoMetadata[it.toString()]?.dynamicRange == VideoDynamicRange.DOLBY_VISION
+    } == true
+
+/** 当前选中的路里是否存在杜比视界路（决定是否需要按 DV 重建播放器）。 */
+internal fun MainActivity.hasDolbyVisionSource(): Boolean =
+    selectedUris.indices.any { isDolbyVisionSource(it) }
+
+/**
+ * 这一路是否需要「把杜比视界解码器排在 HEVC 之前」的兜底。
+ *
+ * 主路径已不依赖它：`media/ts/DolbyVisionH265Reader.java` 读到 PMT 的 `0xB0` 描述符后，会把
+ * Format 的样本 mime 直接标成 `video/dolby-vision`，ExoPlayer 于是走与 MP4 完全相同的选择
+ * 路径（mime 不一致的候选解码器会被丢弃，所以「标对 mime」才是关键）。
+ *
+ * 这里只覆盖「探到了 DOVI 信令、但解析器没能标上 mime」的残余情形：只有 registration
+ * 描述符时（规范里 profile/level 只写在 `0xB0` 里，构造不出 DV 配置），Format 仍是
+ * `video/hevc`，此时这层把 DV 解码器排前。**优先而非替换**：设备没有 DV 解码器时自动回退到
+ * 原顺序，不会把本来能播的流变成不能播。
+ */
+internal fun MainActivity.dolbyVisionHintFor(index: Int): Boolean {
+    if (!isDolbyVisionSource(index)) return false
+    val uri = selectedUris.getOrNull(index) ?: return false
+    return TsDolbyVisionProbe.cachedSignal(uri) != null
+}
+
+internal fun MainActivity.createExoPlayer(dolbyVisionHint: Boolean = false): ExoPlayer {
     // 缓冲：min 10s / max 10s，**不按分辨率或长按态分档**。
     //
     // 为什么不分档：LoadControl 在 ExoPlayer.Builder 时定型、之后不可更换。首次启动时
@@ -79,7 +125,20 @@ internal fun MainActivity.createExoPlayer(): ExoPlayer {
         .build()
     // 多路加载检查间隔调小：默认 1MB 的检查粒度在并发加载时反应迟钝，官方建议降到 KB 级
     val dataSourceFactory = DefaultDataSource.Factory(this)
-    val mediaSourceFactory = ProgressiveMediaSource.Factory(dataSourceFactory)
+    // 解复用器：TS 走「杜比视界感知」的工厂（见 media/ts/ 三个类），其余容器由官方
+    // DefaultExtractorsFactory 原样产出。
+    //
+    // 为什么所有路都用它、而不是只给杜比视界路：DV 信令在 PMT 里，只有解复用那一刻才读得到；
+    // 这个工厂对没有 0xB0 描述符的流行为与官方完全一致（逐字委托），装了等于没装，
+    // 但省掉了「按探测结果分叉两条解析路径」的复杂度 —— 而且即使外部探测漏了，
+    // 解析器自己也能认出 DV。
+    //
+    // 参数是 TS 时长扫描窗口（同 setTsExtractorTimestampSearchBytes）：默认 110 KB 对 4K 大文件
+    // 不够，PCR 扫不到时时长就是未知、进度条拖不动，见 TS_TIMESTAMP_SEARCH_BYTES。
+    val extractorsFactory = DolbyVisionExtractorsFactory(TS_TIMESTAMP_SEARCH_BYTES)
+    // 判定为杜比视界的那一路额外把 DV 解码器排在 HEVC 之前（见 videoRenderersFactory 的 KDoc）：
+    // 正常路径下 Format 已是 video/dolby-vision、媒体解复用器自己就选对，这层只是兜底。
+    val mediaSourceFactory = ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
         .setContinueLoadingCheckIntervalBytes(32 * 1024)
     return ExoPlayer.Builder(this)
         // 关闭「显示器帧率跟随视频帧率」：media3 自 1.3 起默认开启帧率匹配，播放期会经
@@ -90,7 +149,7 @@ internal fun MainActivity.createExoPlayer(): ExoPlayer {
         .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
         .setLoadControl(loadControl)
         .setMediaSourceFactory(mediaSourceFactory)
-        .setRenderersFactory(videoRenderersFactory(this, decoderMode))
+        .setRenderersFactory(videoRenderersFactory(this, decoderMode, dolbyVisionHint))
         .build()
 }
 
@@ -107,7 +166,10 @@ internal fun MainActivity.applyDecoderMode(mode: DecoderMode) {
  * 用途：解码方式切换；方向变化后主动重建（SurfaceView 旋转黑屏的唯一可靠解，
  * 用户日志实证：转向后新表面不渲染、playerState 正常，重绑反而引爆 codec ERROR）。
  */
-internal fun MainActivity.rebuildAllPlayers(rebuildNotice: String? = null) {
+internal fun MainActivity.rebuildAllPlayers(
+    rebuildNotice: String? = null,
+    reloadVideos: Boolean = true,
+) {
     val resumePosition = logicalPositionMs
     val detachedPositions = selectedUris.indices
         .map { "video-$it" }
@@ -117,14 +179,14 @@ internal fun MainActivity.rebuildAllPlayers(rebuildNotice: String? = null) {
     seekPreviewCache.clearAndRecycle()
     players.forEach { runCatching { it.release() }.onFailure { crashReporter.record("decoder:release ${it.javaClass.simpleName}") } }
     players.clear()
-    repeat(4) { players += createExoPlayer() }
+    repeat(4) { index -> players += createExoPlayer(dolbyVisionHintFor(index)) }
     coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
         Media3PlayerController("video-$index", player)
     }) { message ->
         RuntimeLog.log("coord: $message")
     }
     attachPlayerListeners()
-    if (selectedUris.size >= 2) {
+    if (reloadVideos && selectedUris.size >= 2) {
         // 工作区切换：保留观察状态（标记/ROI/偏移/角色/分析目标），仅重建播放器重载当前视频
         readyStates.clear()
         bufferStartsAtMs.clear()
@@ -215,7 +277,7 @@ internal fun MainActivity.replaceSingleVideo(index: Int, newUri: Uri) {
         seekPreviewCache.clearAndRecycle()
         players.forEach { runCatching { it.release() }.onFailure { crashReporter.record("replace:release ${it.javaClass.simpleName}") } }
         players.clear()
-        repeat(4) { players += createExoPlayer() }
+        repeat(4) { index -> players += createExoPlayer(dolbyVisionHintFor(index)) }
         coordinator = PlaybackCoordinator(players.mapIndexed { i, player ->
             Media3PlayerController("video-$i", player)
         }) { message ->
@@ -403,6 +465,31 @@ internal fun MainActivity.attachPlayerListeners() {
                 playbackTelemetry[sourceId] = current.copy(
                     decoderName = decoderName,
                     isHardwareDecoder = DecoderInfo.isHardware(decoderName),
+                )
+            }
+
+            /**
+             * 容器解析出的真实视频格式。
+             *
+             * 元数据路径（系统 `MediaExtractor`）与播放器路径（ExoPlayer）是两套独立实现，
+             * DV/HDR 判定只吃前者时，`.ts` 这类容器会整条失效（真机：DV 读不出 → 按 SDR 播 → 偏色）。
+             * 这条读数回答「播放器自己认成了什么」，是判断「改用播放器判定」是否可行的唯一依据。
+             */
+            override fun onVideoInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: androidx.media3.common.Format,
+                decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+            ) {
+                val color = format.colorInfo
+                // csd 读数：杜比视界解码器按 AOSP HDR 文档要求「接受 Dolby 定义的 codec-specific
+                // data（含 profile/level）」。两路 csd 规模不同就说明 TS 缺这份配置，与 RPU 丢失
+                // 是两种不同的病，必须靠读数区分而不是猜。
+                val csdTotal = format.initializationData.sumOf { it.size }
+                RuntimeLog.log(
+                    "video:format src=$sourceId mime=${format.sampleMimeType} codecs=${format.codecs} " +
+                        "size=${format.width}x${format.height} transfer=${color?.colorTransfer} " +
+                        "space=${color?.colorSpace} hdrStatic=${color?.hdrStaticInfo != null} " +
+                        "csd=${format.initializationData.size}件/${csdTotal}B",
                 )
             }
         })
