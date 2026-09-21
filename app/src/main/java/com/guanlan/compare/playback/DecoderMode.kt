@@ -33,19 +33,20 @@ fun videoRenderersFactory(context: Context, mode: DecoderMode): DefaultRenderers
     }
     return DefaultRenderersFactory(context)
         .setMediaCodecSelector(selector)
-        // 纠偏改速走 AudioTrack 原生变速（混音器层），而不是 media3 默认的
-        // 「重采样 PCM → 立即排空音频处理器链」那条路。
+        // 纠偏改速**不使用** AudioOutput（AudioTrack）原生变速，走应用层处理。
         //
-        // 默认（false）时 DefaultAudioSink.setAudioProcessorPlaybackParameters 只把新参数
-        // 挂到 afterDrainParameters，等下一次喂数据先 drainToEndOfStream() 才生效——即
-        // **每改一次速度就排空一次音频处理器链**（SonicAudioProcessor 状态被 flush，产生
-        // 不连续 → 可听到的破音）。而漂移纠偏每 50ms 一拍、死区只有 20ms，两路 4K HDR
-        // 60fps 的漂移实测长期在 60~250ms 区间来回 → 速度在 1.0↔0.97/1.03 反复改，
-        // 日志 hb 的 skips 以 8~20 次/秒持续增长。
+        // 历史：2026-09-12 曾把它打开（当时的 API 名是 setEnableAudioTrackPlaybackParams），
+        // 理由是 media3 默认路径下 `DefaultAudioSink.setAudioProcessorPlaybackParameters` 只把
+        // 新参数挂到 afterDrainParameters，下次喂数据先 drainToEndOfStream() —— 每改一次速度
+        // 就排空一次音频处理器链，产生可听到的破音。
         //
-        // 开启后参数在 AudioTrack 混音器层即刻生效（官方文档：「take effect more quickly
-        // because they are applied at the audio mixer, rather than at the point of writing
-        // data to the track」），不再排空管线。代价：缓冲区按 MAX_PLAYBACK_SPEED 放大
-        // （几档 100KB 级），且设备若不支持该速度会静默回退（回调会再报一次旧速度）。
-        .setEnableAudioTrackPlaybackParams(true)
+        // 为什么现在关掉：升级到 media3 1.11.x 后该 API 已被废弃并**改名**为
+        // setEnableAudioOutputPlaybackParameters（旧名只是转发到新名），音频管线同时被重做
+        // （AudioSink.configure 参数改 data class、AudioProcessor 感知 seek、PCM 缓冲默认改固定
+        // 500ms）。开启状态下真机出现「两路同时、固定时间段」的爆音，而 1.8.1 无此现象 ——
+        // 即同一个开关在两代实现下行为不同。官方 KDoc 也明示这条路「more device-dependent,
+        // less reliable」。
+        //
+        // 若关掉后旧破音复现，说明 1.11 的软件路径仍未解决 drain 问题，届时改回 true 并另寻他法。
+        .setEnableAudioOutputPlaybackParameters(false)
 }
