@@ -959,7 +959,9 @@ MP4 路不受影响 —— 它从样本表读整段样本，不经这套 NAL 分
 **方案 A（用户拍板，已实施）= 移植上游 PR #3280「support Dolby Vision in HLS/TS streams」**。
 该 PR 截至 media3 1.11.1 **未合入任何发布版**（Google Maven 最新就是 1.11.1，无 1.12.x）。落地形态：
 
-- `media/ts/DolbyVisionH265Reader.java` —— 逐字 fork 官方 `H265Reader`，只改 3 处：
+- `media/ts/DolbyVisionH265Reader.java` —— 逐字 fork 官方 `H265Reader`，3 处逻辑改动
+  （另有 7 处 checkerframework 注解换成 `@Nullable`：`checker-qual` 不在 app 编译类路径上，
+  保留会编译失败，属机械适配而非逻辑改动）：
   ① 构造器多接 `DolbyVisionConfig`；② `parseMediaFormat` 标 DV mime/codecs + 仅 profile 5 合成色彩；
   ③ `isVclBodyNalUnit` 追加 NAL 62/63（本地常量，因 1.11.1 的 `NalUnitUtil` 没有 DV_RPU/DV_EL）。
 - `media/ts/DolbyVisionTsPayloadReaderFactory.java` —— **不需要 fork `TsExtractor`**（它是 final，但是 public 构造

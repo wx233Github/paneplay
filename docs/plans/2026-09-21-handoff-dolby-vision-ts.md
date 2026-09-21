@@ -23,7 +23,8 @@
 3. `docs/rules-playback.md`「播放与同步」段的杜比视界两条判据（含禁项）。
 
 **接手时若要动 `media/ts/` 三个文件**：先读本文件 §三 与 `docs/design-log.md` 末节，
-那个 fork 是逐字对齐 media3 1.11.1 的，只许改三处（见规则）。
+那个 fork 逐字对齐 media3 1.11.1，只许三处逻辑改动，**另有一类必需的注解适配**
+（7 处 checkerframework 注解换 `@Nullable`，因 `checker-qual` 不在编译类路径上），见规则。
 
 ## 一、一句话现状
 
