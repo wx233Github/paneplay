@@ -42,3 +42,7 @@ nproc
 ERROR_CODE_UNSPECIFIED
 # —— 本仓工具脚本内的变量名（文档点名，不在 app/src）——
 DOCS
+
+# —— Android framework native 类型 ——
+# 文档用来说明「解码器写进已释放的 ANativeWindow」，本仓源码不出现该名字。
+ANativeWindow

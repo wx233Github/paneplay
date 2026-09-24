@@ -82,6 +82,40 @@ class DolbyVisionExtractorWiringTest {
         assertEquals(MimeTypes.VIDEO_H265, output.videoFormat?.sampleMimeType)
     }
 
+    /**
+     * 缩略图路径的**关键前提**：宽高必须在解析层就拿到，不能等渲染后的 `onVideoSizeChanged`。
+     *
+     * 为什么是硬前提（media3 1.11.1 真源）：`MediaCodecVideoRenderer.maybeNotifyVideoSizeChanged()`
+     * 的三个调用点全在渲染路径内，即该回调**只在真的渲染出一帧之后**才发；而
+     * `VideoThumbnailReader` 在拿到尺寸前不挂 surface、没有 surface 又不渲染 → 互相等待到超时
+     * （读数 `stage=init` 即「一帧都没渲染过」）。破解办法是改用 `onTracksChanged` 里
+     * `Format.width/height`（`H265Reader.parseMediaFormat` 由 SPS 解出）。
+     * 本测试锁的就是这个前提：**DV 流的 Format 必须自带正宽高**。若解析器不再带宽高，
+     * 缩略图会静默退回渲染回调那条死锁路 —— 这正是本测试要能变红的那一态。
+     */
+    @Test
+    fun doviFormatCarriesDimensionsBeforeAnyRendering() {
+        val output = CollectingOutput()
+        runExtractor(DolbyVisionExtractorsFactory(TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES), doviStream(), output)
+
+        val format = output.videoFormat
+        assertNotNull("视频轨 Format 未产出", format)
+        assertTrue("width=${format!!.width}", format.width > 0)
+        assertTrue("height=${format.height}", format.height > 0)
+    }
+
+    /** 普通 HEVC TS 同理带宽高 —— 缩略图的兜底路径不能只对 DV 流成立。 */
+    @Test
+    fun plainHevcFormatCarriesDimensionsBeforeAnyRendering() {
+        val output = CollectingOutput()
+        runExtractor(DolbyVisionExtractorsFactory(TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES), plainStream(), output)
+
+        val format = output.videoFormat
+        assertNotNull("视频轨 Format 未产出", format)
+        assertTrue("width=${format!!.width}", format.width > 0)
+        assertTrue("height=${format.height}", format.height > 0)
+    }
+
     // ---------- 装置 ----------
 
     /**

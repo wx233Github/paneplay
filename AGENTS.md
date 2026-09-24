@@ -150,7 +150,7 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 ## 9. 已知限制
 
 - **已知缺口**：「裁剪/整帧」路径（`CroppedVideoPane`）没有手势层（音量/亮度/进退/双击/缩放/长按全缺），由 `DetachedGestureCoverageTest` 以 `@Ignore` 记着，等方向拍板（补手势层 / 明示不支持）。
-- **已知缺口（杜比视界）**：① MPEG-TS 缩略图仍为 null —— `VideoThumbnailReader` 两条路径都读不出（`thumb:null ... stage=init`，2026-09-21 实测），用户同意暂缓；② PMT 里只有 registration（`0x05`+`"DOVI"`）而无 `0xB0` 的流读不到 profile/level，仍按 HEVC 处理（靠 DV 解码器优先序兜底）。
+- **已知缺口（杜比视界）**：① MPEG-TS 缩略图：抓帧已改走 **GPU + `:thumb` 独立进程**（`media/thumb/`，规则见 `docs/rules-playback.md`「缩略图抓帧」）；`ImageReader` 的 CPU 平面读取经五轮真机证伪（厂商 10bit 缓冲 CPU 侧不可访问）已整块删除；真机已出图并复验（2026-09-24 读数：六路全部取到有画面的帧）；杜比视界演示片片头黑场（数秒至十余秒）靠**MMR 候选扩到 12 秒 + GPU 加速播放多帧采样**越过，**MPEG-TS 另按容器预判跳过 MMR 探测**（每次省约 2.2 秒白费扫描）。② PMT 里只有 registration（`0x05`+`"DOVI"`）而无 `0xB0` 的流读不到 profile/level，仍按 HEVC 处理（靠 DV 解码器优先序兜底）。
 - **暂缓项（再上条件）**：libyuv（PSNR/SSIM SIMD）——需 NDK/CMake 且本机内存吃紧，条件是真机 4K 暂停帧检查单次 >80ms 且 Kotlin 整数化优化已加不进。FrameMetrics（UI Janky）——条件是真机多路播放掉帧但解码 fps 正常。
 
 ## 10. 目录级规则

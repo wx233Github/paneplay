@@ -1,13 +1,33 @@
 package com.guanlan.compare.media
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VideoContainerMimeTest {
     @Test
     fun transportStreamGetsExplicitMimeType() {
         assertEquals("video/mp2t", VideoContainerMime.fromFileName("capture.ts"))
+    }
+
+    /**
+     * `isMpegTs` 必须覆盖全部三种 TS 扩展名，且**不得**把其他容器误判成 TS。
+     *
+     * 缩略图读取靠它跳过「系统 MMR 必然读不出元数据」的那次探测（真机实测每次白花约 2.2 秒）。
+     * 判错两个方向都有代价：漏判（`.m2ts` 返回 false）→ 继续白花 2.2 秒；
+     * 误判（`.mp4` 返回 true）→ 本该走 MMR 的 MP4 被迫走较慢的 `:thumb` 路径。
+     */
+    @Test
+    fun mpegTsPredicateCoversAllExtensionsWithoutFalsePositives() {
+        assertTrue("capture.ts", VideoContainerMime.isMpegTs("capture.ts"))
+        assertTrue("capture.m2ts", VideoContainerMime.isMpegTs("capture.m2ts"))
+        assertTrue("capture.mts", VideoContainerMime.isMpegTs("capture.mts"))
+        assertFalse(".mp4 不得被判成 TS", VideoContainerMime.isMpegTs("source.mp4"))
+        assertFalse(".mkv 不得被判成 TS", VideoContainerMime.isMpegTs("source.mkv"))
+        assertFalse("null 不得被判成 TS", VideoContainerMime.isMpegTs(null))
+        assertFalse("无扩展名不得被判成 TS", VideoContainerMime.isMpegTs("noext"))
     }
 
     @Test

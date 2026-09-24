@@ -43,5 +43,19 @@
                 <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
+        <!--
+          缩略图抓帧服务，**独立进程**（`:thumb`）。
+
+          为什么必须 out-of-process：抓帧要走厂商的 GL / 解码器 / gralloc 通路，而该通路在本机
+          真机上连续五轮 native 崩溃（见 media/thumb/GlFrameGrabber 的 KDoc）。native SIGSEGV
+          绕过所有 Java 兜底，唯一可行的隔离就是让崩溃只带走这个可牺牲的进程 —— 最坏结果是
+          缩略图缺失，首页与播放不受影响。
+
+          exported=false：只由本 app 绑定，不对外暴露。
+        -->
+        <service
+            android:name=".media.thumb.ThumbnailService"
+            android:exported="false"
+            android:process=":thumb" />
     </application>
 </manifest>

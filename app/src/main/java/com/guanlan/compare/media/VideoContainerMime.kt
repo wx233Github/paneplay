@@ -1,6 +1,22 @@
 package com.guanlan.compare.media
 
 object VideoContainerMime {
+
+    /** MPEG-TS 容器的 MIME。见 [isMpegTs] 与 [fromFileName]。 */
+    const val MPEG_TS = "video/mp2t"
+
+    /**
+     * 该文件名是否为 **MPEG-TS** 容器（`.ts` / `.m2ts` / `.mts`）。
+     *
+     * 为什么要单独提供这个判定、而不是让调用方自己比 MIME 字符串：MPEG-TS 有一类**已知且稳定**
+     * 的行为 —— 系统 `MediaMetadataRetriever` 读不出它的元数据。真机实测（2026-09-24）：
+     * 每次必然走到 `no metadata, defer to thumb process`，而那次尝试要花约 **2.2 秒**扫描。
+     * 调用方（缩略图读取）据此可以**直接跳过那次必然失败的探测**。
+     *
+     * 依据文件名而非探测：这是**容器级属性**，与具体文件内容无关。
+     */
+    fun isMpegTs(fileName: String?): Boolean = fromFileName(fileName) == MPEG_TS
+
     /**
      * 扩展名 → 容器 MIME。
      *
@@ -16,7 +32,7 @@ object VideoContainerMime {
     fun fromFileName(fileName: String?): String? = when (
         fileName?.substringAfterLast('.', "")?.lowercase()
     ) {
-        "ts", "m2ts", "mts" -> "video/mp2t"
+        "ts", "m2ts", "mts" -> MPEG_TS
         "mkv" -> "video/x-matroska"
         "webm" -> "video/webm"
         "mov" -> "video/quicktime"
