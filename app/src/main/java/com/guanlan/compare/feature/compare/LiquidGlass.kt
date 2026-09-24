@@ -113,7 +113,7 @@ internal val ToolbarGlassMode.blurRadius: Dp
  *
  * 曾取 24dp（抄 `LiquidBottomTabs`，那是 **64dp** 高的组件，24dp 只占其高度的 37.5%），
  * 搬到我们 **48dp** 的胶囊上恰好 = 半高 24dp → 覆盖整个胶囊、折射感全失。真机报「这不是毛玻璃吗」。
- * 门 `ToolbarGlassGeometryTest` 锁这条不变式。
+ * 门 `LiquidGlassToolbarTest.refractionBandStaysInsideCapsule` 锁这条不变式。
  *
  * 现在用 12dp：与本项目胶囊**同高**（48dp）的参考组件 `LiquidButton` 正是 `lens(12, 24)`。
  */
