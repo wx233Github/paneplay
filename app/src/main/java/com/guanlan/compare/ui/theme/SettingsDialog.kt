@@ -151,6 +151,9 @@ fun SettingsScreen(
     onTonePaletteChange: (List<Int>) -> Unit,
     screenOrientation: Int,
     onScreenOrientationChange: (Int) -> Unit,
+    /** 工具栏液态玻璃开关（外观页）。不可给默认值：漏传必须编译失败 */
+    toolbarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode,
+    onToolbarGlassModeChange: (com.guanlan.compare.feature.compare.ToolbarGlassMode) -> Unit,
     /** 视频表面手势开关（全局偏好，与解码方式同库）；不可给默认值：漏传必须编译失败 */
     gestureSettings: com.guanlan.compare.playback.GestureSettings,
     onGestureSettingsChange: (com.guanlan.compare.playback.GestureSettings) -> Unit,
@@ -394,6 +397,8 @@ fun SettingsScreen(
                     onTonePaletteChange = onTonePaletteChange,
                     screenOrientation = screenOrientation,
                     onScreenOrientationChange = onScreenOrientationChange,
+                    toolbarGlassMode = toolbarGlassMode,
+                    onToolbarGlassModeChange = onToolbarGlassModeChange,
                     gestureSettings = gestureSettings,
                     onGestureSettingsChange = onGestureSettingsChange,
                     crashReportAvailable = crashReportAvailable,
@@ -613,6 +618,8 @@ private fun SettingsSubPage(
     onTonePaletteChange: (List<Int>) -> Unit,
     screenOrientation: Int,
     onScreenOrientationChange: (Int) -> Unit,
+    toolbarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode,
+    onToolbarGlassModeChange: (com.guanlan.compare.feature.compare.ToolbarGlassMode) -> Unit,
     gestureSettings: com.guanlan.compare.playback.GestureSettings,
     onGestureSettingsChange: (com.guanlan.compare.playback.GestureSettings) -> Unit,
     crashReportAvailable: Boolean,
@@ -636,6 +643,7 @@ private fun SettingsSubPage(
                 toneSeed, onToneSeedChange, customSeed, onCustomSeedChange,
                 tonePalette, onTonePaletteChange,
                 screenOrientation, onScreenOrientationChange,
+                toolbarGlassMode, onToolbarGlassModeChange,
                 onOpenToolbarEditor = onOpenToolbarEditor,
             )
             SettingsGroup.GESTURES -> GesturesSection(
@@ -746,11 +754,14 @@ private fun AppearanceSection(
     onTonePaletteChange: (List<Int>) -> Unit,
     screenOrientation: Int,
     onScreenOrientationChange: (Int) -> Unit,
+    toolbarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode,
+    onToolbarGlassModeChange: (com.guanlan.compare.feature.compare.ToolbarGlassMode) -> Unit,
     onOpenToolbarEditor: () -> Unit,
 ) {
     SettingsSegmentColumn {
-        // 顺序：屏幕方向 → 主题模式 → 色调。方向是「进设置最常改的一项」（横竖屏切换），放首位。
-        SettingsSegment(index = 0, count = 4) {
+        // 顺序：屏幕方向 → 主题模式 → 色调 → 液态玻璃 → 编辑工具栏。
+        // 液态玻璃紧跟色调（两者都是「观感」类），编辑工具栏是操作入口放末段。
+        SettingsSegment(index = 0, count = 5) {
             SettingLabel("屏幕方向")
             ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                 listOf(
@@ -762,11 +773,11 @@ private fun AppearanceSection(
                 }
             }
         }
-        SettingsSegment(index = 1, count = 4) {
+        SettingsSegment(index = 1, count = 5) {
             SettingLabel("主题模式")
             ThemeModeChoiceRow(themeMode, onThemeModeChange)
         }
-        SettingsSegment(index = 2, count = 4) {
+        SettingsSegment(index = 2, count = 5) {
             SettingLabel("色调")
             ToneSection(
                 toneSeed = toneSeed,
@@ -779,7 +790,24 @@ private fun AppearanceSection(
                 isDark = themeMode.resolveDark(isSystemInDarkTheme()),
             )
         }
-        SettingsSegment(index = 3, count = 4) {
+        SettingsSegment(index = 3, count = 5) {
+            SettingLabel("工具栏观感")
+            // 三档复用 ChoiceBlockGroup（同屏幕方向）。
+            // ⚠ 标签必须短：三个选项 320dp 内容宽 284dp 均分后每项约 91dp，
+            //    「液态玻璃」4 字在 200% 字阶下会被压成「…」（同 ThemeMode 的踩坑）。
+            //    故枚举 label 用「默认/毛玻璃/液态玻璃」并在此处靠 4dp 间距 + 均分容纳；
+            //    实测 320dp/200% 下改用横向滚动分支由 ThemeModeChoiceRow 同款逻辑兜底——
+            //    但本档只有 3 项、最长 4 字，均分后仍有富余，不再单写滚动分支。
+            // 走 AdaptiveChoiceRow：320dp + 200% 字阶下「液态玻璃」4 字均分会被压成「…」，
+            // 该组件会自动改走横向滚动（与主题模式同一套，不重复实现）。
+            val modes = com.guanlan.compare.feature.compare.ToolbarGlassMode.entries
+            AdaptiveChoiceRow(
+                labels = modes.map { it.label },
+                selectedIndex = modes.indexOf(toolbarGlassMode),
+                onSelect = { onToolbarGlassModeChange(modes[it]) },
+            )
+        }
+        SettingsSegment(index = 4, count = 5) {
             // 与 SettingsSwitchRow 同构：说明在左、控件在右（整行也可点，图标只是视觉入口）
             Row(
                 Modifier
@@ -817,33 +845,50 @@ private fun AppearanceSection(
  */
 @Composable
 private fun ThemeModeChoiceRow(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
+    AdaptiveChoiceRow(
+        labels = ThemeMode.entries.map { it.label },
+        selectedIndex = ThemeMode.entries.indexOf(themeMode),
+        onSelect = { onThemeModeChange(ThemeMode.entries[it]) },
+    )
+}
+
+/**
+ * 自适应多选一：均分放得下就均分，放不下（窄屏/大字阶）改走横向滚动。
+ *
+ * **为什么必须自适应**：320dp 内容宽 + 200% 字阶下，均分会把标签压成「…」（离线实拍复现过）。
+ * 这是项目 UI 验收门的硬项，所以凡「多个等宽标签选项」都必须走这里，不各自手写一遍。
+ */
+@Composable
+private fun AdaptiveChoiceRow(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
     val labelPadding = 16.dp
     val measured = androidx.compose.ui.text.rememberTextMeasurer()
     val style = MaterialTheme.typography.bodyMedium
     // 选项文字**完整**排下所需宽度：标签真实测宽 + 左右各 8dp padding。
-    // 用 TextMeasurer 而不是「字数 × 估值」：不同字体/字阶下两字宽度不同。
-    val widest = ThemeMode.entries.maxOf { measured.measure(it.label, style).size.width }
+    // 用 TextMeasurer 而不是「字数 × 估值」：不同字体/字阶下同字数宽度不同。
+    val widest = labels.maxOf { measured.measure(it, style).size.width }
     val requiredEach = with(androidx.compose.ui.platform.LocalDensity.current) { widest.toDp() } + labelPadding
-    // 容器宽 - 4 道 4dp 选项间距，再均分给 5 项 = 均分能给出的每项宽度。
-    // 用 BoxWithConstraints 实测容器而不是按屏幕宽手算（手算要扣段内边距、卡片、限宽 640dp，
+    // 用 BoxWithConstraints 实测容器，而不是按屏幕宽手算（手算要扣段内边距、卡片、限宽 640dp，
     // 多一处会漂移的估算）。
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-        val perItem = (maxWidth - 4.dp * 4) / ThemeMode.entries.size
+        val perItem = (maxWidth - 4.dp * (labels.size - 1)) / labels.size
         if (perItem >= requiredEach) {
             ChoiceBlockGroup(Modifier.fillMaxWidth()) {
-                ThemeMode.entries.forEach { mode ->
-                    ChoiceBlock(mode.label, selected = mode == themeMode, onClick = { onThemeModeChange(mode) })
+                labels.forEachIndexed { i, label ->
+                    ChoiceBlock(label, selected = i == selectedIndex, onClick = { onSelect(i) })
                 }
             }
         } else {
-            // 窄屏/大字阶下均分必然截断（320dp + 200% 字阶下五个选项全被压成「…」）：
-            // 改走横向滚动，与「双击时间间隔」同一套做法。无限宽约束里🚫 不能均分（weight 恒为 0）。
+            // 无限宽约束里🚫 不能均分（weight 恒为 0），必须 distribute = false + itemMinWidth。
             val scrollState = rememberScrollState()
             Box(Modifier.fillMaxWidth()) {
                 Box(Modifier.fillMaxWidth().horizontalScroll(scrollState)) {
                     ChoiceBlockGroup(distribute = false, itemMinWidth = requiredEach) {
-                        ThemeMode.entries.forEach { mode ->
-                            ChoiceBlock(mode.label, selected = mode == themeMode, onClick = { onThemeModeChange(mode) })
+                        labels.forEachIndexed { i, label ->
+                            ChoiceBlock(label, selected = i == selectedIndex, onClick = { onSelect(i) })
                         }
                     }
                 }

@@ -79,6 +79,8 @@ class SettingsDialogLayoutTest {
                         overlayVisible = true,
                         gestureSettings = gestureSettings,
                         onGestureSettingsChange = {},
+                        toolbarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.LIQUID,
+                        onToolbarGlassModeChange = {},
                         decoderMode = DecoderMode.HARDWARE,
                         onDecoderModeChange = {},
                         resumeLastState = true,
@@ -419,6 +421,8 @@ class SettingsSegmentGeometryTest {
                         overlayVisible = true,
                         gestureSettings = com.guanlan.compare.playback.GestureSettings(),
                         onGestureSettingsChange = {},
+                        toolbarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.LIQUID,
+                        onToolbarGlassModeChange = {},
                         decoderMode = DecoderMode.HARDWARE,
                         onDecoderModeChange = {},
                         resumeLastState = true,
@@ -584,6 +588,8 @@ class SettingsDialogNarrowLayoutTest {
                             overlayVisible = true,
                             gestureSettings = com.guanlan.compare.playback.GestureSettings(),
                             onGestureSettingsChange = {},
+                            toolbarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.LIQUID,
+                            onToolbarGlassModeChange = {},
                             decoderMode = DecoderMode.HARDWARE,
                             onDecoderModeChange = {},
                             resumeLastState = true,
@@ -662,6 +668,12 @@ class SettingsDialogNarrowLayoutTest {
         )
         // 滚过去之后五个标签都完整可读。
         ThemeMode.entries.forEach {
+            composeRule.onNodeWithText(it.label).performScrollTo().assertIsDisplayed()
+        }
+        // 「工具栏观感」三档同样必须完整可读（「液态玻璃」4 字是这里最长的标签）。
+        // 判据与上面同源：节点存在 + performScrollTo 后可见——不依赖「是否在首屏内可见」，
+        // 因为 320dp/200% 下它必然进入横向滚动分支（已出图确认）。
+        com.guanlan.compare.feature.compare.ToolbarGlassMode.entries.forEach {
             composeRule.onNodeWithText(it.label).performScrollTo().assertIsDisplayed()
         }
         composeRule.onRoot().captureRoboImage("build/roborazzi/settings-narrow-font200-appearance.png")

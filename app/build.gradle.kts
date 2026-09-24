@@ -102,6 +102,9 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons)
     implementation(libs.material.kolor)
+    // 液态玻璃（工具栏）：Compose 库，Android 变体字节码只引用 androidx.compose.*，
+    // 其 org.jetbrains.compose.* 依赖会 redirect 到 AndroidX（已核 .module 与 AAR 字节码）
+    implementation(libs.backdrop)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
 

@@ -184,6 +184,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import com.guanlan.compare.navigation.PredictiveBackMotion
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.changedToUp
@@ -236,6 +237,7 @@ import com.guanlan.compare.playback.FrameStepPolicy
 import com.guanlan.compare.playback.GestureZone
 import com.guanlan.compare.playback.GestureZonePolicy
 import com.guanlan.compare.ui.theme.MediaTokens
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.guanlan.compare.ui.theme.rememberReducedMotion
 import com.guanlan.compare.ui.theme.Spacing
 import com.guanlan.compare.ui.theme.TopLevelSnackbarHost
@@ -365,6 +367,11 @@ fun CompareScreen(
     allEnded: Boolean,
     /** 工具栏功能项的显示与顺序（用户可在「编辑工具栏」里改） */
     toolbarConfig: ToolbarConfig,
+    /**
+     * 工具栏观感档位（设置 → 外观：默认 / 毛玻璃 / 液态玻璃）。**不给默认值**：默认值会让
+     * 调用点漏传时静默回落成「默认档」，与用户主动选择无法区分（同 `toolbarConfig` 的理由）。
+     */
+    toolbarGlassMode: ToolbarGlassMode,
     isSeeking: Boolean,
     isMuted: Boolean,
     stepMs: Long,
@@ -628,6 +635,9 @@ fun CompareScreen(
     // 内部 → 关闭面板后重新 remember 就回 0（用户反馈：退出控制面板会重置工具栏滚动位置）
     val toolbarHScroll = rememberScrollState()
     val toolbarVScroll = rememberScrollState()
+    // 液态玻璃采样源：视频区挂 layerBackdrop 录制、工具栏胶囊采样它做折射。
+    // 默认档**不挂录制**（toolbarGlassLayer 的门），回到零开销的现状外壳。
+    val toolbarGlassBackdrop = rememberToolbarGlassBackdrop(toolbarGlassMode)
     val toolbar: @Composable (Boolean) -> Unit = { vert ->
         WorkspaceToolbar(
             vertical = vert,
@@ -797,13 +807,20 @@ fun CompareScreen(
                 // 胶囊宽 = 列宽 48，**不能加内边距**：面板与 scrim 的 end=60 让位（48+页边距 12）
                 // 是按这个数算死的，加到 56 会让面板压住胶囊 8dp。
                 // 高度不加外边距：两端与视频区 Box 齐平（实测原差 16dp = 上下各 8dp）
-                ToolbarCapsule { toolbar(true) }
+                //
+                // 液态玻璃在横屏**不启用**：竖列与视频区并列、不重叠，采样范围内没有可折射的
+                // 下层内容（玻璃只会退化成无折射的半透明块，还白付每帧录制开销）。见 LiquidGlass.kt。
+                ToolbarCapsule(glassMode = ToolbarGlassMode.DEFAULT, glassBackdrop = null) { toolbar(true) }
             }
         } else {
             // 竖屏：工具条搬到屏幕底部浮层（见下方胶囊），视频区独占剩余高度（有界），
             // 同屏依赖此约束做一屏看全；滚动布局内容底部内缩 = 胶囊脚位
+            //
+            // 液态玻璃采样层挂在这里：把视频区内容录进 GraphicsLayer 供胶囊折射。
+            // 仅竖屏有意义（横屏竖列与视频区并列不重叠）；默认档 mode=DEFAULT 时完全不挂。
             Box(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
+                    .toolbarGlassLayer(toolbarGlassMode, toolbarGlassBackdrop)
                     .nestedScroll(toolbarScrollConnection)
             ) { workspace(ToolbarScrollInset) }
         }
@@ -834,7 +851,10 @@ fun CompareScreen(
                         alpha = (1f - offsetY / hiddenPx).coerceIn(0f, 1f)
                     }
             ) {
-                ToolbarCapsule { Box(Modifier.padding(horizontal = 6.dp)) { toolbar(false) } }
+                ToolbarCapsule(
+                    glassMode = toolbarGlassMode,
+                    glassBackdrop = toolbarGlassBackdrop,
+                ) { Box(Modifier.padding(horizontal = 6.dp)) { toolbar(false) } }
             }
         }
         }
@@ -1193,22 +1213,42 @@ private val ToolbarCapsuleMaxWidth = 560.dp
 internal val ToolbarScrollInset = ToolbarFootprint + 16.dp
 
 /**
- * 胶囊外壳：不透明 surfaceContainerHigh + 圆角 + 轻阴影（参考实现细节，非毛玻璃）。
- * Surface 自带 clip(shape)，内部滚动与渐隐不会越出圆角。
+ * 胶囊外壳：`DEFAULT` 档 = 现状不透明 surfaceContainerHigh + 圆角 + 轻阴影。
+ *
+ * `FROSTED`/`LIQUID` 档改画玻璃（采样 [glassBackdrop] 做模糊 / 折射 / 高光 / 阴影 + 半透明表面色）。
+ * **不给默认值**：默认值会让调用点漏传时静默回落成「默认档」，与用户主动选择无法区分
+ * （同 `controls`/`anySourcePlaying` 的理由）。
  */
 @Composable
 internal fun ToolbarCapsule(
     modifier: Modifier = Modifier,
+    glassMode: ToolbarGlassMode,
+    glassBackdrop: LayerBackdrop?,
     content: @Composable () -> Unit,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 0.dp,
-        shadowElevation = 3.dp,
-    ) {
-        content()
+    if (!glassMode.isGlass || glassBackdrop == null) {
+        Surface(
+            modifier = modifier,
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 0.dp,
+            shadowElevation = 3.dp,
+        ) {
+            content()
+        }
+    } else {
+        // 玻璃分支：形状与默认档同一个 shapes.large（透镜要求 CornerBasedShape，RoundedCornerShape 满足）。
+        // 库在测量阶段自带 clip(shape)，内容不会越出圆角，无需再套 Surface。
+        Box(
+            modifier = modifier.toolbarGlass(
+                mode = glassMode,
+                backdrop = glassBackdrop,
+                shape = MaterialTheme.shapes.large,
+                surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ),
+        ) {
+            content()
+        }
     }
 }
 
@@ -1264,8 +1304,6 @@ internal fun WorkspaceToolbar(
     var brightnessMenuOpen by remember { mutableStateOf(false) }
     var volumeMenuOpen by remember { mutableStateOf(false) }
     val density = LocalDensity.current
-    // 渐隐层用胶囊自身底色：用页面 background 会在胶囊内露出白块（横屏竖列已复现）
-    val capsuleColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val popoverPositionProvider = remember(vertical, density) {
         ToolbarPopoverPositionProvider(vertical, with(density) { 4.dp.roundToPx() })
     }
@@ -1502,7 +1540,14 @@ internal fun WorkspaceToolbar(
                 Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             toolbarConfig.pinnedLeft?.let { renderItem(it) }
-            Box(Modifier.weight(1f)) {
+            Box(
+                Modifier.weight(1f).graphicsLayer {
+                    // 渐隐走 DstOut 擦除：必须让「图标 + 掩码」同处一个离屏图层，
+                    // 擦除才只作用于这一层的内容，露出下面的玻璃/胶囊底色。
+                    // 挂在掩码自己身上没用（那层里只有渐变矩形，等于自己擦自己）。
+                    compositingStrategy = CompositingStrategy.Offscreen
+                },
+            ) {
                 Column(
                     Modifier.fillMaxWidth().verticalScroll(vScroll),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1515,13 +1560,13 @@ internal fun WorkspaceToolbar(
                     if (vScroll.canScrollForward) {
                         Box(
                             Modifier.fillMaxWidth().height(14.dp).align(Alignment.BottomCenter)
-                                .background(Brush.verticalGradient(listOf(Color.Transparent, capsuleColor))),
+                                .scrollFadeMask(Brush.verticalGradient(listOf(Color.Transparent, Color.Black))),
                         )
                     }
                     if (vScroll.canScrollBackward) {
                         Box(
                             Modifier.fillMaxWidth().height(14.dp).align(Alignment.TopCenter)
-                                .background(Brush.verticalGradient(listOf(capsuleColor, Color.Transparent))),
+                                .scrollFadeMask(Brush.verticalGradient(listOf(Color.Black, Color.Transparent))),
                         )
                     }
                 }
@@ -1535,7 +1580,13 @@ internal fun WorkspaceToolbar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             toolbarConfig.pinnedLeft?.let { renderItem(it) }
-            Box(Modifier.weight(1f).padding(horizontal = 2.dp)) {
+            Box(
+                Modifier.weight(1f).padding(horizontal = 2.dp).graphicsLayer {
+                    // 同横屏：渐隐走 DstOut，必须让「图标 + 掩码」同处一个离屏图层，
+                    // 擦除才只作用于这一层内容、露出下面胶囊的玻璃背景。
+                    compositingStrategy = CompositingStrategy.Offscreen
+                },
+            ) {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(hScroll),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -1549,13 +1600,13 @@ internal fun WorkspaceToolbar(
                     if (hScroll.canScrollForward) {
                         Box(
                             Modifier.fillMaxHeight().width(18.dp).align(Alignment.CenterEnd)
-                                .background(Brush.horizontalGradient(listOf(Color.Transparent, capsuleColor))),
+                                .scrollFadeMask(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black))),
                         )
                     }
                     if (hScroll.canScrollBackward) {
                         Box(
                             Modifier.fillMaxHeight().width(12.dp).align(Alignment.CenterStart)
-                                .background(Brush.horizontalGradient(listOf(capsuleColor, Color.Transparent))),
+                                .scrollFadeMask(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent))),
                         )
                     }
                 }

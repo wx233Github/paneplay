@@ -9,6 +9,7 @@ media3 = "1.11.1"
 junit = "4.13.2"
 roborazzi = "1.72.0"
 materialKolor = "2.0.0"
+backdrop = "2.0.1"
 robolectric = "4.16"
 androidxTestJunit = "1.2.1"
 
@@ -33,6 +34,7 @@ roborazzi-junit-rule = { module = "io.github.takahirom.roborazzi:roborazzi-junit
 androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
+backdrop = { module = "io.github.kyant0:backdrop", version.ref = "backdrop" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

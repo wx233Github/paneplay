@@ -49,6 +49,7 @@ import com.guanlan.compare.feature.compare.ToolbarEditorDialog
 import com.guanlan.compare.feature.compare.PerVideoControls
 import com.guanlan.compare.feature.compare.CompareVideo
 import com.guanlan.compare.feature.compare.ComparisonDisplayMode
+import com.guanlan.compare.feature.compare.ToolbarGlassMode
 import com.guanlan.compare.feature.compare.InspectionMode
 import com.guanlan.compare.feature.compare.InspectionSessionState
 import com.guanlan.compare.feature.home.HomeScreen
@@ -204,6 +205,13 @@ class MainActivity : ComponentActivity() {
         const val TONE_SEED_KEY = "tone_seed"
         const val TONE_CUSTOM_KEY = "tone_custom"
         const val TONE_PALETTE_KEY = "tone_palette"
+        /**
+         * 工具栏观感档位（`DEFAULT`/`FROSTED`/`LIQUID`，按枚举 `name` 存）。**缺省 = `DEFAULT`**。
+         *
+         * 不复用旧的布尔键 `liquid_glass`：布尔只表达「玻璃开/关」两态，表达不了毛玻璃与液态玻璃之分。
+         * 旧键（老存档里可能有）不再读取，静默按缺省回落默认档。
+         */
+        const val TOOLBAR_GLASS_MODE_KEY = "toolbar_glass_mode"
         /** 「回到上次播放状态」最小有效位置：低于此值视为初始态不恢复/不提示 */
         const val RESUME_MIN_POSITION_MS = 3_000L
     }
@@ -454,6 +462,8 @@ class MainActivity : ComponentActivity() {
     private var customSeed by mutableStateOf<Int?>(null)
     /** 用户加过的自定义色板（`0xRRGGBB`，不含 alpha）。 */
     private var tonePalette by mutableStateOf<List<Int>>(emptyList())
+    /** 工具栏观感档位（设置 → 外观）。缺省 `DEFAULT`（不透明外壳，零额外开销）。 */
+    private var toolbarGlassMode by mutableStateOf(ToolbarGlassMode.DEFAULT)
     internal var decoderMode by mutableStateOf(DecoderMode.HARDWARE)
     internal var displayMode by mutableStateOf(ComparisonDisplayMode.SPLIT)
     private var appDestination by mutableStateOf(AppDestination.PROJECTS)
@@ -786,6 +796,12 @@ class MainActivity : ComponentActivity() {
         getPreferences(MODE_PRIVATE).edit()
             .putString(TONE_PALETTE_KEY, colors.joinToString(",") { Integer.toHexString(it) })
             .apply()
+    }
+
+    /** 工具栏观感档位：状态 + 持久化（与色调三键同一处 `getPreferences(MODE_PRIVATE)`，按枚举 name 存）。 */
+    private fun persistToolbarGlassMode(mode: ToolbarGlassMode) {
+        toolbarGlassMode = mode
+        getPreferences(MODE_PRIVATE).edit().putString(TOOLBAR_GLASS_MODE_KEY, mode.name).apply()
     }
 
     /**
@@ -1175,6 +1191,10 @@ class MainActivity : ComponentActivity() {
         customSeed = getPreferences(MODE_PRIVATE).getInt(TONE_CUSTOM_KEY, -1).takeIf { it >= 0 }
         tonePalette = getPreferences(MODE_PRIVATE).getString(TONE_PALETTE_KEY, null)
             ?.split(',')?.mapNotNull { it.toIntOrNull(16) } ?: emptyList()
+        // 缺省 = DEFAULT（不透明外壳）；老存档的旧布尔键 `liquid_glass` 不再读取，静默回落默认档
+        toolbarGlassMode = ToolbarGlassMode.fromStoredValue(
+            getPreferences(MODE_PRIVATE).getString(TOOLBAR_GLASS_MODE_KEY, null),
+        )
         decoderMode = DecoderMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString(DecoderMode.PREF_KEY, null))
         gestureSettings = com.guanlan.compare.playback.GestureSettings.load(
             get = { key, def -> getPreferences(MODE_PRIVATE).getBoolean(key, def) },
@@ -1523,6 +1543,7 @@ class MainActivity : ComponentActivity() {
                         // 全播完：工具栏左固定键切「重播全部」（判据与 togglePlayback 全播完分支同源）
                         allEnded = allSourcesEndedState,
                         toolbarConfig = toolbarConfig,
+                        toolbarGlassMode = toolbarGlassMode,
                         // 轻量步进 seek（stepSeekAll）不标记 coordinator 的 pending seek，seekTo 重定位的 BUFFERING
                         // 会漏过 isSeeking 抑制 → 单点步进闪转圈/自动隐藏收走控件。叠加步进收敛窗把它也当 seek
                         isSeeking = isSeeking ||
@@ -2017,6 +2038,8 @@ class MainActivity : ComponentActivity() {
                             onTonePaletteChange = ::persistTonePalette,
                             screenOrientation = screenOrientationPref,
                             onScreenOrientationChange = ::setOrientationPref,
+                            toolbarGlassMode = toolbarGlassMode,
+                            onToolbarGlassModeChange = ::persistToolbarGlassMode,
                             gestureSettings = gestureSettings,
                             onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
                             crashReportAvailable = crashReportAvailable,

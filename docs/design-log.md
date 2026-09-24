@@ -133,6 +133,12 @@
 
 **不做毛玻璃**：Compose blur 糊的是自身内容，不是下层视频。
 
+**液态玻璃（2026-09-24）**：用户要求工具栏加液态玻璃、可开关（默认开），参考 `Kyant0/AndroidLiquidGlass`。选它而非自绘/窗口 blur 的理由：它是**真折射**（`Modifier.layerBackdrop` 把下层内容录进 `GraphicsLayer`，玻璃件用 AGSL RuntimeShader 采样变形），与 `Modifier.blur`（糊自身内容）不是同一路径——所以上面「不做毛玻璃」的结论对它不适用，两条并存。**第一版真机报「没有液态玻璃效果、像盖了层白遮罩」**，三个根因：① **抄错了参考对象**——本工具栏是浮在内容上的横胶囊，对应 `LiquidBottomTabs`（`blur 8dp / lens 24,24 / 表面色 0.4`），我却抄了 `LiquidButton`（48dp 小按钮，`blur 2dp / lens 12,24`），参数按小尺寸调过，整条工具栏上折射弱到看不出来；② **表面色 alpha 给到 0.72**，取像素证实胶囊内 (238,228,205) 与胶囊外视频圆点 (246,195,142) 几乎无差别、图案被洗平，观感就是白遮罩，改 0.4 对齐参考；③ **滚动边缘渐隐用叠底色实现**（`background(渐变到胶囊底色)`），玻璃态等于叠第二层表面色（0.4+0.4→0.64），末端满 alpha 处硬台阶，用户报「图标不是渐渐淡出、是被截断的」→ 改 `DstOut` 真擦除（`scrollFadeMask`）+ 与内容同处 Offscreen 图层。**踩过的坑**：④ Robolectric 的 AGSL 编译器编译不了本库着色器（`error: 50: cannot swizzle value of type 'shader'`），`sdk=34` 直接抛异常 → 门改跑 `sdk=30`（正好覆盖 `minSdk 29` 降级路径），真折射只能真机验；⑤ Roborazzi `captureRoboImage` 录制本库 `GraphicsLayer` 会让测试进程 **SIGSEGV**（exit 139，稳定复现），换 `decorView.draw()` 进程内取像素即正常 → 玻璃不做出图用例；⑥ **门写了两次才合格**：第一次「左右两侧文字不同」→「像素不同」仅凭文字就成立（弱断言）；第二次渐隐门用「相邻像素无突跳」，但 `→Black` 与 `→White` 在 DstOut 下都无突跳、注入缺陷照样绿（**反向实验才暴露**，故新增门必须做双向验证）；最终渐隐判据改为「末端必须露出下层」。库作者在 issue #98 确认 `SurfaceView`/`TextureView` **无法被 backdrop 捕获**——本项目非 SDR 路正是 `SurfaceView`，采不到属已知边界。
+
+**第二版：三档（2026-09-24 夜）**：用户报「这不是毛玻璃吗，哪里有液态玻璃效果」，并要三档。**根因不是参数没抄准，而是抄错了对应物**：`LiquidBottomTabs` 的 `lens(24,24)` 是按 **64dp** 高组件定的（占 37.5%），搬到本项目 **48dp** 胶囊上恰好等于半高 —— 而库着色器的 `refractionHeight` 是**折射作用带宽度**（`if (-sd >= refractionHeight) return 原样`），带子 ≥ 半高时**整个元素都在折射带内**，边缘采样被推到元素之外，观感就是「整片被拉糊」= 毛玻璃。所以「看着像毛玻璃」是几何问题，不是强度问题：调大调小 amount 都没用，必须让带子小于半高。改用与胶囊同高的 `LiquidButton` 取值 `blur 2dp + lens(12,24)`（`amount = 2 × band` 是库内所有组件的共同比例）。同时把「毛玻璃」独立成档——用户明确要求三分：默认（不透明外壳）/ 毛玻璃（只 blur 不折射）/ 液态玻璃（折射 + 轻 blur）。**教训**：抄参考数值时必须同时抄它的**尺寸前提**，`24/24` 脱离 64dp 就不成立；新增几何门 `refractionBandStaysInsideCapsule` 由常量与高度算出，正是为挡住「换个尺寸就失效」这一类。
+
+**OOM 教训**：本轮 `testDebugUnitTest` 全量与既有 daemon 叠加，把 1.9G 内存 + 4G swap 打满、命令被 kill。恢复：`pkill -f KotlinCompileDaemon; pkill -f GradleDaemon; ./gradlew --stop`；判断看 `available` 与 `SwapFree`，不看 `MemFree`。
+
 **自动隐藏**：分屏用 `nestedScroll` 预付滚动连接驱动，只认用户输入、不认甩动惯性；紧凑同屏/同画布/闪烁无滚动可挂，改由播放态驱动同一动画；横屏右列是占位列不压画面，故不自动隐藏。隐藏位移从窗口底边算起（导航栏 inset + 脚位），只移脚位会露出小半截。
 
 **胶囊必须渲染在 Scaffold 内容层内**：页面离场变换挂在 Scaffold 上，放外面时页面飞走了胶囊还停在原地（真机现象：返回项目库时胶囊停留一段时间才消失）。
