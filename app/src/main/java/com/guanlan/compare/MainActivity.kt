@@ -1158,10 +1158,15 @@ class MainActivity : ComponentActivity() {
                         "preview=${seekPreviewCache.approximateByteCount() shr 20}M " +
                         "thumb=${HomeScreenThumbnailCacheSize() shr 20}M players=${players.size}",
                     "a11y=${runCatching { (getSystemService(ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)?.isEnabled == true }.getOrDefault(false)}",
+                    // 缩略图读数与运行日志开关无关（日志要手动拨、且启动清空，而缩略图崩溃就在
+                    // 启动后几秒内，用户来不及开）。放这里让**任何**崩溃都自动带上这条现场。
+                    "thumb=" + com.guanlan.compare.media.VideoThumbnailReader.lastDiagnostic,
                 )
             }
         }
         com.guanlan.compare.diagnostics.RuntimeLog.init(applicationContext)
+        // 面包屑：不受日志开关控制、同步落盘、启动不清空（崩溃后重启仍读得到「上次崩在哪」）
+        com.guanlan.compare.diagnostics.CrashBreadcrumb.init(applicationContext)
         com.guanlan.compare.diagnostics.FrameJankSampler.start { currentRefreshRateHz() }
         com.guanlan.compare.diagnostics.MainThreadSampler.start()
         sessionStore = ComparisonSessionStore(this)
@@ -2017,6 +2022,7 @@ class MainActivity : ComponentActivity() {
                             crashReportAvailable = crashReportAvailable,
                             onExportCrashReport = ::exportCrashReport,
                             onExportRuntimeLog = ::exportRuntimeLog,
+                            onExportThumbnailDiagnostic = ::exportThumbnailDiagnostic,
                             exportInFlight = exportInFlight,
                             crashReportTargetPath = crashReportTargetPath(),
                             exportFeedback = exportFeedback,

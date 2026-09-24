@@ -157,6 +157,7 @@ fun SettingsScreen(
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
+    onExportThumbnailDiagnostic: () -> Unit,
     /** 导出进行中（写 MediaStore 是异步的）：禁用两个导出按钮，拦连点。 */
     exportInFlight: Boolean,
     /** 本次崩溃报告的落盘路径（确认弹窗显示它，不写提示词）。 */
@@ -398,6 +399,7 @@ fun SettingsScreen(
                     crashReportAvailable = crashReportAvailable,
                     onExportCrashReport = onExportCrashReport,
                     onExportRuntimeLog = onExportRuntimeLog,
+                    onExportThumbnailDiagnostic = onExportThumbnailDiagnostic,
                     exportInFlight = exportInFlight,
                     recording = recording,
                     onRecordingChange = { recording = it },
@@ -616,6 +618,7 @@ private fun SettingsSubPage(
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
+    onExportThumbnailDiagnostic: () -> Unit,
     exportInFlight: Boolean,
     recording: Boolean,
     onRecordingChange: (Boolean) -> Unit,
@@ -641,6 +644,7 @@ private fun SettingsSubPage(
             )
             SettingsGroup.DIAGNOSTICS -> DiagnosticsSection(
                 crashReportAvailable, onExportCrashReport, onExportRuntimeLog,
+                onExportThumbnailDiagnostic,
                 exportInFlight, recording, onRecordingChange,
                 snackbarHostState = snackbarHostState,
                 crashReportTargetPath = crashReportTargetPath,
@@ -946,6 +950,7 @@ private fun DiagnosticsSection(
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
+    onExportThumbnailDiagnostic: () -> Unit,
     exportInFlight: Boolean,
     recording: Boolean,
     onRecordingChange: (Boolean) -> Unit,
@@ -961,7 +966,7 @@ private fun DiagnosticsSection(
     var viewing by remember { mutableStateOf(false) }
 
     SettingsSegmentColumn {
-        SettingsSegment(index = 0, count = 2) {
+        SettingsSegment(index = 0, count = 3) {
             DiagnosticRow(label = "崩溃报告") {
                 // 🚫 不再显示「无记录」：按钮的亮/灰已经表达有没有东西可导（用户 2026-09-23 要求去掉）
                 TextButton(
@@ -970,7 +975,18 @@ private fun DiagnosticsSection(
                 ) { Text("导出崩溃") }
             }
         }
-        SettingsSegment(index = 1, count = 2) {
+        // 缩略图诊断**不依赖崩溃**：它导的是面包屑里 `thumb:` 那一批读数，用于排查
+        // 「不崩溃但表现异常」（如 DV 视频缩略图全黑）—— 那种情况原先没有任何导出路径，
+        // 因为崩溃报告被「必须有崩溃记录」挡住。
+        SettingsSegment(index = 1, count = 3) {
+            DiagnosticRow(label = "缩略图") {
+                TextButton(
+                    onClick = onExportThumbnailDiagnostic,
+                    enabled = !exportInFlight,
+                ) { Text("导出诊断") }
+            }
+        }
+        SettingsSegment(index = 2, count = 3) {
             DiagnosticRow(label = "运行日志") {
                 Switch(
                     checked = recording,

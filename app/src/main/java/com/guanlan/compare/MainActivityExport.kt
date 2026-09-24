@@ -96,6 +96,10 @@ internal fun MainActivity.exportCrashReport() {
             // 导出后清报告：否则同一份旧报告每次导出都跟着带，把「这次有没有崩」
             // 淹没（真机上连续几轮导出的都是同一条 15:35 的旧报告）。
             crashReporter.clear()
+            // 面包屑随崩溃报告一起清：它只在「有崩溃要排查」时才有意义，留着会让下次导出
+            // 又读到这份旧记录（与 last_report 复活是同一类问题）。注意**不能**在导出运行日志
+            // 时清它（那条路 line 98 不碰）——崩溃后面包屑必须还在，报告才读得到崩在哪一步。
+            com.guanlan.compare.diagnostics.CrashBreadcrumb.clear()
             crashReportAvailable = false
             // 换新文件名：下一次导出是一个新路径（弹窗显示的那个）
             crashReportFileName = newCrashReportName()
@@ -143,6 +147,60 @@ internal fun MainActivity.exportedFilePath(uri: Uri, fallbackName: String): Stri
     }.getOrNull() ?: fallbackName
     val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
     return File(downloads, actualName).absolutePath
+}
+
+
+/**
+ * 导出**缩略图诊断**：把面包屑里的 `thumb:` 读数写到 Downloads。
+ *
+ * ## 为什么需要它（2026-09-23）
+ *
+ * 面包屑是缩略图链路唯一的「走到哪一步、算出什么数」现场，而它原先**只能在崩溃报告里导出**
+ * —— `exportCrashReport` 开头就判 `report.isBlank()` 直接返回。于是「不崩溃但有异常表现」
+ * （例如 DV 视频缩略图全黑）时，用户手上没有任何导出路径，只能靠肉眼描述，排查只能靠猜。
+ *
+ * 只挑 `thumb:` 行：其余面包屑（播放、手势等）与本问题无关，混进来会稀释注意力。
+ * 同时导出**环境头**（包信息 / 解码模式 / 缓存占用），因为「解码模式」直接影响取帧走哪个解码器。
+ */
+internal fun MainActivity.exportThumbnailDiagnostic() {
+    if (exportInFlight) return
+    exportSeq++
+    val name = "guanlan-thumb-diag_" +
+        SimpleDateFormat("MMdd-HHmm", Locale.US).format(Date()) + "_" + exportSeq + ".txt"
+    val breadcrumb = com.guanlan.compare.diagnostics.CrashBreadcrumb.dump(maxLines = 400)
+    val thumbLines = breadcrumb.lineSequence()
+        .filter { it.contains("thumb:") }
+        .toList()
+    val content = buildString {
+        appendLine("观澜缩略图诊断 ${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_TYPE}")
+        appendLine("设备: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · API ${android.os.Build.VERSION.SDK_INT}")
+        runCatching {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            val installed = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date(info.lastUpdateTime))
+            appendLine("包: v${info.versionName} (${info.versionCode}) · 安装于 $installed")
+        }
+        appendLine("解码模式: ${decoderMode.label}")
+        appendLine("缓存算法版本: ${com.guanlan.compare.media.thumb.ThumbnailProtocol.CACHE_ALGORITHM_VERSION}")
+        // 服务进程是否活着：它死了才会走「绑定失败/超时」，是判「GL 抓帧崩过」的关键旁证
+        appendLine("最近一次抽帧读数: ${com.guanlan.compare.media.VideoThumbnailReader.lastDiagnostic}")
+        appendLine("--- thumb: 读数（共 ${thumbLines.size} 行；末尾即最近一次）---")
+        if (thumbLines.isEmpty()) {
+            appendLine("（无。可能本次启动还没进过首页，或读数已被导出清除）")
+        } else {
+            thumbLines.forEach { appendLine(it) }
+        }
+    }
+    exportInFlight = true
+    lifecycleScope.launch(Dispatchers.Main) {
+        val path = writeToDownloads(name, content)
+        exportInFlight = false
+        if (path != null) {
+            // ⚠ 刻意**不清**面包屑：诊断导出可能连做几次（复现后再导出），清掉就没得导了。
+            exportFeedback = "缩略图诊断已导出\n完整路径：$path"
+        } else {
+            exportFeedback = "缩略图诊断导出失败（写 Downloads 被拒绝）"
+        }
+    }
 }
 
 
