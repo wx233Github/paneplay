@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -1025,30 +1024,14 @@ private fun AdaptiveChoiceRow(
             }
         } else {
             // 无限宽约束里🚫 不能均分（weight 恒为 0），必须 distribute = false + itemMinWidth。
+            // 两侧渐隐走统一实现 ScrollFadeBox（原先只做右侧，且用被 LiquidGlass 注释否定的
+            // background(Brush) 写法——叠底色会出硬台阶）。
             val scrollState = rememberScrollState()
-            Box(Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth().horizontalScroll(scrollState)) {
-                    ChoiceBlockGroup(distribute = false, itemMinWidth = requiredEach) {
-                        labels.forEachIndexed { i, label ->
-                            ChoiceBlock(label, selected = i == selectedIndex, onClick = { onSelect(i) })
-                        }
+            ScrollFadeBox(scrollState = scrollState, fadeHeight = 44.dp) { rowModifier ->
+                ChoiceBlockGroup(rowModifier, distribute = false, itemMinWidth = requiredEach) {
+                    labels.forEachIndexed { i, label ->
+                        ChoiceBlock(label, selected = i == selectedIndex, onClick = { onSelect(i) })
                     }
-                }
-                if (scrollState.canScrollForward) {
-                    Box(
-                        Modifier
-                            .align(Alignment.CenterEnd)
-                            .width(28.dp)
-                            .height(44.dp)
-                            .background(
-                                androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0f),
-                                        MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    ),
-                                ),
-                            ),
-                    )
                 }
             }
         }
@@ -1089,36 +1072,18 @@ private fun GesturesSection(
         SettingsSegment(index = switches.size, count = total) {
             SettingLabel("双击时间间隔")
             // 6 档在窄屏放不下：横向滚动兜底。横向滚动里 **不能均分**（无限宽约束下 weight 恒为 0）。
-            // 右缘渐隐 = 「还能往左滑」的唯一提示（真机报障：只看得出 4 档、不知道后面还有）。
-            // 滚到底后 canScrollForward 变 false，渐隐自动消失，所以它不会骗人。
+            // 两侧渐隐 = 「这个方向还有档位」的提示（真机报障：只看得出 4 档、不知道后面还有）。
+            // 滑到尽头那一侧渐隐自动消失，所以它不会骗人。走统一实现 ScrollFadeBox。
             val scrollState = rememberScrollState()
-            Box(Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth().horizontalScroll(scrollState)) {
-                    ChoiceBlockGroup(distribute = false, itemMinWidth = 72.dp) {
-                        com.guanlan.compare.playback.GestureSettings.doubleTapSeekOptionsSec.forEach { sec ->
-                            ChoiceBlock(
-                                "$sec 秒",
-                                selected = gestures.doubleTapSeekMs == sec * 1000L,
-                                onClick = { onChange(gestures.copy(doubleTapSeekMs = sec * 1000L)) },
-                            )
-                        }
+            ScrollFadeBox(scrollState = scrollState, fadeHeight = 40.dp) { rowModifier ->
+                ChoiceBlockGroup(rowModifier, distribute = false, itemMinWidth = 72.dp) {
+                    com.guanlan.compare.playback.GestureSettings.doubleTapSeekOptionsSec.forEach { sec ->
+                        ChoiceBlock(
+                            "$sec 秒",
+                            selected = gestures.doubleTapSeekMs == sec * 1000L,
+                            onClick = { onChange(gestures.copy(doubleTapSeekMs = sec * 1000L)) },
+                        )
                     }
-                }
-                if (scrollState.canScrollForward) {
-                    Box(
-                        Modifier
-                            .align(Alignment.CenterEnd)
-                            .width(28.dp)
-                            .height(40.dp)
-                            .background(
-                                androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0f),
-                                        MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    ),
-                                ),
-                            ),
-                    )
                 }
             }
         }

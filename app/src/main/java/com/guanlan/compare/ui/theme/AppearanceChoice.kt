@@ -4,11 +4,9 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -55,23 +53,25 @@ internal fun ChoiceScrollRow(
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
-    Row(
-        modifier
-            .fillMaxWidth()
-            .alpha(if (enabled) 1f else DisabledAlpha)
-            .horizontalScroll(scrollState)
-            // 胶囊排两端要贴齐段内边距，故此处不加 padding，交给外层 SettingsSegment 的 16dp
-            .padding(top = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        labels.forEachIndexed { index, label ->
-            SelectableChip(
-                label = label,
-                selected = index == selectedIndex,
-                enabled = enabled,
-                onClick = { onSelect(index) },
-            )
+    // 两侧渐隐：9 个胶囊在窄屏必然放不下，没有渐隐时右端会被硬切一半、
+    // 用户看不出「还能往右滑」（与主题模式/双击间隔同一套提示，走统一实现 ScrollFadeBox）。
+    ScrollFadeBox(scrollState = scrollState, modifier = modifier, fadeHeight = 44.dp) { rowModifier ->
+        Row(
+            rowModifier
+                .alpha(if (enabled) 1f else DisabledAlpha)
+                // 胶囊排两端要贴齐段内边距，故此处不加 padding，交给外层 SettingsSegment 的 16dp
+                .padding(top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            labels.forEachIndexed { index, label ->
+                SelectableChip(
+                    label = label,
+                    selected = index == selectedIndex,
+                    enabled = enabled,
+                    onClick = { onSelect(index) },
+                )
+            }
         }
     }
 }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -57,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.guanlan.compare.analysis.AlignmentMode
 import com.guanlan.compare.ui.theme.ChoicePillGroup
 import com.guanlan.compare.ui.theme.ChoicePillItem
+import com.guanlan.compare.ui.theme.ScrollFadeBox
 import com.guanlan.compare.ui.theme.Spacing
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -338,8 +338,9 @@ private fun InspectionTools(
             // 320dp 下 5 项放不下：允许横向滚动保证每项可操作（账本 UI-11）。
             // 横向滚动时不能用 weight 均分（无限宽约束下 weight 恒为 0，见 Compose 测量陷阱），
             // 因此这里给每项固定最小宽度，由 ChoicePillGroup 的 minItemWidth 承担。
-            Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                ChoicePillGroup(distribute = false, itemMinWidth = 76.dp) {
+            // 两侧渐隐走统一实现 ScrollFadeBox（与设置页各横滚段同一套提示）。
+            ScrollFadeBox(scrollState = rememberScrollState(), fadeHeight = 44.dp) { rowModifier ->
+                ChoicePillGroup(rowModifier, distribute = false, itemMinWidth = 76.dp) {
                     InspectionMode.entries.forEach { mode ->
                         ChoicePill(
                             label = mode.label,

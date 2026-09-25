@@ -239,6 +239,7 @@ import com.guanlan.compare.playback.GestureZonePolicy
 import com.guanlan.compare.ui.theme.MediaTokens
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.guanlan.compare.ui.theme.rememberReducedMotion
+import com.guanlan.compare.ui.theme.scrollFadeMask
 import com.guanlan.compare.ui.theme.Spacing
 import com.guanlan.compare.ui.theme.TopLevelSnackbarHost
 import com.guanlan.compare.ui.theme.ThemeMode

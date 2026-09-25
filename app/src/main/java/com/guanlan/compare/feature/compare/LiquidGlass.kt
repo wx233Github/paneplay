@@ -4,9 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
@@ -206,20 +203,8 @@ internal fun Modifier.toolbarGlass(
     onDrawSurface = { drawRect(surfaceColor.copy(alpha = GlassSurfaceAlpha)) },
 )
 
-/**
- * 滚动边缘渐隐：**以 DstOut 擦除内容**，而不是叠一层底色。
- *
- * 原先用 `Modifier.background(Brush(Transparent → 胶囊底色))` 有两个真实缺陷（真机截图取像素确认）：
- * 1. 玻璃态下等于**叠第二层表面色**（0.40 叠加 0.40 → 0.64），在胶囊右端拉出一条更白的竖带；
- * 2. 渐变末端（最外层）是满 alpha 的底色，越过它就没这层叠加 → 出现**硬台阶**，
- *    观感是「图标被竖向截断」，而不是渐渐淡出。
- *
- * DstOut 是真正把内容擦成透明、露出下层（玻璃或胶囊底色），渐变末端无台阶。
- * ⚠ 擦除量只取决于渐变的 alpha，所以掩码色**必须用 `Color.Black`**，不能用主题底色——
- * 用胶囊底色时，玻璃态的 alpha 只有 0.40，擦除会跟着变浅、渐隐失效。
- *
- * ⚠ 必须与内容处在**同一个离屏图层**里才生效（见调用点的 `CompositingStrategy.Offscreen`）：
- * 否则 DstOut 会连带擦掉胶囊自己的玻璃背景。
- */
-internal fun Modifier.scrollFadeMask(brush: Brush): Modifier =
-    this.drawBehind { drawRect(brush = brush, blendMode = BlendMode.DstOut) }
+// 滚动边缘渐隐已**统一**到 `com.guanlan.compare.ui.theme.ScrollFade.kt`
+// （`scrollFadeMask` + `ScrollFadeBox`），此处不再保留第二份实现。
+// 理由：同一机制两处各写一遍，改一处必漏另一处——2026-09-25 盘点时 `SettingsDialog`
+// 里就还留着被本文件注释否定的旧 `background(Brush)` 写法。
+// 依赖方向也要求如此：`ui/theme` 是通用层，不能反过来 import `feature/compare`。
