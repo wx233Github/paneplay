@@ -328,4 +328,91 @@ class ColorWiringTest {
         )
     }
 
+    /**
+     * ⑪ **主题揭示动画必须真的接线**（接线门）。
+     *
+     * ⚠ 为什么必须有：`ThemeRevealTest` 只测 `revealRadiusToFarthestCorner` 这个**纯函数**，
+     * **证不了**它被用在绘制里、更证不了宿主真的挂了抓帧与反向圆。
+     * （同类教训已发生过一次：跨档 snap 的纯函数门抓不到「没接线」。）
+     *
+     * 这条门锁三件事，缺一即揭示动画静默失效（界面照样能跑、颜色也对）：
+     *   ① `ThemeReveal.kt` 里必须用**反向圆** `ClipOp.Difference` 盖旧帧——
+     *      换成 `Intersect` 会把圆外也画成新主题，等于没有揭示；
+     *   ② 必须用 `layer.record` 抓帧（不是把内容组合两份——那会让视频表面重绑）；
+     *   ③ `MainActivity` 必须把揭示宿主挂到设置页的 `Surface` 上，并把
+     *      `LocalThemeRevealTrigger` 提供给设置页——只加组件不接线等于没做。
+     */
+    @Test
+    fun themeRevealIsWiredIntoTheSettingsOverlay() {
+        val reveal = code(read("src/main/java/com/guanlan/compare/ui/theme/ThemeReveal.kt"))
+        assertTrue(
+            "揭示必须用反向圆（ClipOp.Difference）盖旧帧：圆内露新、圆外仍旧。" +
+                "🚫 不得用 Intersect（那等于没揭示）",
+            reveal.contains("ClipOp.Difference"),
+        )
+        assertTrue(
+            "揭示必须靠 layer.record 抓帧，不得把内容组合两份（两份会让视频表面重绑 = 黑帧）",
+            reveal.contains("layer.record"),
+        )
+        assertTrue(
+            "揭示必须绘制抓到的图层（drawLayer）",
+            reveal.contains("drawLayer("),
+        )
+        // ⚠ 这两条锁的是真机「没有揭示动画」的根因（2026-09-25），🚫 不要删。
+        // `GraphicsLayer` 存的是**绘制指令**不是像素，主题一变图层内容跟着变，
+        // 「圆外」露出的就是新主题 → 旧帧与新帧同色，看上去只是瞬间切换。
+        // 权威实现 ThemeAnimator 的 ThemeAnimationNode 同样先 toImageBitmap() 物化。
+        assertTrue(
+            "冻结帧必须物化成不可变位图（layer.toImageBitmap()）——" +
+                "🚫 不能直接留 GraphicsLayer 引用当快照，那是活图层、会跟着主题一起变" +
+                "（真机症状：完全没有揭示动画）",
+            reveal.contains("toImageBitmap()"),
+        )
+        assertTrue(
+            "圆外必须画**物化后的快照**（drawImage(snapshot)），而不是活图层",
+            Regex("drawImage\\s*\\(\\s*snapshot\\s*\\)").containsMatchIn(reveal),
+        )
+
+        // ⚠⚠ 下面两条锁的是真机「先闪一下新底色再出动画」的根因（2026-09-25），🚫 不要删。
+        // 机制：`toImageBitmap()` 是 suspend，点击后要**等一拍**才拿到快照。这一拍里
+        // `themeMode` 早已变成新档——若此时再 `record`，录进去的就是**新主题**，
+        // 全屏铺开 = 那一闪。ThemeAnimator 用 `RecordStatus` 两阶段协议避免它；
+        // 本项目靠「揭示期间停止录制、图层自然保留旧帧」达到同一效果。
+        val recordCalls = Regex("layer\\.record\\s*\\{").findAll(reveal).count()
+        assertTrue(
+            "揭示期**不得**再录制：`layer.record` 在全文件只能出现 1 次（空闲分支）。" +
+                "实测出现 $recordCalls 次——多出来的那次会在「快照还没抓到」的那一帧" +
+                "把**新主题**录进图层，真机表现为「先闪一下新底色再出动画」",
+            recordCalls == 1,
+        )
+        assertTrue(
+            "快照状态必须按 `reveal` 重建（`remember\\(reveal\\)`）：否则第二次揭示会沿用" +
+                "上一次的快照（浅→深存的浅色快照会在深→浅首帧盖满圆外）→ 同样闪一下",
+            Regex("remember\\s*\\(\\s*reveal\\s*\\)\\s*\\{\\s*androidx\\.compose\\.runtime\\.mutableStateOf<ImageBitmap").containsMatchIn(reveal),
+        )
+        assertTrue(
+            "揭示进度必须在组合期就归零（remember(reveal)），否则首帧会闪满屏新主题",
+            Regex("remember\\s*\\(\\s*reveal\\s*\\)").containsMatchIn(reveal),
+        )
+
+        val activity = code(read("src/main/java/com/guanlan/compare/MainActivity.kt"))
+        assertTrue(
+            "设置页的内容必须挂上揭示修饰符（只写组件不接线 = 动画永不触发）",
+            Regex("themeRevealEffect\\s*\\(").containsMatchIn(activity),
+        )
+        assertTrue(
+            "必须向设置页提供 LocalThemeRevealTrigger（胶囊靠它上报点击位置）",
+            activity.contains("LocalThemeRevealTrigger provides"),
+        )
+
+        val dialog = code(read("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt"))
+        assertTrue(
+            "深浅色胶囊必须真的取用 trigger 并在点击时上报位置",
+            Regex("LocalThemeRevealTrigger\\.current").containsMatchIn(dialog),
+        )
+        assertTrue(
+            "上报的位置必须换算到组合根坐标（positionInRoot），否则圆心会偏到左上角",
+            dialog.contains("positionInRoot"),
+        )
+    }
 }

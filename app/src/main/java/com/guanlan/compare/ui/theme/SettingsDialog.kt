@@ -61,6 +61,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -954,13 +957,49 @@ private fun AppearanceGroupCard(group: AppearanceGroup, content: @Composable () 
 
 @Composable
 private fun ThemeModeChoiceRow(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
-    AdaptiveChoiceRow(
-        labels = ThemeMode.entries.map { it.label },
-        selectedIndex = ThemeMode.entries.indexOf(themeMode),
-        onSelect = { onThemeModeChange(ThemeMode.entries[it]) },
-    )
+    // 主题揭示动画：把**点击位置**上报给宿主，让它从那里向外扩散。
+    // 位置必须换算到**组合根**坐标（宿主据此减自身位置）：`pointerInput` 给的是本节点
+    // 局部坐标，故先记下行在根中的位置，相加得到点击处在根中的坐标。
+    // 🚫 不要省掉 `positionInRoot` 直接用局部坐标：设置页有段内边距与卡片圆角，
+    // 局部坐标会让圆心偏到左上角（实测偏差可达整段高度）。
+    val trigger = LocalThemeRevealTrigger.current
+    val rowPosInRoot = remember { androidx.compose.runtime.mutableStateOf(Offset.Zero) }
+    val tapInRow = remember { androidx.compose.runtime.mutableStateOf<Offset?>(null) }
+    Box(
+        Modifier
+            .onGloballyPositioned { rowPosInRoot.value = it.positionInRoot() }
+            // 用 Initial 阶段**只观察不消费**：胶囊自身的 clickable 仍需收到事件。
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(
+                            androidx.compose.ui.input.pointer.PointerEventPass.Initial,
+                        )
+                        if (event.type == androidx.compose.ui.input.pointer.PointerEventType.Press) {
+                            tapInRow.value = event.changes.first().position
+                        }
+                    }
+                }
+            },
+    ) {
+        AdaptiveChoiceRow(
+            labels = ThemeMode.entries.map { it.label },
+            selectedIndex = ThemeMode.entries.indexOf(themeMode),
+            onSelect = { index ->
+                val origin = tapInRow.value?.let { rowPosInRoot.value + it }
+                if (origin != null) trigger?.invoke(origin)
+                onThemeModeChange(ThemeMode.entries[index])
+            },
+        )
+    }
 }
 
+/**
+ * 自适应多选一：均分放得下就均分，放不下（窄屏/大字阶）改走横向滚动。
+ *
+ * **为什么必须自适应**：320dp 内容宽 + 200% 字阶下，均分会把标签压成「…」（离线实拍复现过）。
+ * 这是项目 UI 验收门的硬项，所以凡「多个等宽标签选项」都必须走这里，不各自手写一遍。
+ */
 @Composable
 private fun AdaptiveChoiceRow(
     labels: List<String>,

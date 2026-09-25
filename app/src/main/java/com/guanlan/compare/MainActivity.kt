@@ -90,6 +90,7 @@ import com.guanlan.compare.ui.theme.SettingsScreen
 import com.guanlan.compare.ui.theme.VideoCompareTheme
 import com.guanlan.compare.ui.theme.ToneSeed
 import com.guanlan.compare.ui.theme.ThemeMode
+import com.guanlan.compare.ui.theme.themeRevealEffect
 import com.guanlan.compare.ui.theme.ColorStyle
 import com.guanlan.compare.ui.theme.ColorSpecVersion
 import com.guanlan.compare.feedback.MarkerFeedback
@@ -619,6 +620,16 @@ class MainActivity : ComponentActivity() {
     /** 进场图层是否已挂（组合期只读它；浮点值只在 graphicsLayer 绘制期读）。 */
     private var settingsEntryActive by mutableStateOf(false)
     private var settingsEntryAnim: android.animation.ValueAnimator? = null
+
+    /**
+     * 主题揭示动画的在飞请求（null = 无）。
+     *
+     * 由设置页的「深浅色模式」胶囊点击时填入**该胶囊在设置页坐标系里的中心**，
+     * 交给 `ThemeRevealHost` 扩散。动画结束由宿主回调清空。
+     * 🚫 不要在别处（如工具条）复用同一个状态：揭示圆心的坐标系是**宿主自身**的，
+     * 不同宿主的坐标不能互相套用。
+     */
+    private var themeReveal by mutableStateOf<com.guanlan.compare.ui.theme.ThemeRevealRequest?>(null)
 
     /**
      * 打开设置页的进场动画：从右缘整屏滑入。
@@ -2024,6 +2035,12 @@ class MainActivity : ComponentActivity() {
                     // 在 4 路视频之上很容易被当成「没反应」。
                     // 圆角取设备真实窗口圆角，与工作区/检查页同源（口径不一致时设置页飞出去会「更方」）
                     val settingsDeviceCorner = com.guanlan.compare.navigation.rememberDeviceCornerRadiusDp()
+                    // 主题揭示动画的两个局部绑定，供下面 `.then(themeReveal(...))` 使用。
+                    // 为什么在这里取局部量：`themeReveal` 是 by-delegate 属性，在 `.then{}`
+                    // 的嵌套 lambda 里既不能裸写（隐式接收者不是 MainActivity）、
+                    // 也不能用 `this@MainActivity` 限定（该标签在此层不可解析）——两者都编译失败过。
+                    val revealNow = themeReveal
+                    val onRevealFinished: () -> Unit = { themeReveal = null }
                     val settingsFlip = Modifier.graphicsLayer {
                         val p = settingsPredictiveProgress.floatValue
                         val f = settingsPredictiveFling.floatValue
@@ -2052,9 +2069,30 @@ class MainActivity : ComponentActivity() {
                         clip = true
                     }
                     androidx.compose.material3.Surface(
-                        Modifier.fillMaxSize().then(settingsFlip),
+                        Modifier
+                            .fillMaxSize()
+                            .then(settingsFlip)
+                            // 主题揭示动画宿主：抓帧 + 从点击处向外扩散的圆形揭示。
+                            // ⚠ 只挂在设置页（这里）而不是常驻的播放页——空闲时每帧多一次
+                            //   离屏录制，挂在播放页会白白吃帧预算；设置页打开时播放器已全部
+                            //   暂停，且它整屏盖住视频表面，故**不会碰到 PlayerView/SurfaceView**。
+                            .then(
+                                // ⚠ 扩展函数必须写在**接收者**上（`Modifier.xxx(...)`），
+                                // 🚫 不能写全限定名 `com.xxx.themeRevealEffect(...)`——
+                                // 那个语法对扩展函数不成立，会报 Unresolved reference（已踩）。
+                                androidx.compose.ui.Modifier.themeRevealEffect(
+                                    reveal = revealNow,
+                                    onFinished = onRevealFinished,
+                                ),
+                            ),
                         color = MaterialTheme.colorScheme.background,
                     ) {
+                        // 供设置页的深浅色胶囊上报点击位置（揭示圆心）
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            com.guanlan.compare.ui.theme.LocalThemeRevealTrigger provides { origin ->
+                                themeReveal = com.guanlan.compare.ui.theme.ThemeRevealRequest(origin)
+                            },
+                        ) {
                         // 「编辑工具栏」弹窗：托管在 MainActivity（toolbarConfig 的唯一真相也在这里）
                         if (toolbarEditorOpen) {
                             ToolbarEditorDialog(
@@ -2110,6 +2148,7 @@ class MainActivity : ComponentActivity() {
                             onDismissExportFeedback = { exportFeedback = null },
                             onDismiss = { closeSettings() },
                         )
+                        }  // CompositionLocalProvider（主题揭示触发入口）
                     }
                 }
             }
