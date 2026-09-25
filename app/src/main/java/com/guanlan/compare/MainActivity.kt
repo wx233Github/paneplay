@@ -112,6 +112,7 @@ import com.guanlan.compare.playback.VideoPlaybackDecision
 import com.guanlan.compare.playback.VideoPlaybackDecisionPolicy
 import com.guanlan.compare.session.SessionPresentation
 import com.guanlan.compare.session.SessionUriAccess
+import com.guanlan.compare.session.VideoDisplayOrder
 import com.guanlan.compare.feedback.OperationFeedback
 import com.guanlan.compare.diagnostics.CrashReporter
 import com.guanlan.compare.diagnostics.RuntimeLog
@@ -236,6 +237,25 @@ class MainActivity : ComponentActivity() {
     private lateinit var sessionStore: ComparisonSessionStore
     internal lateinit var crashReporter: CrashReporter
     internal val selectedUris = mutableStateListOf<Uri>()
+    /**
+     * **显示顺序（座位表）**：`displayOrder[slot] = 身份序号`。空表 = 自然顺序。
+     *
+     * 这是「调整视频排序」的唯一落点——**不重排 [selectedUris]/[players]**。
+     * 原因（勿重新推导，2026-XX 实测）：全仓身份 `"video-N"` 由下标派生，重排数组要求
+     * `sourceRoles`/`offsetsMs`/`sourceVolumes`/`sourceSpeeds`/`sourceMutedSources`/
+     * `detachedSources`/`lastPositions`/`markers[].sourceId`/`loops[].target`/
+     * `referenceSource`/`analysisTargetSource` 同步置换，漏一处即静默错位。
+     * 另外 `players` 重排会让格位换绑 player = 重绑表面 = 纯黑 80~150ms。
+     */
+    internal val displayOrder = mutableStateListOf<Int>()
+    /**
+     * 每路**自定义名称**（按身份序号存，空串 = 未命名）。
+     *
+     * ⚠ 与 `displayNameCache`/`VideoMetadata.displayName` 严格分开：后者参与容器 MIME
+     * 判定（`VideoContainerMime.preferFor`/`isVideoUri`），被别名覆盖会让 MPEG-TS 预判失效
+     * （每次白费约 2.2 秒扫描）。别名只用于显示。
+     */
+    internal val videoNames = mutableStateListOf<String>()
     /** 删除标记撤销（D-08）：暂存被删标记与位置，Snackbar 动作或过期时清理。 */
     private var markerUndoPending by mutableStateOf<Pair<Int, com.guanlan.compare.session.ObservationMarker>?>(null)
     internal val offsetsMs = mutableStateMapOf<String, Long>()
@@ -1598,12 +1618,38 @@ class MainActivity : ComponentActivity() {
                             RuntimeLog.log("flip: navigate dest=$destination")
                             appDestination = destination
                         },
-                        videos = selectedUris.mapIndexed { index, uri ->
-                            CompareVideo(
-                                "video-$index", uri, players[index], "video-$index" == referenceSource,
-                                videoMetadata[uri.toString()], sourceRoles.getOrElse(index) { SourceRole.REF },
-                                liveBitrateBps = liveBitrateBps["video-$index"],
-                            )
+                        // 按**显示序**装配：`displayOrder[slot] = 身份序号`。身份（"video-N"）
+                        // 与格位在此分离——列表顺序是「画在哪」，id/player/角色是「是谁」。
+                        // 这样渲染层与各消费点（偏移/音量/标记/循环按 id 取）无需感知排序。
+                        videos = VideoDisplayOrder
+                            .normalize(displayOrder, selectedUris.size)
+                            .mapNotNull { identity ->
+                                val uri = selectedUris.getOrNull(identity) ?: return@mapNotNull null
+                                val player = players.getOrNull(identity) ?: return@mapNotNull null
+                                val sourceId = "video-$identity"
+                                CompareVideo(
+                                    sourceId, uri, player, sourceId == referenceSource,
+                                    videoMetadata[uri.toString()],
+                                    sourceRoles.getOrElse(identity) { SourceRole.REF },
+                                    liveBitrateBps = liveBitrateBps[sourceId],
+                                    customName = videoNames.getOrNull(identity)?.takeIf(String::isNotBlank),
+                                )
+                            },
+                        onMoveVideo = { fromSlot, toSlot ->
+                            val current = VideoDisplayOrder.normalize(displayOrder, selectedUris.size)
+                            val moved = VideoDisplayOrder.move(current, fromSlot, toSlot)
+                            displayOrder.clear()
+                            displayOrder.addAll(moved)
+                            saveSession()
+                        },
+                        onRenameVideo = { videoId, name ->
+                            val identity = videoId.substringAfterLast('-').toIntOrNull()
+                            if (identity != null && identity in selectedUris.indices) {
+                                // 名称表按身份存，长度补齐到路数（中间位补空串）
+                                while (videoNames.size < selectedUris.size) videoNames.add("")
+                                videoNames[identity] = name.trim()
+                                saveSession()
+                            }
                         },
                         controlDrawerOpen = controlDrawerOpen,
                         onControlDrawerOpenChange = { controlDrawerOpen = it },
@@ -2329,6 +2375,10 @@ class MainActivity : ComponentActivity() {
         selectedUris.clear()
         markers.clear()
         selectedUris.addAll(uris)
+        // 新会话不继承上个会话的排序与命名：两者都按身份存，路数/身份变了会错位。
+        // 会话恢复走 restoreSession → 装配完成后再回填（见恢复链）。
+        displayOrder.clear()
+        videoNames.clear()
         // 进入动画只在**换页**时起：本函数也会被「Activity 重建后恢复」调用
         // （那时已在播放页，再滑一次会是一次多余的整屏位移）。
         val enteringFromAnotherPage = appDestination != AppDestination.COMPARE
@@ -3447,6 +3497,12 @@ class MainActivity : ComponentActivity() {
             val availableSources = uris.indices.map { "video-$it" }
             sourceRoles = restoredRoles
             referenceSource = "video-${sourceRoles.indexOf(SourceRole.REF).coerceAtLeast(0)}"
+        // 「视频排序」回填（必须在 loadVideos 之后：那里会清空这两个状态）。
+        // 路数以本次恢复的 uris 为准，normalize 会把老存档/坏数据回落成自然顺序。
+        videoNames.clear()
+        videoNames.addAll(session.videoNames.take(uris.size))
+        displayOrder.clear()
+        displayOrder.addAll(VideoDisplayOrder.normalize(session.displayOrder, uris.size))
         stepMs = session.stepMs
         stepFrames = session.stepFrames
         stepMode = if (session.frameStepMode) StepMode.FRAME else StepMode.TIME
@@ -3575,6 +3631,10 @@ class MainActivity : ComponentActivity() {
                 autoReplay = autoReplay,
                 asyncMode = allSourcesAsync,
                 toolbarConfig = toolbarConfig.serialize(),
+                // 「视频排序」两字段（codec 末尾追加槽，老存档缺槽回落空表=自然顺序/未命名）。
+                // 名称按**身份**写、长度为路数（含空串占位），不能只写非空的——那会让后面的名字错位。
+                videoNames = selectedUris.indices.map { videoNames.getOrElse(it) { "" } },
+                displayOrder = VideoDisplayOrder.normalize(displayOrder, selectedUris.size),
             ),
         )
         sessionRevision++

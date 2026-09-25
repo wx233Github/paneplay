@@ -991,3 +991,65 @@ media3 的 `SectionReader` 用 `Util.crc32(...) != 0` 校验，**CRC 不对整�
 
 **保留的已知限制**：只有 `registration` 描述符而没有 `0xB0` 时，规范里读不到 profile/level，构造不出 DV 配置，
 该流仍按 HEVC 处理（靠 DV 解码器优先序兜底）。用户样本命中 `0xB0`，不受影响。
+
+## 2026-09-25 「播放页调整视频排序」：为何落点是座位表而非重排数组
+
+**需求**：播放页能改视频同框顺序（用户原文：「增加功能：在播放页可以调整视频排序」）。
+经多轮确认拍板：入口 = 控制面板新增折叠组；交互 = 面板内长按拖拽（兼给上下移按钮）；
+命名 = 会话内可重命名；顺序落点 = **座位表**（不重排 `selectedUris`/`players`）。
+
+**为什么不能重排 `selectedUris`/`players`**（决定性）：
+全仓身份 `"video-N"` 由**下标派生**（`MainActivity.kt` 多处 `"video-$index"`），
+且 9 类状态按位置存：`sourceRoles` / `referenceSource` / `analysisTargetSource` / `offsetsMs` /
+`markers[].sourceId` / `loops[].target` / `sourceVolumes` / `perSourceMuted`（`sourceSpeeds`、`lastPositions`、`detachedSources`）。
+重排数组要求这 9 类**全部同步置换**，漏一处即静默错位（角色/偏移/音量/标记/循环挂到别的视频上）。
+更硬的一条：`players` 重排会让格位换绑 player = 重绑视频表面 = **纯黑 80~150ms**（真机结论，见 §播放与同步）。
+故顺序只落在**座位表** `displayOrder[slot] = 身份序号`，`videos` 按显示序装配、身份与格位分离，
+渲染层与各消费点（按 `id` 取偏移/音量/标记）无需感知排序。
+
+**渲染层：为什么必须换掉 `Column > Row` 嵌套网格**（实测三段）：
+① 原实现 `Column { rows.forEach { Row { pane } } }` 跨行换序会让 pane **换父容器** → View 重建 → 表面销毁；
+② 先改 `FlowRow`（所有 pane 同父）→ **渲染即崩**：`FlowRow` 测量时索取 intrinsic 尺寸，
+   而 `VideoPane` 内含 `BoxWithConstraints`（SubcomposeLayout）→ `IllegalStateException`；
+③ 定案 **自定义 `Layout`**（`ReorderablePaneGrid`）：显式 `Constraints` 测量、永不触发 intrinsic，
+   组合顺序按**身份序号**固定、换序只改 `placeRelative` 落点 → View 实例全程复用。
+门 `VideoReorderSurfaceStabilityTest` 守三类判据：实例同一性、**绑定同一性**（`PlayerView.player`
+必须仍是它自己那路）、排布跟随。反向实验：去掉 `key(id)` 后 4 个用例全红，
+失败点正是「表面被绑到别的路的 player 上」；只查实例同一性的弱判据版本**曾漏掉该缺陷而假绿**。
+
+**装置坑**：`java.lang.reflect.Proxy` 造的假 `Player` 会拦下 `equals`/`hashCode`，
+漏处理会让每个假 player 与任何对象都不相等 → 绑定判据**在初始态**就报错，
+看起来像实现坏了。断言一律用 `assertSame`（身份比较），并在代理里显式处理 `equals`/`hashCode`/`toString`。
+
+**持久化**：codec 末尾追加两槽 `videoNames`(offset+34) / `displayOrder`(offset+35)，
+遵守「追加式演进、不删位置槽」。`displayOrder` 读到重复/越界/个数不符/非数字一律回落空表
+（不修补）；`videoNames` 按**身份**存、长度补齐到路数（只写非空的会让后面的名字错位）。
+⚠ `videoNames` 与 `VideoMetadata.displayName` 严格分开：后者参与容器 MIME 判定
+（`VideoContainerMime.preferFor`/`isVideoUri`），被别名覆盖会让 MPEG-TS 预判失效（每次白费约 2.2 秒扫描）。
+
+### 补一轮：拖动浮起改圆角 + 让位动画（2026-09-25）
+
+用户反馈两条：「拖动的背景改成圆角的」「拖动的让位增加动画效果」。
+
+**圆角**：`.clip(MaterialTheme.shapes.small)`（8dp）挂在拖动行上，配 `surfaceContainerHighest`
+浮起底色——同 `ToolbarEditorDialog` 的拖动行语言，也同 `FoldSection` 的卡片边界 token。
+门 `VideoOrderDragRenderTest.draggingRowBackgroundIsRounded`：在拖动行上逐行量高亮块宽度，
+要求**存在渐宽过程**（实测顶部 9 行才达满宽）。反向实验：去掉 `clip` 后宽度恒 684 → 门变红。
+
+**让位动画**：`Column` 的流式定位无法动画（行的 y 由布局算，没有可动画的目标值），
+故把容器从 `Column` 换成 `Box`（高度显式 `rowHeight * size`），每行自己用
+`offset { }` 落位：被拖行跟手（`slot*rowPx + dragOffsetY`，**不带**动画，否则拖动发黏），
+其余行按 `slot * rowPx` 走 `animateFloatAsState(tween(180))` 滑到新格位。
+门 `ControlPanelLayoutTest.videoOrderRowsAnimateToNewSlotInsteadOfJumping`：
+冻结 `mainClock`、推进到 tween 中途采样，要求被让位行处于起终点**之间且未到位**。
+反向实验：把 `animateFloatAsState` 换回直接取值（无动画）→ 门变红。
+
+**这一轮踩到的三个装置坑（都曾让门假失败/假绿，记下来免得再踩）**：
+① 测试用的 `ControlDrawerPanelUnderTest` **没传 `onMoveVideo`**（走默认空实现）→
+   顺序永远不变，「装置前提」断言先失败，门根本走不到动画判据。
+② `onAllNodesWithText("视频 1", substring)[0]` 命中的是**「时间对齐」段里更靠前的**
+   「视频 1 · REF」（该段默认展开），不是排序列表的行 → 位置测的是别的行。
+   解法：先点「时间对齐」折叠掉它。
+③ 圆角门的 `band` 若按**宽度阈值**过滤，会把圆角**收边的窄行**本身滤掉，
+   于是 `bottom` 落到直线段上、与 `mid` 等宽 → 门静默失效。必须用「高亮像素的 y 范围」
+   定 bbox，不能按宽度筛。

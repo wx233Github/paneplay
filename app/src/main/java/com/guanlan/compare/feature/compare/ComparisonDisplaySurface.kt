@@ -12,8 +12,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +56,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
@@ -299,6 +305,74 @@ private fun LiveBlinkComparisonSurface(
     )
 }
 
+/**
+ * 可换序的分格容器：**所有 pane 同父、组合顺序按身份固定、显示序只体现在落点坐标**。
+ *
+ * 为什么不能用 `FlowRow`（已实测踩过）：`FlowRow` 测量时会向子项索取 **intrinsic** 尺寸，
+ * 而 `VideoPane` 内含 `BoxWithConstraints`（SubcomposeLayout）→ 渲染即抛
+ * `IllegalStateException: Asking for intrinsic measurements of SubcomposeLayout layouts is not supported`。
+ * 自定义 `Layout` 用显式 `Constraints` 测量，永不触发 intrinsic。
+ *
+ * 为什么不能沿用原 `Column > Row > { video }` 嵌套：跨行换序会让 pane **换父容器**
+ * → Compose 销毁重建该 View → 视频表面销毁 → 纯黑 80~150ms（`docs/rules-playback.md`）。
+ * 本组件下换序只是 `placeRelative` 参数变化，View 实例全程复用（门 `VideoReorderSurfaceStabilityTest` 守）。
+ *
+ * [keys] 是**显示序**的身份列表；组合顺序按 [keys] 排序后的稳定次序建立，
+ * 使同一身份在两次组合里总是落在同一个子槽位（配合 `key` 保证节点复用）。
+ */
+@Composable
+private fun ReorderablePaneGrid(
+    keys: List<String>,
+    cols: Int,
+    gap: androidx.compose.ui.unit.Dp,
+    rowHeight: androidx.compose.ui.unit.Dp?,
+    fillHeight: Boolean,
+    pane: @Composable (String) -> Unit,
+) {
+    // 组合顺序按身份序号排序（与显示序无关）→ 换序不改变子节点顺序，只改落点
+    val compositionOrder = keys.sortedBy { it.substringAfterLast('-').toIntOrNull() ?: Int.MAX_VALUE }
+    val slotOf = keys.withIndex().associate { (slot, id) -> id to slot }
+    val density = LocalDensity.current
+    Layout(
+        modifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+        content = {
+            compositionOrder.forEach { id ->
+                key(id) { pane(id) }
+            }
+        },
+    ) { measurables, constraints ->
+        val gapPx = with(density) { gap.roundToPx() }
+        val columns = cols.coerceAtLeast(1)
+        val rows = ((measurables.size + columns - 1) / columns).coerceAtLeast(1)
+        val itemW = ((constraints.maxWidth - gapPx * (columns - 1)) / columns).coerceAtLeast(0)
+        val fixedRowH = rowHeight?.let { with(density) { it.roundToPx() } }
+        val placeables = measurables.map { m ->
+            if (fixedRowH != null) m.measure(Constraints.fixed(itemW, fixedRowH))
+            else m.measure(Constraints.fixedWidth(itemW))
+        }
+        // 行高按**显示格位**聚合（组合序 ≠ 显示序，不能按下标聚合）
+        val rowHeights = IntArray(rows)
+        placeables.forEachIndexed { childIndex, p ->
+            val id = compositionOrder.getOrNull(childIndex) ?: return@forEachIndexed
+            val slot = slotOf[id] ?: return@forEachIndexed
+            val r = slot / columns
+            if (r in 0 until rows) rowHeights[r] = maxOf(rowHeights[r], p.height)
+        }
+        val contentH = rowHeights.sum() + gapPx * (rows - 1)
+        val layoutH = if (fillHeight && constraints.hasBoundedHeight) constraints.maxHeight else contentH
+        layout(constraints.maxWidth, layoutH) {
+            placeables.forEachIndexed { childIndex, placeable ->
+                val id = compositionOrder.getOrNull(childIndex) ?: return@forEachIndexed
+                val slot = slotOf[id] ?: return@forEachIndexed
+                var y = 0
+                for (r in 0 until (slot / columns)) y += rowHeights[r] + gapPx
+                placeable.placeRelative((slot % columns) * (itemW + gapPx), y)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SplitComparisonSurface(
     videos: List<CompareVideo>,
@@ -341,12 +415,16 @@ private fun SplitComparisonSurface(
         ComparisonDisplayGeometry.adaptiveGrid(videos.size, width.toFloat(), height.toFloat()).first
     } else 0
     val fixedStage = stageCols > 0
-    val rows = when {
-        fixedStage -> videos.chunked(stageCols)
-        shortLandscape -> listOf(videos)
+    // 列数：固定舞台按自适应网格；短横屏单行；宽屏两列；竖屏单列。
+    // 原实现用 `videos.chunked(列数)` 切行 + 嵌套 Row 承载，**跨行换序会让 pane 换父容器**
+    // → View 重建 → 表面销毁（纯黑 80~150ms，见 docs/rules-playback.md）。
+    // 现改为单一 ReorderablePaneGrid（所有 pane 同父、组合顺序按身份固定、只改 place 坐标）。
+    val cols = when {
+        fixedStage -> stageCols
+        shortLandscape -> videos.size.coerceAtLeast(1)
         // 宽屏桌面：基准 video-grid 两列
-        width >= 600 -> videos.chunked(2)
-        else -> videos.map { listOf(it) }
+        width >= 600 -> 2
+        else -> 1
     }
     val scrollModifier = if (!fixedStage && contentScrollable) {
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
@@ -358,57 +436,66 @@ private fun SplitComparisonSurface(
     // 横屏单行（如 3 路）内容低于舞台：套居中容器消除贴顶大留白；
     // 画面超舞台时（如 1 路）居中对称裁切与贴顶底裁等价，可接受
     val centered = shortLandscape && !fixedStage
+    // 短横屏/舞台不再需要显式补位空格：网格按「每列固定宽」放置，末行不足一行时
+    // 剩余格子自然留空（原实现是给「本行只有 1 路」补一个 weight(1f) 空 Box）。
+    val rowCount = if (cols > 0) (videos.size + cols - 1) / cols else 1
+    val paneGrid: @Composable (androidx.compose.ui.unit.Dp?) -> Unit = { rowHeight ->
+        ReorderablePaneGrid(
+            keys = videos.map { it.id },
+            cols = cols,
+            gap = 8.dp,
+            rowHeight = rowHeight,
+            fillHeight = fixedStage,
+        ) { paneKey ->
+            val video = videos.firstOrNull { it.id == paneKey } ?: return@ReorderablePaneGrid
+            val isTarget = video.id == analysisTargetSource
+            VideoPane(
+                video = video,
+                modifier = Modifier.fillMaxWidth(),
+                onReferenceSourceChange = onReferenceSourceChange,
+                onRoleChange = onRoleChange,
+                offsetMs = offsetsMs[video.id] ?: 0L,
+                onOffsetChange = onOffsetChange,
+                isSeeking = isSeeking,
+                isGrid = videos.size > 2,
+                onReplaceSource = onReplaceSource,
+                controls = controls,
+                gestures = gestures,
+                resizeMode = resizeMode,
+                onResizeModeChange = onResizeModeChange,
+                onReloadSource = onReloadSource,
+                isVideoOverlayEnabled = isVideoOverlayEnabled,
+                roiRect = if (isTarget) roiRect else null,
+                onRoiChange = onRoiChange,
+                isRoiMode = isRoiMode && isTarget,
+                transientSurface = inspectionMode != null,
+                isInspectionTarget = isTarget && inspectionMode != null,
+                inspectionMode = if (isTarget) inspectionMode else null,
+                inspectionPair = if (isTarget) inspectionPair else null,
+                inspectionOverlayOpacity = overlayOpacity,
+                inspectionBlinkIntervalMs = blinkIntervalMs,
+                wipePosition = wipePosition,
+                errorMessage = playbackTelemetry[video.id]?.errorMessage,
+                performanceOverlayEnabled = performanceOverlayEnabled,
+                performanceState = performanceStates[video.id],
+                isReady = readyStates[video.id] == true,
+                blockedMessage = blockedStates[video.id],
+                telemetry = playbackTelemetry[video.id] ?: PlaybackTelemetry(),
+                syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
+                stretch = fixedStage,
+            )
+        }
+    }
     val splitContent: @Composable () -> Unit = {
-        Column(
-            modifier = scrollModifier.then(if (fixedStage) Modifier.fillMaxSize() else Modifier),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            rows.forEach { rowVideos ->
-                Row(
-                    Modifier.fillMaxWidth().then(if (fixedStage) Modifier.weight(1f) else Modifier),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    rowVideos.forEach { video ->
-                        val isTarget = video.id == analysisTargetSource
-                        VideoPane(
-                            video = video,
-                            modifier = Modifier.weight(1f).then(if (fixedStage) Modifier.fillMaxHeight() else Modifier),
-                        onReferenceSourceChange = onReferenceSourceChange,
-                        onRoleChange = onRoleChange,
-                        offsetMs = offsetsMs[video.id] ?: 0L,
-                        onOffsetChange = onOffsetChange,
-                        isSeeking = isSeeking,
-                        isGrid = videos.size > 2,
-                        onReplaceSource = onReplaceSource,
-                        controls = controls,
-            gestures = gestures,
-                        resizeMode = resizeMode,
-                        onResizeModeChange = onResizeModeChange,
-                        onReloadSource = onReloadSource,
-                        isVideoOverlayEnabled = isVideoOverlayEnabled,
-                        roiRect = if (isTarget) roiRect else null,
-                        onRoiChange = onRoiChange,
-                        isRoiMode = isRoiMode && isTarget,
-                        transientSurface = inspectionMode != null,
-                        isInspectionTarget = isTarget && inspectionMode != null,
-                        inspectionMode = if (isTarget) inspectionMode else null,
-                        inspectionPair = if (isTarget) inspectionPair else null,
-                        inspectionOverlayOpacity = overlayOpacity,
-                        inspectionBlinkIntervalMs = blinkIntervalMs,
-                        wipePosition = wipePosition,
-                        errorMessage = playbackTelemetry[video.id]?.errorMessage,
-                        performanceOverlayEnabled = performanceOverlayEnabled,
-                        performanceState = performanceStates[video.id],
-                        isReady = readyStates[video.id] == true,
-                        blockedMessage = blockedStates[video.id],
-                            telemetry = playbackTelemetry[video.id] ?: PlaybackTelemetry(),
-                            syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
-                            stretch = fixedStage,
-                        )
-                    }
-                    if (rowVideos.size == 1 && shortLandscape) Box(Modifier.weight(1f))
-                }
+        if (fixedStage) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val rowHeight = ((maxHeight - 8.dp * (rowCount - 1).coerceAtLeast(0)) / rowCount)
+                    .coerceAtLeast(1.dp)
+                paneGrid(rowHeight)
             }
+        } else {
+            // 外层 Column 只为挂滚动（行间距由网格自己算）
+            Column(modifier = scrollModifier) { paneGrid(null) }
         }
     }
     if (centered) {
@@ -418,6 +505,7 @@ private fun SplitComparisonSurface(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CompactComparisonSurface(
     videos: List<CompareVideo>,
@@ -494,32 +582,22 @@ private fun CompactComparisonSurface(
         )
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // 有界高（工作区舞台）撑满；无界高（检查页整页滚动）补 90% 屏高上界，weight 恢复有效
-        val containerModifier =
-            if (!maxHeight.value.isInfinite()) Modifier.fillMaxSize()
-            else Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.9f).dp)
-        if (landscape && videos.size == 4) {
-            Column(
-                containerModifier,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                videos.chunked(2).forEach { rowVideos ->
-                    Row(
-                        Modifier.fillMaxWidth().weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        rowVideos.forEach { video -> pane(video, Modifier.weight(1f).fillMaxHeight()) }
-                        if (rowVideos.size == 1) Box(Modifier.weight(1f))
-                    }
-                }
-            }
-        } else {
-            Column(
-                containerModifier,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                videos.forEach { video -> pane(video, Modifier.fillMaxWidth().weight(1f)) }
-            }
+        // 与 SplitComparisonSurface 同源：4 路横屏 2×2 以及逐路单列都必须让所有 pane 同父，
+        // 否则换序会换父容器 → View 重建 → 表面销毁（黑 80~150ms）。
+        val compactCols = if (landscape && videos.size == 4) 2 else 1
+        val compactRows = ((videos.size + compactCols - 1) / compactCols).coerceAtLeast(1)
+        // 每行高度自己算：网格不做行高均分；无界高（检查页整页滚动）时保持 wrap-content
+        val rowHeight = if (maxHeight.value.isInfinite()) null
+        else ((maxHeight - 4.dp * (compactRows - 1).coerceAtLeast(0)) / compactRows).coerceAtLeast(1.dp)
+        ReorderablePaneGrid(
+            keys = videos.map { it.id },
+            cols = compactCols,
+            gap = 4.dp,
+            rowHeight = rowHeight,
+            fillHeight = !maxHeight.value.isInfinite(),
+        ) { paneKey ->
+            val video = videos.firstOrNull { it.id == paneKey } ?: return@ReorderablePaneGrid
+            pane(video, Modifier.fillMaxWidth())
         }
     }
 }
@@ -554,11 +632,13 @@ private fun CroppedComparisonSurface(
     onOpenInspect: () -> Unit,
     fullFrame: Boolean = false,
 ) {
-    var selectedIndex by remember(videos.map { it.id }) { mutableStateOf(0) }
+    // 选中的是**身份**而不是格位：拖动排序后「选中的那一路」必须还是原来那路，
+    // 用下标记会漂到别人身上（选中态/控制层跟着错位）。
+    var selectedId by remember(videos.map { it.id }) { mutableStateOf(videos.firstOrNull()?.id) }
     // 裁剪模式选中路的轻量控制可见性：点击选路即显示，再点同路隐藏，播放中自动隐藏
     var zoneControlsVisible by remember(videos.map { it.id }) { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(controls.isSourcePlaying(videos.getOrNull(selectedIndex)?.id ?: ""), selectedIndex) {
-        if (controls.isSourcePlaying(videos.getOrNull(selectedIndex)?.id ?: "")) {
+    androidx.compose.runtime.LaunchedEffect(controls.isSourcePlaying(selectedId ?: ""), selectedId) {
+        if (controls.isSourcePlaying(selectedId ?: "")) {
             kotlinx.coroutines.delay(3_000L)
             zoneControlsVisible = false
         }
@@ -612,7 +692,11 @@ private fun CroppedComparisonSurface(
                 sourceIndex = index,
                 displayMode = if (fullFrame) ComparisonDisplayMode.SAME_CANVAS_FULL else ComparisonDisplayMode.SAME_CANVAS,
             )
-            val isSelected = index == selectedIndex
+            val isSelected = video.id == selectedId
+            // key 按身份：换序时节点跟着身份走。若按格位（forEachIndexed 的 index）承载，
+            // 拖动排序后同一格会换成另一路 → `AndroidView.update` 里被换上不同 player
+            // = 重绑表面 = 黑帧（docs/design-log.md「2026-09-25 播放页调整视频排序」）。
+            key(video.id) {
             Box(
                 Modifier
                     .offset(canvasWidth * region.left, canvasHeight2 * region.top)
@@ -621,8 +705,9 @@ private fun CroppedComparisonSurface(
                     .then(if (!isRoiMode) Modifier.pointerInput(video.id, isSelected) {
                         detectTapGestures {
                             // 点同一路在显示/隐藏间切换，点其他路切到该路并显示
-                            selectedIndex = index
-                            zoneControlsVisible = if (index == selectedIndex) !zoneControlsVisible else true
+                            val alreadySelected = video.id == selectedId
+                            selectedId = video.id
+                            zoneControlsVisible = if (alreadySelected) !zoneControlsVisible else true
                         }
                     } else Modifier),
             ) {
@@ -659,14 +744,7 @@ private fun CroppedComparisonSurface(
                 if (isSelected && controls.enabled && zoneControlsVisible) {
                     ZoneLightControls(
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                        label = run {
-                            val n = video.id.substringAfterLast('-').toIntOrNull()?.plus(1) ?: 1
-                            "视频 $n" + when (video.role) {
-                                SourceRole.REF -> " · 参考"
-                                SourceRole.UNASSIGNED -> ""
-                                else -> " · ${video.role.label}"
-                            }
-                        },
+                        label = video.displayLabelWithRole(),
                         // 本路是否真在播，不是全局意图位：异步档逐路起播时全局位=false，
                         // 该格图标会错显「播放」（用户报「图标不联动」同源）
                         isPlaying = controls.isSourcePlaying(video.id),
@@ -674,6 +752,7 @@ private fun CroppedComparisonSurface(
                         onOpenInspect = onOpenInspect,
                     )
                 }
+            }
             }
             }
         }

@@ -68,6 +68,25 @@ data class ComparisonSession(
     val toolbarConfig: String = "",
     /** 上次同步/异步档（循环语义随档位变化，恢复循环必须连同档位） */
     val asyncMode: Boolean = false,
+    /**
+     * 每路的**自定义名称**（按身份序号存，空串 = 未命名，回落文件名）。
+     *
+     * ⚠ 刻意与 `VideoMetadata.displayName` 分开：后者参与容器 MIME 判定
+     * （`VideoContainerMime.preferFor` / `isVideoUri`），拿别名覆盖它会让 MPEG-TS
+     * 预判失效（每次白费约 2.2 秒扫描）。别名只用于显示。
+     */
+    val videoNames: List<String> = emptyList(),
+    /**
+     * **显示顺序**（座位表）：`displayOrder[slot] = 身份序号`，恒为 `0 until 路数` 的排列；
+     * 空表 = 自然顺序（老存档）。
+     *
+     * 为什么不直接重排 [videoUris]：全仓身份是 `"video-N"` 且由下标派生，
+     * [sourceRoles]/[offsetsMs]/[sourceVolumes]/[sourceSpeeds]/[perSourceMuted]/
+     * [detachedSources]/[lastPositions]/`markers[].sourceId`/`loops[].target`/
+     * [referenceSource]/`analysisTarget` 全部按身份键；重排数组要求这 9 类状态同步置换，
+     * 漏一处即静默错位（调音量作用到别的视频上）。座位表只多一层映射，身份不动。
+     */
+    val displayOrder: List<Int> = emptyList(),
 )
 
 data class ObservationMarker(

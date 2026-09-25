@@ -281,7 +281,33 @@ data class CompareVideo(
     val role: SourceRole,
     /** 播放中平滑实际码率（覆盖元数据声明的不准值）；null=未稳定 */
     val liveBitrateBps: Long? = null,
+    /**
+     * 会话内**自定义名称**（可空 = 未命名，回落「视频 N」）。
+     *
+     * ⚠ 只用于显示。禁止拿它做容器 MIME 判定——`VideoMetadata.displayName` 参与
+     * `VideoContainerMime.preferFor`/`isVideoUri`，被别名覆盖会让 MPEG-TS 预判失效
+     * （每次白费约 2.2 秒扫描）。
+     */
+    val customName: String? = null,
 )
+
+/**
+ * 显示用名称：自定义名优先，回落「视频 N」（N 是**身份**序号，不随显示顺序变）。
+ *
+ * 用身份序号而非格位序号：改顺序不该让某一格的默认名跟着换人，否则用户看到的
+ * 「视频 3」会随拖动漂移，和别处（检查页、格上标签）的编号也对不上。
+ */
+internal fun CompareVideo.displayLabel(): String =
+    customName?.takeIf { it.isNotBlank() }
+        ?: "视频 ${id.substringAfterLast('-').toIntOrNull()?.plus(1) ?: 1}"
+
+/** 同上，附角色后缀（「· 参考」等），用于格上标签与检查页。 */
+internal fun CompareVideo.displayLabelWithRole(): String =
+    displayLabel() + when (role) {
+        SourceRole.REF -> " · 参考"
+        SourceRole.UNASSIGNED -> ""
+        else -> " · ${role.label}"
+    }
 
 private enum class ComparePage(val label: String) {
     WORKSPACE("对比工作区"),
@@ -362,6 +388,16 @@ fun CompareScreen(
     sessionName: String = "",
     onControlDrawerOpenChange: (Boolean) -> Unit,
     videos: List<CompareVideo>,
+    /**
+     * 调整视频显示顺序（拖拽排序）。
+     *
+     * 落点是**座位表**（`displayOrder[slot] = 身份序号`），不是重排 `videos`/`players`：
+     * 身份 `"video-N"` 由下标派生，重排数组会让角色/偏移/音量/标记/循环全部错位；
+     * 且格位换绑 player = 重绑视频表面 = 纯黑 80~150ms。`videos` 本身已按显示序装配。
+     */
+    onMoveVideo: (fromSlot: Int, toSlot: Int) -> Unit = { _, _ -> },
+    /** 改名（会话内，按身份存；空串 = 恢复默认「视频 N」）。 */
+    onRenameVideo: (videoId: String, name: String) -> Unit = { _, _ -> },
     /** 任一路在播（异步档下与「全局播放意图」不同）；工具条隐藏与图标读它，避免与逐路起播/暂停脱节 */
     anySourcePlaying: Boolean,
     /** 全部活动路已播完（工具栏左固定键切「重播全部」）；判据见 ReplayEntryPolicy.isGlobalReplay */
@@ -544,6 +580,8 @@ fun CompareScreen(
         ControlDrawerPanel(
             modifier = modifier,
             videos = videos,
+            onMoveVideo = onMoveVideo,
+            onRenameVideo = onRenameVideo,
             stepMs = stepMs,
             stepMode = stepMode,
             stepFrames = stepFrames,

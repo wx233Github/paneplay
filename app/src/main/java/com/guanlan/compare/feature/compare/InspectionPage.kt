@@ -557,14 +557,7 @@ private fun MetricValue(label: String, value: String, modifier: Modifier) {
     }
 }
 
-private fun inspectionVideoLabel(video: CompareVideo): String {
-    val number = video.id.substringAfterLast('-').toIntOrNull()?.plus(1) ?: 1
-    return "视频 $number" + when (video.role) {
-        SourceRole.REF -> " · 参考"
-        SourceRole.UNASSIGNED -> ""
-        else -> " · ${video.role.label}"
-    }
-}
+private fun inspectionVideoLabel(video: CompareVideo): String = video.displayLabelWithRole()
 
 private fun formatInspectionTime(positionMs: Long): String {
     val totalSeconds = positionMs.coerceAtLeast(0L) / 1_000L

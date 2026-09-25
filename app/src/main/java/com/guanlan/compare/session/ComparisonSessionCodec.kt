@@ -42,6 +42,10 @@ object ComparisonSessionCodec {
         session.autoReplay.toString(),
         session.asyncMode.toString(),
         session.toolbarConfig,
+        // 追加（勿插入！）：老存档按 offset 取字段，中间插一个会让所有已存会话整体错位。
+        // videoNames 按身份存、displayOrder 是座位表；两者都允许空串（=未命名/自然顺序）。
+        session.videoNames.joinToString(",") { it.encodeField() },
+        session.displayOrder.joinToString(","),
     ).joinToString("|")
 
     fun decode(raw: String): ComparisonSession {
@@ -127,6 +131,17 @@ object ComparisonSessionCodec {
             autoReplay = parts.getOrNull(offset + 31)?.toBooleanStrictOrNull() ?: false,
             asyncMode = parts.getOrNull(offset + 32)?.toBooleanStrictOrNull() ?: false,
             toolbarConfig = parts.getOrNull(offset + 33)?.takeIf(String::isNotEmpty) ?: "",
+            // 追加槽位（offset+34 / +35）：老存档读不到 → 空表 → 未命名/自然顺序
+            videoNames = parts.getOrNull(offset + 34)
+                ?.takeIf(String::isNotEmpty)
+                ?.split(",")
+                ?.map { it.decodeField() }
+                ?: emptyList(),
+            // 路数以 videoUris 为准（displayOrder 的合法性判据，不依赖名称个数）
+            displayOrder = VideoDisplayOrder.deserialize(
+                parts.getOrNull(offset + 35),
+                count = parts[offset].split(",").count(String::isNotEmpty),
+            ),
         )
     }
 

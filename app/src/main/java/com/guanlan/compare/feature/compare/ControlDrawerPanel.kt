@@ -1,6 +1,19 @@
 package com.guanlan.compare.feature.compare
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.RowScope
@@ -105,6 +118,10 @@ internal val RESIZE_MODE_OPTIONS: List<Pair<Int, String>> = listOf(
 
 internal fun ControlDrawerPanel(
     videos: List<CompareVideo>,
+    /** 拖拽调整显示顺序：参数是**格位**（videos 的下标，已按显示序装配）。 */
+    onMoveVideo: (fromSlot: Int, toSlot: Int) -> Unit = { _, _ -> },
+    /** 改名（会话内，按身份存；空串 = 恢复默认名）。 */
+    onRenameVideo: (videoId: String, name: String) -> Unit = { _, _ -> },
     stepMs: Long,
     stepMode: StepMode,
     stepFrames: Int,
@@ -158,6 +175,9 @@ internal fun ControlDrawerPanel(
     var offsetDraft by remember { mutableStateOf("") }
     var noteEditingIndex by remember { mutableStateOf<Int?>(null) }
     var noteDraft by remember { mutableStateOf("") }
+    // 视频排序：正在改名的身份（按身份存，不是格位——改名对象不能随拖拽漂移）
+    var renamingId by remember { mutableStateOf<String?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
     var stepDraft by remember { mutableStateOf(stepMs.toString()) }
     RecompositionProbe.hit("panel")
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -216,7 +236,7 @@ internal fun ControlDrawerPanel(
             ) {
             SettingRow("参考路") {
                 Text(
-                    "视频 ${videos.firstOrNull { it.isReference }?.let(::videoNumber) ?: 1} · REF",
+                    (videos.firstOrNull { it.isReference }?.let(::videoLabel) ?: "视频 1") + " · REF",
                     style = MaterialTheme.typography.titleSmall,
                     textAlign = TextAlign.End,
                     modifier = Modifier.weight(1f),
@@ -224,7 +244,7 @@ internal fun ControlDrawerPanel(
             }
             videos.filterNot { it.isReference }.forEach { video ->
                 val offset = offsetsMs[video.id] ?: 0L
-                SettingRow("视频 ${videoNumber(video)}") {
+                SettingRow(videoLabel(video)) {
                     RowIconButton(Icons.Default.ChevronLeft, "提前 10ms") { onOffsetChange(video.id, offset - 10L) }
                     RowIconButton(Icons.Default.ChevronRight, "延后 10ms") { onOffsetChange(video.id, offset + 10L) }
                     RowIconButton(Icons.Default.Edit, "自定义偏移（手数毫秒）") {
@@ -271,7 +291,11 @@ internal fun ControlDrawerPanel(
                 loopRanges.forEachIndexed { index, loop ->
                     val isActive = index == activeLoopIndex
                     var targetMenu by remember(loop) { mutableStateOf(false) }
-                    val targetLabel = loop.target?.let { "视频 ${it.substringAfterLast('-').toIntOrNull()?.plus(1) ?: it}" } ?: "整体"
+                    // 按身份找名字，不按下标算：改顺序后「视频 N」的 N 必须跟着身份走，
+                    // 否则用户把某路拖到别处后，这里会显示成另一路的名字
+                    val targetLabel = loop.target
+                        ?.let { id -> videos.firstOrNull { it.id == id }?.displayLabel() ?: id }
+                        ?: "整体"
                     Column(Modifier.fillMaxWidth()) {
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 40.dp),
@@ -299,11 +323,13 @@ internal fun ControlDrawerPanel(
                                         text = { Text("整体（同步集合）") },
                                         onClick = { targetMenu = false; onUpdateLoop(index, loop.copy(target = null)) },
                                     )
-                                    (0 until videos.size).forEach { i ->
-                                        val sid = "video-$i"
+                                    videos.forEach { video ->
                                         DropdownMenuItem(
-                                            text = { Text("视频 ${i + 1}") },
-                                            onClick = { targetMenu = false; onUpdateLoop(index, loop.copy(target = sid)) },
+                                            text = { Text(video.displayLabel()) },
+                                            onClick = {
+                                                targetMenu = false
+                                                onUpdateLoop(index, loop.copy(target = video.id))
+                                            },
                                         )
                                     }
                                 }
@@ -476,7 +502,48 @@ internal fun ControlDrawerPanel(
             SwitchSetting("性能标识", hint = "fps 与漂移", checked = performanceOverlayEnabled, onChange = onPerformanceOverlayEnabledChange)
             }
 
+            // ---------------------------------------------------------------- 视频排序
+            FoldSection(
+                title = "视频排序",
+                icon = Icons.Default.SwapVert,
+                desc = "长按行拖动调整同框位置；改名只在本会话生效",
+                expanded = 3 in expandedSections,
+                onToggle = { expandedSections = expandedSections.toggle(3) },
+            ) {
+                VideoOrderList(
+                    videos = videos,
+                    onMoveVideo = onMoveVideo,
+                    onRenameRequest = { video ->
+                        renamingId = video.id
+                        renameDraft = video.customName.orEmpty()
+                    },
+                )
+            }
+
         }
+    }
+
+    renamingId?.let { videoId ->
+        AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            onDismissRequest = { renamingId = null },
+            title = { Text("重命名视频") },
+            text = {
+                OutlinedTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    placeholder = { Text("留空则恢复默认「视频 N」", style = MaterialTheme.typography.bodySmall) },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRenameVideo(videoId, renameDraft)
+                    renamingId = null
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { renamingId = null }) { Text("取消") } },
+        )
     }
 
     noteEditingIndex?.let { index ->
@@ -509,8 +576,7 @@ internal fun ControlDrawerPanel(
         AlertDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             onDismissRequest = { customOffsetIndex = null },
-            title = { Text("自定义偏移") },
-            text = {
+            title = { Text("自定义偏移") },            text = {
                 OutlinedTextField(
                     value = offsetDraft,
                     onValueChange = { offsetDraft = it },
@@ -627,6 +693,147 @@ private fun FoldSection(
 
 /** 集合开关：读时不可变、写时新建集合（折叠分组状态）。 */
 private fun Set<Int>.toggle(value: Int): Set<Int> = if (value in this) this - value else this + value
+
+/** 拖拽行的固定行高（含间距）；位移换算与命中判定都按它算，故必须与实际渲染一致。 */
+private val VideoOrderRowHeight = 48.dp
+
+/**
+ * 「视频排序」列表：长按拖拽 + 上下移按钮双通道。
+ *
+ * 判据（`docs/rules-ui.md`「列表重排」，勿重新推导）：
+ *  - 拖动手势挂**容器**，不得逐项挂 `pointerInput`——列表一重排，逐项手势节点被反复重建，
+ *    拖过一次即失效；
+ *  - 拖动过程中**实时**改顺序（松手才改不给让位反馈）；
+ *  - 位移必须自己用**绝对坐标差分**算，不能用 `onDrag` 第二参数（实测恒 0，同
+ *    `ToolbarEditorDialog` 的坑）；`pointerInput` 的 block 不重启，外部状态一律经
+ *    `rememberUpdatedState` 读最新值。
+ *
+ * 让位动画：`Column` 的流式定位无法动画（行的 y 由布局算，没有可动画的目标值）。
+ * 故改用 `Box` + 逐行 `offset`：被拖行跟手（[dragOffsetY]，**不带动画**，否则拖起来发黏），
+ * 其余行按 `slot * rowHeight` 用 `animateFloatAsState` 滑到新格位。
+ *
+ * ⚠ 不能用 `Modifier.animateItem`：面板是 `Column + verticalScroll`（非 Lazy），没有该 API。
+ * ⚠ 行的 `key` 必须按**身份**：拖动实时改顺序时节点跟着身份走，否则行的内部状态会串到别的视频。
+ * 上下移按钮保留作拖拽的等价可靠通道（拖拽在无真机环境下无法验证）。
+ */
+@Composable
+private fun VideoOrderList(
+    videos: List<CompareVideo>,
+    onMoveVideo: (fromSlot: Int, toSlot: Int) -> Unit,
+    onRenameRequest: (CompareVideo) -> Unit,
+) {
+    val density = LocalDensity.current
+    // 行高随字阶放大（同 SettingRow 的 labelWidth 处置）：固定 48dp 在 200% 字阶下会裁字。
+    // ⚠ 拖拽换算与行渲染**必须读同一个值**，否则高字阶下「指针 y / 行高」算出错行。
+    val rowHeight = VideoOrderRowHeight * density.fontScale.coerceIn(1f, 1.5f)
+    val rowPx = with(density) { rowHeight.toPx() }
+    val reducedMotion = rememberReducedMotion()
+
+    // 拖动态：拖的是**身份**（不是下标）——顺序在拖动中实时变化，下标会跟着漂
+    var draggedId by remember { mutableStateOf<String?>(null) }
+    var dragOffsetY by remember { mutableStateOf(0f) }
+
+    val latestVideos by rememberUpdatedState(videos)
+    val latestOnMove by rememberUpdatedState(onMoveVideo)
+    val draggedIdRef = remember { arrayOfNulls<String>(1) }
+    val lastPointerY = remember { floatArrayOf(0f) }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            // 高度显式定死（Box 不像 Column 会按内容撑开）
+            .height(rowHeight * videos.size)
+            // 手势挂容器：命中哪一行由「指针 y / 行高」算出，与逐项手势无关
+            .pointerInput(Unit) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { at ->
+                        val index = (at.y / rowPx).toInt()
+                        latestVideos.getOrNull(index)?.let { video ->
+                            draggedIdRef[0] = video.id
+                            draggedId = video.id
+                            dragOffsetY = 0f
+                            lastPointerY[0] = at.y
+                        }
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        val id = draggedIdRef[0] ?: return@detectDragGesturesAfterLongPress
+                        val pointerY = change.position.y
+                        // 绝对坐标差分（onDrag 第二参数在本版本恒 0，见 KDoc）
+                        dragOffsetY += pointerY - lastPointerY[0]
+                        lastPointerY[0] = pointerY
+                        val list = latestVideos
+                        val from = list.indexOfFirst { it.id == id }
+                        if (from < 0) return@detectDragGesturesAfterLongPress
+                        val to = (pointerY / rowPx).toInt().coerceIn(0, list.lastIndex)
+                        if (to != from) {
+                            latestOnMove(from, to)
+                            // 换了格位：把这段位置差从累积位移里扣掉，视觉上被拖的行才不跳
+                            dragOffsetY -= (to - from) * rowPx
+                        }
+                    },
+                    onDragEnd = { draggedIdRef[0] = null; draggedId = null; dragOffsetY = 0f },
+                    onDragCancel = { draggedIdRef[0] = null; draggedId = null; dragOffsetY = 0f },
+                )
+            },
+    ) {
+        videos.forEachIndexed { slot, video ->
+            // key 按身份：拖动实时重排时，行节点跟着身份走（否则行的内部状态会串到别的视频）
+            key(video.id) {
+                val isDragging = video.id == draggedId
+                // 让位：非拖拽行滑到新格位。被拖行不参与（跟手，加动画会发黏）。
+                val slotOffset by animateFloatAsState(
+                    targetValue = slot * rowPx,
+                    animationSpec = if (reducedMotion) snap() else tween(180, easing = FastOutSlowInEasing),
+                    label = "videoOrderSlot",
+                )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(rowHeight)
+                        .zIndex(if (isDragging) 1f else 0f)
+                        .offset {
+                            IntOffset(
+                                0,
+                                if (isDragging) (slot * rowPx + dragOffsetY).roundToInt()
+                                else slotOffset.roundToInt(),
+                            )
+                        }
+                        // 拖动中浮起：圆角 + 主题形状 token（同 FoldSection 的卡片边界语言）
+                        .clip(MaterialTheme.shapes.small)
+                        .background(
+                            if (isDragging) MaterialTheme.colorScheme.surfaceContainerHighest
+                            else Color.Transparent,
+                        )
+                        .padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Default.DragHandle,
+                        contentDescription = "长按拖动排序",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        "${slot + 1}. ${video.displayLabel()}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(start = 8.dp),
+                    )
+                    // 上下移：与拖拽同一个插入语义，作为拖拽的等价可靠通道
+                    RowIconButton(Icons.Default.ArrowUpward, "上移") {
+                        if (slot > 0) onMoveVideo(slot, slot - 1)
+                    }
+                    RowIconButton(Icons.Default.ArrowDownward, "下移") {
+                        if (slot < videos.lastIndex) onMoveVideo(slot, slot + 1)
+                    }
+                    RowIconButton(Icons.Default.Edit, "重命名") { onRenameRequest(video) }
+                }
+            }
+        }
+    }
+}
 
 /**
  * 行内设置行：左侧 72dp 标签列、右侧控件。
@@ -787,7 +994,8 @@ private fun SliderSetting(
     }
 }
 
-private fun videoNumber(video: CompareVideo): Int = video.id.substringAfterLast('-').toIntOrNull()?.plus(1) ?: 1
+/** 显示用名称（自定义名优先，回落「视频 N」）。原先是裸算序号，改名后统一走这里。 */
+private fun videoLabel(video: CompareVideo): String = video.displayLabel()
 
 private fun formatStepValue(value: Long): String = if (value >= 1_000L) "${value / 1_000L}s" else "${value}ms"
 

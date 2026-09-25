@@ -28,7 +28,8 @@ internal fun MainActivity.previewSourceSeek(sourceId: String, positionMs: Long) 
             SourceRole.UNASSIGNED -> null
             else -> role.label
         }
-    } ?: "视频 ${index + 1}"
+    } ?: videoNames.getOrNull(index)?.takeIf(String::isNotBlank)
+        ?: "视频 ${index + 1}"
     // 缓存命中立即显示，拖过的位置秒出预览，不等异步提取
     seekPreviewCache.get(SeekPreviewKey.from(listOf(uri.toString()), positionMs))?.let { sourceSeekPreview = it }
     seekPreviewRequests.trySend(

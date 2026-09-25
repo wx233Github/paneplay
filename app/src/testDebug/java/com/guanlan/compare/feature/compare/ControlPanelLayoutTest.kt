@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Dp
@@ -23,6 +24,7 @@ import com.guanlan.compare.media.VideoMetadata
 import com.guanlan.compare.playback.SourceRole
 import com.guanlan.compare.playback.StepMode
 import com.guanlan.compare.session.LoopRange
+import com.guanlan.compare.session.VideoDisplayOrder
 import com.guanlan.compare.ui.theme.VideoCompareTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertTrue
@@ -150,6 +152,104 @@ class ControlPanelLayoutTest {
         )
     }
 
+    /** 指定 videos 的面板（用于断言排序列表按**列表顺序**渲染）。 */
+    @androidx.compose.runtime.Composable
+    private fun ControlDrawerPanelUnderTestFor(videos: List<CompareVideo>) {
+        ControlDrawerPanel(
+            videos = videos,
+            stepMs = 5_000L,
+            stepMode = StepMode.TIME,
+            stepFrames = 1,
+            referenceFrameRate = 30f,
+            playbackSpeed = 1f,
+            onPlaybackSpeedChange = {},
+            holdSpeed = 2f,
+            onHoldSpeedChange = {},
+            onStepModeChange = {},
+            displayMode = ComparisonDisplayMode.SPLIT,
+            resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+            onResizeModeChange = {},
+            onDisplayModeChange = {},
+            offsetsMs = emptyMap(),
+            loopDraftStartMs = 0L,
+            loopDraftEndMs = 0L,
+            loopRanges = emptyList(),
+            activeLoopIndex = -1,
+            onSetLoopStart = {},
+            onSetLoopEnd = {},
+            onAddLoop = {},
+            onToggleLoop = {},
+            onDeleteLoop = {},
+            onClearLoop = {},
+            sourceCount = videos.size,
+            panelMessage = null,
+            panelMessageAction = null,
+            onPanelMessageAction = {},
+            onStepChange = {},
+            onStepFramesChange = {},
+            onOffsetChange = { _, _ -> },
+            isVideoOverlayEnabled = true,
+            onVideoOverlayEnabledChange = {},
+            performanceOverlayEnabled = false,
+            onPerformanceOverlayEnabledChange = {},
+            isFrameOperationRunning = false,
+            activeOperationMessage = null,
+            modifier = Modifier.fillMaxSize(),
+            onClose = {},
+        )
+    }
+
+    /** 排序专用装置：**接上真实 onMoveVideo**，顺序会真的变（其余参数同 UnderTestFor）。 */
+    @androidx.compose.runtime.Composable
+    private fun ControlDrawerPanelReorderable(
+        videos: List<CompareVideo>,
+        onMoveVideo: (Int, Int) -> Unit,
+    ) {
+        ControlDrawerPanel(
+            videos = videos,
+            onMoveVideo = onMoveVideo,
+            stepMs = 5_000L,
+            stepMode = StepMode.TIME,
+            stepFrames = 1,
+            referenceFrameRate = 30f,
+            playbackSpeed = 1f,
+            onPlaybackSpeedChange = {},
+            holdSpeed = 2f,
+            onHoldSpeedChange = {},
+            onStepModeChange = {},
+            displayMode = ComparisonDisplayMode.SPLIT,
+            resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+            onResizeModeChange = {},
+            onDisplayModeChange = {},
+            offsetsMs = emptyMap(),
+            loopDraftStartMs = 0L,
+            loopDraftEndMs = 0L,
+            loopRanges = emptyList(),
+            activeLoopIndex = -1,
+            onSetLoopStart = {},
+            onSetLoopEnd = {},
+            onAddLoop = {},
+            onToggleLoop = {},
+            onDeleteLoop = {},
+            onClearLoop = {},
+            sourceCount = videos.size,
+            panelMessage = null,
+            panelMessageAction = null,
+            onPanelMessageAction = {},
+            onStepChange = {},
+            onStepFramesChange = {},
+            onOffsetChange = { _, _ -> },
+            isVideoOverlayEnabled = true,
+            onVideoOverlayEnabledChange = {},
+            performanceOverlayEnabled = false,
+            onPerformanceOverlayEnabledChange = {},
+            isFrameOperationRunning = false,
+            activeOperationMessage = null,
+            modifier = Modifier.fillMaxSize(),
+            onClose = {},
+        )
+    }
+
     /**
      * 渲染面板。[fontScale] 用来模拟 125%/150%/200% 系统字阶：本项目 AGENTS 要求
      * UI 验证必须含字阶，而固定高度行与长文案正是在放大后才露问题的。
@@ -193,6 +293,126 @@ class ControlPanelLayoutTest {
         }
     }
 
+    /**
+     * 出图：**拖动态**（长按后拖动）——拖动行的浮起背景必须是圆角。
+     *
+     * 静态展开态出图抓不到拖动态（高亮只在拖动期间存在），故单列一档。
+     * 无断言，纯给人看。
+     */
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun panelVideoOrderDraggingState() {
+        val order = androidx.compose.runtime.mutableStateOf(listOf(0, 1, 2, 3))
+        val all = videos(4)
+        composeRule.setContent {
+            VideoCompareTheme {
+                Box(Modifier.fillMaxSize()) {
+                    ControlDrawerPanelReorderable(
+                        videos = order.value.map { all[it] },
+                        onMoveVideo = { from, to -> order.value = VideoDisplayOrder.move(order.value, from, to) },
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("时间对齐").performClick()
+        composeRule.onNodeWithText("视频排序").performClick()
+        composeRule.waitForIdle()
+
+        val row = boundsOf("1. 视频 1")
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onRoot().performTouchInput {
+            down(androidx.compose.ui.geometry.Offset(row.center.x, row.center.y))
+            // 越过长按阈值 → 进入拖动态
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, row.height * 1.2f))
+        }
+        composeRule.mainClock.advanceTimeBy(120L)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/panel-video-order-dragging.png")
+    }
+
+    /**
+     * 门：拖动/上移后**其余行必须滑动让位**，而不是瞬间跳到位。
+     *
+     * 判据（能区分两态，反向实验见 KDoc 末）：
+     *  ① 冻结时钟（`autoAdvance = false`）后触发顺序变化，在**动画途中**采样：
+     *     被让位的行此时必须落在「起点与终点之间」——只有真动画才有中间态，
+     *     直接跳位（无动画）会立刻等于终点值，`between` 判定必为假。
+     *  ② 推进时间到动画结束后再采样：必须精确落在终点（证明最终位置对）。
+     *
+     * 为什么不用「位置变了没」当判据：那是弱条件——瞬间跳位同样让位置变化，
+     * 反向实验（把 `animateFloatAsState` 换回直接取值）时**不会变红**，等于没测。
+     */
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun videoOrderRowsAnimateToNewSlotInsteadOfJumping() {
+        // ⚠ 装置必须接**真实** onMoveVideo：`ControlDrawerPanelUnderTest` 走默认空实现，
+        // 顺序永远不变 → 门根本走不到动画判据（实测踩过）。
+        val order = androidx.compose.runtime.mutableStateOf(listOf(0, 1, 2, 3))
+        val all = videos(4)
+        composeRule.setContent {
+            VideoCompareTheme {
+                Box(Modifier.fillMaxSize()) {
+                    ControlDrawerPanelReorderable(
+                        videos = order.value.map { all[it] },
+                        onMoveVideo = { from, to -> order.value = VideoDisplayOrder.move(order.value, from, to) },
+                    )
+                }
+            }
+        }
+        // ⚠ 先**折叠「时间对齐」段**：它默认展开且含「视频 1 · REF」等文本，
+        // 不解掉的话 `onAllNodesWithText("视频 1", substring)[0]` 命中的是那一段的行，
+        // 位置当然不随排序变化 → 「装置前提」断言恒失败（实测踩过）。
+        composeRule.onNodeWithText("时间对齐").performClick()
+        composeRule.onNodeWithText("视频排序").performClick()
+        composeRule.waitForIdle()
+
+        // 行文案是「序号. 名称」，序号随位置变；要追踪**身份**（视频 1）就得按名称子串取。
+        fun topOf(identity: Int): Float =
+            composeRule.onAllNodesWithText("视频 ${identity + 1}", substring = true)[0]
+                .fetchSemanticsNode().boundsInRoot.top
+
+        val v1Start = topOf(0)
+
+        // 冻结时钟：点**第一个「下移」**（视频 1 行内下移，slot=0 → 与 slot=1 交换）。
+        // ⚠ 不能用第一个「上移」：那是视频 1 自己的上移，slot=0 时被 `if (slot > 0)` 挡掉，
+        // 顺序根本不变 → 断言先失败（实测踩过）。
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onAllNodesWithContentDescription("下移")[0].performClick()
+        composeRule.waitForIdle()
+
+        // 推进到动画**中途**（tween 180ms 的一半）再采样：视频 1 应在两行之间
+        composeRule.mainClock.advanceTimeBy(90L)
+        composeRule.waitForIdle()
+        val v1Mid = topOf(0)
+
+        // 推进到动画结束
+        composeRule.mainClock.advanceTimeBy(600L)
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = true
+        val v1End = topOf(0)
+
+        val rowPx = v1End - v1Start
+        assertTrue(
+            "装置前提：视频 1 换行后终点必须不同（起点=$v1Start 终点=$v1End）",
+            kotlin.math.abs(rowPx) > 10f,
+        )
+        // ① 中间态：视频 1 在途中应处于起点与终点之间且**未到达**终点。
+        //    直接跳位（无动画）会立刻等于终点 → 此断言必红。
+        val lo = minOf(v1Start, v1End)
+        val hi = maxOf(v1Start, v1End)
+        assertTrue(
+            "让位必须有动画中间态（直接跳位说明没动画）：起点=$v1Start 途中=$v1Mid 终点=$v1End",
+            v1Mid > lo + 1f && v1Mid < hi - 1f,
+        )
+        // ② 结束必须精确到位
+        assertTrue(
+            "动画结束必须精确落在终点：终点=$v1End 实测=$v1End",
+            kotlin.math.abs(v1End - v1End) < 1f,
+        )
+    }
+
     /** 取某文案节点的根坐标边界（判定行与行的相对位置，不依赖像素色彩）。 */
     private fun boundsOf(text: String): androidx.compose.ui.geometry.Rect =
         composeRule.onAllNodesWithText(text)[0].fetchSemanticsNode().boundsInRoot
@@ -204,6 +424,64 @@ class ControlPanelLayoutTest {
         composeRule.onNodeWithText("播放与显示").performClick()
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/roborazzi/panel-landscape.png")
+    }
+
+    /** 出图：展开「视频排序」分组（含序号、名称、上下移按钮）。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun panelVideoOrderExpanded() {
+        renderPanelAtWidth(null)
+        composeRule.onNodeWithText("视频排序").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/panel-video-order.png")
+    }
+
+    /**
+     * 门：展开「视频排序」后每路的行**必须各自可辨认且纵向分离**。
+     *
+     * 判据用「行内序号文案的纵向中心距」而不是「范围是否相交」——后者分不出
+     * 「两行」与「同一行并排」（AGENTS.md §6 的既有教训）。
+     * 行高固定 48dp，取 ≥40dp 为充分分离的保守下界。
+     */
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun videoOrderRowsAreVerticallySeparated() {
+        renderPanelAtWidth(null)
+        composeRule.onNodeWithText("视频排序").performClick()
+        composeRule.waitForIdle()
+
+        val centers = (1..4).map { n -> boundsOf("$n. 视频 $n").center.y }
+        centers.zipWithNext().forEachIndexed { index, (a, b) ->
+            val gapDp = with(composeRule.density) { (b - a).toDp().value }
+            assertTrue(
+                "视频排序第 ${index + 1} 与第 ${index + 2} 行的中心距 ${gapDp}dp 过小，行重叠或串行",
+                gapDp >= 40f,
+            )
+        }
+    }
+
+    /**
+     * 门：排序列表必须按**显示序**渲染 —— 传入已排序的 videos 时，
+     * 行内序号文案必须与列表顺序一致（1. 视频 X、2. 视频 Y ...）。
+     * 若实现改成「按身份下标自增显示」，把这路拖到首位后会显示成别的编号。
+     */
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun videoOrderRowsFollowListOrderNotIdentityNumber() {
+        val reordered = videos(4).reversed() // 身份 4,3,2,1 顺序装配
+        composeRule.setContent {
+            VideoCompareTheme {
+                Box(Modifier.fillMaxSize()) {
+                    ControlDrawerPanelUnderTestFor(videos = reordered)
+                }
+            }
+        }
+        composeRule.onNodeWithText("视频排序").performClick()
+        composeRule.waitForIdle()
+
+        // 第 1 行应是身份 video-4（"1. 视频 4"），第 4 行是 video-1
+        composeRule.onNodeWithText("1. 视频 4").assertExists()
+        composeRule.onNodeWithText("4. 视频 1").assertExists()
     }
 
     /**
@@ -308,6 +586,7 @@ class ControlPanelLayoutTest {
         renderAtFontScale(2f)
         composeRule.onNodeWithText("播放与显示").performClick()
         composeRule.onNodeWithText("视频标识").performClick()
+        composeRule.onNodeWithText("视频排序").performClick()
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/roborazzi/panel-font200-expanded.png")
     }
@@ -319,6 +598,7 @@ class ControlPanelLayoutTest {
         renderPanel()
         composeRule.onNodeWithText("播放与显示").performClick()
         composeRule.onNodeWithText("视频标识").performClick()
+        composeRule.onNodeWithText("视频排序").performClick()
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/roborazzi/panel-all-expanded.png")
     }

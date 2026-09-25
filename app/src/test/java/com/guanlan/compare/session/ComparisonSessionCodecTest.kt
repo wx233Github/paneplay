@@ -210,4 +210,96 @@ class ComparisonSessionCodecTest {
         val overlayOn = base.copy(videoOverlayEnabled = true)
         assertEquals(true, ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(overlayOn)).videoOverlayEnabled)
     }
+
+    /**
+     * 自定义名称与显示顺序必须随会话往返。
+     *
+     * 名称与顺序是**两个独立槽位**（offset+34 / +35）：名称按身份存、顺序是座位表。
+     * 只锁其中一个会让另一个的追加位置无人守——顺序槽位若被写到名称前面，
+     * 两者会互串（名称位置读到 "2,0,1"）。
+     */
+    @Test
+    fun videoNamesAndDisplayOrderRoundTrip() {
+        val session = ComparisonSession(
+            videoUris = listOf("content://video/0", "content://video/1", "content://video/2"),
+            referenceSource = "video-1",
+            audioSource = "all",
+            offsetsMs = listOf(0L, 0L, 0L),
+            stepMs = 100L,
+            audioVolumePercent = 100L,
+            videoNames = listOf("低码率版", "参考", "超分 4x"),
+            displayOrder = listOf(2, 0, 1),
+        )
+        val decoded = ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session))
+        assertEquals(listOf("低码率版", "参考", "超分 4x"), decoded.videoNames)
+        assertEquals(listOf(2, 0, 1), decoded.displayOrder)
+    }
+
+    /** 名称含分隔符/中文/空串时必须靠 encodeField 保住（否则整条会话错位）。 */
+    @Test
+    fun videoNamesSurviveSeparatorCharacters() {
+        val tricky = listOf("a|b", "c,d", "中文 名称", "")
+        val session = ComparisonSession(
+            videoUris = listOf("u0", "u1", "u2", "u3"),
+            referenceSource = "video-0",
+            audioSource = "all",
+            offsetsMs = listOf(0L, 0L, 0L, 0L),
+            stepMs = 100L,
+            audioVolumePercent = 100L,
+            videoNames = tricky,
+        )
+        assertEquals(tricky, ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session)).videoNames)
+    }
+
+    /**
+     * 旧存档（无 videoNames / displayOrder 槽位）必须回落，不能解码失败。
+     *
+     * ⚠ 这条守的是静默数据丢失：`ComparisonSessionStore.loadAll` 用
+     * `runCatching{}.getOrNull()` 吞异常，解码一失败用户看到的就是「会话无故消失」。
+     */
+    @Test
+    fun legacyArchiveWithoutNameAndOrderSlotsFallsBack() {
+        val base = ComparisonSession(
+            videoUris = listOf("content://video/0", "content://video/1"),
+            referenceSource = "video-0",
+            audioSource = "all",
+            offsetsMs = listOf(0L, 0L),
+            stepMs = 100L,
+            audioVolumePercent = 100L,
+        )
+        // 截到 toolbarConfig（offset+33）：模拟新版本之前写下的会话
+        val legacy = ComparisonSessionCodec.encode(base).split("|").take(3 + 34).joinToString("|")
+        val decoded = ComparisonSessionCodec.decode(legacy)
+        assertEquals("缺槽位时名称应为空表", emptyList<String>(), decoded.videoNames)
+        assertEquals("缺槽位时顺序应为空表（=自然顺序）", emptyList<Int>(), decoded.displayOrder)
+        assertEquals(listOf("content://video/0", "content://video/1"), decoded.videoUris)
+    }
+
+    /** 坏 displayOrder（重复/越界/个数不符/非数字）必须回落空表，绝不能被当成合法顺序用。 */
+    @Test
+    fun corruptDisplayOrderFallsBackToEmpty() {
+        val base = ComparisonSessionCodec.encode(
+            ComparisonSession(
+                videoUris = listOf("u0", "u1", "u2"),
+                referenceSource = "video-0",
+                audioSource = "all",
+                offsetsMs = listOf(0L, 0L, 0L),
+                stepMs = 100L,
+                audioVolumePercent = 100L,
+            ),
+        )
+        // base 末尾已是「videoNames 空槽 | displayOrder 空槽」，去掉末尾空槽再填顺序
+        fun withOrder(order: String): String = base.substringBeforeLast("|") + "|" + order
+
+        // 合法：原样保留（不能被「归一化」清掉，那会让排序功能失效）
+        assertEquals(listOf(2, 0, 1), ComparisonSessionCodec.decode(withOrder("2,0,1")).displayOrder)
+        // 重复 → 非法
+        assertEquals(emptyList<Int>(), ComparisonSessionCodec.decode(withOrder("2,0,0")).displayOrder)
+        // 越界 → 非法
+        assertEquals(emptyList<Int>(), ComparisonSessionCodec.decode(withOrder("0,1,5")).displayOrder)
+        // 个数不符 → 非法
+        assertEquals(emptyList<Int>(), ComparisonSessionCodec.decode(withOrder("1,0")).displayOrder)
+        // 非数字 → 非法
+        assertEquals(emptyList<Int>(), ComparisonSessionCodec.decode(withOrder("1,x,0")).displayOrder)
+    }
 }
