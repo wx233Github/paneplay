@@ -37,23 +37,27 @@ class ColorStyleTest {
     }
 
     /**
-     * 色彩风格**必须是 `PaletteStyle` 全集**（9 种，2026-09-25 改）。
+     * 色彩风格 = `PaletteStyle` **精选 8 种**（2026-09-25 从全集 9 种收敛）。
      *
      * 历史：`material-kolor 2.0.0` 时代（`docs/plans/2026-09-19-theme-color-style.md` §二）
-     * 因「9 种里 6 种的 `primary` 逐位相同」而否决本功能；`3-a` 重测后一度只留 5 种。
-     * 界面形态改为**横排可滚动胶囊**（照 `LyraVoid/FolkPatch`）后，这项改回全集：
-     * 9 个胶囊并排能一眼扫过，「哪个好看」由用户自己挑，不由我们替他筛。
+     * 因「9 种里 6 种的 `primary` 逐位相同」而否决本功能；`3-a` 重测后一度只留 5 种，
+     * 界面改横排胶囊后改为全集 9 种，随后又因下述实测收敛到 8 种。
+     *
+     * **删的是 `Content`**：实测它与 `Fidelity` 的差异**只落在 `tertiary` 族**
+     * （浅色 3 项、深色 4 项），其余 24 个色位逐位相同；而项目里 `tertiary` 只用 1 处、
+     * `tertiaryContainer` 用 0 处 → 两个胶囊都是「点了没反应」。保留 `Fidelity`
+     * （参考实现 NeriPlayer 同样只放它）。
      *
      * ⚠ 需要澄清的实测事实（**不是**接线坏了）：6 种彩色风格的主色生成结果逐位相同，
-     * 差异只在 `secondary`/`tertiary`。这条守卫只保证**不打折扣地提供全集**，
-     * 不假装它们差异很大——见 [stylePrimaryDiffersOnlyWhereMeasured]。
+     * 差异只在 `secondary`/`tertiary`。这条守卫只保证**不打折扣地提供所选组合**，
+     * 不假装它们差异很大——见 [specVersionAppliesToGenerationAsMeasured]。
      */
     @Test
     fun colorStyleHasAllNinePaletteStyles() {
         assertEquals(
-            "色彩风格应为 PaletteStyle 全集 9 种（对照 FolkPatch 的 ColorStylePicker）",
+            "色彩风格应为精选 8 种：PaletteStyle 全集去掉与 Fidelity 实测无可见差异的 Content",
             listOf(
-                "TONAL_SPOT", "VIBRANT", "EXPRESSIVE", "FIDELITY", "CONTENT",
+                "TONAL_SPOT", "VIBRANT", "EXPRESSIVE", "FIDELITY",
                 "NEUTRAL", "RAINBOW", "FRUIT_SALAD", "MONOCHROME",
             ),
             ColorStyle.entries.map { it.name },
@@ -130,7 +134,7 @@ class ColorStyleTest {
             ColorStyle.TONAL_SPOT, ColorStyle.VIBRANT, ColorStyle.EXPRESSIVE,
         )
         val containerInsensitive = listOf(
-            ColorStyle.FIDELITY, ColorStyle.CONTENT, ColorStyle.NEUTRAL,
+            ColorStyle.FIDELITY, ColorStyle.NEUTRAL,
             ColorStyle.RAINBOW, ColorStyle.FRUIT_SALAD, ColorStyle.MONOCHROME,
         )
 
@@ -158,18 +162,18 @@ class ColorStyleTest {
     }
 
     /**
-     * 不敏感族的**存在本身**也要冻结：当前 9 种里恰好 3 种的 `primaryContainer` 会变。
+     * 不敏感族的**存在本身**也要冻结：当前 8 种里恰好 3 种的 `primaryContainer` 会变。
      * 若比例变化（例如升级后变成只有 1 种敏感），界面文案与选项组合需要重新评估。
      */
     @Test
-    fun specSensitivitySplitIsThreeOfNine() {
+    fun specSensitivitySplitIsThreeOfEight() {
         val changed = ColorStyle.entries.filter { style ->
             val old = scheme(style = style, spec = ColorSpecVersion.SPEC_2021)
             val new = scheme(style = style, spec = ColorSpecVersion.SPEC_2025)
             visiblyDifferent(old.primaryContainer, new.primaryContainer)
         }
         assertEquals(
-            "实测 9 种风格里 3 种（TonalSpot/Vibrant/Expressive）的 primaryContainer " +
+            "实测 8 种风格里 3 种（TonalSpot/Vibrant/Expressive）的 primaryContainer " +
                 "对色彩空间敏感；比例变了要重新评估选项组合",
             listOf(ColorStyle.TONAL_SPOT, ColorStyle.VIBRANT, ColorStyle.EXPRESSIVE),
             changed,
@@ -177,23 +181,78 @@ class ColorStyleTest {
     }
 
     /**
+     * **删除 `Content` 的依据必须仍然成立**：它与 `Fidelity` 的差异只落在 `tertiary` 族。
+     *
+     * 实测（5 档 × 2 空间 × 8 种子 = 80 组合，逐位比对 28 个色位）：
+     * - 有差异的色位**只有** `tertiary` / `tertiaryContainer` / `onTertiaryContainer`
+     *   （深色档另加 `onTertiary`）；
+     * - `primary` / `secondary` / 全部中性色 / `error` **逐位相同**。
+     *
+     * 这里直接问上游要 `Content` 的结果（枚举里已无该项）。门的作用是：哪天上游改了算法、
+     * 让两者主色真的分道扬镳了，就说明「删 Content」的前提变了、可以重新评估是否放回。
+     * 🚫 不要因为它变红就把 `Content` 悄悄加回枚举——先重新评估选项组合。
+     */
+    @Test
+    fun contentIsExcludedBecauseItOnlyDiffersInTertiary() {
+        val fid = scheme(style = ColorStyle.FIDELITY)
+        val con = upstreamLightScheme(com.materialkolor.PaletteStyle.Content)
+        // 主色与次级色必须完全相同（这是「点了没反应」的根源）
+        assertEquals("Fidelity 与 Content 的 primary 实测逐位相同", fid.primary, con.primary)
+        assertEquals(
+            "Fidelity 与 Content 的 primaryContainer 实测逐位相同",
+            fid.primaryContainer, con.primaryContainer,
+        )
+        assertEquals("Fidelity 与 Content 的 secondary 实测逐位相同", fid.secondary, con.secondary)
+        assertEquals(
+            "Fidelity 与 Content 的 background 实测逐位相同",
+            fid.background, con.background,
+        )
+        // 而 tertiary 确实不同——正因如此它们才「在只有 tertiary 的项目里看不出区别」
+        assertNotEquals(
+            "Fidelity 与 Content 的 tertiary 实测应不同（否则两者完全相同）",
+            fid.tertiary, con.tertiary,
+        )
+    }
+
+    /** 直接向上游要一套浅色色阶（绕过本项目枚举，用于核对被刻意排除的项）。 */
+    private fun upstreamLightScheme(style: com.materialkolor.PaletteStyle): ColorScheme =
+        com.materialkolor.dynamicColorScheme(
+            primary = ToneSeed.PURPLE.seedColor(),
+            isDark = false,
+            style = style,
+            specVersion = ColorSpecVersion.DEFAULT.specVersion,
+        )
+
+    /**
      * 🚫 **不得**为了「让风格差异更大」而自创生成算法或改写上游色值。
      *
-     * 实测事实：6 种彩色风格的 `primary`/`primaryContainer` 生成结果**逐位相同**
-     * （见 [specVersionAppliesToGenerationAsMeasured] 与探针数据）。这是 `material-kolor`
-     * 按 Material 规范实现的**预期行为**——两个参考实现（FolkPatch、NeriPlayer）都照原样使用。
+     * 允许的取舍只有一种：**按实测删掉摆出来看不出区别的项**（当前删的就是 `Content`，
+     * 它与 `Fidelity` 的差异只落在 `tertiary` 族）。除此之外：
+     * - 不得自创/改名/改写的映射：留下的每一项都必须与上游 `PaletteStyle` **同名同值**；
+     * - 不得为了「差异更大」而改色值——6 种彩色风格的 `primary`/`primaryContainer`
+     *   生成结果逐位相同是 `material-kolor` 按 Material 规范实现的**预期行为**，
+     *   两个参考实现（FolkPatch、NeriPlayer）都照原样使用。
      *
-     * 改界面的形态（横排胶囊一眼可比）是对的；改生成算法是错的——那会让本项目的配色
-     * 偏离 Material 规范、且与未来升级后的上游行为冲突。
-     * 这条守卫锁死「枚举直接透传上游 `PaletteStyle`」这一事实。
+     * 反向实验：往枚举里补回 `CONTENT`（或任何映射改成别的 PaletteStyle）→ 本门必红。
      */
     @Test
     fun colorStyleDelegatesToUpstreamPaletteStyleUnmodified() {
+        val upstream = com.materialkolor.PaletteStyle.entries.map { it.name }.toSet()
+        val ours = ColorStyle.entries.map { it.paletteStyle.name }.toSet()
         assertEquals(
-            "色彩风格必须一一对应上游 PaletteStyle（不得自创/改名/改写的映射）",
-            com.materialkolor.PaletteStyle.entries.map { it.name }.toSet(),
-            ColorStyle.entries.map { it.paletteStyle.name }.toSet(),
+            "色彩风格必须一一对应上游 PaletteStyle（不得自创/改名/改写的映射）；" +
+                "当前唯一被刻意排除的是 Content（与 Fidelity 实测无可见差异）",
+            upstream - setOf("Content"),
+            ours,
         )
+        // 留存的每一项都必须与上游同名（去掉下划线后大小写不敏感比对，防手写字符串漂移）
+        ColorStyle.entries.forEach {
+            assertEquals(
+                "色彩风格 ${it.name} 的 paletteStyle 必须与上游同名",
+                it.name.replace("_", "").lowercase(),
+                it.paletteStyle.name.lowercase(),
+            )
+        }
     }
 
     /**
