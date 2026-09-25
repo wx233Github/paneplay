@@ -90,6 +90,7 @@ import com.guanlan.compare.ui.theme.SettingsScreen
 import com.guanlan.compare.ui.theme.VideoCompareTheme
 import com.guanlan.compare.ui.theme.ToneSeed
 import com.guanlan.compare.ui.theme.ThemeMode
+import com.guanlan.compare.ui.theme.resolveDark
 import com.guanlan.compare.ui.theme.themeRevealEffect
 import com.guanlan.compare.ui.theme.ColorStyle
 import com.guanlan.compare.ui.theme.ColorSpecVersion
@@ -1317,6 +1318,26 @@ class MainActivity : ComponentActivity() {
         refreshReferenceTimeline()
 
         setContent {
+            // 状态栏/导航栏图标明暗必须跟随 **App 内主题档位**，不能只跟随系统深浅色。
+            //
+            // 为什么（2026-09-25 修复）：上面 `enableEdgeToEdge(SystemBarStyle.auto(...))` 的判据是
+            // 「系统是否处于深色模式」，与 App 内 `themeMode` 选的档位**无关**。两者不一致时图标
+            // 就看不见了：选「深色」而系统停在浅色 → 图标仍是深色，压在深色背景上几乎隐身；
+            // 反向同理。`auto` 只在 onCreate 求值一次，档位随后再变它也不会重新判，所以必须在
+            // Compose 里按当前档位持续校正（`SideEffect` 每次重组后都会重设，档位一变即生效）。
+            //
+            // 语义提醒：`isAppearanceLightStatusBars = true` 表示「背景是浅色 → 图标用深色」，
+            // 与这里的 `dark` 正好相反，故取反。
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val barsDark = themeMode.resolveDark(systemDark)
+            val hostView = androidx.compose.ui.platform.LocalView.current
+            androidx.compose.runtime.SideEffect {
+                val host = hostView.context as? android.app.Activity ?: return@SideEffect
+                androidx.core.view.WindowCompat.getInsetsController(host.window, hostView).apply {
+                    isAppearanceLightStatusBars = !barsDark
+                    isAppearanceLightNavigationBars = !barsDark
+                }
+            }
             VideoCompareTheme(
                 themeMode = themeMode,
                 toneSeed = toneSeed,
