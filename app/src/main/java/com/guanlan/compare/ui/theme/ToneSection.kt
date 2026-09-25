@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -72,31 +73,49 @@ fun ToneSection(
     tonePalette: List<Int>,
     onTonePaletteChange: (List<Int>) -> Unit,
     isDark: Boolean,
+    /** 色点显示的实时主色随这两项变化：用户改风格/色彩空间后色点必须跟着变，否则对着旧值挑色。 */
+    colorStyle: ColorStyle = ColorStyle.DEFAULT,
+    colorSpecVersion: ColorSpecVersion = ColorSpecVersion.DEFAULT,
+    /** 莫奈取色开启时置灰：种子由壁纸给出，色调与自定义色板均不再参与取色。 */
+    enabled: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    // 置灰时**强制收起**：展开区里的自绘滑杆走 pointerInput，只靠 alpha 挡不住触摸
+    // （alpha 不拦事件，滑杆照样能拖）。
+    val panelExpanded = expanded && enabled
     val customColor = customSeed?.let { customSeedColor(it) }
+    // ⚠ 必须 remember：`primaryColor` 内部是**一整条色阶生成**（实测 ~0.8ms），
+    // 在每帧重组里现算就是白烧帧预算（真机报障「和色调有关的操作之后滑动掉帧」的同源问题）。
+    val seedPrimaryColor = remember(toneSeed, isDark, colorStyle, colorSpecVersion) {
+        toneSeed.primaryColor(isDark, colorStyle, colorSpecVersion)
+    }
+    val activeColor = customColor ?: seedPrimaryColor
 
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().alpha(if (enabled) 1f else DisabledAlpha)) {
         ToneDotGrid(
             selected = toneSeed,
             isDark = isDark,
             customSelected = customSeed,
+            colorStyle = colorStyle,
+            colorSpecVersion = colorSpecVersion,
+            enabled = enabled,
             onSelect = { tone -> onCustomSeedChange(null); onToneSeedChange(tone) },
             modifier = Modifier.padding(top = 2.dp),
         )
 
         ToneCustomRow(
             // 行内小点 = 当前生效色（用自定义色时是它，否则是所选固定色调的主色）
-            activeColor = customColor ?: toneSeed.primaryColor(isDark),
-            expanded = expanded,
-            onToggle = { expanded = !expanded },
+            activeColor = activeColor,
+            expanded = panelExpanded,
+            enabled = enabled,
+            onToggle = { if (enabled) expanded = !expanded },
         )
 
         // 展开/折叠要有过渡。原先 `if (expanded)` 硬切，面板整块瞬移出现/消失；
         // 用 AnimatedVisibility 让高度自然撑开/收起（与工具栏编辑器换行同一观感）。
-        androidx.compose.animation.AnimatedVisibility(visible = expanded) {
+        androidx.compose.animation.AnimatedVisibility(visible = panelExpanded) {
             ToneCustomPanel(
-                activeColor = customColor ?: toneSeed.primaryColor(isDark),
+                activeColor = activeColor,
                 palette = tonePalette,
                 currentCustom = customSeed,
                 onUse = onCustomSeedChange,
@@ -113,7 +132,12 @@ fun ToneSection(
 
 /** 「自定义色调」入口行：左侧小色点（当前生效色）+ 标题 + 展开箭头。 */
 @Composable
-private fun ToneCustomRow(activeColor: Color, expanded: Boolean, onToggle: () -> Unit) {
+private fun ToneCustomRow(
+    activeColor: Color,
+    expanded: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -121,6 +145,8 @@ private fun ToneCustomRow(activeColor: Color, expanded: Boolean, onToggle: () ->
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                // 置灰时 🚫 不能只靠 alpha 挡：clickable 仍会响应，这里直接封掉
+                enabled = enabled,
                 onClick = onToggle,
             )
             .semantics { contentDescription = "自定义色调" },

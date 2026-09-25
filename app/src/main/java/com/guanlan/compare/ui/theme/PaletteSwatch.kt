@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -56,15 +57,31 @@ fun ToneDotGrid(
     modifier: Modifier = Modifier,
     /** 自定义色被选中时非 null：此时固定色一律不显示选中（两者互斥）。 */
     customSelected: Int? = null,
+    /** 色点显示的实时主色随风格/色彩空间变化（见 ToneSeed.primaryColor 注释）。 */
+    colorStyle: ColorStyle = ColorStyle.DEFAULT,
+    colorSpecVersion: ColorSpecVersion = ColorSpecVersion.DEFAULT,
+    /** 莫奈取色开启时置灰，且不再响应点击。 */
+    enabled: Boolean = true,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // ⚠ 色点主色必须**一次性批量算出并 remember**（2026-09-25 真机掉帧修正）：
+    // 每调一次 `primaryColor` 就是**一整条色阶生成**（实测 ~0.8ms），8 个色点在每帧重组里
+    // 逐个现算 = 6.2ms/帧，而 60fps 帧预算只有 16.7ms——设置页一滚动就必然掉帧。
+    // 缓存键 = 影响的全部入参（明暗档 + 风格 + 色彩空间）。
+    val dotColors = remember(isDark, colorStyle, colorSpecVersion) {
+        ToneSeed.entries.associateWith { it.primaryColor(isDark, colorStyle, colorSpecVersion) }
+    }
+    Column(
+        modifier.alpha(if (enabled) 1f else DisabledAlpha),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         ToneSeed.entries.chunked(ToneDotColumns).forEach { rowItems ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 rowItems.forEach { tone ->
                     ToneDot(
-                        color = tone.primaryColor(isDark),
+                        color = dotColors.getValue(tone),
                         label = tone.label,
                         isSelected = customSelected == null && tone == selected,
+                        enabled = enabled,
                         onClick = { onSelect(tone) },
                     )
                 }
@@ -86,6 +103,7 @@ internal fun ToneDot(
     onClick: () -> Unit,
     accessibilityName: String = label,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -94,6 +112,7 @@ internal fun ToneDot(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                enabled = enabled,
                 onClick = onClick,
             )
             .padding(horizontal = 2.dp, vertical = 2.dp)

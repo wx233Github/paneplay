@@ -79,6 +79,12 @@ class SettingsDialogLayoutTest {
                         overlayVisible = true,
                         gestureSettings = gestureSettings,
                         onGestureSettingsChange = {},
+                        dynamicColor = false,
+                        onDynamicColorChange = {},
+                        colorStyle = ColorStyle.DEFAULT,
+                        onColorStyleChange = {},
+                        colorSpecVersion = ColorSpecVersion.DEFAULT,
+                        onColorSpecVersionChange = {},
                         toolbarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.LIQUID,
                         onToolbarGlassModeChange = {},
                         decoderMode = DecoderMode.HARDWARE,
@@ -172,9 +178,19 @@ class SettingsDialogLayoutTest {
         return bitmap
     }
 
-    /** 在页面纵向 [fraction] 处、水平居中取一像素的 (R, G, B)。 */
+    /**
+     * 在**卡片外的左边距**、纵向 [fraction] 处取一像素的 (R, G, B) —— 量的是页面底色。
+     *
+     * ⚠ 不要改成「水平居中」：设置卡片按 `min(screenWidthDp - 24, 640)dp` 限宽居中，
+     * 中线恒落在卡片内，于是「取到的是页面底还是卡片色」取决于**该高度处有没有卡片**。
+     * 外观页从 5 段增到 8 段（新增取色三项）后内容撑满，97% 高度落到末段卡片上，
+     * 实测取到 `#141414`（= `surfaceContainerHigh`）→ AMOLED 门误红。
+     * 左边距则恒为页面底，与内容长度无关（实测整列全高同色）。
+     */
     private fun pixelChannels(bitmap: Bitmap, fraction: Float): Triple<Int, Int, Int> {
-        val p = bitmap.getPixel(bitmap.width / 2, (bitmap.height * fraction).toInt())
+        // 边距 = 12dp；取 1/2 边距处，任何密度/字号下都在卡片之外
+        val x = bitmap.width / 64
+        val p = bitmap.getPixel(x, (bitmap.height * fraction).toInt())
         return Triple(p shr 16 and 0xFF, p shr 8 and 0xFF, p and 0xFF)
     }
 
@@ -421,6 +437,12 @@ class SettingsSegmentGeometryTest {
                         overlayVisible = true,
                         gestureSettings = com.guanlan.compare.playback.GestureSettings(),
                         onGestureSettingsChange = {},
+                        dynamicColor = false,
+                        onDynamicColorChange = {},
+                        colorStyle = ColorStyle.DEFAULT,
+                        onColorStyleChange = {},
+                        colorSpecVersion = ColorSpecVersion.DEFAULT,
+                        onColorSpecVersionChange = {},
                         toolbarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.LIQUID,
                         onToolbarGlassModeChange = {},
                         decoderMode = DecoderMode.HARDWARE,
@@ -588,6 +610,12 @@ class SettingsDialogNarrowLayoutTest {
                             overlayVisible = true,
                             gestureSettings = com.guanlan.compare.playback.GestureSettings(),
                             onGestureSettingsChange = {},
+                            dynamicColor = false,
+                            onDynamicColorChange = {},
+                            colorStyle = ColorStyle.DEFAULT,
+                            onColorStyleChange = {},
+                            colorSpecVersion = ColorSpecVersion.DEFAULT,
+                            onColorSpecVersionChange = {},
                             toolbarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.LIQUID,
                             onToolbarGlassModeChange = {},
                             decoderMode = DecoderMode.HARDWARE,

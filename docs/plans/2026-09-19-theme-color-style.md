@@ -1,5 +1,11 @@
 # 外观页「色调」：8 固定色调 + 自定义色板 2026-09-19
 
+> ⚠ **部分已被取代（2026-09-25）**：本文件 §二 / §七 关于「禁止色彩风格单选、禁止动态取色」的结论
+> **仅适用于当时的前提**（`material-kolor 2.0.0`，无 `ColorSpec`，无 `specVersion` 参数）。
+> 已升级至 `5.0.1` 并做 `3-a` 量化重测后，「色彩风格」（精选 5 种）与「色彩空间」
+> （SPEC_2021/2025）+「莫奈取色」（系统壁纸）**均已实现**，现行判据见 `docs/rules-ui.md`。
+> 本文件保留原始实证数据与决策理由，不得再作为「不做这些功能」的依据。
+
 > 需求来源：用户参考图（NeriPlayer「主题设置」页）+ 仓库 `https://github.com/cwuom/NeriPlayer`。
 > **状态：已实现**（分支 `feature/theme-settings`）。本文件保留实证数据与决策理由。
 > 参考实现真源：依赖 `com.materialkolor:material-kolor:5.0.0`；主题入口 `ui/theme/NeriTheme.kt`；种子清单 `data/settings/ThemeDefaults.kt`。

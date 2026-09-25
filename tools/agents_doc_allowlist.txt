@@ -46,3 +46,7 @@ DOCS
 # —— Android framework native 类型 ——
 # 文档用来说明「解码器写进已释放的 ANativeWindow」，本仓源码不出现该名字。
 ANativeWindow
+
+# —— JDK 标准异常名（文档用它说明「运行期缺方法/字段」的风险，源码不引用）——
+NoSuchFieldError
+NoSuchMethodError

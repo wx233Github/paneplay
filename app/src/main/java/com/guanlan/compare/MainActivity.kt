@@ -90,6 +90,8 @@ import com.guanlan.compare.ui.theme.SettingsScreen
 import com.guanlan.compare.ui.theme.VideoCompareTheme
 import com.guanlan.compare.ui.theme.ToneSeed
 import com.guanlan.compare.ui.theme.ThemeMode
+import com.guanlan.compare.ui.theme.ColorStyle
+import com.guanlan.compare.ui.theme.ColorSpecVersion
 import com.guanlan.compare.feedback.MarkerFeedback
 import com.guanlan.compare.session.ComparisonSession
 import com.guanlan.compare.session.ComparisonSessionStore
@@ -205,6 +207,17 @@ class MainActivity : ComponentActivity() {
         const val TONE_SEED_KEY = "tone_seed"
         const val TONE_CUSTOM_KEY = "tone_custom"
         const val TONE_PALETTE_KEY = "tone_palette"
+        /**
+         * 取色三键（按枚举 `name` 存，缺省 = 各自枚举的 DEFAULT）。
+         *
+         * 与色调三键分开：色调管**色相来源**（选了哪个色 / 自定义色 / 色板），这三键管
+         * **怎么生成**（是否取系统壁纸、用哪套算法、用哪版规范）。
+         * 莫奈开启时色调置灰但**保留其存档值**——关掉莫奈要能回到用户上次选的色，
+         * 🚫 不要因为置灰就把色调键清空。
+         */
+        const val DYNAMIC_COLOR_KEY = "dynamic_color"
+        const val COLOR_STYLE_KEY = "color_style"
+        const val COLOR_SPEC_VERSION_KEY = "color_spec_version"
         /**
          * 工具栏观感档位（`DEFAULT`/`FROSTED`/`LIQUID`，按枚举 `name` 存）。**缺省 = `DEFAULT`**。
          *
@@ -464,6 +477,15 @@ class MainActivity : ComponentActivity() {
     private var tonePalette by mutableStateOf<List<Int>>(emptyList())
     /** 工具栏观感档位（设置 → 外观）。缺省 `DEFAULT`（不透明外壳，零额外开销）。 */
     private var toolbarGlassMode by mutableStateOf(ToolbarGlassMode.DEFAULT)
+
+    /** 莫奈取色：种子改由系统壁纸给出。缺省关（`false` 时零系统资源读取）。 */
+    private var dynamicColor by mutableStateOf(false)
+
+    /** 色彩风格（强调色生成算法）。缺省 `TONAL_SPOT`（= 改造前的固定行为）。 */
+    private var colorStyle by mutableStateOf(ColorStyle.DEFAULT)
+
+    /** 色彩空间（规范版本）。缺省 `SPEC_2021`（= 改造前的固定行为）。 */
+    private var colorSpecVersion by mutableStateOf(ColorSpecVersion.DEFAULT)
     internal var decoderMode by mutableStateOf(DecoderMode.HARDWARE)
     internal var displayMode by mutableStateOf(ComparisonDisplayMode.SPLIT)
     private var appDestination by mutableStateOf(AppDestination.PROJECTS)
@@ -802,6 +824,24 @@ class MainActivity : ComponentActivity() {
     private fun persistToolbarGlassMode(mode: ToolbarGlassMode) {
         toolbarGlassMode = mode
         getPreferences(MODE_PRIVATE).edit().putString(TOOLBAR_GLASS_MODE_KEY, mode.name).apply()
+    }
+
+    /** 莫奈取色开关：单独一个布尔键（缺省 false）。 */
+    private fun persistDynamicColor(enabled: Boolean) {
+        dynamicColor = enabled
+        getPreferences(MODE_PRIVATE).edit().putBoolean(DYNAMIC_COLOR_KEY, enabled).apply()
+    }
+
+    /** 色彩风格：按枚举 `name` 存（改枚举常量名会让老存档回落默认，与 ThemeMode 同一约定）。 */
+    private fun persistColorStyle(style: ColorStyle) {
+        colorStyle = style
+        getPreferences(MODE_PRIVATE).edit().putString(COLOR_STYLE_KEY, style.name).apply()
+    }
+
+    /** 色彩空间：按枚举 `name` 存。 */
+    private fun persistColorSpecVersion(version: ColorSpecVersion) {
+        colorSpecVersion = version
+        getPreferences(MODE_PRIVATE).edit().putString(COLOR_SPEC_VERSION_KEY, version.name).apply()
     }
 
     /**
@@ -1195,6 +1235,11 @@ class MainActivity : ComponentActivity() {
         toolbarGlassMode = ToolbarGlassMode.fromStoredValue(
             getPreferences(MODE_PRIVATE).getString(TOOLBAR_GLASS_MODE_KEY, null),
         )
+        dynamicColor = getPreferences(MODE_PRIVATE).getBoolean(DYNAMIC_COLOR_KEY, false)
+        colorStyle = ColorStyle.fromStoredValue(getPreferences(MODE_PRIVATE).getString(COLOR_STYLE_KEY, null))
+        colorSpecVersion = ColorSpecVersion.fromStoredValue(
+            getPreferences(MODE_PRIVATE).getString(COLOR_SPEC_VERSION_KEY, null),
+        )
         decoderMode = DecoderMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString(DecoderMode.PREF_KEY, null))
         gestureSettings = com.guanlan.compare.playback.GestureSettings.load(
             get = { key, def -> getPreferences(MODE_PRIVATE).getBoolean(key, def) },
@@ -1261,7 +1306,14 @@ class MainActivity : ComponentActivity() {
         refreshReferenceTimeline()
 
         setContent {
-            VideoCompareTheme(themeMode = themeMode, toneSeed = toneSeed, customSeed = customSeed) {
+            VideoCompareTheme(
+                themeMode = themeMode,
+                toneSeed = toneSeed,
+                customSeed = customSeed,
+                colorStyle = colorStyle,
+                colorSpecVersion = colorSpecVersion,
+                dynamicColor = dynamicColor,
+            ) {
                 // 刷新率投票不能只靠 onResume：同 Activity 内「回项目库→打开会话」不会触发
                 // onResume，而日志开关是进应用后才打开的，于是真机日志里 display: 一行都没有
                 // （实测）。换页时补一次，保证日志开关打开后的下一次进页一定能看到结果。
@@ -2042,6 +2094,12 @@ class MainActivity : ComponentActivity() {
                             onToolbarGlassModeChange = ::persistToolbarGlassMode,
                             gestureSettings = gestureSettings,
                             onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
+                            dynamicColor = dynamicColor,
+                            onDynamicColorChange = ::persistDynamicColor,
+                            colorStyle = colorStyle,
+                            onColorStyleChange = ::persistColorStyle,
+                            colorSpecVersion = colorSpecVersion,
+                            onColorSpecVersionChange = ::persistColorSpecVersion,
                             crashReportAvailable = crashReportAvailable,
                             onExportCrashReport = ::exportCrashReport,
                             onExportRuntimeLog = ::exportRuntimeLog,

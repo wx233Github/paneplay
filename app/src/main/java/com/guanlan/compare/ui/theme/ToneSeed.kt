@@ -2,7 +2,6 @@ package com.guanlan.compare.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
-import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 
 /**
@@ -14,11 +13,10 @@ import com.materialkolor.dynamicColorScheme
  * `primaryContainer` / `onPrimaryContainer` 等，且明暗两套）。种子色 + HCT 生成能给出
  * **保证对比度**的全套，用户自选任意色也不会出现「白字压浅底」这类不可读组合。
  *
- * **🚫 不要改回 PaletteStyle 风格选择**：实测（`docs/plans/2026-09-19-theme-color-style.md` §二）
- * TonalSpot/Neutral/Vibrant/Expressive/Rainbow/FruitSalad 六种风格的 `primary` 与
- * `primaryContainer` **逐位相同**，差异只落在 `secondary`/`tertiary`，
- * 而本项目几乎不用这两个色——做成控件等于「点了没反应」。
- * 所以生成固定走 [PaletteStyle.TonalSpot]（= Android 官方默认观感）。
+ * 本枚举只管**色相**；生成算法（风格）与规范版本（色彩空间）分别由 [ColorStyle] 与
+ * [ColorSpecVersion] 给出，两者都是 [colorSchemeFor] 的入参。莫奈取色开启时种子改由
+ * 系统壁纸给出（见 `MonetColor.kt`），本枚举随之置灰；但 [ColorStyle]**继续生效**
+ * （壁纸色只是换个种子，风格算法照样套得上，🚫 不要置灰它）。
  *
  * 取值是**种子**不是最终色：屏幕上的主色由生成器在该色相下取标准明度档
  * （浅色约 tone 40、深色约 tone 80）。例如种子里「黄」显示出来是 `#795900`。
@@ -42,17 +40,16 @@ enum class ToneSeed(val label: String, val hex: Long) {
     }
 }
 
-/** 生成用风格：固定 TonalSpot（官方 Android 默认观感）。理由见 [ToneSeed] 注释。 */
-private val GenerationStyle = PaletteStyle.TonalSpot
-
 /**
- * 本项目的**唯一取色点**：种子色 + 明暗档 → 整套 `ColorScheme`。
+ * 本项目的**唯一取色点**：种子色 + 明暗档 + 风格 + 色彩空间 → 整套 `ColorScheme`。
  *
- * 结构是「**项目自有中性色阶 + 生成式强调色**」两段拼起来，不是整套交给生成器：
- * - 四套中性 base（浅色 / 奶油 / 深色 / AMOLED 纯黑）继续由 [surfaceBase] 掌控——
- *   它们的层级关系是本项目被真机报障一个个修出来的（AMOLED 卡靠边框辨形、`outline` 与
- *   `highest` 必须拉开、`surface == background` 防顶栏色带），整套交给生成器会全部失效。
- * - 生成器只提供强调色三族（primary / secondary / tertiary 及其 on / container）。
+ * **整套色阶（含中性色/背景/卡片/组标题）都由生成器给出**，而不是「项目自有中性色阶 +
+ * 只覆盖强调色」——后者会让背景不跟随色调与莫奈取色（用户实测「莫奈取色只变主色、
+ * 背景不变」，Q1=A 完全联动修的就是这一条）。可行性已实测：8 种子 × 4 档位下，
+ * 生成器色阶满足全部硬约束（数据见 `Theme.kt` 顶部注释）。
+ *
+ * 生成器给不出的两项由项目补齐：**奶油档暖化**（生成器不认「奶油」，
+ * 实测与浅色档逐位相同）与**半透明 `scrim`**。
  *
  * 奶油档与 AMOLED 档的明暗**只由档位决定**（奶油=浅色、AMOLED=深色），与 `SYSTEM` 跟随系统
  * 区分开——这是 [ThemeMode.resolveDark] 的既有语义，这里照用不另判。
@@ -60,26 +57,54 @@ private val GenerationStyle = PaletteStyle.TonalSpot
  * ⚠ 纯函数、不做动画：配色过渡交给 `VideoCompareTheme`，这里保持能被普通 JVM 单测直接断言
  * （`ThemeSurfaceVariantTest` 就是这么测的）。
  */
-fun colorSchemeFor(seed: Color, themeMode: ThemeMode, systemDark: Boolean): ColorScheme {
+fun colorSchemeFor(
+    seed: Color,
+    themeMode: ThemeMode,
+    systemDark: Boolean,
+    style: ColorStyle = ColorStyle.DEFAULT,
+    specVersion: ColorSpecVersion = ColorSpecVersion.DEFAULT,
+): ColorScheme {
     val dark = themeMode.resolveDark(systemDark)
-    val base = surfaceBase(themeMode, dark)
-    val accent = dynamicColorScheme(primary = seed, isDark = dark, isAmoled = false, style = GenerationStyle)
-    return base.copy(
-        primary = accent.primary,
-        onPrimary = accent.onPrimary,
-        primaryContainer = accent.primaryContainer,
-        onPrimaryContainer = accent.onPrimaryContainer,
-        secondary = accent.secondary,
-        onSecondary = accent.onSecondary,
-        secondaryContainer = accent.secondaryContainer,
-        onSecondaryContainer = accent.onSecondaryContainer,
-        tertiary = accent.tertiary,
-        onTertiary = accent.onTertiary,
-        tertiaryContainer = accent.tertiaryContainer,
-        onTertiaryContainer = accent.onTertiaryContainer,
-        surfaceTint = accent.primary,
+    // 唯一生成调用：整套色阶（强调色 + 中性色）一次算出，🚫 不要拆成多次再各取一半色，
+    // 那样 primary 与 surface 会来自不同规范的色阶、对比度配对不再成立。
+    val generated = generatedScheme(
+        seed = seed,
+        dark = dark,
+        // AMOLED 开启生成器的 isAmoled。⚠ 它**只覆盖 background/surface/onSurface**
+        // 三个色位，其余中性容器与 DARK 逐位相同——补全由下面的 amoledCrushedNeutrals 负责。
+        amoled = themeMode == ThemeMode.AMOLED,
+        style = style,
+        specVersion = specVersion,
     )
+    // 奶油档：生成器只认浅色/深色，必须叠加暖化，否则与浅色档逐位相同
+    val themed = if (themeMode == ThemeMode.CREAM) generated.warmCreamNeutrals() else generated
+    // AMOLED 档：生成器的 isAmoled 覆盖不全（只 3 个色位），卡片/分段底色仍是深灰，
+    // 必须由项目把中性容器阶梯压向黑，否则 AMOLED 与深色档肉眼无差别（真机报障）。
+    val darkened = if (themeMode == ThemeMode.AMOLED) themed.amoledCrushedNeutrals() else themed
+    // scrim 生成器给不透明黑，遮罩必须半透明
+    return darkened.copy(scrim = ProjectScrim)
 }
+
+/**
+ * 生成器的**唯一调用点**：风格与色彩空间在此合流（用户确认的 `3-b`：
+ * 色彩空间同时作用于风格生成）。
+ *
+ * ⚠ `style` 与 `specVersion` 是**同一次生成**的两个入参，🚫 不要拆成两次调用再各取一半色——
+ * 那样 `primary` 与 `surface` 会来自不同规范的色阶，对比度配对不再成立。
+ */
+private fun generatedScheme(
+    seed: Color,
+    dark: Boolean,
+    amoled: Boolean,
+    style: ColorStyle,
+    specVersion: ColorSpecVersion,
+): ColorScheme = dynamicColorScheme(
+    primary = seed,
+    isDark = dark,
+    isAmoled = amoled,
+    style = style.paletteStyle,
+    specVersion = specVersion.specVersion,
+)
 
 /** 种子色（补上不透明的 alpha 通道）→ 生成器的入参颜色。 */
 fun ToneSeed.seedColor(): Color = Color(0xFF000000L or hex)
@@ -92,8 +117,22 @@ fun customSeedColor(argb: Int?): Color =
     if (argb == null) ToneSeed.DEFAULT.seedColor() else Color(0xFF000000L or (argb.toLong() and 0xFFFFFF))
 
 /** 种子色在指定明暗档下的**实际主色**（色点行显示用：用户选的是种子，屏幕上生效的是这个）。 */
-fun ToneSeed.primaryColor(dark: Boolean): Color = primaryColorFor(seedColor(), dark)
+fun ToneSeed.primaryColor(
+    dark: Boolean,
+    style: ColorStyle = ColorStyle.DEFAULT,
+    specVersion: ColorSpecVersion = ColorSpecVersion.DEFAULT,
+): Color = primaryColorFor(seedColor(), dark, style, specVersion)
 
-/** 任意种子色在指定明暗档下的实际主色（自定义色点用）。 */
-fun primaryColorFor(seed: Color, dark: Boolean): Color =
-    dynamicColorScheme(primary = seed, isDark = dark, isAmoled = false, style = GenerationStyle).primary
+/**
+ * 任意种子色在指定明暗档下的实际主色（自定义色点、莫奈色点用）。
+ *
+ * ⚠ 必须带上 [style] / [specVersion]：色点展示的是「**这套设置下屏幕会变成什么样**」，
+ * 用户改风格或色彩空间后色点不跟着变，就成了误导（等于让用户对着旧值挑）。
+ * 🚫 不要图省事固定 `ColorStyle.DEFAULT`。
+ */
+fun primaryColorFor(
+    seed: Color,
+    dark: Boolean,
+    style: ColorStyle = ColorStyle.DEFAULT,
+    specVersion: ColorSpecVersion = ColorSpecVersion.DEFAULT,
+): Color = generatedScheme(seed, dark, amoled = false, style, specVersion).primary

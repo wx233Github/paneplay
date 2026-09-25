@@ -4,7 +4,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertTrue
 import org.junit.Test
-
 /**
  * 主题对比度门（WCAG 2.1）。
  *
@@ -46,12 +45,25 @@ class ThemeContrastTest {
         "background" to s.background,
     )
 
-    private fun schemes(): List<Pair<String, ColorScheme>> = listOf(
-        "浅色" to surfaceBase(ThemeMode.LIGHT, dark = false),
-        "奶油" to surfaceBase(ThemeMode.CREAM, dark = false),
-        "深色" to surfaceBase(ThemeMode.DARK, dark = true),
-        "AMOLED" to surfaceBase(ThemeMode.AMOLED, dark = true),
-    )
+    /**
+     * 四档 × **全部 8 个种子色** 的配色。
+     *
+     * 为什么从「只有紫种子」扩到全色相：整套色阶现在由种子生成（联动），对比度成了
+     * **种子的函数**——只测紫种子时，黄/橙这些极亮或极暗的色相若掉到门槛以下不会被发现。
+     */
+    private fun schemes(): List<Pair<String, ColorScheme>> = buildList {
+        ThemeMode.entries.filter { it != ThemeMode.SYSTEM }.forEach { mode ->
+            ToneSeed.entries.forEach { tone ->
+                add(
+                    "$mode/${tone.label}" to colorSchemeFor(
+                        seed = tone.seedColor(),
+                        themeMode = mode,
+                        systemDark = false,
+                    ),
+                )
+            }
+        }
+    }
 
     /** 取**最低**的那一档底色断言——前景色在它上面最不清楚。 */
     private fun assertMin(label: String, scheme: ColorScheme, fg: Color, min: Double) {

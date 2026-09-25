@@ -1,161 +1,173 @@
 package com.guanlan.compare.ui.theme
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlin.math.pow
+import com.materialkolor.ktx.animateColorScheme
 
 /**
- * 中性色阶来自参考实现 `REBEL-ROOT/omni-browser`（`OmniColors.kt`），四套 base 共用同一
- * 结构：浅色 `#F8F9FA` 底 / 奶油 `#FAF8F5` 底 / 深色 `#131314` 底 / AMOLED 纯黑底。
+ * 中性色阶**整套由生成器给出**（Q1=A 完全联动，2026-09-25）。
  *
- * ⚠ 四套 base 的**层级关系必须逐套自洽**：本项目大量卡片是 `surfaceContainerLowest`（体面）
- * + `outlineVariant`（边框）的组合，AMOLED 下体面与页面底同为纯黑，卡片只剩边框可辨——
- * 所以 AMOLED 的 `outlineVariant` 取 `#2A2A2A`（omni 的 `AmoledBorder`），🚫 不要照搬
- * 「outlineVariant 比 outline 暗」的常规关系，那在纯黑上等于没有边框。
+ * 为什么推翻了旧结构「项目自有中性色阶 + 生成式强调色」：实测（8 种子 × 4 档位）表明
+ * 生成器给的整套中性色阶**已满足全部硬约束**——卡片与底色差 116~135/255（门槛 12）、
+ * `onSurfaceVariant` 对底色 7.2~16.4:1（门槛 4.5）、`outline` 3.9:1（门槛 3）、
+ * AMOLED 底恰为纯黑且边框差 49~83/255（门槛 8）、容器色阶天然单调、`surface == background`。
  *
- * ⚠ 另一条同样要逐套自洽的：`surfaceContainerHigh` 是「压在页面底上的卡片」（设置页分段、
- * 工具条胶囊），必须与 `background` 拉开可感知的亮度差。omni 原值是 `#F8F9FA` 页 / `#F1F3F4`
- * 卡（差 7/255），它那张卡在本项目里等于看不见——所以浅色与奶油两套的高段色阶做了拉伸
- * （差 ≥16/255，与旧紫调色阶的 19/255 同量级）。判据见 `ThemeSurfaceVariantTest`。
+ * 而旧结构只把强调色交给生成器，后果是**背景/卡片/组标题不跟随色调与莫奈取色**
+ * （用户实测「莫奈取色只变主色、背景不变」）——这正是本次修的核心缺陷。
+ * 🚫 不要退回「四套手写 base + 只覆盖强调色」：那会让联动失效。
+ *
+ * 生成器仍给不出的两项由下面的**项目修补**补齐（🚫 不要删）：
+ * ① **奶油档**：生成器只认「浅色/深色」，不知道「奶油」——实测浅色与奶油在生成器下
+ *    **逐位相同**（四档 distinct 只有 3），必须叠加 [warmCreamNeutrals]；
+ * ② **`scrim`**：生成器给**不透明纯黑**，而遮罩（弹窗/底部弹层）必须半透明，
+ *    🚫 不透明黑会把底下内容全盖住、失去层次。
+ *
+ * ⚠ 项目原有几条被真机报障修出来的约束（AMOLED 边框可辨、`outline` 与 `highest` 拉开、
+ * `surface == background` 防顶栏色带）仍由 `ThemeSurfaceVariantTest` / `ThemeContrastTest`
+ * 逐条守着——**换实现载体不等于放宽判据**。
  */
-private val LightSurfaceBase: ColorScheme = lightColorScheme(
-    primary = Color(0xFF6750A4),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE9DDFF),
-    onPrimaryContainer = Color(0xFF241461),
-    secondary = Color(0xFF625B71),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE8DEF8),
-    onSecondaryContainer = Color(0xFF1E192B),
-    tertiary = Color(0xFF7D5260),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFFD8E4),
-    onTertiaryContainer = Color(0xFF31101D),
-    background = Color(0xFFF8F9FA),
-    onBackground = Color(0xFF202124),
-    surface = Color(0xFFF8F9FA),
-    onSurface = Color(0xFF202124),
-    surfaceVariant = Color(0xFFE1E3E6),
-    // 原 #5F6368 对 surfaceContainerHighest / surfaceDim(#DADCE0) 只有 4.41:1，
-    // 低于 WCAG 正文门槛 4.5；沿明度轴压到刚好达标（色相/饱和不变）。
-    onSurfaceVariant = Color(0xFF5D6166),
-    surfaceTint = Color(0xFF6750A4),
-    inverseSurface = Color(0xFF202124),
-    inverseOnSurface = Color(0xFFF1F3F4),
-    inversePrimary = Color(0xFFD0BCFF),
-    error = Color(0xFFB3261E),
-    onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFF9DEDC),
-    onErrorContainer = Color(0xFF410E0B),
-    // 描边色是**控件外形**的唯一来源（`Switch` 关态的track/thumb 描边、`DropdownMenu` 外框都取它），
-    // 所以它必须比最高一档容器色明显更暗。omni 原值 `#DADCE0` 与 `surfaceContainerHighest`
-    // 撞成同一个值（亮度差 0/255）——本项目实测后果是「关态开关整个看不见」，🚫 不得再取同值。
-    // 原 #B6BABF 对容器只有 1.42:1。outline 是 Switch 关态描边与输入框外框的
-    // 唯一来源，属「识别控件所必需」的图形，WCAG 1.4.11 要求 3:1。
-    outline = Color(0xFF7A7D80),
-    outlineVariant = Color(0xFFD6D9DC),
-    scrim = Color(0x6B000000),
-    surfaceBright = Color(0xFFFFFFFF),
-    surfaceDim = Color(0xFFDADCE0),
-    surfaceContainer = Color(0xFFF8F9FA),
-    surfaceContainerHigh = Color(0xFFE8EAED),
-    surfaceContainerHighest = Color(0xFFDADCE0),
-    surfaceContainerLow = Color(0xFFFCFDFE),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-)
 
-/** 奶油色（omni `isCreamy`）：暖白底，只作用于浅色分支。 */
-private val CreamSurfaceBase: ColorScheme = LightSurfaceBase.copy(
-    background = Color(0xFFFAF8F5),
-    onBackground = Color(0xFF202124),
-    surface = Color(0xFFFAF8F5),
-    onSurface = Color(0xFF202124),
-    surfaceVariant = Color(0xFFE0D9CE),
-    // 奶油容器更暖更深，同一个 #5F6368 只有 4.16:1，单独再压一档。
-    onSurfaceVariant = Color(0xFF595D62),
-    inverseSurface = Color(0xFF202124),
-    inverseOnSurface = Color(0xFFF3EFE9),
-    outline = Color(0xFF81756B),
-    outlineVariant = Color(0xFFDFD8CE),
-    surfaceBright = Color(0xFFFDFCFA),
-    surfaceDim = Color(0xFFDFD8CB),
-    surfaceContainer = Color(0xFFFAF8F5),
-    surfaceContainerHigh = Color(0xFFEAE4DA),
-    surfaceContainerHighest = Color(0xFFDDD5C9),
-    surfaceContainerLow = Color(0xFFFCFAF7),
-    surfaceContainerLowest = Color(0xFFFDFCFA),
-)
+/**
+ * 奶油档暖化增量（刻度 = 1/255；实测 8 种子全通过既有约束的可用值）。
+ *
+ * ⚠ 这个值**不能小**：`0.030` 只把蓝压掉一点，紫种子下得 `#FDF7F7`（**G − B = 0**），
+ * 观感是**淡粉白而非奶油**——用户据此报「奶油颜色改回来」。`0.080` 下紫种子底色
+ * `#FDF7EB`、卡片 `#ECE6DA`（G − B = 12），与旧手写奶油 `#FAF8F5`/`#EAE4DA` 观感一致。
+ */
+internal const val CreamWarmDelta = 0.080f
 
-private val DarkSurfaceBase: ColorScheme = darkColorScheme(
-    primary = Color(0xFFD0BCFF),
-    onPrimary = Color(0xFF381E72),
-    primaryContainer = Color(0xFF4F378B),
-    onPrimaryContainer = Color(0xFFE9DDFF),
-    secondary = Color(0xFFCCC2DC),
-    onSecondary = Color(0xFF332D41),
-    secondaryContainer = Color(0xFF4A4458),
-    onSecondaryContainer = Color(0xFFE8DEF8),
-    tertiary = Color(0xFFEFB8C8),
-    onTertiary = Color(0xFF442C39),
-    tertiaryContainer = Color(0xFF633B48),
-    onTertiaryContainer = Color(0xFFFFD8E4),
-    background = Color(0xFF131314),
-    onBackground = Color(0xFFE3E3E3),
-    surface = Color(0xFF131314),
-    onSurface = Color(0xFFE3E3E3),
-    surfaceVariant = Color(0xFF3C4043),
-    onSurfaceVariant = Color(0xFF9AA0A6),
-    surfaceTint = Color(0xFFD0BCFF),
-    inverseSurface = Color(0xFFE3E3E3),
-    inverseOnSurface = Color(0xFF202124),
-    inversePrimary = Color(0xFF6750A4),
-    error = Color(0xFFF2B8B5),
-    onError = Color(0xFF601410),
-    errorContainer = Color(0xFF8C1D18),
-    onErrorContainer = Color(0xFFF9DEDC),
-    // 深色下原 #3F4346 对容器只有 1.30:1（近黑描边在深底上几乎不可见）。
-    outline = Color(0xFF747C81),
-    outlineVariant = Color(0xFF3A3D40),
-    scrim = Color(0xA3000000),
-    surfaceBright = Color(0xFF3C4043),
-    surfaceDim = Color(0xFF0E0E0F),
-    surfaceContainer = Color(0xFF1E1E1E),
-    surfaceContainerHigh = Color(0xFF28292A),
-    surfaceContainerHighest = Color(0xFF303134),
-    surfaceContainerLow = Color(0xFF161617),
-    surfaceContainerLowest = Color(0xFF101011),
-)
+/** 遮罩色：半透明黑。生成器给不透明黑，弹窗/底部弹层会失去「底下还能看见」的层次。 */
+internal val ProjectScrim = Color(0x6B000000)
 
-/** AMOLED（omni `isAmoled`）：纯黑底，只作用于深色分支。 */
-private val AmoledSurfaceBase: ColorScheme = DarkSurfaceBase.copy(
-    background = Color(0xFF000000),
-    surface = Color(0xFF000000),
-    surfaceVariant = Color(0xFF242424),
-    outline = Color(0xFF676767),
-    outlineVariant = Color(0xFF2A2A2A),
-    surfaceBright = Color(0xFF282828),
-    surfaceDim = Color(0xFF000000),
-    surfaceContainer = Color(0xFF0A0A0A),
-    surfaceContainerHigh = Color(0xFF141414),
-    surfaceContainerHighest = Color(0xFF1C1C1C),
-    surfaceContainerLow = Color(0xFF050505),
-    surfaceContainerLowest = Color(0xFF000000),
-)
+/**
+ * 主题色过渡时长（对齐参考实现 NeriPlayer 的 `ThemeColorTransitionDurationMs = 420`）。
+ *
+ * 为什么需要过渡：换色调/开莫奈/切风格都是**整屏几十个色位同时变**，瞬间跳变观感很生硬；
+ * 420ms 的缓动让人眼能跟上「颜色在变」这件事本身。
+ * ⚠ 不要再加长（>600ms 会显得拖沓、且设置页连续点选时出现排队感）。
+ */
+internal const val ColorTransitionDurationMs = 420
 
-/** 按明暗档位选中性色 base。**这是中性色阶的唯一出处**，生成式配色只覆盖强调色（见 `ToneSeed.kt`）。 */
-internal fun surfaceBase(themeMode: ThemeMode, dark: Boolean): ColorScheme = when (themeMode) {
-    ThemeMode.CREAM -> CreamSurfaceBase
-    ThemeMode.AMOLED -> AmoledSurfaceBase
-    ThemeMode.LIGHT -> LightSurfaceBase
-    ThemeMode.DARK -> DarkSurfaceBase
-    ThemeMode.SYSTEM -> if (dark) DarkSurfaceBase else LightSurfaceBase
+/**
+ * 两套色阶之间是否**跨越了明暗档**（浅色系 ↔ 深色系）。
+ *
+ * 用途：决定换色时走渐变还是瞬时（见 `VideoCompareTheme` 里的 `animateColorScheme`）。
+ * 判据 = 背景**相对亮度**差是否超过 [LightnessTierThreshold]。
+ *
+ * ⚠ 为什么用背景亮度而不是比较 `themeMode` 枚举：色阶生成器给的值才是屏幕真实亮度，
+ * 而且这个函数只拿到两套 `ColorScheme`（拿不到 themeMode）。实测四档背景亮度：
+ * 浅色 0.946 / 奶油 0.934 / 深色 0.0065 / 纯黑 0.000——同档内最大差 0.033、
+ * 跨档最小差 0.88，阈值取 0.2 时有 26 倍安全余量（不会因主题微调而误判）。
+ */
+internal fun crossesLightnessTier(from: ColorScheme, to: ColorScheme): Boolean =
+    kotlin.math.abs(from.background.luminance() - to.background.luminance()) > LightnessTierThreshold
+
+/** 相对亮度差阈值（见 [crossesLightnessTier]；实测余量 26 倍，🚫 不要凭感觉调小）。 */
+internal const val LightnessTierThreshold = 0.2f
+
+// 注：`Color.luminance()` 复用 `PaletteSwatch.kt` 里的既有实现（同包 internal）。
+// 🚫 不要在这里再定义一份——重载冲突会让编译失败（曾踩过）。
+
+
+/**
+ * 奶油档暖化：只饰**中性色**，🚫 不动强调色与 `error`（语义色不该被色温污染）。
+ *
+ * 算法：**只扣 B 通道 `delta`**，R 与 G **都不动**。
+ *
+ * 为什么只扣 B（2026-09-25 真机报障修正）：奶油的「黄」= **R ≈ G > B**——黄味全来自
+ * 「蓝被压下去」，不需要碰 R 和 G。⚠ 曾一度写成「抬 R + 压 G + 压 B」的「米黄化」，
+ * 那是把 **R 与 G 拉开**，出来的是**粉／鲑鱼色**（紫种子底色 `#FFF3EE`、卡片 `#FBE2DD`，
+ * 卡片 R−G = 25），真机一眼就看出「一点都不像奶油」。正确配方下卡片为 `#ECE6DA`
+ * （R−G = 6、G−B = 12），与旧手写奶油 `#EAE4DA` **逐通道只差 2/2/0**。
+ *
+ * ⚠ 必须**固定施加**，不能写成「够暖就跳过」：偏暖的种子（黄/橙）会因此与浅色档
+ * 生成同一个底色、档位分不出来（实测该策略下 8/8 种子全部撞色）。
+ *
+ * ⚠ 增量**不能小**：`d=0.030` 时 G−B 只有 0（紫种子 `#FDF7F7`，观感淡粉），
+ * 这正是用户上一次报「奶油不像」的原因；`d=0.080` 才有 `G−B ≥ 12` 的明确黄味。
+ *
+ * ⚠ 向旧奶油锚点插值这条路径**已证伪**：实测 `outline` 掉到 1.96~2.59、
+ * `onSurfaceVariant` 掉到 2.91~3.67，双双破项目对比度门槛，故不采用。
+ */
+internal fun ColorScheme.warmCreamNeutrals(delta: Float = CreamWarmDelta): ColorScheme {
+    // 只压蓝：黄味 = R≈G > B。🚫 不要给 R/G 加系数——那会把 R 与 G 拉开成粉色。
+    fun warm(c: Color): Color = Color(
+        red = c.red,
+        green = c.green,
+        blue = (c.blue - delta).coerceAtLeast(0f),
+        alpha = c.alpha,
+    )
+
+    return copy(
+        background = warm(background),
+        surface = warm(surface),
+        surfaceDim = warm(surfaceDim),
+        surfaceBright = warm(surfaceBright),
+        surfaceContainer = warm(surfaceContainer),
+        surfaceContainerHigh = warm(surfaceContainerHigh),
+        surfaceContainerHighest = warm(surfaceContainerHighest),
+        surfaceContainerLow = warm(surfaceContainerLow),
+        surfaceContainerLowest = warm(surfaceContainerLowest),
+        surfaceVariant = warm(surfaceVariant),
+        onSurfaceVariant = warm(onSurfaceVariant),
+        outline = warm(outline),
+        outlineVariant = warm(outlineVariant),
+    )
+}
+
+/**
+ * AMOLED 档修补：把**中性容器阶梯压向纯黑**，只改亮度、保留种子色相。
+ *
+ * 为什么必须由项目补（2026-09-25 真机报障「AMOLED 没效果了」的根因）：
+ * `material-kolor` 生成器的 `isAmoled = true` **只改 `background`/`surface`/`onSurface`
+ * 三个色位**，其余 7 个（`surfaceDim`/`surfaceBright`/`surfaceContainerLowest/Low/
+ * (Container)/High/Highest`）**与 DARK 逐位完全相同**。于是「整屏交给生成器」后，
+ * AMOLED 只剩下页面底是黑的，**卡片/分段底色仍是深灰**，观感与深色档几乎没差别。
+ * （实测：`surfaceContainerHigh` DARK=`#2B292F`、AMOLED=`#2B292F`，差 0/255。）
+ *
+ * 做法：把这些色位按原亮度**等比压暗**到目标区间——保留各自的色相与相对层次
+ * （`Lowest` 最暗、`Highest` 最亮），只是整体下移到黑附近。
+ * 旧的基线实现是**写死一组纯灰**（`#0A0A0A`/`#141414`/`#1C1C1C`），能过门但丢失
+ * 色相、与「整套色阶由种子生成」的完全联动方向相悖，故改为压暗而非写死。
+ *
+ * ⚠ 这是**项目修补**，与 [warmCreamNeutrals] 同性质：生成器给不出的部分由项目补齐。
+ * 🚫 不要因为「生成器已经支持 isAmoled」就把这个函数删掉——它的存在正是因为
+ * 生成器的 isAmoled 覆盖不全（实测只覆盖 3 个色位）。
+ */
+internal fun ColorScheme.amoledCrushedNeutrals(): ColorScheme {
+    // 各色位的压暗比例。取值贴着既有门调过（实测全 8 种子）：
+    //   `outline` 对**最亮容器**（surfaceContainerHighest）必须 ≥3:1 —— 这是最紧的一条；
+    //   `onSurfaceVariant` 对最暗底 ≥4.5:1；卡片对底色 ≥12/255；边框对底色 ≥8/255。
+    // 🚫 不要凭感觉调：把 `outline` 系数调小（如 0.62）实测掉到 2.62:1、破 3:1 门槛。
+    fun crush(c: Color, factor: Float): Color {
+        val k = factor.coerceIn(0f, 1f)
+        return Color(red = c.red * k, green = c.green * k, blue = c.blue * k, alpha = c.alpha)
+    }
+    // 页面底与 surface 已经是纯黑（生成器给的），不再处理。
+    return copy(
+        surfaceDim = crush(surfaceDim, 0.18f),
+        surfaceBright = crush(surfaceBright, 0.38f),
+        surfaceContainerLowest = crush(surfaceContainerLowest, 0.10f),
+        surfaceContainerLow = crush(surfaceContainerLow, 0.22f),
+        surfaceContainer = crush(surfaceContainer, 0.32f),
+        surfaceContainerHigh = crush(surfaceContainerHigh, 0.46f),
+        surfaceContainerHighest = crush(surfaceContainerHighest, 0.54f),
+        surfaceVariant = crush(surfaceVariant, 0.28f),
+        outline = crush(outline, 0.82f),
+        outlineVariant = crush(outlineVariant, 0.32f),
+    )
 }
 
 /** 统一形状比例：small 8 / medium 12 / large 16 / extraLarge 24。 */
@@ -172,13 +184,76 @@ fun VideoCompareTheme(
     toneSeed: ToneSeed = ToneSeed.DEFAULT,
     /** 非 null 时用这个自定义色当种子（仍然只影响强调色，中性色由 [themeMode] 决定）。 */
     customSeed: Int? = null,
+    /** 色彩风格（整套配色的生成算法）。莫奈开启时**继续生效**（只是换了种子）。 */
+    colorStyle: ColorStyle = ColorStyle.DEFAULT,
+    /** 色彩空间（规范版本）。莫奈开启时**仍然生效**。 */
+    colorSpecVersion: ColorSpecVersion = ColorSpecVersion.DEFAULT,
+    /** 莫奈取色：种子改由系统壁纸给出，[toneSeed] / [customSeed] 随之失效。 */
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     // 全站唯一取色点：业务代码🚫 不要自己推导明暗（见 ThemeMode.resolveDark 注释）
-    val colors = colorSchemeFor(
-        seed = if (customSeed == null) toneSeed.seedColor() else customSeedColor(customSeed),
-        themeMode = themeMode,
-        systemDark = isSystemInDarkTheme(),
+    val systemDark = isSystemInDarkTheme()
+    val dark = themeMode.resolveDark(systemDark)
+
+    // 莫奈取色：种子来自系统壁纸。**无封面/无素材**，故只能取壁纸（本项目不联网、无图片素材）。
+    val monetSeed = if (dynamicColor) rememberMonetSeedColor(LocalContext.current, dark) else null
+    // API < 31 取不到壁纸色 —— 回落所选色调，🚫 不要留一个「开关打开但毫无变化」的态。
+    val effectiveMonet = dynamicColor && monetSeed != null
+
+    val effectiveSeed = when {
+        effectiveMonet -> monetSeed!!
+        customSeed == null -> toneSeed.seedColor()
+        else -> customSeedColor(customSeed)
+    }
+
+    // ⚠ 必须 `remember`（2026-09-25 真机报障修正）：`colorSchemeFor` 是**一整条色阶生成**
+    // （实测 ~0.8ms/次，SPEC_2025 首次 8ms），而 `ColorScheme` **没有覆写 `equals`**
+    // （javap 实测 equals/hashCode 均为 0 个）。不缓存会形成死循环：
+    //   每帧新建实例 → `animateColorScheme` 的 transition 按**引用**判定「目标值又变了」
+    //   → 动画永不收敛、每帧重置 → 全局持续重组（真机症状：「和色调有关的操作之后一直掉帧」）。
+    // 缓存键 = 生成函数的全部入参，任一项变化才重算。
+    val rawColors = remember(effectiveSeed, themeMode, systemDark, colorStyle, colorSpecVersion) {
+        colorSchemeFor(
+            seed = effectiveSeed,
+            themeMode = themeMode,
+            systemDark = systemDark,
+            // 🚫 莫奈开启时**不要**把风格回落默认：壁纸色只是换个种子，风格算法照样套得上。
+            // （曾一度如此置灰，用户实测「开启莫奈取色时色彩风格用不了」——那是多余限制。）
+            style = colorStyle,
+            specVersion = colorSpecVersion,
+        )
+    }
+
+    // 颜色过渡：**仅在同一个明暗档内**换色调/开莫奈/切风格时渐变（420ms），
+    // 跨明暗档（浅↔深/纯黑）则**瞬时**切换。
+    //
+    // ⚠ 为什么跨明暗档必须瞬时（2026-09-25 真机报障「动画效果不对」的根因）：
+    // `animateColorScheme` 用 `Color.VectorConverter` **逐通道**插值，而 `background` 与
+    // `onBackground` 是**各自独立**插值的。浅色档背景 `#FDF7FF`(亮度 0.95) 与正文
+    // `#1D1B20`(亮度 0.014) 相对深色档正好**互换位置**，两条插值线在半路必然**交叉**——
+    // 交叉点即「正文与背景同色」。实测 420ms 中途：
+    //   浅→深 正文对比度最低 **1.10:1** @t=0.5（卡片/次级文字 **1.03:1**）
+    //   浅→纯黑 最低 **1.25:1**
+    //   ——正文门槛是 4.5:1，整屏会先糊成一团灰再变清（用户口径：「动画效果不对」）。
+    // 而**同档内**换色（紫→蓝/黄/单色）背景亮度几乎不变，过渡全程 ≥16:1，渐变是安全的。
+    //
+    // ⚠ 用 `segment.initialState/targetState` 判定而不是自己存「上一次的档位」状态：
+    // 无需额外可变状态，且判据跟着 transition 真正要走的这对起止值走，天然不会漂移。
+    //   实测阈值余量极大：同档内最大亮度差 0.033（浅↔奶油），跨档最小 0.88（奶油↔深）——26 倍余量。
+    val colors = animateColorScheme(
+        colorScheme = rawColors,
+        // ⚠ 这是**带接收者的可组合 lambda**（`this` 即 `Transition.Segment<ColorScheme>`）——
+        // 🚫 不要写成 `{ segment -> ... }`：那会被解析成 2 参版本、类型推断失败（曾编译报错）。
+        animationSpec = {
+            if (crossesLightnessTier(initialState, targetState)) {
+                // snap = 立即到位，不做插值（避免上面那条「灰糊」区间）
+                snap()
+            } else {
+                tween(durationMillis = ColorTransitionDurationMs, easing = FastOutSlowInEasing)
+            }
+        },
+        label = "colorScheme",
     )
 
     MaterialTheme(

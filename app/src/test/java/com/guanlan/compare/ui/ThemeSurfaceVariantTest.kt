@@ -42,16 +42,73 @@ class ThemeSurfaceVariantTest {
     }
 
     /**
-     * AMOLED 下页面底与卡片体面同为纯黑，卡片只能靠 `outlineVariant` 边框区分。
-     * 边框与底色的亮度差必须够用（实测阈值取 8/255——低于这个数在纯黑上基本看不出来，
-     * 项目里大量卡片用「Lowest 体面 + outlineVariant 边框」这一组合）。
+     * AMOLED 下页面底为纯黑，卡片只能靠 `outlineVariant` 边框区分。
+     *
+     * ⚠ 2026-09-25：AMOLED 的中性容器改由 `amoledCrushedNeutrals` 压向黑（见
+     * `amoledNeutralsAreCrushedTowardBlackNotEqualToDark`）。本门只守「卡片可辨」这一
+     * **真实意图**（边框差 + 卡片差），不锁具体色值，故压暗后依然成立。
      */
     @Test
     fun amoledCardBorderStaysVisibleOnPureBlack() {
         val s = scheme(ThemeMode.AMOLED)
-        assertEquals("体面与页面底同为纯黑是 AMOLED 的设计前提", s.background, s.surfaceContainerLowest)
+        assertEquals("AMOLED 页面底必须是纯黑", 0f, s.background.red + s.background.green + s.background.blue, 0.001f)
         val gap = s.outlineVariant.blue - s.background.blue
         assertTrue("AMOLED 边框与底色亮度差 $gap 太小，卡片会消失", gap >= 8f / 255f)
+        // 卡片与页面底的差也必须够（体面不再是纯黑，卡片是否可辨要单独守）
+        fun lum(c: androidx.compose.ui.graphics.Color) = c.red + c.green + c.blue
+        val cardGap = kotlin.math.abs(lum(s.surfaceContainerHigh) - lum(s.background))
+        assertTrue(
+            "AMOLED 卡片与页面底差 ${cardGap * 255} / 255 太小，卡片会看不见",
+            cardGap >= 12f / 255f,
+        )
+    }
+
+    /**
+     * AMOLED 的中性容器阶梯**必须整体压向黑**，不能与深色档同值。
+     *
+     * ⚠ 为什么必须有这一条（2026-09-25 真机报障「AMOLED 没效果了」）：本文件里另外三条
+     * 涉及 AMOLED 的断言**全都发现不了这个回归**——它们只查了 `background`、
+     * `outlineVariant`、`surfaceContainerHigh`、`outline` 这几个色位。
+     * 而 `material-kolor` 生成器的 `isAmoled = true` **只改
+     * `background`/`surface`/`onSurface` 三个色位**，其余 7 个（`surfaceDim`/`surfaceBright`/
+     * `surfaceContainerLowest`/`Low`/`Container`/`Highest`…）**与 DARK 逐位完全相同**。
+     * 于是「整屏交给生成器」之后，卡片与分段底色仍是深灰（实测 `surfaceContainerHigh`
+     * DARK 与 AMOLED 都是 `#2B292F`，差 0/255），AMOLED 看着就是深色档——
+     * 用户肉眼一眼看出，上述断言却**全部照样通过**。这是典型的「门只覆盖了子集」缺口。
+     *
+     * 判据：逐色位比对 AMOLED 与 DARK，**每一个中性容器都必须明显更暗**（亮度差 ≥20/255）。
+     * 反向实验：去掉 `colorSchemeFor` 里 `amoledCrushedNeutrals()` 的调用 →
+     * 本门在全部 7 个色位上报红（实测）。
+     */
+    @Test
+    fun amoledNeutralsAreCrushedTowardBlackNotEqualToDark() {
+        // ⚠ 判据用「**通道和差**」而不是相对亮度差：这些色位被压到黑附近后，相对亮度
+        // （WCAG 线性化）在极暗区几乎分辨不出来——实测 `surfaceContainerLowest`
+        // DARK `#0F0D13` vs AMOLED `#010101` 的亮度差只有 **1.0/255**，
+        // 但通道和差是 **44/255**（压暗了 ~93%），肉眼就是「黑了 vs 没黑」的天壤之别。
+        // 用亮度差会让本门对最暗的那几档失效（曾依此写出一个假绿判据）。
+        fun chanSum(c: androidx.compose.ui.graphics.Color) = (c.red + c.green + c.blue) * 255f
+
+        val amoled = scheme(ThemeMode.AMOLED)
+        val dark = scheme(ThemeMode.DARK)
+        listOf(
+            "surfaceContainerLowest" to (dark.surfaceContainerLowest to amoled.surfaceContainerLowest),
+            "surfaceContainerLow" to (dark.surfaceContainerLow to amoled.surfaceContainerLow),
+            "surfaceContainer" to (dark.surfaceContainer to amoled.surfaceContainer),
+            "surfaceContainerHigh" to (dark.surfaceContainerHigh to amoled.surfaceContainerHigh),
+            "surfaceContainerHighest" to (dark.surfaceContainerHighest to amoled.surfaceContainerHighest),
+            "surfaceDim" to (dark.surfaceDim to amoled.surfaceDim),
+            "surfaceBright" to (dark.surfaceBright to amoled.surfaceBright),
+        ).forEach { (name, pair) ->
+            val (d, a) = pair
+            val gap = kotlin.math.abs(chanSum(d) - chanSum(a))
+            assertTrue(
+                "AMOLED 的 $name 必须比深色档明显更暗（通道和差 ≥20/255），" +
+                    "否则 AMOLED 看着就是深色档。实际差 ${"%.1f".format(gap)}/255" +
+                    "（DARK ${"%.1f".format(chanSum(d))} vs AMOLED ${"%.1f".format(chanSum(a))}）",
+                gap >= 20f,
+            )
+        }
     }
 
     /**

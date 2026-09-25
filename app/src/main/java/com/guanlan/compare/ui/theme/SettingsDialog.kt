@@ -7,6 +7,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +33,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
@@ -100,7 +103,8 @@ enum class SettingsGroup(val title: String, val summary: String, val icon: Image
     PLAYBACK("播放", "解码方式、回到上次播放状态", Icons.Default.PlayArrow),
     // 副标题必须与段内**实际顺序与用词**一致：原先写「主题模式、配色方案、屏幕方向」，
     // 实际顺序是 屏幕方向 → 主题模式 → 色调，且正文里那一项叫「色调」不叫「配色方案」。
-    APPEARANCE("外观", "屏幕方向、主题模式、色调", Icons.Default.Palette),
+    // 新增取色三项后同步补上：仍只列设置项名，不列完整顺序（副标题是索引不是清单）。
+    APPEARANCE("外观", "屏幕方向、主题模式、色调、莫奈取色、色彩风格、色彩空间", Icons.Default.Palette),
     GESTURES("手势", "音量、亮度、进退、缩放、双击、返回预测", Icons.Default.TouchApp),
     DIAGNOSTICS("诊断", "崩溃报告、运行日志", Icons.Default.BugReport),
     ABOUT("关于", "版本、开源许可", Icons.Default.Info),
@@ -157,6 +161,15 @@ fun SettingsScreen(
     /** 视频表面手势开关（全局偏好，与解码方式同库）；不可给默认值：漏传必须编译失败 */
     gestureSettings: com.guanlan.compare.playback.GestureSettings,
     onGestureSettingsChange: (com.guanlan.compare.playback.GestureSettings) -> Unit,
+    /** 莫奈取色（跟随系统壁纸）。不可给默认值：漏传必须编译失败 */
+    dynamicColor: Boolean,
+    onDynamicColorChange: (Boolean) -> Unit,
+    /** 色彩风格（强调色生成算法）。不可给默认值：漏传必须编译失败 */
+    colorStyle: ColorStyle,
+    onColorStyleChange: (ColorStyle) -> Unit,
+    /** 色彩空间（规范版本）。不可给默认值：漏传必须编译失败 */
+    colorSpecVersion: ColorSpecVersion,
+    onColorSpecVersionChange: (ColorSpecVersion) -> Unit,
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
@@ -401,6 +414,12 @@ fun SettingsScreen(
                     onToolbarGlassModeChange = onToolbarGlassModeChange,
                     gestureSettings = gestureSettings,
                     onGestureSettingsChange = onGestureSettingsChange,
+                    dynamicColor = dynamicColor,
+                    onDynamicColorChange = onDynamicColorChange,
+                    colorStyle = colorStyle,
+                    onColorStyleChange = onColorStyleChange,
+                    colorSpecVersion = colorSpecVersion,
+                    onColorSpecVersionChange = onColorSpecVersionChange,
                     crashReportAvailable = crashReportAvailable,
                     onExportCrashReport = onExportCrashReport,
                     onExportRuntimeLog = onExportRuntimeLog,
@@ -622,6 +641,12 @@ private fun SettingsSubPage(
     onToolbarGlassModeChange: (com.guanlan.compare.feature.compare.ToolbarGlassMode) -> Unit,
     gestureSettings: com.guanlan.compare.playback.GestureSettings,
     onGestureSettingsChange: (com.guanlan.compare.playback.GestureSettings) -> Unit,
+    dynamicColor: Boolean,
+    onDynamicColorChange: (Boolean) -> Unit,
+    colorStyle: ColorStyle,
+    onColorStyleChange: (ColorStyle) -> Unit,
+    colorSpecVersion: ColorSpecVersion,
+    onColorSpecVersionChange: (ColorSpecVersion) -> Unit,
     crashReportAvailable: Boolean,
     onExportCrashReport: () -> Unit,
     onExportRuntimeLog: () -> Unit,
@@ -645,6 +670,10 @@ private fun SettingsSubPage(
                 screenOrientation, onScreenOrientationChange,
                 toolbarGlassMode, onToolbarGlassModeChange,
                 onOpenToolbarEditor = onOpenToolbarEditor,
+                dynamicColor = dynamicColor, onDynamicColorChange = onDynamicColorChange,
+                colorStyle = colorStyle, onColorStyleChange = onColorStyleChange,
+                colorSpecVersion = colorSpecVersion,
+                onColorSpecVersionChange = onColorSpecVersionChange,
             )
             SettingsGroup.GESTURES -> GesturesSection(
                 gestureSettings, onGestureSettingsChange,
@@ -757,11 +786,26 @@ private fun AppearanceSection(
     toolbarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode,
     onToolbarGlassModeChange: (com.guanlan.compare.feature.compare.ToolbarGlassMode) -> Unit,
     onOpenToolbarEditor: () -> Unit,
+    dynamicColor: Boolean,
+    onDynamicColorChange: (Boolean) -> Unit,
+    colorStyle: ColorStyle,
+    onColorStyleChange: (ColorStyle) -> Unit,
+    colorSpecVersion: ColorSpecVersion,
+    onColorSpecVersionChange: (ColorSpecVersion) -> Unit,
 ) {
-    SettingsSegmentColumn {
-        // 顺序：屏幕方向 → 主题模式 → 色调 → 液态玻璃 → 编辑工具栏。
-        // 液态玻璃紧跟色调（两者都是「观感」类），编辑工具栏是操作入口放末段。
-        SettingsSegment(index = 0, count = 5) {
+    // 分组（用户要求「功能组做出分区」）：**每组一张卡**，组标题在卡上方。
+    // 组 = 「同一类设置」；组内段间距 2dp（沿用原规格），组间距 GroupGap 明显更大——
+    // 分区感来自「卡片边界 + 更大留白」，而不是只靠标题文字。
+    // ⚠ 段序号必须在**组内**重新计数（index/count 按组算），否则组内首段拿不到 16dp 外角、
+    //    整页会读成「一条被细缝切开的列表」而不是「若干张卡」。
+    val monetAvailable = monetSupported()
+    // 莫奈开启时色调置灰（2-a / 本轮 Q3=B：**保持置灰、不隐藏**）。
+    // ⚠ 色彩风格**不再**随之置灰：壁纸色只是换个种子，风格算法照样生效
+    //   （用户实测「开启莫奈取色时色彩风格用不了」——那是多余限制，已取消）。
+    val dynamicOn = dynamicColor && monetAvailable
+
+    AppearanceGroupCard(AppearanceGroup("深浅色模式", "快速切换浅色和深色", segments = 2)) {
+        SettingsSegment(index = 0, count = 2) {
             SettingLabel("屏幕方向")
             ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                 listOf(
@@ -773,11 +817,28 @@ private fun AppearanceSection(
                 }
             }
         }
-        SettingsSegment(index = 1, count = 5) {
+        SettingsSegment(index = 1, count = 2) {
             SettingLabel("主题模式")
             ThemeModeChoiceRow(themeMode, onThemeModeChange)
         }
-        SettingsSegment(index = 2, count = 5) {
+    }
+
+    AppearanceGroupCard(AppearanceGroup("主题颜色", "调整动态取色、主题色和色彩规范", segments = 2)) {
+        SettingsSegment(index = 0, count = 2) {
+            // API < 31 无 Monet：置灰明示「需要 Android 12」，而不是给一个看着能用、
+            // 点了没反应的开关（本项目纪律：设置项开关必须真的有效）。
+            Column(Modifier.alpha(if (monetAvailable) 1f else DisabledAlpha)) {
+                SettingsSwitchRow(
+                    title = "莫奈取色",
+                    hint = if (monetAvailable) "取系统壁纸主色作为色调，自动跟随壁纸变化"
+                    else "需要 Android 12 及以上系统",
+                    checked = dynamicOn,
+                    // 不支持的机型上🈲 不写 onChange：写了就等于留一条静默失效的路径
+                    onChange = { if (monetAvailable) onDynamicColorChange(it) },
+                )
+            }
+        }
+        SettingsSegment(index = 1, count = 2) {
             SettingLabel("色调")
             ToneSection(
                 toneSeed = toneSeed,
@@ -788,16 +849,48 @@ private fun AppearanceSection(
                 onTonePaletteChange = onTonePaletteChange,
                 // 色点必须显示**当前档位**下的主色，🚫 不读 isSystemInDarkTheme()
                 isDark = themeMode.resolveDark(isSystemInDarkTheme()),
+                colorStyle = colorStyle,
+                colorSpecVersion = colorSpecVersion,
+                enabled = !dynamicOn,
             )
         }
-        SettingsSegment(index = 3, count = 5) {
+    }
+
+    AppearanceGroupCard(AppearanceGroup("色彩风格", "整套配色的生成算法，动态取色时也生效", segments = 1)) {
+        SettingsSegment(index = 0, count = 1) {
+            // 横排可滚动胶囊（照参考实现 FolkPatch 的 ColorStylePicker）：9 种全放、一眼扫完。
+            // 为什么不用纵向列表：9 项会把设置页撑得很长，而每项只需两字标签即可自明。
+            ChoiceScrollRow(
+                labels = ColorStyle.entries.map { it.label },
+                selectedIndex = ColorStyle.entries.indexOf(colorStyle),
+                // ⚠ 不随莫奈置灰：风格在莫奈下仍生效
+                enabled = true,
+                onSelect = { onColorStyleChange(ColorStyle.entries[it]) },
+            )
+        }
+    }
+
+    AppearanceGroupCard(AppearanceGroup("色彩空间", "Material 色彩规范版本", segments = 1)) {
+        SettingsSegment(index = 0, count = 1) {
+            // 两格并排分段（照参考实现 FolkPatch 的 ColorStandardSelector）。
+            // 只两项且不需要副标题，用均分块式即可；走 ChoiceBlockGroup 复用统一几何。
+            ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                ColorSpecVersion.entries.forEach { spec ->
+                    ChoiceBlock(
+                        label = spec.label,
+                        selected = spec == colorSpecVersion,
+                        onClick = { onColorSpecVersionChange(spec) },
+                        icon = if (spec == ColorSpecVersion.SPEC_2025) Icons.Default.AutoAwesome
+                        else Icons.Default.Build,
+                    )
+                }
+            }
+        }
+    }
+
+    AppearanceGroupCard(AppearanceGroup("界面", "工具栏观感与内容编辑", segments = 2)) {
+        SettingsSegment(index = 0, count = 2) {
             SettingLabel("工具栏观感")
-            // 三档复用 ChoiceBlockGroup（同屏幕方向）。
-            // ⚠ 标签必须短：三个选项 320dp 内容宽 284dp 均分后每项约 91dp，
-            //    「液态玻璃」4 字在 200% 字阶下会被压成「…」（同 ThemeMode 的踩坑）。
-            //    故枚举 label 用「默认/毛玻璃/液态玻璃」并在此处靠 4dp 间距 + 均分容纳；
-            //    实测 320dp/200% 下改用横向滚动分支由 ThemeModeChoiceRow 同款逻辑兜底——
-            //    但本档只有 3 项、最长 4 字，均分后仍有富余，不再单写滚动分支。
             // 走 AdaptiveChoiceRow：320dp + 200% 字阶下「液态玻璃」4 字均分会被压成「…」，
             // 该组件会自动改走横向滚动（与主题模式同一套，不重复实现）。
             val modes = com.guanlan.compare.feature.compare.ToolbarGlassMode.entries
@@ -807,7 +900,7 @@ private fun AppearanceSection(
                 onSelect = { onToolbarGlassModeChange(modes[it]) },
             )
         }
-        SettingsSegment(index = 4, count = 5) {
+        SettingsSegment(index = 1, count = 2) {
             // 与 SettingsSwitchRow 同构：说明在左、控件在右（整行也可点，图标只是视觉入口）
             Row(
                 Modifier
@@ -832,17 +925,33 @@ private fun AppearanceSection(
     }
 }
 
+/** 组间距：明显大于组内段间距 2dp，分区感主要来自它。 */
+private val AppearanceGroupGap = 20.dp
+
+/** 外观页的一个分组：标题 + 副标题 + 段数（段数用于在组内算首末圆角）。 */
+private data class AppearanceGroup(val title: String, val subtitle: String, val segments: Int)
+
 /**
- * 主题模式五档选择器。
+ * 一张组卡：标题/副标题在卡**上方**，下面是该组的段列（组内 2dp、组间 [AppearanceGroupGap]）。
  *
- * **为什么需要条件分支**：5 项里最长标签 2 字（跟随/浅色/奶油/深色/纯黑），320dp 内容宽
- * 284dp 均分后每项约 53dp，1x 字阶下刚好放得下；但 200% 字阶下两字要 56dp 以上，
- * 五个选项会全被压成「…」（离线实拍复现过）。所以大字号/窄屏改走横向滚动。
- *
- * 🚫 不要靠「选更短的标签」或「缩小字号」绕过去：字号受 `Type.kt` 唯一真源约束，
- * 而项目验收门要求 200% 字阶不能截断。横向滚动的右缘渐隐同「双击时间间隔」，
- * 滚到底后 `canScrollForward` 变 false、渐隐自动消失，不会骗人。
+ * 为什么标题不放进卡里：段的规格只有一套（`padding 16/12` + 段底色），把标题做成段会多出
+ * 第二套行规格；标题压在卡上方同样达成参考图的分区读感，且不破坏既有几何与出图门。
  */
+@Composable
+private fun AppearanceGroupCard(group: AppearanceGroup, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = AppearanceGroupGap)) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, bottom = 6.dp)) {
+            Text(group.title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                group.subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
+    }
+}
+
 @Composable
 private fun ThemeModeChoiceRow(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
     AdaptiveChoiceRow(
@@ -852,12 +961,6 @@ private fun ThemeModeChoiceRow(themeMode: ThemeMode, onThemeModeChange: (ThemeMo
     )
 }
 
-/**
- * 自适应多选一：均分放得下就均分，放不下（窄屏/大字阶）改走横向滚动。
- *
- * **为什么必须自适应**：320dp 内容宽 + 200% 字阶下，均分会把标签压成「…」（离线实拍复现过）。
- * 这是项目 UI 验收门的硬项，所以凡「多个等宽标签选项」都必须走这里，不各自手写一遍。
- */
 @Composable
 private fun AdaptiveChoiceRow(
     labels: List<String>,
