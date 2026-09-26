@@ -409,6 +409,15 @@ fun CompareScreen(
      * 调用点漏传时静默回落成「默认档」，与用户主动选择无法区分（同 `toolbarConfig` 的理由）。
      */
     toolbarGlassMode: ToolbarGlassMode,
+    /**
+     * 面板玻璃档位（**独立于工具栏**，null = 不使用），见 `PanelGlassMode`。
+     *
+     * ⚠ 三种布局**都生效**（竖屏 bottom sheet + 横屏右锚浮层）。横屏面板同样压在视频上，
+     * 故录制层在横屏与竖屏都要挂——曾只在竖屏挂，导致横屏面板采样不到东西、
+     * 只剩半透明表面色（真机 2026-09-26 报「横向的面板没有液态玻璃效果」）。
+     * 与**工具栏胶囊**的判据不同：胶囊在横屏竖排于视频右侧、不重叠，横屏不启用玻璃。
+     */
+    panelGlassMode: PanelGlassMode?,
     isSeeking: Boolean,
     isMuted: Boolean,
     stepMs: Long,
@@ -677,6 +686,13 @@ fun CompareScreen(
     // 液态玻璃采样源：视频区挂 layerBackdrop 录制、工具栏胶囊采样它做折射。
     // 默认档**不挂录制**（toolbarGlassLayer 的门），回到零开销的现状外壳。
     val toolbarGlassBackdrop = rememberToolbarGlassBackdrop(toolbarGlassMode)
+    // 面板玻璃：`panelGlassMode` 为 null = 不使用（不挂录制层、不画玻璃，零开销）。
+    // 非空即表示「面板要画玻璃且档位已定」，录制层挂载与绘制都用它。
+    val panelGlassShapeSpec = if (layout == WorkspaceLayout.MOBILE) {
+        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+    } else {
+        RoundedCornerShape(16.dp)
+    }
     val toolbar: @Composable (Boolean) -> Unit = { vert ->
         WorkspaceToolbar(
             vertical = vert,
@@ -841,14 +857,22 @@ fun CompareScreen(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
                     .padding(bottom = 4.dp),
             ) {
-                Box(Modifier.weight(1f)) { workspace(0.dp) }
+                // 录制层也挂在横屏的视频区 Box 上（**不能只挂竖屏**）：横屏的控制面板是
+                // 右锚浮层、确实压在视频上，只挂竖屏会让横屏面板采样不到任何东西
+                // ⇒ 面板只剩半透明表面色、液态玻璃的折射与模糊全无（真机 2026-09-26 报「横向的面板没有液态玻璃效果」）。
+                // ⚠ 横屏**工具栏胶囊**依旧不启用玻璃：它竖排在视频区**右侧、不重叠**，
+                // 采样范围内没有可折射的下层内容，只会退化成无折射的半透明块还白付每帧录制开销。
+                // 即：录制层挂载看「面板要不要玻璃」，胶囊档位单独判（两者合流见 toolbarGlassLayer）。
+                Box(
+                    Modifier.weight(1f)
+                        .toolbarGlassLayer(toolbarGlassMode, panelGlassMode != null, toolbarGlassBackdrop),
+                ) { workspace(0.dp) }
                 // 横屏保持右置竖列（横屏卡的是高度，底部横条会把每格压扁），只把列做成胶囊。
                 // 胶囊宽 = 列宽 48，**不能加内边距**：面板与 scrim 的 end=60 让位（48+页边距 12）
                 // 是按这个数算死的，加到 56 会让面板压住胶囊 8dp。
                 // 高度不加外边距：两端与视频区 Box 齐平（实测原差 16dp = 上下各 8dp）
                 //
-                // 液态玻璃在横屏**不启用**：竖列与视频区并列、不重叠，采样范围内没有可折射的
-                // 下层内容（玻璃只会退化成无折射的半透明块，还白付每帧录制开销）。见 LiquidGlass.kt。
+                // 液态玻璃在横屏对**胶囊**不启用，理由见上一条注释。
                 ToolbarCapsule(glassMode = ToolbarGlassMode.DEFAULT, glassBackdrop = null) { toolbar(true) }
             }
         } else {
@@ -859,7 +883,7 @@ fun CompareScreen(
             // 仅竖屏有意义（横屏竖列与视频区并列不重叠）；默认档 mode=DEFAULT 时完全不挂。
             Box(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
-                    .toolbarGlassLayer(toolbarGlassMode, toolbarGlassBackdrop)
+                    .toolbarGlassLayer(toolbarGlassMode, panelGlassMode != null, toolbarGlassBackdrop)
                     .nestedScroll(toolbarScrollConnection)
             ) { workspace(ToolbarScrollInset) }
         }
@@ -1068,20 +1092,41 @@ fun CompareScreen(
                     animationSpec = androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing),
                 ),
             ) {
-                Surface(
-                    Modifier
-                        .fillMaxWidth()
-                        // 高度封顶 66% 屏：内容多时面板最多占 2/3 屏，视频上半部分常驻可见；
-                        // 面板底延伸到屏底（视觉一体的标准 bottom sheet），手势条区不再露出页面背景色
-                        // （内容少时 heightIn 不生效，面板自然缩到内容高）
-                        .heightIn(max = maxHeight * 0.66f)
-                        .clickable(remember { MutableInteractionSource() }, indication = null) {},
-                    shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                ) {
-                    // 手势条让位改由内容底部 padding 承担（面板本体盖到屏底），最后一行距手势条 2dp
-                    Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 2.dp)) {
-                        controlDrawerContent()
+                if (panelGlassMode == null) {
+                    Surface(
+                        Modifier
+                            .fillMaxWidth()
+                            // 高度封顶 66% 屏：内容多时面板最多占 2/3 屏，视频上半部分常驻可见；
+                            // 面板底延伸到屏底（视觉一体的标准 bottom sheet），手势条区不再露出页面背景色
+                            // （内容少时 heightIn 不生效，面板自然缩到内容高）
+                            .heightIn(max = maxHeight * 0.66f)
+                            .clickable(remember { MutableInteractionSource() }, indication = null) {},
+                        shape = panelGlassShapeSpec,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    ) {
+                        // 手势条让位改由内容底部 padding 承担（面板本体盖到屏底），最后一行距手势条 2dp
+                        Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 2.dp)) {
+                            PanelCardMaterial(1f) { controlDrawerContent() }
+                        }
+                    }
+                } else {
+                    // 玻璃档：不再套 Surface（Surface 是**实色**壳，透不出下层）。
+                    // 形状与圆角同默认档；库在测量阶段自带 clip(shape)，无需再 clip。
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = maxHeight * 0.66f)
+                            .panelGlass(
+                                mode = panelGlassMode,
+                                backdrop = toolbarGlassBackdrop,
+                                shape = panelGlassShapeSpec,
+                                surfaceColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            )
+                            .clickable(remember { MutableInteractionSource() }, indication = null) {},
+                    ) {
+                        Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 2.dp)) {
+                            PanelCardMaterial(panelCardAlpha) { controlDrawerContent() }
+                        }
                     }
                 }
             }
@@ -1098,27 +1143,54 @@ fun CompareScreen(
                     enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
                     exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
                 ) {
-                Surface(
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        // 先吃 displayCutout（横屏挖孔侧耳朵把工具条推离屏缘，
-                        // 面板同步吃 inset 才能贴齐工具条列）
-                        .windowInsetsPadding(WindowInsets.displayCutout)
-                        .padding(
-                            top = if (desktop) 124.dp else 64.dp,
-                            // 贴合工具条列左缘：列宽 48 + 横屏分支页边距 Spacing.page 12
-                            end = if (desktop) 16.dp else 60.dp,
-                            bottom = 16.dp,
-                        )
-                        .width((maxWidth - 96.dp).coerceAtMost(480.dp))
-                        .fillMaxHeight()
-                        .clickable(remember { MutableInteractionSource() }, indication = null) {},
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    shape = RoundedCornerShape(16.dp),
-                    shadowElevation = 12.dp,
-                ) {
-                    // 滚动在 controlDrawerContent 内部（与手机弹层共享），这里不能包 verticalScroll
-                    controlDrawerContent()
+                if (panelGlassMode == null) {
+                    Surface(
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            // 先吃 displayCutout（横屏挖孔侧耳朵把工具条推离屏缘，
+                            // 面板同步吃 inset 才能贴齐工具条列）
+                            .windowInsetsPadding(WindowInsets.displayCutout)
+                            .padding(
+                                top = if (desktop) 124.dp else 64.dp,
+                                // 贴合工具条列左缘：列宽 48 + 横屏分支页边距 Spacing.page 12
+                                end = if (desktop) 16.dp else 60.dp,
+                                bottom = 16.dp,
+                            )
+                            .width((maxWidth - 96.dp).coerceAtMost(480.dp))
+                            .fillMaxHeight()
+                            .clickable(remember { MutableInteractionSource() }, indication = null) {},
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        shape = panelGlassShapeSpec,
+                        shadowElevation = 12.dp,
+                    ) {
+                        // 滚动在 controlDrawerContent 内部（与手机弹层共享），这里不能包 verticalScroll
+                        PanelCardMaterial(1f) { controlDrawerContent() }
+                    }
+                } else {
+                    // 玻璃档：形状/几何与默认档逐项一致，只换外壳与卡面不透明度。
+                    // ⚠ 现有 `shadowElevation = 12.dp` 在玻璃档由库的 `GlassShadow`（radius 24dp）代替，
+                    // 两者不等价 ⇒ 列入真机确认项（悬浮感是否偏心）。
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .windowInsetsPadding(WindowInsets.displayCutout)
+                            .padding(
+                                top = if (desktop) 124.dp else 64.dp,
+                                end = if (desktop) 16.dp else 60.dp,
+                                bottom = 16.dp,
+                            )
+                            .width((maxWidth - 96.dp).coerceAtMost(480.dp))
+                            .fillMaxHeight()
+                            .panelGlass(
+                                mode = panelGlassMode,
+                                backdrop = toolbarGlassBackdrop,
+                                shape = panelGlassShapeSpec,
+                                surfaceColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            )
+                            .clickable(remember { MutableInteractionSource() }, indication = null) {},
+                    ) {
+                        PanelCardMaterial(panelCardAlpha) { controlDrawerContent() }
+                    }
                 }
                 }
             }

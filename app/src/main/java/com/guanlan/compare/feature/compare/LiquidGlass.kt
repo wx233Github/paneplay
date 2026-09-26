@@ -57,6 +57,126 @@ import com.kyant.backdrop.shadow.Shadow
 internal const val GlassSurfaceAlpha = 0.40f
 
 /**
+ * 控制面板玻璃各档的表面色不透明度。**这是两档最主要的可见差异所在**。
+ *
+ * ## 为什么差异不能只做在「模糊量级」上（2026-09-26 真机连报两轮「两档没区别」）
+ * 面板约 **85% 面积是卡片**，卡片只透出约 33% 的光（面板 0.40 × 卡面 0.45）。
+ * 模糊差异在卡片上跟着被打到三成：实测 16px 尺度上「毛玻璃残留 0.15 / 液态 0.73」（差 0.58），
+ * 透过卡片后只剩 **0.19**；差异明显的分组间隙只有 8dp 宽，肉眼抓不住。
+ * ⇒ **模糊量级在这套结构里不是有效维度**，两轮把差距从 2.0× 拉到 2.5× 都白调。
+ *
+ * ## 按档取整体通透度（大面积、直接可见）
+ * 表面色覆盖**整个面板**（卡片外层），是唯一能大范围改变观感的旋钮：
+ * - `FROSTED` **0.55**：雾。整体更实、视频只剩色块晃动 ⇒ 强化「磨砂玻璃罩住」的观感。
+ * - `LIQUID` **0.30**：透。视频清晰可见、配合轻模糊与边缘透镜 ⇒ 强化「一块玻璃片浮在上面」。
+ *
+ * 两档透出率 **45% : 70%**（差 25 个百分点），与模糊差异叠加，大面积可辨。
+ *
+ * ## ⚠ 可读性不靠这个值
+ * 卡上文字由**光晕**托底（见 `Type.kt` 的 `withTextHalo`），光晕自己就是文字的直接底色
+ * ⇒ 表面色怎么调都不影响文字对比度。故这里可以放心按观感取，不必为可读性让步。
+ * （这也是 2026-09-26 那个「玻璃感 vs 可读性无解」被解开的直接收益。）
+ */
+internal val PanelGlassMode.surfaceAlpha: Float
+    get() = when (this) {
+        PanelGlassMode.OFF -> 0f
+        PanelGlassMode.FROSTED -> 0.55f
+        PanelGlassMode.LIQUID -> 0.30f
+    }
+
+/**
+ * 玻璃档下、面板内卡片底色的不透明度。**按设备是否支持 `RenderEffect` 分档**。
+ *
+ * ## 为什么卡片不能是实色
+ * 初值 0.80（纯数学门反推）。真机截图证实：面板表面 0.50 × 卡面 0.80 ⇒ **视频只剩 10% 透出**，
+ * 肉眼就是实色，玻璃白做（用户 2026-09-26：「根本看不出多少效果」）。
+ *
+ * ## 为什么不能简单调低
+ * 卡面 alpha 越低，卡上文字的可读性越依赖「下层被模糊散开」这一托底。而库的 `blur` 在
+ * **API < 31 直接 return**（`isRenderEffectSupported()`），本项目 `minSdk 29` ⇒ 29~30 上
+ * 卡面就是**没有模糊的半透明色块**。实测纯数学合成：0.45 时 `AMOLED/黄 · 白帧` 的 `outline`
+ * 只有 **1.92:1**、`onSurfaceVariant` 4.13:1（门槛 3.0 / 4.5）——真的读不动。
+ *
+ * ## 分档（本函数）
+ * ## 单档 0.42（不再按设备能力分档，2026-09-26 简化）
+ * 面板本身已把下层视频模糊（[blurRadius] 按档取值），卡面**只做一层半透明填色**，
+ * 故「有没有卡面模糊」这条分档依据已不存在——模糊全部由面板提供，卡面透明度按**纯合成**取一个值即可。
+ * 取 **0.45**（用户 2026-09-26 拍板）。两个约束把它夹在中间：
+ * - **不能更低**：`FoldSection` 的分区靠**卡片边界**（`docs/design-log.md` 明确拍板过），
+ *   0.32 时卡面与面板底的亮度差实测只剩 **5/255** ⇒「时间对齐/播放与显示/视频标识」
+ *   三行的卡片边界看不出来，分组语义崩了（用户真机报「分组看不见」）；
+ * - **不能更高**：越高越不透，玻璃感越弱。
+ * 0.45 时该差值回到 8/255（实色下是 17/255），边界可辨且玻璃明显。
+ * 文字可读性由**光晕**托底（见 `Type.kt` 的 `withTextHalo`），不占这个旋钮。
+ */
+internal const val panelCardAlpha = 0.45f
+
+/**
+ * 面板玻璃各档的模糊半径（dp）。
+ *
+ * ## 两档必须差得**看得出来**（2026-09-26 真机缺陷：选了液态玻璃和毛玻璃一个样）
+ * 上一版给 `FROSTED 8 / LIQUID 4`——这 4dp 的差距在小尺寸胶囊上是 2:1，在整块面板上
+ * **人眼分不出来**，于是观感完全由「折射带」承载；而折射带只占面板高度的百分之几
+ * （见 [refractionBand]），结果两档看起来一样。
+ *
+ * 现取 **10 : 2（5 倍）**，两档对应两种**材质取向**而非同效果的两种强度：
+ * - `FROSTED` **10dp**：目标观感是「**能隐约看到大色块在动**」（用户 2026-09-26 拍板）。
+ *   曾取 16dp——实测在 390dp 屏上模糊半径 32px、平均掉约 64px 的一切，视频只剩色彩倾向、
+ *   形状全失，与「默认档」在「能否看出后面有视频」这一维度上没有区别，语义塌了。
+ * - `LIQUID` **4dp**：官方 Glass Bottom Sheet 取值，细节保留，靠边缘折射出彩。
+ *
+ * ⚠ **两档的差距是判据不是装饰**。已连续被真机报「两档一样」两轮，值依次是：
+ * `8 / 4`（2.0×，且叠了相同取值的卡面模糊把差距淹没）→ `10 / 4`（2.5×，**仍被报「没区别」**）。
+ * 根因：**2.5× 的倍数是虚的，人眼看的是绝对差**——`10-4 = 6dp` 的绝对差在整块面板上不够。
+ * 现在改成**质性差别**：毛玻璃＝**糊**（10dp，细节不可读）、液态玻璃＝**清**（2dp，细节可见、
+ * 靠边缘透镜出彩）。倍数 5×，绝对差 8dp。这比继续调倍数更靠得住：两者不再是「同一种效果的强弱」。
+ *
+ * 门 `PanelGlassModeTest.frostedBlurIsVisiblyStrongerThanLiquid` 守 ≥2.5×（下限，不是目标）。
+ */
+internal val PanelGlassMode.blurRadius: Dp
+    get() = when (this) {
+        PanelGlassMode.OFF -> 0.dp
+        PanelGlassMode.FROSTED -> 10.dp
+        PanelGlassMode.LIQUID -> 2.dp
+    }
+
+/**
+ * 面板玻璃液态档的折射作用带（dp）。
+ *
+ * ## ⚠ 只有**顶边**会真的出现折射带——几何必然，不是参数问题
+ * 手机竖屏下面板是个贴满两侧与底部的 bottom sheet：
+ * ```
+ *   面板      x 0~390,  y 287~844      ← 左/右/底 三边 = 屏幕边缘
+ *   录制层(视频) x 12~378, y 64~844
+ * ```
+ * 折射带要「折射」，必须能从**元素边界之外**采到内容。面板左/右/底三边之外是屏幕外，
+ * 采样不到任何东西 ⇒ 那三边画不出折射；只有顶边外侧还有视频区（y 64~287）⇒ 只有顶边有带。
+ *
+ * **要让另外三边也折射，唯一办法是让面板不再贴满屏**（左右各留 [Spacing.page] 等边距）。
+ * 在那之前，下面这些参数只影响顶边那一条。见 `docs/plans/2026-09-26-control-panel-glass.md`「十一」。
+ *
+ * ## 为什么是 40dp 而不是照抄官方的 16dp
+ * 折射带的效果**正比于它占元素高度的比例**，而不是它的绝对值。胶囊 48dp 用 12dp = 25%，
+ * 一眼可见；面板高 400~500dp，官方 Glass Bottom Sheet 的 16dp 只占 **3%~4%**，
+ * 退化成顶边一条头发丝。Apple 亦明确「larger sizes … **more pronounced** lensing and
+ * refraction effects」：大尺寸就该配更大的带。
+ *
+ * 取 **40dp**（在 400~500dp 面板上占 8%~10%）。门 `PanelGlassModeTest` 守
+ * 「≥ 胶囊档 12dp 的 3 倍」，防止再退回「看不见的细线」。
+ */
+internal val PanelRefractionBand = 40.dp
+
+internal val PanelGlassMode.refractionBand: Dp
+    get() = when (this) {
+        PanelGlassMode.OFF, PanelGlassMode.FROSTED -> 0.dp
+        PanelGlassMode.LIQUID -> PanelRefractionBand
+    }
+
+/** 最大采样位移（dp），沿用参考库 `amount = 2 × band` 约定。 */
+internal val PanelGlassMode.refractionAmount: Dp
+    get() = refractionBand * 2
+
+/**
  * 工具栏观感三档。
  *
  * **为什么要有「毛玻璃」这一档**：真机反馈「这不是毛玻璃吗，哪里有液态玻璃效果」——
@@ -128,15 +248,78 @@ internal val ToolbarGlassMode.refractionAmount: Dp
     get() = refractionBand * 2
 
 /**
+ * 面板玻璃是否启用。**面板只有「不使用 / 跟随所选档位」两种状态，不单独设档位**。
+ *
+ * 理由：三档枚举描述的是玻璃**材质**（不折射 / 模糊 / 折射），面板与工具栏用的是同一套材质；
+ * 给面板再存一份三档会多出一个「工具栏毛玻璃 + 面板液态玻璃」的组合，
+ * 而这个组合没有任何语义价值（同屏只可能出现其中一块玻璃）。
+ *
+ * 与 [ToolbarGlassMode] 同为 public：经 `SettingsDialog` 的 public 参数面向外暴露。
+ *
+ * ## 为什么不「跟随工具栏」（2026-09-26 用户拍板）
+ * 面板与工具栏是两处独立外观，用户要分别调（「面板不要跟随工具栏，改成独立设置」）。
+ * 改回「跟随」前先想清楚：面板面积是胶囊的 8 倍以上，两处的最优档位本来就未必相同。
+ */
+enum class PanelGlassMode(val label: String) {
+    /** 默认：不挂录制层、不画玻璃，零开销。**缺省值**（档名与工具栏统一，用户 2026-09-26 要求）。 */
+    OFF("默认"),
+
+    /** 毛玻璃：只模糊、**不折射**（同工具栏 `FROSTED` 语义）。 */
+    FROSTED("毛玻璃"),
+
+    /** 液态玻璃：边缘真折射 + 轻模糊 + 高光（同工具栏 `LIQUID` 语义）。 */
+    LIQUID("液态玻璃"),
+    ;
+
+    /** 该档是否需要「采样 + 绘制玻璃」。默认档为 false ⇒ 连录制层都不挂。 */
+    val isGlass: Boolean get() = this != OFF
+
+    companion object {
+        /** 存档读回：未知/缺失一律回落 [OFF]（旧存档没有这个键）。
+         *
+         * ⚠ 旧值 `FOLLOW_TOOLBAR`（2026-09-26 当天曾发布过）不再认识 ⇒ 静默回落 `OFF`，
+         * 不迁移到具体档位：迁移就等于帮用户做了「面板用哪个档」的选择。
+         */
+        fun fromStoredValue(value: String?): PanelGlassMode =
+            entries.firstOrNull { it.name == value } ?: OFF
+    }
+}
+
+
+/**
+ * 该面板配置是否需要「采样 + 绘制玻璃」。
+ *
+ * 面板有**自己独立的三档**（不读工具栏档位），故这里只需看自己。
+ */
+internal fun Modifier.panelGlass(
+    mode: PanelGlassMode,
+    backdrop: Backdrop,
+    shape: Shape,
+    surfaceColor: Color,
+): Modifier = this.drawBackdrop(
+    backdrop = backdrop,
+    shape = { shape },
+    effects = {
+        vibrancy()
+        // ⚠ 三档必须**逐档**给参数：写成常量会让「毛玻璃」档也做折射、且两档外观完全相同
+        // （2026-09-26 实现过一版，真机报「跟随工具栏时液态玻璃没有效果」——根因就是这里）。
+        blur(mode.blurRadius.toPx())
+        lens(mode.refractionBand.toPx(), mode.refractionAmount.toPx())
+    },
+    shadow = { GlassShadow },
+    onDrawSurface = { drawRect(surfaceColor.copy(alpha = mode.surfaceAlpha)) },
+)
+
+/**
  * 影子：**用库默认 [Shadow]**（radius 24dp / Black 0.1），不自己编。
  *
- * 参考的 `LiquidBottomTabs` 未显式传 shadow ⇒ 走默认值，本项目对齐。
+ * 参考的 `LiquidBottomTabs` / 官方 Glass Bottom Sheet 均未显式传 shadow ⇒ 走默认值，本项目对齐。
  * 自编过一版 `radius 8dp / alpha 0.16`，悬浮感不足、与参考观感不一致。
  */
 private val GlassShadow = Shadow()
 
 /**
- * 创建工具栏玻璃的采样源，并**一次性把设备支持档位记进运行日志**。
+ * 创建玻璃的采样源，并**一次性把设备支持档位记进运行日志**。
  *
  * 这条日志是为了分开两种**外观完全相同**的成因（真机报「没有玻璃效果」时一眼可判）：
  * - 设备不支持：`runtimeShader=false`（<API 33 无折射）/ `renderEffect=false`（<API 31 连模糊都没有）；
@@ -144,7 +327,7 @@ private val GlassShadow = Shadow()
  *   （非 SDR 走 `SurfaceView`、独立图层，库作者确认采不到；`pv:` 日志的 `surfaceClass=` 可对照）。
  *
  * **挂载**必须走 [Modifier.toolbarGlassLayer] 的门——录制整个视频区是每帧的离屏渲染开销，
- * 默认档不挂才能真正回到零成本。
+ * 两侧都默认档时不挂才能真正回到零成本。
  */
 @Composable
 internal fun rememberToolbarGlassBackdrop(mode: ToolbarGlassMode): LayerBackdrop {
@@ -154,9 +337,15 @@ internal fun rememberToolbarGlassBackdrop(mode: ToolbarGlassMode): LayerBackdrop
             "glass: mode=$mode sdk=${android.os.Build.VERSION.SDK_INT}" +
                 " runtimeShader=${isRuntimeShaderSupported()}" +
                 " renderEffect=${isRenderEffectSupported()}" +
-                " alpha=$GlassSurfaceAlpha" +
-                " band=${mode.refractionBand.value}/${mode.refractionAmount.value}" +
-                " blur=${mode.blurRadius.value}",
+                " toolbarAlpha=$GlassSurfaceAlpha" +
+                " panelAlphaFrosted=${PanelGlassMode.FROSTED.surfaceAlpha}" +
+                " panelAlphaLiquid=${PanelGlassMode.LIQUID.surfaceAlpha}" +
+                " panelCardAlpha=${panelCardAlpha}" +
+                " toolbarBand=${mode.refractionBand.value}/${mode.refractionAmount.value}" +
+                " panelBand=${PanelGlassMode.LIQUID.refractionBand.value}/${PanelGlassMode.LIQUID.refractionAmount.value}" +
+                " toolbarBlur=${mode.blurRadius.value}" +
+                " panelBlurFrosted=${PanelGlassMode.FROSTED.blurRadius.value}" +
+                " panelBlurLiquid=${PanelGlassMode.LIQUID.blurRadius.value}",
         )
     }
     return backdrop
@@ -165,16 +354,23 @@ internal fun rememberToolbarGlassBackdrop(mode: ToolbarGlassMode): LayerBackdrop
 /**
  * 把视频区容器内容登记为玻璃的采样源。
  *
- * ⚠ `mode` 为默认档时**完全不挂**（不是挂一个惰性实现）：`layerBackdrop` 的实现是
+ * ⚠ **两侧都默认档时必须完全不挂**（不是挂一个惰性实现）：`layerBackdrop` 的实现是
  * 在 `draw()` 里 `recordLayer { drawContent() }`，只要挂着就每帧录一次视频区。
+ *
+ * ⚠ 判据必须**合流工具栏与面板两处需求**：面板单开玻璃时若只按工具栏档位判、不挂录制层，
+ * 面板会画出采样不到东西的半透明块（不崩，但效果全丢，真机上一眼难归因）。
+ * 门 `LiquidGlassToolbarTest.layerIsAttachedWhenAnyGlassNeedsIt` 守这条。
  */
 internal fun Modifier.toolbarGlassLayer(
-    mode: ToolbarGlassMode,
+    toolbarMode: ToolbarGlassMode,
+    panelEnabled: Boolean,
     backdrop: LayerBackdrop,
-): Modifier = if (mode.isGlass) this.layerBackdrop(backdrop) else this
+): Modifier =
+    if (toolbarMode.isGlass || panelEnabled) this.layerBackdrop(backdrop) else this
 
 /**
  * 玻璃本体：采样 [backdrop] 并绘制模糊（+ 液态档的折射）+ 高光 + 阴影 + 半透明表面。
+ * **工具栏胶囊专用**（面板用 [Modifier.panelGlass]，参数不同）。
  *
  * 调用方需保证 `this` 已被 [Modifier.toolbarGlassLayer] 登记过采样源，且**不在**录制容器内部。
  * 形状由库在测量阶段 `clip = true` 施加，内容不会越出圆角，无需调用方再 `clip`。

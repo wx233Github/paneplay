@@ -160,6 +160,9 @@ fun SettingsScreen(
     /** 工具栏液态玻璃开关（外观页）。不可给默认值：漏传必须编译失败 */
     toolbarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode,
     onToolbarGlassModeChange: (com.guanlan.compare.feature.compare.ToolbarGlassMode) -> Unit,
+    /** 控制面板玻璃（外观页，**独立于工具栏档位**）。不可给默认值：漏传必须编译失败 */
+    panelGlassMode: com.guanlan.compare.feature.compare.PanelGlassMode,
+    onPanelGlassModeChange: (com.guanlan.compare.feature.compare.PanelGlassMode) -> Unit,
     /** 视频表面手势开关（全局偏好，与解码方式同库）；不可给默认值：漏传必须编译失败 */
     gestureSettings: com.guanlan.compare.playback.GestureSettings,
     onGestureSettingsChange: (com.guanlan.compare.playback.GestureSettings) -> Unit,
@@ -414,6 +417,8 @@ fun SettingsScreen(
                     onScreenOrientationChange = onScreenOrientationChange,
                     toolbarGlassMode = toolbarGlassMode,
                     onToolbarGlassModeChange = onToolbarGlassModeChange,
+                    panelGlassMode = panelGlassMode,
+                    onPanelGlassModeChange = onPanelGlassModeChange,
                     gestureSettings = gestureSettings,
                     onGestureSettingsChange = onGestureSettingsChange,
                     dynamicColor = dynamicColor,
@@ -641,6 +646,9 @@ private fun SettingsSubPage(
     onScreenOrientationChange: (Int) -> Unit,
     toolbarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode,
     onToolbarGlassModeChange: (com.guanlan.compare.feature.compare.ToolbarGlassMode) -> Unit,
+    /** 控制面板玻璃（外观页，**独立于工具栏档位**）。不可给默认值：漏传必须编译失败 */
+    panelGlassMode: com.guanlan.compare.feature.compare.PanelGlassMode,
+    onPanelGlassModeChange: (com.guanlan.compare.feature.compare.PanelGlassMode) -> Unit,
     gestureSettings: com.guanlan.compare.playback.GestureSettings,
     onGestureSettingsChange: (com.guanlan.compare.playback.GestureSettings) -> Unit,
     dynamicColor: Boolean,
@@ -671,6 +679,7 @@ private fun SettingsSubPage(
                 tonePalette, onTonePaletteChange,
                 screenOrientation, onScreenOrientationChange,
                 toolbarGlassMode, onToolbarGlassModeChange,
+                panelGlassMode, onPanelGlassModeChange,
                 onOpenToolbarEditor = onOpenToolbarEditor,
                 dynamicColor = dynamicColor, onDynamicColorChange = onDynamicColorChange,
                 colorStyle = colorStyle, onColorStyleChange = onColorStyleChange,
@@ -787,6 +796,9 @@ private fun AppearanceSection(
     onScreenOrientationChange: (Int) -> Unit,
     toolbarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode,
     onToolbarGlassModeChange: (com.guanlan.compare.feature.compare.ToolbarGlassMode) -> Unit,
+    /** 控制面板玻璃（外观页，**独立于工具栏档位**）。不可给默认值：漏传必须编译失败 */
+    panelGlassMode: com.guanlan.compare.feature.compare.PanelGlassMode,
+    onPanelGlassModeChange: (com.guanlan.compare.feature.compare.PanelGlassMode) -> Unit,
     onOpenToolbarEditor: () -> Unit,
     dynamicColor: Boolean,
     onDynamicColorChange: (Boolean) -> Unit,
@@ -890,8 +902,8 @@ private fun AppearanceSection(
         }
     }
 
-    AppearanceGroupCard(AppearanceGroup("界面", "工具栏观感与内容编辑", segments = 2)) {
-        SettingsSegment(index = 0, count = 2) {
+    AppearanceGroupCard(AppearanceGroup("界面", "工具栏与面板观感、内容编辑", segments = 3)) {
+        SettingsSegment(index = 0, count = 3) {
             SettingLabel("工具栏观感")
             // 走 AdaptiveChoiceRow：320dp + 200% 字阶下「液态玻璃」4 字均分会被压成「…」，
             // 该组件会自动改走横向滚动（与主题模式同一套，不重复实现）。
@@ -902,7 +914,18 @@ private fun AppearanceSection(
                 onSelect = { onToolbarGlassModeChange(modes[it]) },
             )
         }
-        SettingsSegment(index = 1, count = 2) {
+        SettingsSegment(index = 1, count = 3) {
+            // 面板玻璃：与工具栏**各自独立**三档（用户 2026-09-26 拍板）。
+            // 同样走 AdaptiveChoiceRow：320dp + 200% 字阶下「液态玻璃」4 字均分会被压成「…」。
+            SettingLabel("面板观感")
+            val panelModes = com.guanlan.compare.feature.compare.PanelGlassMode.entries
+            AdaptiveChoiceRow(
+                labels = panelModes.map { it.label },
+                selectedIndex = panelModes.indexOf(panelGlassMode),
+                onSelect = { onPanelGlassModeChange(panelModes[it]) },
+            )
+        }
+        SettingsSegment(index = 2, count = 3) {
             // 与 SettingsSwitchRow 同构：说明在左、控件在右（整行也可点，图标只是视觉入口）
             Row(
                 Modifier

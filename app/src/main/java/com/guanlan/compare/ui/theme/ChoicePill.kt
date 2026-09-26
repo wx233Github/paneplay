@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -28,6 +29,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+/**
+ * 未选中选项底片的透明度乘数。默认 1f（全应用其余处原观感不变）。
+ *
+ * 用途：面板玻璃档下，未选中的选项底片（`surfaceContainerHighest`）**随材质一起变淡**，
+ * 否则一排完全不透明的色块叠在玻璃上，玻璃白做（用户 2026-09-26 真机截图：选项胶囊是
+ * 一堆实色块，把玻璃遮死）。
+ *
+ * ⚠ **三道约束**（缺一条就会出真机缺陷）：
+ * 1. **选中态不乘这个系数**：`primaryContainer` 是「这就是当前选项」的唯一视觉信号，
+ *    随材质漂会让选中态在浅色视频上发白、看不出选中。
+ * 2. **不得取 0（全透明）**：本组件的 KDoc 已写明理由——纯透明时成排的选项在浅色卡面上
+ *    只剩文字，看像「散落的文字」而不是「一组选项」。
+ * 3. **不通过覆盖 `ColorScheme` 实现**：那会连带改掉 `Slider` 轨道、`Switch` 未选中态、
+ *    `HorizontalDivider` 等 M3 自发取色的控件，令面板内观感与全应用其余处不一致。
+ *    本组件只乘**自己显式取的那个底色**，影响面就这一点。
+ */
+val LocalUnselectedPillAlpha = staticCompositionLocalOf { 1f }
 
 /**
  * 全应用统一的选择器：**独立圆角胶囊、裸排、选中填 `primaryContainer`**（2026-09-11 拍板）。
@@ -103,9 +122,11 @@ class ChoicePillGroupScope internal constructor(
                 // 纯透明的话在浅色卡面上只剩文字，成排看像散落的文字而不是一组选项
                 .background(
                     when {
-                        !enabled -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)
+                        !enabled -> MaterialTheme.colorScheme.surfaceContainerHigh
+                            .copy(alpha = 0.5f * LocalUnselectedPillAlpha.current)
                         selected -> MaterialTheme.colorScheme.primaryContainer
                         else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                            .copy(alpha = LocalUnselectedPillAlpha.current)
                     },
                 )
                 .clickable(enabled = enabled, onClick = onClick),
@@ -246,7 +267,8 @@ fun ChoicePillItem(
             .clip(MaterialTheme.shapes.large)
             .background(
                 if (selected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                else MaterialTheme.colorScheme.surfaceContainerHighest
+                    .copy(alpha = LocalUnselectedPillAlpha.current),
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),

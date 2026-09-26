@@ -9,6 +9,11 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.runtime.key
+import com.guanlan.compare.ui.theme.LocalUnselectedPillAlpha
+import com.guanlan.compare.ui.theme.PanelTextHaloAlpha
+import com.guanlan.compare.ui.theme.withTextHalo
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
@@ -624,6 +629,66 @@ internal fun ControlDrawerPanel(
 }
 
 /**
+ * 当前卡面的材质。默认 = 实色卡（`alpha` 1f），所有非面板调用点与默认档保持原样。
+ *
+ * 为什么用 CompositionLocal：卡面底色散在 `FoldSection` / `VideoOrderList` / 未来新加的分组里，
+ * 逐个加参数会每新增一处就漏一处（漏了就是实色块浮在玻璃上，很显眼但编译不报错）；
+ * 统一在面板根节点提供，新加的分组只要走同一套卡面修饰符就自动跟随。
+ *
+ * ⚠ **只有透明度，没有「卡面自己模糊」那一项**：卡面再挂一次 blur 是双层模糊（面板已糊过），
+ * 只增加泛白、不增玻璃感，已删除。卡面就是一层半透明填色，模糊全部由面板承担。
+ */
+internal data class PanelCardStyle(val alpha: Float)
+
+internal val LocalPanelCardStyle = staticCompositionLocalOf { PanelCardStyle(1f) }
+
+/**
+ * 面板内容层：把卡面材质下发给子树。
+ *
+ * - [alpha] 卡面不透明度；
+ * - 同一个 [alpha] 也下发给选项胶囊未选中底片（[com.guanlan.compare.ui.theme.LocalUnselectedPillAlpha]）
+ *   ——卡面变淡而胶囊不变淡，胶囊就是叠在玻璃上的一排实色块（用户 2026-09-26 真机截图）。
+ *   两者用**同一系数**而不是各自取一个：面板里「表层元素随材质一起淡」是一个观感，
+ *   两个独立系数只会多一个漂移点。
+ *
+ * ## ⚠ 不覆盖 `ColorScheme`
+ * 曾想过整体覆盖 `ColorScheme` 让卡内所有实色块一起变淡。**放弃了**：
+ * `Slider` 轨道、`Switch` 未选中态、`HorizontalDivider` 等 M3 控件各自从 `ColorScheme`
+ * 取色，面板里覆盖一次就等于让它们的观感与全应用其余处不一致，且让
+ * [PanelGlassReadabilityTest] 算的底色不再是真值（它按实色系列算）。
+ * 现在只改**点名的那几处**，影响面就是看到的那几处。
+ * 将来若要在卡上做半透明按钮，**逐个控件显式传透明度**，不要改 token。
+ */
+@Composable
+internal fun PanelCardMaterial(
+    alpha: Float,
+    content: @Composable () -> Unit,
+) {
+    val inner = @Composable {
+        CompositionLocalProvider(
+            LocalPanelCardStyle provides PanelCardStyle(alpha),
+            LocalUnselectedPillAlpha provides alpha,
+        ) { content() }
+    }
+    // `alpha < 1f` 即「玻璃档」⇒ 挂文字光晕；默认档（1f）**完全不挂**，观感与改造前逐像素一致。
+    // ⚠ 走**嵌套 MaterialTheme** 而不是 `LocalTypography provides`：后者在 material3 里是
+    // `internal`，跨模块访问不到。嵌套 MaterialTheme 是公开 API，且同样会提供 LocalTypography。
+    // colorScheme / shapes 原样回传 ⇒ 只有 typography 变了这一个语义。
+    if (alpha < 1f) {
+        MaterialTheme(
+            colorScheme = MaterialTheme.colorScheme,
+            shapes = MaterialTheme.shapes,
+            typography = MaterialTheme.typography.withTextHalo(
+                MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = PanelTextHaloAlpha),
+            ),
+            content = inner,
+        )
+    } else {
+        inner()
+    }
+}
+
+/**
  * 折叠分组（方案 C，2026-09-11 拍板）：分组头是一张卡片的标题行，点击展开/收起。
  *
  * 为什么用折叠而不是"标题小字 + 留白"：面板有 20 行，仅靠次要色小字标题分段时
@@ -641,10 +706,18 @@ private fun FoldSection(
     content: @Composable () -> Unit,
 ) {
     RecompositionProbe.hit("group")
+    val cardStyle = LocalPanelCardStyle.current
+    val cardShape = MaterialTheme.shapes.medium
+    val cardColor = MaterialTheme.colorScheme.surfaceContainer
     Column(
         Modifier.fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainer),
+            .clip(cardShape)
+            // 卡面 = **一层半透明填色**，不自己再模糊。
+            // ⚠ 曾写成 `panelCardGlass(...)`（卡面再挂一次 blur），实为双层模糊：
+            // 面板已把下层视频糊过一遍，卡面再糊一次只增加白/灰、不增玻璃感，
+            // 是「泛白」的主要成因（用户 2026-09-26 报告）。这正是 Apple
+            //「avoid applying the material to both layers」的字面情形。
+            .background(cardColor.copy(alpha = cardStyle.alpha)),
     ) {
         Row(
             Modifier
@@ -803,6 +876,7 @@ private fun VideoOrderList(
                         .clip(MaterialTheme.shapes.small)
                         .background(
                             if (isDragging) MaterialTheme.colorScheme.surfaceContainerHighest
+                                .copy(alpha = LocalPanelCardStyle.current.alpha)
                             else Color.Transparent,
                         )
                         .padding(horizontal = 2.dp),
