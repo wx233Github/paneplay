@@ -87,6 +87,8 @@ class SettingsDialogLayoutTest {
                         onColorSpecVersionChange = {},
                         toolbarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.LIQUID,
                         onToolbarGlassModeChange = {},
+                        panelGlassMode = com.guanlan.compare.feature.compare.PanelGlassMode.OFF,
+                        onPanelGlassModeChange = {},
                         decoderMode = DecoderMode.HARDWARE,
                         onDecoderModeChange = {},
                         resumeLastState = true,
@@ -445,6 +447,8 @@ class SettingsSegmentGeometryTest {
                         onColorSpecVersionChange = {},
                         toolbarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.LIQUID,
                         onToolbarGlassModeChange = {},
+                        panelGlassMode = com.guanlan.compare.feature.compare.PanelGlassMode.OFF,
+                        onPanelGlassModeChange = {},
                         decoderMode = DecoderMode.HARDWARE,
                         onDecoderModeChange = {},
                         resumeLastState = true,
@@ -618,6 +622,8 @@ class SettingsDialogNarrowLayoutTest {
                             onColorSpecVersionChange = {},
                             toolbarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.LIQUID,
                             onToolbarGlassModeChange = {},
+                            panelGlassMode = com.guanlan.compare.feature.compare.PanelGlassMode.OFF,
+                            onPanelGlassModeChange = {},
                             decoderMode = DecoderMode.HARDWARE,
                             onDecoderModeChange = {},
                             resumeLastState = true,
@@ -698,11 +704,25 @@ class SettingsDialogNarrowLayoutTest {
         ThemeMode.entries.forEach {
             composeRule.onNodeWithText(it.label).performScrollTo().assertIsDisplayed()
         }
-        // 「工具栏观感」三档同样必须完整可读（「液态玻璃」4 字是这里最长的标签）。
+        // 两处档位行的标签都必须完整可读（「液态玻璃」4 字是这里最长的标签）。
         // 判据与上面同源：节点存在 + performScrollTo 后可见——不依赖「是否在首屏内可见」，
         // 因为 320dp/200% 下它必然进入横向滚动分支（已出图确认）。
-        com.guanlan.compare.feature.compare.ToolbarGlassMode.entries.forEach {
-            composeRule.onNodeWithText(it.label).performScrollTo().assertIsDisplayed()
+        // ⚠ 必须用 `onAllNodesWithText` 而**不是** `onNodeWithText`：面板档位独立后，
+        //「毛玻璃」「液态玻璃」在设置页各出现**两次**（工具栏行 + 面板行），
+        // `onNodeWithText` 会因「Expected exactly 1 node but found 2」直接报错
+        // （2026-09-26 实测踩到）。两行用同一个 `AdaptiveChoiceRow` ⇒ 同一字阶下都走滚动分支，
+        // 故逐节点 `performScrollTo` 对两者都成立。
+        listOf(
+            com.guanlan.compare.feature.compare.ToolbarGlassMode.entries.map { it.label },
+            com.guanlan.compare.feature.compare.PanelGlassMode.entries.map { it.label },
+        ).forEach { labels ->
+            labels.forEach { label ->
+                // 同名标签每行一个 ⇒ 按索引逐个访问（`SemanticsNodeInteractionCollection` 无 forEach）
+                val matches = composeRule.onAllNodesWithText(label)
+                for (i in 0 until matches.fetchSemanticsNodes().size) {
+                    matches[i].performScrollTo().assertIsDisplayed()
+                }
+            }
         }
         composeRule.onRoot().captureRoboImage("build/roborazzi/settings-narrow-font200-appearance.png")
     }

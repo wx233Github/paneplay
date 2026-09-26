@@ -70,6 +70,8 @@ class ThemeRevealE2ETest {
                             onColorSpecVersionChange = {},
                             toolbarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.LIQUID,
                             onToolbarGlassModeChange = {},
+                            panelGlassMode = com.guanlan.compare.feature.compare.PanelGlassMode.OFF,
+                            onPanelGlassModeChange = {},
                             decoderMode = DecoderMode.HARDWARE,
                             onDecoderModeChange = {},
                             resumeLastState = true,
