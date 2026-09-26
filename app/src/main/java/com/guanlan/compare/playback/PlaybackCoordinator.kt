@@ -309,8 +309,42 @@ class PlaybackCoordinator(
         }
     }
 
+    /**
+     * 只登记偏移、**不重定位**。用于会话恢复（那时位置由后续的统一 seek 决定）与
+     * 存档回填 —— 这些场景下立即重定位是多余甚至有害的（恢复期间会与对齐链路打架）。
+     * 交互路径（用户按 ±10ms）请用 [applyOffset]。
+     */
     fun setOffset(sourceId: String, offsetMs: Long) {
         offsetsMs[sourceId] = offsetMs
+    }
+
+    /**
+     * 改偏移并**立即把该路重定位到新目标**（新目标 = 逻辑位 + 新偏移）。
+     *
+     * ## 为什么必须立即重定位（2026-09-26 真机报「按了没有反馈」）
+     * 偏移只在 [correctDrift] 里通过 `expectedPosition` 生效，而纠偏有死区：
+     * **120ms 进 / 40ms 出**（[SyncCorrection]）。单次 ±10ms 落在死区内 ⇒ 什么都不做；
+     * 播放中要连按到**累计 12 次**（120ms）才会被速度微调开始追。用户看到的就是「按了没反应」。
+     *
+     * ## 为什么用单路轻量定位而不是 [seekTo] / [seekSource]
+     * - [seekTo] 是**全局**锚定，改一路偏移会把其余路一起拉去重定位（画面整体抖动）。
+     * - [seekSource] 会把该路 `detachedSourceIds.add` —— 把同步路变成独立路，语义完全错。
+     * - [stepSeekPlayer] 只做「记节流 + 清 pending + seekTo」，**不清 detach、不动 play/pause**，
+     *   正是这里要的：位置改了，播放/暂停态与同步成员身份都不变。
+     *
+     * ⚠ **独立路直接返回**：独立路的位置本就自成一体（不参与 [correctDrift]），
+     * 偏移对它当前无作用；不在这里顺带改语义，只保持原状。
+     */
+    fun applyOffset(sourceId: String, offsetMs: Long, logicalPositionMs: Long, nowMs: Long = 0L) {
+        offsetsMs[sourceId] = offsetMs
+        val player = playersById[sourceId] ?: return
+        if (sourceId in detachedSourceIds) return
+        if (!player.isReady && !player.isEnded) return
+        stepSeekPlayer(
+            player,
+            LogicalTime.playerPosition(logicalPositionMs, offsetMs, player.durationMs),
+            nowMs,
+        )
     }
 
     /**

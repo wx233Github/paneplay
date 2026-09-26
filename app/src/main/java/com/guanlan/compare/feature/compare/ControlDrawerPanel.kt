@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
@@ -250,12 +251,40 @@ internal fun ControlDrawerPanel(
             videos.filterNot { it.isReference }.forEach { video ->
                 val offset = offsetsMs[video.id] ?: 0L
                 SettingRow(videoLabel(video)) {
+                    // 偏移值必须在行内可见：`‹`/`›` 改的是这个数，不显示它用户就只能靠
+                    // 画面猜（两边差 10ms 肉眼分不出，看着像「按了没反应」）。
+                    // 固定宽度 + 等宽字体：数字变化时后面两个按钮不左右横跳。
+                    Text(
+                        formatOffset(offset),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (offset == 0L) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        maxLines = 1,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
                     RowIconButton(Icons.Default.ChevronLeft, "提前 10ms") { onOffsetChange(video.id, offset - 10L) }
                     RowIconButton(Icons.Default.ChevronRight, "延后 10ms") { onOffsetChange(video.id, offset + 10L) }
                     RowIconButton(Icons.Default.Edit, "自定义偏移（手数毫秒）") {
                         offsetDraft = offset.toString()
                         customOffsetIndex = video.id
                     }
+                    // 归零入口**常驻、偏移为 0 时置灰**。
+                    //
+                    // ⚠ 曾经做成「偏移非 0 才出现」，被真机一眼否掉：按钮出现/消失会让
+                    // 这一行其余控件**整体横移 40dp**（值文字 weight(1f) 被挤、`‹` `›` 铅笔
+                    // 一起左移），而它恰好在「按箭头使偏移离开 0」的瞬间发生 —— 越交互越跳。
+                    // 「行内不换行」不等于「不跳动」，当时的注释把这两件事混为一谈了。
+                    // 常驻禁用态没有这个过程：位置恒定，只用透明度表达「当前无事可做」。
+                    RowIconButton(
+                        Icons.Default.RestartAlt,
+                        "偏移归零",
+                        enabled = offset != 0L,
+                    ) { onOffsetChange(video.id, 0L) }
                 }
             }
             // 区间循环（A-B）：旗标设起点/终点 → + 入列表 → 行内 Repeat 切换激活。
@@ -945,12 +974,22 @@ private fun RowIconButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     contentDescription: String,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
-        Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(18.dp))
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(40.dp)) {
+        // 禁用态自己降透明度：`tint` 是显式传入的，不随 M3 的 DisabledContentColor 走
+        Icon(
+            icon,
+            contentDescription,
+            tint = if (enabled) tint else tint.copy(alpha = DISABLED_ICON_ALPHA),
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
+
+/** 禁用图标透明度（M3 disabled 口径 38%）。 */
+private const val DISABLED_ICON_ALPHA = 0.38f
 
 /** 分段设置行：宽屏标签与分段同行，窄屏（<380dp）标签在上、分段满宽。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1072,6 +1111,20 @@ private fun SliderSetting(
 private fun videoLabel(video: CompareVideo): String = video.displayLabel()
 
 private fun formatStepValue(value: Long): String = if (value >= 1_000L) "${value / 1_000L}s" else "${value}ms"
+
+/**
+ * 偏移值显示：`0ms` / `+30ms` / `−20ms`。
+ *
+ * 带符号是**判据不是装饰**：区间循环那行已经在用 `mm:ss` 时间格式，偏移若也写成裸数字，
+ * 两种情况都读得通（「30ms」是提前还是延后？）。`+` = 延后（该路媒体位更靠后）、
+ * `−` = 提前，与按钮的 contentDescription（延后/提前）严格同向。
+ * 负号用 U+2212 而非 ASCII `-`：等宽字体下与 `+` 等宽，数字变化时不跳。
+ */
+private fun formatOffset(offsetMs: Long): String = when {
+    offsetMs == 0L -> "0ms"
+    offsetMs > 0L -> "+${offsetMs}ms"
+    else -> "\u2212${-offsetMs}ms"
+}
 
 // formatTime 不合并：本文件只用于区间循环的起止（min:sec，够用），
 // CompareScreen 那份要处理 Long.MAX_VALUE（未就绪）与大时长（带小时位）。

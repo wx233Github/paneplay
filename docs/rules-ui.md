@@ -51,6 +51,7 @@
 ## 组件复用与约束
 
 - **组件映射**：分屏 `SplitComparisonSurface` / 紧凑同屏 `CompactComparisonSurface` / 同画布裁剪 `CroppedComparisonSurface`，三者共用 `SharedComparisonSurface`（在 `ComparisonDisplaySurface.kt` 里按显示模式分派）；设置页整屏由 **MainActivity 顶层覆盖层**渲染（`SettingsScreen`，唯一调用点）。
+- **行内控件不得随值出现/消失**：表达「当前不可用」只能用 `enabled=false`（配自绘降透明度——`tint` 是显式传入时不随 M3 `DisabledContentColor` 走），不能用条件显示。控件增删会让该行其余控件横移，若触发点是用户自己的操作（如按箭头改偏移）就是「越交互越跳」。门 `OffsetRowStabilityTest`（含量化注入反向实验）。真机 2026-09-26 一眼否掉条件显示版。
 - **组件优先**：用稳定 M3 `IconButton`/`FilledIconButton`/`FilledTonalIconButton`、`Slider`、`Switch`、`DropdownMenu`、`Dialog`、`ModalBottomSheet`、`SnackbarHost`。禁止为已有 M3 组件再造低配仿制品；禁止全项目 `SingleChoiceSegmentedButtonRow`/`SegmentedButton`/`FilterChip`（选择器统一走 `ChoicePillGroup`/`ChoicePillItem`）。
 - **视频表面控件禁用默认涟漪**：铺在画面上的按钮一律 `interactionSource = remember { MutableInteractionSource() }` + `indication = null`（或 `pointerInput` + `detectTapGestures`）——`clickable` 默认的 `LocalIndication` 在视频上表现为一块与控件形状无关的方形暗色块。
 - **标识层判定只允许一份实现**：两条渲染路径（逐路 `VideoPane` / 裁剪·整帧 `CroppedVideoPane`）都必须走 `VideoOverlayPolicy.resolve()`（独立徽章三态判定在 `VideoOverlayPolicy.shouldShowDetachedBadge`，有单测），禁止各自拼装显隐判定；调用方**只补垂直上提**，水平内缩只认 `OverlayHorizontalInset = 10.dp`，谁都不许再补。上提量只认 `overlayVisibility.badgeRowRendered`（比 `showBadge` 多排除 markOnly 档，避免悬空上提），不读含 `controlsVisible` 的量（控件一显隐性能条就上下跳）。
@@ -91,7 +92,7 @@
 - **手势提示的生命周期**：手势中常显、松手后延时收；音量/亮度 1.5s、进退/双击 700ms）由 `feature/compare/GestureFlashLifetime.kt` 统管——手势期间 `deadline = null` 不回收，只有 `endGesture`/`showOnce` 才起计时，不能用「拖动中每帧重开计时」或固定时长+文本当 key 近似。
 - **亮度只能有一条数据通路**：手势与工具栏弹层都读 `PerVideoControls.brightness` / `.onBrightnessChange`，统一走 `applyBrightness`；`window.attributes` 写入只允许一处出口。
 - **命名去重**：工具栏的「播完回到片头」叫**自动重播**（`autoReplay`，图标 Replay），面板里的 A-B 区间叫**区间循环**（图标 Repeat）——禁止两者不得同叫「视频循环」（一个名字指两个功能）；面板内「同步恢复」只作分组标题，动作按钮叫**恢复对齐**，不得与分组标题及工具栏的恢复图标三名同词。
-- **控制面板「同步」卡**：卡内只有参考路 + 各路偏移行（值 + `‹` `›` + 铅笔）+ 区间循环行（空态 Waves 图标；旗标/终点/加号三键）+ 循环预设列表。禁止**没有「恢复对齐」行**（与工具栏同一入口，面板不重复）；循环备注默认是一枚**行内铅笔图标钮**（弹 Dialog 编辑），有备注时只显示一行文字、不再有整宽输入框。面板反馈行 `panelMessage` 的位置固定在同步卡最下层（循环列表 + 「清除全部预设并退出循环」行**之后**、同步卡闭合之前）——不插在循环列表中间（会把下面的卡整体推下去）、不移到三张卡之外（折叠态下滑不到）。
+- **控制面板「同步」卡**：卡内只有参考路 + 各路偏移行（**值 + `‹` `›` + 铅笔**；值格式 `+30ms`/`−20ms`/`0ms`，**必须带符号**——裸数字读不出提前/延后、与同卡 `mm:ss` 混读，且要与按钮语义同向；`‹`/`›` 是 `±10ms`）+ **偏移归零钮**（`RestartAlt`，常驻；偏移= 0 时 `enabled=false` 置灰、点击无效）+ 区间循环行（空态 Waves 图标；旗标/终点/加号三键）+ 循环预设列表。禁止**没有「恢复对齐」行**（与工具栏同一入口，面板不重复）；循环备注默认是一枚**行内铅笔图标钮**（弹 Dialog 编辑），有备注时只显示一行文字、不再有整宽输入框。面板反馈行 `panelMessage` 的位置固定在同步卡最下层（循环列表 + 「清除全部预设并退出循环」行**之后**、同步卡闭合之前）——不插在循环列表中间（会把下面的卡整体推下去）、不移到三张卡之外（折叠态下滑不到）。
 - **播放速度**：控制面板「播放与显示 → 速度」滑块 0.5x~2x（4 停），另有「长按快进速度」滑块 2x~8x（默认 2x，持久化 `hold_speed`）；单路 ⋯ 菜单 4 档（0.5x/1x/1.5x/2x），选择即时生效。
 
 ## 修改前后的验证要求

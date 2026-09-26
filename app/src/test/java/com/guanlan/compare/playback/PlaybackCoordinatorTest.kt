@@ -153,6 +153,73 @@ class PlaybackCoordinatorTest {
         assertTrue(second.isPlaying)
     }
 
+    /**
+     * 交互式改偏移必须**立即把该路重定位到新目标**。
+     *
+     * 只登记的话偏移要等 `correctDrift` 生效，而它的死区是 **120ms 进 / 40ms 出**：
+     * 单次 ±10ms 落在死区内、什么都不做，要连按 12 次才被速度微调开始追 ——
+     * 真机口径「按了没有反馈」就是这条（2026-09-26）。
+     */
+    @Test
+    fun applyOffsetRelocatesTargetSourceImmediately() {
+        val first = FakePlayer("first", 10_000L, positionMs = 1_000L)
+        val second = FakePlayer("second", 10_000L, positionMs = 1_000L)
+        val coordinator = PlaybackCoordinator(listOf(first, second))
+
+        coordinator.applyOffset("second", 30L, logicalPositionMs = 1_000L, nowMs = 100L)
+
+        // 被改的路落到「逻辑位 + 新偏移」
+        assertEquals(1_030L, second.positionMs)
+        // ⚠ 其余路**一动不动**（这是与全局 seekTo 的关键区别：改一路偏移不该抖动整屏）
+        assertEquals(1_000L, first.positionMs)
+        assertEquals(0, first.seekCount)
+    }
+
+    /**
+     * 偏移改的是同步成员的位置，**不能把该路变成独立路**。
+     *
+     * 曾考虑复用 `seekSource` —— 它会 `detachedSourceIds.add`，把同步路变独立路，
+     * 语义完全错（该路从此不再被漂移纠偏拉回）。
+     */
+    @Test
+    fun applyOffsetKeepsSourceSynchronized() {
+        val player = FakePlayer("video-0", 10_000L, positionMs = 1_000L)
+        val coordinator = PlaybackCoordinator(listOf(player))
+
+        coordinator.applyOffset("video-0", -10L, logicalPositionMs = 1_000L, nowMs = 100L)
+
+        assertFalse("改偏移不得把同步路标成独立路", coordinator.isSourceDetached("video-0"))
+        assertEquals(990L, player.positionMs)
+    }
+
+    /** 改偏移不得动播放/暂停意图：暂停态按箭头后仍应是暂停态。 */
+    @Test
+    fun applyOffsetPreservesPausedState() {
+        val player = FakePlayer("video-0", 10_000L, isPlaying = false, positionMs = 1_000L)
+        val coordinator = PlaybackCoordinator(listOf(player))
+
+        coordinator.applyOffset("video-0", 10L, logicalPositionMs = 1_000L, nowMs = 100L)
+
+        assertFalse(player.isPlaying)
+        assertEquals(1_010L, player.positionMs)
+    }
+
+    /**
+     * 独立路改偏移只登记、不重定位：独立路位置自成一体、不参与 `correctDrift`，
+     * 顺带给它 seek 会凭空打断它自己的进度。
+     */
+    @Test
+    fun applyOffsetOnDetachedSourceOnlyRecordsValue() {
+        val player = FakePlayer("video-0", 10_000L, positionMs = 3_000L)
+        val coordinator = PlaybackCoordinator(listOf(player))
+        coordinator.markSourceDetached("video-0")
+
+        coordinator.applyOffset("video-0", 50L, logicalPositionMs = 1_000L, nowMs = 100L)
+
+        assertEquals(3_000L, player.positionMs)
+        assertEquals(0, player.seekCount)
+    }
+
     @Test
     fun pauseStopsEveryPlayer() {
         val first = FakePlayer("first", 10_000L, isPlaying = true)

@@ -1973,7 +1973,7 @@ class MainActivity : ComponentActivity() {
                             saveSession()
                         },
                         offsetsMs = offsetsMs,
-                        onOffsetChange = ::updateOffset,
+                        onOffsetChange = ::applyOffsetInteractive,
                          onStepChange = { stepMs = it; saveSession() },
                          onStepFramesChange = { stepFrames = it; saveSession() },
                          holdSpeed = holdSpeed,
@@ -3190,9 +3190,26 @@ class MainActivity : ComponentActivity() {
         coordinator.seekTo(logicalPositionMs, resume = resume, nowMs = SystemClock.elapsedRealtime())
     }
 
+    /**
+     * 偏移变更分两条路：交互（用户按 ±10ms / 手输）**立即重定位**，
+     * 恢复/回填（[restoreFromState] / [applySession]）**只登记**。
+     */
     private fun updateOffset(sourceId: String, offsetMs: Long) {
         offsetsMs[sourceId] = offsetMs
         coordinator.setOffset(sourceId, offsetMs)
+        saveSession()
+    }
+
+    /**
+     * 交互式改偏移：登记 + **立即重定位该路**，让 ±10ms 一步就能看见。
+     *
+     * 只登记的话偏移要等 [PlaybackCoordinator.correctDrift] 生效，而它死区是 120ms ⇒
+     * 单次 10ms 落在死区里、什么都不做（真机「按了没有反馈」的根因）。
+     * ⚠ 内部用单路轻量定位，**不影响其余路**（见 `PlaybackCoordinator.applyOffset`）。
+     */
+    private fun applyOffsetInteractive(sourceId: String, offsetMs: Long) {
+        offsetsMs[sourceId] = offsetMs
+        coordinator.applyOffset(sourceId, offsetMs, logicalPositionMs, SystemClock.elapsedRealtime())
         saveSession()
     }
 
