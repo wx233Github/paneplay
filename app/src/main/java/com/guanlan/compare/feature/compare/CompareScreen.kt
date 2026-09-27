@@ -3,6 +3,12 @@ package com.guanlan.compare.feature.compare
 import android.graphics.RectF
 import android.net.Uri
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.expandHorizontally
@@ -10,7 +16,10 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -165,6 +174,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -469,9 +479,16 @@ fun CompareScreen(
     loopDraftEndMs: Long,
     loopRanges: List<com.guanlan.compare.session.LoopRange>,
     activeLoopIndex: Int,
-    onSetLoopStart: () -> Unit,
-    onSetLoopEnd: () -> Unit,
-    onAddLoop: () -> Unit,
+    /** 面板「录制」键：清草稿 → 进录制态 → 关面板（打点交给工具栏 A/X/B） */
+    onStartLoopRecording: () -> Unit,
+    /**
+     * 区间录制相位。三态理由见 `LoopRecordingPhase`：点 X 后要先播完离场动画才清草稿，
+     * 否则卡片顶部进度带会先塌成零宽再淡出。
+     */
+    loopRecordPhase: LoopRecordingPhase,
+    onLoopRecordStart: () -> Unit,
+    onLoopRecordEnd: () -> Unit,
+    onLoopRecordCommit: () -> Unit,
     onToggleLoop: (Int) -> Unit,
     onDeleteLoop: (Int) -> Unit,
     onClearLoop: () -> Unit,
@@ -609,9 +626,7 @@ fun CompareScreen(
             loopDraftEndMs = loopDraftEndMs,
             loopRanges = loopRanges,
             activeLoopIndex = activeLoopIndex,
-            onSetLoopStart = onSetLoopStart,
-            onSetLoopEnd = onSetLoopEnd,
-            onAddLoop = onAddLoop,
+            onStartLoopRecording = onStartLoopRecording,
             onToggleLoop = onToggleLoop,
             onDeleteLoop = onDeleteLoop,
             onClearLoop = onClearLoop,
@@ -722,6 +737,12 @@ fun CompareScreen(
             onOpenInspect = { onNavigate(AppDestination.INSPECT) },
             onOpenSettings = onOpenSettings,
             onPopoverOpen = { controls.onSourceVolumeOpenChange(null) },
+            loopRecordPhase = loopRecordPhase,
+            loopDraftStartMs = loopDraftStartMs,
+            loopDraftEndMs = loopDraftEndMs,
+            onLoopRecordStart = onLoopRecordStart,
+            onLoopRecordEnd = onLoopRecordEnd,
+            onLoopRecordCommit = onLoopRecordCommit,
         )
     }
     Box(Modifier.fillMaxSize()) {
@@ -732,7 +753,26 @@ fun CompareScreen(
     var toolbarScrollHidden by remember { mutableStateOf(false) }
     // 判据用「任一路在播」而非 `isPlaying` 意图位：异步档可以逐路起播，意图位仍是 false，
     // 工具条会永远不隐藏；全部逐路暂停后意图位也不变，图标不联动（用户报障）。
-    val toolbarHidden = if (scrollDrivenToolbar) toolbarScrollHidden else anySourcePlaying
+    //
+    // ⚠ 录制态**恒不隐藏**：三键是本次录制的唯一入口（X 还是唯一退出路径），藏起来等于
+    // 让用户点了「录制」却看不到 A/X/B、只能再翻出面板取消。参与计算的两个值都覆盖，
+    // 否则横屏/同屏档（非 scrollDrivenToolbar）会走 anySourcePlaying 那条把胶囊藏掉。
+    val recordSessionActive = LoopRecordingPolicy.isSessionActive(loopRecordPhase)
+    val toolbarHidden = if (recordSessionActive) false
+    else if (scrollDrivenToolbar) toolbarScrollHidden else anySourcePlaying
+    // 退出录制时把**隐藏位**复位：录制期间它可能已被滚动写脏（那时胶囊恒显、用户看不出），
+    // 不复位的话退出瞬间胶囊会突然跳到隐藏位。
+    //
+    // ⚠ 这里**不碰滚动位置**（`toolbarHScroll`/`toolbarVScroll`）。曾经的写法在进入录制时
+    // `scrollTo(0)`，理由是"退出后用户看到的是滚动区从头开始"——那是个坏主意：用户滚动
+    // 工具栏是为了够到某个功能，录制结束后想接着点它，回零等于把用户刚建立的方位丢掉。
+    // 而且录制态本就不渲染滚动区（被三键接管），滚动位置既看不见也不会被改，
+    // 保留原值才是"回到原样"。
+    LaunchedEffect(recordSessionActive) {
+        if (!recordSessionActive) {
+            toolbarScrollHidden = false
+        }
+    }
     val toolbarScrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -873,7 +913,15 @@ fun CompareScreen(
                 // 高度不加外边距：两端与视频区 Box 齐平（实测原差 16dp = 上下各 8dp）
                 //
                 // 液态玻璃在横屏对**胶囊**不启用，理由见上一条注释。
-                ToolbarCapsule(glassMode = ToolbarGlassMode.DEFAULT, glassBackdrop = null) { toolbar(true) }
+                //
+                // 录制描边也**不在横屏画**（用户拍板 2026-09-27）：横屏的胶囊是右侧 48dp 宽、
+                // 满高的**竖向列**，套一圈描边就变成给整列画外框——从截图看像是工具栏多了个
+                // 边框，而不是"正在录制"。竖屏那条横胶囊才是描边该有的形态。
+                // 横屏的录制提示由三键自身状态承担（A/B 点亮、X 由叉变打勾）。
+                ToolbarCapsule(
+                    glassMode = ToolbarGlassMode.DEFAULT,
+                    glassBackdrop = null,
+                ) { toolbar(true) }
             }
         } else {
             // 竖屏：工具条搬到屏幕底部浮层（见下方胶囊），视频区独占剩余高度（有界），
@@ -909,6 +957,12 @@ fun CompareScreen(
                     .navigationBarsPadding()
                     .padding(horizontal = Spacing.page, vertical = ToolbarCapsuleMargin)
                     .widthIn(max = ToolbarCapsuleMaxWidth)
+                    // 录制三键与滑动区整组换宽（三键是居中短排，通常比 8 项滑动区窄），
+                    // 不加这层就只能在换内容的那一帧看到宽度硬跳。
+                    .animateContentSize(
+                        animationSpec = if (rememberReducedMotion()) snap()
+                        else tween(LoopRecordingPolicy.EXIT_MS.toInt()),
+                    )
                     .graphicsLayer {
                         translationY = offsetY
                         alpha = (1f - offsetY / hiddenPx).coerceIn(0f, 1f)
@@ -1337,28 +1391,31 @@ internal fun ToolbarCapsule(
     glassBackdrop: LayerBackdrop?,
     content: @Composable () -> Unit,
 ) {
-    if (!glassMode.isGlass || glassBackdrop == null) {
-        Surface(
-            modifier = modifier,
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 0.dp,
-            shadowElevation = 3.dp,
-        ) {
-            content()
-        }
-    } else {
-        // 玻璃分支：形状与默认档同一个 shapes.large（透镜要求 CornerBasedShape，RoundedCornerShape 满足）。
-        // 库在测量阶段自带 clip(shape)，内容不会越出圆角，无需再套 Surface。
-        Box(
-            modifier = modifier.toolbarGlass(
-                mode = glassMode,
-                backdrop = glassBackdrop,
-                shape = MaterialTheme.shapes.large,
-                surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ),
-        ) {
-            content()
+    val capsuleShape = MaterialTheme.shapes.large
+    Box {
+        if (!glassMode.isGlass || glassBackdrop == null) {
+            Surface(
+                modifier = modifier,
+                shape = capsuleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 0.dp,
+                shadowElevation = 3.dp,
+            ) {
+                content()
+            }
+        } else {
+            // 玻璃分支：形状与默认档同一个 shapes.large（透镜要求 CornerBasedShape，RoundedCornerShape 满足）。
+            // 库在测量阶段自带 clip(shape)，内容不会越出圆角，无需再套 Surface。
+            Box(
+                modifier = modifier.toolbarGlass(
+                    mode = glassMode,
+                    backdrop = glassBackdrop,
+                    shape = capsuleShape,
+                    surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ),
+            ) {
+                content()
+            }
         }
     }
 }
@@ -1411,6 +1468,23 @@ internal fun WorkspaceToolbar(
     onOpenSettings: () -> Unit = {},
     /** 任一弹层（音量/亮度 popover）打开时回调：用于页面级互斥（关单路音量条等）。 */
     onPopoverOpen: () -> Unit = {},
+    /**
+     * 区间录制相位。非 [LoopRecordingPhase.IDLE] 时**中间滑动区被 A/X/B 三键接管**，
+     * 原本的 `toolbarConfig.scrolling` 整组让位。
+     *
+     * 为什么是「接管」而不是「往滚动区塞三项」：三键要居中、要彼此等距、要能整组进出，
+     * 而滚动区是用户可配置且可横向滚动的（占位长度不定、初始还停在用户上次的位置）。
+     * 塞进去会得到一个可能被滚出屏幕、且顺序会被用户在「编辑工具栏」里改掉的确认键。
+     */
+    loopRecordPhase: LoopRecordingPhase,
+    loopDraftStartMs: Long,
+    loopDraftEndMs: Long,
+    /** A：把当前位置设为区间起点 */
+    onLoopRecordStart: () -> Unit,
+    /** B：把当前位置设为区间终点 */
+    onLoopRecordEnd: () -> Unit,
+    /** X：`canCommit` 真则加入列表并立即循环，假则丢弃（分叉在 MainActivity） */
+    onLoopRecordCommit: () -> Unit,
 ) {
     var brightnessMenuOpen by remember { mutableStateOf(false) }
     var volumeMenuOpen by remember { mutableStateOf(false) }
@@ -1642,6 +1716,243 @@ internal fun WorkspaceToolbar(
             ToolbarItem.INSPECT -> midInspect()
         }
     }
+
+    // ── 区间录制三键（A / X / B）─────────────────────────────────────────────
+    // 只在录制态接管中间滑动区。字母用 titleSmall（14sp/Medium，Type.kt 把「行内强调」
+    // 这个角色给了它）——禁止硬编码 sp，也禁止在页面里写 fontWeight。
+    //
+    // ⚠ 这里有两个布尔量，**分工不能合并**（合并会让离场动画晚 260ms 才开始）：
+    //   `recording`  = isInteractive → 三键的**可见性**。点 X 当帧即为 false，
+    //                  所以点下去立刻开始滑出。若改用它判结构，退出动画会被 state 清空打断。
+    //   `recordSession` = isSessionActive → 三键是否**留在组合里**（结构分支）。
+    //                  它在离场期仍为 true，正是为了让上一条的退出动画播得完。
+    val recording = LoopRecordingPolicy.isInteractive(loopRecordPhase)
+    val recordSession = LoopRecordingPolicy.isSessionActive(loopRecordPhase)
+    val recordCanCommit = LoopRecordingPolicy.canCommit(loopDraftStartMs, loopDraftEndMs)
+    val reducedMotionForRecord = rememberReducedMotion()
+
+    // A（起点）：已打 → 容器色底点亮。底色用 primaryContainer 而非 primary，
+    // 与左固定「播放全部」键同一理由：胶囊底是 surfaceContainerHigh，实心 primary
+    // 在这条淡底上是唯一高饱和块，会抢画面。
+    val recordA: @Composable () -> Unit = {
+        val marked = loopDraftStartMs >= 0L
+        val litContainer = MaterialTheme.colorScheme.primaryContainer
+        // 未点亮：一层**浅色底片**（`surfaceContainerHighest`），而不是全透明。
+        // 依据是本项目既有惯例（`ui/theme/ChoicePill.kt`）："纯透明的话在浅色卡面上只剩文字，
+        // 成排看像散落的文字而不是一组选项"。三键是一组选择控件，同理。
+        // 附带好处：底色从"可见的浅色"过渡到"点亮色"，两端都是**不透明**色，
+        // 彻底绕开了「从透明黑出发经过灰」那类问题（见 `RecordKeyColorSpec` 注释）。
+        val dimContainer = MaterialTheme.colorScheme.surfaceContainerHighest
+        val container by animateColorAsState(
+            targetValue = if (marked) litContainer else dimContainer,
+            animationSpec = recordKeyColorSpec(), label = "recordAContainer",
+        )
+        // ⚠ **内容色（字母）恒不透明**：只有底色该在点亮/熄灭间过渡。
+        // 曾经把熄灭态的字母也写成 `copy(alpha = 0f)`，结果未点亮的 A/X 字母全透明、
+        // 在界面上彻底消失；而 B 因为 `enabled = false` 走了 Compose 默认禁用色
+        // （实心灰底 + 灰字）反而最显眼。真机反馈「刚录制只显示 b」「选中 a 只显示 a」
+        // 正是这一对现象——**不是布局错位，是把"内容"和"底色"一起淡掉了**。
+        val contentColor by animateColorAsState(
+            targetValue = if (marked) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            animationSpec = recordKeyColorSpec(), label = "recordAContent",
+        )
+        FilledTonalIconButton(
+            onClick = onLoopRecordStart,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = container,
+                contentColor = contentColor,
+            ),
+        ) {
+            Text(
+                "A",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.semantics { contentDescription = "把当前位置设为区间起点" },
+            )
+        }
+    }
+
+    // B（终点）：起点未打时禁用——`.enabled` 表达而不是隐藏，隐藏会让 A/X 位次横移
+    val recordB: @Composable () -> Unit = {
+        val canMarkEnd = LoopRecordingPolicy.canMarkEnd(loopDraftStartMs)
+        val marked = loopDraftEndMs > loopDraftStartMs && loopDraftEndMs > 0L
+        val litContainer = MaterialTheme.colorScheme.primaryContainer
+        val dimContainer = MaterialTheme.colorScheme.surfaceContainerHighest
+        // ⚠ 禁用态**不做额外淡化**，与另外两键的未点亮态长得一样。
+        //
+        // 两次都错在"要让用户看出 B 不能点"这个念头上：
+        //  ① 用 Compose 默认禁用色 → 画成一颗**实心灰圆**，比点亮的键还抢眼，
+        //     真机截图里三键只看得见它（用户反馈「刚录制只显示 b」）；
+        //  ② 改用 `DisabledAlpha = 0.38f` 淡化 → 字母变成极淡的灰，看着像"B 没了"。
+        //
+        // 症结在于我把 B 的禁用当成了独立的视觉状态。但它**不是**：B 的可用性完全由 A
+        // 决定，而 A 打上之后 B 立刻点亮——这是一个 0.3 秒内就会消失的中间态。
+        // 为它设计一套专属外观（更灰/更淡）得不偿失，反而破坏"三键是一组"的读法。
+        // 正确做法是让它与 A/X 的未点亮态**完全一致**（同样的浅底片 + 同样的字色），
+        // 「还不能点」由 `.enabled = false` 的不可点击行为本身表达。
+        //
+        // 注：`DisabledAlpha` 是给"整块区域明显不可用"的场景（如设置页整段置灰），
+        // 不适用于"同组控件里暂时不可点的一个"。
+        val targetContainer = if (marked) litContainer else dimContainer
+        val targetContent = if (marked) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        val container by animateColorAsState(
+            targetValue = targetContainer,
+            animationSpec = recordKeyColorSpec(), label = "recordBContainer",
+        )
+        val contentColor by animateColorAsState(
+            targetValue = targetContent,
+            animationSpec = recordKeyColorSpec(), label = "recordBContent",
+        )
+        FilledTonalIconButton(
+            onClick = onLoopRecordEnd,
+            enabled = canMarkEnd,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = container,
+                contentColor = contentColor,
+                // ⚠ **必须显式把禁用槽指向同一组动画值**：否则 Compose 在 `enabled = false` 时
+                // 会套用默认的 `disabledContainerColor`（实心 surfaceVariant 灰圆）盖掉上面的
+                // 动画值——那正是真机截图里"三键只看得见一颗灰 B"的成因。
+                disabledContainerColor = container,
+                disabledContentColor = contentColor,
+            ),
+        ) {
+            Text(
+                "B",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.semantics { contentDescription = "把当前位置设为区间终点" },
+            )
+        }
+    }
+
+    // X（确认 / 取消）：内容随 canCommit 在两颗图标间过渡。
+    // ⚠ 这是用户点名要求的动画——B 确认后打勾要"变"过去，不能是硬切。
+    val recordX: @Composable () -> Unit = {
+        val litContainer = MaterialTheme.colorScheme.primaryContainer
+        val dimContainer = MaterialTheme.colorScheme.surfaceContainerHighest
+        val container by animateColorAsState(
+            // 同 A/B：未点亮用可见的浅色底片，两端都不透明（理由见 A 的注释）
+            targetValue = if (recordCanCommit) litContainer else dimContainer,
+            animationSpec = recordKeyColorSpec(), label = "recordXContainer",
+        )
+        // 同 A：内容色恒不透明。X 尤其要紧——它承载打勾/叉两枚图标，
+        // 一旦淡成全透明，用户就完全看不出"能否确认"这一关键状态。
+        val contentColor by animateColorAsState(
+            targetValue = if (recordCanCommit) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            animationSpec = recordKeyColorSpec(), label = "recordXContent",
+        )
+        FilledTonalIconButton(
+            onClick = onLoopRecordCommit,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = container,
+                contentColor = contentColor,
+            ),
+        ) {
+            AnimatedContent(
+                targetState = recordCanCommit,
+                transitionSpec = {
+                    // ⚠ 这里是**官方默认 spec 的形状**，并且是刻意的，不是随手抄的：
+                    //
+                    //   fadeIn(tween(220, delayMillis = 90)) + scaleIn(initialScale = 0.92f, 同 delay)
+                    //     togetherWith fadeOut(tween(90))
+                    //
+                    // 核心在那两个数字：**退出 90ms，进场延后 90ms**。也就是「旧的先**全部**淡出，
+                    // 新的才开始淡入」——两枚图标**不重叠**。
+                    //
+                    // 之前写成 `togetherWith` 两边都 150ms 同时跑，两枚图标在中间帧各占一半透明度
+                    // 叠在一起，观感就是"糊了一下"。M3 官方对这一点有明确禁令
+                    // (m3.material.io/styles/motion/transitions/applying-transitions)：
+                    //   "Fully fade out content before fading new content in. This avoids the
+                    //    overlap of partially transparent elements resulting in distracting and
+                    //    messy frames."
+                    // 这正是用户说的"过渡还是没处理好"。
+                    //
+                    // initialScale 用官方默认的 0.92（不是我之前写的 0.55）：0.55 的缩放幅度太大，
+                    // 在 20dp 的小图标上读起来是"弹进来"，而图标切换需要的是**几乎察觉不到的**
+                    // 体积暗示。幅度越大越像故障。
+                    //
+                    // ⚠ 仍不用 `rotateIn`/`rotateOut`：本仓 Compose 版本里它们不存在
+                    // （`scaleIn`/`scaleOut` 在 EnterExitTransitionKt，rotate 系列已移除，写了编译失败）。
+                    //
+                    // 延迟只在「变成打勾」这一向上叠加（用户要求"打勾比 B 的背景晚一点"）；
+                    // 取消方向（打勾→叉）不再加，那是用户主动要走。
+                    val checkmarkDelay = if (recordCanCommit) RECORD_KEY_CHECKMARK_DELAY_MS else 0
+                    if (reducedMotionForRecord) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (
+                            fadeIn(tween(220, delayMillis = 90 + checkmarkDelay)) +
+                                scaleIn(
+                                    initialScale = 0.92f,
+                                    animationSpec = tween(220, delayMillis = 90 + checkmarkDelay),
+                                )
+                            ) togetherWith fadeOut(tween(90))
+                    }
+                },
+                label = "loopRecordCommitIcon",
+            ) { commit ->
+                Icon(
+                    if (commit) Icons.Default.Check else Icons.Default.Close,
+                    if (commit) "确认区间并开始循环" else "取消录制",
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+
+    // 三键逐个错位入场：形成 A → X → B 的阅读顺序。
+    // 可见性用 `recording`（点 X 当帧即 false）→ 离场立刻开始，不必等草稿清空。
+    // 入场错位、离场同时走（离场逐枚延迟会让最后一枚拖在整组之后，像"漏收一个"）。
+    @Composable
+    fun recordKeySlot(index: Int, key: @Composable () -> Unit) {
+        AnimatedVisibility(
+            visible = recording,
+            enter = if (reducedMotionForRecord) {
+                EnterTransition.None
+            } else {
+                slideInVertically(tween(200, delayMillis = index * 45)) { it / 3 } +
+                    fadeIn(tween(200, delayMillis = index * 45))
+            },
+            exit = if (reducedMotionForRecord) {
+                ExitTransition.None
+            } else {
+                slideOutVertically(tween(LoopRecordingPolicy.EXIT_MS.toInt())) { it / 3 } +
+                    fadeOut(tween(LoopRecordingPolicy.EXIT_MS.toInt()))
+            },
+        ) {
+            key()
+        }
+    }
+
+    /** 三键整组：居中排布，竖屏为横排、横屏为竖排（沿用原滑动区两端形态）。 */
+    val recordKeys: @Composable (Boolean) -> Unit = { isVertical ->
+        if (isVertical) {
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                recordKeySlot(0) { recordA() }
+                recordKeySlot(1) { recordX() }
+                recordKeySlot(2) { recordB() }
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                recordKeySlot(0) { recordA() }
+                recordKeySlot(1) { recordX() }
+                recordKeySlot(2) { recordB() }
+            }
+        }
+    }
+
     // fillMaxWidth 会抢光整行宽 → 视频区 weight 分到 0 宽（横屏画面全空真机回归根因）
     if (vertical) {
         // 横屏右置纵向：上固定设置+播放，中间滑动，下固定布局（高度跟随可用空间，键多时可滑）。
@@ -1651,6 +1962,13 @@ internal fun WorkspaceToolbar(
                 Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             toolbarConfig.pinnedLeft?.let { renderItem(it) }
+            // 录制态：滑动区整组让位给 A/X/B（不挂滚动——三键固定三条，没有可滚内容，
+            // 挂着反而让渐隐掩码在 canScrollForward 抖动时闪一下）
+            if (recordSession) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    recordKeys(true)
+                }
+            } else {
             Box(
                 Modifier.weight(1f).graphicsLayer {
                     // 渐隐走 DstOut 擦除：必须让「图标 + 掩码」同处一个离屏图层，
@@ -1682,6 +2000,7 @@ internal fun WorkspaceToolbar(
                     }
                 }
             }
+            }
             toolbarConfig.pinnedRight?.let { renderItem(it) }
         }
         } else {
@@ -1691,6 +2010,12 @@ internal fun WorkspaceToolbar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             toolbarConfig.pinnedLeft?.let { renderItem(it) }
+            // 录制态：中间区整组让位给 A/X/B（见横屏同款注释）
+            if (recordSession) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    recordKeys(false)
+                }
+            } else {
             Box(
                 Modifier.weight(1f).padding(horizontal = 2.dp).graphicsLayer {
                     // 同横屏：渐隐走 DstOut，必须让「图标 + 掩码」同处一个离屏图层，
@@ -1722,6 +2047,7 @@ internal fun WorkspaceToolbar(
                     }
                 }
             }
+            }
             toolbarConfig.pinnedRight?.let { renderItem(it) }
         }
     }
@@ -1729,6 +2055,49 @@ internal fun WorkspaceToolbar(
 
 /** 横滑 seek 的换算基准：滑满屏幕宽度 = 这个时长。 */
 private const val SWIPE_SEEK_FULL_WIDTH_MS = 120_000L
+
+/**
+ * 录制三键 A/B/X 颜色过渡：**M3 官方 motion token 的弹簧参数**（不是自造的 `tween(毫秒)`）。
+ *
+ * 为什么改用官方弹簧（自造 ms 踩过的坑，详见 `design-log`）：
+ *  ① 颜色过渡从 `Color.Transparent` 出发会经过**灰色**——`Transparent` 是全透明的**黑**，
+ *     而 Compose 的 `lerp` 逐通道插值，于是浅紫底的按钮会先灰一下再变紫（实测浅底上
+ *     呈 (190,189,191)→(172,169,176)）。用户说的"突兀"就是这一下。
+ *  ② 手写 ms + easing 无法表达 M3「颜色**不允许** overshoot、位移/缩放**允许**」这层区分。
+ *
+ * ⚠ **不能直接用 `MaterialTheme.motionScheme` 或 `MotionSchemeKeyTokens.value()`**：
+ * 本项目解析到的 material3（1.4.0）里 `motionScheme` 访问器与 `MotionSchemeKeyTokens`
+ * 都标着 `internal`，业务代码取不到（写了直接编译失败，实测）。
+ * 因此这里引用**官方 token 的数值**并注明出处，等上游转公开后可直接换成 API 调用。
+ *
+ * 取值来源 `androidx.compose.material3.tokens.ExpressiveMotionTokens`（反编译核对）：
+ *   FastEffects   = damping 1.0 / stiffness 3800   ← 本处使用
+ *   FastSpatial   = damping 0.6 / stiffness 800
+ *   DefaultEffects= damping 1.0 / stiffness 1600
+ *
+ * `dampingRatio = 1.0` 是**关键**：它是临界阻尼 = 完全不 overshoot，正对官方
+ * 「Effects 类 token 用于颜色与透明度，不应该有任何 overshoot」这条要求
+ * （[motion 总览](https://m3.material.io/styles/motion/overview/how-it-works)）。
+ * stiffness 3800 是官方给「小元件（按钮/开关）颜色变化」的 fast 档速度。
+ */
+private val RecordKeyColorSpec: FiniteAnimationSpec<Color> =
+    spring(dampingRatio = 1f, stiffness = 3800f)
+
+@Composable
+private fun recordKeyColorSpec(): FiniteAnimationSpec<Color> = RecordKeyColorSpec
+
+/**
+ * 打勾图标相对 B 底色亮起再**额外**等多久（毫秒）。
+ *
+ * B 是触发者、打勾是结果。用户口述（2026-09-27）「打勾应该需要比 B 的背景晚一点出现吧」。
+ *
+ * 这个 60ms 只负责"读出先后"，**不负责整体时长**——时长由官方
+ * `MotionScheme.fastEffectsSpec()` 的弹簧决定。之所以在弹簧之外还要加一层固定延迟：
+ * 弹簧是"同时起、各自到"，两件事都从同一刻开始动，光靠终点差异读不出因果。
+ *
+ * 60ms 的量级：低于约 50ms 人眼分辨不出先后，超过约 120ms 会被读成"点了没反应"。
+ */
+private const val RECORD_KEY_CHECKMARK_DELAY_MS = 60
 
 /**
  * 竖滑换算基准：滑满「短边 × 这个系数」= 100% 音量/亮度。
@@ -1839,6 +2208,17 @@ private fun ProgressTrack(
     onSeekCancel: () -> Unit,
     loopStartMs: Long,
     loopEndMs: Long,
+    /**
+     * 录制中正在打点的草稿区间（A 已打则非 -1）。
+     *
+     * 与上面已激活的 [loopStartMs]/[loopEndMs] 分开传，而不是调用方二选一合并：
+     * 两者可以**同时存在**——用户在录一个新区间时，上一条循环可能还在跑。
+     * 合并成一个入参就表达不了"旧的也在、新的在录"这一态。
+     */
+    draftStartMs: Long,
+    draftEndMs: Long,
+    /** 录制进行中（含离场）：决定草稿区间是否参与绘制。 */
+    recording: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val dragPositionMs = remember { mutableStateOf<Long?>(null) }
@@ -1913,6 +2293,45 @@ private fun ProgressTrack(
             Box(Modifier.size(2.dp, 12.dp).align(Alignment.CenterStart).offset(x = maxWidth * startFraction - 1.dp).background(MaterialTheme.colorScheme.primary))
             Box(Modifier.size(2.dp, 12.dp).align(Alignment.CenterStart).offset(x = maxWidth * endFraction - 1.dp).background(MaterialTheme.colorScheme.primary))
         }
+        // ── 录制中的草稿区间（本次新增的反馈）────────────────────────────────
+        // 用户口述（2026-09-27）：「a-b 的选中的时间没有看到是选中哪哪一段，没有反馈」。
+        // 根因是打点过程中**时间轴上什么都没有**：原先只有「按 X 确认后」的已激活区间才会
+        // 画在这里（上面那一块），而草稿 A/B 从来没进过这条进度条。
+        //
+        // 与已激活态的区别用**视觉层次**表达，不是靠文字说明：
+        //   已激活：alpha 0.15 的整段高亮 + 两端实心竖线（"正在循环这一段"）
+        //   录制中：alpha 0.28 的高亮（更实，因为它是当前操作对象）+ 两端竖线
+        //           A 已打但 B 未打时，高亮只到"当前播放位置"（跟着画面长），表达"还在录"
+        // 两者叠加时录制态画在上面，用户看到的是"我正在划的这段"压过"上次那条"。
+        if (recording && durationMs > 0L && draftStartMs >= 0L) {
+            // B 未打 → tail 取当前播放位置（区间还在长，"我录到哪了"）
+            // B 已打 → tail 取 draftEndMs（区间已定）
+            // 比例钳制与零宽保护统一走 draftBand，不在绘制代码里再写一份
+            val tailMs = if (draftEndMs > draftStartMs) draftEndMs else positionMs
+            val draft = LoopRecordingPolicy.draftBand(draftStartMs, tailMs, durationMs)
+            if (draft != null) {
+                Box(
+                    Modifier.fillMaxHeight()
+                        .align(Alignment.CenterStart)
+                        .offset(x = maxWidth * draft.start)
+                        .width(maxWidth * (draft.endInclusive - draft.start))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                )
+                // A 点：加粗竖线（起点是确定的；终点还没定时只画起点，不画一个会乱跑的假终点）
+                Box(
+                    Modifier.size(3.dp, 14.dp).align(Alignment.CenterStart)
+                        .offset(x = maxWidth * draft.start - 1.5.dp)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+                if (draftEndMs > draftStartMs) {
+                    Box(
+                        Modifier.size(3.dp, 14.dp).align(Alignment.CenterStart)
+                            .offset(x = maxWidth * draft.endInclusive - 1.5.dp)
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+                }
+            }
+        }
         markers.filter { it.positionMs in 0L..durationMs && durationMs > 0L }.forEach { marker ->
             val markerFraction = marker.positionMs.toFloat() / durationMs.toFloat()
             Box(
@@ -1958,6 +2377,19 @@ data class PerVideoControls(
     val markers: List<com.guanlan.compare.session.ObservationMarker>,
     val loopStartMs: Long,
     val loopEndMs: Long,
+    /**
+     * 区间录制相位 + **未 gate 的草稿**（卡片顶部 A→当前 进度带用）。
+     *
+     * 走 `controls` 透传链路而不是另开页面级参数，理由同上面的 `autoReplay`：
+     * 本项目为「透传漏传」付过六轮代价，链越长越危险，能搭既有链路就不另铺一条。
+     *
+     * ⚠ 与传给 `ControlDrawerPanel` 的那份**取值不同**是有意的：面板只认真正录制中的
+     * 草稿（离场期传 -1，避免闪一下残影），而进度带必须在离场期继续读到真实几何值才谈得上
+     * 淡出——传 -1 会让它先塌成零宽再消失。
+     */
+    val loopRecordPhase: LoopRecordingPhase,
+    val loopDraftStartMs: Long,
+    val loopDraftEndMs: Long,
     val onPlayPause: () -> Unit,
     val isSourcePlaying: (String) -> Boolean,
     val onToggleSourcePlay: (String) -> Unit,
@@ -2023,6 +2455,9 @@ data class PerVideoControls(
             markers = emptyList(),
             loopStartMs = -1L,
             loopEndMs = -1L,
+            loopRecordPhase = LoopRecordingPhase.IDLE,
+            loopDraftStartMs = -1L,
+            loopDraftEndMs = -1L,
             onPlayPause = {},
             isSourcePlaying = { false },
             onToggleSourcePlay = {},
@@ -2703,6 +3138,10 @@ internal fun VideoPane(
                                     { controls.onSourceSeekCancel(video.id) },
                                     controls.loopStartMs,
                                     controls.loopEndMs,
+                                    // 录制草稿：未 gate 的原始值（离场期还要靠它把高亮淡出）
+                                    controls.loopDraftStartMs,
+                                    controls.loopDraftEndMs,
+                                    LoopRecordingPolicy.isSessionActive(controls.loopRecordPhase),
                                     Modifier.fillMaxSize(),
                                 )
                             }

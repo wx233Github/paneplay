@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.RestartAlt
@@ -43,11 +42,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.SportsScore
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
@@ -93,6 +90,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextAlign
@@ -149,9 +147,7 @@ internal fun ControlDrawerPanel(
     /** 多循环预设列表；激活态互斥，-1=未循环 */
     loopRanges: List<com.guanlan.compare.session.LoopRange>,
     activeLoopIndex: Int,
-    onSetLoopStart: () -> Unit,
-    onSetLoopEnd: () -> Unit,
-    onAddLoop: () -> Unit,
+    onStartLoopRecording: () -> Unit,
     onToggleLoop: (Int) -> Unit,
     onDeleteLoop: (Int) -> Unit,
     onClearLoop: () -> Unit,
@@ -287,8 +283,13 @@ internal fun ControlDrawerPanel(
                     ) { onOffsetChange(video.id, 0L) }
                 }
             }
-            // 区间循环（A-B）：旗标设起点/终点 → + 入列表 → 行内 Repeat 切换激活。
+            // 区间循环（A-B）：点「录制」→ 关面板 → 工具栏三键 A/X/B 打点 → X 确认。
             // 命名：叫「区间循环」以区别工具栏的自动重播（autoReplay，播完回到片头）
+            //
+            // 录入方式从「三个行内键（旗标设起点 / 旗标设终点 / 加号入列表）」改为「一枚录制键」：
+            // 旧形态要求用户**在面板里**先关掉面板再打点——面板一关那些键就没了，只能靠记忆
+            // 复述「我刚才点的是第几步」。新形态把打点移到工具栏常驻可见的三键上，面板只负责
+            // 「开始录制」这一个动作。
             val draftSet = loopDraftStartMs >= 0L
             SettingRow("区间循环") {
                 if (draftSet) {
@@ -311,9 +312,19 @@ internal fun ControlDrawerPanel(
                     )
                     Spacer(Modifier.weight(1f))
                 }
-                RowIconButton(Icons.Default.Flag, "设循环起点为当前时间", onClick = onSetLoopStart)
-                RowIconButton(Icons.Default.SportsScore, "设循环终点为当前时间", onClick = onSetLoopEnd)
-                RowIconButton(Icons.Default.Add, "把当前区间加入列表", onClick = onAddLoop)
+                // 录制键：实心圆点 + 「录制」文字。
+                // 与旧的三枚行内图标钮并列对比——录制是一个**明确的模式切换**（点它会关掉面板、
+                // 把工具栏换成三键），用带文字的 TextButton 才配得上这个量级的动作；
+                // 缩成一枚 40dp 图标钮会让人以为是"再设一个点"。
+                TextButton(onClick = onStartLoopRecording) {
+                    Box(
+                        Modifier
+                            .size(10.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("录制", style = MaterialTheme.typography.labelLarge)
+                }
             }
             // 列表增删/反馈行只在局部做高度动画：根容器包全量内容会在滚动时拖累绘制
             Column(

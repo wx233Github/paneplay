@@ -225,6 +225,12 @@ class ReplayEntryE2ETest {
                     vScroll = rememberScrollState(),
                     onOpenControl = {},
                     onOpenInspect = {},
+                    loopRecordPhase = LoopRecordingPhase.IDLE,
+                    loopDraftStartMs = -1L,
+                    loopDraftEndMs = -1L,
+                    onLoopRecordStart = {},
+                    onLoopRecordEnd = {},
+                    onLoopRecordCommit = {},
                 )
             }
         }

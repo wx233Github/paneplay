@@ -53,6 +53,8 @@ import com.guanlan.compare.feature.compare.PanelGlassMode
 import com.guanlan.compare.feature.compare.ToolbarGlassMode
 import com.guanlan.compare.feature.compare.InspectionMode
 import com.guanlan.compare.feature.compare.InspectionSessionState
+import com.guanlan.compare.feature.compare.LoopRecordingPhase
+import com.guanlan.compare.feature.compare.LoopRecordingPolicy
 import com.guanlan.compare.feature.home.HomeScreen
 import com.guanlan.compare.analysis.FrameCapture
 import com.guanlan.compare.analysis.FrameQualityAnalysis
@@ -352,6 +354,41 @@ class MainActivity : ComponentActivity() {
     private var activeLoopIndex by mutableStateOf(-1)
     private var loopDraftStartMs by mutableLongStateOf(-1L)
     private var loopDraftEndMs by mutableLongStateOf(-1L)
+    /**
+     * 区间录制相位（界面状态，不持久化——重进会话默认不录制）。
+     *
+     * 三态而非一个布尔的理由见 `LoopRecordingPhase`：点 X / 返回键后要先播完离场动画
+     * 才清草稿，否则卡片顶部进度带会先塌成 0 再淡出、胶囊宽度也会跳。
+     */
+    private var loopRecordPhase by mutableStateOf(LoopRecordingPhase.IDLE)
+
+    /**
+     * 面板「录制」键入口：清草稿 → 进录制态 → **关闭控制面板**（用户拍板：点击即关面板）。
+     * 允许打断离场中的上一次录制（直接回到 RECORDING），否则连点两次录制键会被
+     * 上一次的离场相位吞掉一次。
+     */
+    private fun startLoopRecording() {
+        loopDraftStartMs = -1L
+        loopDraftEndMs = -1L
+        loopRecordPhase = LoopRecordingPhase.RECORDING
+        controlDrawerOpen = false
+    }
+
+    /**
+     * 请求结束录制（X 键「取消」分支、X 键提交后、返回键）：**只推进相位，不清草稿**。
+     * 清草稿由离场动画跑完后的 `LaunchedEffect` 负责——这正是「点击确认后动画离场」成立的前提。
+     */
+    private fun exitLoopRecording() {
+        if (loopRecordPhase != LoopRecordingPhase.IDLE) loopRecordPhase = LoopRecordingPhase.EXITING
+    }
+
+    /** 瞬时时机的硬复位（换页/回项目库/会话重置）：不走动画，直接抹掉。 */
+    private fun resetLoopRecording() {
+        loopRecordPhase = LoopRecordingPhase.IDLE
+        loopDraftStartMs = -1L
+        loopDraftEndMs = -1L
+    }
+
     /** 控制面板内嵌反馈行：Snackbar 被面板 Sheet 遮挡，同步/循环等面板内操作反馈都走这里 */
     /** 面板反馈统一写入：不带撤销动作的反馈会作废未消费的撤销暂存 */
     private fun setPanelMessage(message: String?, action: String? = null) {
@@ -1395,6 +1432,19 @@ class MainActivity : ComponentActivity() {
                     // 项目库强制竖屏在这里落地：从横屏播放页返回时，这一拍把屏幕转回竖直
                     applyOrientation()
                 }
+                // 区间录制离场收尾：动画跑完才清草稿。
+                // **顺序是本条的全部意义**——离场期间（EXITING）草稿必须原样保留，
+                // 卡片顶部那条 A→当前 进度带才有值可淡出、胶囊也才有旧宽度可收回。
+                // 若改成点 X 时直接清草稿，进度带会先塌成零宽再消失（视觉上是抽一下），
+                // 这就是用户要求「点击确认后也需要动画离场」要挡住的形态。
+                androidx.compose.runtime.LaunchedEffect(loopRecordPhase) {
+                    if (loopRecordPhase == LoopRecordingPhase.EXITING) {
+                        delay(LoopRecordingPolicy.EXIT_MS)
+                        loopRecordPhase = LoopRecordingPhase.IDLE
+                        loopDraftStartMs = -1L
+                        loopDraftEndMs = -1L
+                    }
+                }
                 // 面板反馈行自动消失；消失时撤销暂存一并作废（真删）
                 androidx.compose.runtime.LaunchedEffect(panelMessage) {
                     if (panelMessage != null) {
@@ -1441,6 +1491,10 @@ class MainActivity : ComponentActivity() {
                     // 必须排在下面导航/存盘之后，否则慢帧里画出来的就是弹回来的旧页面
                     when {
                         controlDrawerOpen -> controlDrawerOpen = false
+                        // 录制中按返回 = 放弃本次录制（走离场动画，与点 X 的取消分支同路）。
+                        // 排在 controlDrawerOpen 之后：录制中若又打开了面板，返回应先关面板，
+                        // 让用户能回到三键继续录制，而不是一次按掉整个录制。
+                        LoopRecordingPolicy.isSessionActive(loopRecordPhase) -> exitLoopRecording()
                         appDestination == AppDestination.INSPECT -> leaveInspectionWarmed()
                         appDestination == AppDestination.COMPARE -> {
                             // ⚠ 顺序：**先落目的地 → 立刻发转向请求 → 再干别的活**。
@@ -1469,7 +1523,8 @@ class MainActivity : ComponentActivity() {
                 // 底层常驻的项目库露出来闪一下，落地才关面板并复位。面板场景退化成普通返回。
                 // 设置页开着时页面级返回一律让位（见下面 PredictiveBackHandler 同款注释）
                 BackHandler(
-                    enabled = (!predictiveBackEnabled || controlDrawerOpen) && !settingsOpen,
+                    enabled = (!predictiveBackEnabled || controlDrawerOpen ||
+                        LoopRecordingPolicy.isSessionActive(loopRecordPhase)) && !settingsOpen,
                     onBack = performBack,
                 )
                 // 项目库根层不拦截（enabled=false）：否则系统 back-to-home 动画被吃掉
@@ -1477,7 +1532,10 @@ class MainActivity : ComponentActivity() {
                 // 不拦的话系统返回手势会命中这个页面级预测返回 → 底下的对比页被翻走
                 // （设置页还盖在上面），落地后用户看到的是「返回把播放器关了、设置还在」。
                 PredictiveBackHandler(
+                    // ⚠ 也必须叠加 !录制会话语义：录制中按返回是「放弃本次录制」，
+                    // 不能让页面级预测返回把整页翻走（三键刚滑入就被整页飞出去，观感是崩的）
                     enabled = predictiveBackEnabled && !controlDrawerOpen && !settingsOpen &&
+                        !LoopRecordingPolicy.isSessionActive(loopRecordPhase) &&
                         appDestination != AppDestination.PROJECTS,
                 ) { events ->
                     if (predictiveCommitAnimating) {
@@ -1635,6 +1693,9 @@ class MainActivity : ComponentActivity() {
                                 leaveInspectionWarmed()
                             }
                             controlDrawerOpen = false
+                            // 换页即抹掉录制相位（不走动画）：用户已经离开工作区，
+                            // 三键区与进度带都不该再有任何残留，回来时是干净的空态
+                            resetLoopRecording()
                             RuntimeLog.log("flip: navigate dest=$destination")
                             appDestination = destination
                         },
@@ -1745,6 +1806,12 @@ class MainActivity : ComponentActivity() {
                              markers = markers,
                              loopStartMs = activeLoopRange?.startMs ?: -1L,
                              loopEndMs = activeLoopRange?.endMs ?: -1L,
+                             // 录制相位 + **未 gate 的草稿**：卡片顶部那条 A→当前 进度带
+                             // 在离场期间（EXITING）还要读草稿值做淡出，所以这里不能像面板那样
+                             // 把草稿收成 -1——那样进度带会先塌掉再淡出。可见性由相位单独判定。
+                             loopRecordPhase = loopRecordPhase,
+                             loopDraftStartMs = loopDraftStartMs,
+                             loopDraftEndMs = loopDraftEndMs,
                              isSourceDetached = { sourceId -> coordinator.isSourceDetached(sourceId) },
                              onSourceDetach = { sourceId ->
                                  coordinator.markSourceDetached(sourceId)
@@ -1852,6 +1919,8 @@ class MainActivity : ComponentActivity() {
                             isPlaying = false
                             // 循环播放只在本次工作区会话内有效，不跨会话残留
                             autoReplay = false
+                            // 录制相位同理：回项目库是一次硬退出，不留残影（不走离场动画）
+                            resetLoopRecording()
                             // 同 performBack：换页 → 转屏 → 最后才做那次同步写盘
                             appDestination = AppDestination.PROJECTS
                             applyOrientation()
@@ -1877,41 +1946,52 @@ class MainActivity : ComponentActivity() {
                         wipePosition = wipePosition,
                         onWipePositionChange = { wipePosition = it },
                         onPlayPause = ::togglePlayback,
-                        loopDraftStartMs = loopDraftStartMs,
-                        loopDraftEndMs = loopDraftEndMs,
+                        // 面板只看**真正录制中**的草稿：离场那 260ms 里若继续传草稿值，
+                        // 面板（若此时被打开）会闪一下上一次的起止时间再消失。
+                        // 视频表面相反，必须拿未 gate 的草稿——进度带要靠它淡出（见下面 PerVideoControls）。
+                        loopDraftStartMs = if (LoopRecordingPolicy.isInteractive(loopRecordPhase)) loopDraftStartMs else -1L,
+                        loopDraftEndMs = if (LoopRecordingPolicy.isInteractive(loopRecordPhase)) loopDraftEndMs else -1L,
                         panelMessage = panelMessage,
                         panelMessageAction = panelMessageAction,
                         onPanelMessageAction = ::undoPanelAction,
                         loopRanges = loopRanges,
                         activeLoopIndex = activeLoopIndex,
-                        onSetLoopStart = {
-                            loopDraftStartMs = logicalPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
-                            setPanelMessage("起点已设，再设终点后点 + 添加")
-                        },
-                        onSetLoopEnd = {
-                            if (loopDraftStartMs < 0L) {
-                                // 起点未设时设终点：终点值恒大于 -1，会误报「已设」，必须拦截
-                                setPanelMessage("请先用旗标设起点")
-                            } else {
-                                val pos = logicalPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
-                                if (pos > loopDraftStartMs) {
-                                    loopDraftEndMs = pos
-                                    setPanelMessage("终点已设，点 + 添加")
-                                } else {
-                                    setPanelMessage("终点需晚于起点（当前 ${formatTimeMs(logicalPositionMs)} ≤ 起点 ${formatTimeMs(loopDraftStartMs)}）")
+                        onStartLoopRecording = ::startLoopRecording,
+                        loopRecordPhase = loopRecordPhase,
+                        // A：设起点。重打起点会作废已打的终点——旧终点是按旧起点估的量，
+                        // 留着会得到一个跨过新起点的区间（甚至 B<A），不如让用户重打。
+                        onLoopRecordStart = {
+                            LoopRecordingPolicy.markAt(logicalPositionMs, durationMs)
+                                .takeIf { it >= 0L }
+                                ?.let {
+                                    loopDraftStartMs = it
+                                    loopDraftEndMs = -1L
                                 }
+                        },
+                        // B：设终点。按钮侧已按 canMarkEnd 置灰，这里是二道保险（读屏/键盘路径也能进来）
+                        onLoopRecordEnd = {
+                            if (LoopRecordingPolicy.canMarkEnd(loopDraftStartMs)) {
+                                LoopRecordingPolicy.markAt(logicalPositionMs, durationMs)
+                                    .takeIf { it >= 0L }
+                                    ?.let { loopDraftEndMs = it }
                             }
                         },
-                        onAddLoop = {
-                            if (loopDraftStartMs < 0L || loopDraftEndMs <= loopDraftStartMs) {
-                                setPanelMessage("区间无效：先用旗标设好起点与终点")
-                            } else {
+                        // X：`canCommit` 真 → 加入列表并**立即激活循环**；假 → 丢弃本次录制。
+                        // **数据变更放在点击瞬间**（不等离场动画）：循环若能晚 260ms 才生效，
+                        // 用户会觉得"点了没反应"。动画只是视觉收尾，不承担生效时机。
+                        //
+                        // 这里刻意不写 panelMessage：确认时面板是关的，而 panelMessage 只在
+                        // ControlDrawerPanel 内渲染、且有 3.5s 自动清除——写进去用户永远看不到。
+                        // 反馈由可视元素承担：进度带淡出 + A-B 高亮立刻出现在各条进度条上。
+                        onLoopRecordCommit = {
+                            if (LoopRecordingPolicy.canCommit(loopDraftStartMs, loopDraftEndMs)) {
+                                // ⚠ 先取下标再赋值：`loopRanges` 一旦重新赋值，`loopRanges.size` 就变成新长度
+                                val newIndex = loopRanges.size
                                 loopRanges = loopRanges + LoopRange(loopDraftStartMs, loopDraftEndMs)
-                                loopDraftStartMs = -1L
-                                loopDraftEndMs = -1L
-                                setPanelMessage("已添加循环 ${loopRanges.size}")
+                                activeLoopIndex = newIndex
                                 saveSession()
                             }
+                            exitLoopRecording()
                         },
                         onToggleLoop = { index ->
                             activeLoopIndex = if (activeLoopIndex == index) -1 else index
@@ -2569,6 +2649,7 @@ class MainActivity : ComponentActivity() {
         logicalPositionMs = 0L
         loopRanges = emptyList()
         activeLoopIndex = -1
+        loopRecordPhase = LoopRecordingPhase.IDLE
         loopDraftStartMs = -1L
         loopDraftEndMs = -1L
         referenceSource = "video-" + sourceRoles.indexOf(SourceRole.REF).let { if (it < 0) 0 else it }

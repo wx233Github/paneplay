@@ -50,3 +50,6 @@ ANativeWindow
 # —— JDK 标准异常名（文档用它说明「运行期缺方法/字段」的风险，源码不引用）——
 NoSuchFieldError
 NoSuchMethodError
+
+# —— 实测颜色读数（文档用它记录「默认禁用色是中性灰」这一取证结果，源码不出现该字面量）——
+D9D9D9

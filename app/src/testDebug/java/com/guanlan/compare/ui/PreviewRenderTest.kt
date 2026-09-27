@@ -29,6 +29,7 @@ import com.guanlan.compare.feature.compare.ComparisonDisplayMode
 import com.guanlan.compare.feature.compare.FreezeBar
 import com.guanlan.compare.feature.compare.HoldSpeedBadge
 import com.guanlan.compare.feature.compare.WorkspaceToolbar
+import com.guanlan.compare.feature.compare.LoopRecordingPhase
 import com.guanlan.compare.feature.compare.ToolbarConfig
 import com.guanlan.compare.feature.compare.testControls
 import com.guanlan.compare.ui.theme.ToneSection
@@ -313,6 +314,12 @@ class PreviewRenderTest {
             vScroll = rememberScrollState(),
             onOpenControl = {},
             onOpenInspect = {},
+            loopRecordPhase = LoopRecordingPhase.IDLE,
+            loopDraftStartMs = -1L,
+            loopDraftEndMs = -1L,
+            onLoopRecordStart = {},
+            onLoopRecordEnd = {},
+            onLoopRecordCommit = {},
         )
     }
 

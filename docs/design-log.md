@@ -1053,3 +1053,206 @@ media3 的 `SectionReader` 用 `Util.crc32(...) != 0` 校验，**CRC 不对整�
 ③ 圆角门的 `band` 若按**宽度阈值**过滤，会把圆角**收边的窄行**本身滤掉，
    于是 `bottom` 落到直线段上、与 `mid` 等宽 → 门静默失效。必须用「高亮像素的 y 范围」
    定 bbox，不能按宽度筛。
+
+---
+
+## 区间循环改为「录制键 + 工具栏 A/X/B」（2026-09-27）
+
+**为什么不用原来的三枚行内旗标键**：旧形态是「旗标设起点 / 旗标设终点 / 加号入列表」，三个键
+都在**控制面板里**。但打点这个动作的性质是「看着画面在正确的一刻按下」，而面板一关那些键就
+没了——用户只能记住「我刚才点的是第几步」，再靠面板里的 `mm:ss → mm:ss` 文案复核。于是把它拆成
+两个动作：面板只负责**开始录制**（一枚「● 录制」键，点击即关面板），打点移到**工具栏常驻可见的
+A/X/B** 上。用户拍板的形态。
+
+**为什么 X 一个键兼「确认」和「取消」**：留着两枚键（确认 + 取消）会让三键变四键、在窄屏胶囊里
+挤成一排；而这两个动作**判据同源**——`LoopRecordingPolicy.canCommit(A, B)` 真就必定可确认、
+假就必定无事可确认。用同一个判据同时决定「X 画打勾还是叉」与「点下去是提交还是放弃」，
+不会出现「显示打勾却只是取消」这种错配。用户拍板：B 确认后 X 变打勾，点击确认后要动画离场。
+
+**为什么需要 `EXITING` 这个中间相位**（本方案最容易被后人"简化"掉的一处）：
+「点击确认后动画离场」要求三键区滑出、卡片顶部 A→当前 进度带淡出、胶囊宽度收回、脉冲描边淡出
+——这四者都要在离场期间**继续读到草稿的几何值**。若点 X 当帧就清 `loopDraftStartMs/EndMs`，
+进度带的宽度会先塌成 0 再淡出（视觉上是抽一下然后消失），胶囊也会因内容骤变而跳。
+所以数据变更（加入列表 + 激活循环）放在**点击瞬间**（否则循环晚 260ms 生效，用户觉得点了没反应），
+而**清草稿**推迟到 `delay(EXIT_MS)` 之后。两件事分开是刻意的：
+`LoopRecordingWiringTest.draftIsClearedAfterExitAnimationNotOnTap` 断言顺序，
+`LoopRecordingPolicyTest.exitingPhaseDistinguishesTheTwoPredicates` 断言
+「会话进行中」与「可交互」在 `EXITING` 下取值相反（不可合并成一个布尔）。
+
+**为什么两个布尔量不能合并**：`isSessionActive`（结构：三键是否留在组合里）与
+`isInteractive`（可见性：点 X 当帧即 false，离场立刻开始）取值不同。合并成一个会让两种情况二选一：
+要么离场动画被截断（可见性跟着交互一起关），要么离场期还能重复点（交互跟着可见性一起留）。
+
+**打点基准是逻辑时间轴**（`logicalPositionMs`），不是某一路的 `sourcePositionMs`——
+与改造前的旗标键一致，区间存的是同步集合上的时间，`LoopRange.target` 才决定作用到哪一路。
+
+**录制的反馈靠可视元素、不靠 `panelMessage`**：确认时面板是关的，而 `panelMessage` 只在
+`ControlDrawerPanel` 内渲染、且有 3.5s 自动清除——写进去用户永远看不到。反馈由
+「进度带淡出 + A-B 高亮立刻出现在各条进度条上 + 胶囊恢复正常工具栏」承担。
+
+**X 的图标过渡没用 `rotateIn`/`rotateOut`**：本仓 Compose 版本里这两个 API **不存在**
+（`scaleIn`/`scaleOut` 在 `EnterExitTransitionKt`，rotate 系列已移除，写了直接编译失败）。
+改用 `scaleIn/scaleOut + fadeIn/fadeOut` 交叉，已足够表达"翻面"。
+
+**2026-09-27 真机回传后的四处修正**（都是"码在、门绿、但观感不对"的形态）：
+
+1. **录制进度带整条看不见** —— 它被写在 `VideoPreview` **之前**，z 序在视频表面之下，被不透明
+   画面完整盖住。判据单测测的是 `draftBand` 的几何（全绿），只有源码位置能暴露这个问题。
+   已把它移到 `VideoPreview` 之后，并补 `LoopRecordingWiringTest.recordBandIsDrawnAboveTheVideoSurface`
+   守位置。⚠ 该门首版写成"band 之后的第一个 VideoPreview 在它后面"——这**恒真**，注入缺陷仍绿；
+   改成"band **之前**必须已存在 VideoPreview"才有区分力（注入后实测变红）。
+2. **描边退化成四段弧 + 圆角漏色** —— 原用 `drawBehind`，画在不透明 `Surface` **之下**，
+   只有 `Stroke` 外溢的半像素在四个圆角外侧露出来。真机两个现象同源：横屏"工具栏有边框"、
+   竖屏白底"圆角漏出主题色"。改成外层 `Box` + 描边层与外壳**同级、后绘制**（`Modifier.border`），
+   描边层用 `matchParentSize()` 贴外壳。⚠ 改动中一度把调用方的 `modifier` 挂到外层 Box、
+   外壳只按内容自适应，导致玻璃档没铺满——`LiquidGlassToolbarTest.surfaceAlphaStaysTranslucent`
+   当场抓住（玻璃门有效性的又一次实证）。
+3. **启动录制重置工具栏滚动位置** —— 原先在进入录制时 `scrollTo(0)`，属于多余动作：录制态
+   本就不渲染滚动区（被三键接管），位置既看不见也不会被改；回零等于把用户为够到某个功能
+   刚建立的方位丢掉。已移除（只保留退出时的隐藏位复位）。
+4. **X 打勾过渡突兀** —— 图标有交叉缩放，但三键的**容器色是 `if` 瞬间切换**的。已改为
+   `animateColorAsState`（`RECORD_KEY_COLOR_MS = 180`，三键共用），底色先铺开、图标再翻过来。
+
+**横屏描边形态**：横屏的 `ToolbarCapsule` 是 48dp 宽满高竖列，1dp 描边套上去形似"给整列画外框"
+（用户问"是有意设计吗"）。拍板横屏不画，参数名从 `recording` 改为 `showRecordingRing`
+（语义是"要不要画"而非"是否在录制"，避免横屏写 `= false` 时读成"横屏不录制"）。
+门 `LoopRecordingWiringTest.recordingRingIsPortraitOnly` 守两侧调用点（反向注入实测变红）。
+
+**2026-09-27 第二轮真机反馈（打点无反馈 + 过渡节奏）**
+
+用户口述四条：「脉冲描边去掉」「进度带是在哪里，没有看到」「打勾和 b 的背景过渡突兀，还有打勾应该
+需要比 b 的背景晚一点出现吧」「a-b 的选中的时间没有看到是选中哪哪一段，没有反馈」。
+
+**核心问题：打点过程中时间轴上什么都没有。** 根因两条叠加：
+① `ProgressTrack` 的 A-B 高亮只认 `controls.loopStartMs/EndMs`，而那是 `activeLoopRange`
+（按 Repeat 激活后才非空）——**草稿 A/B 从来没进过这条进度条**；
+② 录制不改变播放状态，控制层照旧 2 秒后自动隐藏，进度条连同任何区间信息一起消失。
+于是用户能见到区间反馈的唯一时机是「A+B → 按 X → 区间生效 → 再手动点画面唤出控制层」，
+中间全程无反馈。**修复**：把草稿接进 `ProgressTrack`（新增 `draftStartMs/draftEndMs/recording`
+三个形参），录制态画 alpha 0.28 高亮 + 两端 3dp 竖线，B 未打时高亮拉到当前播放位置。
+
+**为什么不做「录制期进度条常显」**：用户明确否掉（"2 不强制常显"）。宁可让反馈只在那 2 秒窗口
+和控制层被唤出时可见，也不要霸占画面。
+
+**顶部进度带整条删除**（用户："3 不要了"）。它的历史是：先被 `VideoPreview` 盖住（第一轮修好）、
+再被判定不如画在进度条上。删除后 `LoopRecordingPolicy.draftBand` 由进度条复用，
+**保持单一实现**——钳制与零宽保护只此一份（`tailMs < startMs` 退化成零宽而非负宽，
+负宽喂 `fillMaxWidth(fraction)` 会抛异常）。
+
+**过渡节奏**：底色 180→220ms，打勾图标**延后 80ms** 起（`RECORD_KEY_CHECKMARK_DELAY_MS`），
+且延迟只加在「变成打勾」方向——取消/离场是用户主动要走，延迟会显得黏。
+
+**本轮的两次自我纠错（都是门/装置问题，不是实现）**：
+① 新增的源码门 `draftRangeIsWiredIntoTheBottomProgressTrack` 首版用 `substringAfter("ProgressTrack(")`
+   切片，命中的是**函数签名**而非调用点，于是断言的是形参、报的是"调用点没传草稿"（实际传了）。
+   改用 `lastIndexOf`。
+② 新的像素门 `LoopDraftTrackRenderTest` 首版全图统计主色像素，读数出现 `idle(1244) > recording(708)`
+   的反向结果——差异被**中央播放键**（Replay/Pause 图标随状态变，像素差远大于草稿细带）盖过。
+   改为「录制独有的行」（idle 为 0、recording > 0 的行）判定，精确等于草稿高亮。
+   诊断方式：把逐行主色分布写到文件，直接看出真实差异在哪些 y 上。
+
+**2026-09-27 第三轮：「打勾 / B 底色过渡还是没处理好」——去网上取经，改回官方体系**
+
+用户四次反馈同一件事，前两次我只在**自造的数值**里调（180→220ms、加 80ms 延迟），都没解决。
+按项目既有做法（装置反复绿就对照公开权威实现）改为查官方规范，找到**两个真根因**，
+都不是"时长不对"，而是**用错了 API 的语义**。
+
+**根因一：`Color.Transparent` 是全透明的黑（决定性证据）**
+`Color.lerp` 是**逐通道**插值（反编译 `ui-graphics` 的 `ColorKt.lerp` 确认：转 Oklab 后
+red/green/blue/alpha 各走一次 `MathHelpersKt.lerp`）。而 `Color.Transparent` = (0,0,0,0)。
+于是从它过渡到浅紫 `primaryContainer`，中间帧会被"拖向黑"，读起来就是**先灰一下再变紫**。
+用项目测试基建跑实测（浅底合成后的眼睛所见）：
+
+| 进度 | 起始用 `Color.Transparent` | 起始用 `primaryContainer.copy(alpha = 0f)` |
+|---|---|---|
+| 0.3 | (190,189,191) 中立灰 | (248,244,255) 浅紫 |
+| 0.5 | (172,169,176) 暗灰 | (244,237,255) 浅紫 |
+| 0.7 | (178,172,187) 灰紫 | (240,231,255) 浅紫 |
+
+修正是**一行**：熄灭态改成同色相全透明。之前所有时长调整都动不了这个灰。
+
+**根因二：两枚图标同时交叉重叠（官方有明确禁令）**
+原本 `fadeIn(150) togetherWith fadeOut(150)` 同时跑，两枚图标在中间帧**各占一半透明度叠在一起**。
+M3 官方原文（`m3.material.io/styles/motion/transitions/applying-transitions`）：
+> "Fully fade out content before fading new content in. This avoids the overlap of partially
+> transparent elements resulting in distracting and messy frames."
+
+这正是用户说的"糊了一下"。官方 `AnimatedContent` 默认 spec 已经把这个处理对了：
+`fadeIn(tween(220, delayMillis = 90)) + scaleIn(0.92f, 同 delay)` togetherWith `fadeOut(tween(90))`
+——退出 90ms、进场延后 90ms，**旧的先全部淡出**。直接采用官方形状。
+同时 `initialScale` 从我自己写的 0.55 改回官方默认 **0.92**：0.55 在 20dp 小图标上是"弹进来"，
+幅度越大越像故障，图标切换需要的是几乎察觉不到的体积暗示。
+
+**根因三：颜色用了不对的运动类别**
+M3 把运动分两类：**spatial**（位置/旋转/尺寸，允许 overshoot）与 **effects**（颜色/透明度，
+不允许 overshoot）。我手写 `tween(220) + FastOutSlowInEasing` 两边不分，不符合规范。
+官方 token（反编译 `ExpressiveMotionTokens` 核对）：`FastEffects = damping 1.0 / stiffness 3800`、
+`FastSpatial = 0.6 / 800`。`dampingRatio = 1.0` 是临界阻尼 = 完全不 overshoot，正对 Effects 的要求。
+改用 `spring(dampingRatio = 1f, stiffness = 3800f)` 并注明出处。
+
+**⚠ 取不到官方 API 的坑（省后人一次编译失败）**：本项目解析到 material3 **1.4.0**（BOM 2026.08.00），
+其中 `MaterialTheme.motionScheme` 访问器、`MotionSchemeKeyTokens`、`MotionScheme.Companion`
+**全部标着 `internal`**，业务代码取不到（三条路都实测编译失败）。所以只能引用**数值**并注明 token 名，
+等上游转公开后换回 API 调用。取值时注意 `gradle/libs.versions.toml` 写的是 1.3.1、实际解析成 1.4.0——
+反编译要认**实际解析版本**（`./gradlew :app:dependencies`），否则会对着 1.3.1 的字节码下结论。
+
+**新增三条门**（都做了反向注入验证，逐个变红）：
+`recordKeyColorsNeverAnimateFromBareTransparent`（禁止裸 Transparent）、
+`colorSpecUsesOfficialNonOvershootingSpring`（禁止退回 tween、禁止 damping < 1）、
+`checkmarkSwapFadesOutFullyBeforeFadingIn`（退场必须在进场开始前结束 + 缩放幅度 0.92）。
+
+**2026-09-27 第四轮：真机报障「只显示 b / 只显示 a」——把"内容"和"底色"一起淡掉了**
+
+用户上传两张真机截图：「图一是刚录制，只显示 b。图二是选中 a 点，只显示 a，逻辑有问题」。
+**根因不是布局错位**（三键位置 A 左、X 中、B 右都正确），而是我上一轮为消除"灰色中间态"
+做的修改**矫枉过正**，把两件不同的事一起改掉了：
+
+1. **内容色也被淡成了全透明**。上一轮为了不让 `Color.Transparent`（透明黑）带来的灰，
+   把熄灭态一律改成 `litContainer.copy(alpha = 0f)`——**包括字母/图标的 contentColor**。
+   结果未点亮的 A、X 字母完全透明、在界面上**彻底消失**。
+2. **B 因为 `enabled = false` 走了 Compose 默认禁用色**（`disabledContainerColor` =
+   实心 `surfaceVariant` 灰圆），反而成了三键里**唯一清楚可见**的一颗。
+
+两个现象合起来就是用户看到的："刚录制只显示 b"（只有灰 B 显形）、
+"选中 a 只显示 a"（A 点亮后 X/B 仍全透明）。
+
+**关键教训（一句话）**：**底色可以是透明的，但内容永远必须可见**。
+把两者绑在一起"一起淡"，就会做出"键消失"的界面。
+
+**修正**：
+- contentColor 两端都改回**不透明**色（点亮 `onPrimaryContainer` / 未点亮 `onSurfaceVariant`）。
+- 未点亮底色改用**可见的浅底片** `surfaceContainerHighest`，不再用全透明。
+  依据是本项目既有惯例 `ui/theme/ChoicePill.kt`："纯透明的话在浅色卡面上只剩文字，
+  成排看像散落的文字而不是一组选项"——三键是一组选择控件，同理。
+  附带好处：两端底色都不透明，彻底绕开"从透明黑出发经过灰"那一类问题。
+- **B 的禁用态不做额外淡化，与 A/X 的未点亮态完全一致**。两次都错在"要让用户看出 B 不能点"
+  这个念头上：先用默认禁用色 → 实心灰圆太抢眼；再改用 `DisabledAlpha = 0.38f` 淡化 →
+  字母变成极淡的灰，看着像"B 没了"。症结是我把 B 的禁用当成了独立的视觉状态，
+  但它**不是**：B 的可用性完全由 A 决定，A 打上后 B 立刻点亮，这是 0.3 秒内就消失的中间态，
+  不配一套专属外观。"还不能点"由 `.enabled = false` 的不可点击行为本身表达。
+  （`DisabledAlpha` 是给"整块区域明显不可用"的场景，如设置页整段置灰，不适用于同组控件里的一个。）
+- **必须显式把禁用槽指向同一组动画值**（`disabledContainerColor = container` 等），
+  否则 Compose 在 `enabled = false` 时套默认灰盖掉动画——**正是那颗灰 B 的成因**。
+
+**实测读数（临时探针取真实像素）**：
+| 键 | 修复前深色像素 | 修复后 | 修复前最暗亮度 | 修复后 |
+|---|---|---|---|---|
+| A | 142 | 142 | 0.28 | 0.28 |
+| X | 192 | 192 | 0.28 | 0.28 |
+| B | **0（不可见）** | **193** | **0.67（淡灰）** | **0.28** |
+
+底色实测：修好后三键均为 `E6E0E9`（带紫的浅底）；注入默认禁用色时 B 变 `D9D9D9`
+（**纯中性灰**，R=G=B）——正是截图里那颗格格不入的灰 B。
+
+**新增/加固门（`LoopRecordingToolbarTest`，均为真实像素门）**：
+`allThreeKeysAreVisibleBeforeAnyDraftIsMarked`（三键都必须有深色墨）、
+`lightingUpADoesNotHideTheOtherTwoKeys`（守形态二）、
+`disabledKeySharesTheExactSameBaseColorAsTheOthers`（守形态一）。
+前两条反向注入（contentColor 退回 alpha 0）**均变红**；第三条注入（去掉禁用槽接管）变红。
+
+**⚠ 一次弱门教训（值得记）**：该门首版写成"三键**底色亮度**极差 < 0.06"，
+结果**注入缺陷后仍然通过**——实测注入态 `a=0.889 x=0.889 b=0.851`，极差仅 **0.039**。
+原因是浅色主题下 M3 默认的 `disabledContainerColor` 本身就淡，**亮度差不足以区分**。
+改成**精确比对色值**（`b == a && b == x`）后才有区分力。
+**教训：判定"两个颜色是不是同一个"时，亮度/近似阈值会让门失去区分力，必须精确比对；
+且新写的门必须反向注入验证，否则可能是个恒真的假门。**
