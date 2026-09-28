@@ -180,6 +180,8 @@ internal fun ControlDrawerPanel(
     // 视频排序：正在改名的身份（按身份存，不是格位——改名对象不能随拖拽漂移）
     var renamingId by remember { mutableStateOf<String?>(null) }
     var renameDraft by remember { mutableStateOf("") }
+    /** 该路进入重命名时的**默认名**；保存时若与草稿相同，说明用户没改，按「恢复默认」写入空串。 */
+    var renameDefault by remember { mutableStateOf("") }
     var stepDraft by remember { mutableStateOf(stepMs.toString()) }
     RecompositionProbe.hit("panel")
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -336,10 +338,12 @@ internal fun ControlDrawerPanel(
                 loopRanges.forEachIndexed { index, loop ->
                     val isActive = index == activeLoopIndex
                     var targetMenu by remember(loop) { mutableStateOf(false) }
-                    // 按身份找名字，不按下标算：改顺序后「视频 N」的 N 必须跟着身份走，
-                    // 否则用户把某路拖到别处后，这里会显示成另一路的名字
+                    // 目标标签：按**身份**取名字（不按下标算）；身份在本次会话里查不到
+                    // （如新会话路数变少，老循环指向已不存在的 video-2）即视为「整体」，
+                    // 与 `loop.target == null` 同一条路径——不得把内部键当名字印出来。
+                    // 执行侧（MainActivity 的循环回跳）用同一条判据，两侧必须一致。
                     val targetLabel = loop.target
-                        ?.let { id -> videos.firstOrNull { it.id == id }?.displayLabel() ?: id }
+                        ?.let { id -> videos.firstOrNull { it.id == id }?.displayLabel() }
                         ?: "整体"
                     Column(Modifier.fillMaxWidth()) {
                         Row(
@@ -559,8 +563,14 @@ internal fun ControlDrawerPanel(
                     videos = videos,
                     onMoveVideo = onMoveVideo,
                     onRenameRequest = { video ->
+                        // 预填**列表里显示的名称**：已重命名用自定义名，未命名用默认名（文件名）。
+                        // 曾无条件填 `customName.orEmpty()` → 未命名时输入框空白，用户得照着
+                        // 列表重打一遍（用户报障：「未经过重命名的视频进去重命名不应该显示默认名吗」）。
+                        // 判定抽在 renameInitialDraft 里便于直测（见该函数 KDoc）。
+                        val duplicateCount = orderListDuplicateCounts(videos).getValue(video.id)
                         renamingId = video.id
-                        renameDraft = video.customName.orEmpty()
+                        renameDefault = video.orderListLabel(duplicateCount)
+                        renameDraft = renameInitialDraft(video, duplicateCount)
                     },
                 )
             }
@@ -577,13 +587,15 @@ internal fun ControlDrawerPanel(
                 OutlinedTextField(
                     value = renameDraft,
                     onValueChange = { renameDraft = it },
-                    placeholder = { Text("留空则恢复默认「视频 N」", style = MaterialTheme.typography.bodySmall) },
+                    placeholder = { Text("留空则恢复默认名", style = MaterialTheme.typography.bodySmall) },
                     singleLine = true,
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    onRenameVideo(videoId, renameDraft)
+                    // 草稿仍等于默认名 → 用户没改，写空串（= 未命名，各处按默认名显示）。
+                    // 判定抽在 renameValueToPersist 里便于直测（见该函数 KDoc）。
+                    onRenameVideo(videoId, renameValueToPersist(renameDraft, renameDefault))
                     renamingId = null
                 }) { Text("保存") }
             },
@@ -841,6 +853,8 @@ private fun VideoOrderList(
     val rowHeight = VideoOrderRowHeight * density.fontScale.coerceIn(1f, 1.5f)
     val rowPx = with(density) { rowHeight.toPx() }
     val reducedMotion = rememberReducedMotion()
+    // 同名判重必须看整份列表：逐行算不出「有几路同名」，故在容器层算一次
+    val orderDuplicateCounts = orderListDuplicateCounts(videos)
 
     // 拖动态：拖的是**身份**（不是下标）——顺序在拖动中实时变化，下标会跟着漂
     var draggedId by remember { mutableStateOf<String?>(null) }
@@ -929,7 +943,9 @@ private fun VideoOrderList(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        "${slot + 1}. ${video.displayLabel()}",
+                        video.orderListLabel(
+                            duplicateCount = orderDuplicateCounts[video.id] ?: 1,
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

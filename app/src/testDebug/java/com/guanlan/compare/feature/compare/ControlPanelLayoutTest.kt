@@ -27,6 +27,7 @@ import com.guanlan.compare.session.LoopRange
 import com.guanlan.compare.session.VideoDisplayOrder
 import com.guanlan.compare.ui.theme.VideoCompareTheme
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -200,10 +201,12 @@ class ControlPanelLayoutTest {
     private fun ControlDrawerPanelReorderable(
         videos: List<CompareVideo>,
         onMoveVideo: (Int, Int) -> Unit,
+        onRenameVideo: (String, String) -> Unit = { _, _ -> },
     ) {
         ControlDrawerPanel(
             videos = videos,
             onMoveVideo = onMoveVideo,
+            onRenameVideo = onRenameVideo,
             stepMs = 5_000L,
             stepMode = StepMode.TIME,
             stepFrames = 1,
@@ -312,7 +315,9 @@ class ControlPanelLayoutTest {
         composeRule.onNodeWithText("视频排序").performClick()
         composeRule.waitForIdle()
 
-        val row = boundsOf("1. 视频 1")
+        // 排序列表改按**文件名**显示（已去掉位置序号），取行也按文件名。
+        // 测试数据 metadata.displayName = "sample-N.mp4" → 列表文案 "sample-N"。
+        val row = boundsOf("sample-0")
         composeRule.mainClock.autoAdvance = false
         composeRule.onRoot().performTouchInput {
             down(androidx.compose.ui.geometry.Offset(row.center.x, row.center.y))
@@ -362,9 +367,10 @@ class ControlPanelLayoutTest {
         composeRule.onNodeWithText("视频排序").performClick()
         composeRule.waitForIdle()
 
-        // 行文案是「序号. 名称」，序号随位置变；要追踪**身份**（视频 1）就得按名称子串取。
+        // 列表按**文件名**显示，故按文件名追踪身份：sample-N 恒指身份 video-N，
+        // 无论它被拖到第几格（这正是「跟文件、不跟位置」）。
         fun topOf(identity: Int): Float =
-            composeRule.onAllNodesWithText("视频 ${identity + 1}", substring = true)[0]
+            composeRule.onAllNodesWithText("sample-$identity", substring = true)[0]
                 .fetchSemanticsNode().boundsInRoot.top
 
         val v1Start = topOf(0)
@@ -444,7 +450,8 @@ class ControlPanelLayoutTest {
         composeRule.onNodeWithText("视频排序").performClick()
         composeRule.waitForIdle()
 
-        val centers = (1..4).map { n -> boundsOf("$n. 视频 $n").center.y }
+        // 列表已无位置序号，按文件名逐行取（sample-0..sample-3 各唯一，不会歧义命中）
+        val centers = (0..3).map { n -> boundsOf("sample-$n").center.y }
         centers.zipWithNext().forEachIndexed { index, (a, b) ->
             val gapDp = with(composeRule.density) { (b - a).toDp().value }
             assertTrue(
@@ -455,14 +462,18 @@ class ControlPanelLayoutTest {
     }
 
     /**
-     * 门：排序列表必须按**显示序**渲染 —— 传入已排序的 videos 时，
-     * 行内序号文案必须与列表顺序一致（1. 视频 X、2. 视频 Y ...）。
-     * 若实现改成「按身份下标自增显示」，把这路拖到首位后会显示成别的编号。
+     * 门：排序列表必须按**传入顺序**（= 显示序）自上而下排，且行文案取**文件名**。
+     *
+     * 判据用**纵向次序**（y 坐标）而不是「文本存在」：存在性只能证明文案渲染了，
+     * 证明不了「第 1 行是它」。反转传入后要求 sample-3 在 sample-0 之**上**；
+     * 若实现按身份下标自增排（或忽略列表顺序），此断言必红。
+     *
+     * 反向实验：把 `videos.forEachIndexed` 换成 `videos.sortedBy { it.id }` → 门变红。
      */
     @Test
     @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
-    fun videoOrderRowsFollowListOrderNotIdentityNumber() {
-        val reordered = videos(4).reversed() // 身份 4,3,2,1 顺序装配
+    fun videoOrderRowsFollowListOrderAndShowFileName() {
+        val reordered = videos(4).reversed() // 身份 3,2,1,0 顺序装配
         composeRule.setContent {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
@@ -473,9 +484,13 @@ class ControlPanelLayoutTest {
         composeRule.onNodeWithText("视频排序").performClick()
         composeRule.waitForIdle()
 
-        // 第 1 行应是身份 video-4（"1. 视频 4"），第 4 行是 video-1
-        composeRule.onNodeWithText("1. 视频 4").assertExists()
-        composeRule.onNodeWithText("4. 视频 1").assertExists()
+        val first = boundsOf("sample-3")
+        val last = boundsOf("sample-0")
+        assertTrue(
+            "列表必须按传入顺序（显示序）排：反转后 sample-3 应在 sample-0 之上，" +
+                "实际 top(sample-3)=${first.top} top(sample-0)=${last.top}",
+            first.top < last.top,
+        )
     }
 
     /**

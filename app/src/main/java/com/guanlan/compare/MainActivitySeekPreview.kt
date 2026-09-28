@@ -6,6 +6,7 @@ import androidx.lifecycle.lifecycleScope
 import com.guanlan.compare.analysis.SeekPreviewExtractor
 import com.guanlan.compare.analysis.SeekPreviewKey
 import com.guanlan.compare.playback.SourceRole
+import com.guanlan.compare.session.VideoDisplayOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -17,8 +18,18 @@ import kotlinx.coroutines.withContext
  * 状态所有权仍在 MainActivity：这里只放行为，字段与状态机不搬家。
  */
 
-internal fun MainActivity.previewSourceSeek(sourceId: String, positionMs: Long) {
-    val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return
+/**
+ * 某**身份**在当前位置的显示编号（1 起）。
+ *
+ * 显示序里查不到该身份（数据不一致）时回落到身份序号 + 1，保证不会出「视频 0」这种文案。
+ */
+internal fun MainActivity.displayPositionOfIdentity(identity: Int): Int {
+    val order = VideoDisplayOrder.normalize(displayOrder, selectedUris.size)
+    val slot = order.indexOf(identity)
+    return if (slot >= 0) slot + 1 else identity + 1
+}
+
+internal fun MainActivity.previewSourceSeek(sourceId: String, positionMs: Long) {    val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return
     val uri = selectedUris.getOrNull(index) ?: return
     sourceSeekPreviewSource = sourceId
     showSourceSeekPreview = true
@@ -29,7 +40,9 @@ internal fun MainActivity.previewSourceSeek(sourceId: String, positionMs: Long) 
             else -> role.label
         }
     } ?: videoNames.getOrNull(index)?.takeIf(String::isNotBlank)
-        ?: "视频 ${index + 1}"
+        // 「视频 N」的 N = **显示位置**（拖序后第几格就是几），不是导入下标：
+        // 与画面徽章、检查页用同一套编号，否则同一路在三处显示不同数字。
+        ?: "视频 ${displayPositionOfIdentity(index)}"
     // 缓存命中立即显示，拖过的位置秒出预览，不等异步提取
     seekPreviewCache.get(SeekPreviewKey.from(listOf(uri.toString()), positionMs))?.let { sourceSeekPreview = it }
     seekPreviewRequests.trySend(

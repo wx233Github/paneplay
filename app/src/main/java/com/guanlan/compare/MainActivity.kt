@@ -1704,9 +1704,9 @@ class MainActivity : ComponentActivity() {
                         // 这样渲染层与各消费点（偏移/音量/标记/循环按 id 取）无需感知排序。
                         videos = VideoDisplayOrder
                             .normalize(displayOrder, selectedUris.size)
-                            .mapNotNull { identity ->
-                                val uri = selectedUris.getOrNull(identity) ?: return@mapNotNull null
-                                val player = players.getOrNull(identity) ?: return@mapNotNull null
+                            .mapIndexedNotNull { slot, identity ->
+                                val uri = selectedUris.getOrNull(identity) ?: return@mapIndexedNotNull null
+                                val player = players.getOrNull(identity) ?: return@mapIndexedNotNull null
                                 val sourceId = "video-$identity"
                                 CompareVideo(
                                     sourceId, uri, player, sourceId == referenceSource,
@@ -1714,6 +1714,9 @@ class MainActivity : ComponentActivity() {
                                     sourceRoles.getOrElse(identity) { SourceRole.REF },
                                     liveBitrateBps = liveBitrateBps[sourceId],
                                     customName = videoNames.getOrNull(identity)?.takeIf(String::isNotBlank),
+                                    // 编号 = **当前位置**（slot+1），不是身份序号：排序后第几格就是视频几。
+                                    // 唯一的写入点——身份与位置在这里完成换算，其余显示点只读该字段。
+                                    displayNumber = slot + 1,
                                 )
                             },
                         onMoveVideo = { fromSlot, toSlot ->
@@ -2890,7 +2893,13 @@ class MainActivity : ComponentActivity() {
                 }
                 // A-B 循环：手动激活后才生效；回跳不拉异步路（拍板：独立路不受全局循环影响）
                 val activeLoop = activeLoopRange
-                val loopTarget = activeLoop?.target
+                // 目标失效（身份在本会话里不存在，如新会话路数变少）一律按**整体**处理：
+                // 与界面同一条判据（ControlDrawerPanel 那边查不到即显示「整体」）。
+                // ⚠ 曾只判 `playerFor(...) != null`，失效时静默什么都不做，
+                // 而界面显示「整体」→ 用户以为在整体循环、实际循环没动。
+                val loopTarget = activeLoop?.target?.takeIf { id ->
+                    id.substringAfterLast('-').toIntOrNull()?.let { it in selectedUris.indices } == true
+                }
                 if (isPlaying && !seekApplying && activeLoop != null) {
                     if (loopTarget == null) {
                         // 整体循环：逻辑轴到终点→全局回跳

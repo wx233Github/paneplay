@@ -1256,3 +1256,56 @@ M3 把运动分两类：**spatial**（位置/旋转/尺寸，允许 overshoot）
 改成**精确比对色值**（`b == a && b == x`）后才有区分力。
 **教训：判定"两个颜色是不是同一个"时，亮度/近似阈值会让门失去区分力，必须精确比对；
 且新写的门必须反向注入验证，否则可能是个恒真的假门。**
+
+## 2026-09-26 「视频 n 不跟排序变」：编号改按显示位置算
+
+**报障**：用户拖完序后问「视频的顺序调换了，但是视频 n 还是不变，是不是有点怪」。
+
+**原因**：`CompareVideo.displayLabel()` 从 `id`（`"video-N"`）反解编号，而 `id` 是**身份**
+（按导入下标派生）——排序只改 `displayOrder` 座位表，身份不动，于是画面徽章、检查页、
+循环目标的编号全都停在导入时的值上。
+
+**修法（用户拍板）**：
+- `CompareVideo` 增加 `displayNumber`，由装配方在 `MainActivity` 的
+  `videos = VideoDisplayOrder.normalize(...).mapIndexedNotNull { slot, identity -> ... }`
+  写入 `slot + 1`。**身份与位置的换算只在这一处**，其余显示点只读该字段。
+- `displayNumber == 0`（测试构造等未填）回落身份编号，保证旧调用点不出「视频 0」。
+- **排序列表改显示文件名**（`orderListLabel`）：列表若显示「视频 N」，拖完序会出现
+  「1. 视频 4」这种两个数字打架的行。同名（同一文件导入两次）按**身份序号**补后缀
+  「(2)」「(4)」——用身份而非位置，拖动后后缀不变。文件名不同时不出现数字。
+- 其余位置（画面徽章、检查页、偏移行、循环目标下拉、seek 预览）保持「视频 n」，n 自动跟位置。
+- `MainActivitySeekPreview` 的预览标签原是 `index + 1`，改用
+  `displayPositionOfIdentity(index)` 从座位表反查位置。
+  ⚠ `SeekPreviewExtractor` 内 `labels.getOrElse { "视频 ${index + 1}" }` 两处兜底**未改**：
+  调用方恒传等长 labels（单路），该分支不可达，属既有防御性代码。
+
+**循环目标的两侧一致性（本轮一并修）**：
+目标存身份键，失效（身份在本次会话不存在，如新会话路数变少）时界面原来会**把内部键当名字印出来**
+（显示 `video-2`），而执行侧 `playerFor(...) != null` 判断失效后静默什么都不做——用户以为在整体循环、
+实际循环没动。现两侧统一为「查不到即整体」：界面显示「整体」，执行走整体回跳。
+替换视频（`replaceSingleVideo`）只换格位内容、**身份键不变**，故不清空循环目标，目标继续跟着那一格。
+
+**门**：新增 `VideoDisplayNumberTest`（8 用例）锁「编号跟位置、绑定跟身份、同名消歧、
+无文件名不空白」；反向实验把 `videoNumberLabel()` 改回按身份算 → 两条核心断言精确变红。
+`ControlPanelLayoutTest` 里 4 条依赖旧文案（`"1. 视频 1"`）的门同步改写：取行改按文件名，
+其中「列表按显示序排」由「文本存在」升级为**纵向次序**判据（存在性证明不了第 1 行是它）。
+
+### 补一轮：重命名对话框未预填默认名（2026-09-28）
+
+**报障**：用户问「视频排序的未经过重命名的视频，进去重命名不应该显示默认名吗」。
+
+**原因**：`renameDraft = video.customName.orEmpty()` —— 未命名时是空串，输入框只有 placeholder，
+用户得照着列表里的名字从零重打一遍。
+
+**修法**：预填**列表里显示的名称**（`renameInitialDraft`）；保存时若草稿与默认名一致
+（= 用户没改）写空串，而不是把默认名固化进 `videoNames`（`renameValueToPersist`）。
+固化会留下「假自定义名」：以后改默认名规则时它们不跟着变，会话存档里还多一堆冗余字符串。
+
+**装置坑（本轮的主要成本，记下来免得再踩）**：`AlertDialog` + `OutlinedTextField` 在
+Robolectric 下**无法进入 idle** —— 光标闪烁是无限动画。开/关 `mainClock.autoAdvance`
+两种姿态都试过：关掉后 `waitForIdle` 超时（60s，AppNotIdleException），
+推进时间后 `waitForIdle` 依旧超时，对话框关闭后同样卡住。
+判据还试过 `onNodeWithText`（命中的是列表行，缺陷态照样绿）、`isDialog()`（面板不是 Dialog 宿主，
+恒不匹配）、`onAllNodesWithText` 计数（正常态只有 1 处，文本框内容不在 Text 节点里）。
+**结论：不要把这条判据压在 UI 上**，改为把判定抽成 `renameInitialDraft` / `renameValueToPersist`
+两个纯函数直测（UI 只调用）。反向实验：两函数各注入缺陷态 → 两条门精确变红。

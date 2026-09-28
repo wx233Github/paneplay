@@ -299,17 +299,101 @@ data class CompareVideo(
      * （每次白费约 2.2 秒扫描）。
      */
     val customName: String? = null,
+    /**
+     * **显示编号**（1 起），由装配方按**显示位置**写入——排序后第几格就是视频几。
+     *
+     * 为什么不在这里用 `id` 反解：`id` 是**身份**（"video-N" 按导入下标派生），
+     * 排序后与显示位置不再相等。在这里反解会让画面、检查页、循环目标的编号
+     * 停在旧值上（用户报障：「顺序调换了，但视频 n 还是不变」）。
+     *
+     * `0` = 未填（测试构造等），此时回落按身份算，保证旧调用点不炸。
+     */
+    val displayNumber: Int = 0,
 )
 
 /**
- * 显示用名称：自定义名优先，回落「视频 N」（N 是**身份**序号，不随显示顺序变）。
+ * 显示用名称：自定义名优先，回落「视频 N」。
  *
- * 用身份序号而非格位序号：改顺序不该让某一格的默认名跟着换人，否则用户看到的
- * 「视频 3」会随拖动漂移，和别处（检查页、格上标签）的编号也对不上。
+ * N 取 [CompareVideo.displayNumber]，即**当前位置**的编号；装配方未填（0）时才退回按身份算。
  */
 internal fun CompareVideo.displayLabel(): String =
     customName?.takeIf { it.isNotBlank() }
-        ?: "视频 ${id.substringAfterLast('-').toIntOrNull()?.plus(1) ?: 1}"
+        ?: videoNumberLabel()
+
+/** 序号文案（「视频 3」），不含自定义名。 */
+internal fun CompareVideo.videoNumberLabel(): String =
+    "视频 ${if (displayNumber > 0) displayNumber else identityNumber()}"
+
+/** 身份序号（1 起）：从 "video-N" 反解，**与显示位置无关**，仅作 displayNumber 缺省时的兜底。 */
+private fun CompareVideo.identityNumber(): Int =
+    id.substringAfterLast('-').toIntOrNull()?.plus(1) ?: 1
+
+/**
+ * **排序列表专用**名称：自定义名优先，其次文件名（去扩展名），最后「视频 N」。
+ *
+ * 为什么这里的回落要带文件名：排序列表里若显示「视频 N」，拖完序会出现
+ * 「1. 视频 4」这种两个数字打架的行（用户明确要求改掉），故列表改按文件辨认。
+ *
+ * 同名消歧：同一文件可被导入两次（导入不去重），两行文件名完全一样、无法区分要拖哪个。
+ * 此时按**导入次序**（身份序号）补后缀「(2)」「(4)」——用身份而非当前位置，
+ * 拖动后后缀不变，不会一边拖一边改数字。文件名不同时完全不出现数字。
+ *
+ * [duplicateCount] 为该文件名在本次会话内的总出现次数，>1 才补后缀。
+ */
+internal fun CompareVideo.orderListLabel(duplicateCount: Int): String {
+    customName?.takeIf { it.isNotBlank() }?.let { return it }
+    val fileName = orderListBaseName()
+    // 没有文件名可辨（元数据未就绪）时仍回落编号，否则会出现两行空白
+    val base = fileName ?: "视频 ${if (displayNumber > 0) displayNumber else identityNumber()}"
+    return if (duplicateCount > 1 && fileName != null) "$base (${identityNumber()})" else base
+}
+
+/**
+ * 排序列表里用于**判重**的名称键：自定义名优先，其次文件名（去扩展名）。
+ *
+ * 无自定义名也无文件名时返回 null（调用方回落编号，不参与判重）。
+ */
+internal fun CompareVideo.orderListBaseName(): String? {
+    customName?.takeIf { it.isNotBlank() }?.let { return it }
+    val name = metadata?.displayName ?: return null
+    return name.substringBeforeLast('.', name).trim().takeIf { it.isNotEmpty() }
+}
+
+/**
+ * 计算每条路在排序列表里的**同名出现次数**（按 [orderListBaseName] 分组），
+ * 供 [orderListLabel] 决定是否补消歧后缀。
+ *
+ * 传整份列表而不是让每行自己算：判重必须看到全部路，逐行算不出「有几路同名」。
+ */
+internal fun orderListDuplicateCounts(videos: List<CompareVideo>): Map<String, Int> {
+    val counts = mutableMapOf<String, Int>()
+    videos.forEach { video ->
+        val key = video.orderListBaseName() ?: return@forEach
+        counts[key] = (counts[key] ?: 0) + 1
+    }
+    return videos.associate { video ->
+        video.id to (video.orderListBaseName()?.let { counts[it] } ?: 1)
+    }
+}
+
+/**
+ * 重命名对话框的**初始草稿值**：已重命名用自定义名，未命名用列表里显示的默认名。
+ *
+ * 抽成纯函数是为了可直测：`AlertDialog` + `OutlinedTextField` 在 Robolectric 下因光标闪烁
+ * （无限动画）无法进入 idle，走 UI 断言的装置成本高且不稳（本轮实测两种时钟姿态都超时）。
+ * 「未命名要预填默认名」这条判据由本函数承担，UI 只负责调用它。
+ */
+internal fun renameInitialDraft(video: CompareVideo, duplicateCount: Int): String =
+    video.customName?.takeIf { it.isNotBlank() } ?: video.orderListLabel(duplicateCount)
+
+/**
+ * 重命名**保存时实际写入的值**：草稿与默认名一致（= 用户没改）写空串，否则写草稿。
+ *
+ * 写空串而非默认名，是为了不产生「假自定义名」：以后若改默认名规则（如文件名处理方式），
+ * 这些路会跟着新规则走；固化下来则不会，且会话存档里多一堆冗余字符串。
+ */
+internal fun renameValueToPersist(draft: String, defaultName: String): String =
+    if (draft.trim() == defaultName) "" else draft
 
 /** 同上，附角色后缀（「· 参考」等），用于格上标签与检查页。 */
 internal fun CompareVideo.displayLabelWithRole(): String =
