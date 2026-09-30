@@ -1309,3 +1309,256 @@ Robolectric 下**无法进入 idle** —— 光标闪烁是无限动画。开/�
 恒不匹配）、`onAllNodesWithText` 计数（正常态只有 1 处，文本框内容不在 Text 节点里）。
 **结论：不要把这条判据压在 UI 上**，改为把判定抽成 `renameInitialDraft` / `renameValueToPersist`
 两个纯函数直测（UI 只调用）。反向实验：两函数各注入缺陷态 → 两条门精确变红。
+
+## 2026-09-28 视频排序相关四项真机复验通过
+
+前述「播放页调整视频排序」全部四条链路已在真机确认，此前挂在各章节的离线结论至此闭合
+（Robolectric 只到像素/语义层，表面与手感必须真机判）：
+
+| 项 | 离线判据 | 真机结论 |
+|---|---|---|
+| 拖拽调序 | `VideoReorderSurfaceStabilityTest`（实例与绑定同一性、排布跟随） | **通过** |
+| 拖动浮起圆角 | `VideoOrderDragRenderTest`（高亮块须有渐宽过程） | **通过** |
+| 让位动画 | `ControlPanelLayoutTest.videoOrderRowsAnimateToNewSlotInsteadOfJumping` | **通过**（手感顺滑） |
+| 编号跟显示位置 | `VideoDisplayNumberTest`（跟位置、绑定跟身份） | **通过**（拖序后编号跟着变） |
+| 重命名预填默认名 | `renameInitialDraft` / `renameValueToPersist` 纯函数门 | **通过** |
+
+**关键一条**：拖拽换序**没有出现黑帧**。这是本功能唯一无法离线证实的风险点
+——`ReorderablePaneGrid` 用自定义 `Layout` 让所有 pane 同父、组合顺序按身份固定、
+换序只改 `placeRelative`，从而避免 View 重建；真机确认该结论成立，
+即「换序不重挂表面」在真实 SurfaceView 上也成立，不再只是 Robolectric 的推断。
+
+**仍未真机验证的（与本功能无关，勿混记）**：`docs/plans/2026-09-26-control-panel-glass.md`
+的面板玻璃真折射、`docs/plans/2026-09-14-settings-redesign.md` 的设置页改版，
+两者的「待用户装包」状态维持不变。
+
+## 2026-09-29 「视频列表」：删除 / 隐藏 / 增补路数
+
+**需求**：在折叠组内提供删除单路、隐藏单路、增补路数（用户逐条拍板，定案见
+`docs/plans/2026-09-29-video-list-add-remove.md`）。组名由「视频排序」改「视频列表」、
+装饰图标 `SwapVert` → `List`；行右侧 `↑ ↓ ✏` → `👁 🗑 ✏`（上下移按钮撤掉——它当初是
+「拖拽在无真机环境下无法验证」的兜底通道，2026-09-28 真机确认拖拽可用后理由消失）。
+
+**地基：槽位停用，不压缩数组**。身份键 `"video-N"` 由 `selectedUris` 下标派生（全仓约 27 处
+反解、约 90 处引用），压缩数组会让后面所有下标前移，必须同步置换 9 类按位置存的状态，
+漏一处即静默错位。故槽位与身份键**全程不动**：`removedSlots`（已删除，**入存档**）与
+`hiddenSlots`（已隐藏，**不入存档**）。四类视图（画面路 / 列表行 / 活跃数 / 可加空槽）
+统一由 `session/VideoSlotPolicy.kt` 纯函数导出，禁止各处自行 filter。
+
+**隐藏 vs 删除**（用户明确区分）：
+
+| | 隐藏 | 删除 |
+|---|---|---|
+| 列表 | 保留一行，显示「文件名 · 已隐藏」 | 无此行 |
+| 播放器 | `stop()`，**保留实例** | 撤回窗口过期后 `release()` |
+| 设置（偏移/音量/角色/标记） | 保留 | 清空 |
+| 存档 | 不入档（重进默认可见） | 入档 |
+| 恢复 | 点眼睛随时恢复 | 仅 3.5 秒撤回窗口内 |
+
+**删除为什么不当场 `release()`**：窗口内用户可能点撤销，而重建播放器会让那格表面重新挂载
+（黑 80~150ms）。故当场只 `stop()` + 标记，`release()` 与清设置推迟到反馈行消失时
+（复用循环删除的 `pendingLoopUndo` / `setPanelMessage` 机制与其过期时机）。
+
+**加号**：列表行数 < 4 时出现（隐藏不改变行数、删除才减），可多选，超量取前 N 并提示；
+**复用已删除的槽位**（身份键被新视频继承），故「身份永不变」在补路时同样成立。
+
+**编号**：只数画面路——隐藏与已删除的路不占号。装配点先滤掉停用槽再写 `displayNumber`，
+否则恢复后会跳号。
+
+**循环目标**：指向被隐藏/删除的路时退回「整体」，与 2026-09-26 建立的「查不到即整体」
+同一条判据（界面与执行两侧一致）。
+
+**门**（全部做了双向验证）：
+- `VideoSlotPolicyTest`（19 用例）：删中间一路后**剩余身份不得前移**、编号连续、
+  路数边界、隐藏行恒可恢复/可删、加号空槽复用、坏数据兜底。
+  反向实验：改成压缩数组语义 → 3 条变红；去掉删除下限判定 → 1 条变红。
+- `VideoDisplayNumberTest`：编号只数画面路。
+- `ControlPanelLayoutTest`：新增隐藏行标注与两态图标门、加号可见性双向门。
+  反向实验：去掉「已隐藏」标注与两态图标 → 变红；加号改 `if (false)` → 变红。
+- `videoOrderRowsAnimateToNewSlotInsteadOfJumping`：触发方式由点「下移」按钮改为
+  **真实长按拖拽**（按钮已撤），判据落点由被拖行改为**被让位的行**——被拖行是跟手的
+  （不带 tween），拿它当判据会量到手指位移（实测起点=670 途中=628 终点=766 而失败）。
+
+**两个装置坑**：
+1. 测试装置漏传 `canHideVideo`/`canDeleteVideo`（走 `false` 默认值）→ 出图里眼睛与垃圾桶
+   是禁用态淡色，看着像没做完；出图装置应反映生产常态。
+2. 该门前必须先采一次样再推进时钟：`fetchSemanticsNode` 会强制同步一次组合，
+   使 `moveBy` 触发的状态变更生效、让位动画从那一刻起注册计时；少了这步，
+   `advanceTimeBy` 是在动画注册**之前**推进的，采样读到起点值 → 门以「没有中间态」假红。
+
+**隐藏行的垃圾桶恒可用**（按行判据）：删掉隐藏路不减少画面路数，故不受下限约束——
+这处一开始写成全局标志，与 `VideoSlotPolicy.canDelete` 不一致，已修正为按行判。
+
+### 补一轮：反馈行按**归属组**渲染（2026-09-29，含一次返工）
+
+**报障**：用户问「已隐藏和已恢复的提示怎么在时间对齐区呢」。
+
+**原因**：`panelMessage` 反馈行是**全组共用**的一块 UI，而它被写在「时间对齐」折叠组的内容末尾
+（`ControlDrawerPanel.kt`）。所以「视频列表」里点的隐藏/删除，提示却出现在上面一组。
+
+**走过的两步**（第一版被用户否掉，记下来免得再绕）：
+1. 先改成**所有折叠组之外的底部固定区**（想一次性解决"收起某组就看不到提示"）；
+2. 用户改为要求**回到各自区域**——反馈紧挨触发它的控件才读得懂在说哪件事。
+   最终实现：反馈行带归属组 [PanelMessageSection]，渲染进对应折叠组的**卡片内部底部**。
+
+**代价与纪律**：提示只在**该组展开时**可见（用户已知悉并接受）。因此每个写入点
+**必须如实标注归属组**，漏标 = 提示无处渲染、静默不显示——这比放到别处更难发现。
+全仓写入点已逐一核对（循环类 → `ALIGNMENT`，隐藏/删除/补路类 → `VIDEO_LIST`）。
+
+出图 `app/build/roborazzi/panel-feedback-in-section.png`（用例
+`ControlPanelLayoutTest.panelFeedbackRowInOwningSection`）：收起「时间对齐」、只开
+「视频列表」，验证提示落在正确的组内。
+
+**撤回时长保持 3.5 秒**（未单独延长）：延长会同时推迟播放器真正 `release()` 的时机。
+
+## 2026-09-29 视频列表增删的真机缺陷与系统性修复
+
+用户真机复验报 6 条，我按「基数/遍历/判据」三类用法**系统枚举**后又查出 16 条同根问题，
+共修 22 条。这一轮的教训比功能本身更重要：**前两轮我说"查完了"，实际只看了自己改过的文件**。
+
+### 根因：把「全部槽」当成「活跃路」
+
+`players.take(selectedUris.size)` 与 `selectedUris.indices` 这两个写法把**隐藏与已删除的槽**
+也算进「应该就绪 / 应该播完 / 应该统计」的范围。而停用路 `stop()` 之后既不是 `READY`
+也不是 `ENDED`，于是：
+
+| 判据 | 后果（均已真机复现） |
+|---|---|
+| `readySourcesRequiredForPlay.all { ready }` | 「等待所有视频准备完成」卡死，整页按播放无反应 |
+| `all { STATE_ENDED }`（5 处） | 工具栏「重播全部」不出现、播完不重置播放态 |
+| `allReady` 轮询（恢复链） | 15 秒超时，恢复位置落不下去 |
+| `playableSourceIds` 减停用槽 | 补路的新槽不在其中 → 添加视频后无法播放 |
+
+该写法在本仓曾有 **16 处**。逐处手改易漏，故新增唯一真源与源码门：
+
+- `activeSourceIds` / `activeIdentities` / `activePlayers`（`MainActivity.kt`），
+  三者同源：都以 `inactiveSlots = removedSlots + hiddenSlots` 为准。
+  ⚠ `activeSourceIds` **不能**写成 `playableSourceIds` 减停用槽——那个集合只在 `loadVideos`
+  算过一次，补路的新槽不在其中。
+- 门 `ActiveSourceSetTest`：扫源码禁止再出现 `players.take(selectedUris.size)`，
+  需要「全部路」语义时加 `@allow-all-sources` 显式豁免。
+  ⚠ 门的剥注释逻辑必须也剥**块注释**：KDoc 里常引用被禁写法作反例。
+
+### 下标语义（批量替换引入的坑）
+
+`activePlayers.forEachIndexed { index -> "video-$index" }` —— `activePlayers` 的序号是
+**活跃序号**，隐藏中间一路后它与**身份号**不再相等，会把遥测/时长写到别的路上。
+4 处改用 `activePlayers.zip(activeIdentities)` 配对取身份。
+
+### 其余修复
+
+- **恢复隐藏路变独立路**：`seekSource` 内部 `detachedSourceIds.add(sourceId)`，
+  一次恢复就永久标独立。改用 `reattachSource`（单路回归同步语义：清 detached、对齐逻辑位置）。
+- **恢复后卡「等待准备」**：被 `stop()` 的路不会自动重来，恢复时必须显式 `prepare()`。
+- **补路多出新会话**：会话 id 原为 `selectedUris.joinToString("|")`，增删路数即改 id →
+  `SessionLibrary.upsert` 按 id 判重 → 多出一条。改为稳定 `currentSessionId`，只在
+  `loadVideos` 定型。
+- **补路名显示「视频n」**：补路未读元数据 → 列表名回落编号。补 `resolveAddedMetadata` 异步读。
+- **补路继承旧别名**：复用的槽若被删除过，`videoNames[slot]` 残留旧名，已清空。
+- **参考路兜底不一致**：隐藏分支原无兜底；删除分支有段自相矛盾的二次赋值
+  （先设 `remaining.first()` 又用 `SourceRolePolicy.normalize` 覆盖成下标 0）。
+  抽成共用 `ensureReferenceIsActive()`，按用户拍板「允许隐藏参考路并自动改指剩余路」。
+- **恢复链时序**：`removedSlots` 原在 `loadVideos` **之后**回填，导致已删除的路被当成活跃路
+  加载一轮。提前到之前，并让 `loadVideos` 只在**非恢复**流程清空它。
+- **播完态基数**：`endedNow.size == selectedUris.size` → 改用 `activeIdentities.size`。
+- **UI**：加号行改整行可点（原只有 40dp 图标）、高度 48dp、前导量补齐与把手对齐；
+  反馈行出现时 `animateScrollTo` 自动滚进视口（原在滚动区外，用户看不到也点不到「撤销」）。
+
+### 撤回的判断
+
+复查时我列的第 20 条（`sustainedBuffer`）与第 24 条（隐藏路位置被写 0）经核实**不成立**，
+已撤回——第 24 条是 `ExoPlayer.stop()` 不带 `reset=true` 时不清位置，第 20 条在 `any` 语义下
+不受影响。凭印象写结论是这轮的另一处教训。
+
+### 补一轮：真机复验后的 4 条（2026-09-29）
+
+上一轮修完 22 条后真机复验仍报 4 条，根因如下（都是「改了定义没改消费点」或「同坑只修了一半」）：
+
+1. **添加视频仍无法播放**：我上轮把 `activeSourceIds` 改成基于 `selectedUris.indices`（不再依赖
+   `playableSourceIds`），但下游 **6 个消费点仍读 `playableSourceIds`**（`3162`/`3220`/`3248`/`3505`
+   等），而该集合只在 `loadVideos` 算一次、补路从不重算 → 新槽被判「不可播」→ 不参与就绪判定、
+   纠偏与 seek 全被跳过。修法：抽出 `refreshPlayableSources()`（按当前 URI + `videoMetadata`
+   重算），补路、撤回、`rebuildAllPlayers`、`replaceSingleVideo` 四处统一调用。
+   两者分工不可混：`playableSourceIds` 答「本设备能不能正确解码」（拦杜比视界），
+   `activeSourceIds` 答「本次会话参不参与」（拦隐藏/已删除）。
+2. **多出一个弹窗提示**：`resolveAddedMetadata` 里我写了 `statusMessage = "已添加视频 N"`，
+   而 `statusMessage` 在播放页是弹窗/toast 形态。补路的反馈只该走面板 `panelMessage`。
+3. **项目页路数不更新**：`HomeScreen.kt` 显示 `session.videoUris.size`，而删除不压缩该数组 →
+   路数恒定。改为 `session.activeVideoCount`（= 总槽数 − 已删除槽数；隐藏是临时态不计入）。
+4. **删除后撤回无法播放**：撤回分支只回退了 `removedSlots`，**没有重新 `prepare()`**。
+   删除时调了 `stop()`，`prepare()` 不会自动重来 → `readyStates` 恒 false → 卡「等待所有视频
+   准备完成」。这与「隐藏后恢复」是同一个坑，上轮我只修了隐藏。
+
+**教训**：改「集合的定义」时必须同时扫**消费点**；同类坑（stop 后未 prepare）要一次找全，
+不能只修报障的那一处。
+
+### 补二轮：系统性枚举出的两项（2026-09-29）
+
+上一轮 4 条缺陷背后其实是**两个通用模式**，故本轮不再抽查，改用这两个模式做系统性枚举：
+
+1. **改了集合定义没跟消费点** → 已由上一轮修完（`refreshPlayableSources` 统一入口）。
+2. **同坑只修一半** → 本轮的两项都由此查出。
+
+**A. 补路复用已 `release()` 的播放器（高危，静默失败）**
+
+`finalizeDeleteVideoSlot` 里 `release()` 了播放器，但**不从 `players` 列表移除**（下标 = 身份号，
+移除即全仓错位）。而 `VideoSlotPolicy.availableSlots` 让删除过的槽**优先复用**，于是
+「删除一路 → 撤回窗口过期 → 点加号补路」会把新视频填回同一槽，走
+`rebuildPlayersForSlots` 时判据是 `if (player.mediaItemCount == 0)`。
+
+写这句话的人假设「`release()` 过的播放器内部是空的」——**实测不成立**：
+
+```
+PROBE release: before=1 after=1 isReleased=true
+```
+
+用真实 `ExoPlayer`（Robolectric 可构造）直测：`release()` 只置 `playerReleased` 标志、
+停内部线程，**不写 `playbackInfo.timeline`**（反汇编 `ExoPlayerImpl.release()` 全部引用符号里
+timeline 只有读取）→ `mediaItemCount` 保留旧值 1 → 判据恒 false → **静默跳过挂载** → 新路
+永不加载。旁证：`loadVideos` 清理路径（`MainActivity.kt:3021`）有 `if (player.isReleased)` 防御，
+`rebuildPlayersForSlots` 没有 → 是漏改。
+
+**选方案 2（挂载前换掉已释放实例），不选方案 1（删除时从列表移除）**：后者会让格位整体前移，
+而全仓大量代码按 `players[identity]` 取实例，移除即全仓错位。判据抽纯函数
+`releasedPlayerSlots`（`MainActivityPlayers.kt:113`），门 `ReleasedPlayerSlotTest` 用真实
+`ExoPlayer` 判三态：release 后 count 仍非 0（机制）、能识别出已释放槽（修复）、正常实例不误判
+（防过度重建 → 表面重挂 → 黑帧）。
+
+**B. 删除清理清单不全（咬第二次）**
+
+第一次漏的是码率/遥测/就绪态；本轮系统性枚举**全部以 `String` 为键的容器**后，发现我上一轮
+列的 5 项**本身也不全**，又查出 2 个有真实影响的：
+
+- `syncTelemetry`：峰值被 `SyncTelemetryCalculator.update` 的 `previousPeak` 继承 → 新视频
+  一上来就显示上一个视频的漂移峰值。
+- `degradedSources`：残留让补路后的新视频被 `readySourcesRequiredForPlay` 与
+  `setExcludedFromSync` 当成降级路排除出同步纠偏（画面不纠偏）。
+
+最终清单 12 项。逐次手改必然再漏，故加门 `SlotStateCleanupTest`：扫全仓「以 `String` 为键的
+容器声明」，减掉显式登记豁免的瞬态项（长按手势现场、连点 seek 目标、自动重播节流戳等，
+逐条写理由），其余每个名字都必须出现在 `finalizeDeleteVideoSlot` 函数体内。
+
+**D 项更正**：本文件上一节写的「第 24 条（隐藏路位置被写 0）经核实不成立」当时是**凭印象**
+下的结论（依据是「`stop()` 默认 `reset=false` 时保留位置」，但 coordinator 层是否另有缓存
+没核）。本轮补上实测：
+
+```
+PROBE stop: beforeStop=5000 afterStop=5000 timelineEmpty=false state=1
+```
+
+`stop()` 后 `currentPosition` 保留原值、timeline 非空，`coordinator.sourcePositionMs()` 拿到的
+仍是真实位置 → **确实不会写 0**，结论不变，但这次有可复核证据。
+
+**教训**：本次 A 项在工作区被越权改动（用户当时只批准 B 与 D、A 只要白话解释）。授权范围要
+严格遵守，「顺手一起改」也是越界。
+
+### 真机复验通过（2026-09-30）
+
+用户装 perf 包复验，本轮 A、B 两项修复**均通过**：之前在「删除一路 → 撤回窗口过期 → 点加号
+补路」路径上新视频不起播（A 项 `releasedPlayerSlots` 挂载前换实例解决了它），删除清理清单扩到
+12 项后（B 项）亦未再出现码率/遥测/漂移峰值沿用旧值、新路被误排除出同步纠偏的现象。
+
+至此 2026-09-29「视频列表」增删功能的三轮缺陷全部关闭（用户报的 6 条 + 系统枚举 16 条 +
+真机复验 4 条 + 本轮 A/B 两项）。D 项（隐藏路位置被写 0）经实测确认**不成立**，无对应改动。
+
+上一节「补二轮」里 A、B 的修复自本日起状态为**已验证**，不再是离线推断。

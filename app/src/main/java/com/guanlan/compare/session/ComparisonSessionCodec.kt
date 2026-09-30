@@ -46,6 +46,8 @@ object ComparisonSessionCodec {
         // videoNames 按身份存、displayOrder 是座位表；两者都允许空串（=未命名/自然顺序）。
         session.videoNames.joinToString(",") { it.encodeField() },
         session.displayOrder.joinToString(","),
+        // 已删除的槽位（身份序号）；空串 = 没有任何路被删除
+        session.removedSlots.joinToString(","),
     ).joinToString("|")
 
     fun decode(raw: String): ComparisonSession {
@@ -142,6 +144,12 @@ object ComparisonSessionCodec {
                 parts.getOrNull(offset + 35),
                 count = parts[offset].split(",").count(String::isNotEmpty),
             ),
+            // 追加槽位（offset+36）：老存档读不到 → 空表 → 没有任何路被删除
+            removedSlots = parts.getOrNull(offset + 36)
+                ?.split(",")
+                ?.filter(String::isNotEmpty)
+                ?.mapNotNull(String::toIntOrNull)
+                ?: emptyList(),
         )
     }
 

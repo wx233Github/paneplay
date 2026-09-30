@@ -247,7 +247,10 @@ private fun ProjectRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "${session.videoUris.size} 路 · ${session.markers.size} 个标记 · ${SessionPresentation.lastOpenedAt(session.updatedAtMs)}",
+                    // 「路数」= **活跃路数**（总槽数减已删除槽）：删除不压缩 videoUris，
+                    // 直接显示 videoUris.size 会让删掉一路后项目页路数不变（用户报障）。
+                    // 隐藏是临时态、不入档，故不计入。
+                    "${session.activeVideoCount} 路 · ${session.markers.size} 个标记 · ${SessionPresentation.lastOpenedAt(session.updatedAtMs)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

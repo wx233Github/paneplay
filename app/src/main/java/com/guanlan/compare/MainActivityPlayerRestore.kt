@@ -65,7 +65,7 @@ internal fun MainActivity.restorePositionAfterReload(positionMs: Long, detachedP
         // 超 5s 时旧窗口到点作废（1204 日志实锤：恢复从未落位、从 0 起播），5s 不够用
         val deadline = SystemClock.elapsedRealtime() + 15_000L
         while (SystemClock.elapsedRealtime() < deadline) {
-            val allReady = players.take(selectedUris.size).all { it.playbackState == Player.STATE_READY }
+            val allReady = activePlayers.all { it.playbackState == Player.STATE_READY }
             if (allReady) {
                 RuntimeLog.log("resume:seekTo pos=$positionMs detached=${detachedPositions.keys}")
                 // 独立路并入对齐链路：先登记落位目标，随下面 seekTo 同一拍派发。
@@ -82,7 +82,7 @@ internal fun MainActivity.restorePositionAfterReload(positionMs: Long, detachedP
         // 超时未落位：清掉暂存，否则之后所有 saveSession 都把这份过期快照写进磁盘。
         // 真落位失败才少见（15s 窗口）：日志留证，下次日志直接判定卡在哪
         RuntimeLog.log(
-            "resume:timeout pos=$positionMs states=${players.take(selectedUris.size).map { it.playbackState }}",
+            "resume:timeout pos=$positionMs states=${activePlayers.map { it.playbackState }}",
         )
         resumeStoredPositions = null
         resumeStoredDetached = null

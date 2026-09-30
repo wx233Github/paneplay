@@ -87,7 +87,27 @@ data class ComparisonSession(
      * 漏一处即静默错位（调音量作用到别的视频上）。座位表只多一层映射，身份不动。
      */
     val displayOrder: List<Int> = emptyList(),
-)
+    /**
+     * **已删除的槽位**（身份序号）：这些格不参与显示与播放，且其设置已清空。
+     *
+     * 为什么不压缩 [videoUris]：身份键 `"video-N"` 由下标派生，压缩会让后面
+     * 所有下标前移（同 [displayOrder] 的理由）。删除只记「这格不用了」，槽位与身份永不变。
+     *
+     * 与**隐藏**的区别：隐藏是临时态、**不入档**（重进会话默认全部可见），
+     * 且隐藏保留该路设置与播放器实例；删除是持久态，设置已清、播放器已释放。
+     * 四类视图（画面路/列表行/活跃数/可加空槽）统一由 `VideoSlotPolicy` 导出。
+     */
+    val removedSlots: List<Int> = emptyList(),
+) {
+    /**
+     * **活跃路数** = 总槽数 − 已删除槽数（隐藏是临时态、不入档，故不计入）。
+     *
+     * 项目库列表要显示它而不是 `videoUris.size`：删除不压缩 `videoUris`，
+     * 用后者会让删掉一路后路数显示不变（真机报障）。
+     */
+    val activeVideoCount: Int
+        get() = (videoUris.size - removedSlots.count { it in videoUris.indices }).coerceAtLeast(0)
+}
 
 data class ObservationMarker(
     val positionMs: Long,

@@ -27,7 +27,7 @@ object ReplayEntryPolicy {
      * 工具栏左固定键是否切到「重播全部」形态。
      *
      * 判据 must 与 `MainActivity.togglePlayback()` 里全播完分支的 `allEnded` 同源
-     * （`players.take(selectedUris.size).all { STATE_ENDED }`）——否则会出现
+     * （`activePlayers.all { STATE_ENDED }`）——否则会出现
      * 「按钮说重播、点下去却走起播」或反过来的错配。
      *
      * ⚠ `anySourcePlaying` 优先：播完态由位置循环汇聚，与播放态之间存在一拍延迟，

@@ -288,8 +288,13 @@ class ComparisonSessionCodecTest {
                 audioVolumePercent = 100L,
             ),
         )
-        // base 末尾已是「videoNames 空槽 | displayOrder 空槽」，去掉末尾空槽再填顺序
-        fun withOrder(order: String): String = base.substringBeforeLast("|") + "|" + order
+        // base 末尾三个槽依次是「videoNames 空 | displayOrder 空 | removedSlots 空」，
+        // 故要替换**倒数第二个**槽（displayOrder），不能只去掉最后一个（那是 removedSlots）。
+        fun withOrder(order: String): String {
+            val parts = base.split("|").toMutableList()
+            parts[parts.size - 2] = order
+            return parts.joinToString("|")
+        }
 
         // 合法：原样保留（不能被「归一化」清掉，那会让排序功能失效）
         assertEquals(listOf(2, 0, 1), ComparisonSessionCodec.decode(withOrder("2,0,1")).displayOrder)

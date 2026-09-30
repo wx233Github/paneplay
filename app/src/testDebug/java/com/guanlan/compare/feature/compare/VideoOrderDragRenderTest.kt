@@ -147,7 +147,7 @@ class VideoOrderDragRenderTest {
         }
         // 折叠默认展开的「时间对齐」，避免同名文案干扰取行
         composeRule.onNodeWithText("时间对齐").performClick()
-        composeRule.onNodeWithText("视频排序").performClick()
+        composeRule.onNodeWithText("视频列表").performClick()
         composeRule.waitForIdle()
 
         val row = composeRule.onAllNodesWithContentDescription("长按拖动排序")[0]

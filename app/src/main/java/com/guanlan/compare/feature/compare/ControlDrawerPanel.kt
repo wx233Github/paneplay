@@ -4,10 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.offset
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.runtime.key
 import com.guanlan.compare.ui.theme.LocalUnselectedPillAlpha
 import com.guanlan.compare.ui.theme.PanelTextHaloAlpha
@@ -15,6 +12,7 @@ import com.guanlan.compare.ui.theme.withTextHalo
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
@@ -38,7 +36,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -60,6 +62,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import com.guanlan.compare.ui.theme.rememberReducedMotion
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import com.guanlan.compare.diagnostics.RecompositionProbe
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.HorizontalDivider
@@ -77,6 +81,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -117,15 +123,48 @@ internal val RESIZE_MODE_OPTIONS: List<Pair<Int, String>> = listOf(
     androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "裁剪",
 )
 
+/**
+ * 面板反馈行的**归属组**：提示渲染在触发它的那个折叠组内。
+ *
+ * 为什么不放成一条全局底栏（2026-09-29 曾短暂改成那样）：反馈紧挨着触发它的控件才读得懂
+ * 「这条提示在说哪件事」；挂到别处会被当成别的组的提示。代价是**收起该组时提示不可见**，
+ * 故每个写入点必须如实标注归属组。
+ */
+enum class PanelMessageSection {
+    /** 时间对齐组：循环区相关的反馈（开始/停止循环、删除循环预设、清除全部循环）。 */
+    ALIGNMENT,
+
+    /** 视频列表组：隐藏/恢复/删除/补路相关的反馈。 */
+    VIDEO_LIST,
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 
 internal fun ControlDrawerPanel(
     videos: List<CompareVideo>,
+    /**
+     * 「视频列表」的行集合：**含隐藏路**、不含已删除路。
+     *
+     * 与 [videos]（画面路）刻意分开：列表要能看到隐藏行（点眼睛恢复），画面不能。
+     * 两者都由装配方经 `VideoSlotPolicy` 导出，禁止在这里自行 filter。
+     */
+    orderListVideos: List<CompareVideo> = videos,
+    /** 是否显示加号（列表行数 < 4）；隐藏不改变行数，删除才减。 */
+    canAddVideo: Boolean = false,
+    /** 活跃路数 > 2 时才允许隐藏/删除（禁用态表达不可用，不用出现/消失）。 */
+    canHideVideo: Boolean = false,
+    canDeleteVideo: Boolean = false,
     /** 拖拽调整显示顺序：参数是**格位**（videos 的下标，已按显示序装配）。 */
     onMoveVideo: (fromSlot: Int, toSlot: Int) -> Unit = { _, _ -> },
     /** 改名（会话内，按身份存；空串 = 恢复默认名）。 */
     onRenameVideo: (videoId: String, name: String) -> Unit = { _, _ -> },
+    /** 隐藏 / 恢复某一路（临时屏蔽，不入存档）。 */
+    onToggleHidden: (videoId: String) -> Unit = {},
+    /** 删除某一路（有撤回窗口，过期才真正释放与清数据）。 */
+    onDeleteVideo: (videoId: String) -> Unit = {},
+    /** 点加号补路（多选）。 */
+    onAddVideos: () -> Unit = {},
     stepMs: Long,
     stepMode: StepMode,
     stepFrames: Int,
@@ -157,6 +196,8 @@ internal fun ControlDrawerPanel(
     /** 循环区操作反馈：面板内嵌状态行（Snackbar 被 Sheet 遮挡不可用） */
     panelMessage: String?,
     panelMessageAction: String?,
+    /** 反馈归属组（决定它渲染在哪个折叠组内）；null = 无反馈。 */
+    panelMessageSection: PanelMessageSection? = null,
     onPanelMessageAction: () -> Unit,
     onStepChange: (Long) -> Unit,
     /** 逐帧模式步进帧数变化 */
@@ -191,13 +232,30 @@ internal fun ControlDrawerPanel(
         // 折叠分组状态：可同时展开多个（默认只开「同步」）。属界面状态，不持久化。
         var expandedSections by remember { mutableStateOf(setOf(0)) }
         val reducedMotion = rememberReducedMotion()
+        val panelScroll = rememberScrollState()
+        // 反馈行的纵向偏移（px，相对滚动内容）：反馈出现时滚过去，否则它可能在视口之外
+        // （真机报障：「底部的操作提示会被遮挡，不在可视/可操作范围内」）。
+        val feedbackOffsetPx = remember { mutableStateOf<Int?>(null) }
+        // 反馈文案/归属变化即滚到该行（含首次出现）。归位动画在 reducedMotion 下直接跳。
+        LaunchedEffect(panelMessage, panelMessageSection) {
+            if (panelMessage == null) {
+                feedbackOffsetPx.value = null
+                return@LaunchedEffect
+            }
+            // 等一帧让反馈行完成布局并回填 offset
+            withFrameNanos { }
+            val target = feedbackOffsetPx.value ?: return@LaunchedEffect
+            // 预留一行高度的余量，让提示整体（含右侧「撤销」）完整入视口
+            val desired = (target - panelScroll.viewportSize / 4).coerceAtLeast(0)
+            if (reducedMotion) panelScroll.scrollTo(desired) else panelScroll.animateScrollTo(desired)
+        }
         Column(
             Modifier
                 .fillMaxWidth()
                 // 面板滚动不用 LazyColumn：条目数少且每条都重，惰性只会让进出视口重测一整屏
                 // （真机探针实测滑动期 panelLayout avg 10~17ms）。Column + verticalScroll
                 // 只在首次/尺寸变化时测量，滚动本身只是平移。
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(panelScroll)
                 // 布局耗时探针：滑动时组合不重跑（recomp 计数已证），但布局每帧都会跑。
                 .layout { measurable, constraints ->
                     val startedAt = System.nanoTime()
@@ -422,24 +480,15 @@ internal fun ControlDrawerPanel(
                         RowIconButton(Icons.Default.DeleteSweep, "清除全部预设并退出循环", onClick = onClearLoop)
                     }
                 }
-                // 反馈行回到最初版位置：同步区最下层（循环列表 + 清除行之后）。
-                // 不放卡片之内是因为折叠卡是垂直顺序布局，插在列表中间一出现就把后续内容推下去。
-                panelMessage?.let { message ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 40.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            message,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f).padding(start = 6.dp),
+                // 循环相关反馈留在本组内（用户 2026-09-29 拍板：各自区域显示）
+                if (panelMessageSection == PanelMessageSection.ALIGNMENT) {
+                    panelMessage?.let { message ->
+                        PanelFeedbackRow(
+                            message = message,
+                            actionLabel = panelMessageAction,
+                            onAction = onPanelMessageAction,
+                            onOffsetMeasured = { feedbackOffsetPx.value = it },
                         )
-                        panelMessageAction?.let { actionLabel ->
-                            TextButton(onClick = onPanelMessageAction) {
-                                Text(actionLabel, style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
                     }
                 }
             }
@@ -551,28 +600,46 @@ internal fun ControlDrawerPanel(
             SwitchSetting("性能标识", hint = "fps 与漂移", checked = performanceOverlayEnabled, onChange = onPerformanceOverlayEnabledChange)
             }
 
-            // ---------------------------------------------------------------- 视频排序
+            // ---------------------------------------------------------------- 视频列表
             FoldSection(
-                title = "视频排序",
-                icon = Icons.Default.SwapVert,
-                desc = "长按行拖动调整同框位置；改名只在本会话生效",
+                title = "视频列表",
+                icon = Icons.Default.List,
+                desc = "长按行拖动调整同框位置；眼睛临时屏蔽、垃圾桶删除；改名只在本会话生效",
                 expanded = 3 in expandedSections,
                 onToggle = { expandedSections = expandedSections.toggle(3) },
             ) {
                 VideoOrderList(
-                    videos = videos,
+                    videos = orderListVideos,
+                    canAddVideo = canAddVideo,
+                    canHideVideo = canHideVideo,
+                    canDeleteVideo = canDeleteVideo,
                     onMoveVideo = onMoveVideo,
+                    onToggleHidden = onToggleHidden,
+                    onDeleteVideo = onDeleteVideo,
+                    onAddVideos = onAddVideos,
                     onRenameRequest = { video ->
                         // 预填**列表里显示的名称**：已重命名用自定义名，未命名用默认名（文件名）。
                         // 曾无条件填 `customName.orEmpty()` → 未命名时输入框空白，用户得照着
                         // 列表重打一遍（用户报障：「未经过重命名的视频进去重命名不应该显示默认名吗」）。
                         // 判定抽在 renameInitialDraft 里便于直测（见该函数 KDoc）。
-                        val duplicateCount = orderListDuplicateCounts(videos).getValue(video.id)
+                        val duplicateCount = orderListDuplicateCounts(orderListVideos)
+                            .getOrElse(video.id) { 1 }
                         renamingId = video.id
                         renameDefault = video.orderListLabel(duplicateCount)
                         renameDraft = renameInitialDraft(video, duplicateCount)
                     },
                 )
+                // 隐藏/删除/补路的反馈渲染在本组内（各自区域显示）
+                if (panelMessageSection == PanelMessageSection.VIDEO_LIST) {
+                    panelMessage?.let { message ->
+                        PanelFeedbackRow(
+                            message = message,
+                            actionLabel = panelMessageAction,
+                            onAction = onPanelMessageAction,
+                            onOffsetMeasured = { feedbackOffsetPx.value = it },
+                        )
+                    }
+                }
             }
 
         }
@@ -839,12 +906,61 @@ private val VideoOrderRowHeight = 48.dp
  *
  * ⚠ 不能用 `Modifier.animateItem`：面板是 `Column + verticalScroll`（非 Lazy），没有该 API。
  * ⚠ 行的 `key` 必须按**身份**：拖动实时改顺序时节点跟着身份走，否则行的内部状态会串到别的视频。
- * 上下移按钮保留作拖拽的等价可靠通道（拖拽在无真机环境下无法验证）。
+ *
+ * 行右侧三枚图标：眼睛（隐藏/恢复，两态）、垃圾桶（删除）、铅笔（重命名）。
+ * 原来的 `↑` `↓` 已撤掉——那对按钮当初是「拖拽在无真机环境下无法验证」的兜底通道，
+ * 2026-09-28 真机确认拖拽可用后理由消失。禁用一律用 `enabled = false`（**不得用出现/消失**
+ * 表达不可用：那会让整行其余控件横移，见 `OffsetRowStabilityTest`）。
  */
+/**
+ * 面板反馈行（内嵌在**触发它的那个折叠组**内）。
+ *
+ * 位置取舍（2026-09-29 用户拍板改回组内）：反馈紧挨触发它的控件才读得懂在说哪件事；
+ * 但代价是**收起该组时提示不可见**——故每个写入点必须如实标注 [PanelMessageSection]。
+ */
+@Composable
+private fun PanelFeedbackRow(
+    message: String,
+    actionLabel: String?,
+    onAction: () -> Unit,
+    /** 把本行在滚动内容里的纵向位置回报给调用方（用于出现时自动滚进视口）。 */
+    onOffsetMeasured: (Int) -> Unit = {},
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            // 量出本行相对滚动容器的纵向位置：反馈可能是从屏幕外触发的，
+            // 不滚过去用户就看不到（含 3.5 秒内必须能点的「撤销」）。
+            .onGloballyPositioned { coords ->
+                onOffsetMeasured(coords.positionInRoot().y.roundToInt())
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            message,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f).padding(start = 6.dp),
+        )
+        actionLabel?.let { label ->
+            TextButton(onClick = onAction) {
+                Text(label, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
 @Composable
 private fun VideoOrderList(
     videos: List<CompareVideo>,
+    canAddVideo: Boolean,
+    canHideVideo: Boolean,
+    canDeleteVideo: Boolean,
     onMoveVideo: (fromSlot: Int, toSlot: Int) -> Unit,
+    onToggleHidden: (String) -> Unit,
+    onDeleteVideo: (String) -> Unit,
+    onAddVideos: () -> Unit,
     onRenameRequest: (CompareVideo) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -864,7 +980,12 @@ private fun VideoOrderList(
     val latestOnMove by rememberUpdatedState(onMoveVideo)
     val draggedIdRef = remember { arrayOfNulls<String>(1) }
     val lastPointerY = remember { floatArrayOf(0f) }
+    val onToggleHiddenState by rememberUpdatedState(onToggleHidden)
+    val onDeleteVideoState by rememberUpdatedState(onDeleteVideo)
+    val onRenameState by rememberUpdatedState(onRenameRequest)
+    val onAddState by rememberUpdatedState(onAddVideos)
 
+    Column(Modifier.fillMaxWidth()) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -875,7 +996,8 @@ private fun VideoOrderList(
                 detectDragGesturesAfterLongPress(
                     onDragStart = { at ->
                         val index = (at.y / rowPx).toInt()
-                        latestVideos.getOrNull(index)?.let { video ->
+                        // 隐藏行不可拖（它不在画面里，拖它没有意义）
+                        latestVideos.getOrNull(index)?.takeIf { !it.hidden }?.let { video ->
                             draggedIdRef[0] = video.id
                             draggedId = video.id
                             dragOffsetY = 0f
@@ -939,27 +1061,74 @@ private fun VideoOrderList(
                     Icon(
                         Icons.Default.DragHandle,
                         contentDescription = "长按拖动排序",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (video.hidden) MaterialTheme.colorScheme.onSurfaceVariant
+                            .copy(alpha = HIDDEN_ROW_ALPHA)
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        video.orderListLabel(
+                        // 隐藏行显示「已隐藏」而不是编号：编号跟显示位置走，隐藏路不在画面里，
+                        // 给它编号会与其它路重号（用户拍板：「隐藏后只会在视频列表里显示」）。
+                        text = if (video.hidden) "${video.orderListLabel(
+                            duplicateCount = orderDuplicateCounts[video.id] ?: 1,
+                        )} · 已隐藏" else video.orderListLabel(
                             duplicateCount = orderDuplicateCounts[video.id] ?: 1,
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        color = if (video.hidden) MaterialTheme.colorScheme.onSurfaceVariant
+                            .copy(alpha = HIDDEN_ROW_ALPHA)
+                        else Color.Unspecified,
                         modifier = Modifier.weight(1f).padding(start = 8.dp),
                     )
-                    // 上下移：与拖拽同一个插入语义，作为拖拽的等价可靠通道
-                    RowIconButton(Icons.Default.ArrowUpward, "上移") {
-                        if (slot > 0) onMoveVideo(slot, slot - 1)
-                    }
-                    RowIconButton(Icons.Default.ArrowDownward, "下移") {
-                        if (slot < videos.lastIndex) onMoveVideo(slot, slot + 1)
-                    }
-                    RowIconButton(Icons.Default.Edit, "重命名") { onRenameRequest(video) }
+                    // 眼睛：隐藏 / 恢复（两态图标 + 两态内容描述，供无障碍与门断言）
+                    RowIconButton(
+                        icon = if (video.hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = if (video.hidden) "恢复" else "隐藏",
+                        enabled = if (video.hidden) true else canHideVideo,
+                    ) { onToggleHiddenState(video.id) }
+                    // 垃圾桶：删除（有撤回窗口）
+                    // 判据**按行**，与 `VideoSlotPolicy.canDelete` 一致：可见行要求删除后画面仍 ≥ 下限
+                    // （即全局 canDeleteVideo）；隐藏行删掉不减少画面路数 → 恒允许。
+                    RowIconButton(
+                        icon = Icons.Default.DeleteOutline,
+                        contentDescription = "删除",
+                        enabled = video.hidden || canDeleteVideo,
+                    ) { onDeleteVideoState(video.id) }
+                    RowIconButton(Icons.Default.Edit, "重命名") { onRenameState(video) }
                 }
+            }
+        }
+    }
+        // 加号：列表行数 < 4 时出现在最下方（隐藏不改变行数，删除才减）
+        if (canAddVideo) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    // 整行可点（原来只有 40dp 的图标可点，用户报「触控区域太小」）；
+                    // 48dp 与 FoldSection 标题行、Material 最小触控目标一致。
+                    .heightIn(min = 48.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable { onAddState() }
+                    .padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 前导量与上方各行的把手**对齐**：把手是 18dp 图标，后续 Text 有 8dp 前导；
+                // 这里同样给 18dp + 8dp，否则「＋ 添加视频」会比上面的文件名更靠左（真机可见）。
+                Spacer(Modifier.size(18.dp))
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = "添加视频",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    "添加视频",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
             }
         }
     }
@@ -1017,6 +1186,14 @@ private fun RowIconButton(
 
 /** 禁用图标透明度（M3 disabled 口径 38%）。 */
 private const val DISABLED_ICON_ALPHA = 0.38f
+
+/**
+ * 隐藏行的文字/把手透明度。
+ *
+ * 只淡到 0.6（不是 [DISABLED_ICON_ALPHA] 那种「不可用」的 0.38）：隐藏行**仍可操作**
+ * （点眼睛恢复、点垃圾桶删除），淡过头会被误读成禁用。视觉上要表达的是「这路当前不在画面里」。
+ */
+private const val HIDDEN_ROW_ALPHA = 0.6f
 
 /** 分段设置行：宽屏标签与分段同行，窄屏（<380dp）标签在上、分段满宽。 */
 @OptIn(ExperimentalMaterial3Api::class)

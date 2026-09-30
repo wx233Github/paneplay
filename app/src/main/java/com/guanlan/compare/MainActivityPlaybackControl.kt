@@ -26,7 +26,7 @@ internal fun MainActivity.togglePlayback() {
         // 走 toggleSyncPlayback（只作用同步集合），两者语义不同，不要合并。
         coordinator.pauseAll()
     } else {
-        val activeRange = players.take(selectedUris.size)
+        val activeRange = activePlayers
         val allEnded = activeRange.isNotEmpty() && activeRange.all { it.playbackState == Player.STATE_ENDED }
         logicalPositionMs = if (allEnded) 0L else PlaybackAction.playPosition(logicalPositionMs, durationMs)
         if (allEnded) {
@@ -40,8 +40,10 @@ internal fun MainActivity.togglePlayback() {
             // 同步档不走此分支（短路等全局播完的语义不变，点短路画面可单独重看）
             val now = SystemClock.elapsedRealtime()
             playCommandIssued = true
-            activeRange.forEachIndexed { i, p ->
-                if (p.playbackState == Player.STATE_ENDED) coordinator.replaySource("video-$i", now)
+            // 身份号取自 activeIdentities（活跃序号≠身份，隐藏中间一路后会错位）
+            activeRange.zip(activeIdentities).forEach { (p, identity) ->
+                val sid = "video-$identity"
+                if (p.playbackState == Player.STATE_ENDED) coordinator.replaySource(sid, now)
                 else if (!p.isPlaying) p.play()
             }
         } else if (allActiveSourcesReady()) {
@@ -74,7 +76,7 @@ internal fun MainActivity.toggleSyncPlayback() {
         playCommandIssued = false
         coordinator.pauseSync()
     } else {
-        val activeRange = players.take(selectedUris.size)
+        val activeRange = activePlayers
         val allEnded = activeRange.isNotEmpty() && activeRange.all { it.playbackState == Player.STATE_ENDED }
         if (allEnded) {
             playCommandIssued = false

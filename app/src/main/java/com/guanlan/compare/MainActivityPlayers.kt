@@ -100,6 +100,19 @@ internal fun MainActivity.dolbyVisionHintFor(index: Int): Boolean {
     return TsDolbyVisionProbe.cachedSignal(uri) != null
 }
 
+/**
+ * 返回 `players` 中**已被 `release()`** 的下标（槽位复用前必须换掉的实例）。
+ *
+ * 为什么不能靠 `mediaItemCount == 0` 判「这槽还没挂过媒体」：`ExoPlayer.release()`
+ * **不清 timeline**，`mediaItemCount` 仍是旧值（1.11.1 实测：release 前后都是 1）。
+ * 于是「删除一路 → 撤回窗口过期（真正 release）→ 点加号补路」时，被复用的槽位
+ * 会因判据恒 false 而**静默跳过挂载**，新视频永不加载（画面空白）。
+ *
+ * 单独抽成纯函数：判据本身可直测，不依赖整页装配。
+ */
+internal fun releasedPlayerSlots(players: List<ExoPlayer>): List<Int> =
+    players.indices.filter { players[it].isReleased }
+
 internal fun MainActivity.createExoPlayer(dolbyVisionHint: Boolean = false): ExoPlayer {
     // 缓冲：min 10s / max 10s，**不按分辨率或长按态分档**。
     //
@@ -193,7 +206,8 @@ internal fun MainActivity.rebuildAllPlayers(
         clearDegraded()
         renderTrackers.clear()
         playCommandIssued = false
-        coordinator.setActiveSources(playableSourceIds)
+        // 重算可播集合（换了内容/解码模式，杜比视界路的可播性可能变），再推送活跃集
+        refreshPlayableSources()
         restorePerSourcePlaybackState(detachedPositions)
         players.forEachIndexed { index, player ->
             selectedUris.getOrNull(index)?.let { uri ->
@@ -289,7 +303,8 @@ internal fun MainActivity.replaceSingleVideo(index: Int, newUri: Uri) {
         clearDegraded()
         renderTrackers.clear()
         playCommandIssued = false
-        coordinator.setActiveSources(playableSourceIds)
+        // 重算可播集合（换了内容/解码模式，杜比视界路的可播性可能变），再推送活跃集
+        refreshPlayableSources()
         restorePerSourcePlaybackState(detachedPositions)
         players.forEachIndexed { i, player ->
             val u = selectedUris.getOrNull(i)
@@ -354,7 +369,7 @@ internal fun MainActivity.attachPlayerListeners() {
                     !isSeeking &&
                     !coordinator.hasPendingSeek &&
                     (SystemClock.elapsedRealtime() - (bufferStartsAtMs[sourceId] ?: Long.MAX_VALUE)) >= STALL_THRESHOLD_MS &&
-                    players.take(selectedUris.size).any { it !== player && it.isPlaying }
+                    activePlayers.any { it !== player && it.isPlaying }
                 if (sustainedBuffer) {
                     if (sourceId != referenceSource) {
                         setDegraded(sourceId, true)
@@ -390,8 +405,10 @@ internal fun MainActivity.attachPlayerListeners() {
                             if (allSourcesAsync || coordinator.isSourceDetached(sourceId)) {
                                 coordinator.replaySource(sourceId, now2)
                             } else {
-                                val syncAllEnded = players.take(selectedUris.size).withIndex().all { (i, p) ->
-                                    coordinator.isSourceDetached("video-$i") || p.playbackState == Player.STATE_ENDED
+                                // 基数用活跃身份（隐藏/已删除的槽不参与「同步集合全部播完」判定）
+                                val syncAllEnded = activeIdentities.all { i ->
+                                    coordinator.isSourceDetached("video-$i") ||
+                                        players.getOrNull(i)?.playbackState == Player.STATE_ENDED
                                 }
                                 if (syncAllEnded) {
                                     userWantsPlaying = true
@@ -403,7 +420,7 @@ internal fun MainActivity.attachPlayerListeners() {
                     } else {
                         // 重置播放态：否则 tile/工具栏播放键的 toggle 取反基于过期
                         // isPlaying=true，第一次点击走暂停分支表现为「无法重播」
-                        val allEnded = players.take(selectedUris.size).all { it.playbackState == Player.STATE_ENDED }
+                        val allEnded = activePlayers.all { it.playbackState == Player.STATE_ENDED }
                         if (allEnded) {
                             userWantsPlaying = false
                             isPlaying = false

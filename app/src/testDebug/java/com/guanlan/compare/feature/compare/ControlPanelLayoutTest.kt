@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -100,6 +101,7 @@ class ControlPanelLayoutTest {
             "build/roborazzi/panel-message-full.png",
             panelMessage = "已删除循环 1",
             panelMessageAction = "撤销",
+            panelMessageSection = PanelMessageSection.ALIGNMENT,
         )
     }
 
@@ -108,9 +110,14 @@ class ControlPanelLayoutTest {
     private fun ControlDrawerPanelUnderTest(
         panelMessage: String? = null,
         panelMessageAction: String? = null,
+        // 反馈行渲染在**归属组**内，故给了文案就必须给归属（否则无处渲染 = 静默不显示）
+        panelMessageSection: PanelMessageSection? = null,
     ) {
         ControlDrawerPanel(
             videos = videos(4),
+            // 出图要反映生产常态：4 路时眼睛与垃圾桶都可用（禁用态另设用例查）
+            canHideVideo = true,
+            canDeleteVideo = true,
             stepMs = 5_000L,
             stepMode = StepMode.TIME,
             stepFrames = 1,
@@ -136,6 +143,7 @@ class ControlPanelLayoutTest {
             sourceCount = 4,
             panelMessage = panelMessage,
             panelMessageAction = panelMessage?.let { "撤销" },
+            panelMessageSection = panelMessageSection,
             onPanelMessageAction = {},
             onStepChange = {},
             onStepFramesChange = {},
@@ -153,9 +161,20 @@ class ControlPanelLayoutTest {
 
     /** 指定 videos 的面板（用于断言排序列表按**列表顺序**渲染）。 */
     @androidx.compose.runtime.Composable
-    private fun ControlDrawerPanelUnderTestFor(videos: List<CompareVideo>) {
+    private fun ControlDrawerPanelUnderTestFor(
+        videos: List<CompareVideo>,
+        orderListVideos: List<CompareVideo> = videos,
+        canAddVideo: Boolean = false,
+        // 默认按「4 路、全部可用」推导，与生产一致；要查出图/断言禁用态时显式传 false
+        canHideVideo: Boolean = videos.size > 2,
+        canDeleteVideo: Boolean = videos.size > 2,
+    ) {
         ControlDrawerPanel(
             videos = videos,
+            orderListVideos = orderListVideos,
+            canAddVideo = canAddVideo,
+            canHideVideo = canHideVideo,
+            canDeleteVideo = canDeleteVideo,
             stepMs = 5_000L,
             stepMode = StepMode.TIME,
             stepFrames = 1,
@@ -205,6 +224,11 @@ class ControlPanelLayoutTest {
     ) {
         ControlDrawerPanel(
             videos = videos,
+            // 列表行集合显式传：默认取 videos，但生产里它是「含隐藏路」的另一份集合
+            orderListVideos = videos,
+            canAddVideo = videos.size < 4,
+            canHideVideo = videos.size > 2,
+            canDeleteVideo = videos.size > 2,
             onMoveVideo = onMoveVideo,
             onRenameVideo = onRenameVideo,
             stepMs = 5_000L,
@@ -256,6 +280,7 @@ class ControlPanelLayoutTest {
         capturePath: String? = null,
         panelMessage: String? = null,
         panelMessageAction: String? = null,
+        panelMessageSection: PanelMessageSection? = null,
     ) {
         composeRule.setContent {
             androidx.compose.runtime.CompositionLocalProvider(
@@ -264,7 +289,7 @@ class ControlPanelLayoutTest {
             ) {
                 VideoCompareTheme {
                     Box(Modifier.fillMaxSize()) {
-                        ControlDrawerPanelUnderTest(panelMessage, panelMessageAction)
+                        ControlDrawerPanelUnderTest(panelMessage, panelMessageAction, panelMessageSection)
                     }
                 }
             }
@@ -312,7 +337,7 @@ class ControlPanelLayoutTest {
             }
         }
         composeRule.onNodeWithText("时间对齐").performClick()
-        composeRule.onNodeWithText("视频排序").performClick()
+        composeRule.onNodeWithText("视频列表").performClick()
         composeRule.waitForIdle()
 
         // 排序列表改按**文件名**显示（已去掉位置序号），取行也按文件名。
@@ -364,7 +389,7 @@ class ControlPanelLayoutTest {
         // 不解掉的话 `onAllNodesWithText("视频 1", substring)[0]` 命中的是那一段的行，
         // 位置当然不随排序变化 → 「装置前提」断言恒失败（实测踩过）。
         composeRule.onNodeWithText("时间对齐").performClick()
-        composeRule.onNodeWithText("视频排序").performClick()
+        composeRule.onNodeWithText("视频列表").performClick()
         composeRule.waitForIdle()
 
         // 列表按**文件名**显示，故按文件名追踪身份：sample-N 恒指身份 video-N，
@@ -373,32 +398,45 @@ class ControlPanelLayoutTest {
             composeRule.onAllNodesWithText("sample-$identity", substring = true)[0]
                 .fetchSemanticsNode().boundsInRoot.top
 
-        val v1Start = topOf(0)
+        // ⚠ 判据必须落在**被让位的行**（sample-1）上，不能落在被拖的行（sample-0）：
+        // 被拖行是「跟手」的（offset = slot*rowPx + dragOffsetY，**不带** tween），
+        // 拿它当判据会量到手指位移，与让位动画无关（实测起点=670 途中=628 终点=766 而失败）。
+        val v1Start = topOf(1)
 
-        // 冻结时钟：点**第一个「下移」**（视频 1 行内下移，slot=0 → 与 slot=1 交换）。
-        // ⚠ 不能用第一个「上移」：那是视频 1 自己的上移，slot=0 时被 `if (slot > 0)` 挡掉，
-        // 顺序根本不变 → 断言先失败（实测踩过）。
+        // 冻结时钟后触发**真实长按拖拽**把第一行往下拖一格。
+        // ⚠ 2026-09-29 起上下移按钮已撤（真机确认拖拽可用后理由消失），
+        // 故这里必须走拖拽路径——这也正是本门要守的行为。
+        val row = composeRule.onAllNodesWithContentDescription("长按拖动排序")[0]
+            .fetchSemanticsNode().boundsInRoot
         composeRule.mainClock.autoAdvance = false
-        composeRule.onAllNodesWithContentDescription("下移")[0].performClick()
-        composeRule.waitForIdle()
+        composeRule.onRoot().performTouchInput {
+            down(androidx.compose.ui.geometry.Offset(row.center.x, row.center.y))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
+            // 下移一行半：越过行边界即触发 onMoveVideo(from=0, to=1)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, row.height * 1.5f))
+        }
+        // ⚠ 必须先采一次样（哪怕不用它的值）：`fetchSemanticsNode` 会强制同步一次组合，
+        // 使上面的 moveBy 触发的状态变更生效、让位动画从这一刻起注册计时。
+        // 少了这一步，下面的 advanceTimeBy 是在动画注册**之前**推进的，采样会读到起点值
+        // （实测：起点=766 途中=766 终点=670 → 门以「没有中间态」假红）。
+        @Suppress("UNUSED_VARIABLE")
+        val warmUp = topOf(1)
 
-        // 推进到动画**中途**（tween 180ms 的一半）再采样：视频 1 应在两行之间
+        // 推进到动画**中途**（tween 180ms 的一半）再采样：sample-1 应从原位滑向上一格
         composeRule.mainClock.advanceTimeBy(90L)
-        composeRule.waitForIdle()
-        val v1Mid = topOf(0)
+        val v1Mid = topOf(1)
 
-        // 推进到动画结束
+        // 抬手并推进到动画结束
+        composeRule.onRoot().performTouchInput { up() }
         composeRule.mainClock.advanceTimeBy(600L)
-        composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = true
-        val v1End = topOf(0)
+        val v1End = topOf(1)
 
-        val rowPx = v1End - v1Start
         assertTrue(
-            "装置前提：视频 1 换行后终点必须不同（起点=$v1Start 终点=$v1End）",
-            kotlin.math.abs(rowPx) > 10f,
+            "装置前提：被让位的行换格后终点必须不同（起点=$v1Start 终点=$v1End）",
+            kotlin.math.abs(v1End - v1Start) > 10f,
         )
-        // ① 中间态：视频 1 在途中应处于起点与终点之间且**未到达**终点。
+        // ① 中间态：被让位行在途中应处于起点与终点之间且**未到达**终点。
         //    直接跳位（无动画）会立刻等于终点 → 此断言必红。
         val lo = minOf(v1Start, v1End)
         val hi = maxOf(v1Start, v1End)
@@ -431,9 +469,81 @@ class ControlPanelLayoutTest {
     @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
     fun panelVideoOrderExpanded() {
         renderPanelAtWidth(null)
-        composeRule.onNodeWithText("视频排序").performClick()
+        composeRule.onNodeWithText("视频列表").performClick()
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/roborazzi/panel-video-order.png")
+    }
+
+    /**
+     * 出图：**反馈行渲染在触发它的折叠组内**——视频列表的提示落在「视频列表」组里。
+     *
+     * 无反断言的出图，给人看位置与观感。此处刻意收起「时间对齐」，只开着「视频列表」，
+     * 验证面板反馈落在正确的组内、与列表同宽同边距。
+     */
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun panelFeedbackRowInOwningSection() {
+        val all = videos(4)
+        val listed = all.mapIndexed { i, v -> if (i == 1) v.copy(hidden = true) else v }
+        composeRule.setContent {
+            VideoCompareTheme {
+                Box(Modifier.fillMaxSize()) {
+                    ControlDrawerPanel(
+                        videos = listed.filterNot { it.hidden },
+                        orderListVideos = listed,
+                        canHideVideo = true,
+                        canDeleteVideo = true,
+                        canAddVideo = false,
+                        // 反馈行同时带动作（撤回按钮），验证它与提示同处可见。
+                        // 归属「视频列表」组 → 该组展开时提示渲染在组内（2026-09-29 用户拍板改回组内）
+                        panelMessage = "已删除视频 2",
+                        panelMessageAction = "撤销",
+                        panelMessageSection = PanelMessageSection.VIDEO_LIST,
+                        stepMs = 5_000L,
+                        stepMode = StepMode.TIME,
+                        stepFrames = 1,
+                        referenceFrameRate = 30f,
+                        playbackSpeed = 1f,
+                        onPlaybackSpeedChange = {},
+                        holdSpeed = 2f,
+                        onHoldSpeedChange = {},
+                        onStepModeChange = {},
+                        displayMode = ComparisonDisplayMode.SPLIT,
+                        resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                        onResizeModeChange = {},
+                        onDisplayModeChange = {},
+                        offsetsMs = emptyMap(),
+                        loopDraftStartMs = 0L,
+                        loopDraftEndMs = 0L,
+                        loopRanges = emptyList(),
+                        activeLoopIndex = -1,
+                        onStartLoopRecording = {},
+                        onToggleLoop = {},
+                        onDeleteLoop = {},
+                        onClearLoop = {},
+                        sourceCount = 4,
+                        onPanelMessageAction = {},
+                        onStepChange = {},
+                        onStepFramesChange = {},
+                        onOffsetChange = { _, _ -> },
+                        isVideoOverlayEnabled = true,
+                        onVideoOverlayEnabledChange = {},
+                        performanceOverlayEnabled = false,
+                        onPerformanceOverlayEnabledChange = {},
+                        isFrameOperationRunning = false,
+                        activeOperationMessage = null,
+                        modifier = Modifier.fillMaxSize(),
+                        onClose = {},
+                    )
+                }
+            }
+        }
+        // 收起「时间对齐」与「播放与显示」，只留「视频列表」展开 —— 最坏情形
+        composeRule.onNodeWithText("时间对齐").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("视频列表").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/panel-feedback-in-section.png")
     }
 
     /**
@@ -447,7 +557,7 @@ class ControlPanelLayoutTest {
     @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
     fun videoOrderRowsAreVerticallySeparated() {
         renderPanelAtWidth(null)
-        composeRule.onNodeWithText("视频排序").performClick()
+        composeRule.onNodeWithText("视频列表").performClick()
         composeRule.waitForIdle()
 
         // 列表已无位置序号，按文件名逐行取（sample-0..sample-3 各唯一，不会歧义命中）
@@ -459,6 +569,87 @@ class ControlPanelLayoutTest {
                 gapDp >= 40f,
             )
         }
+    }
+
+    /**
+     * 门：**隐藏行必须在列表里保留一行、显示「已隐藏」，且眼睛图标切到「恢复」态**。
+     *
+     * 用户拍板（2026-09-29）：隐藏是临时屏蔽——画面里看不到，但必须能在列表里点回来；
+     * 且**不给它编号**（编号跟显示位置，隐藏路不在画面里，给编号会与别的路重号）。
+     *
+     * 反向实验：把「已隐藏」文案或两态图标改回单一形态 → 门变红。
+     */
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun hiddenRowStaysInListAndShowsHiddenLabel() {
+        val all = videos(4)
+        // 身份 1 处于隐藏态：它不在画面集合里，但要在列表集合里
+        val listed = all.mapIndexed { i, v -> if (i == 1) v.copy(hidden = true) else v }
+        composeRule.setContent {
+            VideoCompareTheme {
+                Box(Modifier.fillMaxSize()) {
+                    ControlDrawerPanelUnderTestFor(
+                        videos = listed.filterNot { it.hidden },
+                        orderListVideos = listed,
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("时间对齐").performClick()
+        composeRule.onNodeWithText("视频列表").performClick()
+        composeRule.waitForIdle()
+
+        // 隐藏行仍占一行，并明确标注
+        composeRule.onAllNodesWithText("已隐藏", substring = true)[0].assertExists()
+        // 眼睛切到「恢复」态（两态图标）
+        composeRule.onAllNodesWithContentDescription("恢复")[0].assertExists()
+    }
+
+    /**
+     * 门：加号**只在列表行数 < 4 时出现**（隐藏不改变行数，删除才减）。
+     *
+     * 判据取两个方向：
+     *  - 4 行（`canAddVideo=false`）→ 不得出现「添加视频」；
+     *  - 3 行（`canAddVideo=true`）→ 必须出现。
+     * 只测一个方向会漏掉「恒显示」或「恒不显示」两种缺陷。
+     */
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun addIconVisibilityFollowsSlotCount() {
+        val full = videos(4)
+        composeRule.setContent {
+            VideoCompareTheme {
+                Box(Modifier.fillMaxSize()) {
+                    ControlDrawerPanelUnderTestFor(videos = full, orderListVideos = full, canAddVideo = false)
+                }
+            }
+        }
+        composeRule.onNodeWithText("时间对齐").performClick()
+        composeRule.onNodeWithText("视频列表").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("添加视频").assertCountEquals(0)
+    }
+
+    /** 另一方向：列表 3 行（`canAddVideo=true`）时加号**必须出现**。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun addIconAppearsWhenSlotAvailable() {
+        val three = videos(4).drop(1) // 身份 1、2、3（模拟删掉了第 1 路）
+        composeRule.setContent {
+            VideoCompareTheme {
+                Box(Modifier.fillMaxSize()) {
+                    ControlDrawerPanelUnderTestFor(
+                        videos = three,
+                        orderListVideos = three,
+                        canAddVideo = true,
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("时间对齐").performClick()
+        composeRule.onNodeWithText("视频列表").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("添加视频")[0].assertExists()
     }
 
     /**
@@ -481,7 +672,7 @@ class ControlPanelLayoutTest {
                 }
             }
         }
-        composeRule.onNodeWithText("视频排序").performClick()
+        composeRule.onNodeWithText("视频列表").performClick()
         composeRule.waitForIdle()
 
         val first = boundsOf("sample-3")
@@ -595,7 +786,7 @@ class ControlPanelLayoutTest {
         renderAtFontScale(2f)
         composeRule.onNodeWithText("播放与显示").performClick()
         composeRule.onNodeWithText("视频标识").performClick()
-        composeRule.onNodeWithText("视频排序").performClick()
+        composeRule.onNodeWithText("视频列表").performClick()
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/roborazzi/panel-font200-expanded.png")
     }
@@ -607,7 +798,7 @@ class ControlPanelLayoutTest {
         renderPanel()
         composeRule.onNodeWithText("播放与显示").performClick()
         composeRule.onNodeWithText("视频标识").performClick()
-        composeRule.onNodeWithText("视频排序").performClick()
+        composeRule.onNodeWithText("视频列表").performClick()
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/roborazzi/panel-all-expanded.png")
     }

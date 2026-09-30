@@ -309,6 +309,16 @@ data class CompareVideo(
      * `0` = 未填（测试构造等），此时回落按身份算，保证旧调用点不炸。
      */
     val displayNumber: Int = 0,
+    /**
+     * 该路当前是否**被隐藏**（临时屏蔽，画面不显示、但仍占「视频列表」一行）。
+     *
+     * 由装配方按 `hiddenSlots` 写入。隐藏路**不进画面**（装配时就已过滤掉），
+     * 但仍以 [hidden] = true 出现在列表里，供用户点眼睛恢复。
+     *
+     * 隐藏与删除的区别：隐藏保留设置与播放器实例（可瞬时恢复）、不入存档；
+     * 删除清设置、释放播放器、入存档且不再占列表行。
+     */
+    val hidden: Boolean = false,
 )
 
 /**
@@ -492,6 +502,23 @@ fun CompareScreen(
     onMoveVideo: (fromSlot: Int, toSlot: Int) -> Unit = { _, _ -> },
     /** 改名（会话内，按身份存；空串 = 恢复默认「视频 N」）。 */
     onRenameVideo: (videoId: String, name: String) -> Unit = { _, _ -> },
+    /**
+     * 「视频列表」的行集合：**含隐藏路**、不含已删除路（`videos` 是画面路，两者不同）。
+     *
+     * 默认取 [videos]，使不关心增删的调用点（测试、检查页）无需改动。
+     */
+    orderListVideos: List<CompareVideo> = videos,
+    /** 加号可见性：列表行数 < 4（隐藏不改变行数，删除才减）。 */
+    canAddVideo: Boolean = false,
+    /** 活跃路数 > 2 时才允许隐藏/删除；不可用一律用禁用态表达。 */
+    canHideVideo: Boolean = false,
+    canDeleteVideo: Boolean = false,
+    /** 隐藏 / 恢复某一路（临时屏蔽，不入存档）。 */
+    onToggleHidden: (videoId: String) -> Unit = {},
+    /** 删除某一路（有撤回窗口，过期才真正释放与清数据）。 */
+    onDeleteVideo: (videoId: String) -> Unit = {},
+    /** 点加号补路（多选）。 */
+    onAddVideos: () -> Unit = {},
     /** 任一路在播（异步档下与「全局播放意图」不同）；工具条隐藏与图标读它，避免与逐路起播/暂停脱节 */
     anySourcePlaying: Boolean,
     /** 全部活动路已播完（工具栏左固定键切「重播全部」）；判据见 ReplayEntryPolicy.isGlobalReplay */
@@ -559,6 +586,8 @@ fun CompareScreen(
     /** 循环区面板内嵌反馈（Snackbar 被 Sheet 遮挡） */
     panelMessage: String?,
     panelMessageAction: String?,
+    /** 反馈归属组：决定提示渲染在哪个折叠组内。 */
+    panelMessageSection: PanelMessageSection? = null,
     onPanelMessageAction: () -> Unit,
     loopDraftEndMs: Long,
     loopRanges: List<com.guanlan.compare.session.LoopRange>,
@@ -692,6 +721,13 @@ fun CompareScreen(
             videos = videos,
             onMoveVideo = onMoveVideo,
             onRenameVideo = onRenameVideo,
+            orderListVideos = orderListVideos,
+            canAddVideo = canAddVideo,
+            canHideVideo = canHideVideo,
+            canDeleteVideo = canDeleteVideo,
+            onToggleHidden = onToggleHidden,
+            onDeleteVideo = onDeleteVideo,
+            onAddVideos = onAddVideos,
             stepMs = stepMs,
             stepMode = stepMode,
             stepFrames = stepFrames,
@@ -717,6 +753,7 @@ fun CompareScreen(
             onUpdateLoop = onUpdateLoop,
             panelMessage = panelMessage,
             panelMessageAction = panelMessageAction,
+            panelMessageSection = panelMessageSection,
             onPanelMessageAction = onPanelMessageAction,
             onStepChange = onStepChange,
             onStepFramesChange = onStepFramesChange,
@@ -1512,7 +1549,7 @@ internal fun WorkspaceToolbar(
     /** 任一路在播。**不带默认值**：带默认值会让中间层漏传时静默回落到错误值（本项目 gestures 漏传六轮） */
     anySourcePlaying: Boolean,
     /**
-     * 全部活动路已播完（`players.take(selectedUris.size)` 全 `STATE_ENDED`，与 `togglePlayback`
+     * 全部活动路已播完（`activePlayers` 全 `STATE_ENDED`，与 `togglePlayback`
      * 全播完分支同判据）。左固定键据此从「播放全部」切到「重播全部」——原先全播完时它仍显示
      * `PlayArrow` +「播放全部」，用户看不出点下去是从头重播。**不带默认值**，理由同上。
      */

@@ -46,6 +46,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.guanlan.compare.feature.compare.CompareScreen
 import com.guanlan.compare.feature.compare.ToolbarConfig
 import com.guanlan.compare.feature.compare.ToolbarEditorDialog
+import com.guanlan.compare.feature.compare.PanelMessageSection
 import com.guanlan.compare.feature.compare.PerVideoControls
 import com.guanlan.compare.feature.compare.CompareVideo
 import com.guanlan.compare.feature.compare.ComparisonDisplayMode
@@ -116,6 +117,7 @@ import com.guanlan.compare.playback.VideoPlaybackDecisionPolicy
 import com.guanlan.compare.session.SessionPresentation
 import com.guanlan.compare.session.SessionUriAccess
 import com.guanlan.compare.session.VideoDisplayOrder
+import com.guanlan.compare.session.VideoSlotPolicy
 import com.guanlan.compare.feedback.OperationFeedback
 import com.guanlan.compare.diagnostics.CrashReporter
 import com.guanlan.compare.diagnostics.RuntimeLog
@@ -266,6 +268,30 @@ class MainActivity : ComponentActivity() {
      * （每次白费约 2.2 秒扫描）。别名只用于显示。
      */
     internal val videoNames = mutableStateListOf<String>()
+    /**
+     * **已删除的槽位**（身份序号）：不参与画面与列表，设置已清空，**入存档**。
+     *
+     * 与 [hiddenSlots] 的区别（勿混）：
+     *  - 删除 = 持久态：清该路设置、释放播放器、不再占「视频列表」行；
+     *  - 隐藏 = 临时态：保留设置与播放器实例、仍占一行（可点眼睛恢复）、**不入存档**。
+     * 两者共用同一套停用语义（都不参与画面与播放），四类视图统一由
+     * [com.guanlan.compare.session.VideoSlotPolicy] 导出。
+     */
+    internal val removedSlots = mutableStateOf<Set<Int>>(emptySet())
+    /** **已隐藏的槽位**（身份序号）：临时屏蔽，不入存档，重进会话默认全部可见。 */
+    internal val hiddenSlots = mutableStateOf<Set<Int>>(emptySet())
+
+    /**
+     * 当前**画面路**数量（活跃路数）：路数上下限的**唯一**判据。
+     *
+     * 隐藏与删除都会减少它；隐藏不改变「视频列表」行数，删除才减。
+     */
+    internal val activeVideoCount: Int
+        get() = VideoSlotPolicy.activeCount(
+            removed = removedSlots.value,
+            hidden = hiddenSlots.value,
+            count = selectedUris.size,
+        )
     /** 删除标记撤销（D-08）：暂存被删标记与位置，Snackbar 动作或过期时清理。 */
     private var markerUndoPending by mutableStateOf<Pair<Int, com.guanlan.compare.session.ObservationMarker>?>(null)
     internal val offsetsMs = mutableStateMapOf<String, Long>()
@@ -312,13 +338,22 @@ class MainActivity : ComponentActivity() {
      * 全部活动路是否都已播完（工具栏左固定键据此把「播放全部」切成「重播全部」）。
      *
      * 与 [endedSourcesState] 分开：后者只统计可播路（供单格重播判定），本值按
-     * `players.take(selectedUris.size)` 全体判——降级路也算，与 `togglePlayback()` 里
+     * `activePlayers` 全体判——降级路也算，与 `togglePlayback()` 里
      * 的 `allEnded`（MainActivity.kt 全播完分支）保持同一判据，避免按钮说重播、点下去却起播。
      */
     private var allSourcesEndedState by mutableStateOf(false)
     private var logicalPositionState by mutableStateOf(0L)
     internal var sourceSeekPreview by mutableStateOf<SeekPreviewFrames?>(null)
     private var currentSessionName by mutableStateOf("")
+
+    /**
+     * **会话稳定 id**：只在真正新建 / 恢复会话时重算，之后不再随 `selectedUris` 变化。
+     *
+     * 为什么不能用 `selectedUris.joinToString("|")` 现算：增删路数会改变该串，
+     * 而 `SessionLibrary.upsert` 按 id 判重 → 补一路就在项目库里**多出一条新会话**
+     * （真机复现）。稳定 id 让「同一会话的内容变更」仍然更新同一条记录。
+     */
+    private var currentSessionId: String = ""
     internal var showSourceSeekPreview by mutableStateOf(false)
     /** 当前拖动预览归属的路；null=无拖动。 */
     internal var sourceSeekPreviewSource by mutableStateOf<String?>(null)
@@ -390,10 +425,20 @@ class MainActivity : ComponentActivity() {
     }
 
     /** 控制面板内嵌反馈行：Snackbar 被面板 Sheet 遮挡，同步/循环等面板内操作反馈都走这里 */
-    /** 面板反馈统一写入：不带撤销动作的反馈会作废未消费的撤销暂存 */
-    private fun setPanelMessage(message: String?, action: String? = null) {
+    /**
+     * 面板反馈统一写入：不带撤销动作的反馈会作废未消费的撤销暂存。
+     *
+     * [section] 是**归属组**，决定提示渲染在哪个折叠组内——每个写入点必须如实标注
+     * （标错的后果是提示出现在别的组里，或该组收起时看不到）。
+     */
+    private fun setPanelMessage(
+        message: String?,
+        action: String? = null,
+        section: PanelMessageSection? = null,
+    ) {
         panelMessage = message
         panelMessageAction = action
+        panelMessageSection = section
         if (action == null) pendingLoopUndo = null
     }
 
@@ -401,15 +446,432 @@ class MainActivity : ComponentActivity() {
     private fun undoPanelAction() {
         pendingLoopUndo?.invoke()
         pendingLoopUndo = null
-        setPanelMessage("已恢复")
+        setPanelMessage("已恢复", section = panelMessageSection)
     }
 
     /** 控制面板内嵌反馈行：Snackbar 被面板 Sheet 遮挡，同步/循环等面板内操作反馈都走这里 */
     private var panelMessage by mutableStateOf<String?>(null)
     /** 面板反馈行动作标签（如「撤销」），null = 无动作 */
     private var panelMessageAction by mutableStateOf<String?>(null)
+    /** 反馈归属组：决定它渲染在哪个折叠组内。 */
+    private var panelMessageSection by mutableStateOf<PanelMessageSection?>(null)
     /** 删除循环的撤销暂存：index 到 item；清除反馈行时真丢 */
     private var pendingLoopUndo: (() -> Unit)? = null
+
+    /**
+     * 按显示序取出**列表行**身份：`includeHidden` 时含隐藏路（「视频列表」的行集合），
+     * 否则只取画面路。
+     *
+     * 一律经 `VideoSlotPolicy` 导出（禁止各处自行 filter），避免「列表行/画面路」两套判据漂移。
+     */
+    private fun displayOrderIdentities(includeHidden: Boolean): List<Int> {
+        val order = VideoDisplayOrder.normalize(displayOrder, selectedUris.size)
+        val removed = removedSlots.value
+        return if (includeHidden) {
+            order.filter { it !in removed }
+        } else {
+            val hidden = hiddenSlots.value
+            order.filter { it !in removed && it !in hidden }
+        }
+    }
+
+    /** 组装单个 `CompareVideo`；[hidden] 供列表行标记（画面路恒 false）。 */
+    private fun compareVideoFor(identity: Int, hidden: Boolean): CompareVideo? {
+        val uri = selectedUris.getOrNull(identity) ?: return null
+        val player = players.getOrNull(identity) ?: return null
+        val sourceId = "video-$identity"
+        return CompareVideo(
+            sourceId, uri, player, sourceId == referenceSource,
+            videoMetadata[uri.toString()],
+            sourceRoles.getOrElse(identity) { SourceRole.REF },
+            liveBitrateBps = liveBitrateBps[sourceId],
+            customName = videoNames.getOrNull(identity)?.takeIf(String::isNotBlank),
+            hidden = hidden,
+        )
+    }
+
+    /**
+     * 隐藏 / 恢复一路。
+     *
+     * 隐藏 = 临时屏蔽：**保留设置与播放器实例**，只把它从画面路集合拿掉并 `stop()`。
+     * 播放器不 `release()` 是刻意的——隐藏是随时可恢复的动作，重建播放器会让那格表面
+     * 重新挂载（纯黑 80~150ms，见 `docs/rules-playback.md`）。
+     */
+    internal fun toggleVideoHidden(identity: Int) {
+        if (identity !in selectedUris.indices) return
+        val hidden = hiddenSlots.value
+        val sourceId = "video-$identity"
+        if (identity in hidden) {
+            // 恢复：**必须先取编号**（该路回到可见集后编号才有效），再改状态。
+            val label = videoLabelOfIdentity(identity)
+            hiddenSlots.value = hidden - identity
+            // 走 reattachSource 而**不是** seekSource：后者内部 `detachedSourceIds.add(sourceId)`，
+            // 一次恢复就把该路永久标成独立路（真机复现：「恢复后变成独立视频」）。
+            // reattachSource 恰好是「单路回归同步」语义——清 detached、清速度覆盖、对齐逻辑位置。
+            coordinator.reattachSource(
+                sourceId,
+                logicalPositionMs,
+                nowMs = SystemClock.elapsedRealtime(),
+                play = isPlaying,
+            )
+            // 该路此前被 stop()，`prepare()` 不会自动重来 → 必须显式重新准备，
+            // 否则 readyStates 恒 false，播放卡在「等待所有视频准备完成」。
+            runCatching { players.getOrNull(identity)?.prepare() }
+            applyActiveSources()
+            setPanelMessage("已恢复视频 $label", section = PanelMessageSection.VIDEO_LIST)
+        } else {
+            if (!VideoSlotPolicy.canHide(removedSlots.value, hidden, selectedUris.size, identity)) {
+                setPanelMessage("至少保留 ${VideoSlotPolicy.MIN_ACTIVE} 路视频", section = PanelMessageSection.VIDEO_LIST)
+                return
+            }
+            // 编号必须在**隐藏之前**取（隐藏后该路不在可见集里，会回落到身份号，与列表显示不一致）
+            val label = videoLabelOfIdentity(identity)
+            hiddenSlots.value = hidden + identity
+            // 停住但保留实例：隐藏是随时可恢复的动作，重建会让那格表面重新挂载（黑 80~150ms）
+            runCatching { players.getOrNull(identity)?.stop() }
+            applyActiveSources()
+            // 循环目标指向被隐藏的路时退回「整体」（界面与执行同判据）
+            detachLoopsTargeting(identity)
+            // 参考路被隐藏则改指剩余路（用户拍板：允许隐藏参考路并自动改指）
+            ensureReferenceIsActive()
+            setPanelMessage("已隐藏视频 $label", section = PanelMessageSection.VIDEO_LIST)
+        }
+        saveSession()
+    }
+
+    /** 该身份当前显示给用户的编号（跟显示位置；隐藏路不在画面里，回落到身份号）。 */
+    private fun videoLabelOfIdentity(identity: Int): Int {
+        val visible = displayOrderIdentities(includeHidden = false)
+        val slot = visible.indexOf(identity)
+        return if (slot >= 0) slot + 1 else identity + 1
+    }
+
+    /**
+     * 删除一路：先**标记 + 撤回窗口**，窗口过期才真正释放与清数据。
+     *
+     * 为什么不当场 `release()`：撤回窗口内用户可能点撤销，而重建播放器会让那格表面重新
+     * 挂载（黑 80~150ms）。故当场只 `stop()` + 标记，`release` 与清设置推迟到
+     * [finalizeDeleteVideoSlot]（反馈行消失时触发）。
+     */
+    internal fun deleteVideoSlot(identity: Int) {
+        if (identity !in selectedUris.indices) return
+        val removed = removedSlots.value
+        if (identity in removed) return
+        if (!VideoSlotPolicy.canDelete(removed, hiddenSlots.value, selectedUris.size, identity)) {
+            setPanelMessage("至少保留 ${VideoSlotPolicy.MIN_ACTIVE} 路视频", section = PanelMessageSection.VIDEO_LIST)
+            return
+        }
+        val wasHidden = identity in hiddenSlots.value
+        val label = videoLabelOfIdentity(identity)
+        // 当场进入停用态（画面与列表行都消失），但播放器只停不释放
+        hiddenSlots.value = hiddenSlots.value - identity
+        removedSlots.value = removed + identity
+        runCatching { players.getOrNull(identity)?.stop() }
+        applyActiveSources()
+        detachLoopsTargeting(identity)
+        // 参考路 / 分析目标若被删，改指剩余路（与隐藏共用同一兜底）
+        ensureReferenceIsActive()
+        setPanelMessage("已删除视频 $label", action = "撤销", section = PanelMessageSection.VIDEO_LIST)
+        pendingLoopUndo = {
+            // 撤销：仅回退标记（此时设置与播放器都还在——真正清理在窗口过期时）
+            removedSlots.value = removedSlots.value - identity
+            if (wasHidden) hiddenSlots.value = hiddenSlots.value + identity
+            // 该路在删除时被 stop()，prepare() 不会自动重来 → 必须显式重新准备，
+            // 否则 readyStates 恒 false，点播放卡在「等待所有视频准备完成」（与「隐藏后恢复」同一个坑）。
+            runCatching { players.getOrNull(identity)?.prepare() }
+            refreshPlayableSources()
+            saveSession()
+        }
+    }
+
+    /**
+     * 撤回窗口过期：真正释放播放器并清空该路设置（[removedSlots] 里的每一路）。
+     *
+     * 与循环删除的「反馈行消失时真丢」同一时机（`setPanelMessage(null)` 会作废撤销暂存）。
+     */
+    internal fun finalizeDeleteVideoSlot() {
+        val removed = removedSlots.value
+        if (removed.isEmpty()) return
+        removed.forEach { identity ->
+            val sourceId = "video-$identity"
+            // 清该路设置：与「删除 = 真少一路」的语义一致，避免残留项被下次补路继承
+            offsetsMs.remove(sourceId)
+            // sourceRoles 是不可变 List 状态：整体替换（它是 List，没有下标写）
+            if (identity in sourceRoles.indices) {
+                sourceRoles = sourceRoles.toMutableList().also { it[identity] = SourceRole.UNASSIGNED }
+            }
+            sourceVolumes.remove(sourceId)
+            sourceMutedSources.remove(sourceId)
+            sourceSpeeds.remove(sourceId)
+            if (identity in videoNames.indices) videoNames[identity] = ""
+            markers.removeAll { it.sourceId == sourceId }
+            // 播放遥测与就绪态同样以身份为键，删除后必须一并清：残留会被下次补路复用的
+            // 槽位继承（`liveBitrateBps` 非 null 会让 `computeBitrateAtReady` 的判据
+            // `liveBitrateBps[sourceId] == null` 为 false → 新视频沿用上一个视频的码率；
+            // `readyStates` 残留还会让就绪判据在 prepare 之前短暂为 true）。
+            liveBitrateBps.remove(sourceId)
+            playbackTelemetry.remove(sourceId)
+            readyStates.remove(sourceId)
+            blockedStates.remove(sourceId)
+            bufferStartsAtMs.remove(sourceId)
+            renderTrackers.remove(sourceId)
+            bitrateInFlight.remove(sourceId)
+            performanceStates.remove(sourceId)
+            // `syncTelemetry` 的峰值会被下一路的 `SyncTelemetryCalculator.update` 继承
+            // （它读 `syncTelemetry[sourceId]?.peakDriftMs` 作 previousPeak）→ 不清则新视频
+            // 一上来就显示上一个视频的漂移峰值。
+            syncTelemetry.remove(sourceId)
+            // 降级态必须显式撤掉：残留会让补路复用该槽后，新视频被 `readySourcesRequiredForPlay`
+            // 与 `coordinator.setExcludedFromSync` 当成降级路排除出同步纠偏（画面不纠偏）。
+            setDegraded(sourceId, false)
+            runCatching { players.getOrNull(identity)?.release() }
+                .onFailure { crashReporter.record("slot:release-$identity ${it.javaClass.simpleName}") }
+        }
+        // 参考路 / 分析目标若被删，改指剩余路：走与隐藏共用的兜底。
+        // ⚠ 这里曾写成「先 set referenceSource = remaining.first()，再用 SourceRolePolicy.normalize
+        // 覆盖」——sourceRoles 此时已被清成 UNASSIGNED，normalize 会把**下标 0** 设成 REF，
+        // 与上一行的赋值不一致（当 remaining.first() != 0 时参考路指向错）。
+        ensureReferenceIsActive()
+        applyActiveSources()
+        saveSession()
+    }
+
+    /**
+     * 点加号补路：多选文件，按空槽顺序填入；超出上限的部分丢弃并提示。
+     *
+     * 复用**已删除的槽位**（身份键被新视频继承），故「身份永不变」在补路时同样成立。
+     */
+    internal fun addVideoSlots() {
+        val slots = VideoSlotPolicy.availableSlots(removedSlots.value, selectedUris.size)
+        if (slots.isEmpty()) {
+            setPanelMessage("已达 ${VideoSlotPolicy.MAX_SLOTS} 路上限", section = PanelMessageSection.VIDEO_LIST)
+            return
+        }
+        pendingAddSlots = slots
+        addVideoPicker.launch(arrayOf("video/*"))
+    }
+
+    /** 把选中的 URI 填入 [pendingAddSlots]；超出部分丢弃并提示。 */
+    private fun applyAddedVideos(uris: List<Uri>) {
+        val slots = pendingAddSlots
+        pendingAddSlots = emptyList()
+        if (uris.isEmpty() || slots.isEmpty()) return
+        val accepted = uris.take(slots.size)
+        accepted.forEachIndexed { i, uri ->
+            val slot = slots[i]
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }.onFailure { crashReporter.record("uri:persist-add ${it.javaClass.simpleName}") }
+            // 槽位只增不减：补进新槽时先把 selectedUris 扩到该下标，再写入该槽
+            while (selectedUris.size < slot) selectedUris.add(uri)
+            if (slot < selectedUris.size) selectedUris[slot] = uri else selectedUris.add(uri)
+            removedSlots.value = removedSlots.value - slot
+            // 该槽若曾用过（被删除过），旧别名必须清掉，否则新视频会继承上一个视频的名字
+            while (videoNames.size <= slot) videoNames.add("")
+            videoNames[slot] = ""
+        }
+        if (uris.size > accepted.size) {
+            setPanelMessage(
+                "已添加 ${accepted.size} 路，${uris.size - accepted.size} 路超过上限未加入",
+                section = PanelMessageSection.VIDEO_LIST,
+            )
+        } else {
+            setPanelMessage("已添加 ${accepted.size} 路视频", section = PanelMessageSection.VIDEO_LIST)
+        }
+        // 读新文件的元数据：不读则列表名回落编号（显示「视频n」），要重进会话才出文件名
+        accepted.forEachIndexed { i, uri ->
+            val slot = slots[i]
+            resolveAddedMetadata(slot, uri)
+        }
+        // 新槽必须重新纳入可播集合：`playableSourceIds` 原先只在 loadVideos 算过，
+        // 补路不重算它 → 新路被判「不可播」→ 不参与就绪判定、seek 被跳过 → 整页无法播放。
+        refreshPlayableSources()
+        rebuildPlayersForSlots()
+    }
+
+    /**
+     * 异步读补进来的那一路元数据并写入 [videoMetadata]（与导入路径一致）。
+     *
+     * 不读的后果：列表名取 `metadata.displayName`，此时为 null → 回落显示「视频n」，
+     * 必须重进会话（restoreSession 会读）才出文件名（真机复现）。
+     */
+    private fun resolveAddedMetadata(slot: Int, uri: Uri) {
+        lifecycleScope.launch {
+            val meta = withContext(Dispatchers.IO) {
+                runCatching { VideoMetadataReader.read(this@MainActivity, uri) }.getOrNull()
+            } ?: return@launch
+            videoMetadata[uri.toString()] = meta
+            // ⚠ 这里**不得**写 statusMessage：它在播放页是弹窗/toast 形态，补路的反馈只该走
+            // 面板的 panelMessage（用户报「多出一个弹窗提示」就是这行造成的）。
+            // 元数据写入 videoMetadata（state map）本身即触发重组，列表名随之变为文件名。
+            // 新文件可能改变可播集合（如补进来的正是杜比视界路），故重算一次。
+            refreshPlayableSources()
+        }
+    }
+
+    /**
+     * 保证**参考路仍在活跃集内**：不在则改指剩余活跃路，并同步分析目标。
+     *
+     * 隐藏与删除都调它（用户拍板：允许隐藏参考路，自动改指剩余某一路）。
+     * 参考路是整个同步体系的锚点（偏移、漂移纠正都相对它算），悬空会让逻辑轴失去基准。
+     *
+     * 只改指向、不动 activeSourceIds——调用方负责在改状态之后调用。
+     */
+    private fun ensureReferenceIsActive() {
+        val activeIds = activeIdentities.map { "video-$it" }
+        if (activeIds.isEmpty()) return
+        if (referenceSource in activeIds) {
+            // 参考路仍活跃，只须确保分析目标不与它重合（resolve 内部已处理）
+            analysisTargetSource = AnalysisTarget.resolve(
+                referenceSource,
+                analysisTargetSource,
+                activeIds,
+            )
+            return
+        }
+        // 参考路已停用：改指剩余路的第一条（保持既有 SourceRole 语义由 normalize 统一）
+        referenceSource = activeIds.first()
+        analysisTargetSource = AnalysisTarget.resolve(referenceSource, analysisTargetSource, activeIds)
+    }
+
+    /** 循环目标指向 [identity] 的区间退回「整体」；界面与执行两侧同判据。 */
+    private fun detachLoopsTargeting(identity: Int) {
+        val sourceId = "video-$identity"
+        if (loopRanges.none { it.target == sourceId }) return
+        loopRanges = loopRanges.map { if (it.target == sourceId) it.copy(target = null) else it }
+    }
+
+    /**
+     * 活跃路集合：`playableSourceIds` 再减掉隐藏与已删除的槽。
+     *
+     * `coordinator` 已有「不在 `activeSourceIds` 就跳过」的现成判据
+     * （`PlaybackCoordinator` 的同步/seek 循环），故隐藏与删除只需把它从集合拿掉。
+     */
+    internal fun applyActiveSources() {
+        coordinator.setActiveSources(activeSourceIds)
+    }
+
+    /**
+     * 按当前 `selectedUris` + `videoMetadata` **重算可播集合** `playableSourceIds`。
+     *
+     * 为什么需要它：`playableSourceIds` 原先只在 `loadVideos` 里算一次，而**补路**走的是
+     * `rebuildPlayersForSlots`、**撤回**只回退了标记——两处都不重算它，于是新槽（或撤回的槽）
+     * 在 6 个消费点被判为「不可播」：不参与就绪判定、不参与纠偏、seek 也被跳过，
+     * 表现就是「添加视频后整个播放页无法播放」「删除后撤回无法播放」。
+     *
+     * 与 [activeSourceIds] 的分工：本集合回答「这条路在**本设备**上能不能正确解码」
+     * （杜比视界被拦的路排除），[activeSourceIds] 回答「这条路**本次会话里参不参与**」
+     * （隐藏/已删除的排除）。两者不可互相替代。
+     */
+    internal fun refreshPlayableSources() {
+        val displaySupportsDolbyVision = supportsDolbyVisionDisplay()
+        playableSourceIds = selectedUris.indices.mapNotNull { index ->
+            val uri = selectedUris.getOrNull(index) ?: return@mapNotNull null
+            val metadata = videoMetadata[uri.toString()]
+            val profile = if (metadata == null) {
+                VideoPlaybackProfile(0, 0, VideoDynamicRange.UNKNOWN)
+            } else {
+                VideoPlaybackProfile(
+                    metadata.width,
+                    metadata.height,
+                    metadata.dynamicRange,
+                    metadata.decoderAvailable,
+                )
+            }
+            val decision = VideoPlaybackDecisionPolicy.forDevice(
+                profile.dynamicRange,
+                profile.decoderAvailable,
+                displaySupportsDolbyVision,
+            )
+            "video-$index".takeIf { decision != VideoPlaybackDecision.BLOCK_DOLBY_VISION }
+        }.toSet()
+        applyActiveSources()
+    }
+
+    /** 当前**已停用**的槽位（隐藏 + 已删除）。所有「活跃路」判据都必须先减掉它。 */
+    private val inactiveSlots: Set<Int>
+        get() = removedSlots.value + hiddenSlots.value
+
+    /**
+     * 活跃路 id 集合：**所有播放相关判据的唯一基数**。
+     *
+     * ⚠ 不能写成 `playableSourceIds` 减停用槽：它只在 `loadVideos` 里算过一次，补路进来的
+     * 新槽**不在其中**（真机复现：添加视频后整个播放页无法播放——新路被当成「非活跃」而永不就绪）。
+     * 故与 [activeIdentities] 同源，都取 `selectedUris.indices` 减停用槽；
+     * 「这条路能不能播」由 [degradedSources] / `playableSourceIds` 的既有语义另管。
+     *
+     * ⚠ 禁止在别处写 `players.take(selectedUris.size)`——它把隐藏与已删除的槽也算进
+     * 「应该就绪/应该播完」的范围，而它们 `stop()` 后既不是 `READY` 也不是 `ENDED`，
+     * 会让「等待所有视频准备完成」永不满足、「重播全部」永不出现、恢复定位轮询必然超时。
+     * 门 `ActiveSourceSetTest` 扫源码禁止该写法。
+     */
+    internal val activeSourceIds: Set<String>
+        get() = activeIdentities.map { "video-$it" }.toSet()
+
+    /**
+     * 活跃**身份序号**列表（升序，已剔除隐藏与已删除的槽）。
+     *
+     * 需要「身份 → 播放器/状态」映射时用它，而不是 `players.withIndex()`——
+     * 后者把停用槽也算进去，会多出不该参与判定的路。
+     */
+    internal val activeIdentities: List<Int>
+        get() {
+            val inactive = inactiveSlots
+            return selectedUris.indices.filter { it !in inactive }
+        }
+
+    /**
+     * 活跃播放器列表（按身份升序，已剔除隐藏与已删除的槽）。
+     *
+     * 与 [activeSourceIds] 同源：都是 [inactiveSlots] 的补集，改一处即两处同时生效。
+     */
+    internal val activePlayers: List<ExoPlayer>
+        get() {
+            val inactive = inactiveSlots
+            return selectedUris.indices
+                .filter { it !in inactive }
+                .mapNotNull { players.getOrNull(it) }
+        }
+
+    /**
+     * 槽位内容变化后为新增的槽建播放器，并重建 `PlaybackCoordinator` 的映射。
+     *
+     * `Media3PlayerController.sourceId` 在构造期定型、coordinator 的 `playersById` 也在构造期
+     * 定型，故新增或释放槽位后必须重建 coordinator（与 `replaceSingleVideo` 同一套路）。
+     * 已存在的播放器实例**不重建**——它们的表面全程不搬迁。
+     */
+    private fun rebuildPlayersForSlots() {
+        while (players.size < selectedUris.size) {
+            val index = players.size
+            players += createExoPlayer(dolbyVisionHintFor(index))
+        }
+        // 删除过的槽会被 `VideoSlotPolicy.availableSlots` 优先复用；删除真正落地时该实例
+        // 已被 `release()`，但仍占着数组下标（下标 = 身份号，全仓依赖该对齐，不能摘除）。
+        // ⚠ 已释放的 ExoPlayer **不是**空壳：`release()` 不清 timeline，`mediaItemCount`
+        // 仍是旧值 → 下面的挂载判据恒 false → 静默跳过 → 新路永不加载（画面空白）。
+        // 故复用槽位前必须先换掉已释放的实例。
+        releasedPlayerSlots(players).forEach { index ->
+            players[index] = createExoPlayer(dolbyVisionHintFor(index))
+        }
+        // 新槽需要挂上媒体项才能播；已就绪的槽不重新 prepare（避免无谓的重新加载）
+        players.forEachIndexed { index, player ->
+            if (player.mediaItemCount == 0) {
+                val uri = selectedUris.getOrNull(index) ?: return@forEachIndexed
+                runCatching {
+                    player.setMediaItem(mediaItemFor(uri), logicalPositionMs.coerceAtLeast(0L))
+                    player.prepare()
+                }.onFailure { crashReporter.record("slot:prepare-$index ${it.javaClass.simpleName}") }
+            }
+        }
+        coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
+            Media3PlayerController("video-$index", player)
+        }) { message ->
+            RuntimeLog.log("coord: $message")
+        }
+        attachPlayerListeners()
+        applyActiveSources()
+        saveSession()
+    }
 
     /** 当前激活的循环区间；null=未循环。手动进入/退出，回跳只作用于同步路。 */
     internal val activeLoopRange: LoopRange?
@@ -1168,7 +1630,10 @@ class MainActivity : ComponentActivity() {
     }
     private var seekResumePendingAtMs = 0L
     internal val readySourcesRequiredForPlay: Set<String>
-        get() = playableSourceIds.minus(degradedSources).ifEmpty { playableSourceIds }
+        // ⚠ 必须先减**停用槽**（隐藏 + 已删除）再减降级路：隐藏路已被 stop()，
+        // 它的 readyStates 恒不为 true，留在集合里会让「等待所有视频准备完成」永不满足
+        // （真机复现：隐藏一路后整个播放页按播放无反应）。降级路的 ifEmpty 兜底沿用原语义。
+        get() = activeSourceIds.minus(degradedSources).ifEmpty { activeSourceIds }
 
     internal val isSeeking: Boolean
         get() = coordinator.hasPendingSeek || coordinator.isSeekResumePending || isHoldStepping()
@@ -1223,6 +1688,18 @@ class MainActivity : ComponentActivity() {
         pendingReplaceIndex = -1
         if (uri != null && idx in selectedUris.indices) replaceSingleVideo(idx, uri)
     }
+    /** 「视频列表」加号：待填充的槽位（点加号时算好，回调里按序填）。 */
+    private var pendingAddSlots: List<Int> = emptyList()
+    /**
+     * 加号补路的选择器：**多选**（用户拍板），超量部分由 [applyAddedVideos] 截断并提示。
+     *
+     * 与 `singleVideoPicker`（单选、用于替换某一路的文件）分开：两者语义不同
+     * ——替换是「换掉这一格的内容」，补路是「把空槽填上」。
+     */
+    private val addVideoPicker =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            applyAddedVideos(uris)
+        }
     // 诊断导出反馈：显示在设置页内部，3.5s 自动清除
     var exportFeedback by mutableStateOf<String?>(null)
         internal set
@@ -1451,7 +1928,11 @@ class MainActivity : ComponentActivity() {
                         delay(3_500L)
                         panelMessage = null
                         panelMessageAction = null
+                        panelMessageSection = null
                         pendingLoopUndo = null
+                        // 删除视频的撤回窗口就在这里过期：此时才真正 release 播放器并清设置
+                        // （窗口内释放的话，点撤销要重建播放器 → 那格表面重新挂载 → 黑 80~150ms）
+                        finalizeDeleteVideoSlot()
                     }
                 }
                 // 换页/关抽屉落地后再复位预测返回进度（不能抢在组合切换之前）
@@ -1702,8 +2183,12 @@ class MainActivity : ComponentActivity() {
                         // 按**显示序**装配：`displayOrder[slot] = 身份序号`。身份（"video-N"）
                         // 与格位在此分离——列表顺序是「画在哪」，id/player/角色是「是谁」。
                         // 这样渲染层与各消费点（偏移/音量/标记/循环按 id 取）无需感知排序。
+                        //
+                        // ⚠ 编号只数**画面路**（隐藏与已删除的不占号）：先滤掉停用槽再写
+                        // displayNumber。若把隐藏路也算进编号，恢复后会跳号。
                         videos = VideoDisplayOrder
                             .normalize(displayOrder, selectedUris.size)
+                            .filter { it !in removedSlots.value && it !in hiddenSlots.value }
                             .mapIndexedNotNull { slot, identity ->
                                 val uri = selectedUris.getOrNull(identity) ?: return@mapIndexedNotNull null
                                 val player = players.getOrNull(identity) ?: return@mapIndexedNotNull null
@@ -1719,6 +2204,13 @@ class MainActivity : ComponentActivity() {
                                     displayNumber = slot + 1,
                                 )
                             },
+                        // 「视频列表」的行集合：含隐藏路（点眼睛可恢复）、不含已删除路。
+                        // 与 videos（画面路）分开传入——列表要能看到隐藏行，画面不能。
+                        orderListVideos = displayOrderIdentities(includeHidden = true)
+                            .mapNotNull { identity -> compareVideoFor(identity, hidden = identity in hiddenSlots.value) },
+                        canAddVideo = VideoSlotPolicy.canAdd(removedSlots.value, selectedUris.size),
+                        canHideVideo = activeVideoCount > VideoSlotPolicy.MIN_ACTIVE,
+                        canDeleteVideo = activeVideoCount > VideoSlotPolicy.MIN_ACTIVE,
                         onMoveVideo = { fromSlot, toSlot ->
                             val current = VideoDisplayOrder.normalize(displayOrder, selectedUris.size)
                             val moved = VideoDisplayOrder.move(current, fromSlot, toSlot)
@@ -1735,6 +2227,15 @@ class MainActivity : ComponentActivity() {
                                 saveSession()
                             }
                         },
+                        onToggleHidden = { videoId ->
+                            val identity = videoId.substringAfterLast('-').toIntOrNull()
+                            if (identity != null) toggleVideoHidden(identity)
+                        },
+                        onDeleteVideo = { videoId ->
+                            val identity = videoId.substringAfterLast('-').toIntOrNull()
+                            if (identity != null) deleteVideoSlot(identity)
+                        },
+                        onAddVideos = { addVideoSlots() },
                         controlDrawerOpen = controlDrawerOpen,
                         onControlDrawerOpenChange = { controlDrawerOpen = it },
                         allSourcesAsync = allSourcesAsync,
@@ -1825,7 +2326,7 @@ class MainActivity : ComponentActivity() {
                              onPlayPause = ::togglePlayback,
                              isSourcePlaying = { sourceId -> coordinator.isSourcePlaying(sourceId) },
                              onToggleSourcePlay = { sourceId ->
-                                 val activeRange = players.take(selectedUris.size)
+                                 val activeRange = activePlayers
                                  val allEnded = activeRange.isNotEmpty() && activeRange.all { it.playbackState == Player.STATE_ENDED }
                                  when {
                                      // 全部播完：逻辑轴已在尾部，任何播放入口都升级为全局重播
@@ -1956,6 +2457,7 @@ class MainActivity : ComponentActivity() {
                         loopDraftEndMs = if (LoopRecordingPolicy.isInteractive(loopRecordPhase)) loopDraftEndMs else -1L,
                         panelMessage = panelMessage,
                         panelMessageAction = panelMessageAction,
+                        panelMessageSection = panelMessageSection,
                         onPanelMessageAction = ::undoPanelAction,
                         loopRanges = loopRanges,
                         activeLoopIndex = activeLoopIndex,
@@ -1998,7 +2500,10 @@ class MainActivity : ComponentActivity() {
                         },
                         onToggleLoop = { index ->
                             activeLoopIndex = if (activeLoopIndex == index) -1 else index
-                            setPanelMessage(if (activeLoopIndex >= 0) "已开始循环，到终点自动回跳" else "已停止循环")
+                            setPanelMessage(
+                                    if (activeLoopIndex >= 0) "已开始循环，到终点自动回跳" else "已停止循环",
+                                    section = PanelMessageSection.ALIGNMENT,
+                                )
                         },
                         onDeleteLoop = { index ->
                             if (index in loopRanges.indices) {
@@ -2020,6 +2525,7 @@ class MainActivity : ComponentActivity() {
                                     saveSession()
                                 }
                                 panelMessage = "已删除循环 ${index + 1}"
+                                panelMessageSection = PanelMessageSection.ALIGNMENT
                                 panelMessageAction = "撤销"
                             }
                         },
@@ -2036,6 +2542,7 @@ class MainActivity : ComponentActivity() {
                                 saveSession()
                             }
                             panelMessage = "已清除全部循环"
+                            panelMessageSection = PanelMessageSection.ALIGNMENT
                             panelMessageAction = "撤销"
                         },
                         onUpdateLoop = { index, updated ->
@@ -2488,6 +2995,11 @@ class MainActivity : ComponentActivity() {
         // 会话恢复走 restoreSession → 装配完成后再回填（见恢复链）。
         displayOrder.clear()
         videoNames.clear()
+        // 槽位状态重置：隐藏是临时态（新会话一律可见）。
+        // ⚠ `removedSlots` **只在新建会话时清空**：恢复链必须在 loadVideos **之前**就设好它
+        // （否则已删除的路会被当成活跃路加载一轮），故恢复流程（`isRestoringSession`）下不能清。
+        hiddenSlots.value = emptySet()
+        if (!isRestoringSession) removedSlots.value = emptySet()
         // 进入动画只在**换页**时起：本函数也会被「Activity 重建后恢复」调用
         // （那时已在播放页，再滑一次会是一次多余的整屏位移）。
         val enteringFromAnotherPage = appDestination != AppDestination.COMPARE
@@ -2505,6 +3017,8 @@ class MainActivity : ComponentActivity() {
         currentSessionName = SessionPresentation.referenceVideoName(
             uris.getOrNull(referenceSource.substringAfterLast('-').toIntOrNull() ?: 0)?.let(::displayNameFor),
         )
+        // 新会话（含恢复）在此刻定型 id；此后增删路数不再改它（见字段 KDoc）
+        currentSessionId = uris.joinToString("|") { it.toString() }
         inspectionSession = InspectionSessionState(referenceSource = referenceSource, analysisTargetSource = null)
         sourceVolumes.clear()
         sourceMutedSources.clear()
@@ -2582,7 +3096,7 @@ class MainActivity : ComponentActivity() {
                 )
                 if (decision != VideoPlaybackDecision.BLOCK_DOLBY_VISION) "video-$index" else null
             }.toSet()
-            coordinator.setActiveSources(playableSourceIds)
+            applyActiveSources()
             if (playableSourceIds.isEmpty()) {
                 mediaPreparationPending = false
                 statusMessage = "没有可在当前设备上正确解码的视频"
@@ -2692,15 +3206,17 @@ class MainActivity : ComponentActivity() {
                 if (anyPlayingNow != anySourcePlayingState) anySourcePlayingState = anyPlayingNow
                 // 播完路汇聚：判据 = 该路 STATE_ENDED，与 tile 中央键（isEnded -> Replay）同源。
                 // 只统计当前活动路，换源/减少路数时不得残留旧 id（残留会让已不存在的路显示重播）。
-                val endedNow = players.take(selectedUris.size).withIndex()
-                    .mapNotNull { (i, p) -> "video-$i".takeIf { p.playbackState == Player.STATE_ENDED } }
+                // 只统计**活跃路**（隐藏与已删除的槽不算）：它们 stop() 后既非 READY 也非 ENDED，
+                // 计入会让「全体播完」永远不成立 → 工具栏「重播全部」不出现（真机已复现同类问题）。
+                val endedNow = activeIdentities
+                    .mapNotNull { i -> "video-$i".takeIf { players.getOrNull(i)?.playbackState == Player.STATE_ENDED } }
                     .toSet()
                 if (endedNow != endedSourcesState) endedSourcesState = endedNow
                 // 全体播完（与 togglePlayback 的 allEnded 同判据）。必须放在 `size < 2` 提前 continue
-                // 之前，单路会话也要联动。
-                val allEndedNow = selectedUris.isNotEmpty() && endedNow.size == selectedUris.size
+                // 之前，单路会话也要联动。基数用**活跃路数**，不是 selectedUris.size。
+                val allEndedNow = activeIdentities.isNotEmpty() && endedNow.size == activeIdentities.size
                 if (allEndedNow != allSourcesEndedState) allSourcesEndedState = allEndedNow
-                if (selectedUris.size < 2) {
+                if (activeVideoCount < VideoSlotPolicy.MIN_ACTIVE) {
                     delay(loopDelayMs)
                     continue
                 }
@@ -2761,8 +3277,10 @@ class MainActivity : ComponentActivity() {
                 val tickNowMs = SystemClock.elapsedRealtime()
                 if (tickNowMs - lastTelemetryUpdateAtMs >= TELEMETRY_UPDATE_INTERVAL_MS) {
                     lastTelemetryUpdateAtMs = tickNowMs
-                    players.take(selectedUris.size).forEachIndexed { index, player ->
-                    val sourceId = "video-$index"
+                    // ⚠ 必须用 activeIdentities 配对取**身份号**：activePlayers 的序号是「活跃序号」，
+                    // 隐藏中间一路后两者不再相等（用序号当身份会把遥测写到别的路上）。
+                    activePlayers.zip(activeIdentities).forEach { (player, identity) ->
+                    val sourceId = "video-$identity"
                     val isReady = readyStates[sourceId] == true
                     val safePosition = runCatching { player.currentPosition }.getOrDefault(0L)
                     val safeDuration = runCatching { player.duration }.getOrDefault(0L)
@@ -2806,7 +3324,7 @@ class MainActivity : ComponentActivity() {
                             PerformanceSample(
                                 atMs = SystemClock.elapsedRealtime(),
                                 actualFps = playbackTelemetry[sourceId]?.renderedFps,
-                                sourceFps = videoMetadata[selectedUris.getOrNull(index)?.toString()]?.frameRate,
+                                sourceFps = videoMetadata[selectedUris.getOrNull(identity)?.toString()]?.frameRate,
                                 renderedFrames = playbackTelemetry[sourceId]?.renderedFrames ?: 0L,
                                 droppedFrames = playbackTelemetry[sourceId]?.droppedFrames ?: 0L,
                                 driftMs = kotlin.math.abs(drift),
@@ -2824,7 +3342,8 @@ class MainActivity : ComponentActivity() {
                 if (hhNow - lastRuntimeHhMs >= 2500L && selectedUris.isNotEmpty()) {
                     lastRuntimeHhMs = hhNow
                     if (RuntimeLog.enabled) {
-                        val hb = players.take(selectedUris.size).mapIndexed { hi, hp ->
+                        // 同上：身份号来自 activeIdentities，不用活跃序号
+                        val hb = activePlayers.zip(activeIdentities).map { (hp, hi) ->
                             val hs = "video-$hi"
                             val ht = playbackTelemetry[hs]
                             val srcFps = videoMetadata[selectedUris.getOrNull(hi)?.toString()]?.frameRate
@@ -3308,9 +3827,10 @@ class MainActivity : ComponentActivity() {
             durationMs = 0L
             return
         }
-        val durations = players.take(selectedUris.size).mapIndexed { index, player ->
-            "video-$index" to player.duration
-        }.toMap()
+        // 身份号取自 activeIdentities（活跃序号≠身份）
+        val durations = activePlayers.zip(activeIdentities).associate { (player, identity) ->
+            "video-$identity" to player.duration
+        }
         durationMs = ReferenceTimeline.durationMs(referenceSource, durations)
     }
 
@@ -3621,6 +4141,15 @@ class MainActivity : ComponentActivity() {
                     RestoreStart(lPos, session.offsetsMs, dPos)
                 } else null
             } else null
+            // ⚠ 已删除槽位必须在 **loadVideos 之前**恢复：loadVideos 会按 uris.size 建播放器、
+            // 清 readyStates 并派发 prepare，若此时 removedSlots 还是空，已删除的路会被当成
+            // 活跃路加载一轮（白建播放器、白 prepare，且中途 ready 状态被写脏）。
+            // 隐藏是临时态、不入存档 → 恢复后一律可见。
+            removedSlots.value = VideoSlotPolicy.normalize(
+                removed = session.removedSlots.toSet(),
+                hidden = emptySet(),
+                count = uris.size,
+            ).first
             loadVideos(
                 uris,
                 initialRoles = restoredRoles,
@@ -3724,7 +4253,8 @@ class MainActivity : ComponentActivity() {
         )
         sessionStore.save(
             ComparisonSession(
-                id = selectedUris.joinToString("|") { it.toString() },
+                // 用稳定 id（不随路数变化）：否则补路会 upsert 出第二条会话
+                id = currentSessionId.ifEmpty { selectedUris.joinToString("|") { it.toString() } },
                 name = currentSessionName,
                 updatedAtMs = System.currentTimeMillis(),
                 videoUris = selectedUris.map(Uri::toString),
@@ -3768,6 +4298,8 @@ class MainActivity : ComponentActivity() {
                 // 名称按**身份**写、长度为路数（含空串占位），不能只写非空的——那会让后面的名字错位。
                 videoNames = selectedUris.indices.map { videoNames.getOrElse(it) { "" } },
                 displayOrder = VideoDisplayOrder.normalize(displayOrder, selectedUris.size),
+                // 已删除的槽位（排序后写，便于比对）；隐藏不入档（临时态）
+                removedSlots = removedSlots.value.sorted(),
             ),
         )
         sessionRevision++
