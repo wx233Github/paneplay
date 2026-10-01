@@ -34,7 +34,7 @@
 
 **亮度按时间节流（≥16ms）而不是按变化量去重**：按 1% 去重会「跨不过 1% 就不写」，观感像卡住。
 
-**手势闭包经 `rememberUpdatedState(controls)` 读最新值**：`pointerInput` 的 key 只有 `video.id/isRoiMode/gestures`（加 `controls` 会让拖动中的手势反复重启），闭包按值捕获创建那刻的 `controls` 快照，值型字段（`brightness`、`sourceVolumeOpenFor`）会永久停在初始值。
+**手势闭包经 `rememberUpdatedState(controls)` 读最新值**：`pointerInput` 的 key 只有 `video.id`/`gestures`（加 `controls` 会让拖动中的手势反复重启），闭包按值捕获创建那刻的 `controls` 快照，值型字段（`brightness`、`sourceVolumeOpenFor`）会永久停在初始值。
 
 **双击分区**取 NewPipe 同款「左/中/右三分 + 中央播放暂停」（VLC 是 1/4-3/4、mpv 28/72）。初版双击只闪提示没真的 seek，用户报「有提示但不生效」。
 
@@ -1562,3 +1562,140 @@ PROBE stop: beforeStop=5000 afterStop=5000 timelineEmpty=false state=1
 真机复验 4 条 + 本轮 A/B 两项）。D 项（隐藏路位置被写 0）经实测确认**不成立**，无对应改动。
 
 上一节「补二轮」里 A、B 的修复自本日起状态为**已验证**，不再是离线推断。
+
+### 检查页：只留目标格、并排可上下、只留双指缩放（2026-10-01）
+
+用户口径：并排「明明可以上下对比」、擦除「没什么用」、ROI「还不如默认就支持双指缩放」，并要求只谈
+功能/排版/交互，不要配色圆角类细节。
+
+**改前实测**（1213×3455 真机截图逐像素扫描；屏宽约 360dp、density≈3.4）：并排把两帧塞进一个 16:9 盒
+（盒 1048×589px，实际画面带只有 295px 高），上下各空出约 41dp；4 路在竖屏是单列堆叠，控制区被推到
+几个 16:9 之后；检查页手势被显式全关，冻结帧看不到像素级细节。
+
+**决策与理由**
+
+1. 画面格只渲染目标路一格（格内即两帧对比）。对比层本来就把两帧画在同一格里，其余路再各自成格
+   只会把控制区推远；同时不再继承工作区的分格模式——裁剪档会把整帧切成局部，与「冻结帧整帧对比」
+   的用途冲突。
+2. 并排方向交给屏幕形状（竖屏上下、横屏左右），显式选择优先。横屏上下两帧各只剩很窄一条，
+   方向是几何决定的；纯手动要求用户每次旋转后自己切一遍。
+3. 移除擦除（WIPE）：滑杆式对比在冻结帧上要额外拖一次才看得到，实际使用率低；位置给差异图
+   （与「保存差异图」同一算法 `DifferenceImageGenerator.absoluteDifference`，此前只能存相册再看）。
+   兼容性不用迁移：会话里 `inspectionMode` 存字符串，`MainActivity` 恢复时的
+   `runCatching { InspectionMode.valueOf(...) }.getOrDefault(SPLIT)` 已能兜住旧值。
+4. 1:1 放大没有放进「检查方式」：那一排是互斥模式，而缩放是可与任一模式叠加的级别，放进去会出现
+   「选了 1:1 就不能叠加」的语义矛盾；`VideoZoomPolicy.clampScale` 上限 4× 也需先放宽（4K 帧在
+   308dp 宽预览上 1:1 约需 3.7×，已经贴顶）。
+5. 手势只开双指缩放/平移、其余显式关。两帧同处一格，缩放天然同步，不需要另做联动开关；关掉的是
+   播放期工具（音量/亮度/进退/双击），保留显式声明是为了不落回「默认值全开」那个旧坑。
+
+**本轮未做（下一批）**：冻结位置逐帧微调、在冻结帧处建标记、1:1 缩放入口、指标失效提示。
+
+### 检查页取帧换官方 FrameExtractor、对齐收敛到自动、指标移出证据（2026-10-01，第二轮）
+
+上一节列出「未做」四项后，用户就取帧来源与对齐方式给出选择：取帧换**官方一等公民**、
+对齐**收敛到自动**。本轮的取舍与依据如下。
+
+**取帧改用 `media3-inspector-frame` 的 `FrameExtractor`**（`FramePairExtractor`）。旧实现是
+`MediaMetadataRetriever.getFrameAtTime(..., OPTION_CLOSEST)`，官方 javadoc 明确它「不保证该位置
+有帧、会返回附近一帧」，且 `OPTION_CLOSEST` 在无关键帧时要解前一关键帧起的所有中间帧。`FrameExtractor`
+的取帧语义与 HDR 行为都是明文的（HDR 输入产出 `BT2020_HLG` 位图）。代价与遗留风险：官方对「HDR 抽帧
+Bitmap」与「SurfaceView 播放画面」的一致性**不作保证**，所以界面与证据都如实标注「从文件重新解码」这
+一来源；`getFrame(...).get()` 是阻塞等待，调用点必须放 IO 线程（已是协程 `Dispatchers.IO`）。
+
+**对齐收敛到自动（删掉「严格/自动缩放」两档选择器）**：档位与检查页用途冲突——同一对帧按档位不同会
+算出**两组不可比的读数**，而用户要的是「哪一种更接近参考」。改为恒为**朝高分辨率那一路**对齐：低分辨率
+一路升采样到高分辨率尺寸，高分辨率一路保持原生像素。依据是 Netflix VMAF FAQ（把低分辨率那路升采样到
+1080）与 NTIRE 超分评测（在超分输出的高分辨率下与 HR ground truth 比较）。**禁止降采样**——旧实现恒
+把目标缩到参考尺寸，4K 目标会先被抹掉要判的超分细节。跨分辨率的读数不可横向比较（VMAF FAQ：「拿苹果
+比橘子」），所以检查页画面区常驻显示一行重采样说明（形如「目标帧 1920×1080 → 3840×2160（双线性升
+采样）」），辅助指标区另标「数值不可跨分辨率比较」。
+
+**放大手法按方向分工（用户拍板 B）**：最初打算写 AGSL bicubic，但 Android 无内建 bicubic、只能自写
+`RuntimeShader`（Android 13+），而本机 Robolectric 编译不了 AGSL——画面偏移/过冲这类错误离线看不出来
+（本项目液态玻璃已有同类先例），盲写等于把风险推迟到真机。查证时拆开 `media3-effect` 1.11.1 的 AAR 发现
+**Media3 自带 `LanczosResample implements GlEffect`**（`GlEffect extends Effect`，静态工厂 `scaleToFit(w,h)`），
+可直接挂到已在使用的 `FrameExtractor.Builder.setEffects(...)` 上，由抽帧管线在 GPU 内完成放大——官方件、
+生产在用，风险从「自写着色器」降为「官方件是否按预期生效」。于是定为：**被放大的是参考 → Lanczos**
+（标准答案更清楚不吃亏）；**被放大的是目标 → CPU 双线性**（待检验的那一路不注入新振铃，免得把插值痕迹
+判成算法伪影）。判据落在纯函数 `FrameAlignment.plan`，官方 `scaleToFit` 保比例、结果尺寸与对方不一致时
+回落 CPU 双线性，此时 `resampleNote` 写实际用过的手法（绝不显示 Lanczos 而实际是双线性）。
+bicubic 不再列为待办。
+
+**两个单张导出移除**：「更多」菜单的「保存参考帧」「保存差异图」与其实现在本轮一并删除（入口、`FrameCapture`
+的保存函数、整份单张差异图实现与对应测试、两个 `OperationFeedback` 档位）。依据：用户已拍板观察证据
+只留**复合 PNG**一条出口，单张图能从复合图里看、却多带一半的保存/失败提示链路与两套文件名规则。会话
+codec 不含这两项，删除无存档兼容问题。
+
+**指标移出导出证据**：复合 PNG 头部不再写 PSNR/SSIM（含「未计算」占位），改为写一行**这张图有没有被
+重采样**的事实（无重采样时写「两帧同为 W×H，未缩放」）。理由：证据会离开应用、脱离界面上下文，孤立的
+两个数字容易被当成段间质量结论；而「有没有升采样过」才是看图的人判断「能不能当像素证据」的必要信息。
+指标仍在检查页内显示，其身份键由「对齐方式」换成 `resampleNote`（同一位置、同一 ROI、同一重采样状态
+才算同一份指标——跨分辨率的读数混用会得出错误结论）。
+
+**检查页可在冻结帧处建标记 + 毫秒精度**：上一轮「未做」项里的「在冻结帧处建标记」落地为「观察标记」区
+的一枚「在此帧添加标记」，位置取当前冻结毫秒；标记行时间从 `mm:ss` 改为与冻结条一致的 `mm:ss.SSS`
+（冻结位置可逐帧微调，秒级精度看不出相邻标记的差别）。
+
+**顺带修掉的两处中间态**：① 检查页提取失败时，画面内只写「正在提取对比帧…」——`pair` 恒为 null 时
+「还在提取」与「提取失败」无法区分，界面会永久停在一次不存在的中转等待；现拆成三态（提取中 / 失败 +
+原因 / 就绪且已重采样显示说明行）。② 会话 `alignmentMode` 槽位不再有档位可写，但 codec 按**下标**
+读写，删掉中段这一格会让其后所有字段左移、老存档被 `loadAll` 的 `runCatching` 静默丢弃——故槽位与
+`AlignmentMode` 枚举保留并标注 legacy，新存档恒写 `AUTOMATIC`，读取侧不据它做任何分支。
+
+
+### 检查页收窄为纯主观工具：缩放修到可见层、改名「像素检视」、去更多菜单与 ROI/分析当前帧（2026-10-01，第三轮）
+
+**双指缩放「看不到效果」的根因是图层挂错了对象**：手势层一直挂在帧盒上，状态也真的在变
+（帧盒右下角的倍率提示会亮），但 `graphicsLayer(scale/translation)` 只套在两处 `VideoPreview`
+上——而检查页真正显示的画面是尺寸与帧盒等大的冻结帧对比层 `FrameInspectionImage`，它是视频表面的
+**同级兄弟**、不在任何缩放图层内，于是捏合缩的一直是被它整块盖住的那层视频。修法：`FrameInspectionImage`
+增加**必传** `modifier`，`when (mode)` 整块包进 `Box(modifier)`，调用点传与 `VideoPreview` 完全相同的
+条件化图层（`zoomScale == 1f && zoomOffset == Offset.Zero` 时不挂，性能契约与注释照旧）；ROI 局部放大条
+留在 Box **外面**——它是「局部」这层信息本身，跟着捏合二次放大会让条上的比例不再对应画面。门
+`InspectionPageLayoutTest.pinchOnReferenceFrameEnlargesTheVisibleFrozenFrame` 走真实 `VideoPane`
+路径捏合「参考帧」节点，断言**渲染宽度**变大（对照组=捏合前宽度），并带倍率提示出现作为装置自检
+（区分「手势没接上」与「图层没挂」）。
+
+**检查页改名「像素检视」**：顶栏标题与两处无障碍文案（帧盒上的入口图标、共享表面工具条）由
+「检查当前帧」统一改为「像素检视」，旧名只在本行留档。中途一版打算叫「观帧」，被用户否掉——名字要说清
+「看的是像素」这件事，不是「观看一帧」这个动作。改名不动 `ComparePage.INSPECT` 的枚举标签
+「检查与分析」，也不改导航与测试标识符。
+
+**顶栏更多菜单整块删除**：⋮ 里唯一一项「重新选择视频」与单路控制层的「更换该路视频」
+（`onReplaceSource`，两处消费点：非检查目标路的右上角按钮与阻断/错误覆盖层）能力重复，留着只是一个
+误导入口。于是连机制一起删：`ComparisonTopBar` 的 `moreMenuContent` 参数、`moreExpanded` 状态与
+MoreVert 块、检查页的菜单内容、`CompareScreen.onChooseVideos` 及其在 `MainActivity` 的接线。
+`pickVideos`（`registerForActivityResult`）保留——首页「选择视频」仍在用。MoreVert 图标本身保留，
+单路控制层的「更多」（回到同步/独立播放/添加标记/重新加载/全屏播放）不受影响。
+
+**ROI 与「分析当前帧」一起删掉**：ROI 的「放大看局部」已被双指缩放取代，剩下唯一用途是「限定指标
+统计区域」；而「分析当前帧」是页面上唯一把画面变成数字的入口——单帧 PSNR/SSIM 虽被授权，但它让整个
+页面朝着「跑指标」倾斜，与项目「不做客观指标、用真实播放表现做主观判断」的定位一直摩擦。删除范围：
+ROI 行/框选入口/清除按钮、「辅助指标」整块（PSNR/SSIM 卡、两路动态范围告警、跨分辨率提示、「分析
+当前帧」按钮与空态文案）、`MainActivity.analyzeCurrentFrame`、`analysis/FrameQualityAnalysis.kt`、
+`analysis/PsnrAnalyzer.kt`、`analysis/FrameQualityMetrics.kt`（含各自测试）、`ObservationMetricSnapshot`
+与 `forObservation`、`OperationFeedback.ANALYSIS` 档。**保留**的四处各有理由：① 「分析目标」选择器
+（它决定检查方式对比的是哪一路，不是指标入口）；② 对齐与 `resampleNote` 链路（画面区那行缩放事实是
+判断「能不能当像素证据」的依据）；③ 会话 `roi` 与 `advancedMetricsExpanded` 位置槽——codec 按下标读写，
+删掉中段会让其后字段整体左移、老存档被静默丢弃，故标注 legacy 保留。
+**2026-10-01 追加（ROI 死链清除）**：当时「按共用层不擅自删」保留的 ROI 描边、导出 `roiLabel` 与 `VideoPane`
+的框选实现，已随同一批收尾整条删除（主源码零代码引用；导出侧 ROI 放大区与标签同时消失，老存档里的框也
+不再恢复，避免画出清不掉的框与局部放大条）。`analysis/RegionOfInterest.kt` 保留但收窄为**裁剪模式切片几何**，
+`SsimAnalyzer` 因唯一消费者（指标链）已删而一并删除（缩略图取帧那套权重在自己的实现里，注释已改指向它）。
+
+**2026-10-01 收尾补记：复位与捏合手势（承接上一节）**
+
+- **复位为什么用双击**：检查页把音量/亮度/进退/播放双击全部显式关掉后，**双击是唯一空闲的手势**，不会与任何
+  现有交互抢同一通道。工作区里双击已被进退/播放占用；`CompareScreen` 里那句「原先双击=复位，现在改由长按
+  一拍后自动复位承担」的注释所描述的**实现从来没存在过**（全仓只有捏合处会写 `zoomScale`），本轮一并改正。
+  实现为 `GestureSettings.doubleTapZoomResetEnabled`（默认关、仅本页打开），双击回 1.0x 并居中；门挂在
+  `InspectionPageLayoutTest.pinchOnReferenceFrameEnlargesTheVisibleFrozenFrame` 内（反向验证：把开关关掉 →
+  「双击后倍率提示必须消失」变红）。
+- **捏合从 `Modifier.transformable` 改为自建手势**：检查页与工作区都在整页 `verticalScroll` 里，两者会互抢——
+  官方 `transformable` 文档自己要求 `canPan = { scale != 1f }` 才能在可滚动容器里正常工作，且 Compose 1.4 起
+  有过 transform 与 scroll 互吃的已知问题（社区 issue 的修复排在 1.5）。真机表现就是「双指缩放触发不了」：
+  第一根手指一动被外层滚动判定走，第二指落下时已错过捏合窗口。改法（社区一致解法）：`pointerInput` +
+  `awaitEachGesture`，按纯函数 `VideoZoomPolicy.shouldConsumeGesture(按下指针数, scale)` 决定谁消费位移——
+  两指在手抢占、已放大时单指平移画面、未放大且单指让给滚动与单击/双击。**证据边界**：离线门只能证明「消费规则
+  正确 + 缩放真的生效」，**触发率必须真机验**（合成事件不经过真实滚动竞争）。

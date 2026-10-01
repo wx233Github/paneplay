@@ -24,9 +24,9 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 | 包 | 职责 |
 |----|------|
 | `playback/` | 同步核心：`PlaybackCoordinator`（逻辑时间轴）、`PlaybackPerformanceTracker`、`PlaybackTelemetry`、各 Policy |
-| `analysis/` | 暂停帧检查：PSNR/SSIM、差异图、热力图、ROI、seek 预览（`SeekPreviewExtractor`/`SeekPreviewCache`） |
+| `analysis/` | 暂停帧检查：取帧与对齐（`FramePairExtractor`/`FrameAlignment`/`FrameResampler`）、差异图、热力图、seek 预览（`SeekPreviewExtractor`/`SeekPreviewCache`） |
 | `feature/compare/` `feature/home/` | Compose 界面：对比工作区、首页导入 |
-| `session/` | 会话持久化（URI/偏移/角色/速度/ROI/标记/每路音量与静音），本地存储，不复制原始视频 |
+| `session/` | 会话持久化（URI/偏移/角色/速度/标记/每路音量与静音；`roi`/`alignmentMode` 为 legacy 位置槽），本地存储，不复制原始视频 |
 | `media/` `selection/` `navigation/` `ui/theme/` | 容器 MIME/元数据/缩略图、多选导入、导航、主题 |
 | `diagnostics/` `export/` `feedback/` | 崩溃报告、观察证据导出、UI 反馈 |
 
@@ -47,7 +47,7 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 - **`buffer:end` 的 `lost` 是累计内插丢帧**（4K60 HDR 下漏若干帧属正常；判「这条路不行」看是否持续 BUFFERING + reseek 纠缠）。
 - **异步操作必须核对请求代际**及 URI/目标/位置，防旧结果覆盖当前状态。
 - **不上 NavHost**：底层页（项目库/工作区）必须常驻组合，PlayerView 表面才能全程不搬迁。
-- **Focus 重构边界**：仅重组 Compose 页面层；同步核心、播放器、会话、标记、ROI、分析与导出逻辑全部保留。
+- **Focus 重构边界**：仅重组 Compose 页面层；同步核心、播放器、会话、标记与导出逻辑全部保留。
 
 ## 4. UI / 交互规范
 
@@ -151,7 +151,7 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 
 - **已知缺口**：「裁剪/整帧」路径（`CroppedVideoPane`）没有手势层（音量/亮度/进退/双击/缩放/长按全缺），由 `DetachedGestureCoverageTest` 以 `@Ignore` 记着，等方向拍板（补手势层 / 明示不支持）。
 - **已知缺口（杜比视界）**：① MPEG-TS 缩略图：抓帧已改走 **GPU + `:thumb` 独立进程**（`media/thumb/`，规则见 `docs/rules-playback.md`「缩略图抓帧」）；`ImageReader` 的 CPU 平面读取经五轮真机证伪（厂商 10bit 缓冲 CPU 侧不可访问）已整块删除；真机已出图并复验（2026-09-24 读数：六路全部取到有画面的帧）；杜比视界演示片片头黑场（数秒至十余秒）靠**MMR 候选扩到 12 秒 + GPU 加速播放多帧采样**越过，**MPEG-TS 另按容器预判跳过 MMR 探测**（每次省约 2.2 秒白费扫描）。② PMT 里只有 registration（`0x05`+`"DOVI"`）而无 `0xB0` 的流读不到 profile/level，仍按 HEVC 处理（靠 DV 解码器优先序兜底）。
-- **暂缓项（再上条件）**：libyuv（PSNR/SSIM SIMD）——需 NDK/CMake 且本机内存吃紧，条件是真机 4K 暂停帧检查单次 >80ms 且 Kotlin 整数化优化已加不进。FrameMetrics（UI Janky）——条件是真机多路播放掉帧但解码 fps 正常。
+- **暂缓项（再上条件）**：FrameMetrics（UI Janky）——条件是真机多路播放掉帧但解码 fps 正常。（libyuv（PSNR/SSIM SIMD）随单帧 PSNR/SSIM 管线删除一并作废。）
 
 ## 10. 目录级规则
 

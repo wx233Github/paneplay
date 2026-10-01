@@ -46,12 +46,16 @@
 
 ## 检查页与证据
 
-- **ROI 状态三分离**：`isRoiMode`（编辑模式开关）、`roiRect`（已保存归一化坐标）、`roiStart`/`roiEnd`（手势临时值）；切换编辑模式不清除 ROI，只有「清除 ROI」（`onRoiChange(null)`）才删除。框选手势由 VideoPane 的 `pointerInput` drag 处理，ROI 投影到当前分析目标；坐标归一化保存（视频尺寸/旋转/同画布网格变化时仍有效）。
-- **冻结链**：进入记 `inspectionPositionMs` 并暂停全部播放器，返回自动恢复进页前播放；页内移动标记/定位更新冻结位置并清空旧指标（`clearInspectionEvidence`），不得静默沿用。`FrameInspectionImage` 是冻结帧组合渲染器，不是 ROI/分析/保存的前置条件。
+- **ROI 已从代码彻底移除**（2026-10-01）：检查页的 ROI 行、框选入口与清除按钮已随页面收窄移除，「放大看局部」由双指缩放承担；框选实现（`VideoPane` 的拖动分支、共用表面的描边与坐标换算、页面的 roi 参数）与导出侧的 ROI 放大区/标签已整条删除，老存档里存过的框也不再恢复（恢复了就是给旧会话画一个清不掉的框 + 「ROI 局部放大」条）。会话 codec 的 `roi` 位置槽保留（追加式演进、不删位置槽），读出即忽略、不再写入。`analysis/RegionOfInterest.kt` 保留：它现在只服务**裁剪模式**的切片几何（消费者为 `CompareScreen` 的 `cropRegion`/`applyCropMatrix` 与 `CroppedVideoPane`），与框选无关。
+- **冻结链**：进入记 `inspectionPositionMs` 并暂停全部播放器，返回自动恢复进页前播放；页内移动标记/定位更新冻结位置并清空旧的冻结帧对（`clearInspectionEvidence`），不得静默沿用。`FrameInspectionImage` 是冻结帧组合渲染器（缩放/平移图层由调用方经其必传 `modifier` 传入），不是 ROI/保存的前置条件。
 - 实时闪烁仅 2 路会话支持（非 2 路禁用选项并显示原因）；闪烁频率统一毫秒（预设 250/500/1000），禁止检查页不得硬编码默认 500L。
 - 观察证据（标记 + 复合 PNG）是检查页唯一出口，控制面板不承载；破坏性删除用可撤销 Snackbar，不用确认弹窗。
 - 会话源用 URI 引用不复制；恢复前全量可访问性检查，任一不可达整体拒绝恢复；分享导入的 URI 权限须持久化，否则重启无法恢复。
-- 检查页是**外层整页滚动**，因此共享视频表面必须关闭自身内容滚动（`contentScrollable = false`），避免 Compose 垂直滚动嵌套与无限高度约束；画面容器 16:9。指标初始为空，点击「分析当前帧」后才显示，禁止预填演示数据。
+- 检查页是**外层整页滚动**，因此共享视频表面必须关闭自身内容滚动（`contentScrollable = false`），避免 Compose 垂直滚动嵌套与无限高度约束；画面容器 16:9。
+- **取帧一律走官方 `FrameExtractor`（`media3-inspector-frame`）**：`FramePairExtractor` 不得再用 `MediaMetadataRetriever.getFrameAtTime`——官方 javadoc 明确后者「不保证该位置有帧、返回附近一帧」，且 `OPTION_CLOSEST` 在无关键帧时开销显著更大。调用点必须在 IO 线程（`getFrame(...).get()` 阻塞等待）。此路径从文件重新解码，**不保证与 ExoPlayer 正在显示的 HDR 画面逐像素一致**，界面须如实标注来源；缩略图那条链的 MMR 规则不在此列（见「缩略图」各条）。
+- **对齐恒为「朝高分辨率那一路」**（`FrameAlignment.align`）：低分辨率一路升采样到高分辨率尺寸、高分辨率一路保持原生像素；**禁止降采样**（把 4K 目标压回 1080p 会抹掉要判的超分细节）。检查页没有对齐档位选择器，会话 `alignmentMode` 是 legacy 位置槽（见「数据与实现纪律」）。对齐结果带 `resampleNote`（形如「目标帧 1920×1080 → 3840×2160（双线性升采样）」），**必须一路带到界面与证据**：检查页画面区常驻显示该行（无重采样则显示「两帧同为 W×H，未缩放」）。滤波器名只读 `FrameResampler.BILINEAR_LABEL` / `FrameResampler.LANCZOS_LABEL`，禁止各调用点自己写死。**放大手法按方向分工**（判据在纯函数 `FrameAlignment.plan`，门 `FrameAlignmentTest` 双向断言）：**被放大的是参考 → Media3 官方 `LanczosResample`**（经 `FrameExtractor.Builder.setEffects(listOf(scaleToFit(w, h)))` 在抽帧管线内完成，🚫 不自己写 AGSL 着色器）；**被放大的是目标 → CPU 双线性**（不给待检验的一路注入新振铃，免得插值痕迹被当成算法伪影）。官方 `scaleToFit` 保比例，结果尺寸与对方不一致、或抽帧失败 → 回落双线性，且 `resampleNote` 必须写**实际**用过的手法。
+- **导出证据只写缩放事实**：复合 PNG 头部不写 PSNR/SSIM（连「未计算」占位也不许有），只写 `ObservationEvidenceMetadata.resampleLine` 那一行（重采样过照抄 `resampleNote`，否则「两帧同为 W×H，未缩放」）；另带参考/目标路与时间、检查方式、可选性能与解码行（ROI 标签随 ROI 去掉，不再写）。单帧指标（PSNR/SSIM）管线已于 2026-10-01 随「分析当前帧」整体删除（见 `docs/design-log.md`）。
+- **取帧失败必须是明确的失败态**：`inspectionPair == null` 且帧操作已停 = 失败，画面区状态行显示失败原因；**禁止**只写「正在提取对比帧…」——pair 恒为 null 时「还在提取」与「提取失败」无法区分，用户看到的是一次不存在的中转等待。
 
 ## 数据与实现纪律
 
@@ -69,7 +73,7 @@
 - **隐藏与删除的资源策略不同**：隐藏只 `stop()` 并**保留播放器实例**（可瞬时恢复；重建会重挂表面 → 黑 80~150ms）；删除在**撤回窗口过期后**才 `release()` 并清空该路设置（`offsetsMs`/`sourceRoles`/`sourceVolumes`/`sourceMutedSources`/`sourceSpeeds`/`videoNames`/`markers[].sourceId`/`liveBitrateBps`/`playbackTelemetry`/`readyStates`/`blockedStates`/`bufferStartsAtMs`/`renderTrackers`/`bitrateInFlight`/`performanceStates`/`syncTelemetry`/`degradedSources`）。**删除过的槽位会被 `VideoSlotPolicy.availableSlots` 优先复用**，故凡**以身份为键**的状态都必须在此清掉，否则被下一个视频静默继承（码率沿用旧值、漂移峰值被 `SyncTelemetryCalculator.update` 的 previousPeak 继承、`degradedSources` 残留让新路被排除出同步纠偏）；新增此类容器时同步登记，门 `SlotStateCleanupTest` 扫 `finalizeDeleteVideoSlot` 函数体锁定（瞬态容器可登记豁免并写明理由）。恢复隐藏路走 `coordinator.reattachSource`（**不得**用 `seekSource`——它内部 `detachedSourceIds.add`，会把恢复的路永久标成独立路），并显式 `prepare()`（被 `stop()` 的路不会自动重来，否则 readyStates 恒 false 卡在「等待准备」）。加号补路**复用已删除的槽位**（身份键被新视频继承，故不新造身份），补路须清该槽旧别名并异步读元数据（不读则列表名回落编号，要重进会话才出文件名）。隐藏或删除**参考路**时走共用的 `ensureReferenceIsActive()` 自动改指剩余活跃路。循环目标指向被隐藏或已删除的路时退回「整体」，界面与执行两侧同判据。
 - **会话 id 稳定、不随路数变化**：`currentSessionId` 只在 `loadVideos`（新建/恢复会话）定型，`saveSession` 复用它。禁止用 `selectedUris.joinToString("|")` 现算——增删路数会改该串，而 `SessionLibrary.upsert` 按 id 判重 → 补一路就在项目库里多出一条新会话（真机已复现）。同理 `removedSlots` 必须在 `loadVideos` **之前**恢复，且 `loadVideos` 只在非恢复流程清空它。
 - **项目库显示活跃路数**：`HomeScreen.kt` 用 `session.activeVideoCount`（= `videoUris.size` − 已删除槽数；隐藏是临时态不入档、不计入），**不得**用 `videoUris.size` —— 删除不压缩该数组，直接显示会让删掉一路后路数不变（真机报障）。
-- 会话持久化字段：参考路、偏移、步长、步进模式、音量、每路音量与静音（sourceVolumes/perSourceMuted）、速度、角色、标记、ROI、检查/对齐模式、性能覆盖、视频标识与参数覆盖（videoOverlayEnabled，**默认关**）、高级指标展开、分析目标、闪烁间隔、A-B 循环区间（loopStartMs/loopEndMs）、静音、显示模式、同步/异步档（asyncMode）、工具栏自动循环（autoReplay）、**每路自定义名与显示顺序**（videoNames 按身份存、displayOrder 座位表）、**已删除槽位**（removedSlots），codec 末尾追加三槽；抽屉开关、页面位置、弹窗状态、**隐藏态**属界面状态，不持久化，也不触发播放器重建、暂停或重新 seek。
+- 会话持久化字段：参考路、偏移、步长、步进模式、音量、每路音量与静音（sourceVolumes/perSourceMuted）、速度、角色、标记、ROI（**legacy 位置槽**：页面已无 ROI 任何入口，读出即忽略，不恢复、不导出）、检查模式、对齐模式（**legacy 位置槽**，codec `offset+14`：只照位读写、不参与任何逻辑，对齐恒为朝高分辨率自动对齐；删掉中间这格会让其后字段整体错位、老存档被静默丢弃）、性能覆盖、视频标识与参数覆盖（videoOverlayEnabled，**默认关**）、高级指标展开（**legacy 位置槽**：指标区已删，保留只为 codec 下标不错位）、分析目标、闪烁间隔、A-B 循环区间（loopStartMs/loopEndMs）、静音、显示模式、同步/异步档（asyncMode）、工具栏自动循环（autoReplay）、**每路自定义名与显示顺序**（videoNames 按身份存、displayOrder 座位表）、**已删除槽位**（removedSlots），codec 末尾追加三槽；抽屉开关、页面位置、弹窗状态、**隐藏态**属界面状态，不持久化，也不触发播放器重建、暂停或重新 seek。
 - 步长档位：`InspectionSettings.stepTimeOptionsMs`（5/10/30/60 秒）与 `stepFrameOptions`（1/3/5/10 帧），`stepMs` 默认 5000；FPS 模式按参考路实际帧率算单帧时长（`FrameStepPolicy`）。
 - 缩略图：`VideoThumbnailReader` 最长边 512；**持久缓存**在 `cacheDir/thumbnails/`（键 = `SHA-256(uri:指纹)`），跨进程传输文件在 `cacheDir/thumb-transport/`（主进程读走即删）；HomeScreen 另持 `LruCache(64)` 键 uri。
 - **缩略图必须先查磁盘缓存再取帧**：读取顺序 = 磁盘缓存 → MMR → `:thumb` 进程，抓到的新图也要落盘。缓存键**必须含文件指纹**（`OpenableColumns.SIZE`）**与 `CACHE_ALGORITHM_VERSION`**：只用 URI 哈希会在用户换同名文件后长期显示旧图；不含算法版本则改了选帧/渲染逻辑后**旧缓存继续命中**，表现为「修了跟没修一样」（2026-09-23 实测）。**指纹取不到时跳过缓存**（拿不可靠的键缓存比不缓存更糟）。改任何影响「取哪一帧/怎么渲染」的逻辑 → **必须递增 `CACHE_ALGORITHM_VERSION`**。门 `ThumbnailCpuPathForbiddenTest.readerConsultsDiskCacheBeforeGrabbing`（判读取路径上真有查询，不是「存在缓存类」——类写了没接线与根本没做缓存症状完全相同）、`.diskCacheKeyIncludesAlgorithmVersion`、`ThumbnailDiskCacheTest`（含指纹变化必须不命中、损坏/空文件必须删掉、超限必须淘汰）。
@@ -93,12 +97,12 @@
 - **抓帧失败必须熔断**：同一 URI 连败 `ThumbnailProtocol.FAILURE_LIMIT`（2）次后不再发请求（成功才清零）。少了它首页每次重组都会重新拉起 `:thumb` 进程再崩一次，表现为首页持续卡顿——比缩略图缺失更糟。门 `ThumbnailProtocolTest.guard*`。
 - **抓帧必须用 `DolbyVisionExtractorsFactory`**，禁止裸 `ExoPlayer.Builder(ctx).build()`：官方 `TsExtractor` 不解析 PMT 里的杜比视界描述符，且把 RPU（NAL 62）/增强层（NAL 63）排除在样本外 → 视频轨一个样本都拿不到、一帧都不渲染（表现为永远超时）。门 `ThumbnailCpuPathForbiddenTest.serviceUsesDolbyVisionExtractorsFactory`。
 - **`MediaMetadataRetriever` 读不出元数据时不要取帧，交给 `:thumb` 进程**（防御性，非崩溃根因）：`VideoThumbnailReader.readWithRetriever` 里 `extractMetadata` 返回 null/≤0 时直接返回 null，不调 `getFrameAtTime`。理由：MMR 读不出某容器的宽高即很可能不支持它，没必要赌。⚠ **注意 2026-09-22 的教训**：当时把这条当成 native 崩溃根因是**误读**（那份报告的面包屑被截断，完整链条显示 `getFrameAtTime` 正常返回 null 后继续走了后续路径）。**读面包屑必须先读头部与完整链路，不得只取末尾片段**：头部（包信息 / 版本号 / 耗时汇总）是最快暴露异常的位置，链路要取起止之间的全部记录 —— 只看到末尾几行容易把「中途截断」当成「崩溃点」。
-- 同模式的其它 MMR 取帧点（`analysis/` 的 `FrameCapture` / `FramePairExtractor` / `FrameQualityAnalysis` / `DifferenceFrameCapture` / `SeekPreviewExtractor`）目前**无条件直调 `getFrameAtTime`**，对 TS 源存在读不出帧（或崩溃）风险（2026-09-22 仅报告、未修，待确认）。
+- 同模式的其它 MMR 取帧点（`analysis/` 的 `SeekPreviewExtractor`）目前**无条件直调 `getFrameAtTime`**，对 TS 源存在读不出帧（或崩溃）风险（2026-09-22 仅报告、未修，待确认）。检查页那条链已改走官方 `FrameExtractor`，两个单张导出（保存参考帧/保存差异图）已随入口一并删除（见本节「取帧一律走官方」条）。
 - **GPU 读回必须处理字节序与行序**：`glReadPixels(GL_RGBA, GL_UNSIGNED_BYTE)` 的字节序是 `R,G,B,A`，直接按 int 读在小端设备上会 R/B 对调；GL 原点在**左下**、`Bitmap` 在**左上**，读回必须翻行。两者写错都**不抛异常**，只表现为花屏/倒置。门 `ThumbnailProtocolTest.rgbaBytesMapToArgbWithoutChannelSwap` / `multiColumnRowsDoNotShift`（判据用 R/G/B 互不相同的像素，对称色会让通道错位假绿）。
 - **表面释放顺序不可颠倒**：先 `player.setVideoSurface(null)` 解绑，再释放 GL 抓帧器，最后 `player.release()`；反序会让解码器写进已释放的 `ANativeWindow`（同 SIGSEGV）。官方 `Player` 文档即写「表面销毁时 `setVideoSurface(null)`」。
 - 保守播放判定按单帧像素量（3168×1440 这类横竖均低于 3840/2160 的 4K 级必须命中）。
 - **播放器重建/换源/分析等异步操作必须核对请求代际及 URI、目标、位置等关键状态**，防旧结果覆盖当前状态，异常路径完成收尾。
-- **Focus 重构边界**：仅重组 Compose 页面层；`PlaybackCoordinator` 的同步核心、播放器、会话、标记、ROI、分析与导出逻辑全部保留，不做迁移。
+- **Focus 重构边界**：仅重组 Compose 页面层；`PlaybackCoordinator` 的同步核心、播放器、会话、标记、ROI 与导出逻辑全部保留，不做迁移。
 - dex 内中文字符串是 Modified UTF-8，`strings` 默认抓不到；核对进包结果用 grep 直接匹配 UTF-8 字节。
 
 ## 页面过渡与视频表面
