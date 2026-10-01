@@ -107,6 +107,7 @@ dependencies {
     implementation(libs.backdrop)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
+    implementation(libs.media3.inspector.frame)
 
     testImplementation(libs.junit)
     testImplementation(libs.androidx.test.junit)
