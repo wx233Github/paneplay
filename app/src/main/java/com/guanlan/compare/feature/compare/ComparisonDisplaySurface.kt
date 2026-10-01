@@ -1,10 +1,8 @@
 package com.guanlan.compare.feature.compare
 
-import android.graphics.RectF
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
@@ -53,8 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -77,7 +73,8 @@ internal fun SharedComparisonSurface(
     displayMode: ComparisonDisplayMode,
     inspectionMode: InspectionMode?,
     inspectionPair: com.guanlan.compare.analysis.FramePair? = null,
-    wipePosition: Long = 50L,
+    /** 并排对比是否上下排列。只有检查页会传 true；工作区是逐路分格，不涉及两帧摆放 */
+    pairStacked: Boolean = false,
     overlayOpacity: Long,
     blinkIntervalMs: Long,
     isVideoOverlayEnabled: Boolean,
@@ -91,10 +88,7 @@ internal fun SharedComparisonSurface(
     onReferenceSourceChange: (String) -> Unit,
     onRoleChange: (String, SourceRole) -> Unit,
     onOffsetChange: (String, Long) -> Unit,
-    roiRect: RectF?,
     analysisTargetSource: String?,
-    isRoiMode: Boolean,
-    onRoiChange: (RectF?) -> Unit,
     onReplaceSource: (String) -> Unit = {},
     /** 单路控件集。**不带默认值**：带默认值会让中间层漏传静默回落（本项目 gestures 漏传六轮）。 */
     controls: PerVideoControls,
@@ -127,10 +121,7 @@ internal fun SharedComparisonSurface(
             onReferenceSourceChange = onReferenceSourceChange,
             onRoleChange = onRoleChange,
             onOffsetChange = onOffsetChange,
-            roiRect = roiRect,
             analysisTargetSource = analysisTargetSource,
-            isRoiMode = isRoiMode,
-            onRoiChange = onRoiChange,
             onReplaceSource = onReplaceSource,
             controls = controls,
             gestures = gestures,
@@ -147,7 +138,6 @@ internal fun SharedComparisonSurface(
             inspectionMode = inspectionMode,
             fullFrame = displayMode == ComparisonDisplayMode.SAME_CANVAS_FULL,
             inspectionPair = inspectionPair,
-            wipePosition = wipePosition,
             overlayOpacity = overlayOpacity,
             blinkIntervalMs = blinkIntervalMs,
             isVideoOverlayEnabled = isVideoOverlayEnabled,
@@ -161,10 +151,7 @@ internal fun SharedComparisonSurface(
             onReferenceSourceChange = onReferenceSourceChange,
             onRoleChange = onRoleChange,
             onOffsetChange = onOffsetChange,
-            roiRect = roiRect,
             analysisTargetSource = analysisTargetSource,
-            isRoiMode = isRoiMode,
-            onRoiChange = onRoiChange,
             onReplaceSource = onReplaceSource,
             controls = controls,
             gestures = gestures,
@@ -176,7 +163,6 @@ internal fun SharedComparisonSurface(
             isSeeking = isSeeking,
             inspectionMode = inspectionMode,
             inspectionPair = inspectionPair,
-            wipePosition = wipePosition,
             overlayOpacity = overlayOpacity,
             blinkIntervalMs = blinkIntervalMs,
             isVideoOverlayEnabled = isVideoOverlayEnabled,
@@ -190,10 +176,7 @@ internal fun SharedComparisonSurface(
             onReferenceSourceChange = onReferenceSourceChange,
             onRoleChange = onRoleChange,
             onOffsetChange = onOffsetChange,
-            roiRect = roiRect,
             analysisTargetSource = analysisTargetSource,
-            isRoiMode = isRoiMode,
-            onRoiChange = onRoiChange,
             onReplaceSource = onReplaceSource,
             controls = controls,
             gestures = gestures,
@@ -207,7 +190,7 @@ internal fun SharedComparisonSurface(
             isSeeking = isSeeking,
             inspectionMode = inspectionMode,
             inspectionPair = inspectionPair,
-            wipePosition = wipePosition,
+            pairStacked = pairStacked,
             overlayOpacity = overlayOpacity,
             blinkIntervalMs = blinkIntervalMs,
             isVideoOverlayEnabled = isVideoOverlayEnabled,
@@ -221,10 +204,7 @@ internal fun SharedComparisonSurface(
             onReferenceSourceChange = onReferenceSourceChange,
             onRoleChange = onRoleChange,
             onOffsetChange = onOffsetChange,
-            roiRect = roiRect,
             analysisTargetSource = analysisTargetSource,
-            isRoiMode = isRoiMode,
-            onRoiChange = onRoiChange,
             onReplaceSource = onReplaceSource,
             controls = controls,
             gestures = gestures,
@@ -254,10 +234,7 @@ private fun LiveBlinkComparisonSurface(
     onReferenceSourceChange: (String) -> Unit,
     onRoleChange: (String, SourceRole) -> Unit,
     onOffsetChange: (String, Long) -> Unit,
-    roiRect: RectF?,
     analysisTargetSource: String?,
-    isRoiMode: Boolean,
-    onRoiChange: (RectF?) -> Unit,
     onReplaceSource: (String) -> Unit,
     controls: PerVideoControls,
     gestures: com.guanlan.compare.playback.GestureSettings,
@@ -290,9 +267,6 @@ private fun LiveBlinkComparisonSurface(
         onResizeModeChange = onResizeModeChange,
         onReloadSource = onReloadSource,
         isVideoOverlayEnabled = isVideoOverlayEnabled,
-        roiRect = if (isTarget) roiRect else null,
-        onRoiChange = onRoiChange,
-        isRoiMode = isRoiMode && isTarget,
         errorMessage = playbackTelemetry[video.id]?.errorMessage,
         performanceOverlayEnabled = performanceOverlayEnabled,
         performanceState = performanceStates[video.id],
@@ -379,7 +353,8 @@ private fun SplitComparisonSurface(
     isSeeking: Boolean,
     inspectionMode: InspectionMode?,
     inspectionPair: com.guanlan.compare.analysis.FramePair? = null,
-    wipePosition: Long,
+    /** 并排对比是否上下排列（决定帧盒高度按两行算，见 `pairRowFactor`） */
+    pairStacked: Boolean,
     overlayOpacity: Long,
     blinkIntervalMs: Long,
     isVideoOverlayEnabled: Boolean,
@@ -393,10 +368,7 @@ private fun SplitComparisonSurface(
     onReferenceSourceChange: (String) -> Unit,
     onRoleChange: (String, SourceRole) -> Unit,
     onOffsetChange: (String, Long) -> Unit,
-    roiRect: RectF?,
     analysisTargetSource: String?,
-    isRoiMode: Boolean,
-    onRoiChange: (RectF?) -> Unit,
     onReplaceSource: (String) -> Unit,
     controls: PerVideoControls,
     gestures: com.guanlan.compare.playback.GestureSettings,
@@ -414,7 +386,12 @@ private fun SplitComparisonSurface(
     val stageCols = if (shortLandscape) {
         ComparisonDisplayGeometry.adaptiveGrid(videos.size, width.toFloat(), height.toFloat()).first
     } else 0
-    val fixedStage = stageCols > 0
+    // 固定舞台只在**本表面自己负责滚动**时才可用：外层若已有 verticalScroll（检查页
+    // contentScrollable=false），这里拿到的高度约束就是无界的，`BoxWithConstraints.fillMaxSize`
+    // 的 maxHeight 变成 Infinity → rowHeight=Infinity → roundToPx() 溢出
+    // `Constraints.fixed(itemW, Int.MAX_VALUE)` 直接抛 IllegalArgumentException（2026-10-01
+    // 新增的检查页横屏出图门复现）。降级为内容高（单列、不拉伸）即正确行为。
+    val fixedStage = stageCols > 0 && contentScrollable
     // 列数：固定舞台按自适应网格；短横屏单行；宽屏两列；竖屏单列。
     // 原实现用 `videos.chunked(列数)` 切行 + 嵌套 Row 承载，**跨行换序会让 pane 换父容器**
     // → View 重建 → 表面销毁（纯黑 80~150ms，见 docs/rules-playback.md）。
@@ -465,16 +442,13 @@ private fun SplitComparisonSurface(
                 onResizeModeChange = onResizeModeChange,
                 onReloadSource = onReloadSource,
                 isVideoOverlayEnabled = isVideoOverlayEnabled,
-                roiRect = if (isTarget) roiRect else null,
-                onRoiChange = onRoiChange,
-                isRoiMode = isRoiMode && isTarget,
                 transientSurface = inspectionMode != null,
                 isInspectionTarget = isTarget && inspectionMode != null,
                 inspectionMode = if (isTarget) inspectionMode else null,
                 inspectionPair = if (isTarget) inspectionPair else null,
                 inspectionOverlayOpacity = overlayOpacity,
                 inspectionBlinkIntervalMs = blinkIntervalMs,
-                wipePosition = wipePosition,
+                pairStacked = pairStacked,
                 errorMessage = playbackTelemetry[video.id]?.errorMessage,
                 performanceOverlayEnabled = performanceOverlayEnabled,
                 performanceState = performanceStates[video.id],
@@ -512,7 +486,6 @@ private fun CompactComparisonSurface(
     isSeeking: Boolean,
     inspectionMode: InspectionMode?,
     inspectionPair: com.guanlan.compare.analysis.FramePair? = null,
-    wipePosition: Long,
     overlayOpacity: Long,
     blinkIntervalMs: Long,
     isVideoOverlayEnabled: Boolean,
@@ -526,10 +499,7 @@ private fun CompactComparisonSurface(
     onReferenceSourceChange: (String) -> Unit,
     onRoleChange: (String, SourceRole) -> Unit,
     onOffsetChange: (String, Long) -> Unit,
-    roiRect: RectF?,
     analysisTargetSource: String?,
-    isRoiMode: Boolean,
-    onRoiChange: (RectF?) -> Unit,
     onReplaceSource: (String) -> Unit,
     controls: PerVideoControls,
     gestures: com.guanlan.compare.playback.GestureSettings,
@@ -561,16 +531,12 @@ private fun CompactComparisonSurface(
             onResizeModeChange = onResizeModeChange,
             onReloadSource = onReloadSource,
             isVideoOverlayEnabled = isVideoOverlayEnabled,
-            roiRect = if (isTarget) roiRect else null,
-            onRoiChange = onRoiChange,
-            isRoiMode = isRoiMode && isTarget,
             transientSurface = inspectionMode != null,
             isInspectionTarget = isTarget && inspectionMode != null,
             inspectionMode = if (isTarget) inspectionMode else null,
             inspectionPair = if (isTarget) inspectionPair else null,
             inspectionOverlayOpacity = overlayOpacity,
             inspectionBlinkIntervalMs = blinkIntervalMs,
-            wipePosition = wipePosition,
             errorMessage = playbackTelemetry[video.id]?.errorMessage,
             performanceOverlayEnabled = performanceOverlayEnabled,
             performanceState = performanceStates[video.id],
@@ -608,7 +574,6 @@ private fun CroppedComparisonSurface(
     isSeeking: Boolean,
     inspectionMode: InspectionMode?,
     inspectionPair: com.guanlan.compare.analysis.FramePair? = null,
-    wipePosition: Long,
     overlayOpacity: Long,
     blinkIntervalMs: Long,
     isVideoOverlayEnabled: Boolean,
@@ -622,10 +587,7 @@ private fun CroppedComparisonSurface(
     onReferenceSourceChange: (String) -> Unit,
     onRoleChange: (String, SourceRole) -> Unit,
     onOffsetChange: (String, Long) -> Unit,
-    roiRect: RectF?,
     analysisTargetSource: String?,
-    isRoiMode: Boolean,
-    onRoiChange: (RectF?) -> Unit,
     onReplaceSource: (String) -> Unit,
     controls: PerVideoControls,
     gestures: com.guanlan.compare.playback.GestureSettings,
@@ -686,12 +648,6 @@ private fun CroppedComparisonSurface(
             videos.forEachIndexed { index, video ->
             val region = regions.getOrNull(index) ?: return@forEachIndexed
             val isTarget = video.id == analysisTargetSource
-            val projectedRoi = ComparisonDisplayGeometry.projectRoi(
-                roi = roiRect?.let { NormalizedRoi(it.left, it.top, it.right, it.bottom) },
-                sourceCount = videos.size,
-                sourceIndex = index,
-                displayMode = if (fullFrame) ComparisonDisplayMode.SAME_CANVAS_FULL else ComparisonDisplayMode.SAME_CANVAS,
-            )
             val isSelected = video.id == selectedId
             // key 按身份：换序时节点跟着身份走。若按格位（forEachIndexed 的 index）承载，
             // 拖动排序后同一格会换成另一路 → `AndroidView.update` 里被换上不同 player
@@ -702,14 +658,14 @@ private fun CroppedComparisonSurface(
                     .offset(canvasWidth * region.left, canvasHeight2 * region.top)
                     .width(canvasWidth * region.width)
                     .height(canvasHeight2 * region.height)
-                    .then(if (!isRoiMode) Modifier.pointerInput(video.id, isSelected) {
+                    .pointerInput(video.id, isSelected) {
                         detectTapGestures {
                             // 点同一路在显示/隐藏间切换，点其他路切到该路并显示
                             val alreadySelected = video.id == selectedId
                             selectedId = video.id
                             zoneControlsVisible = if (alreadySelected) !zoneControlsVisible else true
                         }
-                    } else Modifier),
+                    },
             ) {
                 CroppedVideoPane(
                     video = video,
@@ -724,7 +680,6 @@ private fun CroppedComparisonSurface(
                     inspectionPair = if (isTarget) inspectionPair else null,
                     overlayOpacity = overlayOpacity,
                     blinkIntervalMs = blinkIntervalMs,
-                    wipePosition = wipePosition,
                     isVideoOverlayEnabled = isVideoOverlayEnabled,
                     performanceOverlayEnabled = performanceOverlayEnabled,
                     performanceState = performanceStates[video.id],
@@ -733,9 +688,6 @@ private fun CroppedComparisonSurface(
                     syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
                     blockedMessage = blockedStates[video.id],
                     errorMessage = playbackTelemetry[video.id]?.errorMessage,
-                    roiRect = if (isTarget) projectedRoi?.toRectF() else null,
-                    isRoiMode = isRoiMode && isTarget,
-                    onRoiChange = onRoiChange,
                     onRoleChange = onRoleChange,
                     interactive = controls.enabled,
                     detached = controls.isSourceDetached(video.id),
@@ -784,7 +736,7 @@ private fun ZoneLightControls(
             )
         }
         IconButton(onClick = onOpenInspect) {
-            Icon(Icons.Default.Visibility, "检查当前帧", tint = Color.White)
+            Icon(Icons.Default.Visibility, "像素检视", tint = Color.White)
         }
     }
 }
@@ -800,7 +752,6 @@ private fun CroppedVideoPane(
     isInspectionTarget: Boolean,
     inspectionMode: InspectionMode?,
     inspectionPair: com.guanlan.compare.analysis.FramePair? = null,
-    wipePosition: Long = 50L,
     overlayOpacity: Long,
     blinkIntervalMs: Long,
     isVideoOverlayEnabled: Boolean,
@@ -811,9 +762,6 @@ private fun CroppedVideoPane(
     syncTelemetry: SyncTelemetry,
     blockedMessage: String?,
     errorMessage: String?,
-    roiRect: RectF?,
-    isRoiMode: Boolean,
-    onRoiChange: (RectF?) -> Unit,
     onRoleChange: (String, SourceRole) -> Unit,
     interactive: Boolean = true,
     detached: Boolean = false,
@@ -821,46 +769,12 @@ private fun CroppedVideoPane(
     isSelected: Boolean = false,
     zoneControlsVisible: Boolean = false,
 ) {
-    var roiStart by remember(video.id) { mutableStateOf<Offset?>(null) }
-    var roiEnd by remember(video.id) { mutableStateOf<Offset?>(null) }
     Box(
         modifier
             .clip(RoundedCornerShape(1.dp))
             .background(Color.Black)
             .then(if (isInspectionTarget) Modifier.border(2.dp, MediaTokens.roiBorder, RoundedCornerShape(1.dp)) else Modifier)
-            .then(if (isInspectionTarget && inspectionMode == InspectionMode.OVERLAY) Modifier.graphicsLayer(alpha = 0.55f) else Modifier)
-            .pointerInput(video.id, isRoiMode) {
-                if (isRoiMode) {
-                    detectDragGestures(
-                        onDragStart = { offset -> roiStart = offset; roiEnd = offset },
-                        onDrag = { change, _ -> change.consume(); roiEnd = change.position },
-                        onDragEnd = {
-                            val start = roiStart
-                            val end = roiEnd
-                            if (start != null && end != null && size.width > 0 && size.height > 0) {
-                                val local = RectF(
-                                    minOf(start.x, end.x) / size.width,
-                                    minOf(start.y, end.y) / size.height,
-                                    maxOf(start.x, end.x) / size.width,
-                                    maxOf(start.y, end.y) / size.height,
-                                )
-                                if (local.width() > 0.02f && local.height() > 0.02f) {
-                                    onRoiChange(
-                                        RectF(
-                                            region.left + local.left * region.width,
-                                            region.top + local.top * region.height,
-                                            region.left + local.right * region.width,
-                                            region.top + local.bottom * region.height,
-                                        ),
-                                    )
-                                }
-                            }
-                            roiStart = null
-                            roiEnd = null
-                        },
-                    )
-                }
-            },
+            .then(if (isInspectionTarget && inspectionMode == InspectionMode.OVERLAY) Modifier.graphicsLayer(alpha = 0.55f) else Modifier),
     ) {
         // 每路 TextureView 只占自己的象限格，对齐切片由 TextureView.setTransform 硬件裁剪完成，
         // 不再用「整画布尺寸+负位移+父容器 clip」——Compose 的 clip 不可靠裁 AndroidView 表面，
@@ -943,46 +857,6 @@ private fun CroppedVideoPane(
                 strokeWidth = 2.dp,
             )
         }
-        if (roiRect != null) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawRect(
-                    color = MediaTokens.markerDot,
-                    topLeft = Offset(roiRect.left * size.width, roiRect.top * size.height),
-                    size = androidx.compose.ui.geometry.Size(roiRect.width() * size.width, roiRect.height() * size.height),
-                    style = Stroke(2.dp.toPx()),
-                )
-            }
-        }
-        if (roiStart != null && roiEnd != null) {
-            Canvas(Modifier.fillMaxSize()) {
-                val start = roiStart ?: return@Canvas
-                val end = roiEnd ?: return@Canvas
-                drawRect(
-                    color = MediaTokens.markerDot,
-                    topLeft = Offset(minOf(start.x, end.x), minOf(start.y, end.y)),
-                    size = androidx.compose.ui.geometry.Size(kotlin.math.abs(end.x - start.x), kotlin.math.abs(end.y - start.y)),
-                    style = Stroke(2.dp.toPx()),
-                )
-            }
-        }
-        if (isInspectionTarget && inspectionMode == InspectionMode.WIPE) {
-            val wipeX = wipePosition.coerceIn(0L, 100L) / 100f
-            Canvas(Modifier.fillMaxSize()) {
-                val x = size.width * wipeX
-                drawLine(
-                    color = MediaTokens.roiBorder,
-                    start = Offset(x, 0f),
-                    end = Offset(x, size.height),
-                    strokeWidth = 3.dp.toPx(),
-                )
-            }
-            androidx.compose.material3.Text(
-                "擦除 ${wipePosition}%",
-                modifier = Modifier.align(Alignment.TopCenter).padding(4.dp),
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
         if (isInspectionTarget && inspectionMode == InspectionMode.HEATMAP) {
             Canvas(Modifier.fillMaxSize()) {
                 drawRect(
@@ -998,5 +872,3 @@ private fun CroppedVideoPane(
         }
     }
 }
-
-private fun NormalizedRoi.toRectF(): RectF = RectF(left, top, right, bottom)

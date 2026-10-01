@@ -5,8 +5,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Rect
-import android.graphics.RectF
 import android.provider.MediaStore
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -28,10 +26,16 @@ object ObservationPngComposer {
         )
     }
 
+    /**
+     * 复合证据 PNG：头部文案 + REF/CMP 双帧 + 可选差异图。
+     *
+     * 原 `roi: RectF?` 参数、ROI 局部放大区（`roiHeight`）与帧上 ROI 描边已删（2026-10-01）：
+     * ROI 框选入口随检查页收窄移除，这里永远收到空框；留着等于每次导出都多一条不可达分支，
+     * 还会让「导出高度」这个几何契约多一个恒零变量（原 `outputHeight` 的 ROI 参数同因删除）。
+     */
     fun compose(
         reference: Bitmap,
         compare: Bitmap,
-        roi: RectF?,
         metadata: String,
         difference: Bitmap? = null,
     ): Bitmap? = runCatching {
@@ -39,9 +43,7 @@ object ObservationPngComposer {
         val width = reference.width + compare.width
         val metadataLines = metadata.lines()
         val headerHeight = max(180, metadataLines.size * 32 + 24)
-        val roiHeight = roi?.let { (reference.height * it.height()).toInt().coerceAtLeast(1) } ?: 0
-        val diffHeight = difference?.height ?: 0
-        val outputHeight = outputHeight(headerHeight, reference.height, difference?.height, roiHeight)
+        val outputHeight = outputHeight(headerHeight, reference.height, difference?.height)
         Bitmap.createBitmap(width, outputHeight, Bitmap.Config.ARGB_8888).also { output ->
             val canvas = Canvas(output)
             canvas.drawColor(0xFFF9F7FF.toInt())
@@ -60,42 +62,16 @@ object ObservationPngComposer {
                 canvas.drawText("差异（REF vs CMP）", 24f, diffTop - 8f, metadataPaint)
                 canvas.drawBitmap(difference, 0f, diffTop, null)
             }
-            roi?.let { region ->
-                val source = Rect(
-                    (region.left * reference.width).toInt().coerceIn(0, reference.width - 1),
-                    (region.top * reference.height).toInt().coerceIn(0, reference.height - 1),
-                    (region.right * reference.width).toInt().coerceIn(1, reference.width),
-                    (region.bottom * reference.height).toInt().coerceIn(1, reference.height),
-                )
-                val detailTop = headerHeight + reference.height +
-                    (difference?.let { diffHeight + 48 } ?: 24)
-                val detailBottom = detailTop + roiHeight
-                canvas.drawBitmap(reference, source, Rect(0, detailTop, reference.width, detailBottom), null)
-                canvas.drawBitmap(compare, source, Rect(reference.width, detailTop, width, detailBottom), null)
-                Paint().also { paint ->
-                    paint.color = 0xFFFFC107.toInt()
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = 6f
-                    canvas.drawRect(
-                        region.left * reference.width,
-                        frameTop + region.top * reference.height,
-                        region.right * reference.width,
-                        frameTop + region.bottom * reference.height,
-                        paint,
-                    )
-                }
-            }
         }
     }.getOrNull()
 
+    /** 合成图总高 = 头部 + 双帧 + （可选差异图及其 24px 间距）。 */
     internal fun outputHeight(
         headerHeight: Int,
         frameHeight: Int,
         differenceHeight: Int?,
-        roiHeight: Int?,
     ): Int = headerHeight + frameHeight +
-        (differenceHeight?.let { it + 24 } ?: 0) +
-        (roiHeight?.let { it + 24 } ?: 0)
+        (differenceHeight?.let { it + 24 } ?: 0)
     fun save(context: Context, bitmap: Bitmap, positionMs: Long, displayName: String? = null): Boolean {
         // 文件名带参考视频名与时间戳，便于归档管理；非法字符替换、超长截断
         val base = displayName

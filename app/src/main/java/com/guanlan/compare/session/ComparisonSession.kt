@@ -32,6 +32,11 @@ data class ComparisonSession(
     val performanceOverlayEnabled: Boolean = false,
     val roi: List<Float>? = null,
     val inspectionMode: String = "SPLIT",
+    /**
+     * **legacy（2026-10-01 起不再有用户可选档位）**：检查页对齐恒为「朝高分辨率自动对齐」，
+     * 本字段读取后不参与任何逻辑。保留它**只为 codec 位置索引**（第 18 位，处于中段，
+     * 删掉会让后续所有字段整体错位、老存档被静默丢弃）。新存档恒写 `AlignmentMode.AUTOMATIC.name`。
+     */
     val alignmentMode: String = "STRICT",
     val advancedMetricsExpanded: Boolean = false,
     val blinkIntervalMs: Long = 500L,
@@ -98,6 +103,11 @@ data class ComparisonSession(
      * 四类视图（画面路/列表行/活跃数/可加空槽）统一由 `VideoSlotPolicy` 导出。
      */
     val removedSlots: List<Int> = emptyList(),
+    /**
+     * 检查页并排对比的摆放方向（`PairOrientation` 的 name，默认 "AUTO" = 竖屏上下、横屏左右）。
+     * 同 [inspectionMode]/[displayMode] 一样存字符串：session 包对 UI 层零依赖是本项目既有分层。
+     */
+    val pairOrientation: String = "AUTO",
 ) {
     /**
      * **活跃路数** = 总槽数 − 已删除槽数（隐藏是临时态、不入档，故不计入）。

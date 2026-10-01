@@ -88,9 +88,6 @@ class GestureBrightnessE2ETest {
                         controls = testControls(onSourceVolumeChange = { _, v -> seen += v }),
                         gestures = GestureSettings(brightnessEnabled = true, pinchZoomEnabled = true),
                         isVideoOverlayEnabled = false,
-                        roiRect = null,
-                        onRoiChange = {},
-                        isRoiMode = false,
                     
                         inspectionOverlayOpacity = 50L,
                         inspectionBlinkIntervalMs = 500L,
@@ -138,9 +135,6 @@ class GestureBrightnessE2ETest {
                         ),
                         gestures = GestureSettings(brightnessEnabled = true, pinchZoomEnabled = true),
                         isVideoOverlayEnabled = false,
-                        roiRect = null,
-                        onRoiChange = {},
-                        isRoiMode = false,
                     
                         inspectionOverlayOpacity = 50L,
                         inspectionBlinkIntervalMs = 500L,

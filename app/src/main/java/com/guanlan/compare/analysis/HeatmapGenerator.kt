@@ -21,19 +21,23 @@ object HeatmapGenerator {
     private fun interpolate(start: Int, end: Int, fraction: Float): Int =
         (start + (end - start) * fraction.coerceIn(0f, 1f)).roundToInt()
 
-    fun create(reference: Bitmap, target: Bitmap, roi: NormalizedRoi? = null): Bitmap? {
+    /**
+     * 全帧热力图：两帧尺寸不一致（如 4K 参考 vs 1080p 目标）时返回 null，由调用方与「还在生成」分开。
+     *
+     * 原 `roi: NormalizedRoi?` 参数与「只算 ROI 区域」分支已删（2026-10-01）：ROI 框选入口随检查页
+     * 收窄移除，两处调用（检查页热力图、导出证据热力图）都不再传区域；留着该参数等于留一条
+     * 永远走不到的局部统计路径（`docs/rules-playback.md`「ROI 已无任何入口」）。
+     */
+    fun create(reference: Bitmap, target: Bitmap): Bitmap? {
         if (reference.width != target.width || reference.height != target.height) return null
-        val region = roi?.toPixels(reference.width, reference.height)
-        val outputWidth = region?.width ?: reference.width
-        val outputHeight = region?.height ?: reference.height
-        val left = region?.left ?: 0
-        val top = region?.top ?: 0
+        val outputWidth = reference.width
+        val outputHeight = reference.height
         val count = outputWidth * outputHeight
         val referencePixels = IntArray(count)
         val targetPixels = IntArray(count)
         val outputPixels = IntArray(count)
-        reference.getPixels(referencePixels, 0, outputWidth, left, top, outputWidth, outputHeight)
-        target.getPixels(targetPixels, 0, outputWidth, left, top, outputWidth, outputHeight)
+        reference.getPixels(referencePixels, 0, outputWidth, 0, 0, outputWidth, outputHeight)
+        target.getPixels(targetPixels, 0, outputWidth, 0, 0, outputWidth, outputHeight)
         referencePixels.indices.forEach { index ->
             outputPixels[index] = HeatmapGenerator.colorForDifference(
                 DifferenceImageGenerator.maxChannelDifference(referencePixels[index], targetPixels[index]),

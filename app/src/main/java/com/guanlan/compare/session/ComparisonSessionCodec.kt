@@ -22,6 +22,9 @@ object ComparisonSessionCodec {
         session.performanceOverlayEnabled.toString(),
         session.roi?.joinToString(",").orEmpty(),
         session.inspectionMode.encodeField(),
+        // legacy 位置槽（offset+14）：检查页对齐已恒为「朝高分辨率自动对齐」、没有档位，
+        // 本字段读出后不参与任何逻辑。**保留不删**——codec 按下标读写，删掉中间这一格会把
+        // 它之后的字段全部左移，老存档整体错位（`loadAll` 的 runCatching 会让它们被静默丢弃）。
         session.alignmentMode.encodeField(),
         session.advancedMetricsExpanded.toString(),
         session.blinkIntervalMs.toString(),
@@ -48,6 +51,8 @@ object ComparisonSessionCodec {
         session.displayOrder.joinToString(","),
         // 已删除的槽位（身份序号）；空串 = 没有任何路被删除
         session.removedSlots.joinToString(","),
+        // 追加（offset+37）：检查页并排对比摆放方向；老存档读不到 → 回落 AUTO
+        session.pairOrientation.encodeField(),
     ).joinToString("|")
 
     fun decode(raw: String): ComparisonSession {
@@ -113,6 +118,7 @@ object ComparisonSessionCodec {
             roi = parts.getOrNull(offset + 12)?.takeIf(String::isNotEmpty)?.split(",")?.mapNotNull(String::toFloatOrNull)
                 ?.takeIf { it.size == 4 },
             inspectionMode = parts.getOrNull(offset + 13)?.takeIf(String::isNotEmpty)?.decodeField() ?: "SPLIT",
+            // legacy 槽位：仅照位取值、不做任何分支（对齐恒为朝高分辨率自动对齐）
             alignmentMode = parts.getOrNull(offset + 14)?.takeIf(String::isNotEmpty)?.decodeField() ?: "STRICT",
             advancedMetricsExpanded = parts.getOrNull(offset + 15)?.toBooleanStrictOrNull() ?: false,
             blinkIntervalMs = parts.getOrNull(offset + 16)?.toLongOrNull()?.coerceIn(200L, 2_000L) ?: 500L,
@@ -150,6 +156,8 @@ object ComparisonSessionCodec {
                 ?.filter(String::isNotEmpty)
                 ?.mapNotNull(String::toIntOrNull)
                 ?: emptyList(),
+            // 追加槽位（offset+37）：老存档读不到 → AUTO（竖屏上下、横屏左右）
+            pairOrientation = parts.getOrNull(offset + 37)?.takeIf(String::isNotEmpty)?.decodeField() ?: "AUTO",
         )
     }
 

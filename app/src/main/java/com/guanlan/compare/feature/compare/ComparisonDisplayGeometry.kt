@@ -1,7 +1,5 @@
 package com.guanlan.compare.feature.compare
 
-import com.guanlan.compare.analysis.NormalizedRoi
-
 data class DisplayRegion(
     val left: Float,
     val top: Float,
@@ -67,32 +65,7 @@ object ComparisonDisplayGeometry {
         }
     }
 
-    fun projectRoi(
-        roi: NormalizedRoi?,
-        sourceCount: Int,
-        sourceIndex: Int,
-        displayMode: ComparisonDisplayMode,
-    ): NormalizedRoi? {
-        if (roi == null) return null
-        if (displayMode == ComparisonDisplayMode.SPLIT || displayMode == ComparisonDisplayMode.SAME_CANVAS_FULL) return normalized(roi)
-        val region = regions(sourceCount).getOrNull(sourceIndex) ?: return null
-        val left = maxOf(roi.left, region.left)
-        val top = maxOf(roi.top, region.top)
-        val right = minOf(roi.right, region.right)
-        val bottom = minOf(roi.bottom, region.bottom)
-        if (right <= left || bottom <= top || region.width <= 0f || region.height <= 0f) return null
-        return NormalizedRoi(
-            left = ((left - region.left) / region.width).coerceIn(0f, 1f),
-            top = ((top - region.top) / region.height).coerceIn(0f, 1f),
-            right = ((right - region.left) / region.width).coerceIn(0f, 1f),
-            bottom = ((bottom - region.top) / region.height).coerceIn(0f, 1f),
-        )
-    }
-
-    private fun normalized(roi: NormalizedRoi): NormalizedRoi = NormalizedRoi(
-        roi.left.coerceIn(0f, 1f),
-        roi.top.coerceIn(0f, 1f),
-        roi.right.coerceIn(0f, 1f),
-        roi.bottom.coerceIn(0f, 1f),
-    )
+    // projectRoi()/normalized() 已删（2026-10-01）：ROI 框选链路整体移除，裁剪模式的画布切片
+    // 直接用 regions()/adaptiveRegions() 的整格坐标（见 CroppedComparisonSurface），不再有
+    // 「把 ROI 投影进某一格」的需求。留着的代价是每个调用点都要带一个恒 null 的参数。
 }

@@ -54,20 +54,16 @@ import com.guanlan.compare.feature.compare.PanelGlassMode
 import com.guanlan.compare.feature.compare.ToolbarGlassMode
 import com.guanlan.compare.feature.compare.InspectionMode
 import com.guanlan.compare.feature.compare.InspectionSessionState
+import com.guanlan.compare.feature.compare.PairOrientation
 import com.guanlan.compare.feature.compare.LoopRecordingPhase
 import com.guanlan.compare.feature.compare.LoopRecordingPolicy
 import com.guanlan.compare.feature.home.HomeScreen
-import com.guanlan.compare.analysis.FrameCapture
-import com.guanlan.compare.analysis.FrameQualityAnalysis
 import com.guanlan.compare.analysis.FramePair
 import com.guanlan.compare.analysis.FramePairExtractor
-import com.guanlan.compare.analysis.DifferenceFrameCapture
 import com.guanlan.compare.analysis.SeekPreviewExtractor
 import com.guanlan.compare.analysis.SeekPreviewFrames
 import com.guanlan.compare.analysis.SeekPreviewFrame
 import com.guanlan.compare.analysis.SeekPreviewCache
-import com.guanlan.compare.analysis.NormalizedRoi
-import com.guanlan.compare.export.ObservationMetricSnapshot
 import com.guanlan.compare.analysis.AnalysisOperation
 import com.guanlan.compare.analysis.AnalysisTarget
 import com.guanlan.compare.analysis.AlignmentMode
@@ -977,15 +973,12 @@ class MainActivity : ComponentActivity() {
         if (requestedOrientation != desired) requestedOrientation = desired
     }
     internal var sourceRoles by mutableStateOf(SourceRolePolicy.defaults(0))
-    private var analysisMessage by mutableStateOf<String?>(null)
-    internal var analysisMetricSnapshot by mutableStateOf<ObservationMetricSnapshot?>(null)
     internal var statusMessage by mutableStateOf<String?>(null)
     private var inspectionSession by mutableStateOf(
         InspectionSessionState(referenceSource = "video-0", analysisTargetSource = null),
     )
     internal var isFrameOperationRunning by mutableStateOf(false)
     private var overlayOpacity by mutableLongStateOf(50L)
-    private var wipePosition by mutableLongStateOf(50L)
     internal var frameInspectionPair by mutableStateOf<FramePair?>(null)
     internal var frameInspectionPositionMs by mutableLongStateOf(0L)
     private var inspectionPositionMs by mutableLongStateOf(0L)
@@ -1660,28 +1653,27 @@ class MainActivity : ComponentActivity() {
             inspectionSession = inspectionSession.copy(mode = value)
         }
 
-    internal var alignmentMode: AlignmentMode
-        get() = inspectionSession.alignmentMode
-        set(value) {
-            if (inspectionSession.alignmentMode != value) {
-                analysisMessage = null
-                analysisMetricSnapshot = null
-            }
-            inspectionSession = inspectionSession.copy(alignmentMode = value)
-        }
+    /**
+     * 检查页并排对比的摆放方向（自动/上下/左右）。独立于 [inspectionSession]：
+     * 它是会话级持久化字段（`ComparisonSession.pairOrientation`），不是运行时检查态。
+     */
+    internal var pairOrientation by mutableStateOf(PairOrientation.AUTO)
 
+    /**
+     * legacy 位置槽：原本是「辅助指标」区的折叠态，指标区随页面收窄一并删除
+     * （2026-10-01）。字段与 codec 槽位必须保留——codec 按下标读写，删掉中段这一格
+     * 会让其后字段整体左移、老存档被静默丢弃（见 `docs/rules-playback.md`「数据与实现纪律」）。
+     */
     private var advancedMetricsExpanded: Boolean
         get() = inspectionSession.advancedMetricsExpanded
         set(value) {
             inspectionSession = inspectionSession.copy(advancedMetricsExpanded = value)
         }
 
-    internal var roiRect: android.graphics.RectF?
-        get() = inspectionSession.roi?.let { android.graphics.RectF(it.left, it.top, it.right, it.bottom) }
-        set(value) {
-            inspectionSession = inspectionSession.copy(roi = value?.toNormalizedRoi())
-        }
 
+    // 原 `internal var roiRect` 已删（2026-10-01）：ROI 框选入口随检查页收窄移除后它恒为 null，
+    // 上游没有写入者、下游读到的也是 null。存档里的 `roi` 位置槽不受影响——那由
+    // `ComparisonSessionCodec` 按索引原样读写（见 `saveSession`），与本运行时映射无关。
     private var pendingReplaceIndex = -1
     private val singleVideoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val idx = pendingReplaceIndex
@@ -2273,7 +2265,6 @@ class MainActivity : ComponentActivity() {
                         stepFrames = stepFrames,
                         referenceFrameRate = referenceFrameRate(),
                         onStepModeChange = { mode -> stepMode = mode; saveSession() },
-                         onChooseVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
                          onToggleScreenOrientation = {
                              // 直切=临时动作：只改运行态不写偏好，重启/重开回到设置页所选
                              val landscapeNow = resources.configuration.orientation ==
@@ -2447,8 +2438,8 @@ class MainActivity : ComponentActivity() {
                         settingsOpen = settingsOpen,
                         overlayOpacity = overlayOpacity,
                         onOverlayOpacityChange = { overlayOpacity = it },
-                        wipePosition = wipePosition,
-                        onWipePositionChange = { wipePosition = it },
+                        pairOrientation = pairOrientation,
+                        onPairOrientationChange = { pairOrientation = it; saveSession() },
                         onPlayPause = ::togglePlayback,
                         // 面板只看**真正录制中**的草稿：离场那 260ms 里若继续传草稿值，
                         // 面板（若此时被打开）会闪一下上一次的起止时间再消失。
@@ -2582,8 +2573,6 @@ class MainActivity : ComponentActivity() {
                             saveSession()
                         },
                         activeOperationMessage = activeOperation?.progress,
-                        analysisMessage = analysisMessage,
-                        analysisMetricSnapshot = analysisMetricSnapshot,
                         statusMessage = statusMessage,
                         onDismissStatus = { statusMessage = null },
                         snackbarActionLabel = if (markerUndoPending != null) "撤销" else null,
@@ -2597,12 +2586,8 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         inspectionPositionMs = inspectionPositionMs,
-                        onAnalyzeFrame = ::analyzeCurrentFrame,
-                        onDismissAnalysis = { analysisMessage = null },
                          frameInspectionPair = frameInspectionPair,
                          onSaveObservation = ::saveObservation,
-                         onCaptureReferenceFrame = ::captureReferenceFrame,
-                         onSaveDifferenceFrame = ::saveDifferenceFrame,
                          isVideoOverlayEnabled = isVideoOverlayEnabled,
                          onVideoOverlayEnabledChange = { isVideoOverlayEnabled = it; saveSession() },
                          performanceOverlayEnabled = performanceOverlayEnabled,
@@ -2613,14 +2598,7 @@ class MainActivity : ComponentActivity() {
                          performanceStates = performanceStates,
                          readyStates = readyStates,
                          blockedStates = blockedStates,
-                         advancedMetricsExpanded = advancedMetricsExpanded,
-                         onAdvancedMetricsExpandedChange = { expanded ->
-                             advancedMetricsExpanded = expanded
-                             saveSession()
-                         },
                         onRoleChange = ::updateSourceRole,
-                        alignmentMode = alignmentMode,
-                         onAlignmentModeChange = { alignmentMode = it; clearInspectionEvidence(); saveSession() },
                          isFrameOperationRunning = isFrameOperationRunning,
                          playbackTelemetry = playbackTelemetry,
                          syncTelemetry = syncTelemetry,
@@ -2635,6 +2613,13 @@ class MainActivity : ComponentActivity() {
                         markers = markers,
                         onAddMarker = { label ->
                             markers += ObservationMarker(logicalPositionMs, label)
+                            statusMessage = MarkerFeedback.added
+                            saveSession()
+                        },
+                        // 检查页在**冻结位置**建标记：位置由页面传回（页面持有 inspectionPositionMs），
+                        // 与工作区手势那条共用同一套标记存储、反馈与落盘逻辑（不另造一套）
+                        onAddMarkerAtPosition = { positionMs ->
+                            markers += ObservationMarker(positionMs, "标记")
                             statusMessage = MarkerFeedback.added
                             saveSession()
                         },
@@ -2653,13 +2638,6 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onSeekMarker = ::moveInspectionPosition,
-                        roiRect = roiRect,
-                        onRoiChange = {
-                            analysisMessage = null
-                            analysisMetricSnapshot = null
-                            roiRect = it
-                            saveSession()
-                        },
                       )
                 }
                 // ── 设置整屏页（顶层覆盖层）─────────────────────────────────────
@@ -2916,8 +2894,6 @@ class MainActivity : ComponentActivity() {
         if (referenceIndex >= 0) {
             val newReferenceSource = "video-$referenceIndex"
             if (newReferenceSource != referenceSource) {
-                analysisMessage = null
-                analysisMetricSnapshot = null
                 referenceSource = newReferenceSource
                 refreshReferenceTimeline()
                 analysisTargetSource = AnalysisTarget.resolve(
@@ -3026,8 +3002,6 @@ class MainActivity : ComponentActivity() {
         videoMetadata.clear()
         frameInspectionPair = null
         frameInspectionPositionMs = 0L
-        analysisMessage = null
-        analysisMetricSnapshot = null
         playbackTelemetry.clear()
         syncTelemetry.clear()
         liveBitrateBps.clear()
@@ -3838,8 +3812,6 @@ class MainActivity : ComponentActivity() {
         if (appDestination == AppDestination.INSPECT) inspectionPositionMs else logicalPositionMs
 
     internal fun clearInspectionEvidence() {
-        analysisMessage = null
-        analysisMetricSnapshot = null
         frameInspectionPair = null
         frameInspectionPositionMs = 0L
     }
@@ -3913,134 +3885,12 @@ class MainActivity : ComponentActivity() {
         extractInspectionPair()
     }
 
-    private fun captureReferenceFrame() {
-        if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
-        val index = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
-        val uri = selectedUris.getOrNull(index) ?: return
-        val positionMs = currentEvidencePositionMs()
-        isFrameOperationRunning = true
-        activeOperation = OperationFeedback.REFERENCE_FRAME
-        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            try {
-                val saved = FrameCapture.saveReferenceFrame(this@MainActivity, uri, positionMs)
-                withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    statusMessage = if (saved) OperationFeedback.REFERENCE_FRAME.success else OperationFeedback.REFERENCE_FRAME.failure
-                }
-            } finally {
-                withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    isFrameOperationRunning = false
-                    activeOperation = null
-                }
-            }
-        }
-    }
-
-    private fun analyzeCurrentFrame() {
-        if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
-        val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
-        val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: return
-        val referenceUri = selectedUris[referenceIndex]
-        val targetUri = selectedUris[targetIndex]
-        val positionMs = currentEvidencePositionMs()
-        val selectedReferenceSource = referenceSource
-        val selectedTargetSource = analysisTargetSource ?: return
-        val selectedAlignmentMode = alignmentMode
-        val selectedRoi = roiRect?.toNormalizedRoi()
-        val selectedRoiKey = selectedRoi?.let(::roiKey)
-        val generation = mediaLoadGeneration
-        isFrameOperationRunning = true
-        activeOperation = OperationFeedback.ANALYSIS
-        lifecycleScope.launch {
-            try {
-                val result = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    FrameQualityAnalysis.analyze(this@MainActivity, referenceUri, targetUri, positionMs, selectedAlignmentMode, selectedRoi)
-                }
-                if (
-                    generation == mediaLoadGeneration &&
-                    appDestination == AppDestination.INSPECT &&
-                    inspectionPositionMs == positionMs &&
-                    referenceSource == selectedReferenceSource &&
-                    analysisTargetSource == selectedTargetSource &&
-                    alignmentMode == selectedAlignmentMode &&
-                    roiRect?.toNormalizedRoi()?.let(::roiKey) == selectedRoiKey
-                ) {
-                    analysisMessage = result?.let {
-                    analysisMetricSnapshot = ObservationMetricSnapshot(
-                        positionMs = positionMs,
-                        referenceSource = selectedReferenceSource,
-                        compareSource = selectedTargetSource,
-                        roi = selectedRoiKey,
-                        psnrDb = it.psnrDb,
-                        ssim = it.ssim,
-                        alignmentMode = it.alignmentMode.name,
-                    )
-                    val psnr = if (it.psnrDb.isInfinite()) "∞" else "%.2f dB".format(it.psnrDb)
-                    "PSNR：$psnr\nSSIM：%.4f\n尺寸：${it.width}×${it.height}\n对齐：${it.alignmentMode.displayName}\n时间：${formatTimeMs(positionMs)}".format(it.ssim)
-                    } ?: "无法分析：两路视频必须可抽帧；严格模式还要求分辨率完全一致。"
-                }
-            } finally {
-                isFrameOperationRunning = false
-                activeOperation = null
-            }
-        }
-    }
-
-    private fun saveDifferenceFrame() {
-        if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
-        val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
-        val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: return
-        val positionMs = currentEvidencePositionMs()
-        val selectedAlignmentMode = alignmentMode
-        val selectedRoi = roiRect?.toNormalizedRoi()
-        val selectedUris = this.selectedUris.toList()
-        val selectedReferenceSource = referenceSource
-        val selectedTargetSource = analysisTargetSource ?: return
-        val generation = mediaLoadGeneration
-        val referenceUri = selectedUris[referenceIndex]
-        val targetUri = selectedUris[targetIndex]
-        isFrameOperationRunning = true
-        activeOperation = OperationFeedback.DIFFERENCE_FRAME
-        lifecycleScope.launch {
-            val saved = runCatching {
-                withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    DifferenceFrameCapture.saveDifference(
-                        this@MainActivity,
-                        referenceUri,
-                        targetUri,
-                        positionMs,
-                        selectedAlignmentMode,
-                        selectedRoi,
-                    )
-                }
-            }.getOrElse { error ->
-                crashReporter.record("difference:save ${error.stackTraceToString()}")
-                false
-            }
-            withContext(Dispatchers.Main) {
-                if (
-                    generation == mediaLoadGeneration &&
-                    appDestination == AppDestination.INSPECT &&
-                    inspectionPositionMs == positionMs &&
-                    referenceSource == selectedReferenceSource &&
-                    analysisTargetSource == selectedTargetSource &&
-                    alignmentMode == selectedAlignmentMode &&
-                    roiRect?.toNormalizedRoi()?.let(::roiKey) == selectedRoi?.let(::roiKey)
-                ) {
-                    statusMessage = if (saved) OperationFeedback.DIFFERENCE_FRAME.success else OperationFeedback.DIFFERENCE_FRAME.failure
-                }
-                isFrameOperationRunning = false
-                activeOperation = null
-            }
-        }
-    }
-
     /** 进检查页/切目标/移动冻结位置后自动提取 pair：检查方式直接生效。 */
     private fun extractInspectionPair() {
         if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
         val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
         val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: return
         val positionMs = currentEvidencePositionMs()
-        val selectedAlignmentMode = alignmentMode
         val selectedUris = this.selectedUris.toList()
         val selectedReferenceSource = referenceSource
         val selectedTargetSource = analysisTargetSource ?: return
@@ -4059,7 +3909,6 @@ class MainActivity : ComponentActivity() {
                         selectedUris[referenceIndex],
                         selectedUris[targetIndex],
                         positionMs,
-                        selectedAlignmentMode,
                     )
                 }
                 if (
@@ -4067,13 +3916,11 @@ class MainActivity : ComponentActivity() {
                     appDestination == AppDestination.INSPECT &&
                     inspectionPositionMs == positionMs &&
                     referenceSource == selectedReferenceSource &&
-                    analysisTargetSource == selectedTargetSource &&
-                    alignmentMode == selectedAlignmentMode
+                    analysisTargetSource == selectedTargetSource
                 ) {
                     frameInspectionPair = pair
-                    if (pair == null) {
-                        statusMessage = "无法打开帧检查：两路视频必须可抽帧；严格模式还要求分辨率一致"
-                    }
+                    // 提取失败不再只丢一条转瞬即逝的提示：失败态由检查页画面区常驻显示
+                    // （`inspectionPair == null && !isFrameOperationRunning`）
                 }
             } finally {
                 isFrameOperationRunning = false
@@ -4181,11 +4028,14 @@ class MainActivity : ComponentActivity() {
         markers.clear()
         markers.addAll(session.markers)
         performanceOverlayEnabled = session.performanceOverlayEnabled
-        roiRect = session.roi?.takeIf { it.size == 4 }?.let { values ->
-            android.graphics.RectF(values[0], values[1], values[2], values[3])
-        }
+        // ROI 已整块从页面去掉（2026-10-01）：框选与清除入口都不在了，因此**不再恢复**老存档里的框
+        // ——否则旧会话会画出一个清不掉的 ROI 框与「ROI 局部放大」条。会话 codec 的 roi 位置槽保留
+        // （追加式演进、不删位置槽），读出即忽略。
         inspectionMode = runCatching { InspectionMode.valueOf(session.inspectionMode) }.getOrDefault(InspectionMode.SPLIT)
-        alignmentMode = runCatching { AlignmentMode.valueOf(session.alignmentMode) }.getOrDefault(AlignmentMode.STRICT)
+        // 旧存档没有本字段 → AUTO（竖屏上下、横屏左右）
+        pairOrientation = PairOrientation.fromName(session.pairOrientation)
+        // session.alignmentMode 是 legacy 位置槽：读出后不参与任何逻辑（对齐恒为朝高分辨率自动对齐）。
+        // advancedMetricsExpanded 同理（指标区已删），保留为位置槽只为 codec 下标不错位。
         advancedMetricsExpanded = session.advancedMetricsExpanded
         blinkIntervalMs = session.blinkIntervalMs.coerceIn(200L, 2_000L)
         // 多循环预设恢复；激活态不恢复（拍板：重进默认不循环）
@@ -4272,9 +4122,14 @@ class MainActivity : ComponentActivity() {
                 playbackSpeed = playbackSpeed,
                 markers = markers.toList(),
                 performanceOverlayEnabled = performanceOverlayEnabled,
-                roi = roiRect?.let { listOf(it.left, it.top, it.right, it.bottom) },
+                // `roi` 位置槽不在这里写：ROI 框选入口已移除（2026-10-01），没有可写的值。
+                // codec 仍按索引原样保留该槽（`ComparisonSession.roi` 默认 null → 空串），
+                // 删掉槽位会让其后字段整体左移、老存档被静默丢弃（`docs/rules-playback.md`）。
                 inspectionMode = inspectionMode.name,
-                alignmentMode = alignmentMode.name,
+                pairOrientation = pairOrientation.name,
+                // legacy 位置槽（codec offset+14）：只占位、读取侧不参与逻辑。
+                // 写 AUTOMATIC 是现行行为的如实记录（朝高分辨率自动对齐），不再有用户档位。
+                alignmentMode = AlignmentMode.AUTOMATIC.name,
                 advancedMetricsExpanded = advancedMetricsExpanded,
                 blinkIntervalMs = blinkIntervalMs,
                 loops = loopRanges,
@@ -4332,9 +4187,4 @@ class MainActivity : ComponentActivity() {
         return "%02d:%02d.%03d".format(minutes, seconds, millis)
     }
 
-    internal fun android.graphics.RectF.toNormalizedRoi(): NormalizedRoi =
-        NormalizedRoi(left, top, right, bottom)
-
-    internal fun roiKey(roi: NormalizedRoi): String =
-        listOf(roi.left, roi.top, roi.right, roi.bottom).joinToString(",") { "%.4f".format(it) }
 }

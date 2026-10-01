@@ -65,7 +65,9 @@ class ComparisonSessionCodecTest {
             ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session)).toolbarConfig,
         )
 
-        // 模拟旧存档：把末尾这个还没被写过的槽位切掉
+        // 模拟旧存档：按**字段**截到 toolbarConfig 之前（offset+33 = 该槽本身）。
+        // 不能再用 dropLast(1) 按字符截——末位字段是 Base64，从中间截断会得到非法 Base64
+        // （抛 IllegalArgumentException），而不是本条要测的「字段缺失 → 回落空串」。
         val legacy = ComparisonSessionCodec.encode(
             ComparisonSession(
                 videoUris = listOf("content://video/0"),
@@ -75,7 +77,7 @@ class ComparisonSessionCodecTest {
                 stepMs = 100L,
                 audioVolumePercent = 100L,
             ),
-        ).dropLast(1)
+        ).split("|").take(3 + 33).joinToString("|")
         assertEquals("", ComparisonSessionCodec.decode(legacy).toolbarConfig)
     }
 
@@ -288,11 +290,11 @@ class ComparisonSessionCodecTest {
                 audioVolumePercent = 100L,
             ),
         )
-        // base 末尾三个槽依次是「videoNames 空 | displayOrder 空 | removedSlots 空」，
-        // 故要替换**倒数第二个**槽（displayOrder），不能只去掉最后一个（那是 removedSlots）。
+        // base 末尾四个槽依次是「videoNames 空 | displayOrder 空 | removedSlots 空 | pairOrientation」，
+        // 故要替换**倒数第三个**槽（displayOrder）。codec 追加新字段时必须同步这个偏移。
         fun withOrder(order: String): String {
             val parts = base.split("|").toMutableList()
-            parts[parts.size - 2] = order
+            parts[parts.size - 3] = order
             return parts.joinToString("|")
         }
 
@@ -306,5 +308,29 @@ class ComparisonSessionCodecTest {
         assertEquals(emptyList<Int>(), ComparisonSessionCodec.decode(withOrder("1,0")).displayOrder)
         // 非数字 → 非法
         assertEquals(emptyList<Int>(), ComparisonSessionCodec.decode(withOrder("1,x,0")).displayOrder)
+    }
+
+    /**
+     * 检查页排列方向（offset+37）：有值必须原样往返；旧存档**没有这个槽位**时必须回落 AUTO，
+     * 而不是让整条会话解码失败（decode 走 `getOrNull`，缺槽位天然安全，本门把这条锁住）。
+     */
+    @Test
+    fun pairOrientationSurvivesRoundTripAndAbsentSlotFallsBackToAuto() {
+        val session = ComparisonSession(
+            videoUris = listOf("content://video/0"),
+            referenceSource = "video-0",
+            audioSource = "all",
+            offsetsMs = listOf(0L),
+            stepMs = 100L,
+            audioVolumePercent = 100L,
+            pairOrientation = "STACKED",
+        )
+        assertEquals(
+            "STACKED",
+            ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session)).pairOrientation,
+        )
+        // 旧存档 = 末尾少一个槽位（本槽是最后一槽，按字段切）
+        val legacy = ComparisonSessionCodec.encode(session).split("|").dropLast(1).joinToString("|")
+        assertEquals("AUTO", ComparisonSessionCodec.decode(legacy).pairOrientation)
     }
 }

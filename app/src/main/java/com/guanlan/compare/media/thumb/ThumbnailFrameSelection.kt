@@ -61,9 +61,8 @@ internal object ThumbnailFrameSelection {
     ): Boolean = sampleIndex < maxSamples && elapsedMs < budgetMs
 
     /**
-     * 平均亮度（0~255）：按 ITU-R BT.601 的权重。
+     * 平均亮度（0~255）：按 ITU-R BT.601 的权重（0.299 / 0.587 / 0.114）。
      *
-     * 权重与 `analysis/SsimAnalyzer` 里用的是同一套，避免两处算法不一致。
      * `pixels` 是 ARGB_8888 打包的 int（`Bitmap.getPixels` 的产出）。
      */
     fun averageLuminance(pixels: IntArray): Int {

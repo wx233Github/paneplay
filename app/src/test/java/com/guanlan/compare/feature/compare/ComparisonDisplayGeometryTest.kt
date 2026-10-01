@@ -1,8 +1,6 @@
 package com.guanlan.compare.feature.compare
 
-import com.guanlan.compare.analysis.NormalizedRoi
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ComparisonDisplayGeometryTest {
@@ -15,33 +13,8 @@ class ComparisonDisplayGeometryTest {
         assertEquals(0, ComparisonDisplayGeometry.regions(1).size)
     }
 
-    @Test
-    fun splitRoiKeepsSourceCoordinates() {
-        val roi = NormalizedRoi(0.1f, 0.2f, 0.8f, 0.9f)
-        assertEquals(
-            roi,
-            ComparisonDisplayGeometry.projectRoi(roi, 3, 1, ComparisonDisplayMode.SPLIT),
-        )
-    }
-
-    @Test
-    fun canvasRoiProjectsVisibleIntersectionIntoRegion() {
-        val roi = NormalizedRoi(0.4f, 0.2f, 0.8f, 0.7f)
-        val projected = ComparisonDisplayGeometry.projectRoi(roi, 4, 0, ComparisonDisplayMode.SAME_CANVAS)
-        requireNotNull(projected)
-        assertEquals(0.8f, projected.left, 0.0001f)
-        assertEquals(0.4f, projected.top, 0.0001f)
-        assertEquals(1f, projected.right, 0.0001f)
-        assertEquals(1f, projected.bottom, 0.0001f)
-        assertNull(
-            ComparisonDisplayGeometry.projectRoi(
-                NormalizedRoi(0.6f, 0.6f, 0.9f, 0.9f),
-                4,
-                0,
-                ComparisonDisplayMode.SAME_CANVAS,
-            ),
-        )
-    }
+    // projectRoi() 的两个用例已随该方法删除（2026-10-01）：ROI 框选链路整体移除，
+    // 裁剪/整帧路径直接用 regions()/adaptiveRegions() 的整格坐标。
 
     // ---- 自适应排布：候选网格选“每路内切 16:9 尺度”最大（仅整帧路径） ----
 

@@ -289,14 +289,10 @@ internal fun MainActivity.saveObservation() {
     val referenceUri = selectedUris.getOrNull(referenceIndex) ?: return
     val targetUri = selectedUris.getOrNull(targetIndex) ?: return
     val positionMs = if (frameInspectionPair != null) frameInspectionPositionMs else currentEvidencePositionMs()
-    val selectedRoi = roiRect?.toNormalizedRoi()
-    val selectedRoiRect = roiRect?.let { android.graphics.RectF(it) }
-    val selectedAlignmentMode = alignmentMode
     val selectedInspectionMode = inspectionMode
     val selectedReferenceSource = referenceSource
     val selectedTargetSource = analysisTargetSource ?: return
     val cachedPair = frameInspectionPair
-    val selectedMetrics = analysisMetricSnapshot
     val selectedPerformanceOverlayEnabled = performanceOverlayEnabled
     val selectedPerformanceStates = performanceStates.toMap()
     val selectedDecoderLabel = decoderMode.label
@@ -311,15 +307,7 @@ internal fun MainActivity.saveObservation() {
                 referenceUri,
                 targetUri,
                 positionMs,
-                selectedAlignmentMode,
             ) ?: return@runCatching false
-            val matchingMetrics = selectedMetrics?.forObservation(
-                positionMs = positionMs,
-                referenceSource = selectedReferenceSource,
-                compareSource = selectedTargetSource,
-                roi = selectedRoi?.let(::roiKey),
-                alignmentMode = selectedAlignmentMode.name,
-            )
             val performanceLabel = if (selectedPerformanceOverlayEnabled) {
                 val referenceState = selectedPerformanceStates[selectedReferenceSource]
                 val targetState = selectedPerformanceStates[selectedTargetSource]
@@ -333,9 +321,10 @@ internal fun MainActivity.saveObservation() {
             val composed = ObservationPngComposer.compose(
                 reference = exportReference,
                 compare = exportTarget,
-                roi = selectedRoiRect,
+                // 导出证据不再带 ROI（2026-10-01）：ROI 框选入口已移除，框永远是空的；
+                // 留着「按 ROI 裁剪 + ROI 局部放大 + 头部 ROI 行」等于给一条不可达路径留三处出口。
                 difference = if (selectedInspectionMode == InspectionMode.HEATMAP) {
-                    HeatmapGenerator.create(exportReference, exportTarget, selectedRoi)
+                    HeatmapGenerator.create(exportReference, exportTarget)
                 } else {
                     DifferenceImageGenerator.create(exportReference, exportTarget)
                 },
@@ -344,8 +333,9 @@ internal fun MainActivity.saveObservation() {
                     referenceLabel = "${referenceMetadata?.displayName ?: "未命名视频"} · ${VideoMetadataLabel.format(referenceMetadata?.width ?: 0, referenceMetadata?.height ?: 0, referenceMetadata?.mimeType, referenceMetadata?.frameRate, referenceMetadata?.bitrateBps).ifEmpty { "未知规格" }}",
                     compareLabel = "${targetMetadata?.displayName ?: "未命名视频"} · ${VideoMetadataLabel.format(targetMetadata?.width ?: 0, targetMetadata?.height ?: 0, targetMetadata?.mimeType, targetMetadata?.frameRate, targetMetadata?.bitrateBps).ifEmpty { "未知规格" }}",
                     mode = selectedInspectionMode.label,
-                    roiLabel = selectedRoi?.let(::roiKey),
-                    metrics = matchingMetrics,
+                    resampleNote = pair.resampleNote,
+                    frameWidth = pair.reference.width,
+                    frameHeight = pair.reference.height,
                     performanceLabel = performanceLabel,
                     decoderLabel = selectedDecoderLabel,
                 ),

@@ -99,9 +99,6 @@ class DetachedBadgeRowTest {
                         controls = testControls(isSourceDetached = { it == "video-0" }),
                         gestures = GestureSettings(),
                         isVideoOverlayEnabled = false,
-                        roiRect = null,
-                        onRoiChange = {},
-                        isRoiMode = false,
                         performanceOverlayEnabled = true,
                         isReady = true,
                     

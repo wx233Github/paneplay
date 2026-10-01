@@ -1,6 +1,6 @@
 package com.guanlan.compare.feature.compare
 
-import android.graphics.RectF
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,15 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CropFree
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Visibility
@@ -30,7 +26,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 
 import androidx.compose.material3.Slider
 
@@ -53,14 +48,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import com.guanlan.compare.analysis.AlignmentMode
 import com.guanlan.compare.ui.theme.ChoicePillGroup
 import com.guanlan.compare.ui.theme.ChoicePillItem
 import com.guanlan.compare.ui.theme.ScrollFadeBox
 import com.guanlan.compare.ui.theme.Spacing
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.guanlan.compare.export.ObservationMetricSnapshot
 import com.guanlan.compare.playback.PerformanceSessionState
 import com.guanlan.compare.playback.PlaybackTelemetry
 import com.guanlan.compare.playback.SourceRole
@@ -73,12 +66,13 @@ internal fun InspectionPage(
     modifier: Modifier,
     videos: List<CompareVideo>,
     isSeeking: Boolean,
-    displayMode: ComparisonDisplayMode,
     inspectionMode: InspectionMode,
     onInspectionModeChange: (InspectionMode) -> Unit,
+    /** 并排对比的摆放方向：自动（竖屏上下/横屏左右）、上下、左右 */
+    pairOrientation: PairOrientation,
+    onPairOrientationChange: (PairOrientation) -> Unit,
     blinkIntervalMs: Long,
     onBlinkIntervalChange: (Long) -> Unit,
-    wipePosition: Long,
     overlayOpacity: Long,
     inspectionPair: com.guanlan.compare.analysis.FramePair?,
     isVideoOverlayEnabled: Boolean,
@@ -95,50 +89,41 @@ internal fun InspectionPage(
     analysisTargetSource: String?,
     onAnalysisTargetChange: (String) -> Unit,
     onOverlayOpacityChange: (Long) -> Unit,
-    onWipePositionChange: (Long) -> Unit,
-    roiRect: RectF?,
-    isRoiMode: Boolean,
-    onRoiModeChange: (Boolean) -> Unit,
-    onRoiChange: (RectF?) -> Unit,
-    alignmentMode: AlignmentMode,
-    onAlignmentModeChange: (AlignmentMode) -> Unit,
-    onAnalyzeFrame: () -> Unit,
-    analysisMessage: String?,
-    analysisMetricSnapshot: ObservationMetricSnapshot?,
     inspectionPositionMs: Long,
     isFrameOperationRunning: Boolean,
     markers: List<com.guanlan.compare.session.ObservationMarker>,
+    /** 在**冻结位置**建标记：位置由本页回传，存储/反馈/撤销复用 MainActivity 那套 */
+    onAddMarkerAtPosition: (Long) -> Unit,
     onDeleteMarker: (Int) -> Unit,
     onUpdateMarkerNote: (Int, String) -> Unit,
     onSeekMarker: (Long) -> Unit,
     onSaveObservation: () -> Unit,
 ) {
     var editingMarker by remember { mutableStateOf<Pair<Int, String>?>(null) }
-    val target = videos.firstOrNull { it.id == analysisTargetSource }
-    val targetLabel = target?.let(::inspectionVideoLabel) ?: "未选择目标"
-    // 两路动态范围不一致时 PSNR/SSIM 的 Y 通道语义不同（PQ vs BT.709 gamma），数值不可比
     val referenceVideo = videos.firstOrNull { it.isReference }
-    val rangeMismatch = referenceVideo != null && target != null &&
-        target.metadata != null && referenceVideo.metadata != null &&
-        referenceVideo.metadata.dynamicRange != target.metadata.dynamicRange
-    val rangeMismatchText = if (rangeMismatch) {
-        "两路动态范围不一致（参考路 ${referenceVideo?.metadata?.dynamicRange?.name} / 目标路 ${target?.metadata?.dynamicRange?.name}），亮度曲线不同，PSNR/SSIM 数值不可直接比较"
-    } else null
-    val metricMatchesTarget = analysisMetricSnapshot?.compareSource == analysisTargetSource &&
-        analysisMetricSnapshot?.positionMs == inspectionPositionMs
     // 基准检查页恒单列整页滚动，宽屏只放宽内容宽度（账本 UI-14）
+
+    // 检查页只呈现「参考帧 vs 目标帧」：对比层本身就把两帧画在同一格里，其余路再各自成格
+    // 只会把控制区推到几屏之外（4 路竖屏单列要滚过 4 个 16:9）。无目标时退回参考路单格，
+    // 由「检查方式」处的提示说明未选目标。
+    val pairRoute = videos.firstOrNull { it.id == analysisTargetSource } ?: referenceVideo ?: videos.firstOrNull()
+    val pairRoutes = listOfNotNull(pairRoute)
+    // 排列方向：自动档跟随屏幕形状（竖屏上下、横屏左右），显式选择优先
+    val pairStacked = resolvePairStacked(
+        pairOrientation,
+        LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT,
+    )
 
     val visual: @Composable () -> Unit = {
         Column {
             FreezeBar(inspectionPositionMs, videos.size)
             InspectionVisual(
-                videos = videos,
+                videos = pairRoutes,
             isSeeking = isSeeking,
-            displayMode = displayMode,
             inspectionMode = inspectionMode,
             inspectionPair = inspectionPair,
+            pairStacked = pairStacked,
             overlayOpacity = overlayOpacity,
-            wipePosition = wipePosition,
             blinkIntervalMs = blinkIntervalMs,
             isVideoOverlayEnabled = isVideoOverlayEnabled,
             performanceOverlayEnabled = performanceOverlayEnabled,
@@ -151,10 +136,8 @@ internal fun InspectionPage(
             onReferenceSourceChange = onReferenceSourceChange,
             onRoleChange = onRoleChange,
             onOffsetChange = onOffsetChange,
-            roiRect = roiRect,
             analysisTargetSource = analysisTargetSource,
-            isRoiMode = isRoiMode,
-            onRoiChange = onRoiChange,
+            isFrameOperationRunning = isFrameOperationRunning,
         )
         }
     }
@@ -163,28 +146,17 @@ internal fun InspectionPage(
             videos = videos,
             inspectionMode = inspectionMode,
             onInspectionModeChange = onInspectionModeChange,
+            pairOrientation = pairOrientation,
+            onPairOrientationChange = onPairOrientationChange,
             blinkIntervalMs = blinkIntervalMs,
             onBlinkIntervalChange = onBlinkIntervalChange,
             overlayOpacity = overlayOpacity,
-            wipePosition = wipePosition,
             analysisTargetSource = analysisTargetSource,
             onAnalysisTargetChange = onAnalysisTargetChange,
             onOverlayOpacityChange = onOverlayOpacityChange,
-            onWipePositionChange = onWipePositionChange,
-            roiRect = roiRect,
-            isRoiMode = isRoiMode,
-            alignmentMode = alignmentMode,
-                onAlignmentModeChange = onAlignmentModeChange,
-                onRoiModeChange = onRoiModeChange,
-            onRoiChange = onRoiChange,
-            onAnalyzeFrame = onAnalyzeFrame,
-            analysisMessage = analysisMessage,
-            analysisMetricSnapshot = analysisMetricSnapshot,
-            metricMatchesTarget = metricMatchesTarget,
-            rangeMismatchText = rangeMismatchText,
-            targetLabel = targetLabel,
             isFrameOperationRunning = isFrameOperationRunning,
             markers = markers,
+            onAddMarkerAtFrozenPosition = { onAddMarkerAtPosition(inspectionPositionMs) },
             onDeleteMarker = onDeleteMarker,
             onUpdateMarkerNote = onUpdateMarkerNote,
             onSeekMarker = onSeekMarker,
@@ -218,11 +190,10 @@ internal fun InspectionPage(
 private fun InspectionVisual(
     videos: List<CompareVideo>,
     isSeeking: Boolean,
-    displayMode: ComparisonDisplayMode,
     inspectionMode: InspectionMode,
     inspectionPair: com.guanlan.compare.analysis.FramePair?,
+    pairStacked: Boolean,
     overlayOpacity: Long,
-    wipePosition: Long,
     blinkIntervalMs: Long,
     isVideoOverlayEnabled: Boolean,
     performanceOverlayEnabled: Boolean,
@@ -235,22 +206,23 @@ private fun InspectionVisual(
     onReferenceSourceChange: (String) -> Unit,
     onRoleChange: (String, SourceRole) -> Unit,
     onOffsetChange: (String, Long) -> Unit,
-    roiRect: RectF?,
     analysisTargetSource: String?,
-    isRoiMode: Boolean,
-    onRoiChange: (RectF?) -> Unit,
+    isFrameOperationRunning: Boolean,
 ) {
     Column(
         Modifier.padding(Spacing.page),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        InspectionFrameStatusLine(inspectionPair, isFrameOperationRunning)
         SharedComparisonSurface(
                 videos = videos,
                 isSeeking = isSeeking,
-                displayMode = displayMode,
+                // 检查页固定整帧单列：工作区的滚动/同屏/裁剪分格在冻结帧对比下没有意义
+                // （裁剪档会把整帧切成局部），对比层自己决定画面怎么排。
+                displayMode = ComparisonDisplayMode.SPLIT,
                 inspectionMode = inspectionMode,
                 inspectionPair = inspectionPair,
-                wipePosition = wipePosition,
+                pairStacked = pairStacked,
                 blinkIntervalMs = blinkIntervalMs,
                 overlayOpacity = overlayOpacity,
                 isVideoOverlayEnabled = isVideoOverlayEnabled,
@@ -264,14 +236,11 @@ private fun InspectionVisual(
                 onReferenceSourceChange = onReferenceSourceChange,
                 onRoleChange = onRoleChange,
                 onOffsetChange = onOffsetChange,
-                roiRect = roiRect,
                 analysisTargetSource = analysisTargetSource,
-                isRoiMode = isRoiMode,
-                onRoiChange = onRoiChange,
                 controls = PerVideoControls.disabled(),
-                // 检查页不提供视频表面手势（那是播放页的观察工具；检查页是冻结帧工作区，
-                // 页面内拖动留给 ROI/擦除）。这里显式传「全关」而不是让参数取默认值——
-                // 默认值会把音量/进退/双击都打开（真机报障「全关了依旧能用」的同一根因）。
+                // 检查页只留双指缩放/平移（冻结帧要看像素级细节），其余手势显式关——
+                // 不靠参数默认值：默认值会把音量/进退/双击都打开（真机报障「全关了依旧能用」
+                // 的同一根因）。
                 gestures = InspectionGestureSettings,
                 contentScrollable = false,
                 // 检查页是冻结帧观察，画面比例固定适配（原来是 SharedComparisonSurface 的默认值）
@@ -283,19 +252,62 @@ private fun InspectionVisual(
 }
 
 /**
- * 检查页的手势开关：**全关**。
+ * 检查页画面区的状态行（冻结条与画面之间），三态互斥：
  *
- * 检查页是冻结帧工作区，拖动留给 ROI 框选与擦除对比；视频表面手势（音量/亮度/进退/双击/缩放）
- * 属播放期观察工具。这里显式声明全关，避免依赖「参数默认值」——默认值恰好把
+ * - 提取中（pair 为空且操作在跑）→「正在提取对比帧…」
+ * - 提取失败（pair 为空且操作已停）→ 明确失败态 + 原因。**必须与上一态分开**：
+ *   旧实现在画面内只写死「正在提取对比帧…」，抽帧失败时 pair 恒为 null，界面就永久停在这一句，
+ *   用户看到的是一次不存在的中转等待，而不是失败。
+ * - 已就绪且对齐时升采样过 → 常驻显示 `resampleNote`（方向、尺寸、滤波器名）：
+ *   不说明的话看的人会把插值痕迹当成算法表现。
+ */
+@Composable
+private fun InspectionFrameStatusLine(
+    pair: com.guanlan.compare.analysis.FramePair?,
+    isFrameOperationRunning: Boolean,
+) {
+    val text: String?
+    val isFailure: Boolean
+    when {
+        pair == null && isFrameOperationRunning -> {
+            text = "正在提取对比帧…"
+            isFailure = false
+        }
+        pair == null -> {
+            text = "无法提取对比帧：两路视频必须能抽取该时刻的帧"
+            isFailure = true
+        }
+        else -> {
+            text = pair.resampleNote
+            isFailure = false
+        }
+    }
+    if (text == null) return
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = if (isFailure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/**
+ * 检查页的手势开关：**只留双指缩放/平移**。
+ *
+ * 冻结帧要看清晰度与伪影，必须能放大到像素级；两帧画在同一格里，缩放天然同步
+ * （放大参考帧时目标帧跟到同一区域），因此不需要另做联动开关。
+ * 音量/亮度/进退/双击属播放期工具，这里**显式关掉而不是靠默认值**——默认值恰好把
  * 音量/进退/双击都打开，这正是「设置里全关了依旧能用」那个 bug 的同源陷阱。
  */
 private val InspectionGestureSettings = com.guanlan.compare.playback.GestureSettings(
     volumeEnabled = false,
     brightnessEnabled = false,
     seekEnabled = false,
-    pinchZoomEnabled = false,
+    pinchZoomEnabled = true,
     doubleTapSeekEnabled = false,
     doubleTapPlayEnabled = false,
+    // 双击在播放页被进退/播放占用；本页两者都关，双击空闲 → 用它复位缩放（回 1.0x 居中），
+    // 否则捏大了只能反向捏回（像素级检视没有复位入口等于没有退出手段）。
+    doubleTapZoomResetEnabled = true,
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -304,29 +316,18 @@ private fun InspectionTools(
     videos: List<CompareVideo>,
     inspectionMode: InspectionMode,
     onInspectionModeChange: (InspectionMode) -> Unit,
+    pairOrientation: PairOrientation,
+    onPairOrientationChange: (PairOrientation) -> Unit,
     blinkIntervalMs: Long,
     onBlinkIntervalChange: (Long) -> Unit,
     overlayOpacity: Long,
-    wipePosition: Long,
     analysisTargetSource: String?,
     onAnalysisTargetChange: (String) -> Unit,
     onOverlayOpacityChange: (Long) -> Unit,
-    onWipePositionChange: (Long) -> Unit,
-    roiRect: RectF?,
-    isRoiMode: Boolean,
-    alignmentMode: AlignmentMode,
-    onAlignmentModeChange: (AlignmentMode) -> Unit,
-    onRoiModeChange: (Boolean) -> Unit,
-    onRoiChange: (RectF?) -> Unit,
-    onAnalyzeFrame: () -> Unit,
-    analysisMessage: String?,
-    analysisMetricSnapshot: ObservationMetricSnapshot?,
-    metricMatchesTarget: Boolean,
-    /** 参考路与分析目标路动态范围不一致时的提示文案（null=一致或信息不足） */
-    rangeMismatchText: String? = null,
-    targetLabel: String,
     isFrameOperationRunning: Boolean,
     markers: List<com.guanlan.compare.session.ObservationMarker>,
+    /** 在冻结位置建标记（冻结毫秒由调用方 InspectionPage 绑定）；存储/反馈/撤销复用 MainActivity 那套 */
+    onAddMarkerAtFrozenPosition: () -> Unit,
     onDeleteMarker: (Int) -> Unit,
     onUpdateMarkerNote: (Int, String) -> Unit,
     onSeekMarker: (Long) -> Unit,
@@ -365,25 +366,27 @@ private fun InspectionTools(
                     }
                 }
             }
-            // 叠加/擦除的可调数值（与暂停帧弹窗同一状态，这里直接生效在冻结 tile 对比层）
-            when (inspectionMode) {
-                InspectionMode.OVERLAY -> SliderRow(
+            // 只有并排需要选摆放方向：上下（竖屏默认）每帧占满内容宽，左右省纵向空间
+            if (inspectionMode == InspectionMode.SPLIT) {
+                Text("排列", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    PairOrientation.entries.forEach { option ->
+                        CompactInspectionChip(option.label, selected = pairOrientation == option) { onPairOrientationChange(option) }
+                    }
+                }
+            }
+            // 叠加的可调数值（与暂停帧弹窗同一状态，这里直接生效在冻结 tile 对比层）
+            if (inspectionMode == InspectionMode.OVERLAY) {
+                SliderRow(
                     label = "对比帧透明度",
                     value = overlayOpacity.toFloat(),
                     onValueChange = { onOverlayOpacityChange(it.toLong()) },
                     valueLabel = "${overlayOpacity}%",
                 )
-                InspectionMode.WIPE -> SliderRow(
-                    label = "擦除位置",
-                    value = wipePosition.toFloat(),
-                    onValueChange = { onWipePositionChange(it.toLong()) },
-                    valueLabel = "${wipePosition}%",
-                )
-                else -> Unit
             }
         }
         HorizontalDivider()
-        InspectSection("分析目标与 ROI") {
+        InspectSection("分析目标") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("分析目标", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
             }
@@ -392,87 +395,27 @@ private fun InspectionTools(
                     CompactInspectionChip(inspectionVideoLabel(video), selected = video.id == analysisTargetSource) { onAnalysisTargetChange(video.id) }
                 }
             }
-            // 对齐方式：此前是**死设置**——MainActivity 持久化它、还写进导出证据的「对齐：…」，
-            // 界面上却没有入口，用户改不了、只能吃默认值（STRICT）。它直接决定 PSNR/SSIM 的配对方式，
-            // 必须让用户看得见、改得动，否则分析读数无法归因。
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                Text("对齐方式", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
-                AlignmentMode.entries.forEach { mode ->
-                    CompactInspectionChip(mode.displayName, selected = mode == alignmentMode) { onAlignmentModeChange(mode) }
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                Text("ROI", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                Text(
-                    when {
-                        roiRect != null -> "已设置 · 拖动调整"
-                        isRoiMode -> "拖动框选中"
-                        else -> "未设置"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                // 框选模式切换：单钮两态着色（激活=框选中），不再用文字换态
-                IconButton(onClick = { onRoiModeChange(!isRoiMode) }, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        Icons.Default.CropFree,
-                        contentDescription = if (isRoiMode) "结束框选" else "框选 ROI",
-                        tint = if (isRoiMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-            if (roiRect != null) {
-                IconButton(onClick = { onRoiChange(null); onRoiModeChange(false) }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = "清除 ROI", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                }
-            }
-        }
-        HorizontalDivider()
-        InspectSection("辅助指标") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(targetLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            rangeMismatchText?.let { mismatch ->
-                Text(
-                    mismatch,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-                when {
-                    isFrameOperationRunning -> Text("正在提取当前帧并计算指标…", color = MaterialTheme.colorScheme.primary)
-                    metricMatchesTarget && analysisMetricSnapshot != null -> {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MetricValue("PSNR", if (analysisMetricSnapshot.psnrDb.isInfinite()) "∞" else "%.2f dB".format(analysisMetricSnapshot.psnrDb), Modifier.weight(1f))
-                            MetricValue("SSIM", "%.4f".format(analysisMetricSnapshot.ssim), Modifier.weight(1f))
-                        }
-                        Text("分析结果已生成，可保存当前观察证据。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    analysisMessage != null -> Text(analysisMessage, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
-                    else -> Text("尚未生成指标。选择分析目标后执行当前帧分析。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    InspectionActionButton(
-                        label = if (isFrameOperationRunning) "正在分析当前帧…" else "分析当前帧",
-                        icon = Icons.Default.Analytics,
-                        primary = true,
-                        enabled = !isFrameOperationRunning,
-                        onClick = onAnalyzeFrame,
-                    )
-                }
+            // 对齐方式选择器已于 2026-10-01 移除：对齐恒为「朝高分辨率那一路自动对齐」，
+            // 没有可选项，也就没有需要用户归因的档位（原先「严格/自动」两档会让同一对帧
+            // 算出两组不可比的读数）。
+            // ROI 行与框选入口已于 2026-10-01 随页面收窄移除：「放大看局部」由双指缩放承担，
+            // 剩下的唯一用途（限定指标统计区域）随指标区一起消失（见 `docs/design-log.md`）。
         }
         HorizontalDivider()
         InspectSection("观察标记") {
             Text("${markers.size} 个", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // 冻结位置建标记：这是一次「看到问题就把位置钉下来」的动作，位置取当前冻结毫秒，
+            // 与冻结条同精度显示（见下面标记行）；不加 enabled 门——建标记不依赖帧操作的成败
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Button(onClick = onAddMarkerAtFrozenPosition) { Text("在此帧添加标记") }
+            }
                 if (markers.isEmpty()) {
                     Text("暂无标记", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 markers.forEachIndexed { index, marker ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(formatInspectionTime(marker.positionMs), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                        // 与冻结条同格式（mm:ss.SSS）：冻结位置可以逐帧微调，秒级精度看不出相邻标记差别
+                        Text(formatInspectMs(marker.positionMs), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
                         Text(
                             marker.note.ifBlank { marker.label },
                             Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -519,51 +462,9 @@ private fun CompactInspectionChip(label: String, selected: Boolean, onClick: () 
     ChoicePillItem(label = label, selected = selected, onClick = onClick)
 }
 
-@Composable
-private fun InspectionActionButton(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    primary: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val content: @Composable () -> Unit = {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon, null, modifier = Modifier.size(17.dp))
-            Text(label)
-        }
-    }
-    if (primary) {
-        Button(enabled = enabled, onClick = onClick, modifier = Modifier.fillMaxWidth()) { content() }
-    } else {
-        OutlinedButton(enabled = enabled, onClick = onClick, modifier = Modifier.fillMaxWidth()) { content() }
-    }
-}
-
-@Composable
-private fun MetricValue(label: String, value: String, modifier: Modifier) {
-    Surface(
-        modifier.widthIn(min = 0.dp),
-        shape = RoundedCornerShape(9.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(Modifier.padding(10.dp)) {
-            // 18sp 是「大数值」的设计意图，但硬编码 sp 全项目只此一处：改成 titleLarge 角色
-            // （22sp/Bold），超出的宽度由外层卡片自适应——不留无出处的例外值
-            Text(value, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
 private fun inspectionVideoLabel(video: CompareVideo): String = video.displayLabelWithRole()
 
-private fun formatInspectionTime(positionMs: Long): String {
-    val totalSeconds = positionMs.coerceAtLeast(0L) / 1_000L
-    return "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
-}
-
+/** 冻结条与标记行共用的时间格式：`mm:ss.SSS`（检查页的定位精度到毫秒）。 */
 private fun formatInspectMs(positionMs: Long): String {
     val ms = positionMs.coerceAtLeast(0L)
     return "%02d:%02d.%03d".format(ms / 60_000L, (ms / 1_000L) % 60L, ms % 1_000L)

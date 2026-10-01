@@ -1,6 +1,5 @@
 package com.guanlan.compare.feature.compare
 
-import android.graphics.RectF
 import android.net.Uri
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedContent
@@ -80,8 +79,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.CallMerge
 import androidx.compose.material.icons.automirrored.filled.CallSplit
@@ -89,7 +86,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -105,7 +101,6 @@ import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -184,7 +179,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.onFocusChanged
@@ -196,7 +190,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import com.guanlan.compare.navigation.PredictiveBackMotion
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.disabled
@@ -235,7 +232,6 @@ import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlin.math.roundToInt
-import com.guanlan.compare.analysis.AlignmentMode
 import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.diagnostics.RecompositionProbe
 import com.guanlan.compare.BuildConfig
@@ -426,10 +422,8 @@ private fun ComparisonTopBar(
     sessionName: String,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
-    moreMenuContent: (@Composable (close: () -> Unit) -> Unit)?,
 ) {
-    var moreExpanded by remember { mutableStateOf(false) }
-    val title = if (page == ComparePage.WORKSPACE) sessionName.ifBlank { "视频对比" } else "检查当前帧"
+    val title = if (page == ComparePage.WORKSPACE) sessionName.ifBlank { "视频对比" } else "像素检视"
     TopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
@@ -442,21 +436,11 @@ private fun ComparisonTopBar(
             }
         },
         actions = {
+            // 检查页顶栏**没有**更多菜单（2026-10-01 用户拍板移除）：⋮ 里原先只有「重新选择视频」，
+            // 与单路控制层的「更换该路视频」（`onReplaceSource`）能力重复，留着只是个误导入口。
             if (page == ComparePage.WORKSPACE) {
                 IconButton(onClick = onOpenSettings) {
                     Icon(Icons.Default.Settings, "设置", modifier = Modifier.size(20.dp))
-                }
-            }
-            if (moreMenuContent != null) {
-                Box {
-                    IconButton(onClick = { moreExpanded = true }) {
-                        Icon(Icons.Default.MoreVert, "更多操作", modifier = Modifier.size(20.dp))
-                    }
-                    DropdownMenu(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
-                        moreMenuContent { moreExpanded = false }
-                    }
                 }
             }
         },
@@ -551,7 +535,6 @@ fun CompareScreen(
     /** 长按快进速度（×）：前进=变速倍率，后退=回看跳幅 */
     holdSpeed: Float,
     onHoldSpeedChange: (Float) -> Unit,
-    onChooseVideos: () -> Unit,
     /** 工具条方向键直接切换：竖↔横（ MainActivity 依据当前实际方向决定目标） */
     onToggleScreenOrientation: () -> Unit = {},
     /** 设置弹窗屏幕方向三选项（跟随设备/竖/横） */
@@ -565,6 +548,9 @@ fun CompareScreen(
     onReturnHome: () -> Unit,
     inspectionMode: InspectionMode,
     onInspectionModeChange: (InspectionMode) -> Unit,
+    /** 检查页并排对比摆放方向：自动（竖屏上下/横屏左右）、上下、左右 */
+    pairOrientation: PairOrientation,
+    onPairOrientationChange: (PairOrientation) -> Unit,
     /** 工具条同步/异步作用域：同步档单路操作转发全局，异步档仅本路 */
     allSourcesAsync: Boolean,
     onScopeChange: (Boolean) -> Unit,
@@ -576,8 +562,6 @@ fun CompareScreen(
     onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
     overlayOpacity: Long,
     onOverlayOpacityChange: (Long) -> Unit,
-    wipePosition: Long,
-    onWipePositionChange: (Long) -> Unit,
     onPlayPause: () -> Unit,
     /** 自动重播开关（autoReplay，播完回到片头） */
     autoReplay: Boolean = false,
@@ -616,11 +600,7 @@ fun CompareScreen(
     audioVolumePercent: Long,
     onAudioVolumeChange: (Long) -> Unit,
     activeOperationMessage: String?,
-    analysisMessage: String?,
-    analysisMetricSnapshot: com.guanlan.compare.export.ObservationMetricSnapshot?,
     inspectionPositionMs: Long,
-    onAnalyzeFrame: () -> Unit,
-    onDismissAnalysis: () -> Unit,
     statusMessage: String?,
     onDismissStatus: () -> Unit,
     /** 当前状态条是否带动作（D-08 标记撤销）；null 表示无动作。 */
@@ -632,8 +612,6 @@ fun CompareScreen(
     onResumeUndo: () -> Unit = {},
     /** 点气泡本体：只收起提示，不撤销（撤销仍走 onResumeUndo） */
     onDismissResumeUndo: () -> Unit = {},
-    alignmentMode: AlignmentMode,
-    onAlignmentModeChange: (AlignmentMode) -> Unit,
     isFrameOperationRunning: Boolean,
     analysisTargetSource: String?,
     onAnalysisTargetChange: (String) -> Unit,
@@ -641,8 +619,6 @@ fun CompareScreen(
     syncTelemetry: Map<String, com.guanlan.compare.playback.SyncTelemetry>,
     frameInspectionPair: FramePair?,
     onSaveObservation: () -> Unit,
-    onCaptureReferenceFrame: () -> Unit,
-    onSaveDifferenceFrame: () -> Unit,
     isVideoOverlayEnabled: Boolean,
     onVideoOverlayEnabledChange: (Boolean) -> Unit,
     performanceOverlayEnabled: Boolean,
@@ -651,16 +627,14 @@ fun CompareScreen(
     performanceStates: Map<String, com.guanlan.compare.playback.PerformanceSessionState>,
     readyStates: Map<String, Boolean>,
     blockedStates: Map<String, String>,
-    advancedMetricsExpanded: Boolean,
-    onAdvancedMetricsExpandedChange: (Boolean) -> Unit,
     onRoleChange: (String, SourceRole) -> Unit,
     markers: List<com.guanlan.compare.session.ObservationMarker>,
     onAddMarker: (String) -> Unit,
+    /** 检查页在**冻结位置**建标记；位置由检查页回传（与工作区那条共用同一套标记存储与撤销逻辑） */
+    onAddMarkerAtPosition: (Long) -> Unit,
     onDeleteMarker: (Int) -> Unit,
     onUpdateMarkerNote: (Int, String) -> Unit,
     onSeekMarker: (Long) -> Unit,
-    roiRect: RectF?,
-    onRoiChange: (RectF?) -> Unit,
     /** 手势开关；不可给默认值：漏传会静默拿默认配置（漏传必须编译失败）。视频表面仍在工作区里 */
     gestureSettings: com.guanlan.compare.playback.GestureSettings,
     onGestureSettingsChange: (com.guanlan.compare.playback.GestureSettings) -> Unit,
@@ -676,7 +650,6 @@ fun CompareScreen(
     val isLandscape = layout == WorkspaceLayout.SHORT_LANDSCAPE
     val snackbarHostState = remember { SnackbarHostState() }
     val page = if (destination == AppDestination.INSPECT) ComparePage.INSPECT else ComparePage.WORKSPACE
-    var isRoiMode by remember { mutableStateOf(false) }
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
@@ -684,36 +657,6 @@ fun CompareScreen(
             onSnackbarResult(result == SnackbarResult.ActionPerformed)
             onDismissStatus()
         }
-    }
-    if (analysisMessage != null) {
-        AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            onDismissRequest = onDismissAnalysis,
-            confirmButton = { TextButton(onClick = onDismissAnalysis) { Text("关闭") } },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Analytics, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    Text(" 当前帧分析")
-                }
-            },
-            text = {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Text(
-                        analysisMessage,
-                        Modifier.padding(14.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                        lineHeight = 24.sp,
-                    )
-                }
-            },
-            shape = RoundedCornerShape(16.dp),
-        )
     }
     val controlPanelContent: @Composable (Modifier) -> Unit = { modifier ->
         ControlDrawerPanel(
@@ -795,9 +738,6 @@ fun CompareScreen(
             onRoleChange = onRoleChange,
             offsetsMs = offsetsMs,
             onOffsetChange = onOffsetChange,
-            roiRect = roiRect,
-            onRoiChange = onRoiChange,
-            isRoiMode = isRoiMode,
             blinkIntervalMs = blinkIntervalMs,
             playbackTelemetry = playbackTelemetry,
             performanceOverlayEnabled = performanceOverlayEnabled,
@@ -1002,7 +942,6 @@ fun CompareScreen(
                     sessionName = sessionName,
                     onBack = onReturnHome,
                     onOpenSettings = onOpenSettings,
-                    moreMenuContent = null,
                 )
             }
         },
@@ -1108,7 +1047,7 @@ fun CompareScreen(
             }.background(Color.Black),
         )
     }
-    // 检查页＝盖在工作区之上的整页覆盖层（自带顶栏与更多菜单）。
+    // 检查页＝盖在工作区之上的整页覆盖层（自带顶栏，无更多菜单）。
     // 工作区全程只有一份 VideoWorkspace/PlayerView：翻页时直接露出它，不再另挂第二份
     // （第二份缺 Scaffold padding→画面偏大，卸载时清表面→落地闪烁）。
     if (page == ComparePage.INSPECT) {
@@ -1126,34 +1065,17 @@ fun CompareScreen(
                 sessionName = sessionName,
                 onBack = { onNavigate(AppDestination.COMPARE) },
                 onOpenSettings = onOpenSettings,
-                moreMenuContent = { closeMore ->
-                    DropdownMenuItem(
-                        text = { Text("保存参考帧") },
-                        leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
-                        onClick = { closeMore(); onCaptureReferenceFrame() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("保存差异图") },
-                        leadingIcon = { Icon(Icons.Default.Analytics, null) },
-                        onClick = { closeMore(); onSaveDifferenceFrame() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("重新选择视频") },
-                        leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
-                        onClick = { closeMore(); onChooseVideos() },
-                    )
-                },
             )
                 InspectionPage(
                     modifier = Modifier.weight(1f),
                     videos = videos,
                     isSeeking = isSeeking,
-                    displayMode = displayMode,
                     inspectionMode = inspectionMode,
                     onInspectionModeChange = onInspectionModeChange,
+                    pairOrientation = pairOrientation,
+                    onPairOrientationChange = onPairOrientationChange,
                     blinkIntervalMs = blinkIntervalMs,
                     onBlinkIntervalChange = onBlinkIntervalChange,
-                    wipePosition = wipePosition,
                     overlayOpacity = overlayOpacity,
                     inspectionPair = frameInspectionPair,
                     isVideoOverlayEnabled = isVideoOverlayEnabled,
@@ -1170,19 +1092,10 @@ fun CompareScreen(
                     analysisTargetSource = analysisTargetSource,
                     onAnalysisTargetChange = onAnalysisTargetChange,
                     onOverlayOpacityChange = onOverlayOpacityChange,
-                    onWipePositionChange = onWipePositionChange,
-                    roiRect = roiRect,
-                    isRoiMode = isRoiMode,
-                    onRoiModeChange = { isRoiMode = it },
-                    onRoiChange = onRoiChange,
-                    alignmentMode = alignmentMode,
-                    onAlignmentModeChange = onAlignmentModeChange,
-                    onAnalyzeFrame = onAnalyzeFrame,
-                    analysisMessage = analysisMessage,
-                    analysisMetricSnapshot = analysisMetricSnapshot,
                     inspectionPositionMs = inspectionPositionMs,
                     isFrameOperationRunning = isFrameOperationRunning,
                     markers = markers,
+                    onAddMarkerAtPosition = onAddMarkerAtPosition,
                     onDeleteMarker = onDeleteMarker,
                     onUpdateMarkerNote = onUpdateMarkerNote,
                     onSeekMarker = onSeekMarker,
@@ -1387,9 +1300,6 @@ private fun VideoWorkspace(
     onRoleChange: (String, SourceRole) -> Unit,
     offsetsMs: Map<String, Long>,
     onOffsetChange: (String, Long) -> Unit,
-    roiRect: RectF?,
-    onRoiChange: (RectF?) -> Unit,
-    isRoiMode: Boolean,
     blinkIntervalMs: Long,
     playbackTelemetry: Map<String, com.guanlan.compare.playback.PlaybackTelemetry>,
     performanceOverlayEnabled: Boolean,
@@ -1425,10 +1335,7 @@ private fun VideoWorkspace(
         onReferenceSourceChange = onReferenceSourceChange,
         onRoleChange = onRoleChange,
         onOffsetChange = onOffsetChange,
-        roiRect = roiRect,
         analysisTargetSource = analysisTargetSource,
-        isRoiMode = isRoiMode,
-        onRoiChange = onRoiChange,
         onReplaceSource = onReplaceSource,
         controls = controls,
         // 手势开关必须一路传到 VideoPane。原先 VideoWorkspace 收了 gestures 却没往下传，
@@ -1817,7 +1724,7 @@ internal fun WorkspaceToolbar(
 
     val midInspect: @Composable () -> Unit = {
         IconButton(onClick = onOpenInspect) {
-            Icon(Icons.Default.Visibility, "检查当前帧", modifier = Modifier.size(20.dp))
+            Icon(Icons.Default.Visibility, "像素检视", modifier = Modifier.size(20.dp))
         }
     }
     // 不能 fillMaxWidth：横屏工具条在 Row 中位于视频区（weight）之后，非 weight 子项先测，
@@ -2629,9 +2536,6 @@ internal fun VideoPane(
     /** 视频表面手势开关（设置页「手势」分组，默认全开） */
     gestures: com.guanlan.compare.playback.GestureSettings,
     isVideoOverlayEnabled: Boolean,
-    roiRect: RectF?,
-    onRoiChange: (RectF?) -> Unit,
-    isRoiMode: Boolean,
     errorMessage: String? = null,
     performanceOverlayEnabled: Boolean = false,
     performanceState: com.guanlan.compare.playback.PerformanceSessionState? = null,
@@ -2644,11 +2548,12 @@ internal fun VideoPane(
     /** 检查页瞬态表面：拆除时把 player 归还给工作区（防落地闪） */
     transientSurface: Boolean = false,
     inspectionMode: InspectionMode? = null,
-    /** 检查页 pair：非空且模式非「并排」时，在冻结目标 tile 上渲染帧对比层 */
+    /** 检查页 pair：非空时在冻结目标 tile 上按 [inspectionMode] 渲染对比层（五种方式共用） */
     inspectionPair: com.guanlan.compare.analysis.FramePair? = null,
+    /** 检查页并排对比是否上下排列：帧盒高度按两行算（见 `pairRowFactor`/`PairStackGap`） */
+    pairStacked: Boolean = false,
     inspectionOverlayOpacity: Long,
     inspectionBlinkIntervalMs: Long,
-    wipePosition: Long = 50L,
     stretch: Boolean = false,
     resizeMode: Int,
     onResizeModeChange: (Int) -> Unit = {},
@@ -2665,7 +2570,7 @@ internal fun VideoPane(
     /**
      * 手势闭包必须读**最新**的 `controls`。
      *
-     * 闭包挂在下述 `pointerInput` 里，而那些块的 key 只有 `video.id/isRoiMode/gestures`——
+     * 闭包挂在下述 `pointerInput` 里，而那些块的 key 只有 `video.id/gestures`——
      * **没有 `controls`**（它每拍都重建，若当 key 会让手势在拖动中被反复重启）。
      * 于是闭包按值捕获的是创建那一刻的整个 `controls` 快照：
      *  · `brightness`（值型）永远停在初始值 → 亮度手势「摆动后弹回 100%」
@@ -2677,9 +2582,11 @@ internal fun VideoPane(
      * 一处覆盖全部值型字段，不必逐个把字段改成 lambda。
      */
     val latestControls by rememberUpdatedState(controls)
-    // 多指监视：`transformable` 与单指拖动是两条独立手势通道，两个手指落下时
+    // 多指监视：捏合与单指拖动是两条独立手势通道，两个手指落下时
     // 单指拖动仍会继续跟踪第一根手指——两指张开/并拢天然带横向分量，就被判成「滑动进退」。
     // 调研里 Accepted 的解法是按 pointer 数量分流（SO 79795135）：两指及以上时单指分支放弃。
+    // 捏合本身已改为自建手势（`VideoZoomPolicy.shouldConsumeGesture` 决定谁消费位移，见下方 pointerInput），
+    // 不再用 `Modifier.transformable`：它在整页滚动容器里会被滚动抢走。
     var multiTouchActive by remember(video.id) { mutableStateOf(false) }
     /** null=未锁定，true=竖滑（音量/亮度），false=横滑（seek） */
     var dragVerticalAxis by remember(video.id) { mutableStateOf<Boolean?>(null) }
@@ -2734,8 +2641,6 @@ internal fun VideoPane(
         }
     }
     var zoomOffset by remember(video.id) { mutableStateOf(Offset.Zero) }
-    var roiStart by remember(video.id) { mutableStateOf<Offset?>(null) }
-    var roiEnd by remember(video.id) { mutableStateOf<Offset?>(null) }
     var fullscreen by remember(video.id) { mutableStateOf(false) }
     var controlsVisible by remember(video.id) { mutableStateOf(false) }
     var hideControlsImmediately by remember(video.id) { mutableStateOf(false) }
@@ -2772,10 +2677,6 @@ internal fun VideoPane(
             controlsVisible = false
         }
     }
-    val transformableState = rememberTransformableState { zoomChange, panChange, _ ->
-        zoomScale = VideoZoomPolicy.clampScale(zoomScale * zoomChange)
-        if (zoomScale > 1f) zoomOffset += panChange else zoomOffset = Offset.Zero
-    }
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
@@ -2806,7 +2707,19 @@ internal fun VideoPane(
         Column(Modifier.fillMaxWidth().then(if (stretch) Modifier.fillMaxHeight() else Modifier)) {
             // Measure the frame height from the card width so every card gets the same stable slot.
             BoxWithConstraints(Modifier.fillMaxWidth().then(if (stretch) Modifier.fillMaxHeight() else Modifier)) {
-                val frameHeight = if (stretch) maxHeight else maxWidth * 0.5625f
+                // 帧盒高度按**对比层真实比例**算，不再恒按 16:9：并排两帧时列/行数参与
+                // （左右两列各占半高、上下两行叠成两倍高），上下排列还要加上两帧间隙，
+                // 否则第二帧底部会被卡片裁掉。pair 未就绪时退回原行为。
+                val pairAspect = inspectionPair?.reference?.let { it.width.toFloat() / it.height.coerceAtLeast(1) }
+                val pairFactor = if (inspectionMode != null) pairRowFactor(inspectionMode, pairStacked) else 1f
+                val frameHeight = if (pairAspect != null && pairAspect > 0f) {
+                    maxWidth / pairAspect * pairFactor +
+                        if (inspectionMode == InspectionMode.SPLIT && pairStacked) PairStackGap else 0.dp
+                } else if (stretch) {
+                    maxHeight
+                } else {
+                    maxWidth * 0.5625f
+                }
                 Box(
                     Modifier.fillMaxWidth().height(frameHeight)
                         .onGloballyPositioned {
@@ -2818,17 +2731,39 @@ internal fun VideoPane(
                             }
                         }
                         .then(
-                            if (!isRoiMode && gestures.pinchZoomEnabled) {
-                                Modifier.transformable(transformableState, canPan = { zoomScale > 1f })
+                            if (gestures.pinchZoomEnabled) {
+                                // 🚫 不用 Modifier.transformable：本页在整页 verticalScroll 里，两者会互相抢
+                                // （官方 transformable 文档自己写明「canPan = { scale != 1f } 才能在可滚动容器里
+                                // 正常工作」，且 1.4 起有过 transform 与 scroll 互吃的已知问题）。自建手势：
+                                // **两指在手就 consume**，把捏合从外层滚动手里抢过来；未放大时的单指不 consume
+                                // （滚动/单击/双击照旧），已放大时的单指用于平移画面。
+                                Modifier.pointerInput(video.id) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false)
+                                        do {
+                                            val event = awaitPointerEvent()
+                                            val pressed = event.changes.count { it.pressed }
+                                            if (VideoZoomPolicy.shouldConsumeGesture(pressed, zoomScale)) {
+                                                val zoomChange = event.calculateZoom()
+                                                val panChange = event.calculatePan()
+                                                if (zoomChange != 1f) {
+                                                    zoomScale = VideoZoomPolicy.clampScale(zoomScale * zoomChange)
+                                                }
+                                                if (zoomScale > 1f) zoomOffset += panChange else zoomOffset = Offset.Zero
+                                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                            }
+                                        } while (event.changes.any { it.pressed })
+                                    }
+                                }
                             } else {
                                 Modifier
                             },
                         )
-                        .pointerInput(video.id, isRoiMode, roiRect, gestures) {
+                        .pointerInput(video.id, gestures) {
                             detectTapGestures(
                                 onTap = {
                                     if (latestControls.sourceVolumeOpenFor != null) latestControls.onSourceVolumeOpenChange(null)
-                                    else if (!isRoiMode) {
+                                    else {
                                         hideControlsImmediately = controlsVisible
                                         controlsVisible = !controlsVisible
                                     }
@@ -2840,7 +2775,7 @@ internal fun VideoPane(
                                     // **暂停态不进入**：暂停时长按没有任何可感知效果（不改位置、不播放），
                                     // 只会在画面上留一个假的「倍速播放中」徽章（用户报障）。
                                     // YouTube 的长按快进同样只在播放态有意义。
-                                    if (isRoiMode || !latestControls.isSourcePlaying(video.id)) {
+                                    if (!latestControls.isSourcePlaying(video.id)) {
                                         return@detectTapGestures
                                     }
                                     latestControls.onHoldStart(video.id)
@@ -2851,9 +2786,15 @@ internal fun VideoPane(
                                 },
                                 onDoubleTap = { offset ->
                                     // 双击语义照主流播放器的分区做法（左 1/3 退、右 1/3 进、中 1/3 播放暂停），
-                                    // 由设置页手势分组控制。原先双击=复位捏合缩放，现在改由
-                                    // 「长按一拍后自动复位」与设置项承担，避免与进退/播放暂停抢同一手势。
-                                    if (isRoiMode) return@detectTapGestures
+                                    // 由设置页手势分组控制。`doubleTapZoomResetEnabled` 给「双击空闲」的页面用
+                                    // （像素检视：进退/播放双击都关）：双击一次把捏合缩放复位并居中。
+                                    if (gestures.doubleTapZoomResetEnabled &&
+                                        (zoomScale != 1f || zoomOffset != Offset.Zero)
+                                    ) {
+                                        zoomScale = 1f
+                                        zoomOffset = Offset.Zero
+                                        return@detectTapGestures
+                                    }
                                     when (GestureZonePolicy.zoneOf(offset.x, size.width.toFloat())) {
                                         GestureZone.LEFT -> if (gestures.doubleTapSeekEnabled) {
                                             // 原先只闪提示、不真的跳——用户报「有提示但不生效」。
@@ -2889,7 +2830,7 @@ internal fun VideoPane(
                                 }
                             }
                         }
-                        .pointerInput(video.id, isRoiMode, gestureHoldActive) {
+                        .pointerInput(video.id, gestureHoldActive) {
                             // 长按收尾：`detectTapGestures` 的 onLongPress 触发后不会再有回调，
                             // 必须另挂一个 pointerInput 等抬手/取消来发 hold-end（否则速度永久停在
                             // holdSpeed、音频永久静音——项目里踩过这个漏发 hold-end 的坑）。
@@ -2906,10 +2847,9 @@ internal fun VideoPane(
                                 }
                             }
                         }
-                        .pointerInput(video.id, isRoiMode, gestures) {
+                        .pointerInput(video.id, gestures) {
                             // 竖滑=音量（右半）/亮度（左半），横滑=seek。竖滑必须限定纵向为主轴，
                             // 否则与横滑抢手势（两者都是单指拖动）。
-                            if (isRoiMode) return@pointerInput
                             detectDragGestures(
                                 onDragStart = { offset ->
                                     dragStartPos = offset
@@ -3011,35 +2951,6 @@ internal fun VideoPane(
                                     }
                                 },
                             )
-                        }
-                        .pointerInput(video.id, isRoiMode) {
-                            if (isRoiMode) {
-                                detectDragGestures(
-                                    onDragStart = { offset ->
-                                        roiStart = offset
-                                        roiEnd = offset
-                                    },
-                                    onDrag = { change, _ ->
-                                        change.consume()
-                                        roiEnd = change.position
-                                    },
-                                    onDragEnd = {
-                                        val start = roiStart
-                                        val end = roiEnd
-                                        if (start != null && end != null) {
-                                            val left = minOf(start.x, end.x) / size.width
-                                            val top = minOf(start.y, end.y) / size.height
-                                            val right = maxOf(start.x, end.x) / size.width
-                                            val bottom = maxOf(start.y, end.y) / size.height
-                                            if (right - left > 0.02f && bottom - top > 0.02f) {
-                                                onRoiChange(RectF(left, top, right, bottom))
-                                            }
-                                        }
-                                        roiStart = null
-                                        roiEnd = null
-                                    },
-                                )
-                            }
                         },
                 ) {
                     if (!fullscreen) {
@@ -3203,7 +3114,7 @@ internal fun VideoPane(
                             )
                         }
                     }
-                    Box(Modifier.align(Alignment.BottomCenter).then(if (!isRoiMode) Modifier.pointerInput(video.id) {
+                    Box(Modifier.align(Alignment.BottomCenter).pointerInput(video.id) {
                         detectTapGestures {
                             if (controls.sourceVolumeOpenFor != null) controls.onSourceVolumeOpenChange(null)
                             else {
@@ -3211,7 +3122,7 @@ internal fun VideoPane(
                                 controlsVisible = !controlsVisible
                             }
                         }
-                    } else Modifier)) {
+                    }) {
                     Crossfade(
                         targetState = showSurfaceControls,
                         animationSpec = if (reducedMotion || hideControlsImmediately) snap() else tween(400),
@@ -3521,53 +3432,33 @@ internal fun VideoPane(
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
-                    val currentRoi = roiRect
-                    if (currentRoi != null) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            drawRect(
-                                color = MediaTokens.mediaOn,
-                                topLeft = Offset(currentRoi.left * size.width, currentRoi.top * size.height),
-                                size = androidx.compose.ui.geometry.Size(
-                                    currentRoi.width() * size.width,
-                                    currentRoi.height() * size.height,
-                                ),
-                                style = Stroke(2.dp.toPx()),
-                            )
-                        }
-                    }
-                    val start = roiStart
-                    val end = roiEnd
-                    if (start != null && end != null) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            drawRect(
-                                color = MediaTokens.telemetryDot,
-                                topLeft = Offset(minOf(start.x, end.x), minOf(start.y, end.y)),
-                                size = androidx.compose.ui.geometry.Size(
-                                    kotlin.math.abs(end.x - start.x),
-                                    kotlin.math.abs(end.y - start.y),
-                                ),
-                                style = Stroke(2.dp.toPx()),
-                            )
-                        }
-                    }
-                    // 检查页帧对比层：五种方式（含并排=参考帧/目标帧双帧并排）都渲染 pair
+                    // 检查页帧对比层：五种方式（含并排=参考帧/目标帧双帧并排）都渲染 pair。
+                    // 「正在提取 / 提取失败」两态不在这里画：它是**画面区**的状态行，由检查页统一
+                    // 渲染（`InspectionPage` 的 `InspectionFrameStatusLine`）——写在这里会与
+                    // 「提取失败」永久停在「正在提取…」那一态同源（pair 恒为 null 时无法区分两态）。
                     if (isInspectionTarget && inspectionPair != null && inspectionMode != null) {
                         FrameInspectionImage(
                             reference = inspectionPair.reference,
                             target = inspectionPair.target,
                             mode = inspectionMode,
                             overlayOpacity = inspectionOverlayOpacity,
-                            wipePosition = wipePosition,
-                            roi = roiRect?.let { com.guanlan.compare.analysis.NormalizedRoi(it.left, it.top, it.right, it.bottom) },
+                            stacked = pairStacked,
+                            // 缩放/平移图层必须挂**冻结帧对比层**：视频表面被这一层整块盖住，
+                            // 挂在它上面时捏合缩的是看不见的那层（2026-10-01 报障根因）。
+                            // identity 时不挂图层——与 VideoPreview 同一份性能契约。
+                            modifier = Modifier.fillMaxSize().then(
+                                if (zoomScale != 1f || zoomOffset != Offset.Zero) {
+                                    Modifier.graphicsLayer(
+                                        scaleX = zoomScale,
+                                        scaleY = zoomScale,
+                                        translationX = zoomOffset.x,
+                                        translationY = zoomOffset.y,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            ),
                             blinkIntervalMs = inspectionBlinkIntervalMs,
-                        )
-                    }
-                    else if (isInspectionTarget && inspectionPair == null && inspectionMode != null) {
-                        Text(
-                            "正在提取对比帧…",
-                            modifier = Modifier.align(Alignment.TopCenter).padding(6.dp),
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelSmall,
                         )
                     }
                     // 单路 seek 预览：锚在帧 Box（TopStart + 相对 offset）。帧 Box 尺寸/位置拖动期间不变，
