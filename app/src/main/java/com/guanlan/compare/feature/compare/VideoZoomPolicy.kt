@@ -1,5 +1,7 @@
 package com.guanlan.compare.feature.compare
 
+import androidx.compose.ui.geometry.Offset
+
 object VideoZoomPolicy {
     fun clampScale(scale: Float): Float = scale.coerceIn(1f, 4f)
 
@@ -17,4 +19,21 @@ object VideoZoomPolicy {
      */
     fun shouldConsumeGesture(pressedPointers: Int, scale: Float): Boolean =
         pressedPointers >= 2 || scale > 1f
+
+    /**
+     * 平移限位：放大后的平移必须让画面**始终盖住帧盒**，不允许把画面拖出框外（露出底色）。
+     *
+     * 换算依据 `graphicsLayer` 的语义：先按 `transformOrigin`（默认**中心**）缩放，再按父坐标平移，
+     * 所以四个方向的可移动余量都是**溢出的一半** = `(scale − 1) × 边长 / 2`；未放大（scale ≤ 1）余量为 0
+     * （顺带把「捏回 1x」时的残留偏移一起归零）。
+     *
+     * 为什么现在才加：放大后单指平移是 2026-10-02 才修好并真机验过的行为，此前没人拖到过边界
+     * （用户拍板「放大后能把画面拖出框外，要加限位」）。
+     */
+    fun clampOffset(offset: Offset, boxWidth: Float, boxHeight: Float, scale: Float): Offset {
+        val overflow = (scale - 1f).coerceAtLeast(0f)
+        val maxX = overflow * boxWidth.coerceAtLeast(0f) / 2f
+        val maxY = overflow * boxHeight.coerceAtLeast(0f) / 2f
+        return Offset(offset.x.coerceIn(-maxX, maxX), offset.y.coerceIn(-maxY, maxY))
+    }
 }

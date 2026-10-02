@@ -1980,3 +1980,19 @@ ROI 行/框选入口/清除按钮、「辅助指标」整块（PSNR/SSIM 卡、�
   ⚠ **门测不了弹层位置**：Popup 是独立窗口，菜单项的语义坐标不随父布局变化（实测改前改后恒为 200 余 px）——
   这种判据分不出两态、属弱装置，按规矩**不入源码门**，位置一律由出图 `panel-reference-switch.png` 复核。
 
+## 2026-10-02 缩放平移加限位（画面不得拖出框外）
+
+- **用户拍板**：放大后能把画面拖出框外，要加限位——放大的价值是看局部，不是把画面整幅挪走。
+- **换算**：`graphicsLayer` 先按 `transformOrigin`（默认中心）缩放、再按父坐标平移 ⇒ 四个方向的可移动余量都是
+  **溢出的一半** = `(scale − 1) × 边长 / 2`；未放大（scale ≤ 1）余量为 0。做成纯函数
+  `VideoZoomPolicy.clampOffset(offset, boxWidth, boxHeight, scale)`，在**平移后**与**缩放变化后**各夹一次
+  （捏小会让旧偏移超界；顺带把「捏回 1x」的残留偏移归零 ⇒ 自动居中）。
+- **门**：纯函数门 `VideoZoomPolicyTest.clampsPanOffsetToHalfTheOverflow`（界内不动 / 越界夹回 / 1x 及以下归零，
+  双向覆盖）；端到端门 `InspectionPageLayoutTest.panStopsAtTheLimitInsteadOfDraggingTheFrameOut`
+  ——两帧做成**整幅纯黑**（白底黑块的假帧分不出「黑块被裁」与「黑块随画面移出」），黑像素数即「画面盖住的面积」：
+  放大后连拖三次（每次 640px，累计 1920px，远超限位余量 1072px、也超过无限位时整幅拖出所需的约 1850px），
+  面积不得明显减少。
+- **反向验证（有报错原文）**：把 `clampOffset` 改成原样返回 ⇒ 该门报「到达平移限位后画面必须仍盖住帧盒
+  （黑像素 0 不得明显少于 1887539）」= 画面被整幅拖出框外，正是修复前形态；还原后 md5 逐字节一致
+  （`VideoZoomPolicy.kt` = `20a9aa1a402320e0834862c1cf672184`）。
+- **读数**：全量 779 例 / 0 失败 / 1 跳过。

@@ -998,6 +998,15 @@ class InspectionPageLayoutTest {
         return IntArray(image.width * image.height).also { image.readPixels(it) }
     }
 
+    /**
+     * 整幅纯黑帧：黑像素数＝**画面盖住的面积**，用于「画面是否还盖住帧盒」的判据
+     * （白底黑块的假帧分不出「黑块被裁掉」与「黑块随画面移出框外」）。
+     */
+    private fun solidBlackFrame(width: Int = 90, height: Int = 160): Bitmap =
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(android.graphics.Color.BLACK)
+        }
+
     /** 根视图里的纯黑像素数：假帧是白底黑块，缩放会让黑块面积变大（语义尺寸分不出这两态）。 */
     private fun blackPixelCount(): Int {
         val image = composeRule.onRoot().captureToImage()
@@ -1096,5 +1105,49 @@ class InspectionPageLayoutTest {
             composeRule.onAllNodesWithContentDescription("保存备注").fetchSemanticsNodes().size,
         )
         assertNull("取消不得写入备注（否则就是「点一下空白就改了备注」）", committed)
+    }
+
+    /**
+     * 平移限位（2026-10-02 用户拍板）：放大后拖动**到边界就停**，不能把画面拖出框外。
+     *
+     * 判据＝纯黑像素数（两帧都是整幅纯黑 ⇒ 黑像素数就是画面盖住帧盒的面积）：
+     * 放大到约 3.75x 后连拖三次（每次 640px，累计 1920px，远超限位余量 (3.75−1)×390px≈1072px，
+     * 也超过「无端限位时把画面整幅拖出框外」所需的约 1850px）——
+     * 有限位 ⇒ 画面始终盖住帧盒、黑像素数不变；无限位 ⇒ 画面被拖出框外露出底色、黑像素数显著减少。
+     */
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun panStopsAtTheLimitInsteadOfDraggingTheFrameOut() {
+        renderPage(
+            PairOrientation.AUTO,
+            inspectionPair = FramePair(reference = solidBlackFrame(), target = solidBlackFrame()),
+        )
+
+        composeRule.onAllNodesWithContentDescription("参考帧")[0].performTouchInput {
+            pinch(
+                start0 = Offset(center.x - width * 0.12f, center.y),
+                end0 = Offset(center.x - width * 0.45f, center.y),
+                start1 = Offset(center.x + width * 0.12f, center.y),
+                end1 = Offset(center.x + width * 0.45f, center.y),
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue("装置自检：捏合必须真的放大（倍率提示未出现 = 手势没接上）", zoomIndicatorVisible())
+
+        val covered = blackPixelCount()
+        assertTrue("装置自检：放大后画面必须铺满帧盒（纯黑实测 $covered px）", covered > 200_000)
+
+        repeat(3) {
+            composeRule.onRoot().performTouchInput {
+                swipe(start = Offset(60f, height * 0.45f), end = Offset(700f, height * 0.45f))
+            }
+            composeRule.waitForIdle()
+        }
+        val after = blackPixelCount()
+        assertTrue(
+            "到达平移限位后画面必须仍盖住帧盒（黑像素 $after 不得明显少于 $covered）——" +
+                "明显减少就是把画面拖出框外、露出了底色",
+            after >= (covered * 0.95f).toInt(),
+        )
     }
 }

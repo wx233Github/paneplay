@@ -2761,8 +2761,26 @@ internal fun VideoPane(
                                                 val panChange = event.calculatePan()
                                                 if (zoomChange != 1f) {
                                                     zoomScale = VideoZoomPolicy.clampScale(zoomScale * zoomChange)
+                                                    // 缩放改变可平移余量：立即收紧（捏小后旧偏移可能已超界）
+                                                    zoomOffset = VideoZoomPolicy.clampOffset(
+                                                        zoomOffset,
+                                                        boxWidth = size.width.toFloat(),
+                                                        boxHeight = size.height.toFloat(),
+                                                        scale = zoomScale,
+                                                    )
                                                 }
-                                                if (zoomScale > 1f) zoomOffset += panChange else zoomOffset = Offset.Zero
+                                                if (zoomScale > 1f) {
+                                                    // 平移限位：内容必须始终盖住帧盒（用户 2026-10-02 拍板：
+                                                    // 之前能把画面整幅拖出框外）。余量 = (scale−1)×边长/2。
+                                                    zoomOffset = VideoZoomPolicy.clampOffset(
+                                                        zoomOffset + panChange,
+                                                        boxWidth = size.width.toFloat(),
+                                                        boxHeight = size.height.toFloat(),
+                                                        scale = zoomScale,
+                                                    )
+                                                } else {
+                                                    zoomOffset = Offset.Zero
+                                                }
                                                 event.changes.forEach { if (it.positionChanged()) it.consume() }
                                             }
                                         } while (event.changes.any { it.pressed })

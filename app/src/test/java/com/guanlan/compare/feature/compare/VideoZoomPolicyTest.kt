@@ -1,5 +1,6 @@
 package com.guanlan.compare.feature.compare
 
+import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,6 +35,40 @@ class VideoZoomPolicyTest {
         assertTrue(
             "三指（快速捏合中的抖动）→ 同样消费",
             VideoZoomPolicy.shouldConsumeGesture(pressedPointers = 3, scale = 1f),
+        )
+    }
+
+    /**
+     * 平移限位：余量必须正好是「溢出的一半」（`graphicsLayer` 以中心为原点缩放，再按父坐标平移）。
+     * 双向：界内不动、越界夹回，且未放大时**任何**偏移都归零。
+     */
+    @Test
+    fun clampsPanOffsetToHalfTheOverflow() {
+        // 2x：宽 1000 → 余量 500；高 600 → 余量 300
+        assertEquals(
+            "界内不得改动",
+            Offset(300f, -200f),
+            VideoZoomPolicy.clampOffset(Offset(300f, -200f), boxWidth = 1000f, boxHeight = 600f, scale = 2f),
+        )
+        assertEquals(
+            "越界必须夹到余量边界",
+            Offset(500f, 300f),
+            VideoZoomPolicy.clampOffset(Offset(9000f, 9000f), boxWidth = 1000f, boxHeight = 600f, scale = 2f),
+        )
+        assertEquals(
+            "反方向同样夹回",
+            Offset(-500f, -300f),
+            VideoZoomPolicy.clampOffset(Offset(-9000f, -9000f), boxWidth = 1000f, boxHeight = 600f, scale = 2f),
+        )
+        assertEquals(
+            "未放大：任何残留偏移都归零（捏回 1x 即居中）",
+            Offset.Zero,
+            VideoZoomPolicy.clampOffset(Offset(120f, 80f), boxWidth = 1000f, boxHeight = 600f, scale = 1f),
+        )
+        assertEquals(
+            "缩小到 1x 以下也归零（不出现反方向余量）",
+            Offset.Zero,
+            VideoZoomPolicy.clampOffset(Offset(120f, 80f), boxWidth = 1000f, boxHeight = 600f, scale = 0.5f),
         )
     }
 }
