@@ -60,6 +60,8 @@ import androidx.compose.foundation.layout.height
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInHorizontally
@@ -238,6 +240,8 @@ import com.guanlan.compare.BuildConfig
 import com.guanlan.compare.navigation.AppDestination
 import com.guanlan.compare.analysis.FramePair
 import com.guanlan.compare.analysis.SeekPreviewFrames
+import com.guanlan.compare.analysis.referenceDisplayAspect
+import com.guanlan.compare.analysis.targetDisplayAspect
 import com.guanlan.compare.playback.BufferingIndicatorPolicy
 import com.guanlan.compare.playback.FrameStepPolicy
 import com.guanlan.compare.playback.GestureZone
@@ -1057,8 +1061,13 @@ fun CompareScreen(
                 // 检查页滑走时白底矩形留在原地盖住底层（白色返回预览的根源）
                 .then(inspectSlideModifier)
                 .background(MaterialTheme.colorScheme.background)
-                // 原先由 Scaffold contentWindowInsets 垫的导航栏/挖孔区，覆盖层自己补回
-                .windowInsetsPadding(WindowInsets.navigationBars),
+                // 原先由 Scaffold contentWindowInsets 垫的导航栏/状态栏/挖孔区，覆盖层自己补回；
+                // 必须含状态栏：只补导航栏时顶栏顶到屏幕最上沿，返回键与标题被盖住（2026-10-02 真机报障）。
+                // 🚫 不得用 `safeDrawing`——它**含键盘高度**（safeDrawing = systemBars ∪ cutout ∪ ime）：
+                // 一弹键盘就把整页从外面按键盘高度压掉，页面下方留出一大片空白（2026-10-02 用户报「备注会抬出
+                // 一大片空白」）。键盘避让下沉到检查页自己的滚动内容里（`InspectionPage` 根 Column 的 `imePadding()`）
+                // ——输入框照样能滚到键盘上方，而页面高度不被键盘吃掉。
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
         ) {
             ComparisonTopBar(
                 page = ComparePage.INSPECT,
@@ -1078,8 +1087,6 @@ fun CompareScreen(
                     onBlinkIntervalChange = onBlinkIntervalChange,
                     overlayOpacity = overlayOpacity,
                     inspectionPair = frameInspectionPair,
-                    isVideoOverlayEnabled = isVideoOverlayEnabled,
-                    performanceOverlayEnabled = performanceOverlayEnabled,
                     performanceStates = performanceStates,
                     readyStates = readyStates,
                     playbackTelemetry = playbackTelemetry,
@@ -2550,7 +2557,7 @@ internal fun VideoPane(
     inspectionMode: InspectionMode? = null,
     /** 检查页 pair：非空时在冻结目标 tile 上按 [inspectionMode] 渲染对比层（五种方式共用） */
     inspectionPair: com.guanlan.compare.analysis.FramePair? = null,
-    /** 检查页并排对比是否上下排列：帧盒高度按两行算（见 `pairRowFactor`/`PairStackGap`） */
+    /** 检查页并排对比是否上下排列：帧盒高度按两行算（见 `pairLayerHeight`/`PairStackGap`） */
     pairStacked: Boolean = false,
     inspectionOverlayOpacity: Long,
     inspectionBlinkIntervalMs: Long,
@@ -2680,7 +2687,7 @@ internal fun VideoPane(
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .then(if (isInspectionTarget) Modifier.border(2.dp, MediaTokens.roiBorder, RoundedCornerShape(16.dp)) else Modifier)
+            // 检查目标不再画外框（2026-10-02 用户拍板④：不要外框），桌面/工作区都不再出现琥珀描边
             .then(if (isInspectionTarget && inspectionMode == InspectionMode.OVERLAY) Modifier.graphicsLayer(alpha = 0.55f) else Modifier)
             .onFocusChanged { tileFocused = it.isFocused }
             .hoverable(tileInteractionSource, enabled = controls.enabled)
@@ -2707,18 +2714,23 @@ internal fun VideoPane(
         Column(Modifier.fillMaxWidth().then(if (stretch) Modifier.fillMaxHeight() else Modifier)) {
             // Measure the frame height from the card width so every card gets the same stable slot.
             BoxWithConstraints(Modifier.fillMaxWidth().then(if (stretch) Modifier.fillMaxHeight() else Modifier)) {
-                // 帧盒高度按**对比层真实比例**算，不再恒按 16:9：并排两帧时列/行数参与
-                // （左右两列各占半高、上下两行叠成两倍高），上下排列还要加上两帧间隙，
-                // 否则第二帧底部会被卡片裁掉。pair 未就绪时退回原行为。
-                val pairAspect = inspectionPair?.reference?.let { it.width.toFloat() / it.height.coerceAtLeast(1) }
-                val pairFactor = if (inspectionMode != null) pairRowFactor(inspectionMode, pairStacked) else 1f
-                val frameHeight = if (pairAspect != null && pairAspect > 0f) {
-                    maxWidth / pairAspect * pairFactor +
-                        if (inspectionMode == InspectionMode.SPLIT && pairStacked) PairStackGap else 0.dp
-                } else if (stretch) {
-                    maxHeight
-                } else {
-                    maxWidth * 0.5625f
+                // 帧盒高度按**对比层真实几何**算，不再恒按 16:9：并排两帧时按各帧**内容**画幅算
+                // （宽高比不同的那一帧在共同画布上留了黑边，并排显示时黑边已裁掉），其余方式两帧
+                // 叠在同一张共同画布上，按画布比例算。pair 未就绪时退回原行为。
+                val pair = inspectionPair
+                val pairCanvasAspect = pair?.reference?.let { it.width.toFloat() / it.height.coerceAtLeast(1) }
+                val frameHeight = when {
+                    pair == null || pairCanvasAspect == null || pairCanvasAspect <= 0f ->
+                        if (stretch) maxHeight else maxWidth * 0.5625f
+                    inspectionMode == null -> maxWidth / pairCanvasAspect
+                    else -> pairLayerHeight(
+                        width = maxWidth,
+                        mode = inspectionMode,
+                        stacked = pairStacked,
+                        referenceAspect = pair.referenceDisplayAspect(),
+                        targetAspect = pair.targetDisplayAspect(),
+                        canvasAspect = pairCanvasAspect,
+                    )
                 }
                 Box(
                     Modifier.fillMaxWidth().height(frameHeight)
@@ -2735,8 +2747,8 @@ internal fun VideoPane(
                                 // 🚫 不用 Modifier.transformable：本页在整页 verticalScroll 里，两者会互相抢
                                 // （官方 transformable 文档自己写明「canPan = { scale != 1f } 才能在可滚动容器里
                                 // 正常工作」，且 1.4 起有过 transform 与 scroll 互吃的已知问题）。自建手势：
-                                // **两指在手就 consume**，把捏合从外层滚动手里抢过来；未放大时的单指不 consume
-                                // （滚动/单击/双击照旧），已放大时的单指用于平移画面。
+                                // **两指在手才 consume**（捏合与平移都归两指），单指一律不 consume——
+                                // 真机报障「只能从屏幕边缘滑动」就是旧判据在放大后仍让单指平移造成的。
                                 Modifier.pointerInput(video.id) {
                                     awaitEachGesture {
                                         awaitFirstDown(requireUnconsumed = false)
@@ -2848,6 +2860,13 @@ internal fun VideoPane(
                             }
                         }
                         .pointerInput(video.id, gestures) {
+                            // ⚠️ 三个拖动类手势（音量/亮度/进退）全关时**不挂拖动检测器**：
+                            // `detectDragGestures` 一旦运行就会消费单指拖动，与内部
+                            // `seekEnabled/volumeEnabled/brightnessEnabled` 判据无关。检查页正是三者全关
+                            // （只留捏合/双击复位），于是它把整页滚动吃掉 —— 真机报障「只能从屏幕边缘滑动」。
+                            if (!gestures.seekEnabled && !gestures.volumeEnabled && !gestures.brightnessEnabled) {
+                                return@pointerInput
+                            }
                             // 竖滑=音量（右半）/亮度（左半），横滑=seek。竖滑必须限定纵向为主轴，
                             // 否则与横滑抢手势（两者都是单指拖动）。
                             detectDragGestures(
@@ -2953,7 +2972,10 @@ internal fun VideoPane(
                             )
                         },
                 ) {
-                    if (!fullscreen) {
+                    // 冻结帧对比层就绪后不再画活视频表面：两者画幅不同（例如 16:9 参考 vs 9:16 目标），
+                    // 冻结帧没盖到的地方会露出活画面，看着像「目标路重复出现在另一格里」
+                    // （2026-10-02 真机报障）。抽取中（pair 为空）仍显示活画面作为过渡。
+                    if (!fullscreen && !(isInspectionTarget && inspectionPair != null)) {
                         VideoPreview(
                             video,
                             // 捏合缩放层的条件化：identity（未缩放）时不挂 graphicsLayer。
@@ -3440,6 +3462,9 @@ internal fun VideoPane(
                         FrameInspectionImage(
                             reference = inspectionPair.reference,
                             target = inspectionPair.target,
+                            // 内容画幅（留边已扣）：并排必须按它摆，否则 16:9 参考帧上下各一条黑边
+                            referenceAspect = inspectionPair.referenceDisplayAspect(),
+                            targetAspect = inspectionPair.targetDisplayAspect(),
                             mode = inspectionMode,
                             overlayOpacity = inspectionOverlayOpacity,
                             stacked = pairStacked,

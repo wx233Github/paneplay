@@ -18,7 +18,25 @@ data class FramePair(
     val reference: Bitmap,
     val target: Bitmap,
     val resampleNote: String? = null,
+    /**
+     * 参考帧**内容**宽高比（已扣掉为对齐而加的黑边）；null = 与位图比例相同。
+     *
+     * 并排显示必须按内容画幅摆放：对齐后的位图比例是「共同画布」（例如 9:16），
+     * 16:9 的参考帧被塞进共同画布时会上下各留一条黑边，按位图比例摆就等于把黑边一起显示出来
+     * （2026-10-02 用户报障「上下的黑边不裁剪掉吗」）。
+     */
+    val referenceContentAspect: Float? = null,
+    /** 目标帧内容宽高比；null = 与位图比例相同。 */
+    val targetContentAspect: Float? = null,
 )
+
+/** 参考帧的显示宽高比：优先内容画幅（留边已裁），其次位图比例。 */
+internal fun FramePair.referenceDisplayAspect(): Float =
+    referenceContentAspect ?: reference.width.toFloat() / reference.height.coerceAtLeast(1)
+
+/** 目标帧的显示宽高比：优先内容画幅（留边已裁），其次位图比例。 */
+internal fun FramePair.targetDisplayAspect(): Float =
+    targetContentAspect ?: target.width.toFloat() / target.height.coerceAtLeast(1)
 
 /**
  * 从**文件**抽帧并配对。
@@ -72,7 +90,13 @@ object FramePairExtractor {
         }
 
         val aligned = FrameAlignment.align(reference, target)
-        return FramePair(aligned.reference, aligned.target, aligned.resampleNote)
+        return FramePair(
+            reference = aligned.reference,
+            target = aligned.target,
+            resampleNote = aligned.resampleNote,
+            referenceContentAspect = aligned.paddedContentAspect.takeIf { aligned.paddedSideIsReference },
+            targetContentAspect = aligned.paddedContentAspect.takeIf { !aligned.paddedSideIsReference },
+        )
     }
 
     private fun extractFrame(

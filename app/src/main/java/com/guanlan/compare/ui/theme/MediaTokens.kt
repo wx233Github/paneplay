@@ -34,8 +34,7 @@ object MediaTokens {
     val mediaOn = Color(0x80FFFFFF)
     val telemetryDot = Color(0x8000FF00)
 
-    // ROI / 检查边界 / 标记
-    val roiBorder = Color(0xFFFFD179)
+    // 检查边界 / 标记
     val markerDot = Color(0xFFFFC107)
 
     // 差异图伪彩

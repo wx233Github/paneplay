@@ -67,4 +67,45 @@ class FrameAlignmentTest {
         assertEquals(2160, aligned.target.height)
         assertEquals("目标帧 1920×1080 → 3840×2160（双线性升采样）", aligned.resampleNote)
     }
+
+    @Test
+    fun mismatchedAspectIsLetterboxedNotStretched() {
+        val reference = bitmap(1280, 720).also { it.eraseColor(android.graphics.Color.WHITE) }
+        val target = bitmap(1440, 2560)
+        val aligned = FrameAlignment.align(reference, target)
+        assertEquals(1440, aligned.reference.width)
+        assertEquals(2560, aligned.reference.height)
+        val width = aligned.reference.width
+        val height = aligned.reference.height
+        val pixels = IntArray(width * height)
+        aligned.reference.getPixels(pixels, 0, width, 0, 0, width, height)
+        val contentRows = (0 until height).count { y ->
+            (0 until width).any { x -> pixels[y * width + x] != android.graphics.Color.BLACK }
+        }
+        // 16:9 内容等比放进 9:16 画布：内容高 = 1440 / (1280/720) ≈ 810 行，上下留边；
+        // 若被非等比拉伸（真机报障的形态），内容会占满 2560 行。
+        assertTrue(
+            "宽高比不同的帧必须等比缩放后留边（实测内容 $contentRows 行，期望约 810，拉伸会是 2560）",
+            contentRows in 800..820,
+        )
+        assertTrue(
+            "留边必须写进文案，否则看的人以为整幅都是原生像素：${aligned.resampleNote}",
+            aligned.resampleNote?.contains("留边") == true,
+        )
+        // 留边帧的**内容**画幅必须随结果交出去：并排显示要靠它把黑边裁掉
+        // （位图上看不出来——留边区就是黑的，和画面本来就有的黑边分不开）
+        assertTrue(
+            "留边的是参考帧，必须报出参考帧的内容画幅（16:9），不能只给共同画布比例",
+            aligned.paddedSideIsReference &&
+                kotlin.math.abs((aligned.paddedContentAspect ?: 0f) - 1280f / 720f) < 0.01f,
+        )
+    }
+
+    /** 对照组：两帧同比例时没有留边，不得报出内容画幅（报了会让渲染层以为要裁边）。 */
+    @Test
+    fun matchingAspectReportsNoPaddedContentAspect() {
+        val aligned = FrameAlignment.align(bitmap(1280, 720), bitmap(2560, 1440))
+
+        assertTrue("同比例帧对齐后不得报留边内容画幅", aligned.paddedContentAspect == null)
+    }
 }

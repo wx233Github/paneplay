@@ -26,7 +26,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.guanlan.compare.feature.compare.ComparisonDisplayMode
-import com.guanlan.compare.feature.compare.FreezeBar
 import com.guanlan.compare.feature.compare.HoldSpeedBadge
 import com.guanlan.compare.feature.compare.WorkspaceToolbar
 import com.guanlan.compare.feature.compare.LoopRecordingPhase
@@ -130,10 +129,10 @@ class PreviewRenderTest {
         )
     }
 
-    /** 工具条在 320dp 窄屏的溢出、以及冻结条大数值排版。 */
+    /** 工具条在 320dp 窄屏的溢出。 */
     @Test
     @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
-    fun toolbarNarrowAndFreezeBar() {
+    fun toolbarNarrow() {
         composeRule.setContent {
             MaterialTheme { Column { Toolbar(vertical = false) } }
         }
@@ -272,19 +271,6 @@ class PreviewRenderTest {
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/roborazzi/toolbar-replay-landscape.png")
-    }
-
-    /** 冻结条独立出图（大数值 + 路数） */
-    @Test
-    fun freezeBar() {
-        composeRule.setContent {
-            MaterialTheme {
-                Spacer(Modifier.height(8.dp))
-                FreezeBar(positionMs = 12345678, routeCount = 4)
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/roborazzi/freezebar.png")
     }
 
     @androidx.compose.runtime.Composable

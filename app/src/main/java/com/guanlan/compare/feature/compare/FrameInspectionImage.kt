@@ -4,12 +4,14 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,8 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import com.guanlan.compare.analysis.DifferenceImageGenerator
 import com.guanlan.compare.analysis.HeatmapGenerator
 import kotlinx.coroutines.Dispatchers
@@ -34,8 +38,14 @@ import kotlinx.coroutines.withContext
  * 原属 FrameInspectionDialog，弹窗入口移除后检查页直接使用（2026-09-04）。
  *
  * [stacked] 只作用于 [InspectionMode.SPLIT]：true = 参考帧在上、目标帧在下（竖屏默认，
- * 两帧各占满内容宽），false = 左右各一列。帧盒高度由 `pairRowFactor` 与
+ * 两帧各占满内容宽），false = 左右各一列。帧盒高度由 `pairLayerHeight` 与
  * `PairStackGap` 共同决定（`CompareScreen.VideoPane`），三处必须一致，否则帧会被卡片裁掉。
+ *
+ * [referenceAspect]/[targetAspect] 是两帧的**内容**画幅（`FramePair.referenceDisplayAspect`），
+ * 只作用于 [InspectionMode.SPLIT]：对齐到同一像素网格时，宽高比不同的那一帧上下（或左右）被留了黑边，
+ * 并排按内容画幅摆 + `ContentScale.Crop` 才能把黑边裁掉（2026-10-02 用户报障）。
+ * 其余方式必须共用一张画布（叠加要叠得上、差异图/热力图要逐像素对得上、闪烁要同尺寸才好判），
+ * 所以仍按共同画布比例渲染——那里留下的空边是「这帧就是矮一截」的如实表达，不是浪费。
  *
  * [modifier] **必传**：冻结帧对比层才是检查页真正显示的画面（视频表面被它整块盖住），
  * 所以双指缩放的 `graphicsLayer` 必须由调用方挂在这里——挂在视频表面上时用户捏的是
@@ -50,6 +60,10 @@ import kotlinx.coroutines.withContext
 internal fun FrameInspectionImage(
     reference: Bitmap,
     target: Bitmap,
+    /** 参考帧内容画幅（宽/高）；见 `FramePair.referenceDisplayAspect`。 */
+    referenceAspect: Float,
+    /** 目标帧内容画幅（宽/高）。 */
+    targetAspect: Float,
     mode: InspectionMode,
     overlayOpacity: Long,
     stacked: Boolean,
@@ -59,22 +73,80 @@ internal fun FrameInspectionImage(
     val frameAspect = reference.width.toFloat() / reference.height.coerceAtLeast(1)
     Box(modifier) {
         when (mode) {
-            InspectionMode.SPLIT -> {
-                // 并排两帧：整行是 2 倍宽（frameAspect×2），整列是 2 倍高。
-                // 原先左右排列按**单帧**比例给定高度，于是每帧在自己的 16:9 盒子里上下各留一条空底
-                // （真机实测上下各约 41dp，两帧合计白扔约 82dp 高度）。
-                if (stacked) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Image(reference.asImageBitmap(), "参考帧", Modifier.fillMaxWidth().aspectRatio(frameAspect))
-                        // 帧间隙显式铺卡片底色：不铺的话这 4dp 会漏出下层视频表面的一道亮条
-                        // （帧盒高度按两行算，视频表面在盒内垂直居中，正好被中间这条缝隙切到）
-                        Box(Modifier.fillMaxWidth().height(PairStackGap).background(MaterialTheme.colorScheme.surfaceContainer))
-                        Image(target.asImageBitmap(), "对比帧", Modifier.fillMaxWidth().aspectRatio(frameAspect))
-                    }
+            InspectionMode.SPLIT -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                // 两帧按各自**内容画幅**摆，尺寸全由内容决定（比例相同时 Crop 是恒等变换，不裁内容）。
+                // 摆不下（可用高度容纳不了"整层"的自然高度）时把**整层**一起等比缩小：画面完整、
+                // 两帧同尺度、相对几何不变——逐帧各自适配会把其中一帧压窄（横向就不可比），
+                // 而按盒子裁切会把画面内容切掉（用户 2026-10-02 明确「宁可小、不要裁」）。
+                // 必须用 `requiredHeight` 给出**自然高度**：`height()` 会被父约束夹回可用高度，
+                // 结果是第一帧吃掉全部高度、第二帧拿到 0（实测下帧整块不画，缩小永远不会发生）。
+                val naturalHeight = if (stacked) {
+                    maxWidth / referenceAspect + PairStackGap + maxWidth / targetAspect
                 } else {
-                    Row(Modifier.fillMaxWidth().aspectRatio(frameAspect * 2f)) {
-                        Image(reference.asImageBitmap(), "参考帧", Modifier.weight(1f).fillMaxSize())
-                        Image(target.asImageBitmap(), "对比帧", Modifier.weight(1f).fillMaxSize())
+                    maxWidth / (2f * minOf(referenceAspect, targetAspect))
+                }
+                val fit = pairLayerFitScale(naturalHeight, maxHeight)
+                // 用 `wrapContentHeight(unbounded = true, align = Top)` 让内容按**自然尺寸**测量，
+                // 同时把节点自身尺寸夹回盒高——节点尺寸＝盒高，父 Box 的落点与缩放的枢轴就都落在盒顶，
+                // 缩小后的内容正好铺满盒子。🚫 不要改成 `requiredHeight(naturalHeight)`：那会让节点尺寸
+                // 变成自然高度（远大于盒子），父 Box 的落点随之偏移，内容被画到盒子之外（实测整幅空白）。
+                val scaleLayer = Modifier.graphicsLayer(
+                    scaleX = fit,
+                    scaleY = fit,
+                    transformOrigin = TransformOrigin(0.5f, if (stacked) 0f else 0.5f),
+                    // 裁剪到本节点：缩放比例按可用高度算好时内容正好铺满，但万一几何对不上
+                    // （画幅变化、父约束异常），画面会画到状态行与工具条上——真机报障过
+                    // 「五个对比遮住画面」，所以这里不让任何内容越界。
+                    clip = true,
+                )
+                Box(
+                    Modifier.fillMaxSize(),
+                    contentAlignment = if (stacked) Alignment.TopCenter else Alignment.Center,
+                ) {
+                    if (stacked) {
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .wrapContentHeight(unbounded = true, align = Alignment.Top)
+                                .then(scaleLayer),
+                        ) {
+                            Image(
+                                reference.asImageBitmap(),
+                                "参考帧",
+                                Modifier.fillMaxWidth().aspectRatio(referenceAspect),
+                                contentScale = ContentScale.Crop,
+                            )
+                            // 帧间隙显式铺卡片底色：不铺的话这 4dp 会漏出下层视频表面的一道亮条
+                            // （帧盒高度按两行算，视频表面在盒内垂直居中，正好被中间这条缝隙切到）
+                            Box(Modifier.fillMaxWidth().height(PairStackGap).background(MaterialTheme.colorScheme.surfaceContainer))
+                            Image(
+                                target.asImageBitmap(),
+                                "对比帧",
+                                Modifier.fillMaxWidth().aspectRatio(targetAspect),
+                                contentScale = ContentScale.Crop,
+                            )
+                        }
+                    } else {
+                        // 整行高度取较高的一列（= 2×min(两帧画幅) 的倒数），矮的那一列居中，
+                        // 否则两帧比例不同时矮的一列会被拉伸或裁掉内容。
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .wrapContentHeight(unbounded = true, align = Alignment.Top)
+                                .aspectRatio(2f * minOf(referenceAspect, targetAspect))
+                                .then(scaleLayer),
+                        ) {
+                            Image(
+                                reference.asImageBitmap(),
+                                "参考帧",
+                                Modifier.weight(1f).aspectRatio(referenceAspect).align(Alignment.CenterVertically),
+                                contentScale = ContentScale.Crop,
+                            )
+                            Image(
+                                target.asImageBitmap(),
+                                "对比帧",
+                                Modifier.weight(1f).aspectRatio(targetAspect).align(Alignment.CenterVertically),
+                                contentScale = ContentScale.Crop,
+                            )
+                        }
                     }
                 }
             }

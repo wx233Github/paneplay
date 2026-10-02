@@ -121,10 +121,16 @@ class ScrollFadeWiringTest {
         }
     }
 
-    /** ④ 三个通用调用点都必须真的调用 `ScrollFadeBox`（防「改了实现、忘了接线」）。 */
+    /**
+     * ④ 通用调用点都必须真的调用 `ScrollFadeBox`（防「改了实现、忘了接线」）。
+     *
+     * 检查页自 2026-10-02 起**退出这份名单**：检查方式从横滚胶囊改成等宽 5 格
+     * （`InspectionModeToolbar`），该页已无横向滚动，自然不需要边缘渐隐——一旦它回退成横滚，
+     * ③「不得裸用 horizontalScroll」会先红。
+     */
     @Test
     fun fadeBoxIsActuallyUsedByScrollableSections() {
-        listOf("SettingsDialog.kt", "AppearanceChoice.kt", "InspectionPage.kt").forEach { name ->
+        listOf("SettingsDialog.kt", "AppearanceChoice.kt").forEach { name ->
             assertTrue(
                 "$name 必须调用 ScrollFadeBox（否则该处的横滚没有边缘渐隐）",
                 Regex("ScrollFadeBox\\s*\\(").containsMatchIn(code(sources.getValue(name))),

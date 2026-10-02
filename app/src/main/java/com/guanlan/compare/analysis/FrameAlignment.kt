@@ -12,6 +12,16 @@ data class AlignedFrames(
     val reference: Bitmap,
     val target: Bitmap,
     val resampleNote: String?,
+    /**
+     * 因宽高比不同而留边的那一帧，其**内容**宽高比（即该帧缩放前的比例）；null = 没有留边。
+     *
+     * 留边只为「两帧落在同一像素网格」（差异图/热力图/叠加要逐像素对上）；并排显示时按内容画幅摆放
+     * 才能把黑边裁掉（2026-10-02 用户报障「上下的黑边不裁剪掉吗」），所以这个数必须传出去——
+     * 位图上看不出来（留边区就是黑的，和画面本来就有的黑边分不开，靠扫像素猜不可靠）。
+     */
+    val paddedContentAspect: Float? = null,
+    /** 留边的是参考帧（true）还是目标帧（false）；仅 [paddedContentAspect] 非空时有意义。 */
+    val paddedSideIsReference: Boolean = true,
 )
 
 /** 升采样用哪种手法，见 [FrameAlignment.plan] 的策略。 */
@@ -81,21 +91,40 @@ object FrameAlignment {
             AlignedFrames(
                 reference = scaled.bitmap,
                 target = target,
-                resampleNote = note("参考帧", reference.width, reference.height, plan, scaled.filterLabel),
+                resampleNote = note("参考帧", reference.width, reference.height, plan, scaled.filterLabel, scaled.padded),
+                paddedContentAspect = reference.contentAspectIfPadded(scaled.padded),
+                paddedSideIsReference = true,
             )
         } else {
             val scaled = FrameResampler.scale(target, plan.width, plan.height)
             AlignedFrames(
                 reference = reference,
                 target = scaled.bitmap,
-                resampleNote = note("目标帧", target.width, target.height, plan, scaled.filterLabel),
+                resampleNote = note("目标帧", target.width, target.height, plan, scaled.filterLabel, scaled.padded),
+                paddedContentAspect = target.contentAspectIfPadded(scaled.padded),
+                paddedSideIsReference = false,
             )
         }
     }
 
+    /** 只有真留边时才需要额外告诉调用方「内容画幅」；没留边时位图比例就是内容比例。 */
+    private fun Bitmap.contentAspectIfPadded(padded: Boolean): Float? =
+        if (padded) width.toFloat() / height.coerceAtLeast(1) else null
+
     /**
-     * 统一文案：谁被放大、从多大到多大、用什么手法。界面与导出证据共用，禁止各调用点自己拼一串。
+     * 统一文案：谁被放大、从多大到多大、用什么手法（宽高比不一致时补一句「留边」）。
+     * 界面与导出证据共用，禁止各调用点自己拼一串。
      */
-    fun note(subject: String, fromWidth: Int, fromHeight: Int, plan: AlignPlan, filterLabel: String): String =
-        "$subject ${fromWidth}×${fromHeight} → ${plan.width}×${plan.height}（${filterLabel}升采样）"
+    fun note(
+        subject: String,
+        fromWidth: Int,
+        fromHeight: Int,
+        plan: AlignPlan,
+        filterLabel: String,
+        padded: Boolean = false,
+    ): String = buildString {
+        append("$subject ${fromWidth}×${fromHeight} → ${plan.width}×${plan.height}（${filterLabel}升采样")
+        if (padded) append("，宽高比不同已留边")
+        append("）")
+    }
 }

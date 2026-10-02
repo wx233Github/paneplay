@@ -353,7 +353,7 @@ private fun SplitComparisonSurface(
     isSeeking: Boolean,
     inspectionMode: InspectionMode?,
     inspectionPair: com.guanlan.compare.analysis.FramePair? = null,
-    /** 并排对比是否上下排列（决定帧盒高度按两行算，见 `pairRowFactor`） */
+    /** 并排对比是否上下排列（决定帧盒高度按两行算，见 `pairLayerHeight`） */
     pairStacked: Boolean,
     overlayOpacity: Long,
     blinkIntervalMs: Long,
@@ -773,7 +773,8 @@ private fun CroppedVideoPane(
         modifier
             .clip(RoundedCornerShape(1.dp))
             .background(Color.Black)
-            .then(if (isInspectionTarget) Modifier.border(2.dp, MediaTokens.roiBorder, RoundedCornerShape(1.dp)) else Modifier)
+            // 检查目标不再画外框（2026-10-02 用户拍板④：不要外框）——这一页只有一块对比画面，
+            // 框不承担「区分哪一路」的信息（那由面板的「分析目标」说明），拿掉后画面最干净。
             .then(if (isInspectionTarget && inspectionMode == InspectionMode.OVERLAY) Modifier.graphicsLayer(alpha = 0.55f) else Modifier),
     ) {
         // 每路 TextureView 只占自己的象限格，对齐切片由 TextureView.setTransform 硬件裁剪完成，
