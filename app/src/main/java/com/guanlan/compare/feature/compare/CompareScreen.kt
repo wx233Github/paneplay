@@ -2806,6 +2806,12 @@ internal fun VideoPane(
                                     // **暂停态不进入**：暂停时长按没有任何可感知效果（不改位置、不播放），
                                     // 只会在画面上留一个假的「倍速播放中」徽章（用户报障）。
                                     // YouTube 的长按快进同样只在播放态有意义。
+                                    //
+                                    // 缩放态禁用长按（2026-10-02 拍板「触发双指缩放后禁用其他手势」）：
+                                    // 放大后位移全部归平移，要变速先双击复位。
+                                    if (VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)) {
+                                        return@detectTapGestures
+                                    }
                                     if (!latestControls.isSourcePlaying(video.id)) {
                                         return@detectTapGestures
                                     }
@@ -2816,16 +2822,16 @@ internal fun VideoPane(
                                     gestureFlashTick++
                                 },
                                 onDoubleTap = { offset ->
-                                    // 双击语义照主流播放器的分区做法（左 1/3 退、右 1/3 进、中 1/3 播放暂停），
-                                    // 由设置页手势分组控制。`doubleTapZoomResetEnabled` 给「双击空闲」的页面用
-                                    // （像素检视：进退/播放双击都关）：双击一次把捏合缩放复位并居中。
-                                    if (gestures.doubleTapZoomResetEnabled &&
-                                        (zoomScale != 1f || zoomOffset != Offset.Zero)
-                                    ) {
+                                    // 缩放态：双击＝**清除缩放**（回 1.0x 并居中），所有页面通用。
+                                    // 早期这一支只在像素检视页由设置开关打开，播放页双击被
+                                    // 进退/播放占用 ⇒ 放大后没有一键复位的路（2026-10-02 拍板统一）。
+                                    if (VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)) {
                                         zoomScale = 1f
                                         zoomOffset = Offset.Zero
                                         return@detectTapGestures
                                     }
+                                    // 未缩放时：双击语义照主流播放器的分区做法（左 1/3 退、右 1/3 进、中 1/3 播放暂停），
+                                    // 由设置页手势分组控制。
                                     when (GestureZonePolicy.zoneOf(offset.x, size.width.toFloat())) {
                                         GestureZone.LEFT -> if (gestures.doubleTapSeekEnabled) {
                                             // 原先只闪提示、不真的跳——用户报「有提示但不生效」。
@@ -2878,7 +2884,14 @@ internal fun VideoPane(
                                 }
                             }
                         }
-                        .pointerInput(video.id, gestures) {
+                        .pointerInput(video.id, gestures, VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)) {
+                            // ⚠️ 缩放态**不挂拖动检测器**：放大后单指位移必须全部归平移
+                            // （2026-10-02 拍板「触发双指缩放后禁用其他手势」）；要调音量/亮度/进度先双击复位。
+                            // ⚠️ 判据必须进 key：`pointerInput` 的 lambda 只在挂载时跑一次，
+                            // 只有 key 变了才会真正装上/卸下检测器。
+                            if (VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)) {
+                                return@pointerInput
+                            }
                             // ⚠️ 三个拖动类手势（音量/亮度/进退）全关时**不挂拖动检测器**：
                             // `detectDragGestures` 一旦运行就会消费单指拖动，与内部
                             // `seekEnabled/volumeEnabled/brightnessEnabled` 判据无关。检查页正是三者全关

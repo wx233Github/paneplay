@@ -19,12 +19,6 @@ data class GestureSettings(
     val seekEnabled: Boolean = true,
     /** 双指缩放 */
     val pinchZoomEnabled: Boolean = true,
-    /**
-     * 双击复位捏合缩放（回 1.0x 并居中）。默认**关**：工作区里双击已被进退/播放暂停占用；
-     * 只有把两者都关掉、双击空闲的页面才打开它（见 `InspectionPage` 的 `InspectionGestureSettings`）。
-     * 不复用 `doubleTapSeekEnabled` 反推，避免「关了进退就顺带获得复位」这种看不见的耦合。
-     */
-    val doubleTapZoomResetEnabled: Boolean = false,
     /** 双击左/右侧快退/快进 */
     val doubleTapSeekEnabled: Boolean = true,
     /** 双击跳幅（秒） */

@@ -38,6 +38,15 @@ class VideoZoomPolicyTest {
         )
     }
 
+    /** 缩放态判据（手势分派单一真源）：放大或残留平移都算「在缩放态」。 */
+    @Test
+    fun isZoomedWithScaleOrResidualOffset() {
+        assertFalse("未缩放且无偏移 → 不在缩放态", VideoZoomPolicy.isZoomed(1f, Offset.Zero))
+        assertTrue("已放大 → 缩放态", VideoZoomPolicy.isZoomed(1.5f, Offset.Zero))
+        assertTrue("有残留平移 → 也算缩放态（否则清零偏移动不了）", VideoZoomPolicy.isZoomed(1f, Offset(3f, 0f)))
+        assertTrue("缩放且平移 → 缩放态", VideoZoomPolicy.isZoomed(2f, Offset(-10f, 20f)))
+    }
+
     /**
      * 平移限位：余量必须正好是「溢出的一半」（`graphicsLayer` 以中心为原点缩放，再按父坐标平移）。
      * 双向：界内不动、越界夹回，且未放大时**任何**偏移都归零。

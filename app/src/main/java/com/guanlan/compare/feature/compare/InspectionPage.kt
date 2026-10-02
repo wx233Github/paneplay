@@ -491,7 +491,6 @@ private val InspectionGestureSettings = com.guanlan.compare.playback.GestureSett
     doubleTapPlayEnabled = false,
     // 双击在播放页被进退/播放占用；本页两者都关，双击空闲 → 用它复位缩放（回 1.0x 居中），
     // 否则捏大了只能反向捏回（像素级检视没有复位入口等于没有退出手段）。
-    doubleTapZoomResetEnabled = true,
 )
 
 /**

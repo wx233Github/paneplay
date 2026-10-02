@@ -1081,7 +1081,7 @@ private fun GesturesSection(
         Triple("亮度手势", "左半屏上下滑动调屏幕亮度", gestures.brightnessEnabled to { v: Boolean -> onChange(gestures.copy(brightnessEnabled = v)) }),
         Triple("记住亮度", "下次启动沿用亮度", gestures.rememberBrightness to { v: Boolean -> onChange(gestures.copy(rememberBrightness = v)) }),
         Triple("滑动进退", "左右滑动控制进度", gestures.seekEnabled to { v: Boolean -> onChange(gestures.copy(seekEnabled = v)) }),
-        Triple("双指缩放", "两根手指放大/缩小画面", gestures.pinchZoomEnabled to { v: Boolean -> onChange(gestures.copy(pinchZoomEnabled = v)) }),
+        Triple("双指缩放", "两根手指放大/缩小画面；放大后双击复位、其余手势暂停", gestures.pinchZoomEnabled to { v: Boolean -> onChange(gestures.copy(pinchZoomEnabled = v)) }),
         Triple("双击进退", "双击屏幕左/右边缘后退/前进", gestures.doubleTapSeekEnabled to { v: Boolean -> onChange(gestures.copy(doubleTapSeekEnabled = v)) }),
         Triple("返回预测", "返回手势中预览播放器或项目库", predictiveBackEnabled to onPredictiveBackEnabledChange),
     )

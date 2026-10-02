@@ -15,10 +15,17 @@ object VideoZoomPolicy {
      * ③ 已放大仍让单指滚页面 → 放大后挪不动画面、看不到局部（2026-10-02 用户报障）。
      *
      * ②与③都靠 [scale] 区分，缺一不可：只看两指会把③判坏，只看 scale 会把②判坏。
-     * 已放大时想滚整页：双击复位（像素检视页的 `doubleTapZoomResetEnabled`），或在画面框外拖动。
+     * 已放大时想滚整页：双击复位（2026-10-02 起**所有页面通用**），或在画面框外拖动。
      */
     fun shouldConsumeGesture(pressedPointers: Int, scale: Float): Boolean =
         pressedPointers >= 2 || scale > 1f
+
+    /**
+     * 当前是否处在**缩放态**（已放大，或残留平移）。手势分派只认这一个判据：
+     * 缩放态下禁用其他手势（长按变速、横滑进退、竖滑音量/亮度、双击分区进退/播放），
+     * 双击＝清除缩放（回 1.0x 并居中）。2026-10-02 用户拍板。
+     */
+    fun isZoomed(scale: Float, offset: Offset): Boolean = scale > 1f || offset != Offset.Zero
 
     /**
      * 平移限位：放大后的平移必须让画面**始终盖住帧盒**，不允许把画面拖出框外（露出底色）。

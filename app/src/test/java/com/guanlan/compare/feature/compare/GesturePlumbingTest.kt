@@ -69,6 +69,37 @@ class GesturePlumbingTest {
      * 它**管不了**「有人把默认值加回来」：那一手让编译期兜底重新失效，由
      * [perVideoControlsFieldsHaveNoDefault] 单独把守。
      */
+    /**
+     * 缩放态手势分派（源码级，2026-10-02 拍板「触发双指缩放后禁用其他手势、双击为清除缩放」）。
+     *
+     * 为什么拖动类只能做源码级：缩放层在 `scale > 1` 时消费所有单指位移 ⇒ 拖动检测器**本来**就收不到事件，
+     * 「有判据」与「没判据」两态下回调都不触发（实测：摘掉判据后端到端门仍绿 = 弱装置，已删该门）。
+     * 双击那条有真端到端门 `GestureBrightnessE2ETest.doubleTapClearsZoomInsteadOfPlayPause`。
+     * 判据统一走纯函数 `VideoZoomPolicy.isZoomed(scale, offset)`（单测在 `VideoZoomPolicyTest`）。
+     */
+    @Test
+    fun zoomedStateDisablesOtherGestures() {
+        val src = File("src/main/java/com/guanlan/compare/feature/compare/CompareScreen.kt")
+            .readText()
+            .replace(Regex("\\s+"), " ")
+        assertTrue(
+            "缩放态必须进拖动块 pointerInput 的 key（lambda 只在挂载时跑一次，不进 key 就装/卸不掉检测器）",
+            src.contains(".pointerInput(video.id, gestures, VideoZoomPolicy.isZoomed(zoomScale, zoomOffset))"),
+        )
+        assertTrue(
+            "缩放态必须整块不挂拖动检测器（音量/亮度/进退）",
+            src.contains("VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)) { return@pointerInput"),
+        )
+        assertTrue(
+            "缩放态长按（变速快进）必须不动作",
+            src.contains("VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)) { return@detectTapGestures"),
+        )
+        assertTrue(
+            "缩放态双击必须清除缩放（回 1.0x 并居中）",
+            src.contains("VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)) { zoomScale = 1f"),
+        )
+    }
+
     @Test
     fun perVideoControlsWiresEveryDeclaredField() {
         val screen = File("src/main/java/com/guanlan/compare/feature/compare/CompareScreen.kt").readText()
