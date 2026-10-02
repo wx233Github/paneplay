@@ -1699,3 +1699,279 @@ ROI 行/框选入口/清除按钮、「辅助指标」整块（PSNR/SSIM 卡、�
   `awaitEachGesture`，按纯函数 `VideoZoomPolicy.shouldConsumeGesture(按下指针数, scale)` 决定谁消费位移——
   两指在手抢占、已放大时单指平移画面、未放大且单指让给滚动与单击/双击。**证据边界**：离线门只能证明「消费规则
   正确 + 缩放真的生效」，**触发率必须真机验**（合成事件不经过真实滚动竞争）。
+
+**2026-10-01 第二轮真机报障：竖屏画面被拉伸 + 只能从屏幕边缘滑动（承接上一节，并改掉其中一条判据）**
+
+用户报「竖屏视频被对比时画面被拉伸，只能从屏幕边缘滑动」。两条独立根因，都在检查页：
+
+- **画面拉伸**：`FrameAlignment.align` 只按目标宽高缩放，没管宽高比——16:9 参考帧（1280×720）被**非等比**拉到
+  9:16 的目标尺寸（1440×2560），人脸整体变形。改法：`FrameResampler.scale` 先比宽高比（容差 0.01），不一致时
+  **等比缩放 + 居中留边**（黑边），`resampleNote` 补「宽高比不同已留边」。门
+  `FrameAlignmentTest.mismatchedAspectIsLetterboxedNotStretched` 量留边行数（16:9 内容放进 9:16 画布应约 810 行，
+  拉伸会是 2560 行）；反向验证把容差调到 999f 即红（实测报「实测内容 2560 行，期望约 810」）。
+- **整页滚不动**：帧盒上除了捏合层，还常挂着 `detectDragGestures`（音量/亮度/进退那条）。它**一运行就消费单指
+  拖动**，与内部 `seekEnabled/volumeEnabled/brightnessEnabled` 判据无关；检查页三者全关却照样挂着 → 视频区盖住
+  大半屏（竖屏对时帧盒高约 1387dp），用户只剩框外窄边能滑。改法：三者全关时提前 `return@pointerInput`，不挂
+  拖动检测器。定位靠反向实验逐个排除：拿掉检查页的 `VideoPreview`（不是它）、把 `shouldConsumeGesture` 改成
+  恒不消费（也不是它），剩下 `detectDragGestures` 一改就通。
+- **判据修正（覆盖上一节的那条）**：`VideoZoomPolicy.shouldConsumeGesture` 不再看 `scale`，**只认「两指在手」**——
+  单指永远让给整页滚动，放大后的平移也归两指。上一节「已放大时单指平移画面」在实践中表现为「放大一次后整页再也
+  滚不动」，正是本次报障的形态。门 `InspectionPageLayoutTest.singleFingerDragOnFrameScrollsThePage`（含非视频区
+  对照组）与 `singleFingerDragStillScrollsAfterZooming` 直接断言注入的 `ScrollState.value`——早先用「节点语义坐标」
+  测过一版，节点越界后语义位置不可信（实测 0.0 / 3192.0 反向跳变），故改为注入滚动状态读数值。
+
+**2026-10-02 第三轮真机报障：并排黑边不裁 + 放大后画面挪不动（改掉上一节的两条形态）**
+
+用户先确认「不拉伸了」，随即报「上下的黑边不裁剪掉吗」，再报「双指缩放触发后，滑动画面需要滑动也跟着移动，
+现在是屏幕上下滑动」。两条都落在上一批改动的收尾上：
+
+- **黑边为什么要裁、以及为什么只在并排裁**：黑边是为对齐加的——宽高比不同的两帧要落在**同一像素网格**上
+  （差异图/热力图逐像素相减、叠加要叠得上、闪烁要同尺寸才判得出），低分辨率那一路只能等比缩放后居中留边。
+  但并排是**目视**对比，不需要像素网格，按共同画布（9:16）摆就把 16:9 参考帧上下各留一条黑边（占该帧高度约 68%，
+  320dp 屏上白扔近半屏）。改法：对齐结果把留边帧的**内容画幅**交出来（`AlignedFrames.paddedContentAspect` /
+  `paddedSideIsReference` → `FramePair.referenceContentAspect` / `targetContentAspect`），并排按各帧内容画幅定盒、
+  `ContentScale.Crop` 居中裁掉留边（位图还是共同画布那张，不额外留一份裁剪位图、不重复占内存）。其余四种方式
+  保持共同画布：那里的空边是「这帧就是矮一截」的如实表达，裁掉反而会让两帧看起来同尺寸。
+  **内容画幅必须由对齐结果显式带出**，不能靠扫位图黑边反推——留边区本来就是黑的，与画面本身的黑边分不开。
+  帧盒高度随之改用纯函数 `pairLayerHeight`（原 `pairRowFactor` 只给倍数，留边后倍数不再成立）。
+  证据边界：离线门 `InspectionPageLayoutTest.letterboxedReferenceIsCroppedInsteadOfShowingBlackBars` 量显示盒比例
+  （必须是内容画幅 16:9）与盒顶一行的像素（不得是纯黑），反向验证把 `referenceAspect` 换回位图比例即红；
+  **导出证据仍带黑边**（它按共同画布排版，与差异图同源），这是刻意的、不是漏改。
+- **放大后单指平移恢复（覆盖上一节「只认两指」的判据）**：上一节把消费判据收窄为「只认两指」，前提是「已放大时
+  单指平移」被当成了「整页滚不动」的原因；但后续反向实验证明真因是 `detectDragGestures` 常挂（已修），
+  与缩放判据无关。收窄后的代价是放大后画面挪不动、看不到局部，正是本次报障。现判据 = `pressedPointers >= 2 ||
+  scale > 1f`：未放大时单指让给整页滚动（保住 2026-10-01 那条报障的修复），已放大后单指平移画面。
+  取舍：放大状态下想让整页滚动，需在画面框外拖动，或双击复位后拖（复位路径本页本来就有）。
+  门 `InspectionPageLayoutTest.singleFingerDragPansTheFrameAfterZooming`（同一段竖滑：`ScrollState.value` 不得变 +
+  真实像素必须变）与 `singleFingerDragOnFrameScrollsThePage`（未放大时必须滚）互为反向对照。
+
+**2026-10-02 追加（横屏夹住的处置：留白，不是一律留白）**
+
+用户拍板「横屏下留白」，并明确「横屏进像素检视会跳成竖屏」这条**保持不变**（不改方向策略），本轮不出包。
+规则不是「横屏一律留白」——那会让正常的并排也退回带黑边。判据是 `isFrameHeightConstrained(算出来的帧盒高度,
+可用高度)`：夹住时并排退回 `Fit` 完整显示、不裁内容；没夹住仍 `Crop` 裁留边。横屏固定格实测只给约 175px 高，
+而按 16:9 + 9:16 并排摆需要内容宽 ÷1.125（远超预算），属于夹住形态，且改前一直如此（新旧高度公式同值）。
+装置坑记一笔：这个形态走整页时帧盒落在首屏之外，像素采样取不到（实测恒 0 黑像素，两态都「绿」过一次），
+所以该门改成**直接渲染对比层并限在 300×80dp**；判定式本身另配纯函数单元门（含「高度无上限 → 不算夹住」那一态，
+防止竖屏整页滚动被误判）。
+
+**2026-10-02 方案 A 落地：像素检视改「取景器 + 托盘」**
+
+用户拍板方向 A（`docs/mockups/pixel-inspection/redesign-options.html` 三案对照里的「取景器 + 托盘」）后落地。
+版面从「一条长滚动」改成**四带固定**：①画面区 `weight(1f)`（保底 180dp，帧盒居中）②状态行（提取中/失败/
+重采样说明，无文案不占高）③检视工具条：五种方式**等宽 5 格**（图标 + 2 字短标签）④可折叠托盘（模式参数/
+排列/目标/标记，默认展开）+ 动作行（唯一主按钮「保存观察」，次要「加标记」）。冻结读数改成压在画面左上角的
+浮层（`FreezeReadout` 复用 `FreezeBar` 内容）。为什么：旧版整页滚动把画面与控件串成一条，竖屏对时帧盒高约
+1387dp，看画面要滚、控件被推到几屏之外；横滚胶囊在 320dp 下必然把最后一格（热力图）推出屏外；两个按钮权重
+相同（加标记甚至更宽）。
+
+- **几何：整层等比缩小取代了上一轮的「夹住 → Fit 留白」**。两帧"整层"的自然高度超过可用高度时，用
+  `pairLayerFitScale` 把整层一起缩小——上下与左右排列共用，每帧显示盒仍按内容画幅定尺寸；缩放等比 ⇒
+  两帧同尺度、画面完整、相对几何不变。用户当初的要求是「宁可小、不要裁」，等比缩小同样满足且比 Fit 更好
+  （Fit 是在被压坏的盒子里再塞整幅，两帧尺度会不一致）；`isFrameHeightConstrained` 与其单元门随之删除。
+- **装置三坑（都实测踩过）**：①`Modifier.height(自然高度)` 会被父约束夹回盒高 → 第一帧吃掉全部高度、
+  第二帧拿到 0（整块不画）；②`Modifier.requiredHeight(自然高度)` 让节点尺寸远大于盒子 → 父 Box 的落点偏到
+  盒外（**整幅空白**）；正解是 `wrapContentHeight(unbounded = true, align = Top)`（内容按自然尺寸测量、
+  节点尺寸仍被夹回盒高）。③`graphicsLayer` 缩放层内的节点语义 bounds 不可靠（同一节点时而报未缩放尺寸、
+  时而报 0×0）→ 门改用**冻结读数浮层**当画面探针 + 整幅像素按行聚类量黑块。
+- **动作行必须在底部滚动容器之外**：放进滚动区后，标记一多（实测 40 条）主按钮会被卷出屏、语义 bounds
+  变 0×0。
+- **门的变化**：删掉 `singleFingerDragOnFrameScrollsThePage`（立论是"整页滚动"，随版面取消；"未放大时单指
+  不消费"由纯函数门 `VideoZoomPolicyTest` 守）；`ScrollFadeWiringTest` 的通用调用点名单去掉 InspectionPage
+  （该页已无横滚，回退成裸横滚时由同文件 ③ 先红）；原「夹住 → Fallback 留白」门改写成
+  `clampedSideBySideShrinksWholeLayerInsteadOfReshapingFrames`（量两帧显示盒比例）；新增
+  `pinnedBandsStayInViewportInOrderAndTrayScrolls`（三带在屏内、顺序正确、动作行整条在屏内、底部区可滚）
+  与 `allFiveInspectionModesFitInOneRowWithoutScrolling`（五格在屏内且等距）；字阶门由 1 条（200%）扩成
+  3 条（125/150/200%，各出图）。
+- **读数**：全量单测 762 例 / 0 失败 / 1 跳过；`tools/agents_doc_check.sh` 40 项通过；检查页出图 13 张
+  （390 竖屏、320dp、横屏、字阶三档、并排、留边、夹住、加标记）。
+- **待真机**：画面区占比与观感、5 格触控命中、托盘折叠手感；并排上下时 9:16 素材对在竖屏固定画面区里会被
+  整层缩小到约 1/3 宽（这是 A 的物理代价，要更大需切「左右」或用双指放大）。
+
+**2026-10-02 第二轮：真机四条报障的根因与修正（方案 C + 标记列表形态）**
+
+- **报障与像素实测**（截图 1380×3036、390dp 宽、density≈3.54；逐行扫描 + 局部裁图看清）：
+  1. 「五个对比遮住画面」——工具条那一段（y1180–1620）里视频在 5 格**之间与四周全部透出**，而离线渲染图
+     没有这个现象 ⇒ 病灶是画面区**没有裁剪**、且垫在冻结帧下面的**活视频表面比画面区大**（各带高度本身是对的，
+     所以按"带重叠"去排查会白费）。
+  2. 「左右对比下 9:16 画面重复出现在另一路里」——左格（16:9 参考）里同时能看到参考帧剧照**和** 9:16 的
+     目标路活视频：冻结帧盖不满的地方露出了下面的活画面。
+  3. 「顶栏也看不到」——y0–150 是纯白（顶栏背景在画），但标题与返回箭头一个都没有 ⇒ 覆盖层只补了
+     `navigationBars`，顶栏顶到屏幕最上沿被系统状态栏盖住。
+  4. 「N 路已暂停没有意义」——读数浮层删掉路数，只留冻结时间。
+- **修正**：画面区 `clipToBounds()` + 对比层 `graphicsLayer(clip = true)`；`inspectionPair != null` 时
+  **不再画活视频表面**（`VideoPreview` 调用点加条件，抽取中仍显示作过渡）；覆盖层改
+  `WindowInsets.safeDrawing`（顶栏可见，同时让就地编辑备注时键盘不挡输入框）；读数只留时间。
+- **版面从方案 A 改方案 C（用户拍板）**：画面区不再一律吃满余高，改按 `pairLayerHeight` 的**内容画幅定高**
+  （上限 = 可用高度 − `BottomBandsMinHeight` 136dp − `ActionRowHeight` 72dp，保底 180dp），余高归**常驻展开**
+  的托盘（托盘 `weight(1f)`、内容在托盘内滚）。理由：真机 16:9 内容下画面上下各留一大片底色，而托盘展开占
+  42% 屏仍嫌挤——把余高按内容分配，两边都不浪费。
+- **标记列表（用户拍板 B+C）**：行高 61dp → 48dp、三枚无字图标 → 两枚（跳到该位置 / 删除）、备注改**就地
+  编辑**（删掉 `AlertDialog`）、默认折叠 2 条 + 「展开全部 N 条」、空备注灰字「未命名」。实测依据：旧行距 61dp
+  而一行文字只有 10dp 高、标签到图标之间空 105dp、默认备注就是「标记」二字（零信息量）。删除的**撤销本来就
+  有**（D-08：`markerUndoPending` + Snackbar「撤销」，时长是 M3 默认 Short ≈ 4 秒），本轮只复用未改。
+- **时码（用户拍板形态 2）**：列表短码按单位切换——`< 1 分钟 → 7.8s`、`1 分钟–1 小时 → 1:23.4`、
+  `≥ 1 小时 → 1:03:21.4`，**截断到 0.1 秒不四舍五入**（59.96s 不能进位成 `1:00.0`）；毫秒只留在顶部读数、
+  会话存档与导出证据。依据：`00:07.804` 宽 62dp 而备注只 22dp，9 个字符里 5 个是精度装饰。
+- **装置坑（本轮新踩）**：①`onAllNodesWithContentDescription` 在缩放层附近读到的是**整层合并盒**（横屏侧并排
+  实测两帧都报 `819.6×364`），这条门因此不能再用语义盒判帧盒比例——改判「两帧同尺度 + 并排」，帧盒比例交给
+  像素门；②Roborazzi 的 `captureRoboImage` 在没开 `-Proborazzi.test.record=true` 时是**空操作**，我一度把
+  旧 PNG 当新证据看（此后出图一律带 record 标志，且先看文件时间戳）。
+- **读数**：全量单测 770 例 / 0 失败 / 1 跳过（新增 8 条门：`MarkerTimecodeTest` 5 条、
+  `InspectionOverlayWiringTest` 2 条、标记列表 1 条）；反向验证把 5 处缺陷各自改回去、分别变红（行高 61dp →
+  实测 122px 红、行内换回全毫秒、关掉折叠、内边距只补导航栏、活视频无条件画），改动用 `cp` 备份还原并 md5 核对；
+  出图重录 15 张（含新增 `inspection-markers.png`）。
+- **待真机**：顶栏是否完整可见、工具条是否不再压画面、左右排列是否还有重复画面、标记行 48dp 手感与就地编辑的
+  键盘行为、托盘常驻后画面占比；并排上下时 9:16 素材对被整层缩小的代价仍未解（方案 C 下画面区按内容定高，
+  缩得比方案 A 少，但素材本身的比例差还在）。
+
+## 2026-10-02 像素检视页 v4 落地：托盘去折叠、画面内零覆盖、参数行「名称左 / 控件右」
+
+**背景**：`docs/mockups/pixel-inspection/inspection-md3-v4.html`（A/B 两稿）由用户逐条过稿（表头摘要 → 整条删除、
+「展开全部 3 条」先移到标题右侧又退回列表下方整行），拍板后落 Kotlin。
+
+- **托盘去掉折叠入口**：删 `trayExpanded` 状态、`InspectionTray` 的 `expanded`/`onToggleExpanded`/`summary`、
+  整条表头 Row 与 `traySummary()`；`.traybody` 顶内边距从 0 改 10dp（第一行不贴卡片圆角）。理由：折叠态只剩
+  一行「排列 · 目标 · 标记数」摘要，收益只是「临时多看点画面」，代价是多一条缺陷路径——同日真机报障
+  「整片空白托盘 + 蓝按钮消失」正是折叠态内层 `fillMaxSize` 把画面区吃光（该缺陷随折叠能力一起消失）。
+  画面区改按内容画幅定高后托盘吃余高、内容自己滚，腾空间已不需要折叠。
+- **画面内零覆盖**（用户拍板）：删 `FreezeReadout`（玻璃浮层）、`FreezeBar`、`formatInspectMs`（连带
+  `PreviewRenderTest.freezeBar()` 出图用例与 `import FreezeBar`）；`InspectionPage` 签名去掉
+  `isVideoOverlayEnabled`/`performanceOverlayEnabled`，调 `SharedComparisonSurface` 时**硬传 false**。
+  机制依据：`VideoOverlayPolicy.shouldShowDetachedBadge(false, detached, controlsVisible)` 在控件不可见时恒
+  false，而检查页传 `PerVideoControls.disabled()`（`showSurfaceControls = controls.enabled && …` = false）
+  ⇒ 即使该路在工作区是独立路，也不会冒出独立徽章。
+- **冻结时间彻底不显示**（用户在 A/B 两案中选 A）：代价是点「加标记」时页面看不到当前毫秒；接受的依据是
+  标记行本来就记位置、点一下即跳，毫秒仍完整保存在存档与导出证据里。B 案（挪到状态行右侧）被否。
+- **参数行改「名称在左、控件在右」**：`TrayLabel + FlowRow` → 复用控制面板的 `SettingRow`（`private` 提为
+  `internal`，本形态的唯一实现），新增页内 `ParamRow` 薄封装（40dp 行 + 上下各 4dp = 48dp）；排列与闪烁间隔走
+  `ChoicePillGroup` 均分右侧，分析目标多路时在右侧换行，透明度滑杆保留「名称左 / 数值右 + 滑杆在下」。
+  为什么不把 `SegSettingRow` 也搬来：它带「额外选项宽度插值」等设置页专用语义，本页不需要。
+- **标记行**：`MyLocation` ◎ → 文字「跳转」（主色 `TextButton`）、`Close` ✕ → `Delete` 垃圾桶图标（图标 20dp）；
+  标题「观察标记」去计数；「展开全部 N 条」改 `fillMaxWidth` 整行入口（居中 40dp）。状态行加圆点
+  （就绪/进行中 `primary`、失败 `error`），与 v4 稿一致。
+- **门的变化**：`pinnedBandsStayInViewportInOrderAndTrayScrolls` 的探针由冻结读数换成帧节点（读数已删）；
+  `addMarkerButtonPassesFrozenPositionAndRowUsesShortTimecode` 的毫秒断言反向改成「页面上不得再有毫秒读数」；
+  新增 `trayHasNoCollapseEntry`、`pictureBandCarriesNoOverlayText`（判据：本场景 `resampleNote` 为 null ⇒
+  状态行不渲染，工具条之上就是画面带，于是「工具条上方无文字节点」等价于零覆盖，且不依赖被缩放打乱的帧盒精度）、
+  `paramRowsKeepLabelLeftControlRight`（排列判同一行中心距；分析目标因换行改判「名称在左 + 名称中心落在控件块内」）。
+- **装置坑（本轮新踩）**：`onAllNodes` 是 `SemanticsNodeInteractionsProvider` 的**成员**，写成 import 会
+  `Unresolved reference`（`onAllNodesWithText` 之类才是扩展函数）。
+- **读数**：全量单测 772 例 / 0 失败 / 1 跳过；检查页布局门 23 条全绿；出图重录（`inspection-auto-portrait` /
+  `markers` / `320dp` / 字阶 125·150·200% 等）。反向验证：一次性注入三处缺陷（画面内加 `Text("14:32.738")`、
+  托盘加回落折叠钮、`ParamRow` 退回标签在上）→ 三条目标门**全部变红**（连带两条布局门因多出的节点变红），
+  改动用 `cp` 备份还原并 md5 核对（`b3d5570e8afee446256acf226fec215f`）。
+- **待真机**：参数行与选项的触控舒适度、托盘去折叠后画面占比、零覆盖后是否还缺「当前位置」参照（若真机上
+  觉得必须看毫秒，落点只有状态行右侧——但那会重新引入一条画面外文案）。
+
+## 2026-10-02 像素检视页改回整页滚动（第三轮拍板）+ 修掉「两帧被裁」的真机缺陷
+
+**用户原话**：「9:16的画面被裁切了一部分，像素检视搞成瀑布流结构」→ 澄清为「功能和视频都平铺在一个层」，
+再给四条要求：**功能全部展开**、**不用内部滑动**、**滑动时整个页面都移动**、**9:16 与 16:9 对比时默认左右排列**；
+随后补一句「**保留观察标记的『展开全部 N 条』**」。
+
+- **真机缺陷根因（两处高度口径不一致）**：`CompareScreen.kt:2719-2731` 的帧盒高度 `frameHeight` 直接取
+  `pairLayerHeight(...)` = **自然高度**（本组 16:9 参考 + 9:16 目标、上下排列 ≈ 865dp），不夹可用高度；
+  而 `InspectionPage` 只把**画面带**夹到上限（`maxHeight − 136 − 72 ≈ 541dp`）且内容居中。于是
+  `FrameInspectionImage` 的 `BoxWithConstraints` 拿到 `maxHeight` = 865dp，`pairLayerFitScale(865, 865)` 恒为 1
+  —— 「摆不下就整层等比缩小」**永不触发**，865dp 的层居中塞进 541dp 的带里、上下各裁约 162dp：16:9 参考帧
+  只剩约 31dp 一条（截图实测 `y≈390..500`）、9:16 目标帧只剩上段约 480dp。修法不是补夹逻辑，而是**取消画面带
+  的高度上限**（整页滚动）：帧盒高度＝画面区高度 ⇒ 两个口径合一，既不需要缩小也不会裁。
+- **版面改回整页滚动**：`Column(verticalScroll)`，块序 画面区 → 状态行 → 检视工具条 → 托盘 → 动作行，
+  每块按内容高度占位；删掉 `PictureMinHeight`/`ActionRowHeight`/`BottomBandsMinHeight` 三个高度预算常量与
+  `BoxWithConstraints`；托盘去掉自己的 `verticalScroll`（同向嵌套滚动会在无界高父容器里被 Compose 直接抛
+  `Vertically scrollable component was measured with an infinity maximum height constraints`）。
+  **动作行随之从「钉在屏幕底部」改为随页面滚动**（用户拍板「滑动时整个页面都移动」；旧版钉住是为了配合固定版面）。
+  代价：控件可能落在首屏之外，要看画面以下的内容必须滚动——这是用户明确选的形态。
+- **排列「自动」档新增画幅混搭例外**：`isMixedAspect(一帧≥1、一帧<1)` 成立时 AUTO 改**左右**（显式上下/左右
+  仍然优先）。为什么按「横幅/竖幅」判而不是比值阈值：混搭的代价来自两行高度之和（横幅那行只有半宽高、竖幅那行
+  接近 1.8 倍宽），一边竖一边横就必然一大一小；同为横幅（16:9 配 4:3）或同为竖幅时两行长短接近，按屏幕形状排即可。
+- **门的变化**：删 `pinnedBandsStayInViewportInOrderAndTrayScrolls`（固定版面契约作废）⇒ 新增
+  `wholePageScrollsAsOneFlowAndHasNoInnerScroller`（整页滚动 + 单指从画面区能滚起来，真机 2026-10-01
+  「只能从屏幕边缘滑动」的回归门）；新增 `mixedAspectPairIsFullyVisibleAtNaturalHeight`（**手机窗口** +
+  16:9/9:16 混搭 + 显式上下 ⇒ 两帧完整且各保持内容画幅 + 像素上各画出一个黑块）；字阶门的「主按钮在屏内」
+  改成先 `performScrollTo` 再判（整页滚动后可滚到即算达标）；`letterboxedReferenceIsCroppedInsteadOfShowingBlackBars`
+  由 AUTO 改**显式上下**（混搭下 AUTO 现在默认左右，否则这条与左右那条测的是同一分支）。
+- **反向验证（单点注入、逐条归因，均有报错原文）**：
+  ①画面区夹到上限（复现真机口径）⇒ `mixedAspectPairIsFullyVisibleAtNaturalHeight` 报
+  「参考帧必须保持 16:9 内容画幅：`Rect.fromLTRB(24.0, 0.0, 756.0, 93.0)` expected 411.73 but was 92.98」
+  —— 参考帧被裁成 93px 一条，正是真机形态；同源于该缺陷的另两条门也红（画面不可滚、留边帧被裁）。
+  ②画面区挂 `detectDragGestures { consume() }`（2026-10-01 的缺陷形态）⇒ 目标门报「单指从画面区上滑必须滚动整页
+  （实测 0px）」，只有该门与它的对照组变红。
+  ③`resolvePairStacked` 的 AUTO 改回只看屏幕形状 ⇒ `PairOrientationTest.autoUsesSideBySideWhenAspectsAreMixed`
+  报「竖屏 + 参考横幅/目标竖幅：应左右」，该类只有这 1 条红。
+  改动用 `cp` 备份还原并 md5 逐字节核对（`InspectionPage.kt` = `72edc8d47878ec4dada9b8f0b03f71ff`）。
+- **删掉一条变不红的判据**：原计划在滚动门里断言「画面与托盘位移**同幅**」（证明只有一层滚动），但它无法在不引发
+  崩溃的前提下注入缺陷——同向嵌套滚动会被 Compose 直接抛异常、注入即全页崩（22 条门同时变红，分不出真假）。
+  留一条变不红的断言等于假信心，故删；「只有一层滚动」由结构本身保证（页面里只有一处 `verticalScroll`）。
+- **装置坑（本轮）**：`boundsInRoot` 会被**视口**裁切——整页滚动下内容尾部的节点下缘会被夹到视口底
+  （实测目标帧 `bottom` 正好等于视口底 1688px），所以「两帧完整不被裁」的判据不能只看语义盒，必须配像素判据
+  （两帧各画一个纯黑块，被裁成一条时黑块会消失或多出画布黑带）。
+
+## 2026-10-02 像素检视页：去掉就绪态提示行、去掉视频外框（第四轮）
+
+- **两条用户指令**：①「『目标帧 1280×720→1440×2560（双线性升采样，宽高比不同已留边）』这种提示去掉」；
+  ②「视频的边框不要用黄色，给出替换建议」。边框四选一对比图 `docs/mockups/pixel-inspection/border-options.png`
+  （用真机截图合成：①现状 2dp 琥珀 ②1dp `outlineVariant` ③1dp `primary` ④无框），用户选 **④ 无框**。
+- **去提示行**：`InspectionPage.InspectionFrameStatusLine` 改为**只在「提取中」「失败」两态渲染**，就绪态直接
+  `return`（KDoc 已同步）。这一行原本承载三类信息、受众却是两类：「提取中／失败」是当场在等的操作态，必须留在画面上；
+  「已留边／双线性升采样」是**事后核对证据**才需要的元信息，写进证据 PNG 头部
+  （`ObservationEvidenceMetadata.resampleLine`）即可，每次都摆在冻结画面上属噪音——用户原话正是冲这条来的。
+- **去外框**：`ComparisonDisplaySurface.kt`（2dp、圆角 1dp）与 `CompareScreen.kt`（2dp、圆角 16dp）两处
+  `if (isInspectionTarget) Modifier.border(2.dp, MediaTokens.roiBorder, …)` 整行删除。两处连带面按顺序处理：
+  同一行内的 OVERLAY alpha 判据**仍在用** `isInspectionTarget` ⇒ 参数不能连带删；`MediaTokens.roiBorder` 删后全仓
+  零引用 ⇒ 一并删除（`markerDot` 是**预先存在的**死代码，不属本次范围，未动）。为什么不是「换个中性色画 1dp」：
+  外框的语义是「这一格是检查目标」，而检查页只渲染目标路一格，标与不标信息量相同；低装饰方向下不画框就是最好的框。
+- **门的连带修正**：`mixedAspectPairIsFullyVisibleAtNaturalHeight` 的像素判据由「任意黑块」收紧为**≥20 行的实心
+  黑块**——外框去掉后，参考帧画布那 1 像素黑边不再被 2dp 边框盖住，按行聚类会多出一个 1 像素簇（该门因此误红过一次）。
+  布局门 24 条重跑全绿；`tools/agents_doc_check.sh` 40 项通过（`docs/rules-ui.md` 检查页版面条已同步「状态行两态 +
+  不画外框 + 遗留 token 删除」）。
+- **读数**：全量单测 774 例 / 0 失败 / 1 跳过；交付包 `app/build/outputs/apk/perf/app-arm64-v8a-perf.apk`
+  （54,763,183 B @2026-10-02 18:22，`assemblePerf -PtargetAbi=arm64-v8a --rerun-tasks` 全量重建 7m21s）；dex 双向核对
+  命中 `isMixedAspect`/`ParamRow`/`跳转`/`展开全部`（均在 `classes3.dex`），未命中 `roiBorder`/`FreezeBar`/`BottomBandsMinHeight`。
+- **计数陷阱（本轮踩到）**：`app/build/test-results/` 下还留着**废弃任务** `testQuickUnitTest/` 的结果目录，
+  用 `glob('**/TEST-*.xml')` 汇总会把它的 7 条算进来（781 ≠ 774）。汇总必须限定 `testDebugUnitTest/`，
+  否则读数与源码 `@Test` 数对不上。
+
+## 2026-10-02 参考路切换入口：控制面板行改可选下拉（A）
+
+- **用户报障**：「参考路的切换藏得太深了，需要增加更多的入口」。查证属实，且比「深」更糟：工作区唯一入口是
+  **画面左上角那枚小徽章**（`CompareScreen.kt:3573` 点击 → 「选择角色」对话框 `:3608-3635`）；控制面板「参考路」
+  那行只是**只读文本**，像素检视页更是连徽章都不画（该页画面内零覆盖，`isVideoOverlayEnabled` 硬传 false）。
+- **拍板**：A（控制面板行变可选）采用；**B（像素检视页加一行胶囊）出图后被用户否掉** → 已整块回退（InspectorPage 行、
+  专用门、rules-ui 那句一并撤）；C（工具栏加「参考」键）未定。A 选**下拉**而非胶囊：面板行宽有限、最多 6 路，
+  胶囊会把行撑成两行。
+- **切换语义不重写**：调 `onRoleChange(id, SourceRole.REF)` → `SourceRolePolicy.assignRole`（原参考路变「未分配」、不互换）。
+  A 因此给 `ControlDrawerPanel` 加**必传**参数 `onRoleChange`（无默认值：漏传必须编译失败），`CompareScreen.kt:667` 传已有回调。
+- **门与出图**：`ControlPanelLayoutTest.referenceRowOpensMenuAndSwitchesAnchor`（展开菜单 + 四项齐全 + 点「视频 3」交回
+  `video-2`）；⚠ 菜单渲染在 Popup 里、与面板内同名偏移行（「视频 3」）重名 ⇒ 用 `isPopup()` 祖先筛菜单项，不靠节点序号猜。
+  出图 `app/build/roborazzi/panel-reference-switch.png`（下拉展开、当前参考带对勾）。
+- **教训（B 期间踩到、留档）**：新增一行 UI 会让**同一文案的节点出现两次**，`onNodeWithText` 的「exactly 1 node」立刻把旧门
+  打红（实测 `Expected exactly '1' node but found '2' nodes … '视频 2 · 超分'`）；加行必须同步点名该行的门，否则新行要么没门、
+  要么把别行的门打红。
+
+## 2026-10-02 备注编辑两处：键盘不再压整页（①）、点外部即取消（②）
+
+- **用户报障**：①「备注会抬出一大片空白」；②「备注时不能通过点击输入框以外区域来取消」。
+- **① 机制与改法**：检查页覆盖层原用 `windowInsetsPadding(WindowInsets.safeDrawing)`，而
+  **`safeDrawing` = systemBars ∪ displayCutout ∪ ime**——键盘一弹，整页被从外面按键盘高度压掉。改法：覆盖层换成
+  `WindowInsets.systemBars.union(WindowInsets.displayCutout)`（状态栏可见性不变），键盘避让下沉到页面**滚动内容**里
+  （`InspectionPage` 根 Column 上 `verticalScroll` 之后的 `imePadding()`）——页面保持整高、输入框仍能滚到键盘上方，
+  空白不再从整页里挤出来。
+  ⚠ **证据边界**：截图上「内容止于 y≈1060、往下 720px 纯背景」与键盘内边距量级对不齐（实测键盘约 1186px），
+  所以这条是按**机制**改的、并保留 `imePadding` 的避让语义；真机若仍有空白，要按新截图继续定位（不能靠一张截图定死）。
+- **② 语义**：原实现刻意「点外部不提交」（KDoc：误提交一次就把备注改了），所以做成**取消**：点输入框以外的区域＝
+  丢弃草稿 + `focusManager.clearFocus()` + 收键盘；提交仍只归 ✓/键盘「完成」。实现为根节点上的 `detectTapGestures`，
+  只在编辑态挂（只吃点击、拖动自行取消，不抢整页滚动）。
+- **装置坑（门里踩到）**：门先点「画面区」验不到取消——那里有视频表面/对比层，**点击被它吃掉**（实测红）；
+  改点页面下方的空白背景才验到。这也是真实边界：点画面区不取消，点托盘/空白区取消。
+- **门**：`InspectionOverlayWiringTest.inspectionOverlayPadsStatusBars`（补系统栏）、
+  `InspectionOverlayWiringTest.inspectionOverlayDoesNotSwallowKeyboardHeight`（不得用 safeDrawing + 页面必须有 imePadding）、
+  `InspectionPageLayoutTest.tappingOutsideNoteEditorCancelsWithoutCommitting`（点外部后 ✓ 消失且 `onUpdateMarkerNote`
+  **未被调用**——取消不能变成「点一下就把备注改了」）。
+- **读数**：全量 777 例 / 0 失败 / 1 跳过。
+- **补记（真机反馈「选项出现的位置不对吧？」）**：`DropdownMenu` 锚的是**它的父布局**——原先把按钮与菜单直接放进
+  「撑满剩余宽度」的 `Box`（`contentAlignment = CenterEnd`），菜单就锚到整条剩余宽度上、跑到标题那一侧
+  （真机截图里菜单落在左半边）。修法：按钮外再套一层**包裹内容**的 `Box`（锚点＝按钮本身），菜单随即贴到按钮那一侧。
+  ⚠ **门测不了弹层位置**：Popup 是独立窗口，菜单项的语义坐标不随父布局变化（实测改前改后恒为 200 余 px）——
+  这种判据分不出两态、属弱装置，按规矩**不入源码门**，位置一律由出图 `panel-reference-switch.png` 复核。
