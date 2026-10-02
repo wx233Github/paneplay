@@ -102,6 +102,7 @@ class VideoOrderDragRenderTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     ControlDrawerPanel(
+                        onRoleChange = { _, _ -> },
                         videos = order.value.map { all[it] },
                         onMoveVideo = { from, to -> order.value = VideoDisplayOrder.move(order.value, from, to) },
                         stepMs = 5_000L,

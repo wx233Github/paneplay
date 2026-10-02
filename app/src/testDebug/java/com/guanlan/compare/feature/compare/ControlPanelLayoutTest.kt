@@ -10,6 +10,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -112,8 +115,10 @@ class ControlPanelLayoutTest {
         panelMessageAction: String? = null,
         // 反馈行渲染在**归属组**内，故给了文案就必须给归属（否则无处渲染 = 静默不显示）
         panelMessageSection: PanelMessageSection? = null,
+        onRoleChange: (String, SourceRole) -> Unit = { _, _ -> },
     ) {
         ControlDrawerPanel(
+            onRoleChange = onRoleChange,
             videos = videos(4),
             // 出图要反映生产常态：4 路时眼睛与垃圾桶都可用（禁用态另设用例查）
             canHideVideo = true,
@@ -170,6 +175,7 @@ class ControlPanelLayoutTest {
         canDeleteVideo: Boolean = videos.size > 2,
     ) {
         ControlDrawerPanel(
+            onRoleChange = { _, _ -> },
             videos = videos,
             orderListVideos = orderListVideos,
             canAddVideo = canAddVideo,
@@ -223,6 +229,7 @@ class ControlPanelLayoutTest {
         onRenameVideo: (String, String) -> Unit = { _, _ -> },
     ) {
         ControlDrawerPanel(
+            onRoleChange = { _, _ -> },
             videos = videos,
             // 列表行集合显式传：默认取 videos，但生产里它是「含隐藏路」的另一份集合
             orderListVideos = videos,
@@ -455,6 +462,43 @@ class ControlPanelLayoutTest {
     private fun boundsOf(text: String): androidx.compose.ui.geometry.Rect =
         composeRule.onAllNodesWithText(text)[0].fetchSemanticsNode().boundsInRoot
 
+    /**
+     * 参考路下拉（A 方案）：改前这行是**只读文本**，切参考只能去点画面左上角那枚小徽章。
+     *
+     * 门锁两件事：①点按钮能展开菜单、菜单列出全部路；②选某一路把该路的 REF 交给上层。
+     * ⚠ 菜单渲染在 Popup 里，而面板内同名的偏移行（「视频 3」）会重名 → 用 `isPopup()` 祖先筛出菜单项，
+     * 不靠「第几个节点」猜顺序。
+     */
+    @Test
+    @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
+    fun referenceRowOpensMenuAndSwitchesAnchor() {
+        var picked: Pair<String, SourceRole>? = null
+        composeRule.setContent {
+            VideoCompareTheme {
+                Box(Modifier.fillMaxSize()) {
+                    ControlDrawerPanelUnderTest(onRoleChange = { id, role -> picked = id to role })
+                }
+            }
+        }
+        composeRule.onNodeWithText("视频 1 · REF").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/panel-reference-switch.png")
+
+        listOf("视频 1", "视频 2", "视频 3", "视频 4").forEach { label ->
+            assertTrue(
+                "参考路菜单必须列出 $label",
+                composeRule.onAllNodes(hasText(label) and hasAnyAncestor(isPopup()))
+                    .fetchSemanticsNodes().isNotEmpty(),
+            )
+        }
+        // ⚠ 弹层**位置**不在这里判：Popup 是独立窗口，其语义坐标不落在根坐标系（实测恒为 200 余 px，
+        // 改前改后同一个数）——这种判据分不出两态，属弱装置。位置由出图 `panel-reference-switch.png` 看：
+        // 缺陷形态（菜单锚到撑满宽度的外层 Box）时菜单会跑到标题那一侧。
+        composeRule.onNode(hasText("视频 3") and hasAnyAncestor(isPopup())).performClick()
+        composeRule.waitForIdle()
+        assertEquals("选某一路必须把它作为 REF 交给上层", "video-2" to SourceRole.REF, picked)
+    }
+
     @Test
     @Config(sdk = [34], qualifiers = "w792dp-h1600dp-xhdpi")
     fun panelLandscape() {
@@ -489,6 +533,7 @@ class ControlPanelLayoutTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     ControlDrawerPanel(
+                        onRoleChange = { _, _ -> },
                         videos = listed.filterNot { it.hidden },
                         orderListVideos = listed,
                         canHideVideo = true,

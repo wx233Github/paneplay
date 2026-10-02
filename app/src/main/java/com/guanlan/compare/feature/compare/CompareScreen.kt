@@ -666,6 +666,7 @@ fun CompareScreen(
         ControlDrawerPanel(
             modifier = modifier,
             videos = videos,
+            onRoleChange = onRoleChange,
             onMoveVideo = onMoveVideo,
             onRenameVideo = onRenameVideo,
             orderListVideos = orderListVideos,

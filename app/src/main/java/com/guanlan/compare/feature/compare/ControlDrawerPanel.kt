@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Add
@@ -165,6 +166,13 @@ internal fun ControlDrawerPanel(
     onDeleteVideo: (videoId: String) -> Unit = {},
     /** 点加号补路（多选）。 */
     onAddVideos: () -> Unit = {},
+    /**
+     * 设参考路（REF）：把某一路设为时间轴锚点。
+     *
+     * 原参考路不互换、按 [SourceRolePolicy.assignRole] 变「未分配」（全项目只有一套切换语义，
+     * 这里不另写规则）。必传不给默认值：漏传必须编译失败。
+     */
+    onRoleChange: (String, SourceRole) -> Unit,
     stepMs: Long,
     stepMode: StepMode,
     stepFrames: Int,
@@ -296,13 +304,51 @@ internal fun ControlDrawerPanel(
                 expanded = 0 in expandedSections,
                 onToggle = { expandedSections = expandedSections.toggle(0) },
             ) {
+            // 参考路：**可切换**（原来只是一行只读文本，切参考只能靠画面左上角那枚小徽章，
+            // 2026-10-02 用户报「藏得太深」）。点一下列出全部路，选哪路即设哪路为 REF；
+            // 切换语义不在 UI 里重写——统一走 `SourceRolePolicy.assignRole`（原参考路变未分配）。
             SettingRow("参考路") {
-                Text(
-                    (videos.firstOrNull { it.isReference }?.let(::videoLabel) ?: "视频 1") + " · REF",
-                    style = MaterialTheme.typography.titleSmall,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
-                )
+                var referenceMenu by remember { mutableStateOf(false) }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    // 弹层锚点必须是**包裹内容**的小 Box：DropdownMenu 锚的是它的父布局，
+                    // 外层 Box 撑满剩余宽度时菜单会锚到整条宽度上、跑到标题那一侧
+                    // （真机 2026-10-02 报「选项出现的位置不对吧？」），故再套一层 wrap 的 Box。
+                    Box {
+                        TextButton(
+                            onClick = { referenceMenu = true },
+                            contentPadding = PaddingValues(horizontal = 6.dp),
+                        ) {
+                            Text(
+                                (videos.firstOrNull { it.isReference }?.let(::videoLabel) ?: "视频 1") + " · REF",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                        }
+                        DropdownMenu(expanded = referenceMenu, onDismissRequest = { referenceMenu = false }) {
+                            videos.forEach { video ->
+                                DropdownMenuItem(
+                                    text = { Text(videoLabel(video)) },
+                                    trailingIcon = if (video.isReference) {
+                                        // 当前锚点：给一枚对勾，不只靠位置或颜色表达选中态
+                                        {
+                                            Icon(
+                                                Icons.Default.Check,
+                                                "当前参考路",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        referenceMenu = false
+                                        onRoleChange(video.id, SourceRole.REF)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
             }
             videos.filterNot { it.isReference }.forEach { video ->
                 val offset = offsetsMs[video.id] ?: 0L
@@ -1140,8 +1186,12 @@ private fun VideoOrderList(
  * 标签列固定宽度是为了让各行的控件左缘对齐（此前靠空格前缀凑，字体一变就散），
  * 但高度只给 `min`——字阶放大到 200% 时标签折行、行随之变高，不裁剪。
  */
+/**
+ * 「名称在左、控件在右」的行——全项目这一形态的唯一实现，检查页的托盘参数行也复用它
+ * （`InspectionPage` 的 `ParamRow`），不要再另写一份。
+ */
 @Composable
-private fun SettingRow(
+internal fun SettingRow(
     label: String,
     modifier: Modifier = Modifier,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
