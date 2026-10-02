@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+
+<html class="h-full" lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>观澜 Pixel Inspector</title>
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-lowest": "#ffffff",
+            "secondary": "#006a61",
+            "on-primary": "#ffffff",
+            "surface-container-highest": "#dce3ec",
+            "tertiary": "#581cc1",
+            "on-surface-variant": "#434654",
+            "surface-container": "#e8eef7",
+            "tertiary-container": "#703eda",
+            "on-tertiary-container": "#e4d7ff",
+            "on-secondary-container": "#006f66",
+            "on-tertiary-fixed-variant": "#5516be",
+            "surface": "#f6f9ff",
+            "on-secondary": "#ffffff",
+            "on-primary-fixed-variant": "#003dab",
+            "on-secondary-fixed-variant": "#005049",
+            "on-error-container": "#93000a",
+            "on-error": "#ffffff",
+            "on-primary-fixed": "#00174d",
+            "surface-container-low": "#eef4fd",
+            "inverse-on-surface": "#ebf1fa",
+            "surface-container-high": "#e2e9f1",
+            "on-primary-container": "#d4dcff",
+            "surface-dim": "#d4dbe3",
+            "error": "#ba1a1a",
+            "on-tertiary-fixed": "#23005c",
+            "on-surface": "#151c22",
+            "outline": "#737686",
+            "inverse-primary": "#b5c4ff",
+            "primary-fixed-dim": "#b5c4ff",
+            "tertiary-fixed-dim": "#d0bcff",
+            "tertiary-fixed": "#e9ddff",
+            "inverse-surface": "#2a3138",
+            "primary": "#003fb1",
+            "surface-bright": "#f6f9ff",
+            "secondary-container": "#86f2e4",
+            "on-tertiary": "#ffffff",
+            "primary-container": "#1a56db",
+            "outline-variant": "#c3c5d7",
+            "on-background": "#151c22",
+            "primary-fixed": "#dbe1ff",
+            "secondary-fixed-dim": "#6bd8cb",
+            "secondary-fixed": "#89f5e7",
+            "surface-variant": "#dce3ec",
+            "surface-tint": "#1353d8",
+            "on-secondary-fixed": "#00201d",
+            "error-container": "#ffdad6",
+            "background": "#f6f9ff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-lg": "1rem",
+            "space-md": "0.75rem",
+            "margin": "1rem",
+            "space-xl": "1.5rem",
+            "space-xs": "0.25rem",
+            "gutter": "0.75rem",
+            "space-sm": "0.5rem"
+          },
+          "fontFamily": {
+            "body-sm": ["Geist"],
+            "body-md": ["Geist"],
+            "headline-sm": ["Geist"],
+            "label-md": ["JetBrains Mono"],
+            "label-lg": ["JetBrains Mono"],
+            "body-lg": ["Geist"],
+            "headline-lg": ["Geist"],
+            "label-sm": ["JetBrains Mono"],
+            "headline-md": ["Geist"]
+          },
+          "fontSize": {
+            "body-sm": ["11px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "body-md": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "label-md": ["11px", { "lineHeight": "14px", "fontWeight": "500" }],
+            "label-lg": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-lg": ["28px", { "lineHeight": "36px", "fontWeight": "600" }],
+            "label-sm": ["9px", { "lineHeight": "12px", "fontWeight": "500" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "fontWeight": "600" }]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 18px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .optical-grid-pattern {
+      background-size: 8px 8px;
+      background-image: 
+        linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+    }
+    .subpixel-grid {
+      background-size: 16px 16px;
+      background-image: 
+        linear-gradient(to right, rgba(26, 86, 219, 0.35) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(26, 86, 219, 0.35) 1px, transparent 1px);
+    }
+    /* Hide scrollbars for toolbars */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased h-full flex flex-col overflow-hidden select-none">
+<!-- ========================================================================= -->
+<!-- TOP APP BAR (Shared Component Execution) -->
+<!-- ========================================================================= -->
+<header class="fixed top-0 left-0 w-full z-40 flex justify-between items-center px-3 bg-surface-container-lowest/95 backdrop-blur-md border-b border-outline-variant/40 shadow-sm h-10">
+<!-- Left Title & Track Metadata -->
+<div class="flex items-center gap-2">
+<button aria-label="返回" class="p-1 -ml-1 rounded text-on-surface hover:bg-surface-container-high transition-colors active:scale-95 flex items-center justify-center">
+<span class="material-symbols-outlined text-[18px]">arrow_back</span>
+</button>
+<div class="flex items-center gap-1.5">
+<h1 class="font-headline-sm text-[14px] font-bold text-on-surface tracking-tight leading-none">
+        观澜 · 定格检视
+      </h1>
+<span class="px-1.5 py-0.5 rounded bg-surface-container text-primary font-mono text-[10px] font-semibold border border-outline-variant/30">
+        4K · HEVC 10bit
+      </span>
+</div>
+</div>
+<!-- Right Status Chips & Utilities -->
+<div class="flex items-center gap-1.5">
+<div class="flex items-center gap-1 px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
+<span class="material-symbols-outlined text-[13px]">zoom_in</span>
+<span class="font-mono text-[11px] font-bold">400%</span>
+<span class="text-[9px] text-outline opacity-80">(1:1)</span>
+</div>
+<button class="px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-primary transition-colors flex items-center gap-0.5 text-[11px] border border-outline-variant/30 active:scale-95" title="放大镜浮窗">
+<span class="material-symbols-outlined text-[14px]">loupe</span>
+<span class="font-medium">标尺</span>
+</button>
+<button class="p-1 rounded text-outline hover:text-on-surface active:scale-95 flex items-center justify-center" title="设置与选项">
+<span class="material-symbols-outlined text-[17px]">tune</span>
+</button>
+</div>
+</header>
+<!-- ========================================================================= -->
+<!-- MAIN INSPECTION CANVAS CONTAINER (HERO VIEWPORT > 58% HEIGHT) -->
+<!-- ========================================================================= -->
+<main class="relative flex-1 w-full bg-[#090b0e] flex flex-col pt-10 overflow-hidden select-none">
+<!-- Optical Viewport Canvas Area (Maximized pro screen real-estate) -->
+<div class="relative w-full flex-1 overflow-hidden select-none bg-[#090b0e]" id="viewport-stage">
+<!-- Video Stream Layer A & B (Comparison Simulation) -->
+<div class="absolute inset-0 flex items-center justify-center">
+<!-- Base Layer (Right: 4K Super-Resolution AI Output) -->
+<div class="absolute inset-0 overflow-hidden">
+<img alt="AI Super-Resolution Frame Track B" class="w-full h-full object-cover object-center filter contrast-105" data-alt="An ultra-sharp 4K modern architectural skyscraper facade featuring high-contrast geometric glass louvers, clean concrete textures, and microscopic window frames under crisp overcast laboratory light. Captured with clinical precision and intense pixel fidelity, rendering distinct microscopic edge sharpness and zero chromatic aberration in an engineering evaluation setting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBC8XzMo4ZkIDtx5wHOR0eUrk9IVPG_N31DEzxHXxSjH4Wlv-2qius9uZXC3487CF6JQZ-WOoh6jl1GlM7SoqVGA2uGmXkBBkXZY_myZK8lIG_ZPEvEmotjT8cf2pVwkvPERpVjtqjUW0QEPztLEu4ryzXTy9QeAd49E0uPxNFBhhNQz_pHSPB9Dne_iMw18HMZ3CqyL-ZT0kA3Vs4XPnx3MnxA4zjBdz65p-z9l_r8_zfc4GN_cdPt5jsTTSweAWdPVmt8KfWktl6k"/>
+<div class="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/80 backdrop-blur text-white font-mono text-[10px] border border-white/20 flex items-center gap-1 shadow-sm">
+<span class="inline-block w-1.5 h-1.5 rounded-full bg-primary-container"></span>Track B · AI超分 (4K 60P)
+        </div>
+</div>
+<!-- Wipe Cut Layer (Left: 1080P Native Source) -->
+<div class="absolute inset-y-0 left-0 w-[52%] overflow-hidden border-r-2 border-primary-container shadow-[0_0_16px_rgba(0,0,0,0.85)] z-10" id="wipe-left-container">
+<div class="relative w-screen h-full">
+<img alt="Source 1080P Native Track A" class="w-full h-full object-cover object-center filter blur-[0.4px] brightness-95" data-alt="The exact identical architectural facade scene but rendered in native 1080p standard resolution, showcasing subtly softer edges, faint algorithmic compression artifacts along fine lines, and microscopic edge ringing around the dark window framing under overcast daylight testing conditions." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDibU_zdWhQnksDqIL2BipN2rdnPH4DeQ0o5MRdfQUQG7k1w8d7vS7JqmdLsQ5fQ3kABc18nAygXTm2_RWr-etEwgjY45MrWYfdLThDokXLvPmMAycZ0oNETw3N_oQJfd7OMhWyAEFRIgqyj9lK6ndX6FlsZ8HepWqcsRGCQdC2fjJxcAs5oIjtwaiE9TVRT8yKchTA3DoKCkqYnJjakgFJ4hXvGbUOIg9E5hmer1hyIDUBrT4j7V3ZtqPrMR-HVYM8kB0r9J6JqCv2"/>
+<div class="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/80 backdrop-blur text-white font-mono text-[10px] border border-white/20 flex items-center gap-1 shadow-sm">
+<span class="inline-block w-1.5 h-1.5 rounded-full bg-secondary-container"></span>Track A · 1080P 原生源
+          </div>
+</div>
+</div>
+<!-- Vertical Split Wipe Curtain Handle -->
+<div class="absolute inset-y-0 left-[52%] -translate-x-1/2 w-8 flex items-center justify-center z-20 cursor-ew-resize pointer-events-auto" id="wipe-handle">
+<div class="w-[2px] h-full bg-primary-container relative flex items-center justify-center shadow-[0_0_6px_rgba(26,86,219,0.9)]">
+<div class="w-7 h-7 rounded-full bg-surface-container-lowest border-2 border-primary shadow-lg flex items-center justify-center text-[9px] font-mono font-bold text-primary select-none">
+<span>A</span><span class="text-outline text-[8px] mx-0.5">|</span><span>B</span>
+</div>
+</div>
+</div>
+</div>
+<!-- PIXEL LOUPE HUD (Compact Broadcast Inspection Reticle) -->
+<div class="absolute top-3 left-3 z-20 w-28 h-28 rounded-lg bg-black/85 border border-primary-container/80 shadow-2xl backdrop-blur overflow-hidden flex flex-col pointer-events-none">
+<div class="relative flex-1 w-full subpixel-grid flex items-center justify-center overflow-hidden bg-black/50">
+<div class="w-full h-1 bg-white/90 transform -rotate-12 shadow-[0_0_6px_rgba(255,255,255,0.9)]"></div>
+<div class="absolute w-9 h-9 border border-primary-container rounded-sm"></div>
+<div class="absolute w-full h-[1px] bg-red-500/70"></div>
+<div class="absolute h-full w-[1px] bg-red-500/70"></div>
+<div class="absolute bottom-0.5 right-1 font-mono text-[8px] bg-black/90 px-1 text-emerald-400 rounded">
+          #F29D38
+        </div>
+</div>
+<div class="h-4 px-1.5 bg-[#090b0e] flex items-center justify-between border-t border-white/10 font-mono text-[8px]">
+<span class="text-primary font-bold">400% 像元</span>
+<span class="text-white/60">(684, 420)</span>
+</div>
+</div>
+<!-- PIN #01: 边缘振铃 Defect Pin -->
+<div class="absolute top-[38%] left-[44%] z-20 -translate-x-1/2 -translate-y-full flex flex-col items-center pointer-events-auto cursor-pointer group">
+<div class="flex items-center gap-1 bg-surface-container-lowest/95 text-on-surface px-2 py-0.5 rounded border border-error/50 shadow-md backdrop-blur">
+<span class="w-1.5 h-1.5 rounded-full bg-error animate-ping"></span>
+<span class="font-mono text-[10px] font-bold text-error">#01 边缘振铃</span>
+<span class="font-mono text-[8px] text-outline">(684, 420)</span>
+</div>
+<div class="w-[2px] h-3 bg-error"></div>
+<div class="w-2 h-2 rounded-full border-2 border-white bg-error shadow-sm -mt-0.5"></div>
+</div>
+<!-- PIN #02: 纹理平滑过度 Defect Pin -->
+<div class="absolute top-[62%] left-[72%] z-20 -translate-x-1/2 -translate-y-full flex flex-col items-center pointer-events-auto cursor-pointer group">
+<div class="flex items-center gap-1 bg-surface-container-lowest/95 text-on-surface px-2 py-0.5 rounded border border-amber-500/50 shadow-md backdrop-blur">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+<span class="font-mono text-[10px] font-bold text-amber-700">#02 纹理过度平滑</span>
+<span class="font-mono text-[8px] text-outline">ΔVMAF -4.1</span>
+</div>
+<div class="w-[2px] h-3 bg-amber-500"></div>
+<div class="w-2 h-2 rounded-full border-2 border-white bg-amber-500 shadow-sm -mt-0.5"></div>
+</div>
+<!-- Realtime Metric Pill (Bottom-Right HUD) -->
+<div class="absolute bottom-2 right-2 z-20 flex items-center gap-1.5 bg-black/85 border border-white/20 px-2 py-0.5 rounded backdrop-blur shadow-sm">
+<div class="flex items-center gap-1">
+<span class="font-mono text-[9px] text-white/60">ΔE:</span>
+<span class="font-mono text-[10px] font-bold text-emerald-400">4.82</span>
+</div>
+<span class="text-white/20 text-[10px]">|</span>
+<div class="flex items-center gap-1">
+<span class="font-mono text-[9px] text-white/60">PSNR:</span>
+<span class="font-mono text-[10px] font-bold text-primary-fixed">34.20dB</span>
+</div>
+<span class="text-white/20 text-[10px]">|</span>
+<div class="flex items-center gap-1">
+<span class="font-mono text-[9px] text-white/60">SSIM:</span>
+<span class="font-mono text-[10px] font-bold text-secondary-fixed">0.962</span>
+</div>
+</div>
+<!-- Format Metadata Pill (Bottom-Left HUD) -->
+<div class="absolute bottom-2 left-2 z-20 flex items-center gap-1 bg-black/85 border border-white/20 px-1.5 py-0.5 rounded text-white/90 shadow-sm">
+<span class="material-symbols-outlined text-[12px] text-primary">straighten</span>
+<span class="font-mono text-[9px]">3840×2160 · REC.709</span>
+</div>
+</div>
+<!-- ========================================================================= -->
+<!-- ONE UNIFIED COMPACT BOTTOM CONTROL DECK (Zero Bloat, High-Efficiency) -->
+<!-- ========================================================================= -->
+<div class="w-full bg-surface-container-lowest border-t border-outline-variant/40 px-3 py-2 flex flex-col gap-2 z-30 shadow-lg">
+<!-- A) SCRUB / STEPPER BAR & TIMECODE -->
+<div class="flex flex-col gap-1">
+<!-- Precision Scrub Ribbon with Ticks & Defect Pin Indicators -->
+<div class="relative w-full h-3 bg-surface-container rounded-sm flex items-center px-1 overflow-hidden cursor-pointer">
+<div class="absolute inset-0 flex justify-between items-center opacity-40 px-1 pointer-events-none">
+<div class="w-[1px] h-2 bg-outline"></div>
+<div class="w-[1px] h-1 bg-outline"></div>
+<div class="w-[1px] h-1 bg-outline"></div>
+<div class="w-[2px] h-2.5 bg-primary"></div>
+<div class="w-[1px] h-1 bg-outline"></div>
+<div class="w-[1px] h-1.5 bg-outline"></div>
+<div class="w-[1px] h-1 bg-outline"></div>
+<div class="w-[2px] h-2.5 bg-primary"></div>
+<div class="w-[1px] h-1 bg-outline"></div>
+<div class="w-[1px] h-1.5 bg-outline"></div>
+<div class="w-[1px] h-1 bg-outline"></div>
+</div>
+<!-- Defect Pins on Timeline -->
+<div class="absolute left-[44%] w-1.5 h-1.5 rounded-full bg-error border border-white -translate-x-1/2 shadow-xs"></div>
+<div class="absolute left-[72%] w-1.5 h-1.5 rounded-full bg-amber-500 border border-white -translate-x-1/2 shadow-xs"></div>
+<!-- Current Playhead Scrubber Cursor -->
+<div class="absolute left-[54%] h-full w-1 bg-primary-container rounded shadow-sm -translate-x-1/2"></div>
+</div>
+<!-- Stepper Controls & Monospace Accurate Timecode -->
+<div class="flex items-center justify-between">
+<div class="flex items-baseline gap-1 font-mono">
+<span class="text-[13px] font-bold text-on-surface">00:04:12.833</span>
+<span class="text-[10px] text-outline">/ 00:10:00</span>
+<span class="ml-1 px-1 py-0.2 bg-primary/10 text-primary rounded text-[10px] font-semibold border border-primary/20">F#0758</span>
+</div>
+<div class="flex items-center gap-1 font-mono text-[11px]">
+<button class="px-1.5 py-0.5 rounded bg-surface-container hover:bg-surface-container-high text-on-surface font-semibold active:scale-95 transition-colors">-5F</button>
+<button class="px-1.5 py-0.5 rounded bg-surface-container hover:bg-surface-container-high text-on-surface font-semibold active:scale-95 transition-colors">-1F</button>
+<button class="w-6 h-6 rounded bg-primary text-white flex items-center justify-center hover:bg-primary-container active:scale-95 transition-colors shadow-sm" title="定格 / 播放">
+<span class="material-symbols-outlined text-[16px]">pause</span>
+</button>
+<button class="px-1.5 py-0.5 rounded bg-surface-container hover:bg-surface-container-high text-on-surface font-semibold active:scale-95 transition-colors">+1F</button>
+<button class="px-1.5 py-0.5 rounded bg-surface-container hover:bg-surface-container-high text-on-surface font-semibold active:scale-95 transition-colors">+5F</button>
+</div>
+</div>
+</div>
+<!-- B) SEGMENTED COMPARISON MODE SWITCHER -->
+<div class="grid grid-cols-4 gap-1 p-0.5 bg-surface-container-high rounded-md border border-outline-variant/30 text-[12px]">
+<!-- 1: 卷帘 (Active) -->
+<button class="flex items-center justify-center gap-1 py-1 rounded bg-surface-container-lowest text-primary shadow-sm font-semibold border border-primary/20">
+<span class="material-symbols-outlined text-[14px]">splitscreen</span>
+<span>卷帘 (Wipe)</span>
+</button>
+<!-- 2: 并排 -->
+<button class="flex items-center justify-center gap-1 py-1 rounded text-on-surface-variant hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined text-[14px]">view_column</span>
+<span>并排</span>
+</button>
+<!-- 3: 差值/残差 -->
+<button class="flex items-center justify-center gap-1 py-1 rounded text-on-surface-variant hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined text-[14px]">difference</span>
+<span>差值热图</span>
+</button>
+<!-- 4: 闪烁 -->
+<button class="flex items-center justify-center gap-1 py-1 rounded text-on-surface-variant hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined text-[14px]">motion_photos_on</span>
+<span>闪烁</span>
+</button>
+</div>
+<!-- C) OBSERVATION MARKERS & CHANNEL TOGGLE ROW -->
+<div class="flex items-center justify-between gap-1.5 pt-0.5 border-t border-outline-variant/20">
+<!-- Channels Selector -->
+<div class="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
+<button class="flex items-center gap-1 px-2 py-0.5 rounded-full border border-secondary/40 bg-secondary/10 text-secondary text-[11px] font-semibold active:scale-95 shrink-0">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span>Track A 原片源</span>
+</button>
+<button class="flex items-center gap-1 px-2 py-0.5 rounded-full border border-primary bg-primary text-white text-[11px] font-semibold active:scale-95 shrink-0 shadow-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+<span>Track B AI超分</span>
+</button>
+<button class="flex items-center gap-1 px-2 py-0.5 rounded-full border border-outline-variant/50 bg-surface-container text-on-surface-variant text-[11px] hover:text-on-surface active:scale-95 shrink-0">
+<span class="w-1.5 h-1.5 rounded-full bg-outline"></span>
+<span>残差通道</span>
+</button>
+</div>
+<!-- Marker Actions -->
+<div class="flex items-center gap-1.5 shrink-0">
+<button class="flex items-center gap-1 px-2 py-1 rounded bg-primary text-white hover:bg-primary-container transition-colors text-[11px] font-semibold active:scale-95 shadow-sm">
+<span class="material-symbols-outlined text-[13px]">add_location_alt</span>
+<span>钉下观察</span>
+</button>
+<button class="flex items-center gap-1 px-1.5 py-1 rounded bg-surface-container border border-outline-variant/40 hover:bg-surface-container-high transition-colors text-[11px] text-on-surface active:scale-95" title="查看3处标记">
+<span class="w-1.5 h-1.5 rounded-full bg-error"></span>
+<span class="font-mono font-bold">3处缺陷</span>
+<span class="material-symbols-outlined text-[14px] text-outline">keyboard_arrow_right</span>
+</button>
+</div>
+</div>
+</div>
+</main>
+<!-- ========================================================================= -->
+<!-- BOTTOM NAVIGATION BAR (Shared Component Execution) -->
+<!-- Semantic Active Lock: "模式比对" aligns directly with Viewport Comparison mode -->
+<!-- ========================================================================= -->
+<!-- ========================================================================= -->
+<!-- LIGHTWEIGHT INTERACTIVE SCRIPT (Splitter Drag Micro-Interaction) -->
+<!-- ========================================================================= -->
+<script>
+    (function initWipeSlider() {
+      const stage = document.getElementById('viewport-stage');
+      const wipeContainer = document.getElementById('wipe-left-container');
+      const handle = document.getElementById('wipe-handle');
+      
+      let isDragging = false;
+
+      function updateSplit(clientX) {
+        if (!stage) return;
+        const rect = stage.getBoundingClientRect();
+        let percentage = ((clientX - rect.left) / rect.width) * 100;
+        percentage = Math.max(8, Math.min(92, percentage)); // Clamp bounds
+        
+        wipeContainer.style.width = percentage + '%';
+        handle.style.left = percentage + '%';
+      }
+
+      handle.addEventListener('mousedown', () => { isDragging = true; });
+      window.addEventListener('mouseup', () => { isDragging = false; });
+      window.addEventListener('mousemove', (e) => {
+        if (isDragging) updateSplit(e.clientX);
+      });
+
+      // Touch events for mobile phones
+      handle.addEventListener('touchstart', () => { isDragging = true; }, { passive: true });
+      window.addEventListener('touchend', () => { isDragging = false; });
+      window.addEventListener('touchmove', (e) => {
+        if (isDragging && e.touches[0]) {
+          updateSplit(e.touches[0].clientX);
+        }
+      }, { passive: true });
+    })();
+  </script>
+</body></html>

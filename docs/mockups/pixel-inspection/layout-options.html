@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>像素检视 · 高度怎么分（按真机数字画）</title>
+<style>
+  :root{
+    --surface:#FEF7FF; --low:#F7F2FA; --container:#F3EDF7; --highest:#E6E0E9;
+    --primary:#6750A4; --primary-container:#E9DDFF; --on-primary-container:#21005D;
+    --on-surface:#1D1B20; --on-surface-variant:#49454F; --outline-variant:#CAC4D0;
+    --amber:#FFD179; --red:#B3261E;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:22px 20px 40px;background:#EDE7F1;color:var(--on-surface);
+       font-family:-apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif}
+  h1{font-size:20px;margin:0 0 6px}
+  .lede{font-size:13px;color:var(--on-surface-variant);line-height:1.8;margin:0 0 8px;max-width:900px}
+  .lede b{color:var(--on-surface)}
+  .row{display:flex;gap:22px;flex-wrap:wrap;margin-top:18px}
+  .opt{width:340px}
+  .opt h2{font-size:14px;margin:0 0 2px}
+  .opt .sub{font-size:12px;color:var(--on-surface-variant);line-height:1.7;margin:0 0 8px;min-height:76px}
+  .opt .sub b{color:var(--on-surface)}
+  /* 机身：390dp 宽 × 780dp 内容高，按 0.75px/dp 画 */
+  .phone{width:292px;height:676px;background:var(--surface);border:1px solid var(--outline-variant);
+         border-radius:18px;overflow:hidden;display:flex;flex-direction:column;position:relative}
+  .band{position:relative;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+  .band .tag{position:absolute;left:6px;top:5px;font-size:9.5px;font-weight:600;
+             background:#fff;border-radius:99px;padding:2px 7px;border:1px solid var(--outline-variant);
+             color:var(--on-surface-variant);z-index:5}
+  .topbar{height:40px;display:flex;align-items:center;padding:0 12px;font-size:13px;font-weight:600;
+          border-bottom:1px solid var(--outline-variant)}
+  /* 画面带 */
+  .picture{background:var(--surface);border-bottom:1px solid var(--outline-variant)}
+  .pair{border:2px solid var(--amber);border-radius:8px;overflow:hidden;background:#000}
+  .ref{background:repeating-linear-gradient(45deg,#3b3b3b 0 5px,#4d4d4d 5px 10px)}
+  .tgt{background:repeating-linear-gradient(-45deg,#5c5c5c 0 6px,#6f6f6f 6px 12px)}
+  .gap{height:3px;background:var(--container)}
+  .statusline{height:15px;display:flex;align-items:center;gap:5px;padding:0 10px;font-size:9px;
+              color:var(--on-surface-variant);background:var(--surface);flex-shrink:0;
+              border-bottom:1px solid var(--outline-variant)}
+  .dot{width:6px;height:6px;border-radius:99px;background:var(--primary);flex-shrink:0}
+  .modes{height:42px;display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:4px 8px;
+         background:var(--surface);flex-shrink:0;border-bottom:1px solid var(--outline-variant)}
+  .mode{border-radius:6px;background:var(--highest);color:var(--on-surface-variant);
+        display:flex;align-items:center;justify-content:center;font-size:8pt}
+  .mode.sel{background:var(--primary-container);color:var(--on-primary-container);font-weight:700;
+            box-shadow:inset 0 0 0 1px var(--primary)}
+  /* 面板 */
+  .tray{background:var(--low);margin:6px 9px;border-radius:12px;padding:7px 9px;overflow:hidden;
+        display:flex;flex-direction:column;gap:2px}
+  .prow{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:23px;
+        border-bottom:1px solid var(--outline-variant)}
+  .pname{font-size:9.5px;color:var(--on-surface-variant)}
+  .seg{display:flex;background:var(--highest);border-radius:99px;padding:1px;gap:1px}
+  .seg > span{height:19px;padding:0 7px;border-radius:99px;display:flex;align-items:center;font-size:8.5px;
+              color:var(--on-surface-variant)}
+  .seg > span.sel{background:var(--primary-container);color:var(--on-primary-container);font-weight:700}
+  .chip{height:19px;padding:0 7px;border-radius:99px;background:var(--highest);
+        color:var(--on-surface-variant);display:inline-flex;align-items:center;font-size:8.5px;margin-left:3px}
+  .chip.sel{background:var(--primary-container);color:var(--on-primary-container);font-weight:700}
+  .sectitle{font-size:9.5px;font-weight:600;color:var(--on-surface-variant);margin-top:5px}
+  .mrow{display:flex;align-items:center;gap:5px;height:23px;border-bottom:1px solid var(--outline-variant)}
+  .tcode{width:28px;font:9px ui-monospace,Menlo,monospace;color:var(--on-surface-variant);flex-shrink:0}
+  .note{flex:1;font-size:9.5px}
+  .jump{font-size:9.5px;font-weight:600;color:var(--primary)}
+  .expand{text-align:center;font-size:9.5px;font-weight:600;color:var(--primary);padding:4px 0}
+  .cut{position:absolute;left:0;right:0;text-align:center;font-size:9px;color:var(--red);z-index:6}
+  .actions{height:46px;display:flex;gap:6px;align-items:center;padding:0 9px;background:var(--surface);
+           border-top:1px solid var(--outline-variant);margin-top:auto;flex-shrink:0}
+  .btn{height:29px;border-radius:99px;display:flex;align-items:center;justify-content:center;font-size:9.5px}
+  .btn.tonal{background:var(--primary-container);color:var(--on-primary-container);padding:0 11px}
+  .btn.primary{background:var(--primary);color:#fff;flex:1}
+  .handle{height:33px;display:flex;align-items:center;justify-content:center;gap:6px;
+          background:var(--low);margin:6px 9px 0;border-radius:12px;font-size:10px;
+          color:var(--on-surface-variant);position:relative;z-index:4}
+  .handle .bar{width:36px;height:4px;border-radius:99px;background:var(--outline-variant)}
+  .sheet{position:absolute;left:0;right:0;bottom:46px;top:52%;background:var(--low);
+         border-radius:14px 14px 0 0;box-shadow:0 -2px 10px rgba(0,0,0,.12);padding:8px 11px;
+         display:flex;flex-direction:column;gap:2px;z-index:3}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;background:#fff;border-radius:12px;
+        overflow:hidden;margin-top:22px}
+  th,td{border-bottom:1px solid var(--outline-variant);padding:9px 11px;text-align:left;vertical-align:top}
+  th{background:var(--low);font-weight:600}
+  .num{font-variant-numeric:tabular-nums;white-space:nowrap}
+</style>
+</head>
+<body>
+
+<h1>像素检视 · 高度怎么分（四选一）</h1>
+<p class="lede">
+  四张图是**同一个页面、同一份内容**（参考帧 16:9 + 目标帧 9:16、上下排列、两条标记），只改「画面」和「面板」各拿多少高度。<br>
+  数字按你那台真机算：整页可用约 <b>780dp</b>，其中 状态行 20 + 工具条 56 + 动作行 72 = 148dp 是固定的，剩下 <b>632dp</b> 由画面与面板分。<br>
+  「两帧被裁」那个 bug 我照旧修（摆不下就整体缩小）—— 四张图都已经是**修好之后**的样子，画面里的两帧按真实缩放比例画。
+</p>
+
+<div class="row">
+
+  <!-- 方案 1 -->
+  <div class="opt">
+    <h2>① 现状：画面按需要拿，余下给面板</h2>
+    <p class="sub">
+      画面按两帧真实需要（865dp）占位，被上限截到 <b>541dp</b>；两帧一起缩到 <b>62%</b> 宽。<br>
+      <b>你会看到</b>：画面最大；下面面板只剩 <b>91dp</b> —— 三行内容塞不下，要滚才看得见（就是你截图里那块空卡）。
+    </p>
+    <div class="phone">
+      <div class="topbar">←　像素检视</div>
+      <div class="band picture" style="height:406px">
+        <span class="tag">画面 541dp</span>
+        <div class="pair" style="width:172px">
+          <div class="ref" style="height:97px"></div><div class="gap"></div><div class="tgt" style="height:306px"></div>
+        </div>
+      </div>
+      <div class="statusline"><span class="dot"></span>参考帧 1280×720 → 1440×2560（已留边）</div>
+      <div class="modes">
+        <div class="mode sel">并排</div><div class="mode">闪烁</div><div class="mode">叠加</div>
+        <div class="mode">差异</div><div class="mode">热力</div>
+      </div>
+      <div class="tray" style="height:68px;flex-shrink:0">
+        <div class="prow"><span class="pname">排列</span>
+          <div class="seg"><span>自动</span><span class="sel">上下</span><span>左右</span></div></div>
+      </div>
+      <div class="actions"><div class="btn tonal">＋ 加标记</div><div class="btn primary">保存观察</div></div>
+    </div>
+  </div>
+
+  <!-- 方案 2 -->
+  <div class="opt">
+    <h2>② 画面吃剩余高度，面板按内容高</h2>
+    <p class="sub">
+      面板先拿它需要的 <b>150dp</b>（三行 + 展开入口全见），画面吃剩下的 <b>482dp</b>，两帧缩到 <b>56%</b>。<br>
+      <b>你会看到</b>：面板永远完整好用；画面比①<b>小一点</b>，上下会有页面底色留白（16:9 内容时更明显）。
+    </p>
+    <div class="phone">
+      <div class="topbar">←　像素检视</div>
+      <div class="band picture" style="height:362px">
+        <span class="tag">画面 482dp</span>
+        <div class="pair" style="width:153px">
+          <div class="ref" style="height:86px"></div><div class="gap"></div><div class="tgt" style="height:272px"></div>
+        </div>
+      </div>
+      <div class="statusline"><span class="dot"></span>参考帧 1280×720 → 1440×2560（已留边）</div>
+      <div class="modes">
+        <div class="mode sel">并排</div><div class="mode">闪烁</div><div class="mode">叠加</div>
+        <div class="mode">差异</div><div class="mode">热力</div>
+      </div>
+      <div class="tray" style="height:112px;flex-shrink:0">
+        <div class="prow"><span class="pname">排列</span>
+          <div class="seg"><span>自动</span><span class="sel">上下</span><span>左右</span></div></div>
+        <div class="prow"><span class="pname">分析目标</span>
+          <span><span class="chip sel">视频 2</span><span class="chip">视频 3</span></span></div>
+        <div class="sectitle">观察标记</div>
+        <div class="mrow"><span class="tcode">7.8s</span><span class="note">未命名</span><span class="jump">跳转</span><span>🗑</span></div>
+        <div class="mrow"><span class="tcode">2.4s</span><span class="note">未命名</span><span class="jump">跳转</span><span>🗑</span></div>
+        <div class="expand">展开全部 3 条</div>
+      </div>
+      <div class="actions"><div class="btn tonal">＋ 加标记</div><div class="btn primary">保存观察</div></div>
+    </div>
+  </div>
+
+  <!-- 方案 3 -->
+  <div class="opt">
+    <h2>③ 画面与面板 6:4 固定分</h2>
+    <p class="sub">
+      632dp 里画面拿六成 <b>379dp</b>、面板拿四成 <b>253dp</b>，谁也不会把谁挤没；标记多了在面板里滚。<br>
+      <b>你会看到</b>：画面比①②都小（两帧缩到 <b>44%</b>），面板永远宽裕、三行全见。
+    </p>
+    <div class="phone">
+      <div class="topbar">←　像素检视</div>
+      <div class="band picture" style="height:284px">
+        <span class="tag">画面 379dp</span>
+        <div class="pair" style="width:120px">
+          <div class="ref" style="height:68px"></div><div class="gap"></div><div class="tgt" style="height:213px"></div>
+        </div>
+      </div>
+      <div class="statusline"><span class="dot"></span>参考帧 1280×720 → 1440×2560（已留边）</div>
+      <div class="modes">
+        <div class="mode sel">并排</div><div class="mode">闪烁</div><div class="mode">叠加</div>
+        <div class="mode">差异</div><div class="mode">热力</div>
+      </div>
+      <div class="tray" style="height:190px;flex-shrink:0">
+        <div class="prow"><span class="pname">排列</span>
+          <div class="seg"><span>自动</span><span class="sel">上下</span><span>左右</span></div></div>
+        <div class="prow"><span class="pname">分析目标</span>
+          <span><span class="chip sel">视频 2</span><span class="chip">视频 3</span></span></div>
+        <div class="sectitle">观察标记</div>
+        <div class="mrow"><span class="tcode">7.8s</span><span class="note">未命名</span><span class="jump">跳转</span><span>🗑</span></div>
+        <div class="mrow"><span class="tcode">2.4s</span><span class="note">未命名</span><span class="jump">跳转</span><span>🗑</span></div>
+        <div class="expand">展开全部 3 条</div>
+      </div>
+      <div class="actions"><div class="btn tonal">＋ 加标记</div><div class="btn primary">保存观察</div></div>
+    </div>
+  </div>
+
+  <!-- 方案 4 -->
+  <div class="opt">
+    <h2>④ 功能收进底部抽屉（不跟画面挤一层）</h2>
+    <p class="sub">
+      页面上只剩 画面 + 状态行 + 工具条 + 动作行，参数与标记收进底部抽屉（默认收起，只留一条把手 <b>44dp</b>）；<br>
+      点把手从底部拉起，盖住画面下半，随时关掉。<b>你会看到</b>：画面最大（两帧缩到 <b>68%</b> 宽 ≈ 588dp），
+      要改参数/看标记就点一下把手。
+    </p>
+    <div class="phone">
+      <div class="topbar">←　像素检视</div>
+      <div class="band picture" style="height:441px">
+        <span class="tag">画面 588dp</span>
+        <div class="pair" style="width:187px">
+          <div class="ref" style="height:105px"></div><div class="gap"></div><div class="tgt" style="height:333px"></div>
+        </div>
+      </div>
+      <div class="statusline"><span class="dot"></span>参考帧 1280×720 → 1440×2560（已留边）</div>
+      <div class="modes">
+        <div class="mode sel">并排</div><div class="mode">闪烁</div><div class="mode">叠加</div>
+        <div class="mode">差异</div><div class="mode">热力</div>
+      </div>
+      <div class="handle"><span class="bar"></span>排列 上下 · 目标 视频 2 · 标记 2　▲</div>
+      <div class="sheet">
+        <div class="prow"><span class="pname">排列</span>
+          <div class="seg"><span>自动</span><span class="sel">上下</span><span>左右</span></div></div>
+        <div class="prow"><span class="pname">分析目标</span>
+          <span><span class="chip sel">视频 2</span><span class="chip">视频 3</span></span></div>
+        <div class="sectitle">观察标记</div>
+        <div class="mrow"><span class="tcode">7.8s</span><span class="note">未命名</span><span class="jump">跳转</span><span>🗑</span></div>
+        <div class="mrow"><span class="tcode">2.4s</span><span class="note">未命名</span><span class="jump">跳转</span><span>🗑</span></div>
+        <div class="expand">展开全部 3 条</div>
+        <div style="font-size:9px;color:var(--on-surface-variant);padding-top:4px">（抽屉拉起时的样子，盖住画面下半）</div>
+      </div>
+      <div class="actions"><div class="btn tonal">＋ 加标记</div><div class="btn primary">保存观察</div></div>
+    </div>
+  </div>
+
+</div>
+
+<table>
+  <tr><th>方案</th><th>画面</th><th>两帧缩到</th><th>面板</th><th>代价</th></tr>
+  <tr><td><b>① 现状</b></td><td class="num">541dp</td><td class="num">62%</td><td class="num">91dp（三行塞不下）</td><td>面板看不见内容（你的报障点）</td></tr>
+  <tr><td><b>② 画面吃余高</b></td><td class="num">482dp</td><td class="num">56%</td><td class="num">150dp（全见）</td><td>画面最小；上下有底色留白</td></tr>
+  <tr><td><b>③ 六四固定</b></td><td class="num">379dp</td><td class="num">44%</td><td class="num">253dp（宽裕）</td><td>画面明显小</td></tr>
+  <tr><td><b>④ 功能进抽屉</b></td><td class="num">588dp</td><td class="num">68%</td><td class="num">44dp 把手，点开是抽屉</td><td>改参数/看标记多一步</td></tr>
+</table>
+
+<p class="lede" style="margin-top:14px">
+  注：四张图的画面都**没有被裁**（两帧完整、同尺度）——差别只在画面能多大、面板够不够用。选好我按那一版改，并补上门。
+</p>
+
+</body>
+</html>

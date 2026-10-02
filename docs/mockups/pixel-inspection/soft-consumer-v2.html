@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>观澜 · 像素检视 · 柔和消费级（布局参考 08）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700;900&display=swap');
+    body { font-family: 'Noto Sans SC', system-ui, -apple-system, sans-serif; background: #eef2f7; color: #1e293b; }
+    .font-mono-code { font-family: 'JetBrains Mono', monospace; }
+    .phone-canvas {
+      width: 390px; min-width: 390px; height: 844px; border-radius: 40px; position: relative;
+      overflow: hidden; display: flex; flex-direction: column; flex-shrink: 0;
+      box-shadow: 0 25px 60px -15px rgba(0,0,0,0.35), 0 0 0 1px rgba(15,23,42,0.06);
+    }
+    .theme-soft { background: #f8fafc; color: #1e293b; }
+    .soft-card { background: #ffffff; box-shadow: 0 4px 20px -2px rgba(100,116,139,0.08); border: 1px solid #f1f5f9; }
+    .custom-scroll::-webkit-scrollbar { width: 3px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(100,116,139,.35); border-radius: 9999px; }
+    .fade-bottom { background: linear-gradient(rgba(255,255,255,0), #ffffff); }
+  </style>
+</head>
+<body class="p-8">
+
+  <div class="max-w-[980px] mx-auto">
+    <h1 class="text-2xl font-black text-slate-800">像素检视 · 柔和消费级（布局参考 08）</h1>
+    <p class="mt-2 text-sm text-slate-600 leading-relaxed">
+      版式沿用 08 的三段式（顶栏 / 画面 / 底部控制区 + 常驻动作行），三处按你的要求改：
+      <b>①画面内不放任何覆盖标记</b>（冻结时间不再压在视频上，挪到画面下的一条状态行右侧）；
+      <b>②观察标记行改成双图标 + 就地编辑</b>；<b>③列表默认折叠 2 条、可展开</b>，展开后在卡片内滚动。
+    </p>
+
+    <div class="mt-7 flex flex-wrap gap-10 items-start">
+
+      <!-- ================= A. 常规态 ================= -->
+      <div class="flex flex-col items-center gap-3">
+        <div class="text-xs font-semibold px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">
+          A · 常规态（折叠 2 条）
+        </div>
+        <div class="phone-canvas theme-soft">
+
+          <!-- 顶栏 -->
+          <div class="h-14 px-4 flex items-center gap-3 bg-white border-b border-slate-100 flex-shrink-0">
+            <button class="w-9 h-9 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-600">
+              <i class="fa-solid fa-arrow-left text-sm"></i>
+            </button>
+            <h2 class="text-base font-bold text-slate-800">像素检视</h2>
+          </div>
+
+          <!-- 画面区：纯画面，无任何覆盖标记 -->
+          <div class="flex-1 bg-slate-900 flex flex-col overflow-hidden">
+            <div class="flex-1 relative flex items-center justify-center bg-slate-800">
+              <span class="absolute top-2 right-2 text-[10px] px-2 py-0.5 rounded-lg bg-black/40 text-slate-300">参考画面</span>
+              <i class="fa-solid fa-image text-3xl text-slate-700"></i>
+            </div>
+            <div class="h-px bg-slate-700"></div>
+            <div class="flex-1 relative flex items-center justify-center bg-slate-800">
+              <span class="absolute top-2 right-2 text-[10px] px-2 py-0.5 rounded-lg bg-indigo-500 text-white font-medium">视频2·超分</span>
+              <i class="fa-solid fa-image text-3xl text-indigo-400/40"></i>
+            </div>
+          </div>
+
+          <!-- 状态行：画面外的独立一条；左侧对齐说明，右侧冻结时间 -->
+          <div class="px-3 py-1.5 bg-white border-b border-slate-100 flex items-center gap-1.5 flex-shrink-0">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0"></span>
+            <span class="text-[11px] text-slate-600 truncate flex-1">参考帧 1280×720 → 1440×2560（双线性升采样，宽高比不同已留边）</span>
+            <span class="font-mono-code text-[11px] font-semibold text-slate-500 flex-shrink-0">00:02.413</span>
+          </div>
+
+          <!-- 底部控制区 -->
+          <div class="h-64 bg-slate-50 p-3.5 flex flex-col overflow-y-auto custom-scroll flex-shrink-0 space-y-3">
+            <!-- ① 五种方式 -->
+            <div class="soft-card p-1.5 rounded-2xl">
+              <div class="grid grid-cols-5 gap-1 text-center">
+                <div class="py-1.5 rounded-xl bg-indigo-500 text-white font-semibold text-[11px] flex flex-col items-center">
+                  <i class="fa-solid fa-table-columns text-xs"></i><span class="mt-0.5">并排</span></div>
+                <div class="py-1.5 text-slate-500 text-[11px] flex flex-col items-center">
+                  <i class="fa-solid fa-bolt text-xs"></i><span class="mt-0.5">闪烁</span></div>
+                <div class="py-1.5 text-slate-500 text-[11px] flex flex-col items-center">
+                  <i class="fa-solid fa-layer-group text-xs"></i><span class="mt-0.5">叠加</span></div>
+                <div class="py-1.5 text-slate-500 text-[11px] flex flex-col items-center">
+                  <i class="fa-solid fa-circle-half-stroke text-xs"></i><span class="mt-0.5">差异</span></div>
+                <div class="py-1.5 text-slate-500 text-[11px] flex flex-col items-center">
+                  <i class="fa-solid fa-fire-flame-curved text-xs"></i><span class="mt-0.5">热力</span></div>
+              </div>
+            </div>
+
+            <!-- ② 摆放方向 -->
+            <div class="soft-card px-3 py-2 rounded-xl flex items-center justify-between text-xs">
+              <span class="text-slate-600 font-medium">画面摆放</span>
+              <div class="flex bg-slate-100 p-0.5 rounded-lg text-[11px]">
+                <span class="px-2.5 py-0.5 rounded-md bg-white text-indigo-600 font-bold shadow-sm">上下</span>
+                <span class="px-2.5 py-0.5 text-slate-400">左右</span>
+              </div>
+            </div>
+
+            <!-- ③ 对比目标 -->
+            <div class="soft-card px-3 py-2 rounded-xl flex items-center justify-between text-xs">
+              <span class="text-slate-600 font-medium">对比目标</span>
+              <div class="flex gap-1.5">
+                <span class="px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-600 font-medium text-[11px] border border-indigo-100">视频2·超分</span>
+                <span class="px-2 py-1 rounded-xl bg-slate-100 text-slate-400 text-[11px]">视频3·超分</span>
+              </div>
+            </div>
+
+            <!-- ④ 观察标记：折叠 2 条 + 双图标 -->
+            <div class="soft-card p-3 rounded-2xl">
+              <div class="flex justify-between items-center">
+                <span class="text-xs font-bold text-slate-700">观察标记 · 3</span>
+                <span class="text-[11px] font-medium text-indigo-600">展开全部 3 条 <i class="fa-solid fa-chevron-down ml-0.5"></i></span>
+              </div>
+              <div class="mt-1.5 divide-y divide-slate-100">
+                <div class="flex items-center gap-2 h-12">
+                  <span class="font-mono-code text-[11px] font-semibold text-slate-500 w-[46px] shrink-0">2.4s</span>
+                  <span class="text-[12px] text-slate-700 truncate flex-1">面部磨皮偏平</span>
+                  <span class="w-10 h-10 rounded-full flex items-center justify-center text-indigo-600"><i class="fa-solid fa-crosshairs"></i></span>
+                  <span class="w-10 h-10 rounded-full flex items-center justify-center text-slate-400"><i class="fa-solid fa-xmark"></i></span>
+                </div>
+                <div class="flex items-center gap-2 h-12">
+                  <span class="font-mono-code text-[11px] font-semibold text-slate-500 w-[46px] shrink-0">7.8s</span>
+                  <span class="text-[12px] text-slate-700 truncate flex-1">镜框边缘锯齿</span>
+                  <span class="w-10 h-10 rounded-full flex items-center justify-center text-indigo-600"><i class="fa-solid fa-crosshairs"></i></span>
+                  <span class="w-10 h-10 rounded-full flex items-center justify-center text-slate-400"><i class="fa-solid fa-xmark"></i></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 常驻动作行 -->
+          <div class="h-16 px-4 bg-white border-t border-slate-100 flex items-center gap-3 flex-shrink-0">
+            <button class="flex-1 h-11 rounded-2xl bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5">
+              <i class="fa-regular fa-bookmark text-indigo-500"></i> 加标记
+            </button>
+            <button class="flex-1 h-11 rounded-2xl bg-indigo-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-indigo-100">
+              <i class="fa-solid fa-arrow-down-to-line"></i> 保存观察
+            </button>
+          </div>
+        </div>
+
+        <ul class="text-[11.5px] text-slate-600 leading-relaxed max-w-[390px] list-disc pl-5">
+          <li>画面区<b>零覆盖</b>：时间、角标之外不放任何浮层。</li>
+          <li>冻结时间挪到状态行右侧（等宽小字，仪器值保留毫秒）。</li>
+          <li>标记行：时间 + 备注 + <b>跳到该位置</b> + <b>删除</b>，行高 48px。</li>
+          <li>列表默认只露 2 条 + 「展开全部 3 条」。</li>
+        </ul>
+      </div>
+
+      <!-- ================= B. 就地编辑 + 展开 ================= -->
+      <div class="flex flex-col items-center gap-3">
+        <div class="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
+          B · 就地编辑 + 展开长列表
+        </div>
+        <div class="phone-canvas theme-soft">
+
+          <div class="h-14 px-4 flex items-center gap-3 bg-white border-b border-slate-100 flex-shrink-0">
+            <button class="w-9 h-9 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-600">
+              <i class="fa-solid fa-arrow-left text-sm"></i>
+            </button>
+            <h2 class="text-base font-bold text-slate-800">像素检视</h2>
+          </div>
+
+          <!-- 画面区收窄，露出展开后的列表 -->
+          <div class="h-[248px] bg-slate-900 flex flex-col overflow-hidden flex-shrink-0">
+            <div class="flex-1 relative flex items-center justify-center bg-slate-800">
+              <span class="absolute top-2 right-2 text-[10px] px-2 py-0.5 rounded-lg bg-black/40 text-slate-300">参考画面</span>
+              <i class="fa-solid fa-image text-2xl text-slate-700"></i>
+            </div>
+            <div class="h-px bg-slate-700"></div>
+            <div class="flex-1 relative flex items-center justify-center bg-slate-800">
+              <span class="absolute top-2 right-2 text-[10px] px-2 py-0.5 rounded-lg bg-indigo-500 text-white font-medium">视频2·超分</span>
+              <i class="fa-solid fa-image text-2xl text-indigo-400/40"></i>
+            </div>
+          </div>
+
+          <div class="px-3 py-1.5 bg-white border-b border-slate-100 flex items-center gap-1.5 flex-shrink-0">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0"></span>
+            <span class="text-[11px] text-slate-600 truncate flex-1">两帧同为 1440×2560，未缩放</span>
+            <span class="font-mono-code text-[11px] font-semibold text-slate-500 flex-shrink-0">00:07.804</span>
+          </div>
+
+          <!-- 底部控制区：已滚到观察标记 -->
+          <div class="flex-1 bg-slate-50 p-3.5 flex flex-col overflow-hidden flex-shrink-0">
+            <div class="soft-card p-3 rounded-2xl flex flex-col min-h-0">
+              <div class="flex justify-between items-center">
+                <span class="text-xs font-bold text-slate-700">观察标记 · 12</span>
+                <span class="text-[11px] font-medium text-slate-400">收起 <i class="fa-solid fa-chevron-up ml-0.5"></i></span>
+              </div>
+
+              <!-- 展开后：卡片内滚动，最多约 5 行 + 底部渐隐 -->
+              <div class="mt-1.5 relative min-h-0">
+                <div class="divide-y divide-slate-100 max-h-[240px] overflow-y-auto custom-scroll">
+                  <div class="flex items-center gap-2 h-12">
+                    <span class="font-mono-code text-[11px] font-semibold text-slate-500 w-[46px] shrink-0">0.2s</span>
+                    <span class="text-[12px] text-slate-400 truncate flex-1">未命名</span>
+                    <span class="w-10 h-10 rounded-full flex items-center justify-center text-indigo-600"><i class="fa-solid fa-crosshairs"></i></span>
+                    <span class="w-10 h-10 rounded-full flex items-center justify-center text-slate-400"><i class="fa-solid fa-xmark"></i></span>
+                  </div>
+
+                  <!-- 编辑中：备注变输入框 + ✓ -->
+                  <div class="flex items-center gap-2 h-[52px] bg-indigo-50/40 -mx-3 px-3">
+                    <span class="font-mono-code text-[11px] font-semibold text-slate-500 w-[46px] shrink-0">2.4s</span>
+                    <input value="面部磨皮偏平" class="flex-1 h-8 rounded-lg bg-white border border-indigo-200 px-2 text-[12px] text-slate-700 outline-none">
+                    <span class="w-10 h-10 rounded-full flex items-center justify-center text-indigo-600"><i class="fa-solid fa-check"></i></span>
+                  </div>
+
+                  <div class="flex items-center gap-2 h-12">
+                    <span class="font-mono-code text-[11px] font-semibold text-slate-500 w-[46px] shrink-0">7.8s</span>
+                    <span class="text-[12px] text-slate-700 truncate flex-1">镜框边缘锯齿</span>
+                    <span class="w-10 h-10 rounded-full flex items-center justify-center text-indigo-600"><i class="fa-solid fa-crosshairs"></i></span>
+                    <span class="w-10 h-10 rounded-full flex items-center justify-center text-slate-400"><i class="fa-solid fa-xmark"></i></span>
+                  </div>
+                  <div class="flex items-center gap-2 h-12">
+                    <span class="font-mono-code text-[11px] font-semibold text-slate-500 w-[46px] shrink-0">1:23.4</span>
+                    <span class="text-[12px] text-slate-700 truncate flex-1">发丝糊</span>
+                    <span class="w-10 h-10 rounded-full flex items-center justify-center text-indigo-600"><i class="fa-solid fa-crosshairs"></i></span>
+                    <span class="w-10 h-10 rounded-full flex items-center justify-center text-slate-400"><i class="fa-solid fa-xmark"></i></span>
+                  </div>
+                  <div class="flex items-center gap-2 h-12">
+                    <span class="font-mono-code text-[11px] font-semibold text-slate-500 w-[46px] shrink-0">2:05.9</span>
+                    <span class="text-[12px] text-slate-400 truncate flex-1">未命名</span>
+                    <span class="w-10 h-10 rounded-full flex items-center justify-center text-indigo-600"><i class="fa-solid fa-crosshairs"></i></span>
+                    <span class="w-10 h-10 rounded-full flex items-center justify-center text-slate-400"><i class="fa-solid fa-xmark"></i></span>
+                  </div>
+                  <div class="flex items-center gap-2 h-12">
+                    <span class="font-mono-code text-[11px] font-semibold text-slate-500 w-[46px] shrink-0">3:11.0</span>
+                    <span class="text-[12px] text-slate-700 truncate flex-1">暗部色带</span>
+                    <span class="w-10 h-10 rounded-full flex items-center justify-center text-indigo-600"><i class="fa-solid fa-crosshairs"></i></span>
+                    <span class="w-10 h-10 rounded-full flex items-center justify-center text-slate-400"><i class="fa-solid fa-xmark"></i></span>
+                  </div>
+                </div>
+                <div class="fade-bottom absolute bottom-0 inset-x-0 h-6 pointer-events-none"></div>
+              </div>
+            </div>
+
+            <div class="soft-card px-3 py-2 rounded-xl flex items-center justify-between text-xs mt-3">
+              <span class="text-slate-600 font-medium">对比目标</span>
+              <span class="px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-600 font-medium text-[11px] border border-indigo-100">视频2·超分</span>
+            </div>
+          </div>
+
+          <div class="h-16 px-4 bg-white border-t border-slate-100 flex items-center gap-3 flex-shrink-0">
+            <button class="flex-1 h-11 rounded-2xl bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5">
+              <i class="fa-regular fa-bookmark text-indigo-500"></i> 加标记
+            </button>
+            <button class="flex-1 h-11 rounded-2xl bg-indigo-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-indigo-100">
+              <i class="fa-solid fa-arrow-down-to-line"></i> 保存观察
+            </button>
+          </div>
+        </div>
+
+        <ul class="text-[11.5px] text-slate-600 leading-relaxed max-w-[390px] list-disc pl-5">
+          <li>点备注就地变输入框（自动弹键盘），<b>✓ 或输入法「完成」</b>提交；点别处不提交，避免误改。</li>
+          <li>展开后列表在卡片内滚动（约 5 行封顶）+ 底部渐隐，撑不爆控制区。</li>
+          <li>空备注显示灰字「未命名」；删除有 5 秒撤销。</li>
+        </ul>
+      </div>
+
+    </div>
+
+    <div class="mt-10 max-w-[860px] text-sm text-slate-700 leading-relaxed space-y-1.5">
+      <p><b>时码口径</b>（沿用之前拍板）：列表用短码——不足 1 分钟 <span class="font-mono-code">2.4s</span>、1 分钟–1 小时 <span class="font-mono-code">1:23.4</span>、超过 1 小时 <span class="font-mono-code">1:03:21.4</span>；状态行里的冻结时间保留毫秒 <span class="font-mono-code">00:02.413</span>。</p>
+      <p><b>待你确认</b>：① 冻结时间放状态行右侧（本稿）还是干脆不显示？② 画面内那两枚角标（参考画面 / 视频2·超分）要不要也去掉、只在状态行里写「参考 vs 视频2·超分」？</p>
+    </div>
+  </div>
+
+</body>
+</html>

@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>观澜 · 像素检视 · 项目 MD3（参数行按 08 排法）</title>
+<style>
+  /* ── 项目主题真值：紫种子 #6750A4 / 标准风格 TonalSpot / 色彩空间 2021（浅色档）── */
+  :root{
+    --primary:#6750A4;            --on-primary:#FFFFFF;
+    --primary-container:#E9DDFF;  --on-primary-container:#21005D;
+    --secondary-container:#E8DEF8;--on-secondary-container:#1D192B;
+    --surface:#FEF7FF;
+    --surface-container-lowest:#FFFFFF;
+    --surface-container-low:#F7F2FA;
+    --surface-container:#F3EDF7;
+    --surface-container-high:#ECE6F0;
+    --surface-container-highest:#E6E0E9;
+    --on-surface:#1D1B20;         --on-surface-variant:#49454F;
+    --outline:#79747E;            --outline-variant:#CAC4D0;
+    --video:#000000;
+    --sh-small:8px; --sh-medium:12px; --sh-large:16px; --sh-xl:24px;
+    --page:12px;
+  }
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  body{margin:0;padding:28px 24px 60px;background:#EFEAF3;color:var(--on-surface);
+       font:14px/1.6 "Noto Sans SC",Roboto,system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  h1{font-size:21px;margin:0 0 6px;font-weight:600}
+  h2{font-size:15px;margin:26px 0 10px;font-weight:600;padding-left:9px;border-left:4px solid var(--primary)}
+  p,li{font-size:13px;color:var(--on-surface-variant)}
+  code{font:12px ui-monospace,Menlo,Consolas,monospace;background:var(--surface-container-high);padding:1px 5px;border-radius:5px;color:#26303F}
+  table{border-collapse:collapse;width:100%;margin:10px 0;font-size:12.5px}
+  th,td{border:1px solid var(--outline-variant);padding:6px 8px;text-align:left;vertical-align:top}
+  th{background:var(--surface-container);font-weight:600}
+  .strip{display:flex;gap:34px;flex-wrap:wrap;align-items:flex-start;margin-top:14px}
+  .case{width:390px}
+  .case .tag{display:inline-block;font-size:11.5px;padding:3px 10px;border-radius:999px;
+             background:var(--primary-container);color:var(--on-primary-container);font-weight:600;margin-bottom:8px}
+  .phone{width:390px;height:844px;border-radius:36px;overflow:hidden;background:var(--surface);
+         display:flex;flex-direction:column;box-shadow:0 18px 40px -18px rgba(29,27,32,.35),0 0 0 1px rgba(29,27,32,.08)}
+  .topbar{height:56px;display:flex;align-items:center;padding:0 var(--page);background:var(--surface);flex-shrink:0}
+  .iconbtn{width:48px;height:48px;border-radius:999px;display:flex;align-items:center;justify-content:center;color:var(--on-surface-variant)}
+  .title{font-size:20px;font-weight:600;margin-left:4px}
+  .viewport{background:var(--video);display:flex;flex-direction:column;overflow:hidden;flex-shrink:0}
+  .pane{flex:1;display:flex;align-items:center;justify-content:center;color:#4A4458}
+  .pane + .pane{border-top:4px solid var(--surface-container)}
+  .statusline{padding:6px var(--page);font-size:11.5px;color:var(--on-surface-variant);background:var(--surface);
+              display:flex;align-items:center;gap:6px;flex-shrink:0}
+  .dot{width:8px;height:8px;border-radius:999px;background:var(--primary);flex-shrink:0}
+  .tray{margin:0 var(--page) var(--page);background:var(--surface-container-low);border-radius:var(--sh-large);
+        display:flex;flex-direction:column;overflow:hidden;flex:1;min-height:0}
+  .traybody{padding:10px 16px 12px;overflow-y:auto}
+  .traybody::-webkit-scrollbar{width:3px}
+  .traybody::-webkit-scrollbar-thumb{background:var(--outline-variant);border-radius:999px}
+  /* 工具条 5 等宽格 */
+  .modes{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+  .mode{height:56px;border-radius:var(--sh-small);background:var(--surface-container-highest);
+        color:var(--on-surface-variant);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11.5px}
+  .mode.sel{background:var(--primary-container);color:var(--on-primary-container);font-weight:600;box-shadow:inset 0 0 0 1px var(--primary)}
+  /* 参数行：08 的紧凑排法 —— 名称在左、选项在右，一行一条 */
+  .paramrow{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;
+            border-bottom:1px solid var(--outline-variant)}
+  .paramrow:last-of-type{border-bottom:none}
+  .pname{font-size:13px;color:var(--on-surface-variant);flex-shrink:0}
+  .seg{display:flex;background:var(--surface-container-highest);border-radius:999px;padding:2px}
+  .seg > span{height:36px;padding:0 14px;border-radius:999px;display:flex;align-items:center;font-size:13px;color:var(--on-surface-variant)}
+  .seg > span.sel{background:var(--primary-container);color:var(--on-primary-container);font-weight:600}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .chip{height:36px;padding:0 14px;border-radius:999px;background:var(--surface-container-highest);
+        color:var(--on-surface-variant);display:flex;align-items:center;font-size:12.5px}
+  .chip.sel{background:var(--primary-container);color:var(--on-primary-container);font-weight:600}
+  .sectitle{font-size:13px;font-weight:500;color:var(--on-surface-variant);margin:14px 0 2px}
+  /* 标记行：48dp；「跳转」是文字按钮，删除用垃圾桶图标 */
+  .markerrow{display:flex;align-items:center;gap:8px;height:48px;border-bottom:1px solid var(--outline-variant)}
+  .markerrow:last-child{border-bottom:none}
+  .tcode{width:52px;flex-shrink:0;font:13px ui-monospace,Menlo,Consolas,monospace;color:var(--on-surface-variant)}
+  .note{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .note.empty{color:var(--on-surface-variant);opacity:.6}
+  .jump{height:48px;padding:0 10px;display:flex;align-items:center;font-size:13px;font-weight:500;color:var(--primary);flex-shrink:0}
+  .delbtn{width:48px;height:48px;border-radius:999px;display:flex;align-items:center;justify-content:center;
+          color:var(--on-surface-variant);flex-shrink:0}
+  .editfield{flex:1;height:36px;border-radius:var(--sh-small);background:var(--surface-container-lowest);
+             border:1px solid var(--primary);padding:0 10px;font-size:14px;display:flex;align-items:center}
+  .expandrow{display:flex;align-items:center;justify-content:center;gap:6px;height:40px;font-size:13px;color:var(--primary);font-weight:500}
+  .actions{display:flex;gap:8px;padding:10px var(--page) calc(var(--page) + 8px);background:var(--surface);flex-shrink:0}
+  .btn{height:48px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:14px}
+  .btn.tonal{flex:0 0 40%;background:var(--secondary-container);color:var(--on-secondary-container);font-weight:500}
+  .btn.primary{flex:1;background:var(--primary);color:var(--on-primary);font-weight:600}
+  .annos{font-size:12px;color:var(--on-surface-variant);margin:8px 0 0;padding-left:18px}
+  .annos li{margin:3px 0}
+  .annos b{color:var(--on-surface)}
+  svg{display:block}
+</style>
+</head>
+<body>
+
+<h1>像素检视 · 项目 MD3（参数行按 08 紧凑排法）</h1>
+<p>
+  三处按你的要求修正：<b>①参数行回到 08 的排法</b>——每项一条行，<b>名称在左、选项在右</b>（不再是名称在上、选项在下）；
+  <b>②「跳转」用文字</b>，不再用 ◎ 图标；<b>③删除改用垃圾桶图标</b>（项目图标一律矢量，不用 ✕、不用 emoji）。
+  其余保持：项目 MD3 token（紫种子 <code>#6750A4</code> / 标准风格 / 2021 / 浅色）、画面内零覆盖、无冻结时间、标题「观察标记」。
+</p>
+
+<div class="strip">
+
+  <!-- A · 常规态 -->
+  <div class="case">
+    <div class="tag">A · 常规态（标记折叠 2 条）</div>
+    <div class="phone">
+      <div class="topbar">
+        <div class="iconbtn">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+        </div>
+        <div class="title">像素检视</div>
+      </div>
+
+      <!-- 画面区：零覆盖 -->
+      <div class="viewport" style="height:388px">
+        <div class="pane">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-6 6"/></svg>
+        </div>
+        <div class="pane">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-6 6"/></svg>
+        </div>
+      </div>
+
+      <div class="statusline">
+        <span class="dot"></span>
+        <span>参考帧 1280×720 → 1440×2560（双线性升采样，宽高比不同已留边）</span>
+      </div>
+
+      <div class="tray">
+        <!-- 表头整条去掉：托盘常驻展开，无折叠入口 -->
+        <div class="traybody">
+          <!-- ① 五种对照方式（等宽 5 格） -->
+          <div class="modes">
+            <div class="mode sel">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/></svg>并排</div>
+            <div class="mode">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>闪烁</div>
+            <div class="mode">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="12" height="12" rx="1.5"/><rect x="8" y="8" width="12" height="12" rx="1.5"/></svg>叠加</div>
+            <div class="mode">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="9" opacity=".35"/><path d="M12 3a9 9 0 010 18z"/></svg>差异</div>
+            <div class="mode">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="6" r="2"/><circle cx="12" cy="6" r="2" opacity=".6"/><circle cx="18" cy="6" r="2" opacity=".3"/><circle cx="6" cy="12" r="2" opacity=".6"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2" opacity=".6"/><circle cx="9" cy="18" r="2" opacity=".3"/><circle cx="15" cy="18" r="2" opacity=".6"/></svg>热力</div>
+          </div>
+
+          <!-- ②③ 参数行：名称在左、选项在右（08 排法） -->
+          <div style="margin-top:10px">
+            <div class="paramrow">
+              <span class="pname">排列</span>
+              <div class="seg"><span class="sel">自动</span><span>上下</span><span>左右</span></div>
+            </div>
+            <div class="paramrow">
+              <span class="pname">分析目标</span>
+              <div class="chips">
+                <span class="chip sel">视频 2 · 超分</span><span class="chip">视频 3 · 超分</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- ④ 观察标记（标题不带计数；展开全部仍是列表下方的整行入口） -->
+          <div class="sectitle">观察标记</div>
+          <div>
+            <div class="markerrow">
+              <span class="tcode">2.4s</span>
+              <span class="note">面部磨皮偏平</span>
+              <span class="jump">跳转</span>
+              <span class="delbtn">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+              </span>
+            </div>
+            <div class="markerrow">
+              <span class="tcode">7.8s</span>
+              <span class="note">镜框边缘锯齿</span>
+              <span class="jump">跳转</span>
+              <span class="delbtn">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+              </span>
+            </div>
+          </div>
+          <div class="expandrow">展开全部 3 条
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <div class="btn tonal">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>加标记
+        </div>
+        <div class="btn primary">保存观察</div>
+      </div>
+    </div>
+
+    <ul class="annos">
+      <li>参数行：<b>名称左 / 选项右</b>，一行一条（排列、分析目标；切到闪烁→「闪烁间隔」、切到叠加→「对比帧透明度」同样占一行）。</li>
+      <li>标记行动作：<b>「跳转」文字</b>（主色）+ <b>垃圾桶图标</b>（48dp 触控）。</li>
+      <li>表头整条去掉（托盘常驻展开，无折叠入口）；「展开全部 N 条」是列表下方的整行入口。</li>
+    </ul>
+  </div>
+
+  <!-- B · 就地编辑 + 展开 -->
+  <div class="case">
+    <div class="tag">B · 就地编辑 + 展开长列表</div>
+    <div class="phone">
+      <div class="topbar">
+        <div class="iconbtn">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+        </div>
+        <div class="title">像素检视</div>
+      </div>
+
+      <div class="viewport" style="height:296px">
+        <div class="pane">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-6 6"/></svg>
+        </div>
+        <div class="pane">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-6 6"/></svg>
+        </div>
+      </div>
+
+      <div class="statusline">
+        <span class="dot"></span>
+        <span>两帧同为 1440×2560，未缩放</span>
+      </div>
+
+      <div class="tray">
+        <!-- 表头整条去掉：托盘常驻展开，无折叠入口 -->
+        <div class="traybody">
+          <div class="sectitle" style="margin-top:6px">观察标记</div>
+
+          <div class="markerrow">
+            <span class="tcode">0.2s</span><span class="note empty">未命名</span>
+            <span class="jump">跳转</span>
+            <span class="delbtn">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+            </span>
+          </div>
+
+          <!-- 编辑中：备注变输入框 + ✓ -->
+          <div class="markerrow" style="background:var(--surface-container);margin:0 -16px;padding:0 16px">
+            <span class="tcode">2.4s</span>
+            <span class="editfield">面部磨皮偏平</span>
+            <span class="jump" style="padding:0 6px">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
+            </span>
+          </div>
+
+          <div class="markerrow">
+            <span class="tcode">7.8s</span><span class="note">镜框边缘锯齿</span>
+            <span class="jump">跳转</span>
+            <span class="delbtn">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+            </span>
+          </div>
+          <div class="markerrow">
+            <span class="tcode">1:23.4</span><span class="note">发丝糊</span>
+            <span class="jump">跳转</span>
+            <span class="delbtn">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+            </span>
+          </div>
+          <div class="markerrow">
+            <span class="tcode">2:05.9</span><span class="note empty">未命名</span>
+            <span class="jump">跳转</span>
+            <span class="delbtn">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+            </span>
+          </div>
+          <div class="expandrow" style="color:var(--on-surface-variant)">收起
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 15l6-6 6 6"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <div class="btn tonal">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>加标记
+        </div>
+        <div class="btn primary">保存观察</div>
+      </div>
+    </div>
+
+    <ul class="annos">
+      <li>点备注就地变输入框（自动弹键盘），<b>✓ 或输入法「完成」</b>提交；点别处不提交。</li>
+      <li>展开后列表在托盘内滚动（约 5 行封顶），行间 1dp <code>outlineVariant</code>。</li>
+      <li>空备注灰字「未命名」；删除有 5 秒撤销。</li>
+    </ul>
+  </div>
+
+</div>
+
+<h2>本次修正对照</h2>
+<table>
+<tr><th>位置</th><th>上一稿（v3）</th><th>本稿（v4）</th></tr>
+<tr><td>排列 / 分析目标</td><td>名称在上、选项在下（占两行高度）</td><td><b>名称在左、选项在右</b>，每项一条 48dp 行（08 排法）</td></tr>
+<tr><td>跳到该位置</td><td>◎ 图标</td><td><b>文字「跳转」</b>（主色，48dp 触控）</td></tr>
+<tr><td>删除</td><td>✕ 图标</td><td><b>垃圾桶图标</b>（矢量，48dp 触控；项目图标一律矢量、不用 emoji）</td></tr>
+<tr><td>工具条图标</td><td>▥ ⇄ ▤ ◫ ▦ 符号</td><td>全部换成矢量图标（两列 / 交替箭头 / 叠层 / 半圆差分 / 热力点阵）</td></tr>
+<tr><td>托盘表头</td><td>「排列 自动 · 目标 视频2 · 标记 2」摘要行 + 折叠箭头</td><td><b>整条去掉</b>，托盘常驻展开（无折叠入口）；托盘内容顶部留 10dp</td></tr>
+<tr><td>展开 / 收起</td><td colspan="2">不变：列表下方居中的整行（「展开全部 3 条」/「收起」）</td></tr>
+<tr><td>其余</td><td colspan="2">不变：MD3 token、画面内零覆盖、无冻结时间、标题「观察标记」、托盘常驻、动作行常驻</td></tr>
+</table>
+
+<p style="font-size:12.5px">
+  代码落点提示：标记行的两枚动作会从 <code>Icons.Default.MyLocation</code>（◎）与 <code>Icons.Default.Close</code>（✕）
+  改为 <b>文字「跳转」</b> + <code>Icons.Default.Delete</code>（垃圾桶）；参数区从「标签在上 + 胶囊在下」改为「名称左 + 控件右」的单行。
+</p>
+
+</body>
+</html>

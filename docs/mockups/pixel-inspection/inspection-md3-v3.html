@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>观澜 · 像素检视 · 项目 MD3 风格</title>
+<style>
+  /* ── 项目主题真值：紫种子 #6750A4 / 标准风格(TonalSpot) / 色彩空间 2021（浅色档）── */
+  :root{
+    --primary:#6750A4;            --on-primary:#FFFFFF;
+    --primary-container:#E9DDFF;  --on-primary-container:#21005D;
+    --secondary-container:#E8DEF8;--on-secondary-container:#1D192B;
+    --surface:#FEF7FF;
+    --surface-container-lowest:#FFFFFF;
+    --surface-container-low:#F7F2FA;
+    --surface-container:#F3EDF7;
+    --surface-container-high:#ECE6F0;
+    --surface-container-highest:#E6E0E9;
+    --on-surface:#1D1B20;         --on-surface-variant:#49454F;
+    --outline:#79747E;            --outline-variant:#CAC4D0;
+    --video:#000000;
+    /* 形状 token */
+    --sh-small:8px; --sh-medium:12px; --sh-large:16px; --sh-xl:24px;
+    --page:12px;
+  }
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  body{margin:0;padding:28px 24px 60px;background:#EFEAF3;color:var(--on-surface);
+       font:14px/1.6 "Noto Sans SC",Roboto,system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  h1{font-size:21px;margin:0 0 6px;font-weight:600}
+  h2{font-size:15px;margin:26px 0 10px;font-weight:600;padding-left:9px;border-left:4px solid var(--primary)}
+  p,li{font-size:13px;color:var(--on-surface-variant)}
+  code{font:12px ui-monospace,Menlo,Consolas,monospace;background:var(--surface-container-high);padding:1px 5px;border-radius:5px;color:#26303F}
+  table{border-collapse:collapse;width:100%;margin:10px 0;font-size:12.5px}
+  th,td{border:1px solid var(--outline-variant);padding:6px 8px;text-align:left;vertical-align:top}
+  th{background:var(--surface-container);font-weight:600}
+  .strip{display:flex;gap:34px;flex-wrap:wrap;align-items:flex-start;margin-top:14px}
+  .case{width:390px}
+  .case .tag{display:inline-block;font-size:11.5px;padding:3px 10px;border-radius:999px;
+             background:var(--primary-container);color:var(--on-primary-container);font-weight:600;margin-bottom:8px}
+  .phone{width:390px;height:844px;border-radius:36px;overflow:hidden;background:var(--surface);
+         display:flex;flex-direction:column;box-shadow:0 18px 40px -18px rgba(29,27,32,.35),0 0 0 1px rgba(29,27,32,.08)}
+  /* 顶栏 */
+  .topbar{height:56px;display:flex;align-items:center;gap:4px;padding:0 var(--page);background:var(--surface);flex-shrink:0}
+  .iconbtn{width:48px;height:48px;border-radius:999px;display:flex;align-items:center;justify-content:center;
+           color:var(--on-surface-variant);font-size:18px}
+  .title{font-size:20px;font-weight:600;color:var(--on-surface);margin-left:4px}
+  /* 画面区：纯画面，零覆盖 */
+  .viewport{background:var(--video);display:flex;flex-direction:column;overflow:hidden;flex-shrink:0}
+  .pane{flex:1;display:flex;align-items:center;justify-content:center;color:#4A4458;font-size:26px}
+  .pane + .pane{border-top:4px solid var(--surface-container)}
+  /* 状态行 */
+  .statusline{padding:6px var(--page);font-size:11.5px;color:var(--on-surface-variant);background:var(--surface);
+              display:flex;align-items:center;gap:6px;flex-shrink:0}
+  .dot{width:8px;height:8px;border-radius:999px;background:var(--primary);flex-shrink:0}
+  /* 托盘（常驻展开）：surfaceContainerLow + 16dp 圆角 */
+  .tray{margin:0 var(--page) var(--page);background:var(--surface-container-low);border-radius:var(--sh-large);
+        display:flex;flex-direction:column;overflow:hidden;flex:1;min-height:0}
+  .trayhead{height:48px;display:flex;align-items:center;gap:10px;padding:0 16px;flex-shrink:0;
+            font-size:12.5px;color:var(--on-surface-variant)}
+  .trayhead .chev{margin-left:auto;color:var(--on-surface-variant)}
+  .traybody{padding:0 16px 12px;overflow-y:auto}
+  .traybody::-webkit-scrollbar{width:3px}
+  .traybody::-webkit-scrollbar-thumb{background:var(--outline-variant);border-radius:999px}
+  /* 工具条 5 等宽格：56dp、small(8dp) 圆角、选中 primaryContainer + 1dp primary 描边 */
+  .modes{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+  .mode{height:56px;border-radius:var(--sh-small);background:var(--surface-container-highest);
+        color:var(--on-surface-variant);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11.5px}
+  .mode.sel{background:var(--primary-container);color:var(--on-primary-container);font-weight:600;box-shadow:inset 0 0 0 1px var(--primary)}
+  .mode .ico{font-size:15px;line-height:1}
+  .label{font-size:13px;font-weight:500;color:var(--on-surface-variant);margin:12px 0 6px}
+  /* 胶囊选择器：40dp、16dp 圆角 */
+  .pills{display:flex;gap:6px;flex-wrap:wrap}
+  .pill{height:40px;padding:0 16px;border-radius:999px;background:var(--surface-container-highest);color:var(--on-surface-variant);
+        display:flex;align-items:center;font-size:13px}
+  .pill.sel{background:var(--primary-container);color:var(--on-primary-container);font-weight:600}
+  /* 标记行：48dp、outlineVariant 分隔 */
+  .markerrow{display:flex;align-items:center;gap:8px;height:48px;border-bottom:1px solid var(--outline-variant)}
+  .markerrow:last-child{border-bottom:none}
+  .tcode{width:52px;flex-shrink:0;font:13px ui-monospace,Menlo,Consolas,monospace;color:var(--on-surface-variant)}
+  .note{flex:1;min-width:0;font-size:14px;color:var(--on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .note.empty{color:var(--on-surface-variant);opacity:.6}
+  .micon{width:48px;height:48px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0}
+  .micon.prim{color:var(--primary)}
+  .micon.plain{color:var(--on-surface-variant)}
+  .editfield{flex:1;height:36px;border-radius:var(--sh-small);background:var(--surface-container-lowest);
+             border:1px solid var(--primary);padding:0 10px;font-size:14px;color:var(--on-surface);display:flex;align-items:center}
+  .expandrow{display:flex;align-items:center;justify-content:center;gap:6px;height:40px;font-size:13px;color:var(--primary);font-weight:500}
+  /* 动作行 */
+  .actions{display:flex;gap:8px;padding:10px var(--page) calc(var(--page) + 8px);background:var(--surface);flex-shrink:0}
+  .btn{height:48px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:14px}
+  .btn.tonal{flex:0 0 40%;background:var(--secondary-container);color:var(--on-secondary-container);font-weight:500}
+  .btn.primary{flex:1;background:var(--primary);color:var(--on-primary);font-weight:600}
+  .annos{font-size:12px;color:var(--on-surface-variant);margin:8px 0 0;padding-left:18px}
+  .annos li{margin:3px 0}
+  .annos b{color:var(--on-surface)}
+</style>
+</head>
+<body>
+
+<h1>像素检视 · 项目 MD3 风格</h1>
+<p>
+  版式沿用 08 的三段骨架（顶栏 / 画面 / 托盘 + 常驻动作行），<b>视觉语言整套换成项目自己的 Material 3 主题</b>：
+  默认紫种子 <code>#6750A4</code>、标准风格（TonalSpot）、色彩空间 2021，浅色档。形状用项目 token
+  <code>small 8 / medium 12 / large 16 / extraLarge 24</code>，页面内边距 <code>Spacing.page = 12dp</code>，
+  胶囊 40dp、工具条格 56dp、按钮与图标触控 48dp。层次靠<b>表面色阶</b>（surface / surfaceContainerLow / Lowest /
+  Highest）与 1dp <code>outlineVariant</code> 分隔，不用软阴影卡片、不用 indigo 强调色。
+</p>
+
+<div class="strip">
+
+  <!-- A. 常规态 -->
+  <div class="case">
+    <div class="tag">A · 常规态（折叠 2 条）</div>
+    <div class="phone">
+      <div class="topbar">
+        <div class="iconbtn">←</div>
+        <div class="title">像素检视</div>
+      </div>
+
+      <!-- 画面区：零覆盖（无时间、无角标） -->
+      <div class="viewport" style="height:392px">
+        <div class="pane">▨</div>
+        <div class="pane">▨</div>
+      </div>
+
+      <!-- 状态行：只留对齐说明 -->
+      <div class="statusline">
+        <span class="dot"></span>
+        <span>参考帧 1280×720 → 1440×2560（双线性升采样，宽高比不同已留边）</span>
+      </div>
+
+      <!-- 托盘（常驻展开） -->
+      <div class="tray">
+        <div class="trayhead">排列 自动 · 目标 视频2 · 标记 2<span class="chev">⌃</span></div>
+        <div class="traybody">
+          <div class="modes">
+            <div class="mode sel"><span class="ico">▥</span>并排</div>
+            <div class="mode"><span class="ico">⇄</span>闪烁</div>
+            <div class="mode"><span class="ico">▤</span>叠加</div>
+            <div class="mode"><span class="ico">◫</span>差异</div>
+            <div class="mode"><span class="ico">▦</span>热力</div>
+          </div>
+
+          <div class="label">排列</div>
+          <div class="pills">
+            <div class="pill sel">自动</div><div class="pill">上下</div><div class="pill">左右</div>
+          </div>
+
+          <div class="label">分析目标</div>
+          <div class="pills">
+            <div class="pill sel">视频 2 · 超分</div><div class="pill">视频 3 · 超分</div>
+          </div>
+
+          <!-- 文案去掉计数 -->
+          <div class="label" style="margin-bottom:2px">观察标记</div>
+          <div>
+            <div class="markerrow">
+              <span class="tcode">2.4s</span>
+              <span class="note">面部磨皮偏平</span>
+              <span class="micon prim">◎</span>
+              <span class="micon plain">✕</span>
+            </div>
+            <div class="markerrow">
+              <span class="tcode">7.8s</span>
+              <span class="note">镜框边缘锯齿</span>
+              <span class="micon prim">◎</span>
+              <span class="micon plain">✕</span>
+            </div>
+          </div>
+          <div class="expandrow">展开全部 3 条 ⌄</div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <div class="btn tonal">＋ 加标记</div>
+        <div class="btn primary">保存观察</div>
+      </div>
+    </div>
+    <ul class="annos">
+      <li>画面区<b>只剩两帧</b>：没有时间浮层、没有角标。</li>
+      <li>状态行只留对齐说明（无时间）。</li>
+      <li>标题文案改为<b>「观察标记」</b>，不再带数量。</li>
+      <li>标记行 48dp：时码 52dp 固定列 + 备注 + <b>◎ 跳到该位置</b> + <b>✕ 删除</b>。</li>
+    </ul>
+  </div>
+
+  <!-- B. 就地编辑 + 展开 -->
+  <div class="case">
+    <div class="tag">B · 就地编辑 + 展开长列表</div>
+    <div class="phone">
+      <div class="topbar">
+        <div class="iconbtn">←</div>
+        <div class="title">像素检视</div>
+      </div>
+
+      <div class="viewport" style="height:300px">
+        <div class="pane">▨</div>
+        <div class="pane">▨</div>
+      </div>
+
+      <div class="statusline">
+        <span class="dot"></span>
+        <span>两帧同为 1440×2560，未缩放</span>
+      </div>
+
+      <div class="tray">
+        <div class="trayhead">排列 上下 · 目标 视频2 · 标记 12<span class="chev">⌄</span></div>
+        <div class="traybody">
+          <div class="label" style="margin-top:2px;margin-bottom:2px">观察标记</div>
+
+          <div class="markerrow">
+            <span class="tcode">0.2s</span><span class="note empty">未命名</span>
+            <span class="micon prim">◎</span><span class="micon plain">✕</span>
+          </div>
+
+          <!-- 编辑中：备注变输入框 + ✓ -->
+          <div class="markerrow" style="background:var(--surface-container);margin:0 -16px;padding:0 16px">
+            <span class="tcode">2.4s</span>
+            <span class="editfield">面部磨皮偏平</span>
+            <span class="micon prim">✓</span>
+          </div>
+
+          <div class="markerrow">
+            <span class="tcode">7.8s</span><span class="note">镜框边缘锯齿</span>
+            <span class="micon prim">◎</span><span class="micon plain">✕</span>
+          </div>
+          <div class="markerrow">
+            <span class="tcode">1:23.4</span><span class="note">发丝糊</span>
+            <span class="micon prim">◎</span><span class="micon plain">✕</span>
+          </div>
+          <div class="markerrow">
+            <span class="tcode">2:05.9</span><span class="note empty">未命名</span>
+            <span class="micon prim">◎</span><span class="micon plain">✕</span>
+          </div>
+          <div class="expandrow" style="color:var(--on-surface-variant)">收起 ⌃</div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <div class="btn tonal">＋ 加标记</div>
+        <div class="btn primary">保存观察</div>
+      </div>
+    </div>
+    <ul class="annos">
+      <li>点备注就地变输入框（自动弹键盘），<b>✓ 或输入法「完成」</b>提交；点别处不提交。</li>
+      <li>展开后列表在托盘内滚动（约 5 行封顶），行间 1dp <code>outlineVariant</code> 分隔。</li>
+      <li>空备注灰字「未命名」；删除有 5 秒撤销。</li>
+    </ul>
+  </div>
+
+</div>
+
+<h2>与 08 版的差别（只换视觉语言，版式与功能不动）</h2>
+<table>
+<tr><th>项</th><th>08 柔和消费级</th><th>本稿（项目 MD3）</th></tr>
+<tr><td>强调色</td><td>indigo #6366f1</td><td><code>primary #6750A4</code>（紫种子默认档）</td></tr>
+<tr><td>选中态</td><td>实心 indigo + 白字</td><td><code>primaryContainer #E9DDFF</code> + <code>onPrimaryContainer</code>，工具条另加 1dp primary 描边</td></tr>
+<tr><td>层次</td><td>白卡 + 软阴影</td><td>表面色阶：<code>surfaceContainerLow #F7F2FA</code> 托盘、<code>Highest #E6E0E9</code> 未选胶囊，无阴影</td></tr>
+<tr><td>圆角</td><td>2xl/3xl（16–24px 混用）</td><td>项目 token：格 8 / 托盘 16 / 胶囊与按钮全圆</td></tr>
+<tr><td>分隔</td><td>#f1f5f9 细线</td><td><code>outlineVariant #CAC4D0</code></td></tr>
+<tr><td>画面内</td><td>时间浮层 + 两枚角标</td><td><b>零覆盖</b>（时间与角标都去掉）</td></tr>
+<tr><td>观察标记标题</td><td>「观察标记 (2)」</td><td>「观察标记」</td></tr>
+</table>
+
+<p style="font-size:12.5px">
+  说明：主题是可配置的（8 种色调 × 8 种风格 × 2 版色彩空间 × 深浅色），本稿取<b>项目默认档</b>（紫 / 标准 / 2021 / 浅色）作代表值；
+  换色调或开莫奈取色时，同一套 token 会自动换成对应色阶，版式与形状不变。
+</p>
+
+</body>
+</html>
