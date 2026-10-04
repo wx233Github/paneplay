@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>撤销：就地占位（原型）</title>
+<style>
+  :root{
+    /* 近似项目 M3 浅色 token（种子 PURPLE #6750A4 / TonalSpot / 2021） */
+    --primary:#6750A4; --on-primary:#FFF; --primary-container:#EADDFF; --on-primary-container:#21005D;
+    --surface:#FEF7FF; --surface-lowest:#FFFFFF; --surface-low:#F7F2FA; --surface-high:#ECE6F0;
+    --on-surface:#1D1B20; --on-surface-var:#49454F; --outline:#79747E; --outline-var:#CAC4D0;
+    --error:#B3261E;
+    --row-h:48px; --holder-h:32px;
+    --spatial:240ms cubic-bezier(.2,.9,.15,1);   /* ≈ FastSpatial 阻尼0.6/刚度800 的手感 */
+    --effects:160ms cubic-bezier(.4,0,.2,1);     /* ≈ FastEffects 临界阻尼 */
+    --fold:120ms cubic-bezier(.2,.9,.15,1);      /* 面板行自折叠时长 */
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:14px 12px 40px;background:var(--surface);color:var(--on-surface);
+       font:14px/1.5 -apple-system,"Noto Sans CJK SC","PingFang SC",system-ui,sans-serif}
+  h1{font-size:17px;margin:0 0 4px}
+  h2{font-size:14px;margin:22px 0 6px;color:var(--primary)}
+  .lead{color:var(--on-surface-var);font-size:12.5px;margin:0 0 10px}
+  .bar{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+       background:var(--surface-low);border:1px solid var(--outline-var);border-radius:12px;padding:8px 10px;margin-bottom:12px}
+  .bar label{font-size:12.5px;color:var(--on-surface-var);display:flex;gap:6px;align-items:center}
+  .card{background:var(--surface-lowest);border:1px solid var(--outline-var);border-radius:12px;
+        padding:8px 10px;margin-bottom:10px}
+  .card .cap{font-size:11.5px;color:var(--on-surface-var);margin:2px 0 8px}
+  /* 一行 */
+  .row{height:var(--row-h);overflow:hidden;
+       transition:height var(--spatial),opacity var(--effects);
+       display:flex;flex-direction:column;justify-content:center;border-radius:8px}
+  .row.applied{background:var(--surface-low)}
+  .line{display:flex;align-items:center;gap:8px;padding:0 6px;min-height:var(--row-h);
+        transition:opacity var(--effects)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--on-surface-var)}
+  .mono.on{color:var(--primary)}
+  .grow{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ico{width:30px;height:30px;display:grid;place-items:center;border-radius:50%;color:var(--on-surface-var);font-size:15px}
+  .ico + .ico{margin-left:-2px}
+  .btn{border:0;background:none;color:var(--primary);font:600 12.5px/1 inherit;padding:8px 10px;border-radius:999px}
+  .btn.ghost{color:var(--on-surface-var)}
+  .btn.bad{color:var(--error)}
+  /* 占位条 */
+  .holder{height:var(--holder-h);overflow:hidden;display:flex;align-items:center;gap:8px;
+          padding:0 8px;border-radius:8px;background:var(--primary-container);
+          color:var(--on-primary-container);opacity:0;transition:height var(--spatial),opacity var(--effects)}
+  .holder.on{opacity:1}
+  .holder .txt{flex:1;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .holder .cd{font:600 11.5px/1 ui-monospace,monospace;opacity:.75}
+  .track{position:absolute;left:0;bottom:0;height:2px;width:100%;background:rgba(103,80,164,.25);border-radius:2px}
+  .track i{display:block;height:100%;width:100%;background:var(--primary);border-radius:2px;
+           transition:width 4000ms linear}
+  .snap .row,.snap .holder,.snap .line,.snap .track i{transition-duration:0s !important}
+  .tools{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .tools .btn{background:var(--surface-high)}
+  .tools .btn.p{background:var(--primary);color:#fff}
+  table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+  th,td{border:1px solid var(--outline-var);padding:6px 7px;text-align:left;vertical-align:top}
+  th{background:var(--surface-low);font-weight:600}
+  .k{font-weight:600}
+  .warn{border-left:3px solid var(--error);background:#FCEEEE;padding:8px 10px;border-radius:8px;font-size:12.5px;margin:8px 0}
+  .ok{border-left:3px solid var(--primary);background:var(--surface-low);padding:8px 10px;border-radius:8px;font-size:12.5px;margin:8px 0}
+  ul{margin:6px 0 0 18px;padding:0}
+  li{margin:2px 0;font-size:12.5px}
+  .fake{opacity:.55;text-decoration:line-through}
+</style>
+</head>
+<body>
+
+<h1>撤销提示：就地占位（本行原位恢复）</h1>
+<p class="lead">不是浮层：被删的那一行<b>自己变成占位条</b>，撤销时在<b>原位置反向展开</b>回原样；不撤销则到点后占位条自己收起、数据真删。下面三块都能点着看。</p>
+
+<div class="bar">
+  <label><input type="checkbox" id="rm"> 减动效（snap，当帧到位）</label>
+  <label><input type="checkbox" id="autoScroll" checked> 出现时自动滚到该行</label>
+  <span class="lead" style="margin:0">点「删除」→ 行收成占位条；点「撤销」→ 原地展开回去</span>
+</div>
+
+<h2>方案 A · 矮占位条（推荐）</h2>
+<p class="lead">行高 48 → 32px，只留「已删除 · 撤销」+ 一条 4 秒倒计时细线；占位期间整行不可点。</p>
+<div class="card" id="A">
+  <div class="cap">循环预设行</div>
+  <div class="row applied" data-row>
+    <div class="line">
+      <span class="mono on">00:12 → 00:26</span>
+      <span class="grow">整体（同步集合）</span>
+      <span class="ico">⟳</span><span class="ico">✕</span><span class="ico">✎</span>
+    </div>
+  </div>
+  <div class="holder" data-holder style="position:relative">
+    <span class="txt">已删除循环 · 撤销</span><span class="cd" data-cd>4s</span>
+    <span class="track"><i data-track></i></span>
+  </div>
+  <div class="tools">
+    <button class="btn bad" data-del>删除</button>
+    <button class="btn p" data-undo>撤销</button>
+  </div>
+</div>
+
+<h2>方案 B · 原行压暗（ghost row，不跳位）</h2>
+<p class="lead">行高不变（48px），原内容降到 40% + 删除线，右侧「✕」位置换成「撤销」+ 倒计时；撤销时删除线与透明度反向恢复。</p>
+<div class="card" id="B">
+  <div class="cap">视频列表行</div>
+  <div class="row applied" data-row>
+    <div class="line">
+      <span class="ico">⠿</span>
+      <span class="grow" data-name>sample-2</span>
+      <span class="ico" data-ico>👁</span><span class="ico" data-ico>🗑</span><span class="ico" data-ico>✎</span>
+    </div>
+    <div class="line" data-alt style="display:none;min-height:0;height:48px;justify-content:flex-end">
+      <span class="grow" style="color:var(--on-surface-var);font-size:12.5px">已删除 · 4s 后生效</span>
+      <button class="btn" data-undo2>撤销</button>
+    </div>
+  </div>
+  <div class="tools">
+    <button class="btn bad" data-del>删除</button>
+    <button class="btn p" data-undo2>撤销</button>
+  </div>
+</div>
+
+<h2>方案 C · 行尾内联（内容不动，只换操作区）</h2>
+<p class="lead">标题/时间码原样保留（可继续点「跳转」看这一段），只有右侧操作区在「✕ ✎」与「撤销 + 倒计时」之间反向切换。</p>
+<div class="card" id="C">
+  <div class="cap">标记行</div>
+  <div class="row applied" data-row>
+    <div class="line">
+      <span class="mono">00:18.400</span>
+      <span class="grow" data-name>第 3 个疑点</span>
+      <button class="btn ghost">跳转</button>
+      <span data-ops><span class="ico">✎</span><span class="ico">✕</span></span>
+      <span data-ops-alt style="display:none"><span class="cd" data-cd style="color:var(--on-surface-var)">4s</span></span>
+      <button class="btn p" data-undo3 style="display:none">撤销</button>
+    </div>
+  </div>
+  <div class="tools">
+    <button class="btn bad" data-del>删除</button>
+    <button class="btn p" data-undo3>撤销</button>
+  </div>
+</div>
+
+<h2>三方案对照</h2>
+<table>
+  <tr><th>判据</th><th>A 矮占位条</th><th>B 原行压暗</th><th>C 行尾内联</th></tr>
+  <tr><td class="k">占位高度</td><td>48 → 32px（会让下方内容上移 16px 一点）</td><td>48px 不变（<b>完全不跳位</b>）</td><td>48px 不变</td></tr>
+  <tr><td class="k">可读性</td><td>“这里本来有一行、被删了”最明确</td><td>还能读到原内容（压暗）</td><td>原内容全亮，最不刺眼</td></tr>
+  <tr><td class="k">撤销入口</td><td>占位条内</td><td>原「✕」的位置</td><td>行尾（拇指最顺）</td></tr>
+  <tr><td class="k">反转对象</td><td>高度 + 内容一起展回</td><td>透明度/删除线 + 操作区一起恢复</td><td>只恢复操作区</td></tr>
+  <tr><td class="k">风险</td><td>列表会跳 16px；行本身要不可点</td><td>“已删除”的行还占着原高，长列表里会让人以为还在</td><td>行仍可点（跳转），要用视觉把“已删”说清</td></tr>
+</table>
+
+<h2>要你先拍两件事</h2>
+<div class="warn">
+  <b>① 撤回窗口的可见性（这个决定改法，不是纯视觉）</b><br>
+  现在的浮层是全局可见的：标记删了以后，你收起面板、滚到别处也看得到「撤销」。改成行内占位后，<b>那行不在视口里就看不见撤销</b>。<br>
+  三种处理：<b>(a)</b> 复用现有“自动滚到该行”机制（面板里的反馈行已经有这套逻辑）；<b>(b)</b> 面板收起时自动展开所属分组并滚过去；<b>(c)</b> 行内占位 + 保留一条极简浮层兜底。
+</div>
+<div class="ok">
+  <b>② 占位时长与到点行为</b><br>
+  标记：现在 4 秒（已改成显式 Short）。循环/视频：3.5 秒。<br>
+  到点后我倾向：<b>占位条自身收回（高度→0）后再落数据</b>——这样“撤销窗口”和“视觉消失”是同一刻，不会出现“看不见了但还能点”。
+</div>
+
+<h2>适用面（我按现有删除路径逐个对过）</h2>
+<ul>
+  <li><b>标记行</b>（检查与分析页，<span class="mono">MarkerRowHeight = 48.dp</span>）：删后行还在原位变成占位条；撤销把标记插回原索引 → 原位展开；到点后真删。</li>
+  <li><b>循环预设行</b>（控制面板「同步」卡）：同上；现在的「反馈行 + 3.5s 暂存」可以退化成行内占位。</li>
+  <li><b>视频列表行</b>（面板「视频列表」卡，行高 48dp）：同上；注意删除会牵动槽位/播放器，占位期间该行所有控件必须 <span class="mono">enabled=false</span>。</li>
+  <li><b>「已恢复上次播放状态」气泡</b>：<b>不适合</b>——它是“回到上次播放位置”这件事本身，没有可占的行；保留浮层。</li>
+</ul>
+
+<p class="lead" style="margin-top:14px">说明：本页只是原型，动画用 CSS 近似（Compose 侧会走 <span class="mono">expandVertically/shrinkVertically</span> + 与已实现的「反向收回」同一批时长；减动效一律 <span class="mono">snap()</span>）。颜色为近似 token。</p>
+
+<script>
+(function(){
+  const snap = document.getElementById('rm');
+  snap.addEventListener('change',()=>document.body.classList.toggle('snap',snap.checked));
+
+  function wire(root, opts){
+    const row = root.querySelector('[data-row]');
+    const holder = opts.holder ? root.querySelector('[data-holder]') : null;
+    const track = root.querySelector('[data-track]');
+    const cd = root.querySelector('[data-cd]');
+    let timer = null, left = 4;
+
+    function clear(){ if(timer){clearInterval(timer);timer=null;} }
+    function startCountdown(){
+      left = 4; if(cd) cd.textContent = left + 's';
+      if(track){ track.style.transition='none'; track.style.width='100%';
+        requestAnimationFrame(()=>{ track.style.transition='width 4000ms linear'; track.style.width='0%'; }); }
+      clear();
+      timer = setInterval(()=>{ left--; if(cd) cd.textContent = Math.max(left,0)+'s'; if(left<=0){ clear(); expire(); } },1000);
+    }
+    function collapse(){                       // 删除：A 收行高；B/C 保持行高、只换内容
+      if(!opts.ghost && !opts.inline){ row.style.height = '0px'; row.style.opacity = '0'; }
+      if(holder){ holder.style.height = '0px'; requestAnimationFrame(()=>{ holder.classList.add('on'); holder.style.height='32px'; }); }
+      startCountdown();
+    }
+    function restore(){                        // 撤销：占位条收掉 → 行原地展开回去
+      clear();
+      if(holder){ holder.classList.remove('on'); holder.style.height='0px'; }
+      requestAnimationFrame(()=>{ row.style.height = opts.rowH; row.style.opacity='1';
+        row.querySelector('[data-line]')?.classList.remove('fake'); });
+      opts.onRestore && opts.onRestore();
+    }
+    function expire(){                         // 到点：占位条自身收回，数据真删（行离场）
+      if(holder){ holder.classList.remove('on'); holder.style.height='0px'; }
+      if(opts.ghost || opts.inline){ row.style.height='0px'; row.style.opacity='0'; }
+      if(opts.onExpire) opts.onExpire();
+    }
+    opts.onInit && opts.onInit({collapse,restore,expire});
+  }
+
+  // A：矮占位条
+  (function(){
+    const A = document.getElementById('A'); const api = {};
+    wire(A,{ rowH:'48px', holder:true, onInit:a=>Object.assign(api,a) });
+    A.querySelector('[data-del]').onclick = api.collapse;
+    A.querySelector('[data-undo]').onclick = api.restore;
+  })();
+
+  // B：原行压暗
+  (function(){
+    const B = document.getElementById('B'); const api={};
+    wire(B,{ rowH:'48px', ghost:true, onInit:a=>Object.assign(api,a) });
+    const line = B.querySelector('.line');
+    line.setAttribute('data-line','');
+    const alt = B.querySelector('[data-alt]');
+    B.querySelector('[data-del]').onclick = ()=>{ line.style.display='none'; alt.style.display='flex'; api.collapse(); };
+    B.querySelector('[data-undo2]').onclick = ()=>{ alt.style.display='none'; line.style.display='flex'; api.restore(); };
+  })();
+
+  // C：行尾内联
+  (function(){
+    const C = document.getElementById('C'); const api={};
+    wire(C,{ rowH:'48px', inline:true, onInit:a=>Object.assign(api,a),
+             onExpire:()=>{ C.querySelector('[data-ops]').style.display='none'; },
+             onRestore:()=>{} });
+    const ops = C.querySelector('[data-ops]'), opsAlt = C.querySelector('[data-ops-alt]'), undo = C.querySelector('[data-undo3]');
+    C.querySelector('[data-del]').onclick = ()=>{ ops.style.display='none'; opsAlt.style.display='inline'; undo.style.display='inline'; api.collapse(); };
+    C.querySelector('[data-undo3]').onclick = ()=>{ ops.style.display='inline'; opsAlt.style.display='none'; undo.style.display='none'; api.restore(); };
+  })();
+})();
+</script>
+</body>
+</html>
