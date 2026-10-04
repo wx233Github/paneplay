@@ -149,10 +149,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -209,6 +209,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -248,10 +249,14 @@ import com.guanlan.compare.playback.GestureZone
 import com.guanlan.compare.playback.GestureZonePolicy
 import com.guanlan.compare.ui.theme.MediaTokens
 import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.guanlan.compare.ui.theme.needsUndoTipHost
 import com.guanlan.compare.ui.theme.rememberReducedMotion
+import com.guanlan.compare.ui.theme.rememberUndoTipVisible
 import com.guanlan.compare.ui.theme.scrollFadeMask
 import com.guanlan.compare.ui.theme.Spacing
 import com.guanlan.compare.ui.theme.TopLevelSnackbarHost
+import com.guanlan.compare.ui.theme.undoTipEnter
+import com.guanlan.compare.ui.theme.undoTipExit
 import com.guanlan.compare.ui.theme.ThemeMode
 import com.guanlan.compare.playback.InspectionSettings
 import com.guanlan.compare.playback.StepMode
@@ -505,6 +510,14 @@ fun CompareScreen(
     onToggleHidden: (videoId: String) -> Unit = {},
     /** 删除某一路（有撤回窗口，过期才真正释放与清数据）。 */
     onDeleteVideo: (videoId: String) -> Unit = {},
+    /**
+     * 已进入行内撤销占位、尚未落地的视频（id 形如 `video-N`）。
+     *
+     * 窗口内列表数据**一动不动**：行数、编号、同框路数都不变，撤销只是把 id 从暂存里摘掉。
+     */
+    pendingVideoDeletes: Set<String> = emptySet(),
+    /** 行内占位条「撤销」：仅摘掉暂存，不触发删除落地 */
+    onUndoVideoDelete: (videoId: String) -> Unit = {},
     /** 点加号补路（多选）。 */
     onAddVideos: () -> Unit = {},
     /** 任一路在播（异步档下与「全局播放意图」不同）；工具条隐藏与图标读它，避免与逐路起播/暂停脱节 */
@@ -593,6 +606,14 @@ fun CompareScreen(
     onToggleLoop: (Int) -> Unit,
     onDeleteLoop: (Int) -> Unit,
     onClearLoop: () -> Unit,
+    /** 已进入行内撤销占位、尚未落地的循环预设（按实例身份匹配） */
+    pendingLoopDeletes: List<com.guanlan.compare.session.LoopRange> = emptyList(),
+    /** 行内占位条「撤销」：只恢复，不触发删除落地 */
+    onUndoLoopDelete: (com.guanlan.compare.session.LoopRange) -> Unit = {},
+    /** 整卡「清除全部预设并退出循环」的待清空条数（0 = 无暂存）；N 取自宿主快照 */
+    pendingLoopClearCount: Int,
+    /** 整卡矮条「撤销」：丢快照，列表区恢复原样 */
+    onUndoLoopClear: () -> Unit,
     onUpdateLoop: (Int, com.guanlan.compare.session.LoopRange) -> Unit = { _, _ -> },
     onReferenceSourceChange: (String) -> Unit,
     offsetsMs: Map<String, Long>,
@@ -607,10 +628,6 @@ fun CompareScreen(
     inspectionPositionMs: Long,
     statusMessage: String?,
     onDismissStatus: () -> Unit,
-    /** 当前状态条是否带动作（D-08 标记撤销）；null 表示无动作。 */
-    snackbarActionLabel: String? = null,
-    /** Snackbar 结束回调：performed=true 表示用户点了动作（撤销）。 */
-    onSnackbarResult: (Boolean) -> Unit = {},
     /** 回到上次播放状态撤销气泡：秒数倒计时，0 不显示 */
     resumeUndoSeconds: Int = 0,
     onResumeUndo: () -> Unit = {},
@@ -637,6 +654,10 @@ fun CompareScreen(
     /** 检查页在**冻结位置**建标记；位置由检查页回传（与工作区那条共用同一套标记存储与撤销逻辑） */
     onAddMarkerAtPosition: (Long) -> Unit,
     onDeleteMarker: (Int) -> Unit,
+    /** 已进入行内撤销占位、尚未落地的标记（按实例身份匹配） */
+    pendingMarkerDeletes: List<com.guanlan.compare.session.ObservationMarker> = emptyList(),
+    /** 行内占位条「撤销」：只恢复，不触发删除落地 */
+    onUndoMarkerDelete: (com.guanlan.compare.session.ObservationMarker) -> Unit = {},
     onUpdateMarkerNote: (Int, String) -> Unit,
     onSeekMarker: (Long) -> Unit,
     /** 手势开关；不可给默认值：漏传会静默拿默认配置（漏传必须编译失败）。视频表面仍在工作区里 */
@@ -657,8 +678,15 @@ fun CompareScreen(
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
-            val result = snackbarHostState.showSnackbar(it, actionLabel = snackbarActionLabel)
-            onSnackbarResult(result == SnackbarResult.ActionPerformed)
+            // 时长必须显式给 Short（≈4s）：M3 在 actionLabel 非空时**默认走 Indefinite**，
+            // 带「撤销」的提示会永不自动消失（1.4.0 字节码核实；design-log 记的「默认 4 秒」与
+            // 实际行为不符，已按 4 秒对齐）。
+            // ⚠ D-08 标记撤销的入口已移到标记行内的占位条，这里不再传 actionLabel；时长仍显式给
+            // Short，不依赖 M3 默认值（默认值随版本变，且带动作时会切 Indefinite）。
+            snackbarHostState.showSnackbar(
+                it,
+                duration = SnackbarDuration.Short,
+            )
             onDismissStatus()
         }
     }
@@ -675,6 +703,8 @@ fun CompareScreen(
             canDeleteVideo = canDeleteVideo,
             onToggleHidden = onToggleHidden,
             onDeleteVideo = onDeleteVideo,
+            pendingVideoDeletes = pendingVideoDeletes,
+            onUndoVideoDelete = onUndoVideoDelete,
             onAddVideos = onAddVideos,
             stepMs = stepMs,
             stepMode = stepMode,
@@ -698,6 +728,10 @@ fun CompareScreen(
             onToggleLoop = onToggleLoop,
             onDeleteLoop = onDeleteLoop,
             onClearLoop = onClearLoop,
+            pendingLoopDeletes = pendingLoopDeletes,
+            onUndoLoopDelete = onUndoLoopDelete,
+            pendingLoopClearCount = pendingLoopClearCount,
+            onUndoLoopClear = onUndoLoopClear,
             onUpdateLoop = onUpdateLoop,
             panelMessage = panelMessage,
             panelMessageAction = panelMessageAction,
@@ -1105,6 +1139,8 @@ fun CompareScreen(
                     markers = markers,
                     onAddMarkerAtPosition = onAddMarkerAtPosition,
                     onDeleteMarker = onDeleteMarker,
+                    pendingMarkerDeletes = pendingMarkerDeletes,
+                    onUndoMarkerDelete = onUndoMarkerDelete,
                     onUpdateMarkerNote = onUpdateMarkerNote,
                     onSeekMarker = onSeekMarker,
                     onSaveObservation = onSaveObservation,
@@ -1113,39 +1149,14 @@ fun CompareScreen(
     }
     }
     // UI-21：窗口级顶层通知，浮在弹窗之上（基准 z-index 40）
-    TopLevelSnackbarHost(snackbarHostState, bottomOffset = ToolbarFootprint + 8.dp)
-    // 回到上次播放状态的撤销气泡：5 秒倒计时自动消失（专用气泡，不挤 statusMessage 链）。
-    // 底部避让同样只能走 Popup 自身的 offset：写成内容 padding 会把胶囊那片也圈进窗口，
-    // 提示在屏时工具条既不能滑也不能点（真机已复现）。
-    if (resumeUndoSeconds > 0) {
-        val liftPx = with(LocalDensity.current) { (ToolbarFootprint + 8.dp).roundToPx() }
-        Popup(alignment = Alignment.BottomCenter, offset = IntOffset(0, -liftPx)) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.96f),
-                modifier = Modifier.clickable { onDismissResumeUndo() },
-            ) {
-                Row(
-                    Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "已恢复上次播放状态",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.inverseOnSurface,
-                    )
-                    Text(
-                        " ${resumeUndoSeconds}s",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.7f),
-                    )
-                    TextButton(onClick = onResumeUndo) {
-                        Text("撤销", color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-        }
-    }
+    TopLevelSnackbarHost(snackbarHostState, bottomOffset = ToolbarFootprint + 16.dp)
+    // 回到上次播放状态的撤销气泡：5 秒倒计时自动消失（专用气泡，不挤 statusMessage 链）
+    ResumeUndoBubble(
+        seconds = resumeUndoSeconds,
+        bottomOffset = ToolbarFootprint + 16.dp,
+        onUndo = onResumeUndo,
+        onDismiss = onDismissResumeUndo,
+    )
     // 控制面板浮层（三 layout 统一主窗口浮层，不用 Dialog：面板与工具条分属两个窗口
     // 坐标/inset 不可对齐（真机缝隙）、Dialog 自带 dim 变暗——同树后 padding 语义一致、
     // 背景不暗）：SHORT/DESKTOP 右锚贴合工具条列；MOBILE 底部贴边为 bottom sheet
@@ -4132,4 +4143,73 @@ private inline fun <T> timedCoords(block: () -> T): T {
     com.guanlan.compare.diagnostics.RecompositionProbe
         .recordTime("coords", System.nanoTime() - startedAt)
     return result
+}
+
+/**
+ * 「已恢复上次播放状态」撤销气泡（5 秒倒计时，独成一路、不挤 `statusMessage` 链）。
+ *
+ * 底部避让只能走 **Popup 自身的 offset**：写成内容 padding 会把底部胶囊那片也圈进窗口，
+ * 提示在屏时工具条既不能滑也不能点（真机已复现）。
+ *
+ * 进出场与顶层 Snackbar 同源（从底升起 ↔ 反向落回，见 `ui/theme/Motion.kt`）：
+ * `seconds` 归零即开始退场，宿主留到退场跑完才拆、退场帧沿用上一条非零读数；
+ * **退场期不可点**——窗口已经关了，那一下再点「撤销」会平白 seek 回开头、
+ * 点气泡本体也会白收一次。
+ *
+ * @param seconds 剩余秒数；`<= 0` 表示已收起（此时只画退场帧）
+ * @param bottomOffset 底部避让（对比页传工具条胶囊脚位）
+ * @param onUndo 点「撤销」：回到开头并暂停
+ * @param onDismiss 点气泡本体：只收起提示，不撤销
+ */
+@Composable
+internal fun ResumeUndoBubble(
+    seconds: Int,
+    bottomOffset: Dp,
+    onUndo: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val state = rememberUndoTipVisible(seconds > 0)
+    if (!state.needsUndoTipHost()) return
+    val liftPx = with(LocalDensity.current) { bottomOffset.roundToPx() }
+    val interactable = seconds > 0
+    Popup(alignment = Alignment.BottomCenter, offset = IntOffset(0, -liftPx)) {
+        AnimatedVisibility(
+            visibleState = state,
+            enter = undoTipEnter(),
+            exit = undoTipExit(),
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.clickable(enabled = interactable) { onDismiss() },
+            ) {
+                Row(
+                    Modifier.height(48.dp).padding(start = 16.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "已恢复上次播放状态",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    // ⚠ 不再显示秒数读数、也不再用 M3 `TextButton`：TextButton 最小高 48dp 会把气泡顶到 56dp；
+                    // 这里自绘可点文本（视觉只有文字，命中高度＝气泡的 48dp ≥44dp）。
+                    Box(
+                        Modifier.fillMaxHeight()
+                            .clickable(enabled = interactable) { onUndo() }
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "撤销",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

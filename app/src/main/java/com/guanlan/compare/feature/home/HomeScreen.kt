@@ -69,8 +69,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import com.guanlan.compare.feature.compare.UndoPlaceholderSlot
 import com.guanlan.compare.feature.compare.WorkspaceLayout
 import com.guanlan.compare.ui.theme.TopLevelSnackbarHost
 import com.guanlan.compare.ui.theme.ThemeMode
@@ -88,7 +87,15 @@ fun HomeScreen(
     onSelectVideos: () -> Unit,
     sessions: List<ComparisonSession>,
     onRestoreRecentSession: (ComparisonSession) -> Unit,
-    onDeleteSession: (ComparisonSession) -> Unit,
+    /**
+     * 行菜单点「删除」：**只请求**，宿主先让该行进入 3.5 秒行内撤销占位，到点才真正落地。
+     * 本页不再有确认弹窗——撤销入口就是那一行原位收成的矮条。
+     */
+    onRequestSessionDelete: (ComparisonSession) -> Unit,
+    /** 该行已进入撤销占位、尚未落地（宿主暂存态的原样）；窗口内行**留在原位**且不可点 */
+    pendingSessionDeleteIds: Set<String>,
+    /** 行内矮条「撤销」：恢复到原样，不触发删除落地 */
+    onUndoSessionDelete: (ComparisonSession) -> Unit,
     onRenameSession: (ComparisonSession, String) -> Unit,
     /** 视频表面手势开关（设置页「手势」分组）；不可给默认值：漏传必须编译失败 */
     statusMessage: String?,
@@ -143,8 +150,12 @@ fun HomeScreen(
                     Box(Modifier.animateItem()) {
                         ProjectRow(
                             session,
+                            // 占位期行数、行序、行高都不变：列表数据从未改动（落地要等窗口走满），
+                            // 变的只是这一行的渲染形态——原行淡出、矮条叠在同一槽位里。
+                            pendingDelete = session.id in pendingSessionDeleteIds,
                             onOpen = { onRestoreRecentSession(session) },
-                            onDelete = { onDeleteSession(session) },
+                            onRequestDelete = { onRequestSessionDelete(session) },
+                            onUndoDelete = { onUndoSessionDelete(session) },
                             onRename = { name -> onRenameSession(session, name) },
                         )
                     }
@@ -223,50 +234,66 @@ private fun SessionsHeading() {
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 private fun ProjectRow(
     session: ComparisonSession,
+    /** 已进入撤销占位：本行收成矮条，且整行不可点（打开 / 长按菜单 / 改名一并关掉） */
+    pendingDelete: Boolean,
     onOpen: () -> Unit,
-    onDelete: () -> Unit,
+    onRequestDelete: () -> Unit,
+    onUndoDelete: () -> Unit,
     onRename: (String) -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     var renameVisible by remember { mutableStateOf(false) }
-    var deleteVisible by remember { mutableStateOf(false) }
     var name by remember(session.id, session.name) { mutableStateOf(session.name) }
-    Column(Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { menuExpanded = true })) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+    // 行内撤销占位槽位：高度恒 48dp，删除时原行只原地平移+淡出、矮条叠进同一槽位，上下行逐像素不动。
+    // 删除**不再有确认弹窗**（`deleteVisible` 已删）：点「删除」只请求，撤销入口就是这一行原位收成的矮条。
+    UndoPlaceholderSlot(
+        deleted = pendingDelete,
+        placeholderText = "已删除会话",
+        onUndo = onUndoDelete,
+    ) { interactable ->
+        Column(
+            Modifier.fillMaxWidth().combinedClickable(
+                enabled = interactable,
+                onClick = onOpen,
+                onLongClick = { menuExpanded = true },
+            ),
         ) {
-            ProjectThumbnail(session)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    session.name,
-                    // 行内强调位用 titleSmall（14sp/Medium），不给正文打 Bold
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    // 「路数」= **活跃路数**（总槽数减已删除槽）：删除不压缩 videoUris，
-                    // 直接显示 videoUris.size 会让删掉一路后项目页路数不变（用户报障）。
-                    // 隐藏是临时态、不入档，故不计入。
-                    "${session.activeVideoCount} 路 · ${session.markers.size} 个标记 · ${SessionPresentation.lastOpenedAt(session.updatedAtMs)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ProjectThumbnail(session)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        session.name,
+                        // 行内强调位用 titleSmall（14sp/Medium），不给正文打 Bold
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        // 「路数」= **活跃路数**（总槽数减已删除槽）：删除不压缩 videoUris，
+                        // 直接显示 videoUris.size 会让删掉一路后项目页路数不变（用户报障）。
+                        // 隐藏是临时态、不入档，故不计入。
+                        "${session.activeVideoCount} 路 · ${session.markers.size} 个标记 · ${SessionPresentation.lastOpenedAt(session.updatedAtMs)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(Icons.Default.PlayArrow, "打开会话", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             }
-            Icon(Icons.Default.PlayArrow, "打开会话", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
-        if (menuExpanded) {
-            ModalBottomSheet(onDismissRequest = { menuExpanded = false }) {
-                Text("会话操作", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(24.dp, 8.dp))
-                TextButton(onClick = { menuExpanded = false; renameVisible = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text("重命名", modifier = Modifier.fillMaxWidth()) }
-                TextButton(onClick = { menuExpanded = false; deleteVisible = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text("删除", modifier = Modifier.fillMaxWidth()) }
-                Spacer(Modifier.height(24.dp))
-            }
+    }
+    if (menuExpanded) {
+        ModalBottomSheet(onDismissRequest = { menuExpanded = false }) {
+            Text("会话操作", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(24.dp, 8.dp))
+            TextButton(onClick = { menuExpanded = false; renameVisible = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text("重命名", modifier = Modifier.fillMaxWidth()) }
+            TextButton(onClick = { menuExpanded = false; onRequestDelete() }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text("删除", modifier = Modifier.fillMaxWidth()) }
+            Spacer(Modifier.height(24.dp))
         }
     }
     if (renameVisible) {
@@ -277,16 +304,6 @@ private fun ProjectRow(
             text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
             confirmButton = { TextButton(onClick = { onRename(name); renameVisible = false }) { Text("保存") } },
             dismissButton = { TextButton(onClick = { renameVisible = false }) { Text("取消") } },
-        )
-    }
-    if (deleteVisible) {
-        AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            onDismissRequest = { deleteVisible = false },
-            title = { Text("删除会话？") },
-            text = { Text("此操作会删除该会话的本地配置，原始视频不会被删除。") },
-            confirmButton = { TextButton(onClick = { onDelete(); deleteVisible = false }) { Text("删除") } },
-            dismissButton = { TextButton(onClick = { deleteVisible = false }) { Text("取消") } },
         )
     }
 }

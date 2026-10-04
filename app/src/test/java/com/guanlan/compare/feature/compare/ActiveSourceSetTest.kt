@@ -103,8 +103,21 @@ class ActiveSourceSetTest {
             )
         }
         assertTrue(
-            "inactiveSlots 必须同时含隐藏与已删除两类槽",
-            src.contains("removedSlots.value + hiddenSlots.value"),
+            "inactiveSlots 必须同时含隐藏、已删除与**撤销窗口内已当帧移出画面的暂存删除**三类槽：" +
+                "少了第三类就会出现「播放已停、画面已少一路，却仍算活跃路」的自相矛盾" +
+                "（就绪判定等它 READY、播完判定等它 ENDED → 卡死）",
+            src.contains("removedSlots.value + hiddenSlots.value + pendingVideoDeletes"),
+        )
+        assertTrue(
+            "「当帧少一路」必须在**画面路数**与**画面装配**上同时生效：`activeVideoCount` 的 removed 要并入" +
+                "pendingVideoDeletes，`videos` 的过滤条件也要排除它——只改一处，路数与画面格子就对不上",
+            Regex("""removed = removedSlots\.value \+ pendingVideoDeletes""").containsMatchIn(src) &&
+                Regex("""it !in pendingVideoDeletes""").containsMatchIn(src),
+        )
+        assertTrue(
+            "禁止第二份「再减掉暂存数」的有效路数（如 `activeVideoCount - pendingVideoDeletes.size`）：" +
+                "暂存删除已在 activeVideoCount 里减过一次，再减一次就是双减、按钮过早变灰",
+            !src.contains("effectiveActiveVideoCount") && !src.contains("- pendingVideoDeletes.size"),
         )
     }
 }

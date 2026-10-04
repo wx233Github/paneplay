@@ -1,9 +1,20 @@
 package com.guanlan.compare.ui.theme
 
 import android.provider.Settings
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
 
 /** Android 没有跨版本稳定的 Compose reduced-motion token，使用系统动画缩放作为原生信号。 */
 @Composable
@@ -22,4 +33,71 @@ fun rememberReducedMotion(): Boolean {
             ) <= 0f
         }.getOrDefault(false)
     }
+}
+
+/**
+ * 撤销类**底部浮层**（顶层 Snackbar、恢复状态气泡）的升降运动唯一实现：
+ * 从底升起入场、反向落回退场；退场跑完才允许宿主拆窗口（见 [needsUndoTipHost]）。
+ *
+ * 为什么不是 `MaterialTheme.motionScheme.fastSpatialSpec()`（更"正确"的调用法）：
+ * 本项目解析到的 material3（1.4.0）里 `motionScheme` 访问器与 `MotionSchemeKeyTokens`
+ * 都是 `internal`，业务代码取不到（实测编译失败）。故与 `CompareScreen.RecordKeyColorSpec`
+ * 同法：引用官方 token **数值**并注明出处，上游转公开后可直接换成 API 调用。
+ *
+ * 取值来源 `androidx.compose.material3.tokens.ExpressiveMotionTokens`（反编译核对）：
+ *   FastSpatial = damping 0.6 / stiffness 800  ← 位移（spatial 类允许 overshoot）
+ *   FastEffects = damping 1.0 / stiffness 3800 ← 透明度（effects 类不允许 overshoot）
+ */
+private val UndoTipLiftSpec: FiniteAnimationSpec<IntOffset> =
+    spring(dampingRatio = 0.6f, stiffness = 800f)
+
+/** 见 [UndoTipLiftSpec]：淡入淡出走 FastEffects（临界阻尼、不 overshoot）。 */
+internal val UndoTipFadeSpec: FiniteAnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 3800f)
+
+/**
+ * 见 [UndoTipLiftSpec]：**同一组** FastSpatial 数值（damping 0.6 / stiffness 800，出处
+ * `ExpressiveMotionTokens`），供 Float 型位移使用——行内撤销占位条的「原行上移淡出 / 矮条下落就位」
+ * 是像素位移（`animateFloatAsState` 的 0→1 进度），喂不进 `FiniteAnimationSpec<IntOffset>`，
+ * 故在此同源补一份 Float 形态，**不新增第二份数值**。
+ */
+internal val UndoTipShiftSpec: FiniteAnimationSpec<Float> =
+    spring(dampingRatio = 0.6f, stiffness = 800f)
+
+/**
+ * 浮层可见性状态：入/退场动画跑完才算落定。
+ *
+ * ⚠ 宿主（`Popup`）不能只看数据是否为空——数据置空当帧就拆窗口的话，退场动画永远不播
+ * （这正是改前「柔和出现、硬切消失」的成因）。判据用 [needsUndoTipHost]。
+ */
+@Composable
+internal fun rememberUndoTipVisible(visible: Boolean): MutableTransitionState<Boolean> {
+    val state = remember { MutableTransitionState(false) }
+    state.targetState = visible
+    return state
+}
+
+/** 宿主是否仍需存在：显示中、入场中、退场中皆 true；退场跑完转 false（此时才可拆窗口）。 */
+internal fun MutableTransitionState<Boolean>.needsUndoTipHost(): Boolean = currentState || targetState
+
+/** 入场：从底升起 + 淡入；减动效走 [snap]（当帧到位，且过渡会正常收尾）。 */
+@Composable
+internal fun undoTipEnter(): EnterTransition = if (rememberReducedMotion()) {
+    slideInVertically(snap()) { it } + fadeIn(snap())
+} else {
+    slideInVertically(UndoTipLiftSpec) { it } + fadeIn(UndoTipFadeSpec)
+}
+
+/**
+ * 退场：反向落回底部 + 淡出；减动效走 [snap]。
+ *
+ * ⚠ 减动效**不能**用 `ExitTransition.None`：`visibleState` 版 `AnimatedVisibility` 在「零动画」下
+ * 过渡永不结束（实测 `currentState` 恒 true，探针跑过 1.2 秒仍不翻），[needsUndoTipHost] 就一直为
+ * true——宿主永远拆不掉，真机上等于留着一个吞触摸的空窗口。`snap()` 同样当帧到位，
+ * 但过渡会正常收尾（与面板 `animateContentSize` 的减动效写法同源）。
+ */
+@Composable
+internal fun undoTipExit(): ExitTransition = if (rememberReducedMotion()) {
+    slideOutVertically(snap()) { it } + fadeOut(snap())
+} else {
+    slideOutVertically(UndoTipLiftSpec) { it } + fadeOut(UndoTipFadeSpec)
 }

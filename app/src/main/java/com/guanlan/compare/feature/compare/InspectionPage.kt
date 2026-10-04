@@ -74,6 +74,7 @@ import com.guanlan.compare.playback.PerformanceSessionState
 import com.guanlan.compare.playback.PlaybackTelemetry
 import com.guanlan.compare.playback.SourceRole
 import com.guanlan.compare.playback.SyncTelemetry
+import com.guanlan.compare.session.ObservationMarker
 import com.guanlan.compare.ui.theme.ChoicePillGroup
 import com.guanlan.compare.ui.theme.ChoicePillItem
 import com.guanlan.compare.ui.theme.Spacing
@@ -148,7 +149,12 @@ internal fun InspectionPage(
     markers: List<com.guanlan.compare.session.ObservationMarker>,
     /** 在**冻结位置**建标记：位置由本页回传，存储/反馈/撤销复用 MainActivity 那套 */
     onAddMarkerAtPosition: (Long) -> Unit,
+    /** 点「删除标记」：**请求**删除，宿主先进入 3.5 秒行内撤销占位，到点才真正落地 */
     onDeleteMarker: (Int) -> Unit,
+    /** 已进入撤销占位、尚未落地的标记；按**实例身份**匹配 */
+    pendingMarkerDeletes: List<ObservationMarker> = emptyList(),
+    /** 行内占位条「撤销」：恢复到原位置，不触发删除落地 */
+    onUndoMarkerDelete: (ObservationMarker) -> Unit = {},
     onUpdateMarkerNote: (Int, String) -> Unit,
     onSeekMarker: (Long) -> Unit,
     onSaveObservation: () -> Unit,
@@ -316,23 +322,34 @@ internal fun InspectionPage(
                         }
                         Column(Modifier.fillMaxWidth()) {
                             rows.forEachIndexed { rowIndex, (index, marker) ->
-                                if (editingMarker?.first == index) {
-                                    MarkerEditRow(
-                                        positionMs = marker.positionMs,
-                                        initialNote = marker.note,
-                                        onCommit = { note ->
-                                            onUpdateMarkerNote(index, note)
-                                            editingMarker = null
-                                        },
-                                    )
-                                } else {
-                                    MarkerRow(
-                                        positionMs = marker.positionMs,
-                                        note = marker.note,
-                                        onSeek = { onSeekMarker(marker.positionMs) },
-                                        onEditNote = { editingMarker = index to marker.note },
-                                        onDelete = { onDeleteMarker(index) },
-                                    )
+                                // 是否已进入撤销占位：按**实例身份**匹配（`===`），同内容的另一条不串台
+                                val pendingDelete = pendingMarkerDeletes.any { it === marker }
+                                // 行内撤销占位槽位：删除后原行向上平移淡出、矮条叠在同一槽位里，
+                                // 高度不变（上下行逐像素不动）
+                                UndoPlaceholderSlot(
+                                    deleted = pendingDelete,
+                                    placeholderText = "已删除标记",
+                                    onUndo = { onUndoMarkerDelete(marker) },
+                                ) { interactable ->
+                                    if (editingMarker?.first == index && interactable) {
+                                        MarkerEditRow(
+                                            positionMs = marker.positionMs,
+                                            initialNote = marker.note,
+                                            onCommit = { note ->
+                                                onUpdateMarkerNote(index, note)
+                                                editingMarker = null
+                                            },
+                                        )
+                                    } else {
+                                        MarkerRow(
+                                            positionMs = marker.positionMs,
+                                            note = marker.note,
+                                            interactable = interactable,
+                                            onSeek = { onSeekMarker(marker.positionMs) },
+                                            onEditNote = { editingMarker = index to marker.note },
+                                            onDelete = { onDeleteMarker(index) },
+                                        )
+                                    }
                                 }
                                 if (rowIndex != rows.lastIndex) {
                                     HorizontalDivider(
@@ -707,17 +724,22 @@ internal fun formatMarkerTime(positionMs: Long): String {
  *
  * 整行可点＝跳到该位置；备注自己那一层可点＝就地编辑（内层优先，不会误触跳转）。
  * 备注空时显示灰字「未命名」——不写默认备注，也不沿用上一条（否则导出证据时容易被当成事实）。
+ *
+ * @param interactable 该行是否处于可交互态；进入撤销占位时传 false，行内跳转/编辑/删除三处点击
+ *   **全部关闭**（`enabled = false` 后语义上标 Disabled，且不再消费点击）
  */
 @Composable
 private fun MarkerRow(
     positionMs: Long,
     note: String,
+    interactable: Boolean,
     onSeek: () -> Unit,
     onEditNote: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = MarkerRowHeight).clickable(onClick = onSeek),
+        Modifier.fillMaxWidth().heightIn(min = MarkerRowHeight)
+            .clickable(enabled = interactable, onClick = onSeek),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MarkerTimecode(positionMs)
@@ -725,7 +747,7 @@ private fun MarkerRow(
             note.ifBlank { MarkerNotePlaceholder },
             Modifier
                 .weight(1f)
-                .clickable(onClick = onEditNote)
+                .clickable(enabled = interactable, onClick = onEditNote)
                 .padding(start = 8.dp, end = 4.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -737,10 +759,10 @@ private fun MarkerRow(
             },
         )
         // 「跳转」用文字按钮：一行里放两枚无字图标时，◎（定位）与 ✕（关闭）都要靠猜
-        TextButton(onClick = onSeek) {
+        TextButton(onClick = onSeek, enabled = interactable) {
             Text("跳转", style = MaterialTheme.typography.labelLarge)
         }
-        IconButton(onClick = onDelete) {
+        IconButton(onClick = onDelete, enabled = interactable) {
             Icon(
                 Icons.Default.Delete,
                 "删除标记",

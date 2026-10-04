@@ -57,6 +57,7 @@ import com.guanlan.compare.feature.compare.InspectionSessionState
 import com.guanlan.compare.feature.compare.PairOrientation
 import com.guanlan.compare.feature.compare.LoopRecordingPhase
 import com.guanlan.compare.feature.compare.LoopRecordingPolicy
+import com.guanlan.compare.feature.compare.UndoPlaceholderWindowMs
 import com.guanlan.compare.feature.home.HomeScreen
 import com.guanlan.compare.analysis.FramePair
 import com.guanlan.compare.analysis.FramePairExtractor
@@ -281,15 +282,57 @@ class MainActivity : ComponentActivity() {
      * 当前**画面路**数量（活跃路数）：路数上下限的**唯一**判据。
      *
      * 隐藏与删除都会减少它；隐藏不改变「视频列表」行数，删除才减。
+     *
+     * ⚠ 撤销窗口内已暂存删除的路（[pendingVideoDeletes]）**也算在里面**：本窗口的播放语义是
+     * 「点删除当帧就停播并移出画面」（与改造前逐条等价），那一路当帧已经不在画面里，所以它必须
+     * 立刻从路数里减掉——上限/下限按钮也就同步变灰/复亮。**不存在**第二份「再减掉暂存数」的
+     * 有效路数：那会把同一路减两次，按钮过早变灰。
      */
     internal val activeVideoCount: Int
         get() = VideoSlotPolicy.activeCount(
-            removed = removedSlots.value,
+            removed = removedSlots.value + pendingVideoDeletes,
             hidden = hiddenSlots.value,
             count = selectedUris.size,
         )
-    /** 删除标记撤销（D-08）：暂存被删标记与位置，Snackbar 动作或过期时清理。 */
-    private var markerUndoPending by mutableStateOf<Pair<Int, com.guanlan.compare.session.ObservationMarker>?>(null)
+
+    /**
+     * 行内撤销占位条的两份暂存（撤销入口在列表行内，不再走 Snackbar / 面板反馈行）。
+     *
+     * 窗口内数据**原封不动**（不真删），只有 3.5 秒窗口走满才落地（[commitLoopDelete] /
+     * [commitMarkerDelete]）——所以「撤销」＝把该项从暂存里摘掉，无需恢复逻辑。
+     * 按**实例身份**匹配、不按下标：删一条不会串台到同参数的另一条。
+     */
+    private var pendingLoopDeletes by mutableStateOf<List<LoopRange>>(emptyList())
+    private var pendingMarkerDeletes by mutableStateOf<List<ObservationMarker>>(emptyList())
+    /**
+     * 「视频列表」行的待删暂存（身份序号）：与上面两份同范式（点删除 → 暂存 → 到点提交 / 撤销），
+     * 但**播放语义是改造前的原语义**——点垃圾桶当帧就 `stop()` 并移出画面（同框路数立刻少一路），
+     * 只是「视频列表」里那一行仍在原位显示矮占位条；[removedSlots] 与资源释放推迟到
+     * [UndoPlaceholderWindowMs] 窗口走满（[commitVideoDelete]）。
+     *
+     * 所以本集合是「**当帧已停用**」的一部分：它同时进 [inactiveSlots] 与 [activeVideoCount]，
+     * 画面、活跃路数、参考路改指、同步集合都当它已删（见 [requestVideoDelete] 的当帧段）。
+     * 撤销（[undoVideoDelete]）再把这一路沿既有的「停过又回来」路径放回画面（`reattachSource` +
+     * `prepare()`），行恢复原样、数据从未改动（[removedSlots] 全程不动）。
+     * 用 `Set<Int>`：身份唯一，天然去重。
+     */
+    private var pendingVideoDeletes by mutableStateOf<Set<Int>>(emptySet())
+    /**
+     * 项目库会话行的待删暂存（会话 id）：点「删除」只进这里——[sessionStore] 与
+     * [sessionRevision] 全程不动，所以首页那份 `homeSessions` 仍是原样（行留在原位、行数不变），
+     * 到点才由 [commitSessionDelete] 落地。
+     *
+     * 用 `Set<String>`：会话 id 唯一，天然去重；窗口内撤销＝把这个 id 摘掉（数据从未改动）。
+     */
+    private var pendingSessionDeletes by mutableStateOf<Set<String>>(emptySet())
+    /**
+     * 整卡「清除全部预设并退出循环」的撤销暂存：[loopRanges] 的**整体快照**（null = 无暂存）。
+     *
+     * 点清空**当帧不清空、不退出循环**——[loopRanges] / [activeLoopIndex] 原样不动，所以循环组
+     * 列表区被一条 32dp 矮条（文案「已清除 N 个循环预设」，N 取本快照条数）替代；到点才由
+     * [commitLoopClear] 真正清空并退出循环。窗口内撤销＝丢快照。
+     */
+    private var pendingLoopClear by mutableStateOf<List<LoopRange>?>(null)
     internal val offsetsMs = mutableStateMapOf<String, Long>()
     internal val videoMetadata = mutableStateMapOf<String, VideoMetadata>()
     internal val playbackTelemetry = mutableStateMapOf<String, PlaybackTelemetry>()
@@ -422,7 +465,7 @@ class MainActivity : ComponentActivity() {
 
     /** 控制面板内嵌反馈行：Snackbar 被面板 Sheet 遮挡，同步/循环等面板内操作反馈都走这里 */
     /**
-     * 面板反馈统一写入：不带撤销动作的反馈会作废未消费的撤销暂存。
+     * 面板反馈统一写入。
      *
      * [section] 是**归属组**，决定提示渲染在哪个折叠组内——每个写入点必须如实标注
      * （标错的后果是提示出现在别的组里，或该组收起时看不到）。
@@ -435,14 +478,127 @@ class MainActivity : ComponentActivity() {
         panelMessage = message
         panelMessageAction = action
         panelMessageSection = section
-        if (action == null) pendingLoopUndo = null
     }
 
-    /** 面板反馈行「撤销」：恢复最近一次删除的循环预设，并清掉撤销态 */
+    /**
+     * 面板反馈行「撤销」：删除类撤销的入口已全部移入占位条（行内 / 整卡），当前没有任何写入点
+     * 会带动作标签，这里只负责收掉反馈行——保留这条通用入口是为了不把反馈行的动作能力一并拆掉。
+     */
     private fun undoPanelAction() {
-        pendingLoopUndo?.invoke()
-        pendingLoopUndo = null
-        setPanelMessage("已恢复", section = panelMessageSection)
+        setPanelMessage(null)
+    }
+
+    /**
+     * 循环预设行点「删除该预设」：**只进入行内撤销占位**，不动 [loopRanges]——
+     * 到点落地走 [commitLoopDelete]，撤销走 [undoLoopDelete]。
+     *
+     * 数据在窗口内保持原样，因此下标全程有效：不需要「暂存被删项再按下标塞回」那套补偿。
+     */
+    private fun requestLoopDelete(index: Int) {
+        if (index !in loopRanges.indices) return
+        val loop = loopRanges[index]
+        if (pendingLoopDeletes.any { it === loop }) return
+        pendingLoopDeletes = pendingLoopDeletes + loop
+    }
+
+    /** 行内占位条「撤销」：仅摘掉暂存（数据从未改动），行按同一组运动参数原路回放。 */
+    private fun undoLoopDelete(loop: LoopRange) {
+        pendingLoopDeletes = pendingLoopDeletes.filterNot { it === loop }
+    }
+
+    /**
+     * 3.5 秒窗口走满：**此处才是真删**（原 `onDeleteLoop` 实现体）。
+     *
+     * 撤销入口已由行内占位条承接，故不再写 `panelMessageAction = "撤销"`；反馈行改走
+     * [setPanelMessage]，顺带作废别的未消费撤销暂存（与反馈行「消失即作废」同一条约定）。
+     */
+    private fun commitLoopDelete(loop: LoopRange) {
+        pendingLoopDeletes = pendingLoopDeletes.filterNot { it === loop }
+        val index = loopRanges.indexOfFirst { it === loop }
+        if (index < 0) return
+        loopRanges = loopRanges.filterIndexed { i, _ -> i != index }
+        if (activeLoopIndex == index) activeLoopIndex = -1
+        else if (activeLoopIndex > index) activeLoopIndex -= 1
+        saveSession()
+        setPanelMessage("已删除循环 ${index + 1}", section = PanelMessageSection.ALIGNMENT)
+    }
+
+    /**
+     * 整卡「清除全部预设并退出循环」：**只进整卡撤销暂存**，当帧不清空 [loopRanges]、也不退出循环
+     * （与 [requestLoopDelete] 同一条约定：窗口内数据原样，于是下标/身份全程有效、撤销无需恢复逻辑）。
+     *
+     * 侧效：循环组列表区被一条 32dp 矮条替代（见 `ControlDrawerPanel` 的 `pendingLoopClearCount`），
+     * 「清除全部预设并退出循环」那一行随之消失——**窗口内无法再次触发**清空。
+     */
+    private fun requestLoopClear() {
+        if (pendingLoopClear != null) return
+        if (loopRanges.isEmpty()) return
+        pendingLoopClear = loopRanges
+    }
+
+    /** 整卡矮条「撤销」：丢快照即可（[loopRanges] / [activeLoopIndex] 从未改动）。 */
+    private fun undoLoopClear() {
+        pendingLoopClear = null
+    }
+
+    /**
+     * 3.5 秒窗口走满：**此处才是真清空 + 退出循环**（原 `onClearLoop` 的落地动作）。
+     *
+     * 撤销入口已由整卡矮条承接，故不再挂面板反馈行的动作（否则两处撤销入口并存）。
+     */
+    private fun commitLoopClear() {
+        if (pendingLoopClear == null) return
+        pendingLoopClear = null
+        loopRanges = emptyList()
+        activeLoopIndex = -1
+        saveSession()
+        setPanelMessage("已清除全部循环", section = PanelMessageSection.ALIGNMENT)
+    }
+
+    /** 标记行点「删除标记」：只进入行内撤销占位，不动 [markers]（见 [requestLoopDelete] 同款约定）。 */
+    private fun requestMarkerDelete(index: Int) {
+        if (index !in markers.indices) return
+        val marker = markers[index]
+        if (pendingMarkerDeletes.any { it === marker }) return
+        pendingMarkerDeletes = pendingMarkerDeletes + marker
+    }
+
+    /** 行内占位条「撤销」：仅摘掉暂存。 */
+    private fun undoMarkerDelete(marker: ObservationMarker) {
+        pendingMarkerDeletes = pendingMarkerDeletes.filterNot { it === marker }
+    }
+
+    /** 3.5 秒窗口走满：真正删除标记（原 `onDeleteMarker` 实现体）。 */
+    private fun commitMarkerDelete(marker: ObservationMarker) {
+        pendingMarkerDeletes = pendingMarkerDeletes.filterNot { it === marker }
+        val index = markers.indexOfFirst { it === marker }
+        if (index < 0) return
+        markers.removeAt(index)
+        statusMessage = "已删除标记"
+        saveSession()
+    }
+
+    /**
+     * 项目库会话行点「删除」：**只进暂存**——[sessionStore] 与 [sessionRevision] 都不动，因此首页
+     * 那份 `homeSessions` 仍是原样（行留在原位、行数不变），只是该行被渲染成矮占位条。
+     *
+     * 原来是「确认弹窗 → 点确认即真删」；弹窗已整块删除（连同 `deleteVisible`），撤销入口改为行内矮条。
+     */
+    private fun requestSessionDelete(session: ComparisonSession) {
+        if (session.id in pendingSessionDeletes) return
+        pendingSessionDeletes = pendingSessionDeletes + session.id
+    }
+
+    /** 行内矮条「撤销」：仅摘掉暂存（磁盘与 [sessionRevision] 从未改动）。 */
+    private fun undoSessionDelete(session: ComparisonSession) {
+        pendingSessionDeletes = pendingSessionDeletes - session.id
+    }
+
+    /** 3.5 秒窗口走满：此处才是真删（原 `onDeleteSession` 实现体），并让首页重读一次列表。 */
+    private fun commitSessionDelete(sessionId: String) {
+        pendingSessionDeletes = pendingSessionDeletes - sessionId
+        sessionStore.delete(sessionId)
+        sessionRevision++
     }
 
     /** 控制面板内嵌反馈行：Snackbar 被面板 Sheet 遮挡，同步/循环等面板内操作反馈都走这里 */
@@ -451,8 +607,6 @@ class MainActivity : ComponentActivity() {
     private var panelMessageAction by mutableStateOf<String?>(null)
     /** 反馈归属组：决定它渲染在哪个折叠组内。 */
     private var panelMessageSection by mutableStateOf<PanelMessageSection?>(null)
-    /** 删除循环的撤销暂存：index 到 item；清除反馈行时真丢 */
-    private var pendingLoopUndo: (() -> Unit)? = null
 
     /**
      * 按显示序取出**列表行**身份：`includeHidden` 时含隐藏路（「视频列表」的行集合），
@@ -498,8 +652,6 @@ class MainActivity : ComponentActivity() {
         val hidden = hiddenSlots.value
         val sourceId = "video-$identity"
         if (identity in hidden) {
-            // 恢复：**必须先取编号**（该路回到可见集后编号才有效），再改状态。
-            val label = videoLabelOfIdentity(identity)
             hiddenSlots.value = hidden - identity
             // 走 reattachSource 而**不是** seekSource：后者内部 `detachedSourceIds.add(sourceId)`，
             // 一次恢复就把该路永久标成独立路（真机复现：「恢复后变成独立视频」）。
@@ -514,14 +666,11 @@ class MainActivity : ComponentActivity() {
             // 否则 readyStates 恒 false，播放卡在「等待所有视频准备完成」。
             runCatching { players.getOrNull(identity)?.prepare() }
             applyActiveSources()
-            setPanelMessage("已恢复视频 $label", section = PanelMessageSection.VIDEO_LIST)
         } else {
             if (!VideoSlotPolicy.canHide(removedSlots.value, hidden, selectedUris.size, identity)) {
                 setPanelMessage("至少保留 ${VideoSlotPolicy.MIN_ACTIVE} 路视频", section = PanelMessageSection.VIDEO_LIST)
                 return
             }
-            // 编号必须在**隐藏之前**取（隐藏后该路不在可见集里，会回落到身份号，与列表显示不一致）
-            val label = videoLabelOfIdentity(identity)
             hiddenSlots.value = hidden + identity
             // 停住但保留实例：隐藏是随时可恢复的动作，重建会让那格表面重新挂载（黑 80~150ms）
             runCatching { players.getOrNull(identity)?.stop() }
@@ -530,60 +679,115 @@ class MainActivity : ComponentActivity() {
             detachLoopsTargeting(identity)
             // 参考路被隐藏则改指剩余路（用户拍板：允许隐藏参考路并自动改指）
             ensureReferenceIsActive()
-            setPanelMessage("已隐藏视频 $label", section = PanelMessageSection.VIDEO_LIST)
         }
         saveSession()
     }
 
-    /** 该身份当前显示给用户的编号（跟显示位置；隐藏路不在画面里，回落到身份号）。 */
-    private fun videoLabelOfIdentity(identity: Int): Int {
-        val visible = displayOrderIdentities(includeHidden = false)
-        val slot = visible.indexOf(identity)
-        return if (slot >= 0) slot + 1 else identity + 1
+
+    /**
+     * 「视频列表」行点垃圾桶：**当帧段**（停播 + 移出画面），落地与撤销见 [commitVideoDelete] /
+     * [undoVideoDelete]。
+     *
+     * 改造前点击那一刻做的动作**逐条都在这里**：该路立即 `stop()`、进 [pendingVideoDeletes]
+     * （于是 [inactiveSlots] / [activeVideoCount] / `activeSourceIds` 当帧就少了这一路——同框路数
+     * 立刻少一路）、指向它的循环退回「整体」、参考路被删则改指剩余路、写面板反馈。
+     * 与改造前**唯一的差别**：`removedSlots` 与播放器释放推迟到窗口走满，好让「视频列表」的那一行
+     * 原地留一条矮占位条承接撤销。
+     *
+     * 删除按钮的可用性判据与今天一致（`video.hidden || canDeleteVideo`，见 `VideoOrderList`）；
+     * 这里再用 [VideoSlotPolicy.canDelete] 复核一次，并且**把已暂存的删除一并算作已删**——窗口内
+     * [removedSlots] 不动，若不复核，用户能连点出「到点才发现低于下限」的删除（白等一个窗口，
+     * 且那一路的播放已停）。
+     */
+    private fun requestVideoDelete(identity: Int) {
+        if (identity !in selectedUris.indices) return
+        if (identity in removedSlots.value) return
+        if (identity in pendingVideoDeletes) return
+        val canDelete = VideoSlotPolicy.canDelete(
+            removed = removedSlots.value + pendingVideoDeletes,
+            hidden = hiddenSlots.value,
+            count = selectedUris.size,
+            identity = identity,
+        )
+        if (!canDelete) {
+            setPanelMessage("至少保留 ${VideoSlotPolicy.MIN_ACTIVE} 路视频", section = PanelMessageSection.VIDEO_LIST)
+            return
+        }
+        // 当帧段：这一路立刻退出活跃集与画面（与改造前的点击效果逐条等价）
+        pendingVideoDeletes = pendingVideoDeletes + identity
+        runCatching { players.getOrNull(identity)?.stop() }
+        applyActiveSources()
+        // 循环目标指向被删的路时退回「整体」（界面与执行同判据）
+        detachLoopsTargeting(identity)
+        // 参考路被删则改指剩余路（与隐藏共用同一兜底）
+        ensureReferenceIsActive()
     }
 
     /**
-     * 删除一路：先**标记 + 撤回窗口**，窗口过期才真正释放与清数据。
+     * 行内占位条「撤销」：把当帧移出画面的这一路**完整放回**（画面、路数、播放），行恢复原样。
      *
-     * 为什么不当场 `release()`：撤回窗口内用户可能点撤销，而重建播放器会让那格表面重新
-     * 挂载（黑 80~150ms）。故当场只 `stop()` + 标记，`release` 与清设置推迟到
-     * [finalizeDeleteVideoSlot]（反馈行消失时触发）。
+     * 恢复走的是与 [toggleVideoHidden] 恢复分支**同一条既有路径** `reattachSource` + `prepare()`：
+     * 该路已被 `stop()`，`prepare()` 不会自动重来，不补这一步 `readyStates` 恒 false、播放卡在
+     * 「等待所有视频准备完成」；`reattachSource` 是「单路回归同步」语义（清 detached、清速度覆盖、
+     * 对齐逻辑位置），不能换成 `seekSource`（后者会把该路永久标成独立路）。
+     * [refreshPlayableSources] 也不能省：它是「这条路能不能播」的唯一真源，回归的槽必须重算进去。
+     *
+     * 数据侧无需任何回滚：[removedSlots] 窗口内从未改动。
+     */
+    private fun undoVideoDelete(identity: Int) {
+        if (identity !in pendingVideoDeletes) return
+        pendingVideoDeletes = pendingVideoDeletes - identity
+        coordinator.reattachSource(
+            "video-$identity",
+            logicalPositionMs,
+            nowMs = SystemClock.elapsedRealtime(),
+            play = isPlaying,
+        )
+        runCatching { players.getOrNull(identity)?.prepare() }
+        refreshPlayableSources()
+        saveSession()
+    }
+
+    /**
+     * 撤销窗口走满：**落地段**（[removedSlots] + 释放），列表里该行随之消失。
+     *
+     * 当帧段已由 [requestVideoDelete] 做完（停播 / 移出画面），这里只落两件改造前发生在点击那一刻
+     * 的收尾：把身份写进 [removedSlots]（入存档），再按 [finalizeDeleteVideoSlot] 的既有语义释放
+     * 播放器、清该路设置。
+     *
+     * ⚠ 顺序不能反：先把身份从暂存里摘掉再落地，否则「已在暂存」判据会把落地动作自己挡掉。
+     */
+    private fun commitVideoDelete(identity: Int) {
+        pendingVideoDeletes = pendingVideoDeletes - identity
+        deleteVideoSlot(identity)
+        // 只在真的落地后收尾：身份越界/重复时上面会原样退出，此时不该顺手清别的路
+        if (identity in removedSlots.value) finalizeDeleteVideoSlot()
+    }
+
+    /**
+     * 删除一路的**落地段**：把身份写进 [removedSlots]（画面与列表行都消失、入存档），播放器只停
+     * 不释放——释放与清设置见 [finalizeDeleteVideoSlot]。
+     *
+     * ⚠ 停播与「移出画面」**不在这里**（那是 [requestVideoDelete] 的当帧段）：窗口内该路早已不在
+     * 画面里，落地时再做一遍只会与暂存态互相打架。同理这里**不再复核** `canDelete`——那个决定在
+     * 用户点删除那一刻已经做过并且已经生效（当帧移出画面）；落地时再判一次等于同一决定判两遍，
+     * 判不过就会把一路已经 `stop()`、不会自动 `prepare()` 的路原样放回画面（黑格且永不就绪）。
+     * 撤销入口由行内占位条承接，故这里也不写 `panelMessageAction = "撤销"`。
      */
     internal fun deleteVideoSlot(identity: Int) {
         if (identity !in selectedUris.indices) return
         val removed = removedSlots.value
         if (identity in removed) return
-        if (!VideoSlotPolicy.canDelete(removed, hiddenSlots.value, selectedUris.size, identity)) {
-            setPanelMessage("至少保留 ${VideoSlotPolicy.MIN_ACTIVE} 路视频", section = PanelMessageSection.VIDEO_LIST)
-            return
-        }
-        val wasHidden = identity in hiddenSlots.value
-        val label = videoLabelOfIdentity(identity)
-        // 当场进入停用态（画面与列表行都消失），但播放器只停不释放
         hiddenSlots.value = hiddenSlots.value - identity
         removedSlots.value = removed + identity
-        runCatching { players.getOrNull(identity)?.stop() }
-        applyActiveSources()
-        detachLoopsTargeting(identity)
-        // 参考路 / 分析目标若被删，改指剩余路（与隐藏共用同一兜底）
-        ensureReferenceIsActive()
-        setPanelMessage("已删除视频 $label", action = "撤销", section = PanelMessageSection.VIDEO_LIST)
-        pendingLoopUndo = {
-            // 撤销：仅回退标记（此时设置与播放器都还在——真正清理在窗口过期时）
-            removedSlots.value = removedSlots.value - identity
-            if (wasHidden) hiddenSlots.value = hiddenSlots.value + identity
-            // 该路在删除时被 stop()，prepare() 不会自动重来 → 必须显式重新准备，
-            // 否则 readyStates 恒 false，点播放卡在「等待所有视频准备完成」（与「隐藏后恢复」同一个坑）。
-            runCatching { players.getOrNull(identity)?.prepare() }
-            refreshPlayableSources()
-            saveSession()
-        }
     }
 
     /**
-     * 撤回窗口过期：真正释放播放器并清空该路设置（[removedSlots] 里的每一路）。
+     * 删除落地后的收尾：真正释放播放器并清空该路设置（[removedSlots] 里的每一路）。
      *
-     * 与循环删除的「反馈行消失时真丢」同一时机（`setPanelMessage(null)` 会作废撤销暂存）。
+     * 触发时机 = 行内占位条的 3.5 秒窗口走满（[commitVideoDelete]）。面板反馈行消失时还会再调一次，
+     * 那是兜底：此时 [removedSlots] 通常已被清过一轮，重复清理无副作用（`remove` 幂等、
+     * `release()` 包在 `runCatching` 里）。
      */
     internal fun finalizeDeleteVideoSlot() {
         val removed = removedSlots.value
@@ -784,9 +988,15 @@ class MainActivity : ComponentActivity() {
         applyActiveSources()
     }
 
-    /** 当前**已停用**的槽位（隐藏 + 已删除）。所有「活跃路」判据都必须先减掉它。 */
+    /**
+     * 当前**已停用**的槽位（隐藏 + 已删除 + 撤销窗口内当帧已移出画面的暂存删除）。
+     *
+     * 所有「活跃路」判据都必须先减掉它。⚠ 暂存删除（[pendingVideoDeletes]）**必须在里面**：
+     * 窗口内那一路上播放已 `stop()`、画面也已移出，若这里不含它，就会出现「已经不在画面里、
+     * 却仍算活跃路」的自相矛盾（就绪判定等它 READY、播完判定等它 ENDED → 卡死）。
+     */
     private val inactiveSlots: Set<Int>
-        get() = removedSlots.value + hiddenSlots.value
+        get() = removedSlots.value + hiddenSlots.value + pendingVideoDeletes
 
     /**
      * 活跃路 id 集合：**所有播放相关判据的唯一基数**。
@@ -1901,6 +2111,57 @@ class MainActivity : ComponentActivity() {
                     // 项目库强制竖屏在这里落地：从横屏播放页返回时，这一拍把屏幕转回竖直
                     applyOrientation()
                 }
+                // 行内撤销占位条的 3.5 秒窗口计时：**每条待删项各自一条**协程，窗口走满才落地。
+                //
+                // 为什么放这里而不是面板/检查页里：面板在 AnimatedVisibility 内，收起即离开组合，
+                // 本地计时会让「已点删除」在窗口内静默失效（用户看不到行、却也没删成）；这里是整个
+                // 主题作用域内常驻的层级。撤销＝把该项从 pending 里摘掉 → 键变化 → 协程取消（不再落地）。
+                // ⚠ 必须 `key(identityHashCode(项))`：同参数的两条若用值做键会撞键，且不 key 的话
+                // 列表增删会让「位置」把协程错配到另一条上。
+                pendingLoopDeletes.forEach { loop ->
+                    androidx.compose.runtime.key(System.identityHashCode(loop)) {
+                        androidx.compose.runtime.LaunchedEffect(loop) {
+                            delay(UndoPlaceholderWindowMs)
+                            commitLoopDelete(loop)
+                        }
+                    }
+                }
+                pendingMarkerDeletes.forEach { marker ->
+                    androidx.compose.runtime.key(System.identityHashCode(marker)) {
+                        androidx.compose.runtime.LaunchedEffect(marker) {
+                            delay(UndoPlaceholderWindowMs)
+                            commitMarkerDelete(marker)
+                        }
+                    }
+                }
+                // 「视频列表」行同范式：键直接取**身份序号**（它本身就是唯一值，不像循环/标记那样
+                // 按内容相等会撞键，故不需要 identityHashCode）。
+                pendingVideoDeletes.forEach { identity ->
+                    androidx.compose.runtime.key(identity) {
+                        androidx.compose.runtime.LaunchedEffect(identity) {
+                            delay(UndoPlaceholderWindowMs)
+                            commitVideoDelete(identity)
+                        }
+                    }
+                }
+                // 项目库会话行同范式：键取**会话 id**（id 本身就是唯一值，不像循环/标记那样按内容
+                // 相等会撞键，故不需要 identityHashCode）。窗口内 sessionStore / sessionRevision
+                // 全程不动，所以行留在原位、行数不变；撤销＝从暂存里摘掉该 id → 键变化 → 协程取消。
+                pendingSessionDeletes.forEach { sessionId ->
+                    androidx.compose.runtime.key(sessionId) {
+                        androidx.compose.runtime.LaunchedEffect(sessionId) {
+                            delay(UndoPlaceholderWindowMs)
+                            commitSessionDelete(sessionId)
+                        }
+                    }
+                }
+                // 整卡清除循环预设：同一时刻至多一份快照，一条协程够用。键取「有无暂存」的布尔量
+                // ——快照内容可能相等（清空 → 撤销 → 再清空），拿列表当键会漏掉重启。
+                androidx.compose.runtime.LaunchedEffect(pendingLoopClear != null) {
+                    if (pendingLoopClear == null) return@LaunchedEffect
+                    delay(UndoPlaceholderWindowMs)
+                    commitLoopClear()
+                }
                 // 区间录制离场收尾：动画跑完才清草稿。
                 // **顺序是本条的全部意义**——离场期间（EXITING）草稿必须原样保留，
                 // 卡片顶部那条 A→当前 进度带才有值可淡出、胶囊也才有旧宽度可收回。
@@ -1921,9 +2182,8 @@ class MainActivity : ComponentActivity() {
                         panelMessage = null
                         panelMessageAction = null
                         panelMessageSection = null
-                        pendingLoopUndo = null
-                        // 删除视频的撤回窗口就在这里过期：此时才真正 release 播放器并清设置
-                        // （窗口内释放的话，点撤销要重建播放器 → 那格表面重新挂载 → 黑 80~150ms）
+                        // 视频删除的释放时机已移到行内占位条的窗口走满那一刻（`commitVideoDelete`）；
+                        // 这里再收一次尾只是兜底（清理幂等）。
                         finalizeDeleteVideoSlot()
                     }
                 }
@@ -2108,10 +2368,9 @@ class MainActivity : ComponentActivity() {
                     onRestoreRecentSession = { session ->
                         if (SessionRestorePolicy.restoreAfterUserSelection()) restoreSession(session)
                     },
-                    onDeleteSession = { session ->
-                        sessionStore.delete(session.id)
-                        sessionRevision++
-                    },
+                    onRequestSessionDelete = ::requestSessionDelete,
+                    pendingSessionDeleteIds = pendingSessionDeletes,
+                    onUndoSessionDelete = ::undoSessionDelete,
                     onRenameSession = { session, name ->
                         sessionStore.rename(session.id, name)
                         sessionRevision++
@@ -2180,7 +2439,10 @@ class MainActivity : ComponentActivity() {
                         // displayNumber。若把隐藏路也算进编号，恢复后会跳号。
                         videos = VideoDisplayOrder
                             .normalize(displayOrder, selectedUris.size)
-                            .filter { it !in removedSlots.value && it !in hiddenSlots.value }
+                            .filter {
+                                it !in removedSlots.value && it !in hiddenSlots.value &&
+                                    it !in pendingVideoDeletes
+                            }
                             .mapIndexedNotNull { slot, identity ->
                                 val uri = selectedUris.getOrNull(identity) ?: return@mapIndexedNotNull null
                                 val player = players.getOrNull(identity) ?: return@mapIndexedNotNull null
@@ -2224,8 +2486,15 @@ class MainActivity : ComponentActivity() {
                             if (identity != null) toggleVideoHidden(identity)
                         },
                         onDeleteVideo = { videoId ->
+                            // 点删除＝当帧停播并移出画面（改造前的原语义）；行内占位条承接撤销，
+                            // 到点才由 `commitVideoDelete` 落地（`removedSlots` + 释放）
                             val identity = videoId.substringAfterLast('-').toIntOrNull()
-                            if (identity != null) deleteVideoSlot(identity)
+                            if (identity != null) requestVideoDelete(identity)
+                        },
+                        pendingVideoDeletes = pendingVideoDeletes.map { "video-$it" }.toSet(),
+                        onUndoVideoDelete = { videoId ->
+                            val identity = videoId.substringAfterLast('-').toIntOrNull()
+                            if (identity != null) undoVideoDelete(identity)
                         },
                         onAddVideos = { addVideoSlots() },
                         controlDrawerOpen = controlDrawerOpen,
@@ -2242,7 +2511,7 @@ class MainActivity : ComponentActivity() {
                             coordinator.restoreAllSpeedsTo(playbackSpeed)
                             coordinator.syncRestore(logicalPositionMs, SystemClock.elapsedRealtime(), resume = isPlaying)
                             saveSession()
-                            statusMessage = "已恢复对齐：全部路重新对齐到逻辑位置"
+                            statusMessage = "已恢复对齐"
                         },
                         sessionName = currentSessionName,
                         // 任一路在播：异步档逐路起播/暂停时意图位不动，工具条隐藏与图标读实际播放态
@@ -2496,46 +2765,12 @@ class MainActivity : ComponentActivity() {
                                     section = PanelMessageSection.ALIGNMENT,
                                 )
                         },
-                        onDeleteLoop = { index ->
-                            if (index in loopRanges.indices) {
-                                val removed = loopRanges[index]
-                                val removedActive = activeLoopIndex == index
-                                val removedActiveIndex = activeLoopIndex
-                                loopRanges = loopRanges.filterIndexed { i, _ -> i != index }
-                                if (activeLoopIndex == index) activeLoopIndex = -1
-                                else if (activeLoopIndex > index) activeLoopIndex -= 1
-                                saveSession()
-                                // 撤销：塞回原位并恢复该行的激活态；反馈行消失时真丢
-                                pendingLoopUndo = {
-                                    loopRanges = buildList {
-                                        addAll(loopRanges)
-                                        add(index, removed)
-                                    }
-                                    if (removedActive) activeLoopIndex = index
-                                    else if (removedActiveIndex > index) activeLoopIndex += 1
-                                    saveSession()
-                                }
-                                panelMessage = "已删除循环 ${index + 1}"
-                                panelMessageSection = PanelMessageSection.ALIGNMENT
-                                panelMessageAction = "撤销"
-                            }
-                        },
-                        onClearLoop = {
-                            // 清除全部预设并退出循环（可撤销）
-                            val removedRanges = loopRanges
-                            val removedActiveIndex = activeLoopIndex
-                            loopRanges = emptyList()
-                            activeLoopIndex = -1
-                            saveSession()
-                            pendingLoopUndo = {
-                                loopRanges = removedRanges
-                                activeLoopIndex = removedActiveIndex
-                                saveSession()
-                            }
-                            panelMessage = "已清除全部循环"
-                            panelMessageSection = PanelMessageSection.ALIGNMENT
-                            panelMessageAction = "撤销"
-                        },
+                        onDeleteLoop = { index -> requestLoopDelete(index) },
+                        pendingLoopDeletes = pendingLoopDeletes,
+                        onUndoLoopDelete = ::undoLoopDelete,
+                        onClearLoop = ::requestLoopClear,
+                        pendingLoopClearCount = pendingLoopClear?.size ?: 0,
+                        onUndoLoopClear = ::undoLoopClear,
                         onUpdateLoop = { index, updated ->
                             if (index in loopRanges.indices) {
                                 loopRanges = loopRanges.toMutableList().also { it[index] = updated }
@@ -2575,16 +2810,8 @@ class MainActivity : ComponentActivity() {
                         activeOperationMessage = activeOperation?.progress,
                         statusMessage = statusMessage,
                         onDismissStatus = { statusMessage = null },
-                        snackbarActionLabel = if (markerUndoPending != null) "撤销" else null,
-                        onSnackbarResult = { performed ->
-                            markerUndoPending?.let { (index, marker) ->
-                                if (performed) {
-                                    markers.add(index.coerceAtMost(markers.size), marker)
-                                    saveSession()
-                                }
-                                markerUndoPending = null
-                            }
-                        },
+                        // D-08 标记删除的撤销入口已移到标记行内的占位条；Snackbar 继续服务
+                        // 其它 statusMessage（不再带动作标签）
                         inspectionPositionMs = inspectionPositionMs,
                          frameInspectionPair = frameInspectionPair,
                          onSaveObservation = ::saveObservation,
@@ -2623,14 +2850,9 @@ class MainActivity : ComponentActivity() {
                             statusMessage = MarkerFeedback.added
                             saveSession()
                         },
-                        onDeleteMarker = { index ->
-                            if (index in markers.indices) {
-                                // D-08：删错可撤销，暂存被删标记与位置
-                                markerUndoPending = index to markers.removeAt(index)
-                                statusMessage = "已删除标记"
-                                saveSession()
-                            }
-                        },
+                        pendingMarkerDeletes = pendingMarkerDeletes,
+                        onUndoMarkerDelete = ::undoMarkerDelete,
+                        onDeleteMarker = { index -> requestMarkerDelete(index) },
                         onUpdateMarkerNote = { index, note ->
                             if (index in markers.indices) {
                                 markers[index] = markers[index].copy(note = note.trim())

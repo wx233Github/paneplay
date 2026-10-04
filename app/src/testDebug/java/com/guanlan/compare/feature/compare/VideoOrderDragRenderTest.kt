@@ -127,6 +127,8 @@ class VideoOrderDragRenderTest {
                         onToggleLoop = {},
                         onDeleteLoop = {},
                         onClearLoop = {},
+                        pendingLoopClearCount = 0,
+                        onUndoLoopClear = {},
                         sourceCount = 4,
                         panelMessage = null,
                         panelMessageAction = null,

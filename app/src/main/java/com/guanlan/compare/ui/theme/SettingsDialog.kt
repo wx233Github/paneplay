@@ -389,7 +389,11 @@ fun SettingsScreen(
                     val departure = currentGroup
                     animateSubPage(subProgress, subFling, 1f) { if (currentGroup == departure) currentGroup = null }
                 },
-                snackbarHost = { androidx.compose.material3.SnackbarHost(settingsSnackbar) },
+                snackbarHost = {
+                    androidx.compose.material3.SnackbarHost(settingsSnackbar) { data ->
+                        TopLevelSnackbarVisual(data)
+                    }
+                },
                 modifier = subFlip
                     // 顶层要吞掉落在空白处的点击：底层的首页卡片就在同一位置，
                     // 不吞就会「点子页的空白 → 打开了另一个设置组」。

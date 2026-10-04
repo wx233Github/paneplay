@@ -56,11 +56,20 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.MutableTransitionState
+import com.guanlan.compare.ui.theme.UndoTipFadeSpec
+import com.guanlan.compare.ui.theme.needsUndoTipHost
+import com.guanlan.compare.ui.theme.rememberUndoTipVisible
 import com.guanlan.compare.ui.theme.rememberReducedMotion
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -164,6 +173,14 @@ internal fun ControlDrawerPanel(
     onToggleHidden: (videoId: String) -> Unit = {},
     /** 删除某一路（有撤回窗口，过期才真正释放与清数据）。 */
     onDeleteVideo: (videoId: String) -> Unit = {},
+    /**
+     * 已进入行内撤销占位、尚未落地的视频（id 形如 `video-N`）。
+     *
+     * 窗口内列表数据**一动不动**：行数、编号、同框路数都不变，撤销只是把 id 从暂存里摘掉。
+     */
+    pendingVideoDeletes: Set<String> = emptySet(),
+    /** 行内占位条「撤销」：仅摘掉暂存，不触发删除落地 */
+    onUndoVideoDelete: (videoId: String) -> Unit = {},
     /** 点加号补路（多选）。 */
     onAddVideos: () -> Unit = {},
     /**
@@ -196,8 +213,21 @@ internal fun ControlDrawerPanel(
     activeLoopIndex: Int,
     onStartLoopRecording: () -> Unit,
     onToggleLoop: (Int) -> Unit,
+    /** 点「删除该预设」：**请求**删除，宿主先进入 3.5 秒行内撤销占位，到点才真正落地 */
     onDeleteLoop: (Int) -> Unit,
     onClearLoop: () -> Unit,
+    /** 已进入撤销占位、尚未落地的预设；按**实例身份**匹配（删一个不会串台到同参数的另一条） */
+    pendingLoopDeletes: List<com.guanlan.compare.session.LoopRange> = emptyList(),
+    /** 行内占位条「撤销」：恢复到原位置，不触发删除落地 */
+    onUndoLoopDelete: (com.guanlan.compare.session.LoopRange) -> Unit = {},
+    /**
+     * 整卡「清除全部预设并退出循环」的待清空条数（0 = 无暂存）：>0 时循环组列表区被一条 32dp
+     * 矮条替代。N 由**宿主快照**给出，不在这里用 `loopRanges.size` 现算——窗口内 `loopRanges`
+     * 原样未动，两者一旦漂移，文案就会报错数。
+     */
+    pendingLoopClearCount: Int,
+    /** 整卡矮条「撤销」：丢快照，列表区恢复原样（数据从未改动，无需恢复逻辑） */
+    onUndoLoopClear: () -> Unit,
     /** 单路/整体循环目标 + 备注编辑 */
     sourceCount: Int = 0,
     onUpdateLoop: (Int, com.guanlan.compare.session.LoopRange) -> Unit = { _, _ -> },
@@ -439,103 +469,139 @@ internal fun ControlDrawerPanel(
                 ),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                loopRanges.forEachIndexed { index, loop ->
-                    val isActive = index == activeLoopIndex
-                    var targetMenu by remember(loop) { mutableStateOf(false) }
-                    // 目标标签：按**身份**取名字（不按下标算）；身份在本次会话里查不到
-                    // （如新会话路数变少，老循环指向已不存在的 video-2）即视为「整体」，
-                    // 与 `loop.target == null` 同一条路径——不得把内部键当名字印出来。
-                    // 执行侧（MainActivity 的循环回跳）用同一条判据，两侧必须一致。
-                    val targetLabel = loop.target
-                        ?.let { id -> videos.firstOrNull { it.id == id }?.displayLabel() }
-                        ?: "整体"
-                    Column(Modifier.fillMaxWidth()) {
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 40.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "${index + 1}. ${formatTime(loop.startMs)} → ${formatTime(loop.endMs)}",
-                                style = if (isActive) {
-                                    MaterialTheme.typography.titleSmall
-                                } else {
-                                    MaterialTheme.typography.bodyMedium
-                                },
-                                fontFamily = FontFamily.Monospace,
-                                color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            // 目标路：整体 / 具体某路
-                            Box {
-                                TextButton(
-                                    onClick = { targetMenu = true },
-                                    contentPadding = PaddingValues(horizontal = 6.dp),
-                                ) { Text(targetLabel, style = MaterialTheme.typography.labelSmall) }
-                                DropdownMenu(expanded = targetMenu, onDismissRequest = { targetMenu = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text("整体（同步集合）") },
-                                        onClick = { targetMenu = false; onUpdateLoop(index, loop.copy(target = null)) },
+                if (pendingLoopClearCount > 0) {
+                    // 整卡占位：循环组列表区被这一条矮条替代（槽位恒 48dp、条体 32dp 居中），
+                    // 高度变化交给外层 `animateContentSize` —— 这一步**允许动高度**（与行内占位
+                    // 「行高一点都不变」不同：整块列表区收成一行）。窗口内清空入口随之消失。
+                    UndoPlaceholderSlot(
+                        deleted = true,
+                        placeholderText = "已清除 $pendingLoopClearCount 个循环预设",
+                        onUndo = onUndoLoopClear,
+                    ) {}
+                } else {
+                    loopRanges.forEachIndexed { index, loop ->
+                        val isActive = index == activeLoopIndex
+                        var targetMenu by remember(loop) { mutableStateOf(false) }
+                        // 是否已进入撤销占位：按**实例身份**匹配（`===`），同参数的另一条不会串台
+                        val pendingDelete = pendingLoopDeletes.any { it === loop }
+                        // 目标标签：按**身份**取名字（不按下标算）；身份在本次会话里查不到
+                        // （如新会话路数变少，老循环指向已不存在的 video-2）即视为「整体」，
+                        // 与 `loop.target == null` 同一条路径——不得把内部键当名字印出来。
+                        // 执行侧（MainActivity 的循环回跳）用同一条判据，两侧必须一致。
+                        val targetLabel = loop.target
+                            ?.let { id -> videos.firstOrNull { it.id == id }?.displayLabel() }
+                            ?: "整体"
+                        // 行内撤销占位槽位：高度恒 48dp。删除后原行只做向上平移 + 淡出（**不动高度**），
+                        // 矮条从下方 10dp 平移就位并叠在同一槽位里，上下行逐像素不动。
+                        UndoPlaceholderSlot(
+                            deleted = pendingDelete,
+                            placeholderText = "已删除循环",
+                            onUndo = { onUndoLoopDelete(loop) },
+                        ) { interactable ->
+                            Column(Modifier.fillMaxWidth()) {
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "${index + 1}. ${formatTime(loop.startMs)} → ${formatTime(loop.endMs)}",
+                                        style = if (isActive) {
+                                            MaterialTheme.typography.titleSmall
+                                        } else {
+                                            MaterialTheme.typography.bodyMedium
+                                        },
+                                        fontFamily = FontFamily.Monospace,
+                                        color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
                                     )
-                                    videos.forEach { video ->
-                                        DropdownMenuItem(
-                                            text = { Text(video.displayLabel()) },
-                                            onClick = {
-                                                targetMenu = false
-                                                onUpdateLoop(index, loop.copy(target = video.id))
-                                            },
-                                        )
+                                    // 目标路：整体 / 具体某路
+                                    Box {
+                                        TextButton(
+                                            onClick = { targetMenu = true },
+                                            enabled = interactable,
+                                            contentPadding = PaddingValues(horizontal = 6.dp),
+                                        ) { Text(targetLabel, style = MaterialTheme.typography.labelSmall) }
+                                        DropdownMenu(expanded = targetMenu, onDismissRequest = { targetMenu = false }) {
+                                            DropdownMenuItem(
+                                                text = { Text("整体（同步集合）") },
+                                                onClick = { targetMenu = false; onUpdateLoop(index, loop.copy(target = null)) },
+                                            )
+                                            videos.forEach { video ->
+                                                DropdownMenuItem(
+                                                    text = { Text(video.displayLabel()) },
+                                                    onClick = {
+                                                        targetMenu = false
+                                                        onUpdateLoop(index, loop.copy(target = video.id))
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                    // 循环/停止同一颗键：激活态用主色着色表达，不用文字切换
+                                    RowIconButton(
+                                        Icons.Default.Repeat,
+                                        if (isActive) "停止该循环" else "循环该区间",
+                                        tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        enabled = interactable,
+                                        onClick = { onToggleLoop(index) },
+                                    )
+                                    RowIconButton(
+                                        Icons.Default.Close,
+                                        "删除该预设",
+                                        enabled = interactable,
+                                        onClick = { onDeleteLoop(index) },
+                                    )
+                                    RowIconButton(
+                                        Icons.Default.Edit,
+                                        if (loop.note.isEmpty()) "添加循环备注" else "编辑循环备注",
+                                        enabled = interactable,
+                                    ) {
+                                        noteDraft = loop.note
+                                        noteEditingIndex = index
                                     }
                                 }
-                            }
-                            // 循环/停止同一颗键：激活态用主色着色表达，不用文字切换
-                            RowIconButton(
-                                Icons.Default.Repeat,
-                                if (isActive) "停止该循环" else "循环该区间",
-                                tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                onClick = { onToggleLoop(index) },
-                            )
-                            RowIconButton(Icons.Default.Close, "删除该预设", onClick = { onDeleteLoop(index) })
-                            RowIconButton(Icons.Default.Edit, if (loop.note.isEmpty()) "添加循环备注" else "编辑循环备注") {
-                                noteDraft = loop.note
-                                noteEditingIndex = index
+                                // 循环备注：默认一枚写字图标钮（不再占一整行输入框），有备注时只显示文字
+                                if (loop.note.isNotEmpty()) {
+                                    Text(
+                                        loop.note,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(start = 2.dp),
+                                    )
+                                }
                             }
                         }
-                        // 循环备注：默认一枚写字图标钮（不再占一整行输入框），有备注时只显示文字
-                        if (loop.note.isNotEmpty()) {
+                    }
+                    if (loopRanges.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                loop.note,
-                                style = MaterialTheme.typography.bodySmall,
+                                "清除全部预设并退出循环",
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(start = 2.dp),
+                                modifier = Modifier.weight(1f),
                             )
+                            RowIconButton(Icons.Default.DeleteSweep, "清除全部预设并退出循环", onClick = onClearLoop)
                         }
                     }
                 }
-                if (loopRanges.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "清除全部预设并退出循环",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        RowIconButton(Icons.Default.DeleteSweep, "清除全部预设并退出循环", onClick = onClearLoop)
-                    }
-                }
                 // 循环相关反馈留在本组内（用户 2026-09-29 拍板：各自区域显示）
-                if (panelMessageSection == PanelMessageSection.ALIGNMENT) {
-                    panelMessage?.let { message ->
-                        PanelFeedbackRow(
-                            message = message,
-                            actionLabel = panelMessageAction,
-                            onAction = onPanelMessageAction,
-                            onOffsetMeasured = { feedbackOffsetPx.value = it },
-                        )
-                    }
+                // 宿主要留到退场跑完才离开组合（隐藏态不留空节点，避免 spacedBy 多出一档间隙）
+                val feedbackVisible = panelMessage != null &&
+                    panelMessageSection == PanelMessageSection.ALIGNMENT
+                val feedbackState = rememberUndoTipVisible(feedbackVisible)
+                if (feedbackState.needsUndoTipHost()) {
+                    PanelFeedbackSlot(
+                        state = feedbackState,
+                        message = panelMessage,
+                        actionLabel = panelMessageAction,
+                        interactable = feedbackVisible,
+                        onAction = onPanelMessageAction,
+                        onOffsetMeasured = { feedbackOffsetPx.value = it },
+                    )
                 }
             }
             }
@@ -662,6 +728,8 @@ internal fun ControlDrawerPanel(
                     onMoveVideo = onMoveVideo,
                     onToggleHidden = onToggleHidden,
                     onDeleteVideo = onDeleteVideo,
+                    pendingVideoDeletes = pendingVideoDeletes,
+                    onUndoVideoDelete = onUndoVideoDelete,
                     onAddVideos = onAddVideos,
                     onRenameRequest = { video ->
                         // 预填**列表里显示的名称**：已重命名用自定义名，未命名用默认名（文件名）。
@@ -676,15 +744,18 @@ internal fun ControlDrawerPanel(
                     },
                 )
                 // 隐藏/删除/补路的反馈渲染在本组内（各自区域显示）
-                if (panelMessageSection == PanelMessageSection.VIDEO_LIST) {
-                    panelMessage?.let { message ->
-                        PanelFeedbackRow(
-                            message = message,
-                            actionLabel = panelMessageAction,
-                            onAction = onPanelMessageAction,
-                            onOffsetMeasured = { feedbackOffsetPx.value = it },
-                        )
-                    }
+                val feedbackVisible = panelMessage != null &&
+                    panelMessageSection == PanelMessageSection.VIDEO_LIST
+                val feedbackState = rememberUndoTipVisible(feedbackVisible)
+                if (feedbackState.needsUndoTipHost()) {
+                    PanelFeedbackSlot(
+                        state = feedbackState,
+                        message = panelMessage,
+                        actionLabel = panelMessageAction,
+                        interactable = feedbackVisible,
+                        onAction = onPanelMessageAction,
+                        onOffsetMeasured = { feedbackOffsetPx.value = it },
+                    )
                 }
             }
 
@@ -959,6 +1030,71 @@ private val VideoOrderRowHeight = 48.dp
  * 表达不可用：那会让整行其余控件横移，见 `OffsetRowStabilityTest`）。
  */
 /**
+ * 面板反馈行的**进出场**：自上而下展开、自下而上收回（反向），退场跑完才离开组合。
+ *
+ * 为什么方向由**高度**承载、内容不平移：本行内嵌在滚动流里，平移会压到相邻行且被滚动容器裁掉；
+ * 高度折叠自带裁剪（`clip = true` 默认），是这一行唯一干净的方向来源。
+ * 时长必须**短于**承载它的容器 `animateContentSize`（250/220ms）：等长会叠成两拍
+ * （行先收完、容器再追着收）。
+ *
+ * 退场帧沿用最后一次的文案与动作（`message` 置空后就地再画一次）；
+ * 退场期动作按钮 `enabled = false`——撤销暂存此刻已作废，还能点的话会凭空冒出一条「已恢复」。
+ *
+ * @param interactable 由调用方按「归属组 + 文案都还在」给：**不要**读 `state.targetState`，
+ *   该值在 `AnimatedVisibility` 的内容 lambda 里读不到重组（实测退场期按钮仍暴露 OnClick）。
+ */
+@Composable
+internal fun PanelFeedbackSlot(
+    state: MutableTransitionState<Boolean>,
+    message: String?,
+    actionLabel: String?,
+    interactable: Boolean,
+    onAction: () -> Unit,
+    onOffsetMeasured: (Int) -> Unit = {},
+) {
+    val last = remember { PanelFeedbackLast() }
+    if (message != null) {
+        last.message = message
+        last.actionLabel = actionLabel
+    }
+    val reducedMotion = rememberReducedMotion()
+    AnimatedVisibility(
+        visibleState = state,
+        // 减动效走 snap()（当帧到位但过渡会正常收尾）：不能用 ExitTransition.None——
+        // `visibleState` 版 AnimatedVisibility 在零动画下过渡永不结束，宿主永远拆不掉。
+        enter = if (reducedMotion) {
+            expandVertically(snap(), expandFrom = Alignment.Top) + fadeIn(snap())
+        } else {
+            expandVertically(tween(PanelFeedbackFoldMs), expandFrom = Alignment.Top) +
+                fadeIn(UndoTipFadeSpec)
+        },
+        exit = if (reducedMotion) {
+            shrinkVertically(snap(), shrinkTowards = Alignment.Top) + fadeOut(snap())
+        } else {
+            shrinkVertically(tween(PanelFeedbackFoldMs), shrinkTowards = Alignment.Top) +
+                fadeOut(UndoTipFadeSpec)
+        },
+    ) {
+        PanelFeedbackRow(
+            message = last.message,
+            actionLabel = last.actionLabel,
+            actionEnabled = interactable,
+            onAction = onAction,
+            onOffsetMeasured = onOffsetMeasured,
+        )
+    }
+}
+
+/** 反馈行自身折叠时长：短于所在容器的 `animateContentSize`（见 [PanelFeedbackSlot]）。 */
+private const val PanelFeedbackFoldMs = 120
+
+/** 反馈行退场帧的数据（非状态：重组由上游 `panelMessage` 驱动）。 */
+private class PanelFeedbackLast {
+    var message: String = ""
+    var actionLabel: String? = null
+}
+
+/**
  * 面板反馈行（内嵌在**触发它的那个折叠组**内）。
  *
  * 位置取舍（2026-09-29 用户拍板改回组内）：反馈紧挨触发它的控件才读得懂在说哪件事；
@@ -971,6 +1107,8 @@ private fun PanelFeedbackRow(
     onAction: () -> Unit,
     /** 把本行在滚动内容里的纵向位置回报给调用方（用于出现时自动滚进视口）。 */
     onOffsetMeasured: (Int) -> Unit = {},
+    /** 退场帧为 false：动作按钮只变禁用态、不隐藏（出现/消失会让整行重排）。 */
+    actionEnabled: Boolean = true,
 ) {
     Row(
         Modifier
@@ -990,7 +1128,7 @@ private fun PanelFeedbackRow(
             modifier = Modifier.weight(1f).padding(start = 6.dp),
         )
         actionLabel?.let { label ->
-            TextButton(onClick = onAction) {
+            TextButton(onClick = onAction, enabled = actionEnabled) {
                 Text(label, style = MaterialTheme.typography.labelMedium)
             }
         }
@@ -1006,6 +1144,8 @@ private fun VideoOrderList(
     onMoveVideo: (fromSlot: Int, toSlot: Int) -> Unit,
     onToggleHidden: (String) -> Unit,
     onDeleteVideo: (String) -> Unit,
+    pendingVideoDeletes: Set<String>,
+    onUndoVideoDelete: (String) -> Unit,
     onAddVideos: () -> Unit,
     onRenameRequest: (CompareVideo) -> Unit,
 ) {
@@ -1030,6 +1170,9 @@ private fun VideoOrderList(
     val onDeleteVideoState by rememberUpdatedState(onDeleteVideo)
     val onRenameState by rememberUpdatedState(onRenameRequest)
     val onAddState by rememberUpdatedState(onAddVideos)
+    val onUndoVideoDeleteState by rememberUpdatedState(onUndoVideoDelete)
+    // 待删集合也走 rememberUpdatedState：手势 lambda 只组合一次，直接闭包会读到首次的集合
+    val pendingVideoDeletesState by rememberUpdatedState(pendingVideoDeletes)
 
     Column(Modifier.fillMaxWidth()) {
     Box(
@@ -1042,8 +1185,11 @@ private fun VideoOrderList(
                 detectDragGesturesAfterLongPress(
                     onDragStart = { at ->
                         val index = (at.y / rowPx).toInt()
-                        // 隐藏行不可拖（它不在画面里，拖它没有意义）
-                        latestVideos.getOrNull(index)?.takeIf { !it.hidden }?.let { video ->
+                        // 隐藏行不可拖（它不在画面里，拖它没有意义）；已进入撤销占位的行同样不可拖——
+                        // 它的数据正等着提交，拖动改的是同一份 displayOrder
+                        latestVideos.getOrNull(index)
+                            ?.takeIf { !it.hidden && it.id !in pendingVideoDeletesState }
+                            ?.let { video ->
                             draggedIdRef[0] = video.id
                             draggedId = video.id
                             dragOffsetY = 0f
@@ -1082,6 +1228,7 @@ private fun VideoOrderList(
                     animationSpec = if (reducedMotion) snap() else tween(180, easing = FastOutSlowInEasing),
                     label = "videoOrderSlot",
                 )
+                val pendingDelete = video.id in pendingVideoDeletes
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -1102,47 +1249,66 @@ private fun VideoOrderList(
                             else Color.Transparent,
                         )
                         .padding(horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.Default.DragHandle,
-                        contentDescription = "长按拖动排序",
-                        tint = if (video.hidden) MaterialTheme.colorScheme.onSurfaceVariant
-                            .copy(alpha = HIDDEN_ROW_ALPHA)
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        // 隐藏行显示「已隐藏」而不是编号：编号跟显示位置走，隐藏路不在画面里，
-                        // 给它编号会与其它路重号（用户拍板：「隐藏后只会在视频列表里显示」）。
-                        text = if (video.hidden) "${video.orderListLabel(
-                            duplicateCount = orderDuplicateCounts[video.id] ?: 1,
-                        )} · 已隐藏" else video.orderListLabel(
-                            duplicateCount = orderDuplicateCounts[video.id] ?: 1,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = if (video.hidden) MaterialTheme.colorScheme.onSurfaceVariant
-                            .copy(alpha = HIDDEN_ROW_ALPHA)
-                        else Color.Unspecified,
-                        modifier = Modifier.weight(1f).padding(start = 8.dp),
-                    )
-                    // 眼睛：隐藏 / 恢复（两态图标 + 两态内容描述，供无障碍与门断言）
-                    RowIconButton(
-                        icon = if (video.hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = if (video.hidden) "恢复" else "隐藏",
-                        enabled = if (video.hidden) true else canHideVideo,
-                    ) { onToggleHiddenState(video.id) }
-                    // 垃圾桶：删除（有撤回窗口）
-                    // 判据**按行**，与 `VideoSlotPolicy.canDelete` 一致：可见行要求删除后画面仍 ≥ 下限
-                    // （即全局 canDeleteVideo）；隐藏行删掉不减少画面路数 → 恒允许。
-                    RowIconButton(
-                        icon = Icons.Default.DeleteOutline,
-                        contentDescription = "删除",
-                        enabled = video.hidden || canDeleteVideo,
-                    ) { onDeleteVideoState(video.id) }
-                    RowIconButton(Icons.Default.Edit, "重命名") { onRenameState(video) }
+                    // 行内撤销占位槽位：与循环预设行**同构**（槽位恒 48dp、原行原地平移淡出、
+                    // 矮条叠在同一槽位里）。删除窗口内数据不动，所以行数、编号、同框路数都不变，
+                    // 列表行的位置也不动（外层 offset 仍按原格位算）。
+                    UndoPlaceholderSlot(
+                        deleted = pendingDelete,
+                        placeholderText = "已删除视频",
+                        onUndo = { onUndoVideoDeleteState(video.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { interactable ->
+                        Row(
+                            Modifier.fillMaxWidth().height(rowHeight),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Default.DragHandle,
+                                contentDescription = "长按拖动排序",
+                                tint = if (video.hidden) MaterialTheme.colorScheme.onSurfaceVariant
+                                    .copy(alpha = HIDDEN_ROW_ALPHA)
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                // 隐藏行显示「已隐藏」而不是编号：编号跟显示位置走，隐藏路不在画面里，
+                                // 给它编号会与其它路重号（用户拍板：「隐藏后只会在视频列表里显示」）。
+                                text = if (video.hidden) "${video.orderListLabel(
+                                    duplicateCount = orderDuplicateCounts[video.id] ?: 1,
+                                )} · 已隐藏" else video.orderListLabel(
+                                    duplicateCount = orderDuplicateCounts[video.id] ?: 1,
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (video.hidden) MaterialTheme.colorScheme.onSurfaceVariant
+                                    .copy(alpha = HIDDEN_ROW_ALPHA)
+                                else Color.Unspecified,
+                                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                            )
+                            // 眼睛：隐藏 / 恢复（两态图标 + 两态内容描述，供无障碍与门断言）
+                            // 占位期一并关闭（interactable = false）：等待提交的数据不该被再改
+                            RowIconButton(
+                                icon = if (video.hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (video.hidden) "恢复" else "隐藏",
+                                enabled = interactable && (video.hidden || canHideVideo),
+                            ) { onToggleHiddenState(video.id) }
+                            // 垃圾桶：删除（有撤回窗口）
+                            // 判据**按行**，与 `VideoSlotPolicy.canDelete` 一致：可见行要求删除后画面仍 ≥ 下限
+                            // （即全局 canDeleteVideo）；隐藏行删掉不减少画面路数 → 恒允许。
+                            RowIconButton(
+                                icon = Icons.Default.DeleteOutline,
+                                contentDescription = "删除",
+                                enabled = interactable && (video.hidden || canDeleteVideo),
+                            ) { onDeleteVideoState(video.id) }
+                            RowIconButton(
+                                Icons.Default.Edit,
+                                "重命名",
+                                enabled = interactable,
+                            ) { onRenameState(video) }
+                        }
+                    }
                 }
             }
         }
