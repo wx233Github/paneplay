@@ -2017,3 +2017,45 @@ ROI 行/框选入口/清除按钮、「辅助指标」整块（PSNR/SSIM 卡、�
   两态结果相同 ⇒ 分不出真假，按「弱装置不入门」删除。拖动块的守卫改由源码接线门
   `GesturePlumbingTest.zoomedStateDisablesOtherGestures` 守（断言 key、提前 return、长按不动作、双击复位四处）。
 - **读数**：全量 782 例 / 0 失败 / 1 跳过。
+
+## 2026-10-05 玻璃复用到音量条/亮度条与弹窗通知（1甲＋2甲＋3乙）
+
+- **用户拍板**：范围「甲＝只做设置覆盖层 + 顶层 Snackbar」（AlertDialog 6 处、工具栏编辑弹窗不做）；承载「甲＝改页内覆盖层」（不做 API 31+ 系统窗口模糊：它只有毛玻璃、没有折射，与现有两档语义接不上）；配置「乙＝每类独立键，但音量条与亮度条**共用一个设置**」⇒ 净新增两键 `slider_glass_mode` / `popup_glass_mode`。
+- **阻断点（本地取证）**：`Dialog`/`AlertDialog`/`ModalBottomSheet`/`Popup` 在 Android 上都是独立窗口（本地 AAR 的 `AndroidPopup_androidKt.class` 引用 `WindowManager$LayoutParams` / `getLayoutParams`）。录制层是**窗口内绘制期**录的 `GraphicsLayer`，跨不过窗口 ⇒ 玻璃件放进去只会画出半透明表面色 + 高光（不崩，但用户看到的是「这一档没效果」）。原状：3 条滑块里 2 条在 `Popup` 内、1 条（逐路音量条）在页面录制容器**内部**，弹窗通知里只有设置覆盖层是页内元素。
+- **改造**：① 工具栏音量/亮度弹层从 `Popup` 改**页内浮层**（`ToolbarSliderPopoverOverlay`：位置仍用 `ToolbarPopoverPositionProvider`、把窗口坐标换算成浮层局部坐标；外点收起＝全屏透明点击层、返回键＝`BackHandler`，与 `PopupProperties(focusable = true)` 逐项等价；开合状态提升到页面层，因为承载点不在 `WorkspaceToolbar` 里了）。② 顶层通知从 `Popup` 改页内 `Box`，宿主上提到 `MainActivity` 并画在 `SettingsScreen` **之后**（组合顺序即层级；放回页面内部会被设置页整页盖住）。③ 逐路音量条在**本格**另起小录制层（`paneGlassRecorder`，只在本格音量条打开且档位要玻璃时挂）：它在本格录制容器内部，借页面级那个 layer 会采到自己上一帧（拖影）。④ 视频区 backdrop 创建上提到 `MainActivity`（设置覆盖层与通知是 `CompareScreen` 的兄弟节点，要采样同一个层）。
+- **参数按元素尺寸取**（新档位走 `GlassSpec` 参数组，`amount = 2 × band`）：滑块条外壳 40dp ⇒ band 10dp（25%，与胶囊同比例）；顶层通知 48dp ⇒ 12dp；设置覆盖层整页 ⇒ 沿用 `PanelRefractionBand 40dp`。既有两个枚举（胶囊/面板）**保持原样不动**：它们的取值已真机验证，重构只有风险。
+- **已知边界（都不是缺陷）**：从项目库入口打开设置页时背后没有视频 ⇒ 整页玻璃只呈现半透明表面色；冻结帧对比层（检查页）不在格内录制子树里 ⇒ 该状态下逐路音量条退化为半透明表面色；非 SDR 走 `SurfaceView` 的老边界不变。
+- **门**：`SliderGlassModeTest`（8）与 `PopupGlassModeTest`（7）逐档取参 + 几何 + 两档可见差异；`LiquidGlassToolbarTest.disabledLayerAttachesNothing` 扩成**四路**逐路反向实验；新增源码接线门 `SliderGlassWiringTest`（8 条：档位提供点、两条弹层不得回 `Popup`、两键既写又读、顶层通知必须在设置页之后、两个页面不得自己渲染宿主、设置页两行点名与段数、格内音量条必须采本格那层）；`SettingsDialogLayoutTest` 的 320dp+200% 字阶可读性判据从 2 行扩到 4 行。
+- **反向验证**：折射带 10dp→20dp（= 半高）⇒ `滑块条折射带 20.0.dp 必须严格小于外壳半高 20.0.dp`；挂载判据忽略弹窗那一路 ⇒ `弹窗与提示单开玻璃时必须挂录制层`；两条都精确变红后用 `cp` 备份还原并复跑全绿。
+
+### 2026-10-05 续：通知玻璃的两个真机缺陷与设置页整页玻璃撤回
+
+- **症状**（用户真机截图）：① 毛玻璃/液态档下通知条圆角内出现一块**直角亮区**，外围一圈深色晕圈；默认档干净；
+  ② 通知在**设置页与项目库**上仍显示视频区画面；③ 从设置页返回首页时通知位置下沉。
+- **定位**：默认档不画玻璃 ⇒ 异常必在玻璃的效果层。离线渲染（`sdk=30`，无 blur/vibrancy/RenderEffect 阴影）
+  是干净的 ⇒ 出图差异只在 API 31+ 才存在的那几步。对照滑块条（同一个 `glassSurface`、真机正常）找出结构差异：
+  滑块条的玻璃挂在**普通 `Box`** 上；通知的玻璃挂在 **M3 `Snackbar`** 上（`containerColor = Color.Transparent`），
+  而 `Snackbar` 被包在 `SnackbarHost` 的 `FadeInFadeOutWithScale`（带 scale 的 GraphicsLayer）里。
+- **修法**：① 玻璃改挂外层普通 `Box`（与滑块条同构），阴影换 `SmallGlassShadow`（8dp / alpha 0.08）；
+  ② 通知玻璃只在 `appDestination == COMPARE && !settingsOpen` 时启用，其余传 `glassBackdrop = null` 回落实色 ——
+  根因是录制层只保留最后一帧、视频区不再绘制时不会自动清空。
+- **设置页整页玻璃撤回**：`SettingsDialog.kt` 的 `Scaffold(containerColor = background)` 是不透明底，画在整页玻璃之上，
+  实际只在页面缝隙漏出一条视频色带。用户 2026-10-05 选 A（撤掉），档位行改名「通知观感」；
+  `PopupGlassMode.settingsSpec` 与其门一并删除。要恢复须先把设置页内层底色改透明（未做项）。
+- **读数**：全量单测 861 例 / 0 失败；APK `assemblePerf --rerun-tasks` 成功，dex 双向核对
+  （`SmallGlassShadow` 等新符号 HIT、旧串 MISS）。
+
+### 2026-10-05 三度收尾：通知玻璃整条撤除
+
+- 用户先选 A（撤设置页整页玻璃），随后追加「通知弹窗的毛玻璃和液态玻璃也去掉」⇒ **通知回到实色**，
+  本轮为净回退：`PopupGlassMode`、`snackbarSpec`、`SnackbarGlassHeight`、`SmallGlassShadow`、
+  `glassSurface` 的 shadow 参数、键 `popup_glass_mode`、设置页「通知观感」行、`popup_glass_mode` 的
+  持久化与读回、相关门与断言全部删除；`TopLevelSnackbarHost` / `HomeScreen` 回到 HEAD 形态
+  （通知重新由各页自己用 `Popup` 渲染），`toolbarGlassLayer` 判据回到三路。
+- 撤除判据：**默认档干净、毛玻璃/液态才出直角亮块**——异常只在玻璃的效果层；先把玻璃挪到外层 `Box`
+  并换 8dp 轻阴影仍不能消（`SmallGlassShadow` 实测无效）。与其在 48dp 的小条上反复试参数，
+  按用户拍板撤掉。
+- 事后清理中发现两类自己的副作用，已一并修正：① 早前用全局 `replace` 改 `SettingsSegment(... count = 3)`
+  时把**诊断页**三段的 count 也改成了 5（动画段数错，已退回 3）；② 用正则删除测试里的 `glassBackdrop = null,`
+  时误删了 `ToolbarCapsule` 调用的必填实参（编译失败抓到，已补回）。
+- **读数**：全量单测 861 例 → 撤除后全绿；设置页外观卡 5 段回到 4 段。
