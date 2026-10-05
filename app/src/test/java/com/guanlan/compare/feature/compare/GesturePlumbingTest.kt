@@ -79,16 +79,28 @@ class GesturePlumbingTest {
      */
     @Test
     fun zoomedStateDisablesOtherGestures() {
-        val src = File("src/main/java/com/guanlan/compare/feature/compare/CompareScreen.kt")
-            .readText()
-            .replace(Regex("\\s+"), " ")
+        val raw = File("src/main/java/com/guanlan/compare/feature/compare/CompareScreen.kt").readText()
+        val src = raw.replace(Regex("\\s+"), " ")
+        // 拖动块已抽成共用函数 `paneDragGestures`（逐路与「裁剪/整帧」两条路径共用），
+        // 故「进 key」与「整块不挂」两条判据改在**该函数体内**查；同时要求 zoomed 的值来自策略函数，
+        // 不许写死常量——三条合起来与原先「key 里直接出现 isZoomed(...)」同等强度。
+        val dragBlock = run {
+            val start = raw.indexOf("internal fun paneDragGestures(")
+            assertTrue("找不到共用的拖动块函数 paneDragGestures（它必须存在，两条路径共用）", start >= 0)
+            // 取到该函数结尾（顶层收尾的 "\n}\n"）；注意不能用 balanced()，它只截参数表
+            raw.substring(start).substringBefore("\n}\n").replace(Regex("\\s+"), " ")
+        }
         assertTrue(
             "缩放态必须进拖动块 pointerInput 的 key（lambda 只在挂载时跑一次，不进 key 就装/卸不掉检测器）",
-            src.contains(".pointerInput(video.id, gestures, VideoZoomPolicy.isZoomed(zoomScale, zoomOffset))"),
+            dragBlock.contains(".pointerInput(video.id, gestures, zoomed)"),
+        )
+        assertTrue(
+            "拖动块的 zoomed 必须来自 VideoZoomPolicy.isZoomed（写死常量等于永不生效）",
+            src.contains("zoomed = VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)"),
         )
         assertTrue(
             "缩放态必须整块不挂拖动检测器（音量/亮度/进退）",
-            src.contains("VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)) { return@pointerInput"),
+            dragBlock.contains("if (zoomed) { return@pointerInput"),
         )
         assertTrue(
             "缩放态长按（变速快进）必须不动作",
