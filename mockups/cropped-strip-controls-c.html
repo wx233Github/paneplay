@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方案 C · 每条常驻迷你控制层</title>
+<style>
+  :root{--on:#1D1B20;--sv:#49454F;--outline:#CAC4D0;--sc:#F3EDF7;--acc:#6750A4;}
+  *{box-sizing:border-box}
+  body{margin:0;padding:22px 18px 44px;background:#FEF7FF;color:var(--on);
+       font:13.5px/1.55 Roboto,"Noto Sans CJK SC","PingFang SC",system-ui,sans-serif}
+  h1{font-size:19px;margin:0 0 6px}
+  h2{font-size:15px;margin:26px 0 8px}
+  .lead{color:var(--sv);font-size:12.5px;margin:0 0 14px}
+  .row{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+  .cap{font-size:12px;color:var(--sv);margin:6px 0 0}
+  .phone{border:1px solid var(--outline);border-radius:16px;background:#fff;padding:8px}
+  .video{position:relative;overflow:hidden;border-radius:5px;
+         background-image:radial-gradient(#FFAE7B 22%,transparent 23%),linear-gradient(160deg,#FFE7B0,#FFC08A);
+         background-size:11px 11px,100% 100%}
+  /* 竖屏整帧 1×4：整屏 288×648，每格 162 高（16:9） */
+  .strip{width:272px;height:153px;margin-bottom:3px}
+  .strip:last-child{margin-bottom:0}
+  /* 切片 2×2：每格 136×76 */
+  .tile{width:136px;height:76px;margin:1px}
+  .grid{display:flex;flex-wrap:wrap;width:276px}
+  /* 迷你控制层：细轨道 + 小播放键（全部是既有组件，尺寸随格高自适应） */
+  .mini{position:absolute;left:0;right:0;bottom:6px;padding:0 6px}
+  .track{height:4px;border-radius:2px;background:rgba(255,255,255,.36);position:relative}
+  .track i{position:absolute;left:0;top:0;bottom:0;width:58%;border-radius:2px;background:#4A90F7}
+  .key{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+       width:30px;height:30px;border-radius:50%;background:rgba(20,16,10,.42);
+       display:grid;place-items:center;color:#fff;font-size:12px}
+  .key.sm{width:20px;height:20px;font-size:9px}
+  .sel{outline:2px solid var(--acc);outline-offset:-2px}
+  .tag{position:absolute;top:3px;left:5px;font-size:9px;color:#fff;background:rgba(20,16,10,.55);
+       border-radius:4px;padding:1px 4px}
+  table{border-collapse:collapse;font-size:12.5px;width:100%;margin-top:10px}
+  th,td{border:1px solid var(--outline);padding:6px 8px;text-align:left;vertical-align:top}
+  th{background:var(--sc);font-weight:600}
+  code{background:#ECE6F0;border-radius:4px;padding:1px 4px;font-size:11.5px}
+  .cmp{display:flex;gap:18px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<h1>方案 C · 每条视频都常驻自己的迷你控制层</h1>
+<p class="lead">全部使用<b>既有组件</b>（进度条 = <code>ProgressTrack</code>；播放键 = 既有中央键的自适应尺寸），没有新控件。变化只有一处：控制层由「点选该格才出现」改为「<b>每条常驻</b>」，尺寸按格高自适应。</p>
+
+<h2>竖屏整帧（1 列 × 4 行，每格 ≈ 153dp 高）</h2>
+<div class="row">
+  <div>
+    <div class="phone">
+      <div class="video strip sel">
+        <div class="tag">第 1 条</div>
+        <div class="key">▶</div>
+        <div class="mini"><div class="track"><i style="width:22%"></i></div></div>
+      </div>
+      <div class="video strip">
+        <div class="tag">第 2 条</div>
+        <div class="key">▶</div>
+        <div class="mini"><div class="track"><i style="width:46%"></i></div></div>
+      </div>
+      <div class="video strip">
+        <div class="tag">第 3 条</div>
+        <div class="key">⏸</div>
+        <div class="mini"><div class="track"><i style="width:71%"></i></div></div>
+      </div>
+      <div class="video strip">
+        <div class="tag">第 4 条</div>
+        <div class="key">▶</div>
+        <div class="mini"><div class="track"><i style="width:88%"></i></div></div>
+      </div>
+    </div>
+    <p class="cap">每条底部各一条细进度条 + 各自中央的播放/暂停键（共 4 组）。<br>
+    紫描边标出「当前选中」仍是第 1 条 —— 选中态继续保留。</p>
+  </div>
+
+  <div>
+    <div class="phone">
+      <div class="grid">
+        <div class="video tile sel"><div class="tag">1</div><div class="key sm">▶</div><div class="mini"><div class="track"><i style="width:24%"></i></div></div></div>
+        <div class="video tile"><div class="tag">2</div><div class="key sm">▶</div><div class="mini"><div class="track"><i style="width:52%"></i></div></div></div>
+        <div class="video tile"><div class="tag">3</div><div class="key sm">⏸</div><div class="mini"><div class="track"><i style="width:68%"></i></div></div></div>
+        <div class="video tile"><div class="tag">4</div><div class="key sm">▶</div><div class="mini"><div class="track"><i style="width:90%"></i></div></div></div>
+      </div>
+    </div>
+    <p class="cap">切片 2×2：同样每条一组，键与轨道按格高自适应（更小）。</p>
+  </div>
+</div>
+
+<h2>对照：现状（只有选中格显示）</h2>
+<div class="cmp">
+  <div>
+    <div class="phone">
+      <div class="video strip"><div class="tag">第 1 条</div></div>
+      <div class="video strip"><div class="tag">第 2 条</div></div>
+      <div class="video strip sel">
+        <div class="tag">第 3 条（选中）</div>
+        <div class="key">⏸</div>
+        <div class="mini"><div class="track"><i style="width:71%"></i></div></div>
+      </div>
+      <div class="video strip"><div class="tag">第 4 条</div></div>
+    </div>
+    <p class="cap">现状：只有第 3 条有控制层，于是它出现在屏幕 <b>75%</b> 处（你截图看到的那条）。</p>
+  </div>
+  <div>
+    <div class="phone">
+      <div class="video strip sel">
+        <div class="tag">第 1 条（选中）</div>
+        <div class="key">▶</div>
+        <div class="mini"><div class="track"><i style="width:22%"></i></div></div>
+      </div>
+      <div class="video strip"><div class="tag">第 2 条</div></div>
+      <div class="video strip"><div class="tag">第 3 条</div></div>
+      <div class="video strip"><div class="tag">第 4 条</div></div>
+    </div>
+    <p class="cap">同一个现状、换成选中第 1 条：控制层就跑到了 <b>25%</b> 处 —— 这就是「飘在画面中间」的来源。</p>
+  </div>
+</div>
+
+<h2>方案 C 的取舍</h2>
+<table>
+  <tr><th>维度</th><th>说明</th></tr>
+  <tr><td>是否有新控件</td><td><b>没有</b>。进度条与播放键都是既有共用件，尺寸沿用现有的格高自适应</td></tr>
+  <tr><td>改的是什么</td><td>出现规则：由「点选该格才出现 + 起播 3 秒自动收起」改为「<b>每条常驻</b>」；选中态、点击行为、手势分派都不变</td></tr>
+  <tr><td>好处</td><td>控件永远贴在各格自己的底边 —— 不再有「点第 3 条时控件跑到 75% 却只有一条」的困惑；每条进度一眼可比</td></tr>
+  <tr><td>代价</td><td>一屏出现 4 组控件，视觉密度明显上升；竖屏整帧每格仅 ≈153dp 高，键与轨道要压到很小（20~30dp / 3~4dp）</td></tr>
+  <tr><td>待你确认</td><td>1）是否接受「常驻」（这会改交互语义）；2）是否只对竖屏整帧用 C、其余档维持现状；3）迷你键的最小尺寸（我建议键 ≥28dp、轨道触点仍保留 40dp 高度）</td></tr>
+</table>
+<p class="lead">若你更在意「控件不飘」，另一种组合是「<b>每条常驻迷你层</b> + 仍给当前条一道细描边」，即上图中带紫描边的那条。</p>
+</body>
+</html>

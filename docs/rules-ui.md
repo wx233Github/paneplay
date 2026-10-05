@@ -84,6 +84,7 @@
 
 ## 交互行为
 
+- **裁剪/整帧档（切片 · 整屏整帧）的手势与控制层是设计口径，不是缺口**：手势只含**单指拖动**（竖滑=音量/亮度、横滑=进退，复用 `paneDragGestures`）；**不含**双指缩放、双击分区进退、长按变速与手势提示浮层。**手机档**（`smallestScreenWidthDp < 600`）该档格内控制层只留**进度条 + 播放键**（`progressOnly`/`playOnly`），平板/大屏为完整控制条且不含「更多设置」⋮。控制条必须**贴该格底部**：调用方传 `Modifier.align(Alignment.BottomCenter)`，组件内必须真的把它接到 Row 上（曾经声明 `modifier` 却没用，真机表现为进度条顶到格顶）。门：`CroppedPaneControlsTest`（档位 + 摆位）、`CroppedPaneGestureTest`（拖动端到端）、`DetachedGestureCoverageTest`（两条路径复用同一份实现）。
 - **单路控制层**：控制层必须位于该路视频内部（前进/后退步进、播放/暂停、进度 Slider、时间、每路静音与音量（长按喇叭弹该路音量滑杆）、更多——更多菜单含 独立播放/回到同步、添加标记、重新加载、画面比例、全屏播放）；禁止长按步进键已删除，步进键只做轻点单步。**长按期间及结束后 600ms 内抑制逻辑位置回写**（参考路渲染帧位置滞后于累加目标，立即回写会时间倒退）；进度条走全局 seek 时序，点击无位移直接 seek；播放中自动隐藏，暂停/点击/拖动/选中后出现，隐藏用淡入淡出过渡。性能遥测置于视频顶部（角色徽章下方），不得遮挡底部进度和控制控件；状态优先级 `ERROR > BUFFERING > SELECTED > READY`（性能条显示的状态字同理：错误/缓冲/未就绪/异常/注意/暂停/正常）。
 - **右上角按钮语义**：每路视频右上角文件夹 `IconButton` 只表示「更换该路视频资源」，不得与 retry/刷新混用。点击后打开 `ActivityResultContracts.OpenDocument`（`video/*`），保留该路角色和 offset，替换 URI/metadata/thumbnail 并重建该路播放器，不改变参考路与逻辑时间轴。`retry` 只用于 DEGRADED/ERROR 的解码恢复。
 - **tab 键盘闭环**：Tab 聚焦、hover 显示控制层、空格操作当前路、Escape 关闭菜单。

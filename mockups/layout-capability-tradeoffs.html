@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>布局能力与控件口径 · 最终版</title>
+<style>
+  :root{
+    --primary:#6750A4; --primary-container:#EADDFF; --on-primary-container:#21005D;
+    --surface:#FEF7FF; --sc-lowest:#FFFFFF; --sc-low:#F7F2FA; --sc:#F3EDF7; --sc-high:#ECE6F0;
+    --on-surface:#1D1B20; --on-sv:#49454F; --outline-v:#CAC4D0;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:24px 20px 44px;background:var(--surface);color:var(--on-surface);
+       font:14px/1.5 Roboto,"Noto Sans CJK SC","PingFang SC",system-ui,sans-serif}
+  h1{font-size:19px;margin:0 0 6px}
+  h2{font-size:15px;margin:26px 0 6px}
+  .lead{color:var(--on-sv);font-size:12.5px;margin:0 0 12px;line-height:1.7}
+  .fix{border-left:3px solid var(--primary);background:var(--sc-low);padding:8px 10px;border-radius:8px;margin:0 0 16px;font-size:12.5px;line-height:1.7}
+  .col{width:390px}
+  .phone{border:1px solid var(--outline-v);border-radius:16px;background:var(--sc-lowest);padding:10px}
+  .pane{position:relative;border-radius:8px;overflow:hidden;aspect-ratio:16/9;
+        background-image:radial-gradient(#FF9E6B 22%,transparent 23%),linear-gradient(160deg,#FFF3C4,#FFD1A1);
+        background-size:14px 14px,100% 100%}
+  .pane.strip{aspect-ratio:16/4.2;border-radius:5px}
+  .pane.cut{background-image:radial-gradient(#FFAE7B 22%,transparent 23%),linear-gradient(160deg,#FFE7B0,#FFC08A)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .strips{display:flex;flex-direction:column;gap:0}
+  .chip{display:inline-flex;align-items:center;gap:4px;height:17px;padding:0 6px;border-radius:5px;
+        background:rgba(60,48,32,.72);color:#FDF6E3;font-size:8.5px;white-space:nowrap}
+  .chip.dot::before{content:"";width:5px;height:5px;border-radius:50%;background:#7FE3C0}
+  .stack{position:absolute;display:flex;gap:4px;align-items:center}
+  .tl{top:4px;left:4px}.tr{top:4px;right:4px}
+  .pv{position:absolute;left:0;right:0;bottom:0;height:26px;display:flex;align-items:center;gap:6px;
+      padding:0 8px;background:rgba(20,16,10,.86);color:#FFF3DC;font-size:9px}
+  .pv .bar{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.28);position:relative}
+  .pv .bar i{position:absolute;left:0;top:0;bottom:0;width:60%;border-radius:2px;background:#7FB4FF}
+  .mid{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;justify-content:center;gap:24px}
+  .mid span{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(20,16,10,.55);color:#FFF;font-size:13px}
+  .mid span.big{width:40px;height:40px;font-size:15px}
+  .gest{position:absolute;left:5px;bottom:32px;font-size:8px;color:#3B2E17;background:rgba(255,255,255,.78);border-radius:4px;padding:2px 5px}
+  /* 横屏整帧 / 切片：全功能，但无 ⋮、无眼睛，标识一行「分辨率 · 漂移」 */
+  .zone{position:absolute;left:0;right:0;bottom:0;height:24px;display:flex;align-items:center;gap:8px;
+        padding:0 8px;background:rgba(20,16,10,.86);color:#FFF3DC;font-size:9.5px}
+  .zone .ic{font-size:11px}
+  .one{display:inline-flex;align-items:center;height:17px;padding:0 7px;border-radius:5px;
+       background:rgba(60,48,32,.72);color:#FDF6E3;font-size:8.5px;white-space:nowrap}
+  table{border-collapse:collapse;font-size:12.5px;width:100%;margin-top:10px}
+  th,td{border:1px solid var(--outline-v);padding:6px 8px;text-align:left;vertical-align:top}
+  th{background:var(--sc);font-weight:600}
+  .keep{color:#146C2E;font-weight:600}.cut{color:#B3261E;font-weight:600}
+  code{background:var(--sc-high);border-radius:4px;padding:1px 4px;font-size:11.5px}
+  .note{font-size:12px;color:var(--on-sv);margin-top:16px;line-height:1.7}
+</style>
+</head>
+<body>
+<h1>布局能力与控件口径 · 最终版</h1>
+<p class="fix">
+  <b>本版口径（按你最终确认）</b>：其一，五种布局<b>都是全功能</b>（横屏整帧/切片不再当作"能力精简"）；其二，横屏整帧/切片：<b>控件齐全、只去掉「更多设置」⋮</b>（播放/暂停、进度、倍速、音量、中央进退、手势全部保留），并<b>撤掉眼睛</b>；其三，这两种布局的视频标识<b>只留「分辨率 · 漂移」且一行显示</b>；其四，<b>纵向手势优先</b>（画面上下滑＝音量/亮度，滚动让位）；其五，全档<b>零新增 UI</b>。
+</p>
+
+<h2>① 滚动（SPLIT）· 全功能｜纵向手势优先</h2>
+<p class="lead">竖屏单列 16:9、显示不全时需要滚动；但按你的裁定，<b>画面上的纵向拖拽优先给手势</b>（音量/亮度）→ 滚动只能在画面之外的区域进行。<b>代价</b>：滚动布局"一滑到底看全"的手感被削弱。</p>
+<div class="col"><div class="phone"><div class="pane">
+  <div class="stack tl"><span class="chip dot">REF</span><span class="chip">1920×1080 · H.264 · 30fps · 2.1Mbps</span></div>
+  <div class="stack tr"><span class="chip">15.1 fps · 掉帧 0 · 漂移 12ms</span></div>
+  <div class="gest">上下滑＝音量/亮度（优先）｜左右＝进退｜双击＝缩放/回看｜长按＝变速</div>
+  <div class="mid"><span>◀◀</span><span class="big">▶</span><span>▶▶</span></div>
+  <div class="pv"><span>1.0x</span><span class="bar"><i></i></span><span>15:31/15:39</span><span>🔊</span><span>⋮</span></div>
+</div></div></div>
+
+<h2>② 同屏（COMPACT）· 全功能</h2>
+<p class="lead">逐路压进一屏、谁都不裁；控件与手势与滚动一致（现有全功能 UI），不动。</p>
+<div class="col"><div class="phone"><div class="grid">
+  <div class="pane"><div class="stack tl"><span class="chip dot">REF</span></div><div class="stack tr"><span class="chip">15.5 fps · 漂移 12ms</span></div>
+    <div class="mid" style="gap:14px"><span style="width:22px;height:22px;font-size:10px">◀◀</span><span style="width:28px;height:28px;font-size:12px">▶</span><span style="width:22px;height:22px;font-size:10px">▶▶</span></div>
+    <div class="pv" style="height:18px"><span>1.0x</span><span class="bar"><i style="width:48%"></i></span><span>15:31/15:39</span><span>⋮</span></div></div>
+  <div class="pane"><div class="stack tl"><span class="chip dot">视频 2</span></div><div class="stack tr"><span class="chip">13.1 fps · 漂移 18ms</span></div>
+    <div class="pv" style="height:18px"><span>1.0x</span><span class="bar"><i style="width:48%"></i></span><span>15:31/15:39</span><span>⋮</span></div></div>
+  <div class="pane"><div class="stack tl"><span class="chip dot">视频 3</span></div><div class="stack tr"><span class="chip">7.6 fps · 漂移 9ms</span></div>
+    <div class="pv" style="height:18px"><span>1.0x</span><span class="bar"><i style="width:48%"></i></span><span>15:31/15:39</span><span>⋮</span></div></div>
+  <div class="pane"><div class="stack tl"><span class="chip dot">视频 4</span></div><div class="stack tr"><span class="chip">15.1 fps · 漂移 11ms</span></div>
+    <div class="pv" style="height:18px"><span>1.0x</span><span class="bar"><i style="width:48%"></i></span><span>15:31/15:39</span><span>⋮</span></div></div>
+</div></div></div>
+
+<h2>③ 竖屏整帧 · 全功能（= 滚动/同屏的无缝拼接版）</h2>
+<p class="lead">四路上下无缝拼接，每条仍是一路完整画面 → 用<b>现有全功能控件与手势</b>接进来（不新造）。</p>
+<div class="col"><div class="phone"><div class="strips">
+  <div class="pane strip"><div class="stack tl"><span class="chip dot">REF</span></div><div class="stack tr"><span class="chip">15.1 fps · 漂移 12ms</span></div>
+    <div class="mid" style="gap:18px"><span style="width:22px;height:22px;font-size:10px">◀◀</span><span style="width:28px;height:28px;font-size:12px">▶</span><span style="width:22px;height:22px;font-size:10px">▶▶</span></div>
+    <div class="pv" style="height:16px"><span>1.0x</span><span class="bar"><i></i></span><span>15:31/15:39</span><span>⋮</span></div></div>
+  <div class="pane strip"><div class="stack tl"><span class="chip dot">视频 2</span></div><div class="stack tr"><span class="chip">13.1 fps · 漂移 18ms</span></div></div>
+  <div class="pane strip"><div class="stack tl"><span class="chip dot">视频 3</span></div><div class="stack tr"><span class="chip">7.6 fps · 漂移 9ms</span></div></div>
+  <div class="pane strip"><div class="stack tl"><span class="chip dot">视频 4</span></div><div class="stack tr"><span class="chip">15.1 fps · 漂移 11ms</span></div></div>
+</div></div></div>
+
+<h2>④ 横屏整帧 · 全功能（控件齐全，仅无 ⋮「更多设置」）</h2>
+<p class="lead">能力与控件<b>与滚动/同屏同一套全功能 UI</b>（中央进退/播放、进度、倍速、音量、手势）；差别只有两处：<b>去掉「更多设置」⋮</b>、<b>撤掉眼睛</b>；视频标识<b>只留「分辨率 · 漂移」且一行</b>，控件全部在视频内部。</p>
+<div class="col"><div class="phone"><div class="grid">
+  <div class="pane cut" style="aspect-ratio:16/8"><div class="stack tl"><span class="one">1920×1080 · 漂移 12ms</span></div>
+    <div class="mid" style="gap:14px"><span style="width:20px;height:20px;font-size:9px">◀◀</span><span style="width:26px;height:26px;font-size:11px">▶</span><span style="width:20px;height:20px;font-size:9px">▶▶</span></div>
+    <div class="pv" style="height:18px"><span>1.0x</span><span class="bar"><i style="width:48%"></i></span><span>15:31/15:39</span><span>🔊</span></div></div>
+  <div class="pane cut" style="aspect-ratio:16/8"><div class="stack tl"><span class="one">1920×1080 · 漂移 18ms</span></div>
+    <div class="mid" style="gap:14px"><span style="width:20px;height:20px;font-size:9px">◀◀</span><span style="width:26px;height:26px;font-size:11px">▶</span><span style="width:20px;height:20px;font-size:9px">▶▶</span></div>
+    <div class="pv" style="height:18px"><span>1.0x</span><span class="bar"><i style="width:48%"></i></span><span>15:31/15:39</span><span>🔊</span></div></div>
+  <div class="pane cut" style="aspect-ratio:16/8"><div class="stack tl"><span class="one">1920×1080 · 漂移 9ms</span></div>
+    <div class="mid" style="gap:14px"><span style="width:20px;height:20px;font-size:9px">◀◀</span><span style="width:26px;height:26px;font-size:11px">▶</span><span style="width:20px;height:20px;font-size:9px">▶▶</span></div>
+    <div class="pv" style="height:18px"><span>1.0x</span><span class="bar"><i style="width:48%"></i></span><span>15:31/15:39</span><span>🔊</span></div></div>
+  <div class="pane cut" style="aspect-ratio:16/8"><div class="stack tl"><span class="one">1920×1080 · 漂移 11ms</span></div>
+    <div class="mid" style="gap:14px"><span style="width:20px;height:20px;font-size:9px">◀◀</span><span style="width:26px;height:26px;font-size:11px">▶</span><span style="width:20px;height:20px;font-size:9px">▶▶</span></div>
+    <div class="pv" style="height:18px"><span>1.0x</span><span class="bar"><i style="width:48%"></i></span><span>15:31/15:39</span><span>🔊</span></div></div>
+</div></div></div>
+
+<h2>⑤ 切片 · 全功能（控件齐全，仅无 ⋮「更多设置」）</h2>
+<p class="lead">合成画布按切片、每格裁切填满；能力与控件口径同 ④（<b>全功能、控件齐全、仅去掉 ⋮</b>），标识<b>只留「分辨率 · 漂移」且一行</b>，无眼睛，控件全在视频内部。</p>
+<div class="col"><div class="phone"><div class="grid">
+  <div class="pane cut"><div class="stack tl"><span class="one">1920×1080 · 漂移 12ms</span></div>
+    <div class="mid" style="gap:14px"><span style="width:20px;height:20px;font-size:9px">◀◀</span><span style="width:26px;height:26px;font-size:11px">▶</span><span style="width:20px;height:20px;font-size:9px">▶▶</span></div>
+    <div class="pv" style="height:18px"><span>1.0x</span><span class="bar"><i style="width:48%"></i></span><span>15:31/15:39</span><span>🔊</span></div></div>
+  <div class="pane cut"><div class="stack tl"><span class="one">1920×1080 · 漂移 18ms</span></div>
+    <div class="mid" style="gap:14px"><span style="width:20px;height:20px;font-size:9px">◀◀</span><span style="width:26px;height:26px;font-size:11px">▶</span><span style="width:20px;height:20px;font-size:9px">▶▶</span></div>
+    <div class="pv" style="height:18px"><span>1.0x</span><span class="bar"><i style="width:48%"></i></span><span>15:31/15:39</span><span>🔊</span></div></div>
+  <div class="pane cut"><div class="stack tl"><span class="one">1920×1080 · 漂移 9ms</span></div>
+    <div class="mid" style="gap:14px"><span style="width:20px;height:20px;font-size:9px">◀◀</span><span style="width:26px;height:26px;font-size:11px">▶</span><span style="width:20px;height:20px;font-size:9px">▶▶</span></div>
+    <div class="pv" style="height:18px"><span>1.0x</span><span class="bar"><i style="width:48%"></i></span><span>15:31/15:39</span><span>🔊</span></div></div>
+  <div class="pane cut"><div class="stack tl"><span class="one">1920×1080 · 漂移 11ms</span></div>
+    <div class="mid" style="gap:14px"><span style="width:20px;height:20px;font-size:9px">◀◀</span><span style="width:26px;height:26px;font-size:11px">▶</span><span style="width:20px;height:20px;font-size:9px">▶▶</span></div>
+    <div class="pv" style="height:18px"><span>1.0x</span><span class="bar"><i style="width:48%"></i></span><span>15:31/15:39</span><span>🔊</span></div></div>
+</div></div></div>
+
+<h2>口径矩阵</h2>
+<table>
+  <tr><th></th><th>滚动</th><th>同屏</th><th>竖屏整帧</th><th>横屏整帧</th><th>切片</th></tr>
+  <tr><td>能力</td><td class="keep">全功能</td><td class="keep">全功能</td><td class="keep">全功能</td><td class="keep">全功能</td><td class="keep">全功能</td></tr>
+  <tr><td>格内控件</td><td colspan="3">现有全功能控件（含 ⋮）</td><td colspan="2">现有全功能控件<b>整体保留，仅去掉 ⋮</b>（播放/进度/倍速/音量/进退/手势都在）</td></tr>
+  <tr><td>视频标识</td><td colspan="3">现状（分辨率·编码·帧率·码率 + fps·掉帧·漂移）</td><td colspan="2"><b>仅「分辨率 · 漂移」，一行显示</b></td></tr>
+  <tr><td>眼睛（像素检视）</td><td class="cut">撤</td><td class="cut">撤</td><td class="cut">撤</td><td class="cut">撤</td><td class="cut">撤</td></tr>
+  <tr><td>纵向手势</td><td><b>优先</b>（滚动让位）</td><td>纵向手势生效（不滚动）</td><td>纵向手势生效（不滚动）</td><td>同左</td><td>同左</td></tr>
+  <tr><td>新增 UI</td><td colspan="5"><b>无</b></td></tr>
+</table>
+
+<div class="note">
+  <b>落地清单</b>：① 撤两处眼睛（<code>ComparisonDisplaySurface.kt:738</code>、<code>CompareScreen.kt:1745</code>）且不另设入口；② 横屏整帧/切片：<b>保留全部现有控件，仅去掉 ⋮</b>，标识改为单行「分辨率 · 漂移」；③ 竖屏整帧：复用现有全功能控件与手势（并把 <code>DetachedGestureCoverageTest</code> 的 <code>@Ignore</code> 转成真门）；④ 滚动布局：纵向手势优先——<b>无需改代码即符合裁定</b>，只需把"滚动受限"记为已知取舍；⑤ 改 <code>VideoBadgeLayoutTest</code> 判据 → 跑门 + 全量 → 出图 → 出包。
+</div>
+</body>
+</html>
