@@ -138,3 +138,7 @@
 | UI 遥测刷新 | 500ms | 每 100ms 写 mutableStateMap 会强制 Compose 重组拖慢 UI 线程 → 渲染延迟 → 缓冲；控制面板打开时降频到 250ms |
 | 高频 state 独立存放 | `isPlayingState` / `logicalPositionState` 各自一个 `mutableStateOf` | Compose 失效粒度是 **state 对象本身**：位置每 50ms 写一次会连带失效读过 `isPlaying` 的根 lambda，使 `videos` 与 `PerVideoControls` 每拍重建且跳过失败。**新增高频 state 不得再塞进已有 state 对象** |
 | 解码方式遥测 | `onVideoDecoderInitialized` + `DecoderInfo` | 显示每路硬解/软解，排查软解瓶颈 |
+
+## 已知限制（容器与缩略图）
+
+- **已知缺口（杜比视界）**：① MPEG-TS 缩略图：抓帧已改走 **GPU + `:thumb` 独立进程**（`media/thumb/`，规则见 `docs/rules-playback.md`「缩略图抓帧」）；`ImageReader` 的 CPU 平面读取经五轮真机证伪（厂商 10bit 缓冲 CPU 侧不可访问）已整块删除；真机已出图并复验（2026-09-24 读数：六路全部取到有画面的帧）；杜比视界演示片片头黑场（数秒至十余秒）靠**MMR 候选扩到 12 秒 + GPU 加速播放多帧采样**越过，**MPEG-TS 另按容器预判跳过 MMR 探测**（每次省约 2.2 秒白费扫描）。② PMT 里只有 registration（`0x05`+`"DOVI"`）而无 `0xB0` 的流读不到 profile/level，仍按 HEVC 处理（靠 DV 解码器优先序兜底）。

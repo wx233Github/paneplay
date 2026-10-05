@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.." || exit 2
 ALLOW=tools/agents_doc_allowlist.txt
 # 下沉明细：约束按主题拆到 docs/ 后，全部检查必须对「整套文档」生效，
 # 否则拆出去的那半再也无人校验（「未读 = 不生效」不该变成「未读 = 没人查」）。
-DOCS=("$DOC" docs/rules-playback.md docs/rules-ui.md docs/rules-diagnostics.md)
+DOCS=("$DOC" docs/rules-playback.md docs/rules-ui.md docs/rules-diagnostics.md docs/rules-build.md)
 fail=0
 pass=0
 

@@ -1,0 +1,25 @@
+# docs/rules-build.md
+
+> 由根 `AGENTS.md` §5「构建与运行」下沉（按需读，不进常驻预算）。**构建、出包、真机交付前必读。**
+> 同一事实只在一处写：本节改动后只改这里，根文件 §5 只留指针。
+
+### 构建变体
+
+| 变体 | debuggable | baseline.prof | R8 | 全量 | 增量 | 用途 |
+|---|---|---|---|---|---|---|
+| `perf` | **false** | 有 | 关 | ~8m30s | 未重测 | **日常开发 + 性能验证 + 追栈** |
+| `quick` | **true** | 无 | 关 | 未重测 | 未重测 | 仅需 debuggable 时 |
+| `release` | false | 有 | 开 | 未重测 | 未重测 | 分发 |
+
+- **性能类结论一律以 `perf`/`release` 包为准**：`quick` 是 debuggable 构建，用它读 `frame ui=` 判卡顿会得到失真结论（曾据此追了多轮）。
+- **不要用 APK MD5 判新旧**：同一源码连跑两次 `--rerun-tasks`，APK MD5 变而内部 dex 逐字节一致（差异只来自打包时间戳与签名块）。非混淆包解 dex 后 `grep -la "<本轮新类或方法名>" classes*.dex`；`release` 查 `app/build/outputs/mapping/release/mapping.txt`。设置→关于→版本也会带变体（如 `0.1.0 · perf`）。
+- **交付轮**必须 `--rerun-tasks` 全量重建，再按上一条验证产物真含新代码（增量缓存可能跳过重编译产出旧包）。**中间轮次出包用增量即可**（只为自检/取证，不交用户），只有「要给用户装的那一轮」才全量。
+- **验证按交付节点集中执行**（全局 §6）：改源码门时只跑该门（`--tests "*Wiring*"` 实测 3s），全量单测（实测 ~1 分钟，13 个 Robolectric 类占大头）与多档出图只在收尾轮做；反向实验**合并成一次调用**（多道门用多个 `--tests` 一并跑），禁止一道门一次 gradle。
+
+### 环境与前置约束
+
+- **无 Lint / 格式检查命令**：本仓未接 ktlint/detekt/spotless，唯一自动检查是 `tools/agents_doc_check.sh`（文档-代码一致性）。
+- 项目路径 `/root/项目/video-compare`；SDK 在 `/opt/android-sdk`（platform-37 + build-tools 34.0.0/35.0.0/36.0.0 + platform-tools）。**每个新 shell 先 `source /etc/profile.d/android-env.sh`**——不 source 时 Gradle 报「SDK location not found」（本机没有 `local.properties`）。
+- **内存与构建**：本机 `nproc = 2`（Gradle 默认也是 2 workers，命令里不必再写 `--max-workers=2`）；内存 1.9G + 4GB swap，`gradle.properties` 限 Gradle daemon `-Xmx1024m`、Kotlin daemon `-Xmx768m`。**不要把两个 Gradle 命令并发跑**（daemon 叠加会 OOM）。判断够不够看 `available` 与 `SwapFree`、不看 `MemFree`；只剩两三百兆时先 `./gradlew --stop && pkill -f KotlinCompileDaemon`（会连带杀掉其他会话在用的 daemon，只在确实需要时做）。
+- **一次 Gradle 调用只跑一个 `--rerun-tasks` 任务**：两个一起会在 `compilePerfKotlin` 抛 `OutOfMemoryError: Java heap space`，报错形态是「Compilation error. See log for more details」，需 `2>&1 | grep -E "^e: "` 才看得到真实原因。**输出先重定向到文件再反复 grep，不要为读报错重跑构建**。
+- 涉及真机验证的改动，VPS 上没有 adb/设备，只有用户手动安装 APK 这一条回路——每一轮未经验证的断言都要花掉一次完整往返，所以先跑单测/源码门、再用运行日志取证，最后才请用户装包。
