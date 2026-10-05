@@ -39,6 +39,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -787,7 +788,6 @@ fun CompareScreen(
             blockedStates = blockedStates,
             onReplaceSource = onReplaceSource,
             controls = controls,
-            onOpenInspect = { onNavigate(AppDestination.INSPECT) },
             resizeMode = resizeMode,
             onResizeModeChange = onResizeModeChange,
             onReloadSource = onReloadSource,
@@ -2177,7 +2177,7 @@ internal fun RepeatStepButton(
     Box(
         Modifier
             .size(34.dp)
-            .background(Color.Black.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape)
+            
             .semantics {
                 this.contentDescription = contentDescription
                 role = Role.Button
@@ -2409,6 +2409,105 @@ private fun PreviewFrame(bitmap: android.graphics.Bitmap, label: String, modifie
     }
 }
 
+/**
+ * 单路内嵌音量条（长按静音键弹出）：逐路与「裁剪/整帧」共用同一份。
+ * 点击该格任意处或音量条自身收起；左侧图标本身可切静音（原先点它只是关掉音量条，观感是"点了没用"）。
+ */
+@Composable
+internal fun BoxScope.PaneVolumePopover(
+    video: CompareVideo,
+    controls: PerVideoControls,
+    bottomOffset: androidx.compose.ui.unit.Dp = 72.dp,
+) {
+    // 全格透明点击层：本格任意位置点击即收起（不依赖点击穿透）
+    Box(
+        Modifier.matchParentSize().pointerInput(video.id) {
+            detectTapGestures { controls.onSourceVolumeOpenChange(null) }
+        },
+    )
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp).offset(y = -bottomOffset)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                controls.onSourceVolumeOpenChange(null)
+            },
+    ) {
+        val muted = controls.isSourceMuted(video.id)
+        PopoverSliderBar(
+            icon = {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { controls.onToggleMute(video.id) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        if (muted) "取消静音" else "静音",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            },
+            value = controls.sourceVolume(video.id).toFloat().coerceIn(0f, 100f),
+            onValueChange = { controls.onSourceVolumeChange(video.id, it.toInt()) },
+            valueRange = 0f..100f,
+            valueLabel = if (muted) "静音" else "${controls.sourceVolume(video.id)}%",
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/**
+ * 拖动进度条的预览帧浮层：逐路与「裁剪/整帧」共用同一份。
+ * 帧未提取完成前不渲染占位框；尺寸按拖动起始冻结，屏顶放不下时等比缩小。
+ *
+ * @param trackBounds 进度条在窗口中的矩形（调用方用 onTrackBounds 记录）
+ * @param paneOrigin  该格/该路在窗口中的原点（Popup 偏移要按原点换算）
+ */
+@Composable
+internal fun PaneSeekPreviewPopup(
+    video: CompareVideo,
+    controls: PerVideoControls,
+    trackBounds: androidx.compose.ui.geometry.Rect?,
+    paneOrigin: Offset,
+) {
+    if (controls.sourceSeekPreviewFor != video.id) return
+    val previewFrame = controls.sourceSeekPreview?.frames?.firstOrNull() ?: return
+    val tr = trackBounds ?: return
+    val density = LocalDensity.current
+    val cfg = LocalConfiguration.current
+    val geo = remember(controls.sourceSeekPreviewFor, video.id, cfg) {
+        val gapPx = with(density) { 10.dp.toPx() }
+        val availAbove = (tr.top - gapPx).coerceAtLeast(0f)
+        val fitWdp = availAbove / density.density * (200f / 112f)
+        val pw = minOf(340f, fitWdp).toInt().dp.coerceIn(120.dp, 340.dp)
+        val sw = with(density) { cfg.screenWidthDp.dp.toPx() }
+        val pxW = with(density) { pw.toPx() }
+        val pxH = pxW * 112f / 200f
+        val winX = (sw / 2f - pxW / 2f).coerceIn(0f, (sw - pxW).coerceAtLeast(0f))
+        val winY = (tr.top - pxH - gapPx).coerceAtLeast(0f)
+        Triple(pw, (winX - paneOrigin.x).toInt(), (winY - paneOrigin.y).toInt())
+    }
+    val (previewW, ox, oy) = geo
+    androidx.compose.ui.window.Popup(
+        alignment = Alignment.TopStart,
+        offset = androidx.compose.ui.unit.IntOffset(ox, oy),
+        properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            PreviewFrame(previewFrame.bitmap, previewFrame.label, Modifier.width(previewW))
+        }
+    }
+}
+
 data class PerVideoControls(
     val enabled: Boolean,
     val isMuted: Boolean,
@@ -2540,6 +2639,519 @@ data class PerVideoControls(
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+/**
+ * 逐格底部控制条：倍速 | 进度条 | 时间 | 静音 |（可选）「更多」⋮。
+ *
+ * 逐路路径（[VideoPane]）与「裁剪/整帧」路径（`CroppedVideoPane`）共用这一份实现，
+ * 避免同一条控制条两处各写一遍。裁剪/整帧按用户 2026-10-04 口径传 [showMoreMenu] = false：
+ * 去掉 ⋮ 后，「回到同步 / 独立播放 / 添加标记 / 重新加载 / 全屏播放」五个入口在该档不再出现。
+ *
+ * @param showMoreMenu 是否渲染 ⋮「更多」；裁剪/整帧档传 false（用户拍板：去 ⋮）
+ * @param speedMenuOpen 倍速菜单开合；[VideoPane] 按 Esc 时要能一并收起，故状态留在调用方
+ * @param moreMenuOpen 「更多」菜单开合；同上
+ * @param onTrackBounds 进度条在窗口中的位置（手势层的 seek 预览浮层按它定位）
+ * @param onFullscreen 「更多 → 全屏播放」；全屏态由调用方持有
+ */
+/**
+ * 逐格中央控制键：两侧进退 + 中央大播放键（重播/暂停/播放三态）。
+ *
+ * 逐路路径（[VideoPane]）与「裁剪/整帧」路径（`CroppedVideoPane`）共用这一份实现。
+ *
+ * @param showSurfaceControls 控制层是否可见（由调用方按自己的显隐规则给：逐路是 controlsVisible、
+ *   裁剪/整帧是「点选该格」）
+ * @param onStepTick 步进发生（调用方据此续期自动隐藏计时）
+ * @param onPressActiveChange 长按进行中（变速期间不得自动隐藏）
+ * @param onFlash 一次性提示（如「◂◂ 0.5 秒」）
+ * @param fullscreen 全屏态不画中央键（逐路全屏走的是独立 Dialog）
+ * @param onRequestControlsVisible 步进时把控制层续显（自动隐藏计时重新起算）
+ */
+/**
+ * 单指拖动手势：竖滑 = 音量（右半）/亮度（左半），横滑 = 进退（抬手才提交 seek）。
+ *
+ * 逐路路径（[VideoPane]）与「裁剪/整帧」路径（`CroppedVideoPane`）共用这一份实现。
+ * 手势内部状态（起始点、轴向锁、累计比例、起始音量/亮度、寻道累计）就地持有；
+ * 跨块共享的（多指态、提示生命周期、控件快照）由调用方透传。
+ *
+ * ⚠ 缩放态或三个拖动类手势全关时**不挂检测器**：`detectDragGestures` 一旦运行就会消费单指拖动，
+ * 与内部判据无关（真机报障「只能从屏幕边缘滑动」的根因），故两条守卫都写在这里。
+ * ⚠ `controls` 每拍重建，不能当 `pointerInput` 的 key（拖动中会重启手势），故函数内重新
+ * `rememberUpdatedState`：闭包必须读**最新**的值型字段，否则亮度会「摆动后弹回」。
+ */
+@Composable
+internal fun paneDragGestures(
+    video: CompareVideo,
+    controls: PerVideoControls,
+    gestures: com.guanlan.compare.playback.GestureSettings,
+    zoomed: Boolean,
+    multiTouchActive: Boolean,
+    flashLifetime: GestureFlashLifetime,
+    onFlashTick: () -> Unit,
+    onFlashDuringGesture: (String) -> Unit,
+): Modifier {
+    val latestControls by rememberUpdatedState(controls)
+    // 手势状态：单指拖动要分「竖滑（音量/亮度）」与「横滑（seek）」，靠首个有效位移
+    // 锁定轴向（touchSlop 级），锁定后本次手势不再改判——否则斜着滑会两条路都触发。
+    var dragStartPos by remember(video.id) { mutableStateOf<Offset?>(null) }
+    // 平台触摸抖动阈值（AOSP TOUCH_SLOP = 8dp；3x 屏约 24px）。不在 pointerInput 闭包里
+    // 读 LocalViewConfiguration（那里不是 @Composable 上下文）。
+    val axisLockSlopPx = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
+    /** null=未锁定，true=竖滑（音量/亮度），false=横滑（seek） */
+    var dragVerticalAxis by remember(video.id) { mutableStateOf<Boolean?>(null) }
+    var gestureSeekAccumMs by remember(video.id) { mutableStateOf(0L) }
+    /**
+     * 竖滑用「**手势起始值 + 浮点累计比例**」，不能每帧从「当前值 + 本帧位移」重算。
+     *
+     * 两个坑都出在这个重算上：
+     *  · 音量是 Int 百分比，`(当前 + 0.2).toInt()` **截断向零** → 上滑时每帧都回到原整数
+     *    （正增量永不进位），下滑时每帧都能减 1。真机现象正是「下滑流畅、上滑丢失/停顿」。
+     *  · 亮度每帧读「当前亮度」，而写盘值被去重过，基准与显示值会互相追不上。
+     *
+     * 累计用浮点、只在最后取整，两侧就对称了。
+     */
+    var gestureAccumFraction by remember(video.id) { mutableStateOf(0f) }
+    var gestureStartVolume by remember(video.id) { mutableStateOf(0f) }
+    var gestureStartBrightness by remember(video.id) { mutableStateOf(1f) }
+    return Modifier.pointerInput(video.id, gestures, zoomed) {
+    // ⚠️ 缩放态**不挂拖动检测器**：放大后单指位移必须全部归平移
+    // （2026-10-02 拍板「触发双指缩放后禁用其他手势」）；要调音量/亮度/进度先双击复位。
+    // ⚠️ 判据必须进 key：`pointerInput` 的 lambda 只在挂载时跑一次，
+    // 只有 key 变了才会真正装上/卸下检测器。
+    if (zoomed) {
+        return@pointerInput
+    }
+    // ⚠️ 三个拖动类手势（音量/亮度/进退）全关时**不挂拖动检测器**：
+    // `detectDragGestures` 一旦运行就会消费单指拖动，与内部
+    // `seekEnabled/volumeEnabled/brightnessEnabled` 判据无关。检查页正是三者全关
+    // （只留捏合/双击复位），于是它把整页滚动吃掉 —— 真机报障「只能从屏幕边缘滑动」。
+    if (!gestures.seekEnabled && !gestures.volumeEnabled && !gestures.brightnessEnabled) {
+        return@pointerInput
+    }
+    // 竖滑=音量（右半）/亮度（左半），横滑=seek。竖滑必须限定纵向为主轴，
+    // 否则与横滑抢手势（两者都是单指拖动）。
+    detectDragGestures(
+        onDragStart = { offset ->
+            dragStartPos = offset
+            dragVerticalAxis = null
+            gestureSeekAccumMs = 0L
+            gestureAccumFraction = 0f
+            gestureStartVolume = latestControls.sourceVolume(video.id).toFloat()
+            gestureStartBrightness = latestControls.brightness
+        },
+        onDragEnd = {
+            // 横滑结束才提交 seek：拖动中只更新提示，避免每次位移都下一次 seek
+            if (dragStartPos != null && gestureSeekAccumMs != 0L) {
+                val base = latestControls.sourcePositionMs(video.id)
+                val duration = latestControls.sourceDurationMs(video.id)
+                val target = (base + gestureSeekAccumMs).coerceIn(0L, duration.coerceAtLeast(1L))
+                latestControls.onSourceSeekCommit(video.id, target)
+            }
+            latestControls.onSourceSeekEnd(video.id)
+            // 抬手：开始收尾计时（手势中一直是常显）
+            flashLifetime.endGesture()
+            onFlashTick()
+            dragStartPos = null
+            dragVerticalAxis = null
+            gestureSeekAccumMs = 0L
+            gestureAccumFraction = 0f
+        },
+        onDragCancel = {
+            flashLifetime.endGesture()
+            onFlashTick()
+            dragStartPos = null
+            dragVerticalAxis = null
+            gestureSeekAccumMs = 0L
+            gestureAccumFraction = 0f
+        },
+        onDrag = { change, dragAmount ->
+            val start = dragStartPos ?: return@detectDragGestures
+            // 两指落下的那一刻起，本次手势交给捏合缩放，单指分支不再动作
+            // （否则放大/缩小会顺带把进度拖走）
+            if (multiTouchActive) return@detectDragGestures
+            if (dragVerticalAxis == null) {
+                val dx = kotlin.math.abs(change.position.x - start.x)
+                val dy = kotlin.math.abs(change.position.y - start.y)
+                // 位移太小还判不出方向：不锁、也不动作（touchSlop 由父层保证）
+                if (dx < axisLockSlopPx && dy < axisLockSlopPx) {
+                    return@detectDragGestures
+                }
+                dragVerticalAxis = dy > dx
+                // 锁定为横滑即开 seek 会话（与进度条拖动同一条链路：
+                // onSeekStart → Preview → Commit → End），使预览帧有归属的 gestureId
+                if (dragVerticalAxis == false) latestControls.onSourceSeekStart(video.id)
+            }
+            if (dragVerticalAxis == false) {
+                if (gestures.seekEnabled && size.width > 0) {
+                    gestureSeekAccumMs += ((dragAmount.x / size.width.toFloat()) * SWIPE_SEEK_FULL_WIDTH_MS).toLong()
+                    val seconds = gestureSeekAccumMs / 1000L
+                    onFlashDuringGesture(
+                        if (seconds >= 0) "+${seconds}s" else "${seconds}s",
+                    )
+                    // 拖动中让画面跟着走：发 seek 预览（现有链路会抽帧显示，
+                    // 拖动期间不真正 seek，抬手才提交——VLC/CloudStream 同）
+                    val start = dragStartPos
+                    if (start != null) {
+                        val base = latestControls.sourcePositionMs(video.id)
+                        val duration = latestControls.sourceDurationMs(video.id)
+                        latestControls.onSourceSeekPreview(
+                            video.id,
+                            (base + gestureSeekAccumMs).coerceIn(0L, duration.coerceAtLeast(1L)),
+                        )
+                    }
+                }
+            } else if (size.height > 0) {
+                // 上滑增大：屏幕 y 向下为正，故取负。
+                // 基准用**短边**：竖屏 tíle 是 16:9，用 height 会让灵敏度随
+                // 布局模式变化；VLC/mpv 也都用短边（`yRange`=短边 + 系数）。
+                // 上滑增大：屏幕 y 向下为正，故取负。
+                // 基准用**短边**：tile 是 16:9 宽扁容器，用 height 会让灵敏度
+                // 随布局模式变化；VLC/mpv 也都用短边（`yRange` + 系数）。
+                val verticalBasis = minOf(size.width, size.height).toFloat() * GESTURE_VERTICAL_FULL_SWEEP
+                gestureAccumFraction += -dragAmount.y / verticalBasis
+                // 音量为右半屏、亮度为左半屏——用**手势起点**判定，不能在拖动中按
+                // 当前位置重判：手指从右半滑到左半会让「音量」中途变成「亮度」。
+                if (start.x > size.width / 2f) {
+                    if (gestures.volumeEnabled) {
+                        // 从起始值 + 累计比例取整（不要从「当前 Int + 本帧位移」重算：
+                        // 正的小增量会被 toInt() 截断吞掉，上滑就不动）
+                        val next = (gestureStartVolume + gestureAccumFraction * 100f)
+                            .roundToInt().coerceIn(0, 100)
+                        latestControls.onSourceVolumeChange(video.id, next)
+                        onFlashDuringGesture("音量 $next%")
+                    }
+                } else {
+                    if (gestures.brightnessEnabled) {
+                        val next = (gestureStartBrightness + gestureAccumFraction)
+                            .coerceIn(0.01f, 1f)
+                        latestControls.onBrightnessChange(next)
+                        onFlashDuringGesture("亮度 ${(next * 100).roundToInt()}%")
+                    }
+                }
+            }
+        },
+    )
+    }
+}
+@Composable
+internal fun PaneCenterControls(
+    video: CompareVideo,
+    controls: PerVideoControls,
+    latestControls: PerVideoControls,
+    showSurfaceControls: Boolean,
+    reducedMotion: Boolean,
+    hideControlsImmediately: Boolean,
+    // 手机档只留播放键：去掉两侧进退（用户拍板）
+    playOnly: Boolean = false,
+    /** 播放键尺寸：按格高自适应（竖屏切片格矮，固定 50dp 会显得过大） */
+    keySize: androidx.compose.ui.unit.Dp = 50.dp,
+    fullscreen: Boolean = false,
+    modifier: Modifier = Modifier,
+    onStepTick: () -> Unit = {},
+    onPressActiveChange: (Boolean) -> Unit = {},
+    onFlash: (String) -> Unit = {},
+    onRequestControlsVisible: () -> Unit = {},
+) {
+    // ⚠ 播放态**不是** Compose 可观察状态：宿主给的是 `coordinator.isSourcePlaying(id)` 这类查询，
+    // 宿主不重组时图标会一直停在旧值（真机复测：工具条已是暂停、格内仍是「播放」）→ 本组件自己轮询。
+    var playingNow by remember(video.id) { mutableStateOf(controls.isSourcePlaying(video.id)) }
+    var endedNow by remember(video.id) { mutableStateOf(controls.isEnded(video.id)) }
+    LaunchedEffect(video.id) {
+        while (true) {
+            playingNow = controls.isSourcePlaying(video.id)
+            endedNow = controls.isEnded(video.id)
+            kotlinx.coroutines.delay(400L)
+        }
+    }
+// 中央大播放键 + 两侧进退（Box+clickable 突破 IconButton 48dp 最小触控，中央大、两侧明显小）
+if (!fullscreen) {
+    Box(
+        modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible = showSurfaceControls,
+        enter = if (reducedMotion) androidx.compose.animation.EnterTransition.None else fadeIn(tween(400)),
+        exit = if (reducedMotion || hideControlsImmediately) androidx.compose.animation.ExitTransition.None else fadeOut(tween(400)),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!playOnly) {
+                RepeatStepButton(
+                    icon = Icons.Default.FastRewind,
+                    contentDescription = "后退",
+                    onStep = {
+                        onRequestControlsVisible()
+                        onStepTick()
+                        controls.onStep(video.id, -1L)
+                        // 与手势同款反馈：点按步进也浮出「−10 秒」提示，
+                        // 否则按键点击与双击/横滑是两套观感（用户要求统一）
+                        val label = latestControls.stepFeedbackLabel()
+                        if (label.isNotEmpty()) onFlash("◂◂ $label")
+                    },
+                    onPressStart = { onPressActiveChange(true) },
+                    onPressEnd = { onPressActiveChange(false) },
+                )
+                Spacer(Modifier.width(16.dp))
+            }
+            Box(
+                Modifier.size(keySize).background(Color.Black.copy(alpha = 0.28f), androidx.compose.foundation.shape.CircleShape)
+                    // 无涟漪：圆形按钮上的默认方形涟漪与这一层的观感不符（同静音键）
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { controls.onToggleSourcePlay(video.id) },
+                contentAlignment = Alignment.Center,
+            ) {
+                val icon = when {
+                    endedNow -> Icons.Default.Replay
+                    playingNow -> Icons.Default.Pause
+                    else -> Icons.Default.PlayArrow
+                }
+                // 读屏随状态：播完读「重播」、在播读「暂停」、否则读「播放」。
+                // 原先恒读「播放/暂停」，播完那一刻读屏说的动作与实际相反。
+                Icon(
+                    icon,
+                    when {
+                        endedNow -> "重播"
+                        playingNow -> "暂停"
+                        else -> "播放"
+                    },
+                    tint = Color.White,
+                    modifier = Modifier.size(keySize * 0.52f),
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            if (!playOnly) {
+                RepeatStepButton(
+                    icon = Icons.Default.FastForward,
+                    contentDescription = "前进",
+                    onStep = {
+                        onRequestControlsVisible()
+                        onStepTick()
+                        controls.onStep(video.id, 1L)
+                        val label = latestControls.stepFeedbackLabel()
+                        if (label.isNotEmpty()) onFlash("$label ▸▸")
+                    },
+                    onPressStart = { onPressActiveChange(true) },
+                    onPressEnd = { onPressActiveChange(false) },
+                )
+            }
+        }
+    }
+    }
+}
+}
+@Composable
+internal fun PaneControlBar(
+    video: CompareVideo,
+    controls: PerVideoControls,
+    modifier: Modifier = Modifier,
+    showMoreMenu: Boolean = true,
+    // 手机档只留进度条（用户拍板：手机上切片/横屏整帧只显示进度条和播放键）
+    progressOnly: Boolean = false,
+    // 格高不足时压缩控制条（短格不溢出边界，用户 2026-10-04 第 4 步）
+
+    compressed: Boolean = false,
+
+    speedMenuOpen: Boolean = false,
+    onSpeedMenuOpenChange: (Boolean) -> Unit = {},
+    moreMenuOpen: Boolean = false,
+    onMoreMenuOpenChange: (Boolean) -> Unit = {},
+    onTrackBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    onReloadSource: (String) -> Unit = {},
+    onFullscreen: () -> Unit = {},
+    onStepTick: () -> Unit = {},
+    onPressActiveChange: (Boolean) -> Unit = {},
+    onFlash: (String) -> Unit = {},
+) {
+    var dragTimeMs by remember(video.id) { mutableStateOf<Long?>(null) }
+    // 传输键必须自己跟上播放态：宿主给的是 coordinator 查询、不是 Compose 状态（与中央键同一处理）
+    var playingNow by remember(video.id) { mutableStateOf(controls.isSourcePlaying(video.id)) }
+    var endedNow by remember(video.id) { mutableStateOf(controls.isEnded(video.id)) }
+    LaunchedEffect(video.id) {
+        while (true) {
+            playingNow = controls.isSourcePlaying(video.id)
+            endedNow = controls.isEnded(video.id)
+            kotlinx.coroutines.delay(400L)
+        }
+    }
+    Column(
+        modifier.fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.32f to Color.Black.copy(alpha = 0.26f),
+                    1f to Color.Black.copy(alpha = 0.40f),
+                )
+            )
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+            // 用户要求：轨道与上行按键**整体下移** 6dp（上一版我错把轨道单独上移，方向反了）
+            .offset(y = 6.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (progressOnly) {
+                Text(
+                    formatTime(dragTimeMs ?: controls.sourcePositionMs(video.id)),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    formatDuration(controls.sourceDurationMs(video.id)),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                )
+            } else {
+                // 等权三格：左时间（1f）· 中传输键 · 右三枚（1f，末端对齐）。
+                // 两侧等权 ⇒ 中间自然落在真正的中线上，且三格互不重叠（覆盖层的做法会在窄宽度下叠字）。
+                Box(Modifier.weight(1f)) {
+                    Text(
+                        "${formatTime(dragTimeMs ?: controls.sourcePositionMs(video.id))} / ${formatDuration(controls.sourceDurationMs(video.id))}",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                    )
+                }
+                RepeatStepButton(
+                    icon = Icons.Default.FastRewind,
+                    contentDescription = "后退",
+                    onStep = {
+                        onStepTick()
+                        controls.onStep(video.id, -1L)
+                        val label = controls.stepFeedbackLabel()
+                        if (label.isNotEmpty()) onFlash("◂◂ $label")
+                    },
+                    onPressStart = { onPressActiveChange(true) },
+                    onPressEnd = { onPressActiveChange(false) },
+                )
+                Box(
+                    Modifier.size(34.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { controls.onToggleSourcePlay(video.id) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        when {
+                            endedNow -> Icons.Default.Replay
+                            playingNow -> Icons.Default.Pause
+                            else -> Icons.Default.PlayArrow
+                        },
+                        when {
+                            endedNow -> "重播"
+                            playingNow -> "暂停"
+                            else -> "播放"
+                        },
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                RepeatStepButton(
+                    icon = Icons.Default.FastForward,
+                    contentDescription = "前进",
+                    onStep = {
+                        onStepTick()
+                        controls.onStep(video.id, 1L)
+                        val label = controls.stepFeedbackLabel()
+                        if (label.isNotEmpty()) onFlash("$label ▸▸")
+                    },
+                    onPressStart = { onPressActiveChange(true) },
+                    onPressEnd = { onPressActiveChange(false) },
+                )
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box {
+                            Box(
+                                Modifier.size(32.dp).clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) { onSpeedMenuOpenChange(true); controls.onSourceVolumeOpenChange(null) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White.copy(alpha = 0.92f), style = MaterialTheme.typography.labelSmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+                            }
+                            DropdownMenu(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                expanded = speedMenuOpen, onDismissRequest = { onSpeedMenuOpenChange(false) }) {
+                                listOf(0.5f, 1f, 1.5f, 2f).forEach { s ->
+                                    DropdownMenuItem(text = { Text(formatSpeed(s)) }, onClick = { onSpeedMenuOpenChange(false); controls.onSourceSpeedChange(video.id, s) })
+                                }
+                            }
+                        }
+                        Box(
+                            Modifier.size(32.dp)
+                                .combinedClickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { controls.onToggleMute(video.id) },
+                                    onLongClick = {
+                                        controls.onSourceVolumeOpenChange(video.id)
+                                        onMoreMenuOpenChange(false)
+                                        onSpeedMenuOpenChange(false)
+                                    },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                if (controls.isSourceMuted(video.id)) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                if (controls.isSourceMuted(video.id)) "取消静音" else "静音",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        if (showMoreMenu) {
+                            Box {
+                                Box(
+                                    Modifier.size(32.dp).clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) { onMoreMenuOpenChange(true); controls.onSourceVolumeOpenChange(null) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Default.MoreVert, "更多", tint = Color.White, modifier = Modifier.size(20.dp))
+                                }
+                                DropdownMenu(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    expanded = moreMenuOpen, onDismissRequest = { onMoreMenuOpenChange(false) }) {
+                                    if (controls.isSourceDetached(video.id)) {
+                                        DropdownMenuItem(text = { Text("回到同步") }, onClick = { onMoreMenuOpenChange(false); controls.onSourceReattach(video.id) })
+                                    } else {
+                                        DropdownMenuItem(text = { Text("独立播放") }, onClick = { onMoreMenuOpenChange(false); controls.onSourceDetach(video.id) })
+                                    }
+                                    DropdownMenuItem(text = { Text("添加标记") }, onClick = { onMoreMenuOpenChange(false); controls.onAddMarker() })
+                                    DropdownMenuItem(text = { Text("重新加载") }, onClick = { onMoreMenuOpenChange(false); onReloadSource(video.id) })
+                                    DropdownMenuItem(text = { Text("全屏播放") }, onClick = { onMoreMenuOpenChange(false); onFullscreen() })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Box(
+            Modifier.fillMaxWidth().height(if (compressed) 22.dp else 32.dp)
+                // 用户要求：上行按键不动，**轨道再上移 2dp**
+                .offset(y = (-2).dp)
+                .onGloballyPositioned { onTrackBounds(timedCoords { it.boundsInWindow() }) },
+        ) {
+            ProgressTrack(
+                controls.sourcePositionMs(video.id),
+                controls.sourceDurationMs(video.id).coerceAtLeast(1L),
+                controls.markers,
+                { dragTimeMs = it },
+                { controls.onSourceSeekPreview(video.id, it) },
+                { controls.onSourceSeekCommit(video.id, it) },
+                { controls.onSourceSeekStart(video.id) },
+                { controls.onSourceSeekEnd(video.id) },
+                { controls.onSourceSeekCancel(video.id) },
+                controls.loopStartMs,
+                controls.loopEndMs,
+                controls.loopDraftStartMs,
+                controls.loopDraftEndMs,
+                LoopRecordingPolicy.isSessionActive(controls.loopRecordPhase),
+                Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
 @Composable
 internal fun VideoPane(
     video: CompareVideo,
@@ -2580,12 +3192,6 @@ internal fun VideoPane(
 ) {
     com.guanlan.compare.diagnostics.RecompositionProbe.hit("pane")
     var zoomScale by remember(video.id) { mutableStateOf(1f) }
-    // 手势状态：单指拖动要分「竖滑（音量/亮度）」与「横滑（seek）」，靠首个有效位移
-    // 锁定轴向（touchSlop 级），锁定后本次手势不再改判——否则斜着滑会两条路都触发。
-    var dragStartPos by remember(video.id) { mutableStateOf<Offset?>(null) }
-    // 平台触摸抖动阈值（AOSP TOUCH_SLOP = 8dp；3x 屏约 24px）。不在 pointerInput 闭包里
-    // 读 LocalViewConfiguration（那里不是 @Composable 上下文）。
-    val axisLockSlopPx = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
     /**
      * 手势闭包必须读**最新**的 `controls`。
      *
@@ -2607,22 +3213,6 @@ internal fun VideoPane(
     // 捏合本身已改为自建手势（`VideoZoomPolicy.shouldConsumeGesture` 决定谁消费位移，见下方 pointerInput），
     // 不再用 `Modifier.transformable`：它在整页滚动容器里会被滚动抢走。
     var multiTouchActive by remember(video.id) { mutableStateOf(false) }
-    /** null=未锁定，true=竖滑（音量/亮度），false=横滑（seek） */
-    var dragVerticalAxis by remember(video.id) { mutableStateOf<Boolean?>(null) }
-    var gestureSeekAccumMs by remember(video.id) { mutableStateOf(0L) }
-    /**
-     * 竖滑用「**手势起始值 + 浮点累计比例**」，不能每帧从「当前值 + 本帧位移」重算。
-     *
-     * 两个坑都出在这个重算上：
-     *  · 音量是 Int 百分比，`(当前 + 0.2).toInt()` **截断向零** → 上滑时每帧都回到原整数
-     *    （正增量永不进位），下滑时每帧都能减 1。真机现象正是「下滑流畅、上滑丢失/停顿」。
-     *  · 亮度每帧读「当前亮度」，而写盘值被去重过，基准与显示值会互相追不上。
-     *
-     * 累计用浮点、只在最后取整，两侧就对称了。
-     */
-    var gestureAccumFraction by remember(video.id) { mutableStateOf(0f) }
-    var gestureStartVolume by remember(video.id) { mutableStateOf(0f) }
-    var gestureStartBrightness by remember(video.id) { mutableStateOf(1f) }
     // 竖滑/双击的瞬时提示（音量百分比、亮度百分比、进退秒数）
     /** 视频区长按（变速快进）进行中：抬手时用它触发 hold-end */
     var gestureHoldActive by remember { mutableStateOf(false) }
@@ -2632,7 +3222,9 @@ internal fun VideoPane(
      * 不能用「每帧重开计时」近似——手指按住不动就不再刷新，计时反而先到
      * （真机报障：上滑亮度持续久一点，提示先被收了）。
      */
-    val flashLifetime = remember { GestureFlashLifetime() }
+    // 时间源经 CompositionLocal 注入：生产是真实时钟，门里换成虚拟时钟以验证延时收起
+    val gestureFlashClock = LocalGestureFlashClock.current
+    val flashLifetime = remember { GestureFlashLifetime(clock = gestureFlashClock) }
     /** 每次内容变化递增，驱动重组与计时 effect */
     var gestureFlashTick by remember { mutableIntStateOf(0) }
     /** 手势进行中的提示（音量/亮度/横滑）：跟着手势走，抬手才起收尾计时 */
@@ -2642,23 +3234,13 @@ internal fun VideoPane(
     }
     /** 一次性提示（双击进退）：立刻起短计时 */
     val flashOnce: (String) -> Unit = { text ->
-        flashLifetime.showOnce(text, android.os.SystemClock.elapsedRealtime())
+        flashLifetime.showOnce(text)
         gestureFlashTick++
     }
-    val latestFlashLifetime by rememberUpdatedState(flashLifetime)
     // 计时只认 deadline：手势进行中 deadline 为 null（不回收、无限等），
     // 抬手/双击时才设置截止时间。因此「手指按住不动」不会让提示先消失。
-    LaunchedEffect(gestureFlashTick) {
-        while (true) {
-            val delayMs = latestFlashLifetime.remainingDelayMs(android.os.SystemClock.elapsedRealtime())
-                ?: break // 手势进行中：不回收，退出等待（下次 tick 会重进）
-            if (delayMs > 0L) delay(delayMs)
-            if (latestFlashLifetime.tick(android.os.SystemClock.elapsedRealtime())) {
-                gestureFlashTick++ // 触发重组隐藏提示
-                break
-            }
-        }
-    }
+    // 提示的配套回收机制：与裁剪/整帧共用同一份实现（只搬 UI 不搬它 → 提示永不消失）
+    GestureFlashRecycler(flashLifetime, gestureFlashTick) { gestureFlashTick++ }
     var zoomOffset by remember(video.id) { mutableStateOf(Offset.Zero) }
     var fullscreen by remember(video.id) { mutableStateOf(false) }
     var controlsVisible by remember(video.id) { mutableStateOf(false) }
@@ -2829,7 +3411,7 @@ internal fun VideoPane(
                                     latestControls.onHoldStart(video.id)
                                     holdActive = true
                                     gestureHoldActive = true
-                                    flashLifetime.endGesture(android.os.SystemClock.elapsedRealtime())
+                                    flashLifetime.endGesture()
                                     gestureFlashTick++
                                 },
                                 onDoubleTap = { offset ->
@@ -2895,125 +3477,18 @@ internal fun VideoPane(
                                 }
                             }
                         }
-                        .pointerInput(video.id, gestures, VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)) {
-                            // ⚠️ 缩放态**不挂拖动检测器**：放大后单指位移必须全部归平移
-                            // （2026-10-02 拍板「触发双指缩放后禁用其他手势」）；要调音量/亮度/进度先双击复位。
-                            // ⚠️ 判据必须进 key：`pointerInput` 的 lambda 只在挂载时跑一次，
-                            // 只有 key 变了才会真正装上/卸下检测器。
-                            if (VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)) {
-                                return@pointerInput
-                            }
-                            // ⚠️ 三个拖动类手势（音量/亮度/进退）全关时**不挂拖动检测器**：
-                            // `detectDragGestures` 一旦运行就会消费单指拖动，与内部
-                            // `seekEnabled/volumeEnabled/brightnessEnabled` 判据无关。检查页正是三者全关
-                            // （只留捏合/双击复位），于是它把整页滚动吃掉 —— 真机报障「只能从屏幕边缘滑动」。
-                            if (!gestures.seekEnabled && !gestures.volumeEnabled && !gestures.brightnessEnabled) {
-                                return@pointerInput
-                            }
-                            // 竖滑=音量（右半）/亮度（左半），横滑=seek。竖滑必须限定纵向为主轴，
-                            // 否则与横滑抢手势（两者都是单指拖动）。
-                            detectDragGestures(
-                                onDragStart = { offset ->
-                                    dragStartPos = offset
-                                    dragVerticalAxis = null
-                                    gestureSeekAccumMs = 0L
-                                    gestureAccumFraction = 0f
-                                    gestureStartVolume = latestControls.sourceVolume(video.id).toFloat()
-                                    gestureStartBrightness = latestControls.brightness
-                                },
-                                onDragEnd = {
-                                    // 横滑结束才提交 seek：拖动中只更新提示，避免每次位移都下一次 seek
-                                    if (dragStartPos != null && gestureSeekAccumMs != 0L) {
-                                        val base = latestControls.sourcePositionMs(video.id)
-                                        val duration = latestControls.sourceDurationMs(video.id)
-                                        val target = (base + gestureSeekAccumMs).coerceIn(0L, duration.coerceAtLeast(1L))
-                                        latestControls.onSourceSeekCommit(video.id, target)
-                                    }
-                                    latestControls.onSourceSeekEnd(video.id)
-                                    // 抬手：开始收尾计时（手势中一直是常显）
-                                    flashLifetime.endGesture(android.os.SystemClock.elapsedRealtime())
-                                    gestureFlashTick++
-                                    dragStartPos = null
-                                    dragVerticalAxis = null
-                                    gestureSeekAccumMs = 0L
-                                    gestureAccumFraction = 0f
-                                },
-                                onDragCancel = {
-                                    flashLifetime.endGesture(android.os.SystemClock.elapsedRealtime())
-                                    gestureFlashTick++
-                                    dragStartPos = null
-                                    dragVerticalAxis = null
-                                    gestureSeekAccumMs = 0L
-                                    gestureAccumFraction = 0f
-                                },
-                                onDrag = { change, dragAmount ->
-                                    val start = dragStartPos ?: return@detectDragGestures
-                                    // 两指落下的那一刻起，本次手势交给捏合缩放，单指分支不再动作
-                                    // （否则放大/缩小会顺带把进度拖走）
-                                    if (multiTouchActive) return@detectDragGestures
-                                    if (dragVerticalAxis == null) {
-                                        val dx = kotlin.math.abs(change.position.x - start.x)
-                                        val dy = kotlin.math.abs(change.position.y - start.y)
-                                        // 位移太小还判不出方向：不锁、也不动作（touchSlop 由父层保证）
-                                        if (dx < axisLockSlopPx && dy < axisLockSlopPx) {
-                                            return@detectDragGestures
-                                        }
-                                        dragVerticalAxis = dy > dx
-                                        // 锁定为横滑即开 seek 会话（与进度条拖动同一条链路：
-                                        // onSeekStart → Preview → Commit → End），使预览帧有归属的 gestureId
-                                        if (dragVerticalAxis == false) latestControls.onSourceSeekStart(video.id)
-                                    }
-                                    if (dragVerticalAxis == false) {
-                                        if (gestures.seekEnabled && size.width > 0) {
-                                            gestureSeekAccumMs += ((dragAmount.x / size.width.toFloat()) * SWIPE_SEEK_FULL_WIDTH_MS).toLong()
-                                            val seconds = gestureSeekAccumMs / 1000L
-                                            flashDuringGesture(
-                                                if (seconds >= 0) "+${seconds}s" else "${seconds}s",
-                                            )
-                                            // 拖动中让画面跟着走：发 seek 预览（现有链路会抽帧显示，
-                                            // 拖动期间不真正 seek，抬手才提交——VLC/CloudStream 同）
-                                            val start = dragStartPos
-                                            if (start != null) {
-                                                val base = latestControls.sourcePositionMs(video.id)
-                                                val duration = latestControls.sourceDurationMs(video.id)
-                                                latestControls.onSourceSeekPreview(
-                                                    video.id,
-                                                    (base + gestureSeekAccumMs).coerceIn(0L, duration.coerceAtLeast(1L)),
-                                                )
-                                            }
-                                        }
-                                    } else if (size.height > 0) {
-                                        // 上滑增大：屏幕 y 向下为正，故取负。
-                                        // 基准用**短边**：竖屏 tíle 是 16:9，用 height 会让灵敏度随
-                                        // 布局模式变化；VLC/mpv 也都用短边（`yRange`=短边 + 系数）。
-                                        // 上滑增大：屏幕 y 向下为正，故取负。
-                                        // 基准用**短边**：tile 是 16:9 宽扁容器，用 height 会让灵敏度
-                                        // 随布局模式变化；VLC/mpv 也都用短边（`yRange` + 系数）。
-                                        val verticalBasis = minOf(size.width, size.height).toFloat() * GESTURE_VERTICAL_FULL_SWEEP
-                                        gestureAccumFraction += -dragAmount.y / verticalBasis
-                                        // 音量为右半屏、亮度为左半屏——用**手势起点**判定，不能在拖动中按
-                                        // 当前位置重判：手指从右半滑到左半会让「音量」中途变成「亮度」。
-                                        if (start.x > size.width / 2f) {
-                                            if (gestures.volumeEnabled) {
-                                                // 从起始值 + 累计比例取整（不要从「当前 Int + 本帧位移」重算：
-                                                // 正的小增量会被 toInt() 截断吞掉，上滑就不动）
-                                                val next = (gestureStartVolume + gestureAccumFraction * 100f)
-                                                    .roundToInt().coerceIn(0, 100)
-                                                latestControls.onSourceVolumeChange(video.id, next)
-                                                flashDuringGesture("音量 $next%")
-                                            }
-                                        } else {
-                                            if (gestures.brightnessEnabled) {
-                                                val next = (gestureStartBrightness + gestureAccumFraction)
-                                                    .coerceIn(0.01f, 1f)
-                                                latestControls.onBrightnessChange(next)
-                                                flashDuringGesture("亮度 ${(next * 100).roundToInt()}%")
-                                            }
-                                        }
-                                    }
-                                },
-                            )
-                        },
+                        .then(
+                            paneDragGestures(
+                                video = video,
+                                controls = controls,
+                                gestures = gestures,
+                                zoomed = VideoZoomPolicy.isZoomed(zoomScale, zoomOffset),
+                                multiTouchActive = multiTouchActive,
+                                flashLifetime = flashLifetime,
+                                onFlashTick = { gestureFlashTick++ },
+                                onFlashDuringGesture = { flashDuringGesture(it) },
+                            ),
+                        ),
                 ) {
                     // 冻结帧对比层就绪后不再画活视频表面：两者画幅不同（例如 16:9 参考 vs 9:16 目标），
                     // 冻结帧没盖到的地方会露出活画面，看着像「目标路重复出现在另一格里」
@@ -3049,135 +3524,18 @@ internal fun VideoPane(
                             modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(44.dp),
                         ) {
                             Box(
-                                Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.4f), androidx.compose.foundation.shape.CircleShape),
+                                Modifier.size(40.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(Icons.Default.FolderOpen, "更换该路视频", tint = Color.White, modifier = Modifier.size(20.dp))
                             }
                         }
                     }
-                    // 中央大播放键 + 两侧进退（Box+clickable 突破 IconButton 48dp 最小触控，中央大、两侧明显小）
-                    if (!fullscreen) {
-                        Box(
-                            Modifier.align(Alignment.Center),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = showSurfaceControls,
-                            enter = if (reducedMotion) androidx.compose.animation.EnterTransition.None else fadeIn(tween(400)),
-                            exit = if (reducedMotion || hideControlsImmediately) androidx.compose.animation.ExitTransition.None else fadeOut(tween(400)),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                RepeatStepButton(
-                                    icon = Icons.Default.FastRewind,
-                                    contentDescription = "后退",
-                                    onStep = {
-                                        controlsVisible = true
-                                        stepTick++
-                                        controls.onStep(video.id, -1L)
-                                        // 与手势同款反馈：点按步进也浮出「−10 秒」提示，
-                                        // 否则按键点击与双击/横滑是两套观感（用户要求统一）
-                                        val label = latestControls.stepFeedbackLabel()
-                                        if (label.isNotEmpty()) flashOnce("◂◂ $label")
-                                    },
-                                    onPressStart = { pressingActive = true },
-                                    onPressEnd = { pressingActive = false },
-                                )
-                                Spacer(Modifier.width(16.dp))
-                                Box(
-                                    Modifier.size(50.dp).background(Color.Black.copy(alpha = 0.28f), androidx.compose.foundation.shape.CircleShape)
-                                        // 无涟漪：圆形按钮上的默认方形涟漪与这一层的观感不符（同静音键）
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                        ) { controls.onToggleSourcePlay(video.id) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    val icon = when {
-                                        controls.isEnded(video.id) -> Icons.Default.Replay
-                                        controls.isSourcePlaying(video.id) -> Icons.Default.Pause
-                                        else -> Icons.Default.PlayArrow
-                                    }
-                                    // 读屏随状态：播完读「重播」、在播读「暂停」、否则读「播放」。
-                                    // 原先恒读「播放/暂停」，播完那一刻读屏说的动作与实际相反。
-                                    Icon(
-                                        icon,
-                                        when {
-                                            controls.isEnded(video.id) -> "重播"
-                                            controls.isSourcePlaying(video.id) -> "暂停"
-                                            else -> "播放"
-                                        },
-                                        tint = Color.White,
-                                        modifier = Modifier.size(26.dp),
-                                    )
-                                }
-                                Spacer(Modifier.width(16.dp))
-                                RepeatStepButton(
-                                    icon = Icons.Default.FastForward,
-                                    contentDescription = "前进",
-                                    onStep = {
-                                        controlsVisible = true
-                                        stepTick++
-                                        controls.onStep(video.id, 1L)
-                                        val label = latestControls.stepFeedbackLabel()
-                                        if (label.isNotEmpty()) flashOnce("$label ▸▸")
-                                    },
-                                    onPressStart = { pressingActive = true },
-                                    onPressEnd = { pressingActive = false },
-                                )
-                            }
-                        }
-                        }
-                    }
+                    // 非手机档的画面中央键已按「变体 4」移到控制条上（播放/后退/前进），此处不再渲染，避免两份入口。
                     // 内嵌单路音量横条（基准 source-volume-inline：控制条上方浅色横条）
                     if (sourceVolOpen) {
-                        // 全 tile 透明点击层：本视频任意位置点击即关闭（中部/控制条/徽章全覆盖，不靠点击穿透）
-                        Box(
-                            Modifier.matchParentSize()
-                                .pointerInput(video.id) {
-                                    detectTapGestures { controls.onSourceVolumeOpenChange(null) }
-                                },
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            // 点音量条自身即关闭（此前只有点其他视频/其他区域才能关）
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 0.dp).offset(y = (-56).dp)
-                                // 无涟漪：点击面是「点空白处收起」，不该闪一整条（未裁剪 → 矩形涟漪）
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                ) { controls.onSourceVolumeOpenChange(null) },
-                        ) {
-                            val muted = controls.isSourceMuted(video.id)
-                            PopoverSliderBar(
-                                icon = {
-                                    // 该图标原本是纯装饰：外层 Surface 挂着「点任意处收起」，
-                                    // 点图标只会关掉音量条，观感是「点了没用」。与工具栏音量弹层对齐，补静音切换。
-                                    Box(
-                                        Modifier.size(40.dp).clip(CircleShape)
-                                            .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null,
-                                            ) { controls.onToggleMute(video.id) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                            if (muted) "取消静音" else "静音",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                },
-                                value = controls.sourceVolume(video.id).toFloat().coerceIn(0f, 100f),
-                                onValueChange = { controls.onSourceVolumeChange(video.id, it.toInt()) },
-                                valueRange = 0f..100f,
-                                valueLabel = if (muted) "静音" else "${controls.sourceVolume(video.id)}%",
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
+                        // 配套浮层与逐路共用（抽共用组件 → 配套机制一并迁移）
+                        PaneVolumePopover(video, controls)
                     }
                     Box(Modifier.align(Alignment.BottomCenter).pointerInput(video.id) {
                         detectTapGestures {
@@ -3194,106 +3552,23 @@ internal fun VideoPane(
                     ) { vis ->
                         if (vis) {
                         // 底部控制条：速度 | 进度条 | 时间 | 静音 | 更多
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0f to Color.Transparent,
-                                        0.32f to Color.Black.copy(alpha = 0.6f),
-                                        1f to Color.Black.copy(alpha = 0.9f),
-                                    )
-                                )
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ){
-                            Box {
-                                TextButton(
-                                    onClick = { speedMenuOpen = true; controls.onSourceVolumeOpenChange(null) },
-                                    contentPadding = PaddingValues(horizontal = 4.dp),
-                                    modifier = Modifier.height(20.dp),
-                                ) {
-                                    Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White.copy(alpha = 0.92f), style = MaterialTheme.typography.labelSmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
-                                }
-                                DropdownMenu(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
-                                    listOf(0.5f, 1f, 1.5f, 2f).forEach { s ->
-                                        DropdownMenuItem(text = { Text(formatSpeed(s)) }, onClick = { speedMenuOpen = false; controls.onSourceSpeedChange(video.id, s) })
-                                    }
-                                }
-                            }
-                            Box(Modifier.weight(1f).height(48.dp).onGloballyPositioned { trackBounds = timedCoords { it.boundsInWindow() } }) {
-                                ProgressTrack(
-                                    controls.sourcePositionMs(video.id),
-                                    controls.sourceDurationMs(video.id).coerceAtLeast(1L),
-                                    controls.markers,
-                                    { dragTimeMs = it },
-                                    { controls.onSourceSeekPreview(video.id, it) },
-                                    { controls.onSourceSeekCommit(video.id, it) },
-                                    { controls.onSourceSeekStart(video.id) },
-                                    { controls.onSourceSeekEnd(video.id) },
-                                    { controls.onSourceSeekCancel(video.id) },
-                                    controls.loopStartMs,
-                                    controls.loopEndMs,
-                                    // 录制草稿：未 gate 的原始值（离场期还要靠它把高亮淡出）
-                                    controls.loopDraftStartMs,
-                                    controls.loopDraftEndMs,
-                                    LoopRecordingPolicy.isSessionActive(controls.loopRecordPhase),
-                                    Modifier.fillMaxSize(),
-                                )
-                            }
-                            Text(
-                                "${formatTime(dragTimeMs ?: controls.sourcePositionMs(video.id))}/${formatDuration(controls.sourceDurationMs(video.id))}",
-                                color = Color.White, style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
-                            )
-                            Box {
-                                Box(
-                                    Modifier.size(44.dp)
-                                        // 反馈形态照视频表面上的其他控件：无涟漪、无背景块。
-                                        // 原先用 combinedClickable 默认参数 → 点一下会闪一块圆角矩形
-                                        // （indication 默认 LocalIndication；此处在深色视频上呈方形暗色块，
-                                        // 与播放/步进/更多等控件观感不一致）
-                                        .combinedClickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            onClick = { controls.onToggleMute(video.id) },
-                                            onLongClick = {
-                                                controls.onSourceVolumeOpenChange(video.id)
-                                                moreMenuOpen = false
-                                                speedMenuOpen = false
-                                            },
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    // 描述随静音态：已静音时点它是「取消静音」。原先恒读「静音」，
-                                    // 读屏播报的动作与实际相反（同文件下方的 PopoverSliderBar 已写对）。
-                                    Icon(
-                                        if (controls.isSourceMuted(video.id)) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                        if (controls.isSourceMuted(video.id)) "取消静音" else "静音",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                            Box {
-                                IconButton(onClick = { moreMenuOpen = true; controls.onSourceVolumeOpenChange(null) }, modifier = Modifier.size(44.dp)) {
-                                    Icon(Icons.Default.MoreVert, "更多", tint = Color.White, modifier = Modifier.size(22.dp))
-                                }
-                                DropdownMenu(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
-                                    // 同步/异步显式切换（拍板：状态只由开关决定，不再隐式）
-                                    if (controls.isSourceDetached(video.id)) {
-                                        DropdownMenuItem(text = { Text("回到同步") }, onClick = { moreMenuOpen = false; controls.onSourceReattach(video.id) })
-                                    } else {
-                                        DropdownMenuItem(text = { Text("独立播放") }, onClick = { moreMenuOpen = false; controls.onSourceDetach(video.id) })
-                                    }
-                                    DropdownMenuItem(text = { Text("添加标记") }, onClick = { moreMenuOpen = false; controls.onAddMarker() })
-                                    DropdownMenuItem(text = { Text("重新加载") }, onClick = { moreMenuOpen = false; onReloadSource(video.id) })
-                                    DropdownMenuItem(text = { Text("全屏播放") }, onClick = { moreMenuOpen = false; fullscreen = true })
-                                }
-                            }
-                        }
+                        PaneControlBar(
+                            video = video,
+                            controls = controls,
+                            modifier = Modifier.fillMaxWidth(),
+                            // 逐路/同屏＝全功能档，保留 ⋮「更多」
+                            showMoreMenu = true,
+                        onStepTick = { stepTick++ },
+                        onPressActiveChange = { pressingActive = it },
+                        onFlash = { flashOnce(it) },
+                            speedMenuOpen = speedMenuOpen,
+                            onSpeedMenuOpenChange = { speedMenuOpen = it },
+                            moreMenuOpen = moreMenuOpen,
+                            onMoreMenuOpenChange = { moreMenuOpen = it },
+                            onTrackBounds = { trackBounds = it },
+                            onReloadSource = onReloadSource,
+                            onFullscreen = { fullscreen = true },
+                        )
                         if (fullscreen) {
                             Dialog(
                                 onDismissRequest = { fullscreen = false },
@@ -3442,18 +3717,7 @@ internal fun VideoPane(
                     // 手势瞬时提示（音量/亮度百分比、横滑进退秒数）：主流播放器的做法是
                     // 在屏幕中央浮一条小胶囊，滑到哪显示到哪，700ms 淡出。
                     flashLifetime.text?.let { text ->
-                        Surface(
-                            modifier = Modifier.align(Alignment.Center),
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
-                            color = Color.Black.copy(alpha = 0.62f),
-                        ) {
-                            Text(
-                                text,
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                            )
-                        }
+                        PaneGestureHint(text, Modifier.align(Alignment.Center))
                     }
                     if (blockedMessage != null || errorMessage != null) {
                         Surface(
@@ -3532,41 +3796,10 @@ internal fun VideoPane(
                     // 单路 seek 预览：锚在帧 Box（TopStart + 相对 offset）。帧 Box 尺寸/位置拖动期间不变，
                     // 右侧时间文本宽度变化不再带动弹窗左右抖动；屏顶放不下时等比缩小；
                     // 帧未提取完成前不渲染占位框（用户拍板：不要先占位），缓存命中秒出、未命中提取完再出
-                    if (controls.sourceSeekPreviewFor == video.id) {
-                        val previewFrame = controls.sourceSeekPreview?.frames?.firstOrNull()
-                        val tr = trackBounds
-                        if (tr != null && previewFrame != null) {
-                            val gapPx = with(density) { 10.dp.toPx() }
-                            // 尺寸按拖动起始冻结：remember(dragKey) 拖动期间不重算
-                            val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-                            val geo = remember(controls.sourceSeekPreviewFor, video.id, cfg) {
-                                val availAbove = (tr.top - gapPx).coerceAtLeast(0f)
-                                val fitWdp = availAbove / density.density * (200f / 112f)
-                                val pw = minOf(340f, fitWdp).toInt().dp.coerceIn(120.dp, 340.dp)
-                                val sw = with(density) { cfg.screenWidthDp.dp.toPx() }
-                                val pxW = with(density) { pw.toPx() }
-                                val pxH = pxW * 112f / 200f
-                                // 窗口绝对位：水平屏幕居中；预览底贴轨道顶上方 gap
-                                val winX = (sw / 2f - pxW / 2f).coerceIn(0f, (sw - pxW).coerceAtLeast(0f))
-                                val winY = (tr.top - pxH - gapPx).coerceAtLeast(0f)
-                                Triple(pw, winX.toInt() - paneOrigin.x, winY.toInt() - paneOrigin.y)
-                            }
-                            val (previewW, ox, oy) = geo
-                            androidx.compose.ui.window.Popup(
-                                alignment = Alignment.TopStart,
-                                offset = androidx.compose.ui.unit.IntOffset(ox, oy),
-                                properties = androidx.compose.ui.window.PopupProperties(focusable = false),
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                ) {
-                                    PreviewFrame(previewFrame.bitmap, previewFrame.label, Modifier.width(previewW))
-                                }
-                            }
-                        }
-                    }
+                    PaneSeekPreviewPopup(
+                        video, controls, trackBounds,
+                        Offset(paneOrigin.x.toFloat(), paneOrigin.y.toFloat()),
+                    )
                 }
             }
         }
@@ -3583,34 +3816,50 @@ internal fun VideoMetadataOverlay(
     hideDetails: Boolean = false,
     /** 连角色圆点也省掉（只有性能条陪同的那一档不需要角色信息，只报独立状态） */
     markOnly: Boolean = false,
+    /**
+     * 切片/整帧路径的单行形态：**只报分辨率**、不补水平内缩与行宽（由外层单行 Row 统一给），
+     * 纵向收到 6dp。用户拍板「标识只保留分辨率、漂移」——编码/帧率/码率/动态范围在这一档不显示。
+     */
+    compact: Boolean = false,
 ) {
     var showRoleDialog by remember(video.id) { mutableStateOf(false) }
-    val allDetails = video.metadata?.let { m ->
-        val base = VideoMetadataLabel.format(
-            m.width, m.height, m.mimeType, m.frameRate,
-            // 只用容器元数据声明码率（用户拍板：不做实时/平均覆盖）
-            m.bitrateBps,
-        )
-        // 动态范围标注：非 SDR/UNKNOWN 时显式标出（观察工具对信号档位敏感）
-        val rangeLabel = when (m.dynamicRange) {
-            VideoDynamicRange.DOLBY_VISION -> " · 杜比视界"
-            VideoDynamicRange.HDR10 -> " · HDR10"
-            VideoDynamicRange.HLG -> " · HLG"
-            else -> ""
+    val allDetails = if (compact) {
+        video.metadata?.let { "${it.width}×${it.height}" }
+            ?: video.player.videoSize.let { if (it.width > 0 && it.height > 0) "${it.width}×${it.height}" else null }
+            ?: ""
+    } else {
+        video.metadata?.let { m ->
+            val base = VideoMetadataLabel.format(
+                m.width, m.height, m.mimeType, m.frameRate,
+                // 只用容器元数据声明码率（用户拍板：不做实时/平均覆盖）
+                m.bitrateBps,
+            )
+            // 动态范围标注：非 SDR/UNKNOWN 时显式标出（观察工具对信号档位敏感）
+            val rangeLabel = when (m.dynamicRange) {
+                VideoDynamicRange.DOLBY_VISION -> " · 杜比视界"
+                VideoDynamicRange.HDR10 -> " · HDR10"
+                VideoDynamicRange.HLG -> " · HLG"
+                else -> ""
+            }
+            (base + rangeLabel)
         }
-        (base + rangeLabel)
+            ?: video.player.videoSize.height.takeIf { it > 0 }?.let { "${it}p" }
+            ?: ""
     }
-        ?: video.player.videoSize.height.takeIf { it > 0 }?.let { "${it}p" }
-        ?: ""
     val details = if (hideDetails) "" else allDetails
     // 徽标统一●；色系区分角色：参考青/超分橙/补帧粉/未分配灰（参考不再有文字，靠色系+固定位呈现）
     Row(
-        Modifier.fillMaxWidth().padding(
-            start = OverlayHorizontalInset,
-            top = 6.dp,
-            end = OverlayHorizontalInset,
-            bottom = 10.dp,
-        ),
+        // compact 档不自己补水平内缩、也不撑满行宽——单行排版由外层 Row 统一给（否则两条各补一次会错位）
+        if (compact) {
+            Modifier
+        } else {
+            Modifier.fillMaxWidth().padding(
+                start = OverlayHorizontalInset,
+                top = 6.dp,
+                end = OverlayHorizontalInset,
+                bottom = 10.dp,
+            )
+        },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 左侧信息徽章：● 圆点 + 角色 + 参数；点击可分配角色
@@ -3691,6 +3940,13 @@ internal fun PerformanceStrip(
     isPlaying: Boolean,
     /** 独立标记并入本行（「只开性能条」那一档；独立路且视频标识关时），落在**末位** */
     trailingDetached: Boolean = false,
+    /**
+     * 切片/整帧路径的单行形态：不撑满行宽、不补水平内缩（外层单行 Row 统一给），纵向收到 6dp。
+     * 与 [driftOnly] 配套使用。
+     */
+    compact: Boolean = false,
+    /** 只报漂移（切片/整帧的单行标识；用户拍板「只保留分辨率、漂移」，fps/掉帧在这一档不显示） */
+    driftOnly: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val display = com.guanlan.compare.playback.PerformanceDisplayPolicy.build(
@@ -3717,16 +3973,25 @@ internal fun PerformanceStrip(
     val animatedFpsColor by androidx.compose.animation.animateColorAsState(statusColor, colorSpec, label = "perfFps")
     // 左内缩取共享常量，使首枚胶囊与标识条左边缘齐平（改前是 8dp，比标识条少 2dp）
     Row(
-        modifier = modifier.fillMaxWidth().padding(
-            start = OverlayHorizontalInset,
-            top = 5.dp,
-            end = 8.dp,
-            bottom = 5.dp,
-        ),
+        // compact 档（切片/整帧单行）不撑满行宽、不补水平内缩：由外层 Row 统一补一次，
+        // 否则徽章与性能条各补一次、两条左缘会错开
+        modifier = if (compact) {
+            modifier
+        } else {
+            modifier.fillMaxWidth().padding(
+                start = OverlayHorizontalInset,
+                top = 5.dp,
+                end = 8.dp,
+                bottom = 5.dp,
+            )
+        },
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        PerfCapsule("${display.actualFps} fps", animatedFpsColor)
-        if (display.droppedFrames != "--") PerfCapsule("掉帧 ${display.droppedFrames}", Color.White)
+        // driftOnly 档只报漂移（用户拍板：切片/整帧的标识只保留「分辨率 · 漂移」）
+        if (!driftOnly) {
+            PerfCapsule("${display.actualFps} fps", animatedFpsColor)
+            if (display.droppedFrames != "--") PerfCapsule("掉帧 ${display.droppedFrames}", Color.White)
+        }
         // seek/缓冲期间 liveSync 断开会让漂移与 "--" 互切：保留最后已知字串和
         // 稳定不透明度；缓冲只是状态胶囊的职责，不再驱动漂移文字/颜色闪烁
         val lastDriftText = remember { mutableStateOf("--") }
@@ -4209,6 +4474,57 @@ internal fun ResumeUndoBubble(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+
+/**
+ * 手势瞬时提示胶囊（音量/亮度百分比、横滑进退秒数）：滑到哪显示到哪，松手后按
+ * [GestureFlashLifetime] 延时淡出。逐路与「裁剪/整帧」共用这一份样式（用户第 1 步）。
+ *
+ * @param modifier 由调用方定位置：逐路在画面正中；裁剪/整帧放在播放键上方，避免遮挡播放键与进度条。
+ */
+@Composable
+internal fun PaneGestureHint(text: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+        color = Color.Black.copy(alpha = 0.62f),
+    ) {
+        Text(
+            text,
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+        )
+    }
+}
+
+
+/**
+ * 提示回收驱动器（逐路与「裁剪/整帧」共用）：手势进行中不回收；抬手/一次性提示按 [lifetime]
+ * 的截止时间延时，到点清空并回调 [onExpired]（调用方据此自增展示用 tick，触发重组隐藏提示）。
+ *
+ * ⚠ 这是「手势提示」的配套机制，不是可选装饰：只把提示 UI 抽成共用组件、不把本驱动器一起搬，
+ * 提示会永不消失（真机已踩）。[tickKey] 与展示提示的 tick 同源，变化即重进循环、重读截止时间。
+ */
+@Composable
+internal fun GestureFlashRecycler(
+    lifetime: GestureFlashLifetime,
+    tickKey: Int,
+    onExpired: () -> Unit,
+) {
+    val latestLifetime by rememberUpdatedState(lifetime)
+    val latestExpired by rememberUpdatedState(onExpired)
+    LaunchedEffect(tickKey) {
+        while (true) {
+            val delayMs = latestLifetime.remainingDelayMs() ?: break
+            if (delayMs > 0L) delay(delayMs)
+            if (latestLifetime.tick()) {
+                latestExpired()
+                break
             }
         }
     }

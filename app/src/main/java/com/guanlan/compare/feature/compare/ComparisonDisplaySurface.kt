@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -64,6 +66,7 @@ import com.guanlan.compare.playback.PlaybackTelemetry
 import com.guanlan.compare.playback.SourceRole
 import com.guanlan.compare.playback.SyncTelemetry
 import com.guanlan.compare.ui.theme.MediaTokens
+import com.guanlan.compare.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.delay
 
 @Composable
@@ -93,7 +96,6 @@ internal fun SharedComparisonSurface(
     /** 单路控件集。**不带默认值**：带默认值会让中间层漏传静默回落（本项目 gestures 漏传六轮）。 */
     controls: PerVideoControls,
     gestures: com.guanlan.compare.playback.GestureSettings,
-    onOpenInspect: () -> Unit = {},
     resizeMode: Int,
     onResizeModeChange: (Int) -> Unit = {},
     onReloadSource: (String) -> Unit = {},
@@ -155,7 +157,6 @@ internal fun SharedComparisonSurface(
             onReplaceSource = onReplaceSource,
             controls = controls,
             gestures = gestures,
-            onOpenInspect = onOpenInspect,
         )
     } else if (displayMode == ComparisonDisplayMode.COMPACT) {
         CompactComparisonSurface(
@@ -591,7 +592,6 @@ private fun CroppedComparisonSurface(
     onReplaceSource: (String) -> Unit,
     controls: PerVideoControls,
     gestures: com.guanlan.compare.playback.GestureSettings,
-    onOpenInspect: () -> Unit,
     fullFrame: Boolean = false,
 ) {
     // 选中的是**身份**而不是格位：拖动排序后「选中的那一路」必须还是原来那路，
@@ -599,8 +599,25 @@ private fun CroppedComparisonSurface(
     var selectedId by remember(videos.map { it.id }) { mutableStateOf(videos.firstOrNull()?.id) }
     // 裁剪模式选中路的轻量控制可见性：点击选路即显示，再点同路隐藏，播放中自动隐藏
     var zoneControlsVisible by remember(videos.map { it.id }) { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(controls.isSourcePlaying(selectedId ?: ""), selectedId) {
-        if (controls.isSourcePlaying(selectedId ?: "")) {
+    // 控件齐全档（用户 2026-10-04 拍板）的续显计时：步进与长按期间不收起（与逐路同一条规则）；
+    // 倍速菜单开合只记当前那一格
+    var zoneControlsTick by remember(videos.map { it.id }) { mutableStateOf(0) }
+    var zonePressingActive by remember(videos.map { it.id }) { mutableStateOf(false) }
+    var zoneSpeedMenuFor by remember(videos.map { it.id }) { mutableStateOf<String?>(null) }
+    // 手势提示的刷新 tick：GestureFlashLifetime 的 text 不是 Compose 状态，靠它驱动重组
+    var zoneFlashTick by remember(videos.map { it.id }) { mutableStateOf(0) }
+    val reducedMotion = rememberReducedMotion()
+    // ⚠ 播放态不是可观察状态（宿主给的是 coordinator 查询）：本档必须自己轮询，
+    // 否则「起播 3 秒后自动收起」等不到 key 变化、永不触发（真机复测：播放中控制层一直不隐藏）。
+    var zonePlayingNow by remember(videos.map { it.id }) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(selectedId) {
+        while (true) {
+            zonePlayingNow = controls.isSourcePlaying(selectedId ?: "")
+            kotlinx.coroutines.delay(400L)
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(zonePlayingNow, selectedId, zoneControlsTick) {
+        if (zonePlayingNow && !zonePressingActive) {
             kotlinx.coroutines.delay(3_000L)
             zoneControlsVisible = false
         }
@@ -624,6 +641,14 @@ private fun CroppedComparisonSurface(
             else androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
         // 横屏 = 宽 > 高；竖屏（窄高）整帧铺满显近两倍画面，横屏才受黑条困扰
         val isWide = availWpx > availHpx
+        // 标识分档（用户 2026-10-04 拍板）：**切片恒单行**「分辨率 · 漂移」；**整帧按屏幕方向**——
+        // 竖屏整帧保留完整标识（每格是整屏宽的横条，徽章+性能条两行也放得下），横屏整帧收成单行。
+        // 判据复用本处的 isWide（与「横屏整帧才强制 16:9」同一口径），不再另算一份方向判定。
+        val compactOverlay = !fullFrame || isWide
+        // 「更多设置」⋮（用户 2026-10-04 拍板：「④⑤ 去掉 ⋮ 改成在手机上隐藏，其他平台正常显示」）：
+        // 手机档不渲染，平板/大屏照常显示。判据与项目其他「手机」判定同一口径（smallestScreenWidthDp < 600，
+        // 与项目库恒竖屏那条一致），不另立第二套分档。
+        val isPhone = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp < 600
         val canvasSize = if (!fullFrame || isWide) {
             // 16:9 contain：宽度受限取宽、高度受限取高，居中
             val wByH = availHpx * 16f / 9f
@@ -653,11 +678,41 @@ private fun CroppedComparisonSurface(
             // 拖动排序后同一格会换成另一路 → `AndroidView.update` 里被换上不同 player
             // = 重绑表面 = 黑帧（docs/design-log.md「2026-09-25 播放页调整视频排序」）。
             key(video.id) {
+            // 本格的手势提示生命周期：裁剪档暂不画提示浮层（见下方 onFlashDuringGesture 说明），
+            // 但拖动块的收尾计时要有归属，故仍按格持有。
+            val zoneFlashClock = LocalGestureFlashClock.current
+            val zoneFlashLifetime = remember(video.id) { GestureFlashLifetime(clock = zoneFlashClock) }
+            // 播放键与提示胶囊都按格高自适应（用户第 4 步：控件不得超出画面边界）
+            val zoneKeySize = (canvasHeight2 * region.height * 0.3f).coerceIn(28.dp, 50.dp)
+            val zoneShort = (canvasHeight2 * region.height) < 140.dp
+            // 提示的配套回收：与逐路同一份驱动器（缺了它提示永不消失；曾因还原错备份丢过一次）
+            GestureFlashRecycler(zoneFlashLifetime, zoneFlashTick) { zoneFlashTick++ }
+            // 本格在窗口中的原点 + 进度条矩形：拖动时出「预览帧」浮层（与逐路同一份组件）
+            var zoneOrigin by remember(video.id) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+            var zoneTrackBounds by remember(video.id) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
             Box(
                 Modifier
                     .offset(canvasWidth * region.left, canvasHeight2 * region.top)
                     .width(canvasWidth * region.width)
                     .height(canvasHeight2 * region.height)
+                    .onGloballyPositioned { zoneOrigin = it.positionInWindow() }
+                    // 单指拖动＝竖滑音量/亮度、横滑进退（与逐路同一份实现；用户 2026-10-04 拍板
+                    // 「五布局全功能」，纵向手势优先的裁定只影响滚动布局的滚动让位，这一档照常接管拖动）。
+                    .then(
+                        paneDragGestures(
+                            video = video,
+                            controls = controls,
+                            gestures = gestures,
+                            // 本档没有捏合缩放：切片是画布级裁剪，缩放不属于这一档
+                            zoomed = false,
+                            // 多指分流只服务捏合，本档没有捏合
+                            multiTouchActive = false,
+                            flashLifetime = zoneFlashLifetime,
+                            onFlashTick = { zoneFlashTick++ },
+                            // 手势提示胶囊在裁剪档同样显示（用户 2026-10-04 第 1 步）：写文案 + 递增 tick 驱动重组
+                            onFlashDuringGesture = { zoneFlashLifetime.showDuringGesture(it); zoneFlashTick++ },
+                        ),
+                    )
                     .pointerInput(video.id, isSelected) {
                         detectTapGestures {
                             // 点同一路在显示/隐藏间切换，点其他路切到该路并显示
@@ -691,17 +746,61 @@ private fun CroppedComparisonSurface(
                     onRoleChange = onRoleChange,
                     interactive = controls.enabled,
                     detached = controls.isSourceDetached(video.id),
+                    compactOverlay = compactOverlay,
                     // 裁剪模式的控制层是「选中该格才出现」，故控件可见性用 isSelected+zoneControlsVisible
                 )
+                // 控件齐全档（用户 2026-10-04 拍板）：中央「进退 + 播放/暂停」+ 底部「倍速 | 进度条 | 时间 | 静音」，
+                // 与逐路路径共用同一份实现（PaneCenterControls / PaneControlBar），不另造控件。
+                // 「更多设置」⋮：**手机档隐藏、平板/大屏照常显示**（用户拍板），故按 isPhone 传，而不是一刀切关掉；
+                // 手机档隐去后，其内 5 个入口（回到同步/独立播放/添加标记/重新加载/全屏播放）在该档不出现。
+                // 出现规则沿用现状：点选该格才出现，起播 3 秒后自动收起（步进/长按期间续显）。
                 if (isSelected && controls.enabled && zoneControlsVisible) {
-                    ZoneLightControls(
+                    // 画面中央键只保留给「手机精简档」（切片 / 横屏整帧）；其余档的播放/后退/前进在控制条上（变体 4）
+                    if (isPhone && compactOverlay) {
+                        PaneCenterControls(
+                            video = video,
+                            controls = controls,
+                            latestControls = controls,
+                            showSurfaceControls = true,
+                            reducedMotion = reducedMotion,
+                            hideControlsImmediately = false,
+                            // 手机档只留播放键（用户 2026-10-04 拍板：手机上切片/横屏整帧只显示进度条和播放键）
+                            playOnly = isPhone && compactOverlay,
+                            // 播放键按格高自适应：竖屏切片格矮，固定 50dp 会显得过大（真机复测）
+                            keySize = zoneKeySize,
+                            modifier = Modifier.align(Alignment.Center),
+                            onStepTick = { zoneControlsTick++ },
+                            onPressActiveChange = { zonePressingActive = it },
+                        )
+                    }
+                    PaneControlBar(
+                        video = video,
+                        controls = controls,
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                        label = video.displayLabelWithRole(),
-                        // 本路是否真在播，不是全局意图位：异步档逐路起播时全局位=false，
-                        // 该格图标会错显「播放」（用户报「图标不联动」同源）
-                        isPlaying = controls.isSourcePlaying(video.id),
-                        onPlayPause = controls.onPlayPause,
-                        onOpenInspect = onOpenInspect,
+                        showMoreMenu = !isPhone,
+                        // 手机档只留进度条（同上）
+                        progressOnly = isPhone && compactOverlay,
+                        onStepTick = { zoneControlsTick++ },
+                        onPressActiveChange = { zonePressingActive = it },
+                        onFlash = { zoneFlashLifetime.showOnce(it); zoneFlashTick++ },
+                        // 短格压缩控制条，避免控件越出画面
+                        compressed = zoneShort,
+                        onTrackBounds = { zoneTrackBounds = it },
+                        speedMenuOpen = zoneSpeedMenuFor == video.id,
+                        onSpeedMenuOpenChange = { zoneSpeedMenuFor = if (it) video.id else null },
+                    )
+                }
+                // 手势提示胶囊：位置在播放键正上方，不遮挡播放键与进度条（用户第 1 步）
+                // 拖动进度条的预览帧浮层 + 长按静音键的内嵌音量条（与逐路同一份组件）
+                PaneSeekPreviewPopup(video, controls, zoneTrackBounds, zoneOrigin)
+                if (controls.sourceVolumeOpenFor == video.id) {
+                    PaneVolumePopover(video, controls, bottomOffset = 96.dp)
+                }
+                val hintText = remember(zoneFlashTick) { zoneFlashLifetime.text }
+                if (hintText != null) {
+                    PaneGestureHint(
+                        hintText,
+                        Modifier.align(Alignment.Center).offset(y = -(zoneKeySize / 2 + 26.dp)),
                     )
                 }
             }
@@ -710,35 +809,6 @@ private fun CroppedComparisonSurface(
         }
     }
 }
-}
-
-@Composable
-private fun ZoneLightControls(
-    modifier: Modifier = Modifier,
-    label: String,
-    isPlaying: Boolean,
-    onPlayPause: () -> Unit,
-    onOpenInspect: () -> Unit,
-) {
-    Row(
-        modifier
-            .background(MediaTokens.mediaScrim)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, color = Color.White, style = MaterialTheme.typography.bodySmall)
-        IconButton(onClick = onPlayPause) {
-            Icon(
-                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                if (isPlaying) "暂停" else "播放",
-                tint = Color.White,
-            )
-        }
-        IconButton(onClick = onOpenInspect) {
-            Icon(Icons.Default.Visibility, "像素检视", tint = Color.White)
-        }
-    }
 }
 
 @Composable
@@ -768,6 +838,8 @@ private fun CroppedVideoPane(
     /** 裁剪模式的控制层是「选中该格才出现」，故控件可见性 = isSelected && zoneControlsVisible */
     isSelected: Boolean = false,
     zoneControlsVisible: Boolean = false,
+    /** 单行标识档：切片恒 true、整帧只在横屏为 true（分档口径见 [CroppedComparisonSurface]）。**不给默认值**，漏传必编译失败。 */
+    compactOverlay: Boolean,
 ) {
     Box(
         modifier
@@ -810,35 +882,76 @@ private fun CroppedVideoPane(
             controlsVisible = isSelected && zoneControlsVisible,
         )
         val badgeShown = overlayVisibility.showBadge
-        Column(Modifier.align(Alignment.TopStart)) {
-            // markOnly 档（只有性能条陪同）不渲染本行：「独立」并入性能条首枚，见 trailingDetached
-            if (overlayVisibility.badgeRowRendered) {
-                VideoMetadataOverlay(
-                    video,
-                    onRoleChange,
-                    interactive = interactive,
-                    // 原先这条路径根本没传 detached：裁剪/整帧模式下独立路没有标记
-                    detached = detached,
-                    hideDetails = !VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled),
-                    markOnly = overlayVisibility.markOnly,
-                )
+        // 标识两条形态（用户 2026-10-04 拍板，分档见 CroppedComparisonSurface 的 compactOverlay）：
+        //  · 单行档（切片 / 横屏整帧）：只报「分辨率 · 漂移」——窄格里两行会被控制层压掉读数；
+        //  · 完整档（竖屏整帧）：仍「徽章一行 + 性能条一行」，每格是整屏宽的横条，放得下。
+        // 判定两条形态都走**同一份** VideoOverlayPolicy.resolve（禁止各自拼装）。
+        if (compactOverlay) {
+            // 水平内缩只在这里补一次，两个组件都进 compact 档（不自己补水平内缩），否则各补一次两条左缘会错开
+            Row(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = OverlayHorizontalInset, top = 6.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // markOnly 档（只有性能条陪同）不渲染本行：「独立」并入性能条末位，见 trailingDetached
+                if (overlayVisibility.badgeRowRendered) {
+                    VideoMetadataOverlay(
+                        video,
+                        onRoleChange,
+                        interactive = interactive,
+                        // 原先这条路径根本没传 detached：裁剪/整帧模式下独立路没有标记
+                        detached = detached,
+                        hideDetails = !VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled),
+                        markOnly = overlayVisibility.markOnly,
+                        compact = true,
+                    )
+                }
+                if (performanceOverlayEnabled) {
+                    PerformanceStrip(
+                        performance = performanceState,
+                        telemetry = telemetry,
+                        sync = syncTelemetry,
+                        sourceFrameRate = video.metadata?.frameRate,
+                        isReady = isReady,
+                        isPlaying = isPlaying,
+                        // 本行已是一行，「独立」落在末位（不再有上提/叠加的问题）
+                        trailingDetached = overlayVisibility.markOnly,
+                        compact = true,
+                        // 只报漂移：fps/掉帧在这一档不显示（用户拍板「只保留分辨率、漂移」）
+                        driftOnly = true,
+                    )
+                }
             }
-            if (performanceOverlayEnabled) {
-                PerformanceStrip(
-                    performance = performanceState,
-                    telemetry = telemetry,
-                    sync = syncTelemetry,
-                    sourceFrameRate = video.metadata?.frameRate,
-                    isReady = isReady,
-                    isPlaying = isPlaying,
-                    // 与逐路排版同一上提量；水平内缩由 PerformanceStrip 自己管（OverlayHorizontalInset），
-                    // 这里只补垂直——两条路径都不许再各自补水平 padding（会导致左侧不齐）。
-                    // 上提键只认「上方徽章行**实际有没有渲染**」：markOnly 档不渲染徽章行，上提会悬空。
-                    trailingDetached = overlayVisibility.markOnly,
-                    modifier = Modifier.fillMaxWidth().then(
-                        if (overlayVisibility.badgeRowRendered) Modifier.offset(y = PerformanceStripOverlapOffset) else Modifier,
-                    ),
-                )
+        } else {
+            Column(Modifier.align(Alignment.TopStart)) {
+                if (overlayVisibility.badgeRowRendered) {
+                    VideoMetadataOverlay(
+                        video,
+                        onRoleChange,
+                        interactive = interactive,
+                        detached = detached,
+                        hideDetails = !VideoOverlayPolicy.shouldShow(isVideoOverlayEnabled),
+                        markOnly = overlayVisibility.markOnly,
+                    )
+                }
+                if (performanceOverlayEnabled) {
+                    PerformanceStrip(
+                        performance = performanceState,
+                        telemetry = telemetry,
+                        sync = syncTelemetry,
+                        sourceFrameRate = video.metadata?.frameRate,
+                        isReady = isReady,
+                        isPlaying = isPlaying,
+                        // 与逐路排版同一上提量；水平内缩由 PerformanceStrip 自己管（OverlayHorizontalInset）。
+                        // 上提键只认「上方徽章行**实际有没有渲染**」：markOnly 档不渲染徽章行，上提会悬空。
+                        trailingDetached = overlayVisibility.markOnly,
+                        modifier = Modifier.fillMaxWidth().then(
+                            if (overlayVisibility.badgeRowRendered) Modifier.offset(y = PerformanceStripOverlapOffset) else Modifier,
+                        ),
+                    )
+                }
             }
         }
         if (blockedMessage != null || errorMessage != null) {
