@@ -2074,6 +2074,21 @@ class MainActivity : ComponentActivity() {
         refreshReferenceTimeline()
 
         setContent {
+            // 会话切换时清掉「上一会话残留」的浮层开关与预览：这些状态挂在 Activity 上，
+            // 而底层工作区是常驻组合（不上 NavHost），不清就会带着上一个会话的音量条/预览进新会话
+            // （真机报障：竖屏整帧长按静音键后回主页、进另一个会话，音量条还在）。同模式的
+            // sourceSeekPreviewSource / holdSourceState / panelMessage(Action) 一并清，避免同类残留。
+            androidx.compose.runtime.LaunchedEffect(currentSessionId) {
+                sourceVolumeOpenFor = null
+                sourceSeekPreviewSource = null
+                holdSourceState = null
+                panelMessage = null
+                panelMessageAction = null
+                // 文本类残留同样按会话清理（用户 2026-10-05 明确要求）：
+                // 状态提示与导出反馈都是「上一个会话的字符串」，不清会带进新会话
+                statusMessage = null
+                exportFeedback = null
+            }
             // 状态栏/导航栏图标明暗必须跟随 **App 内主题档位**，不能只跟随系统深浅色。
             //
             // 为什么（2026-09-25 修复）：上面 `enableEdgeToEdge(SystemBarStyle.auto(...))` 的判据是
