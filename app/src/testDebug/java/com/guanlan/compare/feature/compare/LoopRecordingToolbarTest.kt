@@ -63,6 +63,8 @@ class LoopRecordingToolbarTest {
         draftEndMs: Long = -1L,
     ) {
         WorkspaceToolbar(
+            openSliderPopover = null,
+            onSliderPopoverToggle = { _, _, _ -> },
             vertical = false,
             displayMode = ComparisonDisplayMode.SPLIT,
             onDisplayModeChange = {},

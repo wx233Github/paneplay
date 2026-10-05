@@ -71,6 +71,8 @@ class ToolbarCapsuleLayoutTest {
     @Composable
     private fun toolbar(vertical: Boolean) {
         WorkspaceToolbar(
+            openSliderPopover = null,
+            onSliderPopoverToggle = { _, _, _ -> },
             vertical = vertical,
             displayMode = ComparisonDisplayMode.SPLIT,
             onDisplayModeChange = {},

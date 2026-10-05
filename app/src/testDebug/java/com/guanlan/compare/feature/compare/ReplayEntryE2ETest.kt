@@ -200,6 +200,8 @@ class ReplayEntryE2ETest {
         composeRule.setContent {
             VideoCompareTheme {
                 WorkspaceToolbar(
+                    openSliderPopover = null,
+                    onSliderPopoverToggle = { _, _, _ -> },
                     vertical = false,
                     displayMode = ComparisonDisplayMode.SPLIT,
                     onDisplayModeChange = {},

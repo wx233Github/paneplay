@@ -280,6 +280,8 @@ class PreviewRenderTest {
         anySourcePlaying: Boolean = false,
     ) {
         WorkspaceToolbar(
+            openSliderPopover = null,
+            onSliderPopoverToggle = { _, _, _ -> },
             vertical = vertical,
             displayMode = ComparisonDisplayMode.SPLIT,
             onDisplayModeChange = {},

@@ -39,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.Icons
@@ -690,6 +691,10 @@ private fun CroppedComparisonSurface(
             // 本格在窗口中的原点 + 进度条矩形：拖动时出「预览帧」浮层（与逐路同一份组件）
             var zoneOrigin by remember(video.id) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
             var zoneTrackBounds by remember(video.id) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+            // 本格的采样源（只录这一格画面）与滑块条档位：供格内音量条做玻璃。
+            // 不能复用页面级 backdrop —— 音量条在本格录制容器内部，采样外层会采到自己上一帧。
+            val zoneGlassBackdrop = rememberLayerBackdrop()
+            val zoneSliderGlassMode = LocalSliderGlassMode.current
             Box(
                 Modifier
                     .offset(canvasWidth * region.left, canvasHeight2 * region.top)
@@ -722,6 +727,13 @@ private fun CroppedComparisonSurface(
                         }
                     },
             ) {
+                // 格内小录制层：只录画面本身，音量条必须在这一层之外（见 LiquidGlass.paneGlassRecorder）
+                Box(
+                    Modifier.fillMaxSize().paneGlassRecorder(
+                        enabled = controls.sourceVolumeOpenFor == video.id && zoneSliderGlassMode.isGlass,
+                        backdrop = zoneGlassBackdrop,
+                    ),
+                ) {
                 CroppedVideoPane(
                     video = video,
                     modifier = Modifier.fillMaxSize(),
@@ -749,6 +761,7 @@ private fun CroppedComparisonSurface(
                     compactOverlay = compactOverlay,
                     // 裁剪模式的控制层是「选中该格才出现」，故控件可见性用 isSelected+zoneControlsVisible
                 )
+                }  // 格内小录制层结束
                 // 控件齐全档（用户 2026-10-04 拍板）：中央「进退 + 播放/暂停」+ 底部「倍速 | 进度条 | 时间 | 静音」，
                 // 与逐路路径共用同一份实现（PaneCenterControls / PaneControlBar），不另造控件。
                 // 「更多设置」⋮：**手机档隐藏、平板/大屏照常显示**（用户拍板），故按 isPhone 传，而不是一刀切关掉；
@@ -794,7 +807,13 @@ private fun CroppedComparisonSurface(
                 // 拖动进度条的预览帧浮层 + 长按静音键的内嵌音量条（与逐路同一份组件）
                 PaneSeekPreviewPopup(video, controls, zoneTrackBounds, zoneOrigin)
                 if (controls.sourceVolumeOpenFor == video.id) {
-                    PaneVolumePopover(video, controls, bottomOffset = 96.dp)
+                    PaneVolumePopover(
+                        video = video,
+                        controls = controls,
+                        bottomOffset = 96.dp,
+                        glassMode = zoneSliderGlassMode,
+                        glassBackdrop = zoneGlassBackdrop,
+                    )
                 }
                 val hintText = remember(zoneFlashTick) { zoneFlashLifetime.text }
                 if (hintText != null) {

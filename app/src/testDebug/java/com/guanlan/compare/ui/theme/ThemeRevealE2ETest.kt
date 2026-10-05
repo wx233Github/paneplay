@@ -58,6 +58,8 @@ class ThemeRevealE2ETest {
                         },
                     ) {
                         SettingsScreen(
+                            sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
+                            onSliderGlassModeChange = {},
                             onOpenToolbarEditor = {},
                             overlayVisible = true,
                             gestureSettings = com.guanlan.compare.playback.GestureSettings(),

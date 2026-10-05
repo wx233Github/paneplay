@@ -51,6 +51,7 @@ import com.guanlan.compare.feature.compare.PerVideoControls
 import com.guanlan.compare.feature.compare.CompareVideo
 import com.guanlan.compare.feature.compare.ComparisonDisplayMode
 import com.guanlan.compare.feature.compare.PanelGlassMode
+import com.guanlan.compare.feature.compare.SliderGlassMode
 import com.guanlan.compare.feature.compare.ToolbarGlassMode
 import com.guanlan.compare.feature.compare.InspectionMode
 import com.guanlan.compare.feature.compare.InspectionSessionState
@@ -237,6 +238,13 @@ class MainActivity : ComponentActivity() {
          * 面板面积是胶囊的 8 倍以上，两处最优档位本来就未必相同。
          */
         const val PANEL_GLASS_KEY = "panel_glass_mode"
+        /**
+         * 滑块条（音量条 / 亮度条）观感（`SliderGlassMode`，按枚举 `name` 存）。**缺省 = `DEFAULT`**。
+         *
+         * 音量条与亮度条**共用**这一档（用户 2026-10-05 拍板）：两者是同一个共用件、同尺寸、同场景，
+         * 分开调只会多出两个没人会分别设置的键。
+         */
+        const val SLIDER_GLASS_KEY = "slider_glass_mode"
         /** 「回到上次播放状态」最小有效位置：低于此值视为初始态不恢复/不提示 */
         const val RESUME_MIN_POSITION_MS = 3_000L
     }
@@ -1213,6 +1221,9 @@ class MainActivity : ComponentActivity() {
     /** 面板玻璃（设置 → 外观）。缺省 `OFF`（不挂录制层、不画玻璃，零额外开销）。 */
     private var panelGlassMode by mutableStateOf(PanelGlassMode.OFF)
 
+    /** 滑块条（音量条/亮度条）观感档位。缺省 `DEFAULT`（现状实色底，零额外开销）。 */
+    private var sliderGlassMode by mutableStateOf(SliderGlassMode.DEFAULT)
+
     /** 莫奈取色：种子改由系统壁纸给出。缺省关（`false` 时零系统资源读取）。 */
     private var dynamicColor by mutableStateOf(false)
 
@@ -1575,6 +1586,12 @@ class MainActivity : ComponentActivity() {
     private fun persistPanelGlassMode(value: PanelGlassMode) {
         panelGlassMode = value
         getPreferences(MODE_PRIVATE).edit().putString(PANEL_GLASS_KEY, value.name).apply()
+    }
+
+    /** 滑块条观感：状态 + 持久化（与上面两档同一处 `getPreferences(MODE_PRIVATE)`，按枚举 name 存）。 */
+    private fun persistSliderGlassMode(mode: SliderGlassMode) {
+        sliderGlassMode = mode
+        getPreferences(MODE_PRIVATE).edit().putString(SLIDER_GLASS_KEY, mode.name).apply()
     }
 
     /** 莫奈取色开关：单独一个布尔键（缺省 false）。 */
@@ -2002,6 +2019,9 @@ class MainActivity : ComponentActivity() {
         )
         panelGlassMode = PanelGlassMode.fromStoredValue(
             getPreferences(MODE_PRIVATE).getString(PANEL_GLASS_KEY, null),
+        )
+        sliderGlassMode = SliderGlassMode.fromStoredValue(
+            getPreferences(MODE_PRIVATE).getString(SLIDER_GLASS_KEY, null),
         )
         dynamicColor = getPreferences(MODE_PRIVATE).getBoolean(DYNAMIC_COLOR_KEY, false)
         colorStyle = ColorStyle.fromStoredValue(getPreferences(MODE_PRIVATE).getString(COLOR_STYLE_KEY, null))
@@ -2539,6 +2559,7 @@ class MainActivity : ComponentActivity() {
                         // 即知「要不要画玻璃」；非 OFF（含横屏）也传 null —— 横屏面板与视频区并列不重叠、
                         // 采样不到东西，启用范围判据在 CompareScreen 里按 layout 收敛。
                         panelGlassMode = panelGlassMode.takeIf { it.isGlass },
+                        sliderGlassMode = sliderGlassMode,
                         // 轻量步进 seek（stepSeekAll）不标记 coordinator 的 pending seek，seekTo 重定位的 BUFFERING
                         // 会漏过 isSeeking 抑制 → 单点步进闪转圈/自动隐藏收走控件。叠加步进收敛窗把它也当 seek
                         isSeeking = isSeeking ||
@@ -3028,6 +3049,8 @@ class MainActivity : ComponentActivity() {
                             onToolbarGlassModeChange = ::persistToolbarGlassMode,
                             panelGlassMode = panelGlassMode,
                             onPanelGlassModeChange = ::persistPanelGlassMode,
+                            sliderGlassMode = sliderGlassMode,
+                            onSliderGlassModeChange = ::persistSliderGlassMode,
                             gestureSettings = gestureSettings,
                             onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
                             dynamicColor = dynamicColor,

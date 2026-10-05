@@ -100,7 +100,7 @@ class LiquidGlassToolbarTest {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .toolbarGlassLayer(ToolbarGlassMode.LIQUID, false, backdrop)
+                    .toolbarGlassLayer(true, false, false, backdrop)
                     .background(Color(0xFF2E7D32)),
             )
             Row(
@@ -255,17 +255,21 @@ class LiquidGlassToolbarTest {
         assertTrue("组合期应捕获到 backdrop 实例", backdrop != null)
 
         val base = Modifier.width(10.dp)
-        val off = base.toolbarGlassLayer(ToolbarGlassMode.DEFAULT, false, backdrop!!)
-        assertTrue("两侧都默认时必须原样返回同一个 Modifier 实例（不挂录制节点）", off === base)
+        val off = base.toolbarGlassLayer(false, false, false, backdrop!!)
+        assertTrue("三路都默认时必须原样返回同一个 Modifier 实例（不挂录制节点）", off === base)
 
-        val on = base.toolbarGlassLayer(ToolbarGlassMode.LIQUID, false, backdrop)
+        val on = base.toolbarGlassLayer(true, false, false, backdrop)
         assertNotEquals("工具栏开玻璃时必须返回挂了录制节点的 Modifier", base, on)
-        assertEquals("同态幂等：同一 backdrop 连续两次结果等价", on, base.toolbarGlassLayer(ToolbarGlassMode.LIQUID, false, backdrop))
+        assertEquals("同态幂等：同一 backdrop 连续两次结果等价", on, base.toolbarGlassLayer(true, false, false, backdrop))
 
-        // 反向实验（面板单开玻璃这条支路）：只面板要玻璃时**也必须挂**。
-        // 写成只看工具栏档位时这条变红——而真机症状是「面板半透明但什么都采不到」，很难归因。
-        val panelOnly = base.toolbarGlassLayer(ToolbarGlassMode.DEFAULT, true, backdrop)
+        // 反向实验（逐路）：任一路单开玻璃时**都必须挂**。
+        // 写成只看工具栏档位时这几条变红——而真机症状是「那一处半透明但什么都采不到」，很难归因。
+        val panelOnly = base.toolbarGlassLayer(false, true, false, backdrop)
         assertNotEquals("面板单开玻璃时必须挂录制层", base, panelOnly)
+
+        val sliderOnly = base.toolbarGlassLayer(false, false, true, backdrop)
+        assertNotEquals("滑块条单开玻璃时必须挂录制层", base, sliderOnly)
+
     }
 
     /**

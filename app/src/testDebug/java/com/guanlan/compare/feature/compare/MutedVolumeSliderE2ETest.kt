@@ -4,7 +4,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntRect
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -53,8 +59,18 @@ class MutedVolumeSliderE2ETest {
     ) {
         composeRule.setContent {
             VideoCompareTheme {
+                // 弹层本体已改**页内承载**（`Popup` 是独立窗口，玻璃采不到视频区录制层），
+                // 承载点在 CompareScreen 页面层。这里复刻那套宿主逻辑（开合状态 + 位置提供器），
+                // 让本门继续验「点键 → 拖真实滑杆」这条端到端链路，而不是退化成组件级单测。
+                var openPopover by remember { mutableStateOf<ToolbarSliderPopover?>(null) }
+                var anchor by remember { mutableStateOf(IntRect.Zero) }
                 Box(Modifier.width(390.dp).fillMaxSize()) {
                     WorkspaceToolbar(
+                        openSliderPopover = openPopover,
+                        onSliderPopoverToggle = { kind, rect, _ ->
+                            openPopover = kind
+                            anchor = rect
+                        },
                         vertical = false,
                         displayMode = ComparisonDisplayMode.SPLIT,
                         onDisplayModeChange = {},
@@ -81,6 +97,23 @@ class MutedVolumeSliderE2ETest {
                         onLoopRecordStart = {},
                         onLoopRecordEnd = {},
                         onLoopRecordCommit = {},
+                    )
+                }
+                openPopover?.let { kind ->
+                    ToolbarSliderPopoverOverlay(
+                        kind = kind,
+                        anchorBounds = anchor,
+                        vertical = false,
+                        // 本门验的是「静音态仍可拖」这条交互，与观感档无关 ⇒ 走默认档（实色外壳）
+                        glassMode = SliderGlassMode.DEFAULT,
+                        backdrop = rememberLayerBackdrop(),
+                        positionProvider = remember { ToolbarPopoverPositionProvider(false, 0) },
+                        audioVolumePercent = 60,
+                        onAudioVolumeChange = { volumeChanges += it },
+                        isMuted = true,
+                        onMuteChange = { muteChanges += it },
+                        controls = testControls(),
+                        onDismiss = { openPopover = null },
                     )
                 }
             }

@@ -1,8 +1,14 @@
 package com.guanlan.compare.feature.compare
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -285,6 +291,88 @@ enum class PanelGlassMode(val label: String) {
     }
 }
 
+/**
+ * 一档玻璃在**某个具体尺寸元素**上的取值组。
+ *
+ * ## 为什么新档位用参数组，而不是像 [ToolbarGlassMode] / [PanelGlassMode] 那样逐个扩展属性
+ * 新档位要覆盖**多种尺寸**的元素（滑块条外壳约 40dp、顶层 Snackbar 48dp），
+ * 逐个写 `xxxBlurRadius` / `xxxRefractionBand` / `xxxSurfaceAlpha` 会膨胀成 6~8 个属性，
+ * 而**漏掉任何一档的逐档取**正是真机缺陷的成因（见 [Modifier.panelGlass] 的注释）。
+ *
+ * ⚠ 既有两个枚举**保持原样不动**：胶囊与面板的取值已被真机验证，重构它们只有风险没有收益。
+ *
+ * ## 硬约束（与 [ToolbarGlassMode.refractionBand] 同一条）
+ * `band` 必须**严格小于元素半高**。库的着色器是 `if (-sd >= refractionHeight) return 原样;`，
+ * `refractionHeight` 是「距边缘多少像素内做折射」的**作用带宽度**、不是透镜厚度；
+ * 一旦 ≥ 半高，整个元素都落在折射带内、边缘采样被推到元素之外，
+ * 观感变成「整片被拉糊」= 毛玻璃。门 `SliderGlassModeTest` 由
+ * **常量与元素高度算出**判定，改坏任一边都变红。
+ */
+internal data class GlassSpec(
+    /** 模糊半径（dp）：0 = 这一档不模糊。 */
+    val blur: Dp,
+    /** 折射作用带（dp）：0 = 这一档不折射。必须严格小于元素半高。 */
+    val band: Dp,
+    /** 表面色不透明度：0 = 不画表面色（默认档）。 */
+    val surfaceAlpha: Float,
+) {
+    /** 最大采样位移（dp）：沿用库 `amount = 2 × band` 约定（同胶囊 12/24）。 */
+    val amount: Dp get() = band * 2
+}
+
+/**
+ * 滑块条外壳高度（dp）：`PopoverSliderBar` 的行高，**玻璃几何的真源**。
+ *
+ * 门 `SliderGlassModeTest` 用它算出「折射带必须小于半高」；`PopoverSliderBar` 也读它，
+ * 两者同源 ⇒ 改高这条门会自动跟着变，不会出现「代码改了、门还在守旧值」。
+ */
+internal val SliderShellHeight = 40.dp
+
+/**
+ * 滑块条液态档的折射作用带（dp）。
+ *
+ * 取 **10dp**：外壳 40dp ⇒ 半高 20dp，10dp 占 25%——与工具栏胶囊（48dp 用 12dp = 25%）
+ * **同比例**。作用带的效果正比于「占元素高度的比例」而非绝对值，故按比例对齐，不照抄绝对值。
+ * 上限由半高 20dp 卡死（≥20dp 整条被拉糊）。
+ */
+internal val SliderRefractionBand = 10.dp
+
+/**
+ * 滑块条（音量条 / 亮度条）观感三档。**音量条与亮度条共用这一档设置**（用户 2026-10-05 拍板）。
+ *
+ * 三个落点全部走共用件 `PopoverSliderBar`（工具栏全局音量、工具栏屏幕亮度、逐路/裁剪档内嵌音量），
+ * 故只有一套参数。
+ */
+enum class SliderGlassMode(val label: String) {
+    /** 近实色底（现状 alpha 0.88）。**不挂录制层**，零额外开销。 */
+    DEFAULT("默认"),
+
+    /** 毛玻璃：只模糊、**不折射**。 */
+    FROSTED("毛玻璃"),
+
+    /** 液态玻璃：四边真折射 + 轻模糊 + 高光（滑块条四周都是视频，四条边都能折射）。 */
+    LIQUID("液态玻璃"),
+    ;
+
+    /** 该档是否需要「采样 + 绘制玻璃」。默认档为 false ⇒ 连录制层都不挂。 */
+    val isGlass: Boolean get() = this != DEFAULT
+
+    companion object {
+        /** 存档读回：未知/缺失一律回落默认档（旧存档没有这个键）。 */
+        fun fromStoredValue(value: String?): SliderGlassMode =
+            entries.firstOrNull { it.name == value } ?: DEFAULT
+    }
+}
+
+/** 滑块条各档取值（元素 = [SliderShellHeight] 高的横条）。 */
+internal val SliderGlassMode.spec: GlassSpec
+    get() = when (this) {
+        SliderGlassMode.DEFAULT -> GlassSpec(blur = 0.dp, band = 0.dp, surfaceAlpha = 0f)
+        // 两档的**大面积可见**差异放在表面色上（同面板结论）：滑块条整条都画表面色，
+        // 而毛玻璃 8dp / 液态 2dp 的模糊差在小件上会被「一条细轨道」摊薄。
+        SliderGlassMode.FROSTED -> GlassSpec(blur = 8.dp, band = 0.dp, surfaceAlpha = 0.55f)
+        SliderGlassMode.LIQUID -> GlassSpec(blur = 2.dp, band = SliderRefractionBand, surfaceAlpha = 0.30f)
+    }
 
 /**
  * 该面板配置是否需要「采样 + 绘制玻璃」。
@@ -318,6 +406,7 @@ internal fun Modifier.panelGlass(
  */
 private val GlassShadow = Shadow()
 
+
 /**
  * 创建玻璃的采样源，并**一次性把设备支持档位记进运行日志**。
  *
@@ -345,7 +434,10 @@ internal fun rememberToolbarGlassBackdrop(mode: ToolbarGlassMode): LayerBackdrop
                 " panelBand=${PanelGlassMode.LIQUID.refractionBand.value}/${PanelGlassMode.LIQUID.refractionAmount.value}" +
                 " toolbarBlur=${mode.blurRadius.value}" +
                 " panelBlurFrosted=${PanelGlassMode.FROSTED.blurRadius.value}" +
-                " panelBlurLiquid=${PanelGlassMode.LIQUID.blurRadius.value}",
+                " panelBlurLiquid=${PanelGlassMode.LIQUID.blurRadius.value}" +
+                " sliderAlphaFrosted=${SliderGlassMode.FROSTED.spec.surfaceAlpha}" +
+                " sliderAlphaLiquid=${SliderGlassMode.LIQUID.spec.surfaceAlpha}" +
+                " sliderBand=${SliderGlassMode.LIQUID.spec.band.value}/${SliderGlassMode.LIQUID.spec.amount.value}",
         )
     }
     return backdrop
@@ -357,16 +449,20 @@ internal fun rememberToolbarGlassBackdrop(mode: ToolbarGlassMode): LayerBackdrop
  * ⚠ **两侧都默认档时必须完全不挂**（不是挂一个惰性实现）：`layerBackdrop` 的实现是
  * 在 `draw()` 里 `recordLayer { drawContent() }`，只要挂着就每帧录一次视频区。
  *
- * ⚠ 判据必须**合流工具栏与面板两处需求**：面板单开玻璃时若只按工具栏档位判、不挂录制层，
- * 面板会画出采样不到东西的半透明块（不崩，但效果全丢，真机上一眼难归因）。
- * 门 `LiquidGlassToolbarTest.layerIsAttachedWhenAnyGlassNeedsIt` 守这条。
+ * ⚠ 判据必须**合流全部玻璃消费方**（工具栏胶囊 / 控制面板 / 滑块条）：任一处单开玻璃时
+ * 若漏判、没挂录制层，那一处就会画出采样不到东西的半透明块（不崩，但效果全丢，真机上一眼难归因）。
+ * 门 `LiquidGlassToolbarTest.disabledLayerAttachesNothing` 对这个参数**逐路做反向实验**守这条。
+ *
+ * 参数取**布尔**而不是各档枚举：本函数的职责只是「要不要挂录制层」，
+ * 档位到「是否要玻璃」的判定留在调用方（`mode.isGlass`），避免函数里再散落枚举分档。
  */
 internal fun Modifier.toolbarGlassLayer(
-    toolbarMode: ToolbarGlassMode,
+    toolbarEnabled: Boolean,
     panelEnabled: Boolean,
+    sliderEnabled: Boolean,
     backdrop: LayerBackdrop,
 ): Modifier =
-    if (toolbarMode.isGlass || panelEnabled) this.layerBackdrop(backdrop) else this
+    if (toolbarEnabled || panelEnabled || sliderEnabled) this.layerBackdrop(backdrop) else this
 
 /**
  * 玻璃本体：采样 [backdrop] 并绘制模糊（+ 液态档的折射）+ 高光 + 阴影 + 半透明表面。
@@ -398,6 +494,94 @@ internal fun Modifier.toolbarGlass(
     shadow = { GlassShadow },
     onDrawSurface = { drawRect(surfaceColor.copy(alpha = GlassSurfaceAlpha)) },
 )
+
+/**
+ * 逐路格内的小录制层：**只服务该格的音量条**（单一消费者 ⇒ 一个布尔足够）。
+ *
+ * ⚠ 为什么逐路音量条不能复用页面级的 [Modifier.toolbarGlassLayer]：它在**录制容器内部**（格内浮层），
+ * 采样外层那个 layer 会采到自己上一帧的画面（自反馈拖影），故必须在格内另起一层小的、只录视频内容。
+ * 挂载条件 = 「这一格的音量条正开着」且档位要玻璃 ⇒ 关着时零开销。
+ */
+internal fun Modifier.paneGlassRecorder(enabled: Boolean, backdrop: LayerBackdrop): Modifier =
+    if (enabled) this.layerBackdrop(backdrop) else this
+
+/**
+ * 玻璃面（新档位通用）：按 [spec] 画模糊（+ 液态档折射）+ 高光 + 阴影 + 半透明表面色。
+ *
+ * ⚠ 与 [Modifier.panelGlass] / [Modifier.toolbarGlass] 的关系：那两个的取值来自各自枚举的逐属性扩展
+ * （已真机验证、**保持原样不动**），本函数取 [GlassSpec]（新档位的参数组）。
+ * 三者的画法必须一致：`vibrancy()` → `blur()` → `lens()` → [GlassShadow] → 表面色。
+ *
+ * ⚠ `lens()` 的 band/amount 在默认档与毛玻璃档都必须为 0：库在两者任一 ≤ 0 时直接 return，
+ * 正好表达「这一档不折射」。
+ */
+internal fun Modifier.glassSurface(
+    spec: GlassSpec,
+    backdrop: Backdrop,
+    shape: Shape,
+    surfaceColor: Color,
+): Modifier = this.drawBackdrop(
+    backdrop = backdrop,
+    shape = { shape },
+    effects = {
+        vibrancy()
+        blur(spec.blur.toPx())
+        lens(spec.band.toPx(), spec.amount.toPx())
+    },
+    shadow = { GlassShadow },
+    onDrawSurface = { drawRect(surfaceColor.copy(alpha = spec.surfaceAlpha)) },
+)
+
+/**
+ * 滑块条（音量条 / 亮度条）外壳：默认档 = 现状实色 Surface（alpha 0.88 + 1dp 描边），
+ * 玻璃档 = 不套 Surface、直接画玻璃（Surface 是**实色**壳，透不出下层）。
+ *
+ * 三个落点（工具栏全局音量 / 工具栏屏幕亮度 / 逐路·裁剪档内嵌音量）共用这一份，
+ * 档位切换只在这里分叉，调用点不重复「默认档怎么画」。
+ */
+@Composable
+internal fun SliderGlassShell(
+    glassMode: SliderGlassMode,
+    backdrop: LayerBackdrop?,
+    surfaceColor: Color,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(12.dp),
+    content: @Composable () -> Unit,
+) {
+    val glass = glassMode.isGlass && backdrop != null
+    if (!glass) {
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = surfaceColor.copy(alpha = SliderDefaultSurfaceAlpha),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            content()
+        }
+    } else {
+        // 库在测量阶段自带 clip(shape)，内容不会越出圆角，无需再套 Surface
+        Box(modifier.glassSurface(glassMode.spec, backdrop!!, shape, surfaceColor)) {
+            content()
+        }
+    }
+}
+
+/** 滑块条默认档（现状）的表面色不透明度：与 `PaneVolumePopover` / 两个工具栏弹层同源。 */
+private const val SliderDefaultSurfaceAlpha = 0.88f
+
+/**
+ * 滑块条（音量条 / 亮度条）观感档：由 `CompareScreen` 在**工作区入口**提供一次，
+ * 格内浮层（[PaneVolumePopover]）就地读取。
+ *
+ * ⚠ 为什么走 CompositionLocal 而不是逐层传参：它要在 `VideoPane` 与 `CroppedVideoPane`
+ * 两条路径的格内浮层处读到，而这两条路径的中间层（`VideoWorkspace` → `SharedComparisonSurface`
+ * → 各档 surface）已经各有 20+ 个参数，且都与「显示档位」无关；为只影响视觉的一个档位
+ * 再去加宽每一条签名，收益不抵成本（同 `LocalGestureFlashClock` 的取舍）。
+ *
+ * ⚠ 默认值 `DEFAULT` 是**安全兜底**：直接组合 `VideoPane` 的单测（如 `GestureBrightnessE2ETest`）
+ * 不必提供它。生产路径必须真的提供 —— 由源码接线门 `SliderGlassWiringTest` 守。
+ */
+internal val LocalSliderGlassMode = staticCompositionLocalOf { SliderGlassMode.DEFAULT }
 
 // 滚动边缘渐隐已**统一**到 `com.guanlan.compare.ui.theme.ScrollFade.kt`
 // （`scrollFadeMask` + `ScrollFadeBox`），此处不再保留第二份实现。

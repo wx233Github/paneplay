@@ -165,6 +165,7 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -209,6 +210,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -250,15 +252,16 @@ import com.guanlan.compare.playback.GestureZone
 import com.guanlan.compare.playback.GestureZonePolicy
 import com.guanlan.compare.ui.theme.MediaTokens
 import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.guanlan.compare.ui.theme.needsUndoTipHost
 import com.guanlan.compare.ui.theme.rememberReducedMotion
 import com.guanlan.compare.ui.theme.rememberUndoTipVisible
 import com.guanlan.compare.ui.theme.scrollFadeMask
 import com.guanlan.compare.ui.theme.Spacing
-import com.guanlan.compare.ui.theme.TopLevelSnackbarHost
 import com.guanlan.compare.ui.theme.undoTipEnter
 import com.guanlan.compare.ui.theme.undoTipExit
 import com.guanlan.compare.ui.theme.ThemeMode
+import com.guanlan.compare.ui.theme.TopLevelSnackbarHost
 import com.guanlan.compare.playback.InspectionSettings
 import com.guanlan.compare.playback.StepMode
 import com.guanlan.compare.playback.VideoDynamicRange
@@ -541,6 +544,11 @@ fun CompareScreen(
      * 与**工具栏胶囊**的判据不同：胶囊在横屏竖排于视频右侧、不重叠，横屏不启用玻璃。
      */
     panelGlassMode: PanelGlassMode?,
+    /**
+     * 滑块条（音量条 / 亮度条）观感档。**不给默认值**，理由同 [toolbarGlassMode]。
+     * 音量条与亮度条共用这一档（用户 2026-10-05 拍板）。
+     */
+    sliderGlassMode: SliderGlassMode,
     isSeeking: Boolean,
     isMuted: Boolean,
     stepMs: Long,
@@ -793,6 +801,12 @@ fun CompareScreen(
             onReloadSource = onReloadSource,
         )
     }
+    // 滑块条档位在**工作区入口**提供一次：格内浮层（VideoPane 的逐路音量条、
+    // CroppedVideoPane 那条）就地读取。不逐层传参的理由见 LocalSliderGlassMode 的说明。
+    @Composable
+    fun glassWorkspace(inset: androidx.compose.ui.unit.Dp) {
+        CompositionLocalProvider(LocalSliderGlassMode provides sliderGlassMode) { workspace(inset) }
+    }
     // 工具条内两条滚动位置**提升到页面层**：面板打开时胶囊整个离开组合
     // （`if (... && !controlDrawerOpen)`），而 `rememberScrollState()` 定义在 WorkspaceToolbar
     // 内部 → 关闭面板后重新 remember 就回 0（用户反馈：退出控制面板会重置工具栏滚动位置）
@@ -801,6 +815,15 @@ fun CompareScreen(
     // 液态玻璃采样源：视频区挂 layerBackdrop 录制、工具栏胶囊采样它做折射。
     // 默认档**不挂录制**（toolbarGlassLayer 的门），回到零开销的现状外壳。
     val toolbarGlassBackdrop = rememberToolbarGlassBackdrop(toolbarGlassMode)
+    // 工具栏两条滑块弹层（音量 / 亮度）：**开合与承载都在页面层**。
+    // 原来它们是 `Popup`（独立窗口），玻璃在独立窗口里采不到视频区录制层 ⇒ 只能改页内浮层。
+    var toolbarSliderPopover by remember { mutableStateOf<ToolbarSliderPopover?>(null) }
+    var toolbarSliderAnchor by remember { mutableStateOf(IntRect.Zero) }
+    var toolbarSliderVertical by remember { mutableStateOf(false) }
+    val sliderPopoverGapPx = with(LocalDensity.current) { 4.dp.roundToPx() }
+    val sliderPopoverPositionProvider = remember(toolbarSliderVertical, sliderPopoverGapPx) {
+        ToolbarPopoverPositionProvider(toolbarSliderVertical, sliderPopoverGapPx)
+    }
     // 面板玻璃：`panelGlassMode` 为 null = 不使用（不挂录制层、不画玻璃，零开销）。
     // 非空即表示「面板要画玻璃且档位已定」，录制层挂载与绘制都用它。
     val panelGlassShapeSpec = if (layout == WorkspaceLayout.MOBILE) {
@@ -836,7 +859,15 @@ fun CompareScreen(
             },
             onOpenInspect = { onNavigate(AppDestination.INSPECT) },
             onOpenSettings = onOpenSettings,
-            onPopoverOpen = { controls.onSourceVolumeOpenChange(null) },
+            openSliderPopover = toolbarSliderPopover,
+            onSliderPopoverToggle = { kind, anchor, isVertical ->
+                val willOpen = toolbarSliderPopover != kind
+                toolbarSliderPopover = if (willOpen) kind else null
+                toolbarSliderAnchor = anchor
+                toolbarSliderVertical = isVertical
+                // 页面级互斥：任一工具栏弹层打开就收起单路音量条（原 `onPopoverOpen` 的职责）
+                if (willOpen) controls.onSourceVolumeOpenChange(null)
+            },
             loopRecordPhase = loopRecordPhase,
             loopDraftStartMs = loopDraftStartMs,
             loopDraftEndMs = loopDraftEndMs,
@@ -860,6 +891,11 @@ fun CompareScreen(
     val recordSessionActive = LoopRecordingPolicy.isSessionActive(loopRecordPhase)
     val toolbarHidden = if (recordSessionActive) false
     else if (scrollDrivenToolbar) toolbarScrollHidden else anySourcePlaying
+    // 工具条胶囊会因滚动/播放/面板/换页离场：它走了弹层不能留在原地
+    //（原先弹层挂在 Popup 上、跟着按钮一起走，页内浮层没有这层绑定，必须显式收）
+    LaunchedEffect(page, controlDrawerOpen, isLandscape, toolbarHidden) {
+        toolbarSliderPopover = null
+    }
     // 退出录制时把**隐藏位**复位：录制期间它可能已被滚动写脏（那时胶囊恒显、用户看不出），
     // 不复位的话退出瞬间胶囊会突然跳到隐藏位。
     //
@@ -1004,8 +1040,15 @@ fun CompareScreen(
                 // 即：录制层挂载看「面板要不要玻璃」，胶囊档位单独判（两者合流见 toolbarGlassLayer）。
                 Box(
                     Modifier.weight(1f)
-                        .toolbarGlassLayer(toolbarGlassMode, panelGlassMode != null, toolbarGlassBackdrop),
-                ) { workspace(0.dp) }
+                        // 三路：工具栏胶囊 / 控制面板 / 滑块条（工具栏两条音量·亮度弹层已改页内浮层）。
+                        // 漏一路＝那处玻璃采样不到，不崩但效果全丢。
+                        .toolbarGlassLayer(
+                            toolbarGlassMode.isGlass,
+                            panelGlassMode != null,
+                            sliderGlassMode.isGlass,
+                            toolbarGlassBackdrop,
+                        ),
+                ) { glassWorkspace(0.dp) }
                 // 横屏保持右置竖列（横屏卡的是高度，底部横条会把每格压扁），只把列做成胶囊。
                 // 胶囊宽 = 列宽 48，**不能加内边距**：面板与 scrim 的 end=60 让位（48+页边距 12）
                 // 是按这个数算死的，加到 56 会让面板压住胶囊 8dp。
@@ -1030,9 +1073,15 @@ fun CompareScreen(
             // 仅竖屏有意义（横屏竖列与视频区并列不重叠）；默认档 mode=DEFAULT 时完全不挂。
             Box(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
-                    .toolbarGlassLayer(toolbarGlassMode, panelGlassMode != null, toolbarGlassBackdrop)
+                    // 三路判据，同横屏分支的说明
+                    .toolbarGlassLayer(
+                        toolbarGlassMode.isGlass,
+                        panelGlassMode != null,
+                        sliderGlassMode.isGlass,
+                        toolbarGlassBackdrop,
+                    )
                     .nestedScroll(toolbarScrollConnection)
-            ) { workspace(ToolbarScrollInset) }
+            ) { glassWorkspace(ToolbarScrollInset) }
         }
         }
         }
@@ -1157,6 +1206,24 @@ fun CompareScreen(
         onUndo = onResumeUndo,
         onDismiss = onDismissResumeUndo,
     )
+    // 工具栏两条滑块弹层（音量 / 亮度）：**页内**承载，玻璃才能在同一窗口里采样视频区录制层。
+    // ⚠ 必须在录制容器之外（这里是页面根 Box ✓）：放进录制容器会采到自己上一帧（拖影）。
+    toolbarSliderPopover?.let { kind ->
+        ToolbarSliderPopoverOverlay(
+            kind = kind,
+            anchorBounds = toolbarSliderAnchor,
+            vertical = toolbarSliderVertical,
+            glassMode = sliderGlassMode,
+            backdrop = toolbarGlassBackdrop,
+            positionProvider = sliderPopoverPositionProvider,
+            audioVolumePercent = audioVolumePercent,
+            onAudioVolumeChange = onAudioVolumeChange,
+            isMuted = isMuted,
+            onMuteChange = onMuteChange,
+            controls = controls,
+            onDismiss = { toolbarSliderPopover = null },
+        )
+    }
     // 控制面板浮层（三 layout 统一主窗口浮层，不用 Dialog：面板与工具条分属两个窗口
     // 坐标/inset 不可对齐（真机缝隙）、Dialog 自带 dim 变暗——同树后 padding 语义一致、
     // 背景不暗）：SHORT/DESKTOP 右锚贴合工具条列；MOBILE 底部贴边为 bottom sheet
@@ -1388,7 +1455,17 @@ private class FixedTopEndPopoverPositionProvider(
     )
 }
 
-private class ToolbarPopoverPositionProvider(
+/**
+ * `onGloballyPositioned` 给的 `boundsInWindow()` 是浮点 `androidx.compose.ui.geometry.Rect`，
+ * 而 `PopupPositionProvider.calculatePosition` 要 `IntRect`：换算只做一次、只在这里做。
+ */
+private fun androidx.compose.ui.geometry.Rect.toIntRect(): IntRect =
+    IntRect(left.roundToInt(), top.roundToInt(), right.roundToInt(), bottom.roundToInt())
+
+/** 工具栏里那两条滑块弹层（音量 / 亮度）。承载点见 [ToolbarSliderPopoverOverlay]。 */
+internal enum class ToolbarSliderPopover { VOLUME, BRIGHTNESS }
+
+internal class ToolbarPopoverPositionProvider(
     private val vertical: Boolean,
     private val gapPx: Int,
 ) : PopupPositionProvider {
@@ -1513,8 +1590,18 @@ internal fun WorkspaceToolbar(
     onOpenInspect: () -> Unit,
     /** 横屏：打开设置弹窗（顶栏已撤，设置键在工具条顶部固定区） */
     onOpenSettings: () -> Unit = {},
-    /** 任一弹层（音量/亮度 popover）打开时回调：用于页面级互斥（关单路音量条等）。 */
-    onPopoverOpen: () -> Unit = {},
+    /**
+     * 当前打开的工具栏滑块弹层（音量 / 亮度）。**开合状态由页面层托管**：
+     * 这两条已从 `Popup` 改成页内浮层（玻璃必须在同窗口内采样视频区录制层），
+     * 承载点在 `CompareScreen`，见 [ToolbarSliderPopoverOverlay]。
+     */
+    openSliderPopover: ToolbarSliderPopover?,
+    /**
+     * 点音量/亮度键：上报「点了哪一个 + 该键在窗口中的矩形 + 工具条是否竖排」。
+     * 位置只能由被点的键自己量（`onGloballyPositioned`）——页面层拿不到按钮坐标；
+     * 竖排与否决定弹层往**左**弹还是往**上**弹（同一个位置提供器）。
+     */
+    onSliderPopoverToggle: (ToolbarSliderPopover, IntRect, Boolean) -> Unit,
     /**
      * 区间录制相位。非 [LoopRecordingPhase.IDLE] 时**中间滑动区被 A/X/B 三键接管**，
      * 原本的 `toolbarConfig.scrolling` 整组让位。
@@ -1533,12 +1620,10 @@ internal fun WorkspaceToolbar(
     /** X：`canCommit` 真则加入列表并立即循环，假则丢弃（分叉在 MainActivity） */
     onLoopRecordCommit: () -> Unit,
 ) {
-    var brightnessMenuOpen by remember { mutableStateOf(false) }
-    var volumeMenuOpen by remember { mutableStateOf(false) }
-    val density = LocalDensity.current
-    val popoverPositionProvider = remember(vertical, density) {
-        ToolbarPopoverPositionProvider(vertical, with(density) { 4.dp.roundToPx() })
-    }
+    // 音量/亮度弹层的开合与定位都不在这里了：状态提升到页面层、位置改成页内浮层
+    // （谁打开的、按键在窗口里的矩形，都由下面两个按钮自己上报）
+    val volumeAnchor = remember { mutableStateOf(IntRect.Zero) }
+    val brightnessAnchor = remember { mutableStateOf(IntRect.Zero) }
     // 左固定：播放全部。底色用 primaryContainer 而非 primary：胶囊底是 surfaceContainerHigh
     // （淡紫），实心 primary 在这条胶囊里是唯一高饱和色块，画面抢眼
     val playButton: @Composable () -> Unit = {
@@ -1622,11 +1707,12 @@ internal fun WorkspaceToolbar(
     }
 
     val midVolume: @Composable () -> Unit = {
-        Box {
+        Box(
+            // 位置由被点的键自己量：页内浮层要靠它算「弹层落在按钮正上方」
+            Modifier.onGloballyPositioned { volumeAnchor.value = it.boundsInWindow().toIntRect() },
+        ) {
             IconButton(onClick = {
-                volumeMenuOpen = !volumeMenuOpen
-                brightnessMenuOpen = false
-                if (volumeMenuOpen) onPopoverOpen()
+                onSliderPopoverToggle(ToolbarSliderPopover.VOLUME, volumeAnchor.value, vertical)
             }) {
                 Icon(
                     if (isMuted || audioVolumePercent == 0L) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
@@ -1634,98 +1720,22 @@ internal fun WorkspaceToolbar(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            if (volumeMenuOpen) {
-                Popup(
-                    popupPositionProvider = popoverPositionProvider,
-                    onDismissRequest = { volumeMenuOpen = false },
-                    // focusable：外点/返回键触发 dismiss（基准 document click 关闭语义）
-                    properties = PopupProperties(focusable = true),
-                ) {
-                    PopoverEnterAnimation {
-                    BoxWithConstraints {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
-                        ) {
-                            PopoverSliderBar(
-                                icon = {
-                                    // 裸 Icon 只有 20dp：默认涟漪按这个方形铺开 → 点一下闪一块方角暗色，
-                                    // 而工具栏其余按钮都是 IconButton（圆形裁剪）所以看不出问题。
-                                    // 外套 40dp 圆形触控区 + 关掉默认反馈（与视频表面控件同规矩）
-                                    Box(
-                                        Modifier.size(40.dp).clip(CircleShape)
-                                            .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null,
-                                            ) { onMuteChange(!(isMuted || audioVolumePercent == 0L)) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            if (isMuted || audioVolumePercent == 0L) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                            if (isMuted || audioVolumePercent == 0L) "取消静音" else "静音",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                },
-                                value = audioVolumePercent.toFloat().coerceIn(0f, 100f),
-                                // 拖动滑杆就在改音量 = 用户想听到声音：顺带解除静音。
-                                // 静音不再禁用滑杆（原 `enabled = !isMuted` 会让静音后整条滑杆
-                                // 不可交互，而静音会经长按变速与会话存档持久化 → 用户被锁死
-                                // 在静音里，只能靠点 40dp 的小喇叭解除：用户报「静音条没有
-                                // 点击/滑动了」。静音只影响出声，不该冻结控件。
-                                onValueChange = {
-                                    if (isMuted) onMuteChange(false)
-                                    onAudioVolumeChange(it.toLong())
-                                },
-                                valueRange = 0f..100f,
-                                valueLabel = if (isMuted) "静音" else "$audioVolumePercent%",
-                            )
-                        }
-                    }
-                    }
-                }
-            }
+            // 弹层本体已移到页面层（页内浮层）：Popup 是独立窗口，玻璃在那里采不到视频区录制层
+
         }
     }
 
     val midBrightness: @Composable () -> Unit = {
-        Box {
+        Box(
+            Modifier.onGloballyPositioned { brightnessAnchor.value = it.boundsInWindow().toIntRect() },
+        ) {
             IconButton(onClick = {
-                brightnessMenuOpen = !brightnessMenuOpen
-                volumeMenuOpen = false
-                if (brightnessMenuOpen) onPopoverOpen()
+                onSliderPopoverToggle(ToolbarSliderPopover.BRIGHTNESS, brightnessAnchor.value, vertical)
             }) {
                 Icon(Icons.Default.BrightnessMedium, "屏幕亮度", modifier = Modifier.size(20.dp))
             }
-            if (brightnessMenuOpen) {
-                Popup(
-                    popupPositionProvider = popoverPositionProvider,
-                    onDismissRequest = { brightnessMenuOpen = false },
-                    properties = PopupProperties(focusable = true),
-                ) {
-                    PopoverEnterAnimation {
-                    BoxWithConstraints {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(320.dp.coerceAtMost(maxWidth - 16.dp)),
-                        ) {
-                            PopoverSliderBar(
-                                icon = { Icon(Icons.Default.BrightnessMedium, "屏幕亮度", tint = MaterialTheme.colorScheme.primary) },
-                                value = controls.brightness,
-                                onValueChange = { controls.onBrightnessChange(it) },
-                                valueRange = 0.1f..1f,
-                                valueLabel = "${(controls.brightness * 100).roundToInt()}%",
-                            )
-                        }
-                    }
-                    }
-                }
-            }
+            // 弹层本体已移到页面层（同音量键的说明）
+
         }
     }
 
@@ -2418,6 +2428,13 @@ internal fun BoxScope.PaneVolumePopover(
     video: CompareVideo,
     controls: PerVideoControls,
     bottomOffset: androidx.compose.ui.unit.Dp = 72.dp,
+    /** 滑块条观感档（音量/亮度共用一份设置）。**不给默认值**：漏传会静默回落默认档，与用户选择无法区分 */
+    glassMode: SliderGlassMode,
+    /**
+     * 本格的采样源（格内小录制层）。null = 这一格没挂录制层（默认档，或不支持采样的表面）。
+     * **不能传页面级那个 backdrop**：本浮层在录制容器内部，采样外层＝采到自己上一帧（拖影）。
+     */
+    glassBackdrop: LayerBackdrop?,
 ) {
     // 全格透明点击层：本格任意位置点击即收起（不依赖点击穿透）
     Box(
@@ -2425,10 +2442,11 @@ internal fun BoxScope.PaneVolumePopover(
             detectTapGestures { controls.onSourceVolumeOpenChange(null) }
         },
     )
-    Surface(
+    SliderGlassShell(
+        glassMode = glassMode,
+        backdrop = glassBackdrop,
+        surfaceColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp).offset(y = -bottomOffset)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 controls.onSourceVolumeOpenChange(null)
@@ -3213,6 +3231,15 @@ internal fun VideoPane(
     // 捏合本身已改为自建手势（`VideoZoomPolicy.shouldConsumeGesture` 决定谁消费位移，见下方 pointerInput），
     // 不再用 `Modifier.transformable`：它在整页滚动容器里会被滚动抢走。
     var multiTouchActive by remember(video.id) { mutableStateOf(false) }
+    /**
+     * 本格的采样源：**只录这一格的视频画面**，供本格音量条做玻璃。
+     *
+     * ⚠ 不能复用页面级 `toolbarGlassBackdrop`：本格音量条在页面录制容器**内部**，
+     * 采样外层那个 layer 会采到它自己上一帧的画面（自反馈拖影）。
+     * 挂载见下面的 `paneGlassRecorder` 门：只有（本格音量条打开 + 档位要玻璃）时才付录制开销。
+     */
+    val paneGlassBackdrop = rememberLayerBackdrop()
+    val paneSliderGlassMode = LocalSliderGlassMode.current
     // 竖滑/双击的瞬时提示（音量百分比、亮度百分比、进退秒数）
     /** 视频区长按（变速快进）进行中：抬手时用它触发 hold-end */
     var gestureHoldActive by remember { mutableStateOf(false) }
@@ -3490,6 +3517,17 @@ internal fun VideoPane(
                             ),
                         ),
                 ) {
+                    // 格内小录制层：**只录视频画面本身**（本格音量条的采样源）。
+                    // 单独包一层 Box 而不是挂在整格上：音量条自己就在这一格内部，
+                    // 挂整格＝把音量条也录进去 ⇒ 采样到自己上一帧（拖影）。
+                    // 已知道的边界：冻结帧对比层（检查页，见下方 `inspectionPair` 分支）不在本子树内，
+                    // 该状态下音量条退化成半透明表面色（不崩、不拖影）。
+                    Box(
+                        Modifier.fillMaxSize().paneGlassRecorder(
+                            enabled = sourceVolOpen && paneSliderGlassMode.isGlass,
+                            backdrop = paneGlassBackdrop,
+                        ),
+                    ) {
                     // 冻结帧对比层就绪后不再画活视频表面：两者画幅不同（例如 16:9 参考 vs 9:16 目标），
                     // 冻结帧没盖到的地方会露出活画面，看着像「目标路重复出现在另一格里」
                     // （2026-10-02 真机报障）。抽取中（pair 为空）仍显示活画面作为过渡。
@@ -3518,6 +3556,7 @@ internal fun VideoPane(
                             transientSurface = transientSurface,
                         )
                     }
+                    }  // 格内小录制层结束（音量条必须在这一层之外，见上面的说明）
                     if (!isInspectionTarget && showSurfaceControls) {
                         IconButton(
                             onClick = { onReplaceSource(video.id) },
@@ -3535,7 +3574,12 @@ internal fun VideoPane(
                     // 内嵌单路音量横条（基准 source-volume-inline：控制条上方浅色横条）
                     if (sourceVolOpen) {
                         // 配套浮层与逐路共用（抽共用组件 → 配套机制一并迁移）
-                        PaneVolumePopover(video, controls)
+                        PaneVolumePopover(
+                            video = video,
+                            controls = controls,
+                            glassMode = paneSliderGlassMode,
+                            glassBackdrop = paneGlassBackdrop,
+                        )
                     }
                     Box(Modifier.align(Alignment.BottomCenter).pointerInput(video.id) {
                         detectTapGestures {
@@ -4295,6 +4339,123 @@ private fun PopoverEnterAnimation(content: @Composable () -> Unit) {
     ) { content() }
 }
 
+/**
+ * 工具栏滑块弹层（音量 / 亮度）的**页内**承载。
+ *
+ * ## 为什么不再是 `Popup`
+ * 玻璃要在**同一个窗口**内采样视频区录制层；`Popup` 在 Android 上走 `WindowManager` 独立窗口
+ * （`AndroidPopup_androidKt` 引用 `WindowManager$LayoutParams` 已核实），采样不到下层视频
+ * ⇒ 挂上去只剩半透明表面色 + 高光，与不挂玻璃几乎一样。故改成页内浮层。
+ *
+ * ## 与原来 Popup 的逐项等价性（改之前核对过）
+ * - 位置：仍用 [ToolbarPopoverPositionProvider]，只是把窗口坐标换成本浮层的局部坐标
+ *   （浮层自己 `boundsInWindow` 取原点，不假设它一定贴在窗口左上角）；
+ * - 外点收起：Popup 靠 `PopupProperties(focusable = true)`，这里用全屏透明点击层；
+ * - 返回键收起：这里用 [BackHandler]（`focusable` 的 Popup 同样吃返回键）；
+ * - 进场动画：同一个 [PopoverEnterAnimation]。
+ */
+@Composable
+internal fun ToolbarSliderPopoverOverlay(
+    kind: ToolbarSliderPopover,
+    anchorBounds: IntRect,
+    vertical: Boolean,
+    glassMode: SliderGlassMode,
+    backdrop: LayerBackdrop,
+    positionProvider: PopupPositionProvider,
+    audioVolumePercent: Long,
+    onAudioVolumeChange: (Long) -> Unit,
+    isMuted: Boolean,
+    onMuteChange: (Boolean) -> Unit,
+    controls: PerVideoControls,
+    onDismiss: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    var origin by remember { mutableStateOf(IntOffset.Zero) }
+    BackHandler { onDismiss() }
+    BoxWithConstraints(
+        Modifier.fillMaxSize().onGloballyPositioned {
+            val topLeft = it.boundsInWindow().topLeft
+            origin = IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt())
+        },
+    ) {
+        // 外点收起层：铺满且**在内容之下**（先声明即在下层），等价于 Popup 的 focusable 外点收起
+        Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { onDismiss() } })
+        val barWidth = 320.dp.coerceAtMost(maxWidth - 16.dp)
+        val contentSize = with(density) { IntSize(barWidth.roundToPx(), SliderShellHeight.roundToPx()) }
+        val windowSize = with(density) { IntSize(maxWidth.roundToPx(), maxHeight.roundToPx()) }
+        val position = positionProvider.calculatePosition(
+            anchorBounds = anchorBounds,
+            windowSize = windowSize,
+            layoutDirection = layoutDirection,
+            popupContentSize = contentSize,
+        )
+        Box(Modifier.offset { IntOffset(position.x - origin.x, position.y - origin.y) }.width(barWidth)) {
+            PopoverEnterAnimation {
+                SliderGlassShell(
+                    glassMode = glassMode,
+                    backdrop = backdrop,
+                    surfaceColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    when (kind) {
+                        ToolbarSliderPopover.VOLUME -> PopoverSliderBar(
+                            icon = {
+                                // 裸 Icon 只有 20dp：默认涟漪按这个方形铺开 → 点一下闪一块方角暗色，
+                                // 而工具栏其余按钮都是 IconButton（圆形裁剪）所以看不出问题。
+                                // 外套 40dp 圆形触控区 + 关掉默认反馈（与视频表面控件同规矩）
+                                Box(
+                                    Modifier.size(40.dp).clip(CircleShape)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                        ) { onMuteChange(!(isMuted || audioVolumePercent == 0L)) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        if (isMuted || audioVolumePercent == 0L) {
+                                            Icons.AutoMirrored.Filled.VolumeOff
+                                        } else {
+                                            Icons.AutoMirrored.Filled.VolumeUp
+                                        },
+                                        if (isMuted || audioVolumePercent == 0L) "取消静音" else "静音",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            },
+                            value = audioVolumePercent.toFloat().coerceIn(0f, 100f),
+                            // 拖动滑杆就在改音量 = 用户想听到声音：顺带解除静音。
+                            // 静音不再禁用滑杆（原 `enabled = !isMuted` 会让静音后整条滑杆不可交互，
+                            // 而静音会经长按变速与会话存档持久化 → 用户被锁死在静音里）。
+                            onValueChange = {
+                                if (isMuted) onMuteChange(false)
+                                onAudioVolumeChange(it.toLong())
+                            },
+                            valueRange = 0f..100f,
+                            valueLabel = if (isMuted) "静音" else "$audioVolumePercent%",
+                        )
+
+                        ToolbarSliderPopover.BRIGHTNESS -> PopoverSliderBar(
+                            icon = {
+                                Icon(
+                                    Icons.Default.BrightnessMedium,
+                                    "屏幕亮度",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                            value = controls.brightness,
+                            onValueChange = { controls.onBrightnessChange(it) },
+                            valueRange = 0.1f..1f,
+                            valueLabel = "${(controls.brightness * 100).roundToInt()}%",
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** 共享横条（单路音量/全局音量/信息亮度的内联 slider 条）：圆角12、高40、padding 12、间距10，对齐 md3-live source-volume-inline/compact-slider-popover */
 @Composable
 private fun PopoverSliderBar(
@@ -4307,7 +4468,9 @@ private fun PopoverSliderBar(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.padding(horizontal = 12.dp).height(40.dp),
+        // 高度取常量 SliderShellHeight（不是字面量 40）：玻璃的折射带判据由它算出半高，
+        // 两处必须同源，改高时门会自动跟着变（见 LiquidGlass.kt 的 GlassSpec 说明）
+        modifier = modifier.padding(horizontal = 12.dp).height(SliderShellHeight),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

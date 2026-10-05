@@ -70,7 +70,7 @@ class PanelGlassTest {
     /**
      * 场景骨架：下层是 [leftUnder] / [rightUnder] 两色的视频区替身，下方一行两块面板。
      *
-     * 下层经 `toolbarGlassLayer(toolbarMode = DEFAULT, panelEnabled = true, …)` 登记为采样源，
+     * 下层经 `toolbarGlassLayer(toolbarEnabled = false, panelEnabled = true, …)` 登记为采样源，
      * 正是「工具栏默认档 + 面板单开玻璃」这一支路——录制层挂载门的真机形态。
      */
     @Composable
@@ -86,7 +86,7 @@ class PanelGlassTest {
             Row(
                 Modifier
                     .fillMaxSize()
-                    .toolbarGlassLayer(ToolbarGlassMode.DEFAULT, true, backdrop),
+                    .toolbarGlassLayer(false, true, false, backdrop),
             ) {
                 Box(Modifier.weight(1f).fillMaxHeight().background(leftUnder))
                 Box(Modifier.weight(1f).fillMaxHeight().background(rightUnder))

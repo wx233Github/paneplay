@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import com.guanlan.compare.BuildConfig
 import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.playback.DecoderMode
+import com.guanlan.compare.feature.compare.glassSurface
 
 /**
  * 设置弹窗是否打开（全局可见的最小状态）。
@@ -163,6 +164,9 @@ fun SettingsScreen(
     /** 控制面板玻璃（外观页，**独立于工具栏档位**）。不可给默认值：漏传必须编译失败 */
     panelGlassMode: com.guanlan.compare.feature.compare.PanelGlassMode,
     onPanelGlassModeChange: (com.guanlan.compare.feature.compare.PanelGlassMode) -> Unit,
+    /** 滑块条（音量条/亮度条）观感（外观页，音量与亮度共用一个键）。不可给默认值：漏传必须编译失败 */
+    sliderGlassMode: com.guanlan.compare.feature.compare.SliderGlassMode,
+    onSliderGlassModeChange: (com.guanlan.compare.feature.compare.SliderGlassMode) -> Unit,
     /** 视频表面手势开关（全局偏好，与解码方式同库）；不可给默认值：漏传必须编译失败 */
     gestureSettings: com.guanlan.compare.playback.GestureSettings,
     onGestureSettingsChange: (com.guanlan.compare.playback.GestureSettings) -> Unit,
@@ -423,6 +427,8 @@ fun SettingsScreen(
                     onToolbarGlassModeChange = onToolbarGlassModeChange,
                     panelGlassMode = panelGlassMode,
                     onPanelGlassModeChange = onPanelGlassModeChange,
+                    sliderGlassMode = sliderGlassMode,
+                    onSliderGlassModeChange = onSliderGlassModeChange,
                     gestureSettings = gestureSettings,
                     onGestureSettingsChange = onGestureSettingsChange,
                     dynamicColor = dynamicColor,
@@ -653,6 +659,8 @@ private fun SettingsSubPage(
     /** 控制面板玻璃（外观页，**独立于工具栏档位**）。不可给默认值：漏传必须编译失败 */
     panelGlassMode: com.guanlan.compare.feature.compare.PanelGlassMode,
     onPanelGlassModeChange: (com.guanlan.compare.feature.compare.PanelGlassMode) -> Unit,
+    sliderGlassMode: com.guanlan.compare.feature.compare.SliderGlassMode,
+    onSliderGlassModeChange: (com.guanlan.compare.feature.compare.SliderGlassMode) -> Unit,
     gestureSettings: com.guanlan.compare.playback.GestureSettings,
     onGestureSettingsChange: (com.guanlan.compare.playback.GestureSettings) -> Unit,
     dynamicColor: Boolean,
@@ -684,6 +692,7 @@ private fun SettingsSubPage(
                 screenOrientation, onScreenOrientationChange,
                 toolbarGlassMode, onToolbarGlassModeChange,
                 panelGlassMode, onPanelGlassModeChange,
+                sliderGlassMode, onSliderGlassModeChange,
                 onOpenToolbarEditor = onOpenToolbarEditor,
                 dynamicColor = dynamicColor, onDynamicColorChange = onDynamicColorChange,
                 colorStyle = colorStyle, onColorStyleChange = onColorStyleChange,
@@ -803,6 +812,8 @@ private fun AppearanceSection(
     /** 控制面板玻璃（外观页，**独立于工具栏档位**）。不可给默认值：漏传必须编译失败 */
     panelGlassMode: com.guanlan.compare.feature.compare.PanelGlassMode,
     onPanelGlassModeChange: (com.guanlan.compare.feature.compare.PanelGlassMode) -> Unit,
+    sliderGlassMode: com.guanlan.compare.feature.compare.SliderGlassMode,
+    onSliderGlassModeChange: (com.guanlan.compare.feature.compare.SliderGlassMode) -> Unit,
     onOpenToolbarEditor: () -> Unit,
     dynamicColor: Boolean,
     onDynamicColorChange: (Boolean) -> Unit,
@@ -906,8 +917,8 @@ private fun AppearanceSection(
         }
     }
 
-    AppearanceGroupCard(AppearanceGroup("界面", "工具栏与面板观感、内容编辑", segments = 3)) {
-        SettingsSegment(index = 0, count = 3) {
+    AppearanceGroupCard(AppearanceGroup("界面", "工具栏、面板与滑块条观感、内容编辑", segments = 4)) {
+        SettingsSegment(index = 0, count = 4) {
             SettingLabel("工具栏观感")
             // 走 AdaptiveChoiceRow：320dp + 200% 字阶下「液态玻璃」4 字均分会被压成「…」，
             // 该组件会自动改走横向滚动（与主题模式同一套，不重复实现）。
@@ -918,7 +929,7 @@ private fun AppearanceSection(
                 onSelect = { onToolbarGlassModeChange(modes[it]) },
             )
         }
-        SettingsSegment(index = 1, count = 3) {
+        SettingsSegment(index = 1, count = 4) {
             // 面板玻璃：与工具栏**各自独立**三档（用户 2026-09-26 拍板）。
             // 同样走 AdaptiveChoiceRow：320dp + 200% 字阶下「液态玻璃」4 字均分会被压成「…」。
             SettingLabel("面板观感")
@@ -929,7 +940,18 @@ private fun AppearanceSection(
                 onSelect = { onPanelGlassModeChange(panelModes[it]) },
             )
         }
-        SettingsSegment(index = 2, count = 3) {
+        SettingsSegment(index = 2, count = 4) {
+            // 滑块条（音量条 + 亮度条**共用**这一档，用户 2026-10-05 拍板）。
+            // 同样走 AdaptiveChoiceRow：320dp + 200% 字阶下「液态玻璃」4 字均分会被压成「…」。
+            SettingLabel("滑块条观感")
+            val sliderModes = com.guanlan.compare.feature.compare.SliderGlassMode.entries
+            AdaptiveChoiceRow(
+                labels = sliderModes.map { it.label },
+                selectedIndex = sliderModes.indexOf(sliderGlassMode),
+                onSelect = { onSliderGlassModeChange(sliderModes[it]) },
+            )
+        }
+        SettingsSegment(index = 3, count = 4) {
             // 与 SettingsSwitchRow 同构：说明在左、控件在右（整行也可点，图标只是视觉入口）
             Row(
                 Modifier
