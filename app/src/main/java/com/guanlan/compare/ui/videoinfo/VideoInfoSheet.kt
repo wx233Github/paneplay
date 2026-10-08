@@ -3,20 +3,34 @@ package com.guanlan.compare.ui.videoinfo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.guanlan.compare.media.VideoContainerMime
@@ -65,7 +79,35 @@ internal fun VideoInfoSheet(video: LibraryVideo, onDismiss: () -> Unit) {
         }
     }
 
-    VideoInfoSheetContent(video, state, onDismiss)
+    var detail by remember { mutableStateOf(false) }
+    if (detail) {
+        VideoInfoDetailPage(
+            header = video.displayName,
+            fileRows = libraryVideoFileRows(video),
+            info = (state as? VideoInfoState.Loaded)?.info,
+            averageBitrate = averageBitrateText(video),
+            message = videoInfoMessage(state),
+            onClose = { detail = false },
+        )
+    } else {
+        VideoInfoSheetContent(video, state, onDismiss, onOpenDetail = { detail = true })
+    }
+}
+
+/** 列表侧的文件段字段（面板与独立页共用一份，免得加字段时漏一处）。 */
+internal fun libraryVideoFileRows(video: LibraryVideo): List<Pair<String, String?>> = listOf(
+    "文件名" to video.displayName,
+    "位置" to (video.filePath ?: video.folderPath.ifEmpty { LibraryFolderPath.ROOT_NAME }),
+    "大小" to DisplayFormat.size(video.sizeBytes),
+    "时长" to DisplayFormat.duration(video.durationMs),
+    "格式" to containerLabel(VideoContainerMime.fromFileName(video.displayName)),
+)
+
+/** 列表侧的读取态文案。 */
+internal fun videoInfoMessage(state: VideoInfoState): Pair<String, String>? = when (state) {
+    VideoInfoState.Loading -> "读取中" to "…"
+    VideoInfoState.Failed -> "读不到轨道信息" to "文件可能已删除或容器不受支持"
+    is VideoInfoState.Loaded -> null
 }
 
 /**
@@ -77,24 +119,20 @@ internal fun VideoInfoSheet(video: LibraryVideo, onDismiss: () -> Unit) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun VideoInfoSheetContent(video: LibraryVideo, state: VideoInfoState, onDismiss: () -> Unit) {
+internal fun VideoInfoSheetContent(
+    video: LibraryVideo,
+    state: VideoInfoState,
+    onDismiss: () -> Unit,
+    onOpenDetail: (() -> Unit)? = null,
+) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         InfoBody(
             header = video.displayName,
-            fileRows = listOf(
-                "文件名" to video.displayName,
-                "位置" to (video.filePath ?: video.folderPath.ifEmpty { LibraryFolderPath.ROOT_NAME }),
-                "大小" to DisplayFormat.size(video.sizeBytes),
-                "时长" to DisplayFormat.duration(video.durationMs),
-                "格式" to containerLabel(VideoContainerMime.fromFileName(video.displayName)),
-            ),
+            fileRows = libraryVideoFileRows(video),
             info = (state as? VideoInfoState.Loaded)?.info,
             averageBitrate = averageBitrateText(video),
-            message = when (state) {
-                VideoInfoState.Loading -> "读取中" to "…"
-                VideoInfoState.Failed -> "读不到轨道信息" to "文件可能已删除或容器不受支持"
-                is VideoInfoState.Loaded -> null
-            },
+            message = videoInfoMessage(state),
+            onOpenDetail = onOpenDetail,
         )
     }
 }
@@ -116,6 +154,25 @@ internal fun PlayerVideoInfoSheetContent(
     info: VideoTrackInfo?,
     onDismiss: () -> Unit,
 ) {
+    var detail by remember { mutableStateOf(false) }
+    if (detail) {
+        VideoInfoDetailPage(
+            header = videoTitle,
+            fileRows = listOf(
+                "文件名" to videoTitle,
+                "格式" to containerLabel(VideoContainerMime.fromFileName(videoTitle)),
+            ),
+            info = info,
+            averageBitrate = null,
+            message = if (info == null) {
+                "读不到轨道信息" to "播放器还没有给出轨道信息"
+            } else {
+                null
+            },
+            onClose = { detail = false },
+        )
+        return
+    }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         InfoBody(
             header = videoTitle,
@@ -132,6 +189,7 @@ internal fun PlayerVideoInfoSheetContent(
             } else {
                 null
             },
+            onOpenDetail = { detail = true },
         )
     }
 }
@@ -144,6 +202,8 @@ private fun InfoBody(
     info: VideoTrackInfo?,
     averageBitrate: String?,
     message: Pair<String, String>?,
+    /** 右上角「更多信息」的入口；为 null 时不画那枚图标（纯展示层不自己决定去哪）。 */
+    onOpenDetail: (() -> Unit)? = null,
 ) {
     Column(
         Modifier
@@ -153,48 +213,145 @@ private fun InfoBody(
             .padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(
-            header,
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-
-        InfoSection("文件") { InfoGrid(fileRows) }
-
-        InfoSection("视频轨道") {
-            when {
-                message != null -> InfoRow(message.first, message.second)
-                info == null -> InfoRow("读不到轨道信息", "文件可能已删除或容器不受支持")
-                else -> InfoGrid(
-                    listOf(
-                        "编解码器" to videoCodecLabel(info.videoMime),
-                        "分辨率" to info.width?.takeIf { it > 0 }?.let { w ->
-                            info.height?.takeIf { it > 0 }?.let { h -> "$w × $h" }
-                        },
-                        "帧率" to info.frameRate?.takeIf { it > 0f }?.let { "%.3f fps".format(it) },
-                        "比特率" to bitrateText(info.bitrateBps),
-                        // 轨道里没写码率时给平均值，标签上写明 —— 把估算值当实测值是会误导人的
-                        "平均码率" to if (info.bitrateBps == null) averageBitrate else null,
-                        "码流串" to info.codecsString,
-                    ),
-                )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                header,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (onOpenDetail != null) {
+                IconButton(onClick = onOpenDetail) {
+                    Icon(
+                        Icons.Default.ChevronRight,
+                        contentDescription = "更多信息",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
-        // 音频轨单独一段（参考实现图六也是独立一段）。拿不到就整段不画 —— 不画空壳。
-        // 「采样格式」（图六的 fltp）**不做**：那是 FFmpeg 的概念，MediaFormat 里没有对应键，
-        // 编不出来就不编（本仓的不猜纪律）。
-        if (info?.audioMime != null) {
-            InfoSection("音频轨道") {
-                InfoGrid(
-                    listOf(
-                        "编解码器" to videoCodecLabel(info.audioMime),
-                        "采样率" to info.audioSampleRate?.takeIf { it > 0 }?.let { "$it Hz" },
-                        "声道" to channelLabel(info.audioChannelCount),
-                        "比特率" to bitrateText(info.audioBitrateBps),
-                    ),
+        videoInfoSections(fileRows, info, averageBitrate, message).forEach { (title, rows) ->
+            InfoSection(title) { InfoGrid(rows) }
+        }
+    }
+}
+
+/**
+ * 面板与独立页共用的内容：段落标题 → 字段列表。
+ *
+ * 抽出来的理由：独立页的「复制」要把**同一份**内容序列化成文本，
+ * 字段若在渲染与复制两处各写一遍，加一个字段就会漏掉一处。
+ */
+internal fun videoInfoSections(
+    fileRows: List<Pair<String, String?>>,
+    info: VideoTrackInfo?,
+    averageBitrate: String?,
+    message: Pair<String, String>?,
+): List<Pair<String, List<Pair<String, String?>>>> = buildList {
+    add("文件" to fileRows)
+    add(
+        "视频轨道" to when {
+            message != null -> listOf(message.first to message.second)
+            info == null -> listOf("读不到轨道信息" to "文件可能已删除或容器不受支持")
+            else -> listOf(
+                "编解码器" to videoCodecLabel(info.videoMime),
+                "分辨率" to info.width?.takeIf { it > 0 }?.let { w ->
+                    info.height?.takeIf { it > 0 }?.let { h -> "$w × $h" }
+                },
+                "帧率" to info.frameRate?.takeIf { it > 0f }?.let { "%.3f fps".format(it) },
+                "比特率" to bitrateText(info.bitrateBps),
+                // 轨道里没写码率时给平均值，标签上写明 —— 把估算值当实测值是会误导人的
+                "平均码率" to if (info.bitrateBps == null) averageBitrate else null,
+                "码流串" to info.codecsString,
+            )
+        },
+    )
+    // 音频轨单独一段（参考实现图六也是独立一段）。拿不到就整段不画 —— 不画空壳。
+    // 「采样格式」（图六的 fltp）**不做**：那是 FFmpeg 的概念，MediaFormat 里没有对应键，
+    // 编不出来就不编（本仓的不猜纪律）。
+    if (info?.audioMime != null) {
+        add(
+            "音频轨道" to listOf(
+                "编解码器" to videoCodecLabel(info.audioMime),
+                "采样率" to info.audioSampleRate?.takeIf { it > 0 }?.let { "$it Hz" },
+                "声道" to channelLabel(info.audioChannelCount),
+                "比特率" to bitrateText(info.audioBitrateBps),
+            ),
+        )
+    }
+}
+
+/** 复制键用的纯文本（与画面同一份字段）。 */
+internal fun videoInfoPlainText(
+    header: String,
+    sections: List<Pair<String, List<Pair<String, String?>>>>,
+): String = buildString {
+    appendLine(header)
+    sections.forEach { (title, rows) ->
+        appendLine()
+        appendLine("【$title】")
+        rows.filter { !it.second.isNullOrBlank() }.forEach { (label, value) ->
+            appendLine("$label：$value")
+        }
+    }
+}
+
+/**
+ * 「更多信息」独立页（面板右上角那枚图标进来）。
+ *
+ * 为什么做成独立页而不是把面板拉长：面板是 `ModalBottomSheet`，长内容要滚很久才能看全；
+ * 独立页有顶栏，能放**复制**键，也符合参考实现「信息聚合到一页」的做法。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun VideoInfoDetailPage(
+    header: String,
+    fileRows: List<Pair<String, String?>>,
+    info: VideoTrackInfo?,
+    averageBitrate: String?,
+    message: Pair<String, String>?,
+    onClose: () -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    val sections = videoInfoSections(fileRows, info, averageBitrate, message)
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text("媒体信息", maxLines = 1) },
+                navigationIcon = {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(videoInfoPlainText(header, sections)))
+                        },
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = "复制")
+                    }
+                },
+            )
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    header,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                sections.forEach { (title, rows) ->
+                    InfoSection(title) { InfoGrid(rows) }
+                }
             }
         }
     }
@@ -224,25 +381,50 @@ internal fun averageBitrateText(video: LibraryVideo): String? {
  * 两列并排能在同样的高度里装下双倍字段，标签与值分层后扫读也更快。
  * 值为 null / 空白的格子**整格不画**（不画「未知」占位 —— 那会让面板看起来像读到了）。
  */
+/** 值长过这个字数就独占整行。 */
+private const val WideCellValueLength = 12
+
+private fun isWideCell(cell: Pair<String, String?>): Boolean =
+    (cell.second?.length ?: 0) > WideCellValueLength
+
+/**
+ * 字段网格：**短的并排两列、长的独占整行**（参考实现的排法）。
+ *
+ * 为什么不能一律两列：像「位置」这种长值挤进半宽会被折成三四行，
+ * 把整段的节奏拉散；而「时长」这种短值独占整行又浪费一半宽度。
+ */
 @Composable
 private fun InfoGrid(cells: List<Pair<String, String?>>) {
-    cells.filter { !it.second.isNullOrBlank() }.chunked(2).forEach { pair ->
+    val visible = cells.filter { !it.second.isNullOrBlank() }
+    var index = 0
+    while (index < visible.size) {
+        val first = visible[index]
+        val second = visible.getOrNull(index + 1)
+        val pairUp = second != null && !isWideCell(first) && !isWideCell(second)
         Row(
             Modifier.fillMaxWidth().padding(top = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            pair.forEach { (label, value) ->
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(value!!, style = MaterialTheme.typography.bodyMedium)
-                }
+            if (pairUp) {
+                InfoCell(first, Modifier.weight(1f))
+                InfoCell(second!!, Modifier.weight(1f))
+            } else {
+                InfoCell(first, Modifier.fillMaxWidth())
             }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
+        index += if (pairUp) 2 else 1
+    }
+}
+
+@Composable
+private fun InfoCell(cell: Pair<String, String?>, modifier: Modifier) {
+    Column(modifier) {
+        Text(
+            cell.first,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(cell.second!!, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -265,24 +447,5 @@ private fun InfoSection(title: String, content: @Composable () -> Unit) {
         Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             content()
         }
-    }
-}
-
-/** 一行「标签 —— 值」。值为 null 时**整行不画**（不画「未知」占位：那会让面板看起来像没读到）。 */
-@Composable
-private fun InfoRow(label: String, value: String?) {
-    if (value.isNullOrBlank()) return
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(end = 4.dp),
-        )
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
-        )
     }
 }
