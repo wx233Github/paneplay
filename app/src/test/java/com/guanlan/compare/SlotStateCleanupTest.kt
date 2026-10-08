@@ -89,27 +89,4 @@ class SlotStateCleanupTest {
         )
         return pattern.findAll(source).map { it.groupValues[1] }.distinct().toList()
     }
-
-    /**
-     * 取函数体（大括号配对，逐层计数）。
-     *
-     * 不用正则到尾：函数体内含 `forEach { … }` 等嵌套块，正则截取会少取或多取。
-     */
-    private fun functionBody(source: String, name: String): String {
-        val start = source.indexOf("fun $name(")
-        assertTrue("必须能定位到函数 $name", start >= 0)
-        val open = source.indexOf('{', start)
-        assertTrue("函数 $name 必须有函数体", open >= 0)
-        var depth = 0
-        for (i in open until source.length) {
-            when (source[i]) {
-                '{' -> depth++
-                '}' -> {
-                    depth--
-                    if (depth == 0) return source.substring(open, i + 1)
-                }
-            }
-        }
-        throw AssertionError("函数 $name 的大括号不配对")
-    }
 }

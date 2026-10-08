@@ -113,7 +113,21 @@ internal fun MainActivity.dolbyVisionHintFor(index: Int): Boolean {
 internal fun releasedPlayerSlots(players: List<ExoPlayer>): List<Int> =
     players.indices.filter { players[it].isReleased }
 
-internal fun MainActivity.createExoPlayer(dolbyVisionHint: Boolean = false): ExoPlayer {
+/**
+ * 全项目 ExoPlayer 构造的**唯一实现**。
+ *
+ * 为什么必须唯一：这里的参数大多是「配错就崩或倒退」的 —— 缓冲不分档（见下方长注释里的 OOM 路径）、
+ * TS 的杜比视界信令只在 PMT 里、显示器帧率跟随必须关。复制一份的结果是**只修了其中一处**：
+ * 工作区那条路的 OOM 修好了，后台播放服务那条路还挂着 max=50s。
+ *
+ * 从 `MainActivity.createExoPlayer` 原样搬出来，唯一改动是把 `this` 换成 `context` ——
+ * 后台服务没有 Activity，但它必须拿到与界面**逐字段相同**的播放器配置。
+ */
+internal fun buildExoPlayer(
+    context: android.content.Context,
+    decoderMode: DecoderMode,
+    dolbyVisionHint: Boolean = false,
+): ExoPlayer {
     // 缓冲：min 10s / max 10s，**不按分辨率或长按态分档**。
     //
     // 为什么不分档：LoadControl 在 ExoPlayer.Builder 时定型、之后不可更换。首次启动时
@@ -137,7 +151,7 @@ internal fun MainActivity.createExoPlayer(dolbyVisionHint: Boolean = false): Exo
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
     // 多路加载检查间隔调小：默认 1MB 的检查粒度在并发加载时反应迟钝，官方建议降到 KB 级
-    val dataSourceFactory = DefaultDataSource.Factory(this)
+    val dataSourceFactory = DefaultDataSource.Factory(context)
     // 解复用器：TS 走「杜比视界感知」的工厂（见 media/ts/ 三个类），其余容器由官方
     // DefaultExtractorsFactory 原样产出。
     //
@@ -153,7 +167,7 @@ internal fun MainActivity.createExoPlayer(dolbyVisionHint: Boolean = false): Exo
     // 正常路径下 Format 已是 video/dolby-vision、媒体解复用器自己就选对，这层只是兜底。
     val mediaSourceFactory = ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
         .setContinueLoadingCheckIntervalBytes(32 * 1024)
-    return ExoPlayer.Builder(this)
+    return ExoPlayer.Builder(context)
         // 关闭「显示器帧率跟随视频帧率」：media3 自 1.3 起默认开启帧率匹配，播放期会经
         // Surface.setFrameRate(fps×速度, FIXED_SOURCE) 把整屏刷新率钉到视频帧率。本项目
         // 4 路源帧率各异（24/25/27/30fps）、各自独立下发，最后一个写入者胜出 → 整个 App
@@ -162,9 +176,13 @@ internal fun MainActivity.createExoPlayer(dolbyVisionHint: Boolean = false): Exo
         .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
         .setLoadControl(loadControl)
         .setMediaSourceFactory(mediaSourceFactory)
-        .setRenderersFactory(videoRenderersFactory(this, decoderMode, dolbyVisionHint))
+        .setRenderersFactory(videoRenderersFactory(context, decoderMode, dolbyVisionHint))
         .build()
 }
+
+/** 工作区各路的构造入口（薄委托，保持既有调用点不变）。 */
+internal fun MainActivity.createExoPlayer(dolbyVisionHint: Boolean = false): ExoPlayer =
+    buildExoPlayer(this, decoderMode, dolbyVisionHint)
 
 /** 切换解码方式：持久化偏好，并立即按新模式重建播放器（decoder 选择不可热替换）。 */
 internal fun MainActivity.applyDecoderMode(mode: DecoderMode) {

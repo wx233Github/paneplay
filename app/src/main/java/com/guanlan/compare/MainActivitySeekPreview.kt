@@ -82,8 +82,47 @@ internal fun MainActivity.clearSourceSeekPreview() {
     sourceSeekPreviewSource = null
 }
 
-internal fun MainActivity.startSeekPreviewWorker() {
-    seekPreviewJob = lifecycleScope.launch(Dispatchers.IO) {
+/**
+ * 播放页拖动进度条：请求预览帧。
+ *
+ * 刻意**复用工作区那一条链路**（同一个 CONFLATED channel、同一个 worker、同一份 `SeekPreviewCache`）：
+ * 另起一条预览管线会有第二份 worker、缓存与代际号，「缓存命中即显」与「手势取消作废」这两条语义
+ * 迟早漂移。两页目的地互斥（`appDestination` 只会是其中之一），共用一个 `sourceSeekPreview`
+ * 状态不会互相覆盖。
+ */
+internal fun MainActivity.previewPlayerSeek(positionMs: Long) {
+    val uri = playerRequest?.uri ?: return
+    showSourceSeekPreview = true
+    // 缓存命中立即显示，拖过的位置秒出预览，不等异步提取
+    seekPreviewCache.get(SeekPreviewKey.from(listOf(uri.toString()), positionMs))
+        ?.let { sourceSeekPreview = it }
+    seekPreviewRequests.trySend(
+        SeekPreviewRequest(
+            requestId = ++seekPreviewRequestId,
+            gestureId = seekGestureId,
+            uris = listOf(uri),
+            labels = listOf(playerRequest?.title.orEmpty()),
+            positionMs = positionMs,
+        ),
+    )
+}
+
+/** 播放页抬手提交：真正 seek，并作废在途预览（代际号 +1 让 worker 的结果不再写状态）。 */
+internal fun MainActivity.commitPlayerSeek(positionMs: Long) {
+    playerInstance?.seekTo(positionMs.coerceAtLeast(0L))
+    seekGestureId += 1L
+    seekPreviewRequestId += 1L
+    clearSourceSeekPreview()
+}
+
+/** 播放页手势取消（控件被收走等）：只收预览，不 seek。 */
+internal fun MainActivity.cancelPlayerSeek() {
+    seekGestureId += 1L
+    seekPreviewRequestId += 1L
+    clearSourceSeekPreview()
+}
+
+internal fun MainActivity.startSeekPreviewWorker() {    seekPreviewJob = lifecycleScope.launch(Dispatchers.IO) {
         for (request in seekPreviewRequests) {
             var currentRequest = request
             while (true) {

@@ -2,6 +2,7 @@ package com.guanlan.compare.media
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.guanlan.compare.stripLineComments
 import java.io.File
 
 /**
@@ -50,9 +51,6 @@ class MmrFrameRequiresMetadataTest {
      * 不剥就会把注释文字当成真实调用，门恒红且理由错误 —— 这正是源码扫描门的经典陷阱。
      * 只剥行注释足够：本文件没有块注释里的代码样例。
      */
-    private fun stripLineComments(code: String): String =
-        code.lines().joinToString("\n") { line -> line.substringBefore("//") }
-
     /**
      * 取帧调用必须位于 `width == null … return null` 这一支的 **else** 里。
      *

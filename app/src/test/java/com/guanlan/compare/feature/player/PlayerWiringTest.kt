@@ -1,0 +1,662 @@
+package com.guanlan.compare.feature.player
+
+import com.guanlan.compare.functionBody
+import com.guanlan.compare.stripComments
+import com.guanlan.compare.stripXmlComments
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 播放页的**接线**门（源码级）。
+ *
+ * 为什么必须源码判：这一页的绝大部分行为都发生在「异步顺序」与「Activity 生命周期」里 ——
+ * 元数据要不要先于建播放器、什么时候请求转向、退出时先交表面还是先 release、返回链有没有
+ * 这枚分支，**全都编译得过**，而错一处的表现分别是「转两次屏」「返回直接退出 App」
+ * 「解码器往正在解绑的表面里写」。行为门只能装到「播放器就绪之前」那一态。
+ *
+ * 每条判据都能区分两态（反向实验见各 message）。
+ */
+class PlayerWiringTest {
+        /**
+     * 播放页的**行为**已按既有约定搬到 `MainActivityPlayer.kt`（状态仍留在 MainActivity）。
+     * 故判据在这两个文件上合并搜索 —— 只读 MainActivity 会让搬家后的门指向空处
+     * （函数找不到 → 假红；`contains` 类断言更糟：会静默变成恒假/恒真）。
+     */
+private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").readText() +
+        "\n" + File("src/main/java/com/guanlan/compare/MainActivityPlayer.kt").readText()
+    private val screen = File("src/main/java/com/guanlan/compare/feature/player/PlayerScreen.kt").readText()
+    private val layer = File("src/main/java/com/guanlan/compare/feature/player/PlayerGestureLayer.kt").readText()
+    private val zoomState = File("src/main/java/com/guanlan/compare/feature/player/PlayerZoomState.kt").readText()
+    private val service = File("src/main/java/com/guanlan/compare/feature/player/PlaybackService.kt").readText()
+    private val moreSheet = File("src/main/java/com/guanlan/compare/feature/player/PlayerMoreSheet.kt").readText()
+    private val filter = File("src/main/java/com/guanlan/compare/feature/player/VideoFilter.kt").readText()
+
+
+    /**
+     * 打开顺序：**先读元数据 → 再定方向 → 再接播放器与表面**。
+     *
+     * R19 之后播放器本体住在后台服务里，这里连的是 `MediaController`：判据从「先于 createExoPlayer」
+     * 变成「先于 connectPlayerController」，但**为什么仍是这个顺序没变** ——
+     * 元数据同时决定转向与表面类型。
+     *
+     * 反向实验（把 `playerMetadata = metadata` 挪到连接之后）→ 本条红。
+     */
+    /**
+     * 滤镜的**跨层接线**：界面发命令、服务挂效果链。
+     *
+     * 三件都是编译器管不到的：
+     * ① `setVideoEffects` 是 **ExoPlayer 独有的 API**，而播放页拿到的是 `MediaController`
+     *    （`Player` 接口）—— 界面侧根本没有可调用的对象，谁把效果链挂到真播放器上必须显式接线；
+     * ② 自定义命令的**动作名必须带包名**（裸名会与其它应用撞名，而撞名时系统只静默不投递）；
+     * ③ 恒等时必须**摘掉**效果（回空表），不是"挂一条 no-op" —— 后者同样让播放器走 GL 合成路径。
+     */
+    @Test
+    fun filterIsAppliedInsideTheServiceBecauseTheUiOnlyHoldsAController() {
+        val serviceCode = stripComments(service)
+        assertTrue(
+            "效果链必须挂在服务里的 ExoPlayer 上（37 之后挂/摘都要经共用判定，" +
+                "所以这里判「调用了 setVideoEffects」而不是某一行字面量 —— 字面量判据会挡着正确的重构）",
+            serviceCode.contains("setVideoEffects(") &&
+                serviceCode.contains("VideoFilterEffects.build(settings)"),
+        )
+        assertTrue(
+            "自定义命令的动作名必须带包名",
+            serviceCode.contains("com.guanlan.compare.action.SET_VIDEO_FILTER"),
+        )
+        assertTrue(
+            "必须实现 onCustomCommand 才能收到界面发来的参数",
+            serviceCode.contains("override fun onCustomCommand("),
+        )
+        assertTrue(
+            "必须把自定义命令声明进会话可用命令（否则 controller 发不出去）",
+            serviceCode.contains("setAvailableSessionCommands("),
+        )
+
+        val mainCode = stripComments(main)
+        assertTrue(
+            "界面侧改参数要即时发命令（否则面板改了画面不动）",
+            mainCode.contains("sendCustomCommand(") &&
+                mainCode.contains("PlaybackService.filterCommand()"),
+        )
+        assertTrue(
+            "连上控制器后要把当前参数同步过去（否则进播放页时用的是默认值），" +
+                "且必须**带上开播前读到的动态范围** —— 发命令时还没 prepare，服务侧拿不到 videoFormat，" +
+                "只靠轨道自查会把杜比视界漏过去（真机实测：DV 接进 GL 合成后颜色不对甚至播不了）",
+            mainCode.contains("PlaybackService.filterArgs(videoFilterSettings, playerMetadata?.dynamicRange)"),
+        )
+        assertTrue(
+            "服务侧挂链前必须走共用判定，且**没挂过就一个 API 都别调**（空表同样会走到渲染器）",
+            stripComments(service).contains("filterEffectsAllowed(settings, dynamicRange, exo.videoFormat)") &&
+                stripComments(service).contains("if (!allowed && !filterAttached) return"),
+        )
+        assertTrue(
+            "恒等必须回空表",
+            stripComments(filter).contains("if (safe.isIdentity) return emptyList()"),
+        )
+    }
+
+    @Test
+    fun metadataIsResolvedBeforeThePlayerAndSurfaceAreCreated() {
+        val open = functionBody(main, "openSingleVideo")
+        val dataAt = open.indexOf("playerMetadata = metadata")
+        val connectAt = open.indexOf("connectPlayerController(")
+        assertTrue("打开流程必须写回元数据", dataAt >= 0)
+        assertTrue("打开流程必须连播放器（R19 起是连服务，不是自己建）", connectAt >= 0)
+        assertTrue(
+            "元数据必须**先于**连播放器：它同时决定转向与表面类型（SDR→TextureView / 非 SDR→SurfaceView），" +
+                "表面类型后改要多重建一次 View（黑一下）",
+            dataAt < connectAt,
+        )
+        assertTrue(
+            "异步读元数据后必须核对请求代际（URI 与目的地都要对）：期间用户可能已经返回或点了另一支",
+            open.contains("if (playerRequest?.uri != uri || appDestination != AppDestination.PLAYER) return@launch"),
+        )
+        assertTrue(
+            "必须用工作区那份 `mediaItemFor` 挂媒体（它按容器写好 mimeType，TS 与杜比视界就靠这一步）",
+            main.contains("mediaItemFor(uri).buildUpon()"),
+        )
+    }
+
+    /** 转向**只请求一次**：读不到元数据时不请求，否则会先横再竖转两次。 */
+    @Test
+    fun orientationIsRequestedOnlyAfterTheAspectRatioIsKnown() {
+        val open = functionBody(main, "openSingleVideo")
+        val portraitAt = open.indexOf("playerVideoIsPortrait = metadata")
+        val rotateAt = open.indexOf("applyOrientation(AppDestination.PLAYER)")
+        assertTrue("必须记下「是不是竖屏视频」", portraitAt >= 0)
+        assertTrue("必须为播放页请求过转向", rotateAt >= 0)
+        assertTrue(
+            "转向只能在拿到比例之后请求：先请求再改会转两次（用户看到「先横过去再竖回来」）",
+            portraitAt < rotateAt,
+        )
+        assertTrue(
+            "播放页的转向必须按视频比例分流（竖屏视频进竖屏、横屏进横屏）",
+            functionBody(main, "applyOrientation").contains("forDestination == AppDestination.PLAYER") &&
+                main.contains("playerVideoIsPortrait == true"),
+        )
+    }
+
+    /** 退出：存进度 → 复位方向与系统栏 → **等表面交回去再** release。 */
+    @Test
+    fun closingSavesProgressResetsWindowAndReleasesAfterHandingBackTheSurface() {
+        val close = functionBody(main, "closeSingleVideo")
+        assertTrue(
+            "退出必须把播放进度写回最近播放（阶段 9 起与「退到后台」共用同一份 `savePlayerProgress`）",
+            close.contains("savePlayerProgress("),
+        )
+        assertTrue(
+            "进度回写的实体落在 `savePlayerProgress` 里：两处调用同一份，字段集合不会漂移",
+            functionBody(main, "savePlayerProgress").contains("recentVideoStore.record("),
+        )
+        assertTrue("退出必须复位方向（否则首页留在横屏）", close.contains("applyOrientation(AppDestination.PROJECTS)"))
+        assertTrue("退出必须恢复系统栏", close.contains("setSystemBarsHidden(false)"))
+        assertTrue(
+            "释放播放器必须等组合跑完这一帧（组合先把 PlayerView 拆掉、onRelease 里 pv.player = null 跑完）：" +
+                "顺序反了就是解码器往正在解绑的表面里写",
+            close.contains("mainHandler.post") && close.contains("player.release()"),
+        )
+        assertFalse(
+            "🚫 这里的等一帧**不得用 withFrameNanos**：它要求协程上下文带 MonotonicFrameClock，" +
+                "而 lifecycleScope 没有 —— 真机上每次退出播放页都抛 IllegalStateException" +
+                "（现象是返回即崩溃、用户看到的就是直接退出 App）。" +
+                "本门第一版恰好把这个写法断言成了必须有，是反向的教训，故现在反过来禁掉它。",
+            // ⚠ 负向断言必须先剥注释：这段代码的注释里就写着「不能用 withFrameNanos」
+            stripComments(close).contains("withFrameNanos"),
+        )
+        assertTrue(
+            "位置要在 release **之前**取（released 的播放器读位置没有意义）",
+            close.indexOf("player?.currentPosition") < close.indexOf("player.release()"),
+        )
+    }
+
+    /** 沉浸全屏：进页隐藏系统栏、退页恢复；全仓此前没有任何一处真正隐藏系统栏。 */
+    @Test
+    fun immersiveFullScreenHidesAndRestoresSystemBars() {
+        assertTrue(
+            "进播放页必须隐藏系统栏（骨架的「全屏」就是靠它）",
+            functionBody(main, "openSingleVideo").contains("setSystemBarsHidden(true)"),
+        )
+        val impl = functionBody(main, "setSystemBarsHidden")
+        assertTrue("必须真的 hide 系统栏，不是只调图标明暗", impl.contains("controller.hide("))
+        assertTrue("退页要能恢复", impl.contains("controller.show("))
+        assertTrue(
+            "必须设 systemBarsBehavior：否则用户从边缘划入叫不出系统栏（等于把自己锁在全屏里）",
+            impl.contains("BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE"),
+        )
+    }
+
+    /** 返回链：播放页必须有分支，且排在 `else -> finish()` **之前**。 */
+    @Test
+    fun backChainHandlesThePlayerPageBeforeFallingThroughToFinish() {
+        assertTrue(
+            "返回链必须有一枚播放页分支：漏了会落到 `else -> finish()`，按返回**直接退出 App**",
+            main.contains("appDestination == AppDestination.PLAYER -> closeSingleVideo()"),
+        )
+        // ⚠ 判据必须在**剥掉注释**的源码上算：这枚分支旁边那句注释本身就写着
+        // 「必须排在 `else -> finish()` 之前」，拿原文比索引会命中注释里的字面量
+        // （第一版就是这么假红的，而且是同一个测试里的第二次同类假红）。
+        val code = stripComments(main)
+        val backAt = code.indexOf("val performBack")
+        assertTrue("必须能定位到 performBack", backAt >= 0)
+        val branchAt = code.indexOf("appDestination == AppDestination.PLAYER -> closeSingleVideo()", backAt)
+        val finishAt = code.indexOf("else -> finish()", backAt)
+        assertTrue(
+            "播放页分支必须落在 performBack 的 `else -> finish()` 之前（实测 branch=$branchAt finish=$finishAt）",
+            branchAt in backAt until finishAt,
+        )
+        assertTrue(
+            "开启了「返回预测」时播放页也要能返回（工作区那条预测返回链只认 isCompareWorkbench）",
+            main.contains("appDestination == AppDestination.PLAYER && !settingsOpen"),
+        )
+    }
+
+    /** 导航与生命周期：组合条件、恢复守卫、销毁释放。 */
+    @Test
+    fun navigationAndLifecycleWireThePlayerPageCorrectly() {
+        assertTrue(
+            "CompareScreen 的组合条件必须按**比较工作台**判，不能用 `!= PROJECTS`：" +
+                "后者会把播放页也算进来，两套视频表面同窗口",
+            main.contains("selectedUris.size >= 2 && appDestination.isCompareWorkbench"),
+        )
+        assertTrue(
+            "播放页不可从 instance state 恢复（播放器与入参都是进程内的，复原出来是空转黑页）",
+            main.contains("?.takeIf { it != AppDestination.PLAYER }"),
+        )
+        assertTrue(
+            "onDestroy 必须释放播放页那只私有播放器（它不在 `players` 里，漏了解码器会活过 Activity）",
+            functionBody(main, "onDestroy").contains("teardownPlayerInstance()"),
+        )
+        assertTrue(
+            "播放页必须真的被组合出来（只写状态不画页面 = 点了没反应）",
+            main.contains("if (appDestination == AppDestination.PLAYER) {") && main.contains("PlayerScreen("),
+        )
+    }
+
+    /** 视频表面的纪律与工作区同源，且**不登记**进工作区表面注册表。 */
+    @Test
+    fun surfaceDisciplineMatchesTheWorkspace() {
+        assertTrue(
+            "必须开 Compose 表面同步开关（SurfaceView 旋转/布局变化的官方兜底）",
+            screen.contains("setEnableComposeSurfaceSyncWorkaround(true)"),
+        )
+        assertTrue(
+            "销毁时必须先与 player 断绑（旧表面的销毁回调会把 surface 清成 null）",
+            screen.contains("view.player = null"),
+        )
+        assertTrue("全屏播放用「适配」，不做裁剪", screen.contains("RESIZE_MODE_FIT"))
+        assertTrue(
+            "必须关掉 media3 自带控制器：本页有自己的控件层，两套同框会重叠",
+            screen.contains("useController = false"),
+        )
+        assertTrue(
+            "🚫 不得登记进 WorkspaceSurfaceRegistry：那套是工作区与检查页抢同一批 player 的归还协议，" +
+                "本页的播放器私有且退出即 release（判据剥注释：KDoc 里的反例说明不算代码）",
+            !stripComments(screen).contains("WorkspaceSurfaceRegistry"),
+        )
+        assertTrue(
+            "表面类型必须按动态范围选，未知时回落 TextureView（工作区踩过「null 算成非 SDR」）",
+            screen.contains("metadata?.dynamicRange?.let { it != VideoDynamicRange.SDR } == true"),
+        )
+    }
+
+    /**
+     * 手势层接线（阶段 7）。
+     *
+     * 编译管不住的三态：判据各写一份（灵敏度/半屏/缩放态优先级漂移）／长按收尾没有独立出口
+     * （`onLongPress` 之后不会再有回调，漏了 hold-end 会让速度与静音**永久**残留）／
+     * 音量有两个写入点互相覆盖。
+     */
+    @Test
+    fun gestureLayerIsWiredAndKeepsSingleSourcesOfTruth() {
+        assertTrue(
+            "宿主必须把设置、亮度与长按倍速喂给播放页（漏传 → 手势全走默认关，等于没有手势）",
+            main.contains("gestures = gestureSettings") &&
+                main.contains("onBrightnessChange = ::applyBrightness") &&
+                main.contains("holdSpeed = holdSpeed"),
+        )
+        assertTrue("播放页必须真的组合手势层", screen.contains("PlayerGestureLayer("))
+        assertTrue(
+            "手势判据必须走 `PlayerGesturePolicy`（灵敏度、半屏、缩放态优先、双击分区各自一份会漂移）",
+            layer.contains("PlayerGesturePolicy.verticalSide(") &&
+                layer.contains("PlayerGesturePolicy.brightnessAfter(") &&
+                layer.contains("PlayerGesturePolicy.volumePercentAfter(") &&
+                layer.contains("PlayerGesturePolicy.doubleTapAction(") &&
+                layer.contains("PlayerGesturePolicy.seekTargetMs(") &&
+                layer.contains("PlayerGesturePolicy.shouldEnterHold("),
+        )
+        assertTrue(
+            "灵敏度常数只准有一份（在 policy 里）：手势层自己再写一个 0.8 就会与工作区漂移",
+            !stripComments(layer).contains("0.8f") && PlayerGesturePolicy.VERTICAL_FULL_SWEEP == 0.8f,
+        )
+        assertTrue(
+            "长按收尾必须另挂 pointerInput 等抬手 + try/finally 兜底（持按中控件离组会取消手势协程）",
+            layer.contains("pointerInput(holdActive)") &&
+                layer.contains("try {") && layer.contains("} finally {") &&
+                layer.contains("latestTargets.onHoldEnd()"),
+        )
+        assertTrue(
+            "音量只能有一个写入出口（长按静音也走它）：两处各写一次会互相覆盖，长按结束后音量是错的",
+            screen.contains("player?.volume = if (holdActive) 0f else volumePercent / 100f"),
+        )
+        assertTrue(
+            "长按倍速同样收在一处（开始提速、抬手回落 1x）",
+            screen.contains("player?.setPlaybackSpeed(if (holdActive) holdSpeed else 1f)"),
+        )
+        assertTrue(
+            "🚫 不得写全局 isMuted（用户可见且随会话存档持久化）：本页用私有播放器的音量表达静音",
+            !stripComments(screen).contains("isMuted"),
+        )
+        assertTrue(
+            "手势提示必须复用工作区那份生命周期实现（手势中常显、抬手延时收）",
+            screen.contains("GestureFlashLifetime(clock = flashClock)") &&
+                screen.contains("GestureFlashRecycler("),
+        )
+    }
+
+    /**
+     * 双指缩放与平移（真机第 11/13 条报障后的重做，2026-10-03）。
+     *
+     * 编译管不住的三态，每一条都对应一个真机症状：
+     * ① 挂了 `Modifier.transformable` → 「双指缩放时灵时不灵、放大后单指平移纹丝不动」
+     *    （它的取消判据是 `event.changes.fastAny { it.isConsumed }`，而本层单指拖动在越过 slop 后
+     *    会 consume，单指只要先动过一拍，整个捏合就被判 canceled）；
+     * ② 多指观察层只写标志、不真的 consume → 「双指缩放又没屏蔽其他手指」
+     *    （`detectDragGestures` 的取消同样依赖被 consume，不抢就只有标志晚一拍）；
+     * ③ 宿主不接 `onZoomGesture`／不接限位 → 手势层发了没人管，或能把画面拖出框外露出底色。
+     */
+    @Test
+    fun pinchZoomIsSelfBuiltAndConsumesBeforeTheSingleFingerDrag() {
+        val code = stripComments(layer)
+        assertTrue(
+            "缩放手势必须自建（`calculateZoom` + `calculatePan`）：" +
+                "挂 `Modifier.transformable` 会被本层单指拖动的 consume 判成 canceled",
+            code.contains("event.calculateZoom()") && code.contains("event.calculatePan()"),
+        )
+        assertFalse(
+            "🚫 不得再挂 `Modifier.transformable`（真机第 11/13 条报障的根因，见方法注释）",
+            code.contains("transformable"),
+        )
+        assertTrue(
+            "缩放层必须复用工作区那份消费判据 `VideoZoomPolicy.shouldConsumeGesture`：" +
+                "另写一套「两指或已放大」的判断会与工作区漂移",
+            code.contains("VideoZoomPolicy.shouldConsumeGesture("),
+        )
+        assertTrue(
+            "多指时观察层必须**真的 consume**（只写标志不消费，单指拖动不会取消，" +
+                "捏合期间画面还在跑亮度/音量）",
+            functionBody(layer, "PlayerGestureLayer").let { body ->
+                body.contains("if (multi) {") &&
+                    body.substringAfter("if (multi) {").contains("it.consume()")
+            },
+        )
+        assertTrue(
+            "缩放限位必须走共用纯函数（`clampOffset` 在 scale==1 时返回 Zero，捏回原大小自动居中）",
+            zoomState.contains("VideoZoomPolicy.clampOffset(") &&
+                zoomState.contains("VideoZoomPolicy.clampScale("),
+        )
+        assertTrue(
+            "宿主与手势层必须共用**同一份**缩放态：`PlayerZoomState` 是引用型 holder，" +
+                "用两个 Float 形参会带来一拍的快照窗口 —— 放大后的单指位移会被判成亮度/音量" +
+                "（真机两次报「放大后拖不动/松手像断触」都落在这一拍）",
+            screen.contains("val zoom = remember { PlayerZoomState() }") &&
+                screen.contains("zoom = zoom,") &&
+                layer.contains("zoom: PlayerZoomState,"),
+        )
+        assertTrue(
+            "🚫 宿主不得再自留一份缩放态（两份状态就是那个快照窗口本身）",
+            !stripComments(screen).contains("var zoomScale by remember") &&
+                !stripComments(screen).contains("var zoomOffset by remember"),
+        )
+        assertTrue(
+            "平移限位必须用**手势层自己的** size：宿主上报的尺寸副本晚一拍或被漏掉时，" +
+                "`clampOffset(boxWidth = 0)` 会把平移余量算成 0（症状是「放大看得见、就是拖不动」）",
+            layer.contains("boxWidth = size.width.toFloat()") &&
+                layer.contains("boxHeight = size.height.toFloat()"),
+        )
+        assertTrue(
+            "捏合必须真的写进共用缩放态（只读不写 = 手势层拿不到任何结果）",
+            layer.contains("zoom.applyGesture("),
+        )
+    }
+
+    /**
+     * 进度条与 seek 预览接线（阶段 7 下半段 / R17）。
+     *
+     * 编译管不住的三态：预览另起一条管线（第二份 worker/缓存/代际号会漂移）／
+     * 点击也弹预览（规则明写点击直接 seek）／弹窗 offset 用窗口绝对坐标（随父容器整体偏移）。
+     */
+    @Test
+    fun seekBarReusesTheSharedPreviewPipelineAndKeepsTheTapDragSplit() {
+        assertTrue(
+            "宿主必须喂 seekTargets 与预览帧（漏了就没有预览，也会让提交无处可去）",
+            main.contains("seekTargets = PlayerSeekTargets(") && main.contains("preview = sourceSeekPreview"),
+        )
+        val preview = File("src/main/java/com/guanlan/compare/MainActivitySeekPreview.kt").readText()
+        // ⚠ 判据必须**限定在播放页那个函数体里**：同一文件里工作区的 `previewSourceSeek` 也有
+        // 一模一样的「查缓存 + 投递」两行，拿整个文件判会被它满足（第一版就是这么逃逸的）。
+        val playerPreview = functionBody(preview, "previewPlayerSeek")
+        assertTrue(
+            "预览必须复用工作区那条链路（同一个 channel + 同一份缓存），不得另起一条管线",
+            playerPreview.contains("seekPreviewRequests.trySend(") &&
+                playerPreview.contains("seekPreviewCache.get(SeekPreviewKey.from("),
+        )
+        assertTrue(
+            "缓存命中必须立即显示（拖过的位置秒出预览，不等异步提取）",
+            playerPreview.contains("?.let { sourceSeekPreview = it }"),
+        )
+        assertTrue(
+            "提交必须真的 seek 到目标，并作废在途预览（代际号 +1）",
+            functionBody(preview, "commitPlayerSeek")
+                .let { it.contains("playerInstance?.seekTo(positionMs.coerceAtLeast(0L))") && it.contains("seekGestureId += 1L") },
+        )
+        assertTrue(
+            "点击与拖动的区分必须走 `PlayerSeekDragSession`（写在回调里就只测得到症状）",
+            screen.contains("PlayerSeekDragSession()") &&
+                screen.contains("seekSession.onValueChanged(target)") &&
+                screen.contains("seekSession.finish()?.let(seekTargets.onCommit)"),
+        )
+        assertTrue(
+            "位置↔比例的换算必须走 `PlayerSeekPolicy`（各自一份会在时长未知时各算各的）",
+            screen.contains("PlayerSeekPolicy.positionForFraction(") &&
+                screen.contains("PlayerSeekPolicy.fractionFor("),
+        )
+        assertTrue(
+            "预览弹窗坐标必须走 `PlayerSeekPolicy.previewPopupOffset`（它负责减父容器原点）",
+            screen.contains("PlayerSeekPolicy.previewPopupOffset(") &&
+                screen.contains("rootOrigin = it.boundsInWindow().topLeft"),
+        )
+        assertTrue(
+            "拖到一半离场必须收掉预览（不收就留给下一页一个半开的弹窗）",
+            screen.contains("if (seekSession.active) seekTargets.onCancel()"),
+        )
+    }
+
+    /**
+     * 画中画接线（阶段 8 / R18）。
+     *
+     * 编译管不住的四态：manifest 少了 `supportsPictureInPicture`（按钮点了抛异常）／
+     * `configChanges` 少了 `smallestScreenSize`（进出 PiP 重建 Activity = 黑屏一闪 + 从零准备）／
+     * 比例没夹（超宽视频直接崩）／首页也能进 PiP。
+     */
+    @Test
+    fun pictureInPictureIsWiredAndScopedToThePlayerPage() {
+        val manifest = stripXmlComments(File("src/main/AndroidManifest.xml").readText())
+        assertTrue(
+            "manifest 必须声明 supportsPictureInPicture，否则 enterPictureInPictureMode 抛异常",
+            manifest.contains("android:supportsPictureInPicture=\"true\""),
+        )
+        assertTrue(
+            "configChanges 必须含 smallestScreenSize：PiP 要求 Activity 自行处理它，" +
+                "少了就会在进出 PiP 时重建 Activity —— 播放器与表面都住在里面，重建即黑屏一闪",
+            manifest.contains("smallestScreenSize"),
+        )
+        val enter = functionBody(main, "enterPlayerPip")
+        assertTrue(
+            "进 PiP 必须先过 `PlayerPipPolicy.canEnterPip`（只有播放页 + 设备支持才进）",
+            enter.contains("PlayerPipPolicy.canEnterPip("),
+        )
+        assertTrue(
+            "比例必须经 `PlayerPipPolicy.aspectRatio` 夹取（超出 [0.4184, 2.39] 会抛 IllegalArgumentException）",
+            main.contains("PlayerPipPolicy.aspectRatio(") && main.contains("fun MainActivity.pipRational()"),
+        )
+        assertTrue(
+            "进出 PiP 的状态必须由 `onPictureInPictureModeChanged` 写入（唯一写入点）",
+            functionBody(main, "onPictureInPictureModeChanged").contains("playerInPip = isInPictureInPictureMode"),
+        )
+        assertTrue(
+            "自动进 PiP 也只在播放页开：进/出播放页各同步一次（不改回来会在首页按 Home 弹出空窗口）",
+            functionBody(main, "syncPipAutoEnter").contains("appDestination == AppDestination.PLAYER") &&
+                main.contains("syncPipAutoEnter()"),
+        )
+        assertTrue(
+            "播放页必须按 PiP 状态收掉控件与手势（判据只走 policy，不各写一份）",
+            screen.contains("PlayerPipPolicy.showsControls(inPictureInPicture)") &&
+                screen.contains("PlayerPipPolicy.acceptsGestures(inPictureInPicture)"),
+        )
+        assertTrue(
+            "宿主必须把 PiP 状态与入口喂给播放页，且设备不支持时不给目标（给了也点不动）",
+            main.contains("inPictureInPicture = playerInPip") &&
+                main.contains("pipTargets = if (pipSupported) {"),
+        )
+        assertTrue(
+            "必须设 `setSourceRectHint` 并接上画面矩形的上报：不设的话系统只能从整屏缩放推进 PiP，" +
+                "而 Lint 的 `PictureInPictureIssue` 正是在提醒 targetSdk ≥ 31 且声明 PiP 时两件事都要做",
+            // ⚠ 剥注释：`pipParams` 的 KDoc 里就写着 `setSourceRectHint`，不剥会被注释满足
+            stripComments(main).contains("builder::setSourceRectHint") &&
+                main.contains("onVideoBoundsChange = { rect ->") &&
+                screen.contains(".onGloballyPositioned { pipTargets?.onVideoBoundsChange(it.boundsInWindow()) }"),
+        )
+        assertTrue(
+            "周期回写必须先启动（控制器连上后）再谈取消，且退出与 onDestroy 都要停：" +
+                "后台继续播放时只在 onStop 存一次，进程被回收会让恢复位置落后整段后台时长",
+            // ⚠ 认**调用点**而不是整个文件：函数定义本身也含 `startPlayerProgressSaver()`
+            functionBody(main, "connectPlayerController").contains("startPlayerProgressSaver()") &&
+                main.contains("MainActivity.PROGRESS_SAVE_INTERVAL_MS") &&
+                functionBody(main, "closeSingleVideo").contains("stopPlayerProgressSaver()") &&
+                functionBody(main, "teardownPlayerInstance").contains("stopPlayerProgressSaver()"),
+        )
+        assertTrue(
+            "周期回写与 onStop 必须走同一条路径（`saveCurrentPlayerProgress`）：" +
+                "两处各读一次位置与时长，字段集合迟早不一致",
+            functionBody(main, "onStop").contains("saveCurrentPlayerProgress()") &&
+                main.contains("fun MainActivity.saveCurrentPlayerProgress()"),
+        )
+    }
+
+    /**
+     * 后台播放接线（阶段 8 下半段 / R19）。
+     *
+     * 编译管不住的几态：服务自己建播放器（配置只修一处）／服务端复刻 Activity 偏好文件名
+     * （改个类名静默换回默认解码方式）／控制器连了一半就退出（漏一个连着的会话 → 前台通知常挂）／
+     * manifest 漏 `foregroundServiceType`（34+ 上 `startForeground` 直接抛 SecurityException）。
+     */
+    @Test
+    fun backgroundPlaybackIsHostedByTheServiceAndSharesThePlayerFactory() {
+        val service = File("src/main/java/com/guanlan/compare/feature/player/PlaybackService.kt").readText()
+        val manifest = stripXmlComments(File("src/main/AndroidManifest.xml").readText())
+
+        assertTrue(
+            "服务必须用共用的 `buildExoPlayer`：自己 new 一个 Builder 就是第二条配置来源 ——" +
+                "工作区那条路的 OOM 修好了，它这条还挂着老参数（「只修一处」的典型）",
+            service.contains("buildExoPlayer(this, decoderModeProvider())"),
+        )
+        assertFalse(
+            "服务里不得出现裸 `ExoPlayer.Builder(`",
+            stripComments(service).contains("ExoPlayer.Builder("),
+        )
+        // 忽略空白再匹配：链式调用换行/缩进一变，字面匹配就会假红（而改动本身是对的）
+        val compactService = stripComments(service).filterNot { it.isWhitespace() }
+        // 判据写成「同一条链上三件事都在、且顺序对」，而不是整串字面量：
+        // 链中间插一个 `.setCallback(...)`（滤镜命令需要）就会让整串匹配假红 —— 那是**改动正确却被判错**。
+        // 要守的其实只有三件：服务持有会话、设了 session activity、链尾 build()。
+        val chainStart = compactService.indexOf("MediaSession.Builder(this,exo)")
+        val chainEnd = compactService.indexOf(".build()", chainStart)
+        assertTrue("会话必须由服务持有并在同一处 build", chainStart >= 0 && chainEnd > chainStart)
+        val chain = compactService.substring(chainStart, chainEnd)
+        assertTrue(
+            "会话必须**设了 session activity**（通知与锁屏控制的落脚点）：少了它编译照样过、播放照常，" +
+                "唯独通知点不动",
+            chain.contains(".setSessionActivity(openAppIntent())"),
+        )
+        assertTrue(
+            "会话活动必须是显式 Immutable 的 PendingIntent（API 31+ 强制）",
+            service.contains("FLAG_IMMUTABLE"),
+        )
+        assertTrue(
+            "释放顺序不可颠倒：先解绑会话、再释放播放器（反序会让通知回调落到已释放对象）",
+            service.indexOf("session?.release()") < service.indexOf("player?.release()"),
+        )
+        assertTrue(
+            "音频焦点交给系统（切走/来电时自动让路）——与工作区那几路**刻意不同**，那里由协调器统一管音量与音轨",
+            service.contains("setAudioAttributes(AudioAttributes.DEFAULT, /* handleAudioFocus= */ true)"),
+        )
+        assertTrue(
+            "解码方式由界面侧在连接前写入；服务端不得复刻 Activity 级偏好文件名" +
+                "（`getPreferences()` 用的是局部类名，改个类名就静默回落默认，且没有任何提示）",
+            main.contains("PlaybackService.decoderMode = decoderMode") &&
+                !stripComments(service).contains("getSharedPreferences("),
+        )
+        assertTrue(
+            "manifest 必须有前台服务声明 + mediaPlayback 类型（缺一在 34+ 上 startForeground 抛 SecurityException）",
+            manifest.contains("android:name=\".feature.player.PlaybackService\"") &&
+                manifest.contains("android:foregroundServiceType=\"mediaPlayback\"") &&
+                manifest.contains("FOREGROUND_SERVICE_MEDIA_PLAYBACK"),
+        )
+        assertTrue(
+            "媒体项必须带 MediaMetadata 标题：不设的话系统通知上显示的就是一串 URI",
+            main.contains("mediaItemFor(uri).buildUpon()") && main.contains("MediaMetadata.Builder()"),
+        )
+        assertTrue(
+            "必须真的用上唤醒锁（`setWakeMode`）：media3-session 的清单里带进 `WAKE_LOCK`，" +
+                "声明了不用上就只是多余的能力声明；而后台播放恰恰需要它（息屏后 CPU 休眠会掐断解码）",
+            service.contains("exo.setWakeMode(C.WAKE_MODE_LOCAL)"),
+        )
+        assertTrue(
+            "必须显式移除 media3-session 合并进来的 `ACCESS_NETWORK_STATE`：本项目不播网络媒体，" +
+                "留着等于对外声明一个「会看网络状态」的能力，与「不联网、不上传」的立场不符",
+            manifest.contains("android:name=\"android.permission.ACCESS_NETWORK_STATE\"") &&
+                manifest.contains("tools:node=\"remove\""),
+        )
+        assertTrue(
+            "控制器是异步连上的，回来时必须再核对一次 URI 与目的地",
+            functionBody(main, "connectPlayerController")
+                .contains("if (playerRequest?.uri != uri || appDestination != AppDestination.PLAYER)"),
+        )
+        assertTrue(
+            "退出时必须把「还没连上」的那一发按掉：漏掉的会话会让服务以为界面还在，前台通知常挂",
+            functionBody(main, "closeSingleVideo").contains("playerControllerFuture?.let { pending ->"),
+        )
+    }
+
+    /**
+     * 准备期**什么都不画**（用户口径 2026-10-07）。
+     *
+     * 判据：`PlayerScreen` 的真实代码里不得出现进度圈 —— 空窗（读元数据 + 连后台服务，几百毫秒）
+     * 保持纯黑，与两家参考实现一致：mpvEx 的控件层全由 `controlsShown &&` 门控，
+     * only_player 的进度圈只在 `hasRenderedFirstFrame` 之后出现。
+     *
+     * 为什么要一枚源码门：这条行为只在「播放器还没就绪」那一态可见，行为门装不上去；
+     * 而注释挡不住后人「好心补一枚转圈」。
+     *
+     * 反向实验（把 `CircularProgressIndicator` 加回空窗分支）→ 本条红。
+     */
+    @Test
+    fun thePreparingWindowDrawsNothing() {
+        assertFalse(
+            "准备期不得画进度指示：空窗刻意纯黑，与参考实现一致（不要补回转圈）",
+            stripComments(screen).contains("CircularProgressIndicator"),
+        )
+    }
+
+    /**
+     * 播放页「视频信息」的轨道来源必须是 **live 播放器**，且播放器还没报轨道时退回 `metadata`。
+     *
+     * 为什么只能源码扫描：这两件事都在 `PlayerScreen` 内部由已有形参算出，形参无默认值 →
+     * 漏传编译就过不去；能悄悄变的只有「换一个数据源」（例如图省事再读一遍文件 —— 那会看到
+     * 与正在播的那条流不一致的轨道，自适应换档后就对不上了）。
+     */
+    @Test
+    fun videoInfoTakesTracksFromTheLivePlayerAndFallsBackToMetadata() {
+        val body = stripComments(screen)
+        assertTrue(
+            "轨道必须取自 live 播放器：player?.currentTracks 经 videoTrackInfoFromPlayerTracks",
+            body.contains("videoTrackInfoFromPlayerTracks(player?.currentTracks)"),
+        )
+        assertTrue(
+            "播放器还没给出轨道时要退回开播前读到的 metadata（有数据就不该画「读不到」）",
+            body.contains("?: videoTrackInfoFromMetadata(metadata)"),
+        )
+        assertTrue(
+            "「更多」键必须真的打开菜单，而不是只画了个图标",
+            body.contains("onClick = { moreSheetOpen = true }"),
+        )
+        assertTrue(
+            "点菜单里的「视频信息」必须先关菜单再开面板（两层模态弹层叠着会互相抢返回键）",
+            body.contains("moreSheetOpen = false") && body.contains("videoInfoOpen = true"),
+        )
+    }
+
+    /**
+     * 「更多」面板必须用**参考实现的磁贴网格布局**（用户要求照 only_player）。
+     *
+     * 三要素一起判：磁贴网格（不是竖排列表）、磁贴内「图标在上、标签在下、居中」、磁贴高度 84dp。
+     * 这类"布局是否符合参考"的约束编译器管不到，只能源码扫描（值本身抽成了常量，避免散落在布局里）。
+     */
+    @Test
+    fun theMoreMenuFollowsTheReferenceTileGridLayout() {
+        val code = stripComments(moreSheet)
+        assertTrue(
+            "照参考实现用磁贴网格（LazyVerticalGrid + GridCells.Adaptive），不是竖排列表",
+            code.contains("LazyVerticalGrid(") &&
+                code.contains("GridCells.Adaptive(minSize = MoreTileMinWidth)"),
+        )
+        assertTrue(
+            "磁贴内容必须居中（图标在上、标签在下）",
+            code.contains("horizontalAlignment = Alignment.CenterHorizontally") &&
+                code.contains("verticalArrangement = Arrangement.Center"),
+        )
+        assertTrue("磁贴高度照参考实现的 84dp", code.contains("MoreTileHeight = 84.dp"))
+    }
+}
