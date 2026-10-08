@@ -441,6 +441,7 @@ internal fun VideoLibraryTab(
                         Box(Modifier.fillMaxSize()) {
                             FolderOverview(
                                 videos = visible,
+                                lastPlayedUri = lastPlayedUri,
                                 // 文件夹总览跟着**文件夹布局**走（与视频那套是两个键）
                                 viewMode = state.folderViewMode,
                                 onOpenFolder = { path ->
@@ -766,6 +767,8 @@ private fun FolderContent(
 private fun FolderOverview(
     videos: List<LibraryVideo>,
     viewMode: LibraryViewMode,
+    /** 上一支播放的视频 URI：**装它的那个文件夹**名字也用主题强调色（用户要求，不只标那一行）。 */
+    lastPlayedUri: String?,
     onOpenFolder: (String) -> Unit,
     /** 同 [VideoGridOrList]：滚动位置由调用方持有，否则从文件夹返回就是顶部。 */
     listState: LazyListState,
@@ -782,7 +785,13 @@ private fun FolderOverview(
         ) {
             items(folders.size, key = { folders[it].path }) { index ->
                 val folder = folders[index]
-                LibraryFolderRow(folder = folder, onClick = { onOpenFolder(folder.path) })
+                LibraryFolderRow(
+                    folder = folder,
+                    highlighted = lastPlayedUri != null && videos.any { video ->
+                        video.uri.toString() == lastPlayedUri && video.folderPath == folder.path
+                    },
+                    onClick = { onOpenFolder(folder.path) },
+                )
             }
         }
 
@@ -938,7 +947,7 @@ private fun LibraryVideoTile(
 }
 
 @Composable
-private fun LibraryFolderRow(folder: LibraryFolder, onClick: () -> Unit) {
+private fun LibraryFolderRow(folder: LibraryFolder, highlighted: Boolean = false, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -951,6 +960,9 @@ private fun LibraryFolderRow(folder: LibraryFolder, onClick: () -> Unit) {
         Text(
             folder.name,
             style = MaterialTheme.typography.titleSmall,
+            // 强调只用颜色（字重唯一真源在 Type.kt）
+            color = if (highlighted) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),

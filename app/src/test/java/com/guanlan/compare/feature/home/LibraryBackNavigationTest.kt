@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextInput
@@ -243,24 +244,24 @@ class LibraryBackNavigationTest {
         composeRule.onNodeWithText("收藏").performClick()
         composeRule.waitForIdle()
         assertEquals(
-            "根级不画面包屑的「全部收藏」",
+            "根级不该有返回上一级那一行（那一行只在夹内出现）",
             0,
-            composeRule.onAllNodesWithText("全部收藏").fetchSemanticsNodes().size,
+            composeRule.onAllNodesWithContentDescription("返回上一级").fetchSemanticsNodes().size,
         )
 
         composeRule.onNodeWithText("动画").performClick()
         composeRule.waitForIdle()
         assertEquals(
-            "进了收藏夹要出现「全部收藏」那一段（才跳得回去）",
+            "进了收藏夹要出现「返回上一级」那一行（整行可点 = 回上一级）",
             1,
-            composeRule.onAllNodesWithText("全部收藏").fetchSemanticsNodes().size,
+            composeRule.onAllNodesWithContentDescription("返回上一级").fetchSemanticsNodes().size,
         )
 
         pressSystemBack()
         assertEquals(
             "按返回要回到根级（不是切走 tab、更不是退出 App）",
             0,
-            composeRule.onAllNodesWithText("全部收藏").fetchSemanticsNodes().size,
+            composeRule.onAllNodesWithContentDescription("返回上一级").fetchSemanticsNodes().size,
         )
     }
 

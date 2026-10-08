@@ -994,11 +994,19 @@ class HomeShellTest {
         )
         composeRule.onNodeWithText("收藏").performClick()
         composeRule.waitForIdle()
-        assertEquals("根级不画面包屑", 0, visibleTextCount("全部收藏"))
+        assertEquals(
+            "根级不该有返回上一级那一行",
+            0,
+            composeRule.onAllNodesWithContentDescription("返回上一级").fetchSemanticsNodes().size,
+        )
 
         composeRule.onNodeWithText("动画").performClick()
         composeRule.waitForIdle()
-        assertEquals("进了收藏夹要保留「全部收藏」那一段，才能点回根级", 1, visibleTextCount("全部收藏"))
+        assertEquals(
+            "进了收藏夹要有「返回上一级」那一行（整行可点 = 回上一级）",
+            1,
+            composeRule.onAllNodesWithContentDescription("返回上一级").fetchSemanticsNodes().size,
+        )
     }
 
     // ── 31：显示方式面板（树形强制列表 / 禁用网格 / 图标联动） ──────────────

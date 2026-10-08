@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
@@ -185,12 +186,22 @@ fun ChoiceBlockGroup(
     itemMinWidth: Dp = 64.dp,
     content: @Composable ChoiceBlockGroupScope.() -> Unit,
 ) {
-    Row(
-        modifier,
-        horizontalArrangement = Arrangement.spacedBy(spacing),
-        verticalAlignment = Alignment.CenterVertically,
+    // **一整条槽**（参考实现的形态，2026-10 用户要求照它做）：
+    // 每个选项各带自己的底片会读成"一排浮块"；一条槽 + 槽内的选中块才读成"一组里选一个"。
+    // 槽色取 surfaceContainerHigh，选中块取 surfaceContainerLowest（比槽亮一档，像凸起）。
+    Box(
+        modifier
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(4.dp),
     ) {
-        ChoiceBlockGroupScope(this, distribute, itemMinWidth).content()
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ChoiceBlockGroupScope(this, distribute, itemMinWidth).content()
+        }
     }
 }
 
@@ -222,10 +233,12 @@ class ChoiceBlockGroupScope internal constructor(
                 .defaultMinSize(minWidth = itemMinWidth)
                 // heightIn 而不是 height：200% 字阶下固定高度会把标签裁掉半行
                 .heightIn(min = 44.dp)
-                .clip(MaterialTheme.shapes.large)
+                .clip(MaterialTheme.shapes.medium)
                 .background(
-                    if (selected) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainerLowest,
+                    // 选中块比槽亮一档（凸起感）；未选中完全透明 —— 槽色直接透出来，
+                    // 于是"这一组里选的是哪个"一眼可见，而不是靠两枚底片比较亮度。
+                    if (selected) MaterialTheme.colorScheme.surfaceContainerLowest
+                    else Color.Transparent,
                 )
                 .clickable(enabled = enabled, onClick = onClick)
                 .padding(horizontal = 8.dp, vertical = 6.dp),

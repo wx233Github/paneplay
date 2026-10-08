@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.Color
@@ -268,17 +269,29 @@ private fun FavoriteBreadcrumb(
     // 根级**不画**面包屑：那一行只会显示「全部收藏」，等于一条没有信息的副标题（用户要求去掉）。
     // 进到收藏夹里才画 —— 那时它是导航（能点回上层），而不是装饰。
     if (chain.isEmpty()) return
+    // 与库页同一形态（用户要求）：**整行可点 = 返回上一级**，行里只留「← 当前文件夹名」。
+    // 逐段可点的面包屑撤掉 —— 一行里多个可点区既难按、又容易点错层级。
+    val current = chain.lastOrNull()
+    val parentId = current?.parentId
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .clickable { onJump(parentId) }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BreadcrumbSegment(text = "全部收藏", onClick = { onJump(null) })
-        chain.forEach { folder ->
-            Text(" / ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            BreadcrumbSegment(text = folder.title, onClick = { onJump(folder.id) })
-        }
+        Icon(
+            Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = "返回上一级",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = 8.dp),
+        )
+        Text(
+            current?.title.orEmpty(),
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
