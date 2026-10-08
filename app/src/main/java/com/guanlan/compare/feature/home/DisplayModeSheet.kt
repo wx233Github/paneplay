@@ -79,12 +79,6 @@ internal fun DisplayModeSheet(
                 .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                "显示方式",
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
 
             DisplayChoiceSection("浏览模式") {
                 LibraryContentMode.entries.forEach { mode ->

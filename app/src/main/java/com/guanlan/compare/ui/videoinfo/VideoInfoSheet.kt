@@ -141,7 +141,8 @@ internal fun VideoInfoSheetContent(
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
                 TopAppBar(
-                    title = { Text(video.displayName) },
+                    // 顶栏写**页面名**、正文留文件名：两处都写文件名会在 200% 字阶下重复两大行
+                    title = { Text("视频信息") },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
                             Icon(
@@ -216,7 +217,7 @@ internal fun PlayerVideoInfoSheetContent(
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
                 TopAppBar(
-                    title = { Text(videoTitle) },
+                    title = { Text("视频信息") },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
                             Icon(
