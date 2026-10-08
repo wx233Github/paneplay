@@ -2,7 +2,6 @@ package com.guanlan.compare
 
 import android.content.Intent
 import android.os.Environment
-import androidx.compose.foundation.layout.padding
 import java.io.File
 import android.content.pm.ActivityInfo
 import android.net.Uri
@@ -34,7 +33,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.dp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.Player
@@ -42,7 +40,6 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.exoplayer.ExoPlayer
 import com.guanlan.compare.feature.compare.CompareScreen
 import com.guanlan.compare.feature.compare.ToolbarConfig
-import com.guanlan.compare.feature.compare.ToolbarEditorDialog
 import com.guanlan.compare.feature.compare.PanelMessageSection
 import com.guanlan.compare.feature.compare.PerVideoControls
 import com.guanlan.compare.feature.compare.CompareVideo
@@ -103,7 +100,6 @@ import com.guanlan.compare.playback.SyncTelemetryCalculator
 import com.guanlan.compare.playback.SourceRole
 import com.guanlan.compare.playback.SourceRolePolicy
 import com.guanlan.compare.selection.VideoSelection
-import androidx.compose.material3.MaterialTheme
 import com.guanlan.compare.ui.theme.SettingsScreen
 import com.guanlan.compare.ui.theme.VideoCompareTheme
 import com.guanlan.compare.ui.theme.ToneSeed
@@ -1614,7 +1610,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      */
 
     /** 进场图层是否已挂（组合期只读它；浮点值只在 graphicsLayer 绘制期读）。 */
-    private var settingsEntryAnim: android.animation.ValueAnimator? = null
 
     /**
      * 主题揭示动画的在飞请求（null = 无）。
@@ -4436,8 +4431,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         // 进场动画若还在跑就停掉：退场淡出期间若仍挂着「整屏外」的位移，
         // 那一下淡出会带着位移走（观感像又滑了一下）。停在这儿并把进度归位，
         // 退场就只是纯淡出（与原行为一致）。
-        settingsEntryAnim?.cancel()
-        settingsEntryAnim = null
         settingsOpen = false
         if (settingsResumePlayback) {
             settingsResumePlayback = false

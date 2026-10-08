@@ -99,7 +99,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.guanlan.compare.feature.compare.UndoPlaceholderSlot
-import com.guanlan.compare.feature.compare.WorkspaceLayout
 import com.guanlan.compare.media.VideoThumbnailReader
 import com.guanlan.compare.media.library.LibraryVideo
 import com.guanlan.compare.selection.VideoSelection
