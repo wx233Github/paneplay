@@ -107,7 +107,12 @@ dependencies {
     implementation(libs.backdrop)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
+    implementation(libs.media3.session)
     implementation(libs.media3.inspector.frame)
+    // 视频信息面板要读轨道信息（编解码器/帧率/码率）；与 inspector-frame（取帧）是两个构件
+    implementation(libs.media3.inspector)
+    // 单视频播放页的滤镜走官方 Effect/VideoGraph 管线（零 native、不引 FFmpeg）
+    implementation(libs.media3.effect)
 
     testImplementation(libs.junit)
     testImplementation(libs.androidx.test.junit)

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>历史播放页 —— 四个方向（对比会话语义优先）</title>
+<style>
+  /* token 照项目原型（M3 baseline）。四个方向同一套数据，结构不同。 */
+  :root{
+    --primary:#6750A4; --primary-container:#EADDFF; --on-primary-container:#21005D;
+    --surface:#FEF7FF; --surface-lowest:#FFFFFF; --surface-low:#F7F2FA; --surface-high:#ECE6F0;
+    --surface-highest:#E6E0E9;
+    --on-surface:#1D1B20; --on-surface-var:#49454F; --outline-var:#CAC4D0;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:22px 20px 46px;background:var(--surface);color:var(--on-surface);
+       font:14px/1.6 -apple-system,"Noto Sans CJK SC","PingFang SC",system-ui,sans-serif}
+  h1{font-size:19px;margin:0 0 6px}
+  h2{font-size:15px;margin:26px 0 10px}
+  .lead{color:var(--on-surface-var);font-size:13px;margin:0 0 6px}
+  .lead b{color:var(--on-surface)}
+  .warn{background:var(--surface-high);border-radius:10px;padding:10px 12px;font-size:12.5px;margin:10px 0 0}
+  .grid{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start;margin-top:16px}
+  .card{width:250px}
+  .card h3{font-size:14px;margin:0 0 2px}
+  .card .tagline{font-size:11.5px;color:var(--primary);font-weight:600;margin:0 0 4px}
+  .card .sub{font-size:11.5px;color:var(--on-surface-var);margin:0 0 10px;min-height:52px}
+  .card .why{font-size:11.5px;color:var(--on-surface-var);margin-top:9px;padding-top:8px;
+             border-top:1px solid var(--outline-var)}
+  .card .why b{color:var(--on-surface)}
+
+  .phone{width:240px;height:520px;border-radius:18px;background:var(--surface);
+         border:1px solid var(--outline-var);overflow:hidden;display:flex;flex-direction:column}
+  .tb{display:flex;align-items:center;gap:6px;padding:10px 12px 4px;flex:0 0 auto}
+  .tb .t{font-size:15px;font-weight:600}
+  .tb .sp{flex:1}
+  .ic{width:15px;height:15px;border-radius:4px;background:var(--on-surface-var);opacity:.8}
+  .body{flex:1 1 auto;min-height:0}
+  .sect{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--primary);padding:9px 12px 3px}
+  .sect .sp{flex:1}
+  .sect .more{font-size:10px;color:var(--on-surface-var);font-weight:400}
+  .dur{position:absolute;right:3px;bottom:3px;background:rgba(0,0,0,.62);color:#fff;
+       font-size:8.5px;line-height:1;padding:2px 3px;border-radius:3px}
+  .bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.4)}
+  .bar i{display:block;height:100%;background:var(--primary)}
+  .k{width:13px;height:13px;background:var(--on-surface-var);opacity:.6;
+     clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);transform:scale(.5);flex:0 0 auto}
+  .row{display:flex;gap:9px;align-items:center;padding:6px 12px}
+  .im{width:72px;height:44px;border-radius:6px;flex:0 0 auto;position:relative;overflow:hidden}
+  .nm{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mt{font-size:10px;color:var(--on-surface-var);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lanes{display:inline-block;font-size:9.5px;padding:1px 6px;border-radius:999px;
+         background:var(--primary-container);color:var(--on-primary-container);margin-right:5px}
+
+  /* F 的横滑会话条 */
+  .strip{display:flex;gap:8px;padding:2px 12px 8px;overflow:hidden}
+  .sc{width:120px;flex:0 0 auto}
+  .sc .im{width:120px;height:68px;border-radius:10px}
+  .sc .nm{font-size:11px;margin-top:3px}
+  .sc .mt{font-size:9.5px}
+
+  /* G 的大卡 */
+  .hero{padding:2px 12px 10px}
+  .hero .im{width:100%;height:112px;border-radius:12px}
+  .hero .nm{font-size:13.5px;font-weight:600;margin-top:6px}
+  .hero .mt{font-size:10.5px;margin-top:2px}
+  .hero .go{margin-top:7px;height:30px;border-radius:999px;background:var(--primary);color:#fff;
+            font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
+
+  /* H 的固定分区 */
+  .split{display:flex;flex-direction:column;height:100%}
+  .zone{min-height:0;overflow:hidden}
+  .zone.a{flex:0 0 46%;border-bottom:1px solid var(--outline-var);background:var(--surface-low)}
+  .zone.b{flex:1 1 auto}
+
+  table{border-collapse:collapse;width:100%;margin-top:12px;font-size:12.5px}
+  th,td{border:1px solid var(--outline-var);padding:7px 9px;text-align:left;vertical-align:top}
+  th{background:var(--surface-low);font-weight:600}
+  code{background:var(--surface-high);border-radius:4px;padding:1px 4px;font-size:11.5px}
+</style>
+</head>
+<body>
+
+<h1>历史播放页：四个方向（前提：对比会话是进入对比的唯一入口）</h1>
+<p class="lead">这一版的前提变了：<b>「对比会话」不是"最近用过"的附属列表，而是回到对比流程的唯一入口</b>。所以四个方向都必须保证<b>会话在首屏、且一眼能认、一步能进</b>。</p>
+<div class="warn">
+  <b>按这个前提，上一轮被否掉的三个说明原因</b>：时间轴把会话和随便看看的片子混在一条线上 → 唯一入口被淹没；影院按天切换 → 会话得先选对日期才看得见；画廊两列小字 → 会话名被截成 6~8 字，唯一入口认不出来。
+</div>
+
+<div class="grid">
+
+  <!-- ============ E 会话置顶 ============ -->
+  <div class="card">
+    <h3>E · 会话置顶</h3>
+    <p class="tagline">一条列表，会话永远在最上面</p>
+    <p class="sub">小标题「对比会话」+ 3 条行（名字、几路、时间）+「全部会话」；下面才是「播放记录」。没有切换器，会话不需要先切栏才看得见。</p>
+    <div class="phone">
+      <div class="tb"><span class="t">历史播放</span><span class="sp"></span><span class="ic"></span><span class="ic"></span></div>
+      <div class="body">
+        <div class="sect">对比会话<span class="sp"></span><span class="more">全部 12 个 ›</span></div>
+        <div class="row"><div class="im" style="background:linear-gradient(135deg,#7E8BA5,#45506B)"></div>
+          <div style="min-width:0;flex:1"><div class="nm">004_[HDR]秘鲁风光</div><div class="mt"><span class="lanes">2 路</span>昨天 20:41</div></div><span class="k"></span></div>
+        <div class="row"><div class="im" style="background:linear-gradient(135deg,#A57E9B,#6B455F)"></div>
+          <div style="min-width:0;flex:1"><div class="nm">不起眼的情侣和阳光辣妹…</div><div class="mt"><span class="lanes">4 路</span>昨天 20:40</div></div><span class="k"></span></div>
+        <div class="row"><div class="im" style="background:linear-gradient(135deg,#8E7BB5,#5E4A85)"></div>
+          <div style="min-width:0;flex:1"><div class="nm">《存在感：零》第六集</div><div class="mt"><span class="lanes">2 路</span>10-06 12:13</div></div><span class="k"></span></div>
+
+        <div class="sect">播放记录<span class="sp"></span><span class="more">清空 ›</span></div>
+        <div class="row"><div class="im" style="background:linear-gradient(135deg,#8E7BB5,#5E4A85)"><span class="dur">06:42</span><span class="bar"><i style="width:52%"></i></span></div>
+          <div style="min-width:0;flex:1"><div class="nm">第六集.mp4</div><div class="mt">9 分钟前 · 3:28 / 6:42</div></div><span class="k"></span></div>
+        <div class="row"><div class="im" style="background:linear-gradient(135deg,#6E8BB5,#3F5A85)"><span class="dur">26:02</span></div>
+          <div style="min-width:0;flex:1"><div class="nm">VIDEO_COM…</div><div class="mt">10 分钟前 · 7:49 / 26:02</div></div><span class="k"></span></div>
+        <div class="row"><div class="im" style="background:linear-gradient(135deg,#8BA57E,#4E6B45)"><span class="dur">02:05</span></div>
+          <div style="min-width:0;flex:1"><div class="nm">Dolby OnOff…</div><div class="mt">昨天 · 1:55 / 2:05</div></div><span class="k"></span></div>
+      </div>
+    </div>
+    <p class="why"><b>唯一入口怎么保障</b>：会话常驻第一屏、行式全宽（名字不截断到认不出）、带「N 路」徽标。<br><b>代价</b>：播放记录被压到下面，最近看的那支要往下扫一点。</p>
+  </div>
+
+  <!-- ============ F 会话横条 ============ -->
+  <div class="card">
+    <h3>F · 会话横条</h3>
+    <p class="tagline">会话做成一条横向卡片，固定在上面</p>
+    <p class="sub">顶上一排横向可滑的会话卡（大图 + 名字 + 几路），下面是播放记录长列表。会话永远占着这一条，滚列表也不走。</p>
+    <div class="phone">
+      <div class="tb"><span class="t">历史播放</span><span class="sp"></span><span class="ic"></span><span class="ic"></span></div>
+      <div class="body">
+        <div class="sect">对比会话<span class="sp"></span><span class="more">全部 ›</span></div>
+        <div class="strip">
+          <div class="sc"><div class="im" style="background:linear-gradient(135deg,#7E8BA5,#45506B)"></div><div class="nm">秘鲁风光</div><div class="mt">2 路 · 昨天</div></div>
+          <div class="sc"><div class="im" style="background:linear-gradient(135deg,#A57E9B,#6B455F)"></div><div class="nm">不起眼的情侣…</div><div class="mt">4 路 · 昨天</div></div>
+        </div>
+        <div class="sect">播放记录<span class="sp"></span><span class="more">清空 ›</span></div>
+        <div class="row"><div class="im" style="background:linear-gradient(135deg,#8E7BB5,#5E4A85)"><span class="dur">06:42</span><span class="bar"><i style="width:52%"></i></span></div>
+          <div style="min-width:0;flex:1"><div class="nm">第六集.mp4</div><div class="mt">9 分钟前 · 3:28 / 6:42</div></div><span class="k"></span></div>
+        <div class="row"><div class="im" style="background:linear-gradient(135deg,#6E8BB5,#3F5A85)"><span class="dur">26:02</span></div>
+          <div style="min-width:0;flex:1"><div class="nm">VIDEO_COM…</div><div class="mt">10 分钟前 · 7:49 / 26:02</div></div><span class="k"></span></div>
+        <div class="row"><div class="im" style="background:linear-gradient(135deg,#8BA57E,#4E6B45)"><span class="dur">02:05</span></div>
+          <div style="min-width:0;flex:1"><div class="nm">Dolby OnOff…</div><div class="mt">昨天 · 1:55 / 2:05</div></div><span class="k"></span></div>
+        <div class="row"><div class="im" style="background:linear-gradient(135deg,#B58E6E,#855E3F)"><span class="dur">00:49</span></div>
+          <div style="min-width:0;flex:1"><div class="nm">TG-2026-03…</div><div class="mt">22 分钟前 · 0:29 / 0:49</div></div><span class="k"></span></div>
+      </div>
+    </div>
+    <p class="why"><b>唯一入口怎么保障</b>：会话卡常驻顶部、只露最近 2 个 + 「全部」；卡片大、名字能放 6~8 字（比画廊宽）。<br><b>代价</b>：横滑是隐藏操作，会话多于 2 个时「全部」这两个字就成了主要入口；卡片高度固定占掉一屏 1/4。</p>
+  </div>
+
+  <!-- ============ G 继续对比大卡 ============ -->
+  <div class="card">
+    <h3>G · 继续对比大卡</h3>
+    <p class="tagline">最近一个会话变成半屏大卡</p>
+    <p class="sub">顶上是你<b>最近的那一个对比会话</b>（大图 + 名字 + 几路 + 一个「继续对比」键），下面紧凑台账列其余会话与播放记录。</p>
+    <div class="phone">
+      <div class="tb"><span class="t">历史播放</span><span class="sp"></span><span class="ic"></span><span class="ic"></span></div>
+      <div class="body">
+        <div class="hero">
+          <div class="im" style="background:linear-gradient(135deg,#7E8BA5,#45506B)"></div>
+          <div class="nm">004_[HDR]秘鲁风光</div>
+          <div class="mt"><span class="lanes">2 路</span>昨天 20:41 · 0 个标记</div>
+          <div class="go">继续对比</div>
+        </div>
+        <div class="sect">其余会话<span class="sp"></span><span class="more">全部 ›</span></div>
+        <div class="row" style="padding-top:2px;padding-bottom:2px"><div class="im" style="width:44px;height:26px;background:linear-gradient(135deg,#A57E9B,#6B455F)"></div>
+          <div style="min-width:0;flex:1"><div class="nm">不起眼的情侣…</div><div class="mt"><span class="lanes">4 路</span>昨天 20:40</div></div></div>
+        <div class="sect">播放记录</div>
+        <div class="row" style="padding-top:2px;padding-bottom:2px"><div class="im" style="width:44px;height:26px;background:linear-gradient(135deg,#8E7BB5,#5E4A85)"></div>
+          <div style="min-width:0;flex:1"><div class="nm">第六集.mp4</div><div class="mt">9 分钟前 · 3:28 / 6:42</div></div></div>
+        <div class="row" style="padding-top:2px;padding-bottom:2px"><div class="im" style="width:44px;height:26px;background:linear-gradient(135deg,#6E8BB5,#3F5A85)"></div>
+          <div style="min-width:0;flex:1"><div class="nm">VIDEO_COM…</div><div class="mt">10 分钟前 · 7:49 / 26:02</div></div></div>
+      </div>
+    </div>
+    <p class="why"><b>唯一入口怎么保障</b>：最近那个会话占半屏，还带一个明确的主按钮；「回去继续对比」是最短路径。<br><b>代价</b>：其余会话挤成小行、缩略图小到认不出画面；如果你并不总是回最近那个，这个前提就不成立。</p>
+  </div>
+
+  <!-- ============ H 上下固定分区 ============ -->
+  <div class="card">
+    <h3>H · 上下固定分区</h3>
+    <p class="tagline">两块同时可见，各滚各的</p>
+    <p class="sub">上半屏固定是「对比会话」（自己滚），下半屏固定是「播放记录」（自己滚）。不用切栏，两块永远都在。</p>
+    <div class="phone">
+      <div class="tb"><span class="t">历史播放</span><span class="sp"></span><span class="ic"></span><span class="ic"></span></div>
+      <div class="body split">
+        <div class="zone a">
+          <div class="sect">对比会话<span class="sp"></span><span class="more">全部 12 ›</span></div>
+          <div class="row" style="padding:4px 12px"><div class="im" style="width:56px;height:34px;background:linear-gradient(135deg,#7E8BA5,#45506B)"></div>
+            <div style="min-width:0;flex:1"><div class="nm">004_[HDR]秘鲁风光</div><div class="mt"><span class="lanes">2 路</span>昨天 20:41</div></div></div>
+          <div class="row" style="padding:4px 12px"><div class="im" style="width:56px;height:34px;background:linear-gradient(135deg,#A57E9B,#6B455F)"></div>
+            <div style="min-width:0;flex:1"><div class="nm">不起眼的情侣…</div><div class="mt"><span class="lanes">4 路</span>昨天 20:40</div></div></div>
+        </div>
+        <div class="zone b">
+          <div class="sect">播放记录</div>
+          <div class="row"><div class="im" style="background:linear-gradient(135deg,#8E7BB5,#5E4A85)"><span class="dur">06:42</span><span class="bar"><i style="width:52%"></i></span></div>
+            <div style="min-width:0;flex:1"><div class="nm">第六集.mp4</div><div class="mt">9 分钟前 · 3:28 / 6:42</div></div></div>
+          <div class="row"><div class="im" style="background:linear-gradient(135deg,#6E8BB5,#3F5A85)"><span class="dur">26:02</span></div>
+            <div style="min-width:0;flex:1"><div class="nm">VIDEO_COM…</div><div class="mt">10 分钟前 · 7:49 / 26:02</div></div></div>
+          <div class="row"><div class="im" style="background:linear-gradient(135deg,#8BA57E,#4E6B45)"><span class="dur">02:05</span></div>
+            <div style="min-width:0;flex:1"><div class="nm">Dolby OnOff…</div><div class="mt">昨天 · 1:55 / 2:05</div></div></div>
+        </div>
+      </div>
+    </div>
+    <p class="why"><b>唯一入口怎么保障</b>：会话区不是「在上面」而是「一直在」，任何时刻都看得到、点得到。<br><b>代价</b>：上下两块的滚动位置要各自记住，且两块都不满屏——用户可能觉得两边都逼窄；小屏（320dp）上更明显。</p>
+  </div>
+
+</div>
+
+<h2>四个方向差在哪</h2>
+<table>
+  <tr><th></th><th>E 会话置顶</th><th>F 会话横条</th><th>G 继续对比大卡</th><th>H 上下固定分区</th></tr>
+  <tr><td>会话位置</td><td>列表最上，随列表滚</td><td>顶部固定条，横滑</td><td>占半屏，其余进台账</td><td>上半屏固定，自己滚</td></tr>
+  <tr><td>会话一次露几个</td><td>3 个</td><td>2 个 + 全部</td><td>1 大 + 1 小</td><td>2~3 个</td></tr>
+  <tr><td>播放记录位置</td><td>会话下面，同一条流</td><td>会话条下面的长列表</td><td>台账最底</td><td>下半屏，自己滚</td></tr>
+  <tr><td>会话名够不够放</td><td><b>够</b>（整宽）</td><td>6~8 字</td><td><b>够</b></td><td>中等（缩略图占宽）</td></tr>
+  <tr><td>首屏决策点</td><td>3 会话 + 2~3 记录</td><td>2 卡 + 3 记录 + 全部</td><td><b>1 主按钮</b> + 台账</td><td>2 会话 + 3 记录</td></tr>
+  <tr><td>最贴合的场景</td><td>会话与随便看看混着用</td><td>会话不多、想腾出纵向空间</td><td><b>每次都是回去接着对比</b></td><td>两类都常用、都要随时可达</td></tr>
+  <tr><td>实现代价</td><td>小（一条列表两段）</td><td>中（固定条 + 横滑）</td><td>中（大卡 + 台账两种行）</td><td>中（两个独立滚动区）</td></tr>
+</table>
+
+<h2>想请你先定一件事</h2>
+<p class="lead">这四个方向的分水岭是同一个问题：<b>你回到这一页时，多数时候是想"继续刚才那次对比"，还是"接着看某支片子"？</b></p>
+<p class="lead">想继续对比 → <b>G</b>（最近那个会话直接给主按钮）或 <b>H</b>（会话永远在）。<br>
+多数时候只是接着看片子、偶尔才回对比 → <b>E</b> 更平衡（会话置顶但只占三行）。<br>
+会话数量很少（比如常年 3~5 个）→ <b>F</b> 最省纵向空间。</p>
+
+<p class="lead" style="margin-top:14px">⚠ 静态原型，只比结构。真实字阶/圆角/底栏玻璃以 Compose 为准；落地都要过 <code>320dp × 200% 字阶</code>、无分割线。</p>
+
+</body>
+</html>

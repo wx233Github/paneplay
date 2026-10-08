@@ -56,3 +56,12 @@ D9D9D9
   
 # —— Compose 官方 API 名（文档用它说明「默认涟漪来自哪」，源码只写 indication = null）——
 LocalIndication
+
+# —— Android 平台权限名（只出现在 AndroidManifest.xml，Kotlin 源码不引用）——
+# 判据：这些权限由系统在清单里认，代码侧不需要写出名字（本项目也没有「申请通知权限」的代码，
+# 起播不再自动申请）。清单文件不在 doc 脚本的扫描范围内，故登记在此。
+POST_NOTIFICATIONS
+FOREGROUND_SERVICE
+# 同族的 FOREGROUND_SERVICE_MEDIA_PLAYBACK 未列入：它的名字按 [._] 切段后含 MEDIA/PLAYBACK，
+# 逐段匹配已能命中源码，故不必登记（登记了也无害）。
+WAKE_LOCK

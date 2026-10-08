@@ -1,5 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!--
+      视频库首页要列出**设备上全部视频**，数据源是 MediaStore（用户 2026-10-05 拍板），
+      因此需要读媒体权限。这是本项目**首次**申请运行时权限，AGENTS.md §7 原先写的
+      「manifest 零 uses-permission」随之作废（文档同步见 docs/plans/ 的首页重构方案）。
+
+      分档缘由：33+（TIRAMISU）起是细分媒体权限 READ_MEDIA_VIDEO；29~32 只有
+      READ_EXTERNAL_STORAGE，故后者带 maxSdkVersion=32 —— 不带上限时，33+ 设备上这条会被
+      系统按「申请了已废弃的宽权限」直接拒绝，等于白写。
+    -->
+    <!--
+      后台播放（用户需求 R19）：单视频播放页把播放器搬进前台服务，离开 App 后继续播 + 系统媒体通知。
+
+      FOREGROUND_SERVICE_MEDIA_PLAYBACK 是 Android 14（SDK 34）起对 mediaPlayback 类型前台服务的
+      硬性要求：不声明就 `startForeground` 直接抛 SecurityException。
+      POST_NOTIFICATIONS 只是「通知能不能显示」（33+ 运行时权限）：不给也不影响播放，
+      故它在代码里是**尽力申请**，不是硬前置。
+    -->
+    <!--
+      media3-session 的清单里声明了两条权限，合并器会把它们带进来。逐条处置：
+
+      - `WAKE_LOCK`：**保留并在服务里真正用上**（`ExoPlayer.setWakeMode(C.WAKE_MODE_LOCAL)`）——
+        后台播放要的就是息屏继续解码，不给唤醒锁会在息屏后被 CPU 休眠掐断。
+      - `ACCESS_NETWORK_STATE`：**显式移除**。本项目不播网络媒体（`DefaultDataSource` 只会拿到
+        content:// 与 file://），留着等于对外声明一个「会看网络状态」的能力，
+        与 §1「不联网、不上传」的立场不符。
+    -->
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+      「所有文件访问」：**用户明确要求**照两个参考播放器（mpvEx / only_player）做全盘扫描才引入的。
+      为什么非它不可：隐藏目录里的视频在 AOSP 扫描期就被写成 media_type=0、只落在 files 表，
+      真机实测第三方 MediaStore 查询取不到；.nomedia 目录更是整棵 SKIP_SUBTREE。要看见它们只有
+      直接遍历文件系统这一条路，而那需要本权限。
+      代价如实记：这是 Google Play 严格限制的一类权限（一般只批给文件管理器类应用）。本项目是自用
+      工具、不上架，故可接受；它**不联网、不上传**的立场不受影响（本权限只给本地文件系统读）。
+      授权入口不在运行时弹窗里，走系统设置的「所有文件访问」页，见 media/library/AllFilesAccess.kt。
+    -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <!--
+      Android 14+ 的「部分授权」：用户在弹窗里选「选择照片和视频…」时，系统授的是这一条而不是
+      `READ_MEDIA_VIDEO`。**必须与它一起申请**，否则弹窗里根本不会出现那个选项。
+      代码侧按三态处理（`VideoLibraryQuery.MediaAccess`）：部分授权照样列 MediaStore 能返回的内容。
+    -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -19,10 +74,19 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"/>
         </provider>
+        <!--
+          单视频播放页支持画中画（用户需求 R18）。
+
+          `configChanges` 里必须多一个 smallestScreenSize：PiP 要求 Activity 自行处理它，
+          否则进出 PiP 时系统会重建 Activity —— 播放器与视频表面都住在 Activity 里，
+          重建就是黑屏一闪 + 从零重新准备。其余三个（orientation/screenSize/screenLayout）
+          原先就声明了（旋转不重建），这里只补 PiP 必需的那一个。
+        -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:configChanges="orientation|screenSize|screenLayout">
+            android:supportsPictureInPicture="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
@@ -53,6 +117,22 @@
 
           exported=false：只由本 app 绑定，不对外暴露。
         -->
+        <!--
+          后台播放服务：MediaSessionService 持有播放器的生命周期。
+
+          android:foregroundServiceType="mediaPlayback" 与上面的 FOREGROUND_SERVICE_MEDIA_PLAYBACK
+          权限成对出现（缺一在 34+ 上就抛 SecurityException）。
+          exported=false：只由本 app 绑定，不对外暴露媒体会话。
+        -->
+        <service
+            android:name=".feature.player.PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".media.thumb.ThumbnailService"
             android:exported="false"

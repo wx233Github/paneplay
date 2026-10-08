@@ -2059,3 +2059,40 @@ ROI 行/框选入口/清除按钮、「辅助指标」整块（PSNR/SSIM 卡、�
   时把**诊断页**三段的 count 也改成了 5（动画段数错，已退回 3）；② 用正则删除测试里的 `glassBackdrop = null,`
   时误删了 `ToolbarCapsule` 调用的必填实参（编译失败抓到，已补回）。
 - **读数**：全量单测 861 例 → 撤除后全绿；设置页外观卡 5 段回到 4 段。
+
+## 2026-10-07 产品可选项（评估过、暂不接入）
+
+本节的都是「技术上可行、也评估过，但当前不接入」的能力，连同**代价与再启用条件**一并记下 ——
+将来若要重提，先读本节，别从零再来一遍。相关真机观察项在
+`docs/plans/2026-10-05-home-refactor.md` §5 第 29 条。
+
+### FFmpeg 软解兜底（`nextlib-media3ext`）
+
+- **是什么**：给 Media3 用的 FFmpeg 解码扩展（对标官方 `media3-decoder-ffmpeg`）。实测 AAR 里的 native 库只有
+  `libavcodec`(5.42 MB)/`libavutil`/`libswscale`/`libswresample`/`libmedia3ext`，**没有 `libavformat`**
+  ⇒ 它**只做解码、不做解复用**。参考实现 `only_player` 靠它提供 `DecoderPriority` 里那个「应用解码器」。
+- **它兜什么**：AOSP 自带的 codec2 软件解码器共 23 个组件（`frameworks/av/media/codec2/components`，main 分支），
+  视频侧已覆盖 H.264 / HEVC / MPEG-2 / MPEG-4(H.263) / VP8 / VP9 / AV1（`aom` + `dav1d` + `gav1` 三个实现）/ `apv`
+  ⇒ **常见素材（H.264/HEVC/VP9/AV1 的 MP4/MKV）它的增量 ≈ 0**。真实增量：VC-1/WMV3、MPEG-1、RealVideo、
+  Theora、VP6、ProRes/DNxHD/FFV1、**AVS/AVS2/AVS3（中国标准）**、H.266/VVC；音频侧的 ac3/eac3/dts/truehd
+  （这份 codec2 清单里没有，但**清单没有 ≠ 一定播不了** —— 厂商或老 OMX 组件也可能提供，未核）。
+- **代价（两条都是硬的）**：① 体积 —— AAR 14.14 MB、arm64 单 ABI ≈7.5 MB（当前 perf APK 56.6 MB 单 ABI）；
+  ② 许可 —— `anilbeesetti/nextlib` 仓库根 LICENSE 是 **GPL-3**，一引**覆盖整个应用**（对比页、导出、分发全在内）。
+  ⚠ 它与「滤镜只做单视频页」不同：**滤镜是功能范围可以按页切，GPL 是法律范围不能按页切**。
+- **另注**：官方 `media3-decoder-ffmpeg` **不在** Google Maven 的 34 个 media3 构件里（实测 group-index）
+  ⇒ 想用官方必须自建；其许可未核，若将来要走**先核许可**（LGPL 与 GPL-3 对分发的约束差别很大）。
+- **再启用条件**：真机上出现「硬解与平台软解都播不了」的文件，且这类文件**在素材里经常出现**。
+
+### 网络串流 / SMB / WebDAV / 外挂字幕音轨
+
+- 两个参考实现都有，但与「**本机素材、不联网**」的定位冲突：manifest 至今**无 INTERNET 权限**，这条边界写在
+  `AGENTS.md` §7，属产品定义的一部分，不因参考实现有就跟着有。
+- 外挂字幕/音轨与网络并不耦合，单看只是「多一个入口 + 一套轨道选择 UI」；要做先定它与现有轨道模型的接口。
+- **再启用条件**：明确要把素材源扩到网络、或需要外挂字幕轨时重新评估，并同步 `AGENTS.md` 的权限边界。
+
+### 解码器黑名单（按 mime + 机型屏蔽某个厂商解码器）
+
+- Media3 **没有**这个机制，我们也没做。此前踩过厂商硬解 DV/HEVC 偏色的坑，用 `dolbyVisionHint` 把
+  `video/dolby-vision` 的解码器排到 HEVC 之前，那是**局部**解法。
+- 「自动 / 仅硬解 / 仅软解」三档只让用户**手动**绕开，不会自动规避。
+- **再启用条件**：真机出现「某机型播某文件偏色/花屏，切仅软解就好」的稳定复现，才值得做并按 mime + 解码器名配门。

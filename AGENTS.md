@@ -27,7 +27,7 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 | `analysis/` | 暂停帧检查：取帧与对齐（`FramePairExtractor`/`FrameAlignment`/`FrameResampler`）、差异图、热力图、seek 预览（`SeekPreviewExtractor`/`SeekPreviewCache`） |
 | `feature/compare/` `feature/home/` | Compose 界面：对比工作区、首页导入 |
 | `session/` | 会话持久化（URI/偏移/角色/速度/标记/每路音量与静音；`roi`/`alignmentMode` 为 legacy 位置槽），本地存储，不复制原始视频 |
-| `media/` `selection/` `navigation/` `ui/theme/` | 容器 MIME/元数据/缩略图、多选导入、导航、主题 |
+| `media/` `selection/` `navigation/` `ui/` | 容器 MIME/元数据/缩略图、多选导入、导航、主题与共用 UI 原语 |
 | `diagnostics/` `export/` `feedback/` | 崩溃报告、观察证据导出、UI 反馈 |
 
 完整包清单见 `app/src/main/java/com/guanlan/compare/`；测试在 `app/src/test`、`app/src/testDebug`。
@@ -39,7 +39,8 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 | 文件 | 何时必读 | 含 |
 |---|---|---|
 | `docs/rules-playback.md` | 改 `playback/` `analysis/` `session/` `navigation/`、表面生命周期、任何 seek/同步行为 | 播放与同步 · 检查页与证据 · 数据与实现纪律 · 页面过渡与视频表面 · 缓冲与性能（现行值） |
-| `docs/rules-ui.md` | 改 `feature/` `ui/theme/`、控制面板、设置页、手势 | 页面与布局结构 · 设计来源与视觉方向 · 尺寸、字体与颜色 · 组件复用与约束 · 交互行为 · 修改前后的验证要求 |
+| `docs/rules-player.md` | 改 `feature/player/` `MainActivityPlayer.kt`、播放页手势、PiP、后台播放 | 播放器与后台服务 · 空窗与控件显隐 · 沉浸/转向/表面 · 手势（竖滑·双击·长按·缩放） · 画中画与后台播放 · 进度回写 · 权限与导航 |
+| `docs/rules-ui.md` | 改 `feature/` `ui/`、控制面板、设置页、手势 | 页面与布局结构 · 设计来源与视觉方向 · 尺寸、字体与颜色 · 组件复用与约束 · 交互行为 · 修改前后的验证要求 |
 | `docs/rules-diagnostics.md` | 排查问题、取证据、改日志/崩溃报告/探针 | 运行日志与导出判据 · 崩溃三通道 · 写盘队列与堆归因 · 应用内探针 |
 
 **常驻总则（不下沉）**：
@@ -91,6 +92,7 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 - **门**：必须能失败，判据要能区分两态——量真实像素的几何约束走 `VideoBadgeLayoutTest`（`leftEdgesAlign` 锁两条左边缘 <1dp、`stripGapStaysTight` 锁 2~6dp 间隙），行/位判定走 `DetachedBadgeRowTest`（改回旧形态实测 73px 红）；「纵向范围相交」分不出「同一行」与「上下两行」，必须用纵向**中心距**。提示**时长**归 `GestureFlashLifetimeTest`（手势中常显、抬手后延时收、一次性提示三个时刻）。
 - **手势类改动必须补端到端门**：源码字符串扫描只能证明「参数传了」，证不了「手势真的会调到它」。`GestureBrightnessE2ETest` 用真实 `VideoPane` + 左半屏竖滑断言回调被调用，并带**右半屏音量对照组**（区分装置坏了与分支坏了）。装置坑两条：假 `Player` 要让 `getApplicationLooper()` 返回主 Looper（否则 `PlayerView.setPlayer` 抛 IllegalArgumentException）；测试根 Box 必须限成视频 pane 的真实高度（16:9），用全屏高度时 `0.8*height` 落到 pane 外、手势收不到事件。
 - 不新增「只出图、零断言」的 `@Test`；不要把能机器判的约束只写在注释里，也不要用源码扫描替代编译器能强制的（漏传必传参数 → 编译失败）。
+- **同类缺陷的处置要落成门**：清点出同一模式的多个实例后 → 回答「这一类能否变成机器判据」；能 → 配一枚能区分两态的门；不能 → 写明为什么只能人工核、以及人工核的判据。既不落门又不写理由 → 不得当作已处理。
 - 源码字符串扫描门只留编译器管不到的：接线是否传参（`BrightnessWiringTest`/`GestureSettingsWiringTest`）、同一判定是否只有一份实现（`VideoOverlayPolicyResolveTest`）、透传参数有没有被加回默认值（`GesturePlumbingTest`——参数无默认值时漏传必然编译失败，门只为消灭「有默认值 → 静默拿默认值」那一态）。
 - **反向验证必须确认测试真的跑了**：看 `app/build/test-results/.../TEST-*.xml` 里的 `<failure message=…>` 是否为自己那条断言，`BUILD FAILED` 也可能是编译错。**别用 `git checkout <file>` 还原实验用的临时改动**（会丢掉该文件正在做的真实改动），用 `cp` 备份/还原。
 - **无真机时的离线视觉通道**：Roborazzi（Robolectric NATIVE 图形）能把 Compose 组件真渲染成 png（`app/src/testDebug/.../ControlPanelLayoutTest.kt`，含 390dp/320dp 两档）；非 Compose 依赖要用 `Proxy` 造一个假 `Player`（只读 id/角色/元数据）挡掉。改面板结构/字号/间距后先在这里出图比，不必装包。
@@ -101,9 +103,9 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 
 - **版本唯一真源**：`gradle/libs.versions.toml`；改依赖先改它，不在 `build.gradle.kts` 写死版本。技术栈版本号见 §1 表格，本节点名坐标与约束。
 - **Compose Material 3**：版本见 §1 表格与 `gradle/libs.versions.toml`，不重复。
-- **Media3**（`media3-exoplayer` / `media3-ui`）：软硬解机制与 `DecoderMode` 见 §3「播放与同步 → 解码方式」。
+- **Media3**（`media3-exoplayer` / `media3-ui` / `media3-session` / `media3-inspector-frame`）：软硬解机制与 `DecoderMode` 见 §3「播放与同步 → 解码方式」。
 - **测试依赖**：JUnit + Robolectric + Roborazzi + `androidx.compose.ui:ui-test-junit4`（详见 §6）。
-- **无第三方服务**：manifest 零 `uses-permission`、无 INTERNET 权限（不联网、不上传、无分析后端，见 §1「明确不做」）。
+- **权限与服务**：manifest 声明 7 条 `uses-permission`（`READ_MEDIA_VIDEO`、`READ_MEDIA_VISUAL_USER_SELECTED`、`READ_EXTERNAL_STORAGE`（`maxSdkVersion=32`）、`MANAGE_EXTERNAL_STORAGE`、`POST_NOTIFICATIONS`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`），另把 `ACCESS_NETWORK_STATE` 以 `tools:node="remove"` 显式移除；`WAKE_LOCK` **不由本文件声明、而是 media3-session 合并带入**（后台播放 `setWakeMode(C.WAKE_MODE_LOCAL)` 需要它，刻意保留）—— 故 APK 的合并清单为 9 条 = 这 7 条 + media3-session 的 `WAKE_LOCK` + androidx 自动生成的 `com.guanlan.compare.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`（自授权、无新增能力，源码里 0 处声明）；服务两个 —— `PlaybackService`（`foregroundServiceType="mediaPlayback"`、`exported=false`）与 `ThumbnailService`（`process=":thumb"`）。**无 INTERNET 权限**：不联网、不上传、无分析后端（见 §1「明确不做」）仍成立。
 - **文档来源**：Android 官方 Compose Material 3 文档为基线；产品语义档案在 MindOS `🚀 项目/产品/VideoCompare/`。
 
 ## 8. 项目特有工作流
@@ -136,5 +138,5 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 ## 10. 目录级规则
 
 根目录 `AGENTS.md` 是**唯一常驻**文件；子目录**不新建** `AGENTS.md`（本项目统一走本文件 + §3/§4 索引 + 按需读的下沉明细）。
-`docs/rules-playback.md`、`docs/rules-ui.md`、`docs/rules-diagnostics.md`、`docs/rules-build.md` 是**下沉明细**（按需读、不进常驻预算），由本文件 §3/§4 的索引表点名；新增下沉文件必须在索引表登记，并把 `tools/agents_doc_check.sh` 的 `DOCS` 数组同步（否则拆出去的一半无人校验）。
+`docs/rules-playback.md`、`docs/rules-ui.md`、`docs/rules-player.md`、`docs/rules-diagnostics.md`、`docs/rules-build.md` 是**下沉明细**（按需读、不进常驻预算），由本文件 §3/§4 的索引表点名；新增下沉文件必须在索引表登记，并把 `tools/agents_doc_check.sh` 的 `DOCS` 数组同步（否则拆出去的一半无人校验）。
 不为「更细一点」而拆分——同一事实只在一处写（见 §8）。

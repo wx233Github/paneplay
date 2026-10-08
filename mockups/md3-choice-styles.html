@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>观澜 · MD3 选择样式一览（24 种）</title>
+<style>
+  /* token 照项目现有原型（M3 baseline）；本页只做「有哪些选择样式」的对照，不决定架构 */
+  :root{
+    --primary:#6750A4; --on-primary:#FFFFFF;
+    --primary-container:#EADDFF; --on-primary-container:#21005D;
+    --secondary-container:#E8DEF8; --on-secondary-container:#1D192B;
+    --tertiary-container:#FFD8E4; --on-tertiary-container:#31111D;
+    --surface:#FEF7FF; --surface-lowest:#FFFFFF; --surface-low:#F7F2FA;
+    --surface-high:#ECE6F0; --surface-highest:#E6E0E9;
+    --on-surface:#1D1B20; --on-surface-var:#49454F;
+    --outline:#79747E; --outline-var:#CAC4D0;
+    --scrim:rgba(0,0,0,.32);
+    --t:160ms cubic-bezier(.4,0,.2,1);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:22px 20px 60px;background:var(--surface);color:var(--on-surface);
+       font:14px/1.55 -apple-system,"Noto Sans CJK SC","PingFang SC",system-ui,sans-serif}
+  h1{font-size:20px;margin:0 0 6px}
+  h2{font-size:15px;margin:30px 0 4px;padding-top:14px;border-top:1px solid var(--outline-var)}
+  h2 .n{color:var(--on-surface-var);font-weight:400;font-size:13px}
+  .lead{color:var(--on-surface-var);font-size:12.5px;margin:0 0 4px}
+  code{background:var(--surface-high);border-radius:4px;padding:1px 5px;font-size:11.5px;
+       font-family:ui-monospace,"SF Mono",Menlo,monospace}
+  .spec{background:var(--surface-low);border:1px solid var(--outline-var);border-radius:12px;
+        padding:12px 14px;margin:14px 0 6px;font-size:12.5px}
+  .spec b{color:var(--on-surface)}
+  .spec ul{margin:6px 0 0;padding-left:18px}
+  .spec li{margin:2px 0}
+
+  .grid{display:flex;flex-wrap:wrap;gap:16px;margin-top:14px}
+  .card{width:352px;background:var(--surface-lowest);border:1px solid var(--outline-var);
+        border-radius:14px;padding:12px 13px 15px}
+  .card > h3{font-size:14px;margin:0 0 2px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .cls{font-size:11px;color:var(--on-surface-var);font-family:ui-monospace,Menlo,monospace;
+       display:block;margin:1px 0 8px;word-break:break-all}
+  .use{font-size:11.5px;color:var(--on-surface-var);margin:0 0 11px}
+  .badge{font-size:10.5px;border-radius:999px;padding:1px 8px;white-space:nowrap;font-weight:600}
+  .b-use{background:var(--primary-container);color:var(--on-primary-container)}
+  .b-allow{background:var(--secondary-container);color:var(--on-secondary-container)}
+  .b-ban{background:#F9DEDC;color:#410E0B}
+  .demo{background:var(--surface-low);border-radius:10px;padding:12px;display:flex;
+        flex-wrap:wrap;gap:8px;align-items:center}
+  .demo.stack{flex-direction:column;align-items:stretch;gap:0}
+  .demo.dark{background:var(--surface-highest)}
+  .note{font-size:11px;color:var(--on-surface-var);margin:9px 0 0}
+
+  /* ── 选择件 ── */
+  .pill{border:0;border-radius:16px;height:40px;padding:0 15px;font:inherit;font-size:13.5px;
+        background:var(--surface-highest);color:var(--on-surface-var);cursor:pointer;transition:var(--t)}
+  .pill.on{background:var(--primary-container);color:var(--on-primary-container);font-weight:600}
+  .block{border:0;border-radius:16px;height:44px;padding:0 18px;font:inherit;font-size:13.5px;
+         background:var(--surface-lowest);color:var(--surface-lowest);cursor:pointer;position:relative}
+  .block span{position:relative;z-index:1}
+  .block{color:var(--on-surface-var)}
+  .block.on{background:var(--primary-container);color:var(--on-primary-container);font-weight:600}
+
+  .chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;
+        border:1px solid var(--outline);background:transparent;color:var(--on-surface-var);
+        font-size:12.5px;cursor:pointer}
+  .chip.on{background:var(--secondary-container);color:var(--on-secondary-container);border-color:transparent}
+  .chip .x{font-size:13px;color:var(--on-surface-var);opacity:.9}
+  .chip.banned{border-style:dashed}
+
+  .seg{display:inline-flex;border:1px solid var(--outline);border-radius:999px;overflow:hidden}
+  .seg button{border:0;background:transparent;font:inherit;font-size:12.5px;padding:0 14px;height:38px;
+              color:var(--on-surface);cursor:pointer}
+  .seg button + button{border-left:1px solid var(--outline)}
+  .seg button.on{background:var(--secondary-container);color:var(--on-secondary-container);font-weight:600}
+
+  .iconbtn{width:40px;height:40px;border-radius:20px;border:0;background:transparent;color:var(--on-surface-var);
+           font-size:16px;cursor:pointer}
+  .iconbtn.tonal{background:var(--secondary-container);color:var(--on-secondary-container)}
+  .iconbtn.filled{background:var(--primary);color:var(--on-primary)}
+  .iconbtn.on{background:var(--primary-container);color:var(--on-primary-container)}
+
+  .row{display:flex;align-items:center;gap:10px;padding:11px 12px;background:var(--surface-lowest);
+       border-bottom:1px solid var(--outline-var)}
+  .row:last-child{border-bottom:0}
+  .row .txt{flex:1;min-width:0}
+  .row .t{font-size:13.5px}
+  .row .s{font-size:11.5px;color:var(--on-surface-var)}
+  .radio{width:19px;height:19px;border-radius:50%;border:2px solid var(--on-surface-var);flex:0 0 auto}
+  .radio.on{border-color:var(--primary);background:var(--primary);
+            box-shadow:inset 0 0 0 3.5px var(--surface-lowest)}
+  .cb{width:18px;height:18px;border-radius:3px;border:2px solid var(--on-surface-var);flex:0 0 auto}
+  .cb.on{background:var(--primary);border-color:var(--primary);
+         box-shadow:inset 0 0 0 2px var(--surface-lowest)}
+
+  .sw{width:48px;height:28px;border-radius:999px;background:var(--surface-highest);
+      border:2px solid var(--outline);position:relative;flex:0 0 auto}
+  .sw i{position:absolute;left:3px;top:50%;transform:translateY(-50%);width:16px;height:16px;
+        border-radius:50%;background:var(--outline)}
+  .sw.on{background:var(--primary);border-color:var(--primary)}
+  .sw.on i{left:auto;right:3px;width:22px;height:22px;background:var(--on-primary)}
+
+  .menu{background:var(--surface-high);border-radius:8px;padding:6px 0;min-width:180px;
+        box-shadow:0 2px 8px rgba(0,0,0,.16)}
+  .menu div{padding:11px 14px;font-size:13.5px}
+  .menu div.sel{background:var(--surface-highest);font-weight:600}
+
+  .phone{width:240px;background:var(--surface);border:1px solid var(--outline-var);border-radius:16px;
+         overflow:hidden;position:relative;padding-bottom:0}
+  .phone .body{padding:0}
+  .phone .dim{position:absolute;inset:0;background:var(--scrim)}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:var(--surface-low);border-radius:20px 20px 0 0;
+         padding:14px 16px 18px}
+  .sheet .grab{width:32px;height:4px;border-radius:2px;background:var(--outline-var);margin:0 auto 12px}
+  .sheet .h{font-size:14px;font-weight:600;margin-bottom:10px}
+  .dlg{background:var(--surface-high);border-radius:26px;padding:18px;width:264px;margin:auto}
+  .dlg .h{font-size:15px;font-weight:600;margin-bottom:10px}
+  .dlg .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+  .dlg button{border:0;background:transparent;color:var(--primary);font:inherit;font-size:13.5px;
+              font-weight:600;padding:8px 10px;cursor:pointer}
+
+  .nav{display:flex;background:var(--surface-high);border-radius:0 0 12px 12px;overflow:hidden}
+  .nav div{flex:1;text-align:center;padding:9px 0 13px;font-size:11.5px;color:var(--on-surface-var)}
+  .nav div .ic{display:block;font-size:17px;margin-bottom:2px}
+  .nav div.on{color:var(--on-secondary-container)}
+  .nav div.on .pillbg{display:inline-block;background:var(--secondary-container);border-radius:999px;
+                      padding:3px 16px;margin-bottom:2px}
+
+  .tabs{display:flex;border-bottom:1px solid var(--outline-var)}
+  .tabs div{flex:1;text-align:center;padding:12px 0 10px;font-size:13px;color:var(--on-surface-var);
+            position:relative}
+  .tabs div.on{color:var(--primary);font-weight:600}
+  .tabs div.on::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:3px;
+                      border-radius:3px 3px 0 0;background:var(--primary)}
+
+  .slider{position:relative;height:20px;flex:1;min-width:150px}
+  .slider .track{position:absolute;top:8px;left:0;right:0;height:4px;border-radius:2px;background:var(--surface-highest)}
+  .slider .fill{position:absolute;top:8px;left:0;width:62%;height:4px;border-radius:2px;background:var(--primary)}
+  .slider .knob{position:absolute;top:0;left:62%;transform:translateX(-50%);width:20px;height:20px;
+                border-radius:50%;background:var(--primary);box-shadow:0 0 0 6px rgba(103,80,164,.12)}
+  .range .fill{left:22%;width:52%;background:var(--primary)}
+  .range .knob.a{left:22%} .range .knob.b{left:74%}
+
+  .stepper{display:inline-flex;align-items:center;gap:10px}
+  .stepper .v{font-size:14px;min-width:48px;text-align:center}
+  .stepper button{width:34px;height:34px;border-radius:17px;border:1px solid var(--outline);
+                  background:transparent;font-size:16px;cursor:pointer;color:var(--on-surface)}
+
+  .badgepill{background:rgba(0,0,0,.55);color:#fff;border-radius:999px;font-size:11.5px;padding:3px 9px}
+  .cap{font-size:11px;color:var(--on-surface-var);margin:8px 0 0}
+  .kbd{font-size:11px;color:var(--on-surface-var)}
+</style>
+</head>
+<body>
+
+<h1>MD3 选择样式一览 —— 24 种</h1>
+<p class="lead">把「让用户在若干项里挑」这件事在 Material 3 里的全部承载形态摆出来对照：
+<b>当前项目在用的</b>、<b>允许但还没用的</b>、<b>本项目禁用的</b>三组。每张卡都标注了官方类名，方便对着官方文档核。</p>
+
+<div class="spec">
+  <b>本页规格（探索物）</b>
+  <ul>
+    <li><b>数量</b>：24 种（A 组 15 种在用／B 组 5 种允许未用／C 组 4 种禁用）</li>
+    <li><b>画布</b>：单卡 352px，手机档 390dp 视口下两列；涉及弹层的卡内嵌 240px 手机框</li>
+    <li><b>格式</b>：单文件 HTML、内联 CSS、<b>零 JS</b>；画的是静态形态，交互语义以 Compose 实现为准</li>
+    <li><b>硬约束</b>：① 组件优先用稳定 M3，禁造低配仿制品；② 本项目 <b>禁用</b>
+        <code>SingleChoiceSegmentedButtonRow</code>/<code>SegmentedButton</code>/<code>FilterChip</code>；
+        ③ 选择器统一走 <code>ChoicePill</code>/<code>ChoiceBlock</code>；④ 铺在视频画面上的按钮禁默认涟漪；
+        ⑤ 一行内的控件不得随值出现/消失（不可用只能 <code>enabled=false</code>）</li>
+    <li><b>token</b>：M3 baseline（与项目现有原型同一套 CSS 变量），业务组件不散落 raw hex</li>
+  </ul>
+</div>
+
+<!-- ══════════ A 组：当前项目在用 ══════════ -->
+<h2>A 组 · 本项目当前在用 <span class="n">（15 种，含"当前默认"）</span></h2>
+
+<div class="grid">
+
+  <div class="card">
+    <h3>1 · 胶囊单选组 <span class="badge b-use">当前默认</span></h3>
+    <span class="cls">ChoicePillGroup / ChoicePillItem（项目自有，ui/theme/ChoicePill.kt）</span>
+    <p class="use">用途：<b>分段选择的替代品</b>——本项目禁用 <code>SegmentedButton</code> 后由它承担。
+      独立 16dp 圆角胶囊、裸排无外层底槽、彼此 4dp、高 40dp。</p>
+    <div class="demo">
+      <button class="pill on">跟随</button>
+      <button class="pill">浅色</button>
+      <button class="pill">深色</button>
+    </div>
+    <p class="note">未选中也要有底片（<code>surfaceContainerHighest</code>），靠选中填 <code>primaryContainer</code> 区分。</p>
+  </div>
+
+  <div class="card">
+    <h3>2 · 块状单选 <span class="badge b-use">在用</span></h3>
+    <span class="cls">ChoiceBlock（项目自有）</span>
+    <p class="use">用途：<b>选项直接坐在弹窗体面上</b>时用。底片取与窗体同色，因此必须靠选中填色区分，
+      不能靠底片深浅。</p>
+    <div class="demo dark">
+      <button class="block on"><span>跟随系统</span></button>
+      <button class="block"><span>浅色</span></button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>3 · 横滚单选行 <span class="badge b-use">在用</span></h3>
+    <span class="cls">ChoiceScrollRow + ScrollFadeBox / Modifier.scrollFadeMask</span>
+    <p class="use">用途：选项多于一行放得下时。<b>左右两侧都要渐隐</b>，方向相反；
+      横滚里必须 <code>distribute=false</code> + <code>itemMinWidth</code>，否则无限宽约束下 <code>weight</code> 恒 0 会缩成细条。</p>
+    <div class="demo" style="position:relative;flex-wrap:nowrap;overflow:hidden">
+      <button class="pill on">跟随</button><button class="pill">浅色</button>
+      <button class="pill">奶油</button><button class="pill">深色</button><button class="pill">纯黑</button>
+      <span style="position:absolute;right:0;top:0;bottom:0;width:36px;
+                   background:linear-gradient(to right,transparent,var(--surface-low))"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>4 · 已选项胶囊（带 ✕） <span class="badge b-use">在用</span></h3>
+    <span class="cls">InputChip</span>
+    <p class="use">用途：<b>选择栏里列出已选的视频</b>，点 ✕ 单独移除。已选项跨搜索/筛选仍然可见，
+      就是靠它（映射的是全量库，不是过滤后的列表）。</p>
+    <div class="demo">
+      <span class="chip on">参考_4K.mp4 <span class="x">✕</span></span>
+      <span class="chip on">超分_x2.mp4 <span class="x">✕</span></span>
+      <span class="chip on">补帧_60fps.mp4 <span class="x">✕</span></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>5 · 图标按钮切换组 <span class="badge b-use">在用</span></h3>
+    <span class="cls">IconButton / FilledIconButton / FilledTonalIconButton / IconToggleButton</span>
+    <p class="use">用途：<b>列表 ↔ 网格</b>这类二元切换、顶栏动作。四态：普通、tonal、filled、选中。</p>
+    <div class="demo">
+      <button class="iconbtn">☰</button>
+      <button class="iconbtn on">▦</button>
+      <button class="iconbtn tonal">⇅</button>
+      <button class="iconbtn filled">＋</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>6 · 锚点下拉单选 <span class="badge b-use">在用</span></h3>
+    <span class="cls">DropdownMenu / DropdownMenuItem</span>
+    <p class="use">用途：顶栏 ⋮ 溢出菜单、排序/内容模式选择。<b>锚在触发件上</b>，选中项打底强调。</p>
+    <div class="demo">
+      <div class="menu">
+        <div class="sel">日期（新→旧） ✓</div>
+        <div>名称 A→Z</div>
+        <div>体积（大→小）</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>7 · 常显下拉框 <span class="badge b-use">在用</span></h3>
+    <span class="cls">ExposedDropdownMenuBox + MenuAnchorType</span>
+    <p class="use">用途：控制面板里「参考路切换」那种<b>要一直看得见当前值</b>的下拉（不是点开才知道）。</p>
+    <div class="demo">
+      <div class="row" style="border-radius:8px;border:1px solid var(--outline-var)">
+        <div class="txt"><div class="t">参考路</div><div class="s">video-1（REF）</div></div>
+        <span style="color:var(--on-surface-var)">▾</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>8 · <b>底部弹层</b>承载选项 <span class="badge b-use">在用</span></h3>
+    <span class="cls">ModalBottomSheet</span>
+    <p class="use">用途：项目行的「重命名／删除」、<b>图三的视频信息面板</b>（已定为底部弹层）。
+      选项跟着拇指走，是手机上最顺的选项承载。</p>
+    <div class="demo" style="background:var(--surface-highest);padding:0;justify-content:center">
+      <div class="phone">
+        <div class="body">
+          <div class="row"><div class="txt"><div class="t">REF_4K.mp4</div><div class="s">1018.1MB · 2024/3/16</div></div></div>
+          <div class="row"><div class="txt"><div class="t">UP_2x.mp4</div><div class="s">812.4MB · 2024/3/16</div></div></div>
+        </div>
+        <div class="dim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="h">视频信息</div>
+          <div class="row" style="background:transparent;border-bottom:0;padding:8px 0">
+            <div class="txt"><div class="t">编解码器</div><div class="s">H.265 / HEVC</div></div>
+          </div>
+          <div class="row" style="background:transparent;border-bottom:0;padding:8px 0">
+            <div class="txt"><div class="t">帧率 · 比特率</div><div class="s">54.809 fps · 50 Mbps</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>9 · 对话框承载选项 <span class="badge b-use">在用</span></h3>
+    <span class="cls">AlertDialog / BasicAlertDialog</span>
+    <p class="use">用途：<b>重命名、删除确认</b>这类必须打断的选择。选项少、后果重时才用。</p>
+    <div class="demo" style="background:var(--surface-highest)">
+      <div class="dlg">
+        <div class="h">重命名会话</div>
+        <div class="row" style="border-radius:6px;padding:8px 10px"><div class="txt"><div class="t">参考_4K</div></div></div>
+        <div class="actions"><button>取消</button><button>确定</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>10 · 底栏 tab <span class="badge b-use">在用</span></h3>
+    <span class="cls">NavigationBar / NavigationBarItem</span>
+    <p class="use">用途：首页两 tab（<b>视频 / 最近播放</b>）。底栏共三档：本形态是 MD3 档，
+      另两档是毛玻璃/液态玻璃胶囊（<code>GlassCapsuleBar</code>）。</p>
+    <div class="demo" style="padding:0">
+      <div class="nav" style="width:100%">
+        <div class="on"><span class="pillbg">▤</span><span>视频</span></div>
+        <div><span class="ic">◷</span><span>最近播放</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>11 · 开关行 <span class="badge b-use">在用</span></h3>
+    <span class="cls">Switch</span>
+    <p class="use">用途：布尔项（索引隐藏目录、忽略 .nomedia、返回预测…）。
+      <b>行内控件不得随值出现/消失</b>，不可用只用 <code>enabled=false</code>。</p>
+    <div class="demo stack">
+      <div class="row"><div class="txt"><div class="t">隐藏文件/目录</div></div><div class="sw on"><i></i></div></div>
+      <div class="row"><div class="txt"><div class="t">忽略 .nomedia 目录</div></div><div class="sw"><i></i></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>12 · 单值滑杆 <span class="badge b-use">在用</span></h3>
+    <span class="cls">Slider</span>
+    <p class="use">用途：速度、双击间隔、工具栏音量/亮度。<b>拖动中要能让进度条回写放行</b>，否则滑块会被拽回去。</p>
+    <div class="demo">
+      <div class="slider"><div class="track"></div><div class="fill"></div><div class="knob"></div></div>
+      <span class="cap" style="margin:0">1.5x</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>13 · 区间滑杆 <span class="badge b-use">在用</span></h3>
+    <span class="cls">RangeSlider</span>
+    <p class="use">用途：A-B 循环、可接受漂移区间。两个把手，语义是「一段范围」而非一个值。</p>
+    <div class="demo">
+      <div class="slider range"><div class="track"></div><div class="fill"></div>
+        <div class="knob a"></div><div class="knob b"></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>14 · 单选行（二级页） <span class="badge b-use">在用</span></h3>
+    <span class="cls">RadioButton + Row / ListItem</span>
+    <p class="use">用途：设置二级页里选项多、需要每项带说明时。<b>与胶囊组的分工</b>：项少用胶囊，
+      项多/要说明文字用单选行。</p>
+    <div class="demo stack">
+      <div class="row"><div class="radio on"></div><div class="txt"><div class="t">硬解优先</div><div class="s">自动回落软解</div></div></div>
+      <div class="row"><div class="radio"></div><div class="txt"><div class="t">仅软解</div><div class="s">兼容性最好，耗电</div></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>15 · 多选行 <span class="badge b-use">在用</span></h3>
+    <span class="cls">Checkbox + Row</span>
+    <p class="use">用途：可同时开多项（如「显示字段」的 7 个开关）。
+      与单选的区别必须一眼可辨——圆点 vs 方块。</p>
+    <div class="demo stack">
+      <div class="row"><div class="cb on"></div><div class="txt"><div class="t">视频时长</div></div></div>
+      <div class="row"><div class="cb on"></div><div class="txt"><div class="t">文件夹路径</div></div></div>
+      <div class="row"><div class="cb"></div><div class="txt"><div class="t">扩展名</div></div></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ══════════ B 组：允许但还没用 ══════════ -->
+<h2>B 组 · M3 有、本项目允许但还没用 <span class="n">（5 种）</span></h2>
+
+<div class="grid">
+
+  <div class="card">
+    <h3>16 · 顶栏 tab <span class="badge b-allow">允许未用</span></h3>
+    <span class="cls">PrimaryTabRow / SecondaryTabRow</span>
+    <p class="use">用途：同一页内的<b>平级分区</b>切换。首页现在用底栏 tab，顶栏 tab 留给「一页里再分区」的场景。</p>
+    <div class="demo stack">
+      <div class="tabs"><div class="on">文件</div><div>视频轨道</div><div>音频</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>17 · 步进器（−/值/＋） <span class="badge b-allow">允许未用</span></h3>
+    <span class="cls">IconButton ×2 + Text（图二的「布局缩放」形态）</span>
+    <p class="use">用途：<b>离散档位</b>微调（缩放百分比、列数）。图二里是 <code>100% ⊖ ⊕ ⟳</code>。
+      本项目<b>不做网格缩放</b>，故暂无用例。</p>
+    <div class="demo">
+      <div class="stepper">
+        <span class="v">100%</span>
+        <button>⊖</button><button>⊕</button><button>⟳</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>18 · 设置行（三行式） <span class="badge b-allow">允许未用</span></h3>
+    <span class="cls">ListItem（headline / supporting / trailing）</span>
+    <p class="use">用途：设置页标准行——标题 + 副标题 + 行尾控件。本项目现在用自绘 <code>Surface</code> 段行，
+      要更规范可换它。</p>
+    <div class="demo stack">
+      <div class="row"><div class="txt"><div class="t">后台播放通知</div><div class="s">未开启：通知栏里看不到它</div></div>
+        <span style="color:var(--primary);font-size:13px;font-weight:600">去开启</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>19 · 长按上下文菜单 <span class="badge b-allow">允许未用</span></h3>
+    <span class="cls">DropdownMenu（锚在长按点）</span>
+    <p class="use">用途：桌面式右键菜单。<b>本项目长按已定给"进选择态"</b>（图三的信息键在选择态顶栏），
+      故此形态暂无入口。</p>
+    <div class="demo">
+      <div class="menu" style="min-width:150px">
+        <div>重命名</div><div>删除</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>20 · 状态胶囊（非选择） <span class="badge b-allow">允许未用</span></h3>
+    <span class="cls">Badge / 自绘读数胶囊</span>
+    <p class="use">用途：<b>只展示不可点</b>的读数（分辨率 · 漂移、缩放 N.Nx、倍速 2x）。
+      列在这里是为了和"可点胶囊"划清界限——两者外观接近、语义完全不同。</p>
+    <div class="demo">
+      <span class="badgepill">2560×1440 · 漂移 12ms</span>
+      <span class="badgepill">缩放 1.8x</span>
+      <span class="badgepill">2x</span>
+    </div>
+  </div>
+
+</div>
+
+<!-- ══════════ C 组：本项目禁用 ══════════ -->
+<h2>C 组 · 本项目禁用 <span class="n">（4 种，附理由，列出来是为了别再加回来）</span></h2>
+
+<div class="grid">
+
+  <div class="card">
+    <h3>21 · 分段按钮（单选） <span class="badge b-ban">禁用</span></h3>
+    <span class="cls">SingleChoiceSegmentedButtonRow</span>
+    <p class="use">理由：与项目既有的 <code>ChoicePillGroup</code> 同义重复，两套并存迟早不一致。
+      <b>替代</b>：胶囊单选组（第 1 张卡）。</p>
+    <div class="demo">
+      <div class="seg" style="opacity:.55">
+        <button class="on">列表</button><button>网格</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>22 · 分段按钮（多选） <span class="badge b-ban">禁用</span></h3>
+    <span class="cls">MultiChoiceSegmentedButtonRow</span>
+    <p class="use">理由同上。<b>替代</b>：多选行（第 15 张）或块状单选（第 2 张）。</p>
+    <div class="demo">
+      <div class="seg" style="opacity:.55">
+        <button class="on">时长</button><button class="on">路径</button><button>大小</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>23 · 筛选小片 <span class="badge b-ban">禁用</span></h3>
+    <span class="cls">FilterChip / ElevatedFilterChip</span>
+    <p class="use">理由：与胶囊组外观相近、语义模糊（筛选 vs 选择），项目统一走胶囊/块状两件套。</p>
+    <div class="demo">
+      <span class="chip banned" style="opacity:.55">☑ HDR</span>
+      <span class="chip banned" style="opacity:.55">☐ 竖屏</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>24 · 辅助/建议小片 <span class="badge b-ban">禁用</span></h3>
+    <span class="cls">AssistChip / SuggestionChip</span>
+    <p class="use">理由：本项目没有"智能建议"这类场景，加进来只是多一种长得像选择件的装饰。
+      <b>要动作</b>就用按钮，<b>要选择</b>就用胶囊。</p>
+    <div class="demo">
+      <span class="chip banned" style="opacity:.55">✨ 建议倍速</span>
+      <span class="chip banned" style="opacity:.55">↻ 重新加载</span>
+    </div>
+  </div>
+
+</div>
+
+<p class="cap" style="margin-top:28px">
+  说明：以上为静态形态对照，不代表任何一项已进入实现。C 组四项是<b>本项目明确禁用</b>的，摆在这里只为让"为什么不用它"有据可查。
+</p>
+
+</body>
+</html>
