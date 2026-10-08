@@ -1,6 +1,5 @@
 package com.guanlan.compare.playback
 
-import android.content.Context
 
 /**
  * 视频表面手势开关（参考主流播放器的手势清单，设置页可收纳分组里逐项开关）。

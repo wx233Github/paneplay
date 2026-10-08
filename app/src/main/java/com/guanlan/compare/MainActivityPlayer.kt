@@ -9,7 +9,6 @@ import com.guanlan.compare.feature.player.PlaybackService
 import com.guanlan.compare.media.VideoMetadataReader
 import com.guanlan.compare.session.RecentVideo
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

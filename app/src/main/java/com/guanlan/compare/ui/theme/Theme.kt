@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import kotlin.math.pow
 import com.materialkolor.ktx.animateColorScheme
 
 /**

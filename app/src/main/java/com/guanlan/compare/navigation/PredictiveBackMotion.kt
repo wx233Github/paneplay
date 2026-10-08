@@ -1,6 +1,5 @@
 package com.guanlan.compare.navigation
 
-import kotlin.math.min
 
 /**
  * 返回预测动效参数单一真源。

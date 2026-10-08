@@ -3,7 +3,6 @@ package com.guanlan.compare.media
 import android.content.Context
 import android.content.res.AssetFileDescriptor
 import android.media.MediaCodecList
-import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri

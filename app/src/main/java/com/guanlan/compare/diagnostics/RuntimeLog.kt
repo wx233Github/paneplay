@@ -7,7 +7,6 @@ import java.util.ArrayDeque
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 
 /**
  * 运行日志：内存环形缓冲 + 异步落盘双份。

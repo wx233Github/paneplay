@@ -2,7 +2,6 @@ package com.guanlan.compare.feature.home
 
 import android.content.SharedPreferences
 import com.guanlan.compare.media.library.VideoSort
-import com.guanlan.compare.media.library.VideoSortField
 
 /**
  * 视频库的排列方式（**布局**）。缺省**列表**（用户口径：默认以列表显示，样式照视频列表截图）。
