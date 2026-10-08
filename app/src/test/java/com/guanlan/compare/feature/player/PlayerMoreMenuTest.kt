@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.performTouchInput
 import com.guanlan.compare.media.VideoMetadata
 import com.guanlan.compare.playback.GestureSettings
 import com.guanlan.compare.ui.theme.VideoCompareTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,7 +86,12 @@ class PlayerMoreMenuTest {
         // 而不是片名本身 —— 后者会撞上「找到 3 个节点」
         composeRule.onNodeWithText("文件名").assertIsDisplayed()
         // 菜单必须已经关掉：两层弹层叠着会互相抢返回键
-        composeRule.onNodeWithText("视频信息").assertDoesNotExist()
+        // 面板页的顶栏标题现在也叫「视频信息」，所以判据从「不存在」改成「**恰好一处**」：
+        // 菜单关掉、只剩面板那一处就是原来的意思（叠加会出现两处）。
+        assertEquals(
+            1,
+            composeRule.onAllNodesWithText("视频信息").fetchSemanticsNodes().size,
+        )
         // 播放器为 null 且没有元数据 → 落到失败态文案，而不是画一片空白
         composeRule.onNodeWithText("读不到轨道信息").assertIsDisplayed()
     }
