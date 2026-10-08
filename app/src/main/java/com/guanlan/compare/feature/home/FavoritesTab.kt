@@ -6,10 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.PredictiveBackHandler
 import com.guanlan.compare.navigation.PredictiveBackMotion
 import com.guanlan.compare.ui.gesture.blockPointerFallThrough
+import com.guanlan.compare.ui.theme.DrillScrimMaxAlpha
 import com.guanlan.compare.ui.theme.rememberReducedMotion
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -190,13 +192,16 @@ internal fun FavoritesTab(
     LibraryContentFrame {
         Box(Modifier.fillMaxSize()) {
             // 根级在底：随进度左移一个视差比例（只挪一小段，不是整屏移出）
-            Box(
-                Modifier.fillMaxSize().graphicsLayer {
-                    translationX = -drillProgress.floatValue * size.width *
-                        PredictiveBackMotion.BACKGROUND_PARALLAX_FACTOR
-                },
-            ) {
+            // 与视频文件夹同一套推入式：**旧层不动**，只按进度压一层暗化（见 VideoLibraryTab 的说明）
+            Box(Modifier.fillMaxSize()) {
                 level(null)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Color.Black.copy(alpha = DrillScrimMaxAlpha * drillProgress.floatValue),
+                        ),
+                )
             }
             openedFolderId?.let { opened ->
                 Box(

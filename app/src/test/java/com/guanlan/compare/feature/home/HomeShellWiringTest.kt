@@ -38,9 +38,11 @@ class HomeShellWiringTest {
         val code = stripComments(library)
 
         assertTrue(
-            "总览与文件夹内容都要按 folderProgress 位移",
-            code.contains("translationX = -folderProgress.floatValue * size.width") &&
-                code.contains("translationX = (1f - folderProgress.floatValue) * size.width"),
+            "推入式：**只有文件夹内容层**按 folderProgress 从右滑入（总览不动、改为压暗化）——\n" +
+                "两层都在动会让眼睛找不到「谁在动」，真机反馈「不丝滑」就是这条",
+            code.contains("translationX = (1f - folderProgress.floatValue) * size.width") &&
+                !code.contains("translationX = -folderProgress.floatValue * size.width") &&
+                code.contains("DrillScrimMaxAlpha * folderProgress.floatValue"),
         )
         assertTrue(
             "预测返回与普通返回必须互斥（同一发返回被两处处理会退两层）",
@@ -536,6 +538,13 @@ class HomeShellWiringTest {
         val treeCode = stripComments(tree)
 
         assertTrue(
+            "tab 内容切换要带方向感：走 `AnimatedContent` + `rememberContentShiftSpec`\n" +
+                "（`Crossfade` 表达不了方向；方向由 tab 序号决定，与底栏选中块的滑入同源）",
+            code.contains("AnimatedContent(") && code.contains("rememberContentShiftSpec()") &&
+                motionCode.contains("internal val ContentShiftSpec") &&
+                motionCode.contains("if (rememberReducedMotion()) snap() else ContentShiftSpec"),
+        )
+        assertTrue(
             "同级内容切换的规格只能在 Motion.kt 里定义（运动唯一真源）",
             motionCode.contains("internal val ContentSwitchFadeSpec") &&
                 motionCode.contains("internal fun rememberContentSwitchSpec()"),
@@ -556,7 +565,9 @@ class HomeShellWiringTest {
         assertEquals(
             "五处（tab / 顶栏 / 停靠底栏 / 悬浮底栏 / 浏览模式）都要用同一枚减动效感知规格",
             5,
-            Regex("animationSpec = rememberContentSwitchSpec\\(\\)").findAll(code + lib).count(),
+            // 按**调用**计数而不是按 `animationSpec = ` 前缀：tab 那处规格必须在组合期取好
+            // 再交给 `AnimatedContent` 的 `transitionSpec`（那个 lambda 不是 @Composable）。
+            Regex("rememberContentSwitchSpec\\(\\)").findAll(code + lib).count(),
         )
         assertTrue(
             "树形展开/折叠要挂 animateItem，且减动效时整条不挂",
@@ -639,9 +650,11 @@ class HomeShellWiringTest {
                 lib.contains("BackHandler(enabled = canExitFolder && !predictiveBackEnabled)"),
         )
         assertTrue(
-            "两层同时在场：根级按视差左移、夹内层从右滑入",
-            fav.contains("PredictiveBackMotion.BACKGROUND_PARALLAX_FACTOR") &&
-                fav.contains("(1f - drillProgress.floatValue) * size.width"),
+            "推入式：**旧层不动**（不再按视差位移）、夹内层从右整屏滑入、旧层压一层按进度驱动的暗化。\n" +
+                "旧做法是旧层也按视差挪 —— 两层都在动会读成「整页在滑」（真机反馈「不丝滑」）",
+            !fav.contains("BACKGROUND_PARALLAX_FACTOR") &&
+                fav.contains("(1f - drillProgress.floatValue) * size.width") &&
+                fav.contains("DrillScrimMaxAlpha * drillProgress.floatValue"),
         )
         assertTrue(
             "夹内层必须铺不透明底（35 的教训：两层同时在场时没底会看到下层文字透过来）",
@@ -739,5 +752,39 @@ class HomeShellWiringTest {
                 code.contains(".blockPointerFallThrough()"),
             )
         }
+    }
+
+    /**
+     * 底栏按键动画三档（用户 2026-10 要求"都做"）：颜色过渡 + 选中块滑入 + 轻微放大。
+     *
+     * 为什么源码扫：`animateColorAsState`/`Animatable` 的接线编译器管不到（漏接只是"没动画"，
+     * 不会编译失败），而规格必须留在 Motion.kt（运动唯一真源）且减动效要能瞬切。
+     */
+    @Test
+    fun theBottomBarItemAnimatesColorSlideAndScale() {
+        val code = stripComments(home)
+        val motionCode = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/theme/Motion.kt").readText(),
+        )
+        assertTrue(
+            "选中块的颜色必须走 animateColorAsState（硬切是旧形态：底片啪一下换上）",
+            code.contains("animateColorAsState(") && code.contains("BarSelectedColorSpec"),
+        )
+        assertTrue(
+            "选中块要「从旧项那一侧滑进来」：Animatable + BarPillSlideSpec + slideFrom",
+            code.contains("Animatable(0f)") && code.contains("BarPillSlideSpec") &&
+                code.contains("slideFrom = barSlideDirection"),
+        )
+        assertTrue(
+            "轻微放大走 animateFloatAsState + BarPillScaleSpec",
+            code.contains("animateFloatAsState(") && code.contains("BarPillScaleSpec"),
+        )
+        assertTrue(
+            "规格只能在 Motion.kt 里定义，且减动效要能瞬时 snap（三档都不例外）",
+            motionCode.contains("internal val BarSelectedColorSpec") &&
+                motionCode.contains("internal val BarPillSlideSpec") &&
+                motionCode.contains("internal val BarPillScaleSpec") &&
+                motionCode.contains("BarPillSelectedScale"),
+        )
     }
 }

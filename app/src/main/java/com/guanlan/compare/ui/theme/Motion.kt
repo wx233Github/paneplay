@@ -1,4 +1,5 @@
 package com.guanlan.compare.ui.theme
+import androidx.compose.ui.graphics.Color
 
 import android.provider.Settings
 import androidx.compose.animation.EnterTransition
@@ -16,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 
 /** Android 没有跨版本稳定的 Compose reduced-motion token，使用系统动画缩放作为原生信号。 */
 @Composable
@@ -129,3 +131,50 @@ internal fun undoTipExit(): ExitTransition = if (rememberReducedMotion()) {
 } else {
     slideOutVertically(UndoTipLiftSpec) { it } + fadeOut(UndoTipFadeSpec)
 }
+
+// ── 底栏选中块（三档动画的规格都在这里；减动效一律 snap） ──
+
+/**
+ * 选中块的**颜色**过渡（底 → 亮、标签色一起换）。
+ *
+ * 为什么比内容淡入慢：内容切换是"换掉一屏"，底栏是**常驻控件**——
+ * 快过 180ms 会读成"闪一下"，看不出"选中块亮起来"的过程。
+ */
+internal val BarSelectedColorSpec: FiniteAnimationSpec<Color> = tween(durationMillis = 220)
+
+/**
+ * 选中块"从旧项滑过来"的位移。
+ *
+ * 用 `dampingRatio = 1f` 的一次到位弹簧：底栏是常驻控件，回弹会被读成"没对准"。
+ */
+internal val BarPillSlideSpec: FiniteAnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 900f)
+
+/** 选中块轻微放大（[BarPillSelectedScale] 倍），与颜色同时发生。 */
+internal val BarPillScaleSpec: FiniteAnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 1400f)
+
+/** 选中块的放大倍率：只放大 4%，再多会让相邻项看起来在躲。 */
+internal const val BarPillSelectedScale = 1.04f
+
+/** 选中块滑入的起步偏移（贴边起步再归位，读起来就是"药丸从那一项滑过来"）。 */
+internal val BarPillSlideDistance = 28.dp
+
+/**
+ * 同级内容切换的**方向位移**规格：新页只从切换方向那一侧滑进一小段（屏宽的 1/14），
+ * 不是整页位移 —— 整屏位移会把「标签页切换」读成「进入下一层」，那是另一种语义。
+ *
+ * 与 [ContentSwitchFadeSpec] 同时发生：位移给方向感，淡入给"两页不是硬切"的过渡。
+ */
+internal val ContentShiftSpec: FiniteAnimationSpec<IntOffset> = tween(durationMillis = 200)
+
+/** 减动效时位移用 `snap<IntOffset>()`（与淡入的 snap 同源，见 [rememberContentSwitchSpec]）。 */
+@Composable
+internal fun rememberContentShiftSpec(): FiniteAnimationSpec<IntOffset> =
+    if (rememberReducedMotion()) snap() else ContentShiftSpec
+
+/**
+ * 文件夹/收藏夹下钻时，**旧层上那层暗化**的最大不透明度。
+ *
+ * 推入式的关键：旧层**不动**，只靠这层暗化表达"新层压上来了"。8% 是下限里可见、上限里不脏的档
+ * ——再深会把底下的缩略图压成灰块，再浅则看不出层次（两层同时位移的旧做法会被读成"整页在滑"）。
+ */
+internal const val DrillScrimMaxAlpha = 0.08f

@@ -1,7 +1,15 @@
 package com.guanlan.compare.feature.home
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -69,9 +77,17 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import com.guanlan.compare.ui.theme.BarPillScaleSpec
+import com.guanlan.compare.ui.theme.BarPillSelectedScale
+import com.guanlan.compare.ui.theme.BarPillSlideDistance
+import com.guanlan.compare.ui.theme.BarPillSlideSpec
+import com.guanlan.compare.ui.theme.BarSelectedColorSpec
+import com.guanlan.compare.ui.theme.rememberContentShiftSpec
 import com.guanlan.compare.ui.theme.rememberContentSwitchSpec
 import com.guanlan.compare.ui.theme.rememberReducedMotion
 import com.guanlan.compare.ui.theme.CollapsingBarSpec
@@ -109,7 +125,6 @@ import com.guanlan.compare.ui.glass.rememberBarBackdrop
 import com.guanlan.compare.ui.videoinfo.VideoInfoSheet
 import com.guanlan.compare.ui.theme.ChoicePillGroup
 import com.guanlan.compare.ui.theme.TopLevelSnackbarHost
-import com.kyant.backdrop.backdrops.LayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -181,6 +196,8 @@ fun HomeScreen(
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var activeTab by rememberSaveable { mutableStateOf(HomeTab.DEFAULT) }
+    // 底栏"上一项"：只为算滑入方向（见 CapsuleBarItem 的 slideFrom）
+    var previousTab by remember { mutableStateOf(activeTab) }
     val tabStateHolder = rememberSaveableStateHolder()
     // 只有玻璃档建采样源：默认档建了不画，也照样每帧录整个内容区（同「默认档不挂录制层」的开销纪律）
     val barBackdrop = rememberBarBackdrop(bottomBarStyle)
@@ -385,9 +402,21 @@ fun HomeScreen(
                     .barGlassRecorder(bottomBarStyle, barBackdrop),
             ) {
                 Box(Modifier.fillMaxSize()) {
-                    Crossfade(
+                    // ⚠ 规格必须在**组合期**取好再交给 `transitionSpec`：那个 lambda 不是 @Composable，
+                    // 在里面调 rememberXxxSpec() 会编译不过（这里踩过）。
+                    val contentFade = rememberContentSwitchSpec()
+                    val contentShift = rememberContentShiftSpec()
+                    AnimatedContent(
                         targetState = activeTab,
-                        animationSpec = rememberContentSwitchSpec(),
+                        modifier = Modifier.fillMaxSize(),
+                        transitionSpec = {
+                            // 方向感：往右切时新页从右侧滑入、往左切从左侧滑入。
+                            // 方向与底栏选中块的滑入同源（都由 tab 序号决定），两处读起来是一件事。
+                            val shift = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                            (slideInHorizontally(contentShift) { w -> shift * w / 14 } +
+                                fadeIn(contentFade))
+                                .togetherWith(fadeOut(contentFade))
+                        },
                         label = "homeTabContent",
                     ) { tab ->
                     tabStateHolder.SaveableStateProvider(tab) {
@@ -433,6 +462,9 @@ fun HomeScreen(
 
         // 胶囊档的悬浮底栏（或选择栏）：画在 Scaffold 之上（根 Box 的最后一层），内容从它下面穿过去
         if (floatingBar && barBackdrop != null) {
+            // 选中块滑入的方向：按 tab 序号比较新项与上一项（设置那项永不选中，不参与）
+            val barSlideDirection = if (activeTab.ordinal >= previousTab.ordinal) 1f else -1f
+            LaunchedEffect(activeTab) { previousTab = activeTab }
             val dockModifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -467,6 +499,7 @@ fun HomeScreen(
                             label = tab.bottomBarLabel,
                             selected = tab == activeTab,
                             onClick = { switchTab(tab) },
+                            slideFrom = barSlideDirection,
                         )
                     }
                     // 与停靠档同一个第 4 项：设置是动作，永不选中
@@ -612,18 +645,53 @@ private fun RowScope.CapsuleBarItem(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    /**
+     * 选中块**从哪一侧滑进来**：+1 = 新项在旧项右边（于是从左边滑入），-1 反之。
+     *
+     * 为什么不做"量出整排坐标再画一颗共用药丸"：那要把每个 item 的位置收上来协调，
+     * 两处胶囊底栏（停靠/悬浮）都要改；按方向就地滑入在观感上同样是"药丸从旧项滑到新项"，
+     * 却只要每个 item 自己一个 `Animatable`。
+     */
+    slideFrom: Float = 1f,
 ) {
-    val labelColor = if (selected) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+    val reducedMotion = rememberReducedMotion()
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = if (reducedMotion) snap() else BarSelectedColorSpec,
+        label = "barItemLabelColor",
+    )
+    val pillColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        animationSpec = if (reducedMotion) snap() else BarSelectedColorSpec,
+        label = "barItemPillColor",
+    )
+    val pillScale by animateFloatAsState(
+        targetValue = if (selected) BarPillSelectedScale else 1f,
+        animationSpec = if (reducedMotion) snap() else BarPillScaleSpec,
+        label = "barItemPillScale",
+    )
+    val pillOffset = remember { Animatable(0f) }
+    val slidePx = with(LocalDensity.current) { BarPillSlideDistance.toPx() }
+    LaunchedEffect(selected) {
+        if (selected && !reducedMotion) {
+            pillOffset.snapTo(slideFrom * slidePx)
+            pillOffset.animateTo(0f, BarPillSlideSpec)
+        } else {
+            pillOffset.snapTo(0f)
+        }
     }
     Row(
         modifier = Modifier
             .weight(1f)
             .fillMaxHeight()
+            .graphicsLayer {
+                translationX = pillOffset.value
+                scaleX = pillScale
+                scaleY = pillScale
+            }
             .clip(RoundedCornerShape(percent = 50))
-            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .background(pillColor)
             // 用 `selectable(role = Role.Tab)` 而不是 `clickable`：两档底栏的项要是**同一类语义**，
             // 无障碍才会都读成「标签页」；门也才能只按 Role=Tab 取项，不被顶栏同名标题串到。
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)

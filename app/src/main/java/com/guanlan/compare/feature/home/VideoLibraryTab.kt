@@ -2,6 +2,7 @@ package com.guanlan.compare.feature.home
 
 import androidx.compose.animation.Crossfade
 import com.guanlan.compare.ui.gesture.blockPointerFallThrough
+import com.guanlan.compare.ui.theme.DrillScrimMaxAlpha
 import com.guanlan.compare.ui.theme.rememberContentSwitchSpec
 import kotlinx.coroutines.launch
 import androidx.activity.compose.PredictiveBackHandler
@@ -41,7 +42,6 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -434,15 +434,9 @@ internal fun VideoLibraryTab(
                     // 位移用 `graphicsLayer` 里的 `size.width`（图层自身宽度），不另存 paneSize：
                     // 存副本会在漏报/晚报时算成 0，这是本项目已经踩过一次的坑。
                     Box(Modifier.weight(1f)) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    // 总览只挪一小段（视差）；两层同速会读成「整页在滑」
-                                    translationX = -folderProgress.floatValue * size.width *
-                                        PredictiveBackMotion.BACKGROUND_PARALLAX_FACTOR
-                                },
-                        ) {
+                        // 推入式（2026-10 用户反馈"不丝滑"后改）：**旧层不动**，只按进度压一层暗化。
+                        // 旧做法是旧层也按视差位移 —— 两层都在动会让眼睛找不到"谁在动"，读起来像抖。
+                        Box(Modifier.fillMaxSize()) {
                             FolderOverview(
                                 videos = visible,
                                 // 文件夹总览跟着**文件夹布局**走（与视频那套是两个键）
@@ -455,6 +449,16 @@ internal fun VideoLibraryTab(
                                 gridState = folderOverviewGridState,
                                 bottomInset = bottomInset,
                                 modifier = Modifier.fillMaxSize(),
+                            )
+                            // 暗化：新层压上来时旧层变暗，层次就出来了（旧层自己不动）
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Color.Black.copy(
+                                            alpha = DrillScrimMaxAlpha * folderProgress.floatValue,
+                                        ),
+                                    ),
                             )
                         }
                         if (opened != null) {
