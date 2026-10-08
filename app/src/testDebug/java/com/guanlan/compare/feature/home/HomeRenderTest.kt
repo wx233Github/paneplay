@@ -195,7 +195,7 @@ class HomeRenderTest {
         // 长什么样，所以直接渲染面板 —— 比"从设置页点两层进去"更能盯住这一屏的可读性。
         composeRule.setContent {
             VideoCompareTheme {
-                FolderScopeSheet(
+                FolderScopePage(
                     kind = FolderScopeKind.EXCLUDED,
                     videos = videos,
                     selected = emptySet(),
