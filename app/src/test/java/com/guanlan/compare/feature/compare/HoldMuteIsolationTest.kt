@@ -1,5 +1,7 @@
 package com.guanlan.compare.feature.compare
 
+import com.guanlan.compare.functionBody
+import com.guanlan.compare.stripComments
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,23 +22,9 @@ import org.junit.Test
 class HoldMuteIsolationTest {
     private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").readText()
 
-    /** 取出 `private fun startHoldStep(` 到下一个 `private fun ` 之间的函数体（**已剥注释**）。 */
-    private fun holdBody(fn: String): String {
-        val start = main.indexOf("private fun $fn(")
-        assertTrue("找不到 $fn", start >= 0)
-        val end = main.indexOf("\n    private fun ", start + 1)
-        val body = main.substring(start, if (end > 0) end else main.length)
-        // 注释里会引用被删掉的旧写法（「原先这里写了 isMuted = true」），
-        // 不剥掉就会把说明文字当成代码——门只该管真代码。
-        return body
-            .replace(Regex("/\\*[\\s\\S]*?\\*/"), "")
-            .lineSequence()
-            .joinToString("\n") { line -> line.substringBefore("//") }
-    }
-
     @Test
     fun startHoldDoesNotTouchGlobalMute() {
-        val body = holdBody("startHoldStep")
+        val body = stripComments(functionBody(main, "startHoldStep"))
         assertTrue(
             "长按不得写 isMuted（会持久化 + 放大到全部同步路），实际函数体：\n$body",
             !Regex("""\bisMuted\s*=""").containsMatchIn(body),
@@ -50,7 +38,7 @@ class HoldMuteIsolationTest {
     @Test
     fun holdStillDisablesAudioRendering() {
         // 反向保证：确实关掉了音轨（否则长按变速会退化回「带音频时钟变速 → 转圈」）
-        val body = holdBody("startHoldStep")
+        val body = stripComments(functionBody(main, "startHoldStep"))
         assertTrue(
             "同步档长按必须关音轨渲染（无音频时钟 → drop-to-keyframe），实际：\n$body",
             body.contains("setAudioRenderingDisabledForSync()"),

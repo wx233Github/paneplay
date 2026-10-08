@@ -1,6 +1,7 @@
 package com.guanlan.compare.feature.compare
 
 import androidx.compose.ui.geometry.Offset
+import com.guanlan.compare.ui.gesture.VideoZoomPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

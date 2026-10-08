@@ -1,5 +1,6 @@
 package com.guanlan.compare.feature.compare
 
+import com.guanlan.compare.stripLineComments
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,16 +25,6 @@ class OffsetRowStabilityTest {
     private fun offsetRowBody(): String = panel
         .substringAfter("videos.filterNot { it.isReference }.forEach")
         .substringBefore("区间循环（A-B）")
-
-    /**
-     * 逐行剥注释：**不能**用块注释正则去剥——KDoc 或字符串里出现字面斜杠星号时会开嵌套注释
-     * 吞掉其后的整个文件（本门首版就因为这个写法自己编译不过）。逐行剥才是稳的。
-     */
-    private fun stripLineComments(src: String): String = src.lineSequence()
-        .joinToString("\n") { line ->
-            val i = line.indexOf("//")
-            if (i >= 0) line.substring(0, i) else line
-        }
 
     @Test
     fun offsetRowControlsDoNotAppearOrDisappear() {

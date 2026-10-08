@@ -4,25 +4,69 @@ import android.content.Context
 import androidx.media3.common.MimeTypes
 import com.guanlan.compare.diagnostics.RuntimeLog
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 
-/** 视频解码方式：硬解（默认）或纯软解。 */
+/**
+ * 视频解码方式（三档）：
+ * - [HARDWARE] 自动（默认）：系统默认选择顺序 —— 硬解优先、**软解兜底**；
+ * - [HARDWARE_ONLY] 仅硬解：只用硬件解码器，硬解不支持的文件会**无法播放**（诊断固定变量用；在对比页是危险档）；
+ * - [SOFTWARE] 仅软解：只用软件解码器，兼容性最好，但耗电、高分辨率可能卡。
+ */
 enum class DecoderMode(val label: String, val prefValue: String) {
-    HARDWARE("硬解优先", "hardware"),
-    SOFTWARE("纯软解", "software");
+    HARDWARE("自动（硬解优先）", "hardware"),
+    HARDWARE_ONLY("仅硬解", "hardware_only"),
+    SOFTWARE("仅软解", "software");
+
+    /** 是否允许软件解码器参与（= 允许软解兜底）。仅 [HARDWARE_ONLY] 不允许。 */
+    val allowsSoftware: Boolean get() = this != HARDWARE_ONLY
+
+    /** 是否只用软件解码器。 */
+    val softwareOnly: Boolean get() = this == SOFTWARE
 
     companion object {
         const val PREF_KEY = "decoder_mode"
 
+        /** 缺省/未知值一律回落 [HARDWARE]（老存档与脏数据同一处理）。 */
         fun fromStoredValue(value: String?): DecoderMode =
             entries.firstOrNull { it.prefValue == value } ?: HARDWARE
     }
 }
 
 /**
+ * 三档对「解码器清单元数据」的过滤规则（**纯函数**：不碰 Android 运行时，JVM 可直接测）。
+ *
+ * [DecoderMode.HARDWARE] 档原样返回 —— 硬解优先的顺序由 `MediaCodecSelector.DEFAULT` 自己保证，
+ * 这里只做过滤、不重排。
+ */
+internal fun filterDecoderInfos(
+    mode: DecoderMode,
+    infos: List<MediaCodecInfo>,
+): List<MediaCodecInfo> = when {
+    mode.softwareOnly -> infos.filter { it.softwareOnly }
+    mode.allowsSoftware -> infos
+    else -> infos.filter { !it.softwareOnly }
+}
+
+/** 档位 → [MediaCodecSelector]。[DecoderMode.HARDWARE] 直接用默认选择器，不白包一层 lambda。 */
+private fun selectorFor(mode: DecoderMode): MediaCodecSelector {
+    // 块体而非表达式体：源码扫描门用 functionBody() 取函数体，表达式体取不到（项目既有教训）。
+    if (mode == DecoderMode.HARDWARE) {
+        return MediaCodecSelector.DEFAULT
+    }
+    return MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+        filterDecoderInfos(
+            mode,
+            MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder),
+        )
+    }
+}
+
+/**
  * 按解码方式构建 RenderersFactory（Media3 通过 MediaCodecSelector 控制解码器选择）：
- * - 软解模式：selector 过滤出 software-only 解码器，强制纯软解；
- * - 硬解模式：系统默认选择顺序（硬解优先、软解兜底）。
+ * - 自动：系统默认选择顺序（硬解优先、软解兜底），直接用 `MediaCodecSelector.DEFAULT`；
+ * - 仅硬解：过滤掉 software-only，硬解不支持的文件将无法播放；
+ * - 仅软解：只留 software-only，强制纯软解。
  *
  * [dolbyVisionHint] 为 true 表示「这一路已被判定为杜比视界，但容器没带系统解析器认得的
  * DV 信令」（判定见 `media/TsDolbyVisionProbe.kt`）：把 `video/dolby-vision` 的解码器
@@ -35,14 +79,7 @@ fun videoRenderersFactory(
     mode: DecoderMode,
     dolbyVisionHint: Boolean = false,
 ): DefaultRenderersFactory {
-    val baseSelector = if (mode == DecoderMode.SOFTWARE) {
-        MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
-            MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
-                .filter { it.softwareOnly }
-        }
-    } else {
-        MediaCodecSelector.DEFAULT
-    }
+    val baseSelector = selectorFor(mode)
     val selector = if (dolbyVisionHint) {
         MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
             val fallback = baseSelector.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)

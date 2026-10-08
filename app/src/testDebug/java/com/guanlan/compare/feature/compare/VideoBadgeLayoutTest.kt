@@ -1,6 +1,6 @@
 package com.guanlan.compare.feature.compare
 
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -22,8 +22,10 @@ import com.guanlan.compare.playback.PlaybackTelemetry
 import com.guanlan.compare.playback.SourceRole
 import com.guanlan.compare.playback.SyncTelemetry
 import com.guanlan.compare.ui.theme.VideoCompareTheme
-import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import java.io.File
+import java.io.FileOutputStream
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -82,7 +84,7 @@ class VideoBadgeLayoutTest {
         role = SourceRole.REF,
     )
 
-    private fun renderBadge(detached: Boolean, hideDetails: Boolean, path: String) {
+    private fun renderBadge(detached: Boolean, hideDetails: Boolean, path: String): Bitmap {
         composeRule.setContent {
             VideoCompareTheme {
                 Box(Modifier.width(390.dp).fillMaxSize().background(Color(0xFF202020))) {
@@ -97,11 +99,11 @@ class VideoBadgeLayoutTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage(path)
+        return captureRoot().also { it.writeSample(path) }
     }
 
     /** 与 CompareScreen 同构：标识条下紧跟性能条，上提量走产品代码的同一常量。 */
-    private fun renderBadgeAboveStrip(path: String) {
+    private fun renderBadgeAboveStrip(path: String): Bitmap {
         composeRule.setContent {
             VideoCompareTheme {
                 Box(Modifier.width(390.dp).fillMaxSize().background(Color(0xFF202020))) {
@@ -127,7 +129,7 @@ class VideoBadgeLayoutTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage(path)
+        return captureRoot().also { it.writeSample(path) }
     }
 
     /**
@@ -159,14 +161,12 @@ class VideoBadgeLayoutTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage(path)
+        captureRoot().writeSample(path)
     }
 
     @Test
     fun leftEdgesAlign() {
-        val path = "build/roborazzi/badge-left-align.png"
-        renderBadgeAboveStrip(path)
-        val image = BitmapFactory.decodeFile(File(path).absolutePath)
+        val image = renderBadgeAboveStrip("build/roborazzi/badge-left-align.png")
         val background = image.getPixel(2, image.height - 2)
         // 取两段（标识条 / 性能条）各自最左侧的非背景像素列
         fun leftEdgeOf(y: Int): Int {
@@ -194,6 +194,22 @@ class VideoBadgeLayoutTest {
 
     private fun density() = composeRule.density.density
 
+    /**
+     * 进程内取像素。
+     *
+     * ⚠ **不要**改成 `captureRoboImage` 落盘再 `BitmapFactory.decodeFile` 读回来：Recording 关掉时
+     * `captureRoboImage` 是空操作，门会读到上一轮留下的旧 png —— 平时"绿"、删掉 `app/build/roborazzi`
+     * 就 NPE，而两次都不是在判当前布局（AGENTS.md §6 有明文禁令）。
+     */
+    private fun captureRoot(): Bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+
+    /** 样张只给人看；写盘与判据无关（判据吃的是进程内那张 bitmap）。 */
+    private fun Bitmap.writeSample(path: String) {
+        val file = File(path)
+        file.parentFile?.mkdirs()
+        FileOutputStream(file).use { compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     @Test
     fun badgeWithMetadataAndDetached() {
         renderBadge(detached = true, hideDetails = false, path = "build/roborazzi/badge-metadata-detached.png")
@@ -216,9 +232,7 @@ class VideoBadgeLayoutTest {
 
     @Test
     fun stripGapStaysTight() {
-        val path = "build/roborazzi/badge-gap-measure.png"
-        renderBadgeAboveStrip(path)
-        val image = BitmapFactory.decodeFile(File(path).absolutePath)
+        val image = renderBadgeAboveStrip("build/roborazzi/badge-gap-measure.png")
         val density = composeRule.density.density
         val x = (16 * density).toInt()
         val background = image.getPixel(2, image.height - 2)

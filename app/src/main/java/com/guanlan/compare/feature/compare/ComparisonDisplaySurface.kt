@@ -66,6 +66,7 @@ import com.guanlan.compare.playback.PerformanceSessionState
 import com.guanlan.compare.playback.PlaybackTelemetry
 import com.guanlan.compare.playback.SourceRole
 import com.guanlan.compare.playback.SyncTelemetry
+import com.guanlan.compare.ui.glass.paneGlassRecorder
 import com.guanlan.compare.ui.theme.MediaTokens
 import com.guanlan.compare.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.delay

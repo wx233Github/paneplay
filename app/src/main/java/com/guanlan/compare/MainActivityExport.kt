@@ -73,9 +73,15 @@ internal fun MainActivity.memoryAttributionLine(playerCount: Int): String {
         "preview=${previewBytes}M thumb=${thumbBytes}M players=$playerCount"
 }
 
-/** 缩略图 LruCache 占用（MB）：与预览帧并列，用来分辨是哪一类位图在涨。 */
+/**
+ * 缩略图 LruCache 占用（MB）：与预览帧并列，用来分辨是哪一类位图在涨。
+ *
+ * **两类缩略图缓存求和**：首页会话行那份（跨进程抓帧）与视频库那份（系统 `loadThumbnail`）
+ * 是分开的两个 LruCache，只报其中一类会让另一类的增长在归因读数里完全隐形。
+ */
 internal fun MainActivity.HomeScreenThumbnailCacheSize(): Long =
-    com.guanlan.compare.feature.home.ThumbnailCache.byteCount()
+    com.guanlan.compare.feature.home.ThumbnailCache.byteCount() +
+        com.guanlan.compare.media.library.LibraryThumbnailCache.byteCount()
 
 internal fun MainActivity.exportCrashReport() {
     if (exportInFlight) return

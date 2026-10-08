@@ -269,6 +269,8 @@ import com.guanlan.compare.media.VideoMetadata
 import com.guanlan.compare.media.VideoMetadataLabel
 import com.guanlan.compare.playback.OffsetInput
 import com.guanlan.compare.playback.SourceRole
+import com.guanlan.compare.ui.gesture.VideoZoomPolicy
+import com.guanlan.compare.ui.glass.paneGlassRecorder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive

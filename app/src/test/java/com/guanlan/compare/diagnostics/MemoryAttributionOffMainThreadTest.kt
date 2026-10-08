@@ -1,5 +1,6 @@
 package com.guanlan.compare.diagnostics
 
+import com.guanlan.compare.stripWholeLineComments
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,16 +33,11 @@ class MemoryAttributionOffMainThreadTest {
      * 配对会把后面整个文件当成注释吃掉，门就永远看着空文件。本项目已有同类实测教训
      * ——注释里的字面量把源码门骗绿 5 次。只剥整行、不碰行内 `//`（那会误削带 `https://` 的字符串）。
      */
-    private fun code(src: String): String = src
-        .lines()
-        .joinToString("\n") { line ->
-            val t = line.trimStart()
-            if (t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")) "" else line
-        }
+
 
     @Test
     fun memoryAttributionLineIsComputedOnIoDispatcher() {
-        val stripped = code(src)
+        val stripped = stripWholeLineComments(src)
         // 调用点形如 memoryAttributionLine(playerCount)；定义处是 `fun memoryAttributionLine(`
         val callSites = stripped.lines()
             .withIndex()

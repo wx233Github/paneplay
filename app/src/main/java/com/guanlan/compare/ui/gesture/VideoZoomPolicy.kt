@@ -1,4 +1,4 @@
-package com.guanlan.compare.feature.compare
+package com.guanlan.compare.ui.gesture
 
 import androidx.compose.ui.geometry.Offset
 

@@ -1,5 +1,6 @@
 package com.guanlan.compare.feature.compare
 
+import com.guanlan.compare.stripCommentsAndBlocks
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,12 +22,6 @@ import org.junit.Test
  */
 class SliderGlassWiringTest {
     private fun read(path: String) = File(path).readText()
-
-    /** 剥掉块注释与行注释：否定断言只看真代码。 */
-    private fun stripComments(src: String): String {
-        val noBlock = Regex("/\\*[\\s\\S]*?\\*/").replace(src, "")
-        return noBlock.lines().joinToString("\n") { it.substringBefore("//") }
-    }
 
     /** 从 `call` 的名字起找到括号配平的整段调用（从 '(' 起算，否则深度恒 0）。 */
     private fun callBlocks(src: String, call: String): List<String> {
@@ -106,7 +101,7 @@ class SliderGlassWiringTest {
      */
     @Test
     fun bothToolbarSliderButtonsReportAnchor() {
-        val src = stripComments(
+        val src = stripCommentsAndBlocks(
             read("src/main/java/com/guanlan/compare/feature/compare/CompareScreen.kt"),
         )
         assertTrue(
@@ -128,7 +123,7 @@ class SliderGlassWiringTest {
     /** 两条弹层**不得再用 `Popup` 承载**（独立窗口采不到视频区录制层）。 */
     @Test
     fun toolbarSlidersAreNotHostedInPopup() {
-        val src = stripComments(read("src/main/java/com/guanlan/compare/feature/compare/CompareScreen.kt"))
+        val src = stripCommentsAndBlocks(read("src/main/java/com/guanlan/compare/feature/compare/CompareScreen.kt"))
         assertTrue(
             "工具栏里不得再给滑块弹层用 Popup 定位（Popup 是独立窗口，玻璃在那边采不到下层视频）；" +
                 "弹层本体已移到页面层的 ToolbarSliderPopoverOverlay",
@@ -149,12 +144,13 @@ class SliderGlassWiringTest {
             "「滑块条观感」行必须接上 onSliderGlassModeChange",
             src.contains("onSelect = { onSliderGlassModeChange(sliderModes[it]) }"),
         )
-        // 段数 = 行数：外观卡从 3 段扩到 4 段（工具栏 / 面板 / 滑块条 / 编辑工具栏）
-        assertTrue("外观卡段数必须是 4", src.contains("segments = 4"))
-        (0..3).forEach { index ->
+        // 段数 = 行数：外观卡从 3 段扩到 4 段（工具栏 / 面板 / 滑块条 / 编辑工具栏），
+        // 2026-10-05 又加了底栏观感 → 5 段（工具栏 / 面板 / 滑块条 / 编辑工具栏 / 底栏）
+        assertTrue("外观卡段数必须是 5", src.contains("segments = 5"))
+        (0..4).forEach { index ->
             assertTrue(
-                "外观卡第 $index 段的 count 必须与段数 4 一致（否则进场动画会漏/多算一段）",
-                src.contains("SettingsSegment(index = $index, count = 4)"),
+                "外观卡第 $index 段的 count 必须与段数 5 一致（否则进场动画会漏/多算一段）",
+                src.contains("SettingsSegment(index = $index, count = 5)"),
             )
         }
     }
