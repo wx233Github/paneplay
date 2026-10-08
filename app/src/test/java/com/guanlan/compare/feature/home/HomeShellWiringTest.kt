@@ -571,14 +571,15 @@ class HomeShellWiringTest {
     @Test
     fun theDrillDownSurvivesALibraryRefresh() {
         assertTrue(
-            "清下钻态必须以「库已加载完」为前提：从播放页返回会触发刷新，那一帧 videos 为空，\n" +
-                "按「没找到就清」会把下钻态误清成总览",
+            "清下钻态要两个前提：库已加载完（loading == false）**且列表非空** ——\n" +
+                "从播放页返回会触发刷新，那一帧 videos 为空，只看「没找到就清」会把下钻态误清成总览；\n" +
+                "整库为空要么没权限、要么还没扫到，都不该当成「这个目录没了」",
             stripComments(
                 File("src/main/java/com/guanlan/compare/feature/home/VideoLibraryTab.kt").readText(),
             ).contains("LaunchedEffect(state.contentMode, state.videos, state.loading)") &&
                 stripComments(
                     File("src/main/java/com/guanlan/compare/feature/home/VideoLibraryTab.kt").readText(),
-                ).contains("} else if (!state.loading) {"),
+                ).contains("} else if (!state.loading && state.videos.isNotEmpty()) {"),
         )
     }
 

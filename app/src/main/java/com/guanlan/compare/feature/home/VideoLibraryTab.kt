@@ -296,10 +296,12 @@ internal fun VideoLibraryTab(
     LaunchedEffect(state.contentMode, state.videos, state.loading) {
         if (state.contentMode != LibraryContentMode.FOLDER) {
             openedFolderPath = null
-        } else if (!state.loading) {
-            // ⚠ 只在库**确实加载完**时才判「这个目录没了」：从播放页返回会触发一次刷新，
-            // 刷新那一帧 `videos` 是空的 —— 按"没找到就清"会把下钻态误清成总览
-            // （真机报障：在子文件夹里播放完返回，直接退到了文件夹首页）。
+        } else if (!state.loading && state.videos.isNotEmpty()) {
+            // ⚠ 判「这个目录没了」需要两个前提（缺一个就会误清下钻态）：
+            //   ① 库**加载完**（`loading == false`）；
+            //   ② 列表**非空** —— 从播放页返回会触发一次刷新，刷新那一帧 `videos` 是空的，
+            //      只看"没找到就清"会把下钻态清成总览（真机报障：子文件夹里播放完返回退到文件夹首页）。
+            //      整库为空要么是没权限、要么是还没扫到，都不该当成"这个目录没了"。
             openedFolderPath?.let { open ->
                 if (state.videos.none { it.folderPath == open }) openedFolderPath = null
             }
@@ -808,12 +810,15 @@ private fun FolderBreadcrumb(
     onBack: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        Modifier
+            .fillMaxWidth()
+            // **整行可点 = 返回上一级**（用户 2026-10 要求）：只让 ← 响应的话，
+            // 名字那一段（视觉上属于同一个按钮）点了没反应，还容易把点击漏给下层。
+            .clickable(onClick = onBack)
+            .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回文件夹列表")
-        }
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回文件夹列表", modifier = Modifier.padding(start = 12.dp, end = 4.dp))
         Text(
             LibraryFolderPath.nameOf(folderPath),
             style = MaterialTheme.typography.titleSmall,

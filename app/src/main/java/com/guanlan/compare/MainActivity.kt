@@ -3791,27 +3791,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                                 onDismiss = { toolbarEditorOpen = false },
                             )
                         }
-                        folderScopeSheet?.let { kind ->
-                            FolderScopePage(
-                                kind = kind,
-                                // 面板要列**全量**目录（含已被排除的）：传过滤后的会形成死角 ——
-                                // 排除了就再也看不见，也就点不回来
-                                videos = libraryVideos,
-                                selected = if (kind == FolderScopeKind.INCLUDED) {
-                                    libraryScopeIncluded
-                                } else {
-                                    libraryScopeExcluded
-                                },
-                                onSelectionChange = { paths ->
-                                    if (kind == FolderScopeKind.INCLUDED) {
-                                        persistLibraryScopeIncluded(paths)
-                                    } else {
-                                        persistLibraryScopeExcluded(paths)
-                                    }
-                                },
-                                onDismiss = { folderScopeSheet = null },
-                            )
-                        }
                         SettingsScreen(
                             onOpenToolbarEditor = { toolbarEditorOpen = true },
                             // 34：媒体库组里的两个入口（弹窗本体就在上面）
@@ -3870,6 +3849,31 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         }  // CompositionLocalProvider（主题揭示触发入口）
                     }
                 }
+
+                // ⚠ 必须画在**设置覆盖层之后**（同级、且在后）：范围页是整页 Surface，
+                // 不再是 ModalBottomSheet（弹层自带独立窗口、永远在最上）。
+                // 放在设置页之前会被设置页整页盖住 —— 表现就是"点显示范围/管理文件夹没反应"。
+                        folderScopeSheet?.let { kind ->
+                            FolderScopePage(
+                                kind = kind,
+                                // 面板要列**全量**目录（含已被排除的）：传过滤后的会形成死角 ——
+                                // 排除了就再也看不见，也就点不回来
+                                videos = libraryVideos,
+                                selected = if (kind == FolderScopeKind.INCLUDED) {
+                                    libraryScopeIncluded
+                                } else {
+                                    libraryScopeExcluded
+                                },
+                                onSelectionChange = { paths ->
+                                    if (kind == FolderScopeKind.INCLUDED) {
+                                        persistLibraryScopeIncluded(paths)
+                                    } else {
+                                        persistLibraryScopeExcluded(paths)
+                                    }
+                                },
+                                onDismiss = { folderScopeSheet = null },
+                            )
+                        }
             }
         }
     }

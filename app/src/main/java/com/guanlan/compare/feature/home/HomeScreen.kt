@@ -498,7 +498,8 @@ fun HomeScreen(
                         CapsuleBarItem(
                             icon = tab.icon,
                             label = tab.bottomBarLabel,
-                            selected = tab == activeTab,
+                            // 设置页是当前目的地时，tab 不得同时显示选中（否则底栏亮两项）
+                            selected = !settingsOpen && tab == activeTab,
                             onClick = {
                                 if (settingsOpen) onCloseSettings()
                                 switchTab(tab)
@@ -623,7 +624,7 @@ private fun HomeDockedNavigationBar(
     NavigationBar {
         HomeTab.entries.forEach { tab ->
             NavigationBarItem(
-                selected = tab == activeTab,
+                selected = !settingsOpen && tab == activeTab,
                 onClick = {
                     if (settingsOpen) onCloseSettings()
                     onTabChange(tab)
@@ -845,9 +846,11 @@ private fun SessionCard(session: ComparisonSession, onClick: () -> Unit) {
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.width(132.dp),
+        modifier = Modifier.width(156.dp),
     ) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // 复用完整列表那一套会话缩略图（同一份缓存），横条上的卡才有"画面"认得出是哪次对比
+            ProjectThumbnail(session)
             Text(
                 session.name,
                 style = MaterialTheme.typography.labelLarge,

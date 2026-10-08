@@ -1,5 +1,6 @@
 package com.guanlan.compare.ui.videoinfo
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -314,6 +315,9 @@ internal fun VideoInfoDetailPage(
     message: Pair<String, String>?,
     onClose: () -> Unit,
 ) {
+    // 独立页是**整页 Surface**（不是弹窗/弹层），必须自己吃掉系统返回：
+    // 不注册的话这一发会落到 Activity 的默认处理 → 直接回桌面（真机报障）。
+    BackHandler(enabled = true) { onClose() }
     val clipboard = LocalClipboardManager.current
     val sections = videoInfoSections(fileRows, info, averageBitrate, message)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
