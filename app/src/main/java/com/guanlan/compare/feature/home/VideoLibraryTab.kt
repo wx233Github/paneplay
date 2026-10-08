@@ -293,19 +293,13 @@ internal fun VideoLibraryTab(
 
     // 切回平铺（或在文件夹模式下刷新后该文件夹已不存在）时要退出下钻态：
     // 停在一个不存在的路径上会显示空列表，且顶部面包屑还写着那个文件夹名。
-    LaunchedEffect(state.contentMode, state.videos, state.loading) {
-        if (state.contentMode != LibraryContentMode.FOLDER) {
-            openedFolderPath = null
-        } else if (!state.loading && state.videos.isNotEmpty()) {
-            // ⚠ 判「这个目录没了」需要两个前提（缺一个就会误清下钻态）：
-            //   ① 库**加载完**（`loading == false`）；
-            //   ② 列表**非空** —— 从播放页返回会触发一次刷新，刷新那一帧 `videos` 是空的，
-            //      只看"没找到就清"会把下钻态清成总览（真机报障：子文件夹里播放完返回退到文件夹首页）。
-            //      整库为空要么是没权限、要么是还没扫到，都不该当成"这个目录没了"。
-            openedFolderPath?.let { open ->
-                if (state.videos.none { it.folderPath == open }) openedFolderPath = null
-            }
-        }
+    // **只在用户自己切走浏览模式时清**（用户 2026-10 要求）。
+    // 原先还按"这个目录不在列表里"清 —— 从播放页返回会触发一次库刷新，
+    // 刷新期间列表可能为空、或暂时缺这个目录，于是下钻态被误清成总览
+    // （真机报障：子文件夹里播放完返回，退到了文件夹首页）。刷新一律不动下钻态；
+    // 目录真的没了就显示该目录的空态（面包屑还在，用户按返回即可）。
+    LaunchedEffect(state.contentMode) {
+        if (state.contentMode != LibraryContentMode.FOLDER) openedFolderPath = null
     }
 
     if (!state.permissionGranted) {

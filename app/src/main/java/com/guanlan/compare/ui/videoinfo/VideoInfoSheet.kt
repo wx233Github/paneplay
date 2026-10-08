@@ -88,7 +88,11 @@ internal fun VideoInfoSheet(video: LibraryVideo, onDismiss: () -> Unit) {
             info = (state as? VideoInfoState.Loaded)?.info,
             averageBitrate = averageBitrateText(video),
             message = videoInfoMessage(state),
-            onClose = { detail = false },
+            // 用户要求：返回**连关两层** —— 直接关掉整个视频信息面板，而不是退回面板那一层
+            onClose = {
+                detail = false
+                onDismiss()
+            },
         )
     } else {
         VideoInfoSheetContent(video, state, onDismiss, onOpenDetail = { detail = true })
@@ -170,7 +174,11 @@ internal fun PlayerVideoInfoSheetContent(
             } else {
                 null
             },
-            onClose = { detail = false },
+            // 播放页那侧同样连关两层
+            onClose = {
+                detail = false
+                onDismiss()
+            },
         )
         return
     }

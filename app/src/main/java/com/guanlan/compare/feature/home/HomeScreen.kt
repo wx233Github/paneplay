@@ -754,12 +754,8 @@ private fun HistoryTab(
     // 段切换器与它那套滑动收起机制**整块撤除**（顺带消掉了"两栏行语法不一致"的根源）。
     val videoListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     var showAllSessions by remember { mutableStateOf(false) }
-    val layout = WorkspaceLayout.forWidth(LocalConfiguration.current.screenWidthDp)
-    val pagePadding = if (layout == WorkspaceLayout.MOBILE) {
-        PaddingValues(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 18.dp + bottomInset)
-    } else {
-        PaddingValues(start = 32.dp, top = 4.dp, end = 32.dp, bottom = 26.dp + bottomInset)
-    }
+    // 左右间距**与收藏页同一来源**（用户要求统一）：页自己再写一套 12/32 两档会与它分叉
+    val pagePadding = libraryContentPadding(bottomInset)
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
         Column(
             Modifier.fillMaxHeight()
@@ -858,7 +854,8 @@ private fun SessionCard(session: ComparisonSession, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                "${session.activeVideoCount} 路 · ${com.guanlan.compare.session.SessionPresentation.lastOpenedAt(session.updatedAtMs)}",
+                // 时间口径与播放记录**同一套**（用户要求）：上来就写年月日读不出「多久以前」
+                "${session.activeVideoCount} 路 · ${relativePlayedAt(System.currentTimeMillis(), session.updatedAtMs)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

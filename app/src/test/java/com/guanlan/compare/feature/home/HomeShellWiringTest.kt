@@ -107,8 +107,10 @@ class HomeShellWiringTest {
             library.contains("libraryContentPadding(bottomInset)"),
         )
         assertTrue(
-            "会话列表（最近播放下半区）同样要把预留加进 contentPadding，它也是从底栏底下穿过去的",
-            home.contains("bottom = 18.dp + bottomInset") && home.contains("bottom = 26.dp + bottomInset"),
+            "历史页的播放记录列表也要拿到预留（它同样从底栏底下穿过去，且左右间距与收藏页同源）；" +
+                "会话列表现在住在弹层里（弹层盖住底栏，不需要预留）",
+            home.contains("val pagePadding = libraryContentPadding(bottomInset)") &&
+                home.contains("contentPadding = pagePadding,"),
         )
     }
 
@@ -571,15 +573,10 @@ class HomeShellWiringTest {
     @Test
     fun theDrillDownSurvivesALibraryRefresh() {
         assertTrue(
-            "清下钻态要两个前提：库已加载完（loading == false）**且列表非空** ——\n" +
-                "从播放页返回会触发刷新，那一帧 videos 为空，只看「没找到就清」会把下钻态误清成总览；\n" +
-                "整库为空要么没权限、要么还没扫到，都不该当成「这个目录没了」",
+            "清下钻态**只在用户自己切走浏览模式时**发生：刷新（列表空/暂时缺该目录）一律不动它",
             stripComments(
                 File("src/main/java/com/guanlan/compare/feature/home/VideoLibraryTab.kt").readText(),
-            ).contains("LaunchedEffect(state.contentMode, state.videos, state.loading)") &&
-                stripComments(
-                    File("src/main/java/com/guanlan/compare/feature/home/VideoLibraryTab.kt").readText(),
-                ).contains("} else if (!state.loading && state.videos.isNotEmpty()) {"),
+            ).contains("LaunchedEffect(state.contentMode) {"),
         )
     }
 

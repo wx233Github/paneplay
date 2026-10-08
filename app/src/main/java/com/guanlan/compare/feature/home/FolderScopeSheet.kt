@@ -1,5 +1,6 @@
 package com.guanlan.compare.feature.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,7 +24,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,9 +77,14 @@ internal fun FolderScopePage(
     onSelectionChange: (Set<String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // ⚠ 整页覆盖层必须自己吃掉系统返回：不注册的话这一发会落到 Activity 的默认处理 → 回桌面
+    //（真机报障；与视频信息独立页是同一个遗漏，已全仓扫过：整页覆盖层只此一处漏）
+    BackHandler(enabled = true) { onDismiss() }
     val tree = remember(videos) { LibraryFolderTree.build(videos) }
     // 平铺成带缩进的单列：勾选列表不需要展开/折叠（要么全列出来，要么先折叠再勾一层）
-    val rows = remember(tree) { flatten(tree) }
+    // **复用树形目录的结构**（用户 2026-10 要求）：箭头管展开/折叠，行的其余部分管勾选。
+    var expanded by remember { mutableStateOf(emptySet<String>()) }
+    val rows = remember(tree, expanded) { visibleNodes(tree, expanded) }
 
     // **子界面形态**（2026-10 用户要求：照参考实现做成子页，不再是底部弹层）：
     // 整页 + 顶栏标题 + 左上角返回，与设置页的二级页同形。状态与回调仍由宿主持有，
@@ -126,14 +135,24 @@ internal fun FolderScopePage(
             LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                 items(rows.size, key = { rows[it].path }) { index ->
                     val node = rows[index]
-                    ScopeRow(
+                    // 勾选判据与 [LibraryScope.matches] 同源（勾了父目录，子目录行也显示为已勾）
+                    val checked = selected.any {
+                        LibraryScope.matches(node.path, it) || LibraryScope.matches(it, node.path)
+                    }
+                    val toggle: () -> Unit = {
+                        onSelectionChange(
+                            if (node.path in selected) selected - node.path else selected + node.path,
+                        )
+                    }
+                    TreeFolderRow(
                         node = node,
-                        checked = selected.any { LibraryScope.matches(node.path, it) || LibraryScope.matches(it, node.path) },
-                        onToggle = {
-                            onSelectionChange(
-                                if (node.path in selected) selected - node.path else selected + node.path,
-                            )
+                        expanded = node.path in expanded,
+                        onClick = toggle,
+                        onArrowClick = {
+                            expanded = if (node.path in expanded) expanded - node.path
+                            else expanded + node.path
                         },
+                        trailing = { Checkbox(checked = checked, onCheckedChange = { toggle() }) },
                     )
                 }
             }
@@ -142,51 +161,13 @@ internal fun FolderScopePage(
     }
 }
 
-/** 行数据：路径 + 显示名 + 缩进层级 + 含子孙的条数。 */
-private data class ScopeRowData(val path: String, val name: String, val depth: Int, val count: Int)
-
-private fun flatten(nodes: List<FolderTreeNode>): List<ScopeRowData> = buildList {
-    fun walk(node: FolderTreeNode) {
-        // 根层的目录用 `nameOf` 而不是裸路径段：卷根下的目录在界面上要显示成人读的名字
-        add(ScopeRowData(node.path, LibraryFolderPath.nameOf(node.path), node.depth, node.totalCount))
-        node.children.forEach { walk(it) }
-    }
-    nodes.forEach { walk(it) }
-}
-
-/**
- * 一行目录 + 复选框。
- *
- * ⚠ 勾选态用**前缀双向匹配**算：勾了 `A` 之后，`A/B` 这一行虽然不在集合里，但它确实被 `A`
- * 覆盖着 —— 显示成未勾会让人以为「A 的子目录没被算进去」，于是再勾一次 `A/B`（多一条冗余项）。
- */
-@Composable
-private fun ScopeRow(node: ScopeRowData, checked: Boolean, onToggle: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onToggle)
-            .padding(start = 4.dp + 16.dp * node.depth, end = 4.dp, top = 2.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Checkbox(checked = checked, onCheckedChange = { onToggle() })
-        Icon(
-            Icons.Default.Folder,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            node.name,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            "${node.count} 个",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+/** 按展开态平铺：只把 [expanded] 里的节点的子层列出来（范围页要的是树形结构，不是一次全摊开）。 */
+private fun visibleNodes(
+    nodes: List<FolderTreeNode>,
+    expanded: Set<String>,
+): List<FolderTreeNode> = buildList {
+    nodes.forEach { node ->
+        add(node)
+        if (node.path in expanded) addAll(visibleNodes(node.children, expanded))
     }
 }

@@ -102,10 +102,17 @@ private fun treeRowKey(row: TreeRow): String = when (row) {
 
 /** 一行文件夹：缩进 + 展开箭头 + 目录图标 + 名称 + 含子孙的条数。 */
 @Composable
-private fun TreeFolderRow(
+internal fun TreeFolderRow(
     node: FolderTreeNode,
     expanded: Boolean,
     onClick: () -> Unit,
+    /**
+     * 箭头的独立点击。为 null 时箭头跟着整行走（视频库的树形就是这样：点哪儿都是进/展开）。
+     * 范围页要的是「箭头管展开、行的其余部分管勾选」，所以给它一个自己的动作。
+     */
+    onArrowClick: (() -> Unit)? = null,
+    /** 行尾插槽（范围页放勾选框）。 */
+    trailing: @Composable (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -119,7 +126,11 @@ private fun TreeFolderRow(
             imageVector = if (expanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowRight,
             contentDescription = if (expanded) "折叠" else "展开",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier
+                .size(28.dp)
+                .then(
+                    if (onArrowClick != null) Modifier.clickable(onClick = onArrowClick) else Modifier,
+                ),
         )
         Icon(
             imageVector = Icons.Default.Folder,
@@ -134,10 +145,14 @@ private fun TreeFolderRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Text(
-            "${node.totalCount} 个视频",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (trailing == null) {
+            Text(
+                "${node.totalCount} 个视频",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            trailing()
+        }
     }
 }
