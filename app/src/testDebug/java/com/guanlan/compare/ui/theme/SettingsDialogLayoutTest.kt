@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -15,7 +16,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performScrollTo
 import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.playback.DecoderMode
@@ -58,6 +61,9 @@ class SettingsDialogLayoutTest {
     }
 
     private fun setSettings(
+        /** 34：媒体库组两个入口的回调（面板本体在 MainActivity，这里只验「叫到宿主没有」）。 */
+        onOpenScope: () -> Unit = {},
+        onManageFolders: () -> Unit = {},
         dark: Boolean = false,
         palette: ToneSeed = ToneSeed.PURPLE,
         gestureSettings: com.guanlan.compare.playback.GestureSettings =
@@ -77,7 +83,11 @@ class SettingsDialogLayoutTest {
                     SettingsScreen(
                         sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                         onSliderGlassModeChange = {},
+                        bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
+                        onBottomBarStyleChange = {},
                         onOpenToolbarEditor = {},
+                        onOpenScope = onOpenScope,
+                        onManageFolders = onManageFolders,
                         overlayVisible = true,
                         gestureSettings = gestureSettings,
                         onGestureSettingsChange = {},
@@ -95,6 +105,8 @@ class SettingsDialogLayoutTest {
                         onDecoderModeChange = {},
                         resumeLastState = true,
                         onResumeLastStateChange = {},
+                        notificationsGranted = true,
+                        onOpenNotificationSettings = {},
                         predictiveBackEnabled = false,
                         onPredictiveBackEnabledChange = {},
                         themeMode = mode,
@@ -396,6 +408,8 @@ class SettingsDialogLayoutTest {
         setSettings()
         val probe = mapOf(
             SettingsGroup.PLAYBACK to "回到上次播放状态",
+            // 34：媒体库组（显示范围 / 管理文件夹从库页 ⋮ 搬进来）
+            SettingsGroup.LIBRARY to "显示范围",
             SettingsGroup.APPEARANCE to "屏幕方向",
             SettingsGroup.GESTURES to "双击时间间隔",
             SettingsGroup.DIAGNOSTICS to "崩溃报告",
@@ -413,6 +427,26 @@ class SettingsDialogLayoutTest {
             composeRule.onNodeWithContentDescription("返回设置").performClick()
             composeRule.waitForIdle()
         }
+    }
+    /**
+     * 34：媒体库组的两个入口必须真的接到宿主（面板本体由 MainActivity 托管）。
+     *
+     * 为什么不在 `HomeShellTest` 里验：入口搬走后库页已经没有这两个键，而面板要用全量目录树，
+     * 宿主是 MainActivity —— 在首页的测试装置里根本打不开它。
+     */
+    @Test
+    fun libraryGroupRowsAskTheHostToOpenEachSheet() {
+        var scope = 0
+        var folders = 0
+        setSettings(onOpenScope = { scope++ }, onManageFolders = { folders++ })
+
+        composeRule.onNodeWithText("媒体库").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("显示范围").performClick()
+        composeRule.onNodeWithText("管理文件夹").performClick()
+
+        assertEquals("「显示范围」必须回调到宿主", 1, scope)
+        assertEquals("「管理文件夹」必须回调到宿主", 1, folders)
     }
 }
 
@@ -439,7 +473,11 @@ class SettingsSegmentGeometryTest {
                     SettingsScreen(
                         sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                         onSliderGlassModeChange = {},
+                        bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
+                        onBottomBarStyleChange = {},
                         onOpenToolbarEditor = {},
+                        onOpenScope = {},
+                        onManageFolders = {},
                         overlayVisible = true,
                         gestureSettings = com.guanlan.compare.playback.GestureSettings(),
                         onGestureSettingsChange = {},
@@ -457,6 +495,8 @@ class SettingsSegmentGeometryTest {
                         onDecoderModeChange = {},
                         resumeLastState = true,
                         onResumeLastStateChange = {},
+                        notificationsGranted = true,
+                        onOpenNotificationSettings = {},
                         predictiveBackEnabled = true,
                         onPredictiveBackEnabledChange = {},
                         themeMode = ThemeMode.SYSTEM,
@@ -572,7 +612,7 @@ class SettingsSegmentGeometryTest {
         val bitmap = renderHome()
         val d = composeRule.density.density
         val segs = segments(bitmap)
-        assertEquals("首页应恰好 5 段（5 个设置组），实际 ${segs.size} 段", 5, segs.size)
+        assertEquals("首页应恰好 6 段（6 个设置组，34 新增「媒体库」），实际 ${segs.size} 段", 6, segs.size)
         val gaps = segs.zipWithNext { a, b -> (b.first - a.last - 1) / d }
         assertTrue("段间距应约 3dp（参考图实测 2.7dp），实际 $gaps dp", gaps.all { it in 2f..4f })
         val first = segs.first()
@@ -590,6 +630,7 @@ class SettingsSegmentGeometryTest {
         val middleTop = cornerRadius(bitmap, middle, top = true) / d
         assertTrue("中间段上角应 ≤10dp（小圆角），实际 ${"%.1f".format(middleTop)}dp", middleTop <= 10f)
     }
+
 }
 
 /**
@@ -605,7 +646,12 @@ class SettingsDialogNarrowLayoutTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private fun render(fontScale: Float, capturePath: String, fontThemeMode: ThemeMode = ThemeMode.SYSTEM) {
+    private fun render(
+        fontScale: Float,
+        capturePath: String,
+        fontThemeMode: ThemeMode = ThemeMode.SYSTEM,
+        notificationsGranted: Boolean = true,
+    ) {
         composeRule.setContent {
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalDensity provides
@@ -616,7 +662,11 @@ class SettingsDialogNarrowLayoutTest {
                         SettingsScreen(
                             sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                             onSliderGlassModeChange = {},
+                            bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
+                            onBottomBarStyleChange = {},
                             onOpenToolbarEditor = {},
+                            onOpenScope = {},
+                            onManageFolders = {},
                             overlayVisible = true,
                             gestureSettings = com.guanlan.compare.playback.GestureSettings(),
                             onGestureSettingsChange = {},
@@ -634,6 +684,8 @@ class SettingsDialogNarrowLayoutTest {
                             onDecoderModeChange = {},
                             resumeLastState = true,
                             onResumeLastStateChange = {},
+                        notificationsGranted = notificationsGranted,
+                        onOpenNotificationSettings = {},
                             predictiveBackEnabled = true,
                             onPredictiveBackEnabledChange = {},
                             themeMode = fontThemeMode,
@@ -681,6 +733,66 @@ class SettingsDialogNarrowLayoutTest {
     fun narrowHomeLargeFont() = render(2f, "build/roborazzi/settings-narrow-font200-home.png")
 
     /**
+     * 播放二级页在 320dp + 200% 字阶下的溢出检查。
+     *
+     * 「后台播放通知」这一行的**状态文案最长**（未开启时是「未开启：后台播放时通知栏里看不到它」），
+     * 而它右边还有一枚按钮 —— 320dp + 200% 正是最坏组合：文案一挤就把按钮顶出屏外，
+     * 而那是用户唯一的开启入口，顶出去就再也点不到。故判据必须量几何，不能只断言文本存在。
+     *
+     * ⚠ **本条的区分力有限，如实记下**：该行的状态文案带 `Modifier.weight(1f)`，会被挤窄，
+     * 所以「文案变长把按钮顶出行外」这种溢出**在结构上不可能发生** —— 实测注入一段三倍长的文案
+     * 本条照样绿。它真正守的是：这一行在 320dp×200% 下**仍被渲染出来**（存在 + 接线 + 可读），
+     * 以及行内容确实落在段内可用宽内。
+     *
+     * ⚠ 别再用**根坐标**判「按钮是否在屏内」：二级页是从右侧滑入的层，实测**整页**被平移约 188dp
+     * （连本测试没碰过的 `解码方式` 也量到 left=188），拿根坐标判会把整页偏移算成这一行的错。
+     */
+    @Test
+    fun narrowPlaybackNotificationRowStillRendersAtWorstCaseFont() {
+        render(
+            fontScale = 2f,
+            capturePath = "build/roborazzi/settings-narrow-font200-playback.png",
+            // 未开启 = 最长文案那一态（已开启只有三个字，不是最坏组合）
+            notificationsGranted = false,
+        )
+        // 二级页是**从右侧滑入**的（`slideInHorizontally(initialOffsetX = { it })`）：
+        // 滑动途中量几何会得到整体右移的坐标（实测整页右移约 188dp，按钮因此落在 452 > 屏宽 320）。
+        // ⚠ `mainClock` 默认 `autoAdvance = true`，此时手动 `advanceTimeBy` 不生效 —— 必须显式接管时钟。
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText("播放").performClick()
+        composeRule.mainClock.advanceTimeBy(2_000)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/settings-narrow-font200-playback.png")
+
+        composeRule.onNodeWithText("后台播放通知").assertIsDisplayed()
+        composeRule.onNodeWithText("去开启").assertIsDisplayed()
+
+        // ⚠ 判据必须**与平移无关**：二级页是从右侧滑入的（`slideInHorizontally(initialOffsetX = { it })`），
+        // 在 320dp×200% 这一档实测**整页**被右移约 188dp（连本测试没碰过的 `解码方式` 也量到 left=188），
+        // 拿根坐标判「按钮是否在屏内」会把整页偏移算成我的行的错。所以改成量**相对父容器**：
+        // 按钮必须完整装在它所在的那一行里（装不下就说明文案把按钮挤出去了）。
+        val buttonBounds = composeRule.onNodeWithText("去开启").getUnclippedBoundsInRoot()
+        val labelBounds = composeRule.onNodeWithText("后台播放通知").getUnclippedBoundsInRoot()
+        val rootWidth = composeRule.onRoot().getUnclippedBoundsInRoot().right.value
+        // 可用宽 = 屏宽 − 段内两侧各 16dp；原点取**同段标题的左缘**（标题与行共用段的内容左缘）——
+        // 这样判据只用到「行内容的实际宽度」，与整页的层平移无关。
+        val used = buttonBounds.right.value - labelBounds.left.value
+        val budget = rootWidth - 32f
+        assertTrue(
+            "行的内容宽度必须落在段内可用宽内（超了就是把按钮挤出可点区域，而它是唯一的开启入口）：" +
+                "实用=$used 预算=$budget（标题=$labelBounds 按钮=$buttonBounds）",
+            used <= budget + 0.5f,
+        )
+        assertTrue(
+            "标题与按钮不得水平重叠：标题=$labelBounds 按钮=$buttonBounds",
+            labelBounds.right.value <= buttonBounds.left.value + 0.5f ||
+                labelBounds.left.value >= buttonBounds.right.value - 0.5f ||
+                labelBounds.bottom.value <= buttonBounds.top.value + 0.5f,
+        )
+    }
+
+    /**
      * 最坏组合叠加：320dp + 200% 字阶 + **5 档主题选项**。
      *
      * 门只验「点得开外观页且五个标签都在」——字阶 200% 下 `ChoiceBlock` 的
@@ -714,15 +826,17 @@ class SettingsDialogNarrowLayoutTest {
         // 判据与上面同源：节点存在 + performScrollTo 后可见——不依赖「是否在首屏内可见」，
         // 因为 320dp/200% 下它必然进入横向滚动分支（已出图确认）。
         // ⚠ 必须用 `onAllNodesWithText` 而**不是** `onNodeWithText`：档位各自独立后，
-        //「毛玻璃」「液态玻璃」在设置页各出现**三次**（工具栏 / 面板 / 滑块条），
-        // `onNodeWithText` 会因「Expected exactly 1 node but found 3」直接报错
+        //「毛玻璃」「液态玻璃」在设置页各出现**四次**（工具栏 / 面板 / 滑块条 / 底栏），
+        // `onNodeWithText` 会因「Expected exactly 1 node but found 4」直接报错
         // （2026-09-26 实测踩到）。三行用同一个 `AdaptiveChoiceRow` ⇒ 同一字阶下都走滚动分支，
-        // 故逐节点 `performScrollTo` 对三者都成立。
+        // 故逐节点 `performScrollTo` 对四者都成立（2026-10-05 加底栏观感那一行后由三者变四者）。
         listOf(
             com.guanlan.compare.feature.compare.ToolbarGlassMode.entries.map { it.label },
             com.guanlan.compare.feature.compare.PanelGlassMode.entries.map { it.label },
             // 2026-10-05 新增：音量条/亮度条共用一档（通知那档同日已撤）
             com.guanlan.compare.feature.compare.SliderGlassMode.entries.map { it.label },
+            // 2026-10-05 新增：首页底栏观感（MD3 / 毛玻璃胶囊 / 液态玻璃胶囊）
+            com.guanlan.compare.ui.glass.BottomBarStyle.entries.map { it.label },
         ).forEach { labels ->
             labels.forEach { label ->
                 // 同名标签每行一个 ⇒ 按索引逐个访问（`SemanticsNodeInteractionCollection` 无 forEach）
@@ -744,5 +858,23 @@ class SettingsDialogNarrowLayoutTest {
         }
         walk(composeRule.onRoot().fetchSemanticsNode())
         return count
+    }
+}
+
+/** 设置首页不得被「上次停在哪」带走（真机回归：点设置却跳到了二级页）。 */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w320dp-h1200dp-xhdpi")
+class SettingsAlwaysOpensAtHomeTest {
+    @Test
+    fun openingSettingsZeroesTheCurrentGroup() {
+        val source = java.io.File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText()
+        val code = com.guanlan.compare.stripComments(source)
+        assertTrue(
+            "每次打开都要把 currentGroup 归零：这个覆盖层的首页层是**常驻组合**的，" +
+                "而 currentGroup 是 remember —— 不重置就会带着上次的二级页，用户视角是「点设置却跳走」",
+            code.contains("LaunchedEffect(overlayVisible)") &&
+                code.contains("if (overlayVisible) currentGroup = null"),
+        )
     }
 }

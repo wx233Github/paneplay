@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -35,8 +34,10 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
@@ -67,13 +68,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.guanlan.compare.BuildConfig
 import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.playback.DecoderMode
-import com.guanlan.compare.feature.compare.glassSurface
 
 /**
  * 设置弹窗是否打开（全局可见的最小状态）。
@@ -104,6 +102,8 @@ fun buildVariantLabel(): String = BuildConfig.VERSION_NAME + " · " + BuildConfi
 /** 设置分组：首页一张导航卡 = 一个二级页。顺序即首页顺序。 */
 enum class SettingsGroup(val title: String, val summary: String, val icon: ImageVector) {
     PLAYBACK("播放", "解码方式、回到上次播放状态", Icons.Default.PlayArrow),
+    // 34：把原来藏在库页 ⋮ 里的两个入口搬进设置页（参考实现也是把「扫描目录/管理文件夹」放设置里）
+    LIBRARY("媒体库", "显示范围、管理文件夹", Icons.Default.VideoLibrary),
     // 副标题必须与段内**实际顺序与用词**一致：原先写「主题模式、配色方案、屏幕方向」，
     // 实际顺序是 屏幕方向 → 主题模式 → 色调，且正文里那一项叫「色调」不叫「配色方案」。
     // 新增取色三项后同步补上：仍只列设置项名，不列完整顺序（副标题是索引不是清单）。
@@ -142,10 +142,22 @@ fun SettingsScreen(
     overlayVisible: Boolean,
     /** 打开「编辑工具栏」弹窗（弹窗本体托管在 MainActivity）。 */
     onOpenToolbarEditor: () -> Unit,
+    /**
+     * 打开「显示范围」/「管理文件夹」弹窗。
+     *
+     * 同样**由 MainActivity 托管弹窗本体**（与「编辑工具栏」一个先例）：那两个面板要用到视频库
+     * 的全量目录树，而 `ui/theme` 不该反向依赖 `feature/home`。不可给默认值：漏传必须编译失败。
+     */
+    onOpenScope: () -> Unit,
+    onManageFolders: () -> Unit,
     decoderMode: DecoderMode,
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
     onResumeLastStateChange: (Boolean) -> Unit,
+    /** 后台播放通知权限是否已开启（Android 13+ 才有这条运行时权限）。不可给默认值：漏传必须编译失败 */
+    notificationsGranted: Boolean,
+    /** 打开系统设置的本应用通知页。不可给默认值：漏传必须编译失败 */
+    onOpenNotificationSettings: () -> Unit,
     predictiveBackEnabled: Boolean,
     onPredictiveBackEnabledChange: (Boolean) -> Unit,
     themeMode: ThemeMode,
@@ -167,6 +179,9 @@ fun SettingsScreen(
     /** 滑块条（音量条/亮度条）观感（外观页，音量与亮度共用一个键）。不可给默认值：漏传必须编译失败 */
     sliderGlassMode: com.guanlan.compare.feature.compare.SliderGlassMode,
     onSliderGlassModeChange: (com.guanlan.compare.feature.compare.SliderGlassMode) -> Unit,
+    /** 首页底栏观感（MD3 或两档胶囊玻璃）。不可给默认值：漏传必须编译失败 */
+    bottomBarStyle: com.guanlan.compare.ui.glass.BottomBarStyle,
+    onBottomBarStyleChange: (com.guanlan.compare.ui.glass.BottomBarStyle) -> Unit,
     /** 视频表面手势开关（全局偏好，与解码方式同库）；不可给默认值：漏传必须编译失败 */
     gestureSettings: com.guanlan.compare.playback.GestureSettings,
     onGestureSettingsChange: (com.guanlan.compare.playback.GestureSettings) -> Unit,
@@ -210,6 +225,13 @@ fun SettingsScreen(
         androidx.compose.material3.SnackbarHostState()
     }
     var currentGroup by remember { mutableStateOf<SettingsGroup?>(null) }
+
+    // 每次**打开**设置都回到首页：这个覆盖层的首页层是常驻组合的（二级页叠在它之上），
+    // `currentGroup` 又是 `remember` —— 不重置的话「上次停在哪个二级页」会被带到下一次打开，
+    // 用户视角就是「点设置却跳到了别的页」。
+    LaunchedEffect(overlayVisible) {
+        if (overlayVisible) currentGroup = null
+    }
     // ⚠ 只在二级页注册：回到首页这一层的返回由 MainActivity 统一管（它要按「返回预测」开关
     // 决定走预测返回动效还是直接关页）。这里若常驻注册，按 Compose 返回回调的 LIFO 顺序，
     // 它会比 MainActivity 后注册而**吃掉预测返回手势** → 动效永远不播。
@@ -407,10 +429,14 @@ fun SettingsScreen(
                 SettingsSubPage(
                     group = group,
                     onOpenToolbarEditor = onOpenToolbarEditor,
+                    onOpenScope = onOpenScope,
+                    onManageFolders = onManageFolders,
                     decoderMode = decoderMode,
                     onDecoderModeChange = onDecoderModeChange,
                     resumeLastState = resumeLastState,
                     onResumeLastStateChange = onResumeLastStateChange,
+                    notificationsGranted = notificationsGranted,
+                    onOpenNotificationSettings = onOpenNotificationSettings,
                     predictiveBackEnabled = predictiveBackEnabled,
                     onPredictiveBackEnabledChange = onPredictiveBackEnabledChange,
                     themeMode = themeMode,
@@ -429,6 +455,8 @@ fun SettingsScreen(
                     onPanelGlassModeChange = onPanelGlassModeChange,
                     sliderGlassMode = sliderGlassMode,
                     onSliderGlassModeChange = onSliderGlassModeChange,
+                    bottomBarStyle = bottomBarStyle,
+                    onBottomBarStyleChange = onBottomBarStyleChange,
                     gestureSettings = gestureSettings,
                     onGestureSettingsChange = onGestureSettingsChange,
                     dynamicColor = dynamicColor,
@@ -638,10 +666,16 @@ private fun SettingsHome(onOpen: (SettingsGroup) -> Unit) {
 private fun SettingsSubPage(
     group: SettingsGroup,
     onOpenToolbarEditor: () -> Unit,
+    onOpenScope: () -> Unit,
+    onManageFolders: () -> Unit,
     decoderMode: DecoderMode,
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
     onResumeLastStateChange: (Boolean) -> Unit,
+    /** 后台播放通知权限是否已开启（Android 13+ 才有这条运行时权限）。不可给默认值：漏传必须编译失败 */
+    notificationsGranted: Boolean,
+    /** 打开系统设置的本应用通知页。不可给默认值：漏传必须编译失败 */
+    onOpenNotificationSettings: () -> Unit,
     predictiveBackEnabled: Boolean,
     onPredictiveBackEnabledChange: (Boolean) -> Unit,
     themeMode: ThemeMode,
@@ -661,6 +695,9 @@ private fun SettingsSubPage(
     onPanelGlassModeChange: (com.guanlan.compare.feature.compare.PanelGlassMode) -> Unit,
     sliderGlassMode: com.guanlan.compare.feature.compare.SliderGlassMode,
     onSliderGlassModeChange: (com.guanlan.compare.feature.compare.SliderGlassMode) -> Unit,
+    /** 首页底栏观感（MD3 或两档胶囊玻璃）。不可给默认值：漏传必须编译失败 */
+    bottomBarStyle: com.guanlan.compare.ui.glass.BottomBarStyle,
+    onBottomBarStyleChange: (com.guanlan.compare.ui.glass.BottomBarStyle) -> Unit,
     gestureSettings: com.guanlan.compare.playback.GestureSettings,
     onGestureSettingsChange: (com.guanlan.compare.playback.GestureSettings) -> Unit,
     dynamicColor: Boolean,
@@ -684,6 +721,11 @@ private fun SettingsSubPage(
             SettingsGroup.PLAYBACK -> PlaybackSection(
                 decoderMode, onDecoderModeChange,
                 resumeLastState, onResumeLastStateChange,
+                notificationsGranted, onOpenNotificationSettings,
+            )
+            SettingsGroup.LIBRARY -> LibrarySection(
+                onOpenScope = onOpenScope,
+                onManageFolders = onManageFolders,
             )
             SettingsGroup.APPEARANCE -> AppearanceSection(
                 themeMode, onThemeModeChange,
@@ -693,6 +735,7 @@ private fun SettingsSubPage(
                 toolbarGlassMode, onToolbarGlassModeChange,
                 panelGlassMode, onPanelGlassModeChange,
                 sliderGlassMode, onSliderGlassModeChange,
+                bottomBarStyle, onBottomBarStyleChange,
                 onOpenToolbarEditor = onOpenToolbarEditor,
                 dynamicColor = dynamicColor, onDynamicColorChange = onDynamicColorChange,
                 colorStyle = colorStyle, onColorStyleChange = onColorStyleChange,
@@ -772,16 +815,66 @@ private fun SettingsSegmentColumn(content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
 }
 
+/**
+ * 媒体库组（34）：两个入口都是「打开一个面板」，所以是整行可点 + 右箭头，不是开关。
+ *
+ * 搬过来的原因：它们原先藏在库页顶栏的 ⋮ 里，属于**全库范围**的设置，放在设置页才找得到。
+ */
+@Composable
+private fun LibrarySection(onOpenScope: () -> Unit, onManageFolders: () -> Unit) {
+    SettingsSegmentColumn {
+        SettingsSegment(index = 0, count = 2) {
+            ScopeEntryRow("显示范围", "只显示指定目录里的视频", onOpenScope)
+        }
+        SettingsSegment(index = 1, count = 2) {
+            ScopeEntryRow("管理文件夹", "排除不想在媒体库里看到的目录", onManageFolders)
+        }
+    }
+}
+
+/** 打开面板的一行：主标题 + 副标题 + 右箭头（与目录树的展开行同形）。 */
+@Composable
+private fun ScopeEntryRow(title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            Icons.Default.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @Composable
 private fun PlaybackSection(
     decoderMode: DecoderMode,
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
     onResumeLastStateChange: (Boolean) -> Unit,
+    /** 后台播放通知权限是否已开启（Android 13+ 才有这条运行时权限）。不可给默认值：漏传必须编译失败 */
+    notificationsGranted: Boolean,
+    /** 打开系统设置的本应用通知页。不可给默认值：漏传必须编译失败 */
+    onOpenNotificationSettings: () -> Unit,
 ) {
     // 每项各自一段：段与段之间只有 3dp，等同参考图里「一条列表被细缝分成若干段」
     SettingsSegmentColumn {
-        SettingsSegment(index = 0, count = 2) {
+        SettingsSegment(index = 0, count = 3) {
             SettingLabel("解码方式")
             ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                 DecoderMode.entries.forEach { mode ->
@@ -789,8 +882,27 @@ private fun PlaybackSection(
                 }
             }
         }
-        SettingsSegment(index = 1, count = 2) {
+        SettingsSegment(index = 1, count = 3) {
             SettingsSwitchRow("回到上次播放状态", "重开会话时恢复到上次播放位置与独立态", resumeLastState, onResumeLastStateChange)
+        }
+        SettingsSegment(index = 2, count = 3) {
+            SettingLabel("后台播放通知")
+            Row(
+                Modifier.fillMaxWidth().padding(top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (notificationsGranted) "已开启" else "未开启：后台播放时通知栏里看不到它",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                // 行内控件不随值出现/消失（docs/rules-ui.md）：不可用只能用 `enabled = false` 表达，
+                // 不得写成 `if (!notificationsGranted) { TextButton(...) }`
+                TextButton(onClick = onOpenNotificationSettings, enabled = !notificationsGranted) {
+                    Text("去开启")
+                }
+            }
         }
     }
 }
@@ -814,6 +926,9 @@ private fun AppearanceSection(
     onPanelGlassModeChange: (com.guanlan.compare.feature.compare.PanelGlassMode) -> Unit,
     sliderGlassMode: com.guanlan.compare.feature.compare.SliderGlassMode,
     onSliderGlassModeChange: (com.guanlan.compare.feature.compare.SliderGlassMode) -> Unit,
+    /** 首页底栏观感（MD3 或两档胶囊玻璃）。不可给默认值：漏传必须编译失败 */
+    bottomBarStyle: com.guanlan.compare.ui.glass.BottomBarStyle,
+    onBottomBarStyleChange: (com.guanlan.compare.ui.glass.BottomBarStyle) -> Unit,
     onOpenToolbarEditor: () -> Unit,
     dynamicColor: Boolean,
     onDynamicColorChange: (Boolean) -> Unit,
@@ -917,8 +1032,8 @@ private fun AppearanceSection(
         }
     }
 
-    AppearanceGroupCard(AppearanceGroup("界面", "工具栏、面板与滑块条观感、内容编辑", segments = 4)) {
-        SettingsSegment(index = 0, count = 4) {
+    AppearanceGroupCard(AppearanceGroup("界面", "工具栏、面板、滑块条与底栏观感、内容编辑", segments = 5)) {
+        SettingsSegment(index = 0, count = 5) {
             SettingLabel("工具栏观感")
             // 走 AdaptiveChoiceRow：320dp + 200% 字阶下「液态玻璃」4 字均分会被压成「…」，
             // 该组件会自动改走横向滚动（与主题模式同一套，不重复实现）。
@@ -929,7 +1044,7 @@ private fun AppearanceSection(
                 onSelect = { onToolbarGlassModeChange(modes[it]) },
             )
         }
-        SettingsSegment(index = 1, count = 4) {
+        SettingsSegment(index = 1, count = 5) {
             // 面板玻璃：与工具栏**各自独立**三档（用户 2026-09-26 拍板）。
             // 同样走 AdaptiveChoiceRow：320dp + 200% 字阶下「液态玻璃」4 字均分会被压成「…」。
             SettingLabel("面板观感")
@@ -940,7 +1055,7 @@ private fun AppearanceSection(
                 onSelect = { onPanelGlassModeChange(panelModes[it]) },
             )
         }
-        SettingsSegment(index = 2, count = 4) {
+        SettingsSegment(index = 2, count = 5) {
             // 滑块条（音量条 + 亮度条**共用**这一档，用户 2026-10-05 拍板）。
             // 同样走 AdaptiveChoiceRow：320dp + 200% 字阶下「液态玻璃」4 字均分会被压成「…」。
             SettingLabel("滑块条观感")
@@ -951,7 +1066,7 @@ private fun AppearanceSection(
                 onSelect = { onSliderGlassModeChange(sliderModes[it]) },
             )
         }
-        SettingsSegment(index = 3, count = 4) {
+        SettingsSegment(index = 3, count = 5) {
             // 与 SettingsSwitchRow 同构：说明在左、控件在右（整行也可点，图标只是视觉入口）
             Row(
                 Modifier
@@ -972,6 +1087,18 @@ private fun AppearanceSection(
                 }
                 Icon(Icons.Default.Edit, null, modifier = Modifier.size(20.dp))
             }
+        }
+        SettingsSegment(index = 4, count = 5) {
+            // 首页底栏：默认 MD3 标准 NavigationBar（不透明、占位），另两档是**悬浮胶囊**玻璃。
+            // 与工具条/面板/滑块条共用同一套玻璃基础设施，但底栏高 64dp，折射带按高度 25% 取 16dp
+            // —— 照抄别处的绝对值会让折射带只占 19%，退化成一条发丝。
+            SettingLabel("底栏观感")
+            val barStyles = com.guanlan.compare.ui.glass.BottomBarStyle.entries
+            AdaptiveChoiceRow(
+                labels = barStyles.map { it.label },
+                selectedIndex = barStyles.indexOf(bottomBarStyle),
+                onSelect = { onBottomBarStyleChange(barStyles[it]) },
+            )
         }
     }
 }

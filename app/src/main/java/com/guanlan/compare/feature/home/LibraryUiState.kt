@@ -1,0 +1,110 @@
+package com.guanlan.compare.feature.home
+
+import com.guanlan.compare.media.library.LibraryVideo
+import com.guanlan.compare.media.library.VideoSort
+
+/**
+ * 视频库的视图态：**宿主（MainActivity）持有，[HomeScreen] 只渲染、不自持状态**。
+ *
+ * 为什么把「数据 + 4 个持久化设置 + 权限态」装进一个不可变值传：视频库的参数逐个当形参传，
+ * `HomeScreen` 的签名会膨胀到二十多项（`CompareScreen` 已有这个教训）。宿主侧仍逐个持久化，
+ * 只是过边界时打成一包。
+ *
+ * 默认值只服务构造方便（`LibraryUiState(permissionGranted = true, videos = list)` 这种写法），
+ * 「缺省该显示什么」的真源是 [LibraryViewMode.DEFAULT]/[LibraryContentMode.DEFAULT]/[VideoSort.DEFAULT]。
+ */
+data class LibraryUiState(
+    /** 是否能读到视频（**全量与部分授权都算 true**）。false 时列表位置显示授权引导，不用空列表反推权限态。 */
+    val permissionGranted: Boolean = false,
+    /**
+     * 是否只拿到**部分**授权（Android 14+ 用户选了「选择照片和视频…」）。
+     *
+     * 此时列表照常显示（MediaStore 会返回被选中的那些），只是顶部多一条「改为全部可见」的出口 ——
+     * 判成未授权会让用户以为坏了：明明给了权限却只看到授权引导。
+     */
+    val partialAccess: Boolean = false,
+    /** 已取到的视频（宿主查询结果的原样；本页只做排序/搜索/分组的**展示层**加工）。 */
+    val videos: List<LibraryVideo> = emptyList(),
+    /**
+     * 是否**正在查**（首帧还没拿到结果）。
+     *
+     * 为什么必须与「空表」分开：列表初值就是空表、查询跨帧返回，只看 `videos.isEmpty()`
+     * 会把「还没查」画成「设备上没有视频」——真机观感就是「进 App 先闪一下空态」。
+     * 界面据此显示骨架（见 `VideoLibraryTab` 的 `LibrarySkeleton`）。
+     */
+    val loading: Boolean = false,
+    val viewMode: LibraryViewMode = LibraryViewMode.DEFAULT,
+    /**
+     * **文件夹**的布局，与 [viewMode]（视频的布局）各一个键。
+     *
+     * 参考实现的快捷设置里布局就是两套；合成一个键就没法表达「文件夹用列表、视频用网格」。
+     */
+    val folderViewMode: LibraryViewMode = LibraryViewMode.DEFAULT,
+    val contentMode: LibraryContentMode = LibraryContentMode.DEFAULT,
+    val sort: VideoSort = VideoSort.DEFAULT,
+    /**
+     * 行内显示哪几项（缺省见 [LibraryDisplayField.DEFAULT]：缩略图 + 时长 + 大小 + 日期，
+     * 与重构前的行长相一致）。
+     */
+    val displayFields: Set<LibraryDisplayField> = LibraryDisplayField.DEFAULT,
+    /**
+     * URI 字符串 → 最近播放位置（毫秒）。只为 [LibraryDisplayField.PROGRESS] 那一项服务。
+     *
+     * 由宿主从**最近播放记录**里取好（与历史页同一份数据），本页不自己查库 ——
+     * 列表可能有几百行，逐行查一次存储会把滚动拖垮。
+     */
+    val recentPositions: Map<String, Long> = emptyMap(),
+    /** 「显示范围」白名单（空 = 不限制）。过滤发生在宿主装配本值之前（见 [LibraryScope]）。 */
+    val scopeIncluded: Set<String> = emptySet(),
+    /** 「管理文件夹」黑名单（含子孙）。排除优先于白名单。 */
+    val scopeExcluded: Set<String> = emptySet(),
+    /** 「隐藏文件/目录」开关（缺省关）：只管 `.` 开头的目录与文件。开时宿主追加查隐藏行，见 `VideoLibraryQuery`。 */
+    val indexHidden: Boolean = false,
+    /**
+     * 「忽略 .nomedia 目录」开关（**缺省关 = 不忽略**，对齐 only_player 的
+     * `shouldIgnoreNoMediaFiles = false`）。
+     *
+     * 与 [indexHidden] **彼此独立**：合成一条开关时用户没法「只忽略 .nomedia、但仍不索引点目录」。
+     */
+    val ignoreNoMedia: Boolean = false,
+    /**
+     * 本次查询里**来自隐藏分支**的条数（只在 [indexHidden] 为真时有意义）。
+     *
+     * 为什么要把这个数一路带到界面：开关打开后列表没变化是常见结果，而它与「开关根本没接线」
+     * 表现完全相同；把条数摆出来，`0` 才有确定含义（见 `HiddenIndexStatusLine`）。
+     */
+    val hiddenVideosFound: Int = 0,
+    /**
+     * 是否已授予「所有文件访问」（`MANAGE_EXTERNAL_STORAGE`）。
+     *
+     * 它是「隐藏文件/目录」能不能生效的**前提**：没有它时列表里不可能出现隐藏目录的视频，
+     * 界面必须据此给出「去授权」的出口，否则开关看起来永远是坏的（真机两轮报障就是这个歧义）。
+     */
+    val allFilesAccess: Boolean = false,
+)
+
+/** 视频库顶栏动作的全部回调。装成一包的理由同 [LibraryUiState]（顶栏按钮多、逐个传更乱）。 */
+data class LibraryCallbacks(
+    val onViewModeChange: (LibraryViewMode) -> Unit,
+    /** 文件夹那一套布局（与 [onViewModeChange] 各存各的键）。 */
+    val onFolderViewModeChange: (LibraryViewMode) -> Unit,
+    val onContentModeChange: (LibraryContentMode) -> Unit,
+    val onSortChange: (VideoSort) -> Unit,
+    /** 行内显示项（多选，整份替换）。 */
+    val onDisplayFieldsChange: (Set<LibraryDisplayField>) -> Unit,
+    /** 「显示范围」白名单（整份替换；空集合 = 恢复「不限范围」）。 */
+    val onScopeIncludedChange: (Set<String>) -> Unit,
+    /** 「管理文件夹」黑名单（整份替换）。 */
+    val onScopeExcludedChange: (Set<String>) -> Unit,
+    /** 「隐藏文件/目录」（`.` 开头）开关。 */
+    val onIndexHiddenChange: (Boolean) -> Unit,
+    /** 「忽略 .nomedia 目录」开关。 */
+    val onIgnoreNoMediaChange: (Boolean) -> Unit,
+    val onRefresh: () -> Unit,
+    /** 保留的 SAF「导入…」入口（可选目录之外的视频、临时选片直接进对比）。 */
+    val onImport: () -> Unit,
+    val onRequestPermission: () -> Unit,
+    /** 跳系统设置的「所有文件访问」页（隐藏目录/未索引文件的前提权限）。 */
+    val onRequestAllFilesAccess: () -> Unit,
+    val onOpenVideo: (LibraryVideo) -> Unit,
+)

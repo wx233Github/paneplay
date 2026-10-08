@@ -2,6 +2,7 @@ package com.guanlan.compare.ui.theme
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.guanlan.compare.stripWholeLineComments
 import java.io.File
 
 /**
@@ -37,10 +38,7 @@ class ScrollFadeWiringTest {
     }
 
     /** 剥掉整行注释，防「注释里提到某标识符」造成假绿（本项目因此被骗过多次）。 */
-    private fun code(src: String): String = src.lines().joinToString("\n") { line ->
-        val t = line.trimStart()
-        if (t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")) "" else line
-    }
+
 
     /**
      * ① 渐隐必须**两侧都判断**。
@@ -50,7 +48,7 @@ class ScrollFadeWiringTest {
      */
     @Test
     fun fadeBoxCoversBothEdges() {
-        val src = code(sources.getValue("ScrollFade.kt"))
+        val src = stripWholeLineComments(sources.getValue("ScrollFade.kt"))
         assertTrue(
             "ScrollFadeBox 必须同时判断 canScrollForward（右缘）与 canScrollBackward（左缘）——" +
                 "只做一侧时另一个方向的内容会被硬切一半",
@@ -81,7 +79,7 @@ class ScrollFadeWiringTest {
      */
     @Test
     fun fadeErasesInsteadOfPaintingOverlay() {
-        val src = code(sources.getValue("ScrollFade.kt"))
+        val src = stripWholeLineComments(sources.getValue("ScrollFade.kt"))
         assertTrue(
             "scrollFadeMask 必须用 BlendMode.DstOut 擦除内容",
             Regex("BlendMode\\.DstOut").containsMatchIn(src),
@@ -108,7 +106,7 @@ class ScrollFadeWiringTest {
     @Test
     fun everyHorizontalScrollHasFadeOnBothEdges() {
         listOf("SettingsDialog.kt", "AppearanceChoice.kt", "InspectionPage.kt").forEach { name ->
-            val src = code(sources.getValue(name))
+            val src = stripWholeLineComments(sources.getValue(name))
             // `ScrollFadeBox` 内部才有 horizontalScroll；调用点只应传 Modifier。
             // 判据 = 这些文件里**不得出现** horizontalScroll 调用（已全部收进 ScrollFade.kt）。
             assertTrue(
@@ -133,11 +131,11 @@ class ScrollFadeWiringTest {
         listOf("SettingsDialog.kt", "AppearanceChoice.kt").forEach { name ->
             assertTrue(
                 "$name 必须调用 ScrollFadeBox（否则该处的横滚没有边缘渐隐）",
-                Regex("ScrollFadeBox\\s*\\(").containsMatchIn(code(sources.getValue(name))),
+                Regex("ScrollFadeBox\\s*\\(").containsMatchIn(stripWholeLineComments(sources.getValue(name))),
             )
         }
         // 设置页有两处横滚段（主题模式、双击间隔），两处都要接
-        val dialog = code(sources.getValue("SettingsDialog.kt"))
+        val dialog = stripWholeLineComments(sources.getValue("SettingsDialog.kt"))
         val uses = Regex("ScrollFadeBox\\s*\\(").findAll(dialog).count()
         assertTrue("SettingsDialog 有两处横滚段，应有两处 ScrollFadeBox，实测 $uses", uses >= 2)
     }
@@ -149,7 +147,7 @@ class ScrollFadeWiringTest {
      */
     @Test
     fun toolbarFadeCoversBothDirections() {
-        val src = code(sources.getValue("CompareScreen.kt"))
+        val src = stripWholeLineComments(sources.getValue("CompareScreen.kt"))
         assertTrue(
             "工具栏横滚的右缘渐隐必须存在（hScroll.canScrollForward）",
             Regex("hScroll\\.canScrollForward").containsMatchIn(src),
@@ -169,7 +167,7 @@ class ScrollFadeWiringTest {
             single,
             "src/main/java/com/guanlan/compare/feature/compare/LiquidGlass.kt",
             "src/main/java/com/guanlan/compare/feature/compare/CompareScreen.kt",
-        ).filter { Regex("fun Modifier\\.scrollFadeMask").containsMatchIn(code(read(it))) }
+        ).filter { Regex("fun Modifier\\.scrollFadeMask").containsMatchIn(stripWholeLineComments(read(it))) }
         assertTrue(
             "scrollFadeMask 只允许定义一次（实际定义在 $defs）——两处各写一遍会改一处漏一处",
             defs == listOf(single),

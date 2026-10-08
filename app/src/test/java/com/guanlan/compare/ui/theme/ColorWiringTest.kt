@@ -1,5 +1,6 @@
 package com.guanlan.compare.ui.theme
 
+import com.guanlan.compare.stripWholeLineComments
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,10 +23,7 @@ class ColorWiringTest {
     private fun read(path: String) = File(path).readText()
 
     /** 剥掉**整行注释**，防「注释里提到参数名」造成假绿（本项目已因此被骗过多次）。 */
-    private fun code(src: String): String = src.lines().joinToString("\n") { line ->
-        val t = line.trimStart()
-        if (t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")) "" else line
-    }
+
 
     /** 取一段以 `open` 开头（含）的括号块，按深度配对返回。 */
     private fun blockAt(src: String, openIndex: Int): String {
@@ -53,7 +51,7 @@ class ColorWiringTest {
      */
     @Test
     fun themeCallPassesAllThreeColorParams() {
-        val src = code(read("src/main/java/com/guanlan/compare/MainActivity.kt"))
+        val src = stripWholeLineComments(read("src/main/java/com/guanlan/compare/MainActivity.kt"))
         val block = callBlock(src, "VideoCompareTheme(")
         listOf("colorStyle", "colorSpecVersion", "dynamicColor").forEach { param ->
             assertTrue(
@@ -70,7 +68,7 @@ class ColorWiringTest {
      */
     @Test
     fun settingsScreenCallPassesValueAndCallbackPairs() {
-        val src = code(read("src/main/java/com/guanlan/compare/MainActivity.kt"))
+        val src = stripWholeLineComments(read("src/main/java/com/guanlan/compare/MainActivity.kt"))
         val block = callBlock(src, "SettingsScreen(")
         listOf(
             "dynamicColor" to "onDynamicColorChange",
@@ -93,7 +91,7 @@ class ColorWiringTest {
      */
     @Test
     fun settingsScreenHasNoDefaultImplForColorParams() {
-        val src = code(read("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt"))
+        val src = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt"))
         listOf(
             "onDynamicColorChange: (Boolean) -> Unit = {}",
             "onColorStyleChange: (ColorStyle) -> Unit = {}",
@@ -117,7 +115,7 @@ class ColorWiringTest {
      */
     @Test
     fun themeActuallyReadsMonetSeed() {
-        val src = code(read("src/main/java/com/guanlan/compare/ui/theme/Theme.kt"))
+        val src = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/Theme.kt"))
         assertTrue(
             "VideoCompareTheme 必须调用 rememberMonetSeedColor 真正取壁纸色",
             src.contains("rememberMonetSeedColor("),
@@ -131,7 +129,7 @@ class ColorWiringTest {
      */
     @Test
     fun monetHasFallbackBelowApi31() {
-        val monet = code(read("src/main/java/com/guanlan/compare/ui/theme/MonetColor.kt"))
+        val monet = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/MonetColor.kt"))
         assertTrue(
             "monetSupported() 必须按 SDK 版本判定（Monet 由 API 31 引入，本项目 minSdk = 29）",
             monet.contains("Build.VERSION.SDK_INT") && monet.contains("Build.VERSION_CODES.S"),
@@ -141,7 +139,7 @@ class ColorWiringTest {
             Regex("if\\s*\\(!monetSupported\\(\\)\\)\\s*\\{\\s*null\\s*\\}").containsMatchIn(monet),
         )
 
-        val theme = code(read("src/main/java/com/guanlan/compare/ui/theme/Theme.kt"))
+        val theme = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/Theme.kt"))
         assertTrue(
             "取不到壁纸色时必须回落所选色调（effectiveMonet 判空），" +
                 "否则 API 29/30 上开关打开却毫无变化",
@@ -159,7 +157,7 @@ class ColorWiringTest {
      */
     @Test
     fun monetDisablesToneOnlyAndKeepsStyleAndSpec() {
-        val theme = code(read("src/main/java/com/guanlan/compare/ui/theme/Theme.kt"))
+        val theme = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/Theme.kt"))
         assertTrue(
             "莫奈开启时色彩风格必须继续用用户所选（不得回落 Default）",
             Regex("style\\s*=\\s*colorStyle").containsMatchIn(theme),
@@ -173,7 +171,7 @@ class ColorWiringTest {
             !Regex("if\\s*\\(effectiveMonet\\)\\s*ColorStyle\\.DEFAULT").containsMatchIn(theme),
         )
 
-        val dialog = code(read("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt"))
+        val dialog = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt"))
         assertTrue(
             "色调段必须按「莫奈开启」置灰：enabled = !dynamicOn",
             dialog.contains("enabled = !dynamicOn"),
@@ -216,13 +214,13 @@ class ColorWiringTest {
 
     @Test
     fun disabledStateBlocksInteractionNotJustAlpha() {
-        val swatch = code(read("src/main/java/com/guanlan/compare/ui/theme/PaletteSwatch.kt"))
+        val swatch = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/PaletteSwatch.kt"))
         assertTrue(
             "色点的 clickable 必须传 enabled（alpha 不拦触摸）",
             clickableBlocks(swatch).any { Regex("\\benabled\\s*=").containsMatchIn(it) },
         )
 
-        val section = code(read("src/main/java/com/guanlan/compare/ui/theme/ToneSection.kt"))
+        val section = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/ToneSection.kt"))
         assertTrue(
             "「自定义色调」行的 clickable 必须传 enabled（不能只加 alpha）",
             clickableBlocks(section).any { Regex("\\benabled\\s*=").containsMatchIn(it) },
@@ -245,7 +243,7 @@ class ColorWiringTest {
      */
     @Test
     fun themeAnimatesColorSchemeTransition() {
-        val theme = code(read("src/main/java/com/guanlan/compare/ui/theme/Theme.kt"))
+        val theme = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/Theme.kt"))
         assertTrue(
             "VideoCompareTheme 必须调用 animateColorScheme 做颜色过渡（否则换色瞬间跳变）",
             theme.contains("animateColorScheme("),
@@ -276,13 +274,13 @@ class ColorWiringTest {
      */
     @Test
     fun colorGenerationIsCachedToAvoidRecompositionLoop() {
-        val theme = code(read("src/main/java/com/guanlan/compare/ui/theme/Theme.kt"))
+        val theme = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/Theme.kt"))
         assertTrue(
             "colorSchemeFor 必须包在 remember(...) 里——ColorScheme 无 equals，" +
                 "每帧新建实例会让 animateColorScheme 的 transition 永不收敛（真机持续掉帧）",
             Regex("remember\\s*\\([^)]*\\)\\s*\\{\\s*colorSchemeFor\\s*\\(").containsMatchIn(theme),
         )
-        val swatch = code(read("src/main/java/com/guanlan/compare/ui/theme/PaletteSwatch.kt"))
+        val swatch = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/PaletteSwatch.kt"))
         assertTrue(
             "色点主色必须一次性批量算并 remember——每次 primaryColor 都是完整色阶生成（实测 ~0.8ms），" +
                 "8 个色点现算 = 6.2ms/帧（60fps 预算仅 16.7ms）",
@@ -292,7 +290,7 @@ class ColorWiringTest {
             "🚫 色点不得在每帧重组里逐个现算 primaryColor",
             !Regex("ToneDot\\([\\s\\S]{0,200}?tone\\.primaryColor\\(").containsMatchIn(swatch),
         )
-        val section = code(read("src/main/java/com/guanlan/compare/ui/theme/ToneSection.kt"))
+        val section = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/ToneSection.kt"))
         assertTrue(
             "ToneSection 的实时主色也必须 remember 缓存",
             Regex("remember\\s*\\([^)]*\\)\\s*\\{[\\s\\S]{0,200}?primaryColor\\(").containsMatchIn(section),
@@ -310,7 +308,7 @@ class ColorWiringTest {
      */
     @Test
     fun animationSpecBranchesOnLightnessTier() {
-        val theme = code(read("src/main/java/com/guanlan/compare/ui/theme/Theme.kt"))
+        val theme = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/Theme.kt"))
         assertTrue(
             "animationSpec 必须按 crossesLightnessTier 分支：跨档用 snap()、同档才 tween()",
             Regex("crossesLightnessTier\\s*\\(\\s*initialState\\s*,\\s*targetState\\s*\\)[\\s\\S]{0,220}?snap\\(\\)")
@@ -344,7 +342,7 @@ class ColorWiringTest {
      */
     @Test
     fun themeRevealIsWiredIntoTheSettingsOverlay() {
-        val reveal = code(read("src/main/java/com/guanlan/compare/ui/theme/ThemeReveal.kt"))
+        val reveal = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/ThemeReveal.kt"))
         assertTrue(
             "揭示必须用反向圆（ClipOp.Difference）盖旧帧：圆内露新、圆外仍旧。" +
                 "🚫 不得用 Intersect（那等于没揭示）",
@@ -395,7 +393,7 @@ class ColorWiringTest {
             Regex("remember\\s*\\(\\s*reveal\\s*\\)").containsMatchIn(reveal),
         )
 
-        val activity = code(read("src/main/java/com/guanlan/compare/MainActivity.kt"))
+        val activity = stripWholeLineComments(read("src/main/java/com/guanlan/compare/MainActivity.kt"))
         assertTrue(
             "设置页的内容必须挂上揭示修饰符（只写组件不接线 = 动画永不触发）",
             Regex("themeRevealEffect\\s*\\(").containsMatchIn(activity),
@@ -405,7 +403,7 @@ class ColorWiringTest {
             activity.contains("LocalThemeRevealTrigger provides"),
         )
 
-        val dialog = code(read("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt"))
+        val dialog = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt"))
         assertTrue(
             "深浅色胶囊必须真的取用 trigger 并在点击时上报位置",
             Regex("LocalThemeRevealTrigger\\.current").containsMatchIn(dialog),

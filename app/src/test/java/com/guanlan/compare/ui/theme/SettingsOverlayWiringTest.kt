@@ -1,5 +1,6 @@
 package com.guanlan.compare.ui.theme
 
+import com.guanlan.compare.stripWholeLineComments
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,12 +40,7 @@ class SettingsOverlayWiringTest {
      * 的注释而报红。注释里引用标识符是**正常的**，所以判据必须先剥注释。
      * 只剥整行（以行注释符或块注释符开头的行），不碰行内 `//`：那会误削带 URL 的字符串。
      */
-    private fun code(src: String): String = src
-        .lines()
-        .joinToString("\n") { line ->
-            val t = line.trimStart()
-            if (t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")) "" else line
-        }
+
 
     /**
      * 设置页的底层暗化层必须叠 `settingsOpen`。
@@ -121,7 +117,7 @@ class SettingsOverlayWiringTest {
         assertTrue(
             "LaunchedEffect(appDestination) 里不得再起 ValueAnimator（进入动画只允许一个写者）",
             !Regex("LaunchedEffect\\(appDestination\\)\\s*\\{[^}]*ValueAnimator", RegexOption.DOT_MATCHES_ALL)
-                .containsMatchIn(code(src)),
+                .containsMatchIn(stripWholeLineComments(src)),
         )
     }
 

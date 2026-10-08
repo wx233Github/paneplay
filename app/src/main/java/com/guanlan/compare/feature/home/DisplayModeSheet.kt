@@ -1,0 +1,162 @@
+package com.guanlan.compare.feature.home
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.guanlan.compare.media.library.VideoSort
+import com.guanlan.compare.media.library.VideoSortField
+import com.guanlan.compare.ui.theme.ChoiceBlockGroup
+import com.guanlan.compare.ui.theme.ScrollFadeBox
+
+/**
+ * 「显示方式」面板：浏览模式 / 两套布局 / 排序（字段 × 方向）/ 行内显示项。
+ *
+ * ## 为什么是**即时生效**（没有「确定/取消」）
+ * 参考实现是草稿式（改了要点确定），我们这里每个选项点下去就落盘并重排。取向与本页其它开关一致
+ * （顶栏溢出里的两个开关也是点了即生效），少一个「取消后状态回滚」的坑。
+ *
+ * ## 为什么用 `ChoiceBlock` 而不是 `ChoicePill`
+ * 选项直接坐在**弹出窗体面**上（`ModalBottomSheet` = `surfaceContainerLowest`），
+ * `ChoicePill` 的未选中底片 `surfaceContainerHighest` 与窗体只差几个百分点亮度，成排看像灰印子。
+ * `ChoiceBlock` 的底片与窗体同色，靠选中填色区分 —— 这正是它存在的理由。
+ *
+ * ## 为什么每组都套 `ScrollFadeBox`
+ * 「显示内容」8 项在 320dp 上必然放不下。横向滚动必须配左右边缘渐隐（本仓 `ScrollFadeBox`
+ * 是唯一实现），且组内必须 `distribute = false` —— 无限宽约束下 `weight` 恒为 0，选项会缩成细条。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DisplayModeSheet(
+    state: LibraryUiState,
+    callbacks: LibraryCallbacks,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                "显示方式",
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            DisplayChoiceSection("浏览模式") {
+                LibraryContentMode.entries.forEach { mode ->
+                    ChoiceBlock(
+                        label = mode.label,
+                        selected = state.contentMode == mode,
+                        onClick = { callbacks.onContentModeChange(mode) },
+                    )
+                }
+            }
+
+            // 布局**两套**（参考实现的快捷设置就是分开的）：文件夹与视频各存各的键，
+            // 合成一个就没法表达「文件夹用列表、视频用网格」。
+            DisplayChoiceSection("视频布局") {
+                // 树形目录带缩进与展开箭头，网格铺不下这一层级 → 树形下**禁用**网格（只置灰不隐藏），
+                // 实际渲染一律走列表（`resolvedViewMode`）。切回平铺/文件夹后用户原来的网格选择还在。
+                val treeMode = state.contentMode == LibraryContentMode.FOLDER_TREE
+                LibraryViewMode.entries.forEach { mode ->
+                    ChoiceBlock(
+                        label = mode.label,
+                        selected = state.viewMode == mode,
+                        onClick = { callbacks.onViewModeChange(mode) },
+                        enabled = !(treeMode && mode == LibraryViewMode.GRID),
+                    )
+                }
+            }
+
+            DisplayChoiceSection("文件夹布局") {
+                LibraryViewMode.entries.forEach { mode ->
+                    ChoiceBlock(
+                        label = mode.label,
+                        selected = state.folderViewMode == mode,
+                        onClick = { callbacks.onFolderViewModeChange(mode) },
+                    )
+                }
+            }
+
+            DisplayChoiceSection("排序") {
+                VideoSortField.entries.forEach { field ->
+                    ChoiceBlock(
+                        label = field.label,
+                        selected = state.sort.field == field,
+                        onClick = { callbacks.onSortChange(state.sort.copy(field = field)) },
+                    )
+                }
+            }
+
+            // 方向标签**跟着字段变**（「时长」写 A-Z/Z-A 读不通），故这里动态取。
+            DisplayChoiceSection("方向") {
+                listOf(true, false).forEach { ascending ->
+                    ChoiceBlock(
+                        label = state.sort.field.directionLabel(ascending),
+                        selected = state.sort.ascending == ascending,
+                        onClick = { callbacks.onSortChange(VideoSort(state.sort.field, ascending)) },
+                    )
+                }
+            }
+
+            DisplayChoiceSection("显示内容") {
+                LibraryDisplayField.entries.forEach { field ->
+                    ChoiceBlock(
+                        label = field.label,
+                        selected = field in state.displayFields,
+                        onClick = { callbacks.onDisplayFieldsChange(toggleDisplayField(state, field)) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 勾/去勾一项。空集合是**合法状态**（全关），不要悄悄补回默认。 */
+private fun toggleDisplayField(
+    state: LibraryUiState,
+    field: LibraryDisplayField,
+): Set<LibraryDisplayField> =
+    if (field in state.displayFields) state.displayFields - field else state.displayFields + field
+
+/** 一组「标题 + 一行选项」。选项行横向可滚、两侧渐隐。 */
+@Composable
+private fun DisplayChoiceSection(
+    title: String,
+    content: @Composable com.guanlan.compare.ui.theme.ChoiceBlockGroupScope.() -> Unit,
+) {
+    Column(Modifier.padding(top = 10.dp)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ScrollFadeBox(
+            scrollState = rememberScrollState(),
+            modifier = Modifier.padding(top = 6.dp),
+            fadeHeight = 40.dp,
+        ) { scrollModifier ->
+            ChoiceBlockGroup(
+                modifier = scrollModifier,
+                distribute = false,
+                itemMinWidth = 72.dp,
+                content = content,
+            )
+        }
+    }
+}

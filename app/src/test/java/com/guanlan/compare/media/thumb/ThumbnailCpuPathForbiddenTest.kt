@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.guanlan.compare.stripCommentsAndBlocks
 import java.io.File
 
 /**
@@ -43,31 +44,10 @@ class ThumbnailCpuPathForbiddenTest {
         return f.readText()
     }
 
-    /**
-     * 剥掉**块注释（含 KDoc）与行注释**。
-     *
-     * ⚠ 只剥行注释是不够的：本文件解释「为什么不能再用 ImageReader」时写在 KDoc 里，
-     * 而 KDoc 是块注释（斜杠星号到星号斜杠）—— 实测只剥行注释时门恒红且理由错误（把说明
-     * 文字当成了真实调用）。这是源码扫描门的经典陷阱，本仓已踩过一次
-     * （`MmrFrameRequiresMetadataTest`）。
-     *
-     * 不剥字符串字面量：这四个文件里没有任何含这些 token 的字符串（已核）。
-     * 若将来加入 URL 之类，多剥一层只会**少判**、不会误报，方向是安全的。
-     */
-    private fun stripComments(code: String): String =
-        code.replace(BLOCK_COMMENT, " ")
-            .lines()
-            .joinToString("\n") { it.substringBefore("//") }
-
-    private companion object {
-        /** 块注释：斜杠星号起、星号斜杠止，跨行匹配。 */
-        val BLOCK_COMMENT = Regex("/\\*[\\s\\S]*?\\*/")
-    }
-
     /** 抓帧链路整体不得出现 `ImageReader` 与 CPU 平面读取。 */
     @Test
     fun thumbnailReaderMustNotUseCpuPlaneReadback() {
-        val code = stripComments(read("media/VideoThumbnailReader.kt"))
+        val code = stripCommentsAndBlocks(read("media/VideoThumbnailReader.kt"))
         assertFalse(
             "VideoThumbnailReader 不得再使用 ImageReader：厂商 10bit 缓冲的 CPU 映射不可访问，" +
                 "配 P010 与配 YUV 两条分支都已在真机 SIGSEGV（2026-09-23 第五轮实证）",
@@ -88,7 +68,7 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun grabberUsesGpuReadback() {
-        val code = stripComments(read("media/thumb/GlFrameGrabber.kt"))
+        val code = stripCommentsAndBlocks(read("media/thumb/GlFrameGrabber.kt"))
         assertTrue("必须用 SurfaceTexture 接帧", code.contains("SurfaceTexture("))
         assertTrue(
             "必须真实调用 glReadPixels 读回（判据带类名前缀，防止被注释文字满足）",
@@ -132,7 +112,7 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun serviceUsesDolbyVisionExtractorsFactory() {
-        val code = stripComments(read("media/thumb/ThumbnailService.kt"))
+        val code = stripCommentsAndBlocks(read("media/thumb/ThumbnailService.kt"))
         assertTrue(
             "抓帧必须用 DolbyVisionExtractorsFactory，否则杜比视界 TS 拿不到视频样本",
             code.contains("DolbyVisionExtractorsFactory"),
@@ -153,7 +133,7 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun grabberMustNotBlockOnFrameCallback() {
-        val code = stripComments(read("media/thumb/GlFrameGrabber.kt"))
+        val code = stripCommentsAndBlocks(read("media/thumb/GlFrameGrabber.kt"))
         assertFalse(
             "抓帧器不得用 CountDownLatch 阻塞等待帧回调：帧回调投递到创建线程的 Looper，" +
                 "在同一线程阻塞会让它永远排不进来（必然死锁到超时）。应改为 onFrameAvailable 回调式",
@@ -173,12 +153,12 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun serviceTimeoutIsLaterThanClient() {
-        val service = stripComments(read("media/thumb/ThumbnailService.kt"))
+        val service = stripCommentsAndBlocks(read("media/thumb/ThumbnailService.kt"))
         assertTrue(
             "服务端超时必须比客户端多留余量（GRAB_TIMEOUT_MS + 2000）",
             service.contains("GRAB_TIMEOUT_MS + 2_000L"),
         )
-        val reader = stripComments(read("media/VideoThumbnailReader.kt"))
+        val reader = stripCommentsAndBlocks(read("media/VideoThumbnailReader.kt"))
         assertTrue(
             "客户端应直接等 GRAB_TIMEOUT_MS（比服务端早 2s 放弃）",
             reader.contains("ThumbnailProtocol.GRAB_TIMEOUT_MS, TimeUnit.MILLISECONDS"),
@@ -194,7 +174,7 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun serviceInitializesCrashBreadcrumb() {
-        val code = stripComments(read("media/thumb/ThumbnailService.kt"))
+        val code = stripCommentsAndBlocks(read("media/thumb/ThumbnailService.kt"))
         assertTrue(
             "ThumbnailService 必须自己调 CrashBreadcrumb.init（独立进程不执行 MainActivity.onCreate）",
             code.contains("CrashBreadcrumb.init(applicationContext)"),
@@ -213,7 +193,7 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun readerConsultsDiskCacheBeforeGrabbing() {
-        val code = stripComments(read("media/VideoThumbnailReader.kt"))
+        val code = stripCommentsAndBlocks(read("media/VideoThumbnailReader.kt"))
         assertTrue(
             "VideoThumbnailReader 必须先查磁盘缓存（否则每次冷启动都重抓）",
             code.contains("ThumbnailDiskCache.read("),
@@ -243,7 +223,7 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun frameTimeIsNotHardcodedToZero() {
-        val code = stripComments(read("media/VideoThumbnailReader.kt"))
+        val code = stripCommentsAndBlocks(read("media/VideoThumbnailReader.kt"))
         assertTrue(
             "必须用候选时间点列表，而不是写死 0L",
             code.contains("ThumbnailFrameSelection.candidateTimestampsMs()"),
@@ -280,7 +260,7 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun mmrRequestsSoftwareReadableBitmap() {
-        val code = stripComments(read("media/VideoThumbnailReader.kt"))
+        val code = stripCommentsAndBlocks(read("media/VideoThumbnailReader.kt"))
         assertTrue(
             "必须用 BitmapParams.setPreferredConfig 指定位图配置（HDR/DV 取帧可能返回 HARDWARE 位图，" +
                 "getPixels 对它抛异常 → 亮度恒 0 → 误判黑帧）",
@@ -323,7 +303,7 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun mmrForbidsKeyFrameOption() {
-        val code = stripComments(read("media/VideoThumbnailReader.kt"))
+        val code = stripCommentsAndBlocks(read("media/VideoThumbnailReader.kt"))
         assertFalse(
             "MMR 取帧禁止 OPTION_CLOSEST_SYNC：它与 CLOSEST 在同一时间点取到不同的帧，" +
                 "用它探测会误判达标并交付暗帧（2026-09-24 真机证伪）",
@@ -344,7 +324,7 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun mmrRemembersUnsupportedContainers() {
-        val code = stripComments(read("media/VideoThumbnailReader.kt"))
+        val code = stripCommentsAndBlocks(read("media/VideoThumbnailReader.kt"))
         assertTrue(
             "必须有记忆容器（集合字段）",
             code.contains("mmrUnusableUris"),
@@ -371,12 +351,12 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun readerSkipsMmrForTransportStream() {
-        val reader = stripComments(read("media/VideoThumbnailReader.kt"))
+        val reader = stripCommentsAndBlocks(read("media/VideoThumbnailReader.kt"))
         assertTrue(
             "读取路径必须按容器类型跳过 MPEG-TS 的 MMR 探测（否则每次冷启动白花约 2.2 秒）",
             reader.contains("isMpegTs("),
         )
-        val container = stripComments(read("media/VideoContainerMime.kt"))
+        val container = stripCommentsAndBlocks(read("media/VideoContainerMime.kt"))
         assertTrue(
             "VideoContainerMime 必须提供 isMpegTs 判定",
             container.contains("fun isMpegTs("),
@@ -392,7 +372,7 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun grabberPlaysFasterToCrossLongBlackIntro() {
-        val service = stripComments(read("media/thumb/ThumbnailService.kt"))
+        val service = stripCommentsAndBlocks(read("media/thumb/ThumbnailService.kt"))
         assertTrue(
             "GPU 抓帧播放器必须设播放倍速（否则越不过十余秒的黑场）",
             service.contains("setPlaybackSpeed("),
@@ -416,7 +396,7 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun serviceSamplesMultipleFrames() {
-        val code = stripComments(read("media/thumb/ThumbnailService.kt"))
+        val code = stripCommentsAndBlocks(read("media/thumb/ThumbnailService.kt"))
         assertTrue(
             "GPU 路径必须按 SAMPLE_INTERVAL_MS 节流采样（只抓首帧时黑片头必然交出黑图）",
             code.contains("SAMPLE_INTERVAL_MS"),
@@ -444,7 +424,7 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun grabberConsumesEveryFrameExactlyOnce() {
-        val grabberCode = stripComments(read("media/thumb/GlFrameGrabber.kt"))
+        val grabberCode = stripCommentsAndBlocks(read("media/thumb/GlFrameGrabber.kt"))
         assertFalse(
             "不得再用「只回调首帧」的一次性限制（那正是「只抓首帧」的实现形态）",
             grabberCode.contains("frameDelivered"),
@@ -469,7 +449,7 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun serviceMustNotSeekWhileGrabbing() {
-        val code = stripComments(read("media/thumb/ThumbnailService.kt"))
+        val code = stripCommentsAndBlocks(read("media/thumb/ThumbnailService.kt"))
         assertFalse(
             "抓帧服务不得 seek：TS 时长常未知、seek 无效，会空等到超时并触发熔断（TS 缩略图消失）",
             code.contains("seekTo("),
@@ -484,7 +464,7 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun diskCacheKeyIncludesAlgorithmVersion() {
-        val code = stripComments(read("media/thumb/ThumbnailDiskCache.kt"))
+        val code = stripCommentsAndBlocks(read("media/thumb/ThumbnailDiskCache.kt"))
         assertTrue(
             "缓存键必须含 CACHE_ALGORITHM_VERSION，否则算法升级后旧缓存继续命中",
             code.contains("ThumbnailProtocol.CACHE_ALGORITHM_VERSION"),
@@ -500,7 +480,7 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun glResourcesAreClosedOnOwningThread() {
-        val code = stripComments(read("media/thumb/ThumbnailService.kt"))
+        val code = stripCommentsAndBlocks(read("media/thumb/ThumbnailService.kt"))
         val closeAt = code.indexOf("grabber?.close()")
         assertTrue("找不到 grabber?.close()", closeAt >= 0)
         val before = code.substring(0, closeAt)
