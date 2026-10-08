@@ -4,20 +4,24 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -62,7 +66,7 @@ internal enum class FolderScopeKind(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FolderScopeSheet(
+internal fun FolderScopePage(
     kind: FolderScopeKind,
     videos: List<LibraryVideo>,
     selected: Set<String>,
@@ -73,16 +77,31 @@ internal fun FolderScopeSheet(
     // 平铺成带缩进的单列：勾选列表不需要展开/折叠（要么全列出来，要么先折叠再勾一层）
     val rows = remember(tree) { flatten(tree) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 560.dp)
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(kind.title, style = MaterialTheme.typography.titleLarge)
+    // **子界面形态**（2026-10 用户要求：照参考实现做成子页，不再是底部弹层）：
+    // 整页 + 顶栏标题 + 左上角返回，与设置页的二级页同形。状态与回调仍由宿主持有，
+    // 所以这次只换了呈现，没有动接线。
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(kind.title) },
+                navigationIcon = {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "返回",
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                },
+            )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
             Text(
                 kind.hint,
                 style = MaterialTheme.typography.bodySmall,
@@ -119,6 +138,7 @@ internal fun FolderScopeSheet(
                 }
             }
         }
+    }
     }
 }
 

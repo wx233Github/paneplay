@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
@@ -341,9 +340,6 @@ fun SettingsScreen(
         }
         SettingsLayer(
             title = "设置",
-            icon = Icons.Default.Close,
-            iconDescription = "关闭设置",
-            onIconClick = onDismiss,
             modifier = homeShift,
         ) {
             SettingsHome(
@@ -486,9 +482,10 @@ fun SettingsScreen(
 @Composable
 private fun SettingsLayer(
     title: String,
-    icon: ImageVector,
-    iconDescription: String,
-    onIconClick: () -> Unit,
+    /** 顶栏左侧图标；**首页不画**（设置改成底栏目的地后不再有「关闭设置」的 ×），二级页画「←」。 */
+    icon: ImageVector? = null,
+    iconDescription: String = "",
+    onIconClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     /** 轻提示宿主（「开始记录」这类只告知一句的反馈走这里，不用弹窗）。 */
     snackbarHost: @Composable () -> Unit = {},
@@ -503,8 +500,10 @@ private fun SettingsLayer(
                 // 字重不在这里定：`Type.kt` 是唯一真源，titleLarge = 22sp/Bold。
                 title = { Text(title) },
                 navigationIcon = {
-                    IconButton(onClick = onIconClick) {
-                        Icon(icon, iconDescription, modifier = Modifier.size(20.dp))
+                    if (icon != null) {
+                        IconButton(onClick = onIconClick) {
+                            Icon(icon, iconDescription, modifier = Modifier.size(20.dp))
+                        }
                     }
                 },
             )

@@ -2,6 +2,7 @@ package com.guanlan.compare
 
 import android.content.Intent
 import android.os.Environment
+import androidx.compose.foundation.layout.padding
 import java.io.File
 import android.content.pm.ActivityInfo
 import android.net.Uri
@@ -63,13 +64,12 @@ import com.guanlan.compare.feature.player.VideoFilterSettings
 import com.guanlan.compare.feature.player.PlayerScreen
 import com.guanlan.compare.feature.player.PlayerSeekTargets
 import com.guanlan.compare.feature.home.FolderScopeKind
-import com.guanlan.compare.feature.home.FolderScopeSheet
+import com.guanlan.compare.feature.home.FolderScopePage
 import com.guanlan.compare.feature.home.HomeScreen
 import com.guanlan.compare.feature.home.FavoriteCallbacks
 import com.guanlan.compare.feature.home.LibraryCallbacks
 import com.guanlan.compare.feature.home.LibraryContentMode
 import com.guanlan.compare.feature.home.LibraryDisplayField
-import com.guanlan.compare.feature.home.LibraryScope
 import com.guanlan.compare.feature.home.LibraryUiPreferences
 import com.guanlan.compare.feature.home.LibraryUiState
 import com.guanlan.compare.feature.home.LibraryViewMode
@@ -116,7 +116,6 @@ import com.guanlan.compare.feedback.MarkerFeedback
 import com.guanlan.compare.session.ComparisonSession
 import com.guanlan.compare.session.ComparisonSessionStore
 import com.guanlan.compare.session.RecentVideo
-import com.guanlan.compare.session.FavoriteItem
 import com.guanlan.compare.session.FavoriteStore
 import com.guanlan.compare.session.RecentVideoLibrary
 import com.guanlan.compare.session.RecentVideoStore
@@ -3081,6 +3080,8 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         sessionRevision++
                     },
                     onOpenSettings = ::openSettings,
+                    settingsOpen = settingsOpen,
+                    onCloseSettings = ::closeSettings,
                     // 只在该页可见时才喂消息：HomeScreen 常驻底层、自带一个 SnackbarHost，
                     // 对比页那个也订阅同一个 statusMessage → 同一条提示会被两个宿主同时显示
                     // （以前两条都压在 bottom=24dp 完全重合看不出来，改了避让高度后错位就见两条）
@@ -3754,6 +3755,9 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                     androidx.compose.material3.Surface(
                         Modifier
                             .fillMaxSize()
+                            // 设置改成「底栏目的地」的呈现：**底部让出一个栏高**，底栏一直可见可点，
+                            // 不再被整页盖住。点底栏其它 tab 会先关设置（见 HomeScreen 的 settingsOpen）。
+                            .padding(bottom = com.guanlan.compare.ui.glass.BottomBarHeight)
                             .then(settingsFlip)
                             // 主题揭示动画宿主：抓帧 + 从点击处向外扩散的圆形揭示。
                             // ⚠ 只挂在设置页（这里）而不是常驻的播放页——空闲时每帧多一次
@@ -3788,7 +3792,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                             )
                         }
                         folderScopeSheet?.let { kind ->
-                            FolderScopeSheet(
+                            FolderScopePage(
                                 kind = kind,
                                 // 面板要列**全量**目录（含已被排除的）：传过滤后的会形成死角 ——
                                 // 排除了就再也看不见，也就点不回来
