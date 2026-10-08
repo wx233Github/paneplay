@@ -213,7 +213,8 @@ internal fun FavoritesTab(
                         .blockPointerFallThrough()
                         // 不透明底：两层同时在场时，没底就会看到下层文字透过来（35 的教训）
                         .background(MaterialTheme.colorScheme.background)
-                        .graphicsLayer { translationX = (1f - drillProgress.floatValue) * size.width },
+                        // 同视频文件夹：**淡**过渡，不做整屏位移（参考实现的标准过渡）
+                        .graphicsLayer { alpha = drillProgress.floatValue },
                 ) {
                     level(opened)
                 }

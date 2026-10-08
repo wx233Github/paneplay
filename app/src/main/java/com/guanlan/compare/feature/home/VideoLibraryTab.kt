@@ -472,8 +472,10 @@ internal fun VideoLibraryTab(
                                     // 两层同时在场是刻意的（退场那一发里被清掉的那层不能立刻消失），
                                     // 所以覆盖必须靠这一层的底，而不是靠"只画一层"。
                                     .background(MaterialTheme.colorScheme.background)
+                                    // 参考实现（only_player）的页面切换是**标准过渡**（淡），
+                                    // 不做整屏位移/视差 —— 位移只在预测返回的手势里按进度体现。
                                     .graphicsLayer {
-                                        translationX = (1f - folderProgress.floatValue) * size.width
+                                        alpha = folderProgress.floatValue
                                     },
                             ) {
                                 FolderContent(

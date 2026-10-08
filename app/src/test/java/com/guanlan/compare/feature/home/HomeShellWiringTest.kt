@@ -38,11 +38,11 @@ class HomeShellWiringTest {
         val code = stripComments(library)
 
         assertTrue(
-            "推入式：**只有文件夹内容层**按 folderProgress 从右滑入（总览不动、改为压暗化）——\n" +
-                "两层都在动会让眼睛找不到「谁在动」，真机反馈「不丝滑」就是这条",
-            code.contains("translationX = (1f - folderProgress.floatValue) * size.width") &&
-                !code.contains("translationX = -folderProgress.floatValue * size.width") &&
-                code.contains("DrillScrimMaxAlpha * folderProgress.floatValue"),
+            "页面切换用**淡**过渡（照参考实现的标准过渡）：不做整屏位移/视差，\n" +
+                "位移只在预测返回手势里按进度体现",
+            code.contains("alpha = folderProgress.floatValue") &&
+                !code.contains("translationX = (1f - folderProgress.floatValue)") &&
+                !code.contains("translationX = -folderProgress.floatValue"),
         )
         assertTrue(
             "预测返回与普通返回必须互斥（同一发返回被两处处理会退两层）",
@@ -615,11 +615,10 @@ class HomeShellWiringTest {
                 lib.contains("BackHandler(enabled = canExitFolder && !predictiveBackEnabled)"),
         )
         assertTrue(
-            "推入式：**旧层不动**（不再按视差位移）、夹内层从右整屏滑入、旧层压一层按进度驱动的暗化。\n" +
-                "旧做法是旧层也按视差挪 —— 两层都在动会读成「整页在滑」（真机反馈「不丝滑」）",
-            !fav.contains("BACKGROUND_PARALLAX_FACTOR") &&
-                fav.contains("(1f - drillProgress.floatValue) * size.width") &&
-                fav.contains("DrillScrimMaxAlpha * drillProgress.floatValue"),
+            "收藏页与库页同一套**淡**过渡（都不做整屏位移）",
+            fav.contains("alpha = drillProgress.floatValue") &&
+                !fav.contains("BACKGROUND_PARALLAX_FACTOR") &&
+                !fav.contains("(1f - drillProgress.floatValue)"),
         )
         assertTrue(
             "夹内层必须铺不透明底（35 的教训：两层同时在场时没底会看到下层文字透过来）",
@@ -767,8 +766,11 @@ class HomeShellWiringTest {
             File("src/main/java/com/guanlan/compare/MainActivity.kt").readText(),
         )
         assertTrue(
-            "覆盖层底边要让出栏高（BottomBarHeight），否则底栏仍被整页盖住",
-            activity.contains(".padding(bottom = com.guanlan.compare.ui.glass.BottomBarHeight)"),
+            "设置页要作为**内容区的目的地**渲染（不是顶层覆盖层）：覆盖层要么盖住底栏、" +
+                "要么让出栏高后从缝里透出首页内容（真机图一）。实测 settingsContent 出现 " +
+                Regex("settingsContent").findAll(code).count() + " 处",
+            code.contains("if (settingsOpen) {") && code.contains("settingsContent()") &&
+                activity.contains("settingsContent = {"),
         )
         assertTrue(
             "底栏第 4 项要按 settingsOpen 显示选中态（两档底栏各一处）",

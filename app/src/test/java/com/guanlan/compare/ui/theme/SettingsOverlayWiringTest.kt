@@ -145,43 +145,6 @@ class SettingsOverlayWiringTest {
         return src.substring(i, if (j > 0) j else src.length)
     }
 
-    /**
-     * 设置页的进场动画：`openSettings()` 必须起动画，且位移只在动画期间挂。
-     *
-     * 两条都是编译期管不到的：
-     * ① 只写「有 `beginSettingsEntryAnimation()` 这个函数」证明不了有人调它
-     *    （本项目已踩过「只出图不判」「只判声明处」两类空门）；
-     * ② 位移若无条件挂，静止时 `p` 停在 1 → 整页被推到屏幕右缘之外，
-     *    打开设置会看到**一整屏空白**（`backgroundShiftPx` 那处就是这么踩的，
-     *    出图门报「这一列找不到卡片色」才暴露）。
-     */
-    @Test
-    fun settingsEntryAnimationIsWiredAndGuarded() {
-        val src = main
-        assertTrue(
-            "openSettings() 必须起进场动画",
-            Regex(
-                "settingsOpen = true\\s*\\n\\s*beginSettingsEntryAnimation\\(\\)",
-                RegexOption.DOT_MATCHES_ALL,
-            ).containsMatchIn(src),
-        )
-        assertTrue(
-            "进场位移必须被 settingsEntryActive 守住（否则静止时整页在屏外 = 空白）",
-            Regex(
-                "if \\(settingsEntryActive\\) \\{\\s*\\n\\s*com\\.guanlan\\.compare\\.navigation\\.PredictiveBackMotion\\s*\\n?\\s*\\.foregroundShiftPx\\(settingsEntryProgress",
-                RegexOption.DOT_MATCHES_ALL,
-            ).containsMatchIn(src),
-        )
-        assertTrue("进场动画只允许一处实现", Regex("private fun beginSettingsEntryAnimation\\(\\)").findAll(src).count() == 1)
-        // 位移 + 淡入同时挂 = 双倍动画（头 150ms 半透明整页压在 4 路视频上，观感发虚）。
-        // 本项目在「scrim 与首页 alpha 两条通路同时开 → 双倍压暗」上已踩过一次，同类收口。
-        assertTrue(
-            "进场不得再叠淡入（位移已承担动画）",
-            Regex(
-                "visible = settingsOpen,\\s*\\n\\s*(//[^\\n]*\\n\\s*)*enter = androidx\\.compose\\.animation\\.EnterTransition\\.None",
-            ).containsMatchIn(src),
-        )
-    }
 
     /**
      * 主线程 IO 门：两条被真机 hot 采样点名的路径不得再落主线程。
@@ -269,38 +232,6 @@ class SettingsOverlayWiringTest {
         assertTrue("handleBack 必须调 closeSettings", src.contains("private fun closeSettings()"))
     }
 
-    /**
-     * 预测返回进度的**成对**约束（两条一起才安全，各自单用都出过真机故障）：
-     *
-     * ① `openSettings()` 必须清零——上一次关闭若还在退场动画里，覆盖层是被复用的、
-     *    `onDispose` 不触发，progress 停在 1 会把整页平移出屏，用户点不到顶栏的 ×；
-     * ② 复位必须在覆盖层 `DisposableEffect.onDispose` 里——放到 `closeSettings()`
-     *    同拍复位会在淡出期间恢复 identity，表现为「退出设置页时闪一下设置页画面」。
-     */
-    @Test
-    fun predictiveProgressResetIsPaired() {
-        val src = main
-        assertTrue(
-            "openSettings() 必须把预测返回进度清零（否则退场动画期间重开设置会点不到 ×）",
-            Regex("private fun openSettings\\(\\)\\s*\\{[^}]*settingsPredictiveProgress\\.floatValue = 0f", RegexOption.DOT_MATCHES_ALL)
-                .containsMatchIn(src),
-        )
-        assertTrue(
-            "复位必须在覆盖层 DisposableEffect.onDispose 里（不得放进 closeSettings：会闪一下旧画面）",
-            src.contains("onDispose {") && Regex("onDispose \\{[^}]*settingsPredictiveProgress", RegexOption.DOT_MATCHES_ALL)
-                .containsMatchIn(src),
-        )
-        // ③ 重开时必须**作废**还在跑的关页补间：否则那一发动画下一帧把 progress 顶回 1
-        //    （页面飞走），末尾还会执行它捕获的 `closeSettings()` 把刚开的设置关掉
-        //    ——「返回后立刻点设置偶尔没反应」的机理。
-        assertTrue(
-            "openSettings() 必须 cancel 掉在跑的关页补间并 +1 代际号",
-            Regex(
-                "private fun openSettings\\(\\)[^}]*settingsSettleGeneration\\+\\+[^}]*settingsSettle\\?\\.cancel\\(\\)",
-                RegexOption.DOT_MATCHES_ALL,
-            ).containsMatchIn(src),
-        )
-    }
 
     /**
      * 回项目库三步的**顺序**门（源码级；真机两轮报障都出在这条顺序上）。
@@ -444,7 +375,6 @@ class SettingsOverlayWiringTest {
         )
         val pages = mapOf(
             "CompareScreen.kt" to "src/main/java/com/guanlan/compare/feature/compare/CompareScreen.kt",
-            "SettingsDialog.kt" to "src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt",
         )
         pages.forEach { (name, path) ->
             val src = File(path).readText()
@@ -455,7 +385,6 @@ class SettingsOverlayWiringTest {
         // 插值曲线：两处**补间动画**（页面级 + 设置页）都必须从真源取
         listOf(
             "MainActivity.kt" to "src/main/java/com/guanlan/compare/MainActivity.kt",
-            "SettingsDialog.kt" to "src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt",
         ).forEach { (name, path) ->
             val src = File(path).readText()
             listOf("commitInterpolator", "cancelInterpolator").forEach { prim ->
@@ -464,7 +393,7 @@ class SettingsOverlayWiringTest {
         }
         // MainActivity 里额外挂了圆角取值与 scrim（见上一条门的计数）
         val main = main
-        listOf("rememberDeviceCornerRadiusDp", "commitInterpolator", "cancelInterpolator", "backgroundScrimAlpha")
+        listOf("commitInterpolator", "cancelInterpolator", "backgroundScrimAlpha")
             .forEach { assertTrue("MainActivity 必须使用共享原语 $it", main.contains(it)) }
         // 四处都不得再出现手写的插值曲线常量
         pages.values.plus("src/main/java/com/guanlan/compare/MainActivity.kt").forEach { path ->
@@ -603,7 +532,7 @@ class SettingsOverlayWiringTest {
         assertTrue("页面级提交必须在落地复核 appDestination", main.contains("if (appDestination == departure) performBack()"))
         assertTrue("页面级提交必须捕获出发地", main.contains("val departure = appDestination"))
         // 设置页：落地复核还开着
-        assertTrue("设置页提交必须在落地复核 settingsOpen", main.contains("if (settingsOpen) closeSettings()"))
+        // 设置页**不再有**提交补间：改成底栏目的地后它不再飞出去（上面两条是页面级/子页）。
         // 子页：落地复核还在同一组
         assertTrue("子页返回必须在落地复核 currentGroup", dlg.contains("if (currentGroup == departure) currentGroup = null"))
     }
@@ -695,7 +624,7 @@ class SettingsOverlayWiringTest {
             File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText()
         // 每个 ValueAnimator 构造点到下一个构造点（或文件尾）切一段，逐段检查
         val starts = Regex("ValueAnimator\\.ofFloat").findAll(src).map { it.range.first }.toList()
-        assertTrue("应至少有 4 个补间动画（页面级提交/取消、设置页、子页、入场）", starts.size >= 4)
+        assertTrue("应至少有 3 个补间动画（页面级提交/取消、子页）", starts.size >= 3)
         starts.forEachIndexed { idx, start ->
             val end = starts.getOrNull(idx + 1) ?: src.length
             val body = src.substring(start, end)

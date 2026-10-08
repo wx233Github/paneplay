@@ -160,13 +160,22 @@ fun HomeScreen(
     /** 设置整屏页由 MainActivity 渲染；本页把入口接到同一个开关。 */
     onOpenSettings: () -> Unit,
     /**
-     * 设置页是否开着。开着时：底栏第 4 项显示选中态、点其它 tab 先关设置。
+     * 设置页是否开着。开着时：底栏第 4 项显示选中态、点其它 tab 先关设置，
+     * 内容区渲染 [settingsContent] 而不是 tab 内容。
      *
      * 默认 `false` 是有语义的（没开），不是"忘了传也没事"—— 宿主必须传真实值，
-     * 否则点 tab 不会关掉设置、覆盖层会留在屏上。
+     * 否则点 tab 不会关掉设置、设置页会留在屏上。
      */
     settingsOpen: Boolean = false,
     onCloseSettings: () -> Unit = {},
+    /**
+     * 设置页内容，由宿主注入（它持有那几十个偏好回调）。
+     *
+     * 为什么是**内容槽**而不是顶层覆盖层：用户要求"设置像其它底栏项一样转过去"，
+     * 而覆盖层要么盖住底栏、要么让出一个栏高后从缝里透出首页内容（真机图一）。
+     * 渲进内容区后底栏天然共存、没有缝。
+     */
+    settingsContent: @Composable () -> Unit = {},
     /** 视频库取数态与 4 个持久化设置（宿主持有）。 */
     library: LibraryUiState,
     /** 视频库顶栏动作的全部回调。不可给默认值：漏传必须编译失败 */
@@ -403,6 +412,12 @@ fun HomeScreen(
                     .barGlassRecorder(bottomBarStyle, barBackdrop),
             ) {
                 Box(Modifier.fillMaxSize()) {
+                    // 设置是底栏的目的地之一：开着时内容区给它，底栏照常显示
+                    //（`if/else` 而不是叠加：两者不共存，也没有"半透明叠着"的中间态）
+                    if (settingsOpen) {
+                        settingsContent()
+                        return@Box
+                    }
                     // ⚠ 规格必须在**组合期**取好再交给 `transitionSpec`：那个 lambda 不是 @Composable，
                     // 在里面调 rememberXxxSpec() 会编译不过（这里踩过）。
                     val contentFade = rememberContentSwitchSpec()

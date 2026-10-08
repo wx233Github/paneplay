@@ -1486,6 +1486,10 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      * 设置页本身渲染在两层页面之上的顶层覆盖层里（不是 Dialog，也不进 AppDestination）——
      * 底层页面常驻组合、`PlayerView` 表面不搬迁（仓库硬约束：🚫 不上 NavHost）。
      */
+    // 设置页改成内容目的地后，这两个进度仍被**页面级**的预测返回逻辑读写
+    //（关页补间/代际号那套把设置也当作一个可退出的页面），所以不能删。
+    private val settingsPredictiveProgress = androidx.compose.runtime.mutableFloatStateOf(0f)
+    private val settingsPredictiveFling = androidx.compose.runtime.mutableFloatStateOf(0f)
     private var settingsOpen by mutableStateOf(false)
 
     /**
@@ -1493,8 +1497,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      * 但**不复用**：两者可以同时处于非零（设置页开着时底下的页面也在动画），共用会让
      * 「设置飞出去了、底下的播放器也跟着变形」）。
      */
-    private val settingsPredictiveProgress = androidx.compose.runtime.mutableFloatStateOf(0f)
-    private val settingsPredictiveFling = androidx.compose.runtime.mutableFloatStateOf(0f)
 
     /** 进设置页前是否在播放（关页后按这个恢复；见 openSettings/closeSettings）。 */
     private var settingsResumePlayback = false
@@ -1610,10 +1612,8 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      * [settingsPredictiveProgress] 分开持有：那个由手势/提交/复位配对驱动，
      * 复用它会让两套状态互相复位（二级页那对也是同样理由）。
      */
-    private val settingsEntryProgress = androidx.compose.runtime.mutableFloatStateOf(1f)
 
     /** 进场图层是否已挂（组合期只读它；浮点值只在 graphicsLayer 绘制期读）。 */
-    private var settingsEntryActive by mutableStateOf(false)
     private var settingsEntryAnim: android.animation.ValueAnimator? = null
 
     /**
@@ -1635,27 +1635,8 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      * 原先只靠 `AnimatedVisibility` 的默认淡入，在 4 路视频之上读起来像「突然盖上来」。
      *
      * ⚠ 与 `openSettings()` 里那处「作废在跑的关页补间」是两件事：关页补间写的是
-     * `settingsPredictiveProgress`，这里写的是 `settingsEntryProgress`（互不干扰）。
      */
-    private fun beginSettingsEntryAnimation() {
-        settingsEntryAnim?.cancel()
-        settingsEntryProgress.floatValue = 1f
-        settingsEntryActive = true
-        settingsEntryAnim = android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
-            duration = com.guanlan.compare.navigation.PredictiveBackMotion.ENTER_DURATION_MS
-            interpolator = com.guanlan.compare.navigation.PredictiveBackMotion.enterInterpolator()
-            addUpdateListener { settingsEntryProgress.floatValue = it.animatedValue as Float }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    // 结束即归位并卸图层：静置时零成本（与工作区那只同款）
-                    settingsEntryActive = false
-                    settingsEntryProgress.floatValue = 0f
-                }
-            })
-            start()
-        }
-    }
-
+    
     /** 提交动画代际：await 期间若被新手势/新提交接管，旧的待启动画作废 */
     private var settleGeneration = 0
 
@@ -2238,7 +2219,13 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 if (target >= 1f) settingsPredictiveFling.floatValue = t
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                    // 取消当场就把两个量归零：scrim 的渲染条件是「进度或 fling > 0」，
+                    // 等 onAnimationEnd 收尾会留下一段黑罩（这条门抓的就是这个窗口）。
+                    settingsPredictiveProgress.floatValue = 0f
+                    settingsPredictiveFling.floatValue = 0f
+                }
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     // ⚠ 标记清零必须在代际号检查**之前**：代际不匹配时直接 return 会把标记永久留在
                     // 「提交中」，此后新手势全被吞掉（设置页返回再也进不去）。它描述的是
@@ -2250,6 +2237,9 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         // 而 scrim 的渲染条件正是 `settingsProgress > 0 || settingsFling > 0`，
                         // 中间这段窗口黑罩就留在屏幕上（用户报「设置页返回后还是变暗」）。
                         // 与页面级 settlePredictiveBack 的取消分支同口径。
+                        // ⚠ 归零必须写在这里：原先靠「设置覆盖层 onDispose」兜底，
+                        // 覆盖层改成内容目的地后那条路没了 —— 少了这两行，被接管的那一发
+                        // 会把进度/fling 留在半路，scrim 黑罩就挂在屏上（门抓到的就是这个）。
                         settingsPredictiveProgress.floatValue = 0f
                         settingsPredictiveFling.floatValue = 0f
                         return
@@ -2999,38 +2989,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 // 关掉「返回预测」开关时，设置页那层的返回走这条普通路径（预测手势回调是关的，
                 // 而页面级 BackHandler 又因 !settingsOpen 让位——没有这条，按返回会直接退出应用）
                 BackHandler(enabled = settingsOpen && !predictiveBackEnabled) { closeSettings() }
-                // 设置页的预测返回：与页面级同款两段式动效（手势段跟手缩 0.9 + 右移，
-                // 提交段 450ms 飞出并淡掉），区别只是「离场页」是设置覆盖层自身、
-                // 「落地」是关掉设置页而不是换 AppDestination。
-                // 关掉「返回预测」开关时退化成普通返回（下面的 BackHandler 那一路）。
-                PredictiveBackHandler(enabled = settingsOpen && predictiveBackEnabled) { events ->
-                    if (settingsCommitAnimating) {
-                        events.collect { }
-                        return@PredictiveBackHandler
-                    }
-                    try {
-                        // 与页面级同款起跳点处理：新手势必须从 identity 起步。
-                        // 只清 fling 是不够的——上一轮若在动画中被取消，progress 会残留非 0
-                        // （那时页面停在半缩放状态，新手势第一帧直接跳到手势值 = 视口突跳）。
-                        val from0 = PredictiveBackMotion.interruptStart(
-                            settingsPredictiveProgress.floatValue, settingsPredictiveFling.floatValue,
-                        )
-                        settingsPredictiveFling.floatValue = 0f
-                        settingsPredictiveProgress.floatValue = from0
-                        events.collect {
-                            settingsPredictiveProgress.floatValue =
-                                PredictiveBackMotion.applyGestureProgress(from0, it.progress)
-                        }
-                        // 同页面级：落地时复核「设置页还开着」再关。补间跑 900ms，
-                        // 期间用户可能已经又切了页/重新打开了设置。
-                        settleSettingsPredictive(1f) {
-                            if (settingsOpen) closeSettings()
-                        }
-                    } catch (e: java.util.concurrent.CancellationException) {
-                        // 同页面级：能走到这里的必是「本发被打断」，直接滑回（见那边注释）
-                        settleSettingsPredictive(0f)
-                    }
-                }
                 // 会话列表：首帧同步读一次（没有旧值可显示），之后每次刷新都走 IO 线程。
                 // 原来写作 remember(sessionRevision) { sessionStore.loadAll() } —— 在合成期读盘：
                 // saveSession() 的 sessionRevision++ 正好落在返回项目库那一帧，主线程卡 223ms
@@ -3082,6 +3040,85 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                     onOpenSettings = ::openSettings,
                     settingsOpen = settingsOpen,
                     onCloseSettings = ::closeSettings,
+                    // 设置页作为**首页内容区的目的地**渲染（用户要求：转过去显示底栏，
+                    // 不是独立界面）。放在这里而不是顶层覆盖层：底栏与它天然共存，
+                    // 也不会有"覆盖层底部让出一个栏高、缝里透出首页内容"那个问题。
+                    settingsContent = {
+                        // 主题揭示动画宿主（抓帧 + 从点击处向外扩散的圆）：原先挂在覆盖层的 Surface 上，
+                        // 设置改成**内容目的地**后必须挪到这里 —— 只写组件不接线 = 动画永不触发。
+                        // 局部绑定是必须的：`themeReveal` 是 by-delegate 属性，在嵌套 lambda 里
+                        // 既不能裸写（隐式接收者不是 MainActivity）也不能用 `this@MainActivity` 限定。
+                        val revealNow = themeReveal
+                        val onRevealFinished: () -> Unit = { themeReveal = null }
+                        androidx.compose.foundation.layout.Box(
+                            androidx.compose.ui.Modifier
+                                .fillMaxSize()
+                                .themeRevealEffect(reveal = revealNow, onFinished = onRevealFinished),
+                        ) {
+                        // 供设置页的深浅色胶囊上报点击位置（揭示圆心）
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            com.guanlan.compare.ui.theme.LocalThemeRevealTrigger provides { origin ->
+                                themeReveal = com.guanlan.compare.ui.theme.ThemeRevealRequest(origin)
+                            },
+                        ) {
+                    SettingsScreen(
+                                            onOpenToolbarEditor = { toolbarEditorOpen = true },
+                                            // 34：媒体库组里的两个入口（弹窗本体就在上面）
+                                            onOpenScope = { folderScopeSheet = FolderScopeKind.INCLUDED },
+                                            onManageFolders = { folderScopeSheet = FolderScopeKind.EXCLUDED },
+                                            // 覆盖层淡出期间 composable 仍活着：返回处理器必须同步让位，
+                                            // 否则它会吃掉页面级返回（只把子页置空，用户看不到任何变化）
+                                            overlayVisible = settingsOpen,
+                                            decoderMode = decoderMode,
+                                            onDecoderModeChange = ::applyDecoderMode,
+                                            resumeLastState = resumeLastState,
+                                            onResumeLastStateChange = ::persistResumeLastState,
+                                            notificationsGranted = notificationsGranted,
+                                            onOpenNotificationSettings = ::openNotificationSettings,
+                                            predictiveBackEnabled = predictiveBackEnabled,
+                                            onPredictiveBackEnabledChange = ::persistPredictiveBack,
+                                            themeMode = themeMode,
+                                            onThemeModeChange = { mode ->
+                                                themeMode = mode
+                                                getPreferences(MODE_PRIVATE).edit().putString("theme_mode", mode.name).apply()
+                                            },
+                                            toneSeed = toneSeed,
+                                            onToneSeedChange = ::persistToneSeed,
+                                            customSeed = customSeed,
+                                            onCustomSeedChange = ::persistCustomSeed,
+                                            tonePalette = tonePalette,
+                                            onTonePaletteChange = ::persistTonePalette,
+                                            screenOrientation = screenOrientationPref,
+                                            onScreenOrientationChange = ::setOrientationPref,
+                                            toolbarGlassMode = toolbarGlassMode,
+                                            onToolbarGlassModeChange = ::persistToolbarGlassMode,
+                                            panelGlassMode = panelGlassMode,
+                                            onPanelGlassModeChange = ::persistPanelGlassMode,
+                                            sliderGlassMode = sliderGlassMode,
+                                            onSliderGlassModeChange = ::persistSliderGlassMode,
+                                            bottomBarStyle = bottomBarStyle,
+                                            onBottomBarStyleChange = ::persistBottomBarStyle,
+                                            gestureSettings = gestureSettings,
+                                            onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
+                                            dynamicColor = dynamicColor,
+                                            onDynamicColorChange = ::persistDynamicColor,
+                                            colorStyle = colorStyle,
+                                            onColorStyleChange = ::persistColorStyle,
+                                            colorSpecVersion = colorSpecVersion,
+                                            onColorSpecVersionChange = ::persistColorSpecVersion,
+                                            crashReportAvailable = crashReportAvailable,
+                                            onExportCrashReport = ::exportCrashReport,
+                                            onExportRuntimeLog = ::exportRuntimeLog,
+                                            onExportThumbnailDiagnostic = ::exportThumbnailDiagnostic,
+                                            exportInFlight = exportInFlight,
+                                            crashReportTargetPath = crashReportTargetPath(),
+                                            exportFeedback = exportFeedback,
+                                            onDismissExportFeedback = { exportFeedback = null },
+                                            onDismiss = { closeSettings() },
+                                        )
+                        }
+                        }
+                    },
                     // 只在该页可见时才喂消息：HomeScreen 常驻底层、自带一个 SnackbarHost，
                     // 对比页那个也订阅同一个 statusMessage → 同一条提示会被两个宿主同时显示
                     // （以前两条都压在 bottom=24dp 完全重合看不出来，改了避让高度后错位就见两条）
@@ -3693,161 +3730,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                                 )
                         }.background(androidx.compose.ui.graphics.Color.Black),
                     )
-                }
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = settingsOpen,
-                    // 进场不淡入：位移已由 beginSettingsEntryAnimation() 承担，
-                    // 叠加淡入会在头 150ms 里把半透明的整页压在 4 路视频上（观感发虚）。
-                    // 参考实现 `slideInHorizontally` 本身也不淡入，工作区那只同样 `alpha = 1f`。
-                    // 退场保持淡出不变。
-                    enter = androidx.compose.animation.EnterTransition.None,
-                    exit = androidx.compose.animation.fadeOut(),
-                ) {
-                    // 复位只有两个安全时机，缺一不可（两个都踩过）：
-                    //   ① 这里（覆盖层真正离开组合）：此时淡出已结束，复位不会画出旧画面。
-                    //      若改到 `settingsOpen=false` 同拍复位，淡出期间离场页恢复 identity → 闪一下。
-                    //   ② `openSettings()` 里强制清零：退场动画期间重开设置时，覆盖层是被**复用**
-                    //      的，onDispose 永不触发，progress 会停在 1 → 整页被平移到屏外 → 点不到 ×。
-                    androidx.compose.runtime.DisposableEffect(Unit) {
-                        onDispose {
-                            settingsPredictiveProgress.floatValue = 0f
-                            settingsPredictiveFling.floatValue = 0f
-                        }
-                    }
-                    // 返回预测动效与页面级同源（`PredictiveBackMotion`）：跟手缩放 + 右移 + 圆角，
-                    // 提交段飞出并淡掉。没这个当「手势预测返回」时系统只画默认的整屏淡出，
-                    // 在 4 路视频之上很容易被当成「没反应」。
-                    // 圆角取设备真实窗口圆角，与工作区/检查页同源（口径不一致时设置页飞出去会「更方」）
-                    val settingsDeviceCorner = com.guanlan.compare.navigation.rememberDeviceCornerRadiusDp()
-                    // 主题揭示动画的两个局部绑定，供下面 `.then(themeReveal(...))` 使用。
-                    // 为什么在这里取局部量：`themeReveal` 是 by-delegate 属性，在 `.then{}`
-                    // 的嵌套 lambda 里既不能裸写（隐式接收者不是 MainActivity）、
-                    // 也不能用 `this@MainActivity` 限定（该标签在此层不可解析）——两者都编译失败过。
-                    val revealNow = themeReveal
-                    val onRevealFinished: () -> Unit = { themeReveal = null }
-                    val settingsFlip = Modifier.graphicsLayer {
-                        val p = settingsPredictiveProgress.floatValue
-                        val f = settingsPredictiveFling.floatValue
-                        val scale = com.guanlan.compare.navigation.PredictiveBackMotion.foregroundScale(p)
-                        scaleX = scale
-                        scaleY = scale
-                        val shift = com.guanlan.compare.navigation.PredictiveBackMotion
-                            .foregroundShiftPx(p, size.width)
-                        // 离场（手势/提交）位移
-                        val exiting = shift + f * (
-                            com.guanlan.compare.navigation.PredictiveBackMotion
-                                .flingTargetPx(size.width) - shift
-                            )
-                        // 进场位移：从整屏外滑入，用与离场同一套位移原语（p=1 恰是一屏宽）。
-                        // 两个量都只在这里的绘制期读（本块就是 graphicsLayer 的 lambda），
-                        // 不进组合期 —— 否则动画每帧重组整个覆盖层。
-                        val entering = if (settingsEntryActive) {
-                            com.guanlan.compare.navigation.PredictiveBackMotion
-                                .foregroundShiftPx(settingsEntryProgress.floatValue, size.width)
-                        } else 0f
-                        translationX = exiting + entering
-                        alpha = 1f
-                        val r = com.guanlan.compare.navigation.PredictiveBackMotion
-                            .foregroundCornerRadiusDp(p, settingsDeviceCorner).dp
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(r)
-                        clip = true
-                    }
-                    androidx.compose.material3.Surface(
-                        Modifier
-                            .fillMaxSize()
-                            // 设置改成「底栏目的地」的呈现：**底部让出一个栏高**，底栏一直可见可点，
-                            // 不再被整页盖住。点底栏其它 tab 会先关设置（见 HomeScreen 的 settingsOpen）。
-                            .padding(bottom = com.guanlan.compare.ui.glass.BottomBarHeight)
-                            .then(settingsFlip)
-                            // 主题揭示动画宿主：抓帧 + 从点击处向外扩散的圆形揭示。
-                            // ⚠ 只挂在设置页（这里）而不是常驻的播放页——空闲时每帧多一次
-                            //   离屏录制，挂在播放页会白白吃帧预算；设置页打开时播放器已全部
-                            //   暂停，且它整屏盖住视频表面，故**不会碰到 PlayerView/SurfaceView**。
-                            .then(
-                                // ⚠ 扩展函数必须写在**接收者**上（`Modifier.xxx(...)`），
-                                // 🚫 不能写全限定名 `com.xxx.themeRevealEffect(...)`——
-                                // 那个语法对扩展函数不成立，会报 Unresolved reference（已踩）。
-                                androidx.compose.ui.Modifier.themeRevealEffect(
-                                    reveal = revealNow,
-                                    onFinished = onRevealFinished,
-                                ),
-                            ),
-                        color = MaterialTheme.colorScheme.background,
-                    ) {
-                        // 供设置页的深浅色胶囊上报点击位置（揭示圆心）
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            com.guanlan.compare.ui.theme.LocalThemeRevealTrigger provides { origin ->
-                                themeReveal = com.guanlan.compare.ui.theme.ThemeRevealRequest(origin)
-                            },
-                        ) {
-                        // 「编辑工具栏」弹窗：托管在 MainActivity（toolbarConfig 的唯一真相也在这里）
-                        if (toolbarEditorOpen) {
-                            ToolbarEditorDialog(
-                                initial = toolbarConfig,
-                                onConfirm = {
-                                    toolbarConfig = it
-                                    toolbarEditorOpen = false
-                                },
-                                onDismiss = { toolbarEditorOpen = false },
-                            )
-                        }
-                        SettingsScreen(
-                            onOpenToolbarEditor = { toolbarEditorOpen = true },
-                            // 34：媒体库组里的两个入口（弹窗本体就在上面）
-                            onOpenScope = { folderScopeSheet = FolderScopeKind.INCLUDED },
-                            onManageFolders = { folderScopeSheet = FolderScopeKind.EXCLUDED },
-                            // 覆盖层淡出期间 composable 仍活着：返回处理器必须同步让位，
-                            // 否则它会吃掉页面级返回（只把子页置空，用户看不到任何变化）
-                            overlayVisible = settingsOpen,
-                            decoderMode = decoderMode,
-                            onDecoderModeChange = ::applyDecoderMode,
-                            resumeLastState = resumeLastState,
-                            onResumeLastStateChange = ::persistResumeLastState,
-                            notificationsGranted = notificationsGranted,
-                            onOpenNotificationSettings = ::openNotificationSettings,
-                            predictiveBackEnabled = predictiveBackEnabled,
-                            onPredictiveBackEnabledChange = ::persistPredictiveBack,
-                            themeMode = themeMode,
-                            onThemeModeChange = { mode ->
-                                themeMode = mode
-                                getPreferences(MODE_PRIVATE).edit().putString("theme_mode", mode.name).apply()
-                            },
-                            toneSeed = toneSeed,
-                            onToneSeedChange = ::persistToneSeed,
-                            customSeed = customSeed,
-                            onCustomSeedChange = ::persistCustomSeed,
-                            tonePalette = tonePalette,
-                            onTonePaletteChange = ::persistTonePalette,
-                            screenOrientation = screenOrientationPref,
-                            onScreenOrientationChange = ::setOrientationPref,
-                            toolbarGlassMode = toolbarGlassMode,
-                            onToolbarGlassModeChange = ::persistToolbarGlassMode,
-                            panelGlassMode = panelGlassMode,
-                            onPanelGlassModeChange = ::persistPanelGlassMode,
-                            sliderGlassMode = sliderGlassMode,
-                            onSliderGlassModeChange = ::persistSliderGlassMode,
-                            bottomBarStyle = bottomBarStyle,
-                            onBottomBarStyleChange = ::persistBottomBarStyle,
-                            gestureSettings = gestureSettings,
-                            onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
-                            dynamicColor = dynamicColor,
-                            onDynamicColorChange = ::persistDynamicColor,
-                            colorStyle = colorStyle,
-                            onColorStyleChange = ::persistColorStyle,
-                            colorSpecVersion = colorSpecVersion,
-                            onColorSpecVersionChange = ::persistColorSpecVersion,
-                            crashReportAvailable = crashReportAvailable,
-                            onExportCrashReport = ::exportCrashReport,
-                            onExportRuntimeLog = ::exportRuntimeLog,
-                            onExportThumbnailDiagnostic = ::exportThumbnailDiagnostic,
-                            exportInFlight = exportInFlight,
-                            crashReportTargetPath = crashReportTargetPath(),
-                            exportFeedback = exportFeedback,
-                            onDismissExportFeedback = { exportFeedback = null },
-                            onDismiss = { closeSettings() },
-                        )
-                        }  // CompositionLocalProvider（主题揭示触发入口）
-                    }
                 }
 
                 // ⚠ 必须画在**设置覆盖层之后**（同级、且在后）：范围页是整页 Surface，
@@ -4523,8 +4405,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         settingsSettleGeneration++
         settingsSettle?.cancel()
         settingsSettle = null
-        settingsPredictiveProgress.floatValue = 0f
-        settingsPredictiveFling.floatValue = 0f
         settingsResumePlayback = isPlaying || anySourcePlayingState
         if (anySourcePlayingState) {
             coordinator.pauseAll()
@@ -4532,7 +4412,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             playCommandIssued = false
         }
         settingsOpen = true
-        beginSettingsEntryAnimation()
     }
 
     /** 关闭设置页：只在进页前确实在播时才自动续播（进页前是暂停态就保持暂停）。 */
@@ -4559,8 +4438,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         // 退场就只是纯淡出（与原行为一致）。
         settingsEntryAnim?.cancel()
         settingsEntryAnim = null
-        settingsEntryActive = false
-        settingsEntryProgress.floatValue = 0f
         settingsOpen = false
         if (settingsResumePlayback) {
             settingsResumePlayback = false
