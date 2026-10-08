@@ -1,15 +1,24 @@
 package com.guanlan.compare.feature.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
@@ -42,7 +51,27 @@ internal fun DisplayModeSheet(
     callbacks: LibraryCallbacks,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        // **整页**（用户多次要求：不要底部弹层；参考实现的「视频信息/快捷设置」也是整页路由）。
+        // 用全屏 Dialog 承载：只有这样才盖得住首页的顶栏与底栏，且返回由窗口 + BackHandler 接管。
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize()) {
+                TopAppBar(
+                    title = { Text("显示方式") },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "返回",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    },
+                )
+                Box(Modifier.fillMaxSize()) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -124,8 +153,11 @@ internal fun DisplayModeSheet(
                 }
             }
         }
+    
+            }
+        }
     }
-}
+}}
 
 /** 勾/去勾一项。空集合是**合法状态**（全关），不要悄悄补回默认。 */
 private fun toggleDisplayField(

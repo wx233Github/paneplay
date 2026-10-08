@@ -2,11 +2,13 @@ package com.guanlan.compare.ui.videoinfo
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -130,7 +132,27 @@ internal fun VideoInfoSheetContent(
     onDismiss: () -> Unit,
     onOpenDetail: (() -> Unit)? = null,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        // **整页**（用户多次要求：不要底部弹层；参考实现的「视频信息/快捷设置」也是整页路由）。
+        // 用全屏 Dialog 承载：只有这样才盖得住首页的顶栏与底栏，且返回由窗口 + BackHandler 接管。
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize()) {
+                TopAppBar(
+                    title = { Text(video.displayName) },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "返回",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    },
+                )
+                Box(Modifier.fillMaxSize()) {
         InfoBody(
             header = video.displayName,
             fileRows = libraryVideoFileRows(video),
@@ -139,8 +161,11 @@ internal fun VideoInfoSheetContent(
             message = videoInfoMessage(state),
             onOpenDetail = onOpenDetail,
         )
+    
+            }
+        }
     }
-}
+}}
 
 /**
  * 视频信息面板——**播放页那侧**（参考实现把它放在「更多」菜单里，我们也一样）。
@@ -182,7 +207,27 @@ internal fun PlayerVideoInfoSheetContent(
         )
         return
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        // **整页**（用户多次要求：不要底部弹层；参考实现的「视频信息/快捷设置」也是整页路由）。
+        // 用全屏 Dialog 承载：只有这样才盖得住首页的顶栏与底栏，且返回由窗口 + BackHandler 接管。
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize()) {
+                TopAppBar(
+                    title = { Text(videoTitle) },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "返回",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    },
+                )
+                Box(Modifier.fillMaxSize()) {
         InfoBody(
             header = videoTitle,
             fileRows = listOf(
@@ -200,8 +245,11 @@ internal fun PlayerVideoInfoSheetContent(
             },
             onOpenDetail = { detail = true },
         )
+    
+            }
+        }
     }
-}
+}}
 
 /** 面板正文：标题 + 文件段 + 轨道段（两侧共用，保证顺序与措辞只有一份）。 */
 @Composable
