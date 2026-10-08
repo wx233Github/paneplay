@@ -823,12 +823,20 @@ private fun SessionsStrip(
     // ⚠ 空表**不提前返回**：没有「全部」入口的话，会话空态提示就永远到不了
     //（门 emptySessionSectionDrawsItsOwnHint 走的就是「点全部 → 看到还没有对比会话」这条路）。
     Column {
-        Text(
-            "对比会话",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "对比会话",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            // 「全部」从卡片挪到这里：横条上两张卡就占满一屏宽，卡片式入口会被挤到屏外看不见
+            //（真机图）；文字链接永远可见，空表时也在（会话空态才有入口可到）。
+            TextButton(onClick = onOpenAll) { Text("全部") }
+        }
         androidx.compose.foundation.lazy.LazyRow(
             contentPadding = PaddingValues(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -836,9 +844,6 @@ private fun SessionsStrip(
             items(sessions.size.coerceAtMost(MaxStripSessions)) { index ->
                 val session = sessions[index]
                 SessionCard(session = session, onClick = { onRestore(session) })
-            }
-            item {
-                SessionAllCard(count = sessions.size, onClick = onOpenAll)
             }
         }
         Text(
@@ -874,25 +879,6 @@ private fun SessionCard(session: ComparisonSession, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SessionAllCard(count: Int, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.width(96.dp),
-    ) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("全部", style = MaterialTheme.typography.labelLarge)
-            Text(
-                "$count 个会话",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

@@ -814,4 +814,30 @@ class HomeShellWiringTest {
             code.contains("SessionList(") && code.contains("SessionListSheet("),
         )
     }
+
+    /**
+     * **整页覆盖层必须自己注册 `BackHandler`**（用户报过两次「返回直接回桌面」）。
+     *
+     * 为什么只能源码扫：漏注册的后果是「系统返回落到 Activity 默认处理 → 回桌面」，
+     * 而这种页面在离线装置里点不到真实返回分发；能机器判的只有「这个文件里有没有注册」。
+     * 清点范围 = 全仓「整页覆盖层」共 4 处：贴底面板外壳、媒体信息页、范围页、
+     * 设置页二级页（后者由 SettingsDialog 统一注册）。新增整页覆盖层时把路径加进下面的表。
+     */
+    @Test
+    fun everyFullScreenOverlayRegistersBackHandler() {
+        val overlays = listOf(
+            "ui/glass/BottomPanel.kt",
+            "ui/videoinfo/VideoInfoSheet.kt",
+            "feature/home/FolderScopeSheet.kt",
+            "ui/theme/SettingsDialog.kt",
+        )
+        overlays.forEach { rel ->
+            val src = stripComments(File("src/main/java/com/guanlan/compare/$rel").readText())
+            assertTrue(
+                "$rel 是整页/窗口级覆盖层，必须注册 BackHandler：" +
+                    "不注册时系统返回会落到 Activity 默认处理 → 直接回桌面（真机报过两次）",
+                src.contains("BackHandler("),
+            )
+        }
+    }
 }
