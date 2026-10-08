@@ -20,11 +20,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.guanlan.compare.media.library.VideoSort
 import com.guanlan.compare.media.library.VideoSortField
+import com.guanlan.compare.ui.glass.BottomPanel
 import com.guanlan.compare.ui.theme.ChoiceBlockGroup
 import com.guanlan.compare.ui.theme.ScrollFadeBox
 
@@ -51,31 +53,14 @@ internal fun DisplayModeSheet(
     callbacks: LibraryCallbacks,
     onDismiss: () -> Unit,
 ) {
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        BottomPanel(
+        title = "显示方式",
+        onDismiss = onDismiss,
+        fixedHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.72f),
     ) {
-        // **整页**（用户多次要求：不要底部弹层；参考实现的「视频信息/快捷设置」也是整页路由）。
-        // 用全屏 Dialog 承载：只有这样才盖得住首页的顶栏与底栏，且返回由窗口 + BackHandler 接管。
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize()) {
-                TopAppBar(
-                    title = { Text("显示方式") },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "返回",
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    },
-                )
-                Box(Modifier.fillMaxSize()) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -148,10 +133,8 @@ internal fun DisplayModeSheet(
             }
         }
     
-            }
-        }
     }
-}}
+}
 
 /** 勾/去勾一项。空集合是**合法状态**（全关），不要悄悄补回默认。 */
 private fun toggleDisplayField(

@@ -45,6 +45,7 @@ import com.guanlan.compare.media.library.LibraryFolderPath
 import com.guanlan.compare.media.library.LibraryVideo
 import com.guanlan.compare.media.videoCodecLabel
 import com.guanlan.compare.ui.format.DisplayFormat
+import com.guanlan.compare.ui.glass.BottomPanel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -132,28 +133,10 @@ internal fun VideoInfoSheetContent(
     onDismiss: () -> Unit,
     onOpenDetail: (() -> Unit)? = null,
 ) {
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        BottomPanel(
+        title = "视频信息",
+        onDismiss = onDismiss,
     ) {
-        // **整页**（用户多次要求：不要底部弹层；参考实现的「视频信息/快捷设置」也是整页路由）。
-        // 用全屏 Dialog 承载：只有这样才盖得住首页的顶栏与底栏，且返回由窗口 + BackHandler 接管。
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize()) {
-                TopAppBar(
-                    // 顶栏写**页面名**、正文留文件名：两处都写文件名会在 200% 字阶下重复两大行
-                    title = { Text("视频信息") },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "返回",
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    },
-                )
-                Box(Modifier.fillMaxSize()) {
         InfoBody(
             header = video.displayName,
             fileRows = libraryVideoFileRows(video),
@@ -163,10 +146,8 @@ internal fun VideoInfoSheetContent(
             onOpenDetail = onOpenDetail,
         )
     
-            }
-        }
     }
-}}
+}
 
 /**
  * 视频信息面板——**播放页那侧**（参考实现把它放在「更多」菜单里，我们也一样）。
@@ -208,27 +189,10 @@ internal fun PlayerVideoInfoSheetContent(
         )
         return
     }
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        BottomPanel(
+        title = "视频信息",
+        onDismiss = onDismiss,
     ) {
-        // **整页**（用户多次要求：不要底部弹层；参考实现的「视频信息/快捷设置」也是整页路由）。
-        // 用全屏 Dialog 承载：只有这样才盖得住首页的顶栏与底栏，且返回由窗口 + BackHandler 接管。
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize()) {
-                TopAppBar(
-                    title = { Text("视频信息") },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "返回",
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    },
-                )
-                Box(Modifier.fillMaxSize()) {
         InfoBody(
             header = videoTitle,
             fileRows = listOf(
@@ -247,10 +211,8 @@ internal fun PlayerVideoInfoSheetContent(
             onOpenDetail = { detail = true },
         )
     
-            }
-        }
     }
-}}
+}
 
 /** 面板正文：标题 + 文件段 + 轨道段（两侧共用，保证顺序与措辞只有一份）。 */
 @Composable
@@ -266,7 +228,6 @@ private fun InfoBody(
     Column(
         Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -399,8 +360,7 @@ internal fun VideoInfoDetailPage(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
+                        .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {

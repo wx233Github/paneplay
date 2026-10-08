@@ -100,11 +100,11 @@ internal fun FolderScopePage(
                 },
             )
             Column(
+                // 与视频库树形页**同一套内边距**（用户要求）：不再自己加 20dp 横向内缩，
+                // 行的对齐靠 `TreeFolderRow` 内的 4dp + 16dp×层级（两页逐像素同形）。
                 Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
+                    .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
             Text(
@@ -128,7 +128,10 @@ internal fun FolderScopePage(
                     Text("清除")
                 }
             }
-            LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f),
+                contentPadding = libraryContentPadding(0.dp),
+            ) {
                 items(rows.size, key = { rows[it].path }) { index ->
                     val node = rows[index]
                     // 勾选判据与 [LibraryScope.matches] 同源（勾了父目录，子目录行也显示为已勾）

@@ -1,0 +1,157 @@
+package com.guanlan.compare.ui.glass
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+/**
+ * 贴底面板（「显示方式 / 视频信息」这两个面板的唯一外壳）。
+ *
+ * ## 为什么不用 `ModalBottomSheet`
+ * M3 那个把「内容滚动」和「面板位置」联动在一起：内容一滚，整块面板跟着上下跑、还能往下拽关掉。
+ * 参考实现（only_player 的 `FloatingPlayerPanel` / `QuickSettingsDialog`）不是这个行为 ——
+ * 它是一块**停住不动的圆角面板**，只有面板内部的内容在滚；出场是**淡入 + 轻微放大**，
+ * 不是从底部滑上来的位移。用户 2026-10 明确要的就是后者（并明确否掉前者）。
+ *
+ * ## 两条行为契约（都有用户报障背景）
+ * 1. **面板不动**：滚动只发生在 [content] 自己的滚动容器里（本组件不挂任何拖拽手势 →
+ *    「往下拽就关」这件事在这套实现里根本不存在）。
+ * 2. **关只有两种**：点面板外的空白、按系统返回。`BackHandler` 必须注册在本组件里 ——
+ *    它是窗口级 `Dialog`，不注册的话系统返回会落到 Activity 默认处理（回桌面，真机报过两次）。
+ *
+ * @param fixedHeight 传具体值 = **固定高度**（显示方式那类"选择器面板"）；
+ *   传 `null` = **自适应高度**（视频信息那类"内容面板"：内容多少就多高，超过上限才滚）。
+ */
+@Composable
+internal fun BottomPanel(
+    title: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    fixedHeight: Dp? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    BackHandler(enabled = true) { onDismiss() }
+    // 出场：淡入 + 缩放（0.96 → 1）。参考实现用的就是这一对，没有位移。
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val progress by animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "bottomPanelEnter",
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            // 点面板外的空白关闭（吃掉点击、不留涟漪）
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
+            )
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                modifier = modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (fixedHeight != null) {
+                            Modifier.height(fixedHeight)
+                        } else {
+                            // 自适应高度：内容多少就多高，超上限才滚（上限留出顶栏与安全区）
+                            Modifier.heightIn(max = 560.dp)
+                        },
+                    )
+                    .graphicsLayer {
+                        alpha = progress
+                        val scale = 0.96f + 0.04f * progress
+                        scaleX = scale
+                        scaleY = scale
+                    },
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    // 手柄只是"这是个可关闭的面板"的视觉提示，**不接拖拽**（拖不走）
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(top = 10.dp, bottom = 6.dp)
+                            .size(width = 32.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
+                    )
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            // ⚠ 两档都必须给**有限**高度约束：Dialog 的内容拿到的是无限高，
+                            // 直接把 verticalScroll 挂上去会抛「Vertically scrollable component was
+                            // measured with an infinity maximum height」（固定档走 weight，
+                            // 自适应档给一个上限）。
+                            .then(
+                                if (fixedHeight != null) {
+                                    Modifier.weight(1f)
+                                } else {
+                                    Modifier.heightIn(max = 480.dp)
+                                },
+                            )
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = content,
+                    )
+                }
+            }
+        }
+    }
+}
