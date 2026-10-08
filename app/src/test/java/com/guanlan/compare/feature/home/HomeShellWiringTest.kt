@@ -569,18 +569,47 @@ class HomeShellWiringTest {
      * 所以这里钉两件事：哪一条走纯函数 `lastPlayedUri`、以及片名颜色必须按 `highlighted` 分支。
      */
     @Test
-    fun theLastPlayedHistoryRowIsTintedWithTheAccentColor() {
-        val history = File("src/main/java/com/guanlan/compare/feature/home/HistoryVideoList.kt").readText()
-        val code = stripComments(history)
-        assertTrue(
-            "哪一条是「上次播放」必须走纯函数 lastPlayedUri（写 videos.first() 会在排序口径变化时指错人）",
-            code.contains("lastPlayedUri(videos)"),
+    fun theLastPlayedRowIsTintedOnTheVideoPage() {
+        val history = stripComments(
+            File("src/main/java/com/guanlan/compare/feature/home/HistoryVideoList.kt").readText(),
+        )
+        val library = stripComments(
+            File("src/main/java/com/guanlan/compare/feature/home/VideoLibraryTab.kt").readText(),
         )
         assertTrue(
-            "片名颜色必须按 highlighted 分支（不许在别处写死强调色）",
-            code.contains("highlighted") &&
-                code.contains("MaterialTheme.colorScheme.primary") &&
-                code.contains("MaterialTheme.colorScheme.onSurface"),
+            "「上次播放」必须走纯函数 lastPlayedUri（写 first() 会在排序口径变化时指错人）",
+            history.contains("fun lastPlayedUri("),
+        )
+        assertTrue(
+            "强调色标在**视频页**那一条上（2026-10 用户纠正：不是历史页）",
+            library.contains("highlighted = video.uri.toString() == lastPlayedUri") &&
+                stripComments(home).contains("lastPlayedUri = lastPlayedUri(recentVideos)") &&
+                library.contains("MaterialTheme.colorScheme.primary"),
+        )
+        assertFalse("历史页不再标强调色（判据已搬到视频页）", history.contains("highlighted"))
+    }
+
+    /** #2：库刷新那一帧列表为空，不得据此清掉下钻态（真机：子文件夹播放完返回退到文件夹首页）。 */
+    @Test
+    fun theDrillDownSurvivesALibraryRefresh() {
+        assertTrue(
+            "清下钻态必须以「库已加载完」为前提：从播放页返回会触发刷新，那一帧 videos 为空，\n" +
+                "按「没找到就清」会把下钻态误清成总览",
+            stripComments(
+                File("src/main/java/com/guanlan/compare/feature/home/VideoLibraryTab.kt").readText(),
+            ).contains("LaunchedEffect(state.contentMode, state.videos, state.loading)") &&
+                stripComments(
+                    File("src/main/java/com/guanlan/compare/feature/home/VideoLibraryTab.kt").readText(),
+                ).contains("} else if (!state.loading) {"),
+        )
+    }
+
+    /** #3：只要底栏在场（含悬浮档）提示就要抬高，不能只看选择态。 */
+    @Test
+    fun theTipLiftsForTheFloatingBarToo() {
+        assertTrue(
+            "悬浮档底栏浮在内容之上、不占布局位：只看 selecting 会让普通浏览时的提示重新压住底栏",
+            stripComments(home).contains("if (selecting || floatingBar) BottomBarHeight + 24.dp else 24.dp"),
         )
     }
 
@@ -687,5 +716,28 @@ class HomeShellWiringTest {
             code.contains("label = \"homeFloatingBar\",") &&
                 Regex("homeFloatingBar\",\\s*modifier = dockModifier,").containsMatchIn(code),
         )
+    }
+
+    /**
+     * #1 点击不穿透：文件夹模式与收藏页的**上层**都要挂上拦截修饰符。
+     *
+     * 为什么这条只能源码扫：实际触发点是「上层标题行里没有可点子节点的那块」，
+     * 它能否命中下层文件夹行取决于当时的排序与行高 —— 390dp 的离线装置复现不出稳定重叠。
+     * 实测把拦截去掉后，按坐标点空白的行为门**照样绿**（不判别），所以那枚行为门已删。
+     * 能机器判的只有「两处都挂了」；「点标题不会跳进别的文件夹」只能真机人工核，
+     * 判据：在任一文件夹/收藏夹里点标题那一行，页面必须原地不动。
+     */
+    @Test
+    fun bothDrillDownLayersBlockPointerFallThrough() {
+        listOf("VideoLibraryTab.kt", "FavoritesTab.kt").forEach { name ->
+            val code = stripComments(
+                File("src/main/java/com/guanlan/compare/feature/home/$name").readText(),
+            )
+            assertTrue(
+                "$name 的上层必须挂 blockPointerFallThrough()：两层同时在场时，上层空白处的点击\n" +
+                    "会穿给下层的文件夹行（真机图一→图二：点标题进了另一个文件夹）",
+                code.contains(".blockPointerFallThrough()"),
+            )
+        }
     }
 }

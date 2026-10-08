@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.PredictiveBackHandler
 import com.guanlan.compare.navigation.PredictiveBackMotion
+import com.guanlan.compare.ui.gesture.blockPointerFallThrough
 import com.guanlan.compare.ui.theme.rememberReducedMotion
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -201,6 +202,9 @@ internal fun FavoritesTab(
                 Box(
                     Modifier
                         .fillMaxSize()
+                        // 与视频文件夹同一处收口：上层吃掉自己没被用到的指针事件，
+                        // 否则空白处的点击会穿到下层收藏夹行上（同上，真机图一→图二）。
+                        .blockPointerFallThrough()
                         // 不透明底：两层同时在场时，没底就会看到下层文字透过来（35 的教训）
                         .background(MaterialTheme.colorScheme.background)
                         .graphicsLayer { translationX = (1f - drillProgress.floatValue) * size.width },

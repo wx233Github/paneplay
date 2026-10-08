@@ -1,6 +1,7 @@
 package com.guanlan.compare.feature.home
 
 import androidx.compose.animation.Crossfade
+import com.guanlan.compare.ui.gesture.blockPointerFallThrough
 import com.guanlan.compare.ui.theme.rememberContentSwitchSpec
 import kotlinx.coroutines.launch
 import androidx.activity.compose.PredictiveBackHandler
@@ -36,7 +37,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
@@ -81,7 +81,6 @@ import com.guanlan.compare.media.library.LibraryThumbnailCache
 import com.guanlan.compare.media.library.LibraryVideo
 import com.guanlan.compare.navigation.PredictiveBackMotion
 import com.guanlan.compare.media.library.VideoLibraryQuery
-import com.guanlan.compare.media.library.VideoSort
 import com.guanlan.compare.media.library.loadLibraryThumbnail
 import com.guanlan.compare.ui.format.DisplayFormat
 import androidx.compose.material3.TextButton
@@ -187,6 +186,8 @@ internal fun VideoLibraryTab(
     /** 已选中的行 URI（宿主持有）。**非空即选择态** —— 不另设一个布尔量，两处会不同步。 */
     selectedUris: Set<String>,
     onToggleSelect: (LibraryVideo) -> Unit,
+    /** 上一支播放的视频 URI（宿主从最近播放记录里取好传进来）；标记的那条片名用主题强调色。 */
+    lastPlayedUri: String? = null,
     modifier: Modifier = Modifier,
     /**
      * 悬浮底栏（胶囊底栏 / 选择栏）遮住的高度，由宿主按档位算好传进来。
@@ -292,10 +293,13 @@ internal fun VideoLibraryTab(
 
     // 切回平铺（或在文件夹模式下刷新后该文件夹已不存在）时要退出下钻态：
     // 停在一个不存在的路径上会显示空列表，且顶部面包屑还写着那个文件夹名。
-    LaunchedEffect(state.contentMode, state.videos) {
+    LaunchedEffect(state.contentMode, state.videos, state.loading) {
         if (state.contentMode != LibraryContentMode.FOLDER) {
             openedFolderPath = null
-        } else {
+        } else if (!state.loading) {
+            // ⚠ 只在库**确实加载完**时才判「这个目录没了」：从播放页返回会触发一次刷新，
+            // 刷新那一帧 `videos` 是空的 —— 按"没找到就清"会把下钻态误清成总览
+            // （真机报障：在子文件夹里播放完返回，直接退到了文件夹首页）。
             openedFolderPath?.let { open ->
                 if (state.videos.none { it.folderPath == open }) openedFolderPath = null
             }
@@ -419,6 +423,7 @@ internal fun VideoLibraryTab(
                     gridState = overviewGridState,
                     bottomInset = bottomInset,
                     modifier = Modifier.weight(1f),
+                lastPlayedUri = lastPlayedUri,
                 )
 
                 LibraryContentMode.FOLDER -> {
@@ -456,6 +461,10 @@ internal fun VideoLibraryTab(
                             Box(
                                 Modifier
                                     .fillMaxSize()
+                                    // 上层在场时**吃掉自己没被用到的指针事件**：两层同时在场，
+                                    // 上层空白处（标题行右侧、列表下方）否则会把点击穿给下层总览，
+                                    // 命中那个坐标上恰好存在的文件夹行 —— 真机图一→图二就是这么来的。
+                                    .blockPointerFallThrough()
                                     // ★ **不透明底**：内容层必须盖住底下的总览。
                                     // 少了它，两层同时在场时总览的文字会**透过来**
                                     // （真机图三：文件夹名与视频名叠在一起，像列表错乱）。
@@ -478,6 +487,7 @@ internal fun VideoLibraryTab(
                                     onBack = exitFolder,
                                     modifier = Modifier.fillMaxSize(),
                                     bottomInset = bottomInset,
+                                    lastPlayedUri = lastPlayedUri,
                                 )
                             }
                         }
@@ -565,6 +575,7 @@ private fun VideoGridOrList(
     gridState: LazyGridState,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
+    lastPlayedUri: String?,
 ) {
     // 「点一下干什么」的判定**只有一份实现**（`libraryRowClick`），列表/网格与树形共用：
     // 曾经树形自己写了一份、漏了选择态判断，真机表现是「已选中一个，再点第二个就直接播了」（32）。
@@ -586,6 +597,7 @@ private fun VideoGridOrList(
                     selected = video.uri.toString() in selectedUris,
                     fields = fields,
                     progressMs = recentPositions[video.uri.toString()],
+                    highlighted = video.uri.toString() == lastPlayedUri,
                     onClick = { rowClick(video) },
                     onLongClick = { onToggleSelect(video) },
                 )
@@ -709,6 +721,7 @@ private fun FolderContent(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
+    lastPlayedUri: String?,
 ) {
     stateHolder.SaveableStateProvider(folderPath) {
         val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
@@ -736,6 +749,7 @@ private fun FolderContent(
                 gridState = gridState,
                 bottomInset = bottomInset,
                 modifier = Modifier.weight(1f),
+                lastPlayedUri = lastPlayedUri,
             )
         }
     }
@@ -832,6 +846,8 @@ internal fun LibraryVideoRow(
     indent: Dp = 0.dp,
     /** 最近播放位置（宿主从最近播放记录里取好传进来）；null = 没看过。 */
     progressMs: Long? = null,
+    /** 是否是「上一支播放的」：片名用主题强调色（项目纪律：强调改颜色，不就地写字重）。 */
+    highlighted: Boolean = false,
 ) {
     val thumbnailSize = rememberThumbnailSize()
     Row(
@@ -858,6 +874,9 @@ internal fun LibraryVideoRow(
             Text(
                 video.displayName,
                 style = MaterialTheme.typography.titleSmall,
+                // 强调只用颜色（字重唯一真源在 Type.kt，不就地写字重）
+                color = if (highlighted) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -70,9 +70,6 @@ internal fun HistoryVideoList(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
-    // 「上次播放的那一条」用**主题强调色**显示片名（用户要求）：一眼看出是哪一支。
-    // 哪一条 = [lastPlayedUri]（纯函数，可门），不是「列表第一行」。
-    val lastPlayedUri = remember(videos) { lastPlayedUri(videos) }
     if (videos.isEmpty()) {
         EmptyStateHint(
             title = "还没有播放记录",
@@ -91,7 +88,6 @@ internal fun HistoryVideoList(
                 video = video,
                 libraryVideo = libraryByUri[video.uri],
                 nowMs = nowMs,
-                highlighted = video.uri.toString() == lastPlayedUri,
                 onClick = { onOpen(video) },
                 onRemove = { onRemove(video) },
             )
@@ -141,8 +137,6 @@ private fun HistoryRow(
     video: RecentVideo,
     libraryVideo: LibraryVideo?,
     nowMs: Long,
-    /** 是不是「上次播放的那一条」：是则片名用主题强调色。 */
-    highlighted: Boolean,
     onClick: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -181,11 +175,6 @@ private fun HistoryRow(
                 video.displayName,
                 style = MaterialTheme.typography.titleSmall,
                 // 不写 fontWeight：字重唯一真源是 Type.kt，要强调就换颜色（rules-ui）
-                color = if (highlighted) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

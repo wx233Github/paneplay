@@ -400,6 +400,7 @@ fun HomeScreen(
                                 predictiveBackEnabled = predictiveBackEnabled,
                                 selectedUris = selectedUris.toSet(),
                                 onToggleSelect = toggleSelection,
+                                lastPlayedUri = lastPlayedUri(recentVideos),
                                 bottomInset = contentBottomInset,
                             )
 
@@ -488,7 +489,9 @@ fun HomeScreen(
         // 免得它压住「开始」/ ✕；非选择态维持原来的 24dp。
         TopLevelSnackbarHost(
             snackbarHostState,
-            bottomOffset = if (selecting) BottomBarHeight + 24.dp else 24.dp,
+            // 悬浮档的底栏是**浮在内容之上**的，不占布局位：只看 `selecting` 会让
+            // 非选择态的提示重新压回底栏上（真机图一：收藏后已退出选择态，提示又挡住底栏）。
+            bottomOffset = if (selecting || floatingBar) BottomBarHeight + 24.dp else 24.dp,
         )
     }
 }
