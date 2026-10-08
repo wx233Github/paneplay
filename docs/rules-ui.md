@@ -68,6 +68,10 @@
 - **排版与形状**：用 M3 类型角色（`titleLarge/Medium/Small`、`bodyLarge/Medium/Small`、`labelLarge/Medium/Small`）；正文不得降到 8~10sp。**禁止硬编码 sp**——统一走 `MaterialTheme.typography`，映射基准 11sp→labelSmall、12sp→bodySmall、13/14sp→bodyMedium、15/16sp→titleMedium、22sp→titleLarge、10sp 微标签升 labelSmall；需要差异时用 `style.copy(fontWeight/fontFamily/color)` 覆盖。形状 small 8dp / medium 12dp / large 16dp / extraLarge 24dp；图标按钮保持 Material 最小触控目标。
 - **选择器规格**（`ui/theme/ChoicePill.kt`）：独立 16dp 圆角胶囊、裸排（无外层软底槽）、彼此 4dp 间距、高 40dp，选中填 `primaryContainer` + `onPrimaryContainer`，未选中也要有浅色底片 `surfaceContainerHighest` + `onSurfaceVariant`（纯透明时在浅色卡面上成排看像散落文字而非一组选项）。**选项直接坐在弹窗体面上时改用同文件的 `ChoiceBlock`**（底片取 `surfaceContainerLowest`＝与窗体同色，靠选中填色区分）——弹窗体面与 `Highest` 只差 3~6% 亮度，成排看像灰色印子。二者横向滚动容器里都必须 `distribute = false` + `itemMinWidth`（无限宽约束下 `weight` 解析为 0，选项会缩成细条）。几何由 `ChoicePillGeometryTest` 守，底色对比由 `SettingsDialogLayoutTest` 守。
 
+- **设置页是底栏的第四个目的地**（2026-10 用户拍板：要像其它底栏项一样"转过去"，不是独立界面）：覆盖层底边让出一个 `BottomBarHeight`，底栏**始终可见可点**；第 4 项按 `settingsOpen` 显示选中态、再点一次关闭；点其它 tab **先关设置**（否则页面换在覆盖层底下、用户看不到变化）；首页设置页**没有 `×`**（退出走底栏 tab 或系统返回），二级页的「←」保留；对比页顶栏的设置键**已撤**（设置只从首页进）。
+- **历史页 = 会话横条 + 播放记录长列表**（F 方案）：顶部横向会话卡（最多 `MaxStripSessions` 张 +「全部」）+ 下面 `HistoryVideoList`；**不得**再引入段切换器与滑动收起（会话是进入对比流程的唯一入口，不能被"切栏"藏起来）；「全部」开 `SessionListSheet` 复用同一套会话行（重命名/删除/撤销），空表也要保留「全部」入口（否则会话空态没有入口可到）。
+- **「显示范围 / 管理文件夹」是子界面**（整页 + 顶栏「←」，`FolderScopePage`），不是底部弹层；状态与回调仍由宿主持有（只换呈现，不动接线）。
+
 ## 组件复用与约束
 
 - **组件映射**：分屏 `SplitComparisonSurface` / 紧凑同屏 `CompactComparisonSurface` / 同画布裁剪 `CroppedComparisonSurface`，三者共用 `SharedComparisonSurface`（在 `ComparisonDisplaySurface.kt` 里按显示模式分派）；设置页整屏由 **MainActivity 顶层覆盖层**渲染（`SettingsScreen`，唯一调用点）。
