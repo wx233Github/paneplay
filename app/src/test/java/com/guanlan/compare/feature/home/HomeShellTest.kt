@@ -19,8 +19,6 @@ import com.guanlan.compare.ui.videoinfo.bitrateText
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.assertIsNotDisplayed
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.assertIsDisplayed
