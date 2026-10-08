@@ -803,7 +803,11 @@ class HomeShellWiringTest {
     fun theHistoryPageIsAStripOverThePlaybackList() {
         val code = stripComments(home)
         assertTrue("会话横条要在最上（SessionsStrip）", code.contains("SessionsStrip("))
-        assertTrue("横条尾部必须有「全部」入口（唯一入口不能只留最近几张）", code.contains("SessionAllCard("))
+        assertTrue(
+            "「对比会话」小节标题右侧必须有「全部」入口（文字链接，永远可见；" +
+                "卡片式入口会被两张卡挤到屏外——真机图二）",
+            code.contains("TextButton(onClick = onOpenAll)"),
+        )
         assertTrue("下面要是播放记录长列表", code.contains("HistoryVideoList("))
         assertFalse(
             "段切换器与它那套收起机制整块撤除（F 方案的前提）",
