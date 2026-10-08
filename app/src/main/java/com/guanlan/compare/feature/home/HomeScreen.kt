@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -73,14 +72,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import com.guanlan.compare.ui.theme.BarPillScaleSpec
 import com.guanlan.compare.ui.theme.BarPillSelectedScale
@@ -90,7 +83,6 @@ import com.guanlan.compare.ui.theme.BarSelectedColorSpec
 import com.guanlan.compare.ui.theme.rememberContentShiftSpec
 import com.guanlan.compare.ui.theme.rememberContentSwitchSpec
 import com.guanlan.compare.ui.theme.rememberReducedMotion
-import com.guanlan.compare.ui.theme.CollapsingBarSpec
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -123,7 +115,6 @@ import com.guanlan.compare.ui.glass.GlassCapsuleBar
 import com.guanlan.compare.ui.glass.barGlassRecorder
 import com.guanlan.compare.ui.glass.rememberBarBackdrop
 import com.guanlan.compare.ui.videoinfo.VideoInfoSheet
-import com.guanlan.compare.ui.theme.ChoicePillGroup
 import com.guanlan.compare.ui.theme.TopLevelSnackbarHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -166,8 +157,16 @@ fun HomeScreen(
     onRenameSession: (ComparisonSession, String) -> Unit,
     statusMessage: String?,
     onDismissStatus: () -> Unit,
-    /** 设置整屏页由 MainActivity 顶层覆盖层渲染；本页只把入口接到同一个开关。 */
+    /** 设置整屏页由 MainActivity 渲染；本页把入口接到同一个开关。 */
     onOpenSettings: () -> Unit,
+    /**
+     * 设置页是否开着。开着时：底栏第 4 项显示选中态、点其它 tab 先关设置。
+     *
+     * 默认 `false` 是有语义的（没开），不是"忘了传也没事"—— 宿主必须传真实值，
+     * 否则点 tab 不会关掉设置、覆盖层会留在屏上。
+     */
+    settingsOpen: Boolean = false,
+    onCloseSettings: () -> Unit = {},
     /** 视频库取数态与 4 个持久化设置（宿主持有）。 */
     library: LibraryUiState,
     /** 视频库顶栏动作的全部回调。不可给默认值：漏传必须编译失败 */
@@ -389,6 +388,8 @@ fun HomeScreen(
                             activeTab = activeTab,
                             onTabChange = switchTab,
                             onOpenSettings = onOpenSettings,
+                            settingsOpen = settingsOpen,
+                            onCloseSettings = onCloseSettings,
                         )
                     }                    }
                 }
@@ -498,7 +499,10 @@ fun HomeScreen(
                             icon = tab.icon,
                             label = tab.bottomBarLabel,
                             selected = tab == activeTab,
-                            onClick = { switchTab(tab) },
+                            onClick = {
+                                if (settingsOpen) onCloseSettings()
+                                switchTab(tab)
+                            },
                             slideFrom = barSlideDirection,
                         )
                     }
@@ -506,8 +510,9 @@ fun HomeScreen(
                     CapsuleBarItem(
                         icon = Icons.Default.Settings,
                         label = "设置",
-                        selected = false,
-                        onClick = onOpenSettings,
+                        // 设置改成底栏目的地后**要显示选中态**（它是"转到这一页"，不再是纯动作）
+                        selected = settingsOpen,
+                        onClick = { if (settingsOpen) onCloseSettings() else onOpenSettings() },
                     )
                 }
             }            }
@@ -612,12 +617,17 @@ private fun HomeDockedNavigationBar(
     activeTab: HomeTab,
     onTabChange: (HomeTab) -> Unit,
     onOpenSettings: () -> Unit,
+    settingsOpen: Boolean,
+    onCloseSettings: () -> Unit,
 ) {
     NavigationBar {
         HomeTab.entries.forEach { tab ->
             NavigationBarItem(
                 selected = tab == activeTab,
-                onClick = { onTabChange(tab) },
+                onClick = {
+                    if (settingsOpen) onCloseSettings()
+                    onTabChange(tab)
+                },
                 icon = { Icon(tab.icon, null) },
                 label = { Text(tab.bottomBarLabel, maxLines = 1) },
             )
@@ -625,8 +635,8 @@ private fun HomeDockedNavigationBar(
         // 第 4 项是**动作**不是目的地：点它开顶层设置覆盖层。所以 `selected` 恒 false，
         // 也**不进 `HomeTab`**（设置是覆盖层不是页面，进了会让「进程被杀后恢复」多出一种非法态）。
         NavigationBarItem(
-            selected = false,
-            onClick = onOpenSettings,
+            selected = settingsOpen,
+            onClick = { if (settingsOpen) onCloseSettings() else onOpenSettings() },
             icon = { Icon(Icons.Default.Settings, null) },
             label = { Text("设置", maxLines = 1) },
         )
@@ -711,8 +721,6 @@ private fun RowScope.CapsuleBarItem(
     }
 }
 
-/** 历史播放页的两个子列表（顶部胶囊组切换）。 */
-private enum class HistorySection { VIDEOS, SESSIONS }
 
 /**
  * 「历史播放」页（原「项目库」首页）。
@@ -740,141 +748,137 @@ private fun HistoryTab(
     // 采样同一个 backdrop，违反「两件套不能互为父子」（真机 AGSL 崩）。段切换器改走普通 M3 表面。
     bottomInset: Dp = 0.dp,
 ) {
-    var section by rememberSaveable { mutableStateOf(HistorySection.VIDEOS) }
-    val sectionStates = rememberSaveableStateHolder()
-    // 两个列表的滚动状态提到这一层：段切换器要靠它判「正在滑动」从而收起
+    // **F 方案**（2026-10 用户拍板）：顶部一排横向会话卡 + 下面播放记录长列表。
+    // 会话是进入对比流程的**唯一入口**，所以它常驻第一屏、不随列表滚走。
+    // 段切换器与它那套滑动收起机制**整块撤除**（顺带消掉了"两栏行语法不一致"的根源）。
     val videoListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-    val sessionListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-
-    // 向下滚（内容上移）→ 收起；向上滚或停下 → 展开。
-    // 用 nestedScroll 的**方向**而不是 `isScrollInProgress`：后者分不出方向，收起后会一直贴着不动。
-    var collapsed by remember { mutableStateOf(false) }
-    val collapseOnScroll = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput) {
-                    if (available.y < -1f) collapsed = true
-                    else if (available.y > 1f) collapsed = false
-                }
-                return Offset.Zero
-            }
-        }
-    }
-    // 减动效一律 snap（项目禁令：不许用 EnterTransition.None，那会让过渡永不结束）
-    val reducedMotion = rememberReducedMotion()
-    val shift by animateDpAsState(
-        targetValue = if (collapsed) -SectionSwitcherHeight else 0.dp,
-        animationSpec = if (reducedMotion) snap() else CollapsingBarSpec,
-        label = "historySectionSwitcherCollapse",
-    )
+    var showAllSessions by remember { mutableStateOf(false) }
     val layout = WorkspaceLayout.forWidth(LocalConfiguration.current.screenWidthDp)
-    // 悬浮底栏的预留落在 contentPadding 上：内容能从底栏底下穿过，否则底栏只采样到页面背景
     val pagePadding = if (layout == WorkspaceLayout.MOBILE) {
         PaddingValues(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 18.dp + bottomInset)
     } else {
         PaddingValues(start = 32.dp, top = 4.dp, end = 32.dp, bottom = 26.dp + bottomInset)
     }
-    // 横屏内容限宽居中，消除右侧大片空缺（与视频库同一手法）
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
         Column(
             Modifier.fillMaxHeight()
                 .width((LocalConfiguration.current.screenWidthDp - 32).dp.coerceAtMost(640.dp)),
         ) {
-            // 段切换器：**居中**、滑动时收起（用户要求）。玻璃**已撤** —— 它在录制层子树内部采样
-            // 同一个 backdrop 会自采样（见 SectionSwitcher 的说明），改走普通 M3 表面
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(SectionSwitcherHeight)
-                    .clipToBounds(),
-                contentAlignment = Alignment.Center,
-            ) {
-                SectionSwitcher(
-                    section = section,
-                    onSectionChange = { section = it },
-                    modifier = Modifier.offset(y = shift),
-                )
-            }
-            sectionStates.SaveableStateProvider(section) {
-                // nestedScroll 挂在**滚动容器的祖先**上：列表会把滚动分派上来，这里只读方向
-                Column(Modifier.fillMaxSize().nestedScroll(collapseOnScroll)) {
-                when (section) {
-                    HistorySection.VIDEOS -> HistoryVideoList(
-                        videos = recentVideos,
-                        library = libraryVideos,
-                        onOpen = onOpenRecentVideo,
-                        onRemove = onRemoveRecentVideo,
-                        listState = videoListState,
-                        contentPadding = pagePadding,
-                    )
+            SessionsStrip(
+                sessions = sessions,
+                onRestore = onRestoreRecentSession,
+                onOpenAll = { showAllSessions = true },
+            )
+            HistoryVideoList(
+                videos = recentVideos,
+                library = libraryVideos,
+                onOpen = onOpenRecentVideo,
+                onRemove = onRemoveRecentVideo,
+                listState = videoListState,
+                contentPadding = pagePadding,
+            )
+        }
+    }
+    // 「全部」：完整会话列表（重命名/删除/撤销都在这里，与旧版同一套行）—— 会话是唯一入口，
+    // 不能只留横条上的最近几张，否则早先的会话就没有管理入口了。
+    if (showAllSessions) {
+        SessionListSheet(
+            sessions = sessions,
+            onRestoreRecentSession = onRestoreRecentSession,
+            onRequestSessionDelete = onRequestSessionDelete,
+            pendingSessionDeleteIds = pendingSessionDeleteIds,
+            onUndoSessionDelete = onUndoSessionDelete,
+            onRenameSession = onRenameSession,
+            onDismiss = { showAllSessions = false },
+        )
+    }
+}
 
-                    HistorySection.SESSIONS -> SessionList(
-                        sessions = sessions,
-                        onRestoreRecentSession = onRestoreRecentSession,
-                        onRequestSessionDelete = onRequestSessionDelete,
-                        pendingSessionDeleteIds = pendingSessionDeleteIds,
-                        onUndoSessionDelete = onUndoSessionDelete,
-                        onRenameSession = onRenameSession,
-                        listState = sessionListState,
-                        contentPadding = pagePadding,
-                    )
-                }
-                }
+/** 横条最多露几张会话卡（再多就靠「全部」）。 */
+private const val MaxStripSessions = 3
+
+/**
+ * 会话横条（F 方案）：横向可滑的会话卡 + 一张「全部」。
+ *
+ * 为什么不做成"最近 3 个"就完事：会话是进入对比流程的唯一入口，
+ * 早先的会话必须有管理入口（重命名/删除/撤销）—— 所以尾部那张「全部」是功能，不是装饰。
+ */
+@Composable
+private fun SessionsStrip(
+    sessions: List<ComparisonSession>,
+    onRestore: (ComparisonSession) -> Unit,
+    onOpenAll: () -> Unit,
+) {
+    // ⚠ 空表**不提前返回**：没有「全部」入口的话，会话空态提示就永远到不了
+    //（门 emptySessionSectionDrawsItsOwnHint 走的就是「点全部 → 看到还没有对比会话」这条路）。
+    Column {
+        Text(
+            "对比会话",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
+        )
+        androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(sessions.size.coerceAtMost(MaxStripSessions)) { index ->
+                val session = sessions[index]
+                SessionCard(session = session, onClick = { onRestore(session) })
             }
+            item {
+                SessionAllCard(count = sessions.size, onClick = onOpenAll)
+            }
+        }
+        Text(
+            "播放记录",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun SessionCard(session: ComparisonSession, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.width(132.dp),
+    ) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                session.name,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "${session.activeVideoCount} 路 · ${com.guanlan.compare.session.SessionPresentation.lastOpenedAt(session.updatedAtMs)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
-/** 段切换器所占高度（胶囊本身 + 上下留白），也是收起时的位移距离。 */
-private val SectionSwitcherHeight = 64.dp + 12.dp
-
-/**
- * 历史页的段切换器：**居中**的胶囊（普通 M3 表面）。
- *
- * 为什么不直接复用 `SelectionDock`：那个是「已选视频」的载体（带 ✕ 与开始键），语义完全不同。
- * ⚠ **不要给它加玻璃**：本组件位于内容区 `.barGlassRecorder` 的**子树内部**，而玻璃两件套
- * 「采样源挂 `layerBackdrop`、玻璃件用 `drawBackdrop` 采样」**不能互为父子**（同层录制会自采样，
- * 见 `docs/rules-ui.md` 玻璃节）—— 真机走 AGSL 直接崩，Robolectric 不走所以门全绿。
- */
 @Composable
-private fun SectionSwitcher(
-    section: HistorySection,
-    onSectionChange: (HistorySection) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val content: @Composable RowScope.() -> Unit = {
-        // 全应用统一的选择器：裸排胶囊、**内容宽而非均分整排**（均分像分段控件，很重）
-        ChoicePillGroup(distribute = false, itemMinWidth = 88.dp) {
-            ChoicePill(
-                // 刻意不叫「视频」：底栏那个 tab 就叫「视频」，同屏两个同名控件会让人分不清点哪个
-                label = "播放记录",
-                selected = section == HistorySection.VIDEOS,
-                onClick = { onSectionChange(HistorySection.VIDEOS) },
-            )
-            ChoicePill(
-                label = "对比会话",
-                selected = section == HistorySection.SESSIONS,
-                onClick = { onSectionChange(HistorySection.SESSIONS) },
-            )
-        }
-    }
-    // ⚠ 这里**不能**用与底栏同一个 `backdrop` 做玻璃：本组件位于内容区的 `.barGlassRecorder`
-    // 子树**内部**，而玻璃两件套「采样源挂 layerBackdrop、玻璃件用 drawBackdrop」**不能互为父子**
-    // （同层录制会自采样，见 docs/rules-ui.md 玻璃节）—— 真机走 AGSL 直接崩（Robolectric 不走，所以门全绿）。
-    // 段切换器是**内容层控件**，玻璃由底栏承载，它自己走普通 M3 表面。
-    run {
-        Surface(
-            modifier = modifier.height(BottomBarHeight),
-            shape = RoundedCornerShape(percent = 50),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 3.dp,
-        ) {
-            // ⚠ 不要 fillMaxSize：那会把胶囊撑满整宽、内容贴左，外层的 Center 就白设了
-            // （真机要求居中；门 `theHistorySectionSwitcherIsCentered` 量几何盯着这一点）
-            Row(
-                Modifier.padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                content = content,
+private fun SessionAllCard(count: Int, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.width(96.dp),
+    ) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("全部", style = MaterialTheme.typography.labelLarge)
+            Text(
+                "$count 个会话",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -919,6 +923,33 @@ private fun SessionList(
         }
     }
 }
+
+/** 「全部会话」弹层：完整列表与管理动作（复用 [SessionList] 那一套行）。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SessionListSheet(
+    sessions: List<ComparisonSession>,
+    onRestoreRecentSession: (ComparisonSession) -> Unit,
+    onRequestSessionDelete: (ComparisonSession) -> Unit,
+    pendingSessionDeleteIds: Set<String>,
+    onUndoSessionDelete: (ComparisonSession) -> Unit,
+    onRenameSession: (ComparisonSession, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        SessionList(
+            sessions = sessions,
+            onRestoreRecentSession = onRestoreRecentSession,
+            onRequestSessionDelete = onRequestSessionDelete,
+            pendingSessionDeleteIds = pendingSessionDeleteIds,
+            onUndoSessionDelete = onUndoSessionDelete,
+            onRenameSession = onRenameSession,
+            listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
+            contentPadding = PaddingValues(bottom = 24.dp + 128.dp),
+        )
+    }
+}
+
 
 
 @Composable

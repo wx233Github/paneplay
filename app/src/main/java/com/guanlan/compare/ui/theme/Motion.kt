@@ -55,14 +55,6 @@ private val UndoTipLiftSpec: FiniteAnimationSpec<IntOffset> =
     spring(dampingRatio = 0.6f, stiffness = 800f)
 
 /** 见 [UndoTipLiftSpec]：淡入淡出走 FastEffects（临界阻尼、不 overshoot）。 */
-/**
- * 页内胶囊「滑动收起 / 停下展开」的位移规格（历史页的段切换器）。
- *
- * 与撤销提示同一族spring：一次到位、不回弹（`dampingRatio = 1f`），比默认 spring 更硬一点。
- * **减动效时调用方必须换 [snap]** —— 见 `rememberReducedMotion()` 的用法。
- */
-internal val CollapsingBarSpec: FiniteAnimationSpec<androidx.compose.ui.unit.Dp> =
-    spring(dampingRatio = 1f, stiffness = 1200f)
 
 /**
  * **同级内容切换**的淡入淡出（底栏三 tab / 浏览模式三档 / 搜索态 / 选择态）。

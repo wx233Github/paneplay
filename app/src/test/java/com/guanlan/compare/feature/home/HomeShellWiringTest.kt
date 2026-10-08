@@ -450,50 +450,17 @@ class HomeShellWiringTest {
     }
 
     /** 历史页段切换器**不得共用底栏的录制层**（同层自采样会崩），且收起逻辑必须挂在滚动链上。 */
-    @Test
-    fun theHistorySwitcherStaysOffTheBarGlassAndCollapsesOnScroll() {
-        val code = stripComments(home)
-        // ⚠ 这条门原先钉的是**错的设计**：「段切换器与底栏同档玻璃」。段切换器位于内容区的
-        // `.barGlassRecorder` 子树**内部**，而玻璃两件套「采样源挂 layerBackdrop、玻璃件用
-        // drawBackdrop 采样」**不能互为父子**（同层录制会自采样，见 docs/rules-ui.md 玻璃节）——
-        // 真机走 AGSL 直接崩（Robolectric 不走，所以当时门全绿、真机必崩）。
-        // 现在钉住的是：**内容层控件不得采样底栏的录制层**。
-        // 必须**剥注释**再判：函数体里留着解释为什么撤掉玻璃的注释，不剥就会误命中
-        val sectionSwitcher = stripComments(functionBody(home, "SectionSwitcher"))
-        assertFalse(
-            "段切换器不得再走 GlassCapsuleBar / 不得接 backdrop（它在录制层子树内部，会自采样）",
-            sectionSwitcher.contains("GlassCapsuleBar(") || sectionSwitcher.contains("backdrop"),
-        )
-        assertFalse(
-            "HistoryTab 不得再把 backdrop/style 传给它",
-            stripComments(home).contains("bottomBarStyle = bottomBarStyle,\n                                backdrop = barBackdrop,"),
-        )
-        assertTrue(
-            "收起要靠 nestedScroll 的**方向**（isScrollInProgress 分不出方向）",
-            code.contains("NestedScrollConnection") && code.contains("available.y < -1f"),
-        )
-        assertTrue(
-            "减动效一律 snap（不许 EnterTransition.None）",
-            code.contains("if (reducedMotion) snap() else CollapsingBarSpec"),
-        )
-        assertTrue(
-            "两个列表的滚动状态必须由 HistoryTab 持有（收起要读它）",
-            code.contains("videoListState = rememberSaveable(saver = LazyListState.Saver)") &&
-                code.contains("listState = videoListState"),
-        )
-    }
-
-    /** 34：两个入口搬进设置页后，库页 ⋮ **不许**再有它们，且面板必须由 MainActivity 托管。 */
+            /** 34：两个入口搬进设置页后，库页 ⋮ **不许**再有它们，且面板必须由 MainActivity 托管。 */
     @Test
     fun scopeAndFolderEntriesLiveInSettingsAndTheirSheetsAreHostedByTheActivity() {
         val libraryCode = stripComments(library)
         assertFalse("库页 ⋮ 不得再有「显示范围…」", libraryCode.contains("显示范围…"))
         assertFalse("库页 ⋮ 不得再有「管理文件夹…」", libraryCode.contains("管理文件夹…"))
-        assertFalse("库页也不得再持有目录白/黑名单面板", libraryCode.contains("FolderScopeSheet("))
+        assertFalse("库页也不得再持有目录白/黑名单面板", libraryCode.contains("FolderScopePage("))
         val mainCode = stripComments(main)
         assertTrue(
             "面板本体由 MainActivity 托管（与「编辑工具栏」同一先例：ui/theme 不反向依赖 feature/home）",
-            mainCode.contains("FolderScopeSheet("),
+            mainCode.contains("FolderScopePage("),
         )
         assertTrue(
             "设置页两个入口的回调要接上（分别开白名单/黑名单面板）",
@@ -785,6 +752,66 @@ class HomeShellWiringTest {
                 motionCode.contains("internal val BarPillSlideSpec") &&
                 motionCode.contains("internal val BarPillScaleSpec") &&
                 motionCode.contains("BarPillSelectedScale"),
+        )
+    }
+
+    /**
+     * 设置改成「底栏目的地」的呈现（用户 2026-10：要像其它底栏项一样转过去，而不是独立界面）。
+     *
+     * 三件编译器管不到的事：① 覆盖层要给底栏**让出一个栏高**（不然整页把底栏盖死，
+     * 看起来还是"独立界面"）；② 第 4 项要显示选中态；③ 点其它 tab 要**先关设置**，
+     * 否则页面换在覆盖层底下、用户看不到任何变化。
+     */
+    @Test
+    fun settingsPresentsAsABottomBarDestination() {
+        val code = stripComments(home)
+        val activity = stripComments(
+            File("src/main/java/com/guanlan/compare/MainActivity.kt").readText(),
+        )
+        assertTrue(
+            "覆盖层底边要让出栏高（BottomBarHeight），否则底栏仍被整页盖住",
+            activity.contains(".padding(bottom = com.guanlan.compare.ui.glass.BottomBarHeight)"),
+        )
+        assertTrue(
+            "底栏第 4 项要按 settingsOpen 显示选中态（两档底栏各一处）",
+            Regex("selected = settingsOpen").findAll(code).count() == 2,
+        )
+        assertTrue(
+            "点设置项要能切换：开着就关（否则没有可见的退出方式，× 已撤）",
+            Regex("if \\(settingsOpen\\) onCloseSettings\\(\\) else onOpenSettings\\(\\)").findAll(code).count() == 2,
+        )
+        assertTrue(
+            "点其它 tab 要先关设置（两档底栏各一处）",
+            Regex("if \\(settingsOpen\\) onCloseSettings\\(\\)").findAll(code).count() == 4,
+        )
+        assertTrue(
+            "首页设置页不再有「关闭设置」的 ×（退出走底栏 tab 或系统返回）",
+            !stripComments(
+                File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
+            ).contains("关闭设置"),
+        )
+    }
+
+    /**
+     * 历史页是 **F 方案**（用户 2026-10 拍板）：顶部一组会话横条 + 下面播放记录长列表。
+     *
+     * 为什么这几条要机器判：段切换器与它那套"滑动收起"整块撤除后，
+     * 最容易的回归是"会话又被藏起来"——而会话是**进入对比流程的唯一入口**，
+     * 它必须常驻第一屏且留出「全部」（早先的会话还得能重命名/删除/撤销）。
+     */
+    @Test
+    fun theHistoryPageIsAStripOverThePlaybackList() {
+        val code = stripComments(home)
+        assertTrue("会话横条要在最上（SessionsStrip）", code.contains("SessionsStrip("))
+        assertTrue("横条尾部必须有「全部」入口（唯一入口不能只留最近几张）", code.contains("SessionAllCard("))
+        assertTrue("下面要是播放记录长列表", code.contains("HistoryVideoList("))
+        assertFalse(
+            "段切换器与它那套收起机制整块撤除（F 方案的前提）",
+            code.contains("SectionSwitcher") || code.contains("HistorySection"),
+        )
+        assertTrue(
+            "「全部」开的完整列表要复用同一套会话行（含重命名/删除/撤销），不另写一套",
+            code.contains("SessionList(") && code.contains("SessionListSheet("),
         )
     }
 }

@@ -769,25 +769,7 @@ class HomeShellTest {
      *
      * 判据用「另一栏的内容不可见」而不是只断言当前栏可见：改回共存时前者才会红。
      */
-    @Test
-    fun historyTabSwitchesBetweenPlaybackAndSessions() {
-        showHome(recentVideos = recentVideos)
-
-        clickTab("历史")
-
-        assertEquals("默认栏必须是播放记录", 1, visibleTextCount("播放记录"))
-        assertEquals("两条记录都要在（列表不是单条）", 1, visibleTextCount("上周看的片子.mp4"))
-        assertEquals("同一条里其它记录也要在", 1, visibleTextCount("前天看的片子.mp4"))
-        assertEquals("会话栏的内容不该同屏（改前两栏共存）", 0, visibleTextCount("会话一"))
-
-        composeRule.onNodeWithText("对比会话").performClick()
-        composeRule.waitForIdle()
-
-        assertEquals("切到会话栏必须看得见会话", 1, visibleTextCount("会话一"))
-        assertEquals("切走后播放记录不留在画面里", 0, visibleTextCount("上周看的片子.mp4"))
-    }
-
-    /**
+            /**
      * 空表时**必须自己画空态**。
      *
      * 旧横滚条是「空表什么都不画」，那时它只是会话列表上方的一截；两栏并列之后，什么都不画
@@ -809,7 +791,7 @@ class HomeShellTest {
         showHome(sessions = emptyList())
 
         clickTab("历史")
-        composeRule.onNodeWithText("对比会话").performClick()
+        composeRule.onNodeWithText("全部").performClick()
         composeRule.waitForIdle()
 
         assertEquals("会话栏空表也要有空态", 1, visibleTextCount("还没有对比会话"))
@@ -1118,51 +1100,8 @@ class HomeShellTest {
     // ── ⑦ 历史播放（第二半）：段切换器 ──────────────────────────────────────
 
     /** 段切换器必须**居中**（真机要求：原来是左对齐裸排胶囊）。量几何，不看代码。 */
-    @Test
-    fun theHistorySectionSwitcherIsCentered() {
-        showHome(
-            recentVideos = listOf(
-                RecentVideo(uri = "content://media/external/video/media/1", displayName = "甲.mp4", lastPlayedAtMs = 1L),
-            ),
-        )
-        clickTab("历史")
-        composeRule.waitForIdle()
-
-        val left = composeRule.onNodeWithText("播放记录").getUnclippedBoundsInRoot()
-        val right = composeRule.onNodeWithText("对比会话").getUnclippedBoundsInRoot()
-        val screen = composeRule.onRoot().getUnclippedBoundsInRoot()
-        val pillsCenter = (left.left.value + right.right.value) / 2f
-        val screenCenter = screen.right.value / 2f
-        assertTrue(
-            "两个胶囊的整体中心要对齐屏幕中心（左=${left.left} 右=${right.right} 屏宽=${screen.right}）",
-            kotlin.math.abs(pillsCenter - screenCenter) <= 24f,
-        )
-    }
-
-    /** 列表向下滚时切换器收起（滑出视野）；这是"滑动时会收起"的机器判据。 */
-    @Test
-    fun theHistorySectionSwitcherCollapsesWhenTheListScrollsDown() {
-        showHome(
-            recentVideos = (1..30).map {
-                RecentVideo(
-                    uri = "content://media/external/video/media/$it",
-                    displayName = "影片$it.mp4",
-                    lastPlayedAtMs = it.toLong(),
-                )
-            },
-        )
-        clickTab("历史")
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("播放记录").assertIsDisplayed()
-
-        // 向下滚（内容上移）
-        composeRule.onNodeWithText("影片1.mp4").performTouchInput { swipeUp() }
-        composeRule.mainClock.advanceTimeBy(1_000L)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("播放记录").assertIsNotDisplayed()
-    }
-
-    /**
+            /** 列表向下滚时切换器收起（滑出视野）；这是"滑动时会收起"的机器判据。 */
+            /**
      * 「上次播放的那一条」必须是**时间戳最大的**，不是列表第一行。
      *
      * 夹具刻意把最新的放在**最后一位**：写成 `videos.first()` 的实现会在这里失败，

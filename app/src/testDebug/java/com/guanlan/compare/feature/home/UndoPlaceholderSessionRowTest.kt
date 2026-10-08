@@ -118,7 +118,7 @@ class UndoPlaceholderSessionRowTest {
             hasText("历史") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab),
         )[0].performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("对比会话").performClick()
+        composeRule.onNodeWithText("全部").performClick()
         composeRule.waitForIdle()
     }
 
@@ -128,11 +128,21 @@ class UndoPlaceholderSessionRowTest {
     private fun countWithText(text: String): Int =
         composeRule.onAllNodesWithText(text).fetchSemanticsNodes().size
 
+    /**
+     * 会话**行**的选择器：横条上的会话卡也叫同一个名字，必须按「有长按动作」把两者分开
+     * —— 行是 `combinedClickable`（带菜单），卡只有普通点击。
+     */
+    private fun sessionRow(name: String) = composeRule.onNode(
+        hasText(name) and SemanticsMatcher("这一行有长按动作（行是 combinedClickable，卡不是）") { node ->
+            node.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
+        },
+    )
+
     @Test
     fun deleteMenuOnlyRequestsInsteadOfDeletingOnTheSpot() {
         showHome(pending = emptySet())
 
-        composeRule.onNodeWithText("会话一").performTouchInput { longClick() }
+        sessionRow("会话一").performTouchInput { longClick() }
         composeRule.waitForIdle()
         assertEquals(
             "装置前提：长按必须打开行菜单（打不开的话下面「点删除只请求」就是假绿）",
@@ -173,8 +183,8 @@ class UndoPlaceholderSessionRowTest {
         )
 
         // 占位期整行不可点：打开会话与长按菜单（改名入口）一并关掉
-        composeRule.onNodeWithText("会话一").performTouchInput { click() }
-        composeRule.onNodeWithText("会话一").performTouchInput { longClick() }
+        sessionRow("会话一").performTouchInput { click() }
+        sessionRow("会话一").performTouchInput { longClick() }
         composeRule.waitForIdle()
         assertEquals("占位期点该行不得打开会话", 0, opens.get())
         assertEquals(
@@ -184,7 +194,7 @@ class UndoPlaceholderSessionRowTest {
         )
 
         // 对照组：另一行照常可点——否则上一条的「点不动」是装置没把手势送进去
-        composeRule.onNodeWithText("会话二").performClick()
+        sessionRow("会话二").performClick()
         assertEquals("对照组：非占位行必须照常打开（实测 opens=${opens.get()}）", 1, opens.get())
 
         assertEquals(
@@ -202,7 +212,7 @@ class UndoPlaceholderSessionRowTest {
 
         assertEquals("撤销后矮条必须消失（原行回位）", 0, countWithText("已删除会话"))
         assertEquals("撤销后行数仍是两行", 2, rowCount())
-        composeRule.onNodeWithText("会话一").performClick()
+        sessionRow("会话一").performClick()
         assertEquals(
             "撤销后该行必须真的能点（此时应再 +1）",
             2,
