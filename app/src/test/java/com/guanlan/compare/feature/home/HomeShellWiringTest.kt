@@ -1,0 +1,691 @@
+package com.guanlan.compare.feature.home
+
+import com.guanlan.compare.functionBody
+import com.guanlan.compare.stripComments
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 首页外壳与视频库的**接线**门（源码级）。
+ *
+ * 为什么需要它：`BottomBarGlassModeTest` 只能证明「档位参数与 `barGlassRecorder` 自身是对的」，
+ * 证不了**外壳真的用它** —— 把 `barGlassRecorder(bottomBarStyle, barBackdrop)` 摘掉、或把
+ * `rememberBarBackdrop` 换成常量，编译照样通过、档位门照样绿，而用户看到的是「选了玻璃没效果」
+ * （面板档就因为这个成因连报两轮）。同一思路见 `BrightnessWiringTest` / `UndoTipMotionWiringTest`。
+ *
+ * 每条判据都能区分两态（反向实验见各 message）。
+ */
+class HomeShellWiringTest {
+    private val home = File("src/main/java/com/guanlan/compare/feature/home/HomeScreen.kt").readText()
+    private val library = File("src/main/java/com/guanlan/compare/feature/home/VideoLibraryTab.kt").readText()
+    private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").readText()
+    private val export = File("src/main/java/com/guanlan/compare/MainActivityExport.kt").readText()
+    private val query = File("src/main/java/com/guanlan/compare/media/library/VideoLibraryQuery.kt").readText()
+    private val manifest = File("src/main/AndroidManifest.xml").readText()
+    private val tree = File("src/main/java/com/guanlan/compare/feature/home/FolderTreeList.kt").readText()
+
+    /**
+     * 文件夹过渡的接线：进度驱动位移、两套返回互斥、落地复核出发地。
+     *
+     * 三件都是编译器管不到的：位移写成常量照样编译、两套 handler 同时启用照样编译、
+     * 落地时无条件置 null 照样编译（而它会关掉用户刚点开的另一个目录）。
+     */
+    @Test
+    fun folderTransitionIsDrivenByProgressAndKeepsTheTwoBackPathsExclusive() {
+        val code = stripComments(library)
+
+        assertTrue(
+            "总览与文件夹内容都要按 folderProgress 位移",
+            code.contains("translationX = -folderProgress.floatValue * size.width") &&
+                code.contains("translationX = (1f - folderProgress.floatValue) * size.width"),
+        )
+        assertTrue(
+            "预测返回与普通返回必须互斥（同一发返回被两处处理会退两层）",
+            code.contains("PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled)") &&
+                code.contains("BackHandler(enabled = canExitFolder && !predictiveBackEnabled)"),
+        )
+        // ⚠ 必须判在**函数体内**：`openedFolderPath == departure` 这句话在预测返回的取消分支里
+        // 也有一份（`if (openedFolderPath == departure) animateFolder(1f)`），整文件判会被它满足 ——
+        // 实测：把 `animateFolder` 里两处落地复核都删掉，整文件断言照样绿。这正是「整文件判会被
+        // 同名代码满足」的实例，故收紧到函数体（`functionBody` 会显式拒绝表达式体）。
+        assertTrue(
+            "补间跑完必须复核出发地，否则会把期间新开的目录关掉",
+            functionBody(code, "animateFolder").contains("openedFolderPath == departure"),
+        )
+        assertTrue(
+            "减动效必须 snap（不能只是 duration=0，那会留一帧中间态）",
+            code.contains("if (reduceMotion)"),
+        )
+    }
+
+    @Test
+    fun bottomBarGlassIsStyleDrivenAndOnlyInTheGlassTiers() {
+        assertTrue(
+            "外壳必须把**档位**翻译给录制层（写死 true 会让默认档也每帧录整个内容区）：" +
+                "实测缺 `barGlassRecorder(bottomBarStyle, barBackdrop)`",
+            home.contains("barGlassRecorder(bottomBarStyle, barBackdrop)"),
+        )
+        assertTrue(
+            "采样源必须按档位建（默认档返回 null = 不录）：实测缺 `rememberBarBackdrop(bottomBarStyle)`",
+            home.contains("rememberBarBackdrop(bottomBarStyle)"),
+        )
+        assertTrue(
+            "两档底栏不得同时组合（默认档把胶囊也画出来就是两条底栏叠在一起）",
+            home.contains("if (!floatingBar)") && home.contains("if (floatingBar && barBackdrop != null)"),
+        )
+    }
+
+    @Test
+    fun floatingTierReservesSpaceForTheOverlayBar() {
+        assertTrue(
+            "悬浮底栏不占布局位，内容必须补出它遮住的那一段（缺了最后一行永远点不到）：" +
+                "实测 `FloatingBarReserve` 出现 " +
+                Regex("FloatingBarReserve").findAll(home).count() + " 处",
+            home.contains("val contentBottomInset = if (floatingBar) FloatingBarReserve else 0.dp"),
+        )
+        assertTrue(
+            "留白高度必须由胶囊高度算出（写死数字会在胶囊改高后错位）",
+            home.contains("BottomBarHeight +"),
+        )
+        assertTrue(
+            "两个 tab 都要拿到预留（漏一个，那个 tab 的最后一项就被底栏盖住点不到）",
+            home.contains("bottomInset = contentBottomInset"),
+        )
+        assertFalse(
+            "预留**不得**加在容器外层 padding 上：那样滚动区在半空被截断，底栏底下只剩页面背景，" +
+                "玻璃看着就是不透明浅色板（真机报障「胶囊底栏/选择栏透不出下层内容」）。本条防的就是这个回退。",
+            stripComments(home).contains("padding(bottom = FloatingBarReserve)"),
+        )
+        assertTrue(
+            "视频库的两类滚动容器都要把预留加进 contentPadding（不是容器外层）：" +
+                "实测缺 `libraryContentPadding(bottomInset)`",
+            library.contains("libraryContentPadding(bottomInset)"),
+        )
+        assertTrue(
+            "会话列表（最近播放下半区）同样要把预留加进 contentPadding，它也是从底栏底下穿过去的",
+            home.contains("bottom = 18.dp + bottomInset") && home.contains("bottom = 26.dp + bottomInset"),
+        )
+    }
+
+    @Test
+    fun tabScrollStateSurvivesSwitching() {
+        assertTrue(
+            "两个 tab 各自的 saveable 状态必须托管（分支销毁会连注册一起摘掉，切回来滚动位置归零）。" +
+                "⑩ 起 tab 内容是 Crossfade 的一层，托管键是**该层的参数**（tab）而不是 activeTab —— " +
+                "所以判「每层都按自己的键托管」，不写死变量名（写死会被正确重构挡红）",
+            home.contains("targetState = activeTab,") && home.contains("SaveableStateProvider(tab)"),
+        )
+    }
+
+    @Test
+    fun librarySettingsArePersistedAndReadBack() {
+        for (writer in listOf("setViewMode", "setContentMode", "setSort", "setIndexHidden", "setIgnoreNoMedia")) {
+            assertTrue("视频库设置必须落盘（缺 $writer）", main.contains(writer))
+        }
+        for (reader in listOf("prefs.viewMode()", "prefs.contentMode()", "prefs.sort()", "prefs.indexHidden()", "prefs.ignoreNoMedia()")) {
+            assertTrue("视频库设置必须读回（缺 $reader）", main.contains(reader))
+        }
+        assertTrue(
+            "底栏档位必须读回存档（只写不读等于每次启动都回默认档）",
+            main.contains("BottomBarStyle.fromStoredValue("),
+        )
+        assertTrue(
+            "两个隐藏目录开关改档位后都必须重新查库（只改开关不重查会出现「开关开着、列表没变」）",
+            main.contains("persistLibraryIndexHidden(value)") &&
+                main.contains("persistLibraryIgnoreNoMedia(value)") &&
+                main.contains("refreshLibrary()"),
+        )
+    }
+
+    @Test
+    fun libraryListGoesThroughTheSharedQueryObject() {
+        assertTrue(
+            "列表排序必须走 `VideoLibraryQuery.sort`（各处自己写比较器会与纯函数门判的口径漂移）",
+            library.contains("VideoLibraryQuery.sort("),
+        )
+        assertTrue(
+            "文件夹模式必须走 `VideoLibraryQuery.groupByFolder`（同一条理由）",
+            library.contains("VideoLibraryQuery.groupByFolder("),
+        )
+        assertTrue(
+            "视频库缩略图必须走系统 `loadThumbnail` 那一份（几百条行走跨进程抓帧会把列表拖死）",
+            library.contains("loadLibraryThumbnail("),
+        )
+    }
+
+    @Test
+    fun thumbnailAttributionSumsBothCaches() {
+        assertTrue(
+            "内存归因必须把两类缩略图缓存求和：只报一类会让另一类的增长在 `thumb=` 读数里完全隐形。" +
+                "实测：$export",
+            export.contains("feature.home.ThumbnailCache.byteCount()") &&
+                export.contains("media.library.LibraryThumbnailCache.byteCount()"),
+        )
+    }
+
+    /**
+     * 选择栏：**取代**底栏、且与底栏**共用同一档位**。
+     *
+     * 两条都是编译管不住的：把选择栏改成叠在底栏上面（两套底栏同框）、或给它单独读一个档位，
+     * 代码都编译得过、行为门也只看得见「选择栏出现了」。
+     */
+    @Test
+    fun selectionDockReplacesTheBottomBarAndSharesItsStyle() {
+        val calls = Regex("SelectionDock\\(").findAll(home).map { it.range.first }.toList()
+        assertTrue(
+            "选择栏必须在两个档位分支里各出现一次（MD3 在 Scaffold 的 bottomBar 槽、胶囊档在根 Box 浮层）" +
+                "—— 实测 ${calls.size} 处",
+            calls.size == 2,
+        )
+        calls.forEach { at ->
+            val callSite = home.substring(at, (at + 260).coerceAtMost(home.length))
+            assertTrue(
+                "选择栏必须与底栏共用同一个档位（两处档位不同，切进/切出选择态会看到两种材质闪一下）。" +
+                    "实测调用点：$callSite",
+                callSite.contains("style = bottomBarStyle"),
+            )
+        }
+        assertTrue(
+            "选择态必须与底栏**互斥**（两套底栏同框会同时出现 tab 项与选择胶囊）。" +
+                "⑩ 起两处都是 `Crossfade(targetState = selecting)` 的 if/else 两分支 —— 互斥没变，" +
+                "变的是分支条件读**该层的参数** selectingNow（写死 `if (selecting) {` 会被正确重构挡红）",
+            Regex("targetState = selecting,").findAll(home).count() == 2 &&
+                Regex("if \\(selectingNow\\) \\{").findAll(home).count() == 2,
+        )
+    }
+
+    /** 选择上限与搜索过滤都必须走各自唯一的那份实现。 */
+    @Test
+    fun selectionLimitAndSearchReuseTheirSingleSource() {
+        assertTrue(
+            "选择上限必须复用 `VideoSelection.limitForComparison`：另写一个常量会让上限与对比页各走一份，" +
+                "改一处另处静默失效",
+            home.contains("VideoSelection.limitForComparison("),
+        )
+        assertTrue(
+            "搜索必须走 `VideoLibraryQuery.search`（各处自己写子串匹配，与纯函数门判的口径会漂移）",
+            library.contains("VideoLibraryQuery.search("),
+        )
+    }
+
+    /**
+     * 最近播放：**写得进、读得回**，且重读不落在合成线程上。
+     *
+     * 编译管不住的三态：建了 store 但没人 record（永远空）／record 了但首页没喂给 `HomeScreen`
+     * （写了看不见）／重读写成合成期直接 `loadAll()`（返回首页那一帧卡主线程）。
+     */
+    @Test
+    fun recentPlaybackIsPersistedReloadedAndFedToTheHomeScreen() {
+        assertTrue("最近播放必须有持久化实例", main.contains("RecentVideoStore(this)"))
+        assertTrue(
+            "开始对比必须记最近播放（只记单视频播放的话，刚做完对比那几支不会出现在最近播放里）",
+            main.contains("recordRecentVideos(videos)"),
+        )
+        assertTrue(
+            "多条必须一次写盘：逐条 `record` 是「全量读 + clear + 全量写」×N，落在进入对比页那一帧",
+            main.contains("recentVideoStore.recordAll("),
+        )
+        assertTrue(
+            "重读必须由 revision 触发的 IO 协程做（`LaunchedEffect(recentRevision)`），" +
+                "不能在合成期直接 loadAll —— 会话列表早年就是这么踩到 223ms 主线程卡顿的",
+            main.contains("LaunchedEffect(recentRevision)"),
+        )
+        assertTrue("取到的最近播放必须真的喂给 HomeScreen（写了不喂等于没写）", main.contains("recentVideos = homeRecentVideos"))
+        assertTrue(
+            "历史播放的视频栏空表时必须自己画空态（两栏并列，什么都不画就是一片空白页）",
+            File("src/main/java/com/guanlan/compare/feature/home/HistoryVideoList.kt").readText()
+                .contains("EmptyStateHint("),
+        )
+    }
+
+    /**
+     * 「隐藏文件/目录」读数行里的条数必须来自**本次查询结果**。
+     *
+     * 编译管不住的三态：写死 `0`／漏掉这行赋值（默认值本来就是 0）／数错集合。三种都会让读数行
+     * **永远**说「系统媒体库没有返回」—— 那等于把「开关坏了」伪装成「系统不支持」，
+     * 比没有读数行更糟（用户会据此直接放弃）。
+     */
+    @Test
+    fun hiddenIndexCountComesFromTheQueryResultNotAConstant() {
+        assertTrue(
+            "读数必须数隐藏分支的行（`fromHiddenDir` 由查询侧标记），不能写死或数全部视频",
+            main.contains("hiddenVideosFound = libraryVideos.count { it.fromHiddenDir }"),
+        )
+    }
+
+    /**
+     * 「所有文件访问」这条链路的**接线**门（阶段 12，用户明确要求照参考实现申请重权限）。
+     *
+     * 编译管不住的六态，每条都对应一个「用户看不出为什么没生效」的症状：
+     * ① 声明了权限但没人查 → 扫描恒不跑，列表一行不多（最像「开关坏了」）；
+     * ② 扫描不按权限门控 → 没授权时白等几秒只拿到空目录；
+     * ③ 结果不与 MediaStore 合流 → 同一文件出现两次；
+     * ④ 查询回到主线程 → 几万次 stat 直接 ANR；
+     * ⑤ 只在冷启动查一次 → 用户去系统设置给完权限回来，界面毫无变化；
+     * ⑥ 界面没有「去授权」出口 → 开关仍然看起来是坏的。
+     */
+    @Test
+    fun allFilesAccessIsDeclaredCheckedAndOfferedToTheUser() {
+        assertTrue(
+            "manifest 必须声明 MANAGE_EXTERNAL_STORAGE：没有它，API 30+ 上遍历卷根只会得到空目录",
+            manifest.contains("android.permission.MANAGE_EXTERNAL_STORAGE"),
+        )
+        assertTrue(
+            "这是受限权限：必须写 tools:ignore=\"ScopedStorage\" 并留下引入缘由（否则后人会当它是顺手加的）",
+            manifest.contains("tools:ignore=\"ScopedStorage\"") &&
+                manifest.contains("所有文件访问"),
+        )
+        assertTrue(
+            "扫描必须权限门控（没授权就别跑）",
+            query.contains("if (AllFilesAccess.isGranted(context))"),
+        )
+        assertTrue(
+            "「隐藏文件/目录」开关必须**传进扫描**：不传就永远只扫可见目录，开关形同虚设",
+            query.contains("VolumeScanner.scan(context, ignoreNoMedia, indexHidden)"),
+        )
+        assertTrue(
+            "扫描结果必须与 MediaStore 行合流去重（直接相加会让同一文件出现两次）",
+            query.contains("mergeFilesystem(merged, scanned)"),
+        )
+        assertTrue(
+            "查询必须离开主线程：一次全量遍历是几万次 stat，在点击回调里同步跑就是 ANR",
+            functionBody(main, "refreshLibrary").contains("withContext(Dispatchers.IO)"),
+        )
+        assertTrue(
+            "异步结果必须核对代际：期间用户可能又点了刷新、或翻了「隐藏文件/目录」开关",
+            functionBody(main, "refreshLibrary").contains("if (generation != libraryQueryGeneration"),
+        )
+        assertTrue(
+            "授权在系统设置里给、没有 onActivityResult：必须在 onResume 重查并重扫，" +
+                "否则用户会看到「给了权限但列表没变化」",
+            // ⚠ 必须判**函数体内的调用**：只判 `main.contains("syncAllFilesAccess()")` 会被
+            // 那句 `private fun syncAllFilesAccess() {` 的定义本身命中 —— 「定义了却没人调用」
+            // 正好是这条要防的那一态（反向实验证实过：摘掉 onResume 里的调用，旧写法照样绿）。
+            functionBody(main, "onResume").contains("syncAllFilesAccess()") &&
+                main.contains("private fun syncAllFilesAccess()"),
+        )
+        assertTrue(
+            "界面必须给出「去授权」出口（隐藏目录的前提权限，缺了它开关看起来永远是坏的）",
+            library.contains("onRequestAllFilesAccess") &&
+                library.contains("去授权") &&
+                main.contains("onRequestAllFilesAccess = ::requestAllFilesAccess"),
+        )
+    }
+
+    /**
+     * 冷启动播种（真机报障「进 App 先闪一下空态」的修法）必须**整条接上**：
+     * ① 在冷启动路径上读缓存（不是定义了没人调）；② 查询成功后才写回；③ 手上没有数据时
+     * `loading` 才为真；④ 界面真的据它分支。
+     *
+     * 只判 ①② 会漏掉最要命的那一态：宿主给了 `loading`、界面却没用它 —— 编译照样过，
+     * 而用户看到的还是空态闪一下。
+     */
+    @Test
+    fun coldStartSeedsTheLibraryFromCacheAndTheSkeletonIsActuallyWired() {
+        assertTrue(
+            "冷启动必须真的读缓存播种（判 onCreate 体内的调用：只 contains 会被别处的定义命中）",
+            functionBody(main, "onCreate").contains("libraryVideoCache.load()"),
+        )
+        assertTrue(
+            "查询成功才写回缓存（写在失败/被取代的分支里会把坏结果固化）",
+            functionBody(main, "refreshLibrary").contains("libraryVideoCache.save(rows)"),
+        )
+        assertTrue(
+            "只有一条都没有时才亮骨架：缓存播种出列表之后再闪骨架是倒退",
+            functionBody(main, "refreshLibrary").contains("if (libraryVideos.isEmpty()) libraryLoading = true"),
+        )
+        assertTrue("状态要过边界", main.contains("loading = libraryLoading,"))
+        assertTrue(
+            "界面必须真的据 loading 分支：宿主给了、界面没用 = 空态照旧闪（本条就是防这一态）",
+            library.contains("state.loading && state.videos.isEmpty()"),
+        )
+    }
+
+    /**
+     * 滚动位置**必须由调用方交给容器**（`state = listState` / `state = gridState`），
+     * 不能留在容器内部自己 `remember`。
+     *
+     * 为什么要源码门：状态「在容器里」时一切编译通过、功能测试也全绿，只有「离开组合再回来」
+     * 这一条时序会露馅，而它正是真机报障「从文件夹返回回到顶部」的成因。
+     * 行为门（`HomeShellTest.folderOverviewKeepsItsScrollPositionAfterVisitingAFolder`）也会红，
+     * 本条的作用是**把范围钉死在两个内容容器上**，防止有人在别处又写一份内部 `remember`。
+     *
+     * 同类清点（全仓 10 个 Lazy 容器，逐条归类）：
+     * · 已处理 4：`VideoGridOrList` 列表/网格、`FolderOverview` 列表/网格 —— 状态由 `VideoLibraryTab` 持有；
+     * · 已排除 5：`LibrarySkeleton` 列表/网格（占位骨架，无内容可滚）、`HistoryVideoList` 与 `SessionList`
+     *   的 `LazyColumn`（历史页两栏，位置由 `SaveableStateProvider(section)` 托管）、`FavoritesTab` 的
+     *   `LazyColumn`（在 tab 内，位置由 `SaveableStateProvider(activeTab)` 托管）；
+     * · 已排除 1：`ToolbarEditorDialog` 的网格（弹层关闭即销毁，重开回顶部是预期）。
+     */
+    @Test
+    fun contentLazyContainersTakeTheirScrollStateFromTheCaller() {
+        assertTrue(
+            "VideoGridOrList 的列表与网格都必须用调用方给的状态（内部 remember = 回顶部）",
+            functionBody(library, "VideoGridOrList").contains("state = listState") &&
+                functionBody(library, "VideoGridOrList").contains("state = gridState"),
+        )
+        assertTrue(
+            "FolderOverview 同理：它离开组合时总览位置不能丢",
+            functionBody(library, "FolderOverview").contains("state = listState") &&
+                functionBody(library, "FolderOverview").contains("state = gridState"),
+        )
+    }
+
+    /**
+     * 「点一下视频行干什么」的判定**只能有一份实现**（真机回归 32）。
+     *
+     * 树形那条路曾经自己写了一份 `onClick = { onOpenVideo(row.video) }`、漏了 `selecting`，
+     * 表现是「已长按选中一个，再点第二个视频就直接播了」。源码扫描在这里是合适的判据：
+     * 编译器管不到「谁复制了这份判定」，只有扫描能钉住「两个渲染器都走共用函数」。
+     */
+    @Test
+    fun theRowClickVerdictHasExactlyOneImplementation() {
+        assertTrue(
+            "列表/网格必须走共用判定 libraryRowClick",
+            stripComments(library).contains("libraryRowClick(selecting,"),
+        )
+        assertTrue(
+            "树形必须走共用判定 libraryRowClick",
+            stripComments(tree).contains("libraryRowClick(selecting,"),
+        )
+        assertFalse(
+            "树形不得再自己写 onClick = { onOpenVideo(...) } —— 那份实现漏了 selecting，32 就是这么坏的",
+            stripComments(tree).contains("onClick = { onOpenVideo("),
+        )
+    }
+
+    /**
+     * ⓘ 不可用时必须**真的变灰**（真机 33：只写 `enabled = false` 而 tint 恒定 → 功能禁用了、外观没变）。
+     *
+     * 这条只能源码扫描：显式 `tint` 会盖掉 `IconButton` 的禁用内容色，而「看起来灰了没有」
+     * 机器判不出（可以判像素，但代价远高于收益，且颜色随主题变）。
+     */
+    @Test
+    fun theInfoButtonActuallyLooksDisabledWhenDisabled() {
+        val code = stripComments(home)
+        assertTrue(
+            "ⓘ 的 tint 必须按可用状态给灰度（if (infoEnabled) … else … copy(alpha = 0.38f)）",
+            code.contains("val infoEnabled = selectedVideos.size == 1") &&
+                code.contains("if (infoEnabled)") &&
+                code.contains("copy(alpha = 0.38f)"),
+        )
+    }
+
+    /** 收藏页与历史播放的行**不得画分割线**（用户真机要求；两页原来都在行尾画了一条 1dp）。 */
+    @Test
+    fun favoritesAndHistoryRowsDrawNoDividers() {
+        val favorites = File("src/main/java/com/guanlan/compare/feature/home/FavoritesTab.kt").readText()
+        val history = File("src/main/java/com/guanlan/compare/feature/home/HistoryVideoList.kt").readText()
+        assertFalse("收藏页行内不得出现分割线", stripComments(favorites).contains("outlineVariant"))
+        assertFalse("历史播放行内不得出现分割线", stripComments(history).contains("outlineVariant"))
+    }
+
+    /** 顶栏「显示方式」的图标必须**联动生效布局**（列表 ↔ 网格），树形下走列表图标。 */
+    @Test
+    fun theDisplayModeKeyIconFollowsTheEffectiveLayout() {
+        val code = stripComments(library)
+        assertTrue(
+            "图标必须由 resolvedViewMode 决定（不许写死一枚图标）",
+            code.contains("when (resolvedViewMode(state.contentMode, state.viewMode))") &&
+                code.contains("LibraryViewMode.LIST -> Icons.AutoMirrored.Filled.ViewList") &&
+                code.contains("LibraryViewMode.GRID -> Icons.Default.GridView"),
+        )
+    }
+
+    /** 历史行的缩略图必须**与视频页同尺寸**（用户要求）：不许自己写死一套尺寸。 */
+    @Test
+    fun historyRowThumbnailSharesTheLibraryThumbnailSize() {
+        val history = File("src/main/java/com/guanlan/compare/feature/home/HistoryVideoList.kt").readText()
+        val code = stripComments(history)
+        assertTrue("必须用与视频页同一个尺寸来源 rememberThumbnailSize()", code.contains("rememberThumbnailSize()"))
+        assertFalse(
+            "不许再写死尺寸（原来是 72×40，比库页小一圈，真机反馈就是这样发现的）",
+            code.contains("width = 72.dp"),
+        )
+    }
+
+    /** 历史页段切换器**不得共用底栏的录制层**（同层自采样会崩），且收起逻辑必须挂在滚动链上。 */
+    @Test
+    fun theHistorySwitcherStaysOffTheBarGlassAndCollapsesOnScroll() {
+        val code = stripComments(home)
+        // ⚠ 这条门原先钉的是**错的设计**：「段切换器与底栏同档玻璃」。段切换器位于内容区的
+        // `.barGlassRecorder` 子树**内部**，而玻璃两件套「采样源挂 layerBackdrop、玻璃件用
+        // drawBackdrop 采样」**不能互为父子**（同层录制会自采样，见 docs/rules-ui.md 玻璃节）——
+        // 真机走 AGSL 直接崩（Robolectric 不走，所以当时门全绿、真机必崩）。
+        // 现在钉住的是：**内容层控件不得采样底栏的录制层**。
+        // 必须**剥注释**再判：函数体里留着解释为什么撤掉玻璃的注释，不剥就会误命中
+        val sectionSwitcher = stripComments(functionBody(home, "SectionSwitcher"))
+        assertFalse(
+            "段切换器不得再走 GlassCapsuleBar / 不得接 backdrop（它在录制层子树内部，会自采样）",
+            sectionSwitcher.contains("GlassCapsuleBar(") || sectionSwitcher.contains("backdrop"),
+        )
+        assertFalse(
+            "HistoryTab 不得再把 backdrop/style 传给它",
+            stripComments(home).contains("bottomBarStyle = bottomBarStyle,\n                                backdrop = barBackdrop,"),
+        )
+        assertTrue(
+            "收起要靠 nestedScroll 的**方向**（isScrollInProgress 分不出方向）",
+            code.contains("NestedScrollConnection") && code.contains("available.y < -1f"),
+        )
+        assertTrue(
+            "减动效一律 snap（不许 EnterTransition.None）",
+            code.contains("if (reducedMotion) snap() else CollapsingBarSpec"),
+        )
+        assertTrue(
+            "两个列表的滚动状态必须由 HistoryTab 持有（收起要读它）",
+            code.contains("videoListState = rememberSaveable(saver = LazyListState.Saver)") &&
+                code.contains("listState = videoListState"),
+        )
+    }
+
+    /** 34：两个入口搬进设置页后，库页 ⋮ **不许**再有它们，且面板必须由 MainActivity 托管。 */
+    @Test
+    fun scopeAndFolderEntriesLiveInSettingsAndTheirSheetsAreHostedByTheActivity() {
+        val libraryCode = stripComments(library)
+        assertFalse("库页 ⋮ 不得再有「显示范围…」", libraryCode.contains("显示范围…"))
+        assertFalse("库页 ⋮ 不得再有「管理文件夹…」", libraryCode.contains("管理文件夹…"))
+        assertFalse("库页也不得再持有目录白/黑名单面板", libraryCode.contains("FolderScopeSheet("))
+        val mainCode = stripComments(main)
+        assertTrue(
+            "面板本体由 MainActivity 托管（与「编辑工具栏」同一先例：ui/theme 不反向依赖 feature/home）",
+            mainCode.contains("FolderScopeSheet("),
+        )
+        assertTrue(
+            "设置页两个入口的回调要接上（分别开白名单/黑名单面板）",
+            mainCode.contains("onOpenScope = { folderScopeSheet = FolderScopeKind.INCLUDED }") &&
+                mainCode.contains("onManageFolders = { folderScopeSheet = FolderScopeKind.EXCLUDED }"),
+        )
+    }
+
+    /**
+     * 35：文件夹**内容层必须不透明** —— 否则两层同时在场时，底下总览的文字会透过来
+     * （真机图三：文件夹名与视频名叠在一起，看起来像列表错乱）。
+     *
+     * 为什么只能源码判：这是「画上去有没有盖住」，语义树看不出来 —— 被盖住的节点在树里照样
+     * `exists`，而 `assertIsDisplayed()` **不判遮挡**，照样通过。退档判据是人看出图。
+     */
+    @Test
+    fun theFolderContentLayerPaintsAnOpaqueBackground() {
+        val code = stripComments(library)
+        val start = code.indexOf("if (opened != null) {")
+        assertTrue("找不到文件夹内容层的组合处（判据要落在被判的那段代码里）", start >= 0)
+        val window = code.substring(start, minOf(start + 700, code.length))
+        assertTrue(
+            "内容层必须垫一层不透明底再做位移（缺 background 就会看到底下总览透出来）",
+            window.contains("background(MaterialTheme.colorScheme.background)"),
+        )
+    }
+
+    /**
+     * ⑩ 动画补齐：同级内容切换（tab / 停靠底栏 / 悬浮底栏 / 浏览模式三档）都走**同一枚规格**，
+     * 且减动效时必须瞬时（`snap()`），树形增删减动效时**整条不挂**。
+     *
+     * 为什么是源码扫描：这几处是「接线有没有接上」——编译器管不到（忘了包 Crossfade 照样编译通过，
+     * 只是切换时硬跳）；而「运动规格只能来自 `Motion.kt`」这条项目纪律也只有扫描能钉住。
+     */
+    @Test
+    fun contentSwitchesUseTheSharedFadeSpecAndRespectReducedMotion() {
+        val code = stripComments(home)
+        val lib = stripComments(library)
+        val motion = File("src/main/java/com/guanlan/compare/ui/theme/Motion.kt").readText()
+        val motionCode = stripComments(motion)
+        val tree = File("src/main/java/com/guanlan/compare/feature/home/FolderTreeList.kt").readText()
+        val treeCode = stripComments(tree)
+
+        assertTrue(
+            "同级内容切换的规格只能在 Motion.kt 里定义（运动唯一真源）",
+            motionCode.contains("internal val ContentSwitchFadeSpec") &&
+                motionCode.contains("internal fun rememberContentSwitchSpec()"),
+        )
+        assertTrue(
+            "减动效必须瞬时 snap（不许 EnterTransition.None：零动画下过渡永不结束）",
+            motionCode.contains("if (rememberReducedMotion()) snap() else ContentSwitchFadeSpec"),
+        )
+        assertEquals("底栏三 tab 切换要包 Crossfade", 1, Regex("label = \"homeTabContent\"").findAll(code).count())
+        assertEquals("停靠底栏 ↔ 选择栏要包 Crossfade", 1, Regex("label = \"homeDockedBar\"").findAll(code).count())
+        assertEquals("悬浮底栏 ↔ 选择栏要包 Crossfade", 1, Regex("label = \"homeFloatingBar\"").findAll(code).count())
+        assertEquals(
+            "浏览模式三档切换要包 Crossfade",
+            1,
+            Regex("label = \"libraryContentMode\"").findAll(lib).count(),
+        )
+        assertEquals("顶栏三形态切换要包 Crossfade", 1, Regex("label = \"homeTopBar\"").findAll(code).count())
+        assertEquals(
+            "五处（tab / 顶栏 / 停靠底栏 / 悬浮底栏 / 浏览模式）都要用同一枚减动效感知规格",
+            5,
+            Regex("animationSpec = rememberContentSwitchSpec\\(\\)").findAll(code + lib).count(),
+        )
+        assertTrue(
+            "树形展开/折叠要挂 animateItem，且减动效时整条不挂",
+            treeCode.contains("if (reducedMotion) Modifier else Modifier.animateItem()"),
+        )
+    }
+
+    /**
+     * 历史页「上次播放的那一条」用**主题强调色**（用户要求）—— 颜色机器判不出（语义树不含文字颜色），
+     * 所以这里钉两件事：哪一条走纯函数 `lastPlayedUri`、以及片名颜色必须按 `highlighted` 分支。
+     */
+    @Test
+    fun theLastPlayedHistoryRowIsTintedWithTheAccentColor() {
+        val history = File("src/main/java/com/guanlan/compare/feature/home/HistoryVideoList.kt").readText()
+        val code = stripComments(history)
+        assertTrue(
+            "哪一条是「上次播放」必须走纯函数 lastPlayedUri（写 videos.first() 会在排序口径变化时指错人）",
+            code.contains("lastPlayedUri(videos)"),
+        )
+        assertTrue(
+            "片名颜色必须按 highlighted 分支（不许在别处写死强调色）",
+            code.contains("highlighted") &&
+                code.contains("MaterialTheme.colorScheme.primary") &&
+                code.contains("MaterialTheme.colorScheme.onSurface"),
+        )
+    }
+
+    /**
+     * ⑩-5 收藏页下钻：形状必须与库页文件夹下钻**一致**（两条返回通路互斥 + 两层同时在场 + 夹内层铺底）。
+     *
+     * 为什么源码扫描：这几件都是「接线」——编译器管不到（比如忘了注册普通 BackHandler，
+     * 关掉返回预测后按返回就完全没反应），而「两处形状一致」更是只有比对源码才判得出。
+     */
+    @Test
+    fun favoritesDrillDownMirrorsTheLibraryFolderDrillDown() {
+        val fav = stripComments(
+            File("src/main/java/com/guanlan/compare/feature/home/FavoritesTab.kt").readText(),
+        )
+        val lib = stripComments(library)
+        assertTrue(
+            "预测返回通路必须按 canExitFolder && predictiveBackEnabled 开",
+            fav.contains("PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled)"),
+        )
+        assertTrue(
+            "普通返回只在**关掉**返回预测时注册（两条通路互斥）",
+            fav.contains("BackHandler(enabled = canExitFolder && !predictiveBackEnabled)"),
+        )
+        assertTrue(
+            "库页也是同一对通路（两处形状必须一致，否则观感不同）",
+            lib.contains("PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled)") &&
+                lib.contains("BackHandler(enabled = canExitFolder && !predictiveBackEnabled)"),
+        )
+        assertTrue(
+            "两层同时在场：根级按视差左移、夹内层从右滑入",
+            fav.contains("PredictiveBackMotion.BACKGROUND_PARALLAX_FACTOR") &&
+                fav.contains("(1f - drillProgress.floatValue) * size.width"),
+        )
+        assertTrue(
+            "夹内层必须铺不透明底（35 的教训：两层同时在场时没底会看到下层文字透过来）",
+            fav.contains(".background(MaterialTheme.colorScheme.background)"),
+        )
+    }
+
+    /**
+     * ⑪ 设置入口搬到底栏：**第 4 项是动作、不是 tab**，顶栏齿轮撤除。
+     *
+     * 为什么用源码扫描：这几件编译器都管不到 —— 忘了撤齿轮只会多一个重复入口；
+     * 把设置写成可选中项，会在「进程被杀后恢复」时多出一种非法状态（设置是覆盖层不是页面）。
+     */
+    @Test
+    fun settingsLivesInTheBottomBarAsAFourthActionItemNotATab() {
+        val code = stripComments(home)
+        assertEquals(
+            "设置图标只能出现在两种底栏各一处（顶栏齿轮必须已撤）",
+            2,
+            Regex("Icons\\.Default\\.Settings").findAll(code).count(),
+        )
+        assertTrue(
+            "停靠档要加第 4 项（`NavigationBarItem` + 「设置」label）",
+            code.contains("label = { Text(\"设置\", maxLines = 1) }"),
+        )
+        assertTrue(
+            "胶囊档必须走与 tab 同一个项实现（`CapsuleBarItem`），另写一个就会有两套样式",
+            code.contains("icon = Icons.Default.Settings") && code.contains("CapsuleBarItem("),
+        )
+        assertFalse(
+            "设置项不得参与选中态（它是动作不是目的地，选中它等于让「设置」变成一个页面）",
+            code.contains("selected = tab == activeTab,") && code.contains("onClick = onOpenSettings,") &&
+                Regex("CapsuleBarItem\\([^)]*selected = tab == activeTab[^)]*onClick = onOpenSettings").containsMatchIn(code),
+        )
+    }
+
+    /**
+     * ⑪ 底栏标签必须 **≤2 字**。
+     *
+     * 依据是一次真实出图：320dp × 200% 字阶下，四项底栏里 4 个字的「历史播放」被**截断**
+     * （`home-list-320-font200.png` 实测只显示到「历史播」）。页标题空间够，仍用完整 label ——
+     * 所以底栏读的是 `bottomBarLabel`，两者必须分开。
+     */
+    @Test
+    fun bottomBarLabelsStayWithinTwoCharactersSoTheyFitAtTheLargestFontScale() {
+        HomeTab.entries.forEach { tab ->
+            assertTrue(
+                "底栏标签必须 ≤2 字（320dp×200% 下更长的会被截断，出图实测）：" +
+                    "${tab.name} → 「${tab.bottomBarLabel}」",
+                tab.bottomBarLabel.length <= 2,
+            )
+        }
+        assertTrue(
+            "页标题仍要用完整 label（「历史播放」不该被短标签顶掉）",
+            HomeTab.RECENT.label == "历史播放" && HomeTab.RECENT.bottomBarLabel == "历史",
+        )
+    }
+
+    /**
+     * 悬浮底栏的对齐必须挂在 **Crossfade 本身**上（真机回归：底栏整体上移、压到顶栏上）。
+     *
+     * `Modifier.align` 是按**最近的 BoxScope** 解析的。⑩ 把底栏包进 `Crossfade` 之后，
+     * 再把 `dockModifier`（含 `.align(Alignment.BottomCenter)`）挂到里面的 SelectionDock /
+     * GlassCapsuleBar 上，就变成「在 Crossfade 自己的包裹盒里对齐」= 失效 ——
+     * 根 Box 于是按默认把这一层放到左上角。
+     */
+    @Test
+    fun theFloatingBarAlignsThroughTheCrossfadeNotItsInnerChild() {
+        val code = stripComments(home)
+        assertTrue(
+            "dockModifier 必须接在 Crossfade 上（紧跟 label = \"homeFloatingBar\"）",
+            code.contains("label = \"homeFloatingBar\",") &&
+                Regex("homeFloatingBar\",\\s*modifier = dockModifier,").containsMatchIn(code),
+        )
+    }
+}

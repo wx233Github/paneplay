@@ -1,5 +1,8 @@
 package com.guanlan.compare.ui.theme
 
+import com.guanlan.compare.functionBody
+import com.guanlan.compare.stripComments
+import com.guanlan.compare.stripLineComments
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,49 +35,6 @@ class UndoTipMotionWiringTest {
     private val mainActivity = File("src/main/java/com/guanlan/compare/MainActivity.kt").readText()
     private val homeScreen = File("src/main/java/com/guanlan/compare/feature/home/HomeScreen.kt").readText()
 
-    /** 逐行剥注释：块注释正则会吞掉整文件（见 `OffsetRowStabilityTest` 记录过的坑）。 */
-    private fun stripLineComments(src: String): String = src.lineSequence()
-        .joinToString("\n") { line ->
-            val i = line.indexOf("//")
-            if (i >= 0) line.substring(0, i) else line
-        }
-
-    /**
-     * 再剥掉**块注释行**（以 `*` 或 `//` 开头的说明行）：KDoc 里常写反例片段（如「不再写 `x = "y"`」），
-     * 拿整份源码做**否定**断言时会被这些说明行误判成「代码里还有」。
-     * 只用于否定断言；判定「某写法还在不在」时用 [stripLineComments] 即可。
-     */
-    private fun stripBlockCommentLines(src: String): String = src.lineSequence()
-        .filterNot { line ->
-            val t = line.trimStart()
-            t.startsWith("*") || t.startsWith("/*") || t.startsWith("//")
-        }
-        .joinToString("\n")
-
-    /**
-     * 取函数体（大括号配对，逐层计数）。
-     *
-     * 不用正则到尾：函数体内含 `if` / `forEach { … }` 等嵌套块，正则截取会少取或多取
-     * （与 `SlotStateCleanupTest.functionBody` 同一处置）。
-     */
-    private fun functionBody(source: String, name: String): String {
-        val start = source.indexOf("fun $name(")
-        assertTrue("必须能定位到函数 $name（改名/搬走后本门要同步改）", start >= 0)
-        val open = source.indexOf('{', start)
-        assertTrue("函数 $name 必须有函数体", open >= 0)
-        var depth = 0
-        for (i in open until source.length) {
-            when (source[i]) {
-                '{' -> depth++
-                '}' -> {
-                    depth--
-                    if (depth == 0) return source.substring(open, i + 1)
-                }
-            }
-        }
-        throw AssertionError("函数 $name 的大括号不配对")
-    }
-
     @Test
     fun liftMotionHasSingleImplementation() {
         val code = stripLineComments(motion)
@@ -104,8 +64,8 @@ class UndoTipMotionWiringTest {
             .substringAfter("internal fun ResumeUndoBubble")
         assertTrue(
             "各调用点不得自己写 slideIn/slideOut：顶层 Snackbar 与恢复气泡都只能调 undo*Enter/Exit",
-            !stripLineComments(snackbarHost).contains("slideInVertically") &&
-                !stripLineComments(snackbarHost).contains("slideOutVertically") &&
+            !stripComments(snackbarHost).contains("slideInVertically") &&
+                !stripComments(snackbarHost).contains("slideOutVertically") &&
                 !bubbleCode.contains("slideInVertically") &&
                 !bubbleCode.contains("slideOutVertically"),
         )
@@ -445,8 +405,8 @@ class UndoTipMotionWiringTest {
             "面板反馈行的「撤销」暂存（`pendingLoopUndo`）已随整卡矮条**整块删除**：删除类撤销只准存在于" +
                 "占位条里（行内 / 整卡）。任何写入点再塞 `pendingLoopUndo` 或写 `panelMessageAction = \"撤销\"`，" +
                 "都会与整卡矮条并存 → 窗口内第二次点击凭空冒出一条「已恢复」",
-            !stripBlockCommentLines(hostCode).contains("pendingLoopUndo") &&
-                !stripBlockCommentLines(hostCode).contains("panelMessageAction = \"撤销\""),
+            !stripComments(hostCode).contains("pendingLoopUndo") &&
+                !stripComments(hostCode).contains("panelMessageAction = \"撤销\""),
         )
     }
 

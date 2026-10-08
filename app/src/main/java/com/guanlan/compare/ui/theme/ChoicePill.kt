@@ -207,9 +207,18 @@ class ChoiceBlockGroupScope internal constructor(
         onClick: () -> Unit,
         icon: ImageVector? = null,
         weightFraction: Float = 1f,
+        /**
+         * 不可用（当前模式下这个选项没意义，如树形目录下的「网格」）。
+         *
+         * 默认 `true`：绝大多数选项永远可用。**不可用时只置灰、不隐藏**（行内控件不得随值出现/消失）。
+         * 置灰档取 0.38f，与 `IconButton` 的禁用内容色同一档，全应用一致。
+         */
+        enabled: Boolean = true,
     ) {
         Box(
             (if (distribute) with(row) { Modifier.weight(weightFraction.coerceAtLeast(0.0001f)) } else Modifier)
+                // alpha 放最外层：连底片一起压暗（只压文字会像"可选但没选中"）
+                .alpha(if (enabled) 1f else 0.38f)
                 .defaultMinSize(minWidth = itemMinWidth)
                 // heightIn 而不是 height：200% 字阶下固定高度会把标签裁掉半行
                 .heightIn(min = 44.dp)
@@ -218,7 +227,7 @@ class ChoiceBlockGroupScope internal constructor(
                     if (selected) MaterialTheme.colorScheme.primaryContainer
                     else MaterialTheme.colorScheme.surfaceContainerLowest,
                 )
-                .clickable(onClick = onClick)
+                .clickable(enabled = enabled, onClick = onClick)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {

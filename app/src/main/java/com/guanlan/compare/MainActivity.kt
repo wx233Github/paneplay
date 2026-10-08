@@ -11,7 +11,6 @@ import android.os.SystemClock
 import android.view.Display
 import android.hardware.display.DisplayManager
 import androidx.activity.ComponentActivity
-import androidx.activity.BackEventCompat
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
@@ -28,10 +27,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,23 +55,43 @@ import com.guanlan.compare.feature.compare.PairOrientation
 import com.guanlan.compare.feature.compare.LoopRecordingPhase
 import com.guanlan.compare.feature.compare.LoopRecordingPolicy
 import com.guanlan.compare.feature.compare.UndoPlaceholderWindowMs
+import com.guanlan.compare.feature.player.PlayerPipTargets
+import com.guanlan.compare.feature.player.NotificationPermission
+import com.guanlan.compare.feature.player.PlaybackService
+import com.guanlan.compare.feature.player.PlayerRequest
+import com.guanlan.compare.feature.player.VideoFilterSettings
+import com.guanlan.compare.feature.player.PlayerScreen
+import com.guanlan.compare.feature.player.PlayerSeekTargets
+import com.guanlan.compare.feature.home.FolderScopeKind
+import com.guanlan.compare.feature.home.FolderScopeSheet
 import com.guanlan.compare.feature.home.HomeScreen
+import com.guanlan.compare.feature.home.FavoriteCallbacks
+import com.guanlan.compare.feature.home.LibraryCallbacks
+import com.guanlan.compare.feature.home.LibraryContentMode
+import com.guanlan.compare.feature.home.LibraryDisplayField
+import com.guanlan.compare.feature.home.LibraryScope
+import com.guanlan.compare.feature.home.LibraryUiPreferences
+import com.guanlan.compare.feature.home.LibraryUiState
+import com.guanlan.compare.feature.home.LibraryViewMode
+import com.guanlan.compare.media.library.AllFilesAccess
+import com.guanlan.compare.media.library.LibraryVideo
+import com.guanlan.compare.media.library.LibraryVideoCache
+import com.guanlan.compare.media.library.VideoLibraryQuery
+import com.guanlan.compare.media.library.VideoSort
+import com.guanlan.compare.ui.glass.BottomBarStyle
 import com.guanlan.compare.analysis.FramePair
 import com.guanlan.compare.analysis.FramePairExtractor
 import com.guanlan.compare.analysis.SeekPreviewExtractor
 import com.guanlan.compare.analysis.SeekPreviewFrames
-import com.guanlan.compare.analysis.SeekPreviewFrame
 import com.guanlan.compare.analysis.SeekPreviewCache
 import com.guanlan.compare.analysis.AnalysisOperation
 import com.guanlan.compare.analysis.AnalysisTarget
 import com.guanlan.compare.analysis.AlignmentMode
 import com.guanlan.compare.playback.Media3PlayerController
 import com.guanlan.compare.playback.DecoderMode
-import com.guanlan.compare.playback.PlaybackAction
 import com.guanlan.compare.playback.PlaybackCoordinator
 import com.guanlan.compare.playback.FrameStepPolicy
 import com.guanlan.compare.playback.StepMode
-import com.guanlan.compare.playback.InspectionSettings
 import com.guanlan.compare.playback.ReferenceTimeline
 import com.guanlan.compare.playback.ReferencePosition
 import com.guanlan.compare.playback.PlaybackTelemetry
@@ -99,13 +115,16 @@ import com.guanlan.compare.ui.theme.ColorSpecVersion
 import com.guanlan.compare.feedback.MarkerFeedback
 import com.guanlan.compare.session.ComparisonSession
 import com.guanlan.compare.session.ComparisonSessionStore
+import com.guanlan.compare.session.RecentVideo
+import com.guanlan.compare.session.FavoriteItem
+import com.guanlan.compare.session.FavoriteStore
+import com.guanlan.compare.session.RecentVideoLibrary
+import com.guanlan.compare.session.RecentVideoStore
 import com.guanlan.compare.session.LoopRange
 import com.guanlan.compare.session.ObservationMarker
 import com.guanlan.compare.session.SessionRestorePolicy
 import com.guanlan.compare.navigation.PredictiveBackMotion
 import com.guanlan.compare.navigation.AppDestination
-import com.guanlan.compare.navigation.WorkspaceNavigation
-import com.guanlan.compare.navigation.WorkspaceDestination
 import com.guanlan.compare.media.VideoMetadata
 import com.guanlan.compare.media.VideoMetadataReader
 import com.guanlan.compare.media.VideoPlaybackProfile
@@ -133,6 +152,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         applyRequestedMaxRefreshRate()
+        // 视频库：先按需问一次读权限（同一次进程只问一次），再把权限态与列表拉齐
+        ensureMediaPermission()
+        syncMediaPermission()
+        syncAllFilesAccess()
+        // 通知权限只能从系统设置改：没有回调，回到前台是唯一能观察到变化的时机
+        syncNotificationPermission()
     }
 
     /**
@@ -175,7 +200,7 @@ class MainActivity : ComponentActivity() {
      * 开关状态决定该往哪边查，而日志此前从未记录过它——这一行就是判据。
      */
 
-    private companion object {
+    internal companion object {
         private const val REFERENCE_STEP_KEY = "reference"
 
         /** 分享导出的临时目录（cacheDir 下） */
@@ -207,6 +232,9 @@ class MainActivity : ComponentActivity() {
         const val TELEMETRY_UPDATE_INTERVAL_MS = 500L
         const val RESUME_LAST_STATE_KEY = "resume_last_state"
         const val PREDICTIVE_BACK_KEY = "predictive_back"
+
+/** 滤镜参数（`亮度|对比|饱和|色相` 的串，见 `VideoFilterSettings.encode`）。 */
+private const val VIDEO_FILTER_KEY = "video_filter"
 
         /** 色调三键：固定色调名 / 自定义色（`0xRRGGBB`，缺省 = -1 表示未选）/ 色板（逗号分隔的 hex）。
          * 旧的 `app_palette` 键不再读取（旧存档静默回落默认色）。 */
@@ -245,6 +273,16 @@ class MainActivity : ComponentActivity() {
          * 分开调只会多出两个没人会分别设置的键。
          */
         const val SLIDER_GLASS_KEY = "slider_glass_mode"
+        /**
+         * 首页底栏观感（`BottomBarStyle`，按枚举 `name` 存）。**缺省 = `MD3`**。
+         *
+         * 与工具栏/面板/滑块条三个键互相独立：底栏默认档是标准 `NavigationBar`（不挂录制层），
+         * 另两档是**悬浮胶囊**玻璃，档位混用会让「默认档零开销」这条失效。
+         */
+        const val BOTTOM_BAR_STYLE_KEY = "bottom_bar_style"
+
+        /** 播放页周期性回写进度的间隔。30 秒 = 「后台被回收最多丢半分钟」与写盘次数的折中。 */
+        internal const val PROGRESS_SAVE_INTERVAL_MS = 30_000L
         /** 「回到上次播放状态」最小有效位置：低于此值视为初始态不恢复/不提示 */
         const val RESUME_MIN_POSITION_MS = 3_000L
     }
@@ -252,6 +290,27 @@ class MainActivity : ComponentActivity() {
     internal val players = mutableListOf<ExoPlayer>()
     internal lateinit var coordinator: PlaybackCoordinator
     private lateinit var sessionStore: ComparisonSessionStore
+
+    /**
+     * 最近播放视频的持久化（独立 prefs 文件 `recent_videos`）。
+     *
+     * 与会话库**分开**：会话是用户自己攒的项目（不截断），最近播放是入口（上限
+     * [RecentVideoLibrary.LIMIT] 条、同 URI 覆盖），两者的清理口径本来就不该绑在一起。
+     */
+    internal lateinit var recentVideoStore: RecentVideoStore
+    /** 收藏的持久化（独立 prefs 文件 `favorites`）。 */
+    internal lateinit var favoriteStore: FavoriteStore
+
+    /**
+     * 最近播放的修订号：+1 触发首页那份 `recentVideos` 走 IO 重读（与会话列表同一范式）。
+     *
+     * 🚫 不要在合成期直接 `recentVideoStore.loadAll()`：读盘落在进入对比页那一帧上，
+     * 会话列表早年就是这么踩到 223ms 主线程卡顿的（见 `homeSessions` 处的注释）。
+     */
+    internal var recentRevision by mutableStateOf(0)
+
+    /** 收藏改动计数：与 [recentRevision] 同一范式，界面据此在 IO 上重读。 */
+    internal var favoritesRevision by mutableStateOf(0)
     internal lateinit var crashReporter: CrashReporter
     internal val selectedUris = mutableStateListOf<Uri>()
     /**
@@ -1181,14 +1240,79 @@ class MainActivity : ComponentActivity() {
      * 那时 `appDestination` 还是离场页（页面正在飞出，不能提前换），但用户已经提交离场，
      * 转屏请求可以立刻发（真机日志：等 450ms 飞出动画跑完才转 = 用户报的「还是要等一下」）。
      */
-    private fun applyOrientation(forDestination: AppDestination = appDestination) {
+    internal fun applyOrientation(forDestination: AppDestination = appDestination) {
+        // 播放页**还没读到视频比例时一律不请求转向**：否则会先按「横屏」请求一次，元数据到手再改成竖屏
+        // —— 用户看到的就是「先横过去再竖回来」（真机报障第 9 条）。
+        if (forDestination == AppDestination.PLAYER && playerVideoIsPortrait == null) return
         val isPhone = resources.configuration.smallestScreenWidthDp < 600
-        val desired = if (isPhone && forDestination == AppDestination.PROJECTS) {
-            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-        } else {
-            screenOrientationPref
+        val desired = when {
+            isPhone && forDestination == AppDestination.PROJECTS ->
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            // 单视频播放页按**视频比例**自适应（用户口径「根据视频比例自适应竖屏横屏播放视频」）。
+            // 读不到元数据时按横屏：主流视频是横的，退到竖屏会把横屏视频挤成一条窄带。
+            forDestination == AppDestination.PLAYER ->
+                if (playerVideoIsPortrait == true) {
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                } else {
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                }
+            else -> screenOrientationPref
         }
         if (requestedOrientation != desired) requestedOrientation = desired
+    }
+
+    /**
+     * 沉浸式全屏：隐藏 / 恢复系统栏。
+     *
+     * 全仓此前只有「重设状态栏图标明暗」（`onCreate` 里的 `isAppearanceLightStatusBars`），
+     * **没有一处真正隐藏系统栏** —— 对比页那个「全屏播放」是铺满窗口的 Dialog，系统栏照旧在。
+     */
+    internal fun setSystemBarsHidden(hidden: Boolean) {
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        if (hidden) {
+            // 临时显示后自动收回（不改布局）：用户从边缘划入时仍能叫出系统栏，划走即恢复沉浸
+            controller.systemBarsBehavior =
+                androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    /** 本设备是否支持画中画。API 26+ 才有 PiP，本项目 minSdk 29，故只看系统特性。 */
+    internal val pipSupported: Boolean by lazy {
+        packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    }
+
+    /** 进/出 PiP 的状态（播放页据此收掉控件与手势）。 */
+    internal var playerInPip by mutableStateOf(false)
+
+    /** 画面在窗口里的矩形（播放页上报）。PiP 的 `setSourceRectHint` 用它，进小窗的转场才从画面处开始。 */
+    internal var playerVideoBounds by mutableStateOf<android.graphics.Rect?>(null)
+
+
+    /** API 31 以下没有 `setAutoEnterEnabled`，只能靠这个回调（同样是「用户按 Home」的时机）。 */
+    @Deprecated("Deprecated in Java")
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) enterPlayerPip()
+    }
+
+    /**
+     * 进出 PiP 的**唯一状态写入点**：播放页据此收掉控件与手势。
+     *
+     * 同时落一条读数：PiP 是系统托管的窗口，出问题时只能靠这一行区分「没进 PiP」与
+     * 「进了但状态没切过来」。
+     */
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: android.content.res.Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        RuntimeLog.log("pip:mode inPip=$isInPictureInPictureMode")
+        playerInPip = isInPictureInPictureMode
+        // 进 PiP 时把在途的手势预览收干净：预览弹窗是窗口级 Popup，会跟着进小窗盖住画面
+        if (isInPictureInPictureMode) cancelPlayerSeek()
     }
     internal var sourceRoles by mutableStateOf(SourceRolePolicy.defaults(0))
     internal var statusMessage by mutableStateOf<String?>(null)
@@ -1224,6 +1348,93 @@ class MainActivity : ComponentActivity() {
     /** 滑块条（音量条/亮度条）观感档位。缺省 `DEFAULT`（现状实色底，零额外开销）。 */
     private var sliderGlassMode by mutableStateOf(SliderGlassMode.DEFAULT)
 
+    /** 首页底栏观感。缺省 `MD3`（标准 `NavigationBar`，不挂录制层、零额外开销）。 */
+    private var bottomBarStyle by mutableStateOf(BottomBarStyle.DEFAULT)
+
+    /**
+     * 视频库是否已拿到读视频权限。
+     *
+     * ⚠ **不要用 `libraryVideos.isEmpty()` 反推权限态**：`VideoLibraryQuery.query` 在「未授权」与
+     * 「真的没有视频」两种情况下都返回空表，用空表反推会让「授权引导」与「空态」互相冒充。
+     */
+    private var libraryPermissionGranted by mutableStateOf(false)
+
+    /**
+     * 是否只拿到**部分**授权（Android 14+ 选了「选择照片和视频…」）。
+     *
+     * 与 [libraryPermissionGranted] 是两回事：部分授权时**能读**（列表照常显示），
+     * 只是顶部多一条「改为全部可见」的出口。
+     */
+    private var libraryPartialAccess by mutableStateOf(false)
+
+    /**
+     * 「所有文件访问」（`MANAGE_EXTERNAL_STORAGE`）是否已授予。
+     *
+     * 它是**第二条取数路径的总闸**：隐藏目录里的视频、以及系统媒体库还没索引的文件，
+     * 都只能靠遍历文件系统拿到（见 `VolumeScanner`）。没这条权限时列表与老版本一模一样。
+     */
+    private var libraryAllFilesAccess by mutableStateOf(false)
+
+    /**
+     * 后台播放通知权限（Android 13+）。
+     *
+     * 与媒体权限分开：那条决定「能不能列出视频」，这条只决定「后台播放时通知栏里有没有它」。
+     * 起播不再自动申请（用户已否掉「播放时弹权限」），入口在设置页播放组。
+     */
+    private var notificationsGranted by mutableStateOf(true)
+
+    /**
+     * 库查询的代际号：文件系统扫描可能跑几秒，期间用户完全可能又点刷新／翻了「隐藏文件/目录」开关，
+     * 旧结果回来必须丢掉（项目既有的异步纪律：核对请求代际再落状态）。
+     */
+    private var libraryQueryGeneration = 0
+
+    /** 视频库当前查询结果。 */
+    private var libraryVideos by mutableStateOf<List<LibraryVideo>>(emptyList())
+
+    private var libraryViewMode by mutableStateOf(LibraryViewMode.DEFAULT)
+
+    /** **文件夹**的布局（与 [libraryViewMode] 各存各的键）。 */
+    private var libraryFolderViewMode by mutableStateOf(LibraryViewMode.DEFAULT)
+    private var libraryContentMode by mutableStateOf(LibraryContentMode.DEFAULT)
+    private var librarySort by mutableStateOf(VideoSort.DEFAULT)
+
+    /** 行内显示项（缺省 = 与重构前观感一致，见 `LibraryDisplayField.DEFAULT`）。 */
+    private var libraryDisplayFields by mutableStateOf(LibraryDisplayField.DEFAULT)
+
+    /** 「显示范围」白名单（空 = 不限范围）与「管理文件夹」黑名单。两个键都存目录路径集合。 */
+    private var libraryScopeIncluded by mutableStateOf(emptySet<String>())
+    private var libraryScopeExcluded by mutableStateOf(emptySet<String>())
+
+
+    /** 「隐藏文件/目录」开关：只管 `.` 开头的目录与文件。 */
+    private var libraryIndexHidden by mutableStateOf(false)
+
+    /** 「忽略 .nomedia 目录」开关。**默认不忽略**（对齐 only_player）；与上一个开关彼此独立。 */
+    private var libraryIgnoreNoMedia by mutableStateOf(false)
+
+    /** 视频库 4 个设置的读写口（住 activity 同一份 `getPreferences(MODE_PRIVATE)`，不新建文件）。 */
+    private var libraryUiPreferences: LibraryUiPreferences? = null
+
+    /** 本次进程内是否已自动问过一次读视频权限（拒绝后不再纠缠；下次启动会再问一次）。 */
+    private var libraryPermissionRequested = false
+
+    /** 是否已经查过一次库：`onResume` 靠它避免每次切回前台都跑一次全表查询。 */
+    private var libraryLoaded = false
+
+    /**
+     * 首帧「正在查」态（界面据此画骨架而不是空态，见 `LibraryUiState.loading`）。
+     *
+     * 只有**手上一条都没有**时才为真：缓存播种出列表之后不该再闪骨架（那是倒退）。
+     */
+    private var libraryLoading by mutableStateOf(false)
+
+    /**
+     * 视频库列表的落盘缓存（冷启动播种）。为什么用私有文件而不是 prefs、以及时序，
+     * 见 `LibraryVideoCache` 的 KDoc。`onCreate` 建，之后只被读一次、被查询成功路径覆盖写。
+     */
+    private lateinit var libraryVideoCache: LibraryVideoCache
+
     /** 莫奈取色：种子改由系统壁纸给出。缺省关（`false` 时零系统资源读取）。 */
     private var dynamicColor by mutableStateOf(false)
 
@@ -1234,7 +1445,40 @@ class MainActivity : ComponentActivity() {
     private var colorSpecVersion by mutableStateOf(ColorSpecVersion.DEFAULT)
     internal var decoderMode by mutableStateOf(DecoderMode.HARDWARE)
     internal var displayMode by mutableStateOf(ComparisonDisplayMode.SPLIT)
-    private var appDestination by mutableStateOf(AppDestination.PROJECTS)
+    internal var appDestination by mutableStateOf(AppDestination.PROJECTS)
+
+    /** 单视频播放页的入参（null = 不在播放页）。 */
+    internal var playerRequest by mutableStateOf<PlayerRequest?>(null)
+
+    /** 播放页元数据：同时决定「进竖屏还是横屏」与「用 SurfaceView 还是 TextureView」。 */
+    internal var playerMetadata by mutableStateOf<VideoMetadata?>(null)
+
+    /** 竖屏视频（高 > 宽）。null = 还没读到元数据（此时不请求转向，避免先横再竖转两次）。 */
+    internal var playerVideoIsPortrait by mutableStateOf<Boolean?>(null)
+
+    /**
+     * 播放页的播放器**遥控器**（用户需求 R19 起播放器本体住在 [PlaybackService]）。
+     *
+     * 界面侧不再自己建播放器：后台播放要求播放器在 Activity 之外活着，于是它归前台服务所有，
+     * 这里持有的是 `MediaController`（实现 `Player`，界面代码几乎不用改）。
+     */
+    internal var playerInstance by mutableStateOf<androidx.media3.session.MediaController?>(null)
+
+    /**
+     * 主线程消息队列：播放页退出时用它推一帧再释放播放器。
+     *
+     * 为什么不用 `withFrameNanos`：那是 Compose 的帧时钟原语，要求协程上下文带 `MonotonicFrameClock`，
+     * 而 `lifecycleScope` 没有 —— 会抛 IllegalStateException（真机报障「返回直接退出 app」的真因）。
+     * 这里只需要「等组合跑完这一帧的拆解」，与帧时钟无关。
+     */
+    internal val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** 周期回写播放进度的任务（见 `startPlayerProgressSaver`）。 */
+    internal var playerProgressJob: kotlinx.coroutines.Job? = null
+
+    /** 连接中的控制器（连接是异步的：退出时若还没连上，要把它按掉，否则会漏一个连着的会话）。 */
+    internal var playerControllerFuture:
+        com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaController>? = null
 
     /**
      * 设置整屏页是否打开。
@@ -1265,6 +1509,13 @@ class MainActivity : ComponentActivity() {
     private var resumeLastState by mutableStateOf(false)
     /** 设置→返回预测开关（默认关闭） */
     private var predictiveBackEnabled by mutableStateOf(false)
+
+    /** 单视频播放页的滤镜参数（宿主持有；效果链由 `PlaybackService` 挂到真播放器上）。 */
+    /**
+     * 滤镜参数。`internal` 而非 private：拆出去的 `MainActivityPlayer.kt` 里连上控制器后要把
+     * 当前值同步给服务（同文件内的扩展函数访问不到 private 成员）。
+     */
+    internal var videoFilterSettings by mutableStateOf(VideoFilterSettings.DEFAULT)
     /** 逐帧进度：只存不组合——写入只会重跑 graphicsLayer，不会再重组整页（流畅度根源） */
     private val predictiveProgress = androidx.compose.runtime.mutableFloatStateOf(0f)
     /** 提交段 fling 进度（0→1）：飞出+淡出，走 graphicsLayer，完成时才真正换页（拆卸不可见） */
@@ -1538,6 +1789,14 @@ class MainActivity : ComponentActivity() {
     private var toolbarConfig by mutableStateOf(ToolbarConfig.DEFAULT)
     /** 编辑器弹窗开合。 */
     private var toolbarEditorOpen by mutableStateOf(false)
+
+    /**
+     * 「显示范围」/「管理文件夹」弹窗（null = 没开）。
+     *
+     * 34 之后这两个入口从库页 ⋮ 搬进设置页，**弹窗本体仍由 MainActivity 托管** ——
+     * 与「编辑工具栏」同一先例：面板要用视频库的全量目录树，而 `ui/theme` 不该反向依赖 `feature/home`。
+     */
+    private var folderScopeSheet by mutableStateOf<FolderScopeKind?>(null)
     internal val lastAutoReplayAtMs = mutableMapOf<String, Long>()
     /** 「回到上次播放状态」应用后暂存位置：恢复定位完成前 saveSession 不覆写磁盘位置 */
     internal var resumeStoredPositions: List<Long>? = null
@@ -1593,6 +1852,339 @@ class MainActivity : ComponentActivity() {
         sliderGlassMode = mode
         getPreferences(MODE_PRIVATE).edit().putString(SLIDER_GLASS_KEY, mode.name).apply()
     }
+
+    /** 首页底栏观感：状态 + 持久化（与上面三档同一处 prefs，按枚举 name 存）。 */
+    private fun persistBottomBarStyle(style: BottomBarStyle) {
+        bottomBarStyle = style
+        getPreferences(MODE_PRIVATE).edit().putString(BOTTOM_BAR_STYLE_KEY, style.name).apply()
+    }
+
+    /** 视频库：列表 / 网格。 */
+    private fun persistLibraryViewMode(mode: LibraryViewMode) {
+        libraryViewMode = mode
+        libraryUiPreferences?.setViewMode(mode)
+    }
+
+    /**
+     * 滤镜参数。
+     *
+     * 写盘之外还要**把参数发给服务**：效果链只能挂在服务里的 ExoPlayer 上（界面拿到的是
+     * `MediaController`，而 `setVideoEffects` 是 ExoPlayer 独有的 API）。播放中改参数也走这条路，
+     * 所以面板是即时生效的。
+     */
+    private fun persistVideoFilterSettings(settings: VideoFilterSettings) {
+        videoFilterSettings = settings
+        getPreferences(MODE_PRIVATE).edit().putString(VIDEO_FILTER_KEY, settings.encode()).apply()
+        (playerInstance as? androidx.media3.session.MediaController)?.sendCustomCommand(
+            PlaybackService.filterCommand(),
+            PlaybackService.filterArgs(settings, playerMetadata?.dynamicRange),
+        )
+    }
+
+    /** 视频库：**文件夹**的列表 / 网格（与视频那套独立）。 */
+    private fun persistLibraryFolderViewMode(mode: LibraryViewMode) {
+        libraryFolderViewMode = mode
+        libraryUiPreferences?.setFolderViewMode(mode)
+    }
+
+    /** 行内显示项（整份替换）。 */
+    private fun persistLibraryDisplayFields(fields: Set<LibraryDisplayField>) {
+        libraryDisplayFields = fields
+        libraryUiPreferences?.setDisplayFields(fields)
+    }
+
+    /** 「显示范围」白名单（整份替换；空集合 = 不限范围）。 */
+    private fun persistLibraryScopeIncluded(paths: Set<String>) {
+        libraryScopeIncluded = paths
+        libraryUiPreferences?.setScopeIncluded(paths)
+    }
+
+    /** 「管理文件夹」黑名单（整份替换）。 */
+    private fun persistLibraryScopeExcluded(paths: Set<String>) {
+        libraryScopeExcluded = paths
+        libraryUiPreferences?.setScopeExcluded(paths)
+    }
+
+    /** 视频库：平铺 / 文件夹 / 树形目录。 */
+    private fun persistLibraryContentMode(mode: LibraryContentMode) {
+        libraryContentMode = mode
+        libraryUiPreferences?.setContentMode(mode)
+    }
+
+    /** 视频库：排序档位。 */
+    private fun persistLibrarySort(sort: VideoSort) {
+        librarySort = sort
+        libraryUiPreferences?.setSort(sort)
+    }
+
+    /** 「隐藏文件/目录」开关。**只改开关不查库**：查询由调用方接着做，两件事同一帧完成。 */
+    private fun persistLibraryIndexHidden(value: Boolean) {
+        libraryIndexHidden = value
+        libraryUiPreferences?.setIndexHidden(value)
+    }
+
+    /** 「忽略 .nomedia 目录」开关。同上：只落盘，查询由调用方接着做。 */
+    private fun persistLibraryIgnoreNoMedia(value: Boolean) {
+        libraryIgnoreNoMedia = value
+        libraryUiPreferences?.setIgnoreNoMedia(value)
+    }
+
+    /**
+     * 重新查询设备视频库。
+     *
+     * 未授权时清空列表并返回（**不弹提示**：引导在首页的空态里）。隐藏目录查询的失败回退
+     * 收在 `VideoLibraryQuery` 内部，这里不接异常。
+     */
+    private fun refreshLibrary() {
+        val state = VideoLibraryQuery.accessState(this)
+        libraryPermissionGranted = state != VideoLibraryQuery.MediaAccess.NONE
+        libraryPartialAccess = state == VideoLibraryQuery.MediaAccess.PARTIAL
+        libraryAllFilesAccess = AllFilesAccess.isGranted(this)
+        if (!libraryPermissionGranted) {
+            libraryVideos = emptyList()
+            libraryLoaded = false
+            // 未授权时不画骨架：界面那一路会先出授权引导，骨架只会把引导推后一帧
+            libraryLoading = false
+            return
+        }
+        // **必须离开主线程**：接入文件系统扫描之后，一次全量遍历是「几万次 stat」级别的活儿
+        //（参考实现同款做法），在点击回调里同步跑就是 ANR。扫描本身权限门控，没授权时它不跑。
+        val generation = ++libraryQueryGeneration
+        val indexHidden = libraryIndexHidden
+        val ignoreNoMedia = libraryIgnoreNoMedia
+        // 只有手上一条都没有时才亮骨架：缓存播种已经把列表画出来了，再闪一下骨架是倒退
+        if (libraryVideos.isEmpty()) libraryLoading = true
+        lifecycleScope.launch {
+            val rows = withContext(Dispatchers.IO) {
+                VideoLibraryQuery.query(this@MainActivity, ignoreNoMedia, indexHidden)
+            }
+            // 代际与**两个开关**都要核对：期间可能又刷新了，或用户翻了任一开关
+            if (generation != libraryQueryGeneration ||
+                indexHidden != libraryIndexHidden ||
+                ignoreNoMedia != libraryIgnoreNoMedia
+            ) {
+                return@launch
+            }
+            libraryVideos = rows
+            libraryLoaded = true
+            libraryLoading = false
+            // 落盘交给 IO：几万条时这不是一帧能干完的活（它是下次冷启动的播种源）
+            withContext(Dispatchers.IO) { libraryVideoCache.save(rows) }
+        }
+    }
+
+    /**
+     * 系统设置里给了「所有文件访问」之后回到应用时重查。
+     *
+     * 这条权限**不走 `onActivityResult`**（没有回调），`onResume` 是唯一能观察到那次授权的时机；
+     * 少了它用户会看到「给了权限但列表没变」—— 与「权限没生效」无法区分。
+     */
+    private fun syncAllFilesAccess() {
+        val granted = AllFilesAccess.isGranted(this)
+        if (granted == libraryAllFilesAccess) return
+        libraryAllFilesAccess = granted
+        // 从「没有」变「有」必须重扫一次：扫描分支是按权限门控的，不重扫列表一行都不会多
+        if (libraryPermissionGranted) refreshLibrary()
+    }
+
+    /** 读回通知权限态（onResume 调用：用户可能刚在系统设置里改过）。 */
+    private fun syncNotificationPermission() {
+        notificationsGranted = NotificationPermission.isGranted(this)
+    }
+
+    /** 打开系统设置的本应用通知页（拿不到就记一行日志，界面按钮仍是可用态，再次点击可重试）。 */
+    internal fun openNotificationSettings() {
+        val intent = NotificationPermission.settingsIntent(this)
+        if (intent == null) {
+            RuntimeLog.log("notif:no-settings-page")
+            return
+        }
+        runCatching { startActivity(intent) }
+            .onFailure { RuntimeLog.log("notif:settings failed ${it.message}") }
+    }
+
+    /**
+     * 打开系统设置的「所有文件访问」页。
+     *
+     * 这条权限没有运行时弹窗（不像 `READ_MEDIA_VIDEO`），只能把用户送过去自己开；
+     * 回来后的重扫见 [syncAllFilesAccess]。打不开设置页时只记日志 —— 界面上的提示条已经
+     * 说明了「需要这条权限才能看隐藏目录」，不必再弹一个更含糊的吐司。
+     */
+    internal fun requestAllFilesAccess() {
+        val intent = AllFilesAccess.settingsIntent(this)
+        if (intent == null) {
+            RuntimeLog.log("lib:allfiles-no-settings-page sdk=${android.os.Build.VERSION.SDK_INT}")
+            return
+        }
+        runCatching { startActivity(intent) }
+            .onFailure { RuntimeLog.log("lib:allfiles-open-fail ex=${it.javaClass.simpleName}") }
+    }
+
+    /**
+     * 首次进入首页时自动问一次读视频权限。
+     *
+     * 判据读**系统实际权限**而不是 [libraryPermissionGranted]：后者在冷启动时还没同步过，
+     * 已授权的老用户会被再问一次。`libraryPermissionRequested` 保证同一次进程只问一次
+     * （`onResume` 每次回前台都调本函数，否则会变成每次切回都弹授权框）。
+     */
+    private fun ensureMediaPermission() {
+        if (libraryPermissionRequested) return
+        if (VideoLibraryQuery.hasReadPermission(this)) return
+        libraryPermissionRequested = true
+        requestMediaPermission.launch(VideoLibraryQuery.readPermissions())
+    }
+
+    /**
+     * 用户**主动**点「授予权限」时走这条：**不走一次性守卫**。
+     *
+     * 守卫（`libraryPermissionRequested`）是给冷启动自动申请用的。只用它的话，用户在系统弹窗里点了
+     * 「不允许」之后再点页内按钮**什么都不发生** —— 真机报障第 1 条「拒绝后无法拉起授权」。
+     */
+    internal fun requestMediaPermissionNow() {
+        val alreadyAsked = libraryPermissionRequested
+        libraryPermissionRequested = true
+        val permission = VideoLibraryQuery.fullPermission(android.os.Build.VERSION.SDK_INT)
+        // 已经问过一次、且系统不再让我们解释（`shouldShowRequestPermissionRationale` = false）
+        // = 已被拒绝/「不再询问」：此时再 launch 会被系统**直接回绝、连弹窗都没有**
+        //（Android 11+ 的行为），用户点「授予权限」就是毫无反应 —— 真机报障第 1 条。
+        // 这种状态唯一的出路是应用详情页。
+        val canAskAgain = shouldShowRequestPermissionRationale(permission)
+        if (!alreadyAsked || canAskAgain) {
+            requestMediaPermission.launch(VideoLibraryQuery.readPermissions())
+            return
+        }
+        RuntimeLog.log("lib:permission blocked → app settings")
+        runCatching {
+            startActivity(
+                android.content.Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", packageName, null),
+                ),
+            )
+        }
+    }
+
+    /**
+     * 同步权限态并在需要时补一次查询。
+     *
+     * 两件事：① 用户在系统设置里改过权限 → 状态与列表跟着变；② 授予了权限但还没查过库
+     * （冷启动、或刚从授权框回来）→ 补一次。**态没变且已查过就直接返回**：`onResume` 每次都跑
+     * 全表查询的话，几百条视频的库每次切回前台都要卡一下。
+     */
+    private fun syncMediaPermission() {
+        val state = VideoLibraryQuery.accessState(this)
+        val granted = state != VideoLibraryQuery.MediaAccess.NONE
+        // 部分授权的**升级**也要跟着变（用户在系统设置里从「选择部分」改成「全部」时，
+        // 只比 granted 会看不到差别，提示条会一直挂着）
+        libraryPartialAccess = state == VideoLibraryQuery.MediaAccess.PARTIAL
+        if (granted != libraryPermissionGranted) {
+            libraryPermissionGranted = granted
+            if (!granted) {
+                libraryVideos = emptyList()
+                libraryLoaded = false
+                libraryLoading = false
+                return
+            }
+        }
+        if (libraryPermissionGranted && !libraryLoaded) refreshLibrary()
+    }
+
+    /**
+     * 把本次选中的视频记进「最近播放」（一次对比 = 所选每一路各记一条）。
+     *
+     * 为什么「开始对比」也要记：最近播放是**入口**（用户要能从这里一键回到刚看过的那几支），
+     * 只记单视频播放会让「刚做完对比的那几支」在最近播放里不出现，与用户的记忆不一致。
+     *
+     * 位置留 -1（还没播）：这里只知道选了它，不知道看到哪儿；进度条由播放页回写。
+     */
+    /**
+     * 从历史里移除一条（历史行尾 ⋮ 的动作）。
+     *
+     * 与 [recordRecentVideos] **同一范式**：写盘后 `recentRevision++`，界面在 IO 上重读 ——
+     * 不要在合成期直接改那份列表。
+     */
+    private fun removeRecentVideo(uri: String) {
+        recentVideoStore.remove(uri)
+        recentRevision++
+    }
+
+    private fun recordRecentVideos(videos: List<LibraryVideo>) {
+        if (videos.isEmpty()) return
+        val now = System.currentTimeMillis()
+        recentVideoStore.recordAll(
+            videos.map { video ->
+                RecentVideo(
+                    uri = video.uri.toString(),
+                    displayName = video.displayName,
+                    lastPlayedAtMs = now,
+                    durationMs = video.durationMs,
+                )
+            },
+        )
+        recentRevision++
+    }
+
+    /**
+     * 收藏一组视频（幂等：已收藏过的不会重复）。
+     *
+     * 与 [recordRecentVideos] 同一范式：写盘后 `favoritesRevision++`，界面在 IO 上重读；
+     * 也同它一样**不**在这一层做 UI 反馈（提示由首页那条 Snackbar 自己出）。
+     */
+    internal fun addFavoriteVideos(videos: List<LibraryVideo>) {
+        if (videos.isEmpty()) return
+        favoriteStore.addVideos(videos, System.currentTimeMillis())
+        favoritesRevision++
+    }
+
+    /** 在 [parentId] 下新建收藏夹（null = 根级）。 */
+    internal fun addFavoriteFolder(title: String, parentId: Long?) {
+        if (title.isBlank()) return
+        favoriteStore.addFolder(title.trim(), parentId, System.currentTimeMillis())
+        favoritesRevision++
+    }
+
+    /** 移动收藏项（非法目标由 `FavoriteLibrary.move` 拒绝，这里不做第二套判据）。 */
+    internal fun moveFavorites(ids: Set<Long>, parentId: Long?) {
+        if (ids.isEmpty()) return
+        favoriteStore.move(ids, parentId)
+        favoritesRevision++
+    }
+
+    /** 删除收藏项及其全部子孙。 */
+    internal fun deleteFavorites(ids: Set<Long>) {
+        if (ids.isEmpty()) return
+        favoriteStore.remove(ids)
+        favoritesRevision++
+    }
+
+
+    /** 视频库顶栏动作的回调包。 */
+    private val libraryCallbacks: LibraryCallbacks
+        get() = LibraryCallbacks(
+            onViewModeChange = ::persistLibraryViewMode,
+            onFolderViewModeChange = ::persistLibraryFolderViewMode,
+            onContentModeChange = ::persistLibraryContentMode,
+            onSortChange = ::persistLibrarySort,
+            onDisplayFieldsChange = ::persistLibraryDisplayFields,
+            onScopeIncludedChange = ::persistLibraryScopeIncluded,
+            onScopeExcludedChange = ::persistLibraryScopeExcluded,
+            onIndexHiddenChange = { value ->
+                persistLibraryIndexHidden(value)
+                refreshLibrary()
+            },
+            onIgnoreNoMediaChange = { value ->
+                persistLibraryIgnoreNoMedia(value)
+                refreshLibrary()
+            },
+            onRefresh = ::refreshLibrary,
+            // 保留下来的 SAF 多选入口：授权目录之外、或临时挑两个视频不进「视频」页也能直接开对比
+            onImport = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
+            onRequestPermission = ::requestMediaPermissionNow,
+            onRequestAllFilesAccess = ::requestAllFilesAccess,
+            onOpenVideo = { video ->
+                openSingleVideo(PlayerRequest(uri = video.uri, title = video.displayName))
+            },
+        )
 
     /** 莫奈取色开关：单独一个布尔键（缺省 false）。 */
     private fun persistDynamicColor(enabled: Boolean) {
@@ -1952,6 +2544,20 @@ class MainActivity : ComponentActivity() {
 
     internal fun newCrashReportName(): String = "crash-report-${System.currentTimeMillis()}.txt"
 
+
+    /**
+     * 读视频权限。用**复数**申请：Android 14+ 要把 `READ_MEDIA_VISUAL_USER_SELECTED` 一起报上去，
+     * 系统弹窗才会给出「选择照片和视频…」这个选项（只申请全量那条时部分授权路径不会出现）。
+     */
+    private val requestMediaPermission =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            val state = VideoLibraryQuery.accessState(this)
+            crashReporter.record("media-permission:return state=$state any=${result.values.any { it }}")
+            libraryPermissionGranted = state != VideoLibraryQuery.MediaAccess.NONE
+            libraryPartialAccess = state == VideoLibraryQuery.MediaAccess.PARTIAL
+            if (libraryPermissionGranted) refreshLibrary() else libraryVideos = emptyList()
+        }
+
     private val pickVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         crashReporter.record("picker:return count=${uris.size}")
         val videos = VideoSelection.limitForComparison(uris)
@@ -2008,6 +2614,8 @@ class MainActivity : ComponentActivity() {
         com.guanlan.compare.diagnostics.FrameJankSampler.start { currentRefreshRateHz() }
         com.guanlan.compare.diagnostics.MainThreadSampler.start()
         sessionStore = ComparisonSessionStore(this)
+        recentVideoStore = RecentVideoStore(this)
+        favoriteStore = FavoriteStore(this)
         themeMode = ThemeMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString("theme_mode", null))
         toneSeed = ToneSeed.fromStoredValue(getPreferences(MODE_PRIVATE).getString(TONE_SEED_KEY, null))
         customSeed = getPreferences(MODE_PRIVATE).getInt(TONE_CUSTOM_KEY, -1).takeIf { it >= 0 }
@@ -2023,6 +2631,37 @@ class MainActivity : ComponentActivity() {
         sliderGlassMode = SliderGlassMode.fromStoredValue(
             getPreferences(MODE_PRIVATE).getString(SLIDER_GLASS_KEY, null),
         )
+        // 首页底栏观感：缺省 MD3（标准 NavigationBar）；老存档没有这个键，静默回落默认档
+        bottomBarStyle = BottomBarStyle.fromStoredValue(
+            getPreferences(MODE_PRIVATE).getString(BOTTOM_BAR_STYLE_KEY, null),
+        )
+        // 视频库 4 个设置：住 activity 同一份 prefs（键见 LibraryUiPreferences）。
+        // 这里只把**设置**读回来，保证首帧顶栏档位就是存档值；列表查询交给 onResume 的
+        // syncMediaPermission（那时权限态才可信，也才避免在 onCreate 里做重活）。
+        LibraryUiPreferences(getPreferences(MODE_PRIVATE)).also { prefs ->
+            libraryUiPreferences = prefs
+            libraryViewMode = prefs.viewMode()
+            libraryFolderViewMode = prefs.folderViewMode()
+            libraryContentMode = prefs.contentMode()
+            librarySort = prefs.sort()
+            libraryDisplayFields = prefs.displayFields()
+            libraryScopeIncluded = prefs.scopeIncluded()
+            libraryScopeExcluded = prefs.scopeExcluded()
+            libraryIndexHidden = prefs.indexHidden()
+            libraryIgnoreNoMedia = prefs.ignoreNoMedia()
+        }
+        libraryPermissionGranted = VideoLibraryQuery.hasReadPermission(this)
+        libraryPartialAccess = VideoLibraryQuery.accessState(this) == VideoLibraryQuery.MediaAccess.PARTIAL
+        // 冷启动**播种**：先把上次查到的列表喂给界面，首帧就是内容而不是空态（真机报障
+        //「进 App 先闪一下空态」的根因）。参考实现同款做法，时序见 `LibraryVideoCache` 的 KDoc。
+        // ⚠ 真正的新鲜度仍由 onResume 的 `syncMediaPermission` → `refreshLibrary` 负责：
+        // 播种只管「第一眼不空」，不是缓存优先、不再查。
+        libraryVideoCache = LibraryVideoCache(applicationContext)
+        if (libraryPermissionGranted) {
+            libraryVideos = libraryVideoCache.load()
+        }
+        // 只有一条都没播到种时才亮骨架（首次安装，或缓存被清）
+        libraryLoading = libraryPermissionGranted && libraryVideos.isEmpty()
         dynamicColor = getPreferences(MODE_PRIVATE).getBoolean(DYNAMIC_COLOR_KEY, false)
         colorStyle = ColorStyle.fromStoredValue(getPreferences(MODE_PRIVATE).getString(COLOR_STYLE_KEY, null))
         colorSpecVersion = ColorSpecVersion.fromStoredValue(
@@ -2035,6 +2674,9 @@ class MainActivity : ComponentActivity() {
         )
         resumeLastState = getPreferences(MODE_PRIVATE).getBoolean(RESUME_LAST_STATE_KEY, false)
         predictiveBackEnabled = getPreferences(MODE_PRIVATE).getBoolean(PREDICTIVE_BACK_KEY, false)
+        videoFilterSettings = VideoFilterSettings.decode(
+            getPreferences(MODE_PRIVATE).getString(VIDEO_FILTER_KEY, null),
+        )
         // 方向偏好（设置页三选项 + 工具条快切共用）：跟随设备/锁定竖/锁定横
         getPreferences(MODE_PRIVATE).getInt("screen_orientation", android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
             .takeIf { it != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
@@ -2080,7 +2722,11 @@ class MainActivity : ComponentActivity() {
         isVideoOverlayEnabled = savedInstanceState?.getBoolean(VIDEO_OVERLAY_KEY) ?: false
         performanceOverlayEnabled = savedInstanceState?.getBoolean(PERFORMANCE_OVERLAY_KEY) ?: false
         displayMode = savedInstanceState?.getString(DISPLAY_MODE_KEY)?.let { value -> runCatching { ComparisonDisplayMode.valueOf(value) }.getOrNull() } ?: ComparisonDisplayMode.SPLIT
-        appDestination = savedInstanceState?.getString(DESTINATION_KEY)?.let { value -> runCatching { AppDestination.valueOf(value) }.getOrNull() }
+        appDestination = savedInstanceState?.getString(DESTINATION_KEY)
+            ?.let { value -> runCatching { AppDestination.valueOf(value) }.getOrNull() }
+            // 播放页**不可恢复**：它的播放器与入参都是进程内的，重建后没有播放器可绑，
+            // 复原出来只会是一个空转的黑页。落回首页。
+            ?.takeIf { it != AppDestination.PLAYER }
             ?: if (selectedUris.size >= 2) AppDestination.COMPARE else AppDestination.PROJECTS
         analysisTargetSource = savedInstanceState?.getString(ANALYSIS_TARGET_KEY)
             ?.let { AnalysisTarget.resolve(referenceSource, it, selectedUris.indices.map { "video-$it" }) }
@@ -2242,7 +2888,8 @@ class MainActivity : ComponentActivity() {
                 // 随后两个动画逐帧互相覆盖同一个值（抖动），最后先结束的那个把图层摘掉（硬切）。
                 // 观感就是用户报的「进入播放页的动画有些卡顿」——所以进入进度**只允许一个写者**。
                 androidx.compose.runtime.LaunchedEffect(appDestination) {
-                    if (appDestination == AppDestination.PROJECTS) {
+                    // 回到**没有任何覆盖页**的首页才复位入场动画
+                    if (!appDestination.isOverlayPage) {
                         // 连动画一起停：只清进度的话，在跑的那只 ValueAnimator
                         // 下一帧还会把 1f→0f 的值写回来（与设置页 closeSettings 同款处理）。
                         entryAnim?.cancel()
@@ -2264,6 +2911,9 @@ class MainActivity : ComponentActivity() {
                         // 让用户能回到三键继续录制，而不是一次按掉整个录制。
                         LoopRecordingPolicy.isSessionActive(loopRecordPhase) -> exitLoopRecording()
                         appDestination == AppDestination.INSPECT -> leaveInspectionWarmed()
+                        // 播放页：退出即回首页（存进度、复位方向与系统栏都在 closeSingleVideo 里）。
+                        // 必须排在 `else -> finish()` 之前 —— 漏了这枚分支按返回会**直接退出 App**。
+                        appDestination == AppDestination.PLAYER -> closeSingleVideo()
                         appDestination == AppDestination.COMPARE -> {
                             // ⚠ 顺序：**先落目的地 → 立刻发转向请求 → 再干别的活**。
                             // `applyOrientation()` 按 `appDestination == PROJECTS` 决定要不要强制竖屏，
@@ -2295,6 +2945,17 @@ class MainActivity : ComponentActivity() {
                         LoopRecordingPolicy.isSessionActive(loopRecordPhase)) && !settingsOpen,
                     onBack = performBack,
                 )
+                // 播放页在「返回预测」开启时同样要能返回：工作区那条预测返回链只认
+                // `isCompareWorkbench`（它跑的是翻页动效），播放页没有跟手翻页，
+                // 故单开一条「抬手即关」。两条的 enabled 互斥，不会同时生效。
+                PredictiveBackHandler(
+                    enabled = predictiveBackEnabled && appDestination == AppDestination.PLAYER && !settingsOpen,
+                ) { events ->
+                    // 不画跟手进度；collect 正常走完才关。中途取消会抛 CancellationException
+                    // 越过下面这行，天然不会误关。
+                    events.collect { }
+                    if (appDestination == AppDestination.PLAYER) closeSingleVideo()
+                }
                 // 项目库根层不拦截（enabled=false）：否则系统 back-to-home 动画被吃掉
                 // ⚠ 必须叠加 !settingsOpen：设置页是**顶层覆盖层**，不是 AppDestination。
                 // 不拦的话系统返回手势会命中这个页面级预测返回 → 底下的对比页被翻走
@@ -2304,7 +2965,7 @@ class MainActivity : ComponentActivity() {
                     // 不能让页面级预测返回把整页翻走（三键刚滑入就被整页飞出去，观感是崩的）
                     enabled = predictiveBackEnabled && !controlDrawerOpen && !settingsOpen &&
                         !LoopRecordingPolicy.isSessionActive(loopRecordPhase) &&
-                        appDestination != AppDestination.PROJECTS,
+                        appDestination.isCompareWorkbench,
                 ) { events ->
                     if (predictiveCommitAnimating) {
                         // 提交补间进行中：吞掉这一发手势（连按两次返回 = 想退两层，不是取消上一层）
@@ -2379,6 +3040,16 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.LaunchedEffect(sessionRevision) {
                     homeSessions = withContext(Dispatchers.IO) { sessionStore.loadAll() }
                 }
+                // 最近播放视频：同一范式（首帧同步读一次给旧值，之后每次 +revision 都走 IO）
+                var homeRecentVideos by remember { mutableStateOf(recentVideoStore.loadAll()) }
+                androidx.compose.runtime.LaunchedEffect(recentRevision) {
+                    homeRecentVideos = withContext(Dispatchers.IO) { recentVideoStore.loadAll() }
+                }
+                // 收藏：同一范式（首帧同步读一次给旧值，之后每次 +revision 都走 IO）
+                var homeFavorites by remember { mutableStateOf(favoriteStore.loadAll()) }
+                androidx.compose.runtime.LaunchedEffect(favoritesRevision) {
+                    homeFavorites = withContext(Dispatchers.IO) { favoriteStore.loadAll() }
+                }
                 // 项目库常驻底层（同一实例）：播放器→项目库翻页直接露出它——
                 // 放在 if/else 分支里手势期间根本没组合，露出来的是窗口白底；
                 // 「由远及近」只随手势生效，静止恒 identity；落地不换实例（不闪）
@@ -2398,7 +3069,6 @@ class MainActivity : ComponentActivity() {
                     ),
                 ) {
                 HomeScreen(
-                    onSelectVideos = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
                     sessions = homeSessions,
                     onRestoreRecentSession = { session ->
                         if (SessionRestorePolicy.restoreAfterUserSelection()) restoreSession(session)
@@ -2414,8 +3084,63 @@ class MainActivity : ComponentActivity() {
                     // 只在该页可见时才喂消息：HomeScreen 常驻底层、自带一个 SnackbarHost，
                     // 对比页那个也订阅同一个 statusMessage → 同一条提示会被两个宿主同时显示
                     // （以前两条都压在 bottom=24dp 完全重合看不出来，改了避让高度后错位就见两条）
-                    statusMessage = if (appDestination == AppDestination.PROJECTS) statusMessage else null,
+                    // 首页可见才提示：覆盖页（工作区/检查页/播放页）都在它之上，提示会被盖住
+                    statusMessage = if (appDestination.isOverlayPage) null else statusMessage,
                     onDismissStatus = { statusMessage = null },
+                    library = LibraryUiState(
+                        permissionGranted = libraryPermissionGranted,
+                        partialAccess = libraryPartialAccess,
+                        allFilesAccess = libraryAllFilesAccess,
+                        // 这里是**全量**：目录白/黑名单由界面层过滤（见 VideoLibraryTab 的 `scoped`），
+                        // 保持全量是为了让勾选面板能列出被排除的目录。
+                        videos = libraryVideos,
+                        loading = libraryLoading,
+                        viewMode = libraryViewMode,
+                        folderViewMode = libraryFolderViewMode,
+                        contentMode = libraryContentMode,
+                        sort = librarySort,
+                        displayFields = libraryDisplayFields,
+                        scopeIncluded = libraryScopeIncluded,
+                        scopeExcluded = libraryScopeExcluded,
+                        // 「播放进度」显示项的数据：与历史页同一份最近播放记录，宿主取好打成表。
+                        // 键用 URI 字符串，与 LibraryVideo.uri.toString() 同一坐标系。
+                        recentPositions = homeRecentVideos
+                            .filter { it.positionMs > 0L }
+                            .associate { it.uri to it.positionMs },
+                        indexHidden = libraryIndexHidden,
+                        ignoreNoMedia = libraryIgnoreNoMedia,
+                        // 隐藏分支的条数（只在开关打开时非零）：界面据此把「查到 0 条」与
+                        // 「开关没接线」区分开，否则两者都表现为「打开没作用」
+                        hiddenVideosFound = libraryVideos.count { it.fromHiddenDir },
+                    ),
+                    libraryCallbacks = libraryCallbacks,
+                    bottomBarStyle = bottomBarStyle,
+                    onStartComparison = { videos ->
+                        // 长按选择 → 开始对比：先记最近播放（写盘之后再进对比页，顺序不影响正确性，
+                        // 但先记能保证「进了对比页再返回」时首页那份列表已经能重读到），再走既有的 loadVideos。
+                        // ⚠ 不在这里补 takePersistableUriPermission：MediaStore 的 URI 本来就取不到
+                        // 持久授权（那是 SAF 的能力），补一次只会拿到 no-op 或异常。
+                        // 路数上下限（2~4）已由选择栏保证，与 VideoSelection.limitForComparison 同源。
+                        recordRecentVideos(videos)
+                        loadVideos(videos.map { it.uri })
+                    },
+                    recentVideos = homeRecentVideos,
+                    predictiveBackEnabled = predictiveBackEnabled,
+                    onRemoveRecentVideo = { video -> removeRecentVideo(video.uri) },
+                    onOpenRecentVideo = { video ->
+                        openSingleVideo(PlayerRequest(uri = Uri.parse(video.uri), title = video.displayName))
+                    },
+                    favorites = homeFavorites,
+                    favoriteCallbacks = FavoriteCallbacks(
+                        onAddFolder = { title, parentId -> addFavoriteFolder(title, parentId) },
+                        onMove = { ids, parentId -> moveFavorites(ids, parentId) },
+                        onDelete = { ids -> deleteFavorites(ids) },
+                        // 收藏里点视频 = 进单视频播放页（与「最近播放」同一出口）
+                        onOpenVideo = { video ->
+                            openSingleVideo(PlayerRequest(uri = video.uri, title = video.displayName))
+                        },
+                    ),
+                    onFavoriteVideos = ::addFavoriteVideos,
                 )
                 }
                 // 底层暗化 scrim（参考图：露出的前页较暗）：盖在项目库上、对比页下，
@@ -2432,7 +3157,48 @@ class MainActivity : ComponentActivity() {
                         }.background(androidx.compose.ui.graphics.Color.Black),
                     )
                 }
-                if (selectedUris.size >= 2 && appDestination != AppDestination.PROJECTS) {
+                // 单视频播放页：盖在常驻首页之上（与工作区同级；两者目的地互斥，不会同时组合）
+                if (appDestination == AppDestination.PLAYER) {
+                    PlayerScreen(
+                        title = playerRequest?.title.orEmpty(),
+                        metadata = playerMetadata,
+                        player = playerInstance,
+                        // 手势走与工作区同一份设置（开关、双击跳幅）；亮度是窗口属性，故存在宿主这里
+                        gestures = gestureSettings,
+                        brightness = screenBrightness,
+                        onBrightnessChange = ::applyBrightness,
+                        holdSpeed = holdSpeed,
+                        filterSettings = videoFilterSettings,
+                        onFilterSettingsChange = ::persistVideoFilterSettings,
+                        // 进度条预览/提交复用工作区那条 seek 预览链路（同一个 worker 与缓存）
+                        seekTargets = PlayerSeekTargets(
+                            onPreview = ::previewPlayerSeek,
+                            onCommit = ::commitPlayerSeek,
+                            onCancel = ::cancelPlayerSeek,
+                        ),
+                        preview = sourceSeekPreview,
+                        inPictureInPicture = playerInPip,
+                        // 设备不支持 PiP 时不给目标（给了也点不动）
+                        pipTargets = if (pipSupported) {
+                            PlayerPipTargets(
+                                onEnterPip = ::enterPlayerPip,
+                                onVideoBoundsChange = { rect ->
+                                    val next = android.graphics.Rect(
+                                        rect.left.toInt(), rect.top.toInt(),
+                                        rect.right.toInt(), rect.bottom.toInt(),
+                                    )
+                                    // 只在真的变了才写：这个回调在每次布局后都会跑，
+                                    // 无条件写 state 会让宿主每次布局都重组一次
+                                    if (next != playerVideoBounds) playerVideoBounds = next
+                                },
+                            )
+                        } else {
+                            null
+                        },
+                        onBack = ::closeSingleVideo,
+                    )
+                }
+                if (selectedUris.size >= 2 && appDestination.isCompareWorkbench) {
                     CompareScreen(
                         destination = appDestination,
                         predictiveBackProgress = predictiveProgress,
@@ -3021,8 +3787,32 @@ class MainActivity : ComponentActivity() {
                                 onDismiss = { toolbarEditorOpen = false },
                             )
                         }
+                        folderScopeSheet?.let { kind ->
+                            FolderScopeSheet(
+                                kind = kind,
+                                // 面板要列**全量**目录（含已被排除的）：传过滤后的会形成死角 ——
+                                // 排除了就再也看不见，也就点不回来
+                                videos = libraryVideos,
+                                selected = if (kind == FolderScopeKind.INCLUDED) {
+                                    libraryScopeIncluded
+                                } else {
+                                    libraryScopeExcluded
+                                },
+                                onSelectionChange = { paths ->
+                                    if (kind == FolderScopeKind.INCLUDED) {
+                                        persistLibraryScopeIncluded(paths)
+                                    } else {
+                                        persistLibraryScopeExcluded(paths)
+                                    }
+                                },
+                                onDismiss = { folderScopeSheet = null },
+                            )
+                        }
                         SettingsScreen(
                             onOpenToolbarEditor = { toolbarEditorOpen = true },
+                            // 34：媒体库组里的两个入口（弹窗本体就在上面）
+                            onOpenScope = { folderScopeSheet = FolderScopeKind.INCLUDED },
+                            onManageFolders = { folderScopeSheet = FolderScopeKind.EXCLUDED },
                             // 覆盖层淡出期间 composable 仍活着：返回处理器必须同步让位，
                             // 否则它会吃掉页面级返回（只把子页置空，用户看不到任何变化）
                             overlayVisible = settingsOpen,
@@ -3030,6 +3820,8 @@ class MainActivity : ComponentActivity() {
                             onDecoderModeChange = ::applyDecoderMode,
                             resumeLastState = resumeLastState,
                             onResumeLastStateChange = ::persistResumeLastState,
+                            notificationsGranted = notificationsGranted,
+                            onOpenNotificationSettings = ::openNotificationSettings,
                             predictiveBackEnabled = predictiveBackEnabled,
                             onPredictiveBackEnabledChange = ::persistPredictiveBack,
                             themeMode = themeMode,
@@ -3051,6 +3843,8 @@ class MainActivity : ComponentActivity() {
                             onPanelGlassModeChange = ::persistPanelGlassMode,
                             sliderGlassMode = sliderGlassMode,
                             onSliderGlassModeChange = ::persistSliderGlassMode,
+                            bottomBarStyle = bottomBarStyle,
+                            onBottomBarStyleChange = ::persistBottomBarStyle,
                             gestureSettings = gestureSettings,
                             onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
                             dynamicColor = dynamicColor,
@@ -3100,8 +3894,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // 退到后台/被杀前保存当前每路位置，「回到上次播放状态」下次恢复用
-        if (appDestination == AppDestination.COMPARE) saveSession()
+        // 退到后台/被杀前保存当前每路位置，「回到上次播放状态」下次恢复用。
+        // ⚠ 判据是**比较工作台**而不是「正好是工作区」：检查页用的是同一批播放器与同一个会话，
+        // 在检查页退到后台同样必须存盘（原先写 `== COMPARE`，在检查页退后台等于不存 —— 真缺陷）。
+        if (appDestination.isCompareWorkbench) saveSession()
+        // 播放页同理（R19 起它会继续在后台播，进程被回收时不存就丢进度）
+        if (appDestination == AppDestination.PLAYER) saveCurrentPlayerProgress()
     }
 
     override fun onDestroy() {
@@ -3114,6 +3912,8 @@ class MainActivity : ComponentActivity() {
         seekPreviewSession = null
         seekPreviewSessionKey = null
         players.forEach(ExoPlayer::release)
+        // 播放页那只私有播放器不在 `players` 里，必须单独释放（否则 Activity 销毁后解码器仍在）
+        teardownPlayerInstance()
         super.onDestroy()
     }
 
@@ -3384,16 +4184,29 @@ class MainActivity : ComponentActivity() {
             // 「READY 且用户想播」而一起出声 —— player listener 的起播判据正是这两条。
             isPlaying = true
             if (uris.size >= 3) {
-                if (decoderMode == DecoderMode.HARDWARE) {
-                    val maxDecoders = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        VideoMetadataReader.maxConcurrentHardwareDecoders()
+                // 穷尽 when（无 else）：将来再加档位时编译器会报错，而不是静默落进某个分支说错话。
+                when (decoderMode) {
+                    DecoderMode.SOFTWARE -> {
+                        // 软解不受硬件解码器数量限制，但多路同时软解依赖 CPU，提示资源面
+                        statusMessage = "软解模式：多路同时软解较耗 CPU，高码率视频可能卡顿"
                     }
-                    if (maxDecoders < uris.size) {
-                        statusMessage = "设备硬件解码器数量（$maxDecoders）少于视频路数（${uris.size}），部分视频可能使用软解或黑屏"
+
+                    DecoderMode.HARDWARE,
+                    DecoderMode.HARDWARE_ONLY,
+                    -> {
+                        // 自动与仅硬解都要看硬件解码器上限，区别在超限后果：
+                        // 自动档会回落到软解，仅硬解档**没有兜底、那几路直接播不了**——提示不能混用。
+                        val maxDecoders = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            VideoMetadataReader.maxConcurrentHardwareDecoders()
+                        }
+                        if (maxDecoders < uris.size) {
+                            statusMessage = if (decoderMode == DecoderMode.HARDWARE_ONLY) {
+                                "仅硬解模式：设备硬件解码器数量（$maxDecoders）少于视频路数（${uris.size}），超出的视频将无法播放"
+                            } else {
+                                "设备硬件解码器数量（$maxDecoders）少于视频路数（${uris.size}），部分视频可能使用软解或黑屏"
+                            }
+                        }
                     }
-                } else {
-                    // 软解不受硬件解码器数量限制，但多路同时软解依赖 CPU，提示资源面
-                    statusMessage = "软解模式：多路同时软解较耗 CPU，高码率视频可能卡顿"
                 }
             }
         }
@@ -3968,7 +4781,6 @@ class MainActivity : ComponentActivity() {
         logicalPositionMs = target
         coordinator.stepSeekAll(target, now)
     }
-
 
 
     /** 单路步进：同步档带动全局时间轴（该路独立除外）；异步档仅本路（复用全局步进模式/步长）。 */

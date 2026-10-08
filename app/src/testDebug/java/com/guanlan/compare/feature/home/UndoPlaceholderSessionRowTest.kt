@@ -6,7 +6,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -80,7 +84,6 @@ class UndoPlaceholderSessionRowTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
-                        onSelectVideos = {},
                         sessions = sessions,
                         onRestoreRecentSession = { opens.incrementAndGet() },
                         onRequestSessionDelete = { requestDeletes.incrementAndGet() },
@@ -90,10 +93,32 @@ class UndoPlaceholderSessionRowTest {
                         statusMessage = null,
                         onDismissStatus = {},
                         onOpenSettings = {},
+                        predictiveBackEnabled = false,
+                        library = LibraryUiState(),
+                        libraryCallbacks = testLibraryCallbacks(),
+                        favorites = emptyList(),
+                                            favoriteCallbacks = testFavoriteCallbacks(),
+                                            onFavoriteVideos = {},
+                                            
+                        bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
+                        onStartComparison = {},
+                        recentVideos = emptyList(),
+                        onRemoveRecentVideo = {},
+                        onOpenRecentVideo = {},
                     )
                 }
             }
         }
+        composeRule.waitForIdle()
+        // 会话列表现在住在底栏第二个 tab（「历史播放」）的**第二个子栏**里，默认 tab 是视频库。
+        // 本门量的是会话行，故先切底栏、再切子栏 —— 顺带证明这两个入口都真的接上了。
+        // 底栏读的是**短标签**（320dp×200% 下长标签会被截断，见 `HomeTab.bottomBarLabel`）；
+        // 而且必须按 `Role = Tab` 过滤 —— `hasText` 是子串匹配，切过去后顶栏标题「历史播放」也会命中。
+        composeRule.onAllNodes(
+            hasText("历史") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab),
+        )[0].performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("对比会话").performClick()
         composeRule.waitForIdle()
     }
 

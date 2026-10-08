@@ -14,6 +14,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.IntOffset
 
 /** Android 没有跨版本稳定的 Compose reduced-motion token，使用系统动画缩放作为原生信号。 */
@@ -52,6 +53,33 @@ private val UndoTipLiftSpec: FiniteAnimationSpec<IntOffset> =
     spring(dampingRatio = 0.6f, stiffness = 800f)
 
 /** 见 [UndoTipLiftSpec]：淡入淡出走 FastEffects（临界阻尼、不 overshoot）。 */
+/**
+ * 页内胶囊「滑动收起 / 停下展开」的位移规格（历史页的段切换器）。
+ *
+ * 与撤销提示同一族spring：一次到位、不回弹（`dampingRatio = 1f`），比默认 spring 更硬一点。
+ * **减动效时调用方必须换 [snap]** —— 见 `rememberReducedMotion()` 的用法。
+ */
+internal val CollapsingBarSpec: FiniteAnimationSpec<androidx.compose.ui.unit.Dp> =
+    spring(dampingRatio = 1f, stiffness = 1200f)
+
+/**
+ * **同级内容切换**的淡入淡出（底栏三 tab / 浏览模式三档 / 搜索态 / 选择态）。
+ *
+ * 只做**淡**、不做位移：这几处切换没有「从哪来」的方向语义（它们不是层级进出），加位移反倒会让人
+ * 以为页面在跳。层级进出（文件夹下钻）另有方向感过渡，不用这一枚。
+ */
+internal val ContentSwitchFadeSpec: FiniteAnimationSpec<Float> = tween(durationMillis = 180)
+
+/**
+ * 取用切换规格：**减动效时瞬时**。
+ *
+ * 🚫 不许用 `EnterTransition.None` / `ExitTransition.None` 代替：零动画下过渡永不结束，
+ * 宿主会永久留存并吞掉触摸（项目规则里记着这条）。
+ */
+@Composable
+internal fun rememberContentSwitchSpec(): FiniteAnimationSpec<Float> =
+    if (rememberReducedMotion()) snap() else ContentSwitchFadeSpec
+
 internal val UndoTipFadeSpec: FiniteAnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 3800f)
 
 /**

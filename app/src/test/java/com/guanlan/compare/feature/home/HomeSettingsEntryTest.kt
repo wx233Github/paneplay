@@ -8,7 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.guanlan.compare.ui.theme.VideoCompareTheme
 import org.junit.Assert.assertTrue
@@ -34,13 +34,12 @@ class HomeSettingsEntryTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun topBarSettingsButtonOpensSettings() {
+    fun bottomBarSettingsItemOpensSettings() {
         var opened = false
         composeRule.setContent {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
-                        onSelectVideos = {},
                         sessions = emptyList(),
                         onRestoreRecentSession = {},
                         onRequestSessionDelete = {},
@@ -50,12 +49,27 @@ class HomeSettingsEntryTest {
                         statusMessage = null,
                         onDismissStatus = {},
                         onOpenSettings = { opened = true },
+                        predictiveBackEnabled = false,
+                        // 设置入口在**底栏第 4 项**（用户要求：把设置页移到底栏），顶栏齿轮已撤
+                        library = LibraryUiState(),
+                        libraryCallbacks = testLibraryCallbacks(),
+                        favorites = emptyList(),
+                                            favoriteCallbacks = testFavoriteCallbacks(),
+                                            onFavoriteVideos = {},
+                                            
+                        bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
+                        onStartComparison = {},
+                        recentVideos = emptyList(),
+                        onRemoveRecentVideo = {},
+                        onOpenRecentVideo = {},
                     )
                 }
             }
         }
-        composeRule.onNodeWithContentDescription("设置").performClick()
+        // 按**文案**点，而不是 contentDescription：`NavigationBarItem` 的图标不该再给
+        // contentDescription（会与 label 重复朗读），可点节点是带「设置」文案的那一项。
+        composeRule.onNodeWithText("设置").performClick()
         composeRule.waitForIdle()
-        assertTrue("项目库顶栏的设置键必须真的触发打开设置", opened)
+        assertTrue("底栏第 4 项「设置」必须真的触发打开设置", opened)
     }
 }
