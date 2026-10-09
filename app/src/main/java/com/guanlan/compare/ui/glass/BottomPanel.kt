@@ -104,11 +104,12 @@ internal fun BottomPanel(
                 modifier = modifier
                     // 四周留白：左右 16dp、下方 24dp。⚠ 别做成贴屏幕下沿的"托底窗"：
                     // 真机对照图里参考的面板下沿离屏幕底还有一段（用户明确否定贴底形态）。
-                    // 四边留白（左右 20dp、上下 24dp）= 参考的 outsideMargin 口径
-                    .padding(horizontal = 20.dp, vertical = 24.dp)
+                    // 照参考的 `AppDialogDefaults.dialogMargin = 16.dp`：四边各 16dp。
+                    // ⚠ 不要在这里再叠 `widthIn(max = 520.dp)` —— 参考的宽度上限是
+                    // 「屏宽 − 2 × 16dp」（跟屏幕走），写死 520 会在宽屏上再砍一刀，
+                    // 那正是「两边间距显得大」的来源（用户报障）。
+                    .padding(16.dp)
                     .fillMaxWidth()
-                    // 宽度上限（参考的 maxWidth）：宽屏上不要拉成一整条
-                    .widthIn(max = 520.dp)
                     .then(
                         if (fixedHeight != null) {
                             Modifier.height(fixedHeight)

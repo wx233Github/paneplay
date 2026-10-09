@@ -775,7 +775,9 @@ private fun HistoryTab(
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
         Column(
             Modifier.fillMaxHeight()
-                .width((LocalConfiguration.current.screenWidthDp - 32).dp.coerceAtMost(640.dp)),
+                // 与收藏页**同宽**：不再自己套一层 `(屏宽−32).dp`（那样左右各多缩 16dp，
+                // 用户报「历史页的左右间距和收藏页不一致」就是这一层）。
+                .fillMaxWidth(),
         ) {
             SessionsStrip(
                 sessions = sessions,
@@ -862,10 +864,11 @@ private fun SessionCard(session: ComparisonSession, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        // 照 F 稿：卡片**没有背景**（只留圆角缩略图 + 下面两行无底文字）
+        color = Color.Transparent,
         modifier = Modifier.width(156.dp),
     ) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // 复用完整列表那一套会话缩略图（同一份缓存），横条上的卡才有"画面"认得出是哪次对比
             ProjectThumbnail(session, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
             Text(
