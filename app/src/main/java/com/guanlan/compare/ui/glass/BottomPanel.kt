@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,7 +42,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 /**
- * 贴底面板（「显示方式 / 视频信息」这两个面板的唯一外壳）。
+ * 浮起的面板卡片（「显示方式 / 视频信息」这两个面板的唯一外壳）。
+ *
+ * ⚠ 形态是**四周留白的独立卡片**，不是贴屏幕下沿的"托底窗"：真机对照图里参考实现的面板
+ * 下沿离屏幕底还有一段距离、四角全圆、左右也不贴边（`FloatingPlayerPanel` 默认就是留边居中式的定位）。
  *
  * ## 为什么不用 `ModalBottomSheet`
  * M3 那个把「内容滚动」和「面板位置」联动在一起：内容一滚，整块面板跟着上下跑、还能往下拽关掉。
@@ -80,7 +84,9 @@ internal fun BottomPanel(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        // 居中浮起（照 Muiix `WindowDialog` 的口径：`DialogContentLayout` + `outsideMargin`
+        // 四边留白 + `maxWidth` 上限 + `cornerRadius` 全圆角）。**不是贴屏幕下沿的托底窗**。
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             // 点面板外的空白关闭（吃掉点击、不留涟漪）
             Box(
                 Modifier
@@ -93,9 +99,16 @@ internal fun BottomPanel(
             )
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                // 四角全圆（不再只圆上面两个角）——参考实现是**独立浮起的一张卡片**
+                shape = RoundedCornerShape(28.dp),
                 modifier = modifier
+                    // 四周留白：左右 16dp、下方 24dp。⚠ 别做成贴屏幕下沿的"托底窗"：
+                    // 真机对照图里参考的面板下沿离屏幕底还有一段（用户明确否定贴底形态）。
+                    // 四边留白（左右 20dp、上下 24dp）= 参考的 outsideMargin 口径
+                    .padding(horizontal = 20.dp, vertical = 24.dp)
                     .fillMaxWidth()
+                    // 宽度上限（参考的 maxWidth）：宽屏上不要拉成一整条
+                    .widthIn(max = 520.dp)
                     .then(
                         if (fixedHeight != null) {
                             Modifier.height(fixedHeight)

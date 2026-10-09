@@ -262,7 +262,8 @@ internal fun VideoLibraryTab(
     // 文件夹下钻态下系统返回 = **退回文件夹总览**，不是退出 App（真机报障：在文件夹里按返回直接回桌面）。
     // 判据抽在 `libraryBackAction`（纯函数，优先级表由门逐条判）：搜索态优先级高于它。
     // 出文件夹的**唯一出口**：只是把目标进度改到 0，真正清 `openedFolderPath` 由补间跑完时落地复核。
-    val exitFolder: () -> Unit = { animateFolder(0f) }
+    val exitFolder: () -> Unit = { com.guanlan.compare.diagnostics.RuntimeLog.log("drill-exit#1: animateFolder(0f) @L265");
+            animateFolder(0f) }
     val canExitFolder = libraryBackAction(openedFolderPath, searchActive) == LibraryBackAction.EXIT_FOLDER
 
     // 预测返回与普通返回**互斥**（同一发返回被两处处理会退两层）
@@ -283,6 +284,7 @@ internal fun VideoLibraryTab(
                     .applyGestureProgress(fromExit, info.progress)
             }
             // 提交：跑完剩余行程再落地复核
+            com.guanlan.compare.diagnostics.RuntimeLog.log("drill-exit#2: animateFolder(0f) @L286");
             animateFolder(0f)
         } catch (e: kotlinx.coroutines.CancellationException) {
             // 手势取消 → 滑回内容就位那一态

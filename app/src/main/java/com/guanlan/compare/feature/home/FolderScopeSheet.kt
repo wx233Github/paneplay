@@ -151,7 +151,15 @@ internal fun FolderScopePage(
                             expanded = if (node.path in expanded) expanded - node.path
                             else expanded + node.path
                         },
-                        trailing = { Checkbox(checked = checked, onCheckedChange = { toggle() }) },
+                        // 勾选框约束成与右侧文字同高（20dp）：M3 默认最小触控尺寸会把行撑高，
+                        // 于是范围页的行距看起来与树形页不一致（用户报障）。
+                        trailing = {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { toggle() },
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
                     )
                 }
             }

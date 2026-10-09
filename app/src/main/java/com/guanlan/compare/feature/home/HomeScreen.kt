@@ -14,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Star
@@ -865,7 +867,7 @@ private fun SessionCard(session: ComparisonSession, onClick: () -> Unit) {
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // 复用完整列表那一套会话缩略图（同一份缓存），横条上的卡才有"画面"认得出是哪次对比
-            ProjectThumbnail(session)
+            ProjectThumbnail(session, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
             Text(
                 session.name,
                 style = MaterialTheme.typography.labelLarge,
@@ -936,7 +938,30 @@ private fun SessionListSheet(
     onRenameSession: (ComparisonSession, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // **独立界面**（用户要求：不再是底部弹层）：整页 + 顶栏「← + 全部会话」，
+    // 返回键与 ← 都能回。入场走内容切换的标准过渡（与其它页面一致）。
+    BackHandler(enabled = true) { onDismiss() }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        androidx.compose.material3.Surface(
+            Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                androidx.compose.material3.TopAppBar(
+                    title = { Text("全部会话") },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "返回",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    },
+                )
         SessionList(
             sessions = sessions,
             onRestoreRecentSession = onRestoreRecentSession,
@@ -947,6 +972,8 @@ private fun SessionListSheet(
             listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
             contentPadding = PaddingValues(bottom = 24.dp + 128.dp),
         )
+            }
+        }
     }
 }
 
@@ -1048,7 +1075,7 @@ internal object ThumbnailCache : android.util.LruCache<String, android.graphics.
 private val thumbnailCache = ThumbnailCache
 
 @Composable
-private fun ProjectThumbnail(session: ComparisonSession) {
+private fun ProjectThumbnail(session: ComparisonSession, modifier: Modifier? = null) {
     val context = LocalContext.current
     val cacheKey = session.videoUris.firstOrNull().orEmpty()
     val thumbnail by produceState<android.graphics.Bitmap?>(initialValue = thumbnailCache.get(cacheKey), session.id) {
@@ -1064,7 +1091,7 @@ private fun ProjectThumbnail(session: ComparisonSession) {
     }
     val thumbnailSize = if (LocalConfiguration.current.screenWidthDp >= 600) 86.dp to 52.dp else 68.dp to 46.dp
     Box(
-        Modifier.size(thumbnailSize.first, thumbnailSize.second).clip(MaterialTheme.shapes.medium).background(Brush.linearGradient(colors)),
+        (modifier ?: Modifier.size(thumbnailSize.first, thumbnailSize.second)).clip(MaterialTheme.shapes.medium).background(Brush.linearGradient(colors)),
         contentAlignment = Alignment.Center,
     ) {
         // `thumbnail` 是 produceState 的值：同一帧内它可能从 null 变成非空，
