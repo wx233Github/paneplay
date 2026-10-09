@@ -77,7 +77,7 @@ internal fun DisplayModeSheet(
 
             // 布局**两套**（参考实现的快捷设置就是分开的）：文件夹与视频各存各的键，
             // 合成一个就没法表达「文件夹用列表、视频用网格」。
-            DisplayChoiceSection("视频布局") {
+            DisplayChoiceSection("布局") {
                 // 树形目录带缩进与展开箭头，网格铺不下这一层级 → 树形下**禁用**网格（只置灰不隐藏），
                 // 实际渲染一律走列表（`resolvedViewMode`）。切回平铺/文件夹后用户原来的网格选择还在。
                 val treeMode = state.contentMode == LibraryContentMode.FOLDER_TREE
@@ -85,21 +85,18 @@ internal fun DisplayModeSheet(
                     ChoiceBlock(
                         label = mode.label,
                         selected = state.viewMode == mode,
-                        onClick = { callbacks.onViewModeChange(mode) },
+                        // 合并成一条「布局」（照 only_player）：视频与文件夹**共用同一个设置**，
+                        // 点一次两处一起变（用户要求：不要拆成两行各管一处）。
+                        onClick = {
+                            callbacks.onViewModeChange(mode)
+                            callbacks.onFolderViewModeChange(mode)
+                        },
                         enabled = !(treeMode && mode == LibraryViewMode.GRID),
                     )
                 }
             }
 
-            DisplayChoiceSection("文件夹布局") {
-                LibraryViewMode.entries.forEach { mode ->
-                    ChoiceBlock(
-                        label = mode.label,
-                        selected = state.folderViewMode == mode,
-                        onClick = { callbacks.onFolderViewModeChange(mode) },
-                    )
-                }
-            }
+            
 
             DisplayChoiceSection("排序") {
                 VideoSortField.entries.forEach { field ->
