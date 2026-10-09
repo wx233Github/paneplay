@@ -293,6 +293,20 @@ internal fun VideoLibraryTab(
 
     // 切回平铺（或在文件夹模式下刷新后该文件夹已不存在）时要退出下钻态：
     // 停在一个不存在的路径上会显示空列表，且顶部面包屑还写着那个文件夹名。
+    // ── 临时探针（下钻态取证用，定位后删）──────────────────────────────
+    // 记录 openedFolderPath 每次「旧值 → 新值」及当时的状态，走「设置 → 诊断 → 导出运行日志」取。
+    // 为什么用它：这条改过两次都没中（真机仍退到顶级），不再凭猜改。
+    var drillProbeLast by remember { mutableStateOf(openedFolderPath) }
+    LaunchedEffect(openedFolderPath, state.contentMode, state.loading, state.videos.size) {
+        if (openedFolderPath != drillProbeLast) {
+            com.guanlan.compare.diagnostics.RuntimeLog.log(
+                "drill: '$drillProbeLast' -> '$openedFolderPath'" +
+                    " (mode=${state.contentMode}, loading=${state.loading}, videos=${state.videos.size})",
+            )
+            drillProbeLast = openedFolderPath
+        }
+    }
+    // ────────────────────────────────────────────────────────────────
     // **只在用户自己切走浏览模式时清**（用户 2026-10 要求）。
     // 原先还按"这个目录不在列表里"清 —— 从播放页返回会触发一次库刷新，
     // 刷新期间列表可能为空、或暂时缺这个目录，于是下钻态被误清成总览
