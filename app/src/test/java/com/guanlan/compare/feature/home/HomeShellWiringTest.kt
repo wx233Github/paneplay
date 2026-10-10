@@ -584,8 +584,8 @@ class HomeShellWiringTest {
     @Test
     fun theTipLiftsForTheFloatingBarToo() {
         assertTrue(
-            "悬浮档底栏浮在内容之上、不占布局位：只看 selecting 会让普通浏览时的提示重新压住底栏",
-            stripComments(home).contains("if (selecting || floatingBar) BottomBarHeight + 24.dp else 24.dp"),
+            "悬浮档底栏浮在内容之上、不占布局位：只看 selecting 会让普通浏览时的提示重新压住底栏。",
+            stripComments(home).contains("if (selecting || floatingBar) BottomTipLift else 24.dp"),
         )
     }
 
@@ -874,6 +874,43 @@ class HomeShellWiringTest {
         assertTrue(
             "宿主必须按 appDestination 传真实值（否则 pageActive 恒为默认值 = 门形同虚设）",
             activity.contains("pageActive = appDestination == AppDestination.PROJECTS"),
+        )
+    }
+
+    /**
+     * **贴底提示必须避让悬浮底栏**（这一类用户报过多次：收藏提示、选择上限提示、
+     * 设置页「开始记录」）。口径收敛到一处常量 `BottomTipLift`：只要悬浮底栏在场，
+     * 所有贴底提示都抬它（底栏是**画在内容之上**的覆盖层，光靠内容区 padding 避不开）。
+     */
+    @Test
+    fun bottomTipsLiftAboveTheFloatingBar() {
+        val bar = File("src/main/java/com/guanlan/compare/ui/glass/GlassBar.kt").readText()
+        assertTrue(
+            "抬高量必须是**一处**常量 BottomTipLift = BottomBarHeight + 24dp",
+            bar.contains("internal val BottomTipLift: Dp = BottomBarHeight + 24.dp"),
+        )
+        listOf(
+            "feature/home/HomeScreen.kt",
+            "ui/theme/SettingsDialog.kt",
+        ).forEach { rel ->
+            val src = stripComments(File("src/main/java/com/guanlan/compare/$rel").readText())
+            assertTrue(
+                "$rel 的贴底提示宿主必须用 BottomTipLift 避让悬浮底栏" +
+                    "（改回写死 24.dp 就会被底栏压住）",
+                src.contains("BottomTipLift"),
+            )
+        }
+    }
+
+    /** 底栏支持**横向拖动切换 tab**（参考实现 FloatingBottomBar 的核心交互之一）。 */
+    @Test
+    fun capsuleBarSupportsHorizontalDragToSwitchTabs() {
+        val src = stripComments(home)
+        assertTrue(
+            "胶囊底栏必须接横向拖动、越阈值切到相邻 tab",
+            src.contains("detectHorizontalDragGestures(") &&
+                src.contains("HomeTab.entries.getOrNull(activeTab.ordinal + 1)?.let(switchTab)") &&
+                src.contains("HomeTab.entries.getOrNull(activeTab.ordinal - 1)?.let(switchTab)"),
         )
     }
 }

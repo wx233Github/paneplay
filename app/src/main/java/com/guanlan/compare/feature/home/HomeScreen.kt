@@ -14,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.selection.selectable
@@ -76,7 +77,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.animation.core.snap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import com.guanlan.compare.ui.glass.BottomTipLift
 import com.guanlan.compare.ui.theme.BarPillScaleSpec
 import com.guanlan.compare.ui.theme.BarPillSelectedScale
 import com.guanlan.compare.ui.theme.BarPillSlideDistance
@@ -520,6 +523,26 @@ fun HomeScreen(
                 GlassCapsuleBar(
                     style = bottomBarStyle,
                     backdrop = barBackdrop,
+                    // 参考实现（only_player 的 FloatingBottomBar）的核心交互之一是**在底栏上横向拖动切换**。
+                    // 这里落这一半：拖动累计超过阈值就切到相邻 tab，并清零重新计数（弹簧落位由各项动画承担）。
+                    modifier = Modifier.pointerInput(activeTab) {
+                        var acc = 0f
+                        val threshold = 56.dp.toPx()
+                        detectHorizontalDragGestures(
+                            onDragStart = { acc = 0f },
+                            onDragEnd = { acc = 0f },
+                            onDragCancel = { acc = 0f },
+                        ) { _, dragAmount ->
+                            acc += dragAmount
+                            if (acc >= threshold) {
+                                acc = 0f
+                                HomeTab.entries.getOrNull(activeTab.ordinal + 1)?.let(switchTab)
+                            } else if (acc <= -threshold) {
+                                acc = 0f
+                                HomeTab.entries.getOrNull(activeTab.ordinal - 1)?.let(switchTab)
+                            }
+                        }
+                    },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                                     ) {
                     HomeTab.entries.forEach { tab ->
@@ -558,7 +581,8 @@ fun HomeScreen(
             snackbarHostState,
             // 悬浮档的底栏是**浮在内容之上**的，不占布局位：只看 `selecting` 会让
             // 非选择态的提示重新压回底栏上（真机图一：收藏后已退出选择态，提示又挡住底栏）。
-            bottomOffset = if (selecting || floatingBar) BottomBarHeight + 24.dp else 24.dp,
+            // 与设置页同一个常量：只要悬浮底栏在场就抬（选择态再多抬选择栏高度）
+            bottomOffset = if (selecting || floatingBar) BottomTipLift else 24.dp,
         )
     }
 }

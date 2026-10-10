@@ -412,8 +412,13 @@ fun SettingsScreen(
                     animateSubPage(subProgress, subFling, 1f) { if (currentGroup == departure) currentGroup = null }
                 },
                 snackbarHost = {
-                    androidx.compose.material3.SnackbarHost(settingsSnackbar) { data ->
-                        TopLevelSnackbarVisual(data)
+                    // 悬浮底栏画在内容之上：不抬这一下，「开始记录」这类提示会被它压住（真机图）。
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.padding(bottom = com.guanlan.compare.ui.glass.BottomTipLift),
+                    ) {
+                        androidx.compose.material3.SnackbarHost(settingsSnackbar) { data ->
+                            TopLevelSnackbarVisual(data)
+                        }
                     }
                 },
                 modifier = subFlip
