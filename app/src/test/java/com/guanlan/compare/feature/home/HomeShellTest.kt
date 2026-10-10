@@ -116,14 +116,14 @@ class HomeShellTest {
 
         composeRule.onNodeWithContentDescription("显示方式").performClick()
 
-        // 五组标题都在。⚠ 面板可纵向滚动，靠下的组必须先 `performScrollTo()` ——
+        // 各节标题都在（「布局」已把视频/文件夹**合并成一条**）。⚠ 面板可纵向滚动，靠下的组必须先 `performScrollTo()` ——
         // 直接 `assertIsDisplayed()` 会因为「在屏幕外」而红，那是装置问题不是缺陷；
         // 而且先滚动再断言反而更强：它顺带证明了这些组**够得着**。
         // ⚠ 靠下的组在屏外：面板比窗口高时 `assertIsDisplayed()` 会红（装置问题），
         // 而这些组**能否被渲染出来**才是这条门要守的，故用 `assertExists()`。
         composeRule.onNodeWithText("浏览模式").assertExists()
         composeRule.onNodeWithText("树形目录").assertExists()
-        composeRule.onNodeWithText("文件夹布局").assertExists()
+        composeRule.onNodeWithText("布局").assertExists()
         composeRule.onNodeWithText("方向").assertExists()
         composeRule.onNodeWithText("显示内容").assertExists()
 
@@ -308,6 +308,7 @@ class HomeShellTest {
     }
 
     private fun showHome(
+        settingsOpen: Boolean = false,
         style: BottomBarStyle = BottomBarStyle.MD3,
         library: LibraryUiState = LibraryUiState(),
         callbacks: LibraryCallbacks = testLibraryCallbacks(),
@@ -331,6 +332,7 @@ class HomeShellTest {
                         statusMessage = null,
                         onDismissStatus = {},
                         onOpenSettings = {},
+                        settingsOpen = settingsOpen,
                         predictiveBackEnabled = false,
                         library = library,
                         libraryCallbacks = callbacks,
@@ -1030,6 +1032,47 @@ class HomeShellTest {
         )
     }
 
+    /** 设置开着时，首页那条顶栏必须**让位**（真机图 28091：它压在「设置」标题上方）。 */
+    @Test
+    fun settingsTakesOverTheTopBar() {
+        showHome(settingsOpen = true)
+        composeRule.waitForIdle()
+        // 顶栏独有的两个入口（搜索、视图切换）都不该在画面上
+        composeRule.onNodeWithContentDescription("搜索").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("切换视图").assertDoesNotExist()
+        composeRule.onNodeWithText("设置").assertExists()
+    }
+
+    /** 「布局」合并成一条：点一次，**视频与文件夹一起变**（照 only_player，用户要求）。 */
+    @Test
+    fun layoutRowAppliesToBothVideoAndFolderModes() {
+        val videoChanges = mutableListOf<LibraryViewMode>()
+        val folderChanges = mutableListOf<LibraryViewMode>()
+        showHome(
+            library = LibraryUiState(
+                permissionGranted = true,
+                videos = listOf(testLibraryVideo(1, "a.mp4")),
+                contentMode = LibraryContentMode.FLAT,
+                viewMode = LibraryViewMode.LIST,
+                folderViewMode = LibraryViewMode.LIST,
+            ),
+            callbacks = testLibraryCallbacks(
+                onViewModeChange = { videoChanges += it },
+                onFolderViewModeChange = { folderChanges += it },
+            ),
+        )
+        composeRule.onNodeWithContentDescription("显示方式").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("网格").onFirst().performClick()
+        composeRule.waitForIdle()
+        assertEquals("视频布局要变", listOf(LibraryViewMode.GRID), videoChanges)
+        assertEquals(
+            "文件夹布局必须**同一次**一起变（合并成一条的意义就在这里）",
+            listOf(LibraryViewMode.GRID),
+            folderChanges,
+        )
+    }
+
     /** 树形下「网格」选项必须**不可用**（点了不改布局）。 */
     @Test
     fun gridOptionIsDisabledInTreeMode() {
@@ -1045,8 +1088,7 @@ class HomeShellTest {
         )
         composeRule.onNodeWithContentDescription("显示方式").performClick()
         composeRule.waitForIdle()
-        // 「网格」在面板里有两个（视频布局 + 文件夹布局），取**第一个** = 视频布局那组
-        // （组顺序由面板固定：浏览模式 → 视频布局 → 文件夹布局 → 排序 → 显示内容）
+        // 布局合并成一条后「网格」只剩一处（原先视频/文件夹各一份）；仍用 onFirst 以防将来再加
         composeRule.onAllNodesWithText("网格").onFirst().performClick()
         composeRule.waitForIdle()
         assertEquals("树形下网格必须禁用（点了不该改布局）", emptyList<LibraryViewMode>(), changes)

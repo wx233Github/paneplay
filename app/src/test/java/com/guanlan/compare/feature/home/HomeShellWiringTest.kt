@@ -46,8 +46,8 @@ class HomeShellWiringTest {
         )
         assertTrue(
             "预测返回与普通返回必须互斥（同一发返回被两处处理会退两层）",
-            code.contains("PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled)") &&
-                code.contains("BackHandler(enabled = canExitFolder && !predictiveBackEnabled)"),
+            code.contains("PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled && pageActive)") &&
+                code.contains("BackHandler(enabled = canExitFolder && !predictiveBackEnabled && pageActive)"),
         )
         // ⚠ 必须判在**函数体内**：`openedFolderPath == departure` 这句话在预测返回的取消分支里
         // 也有一份（`if (openedFolderPath == departure) animateFolder(1f)`），整文件判会被它满足 ——
@@ -602,17 +602,17 @@ class HomeShellWiringTest {
         )
         val lib = stripComments(library)
         assertTrue(
-            "预测返回通路必须按 canExitFolder && predictiveBackEnabled 开",
-            fav.contains("PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled)"),
+            "预测返回通路必须按 canExitFolder && predictiveBackEnabled && pageActive 开",
+            fav.contains("PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled && pageActive)"),
         )
         assertTrue(
             "普通返回只在**关掉**返回预测时注册（两条通路互斥）",
-            fav.contains("BackHandler(enabled = canExitFolder && !predictiveBackEnabled)"),
+            fav.contains("BackHandler(enabled = canExitFolder && !predictiveBackEnabled && pageActive)"),
         )
         assertTrue(
             "库页也是同一对通路（两处形状必须一致，否则观感不同）",
-            lib.contains("PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled)") &&
-                lib.contains("BackHandler(enabled = canExitFolder && !predictiveBackEnabled)"),
+            lib.contains("PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled && pageActive)") &&
+                lib.contains("BackHandler(enabled = canExitFolder && !predictiveBackEnabled && pageActive)"),
         )
         assertTrue(
             "收藏页与库页同一套**淡**过渡（都不做整屏位移）",
@@ -843,5 +843,37 @@ class HomeShellWiringTest {
                 src.contains("BackHandler("),
             )
         }
+    }
+
+    /**
+     * **下钻返回处理器只在首页是前台目的地时激活**（官方口径：返回处理器的作用域必须绑当前目的地）。
+     *
+     * 这条挡的是用户报过两次的「子文件夹里播放完返回，退到顶级文件夹」：日志读数是
+     * `drill: 'X' -> 'null'` 且当时 `mode` 仍是 FOLDER —— 说明清除来自一次**不该发生的返回提交**。
+     * 库页与收藏页各有一个预测返回 + 一个普通返回，四处都必须带 `pageActive`。
+     */
+    @Test
+    fun drillBackHandlersAreScopedToTheActiveDestination() {
+        listOf(
+            "feature/home/VideoLibraryTab.kt",
+            "feature/home/FavoritesTab.kt",
+        ).forEach { rel ->
+            val src = stripComments(File("src/main/java/com/guanlan/compare/$rel").readText())
+            listOf(
+                "PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled && pageActive)",
+                "BackHandler(enabled = canExitFolder && !predictiveBackEnabled && pageActive)",
+            ).forEach { expect ->
+                assertTrue(
+                    "$rel 的返回处理器必须绑 pageActive（缺了它，从播放页回来的那一下会被" +
+                        "当成一次返回提交，把下钻态清掉）。期望片段：$expect",
+                    src.contains(expect),
+                )
+            }
+        }
+        val activity = stripComments(File("src/main/java/com/guanlan/compare/MainActivity.kt").readText())
+        assertTrue(
+            "宿主必须按 appDestination 传真实值（否则 pageActive 恒为默认值 = 门形同虚设）",
+            activity.contains("pageActive = appDestination == AppDestination.PROJECTS"),
+        )
     }
 }

@@ -196,6 +196,15 @@ internal fun VideoLibraryTab(
      * 底栏下方只剩页面背景可采样，玻璃看起来就是一块不透明浅色板（真机报障「透不出下层内容」）。
      */
     bottomInset: Dp = 0.dp,
+    /**
+     * 首页当前是否是**前台目的地**。
+     *
+     * 为什么必须绑它：官方文档（《Navigation and the back stack》+ 预测返回）要求
+     * **返回处理器只在对应目的地处于前台时才激活**。不绑的话，从播放页回来的那一下
+     * 会被当成一次「返回提交」，把 `openedFolderPath` 清成 null —— 这正是用户报的
+     * 「子文件夹里播放完返回，退到顶级文件夹」（日志读数：清除时 mode 仍是 FOLDER）。
+     */
+    pageActive: Boolean = true,
 ) {
     var openedFolderPath by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -267,7 +276,7 @@ internal fun VideoLibraryTab(
     val canExitFolder = libraryBackAction(openedFolderPath, searchActive) == LibraryBackAction.EXIT_FOLDER
 
     // 预测返回与普通返回**互斥**（同一发返回被两处处理会退两层）
-    PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled) { events ->
+    PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled && pageActive) { events ->
         folderJob.value?.cancel()
         val departure = openedFolderPath
         // 手势 progress 从 0→1 表示「正在离开」；我们的进度是 1→0，所以取**离开行程**再镜像回来，
@@ -291,7 +300,7 @@ internal fun VideoLibraryTab(
             if (openedFolderPath == departure) animateFolder(1f)
         }
     }
-    BackHandler(enabled = canExitFolder && !predictiveBackEnabled) { exitFolder() }
+    BackHandler(enabled = canExitFolder && !predictiveBackEnabled && pageActive) { exitFolder() }
 
     // 切回平铺（或在文件夹模式下刷新后该文件夹已不存在）时要退出下钻态：
     // 停在一个不存在的路径上会显示空列表，且顶部面包屑还写着那个文件夹名。

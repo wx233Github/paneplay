@@ -101,6 +101,8 @@ internal fun FavoritesTab(
     bottomInset: Dp,
     /** 与库页同一口径：开了返回预测就走手势进度，关了才注册普通 BackHandler（两条通路互斥）。 */
     predictiveBackEnabled: Boolean,
+    /** 同库页：返回处理器只在首页是**前台目的地**时激活（官方口径，见 HomeScreen.pageActive）。 */
+    pageActive: Boolean = true,
 ) {
     val byKey = remember(videos) { videos.associateBy { favoriteKeyOf(it) } }
     var openedFolderId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -149,7 +151,7 @@ internal fun FavoritesTab(
     }
 
     // 进了收藏夹再按返回 = 回上一级，不是退出 App（与库页同一判据）。两条通路互斥。
-    PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled) { events ->
+    PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled && pageActive) { events ->
         val departure = openedFolderId
         val fromExit = PredictiveBackMotion.interruptStart(
             1f - drillProgress.floatValue,
@@ -166,7 +168,7 @@ internal fun FavoritesTab(
             if (openedFolderId == departure) animateDrill(1f)
         }
     }
-    BackHandler(enabled = canExitFolder && !predictiveBackEnabled) { exitFolder() }
+    BackHandler(enabled = canExitFolder && !predictiveBackEnabled && pageActive) { exitFolder() }
 
     var newFolderDialog by remember { mutableStateOf(false) }
     var moveTarget by remember { mutableStateOf<FavoriteItem?>(null) }

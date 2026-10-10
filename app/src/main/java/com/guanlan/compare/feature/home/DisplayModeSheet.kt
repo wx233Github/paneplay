@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.guanlan.compare.media.library.VideoSort
 import com.guanlan.compare.media.library.VideoSortField
@@ -119,12 +121,15 @@ internal fun DisplayModeSheet(
                 }
             }
 
-            DisplayChoiceSection("显示内容") {
+            // 「显示内容」照参考改成**标签块**：每行最多 3 个、自动换行，**不做横向滚动**
+            //（用户要求；原来的横滚在 320dp 上要滑才能看全 8 项）。
+            DisplayChipSection("显示内容") {
                 LibraryDisplayField.entries.forEach { field ->
-                    ChoiceBlock(
-                        label = field.label,
+                    FilterChip(
                         selected = field in state.displayFields,
                         onClick = { callbacks.onDisplayFieldsChange(toggleDisplayField(state, field)) },
+                        label = { Text(field.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -140,7 +145,15 @@ private fun toggleDisplayField(
 ): Set<LibraryDisplayField> =
     if (field in state.displayFields) state.displayFields - field else state.displayFields + field
 
-/** 一组「标题 + 一行选项」。选项行横向可滚、两侧渐隐。 */
+/**
+ * 一组「标题 + 一行选项」，选项**均分铺满**整行。
+ *
+ * ⚠ 两个口径（都是用户 2026-10 报障后的定论）：
+ * 1. **不许左对齐、右边留空**：两项就该各占一半 —— 所以 `distribute = true`；
+ * 2. `distribute = true` 要求容器**不是横向无限约束**，因此这里**不能**再套 `ScrollFadeBox`
+ *    （无限宽下 `weight` 恒为 0，选项会缩成细条）。
+ * 需要换行而不是均分的组（现在的「显示内容」）走 [DisplayChipSection]。
+ */
 @Composable
 private fun DisplayChoiceSection(
     title: String,
@@ -152,17 +165,34 @@ private fun DisplayChoiceSection(
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        ScrollFadeBox(
-            scrollState = rememberScrollState(),
-            modifier = Modifier.padding(top = 6.dp),
-            fadeHeight = 40.dp,
-        ) { scrollModifier ->
-            ChoiceBlockGroup(
-                modifier = scrollModifier,
-                distribute = false,
-                itemMinWidth = 72.dp,
-                content = content,
-            )
-        }
+        ChoiceBlockGroup(
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            distribute = true,
+            itemMinWidth = 72.dp,
+            content = content,
+        )
+    }
+}
+
+/** 「显示内容」那类**标签块**：每行最多 3 个、自动换行，**不滚动**（照参考的字段区）。 */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun DisplayChipSection(
+    title: String,
+    content: @Composable androidx.compose.foundation.layout.FlowRowScope.() -> Unit,
+) {
+    Column(Modifier.padding(top = 10.dp)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        androidx.compose.foundation.layout.FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 3,
+            content = content,
+        )
     }
 }

@@ -176,6 +176,13 @@ fun HomeScreen(
      * 而覆盖层要么盖住底栏、要么让出一个栏高后从缝里透出首页内容（真机图一）。
      * 渲进内容区后底栏天然共存、没有缝。
      */
+    /**
+     * 首页是否是当前**前台目的地**（宿主按 `appDestination` 判定）。
+     * 用途只有一处：库页/收藏页的下钻返回处理器**只在首页前台时激活** —— 官方口径
+     * （Navigation and the back stack / 预测返回）要求如此，否则「从播放页回来」那一下
+     * 会被当成一次返回提交（真机报障：子文件夹里播放完返回退到顶级文件夹）。
+     */
+    pageActive: Boolean = true,
     settingsContent: @Composable () -> Unit = {},
     /** 视频库取数态与 4 个持久化设置（宿主持有）。 */
     library: LibraryUiState,
@@ -294,7 +301,10 @@ fun HomeScreen(
         }
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
+            topBar = topBar@{
+                // 设置是底栏的目的地之一：它开着时顶栏交给设置页自己 —— 首页那条
+                // 「视频 + 搜索/列表/⋮」不许留在画面上（真机图 28091 就是它压在「设置」标题上方）。
+                if (settingsOpen) return@topBar
                 // ⑩-3：三形态之间淡入淡出。`Crossfade` 只能吃一个 targetState，
                 // 所以条件先收成枚举，这里按枚举分派。
                 Crossfade(
@@ -444,6 +454,7 @@ fun HomeScreen(
                                 searchQuery = searchQuery,
                                 searchActive = searchActive,
                                 predictiveBackEnabled = predictiveBackEnabled,
+                                pageActive = pageActive,
                                 selectedUris = selectedUris.toSet(),
                                 onToggleSelect = toggleSelection,
                                 lastPlayedUri = lastPlayedUri(recentVideos),
@@ -470,6 +481,7 @@ fun HomeScreen(
                                 callbacks = favoriteCallbacks,
                                 bottomInset = contentBottomInset,
                                 predictiveBackEnabled = predictiveBackEnabled,
+                                pageActive = pageActive,
                             )
                         }
                     }}
