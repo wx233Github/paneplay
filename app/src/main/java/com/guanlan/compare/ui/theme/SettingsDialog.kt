@@ -204,6 +204,13 @@ fun SettingsScreen(
     exportFeedback: String?,
     onDismissExportFeedback: () -> Unit,
     onDismiss: () -> Unit,
+    /**
+     * 贴底轻提示的抬高量（由宿主按底栏档位算好传进来）。
+     *
+     * ⚠ 不要在这里写死：设置页曾经**无条件**抬 `BottomTipLift`，
+     * 于是停靠档下它比首页的收藏提示高出一截（用户报「两处高度要统一」）。
+     */
+    snackbarBottomOffset: androidx.compose.ui.unit.Dp = 24.dp,
 ) {
     // 位置轮询降频门控（见 SettingsVisibility 注释）：挂在最外层，切子页不撤销
     DisposableEffect(Unit) {
@@ -414,7 +421,7 @@ fun SettingsScreen(
                 snackbarHost = {
                     // 悬浮底栏画在内容之上：不抬这一下，「开始记录」这类提示会被它压住（真机图）。
                     androidx.compose.foundation.layout.Box(
-                        androidx.compose.ui.Modifier.padding(bottom = com.guanlan.compare.ui.glass.BottomTipLift),
+                        androidx.compose.ui.Modifier.padding(bottom = snackbarBottomOffset),
                     ) {
                         androidx.compose.material3.SnackbarHost(settingsSnackbar) { data ->
                             TopLevelSnackbarVisual(data)

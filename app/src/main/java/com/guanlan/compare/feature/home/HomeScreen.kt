@@ -241,6 +241,9 @@ fun HomeScreen(
     // 视频信息面板显示哪一条（null = 没开）。只在**恰好选中 1 个**时才有值 ——
     // 多选时「这条视频的信息」指代不明。
     var infoTarget by remember { mutableStateOf<LibraryVideo?>(null) }
+    // 「全部会话」不是弹窗（用户报：Dialog 像盖了一层、状态栏被压暗）——页面在历史 tab 内渲染，
+    // 这里只收它的可见性，用来让顶栏让位（页面自带 ← + 标题）。
+    var allSessionsVisible by remember { mutableStateOf(false) }
     // 顶栏随滚动收起（照参考实现的 `scrollBehavior`）：0 = 展开、1 = 收起。
     // 状态放在首页级是因为：**上报滚动的是内容区的列表**，而顶栏只是消费者 ——
     // 两者不在同一层，`nestedScroll` 必须挂在内容的祖先上。
@@ -315,7 +318,8 @@ fun HomeScreen(
             topBar = topBar@{
                 // 设置是底栏的目的地之一：它开着时顶栏交给设置页自己 —— 首页那条
                 // 「视频 + 搜索/列表/⋮」不许留在画面上（真机图 28091 就是它压在「设置」标题上方）。
-                if (settingsOpen) return@topBar
+                // 「全部会话」也有自己的顶栏（← + 标题）：它开着时首页顶栏同样让位
+                if (settingsOpen || allSessionsVisible) return@topBar
                 // 随滚动收起：往上滚把它顶出去，往下滚把它露回来（减动效时整条不动）。
                 androidx.compose.foundation.layout.Box(
                     Modifier
@@ -513,6 +517,7 @@ fun HomeScreen(
                                 onUndoSessionDelete = onUndoSessionDelete,
                                 onRenameSession = onRenameSession,
                                 bottomInset = contentBottomInset,
+                                onAllSessionsVisibilityChange = { allSessionsVisible = it },
                             )
 
                             HomeTab.FAVORITES -> FavoritesTab(
@@ -619,7 +624,8 @@ fun HomeScreen(
             // 悬浮档的底栏是**浮在内容之上**的，不占布局位：只看 `selecting` 会让
             // 非选择态的提示重新压回底栏上（真机图一：收藏后已退出选择态，提示又挡住底栏）。
             // 与设置页同一个常量：只要悬浮底栏在场就抬（选择态再多抬选择栏高度）
-            bottomOffset = if (selecting || floatingBar) BottomTipLift else 24.dp,
+            // 与设置页共用同一个判据函数（不要各写各的条件 —— 两处不一致过一次）
+            bottomOffset = com.guanlan.compare.ui.glass.bottomTipOffset(bottomBarStyle, selecting),
         )
     }
 }
@@ -843,12 +849,18 @@ private fun HistoryTab(
     // 原先这里收 `style`/`backdrop` 让段切换器也做玻璃 —— **已撤**：它在录制层子树内部
     // 采样同一个 backdrop，违反「两件套不能互为父子」（真机 AGSL 崩）。段切换器改走普通 M3 表面。
     bottomInset: Dp = 0.dp,
+    /** 页面可见性上报：首页据此让顶栏让位（页面自带 ← + 标题）。 */
+    onAllSessionsVisibilityChange: (Boolean) -> Unit,
 ) {
     // **F 方案**（2026-10 用户拍板）：顶部一排横向会话卡 + 下面播放记录长列表。
     // 会话是进入对比流程的**唯一入口**，所以它常驻第一屏、不随列表滚走。
     // 段切换器与它那套滑动收起机制**整块撤除**（顺带消掉了"两栏行语法不一致"的根源）。
     val videoListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     var showAllSessions by remember { mutableStateOf(false) }
+    // 上报给首页：页面开着时首页顶栏让位（否则「历史播放」会压在页面的 ← 标题上方）
+    androidx.compose.runtime.LaunchedEffect(showAllSessions) {
+        onAllSessionsVisibilityChange(showAllSessions)
+    }
     // 左右间距**与收藏页同一来源**（用户要求统一）：页自己再写一套 12/32 两档会与它分叉
     val pagePadding = libraryContentPadding(bottomInset)
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
@@ -878,12 +890,17 @@ private fun HistoryTab(
     if (showAllSessions) {
         SessionListSheet(
             sessions = sessions,
-            onRestoreRecentSession = onRestoreRecentSession,
+            onRestoreRecentSession = {
+                // 先关本页再跳：旧实现是 Dialog，切页后它还盖在上面，要按返回才露出对比页（用户报障）
+                showAllSessions = false
+                onRestoreRecentSession(it)
+            },
             onRequestSessionDelete = onRequestSessionDelete,
             pendingSessionDeleteIds = pendingSessionDeleteIds,
             onUndoSessionDelete = onUndoSessionDelete,
             onRenameSession = onRenameSession,
             onDismiss = { showAllSessions = false },
+            bottomInset = bottomInset,
         )
     }
 }
@@ -1019,18 +1036,17 @@ private fun SessionListSheet(
     onUndoSessionDelete: (ComparisonSession) -> Unit,
     onRenameSession: (ComparisonSession, String) -> Unit,
     onDismiss: () -> Unit,
+    /** 内容区底部内边距：与收藏页/视频页同一份间距真源。 */
+    bottomInset: androidx.compose.ui.unit.Dp,
 ) {
     // **独立界面**（用户要求：不再是底部弹层）：整页 + 顶栏「← + 全部会话」，
     // 返回键与 ← 都能回。入场走内容切换的标准过渡（与其它页面一致）。
     BackHandler(enabled = true) { onDismiss() }
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    // **同一窗口内的页面**（用户报：用 Dialog 时"像盖了一层弹窗"、状态栏被压暗）→ 不建新窗口
+    androidx.compose.material3.Surface(
+        Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
     ) {
-        androidx.compose.material3.Surface(
-            Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
             Column(Modifier.fillMaxSize()) {
                 androidx.compose.material3.TopAppBar(
                     title = { Text("全部会话") },
@@ -1052,12 +1068,10 @@ private fun SessionListSheet(
             onUndoSessionDelete = onUndoSessionDelete,
             onRenameSession = onRenameSession,
             listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
-            contentPadding = PaddingValues(bottom = 24.dp + 128.dp),
+            contentPadding = libraryContentPadding(bottomInset),
         )
             }
-        }
-    }
-}
+        }}
 
 
 
@@ -1094,7 +1108,9 @@ private fun ProjectRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ProjectThumbnail(session)
+                // 缩略图尺寸与收藏页/视频页同一份真源（用户要求对齐）
+                val (sessionThumbWidth, sessionThumbHeight) = rememberThumbnailSize()
+                ProjectThumbnail(session, Modifier.size(sessionThumbWidth, sessionThumbHeight))
                 Column(Modifier.weight(1f)) {
                     Text(
                         session.name,
@@ -1107,7 +1123,7 @@ private fun ProjectRow(
                         // 「路数」= **活跃路数**（总槽数减已删除槽）：删除不压缩 videoUris，
                         // 直接显示 videoUris.size 会让删掉一路后项目页路数不变（用户报障）。
                         // 隐藏是临时态、不入档，故不计入。
-                        "${session.activeVideoCount} 路 · ${session.markers.size} 个标记 · ${SessionPresentation.lastOpenedAt(session.updatedAtMs)}",
+                        "${session.activeVideoCount} 路 · ${session.markers.size} 个标记 · ${relativePlayedAt(System.currentTimeMillis(), session.updatedAtMs)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

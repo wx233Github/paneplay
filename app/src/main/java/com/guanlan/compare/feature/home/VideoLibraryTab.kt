@@ -271,7 +271,7 @@ internal fun VideoLibraryTab(
     // 文件夹下钻态下系统返回 = **退回文件夹总览**，不是退出 App（真机报障：在文件夹里按返回直接回桌面）。
     // 判据抽在 `libraryBackAction`（纯函数，优先级表由门逐条判）：搜索态优先级高于它。
     // 出文件夹的**唯一出口**：只是把目标进度改到 0，真正清 `openedFolderPath` 由补间跑完时落地复核。
-    val exitFolder: () -> Unit = { com.guanlan.compare.diagnostics.RuntimeLog.log("drill-exit#1: animateFolder(0f) @L265");
+    val exitFolder: () -> Unit = {
             animateFolder(0f) }
     val canExitFolder = libraryBackAction(openedFolderPath, searchActive) == LibraryBackAction.EXIT_FOLDER
 
@@ -293,7 +293,6 @@ internal fun VideoLibraryTab(
                     .applyGestureProgress(fromExit, info.progress)
             }
             // 提交：跑完剩余行程再落地复核
-            com.guanlan.compare.diagnostics.RuntimeLog.log("drill-exit#2: animateFolder(0f) @L286");
             animateFolder(0f)
         } catch (e: kotlinx.coroutines.CancellationException) {
             // 手势取消 → 滑回内容就位那一态
@@ -304,20 +303,6 @@ internal fun VideoLibraryTab(
 
     // 切回平铺（或在文件夹模式下刷新后该文件夹已不存在）时要退出下钻态：
     // 停在一个不存在的路径上会显示空列表，且顶部面包屑还写着那个文件夹名。
-    // ── 临时探针（下钻态取证用，定位后删）──────────────────────────────
-    // 记录 openedFolderPath 每次「旧值 → 新值」及当时的状态，走「设置 → 诊断 → 导出运行日志」取。
-    // 为什么用它：这条改过两次都没中（真机仍退到顶级），不再凭猜改。
-    var drillProbeLast by remember { mutableStateOf(openedFolderPath) }
-    LaunchedEffect(openedFolderPath, state.contentMode, state.loading, state.videos.size) {
-        if (openedFolderPath != drillProbeLast) {
-            com.guanlan.compare.diagnostics.RuntimeLog.log(
-                "drill: '$drillProbeLast' -> '$openedFolderPath'" +
-                    " (mode=${state.contentMode}, loading=${state.loading}, videos=${state.videos.size})",
-            )
-            drillProbeLast = openedFolderPath
-        }
-    }
-    // ────────────────────────────────────────────────────────────────
     // **只在用户自己切走浏览模式时清**（用户 2026-10 要求）。
     // 原先还按"这个目录不在列表里"清 —— 从播放页返回会触发一次库刷新，
     // 刷新期间列表可能为空、或暂时缺这个目录，于是下钻态被误清成总览

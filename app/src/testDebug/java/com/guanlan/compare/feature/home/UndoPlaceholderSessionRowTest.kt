@@ -196,6 +196,10 @@ class UndoPlaceholderSessionRowTest {
         // 对照组：另一行照常可点——否则上一条的「点不动」是装置没把手势送进去
         sessionRow("会话二").performClick()
         assertEquals("对照组：非占位行必须照常打开（实测 opens=${opens.get()}）", 1, opens.get())
+        // 点会话会**先关掉本页再跳**（用户要求：不能像 Dialog 那样盖在上面、要按返回才露出对比页）
+        // → 重新打开页面，继续量撤销窗口
+        composeRule.onNodeWithText("全部").performClick()
+        composeRule.waitForIdle()
 
         assertEquals(
             "占位期恰好一枚可点的「撤销」（行内那枚）",

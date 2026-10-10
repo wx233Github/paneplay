@@ -3060,6 +3060,8 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                             },
                         ) {
                     SettingsScreen(
+                                            // 与首页同一个判据函数：两处提示高度必须一致
+                                            snackbarBottomOffset = com.guanlan.compare.ui.glass.bottomTipOffset(bottomBarStyle),
                                             onOpenToolbarEditor = { toolbarEditorOpen = true },
                                             // 34：媒体库组里的两个入口（弹窗本体就在上面）
                                             onOpenScope = { folderScopeSheet = FolderScopeKind.INCLUDED },

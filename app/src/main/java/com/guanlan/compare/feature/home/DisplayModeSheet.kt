@@ -1,5 +1,7 @@
 package com.guanlan.compare.feature.home
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +22,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
@@ -125,10 +128,10 @@ internal fun DisplayModeSheet(
             //（用户要求；原来的横滚在 320dp 上要滑才能看全 8 项）。
             DisplayChipSection("显示内容") {
                 LibraryDisplayField.entries.forEach { field ->
-                    FilterChip(
+                    DisplayFieldChip(
+                        label = field.label,
                         selected = field in state.displayFields,
                         onClick = { callbacks.onDisplayFieldsChange(toggleDisplayField(state, field)) },
-                        label = { Text(field.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -159,17 +162,53 @@ private fun DisplayChoiceSection(
     title: String,
     content: @Composable com.guanlan.compare.ui.theme.ChoiceBlockGroupScope.() -> Unit,
 ) {
-    Column(Modifier.padding(top = 10.dp)) {
+    Column(Modifier.padding(top = 8.dp)) {
         Text(
             title,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         ChoiceBlockGroup(
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             distribute = true,
             itemMinWidth = 72.dp,
             content = content,
+        )
+    }
+}
+
+/**
+ * 「显示内容」的标签块：**实心块，没有描边**。
+ *
+ * 为什么不用 M3 `FilterChip`：它未选中态默认画一圈描边 ✗（用户报「未选择态不要线条边框」），
+ * 而且选中态只是淡填充、不显眼 ✗（用户报「选择态看着不明显」）。这里照参考的字段区做法：
+ * 未选中 = 纯底色块（无描边）、选中 = primary 实心 + onPrimary 文字。
+ */
+@Composable
+private fun DisplayFieldChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .clip(MaterialTheme.shapes.small)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceContainerHighest,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -181,14 +220,14 @@ private fun DisplayChipSection(
     title: String,
     content: @Composable androidx.compose.foundation.layout.FlowRowScope.() -> Unit,
 ) {
-    Column(Modifier.padding(top = 10.dp)) {
+    Column(Modifier.padding(top = 8.dp)) {
         Text(
             title,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         androidx.compose.foundation.layout.FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             maxItemsInEachRow = 3,

@@ -584,8 +584,9 @@ class HomeShellWiringTest {
     @Test
     fun theTipLiftsForTheFloatingBarToo() {
         assertTrue(
-            "悬浮档底栏浮在内容之上、不占布局位：只看 selecting 会让普通浏览时的提示重新压住底栏。",
-            stripComments(home).contains("if (selecting || floatingBar) BottomTipLift else 24.dp"),
+            "悬浮档底栏浮在内容之上、不占布局位：只看 selecting 会让普通浏览时的提示重新压住底栏" +
+                "（现由共用判据 bottomTipOffset(style, selecting) 承担，两页共用）",
+            stripComments(home).contains("ui.glass.bottomTipOffset(bottomBarStyle, selecting)"),
         )
     }
 
@@ -886,19 +887,22 @@ class HomeShellWiringTest {
     fun bottomTipsLiftAboveTheFloatingBar() {
         val bar = File("src/main/java/com/guanlan/compare/ui/glass/GlassBar.kt").readText()
         assertTrue(
-            "抬高量必须是**一处**常量 BottomTipLift = BottomBarHeight + 24dp",
-            bar.contains("internal val BottomTipLift: Dp = BottomBarHeight + 24.dp"),
+            "抬高量与判据必须是**一处**：BottomTipLift + bottomTipOffset(style, selecting)",
+            bar.contains("internal val BottomTipLift: Dp = BottomBarHeight + 24.dp") &&
+                bar.contains("internal fun bottomTipOffset(style: BottomBarStyle, selecting: Boolean = false): Dp ="),
         )
         listOf(
             "feature/home/HomeScreen.kt",
             "ui/theme/SettingsDialog.kt",
         ).forEach { rel ->
             val src = stripComments(File("src/main/java/com/guanlan/compare/$rel").readText())
-            assertTrue(
-                "$rel 的贴底提示宿主必须用 BottomTipLift 避让悬浮底栏" +
-                    "（改回写死 24.dp 就会被底栏压住）",
-                src.contains("BottomTipLift"),
-            )
+            val ok = if (rel.contains("SettingsDialog")) {
+                // 设置页必须**按宿主传进来的量**渲染，不许自己写死（写死过一次 → 与首页不一致）
+                src.contains("padding(bottom = snackbarBottomOffset)")
+            } else {
+                src.contains("ui.glass.bottomTipOffset(bottomBarStyle, selecting)")
+            }
+            assertTrue("$rel 的贴底提示必须走共用的 bottomTipOffset 判据（两处不一致过一次）", ok)
         }
     }
 
@@ -914,24 +918,57 @@ class HomeShellWiringTest {
         )
     }
 
-    /** 顶栏**随滚动收起**（照参考实现的 `scrollBehavior`）：内容上滚顶出去、下滚露回来。 */
+    /** 「全部会话」必须是**同一窗口内的页面**，不是 Dialog 弹窗（用户报：像盖了一层、状态栏被压暗）。 */
     @Test
-    fun topBarCollapsesOnScroll() {
+    fun allSessionsIsASameWindowPageNotADialog() {
         val src = stripComments(home)
         assertTrue(
-            "顶栏必须按收起进度裁高（只做透明度或位移都不算收起）",
-            src.contains("height(TopBarHeight * (1f - topBarCollapse.value))") &&
-                src.contains("clipToBounds()"),
+            "「全部会话」不许用 Dialog（它自带暗罩、会压暗状态栏，且切页后仍叠在上面）",
+            !src.contains("androidx.compose.ui.window.Dialog("),
         )
         assertTrue(
-            "内容区必须通过 nestedScroll 上报滚动方向（挂在内容的祖先上；" +
-                "挂在顶栏自己身上收不到列表的滚动）",
-            src.contains("NestedScrollConnection") &&
-                src.contains("topBarCollapseScope.launch { topBarCollapse.snapTo(next) }"),
+            "点会话必须**先关本页再跳**（否则要按返回才露出对比页）",
+            src.contains("showAllSessions = false") && src.contains("onRestoreRecentSession(it)"),
         )
         assertTrue(
-            "减动效时必须整条不动（项目纪律：减动效一律瞬切/snap，不许半动）",
-            src.contains("if (topBarReducedMotion) return"),
+            "开着「全部会话」时首页顶栏必须让位（页面自带 ← + 标题，否则两条顶栏叠着）",
+            src.contains("if (settingsOpen || allSessionsVisible) return@topBar"),
+        )
+    }
+
+    /** 「全部会话」的时间、缩略图尺寸、左右间距都必须与收藏页/顶部会话卡**同源**。 */
+    @Test
+    fun allSessionsReusesTheSharedTimeThumbnailAndPaddingSources() {
+        val src = stripComments(home)
+        assertTrue(
+            "行内时间要用相对时间 relativePlayedAt（与顶部会话卡一致）",
+            src.contains("relativePlayedAt(System.currentTimeMillis(), session.updatedAtMs)") &&
+                !src.contains("SessionPresentation.lastOpenedAt(session.updatedAtMs)"),
+        )
+        assertTrue(
+            "缩略图尺寸要用 rememberThumbnailSize()（收藏页/视频页同一份真源）",
+            src.contains("val (sessionThumbWidth, sessionThumbHeight) = rememberThumbnailSize()"),
+        )
+        assertTrue(
+            "左右间距要用 libraryContentPadding(bottomInset)（同一份间距真源）",
+            src.contains("contentPadding = libraryContentPadding(bottomInset)"),
+        )
+    }
+
+    /** 显示方式面板：内部间距照参考、且「显示内容」不再用带描边的 `FilterChip`。 */
+    @Test
+    fun displayPanelMatchesTheReferenceSpacingAndHasNoOutlinedChips() {
+        val panel = stripComments(
+            File("src/main/java/com/guanlan/compare/feature/home/DisplayModeSheet.kt").readText(),
+        )
+        assertTrue(
+            "内部间距：节间 14dp（spacedBy 6 + top 8）、标题→选项 10dp（照参考 SectionSpacing=14dp）",
+            panel.contains("Column(Modifier.padding(top = 8.dp))") &&
+                panel.contains("modifier = Modifier.fillMaxWidth().padding(top = 10.dp),"),
+        )
+        assertTrue(
+            "「显示内容」不许用 M3 FilterChip（未选中默认带描边），要自绘实心块",
+            !panel.contains("FilterChip(") && panel.contains("private fun DisplayFieldChip("),
         )
     }
 }

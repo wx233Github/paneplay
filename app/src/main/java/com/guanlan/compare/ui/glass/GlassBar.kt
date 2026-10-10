@@ -62,6 +62,16 @@ internal val BottomBarHeight: Dp = 64.dp
 internal val BottomTipLift: Dp = BottomBarHeight + 24.dp
 
 /**
+ * 贴底提示的抬高量。**唯一判据**：玻璃（悬浮）档抬 [BottomTipLift]，
+ * MD3 停靠档只留 24dp（那时底栏在 Scaffold 底槽里、内容本来就在它上面）。
+ *
+ * ⚠ 首页与设置页**必须都走它** —— 两处各写各的条件就出现过「设置页提示比收藏提示高出一截」
+ * （设置页曾无条件抬 BottomTipLift ✗）。
+ */
+internal fun bottomTipOffset(style: BottomBarStyle, selecting: Boolean = false): Dp =
+    if (style.isGlass || selecting) BottomTipLift else 24.dp
+
+/**
  * 折射作用带（dp）= 高度的 25%（同胶囊工具栏 12/48、滑块条 10/40）。
  *
  * 🚫 不得照抄别处的绝对值：折射/模糊的观感正比于**占元素高度的比例**，
