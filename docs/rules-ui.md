@@ -71,7 +71,14 @@
 - **设置页是底栏的第四个目的地**（2026-10 用户拍板：要像其它底栏项一样"转过去"，不是独立界面）：覆盖层底边让出一个 `BottomBarHeight`，底栏**始终可见可点**；第 4 项按 `settingsOpen` 显示选中态、再点一次关闭；点其它 tab **先关设置**（否则页面换在覆盖层底下、用户看不到变化）；首页设置页**没有 `×`**（退出走底栏 tab 或系统返回），二级页的「←」保留；对比页顶栏的设置键**已撤**（设置只从首页进）。
 - **历史页 = 会话横条 + 播放记录长列表**（F 方案）：顶部横向会话卡（最多 `MaxStripSessions` 张 +「全部」）+ 下面 `HistoryVideoList`；**不得**再引入段切换器与滑动收起（会话是进入对比流程的唯一入口，不能被"切栏"藏起来）；「全部」开 `SessionListSheet` 复用同一套会话行（重命名/删除/撤销），空表也要保留「全部」入口（否则会话空态没有入口可到）。
 - **「显示范围 / 管理文件夹」是子界面**（整页 + 顶栏「←」，`FolderScopePage`），不是底部弹层；树形行复用视频库那一套（`TreeFolderRow` 的尾部插槽放勾选框：箭头管展开、行的其余部分管勾选）；整页必须自己注册 `BackHandler`（否则系统返回落到 Activity 默认 → 回桌面）。
-- **「显示方式」与「视频信息 / 媒体信息」都是整页**（2026-10 用户多次要求；参考实现里它们是**路由页**，不是弹层）：用**全屏 `Dialog`**（`usePlatformDefaultWidth = false`）承载 —— 只有窗口级承载才盖得住首页的顶栏与底栏；每页自带顶栏「← + 标题」与 `BackHandler`；视频信息那页右上角「更多信息」再进一层「媒体信息」页，返回**连关两层**。
+- **「显示方式」与「视频信息」是居中浮起的卡片**（共用件 `ui/glass/BottomPanel.kt`；照参考 Muiix `WindowDialog` 口径：外边距 **16dp**、宽度上限 **屏宽−32dp**、四角全圆、内容居中、内部滚动、点外/返回关闭、**不可拖**）。🚫 不得做成贴屏幕下沿的"托底窗"，也不得写死宽度上限（`widthIn(520.dp)` 那类会在宽屏再砍一刀，观感就是"两边间距太大"）。高度两档：显示方式**固定**（约七成屏高）、视频信息**自适应**（内容驱动、超上限才滚）。
+- **显示方式面板的选项除「显示内容」外一律均分铺满**（两项就各占一半；`distribute = true` 要求容器不是横向无限约束，故这些节**不得**再套 `ScrollFadeBox`）；「显示内容」用**标签块**（`FilterChip` + `FlowRow(maxItemsInEachRow = 3)`，自动换行、不滚动）。**「布局」只有一条**（视频与文件夹共用同一个设置，点一次两处一起变）。
+- **贴底提示必须避让悬浮底栏**：口径是唯一常量 `BottomTipLift = BottomBarHeight + 24.dp`（`ui/glass/GlassBar.kt`），首页与设置页的提示宿主都用它。底栏是**画在内容之上**的覆盖层，光靠内容区 padding 避不开。门：`bottomTipsLiftAboveTheFloatingBar`。
+- **底部导航栏支持横向拖动切 tab**（照参考 `FloatingBottomBar`）：拖动累计超过 56dp 切到相邻 tab。门：`capsuleBarSupportsHorizontalDragToSwitchTabs`。
+- **顶栏随滚动收起**：状态在首页级（`topBarCollapse`），顶栏按它裁高（`clipToBounds`），内容区用 `nestedScroll` 上报方向；减动效整条不动。门：`topBarCollapsesOnScroll`。
+- **设置页开着时首页顶栏必须让位**（`return@topBar`）——否则「视频 + 搜索/列表/⋮」会压在「设置」标题上方（真机图）。门：`settingsTakesOverTheTopBar`。
+- **下钻返回处理器只在首页是前台目的地时激活**（`pageActive`，宿主按 `appDestination == PROJECTS` 传真实值）：官方口径要求返回处理器的作用域绑当前目的地，否则「从播放页回来」会被当成一次返回提交、把下钻态清掉。门：`drillBackHandlersAreScopedToTheActiveDestination`。
+- **「媒体信息」是整页**（2026-10 用户多次要求；参考实现里它们是**路由页**，不是弹层）：用**全屏 `Dialog`**（`usePlatformDefaultWidth = false`）承载 —— 只有窗口级承载才盖得住首页的顶栏与底栏；每页自带顶栏「← + 标题」与 `BackHandler`；视频信息那页右上角「更多信息」再进一层「媒体信息」页，返回**连关两层**。
 
 ## 组件复用与约束
 

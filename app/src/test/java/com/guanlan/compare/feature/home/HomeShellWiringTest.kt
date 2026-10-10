@@ -913,4 +913,25 @@ class HomeShellWiringTest {
                 src.contains("HomeTab.entries.getOrNull(activeTab.ordinal - 1)?.let(switchTab)"),
         )
     }
+
+    /** 顶栏**随滚动收起**（照参考实现的 `scrollBehavior`）：内容上滚顶出去、下滚露回来。 */
+    @Test
+    fun topBarCollapsesOnScroll() {
+        val src = stripComments(home)
+        assertTrue(
+            "顶栏必须按收起进度裁高（只做透明度或位移都不算收起）",
+            src.contains("height(TopBarHeight * (1f - topBarCollapse.value))") &&
+                src.contains("clipToBounds()"),
+        )
+        assertTrue(
+            "内容区必须通过 nestedScroll 上报滚动方向（挂在内容的祖先上；" +
+                "挂在顶栏自己身上收不到列表的滚动）",
+            src.contains("NestedScrollConnection") &&
+                src.contains("topBarCollapseScope.launch { topBarCollapse.snapTo(next) }"),
+        )
+        assertTrue(
+            "减动效时必须整条不动（项目纪律：减动效一律瞬切/snap，不许半动）",
+            src.contains("if (topBarReducedMotion) return"),
+        )
+    }
 }
