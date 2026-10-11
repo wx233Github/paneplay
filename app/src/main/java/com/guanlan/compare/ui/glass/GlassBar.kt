@@ -11,6 +11,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -141,6 +145,18 @@ internal fun GlassCapsuleBar(
     modifier: Modifier = Modifier,
     surfaceColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     contentPadding: PaddingValues = PaddingValues(horizontal = 8.dp),
+    /**
+     * **共享药丸**：返回选中块中心的位置（0..1，按栏宽比例），由调用方持有动画。
+     *
+     * 为什么用「比例 + `drawBehind`」而不是再摆一个 `Box`：这样**完全不改布局**
+     * （Row 的 `weight` 分配、玻璃表面、内边距一律不动），只在绘制阶段画一枚圆角块，
+     * 而且是在**内容之下、表面之上**（`drawBehind` 的语义正是如此）。
+     * 传 null = 不要药丸（M3 `NavigationBar` 档自己就有官方选中指示器，不走这里）。
+     */
+    pillFraction: (() -> Float)? = null,
+    /** 药丸宽度占栏宽的比例（= 1/项数）。 */
+    pillWidthFraction: Float = 0f,
+    pillColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -152,6 +168,21 @@ internal fun GlassCapsuleBar(
                 shape = RoundedCornerShape(percent = 50),
                 surfaceColor = surfaceColor,
             )
+            // 药丸：drawBehind 画在**内容之下、表面之上**（玻璃档原来靠各项自己的选中底片，
+            // 那样"跟手拖动"就没法做成一块连续的块 —— 参考实现的 FloatingBottomBar 是一枚共享块）
+            .drawBehind {
+                val fraction = pillFraction?.invoke() ?: return@drawBehind
+                if (pillWidthFraction <= 0f) return@drawBehind
+                val padY = 8.dp.toPx()
+                val w = size.width * pillWidthFraction
+                val left = (size.width * fraction - w / 2f).coerceIn(0f, (size.width - w).coerceAtLeast(0f))
+                drawRoundRect(
+                    color = pillColor,
+                    topLeft = Offset(left, padY),
+                    size = Size(w, size.height - padY * 2),
+                    cornerRadius = CornerRadius((size.height - padY * 2) / 2f),
+                )
+            }
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,

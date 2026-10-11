@@ -62,6 +62,12 @@ private val UndoTipLiftSpec: FiniteAnimationSpec<IntOffset> =
  * 只做**淡**、不做位移：这几处切换没有「从哪来」的方向语义（它们不是层级进出），加位移反倒会让人
  * 以为页面在跳。层级进出（文件夹下钻）另有方向感过渡，不用这一枚。
  */
+/**
+ * 底栏**共享药丸**落位规格（照参考实现 `FloatingBottomBar` 的 `spring(1f, 300f, 0.5f)`）。
+ * 拖动中跟手用 `snapTo`（不能用弹簧，会拖不动），只有松手落位和外部切 tab 才用它。
+ */
+internal val BarPillSpring = spring<Float>(dampingRatio = 1f, stiffness = 300f)
+
 internal val ContentSwitchFadeSpec: FiniteAnimationSpec<Float> = tween(durationMillis = 180)
 
 /**

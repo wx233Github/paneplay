@@ -87,6 +87,7 @@ import com.guanlan.compare.ui.theme.BarPillScaleSpec
 import com.guanlan.compare.ui.theme.BarPillSelectedScale
 import com.guanlan.compare.ui.theme.BarPillSlideDistance
 import com.guanlan.compare.ui.theme.BarPillSlideSpec
+import com.guanlan.compare.ui.theme.BarPillSpring
 import com.guanlan.compare.ui.theme.BarSelectedColorSpec
 import com.guanlan.compare.ui.theme.rememberContentShiftSpec
 import com.guanlan.compare.ui.theme.rememberContentSwitchSpec
@@ -123,6 +124,7 @@ import com.guanlan.compare.ui.glass.barGlassRecorder
 import com.guanlan.compare.ui.glass.rememberBarBackdrop
 import com.guanlan.compare.ui.videoinfo.VideoInfoSheet
 import com.guanlan.compare.ui.theme.TopLevelSnackbarHost
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -529,26 +531,45 @@ fun HomeScreen(
                     onStart = { onStartComparison(selectedVideos) },
                                     )
             } else {
+                // ★ **共享药丸**（照参考 `FloatingBottomBar`）：一枚块**跟手移动**、松手**弹簧落位**。
+                // 为什么不是各项自画底片：那样只能做"从某侧滑入"、没法跟手 —— 参考实现是一枚共享块。
+                val pillCount = HomeTab.entries.size + 1   // 3 个 tab + 设置
+                val pillTarget =
+                    if (settingsOpen) HomeTab.entries.size.toFloat() else activeTab.ordinal.toFloat()
+                val pillIndex = remember { Animatable(pillTarget) }
+                val pillScope = rememberCoroutineScope()
+                val pillReducedMotion = rememberReducedMotion()
+                LaunchedEffect(pillTarget) {
+                    if (pillReducedMotion) pillIndex.snapTo(pillTarget)
+                    else pillIndex.animateTo(pillTarget, BarPillSpring)
+                }
                 GlassCapsuleBar(
                     style = bottomBarStyle,
                     backdrop = barBackdrop,
-                    // 参考实现（only_player 的 FloatingBottomBar）的核心交互之一是**在底栏上横向拖动切换**。
-                    // 这里落这一半：拖动累计超过阈值就切到相邻 tab，并清零重新计数（弹簧落位由各项动画承担）。
-                    modifier = Modifier.pointerInput(activeTab) {
-                        var acc = 0f
-                        val threshold = 56.dp.toPx()
+                    pillFraction = { (pillIndex.value + 0.5f) / pillCount },
+                    pillWidthFraction = 1f / pillCount,
+                    // 拖动 = 药丸**跟手**移动（snapTo，不能用弹簧，否则拖不动）；
+                    // 松手 = 落到最近一项 + 弹簧落位 + 真的切过去（落到设置那项就开设置）。
+                    modifier = Modifier.pointerInput(pillCount) {
                         detectHorizontalDragGestures(
-                            onDragStart = { acc = 0f },
-                            onDragEnd = { acc = 0f },
-                            onDragCancel = { acc = 0f },
+                            onDragEnd = {
+                                val landed = pillIndex.value.roundToInt().coerceIn(0, pillCount - 1)
+                                pillScope.launch { pillIndex.animateTo(landed.toFloat(), BarPillSpring) }
+                                if (landed == HomeTab.entries.size) onOpenSettings()
+                                else HomeTab.entries.getOrNull(landed)?.let(switchTab)
+                            },
+                            onDragCancel = {
+                                pillScope.launch { pillIndex.animateTo(pillTarget, BarPillSpring) }
+                            },
                         ) { _, dragAmount ->
-                            acc += dragAmount
-                            if (acc >= threshold) {
-                                acc = 0f
-                                HomeTab.entries.getOrNull(activeTab.ordinal + 1)?.let(switchTab)
-                            } else if (acc <= -threshold) {
-                                acc = 0f
-                                HomeTab.entries.getOrNull(activeTab.ordinal - 1)?.let(switchTab)
+                            val itemPx = size.width.toFloat() / pillCount
+                            if (itemPx > 0f) {
+                                pillScope.launch {
+                                    pillIndex.snapTo(
+                                        (pillIndex.value + dragAmount / itemPx)
+                                            .coerceIn(0f, pillCount - 1f),
+                                    )
+                                }
                             }
                         }
                     },
@@ -556,6 +577,7 @@ fun HomeScreen(
                                     ) {
                     HomeTab.entries.forEach { tab ->
                         CapsuleBarItem(
+                            showOwnPill = false,
                             icon = tab.icon,
                             label = tab.bottomBarLabel,
                             // 设置页是当前目的地时，tab 不得同时显示选中（否则底栏亮两项）
@@ -569,6 +591,7 @@ fun HomeScreen(
                     }
                     // 与停靠档同一个第 4 项：设置是动作，永不选中
                     CapsuleBarItem(
+                        showOwnPill = false,
                         icon = Icons.Default.Settings,
                         label = "设置",
                         // 设置改成底栏目的地后**要显示选中态**（它是"转到这一页"，不再是纯动作）
@@ -726,6 +749,13 @@ private fun RowScope.CapsuleBarItem(
      * 却只要每个 item 自己一个 `Animatable`。
      */
     slideFrom: Float = 1f,
+    /**
+     * 是否由**本项自己**画选中底片。
+     *
+     * 玻璃档改成**整条栏一枚共享药丸**（能跟手拖动、松手弹簧落位，照参考 `FloatingBottomBar`）
+     * 之后，各项自己的底片必须让位 —— 否则同屏两块。M3 `NavigationBar` 档不受影响（它不走这里）。
+     */
+    showOwnPill: Boolean = true,
 ) {
     val reducedMotion = rememberReducedMotion()
     val labelColor by animateColorAsState(
@@ -735,7 +765,8 @@ private fun RowScope.CapsuleBarItem(
         label = "barItemLabelColor",
     )
     val pillColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        targetValue = if (selected && showOwnPill) MaterialTheme.colorScheme.primaryContainer
+        else Color.Transparent,
         animationSpec = if (reducedMotion) snap() else BarSelectedColorSpec,
         label = "barItemPillColor",
     )

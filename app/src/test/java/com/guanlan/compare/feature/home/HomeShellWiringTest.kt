@@ -915,9 +915,10 @@ class HomeShellWiringTest {
         val src = stripComments(home)
         assertTrue(
             "胶囊底栏必须接横向拖动、越阈值切到相邻 tab",
-            src.contains("detectHorizontalDragGestures(") &&
-                src.contains("HomeTab.entries.getOrNull(activeTab.ordinal + 1)?.let(switchTab)") &&
-                src.contains("HomeTab.entries.getOrNull(activeTab.ordinal - 1)?.let(switchTab)"),
+            // 现在是**共享药丸**：跟手 snapTo + 松手 spring 落位 + 落到哪项切哪项
+            src.contains("pillIndex.snapTo(") &&
+                src.contains("pillIndex.animateTo(landed.toFloat(), BarPillSpring)") &&
+                src.contains("HomeTab.entries.getOrNull(landed)?.let(switchTab)"),
         )
     }
 
@@ -1132,6 +1133,36 @@ class HomeShellWiringTest {
         assertTrue(
             "「对比会话」表头不许再写 top = 8.dp（否则比「视频」tab 首条内容低一倍）",
             !src.contains("Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),"),
+        )
+    }
+
+    /** **底栏共享药丸**（照参考 `FloatingBottomBar`）：一枚块在整条栏里跟手移动、松手弹簧落位。 */
+    @Test
+    fun bottomBarPillIsSharedAndFollowsTheFinger() {
+        val src = stripComments(home)
+        assertTrue(
+            "药丸必须由整条栏画（pillFraction/pillWidthFraction），且两处调用点都让位",
+            src.contains("pillFraction = { (pillIndex.value + 0.5f) / pillCount }") &&
+                src.contains("pillWidthFraction = 1f / pillCount") &&
+                (src.split("showOwnPill = false,").size - 1) == 2,
+        )
+        assertTrue(
+            "拖动中必须 snapTo（弹簧会拖不动）；落位与外部切 tab 才走 BarPillSpring",
+            src.contains("pillIndex.snapTo(") &&
+                src.contains("pillIndex.animateTo(pillTarget, BarPillSpring)") &&
+                src.contains("pillIndex.animateTo(landed.toFloat(), BarPillSpring)"),
+        )
+        val bar = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/glass/GlassBar.kt").readText(),
+        )
+        assertTrue(
+            "药丸必须画在内容之下且不改布局（drawBehind）",
+            bar.contains(".drawBehind {") && bar.contains("pillFraction: (() -> Float)? = null"),
+        )
+        assertTrue(
+            "弹簧规格必须在 Motion.kt（规格唯一真源）",
+            File("src/main/java/com/guanlan/compare/ui/theme/Motion.kt").readText()
+                .contains("internal val BarPillSpring = spring<Float>(dampingRatio = 1f, stiffness = 300f)"),
         )
     }
 }
