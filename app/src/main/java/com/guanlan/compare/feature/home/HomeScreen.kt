@@ -244,12 +244,6 @@ fun HomeScreen(
     // 「全部会话」不是弹窗（用户报：Dialog 像盖了一层、状态栏被压暗）——页面在历史 tab 内渲染，
     // 这里只收它的可见性，用来让顶栏让位（页面自带 ← + 标题）。
     var allSessionsVisible by remember { mutableStateOf(false) }
-    // 顶栏随滚动收起（照参考实现的 `scrollBehavior`）：0 = 展开、1 = 收起。
-    // 状态放在首页级是因为：**上报滚动的是内容区的列表**，而顶栏只是消费者 ——
-    // 两者不在同一层，`nestedScroll` 必须挂在内容的祖先上。
-    val topBarCollapse = remember { androidx.compose.animation.core.Animatable(0f) }
-    val topBarCollapseScope = rememberCoroutineScope()
-    val topBarReducedMotion = rememberReducedMotion()
     val scope = rememberCoroutineScope()
 
     val toggleSelection: (LibraryVideo) -> Unit = { video ->
@@ -320,12 +314,6 @@ fun HomeScreen(
                 // 「视频 + 搜索/列表/⋮」不许留在画面上（真机图 28091 就是它压在「设置」标题上方）。
                 // 「全部会话」也有自己的顶栏（← + 标题）：它开着时首页顶栏同样让位
                 if (settingsOpen || allSessionsVisible) return@topBar
-                // 随滚动收起：往上滚把它顶出去，往下滚把它露回来（减动效时整条不动）。
-                androidx.compose.foundation.layout.Box(
-                    Modifier
-                        .height(TopBarHeight * (1f - topBarCollapse.value))
-                        .clipToBounds(),
-                ) {
                 // ⑩-3：三形态之间淡入淡出。`Crossfade` 只能吃一个 targetState，
                 // 所以条件先收成枚举，这里按枚举分派。
                 Crossfade(
@@ -408,7 +396,6 @@ fun HomeScreen(
                     }
                 }
                 }
-                }
 
             },
             bottomBar = {
@@ -445,28 +432,7 @@ fun HomeScreen(
                     // 采样源挂在**内容区**（底栏的兄弟节点）：挂到底栏自己身上会自采样
                     .barGlassRecorder(bottomBarStyle, barBackdrop),
             ) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .nestedScroll(
-                            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-                                override fun onPreScroll(
-                                    available: androidx.compose.ui.geometry.Offset,
-                                    source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
-                                ): androidx.compose.ui.geometry.Offset {
-                                    if (topBarReducedMotion) return androidx.compose.ui.geometry.Offset.Zero
-                                    val dy = available.y
-                                    if (dy != 0f) {
-                                        val next = (topBarCollapse.value + dy / TopBarCollapseTravelPx)
-                                            .coerceIn(0f, 1f)
-                                        topBarCollapseScope.launch { topBarCollapse.snapTo(next) }
-                                    }
-                                    // 只观察，不消费：列表照常滚
-                                    return androidx.compose.ui.geometry.Offset.Zero
-                                }
-                            },
-                        ),
-                ) {
+                Box(Modifier.fillMaxSize()) {
                     // 设置是底栏的目的地之一：开着时内容区给它，底栏照常显示
                     //（`if/else` 而不是叠加：两者不共存，也没有"半透明叠着"的中间态）
                     if (settingsOpen) {
@@ -645,12 +611,6 @@ private fun exceedsSelectionLimit(current: List<String>, candidate: String): Boo
  * 系统栏那一份内边距已由 `Scaffold` 的 `contentWindowInsets` 处理，这里**不再叠加**。
  */
 private val FloatingBarReserve = BottomBarHeight + 32.dp
-
-/** 顶栏展开时的自然高度（收起动画的基准）。 */
-private val TopBarHeight = 64.dp
-
-/** 顶栏收起所需的滚动行程（px）：越大越"钝"，越小越敏感。 */
-private const val TopBarCollapseTravelPx = 220f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1104,7 +1064,9 @@ private fun ProjectRow(
             ),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                // 左右 12dp 与收藏页的行**同一份**（列表本身的 libraryContentPadding 也是 12dp，
+                // 两处相加才等于收藏页的 24dp；少了这一层就会比收藏页各少 12dp —— 用户报过）
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {

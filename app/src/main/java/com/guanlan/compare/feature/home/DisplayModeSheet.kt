@@ -132,7 +132,8 @@ internal fun DisplayModeSheet(
                         label = field.label,
                         selected = field in state.displayFields,
                         onClick = { callbacks.onDisplayFieldsChange(toggleDisplayField(state, field)) },
-                        modifier = Modifier.weight(1f),
+                        // ⚠ 不给 weight：均分会让「视频标题」这类长标签被省略号截掉（用户报「标签不能缩略」）。
+                        // 标签按内容宽排，每行最多 3 个，排不下就换行。
                     )
                 }
             }
