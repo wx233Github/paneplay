@@ -64,7 +64,8 @@ import androidx.compose.ui.window.DialogProperties
  */
 @Composable
 internal fun BottomPanel(
-    title: String,
+    /** 面板标题；传 null 表示不要标题（如「视频信息」：那行文件名本身就是标题）。 */
+    title: String?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     fixedHeight: Dp? = null,
@@ -126,24 +127,20 @@ internal fun BottomPanel(
                     },
             ) {
                 Column(Modifier.fillMaxWidth()) {
-                    // 手柄只是"这是个可关闭的面板"的视觉提示，**不接拖拽**（拖不走）
-                    Box(
-                        Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(top = 10.dp, bottom = 6.dp)
-                            .size(width = 32.dp, height = 4.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
-                    )
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleMedium,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
+                    // ⚠ 这里曾经有一个 32×4dp 的"拖拽把手"（底部弹层时代的遗留 ✗）：
+                    // 它不接拖动、却暗示"可以往下拉关"，而本面板是**居中浮起卡片**、关闭方式是
+                    // 点外面/返回键 —— 用户问「这个横条是干什么的」，答案就是"没用"，故删除。
+                    if (title != null) {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                    }
                     Column(
                         Modifier
                             .fillMaxWidth()

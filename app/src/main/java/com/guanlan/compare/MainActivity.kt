@@ -3061,7 +3061,9 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         ) {
                     SettingsScreen(
                                             // 与首页同一个判据函数：两处提示高度必须一致
-                                            snackbarBottomOffset = com.guanlan.compare.ui.glass.bottomTipOffset(bottomBarStyle),
+                                            snackbarBottomOffset = com.guanlan.compare.ui.glass.bottomTipOffset(),
+                                            // 悬浮档底栏不占布局位：设置页滚动内容也要留出它（滑到底不被胶囊压住）
+                                            contentBottomInset = if (bottomBarStyle.isGlass) com.guanlan.compare.ui.glass.FloatingBarReserve else androidx.compose.ui.unit.Dp(0f),
                                             onOpenToolbarEditor = { toolbarEditorOpen = true },
                                             // 34：媒体库组里的两个入口（弹窗本体就在上面）
                                             onOpenScope = { folderScopeSheet = FolderScopeKind.INCLUDED },

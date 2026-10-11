@@ -211,6 +211,11 @@ fun SettingsScreen(
      * 于是停靠档下它比首页的收藏提示高出一截（用户报「两处高度要统一」）。
      */
     snackbarBottomOffset: androidx.compose.ui.unit.Dp = 24.dp,
+    /**
+     * 悬浮（玻璃）底栏的**内容底部预留**：底栏不占布局位、浮在内容之上，
+     * 不留这一截就会出现"滑到底最后一条仍被胶囊压住"（用户报障）。停靠档传 0。
+     */
+    contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     // 位置轮询降频门控（见 SettingsVisibility 注释）：挂在最外层，切子页不撤销
     DisposableEffect(Unit) {
@@ -346,6 +351,7 @@ fun SettingsScreen(
             Modifier
         }
         SettingsLayer(
+            contentBottomInset = contentBottomInset,
             title = "设置",
             modifier = homeShift,
         ) {
@@ -411,6 +417,7 @@ fun SettingsScreen(
         }
         currentGroup?.let { group ->
             SettingsLayer(
+                contentBottomInset = contentBottomInset,
                 title = group.title,
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                 iconDescription = "返回设置",
@@ -500,6 +507,8 @@ private fun SettingsLayer(
     modifier: Modifier = Modifier,
     /** 轻提示宿主（「开始记录」这类只告知一句的反馈走这里，不用弹窗）。 */
     snackbarHost: @Composable () -> Unit = {},
+    /** 悬浮底栏的内容底部预留（见 [SettingsScreen] 的同名参数说明）。 */
+    contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
     Scaffold(
@@ -534,7 +543,9 @@ private fun SettingsLayer(
                 Modifier
                     .fillMaxHeight()
                     .width((LocalConfiguration.current.screenWidthDp - 24).dp.coerceAtMost(640.dp))
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    // 悬浮底栏不占布局位：不留这一截，滚到底最后一条仍被胶囊压住
+                    .padding(bottom = contentBottomInset),
             ) {
                 content()
                 Spacer(Modifier.height(24.dp))

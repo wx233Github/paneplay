@@ -86,10 +86,10 @@ class PlayerMoreMenuTest {
         // 而不是片名本身 —— 后者会撞上「找到 3 个节点」
         composeRule.onNodeWithText("文件名").assertIsDisplayed()
         // 菜单必须已经关掉：两层弹层叠着会互相抢返回键
-        // 面板页的顶栏标题现在也叫「视频信息」，所以判据从「不存在」改成「**恰好一处**」：
-        // 菜单关掉、只剩面板那一处就是原来的意思（叠加会出现两处）。
+        // 面板**不再显示**「视频信息」标题（用户要求：下面那行片名本身就是标题）→
+        // 这五个字现在**只**出现在菜单项上，所以「恰好 0 处」= 菜单确实已经关掉（叠加会出现 1 处）。
         assertEquals(
-            1,
+            0,
             composeRule.onAllNodesWithText("视频信息").fetchSemanticsNodes().size,
         )
         // 播放器为 null 且没有元数据 → 落到失败态文案，而不是画一片空白

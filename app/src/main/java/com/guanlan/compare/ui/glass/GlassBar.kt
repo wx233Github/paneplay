@@ -62,14 +62,23 @@ internal val BottomBarHeight: Dp = 64.dp
 internal val BottomTipLift: Dp = BottomBarHeight + 24.dp
 
 /**
- * 贴底提示的抬高量。**唯一判据**：玻璃（悬浮）档抬 [BottomTipLift]，
- * MD3 停靠档只留 24dp（那时底栏在 Scaffold 底槽里、内容本来就在它上面）。
+ * 贴底提示的抬高量：**一律** [BottomTipLift]（不分底栏档、不分页）。
  *
- * ⚠ 首页与设置页**必须都走它** —— 两处各写各的条件就出现过「设置页提示比收藏提示高出一截」
- * （设置页曾无条件抬 BottomTipLift ✗）。
+ * ⚠ 为什么不分档：提示宿主 `TopLevelSnackbarHost` 是 **Popup（独立窗口）**，锚在**窗口底部**，
+ * **不在** Scaffold 的内容区里 —— 所以"停靠档内容本来就在底栏之上、只要 24dp"这个假设不成立 ✗。
+ * 曾经按档分过（玻璃 88 / 停靠 24），后果就是停靠档的收藏提示**正好压在底栏上**（用户报障），
+ * 且与设置页（88）**高度不一致**。选择态的选择栏与底栏同高，故也不需要另加。
  */
-internal fun bottomTipOffset(style: BottomBarStyle, selecting: Boolean = false): Dp =
-    if (style.isGlass || selecting) BottomTipLift else 24.dp
+internal fun bottomTipOffset(): Dp = BottomTipLift
+
+/**
+ * **悬浮档内容区要预留的高度**（底栏高 + 32dp）。
+ *
+ * 玻璃/悬浮档的底栏**不占布局位**（浮在内容之上），所以凡是「滚到底还要能看见最后一条」的
+ * 滚动内容都必须留出它 —— 首页三个 tab 的列表用它，**设置页的滚动内容也要用它**
+ * （用户报「玻璃栏时滑到底，最后一条被胶囊压住」）。
+ */
+internal val FloatingBarReserve: Dp = BottomBarHeight + 32.dp
 
 /**
  * 折射作用带（dp）= 高度的 25%（同胶囊工具栏 12/48、滑块条 10/40）。

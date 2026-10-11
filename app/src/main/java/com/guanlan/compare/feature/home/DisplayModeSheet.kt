@@ -235,7 +235,7 @@ private fun DisplayChipSection(
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            maxItemsInEachRow = 3,
+            // 不写死每行几个（用户要求自适应）：按标签实际宽度能放几个放几个
             content = content,
         )
     }

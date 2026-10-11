@@ -104,7 +104,8 @@ internal fun VideoInfoSheet(video: LibraryVideo, onDismiss: () -> Unit) {
 
 /** 列表侧的文件段字段（面板与独立页共用一份，免得加字段时漏一处）。 */
 internal fun libraryVideoFileRows(video: LibraryVideo): List<Pair<String, String?>> = listOf(
-    "文件名" to video.displayName,
+    // 不列「文件名」：与上方大标题（同样是文件名）重复、「位置」里也含文件名
+    //（用户报「视频名称出现三次」）→ 删掉后名字只剩「大标题 + 路径」两处。
     "位置" to (video.filePath ?: video.folderPath.ifEmpty { LibraryFolderPath.ROOT_NAME }),
     "大小" to DisplayFormat.size(video.sizeBytes),
     "时长" to DisplayFormat.duration(video.durationMs),
@@ -134,7 +135,8 @@ internal fun VideoInfoSheetContent(
     onOpenDetail: (() -> Unit)? = null,
 ) {
         BottomPanel(
-        title = "视频信息",
+        // 不显示「视频信息」标题：下面那行文件名本身就是标题（用户要求）
+        title = null,
         onDismiss = onDismiss,
     ) {
         InfoBody(
@@ -190,7 +192,8 @@ internal fun PlayerVideoInfoSheetContent(
         return
     }
         BottomPanel(
-        title = "视频信息",
+        // 不显示「视频信息」标题：下面那行文件名本身就是标题（用户要求）
+        title = null,
         onDismiss = onDismiss,
     ) {
         InfoBody(

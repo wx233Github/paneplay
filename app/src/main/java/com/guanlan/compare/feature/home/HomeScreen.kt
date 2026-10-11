@@ -82,6 +82,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import com.guanlan.compare.ui.glass.BottomTipLift
+import com.guanlan.compare.ui.glass.FloatingBarReserve
 import com.guanlan.compare.ui.theme.BarPillScaleSpec
 import com.guanlan.compare.ui.theme.BarPillSelectedScale
 import com.guanlan.compare.ui.theme.BarPillSlideDistance
@@ -591,7 +592,7 @@ fun HomeScreen(
             // 非选择态的提示重新压回底栏上（真机图一：收藏后已退出选择态，提示又挡住底栏）。
             // 与设置页同一个常量：只要悬浮底栏在场就抬（选择态再多抬选择栏高度）
             // 与设置页共用同一个判据函数（不要各写各的条件 —— 两处不一致过一次）
-            bottomOffset = com.guanlan.compare.ui.glass.bottomTipOffset(bottomBarStyle, selecting),
+            bottomOffset = com.guanlan.compare.ui.glass.bottomTipOffset(),
         )
     }
 }
@@ -610,7 +611,7 @@ private fun exceedsSelectionLimit(current: List<String>, candidate: String): Boo
  * 在半空截断，底栏底下只剩页面背景，玻璃看着就是不透明浅色板（真机报障「透不出下层内容」）。
  * 系统栏那一份内边距已由 `Scaffold` 的 `contentWindowInsets` 处理，这里**不再叠加**。
  */
-private val FloatingBarReserve = BottomBarHeight + 32.dp
+// 预留量已移入 `ui/glass/GlassBar.kt`（设置页也要用同一份，见那里的说明）
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -886,7 +887,9 @@ private fun SessionsStrip(
     //（门 emptySessionSectionDrawsItsOwnHint 走的就是「点全部 → 看到还没有对比会话」这条路）。
     Column {
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
+            // top 归零：页面本身已经有 8dp 顶部内边距，这里再叠一层会让「对比会话」比
+            // 「视频」tab 的首条内容低一倍（用户报「会话对比标题离主标题过远」）
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

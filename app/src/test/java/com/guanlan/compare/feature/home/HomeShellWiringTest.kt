@@ -89,8 +89,10 @@ class HomeShellWiringTest {
             home.contains("val contentBottomInset = if (floatingBar) FloatingBarReserve else 0.dp"),
         )
         assertTrue(
-            "留白高度必须由胶囊高度算出（写死数字会在胶囊改高后错位）",
-            home.contains("BottomBarHeight +"),
+            "留白高度必须由胶囊高度算出（写死数字会在胶囊改高后错位）；" +
+                "定义已移到共用件 ui/glass/GlassBar.kt（设置页也要用同一份）",
+            File("src/main/java/com/guanlan/compare/ui/glass/GlassBar.kt").readText()
+                .contains("internal val FloatingBarReserve: Dp = BottomBarHeight + 32.dp"),
         )
         assertTrue(
             "两个 tab 都要拿到预留（漏一个，那个 tab 的最后一项就被底栏盖住点不到）",
@@ -586,7 +588,7 @@ class HomeShellWiringTest {
         assertTrue(
             "悬浮档底栏浮在内容之上、不占布局位：只看 selecting 会让普通浏览时的提示重新压住底栏" +
                 "（现由共用判据 bottomTipOffset(style, selecting) 承担，两页共用）",
-            stripComments(home).contains("ui.glass.bottomTipOffset(bottomBarStyle, selecting)"),
+            stripComments(home).contains("ui.glass.bottomTipOffset()"),
         )
     }
 
@@ -889,7 +891,7 @@ class HomeShellWiringTest {
         assertTrue(
             "抬高量与判据必须是**一处**：BottomTipLift + bottomTipOffset(style, selecting)",
             bar.contains("internal val BottomTipLift: Dp = BottomBarHeight + 24.dp") &&
-                bar.contains("internal fun bottomTipOffset(style: BottomBarStyle, selecting: Boolean = false): Dp ="),
+                bar.contains("internal fun bottomTipOffset(): Dp = BottomTipLift"),
         )
         listOf(
             "feature/home/HomeScreen.kt",
@@ -901,7 +903,7 @@ class HomeShellWiringTest {
                 // 必须是宿主组件收这个量（现在是共用 TopLevelSnackbarHost 的 bottomOffset）
                 src.contains("bottomOffset = snackbarBottomOffset")
             } else {
-                src.contains("ui.glass.bottomTipOffset(bottomBarStyle, selecting)")
+                src.contains("ui.glass.bottomTipOffset()")
             }
             assertTrue("$rel 的贴底提示必须走共用的 bottomTipOffset 判据（两处不一致过一次）", ok)
         }
@@ -1056,6 +1058,80 @@ class HomeShellWiringTest {
         assertTrue(
             "showAllSessions 必须用 rememberSaveable（remember 会在返回时被重建 → 落回历史页）",
             src.contains("var showAllSessions by rememberSaveable { mutableStateOf(false) }"),
+        )
+    }
+
+    /** **贴底提示在两档底栏下抬高量必须相同**（Popup 锚窗口底，不分档）。 */
+    @Test
+    fun tipsAreLiftedTheSameInEveryBarTier() {
+        val bar = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/glass/GlassBar.kt").readText(),
+        )
+        assertTrue(
+            "抬高量必须与底栏档无关（曾经按档分：玻璃 88 / 停靠 24 → 停靠档提示正好压在底栏上）",
+            bar.contains("internal fun bottomTipOffset(): Dp = BottomTipLift"),
+        )
+    }
+
+    /** **面板没有拖拽把手**（那是底部弹层时代的遗留，本面板是居中卡片、点外/返回关闭）。 */
+    @Test
+    fun panelsHaveNoDragHandle() {
+        val panel = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/glass/BottomPanel.kt").readText(),
+        )
+        assertTrue(
+            "面板里不许再有 32×4dp 的「把手」",
+            !panel.contains("size(width = 32.dp, height = 4.dp)"),
+        )
+        assertTrue("标题必须可空（视频信息面板不显示标题）", panel.contains("title: String?,"))
+    }
+
+    /** **视频信息里文件名只出现两次**（大标题 + 路径）。 */
+    @Test
+    fun videoInfoNameAppearsOnlyTwice() {
+        val info = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/videoinfo/VideoInfoSheet.kt").readText(),
+        )
+        assertTrue(
+            "不许再列「文件名」行（与大标题重复）；也不许再显示「视频信息」标题",
+            !info.contains("\"文件名\" to video.displayName") && info.contains("title = null,"),
+        )
+    }
+
+    /** 「显示内容」标签**自适应换行**：不写死每行几个。 */
+    @Test
+    fun displayFieldChipsWrapAdaptively() {
+        val sheet = stripComments(
+            File("src/main/java/com/guanlan/compare/feature/home/DisplayModeSheet.kt").readText(),
+        )
+        assertTrue("不许写死 maxItemsInEachRow（按标签实际宽度自适应）", !sheet.contains("maxItemsInEachRow"))
+    }
+
+    /** **设置页滚动内容也要给悬浮底栏留预留**（否则滑到底最后一条被胶囊压住）。 */
+    @Test
+    fun settingsContentReservesTheFloatingBar() {
+        val settings = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
+        )
+        assertTrue(
+            "设置页滚动容器必须 .padding(bottom = contentBottomInset)",
+            settings.contains(".padding(bottom = contentBottomInset)"),
+        )
+        val activity = stripComments(File("src/main/java/com/guanlan/compare/MainActivity.kt").readText())
+        assertTrue(
+            "宿主必须按底栏档传真实的预留量（玻璃档 = FloatingBarReserve，停靠档 0）",
+            activity.contains("contentBottomInset = if (bottomBarStyle.isGlass)") &&
+                activity.contains("FloatingBarReserve"),
+        )
+    }
+
+    /** 历史页表头**不再自带 top 内边距**（页面已有 8dp，再叠一倍就比「视频」tab 低）。 */
+    @Test
+    fun historyHeaderStartsWithTheSameTopInsetAsOtherTabs() {
+        val src = stripComments(home)
+        assertTrue(
+            "「对比会话」表头不许再写 top = 8.dp（否则比「视频」tab 首条内容低一倍）",
+            !src.contains("Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),"),
         )
     }
 }
