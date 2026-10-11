@@ -419,14 +419,13 @@ fun SettingsScreen(
                     animateSubPage(subProgress, subFling, 1f) { if (currentGroup == departure) currentGroup = null }
                 },
                 snackbarHost = {
-                    // 悬浮底栏画在内容之上：不抬这一下，「开始记录」这类提示会被它压住（真机图）。
-                    androidx.compose.foundation.layout.Box(
-                        androidx.compose.ui.Modifier.padding(bottom = snackbarBottomOffset),
-                    ) {
-                        androidx.compose.material3.SnackbarHost(settingsSnackbar) { data ->
-                            TopLevelSnackbarVisual(data)
-                        }
-                    }
+                    // 与首页**同一个宿主组件**（自绘 Popup 胶囊：宽度/形状/横滑甩掉/抬高量全部同源）。
+                    // 原来这里用的是原生 `SnackbarHost` → 通栏一条、位置也不同，
+                    // 用户报「「开始记录」与收藏提示不一样」，根因就在宿主不是同一个（用户给的图是对的）。
+                    TopLevelSnackbarHost(
+                        hostState = settingsSnackbar,
+                        bottomOffset = snackbarBottomOffset,
+                    )
                 },
                 modifier = subFlip
                     // 顶层要吞掉落在空白处的点击：底层的首页卡片就在同一位置，
@@ -505,10 +504,15 @@ private fun SettingsLayer(
 ) {
     Scaffold(
         modifier = modifier,
+        // ⚠ 宿主（首页 Scaffold）的内容区已经 `.padding(insets)` 吃过一次窗口 inset；
+        // 这里再吃一次会让整页（含标题）整体下移一个状态栏 —— 用户报「设置标题比别的 tab 低」。
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = snackbarHost,
         topBar = {
             TopAppBar(
+                // 同理：窗口 inset 由宿主统一吃，这里归零，标题才与首页各 tab 同高
+                windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
                 // 字重不在这里定：`Type.kt` 是唯一真源，titleLarge = 22sp/Bold。
                 title = { Text(title) },
                 navigationIcon = {

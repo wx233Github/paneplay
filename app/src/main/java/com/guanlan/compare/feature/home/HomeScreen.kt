@@ -816,7 +816,9 @@ private fun HistoryTab(
     // 会话是进入对比流程的**唯一入口**，所以它常驻第一屏、不随列表滚走。
     // 段切换器与它那套滑动收起机制**整块撤除**（顺带消掉了"两栏行语法不一致"的根源）。
     val videoListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-    var showAllSessions by remember { mutableStateOf(false) }
+    // `rememberSaveable`：从「全部会话」点进对比页、返回时要**回到这一页**（用户要求 3-乙）。
+    // 它住在历史 tab 内，而 tab 内容外面套着 `SaveableStateProvider(tab)`，故能跨页保住。
+    var showAllSessions by rememberSaveable { mutableStateOf(false) }
     // 上报给首页：页面开着时首页顶栏让位（否则「历史播放」会压在页面的 ← 标题上方）
     androidx.compose.runtime.LaunchedEffect(showAllSessions) {
         onAllSessionsVisibilityChange(showAllSessions)

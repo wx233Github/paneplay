@@ -166,13 +166,16 @@ private fun DisplayChoiceSection(
     Column(Modifier.padding(top = 8.dp)) {
         Text(
             title,
-            style = MaterialTheme.typography.bodyLarge,
+            // 14sp：照参考的 `subtitle` 字号（原来是 bodyLarge 16sp，观感偏大、显得松）
+            style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         ChoiceBlockGroup(
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             distribute = true,
             itemMinWidth = 72.dp,
+            // 只有这个面板用 40dp：更紧凑（照参考的观感），其它页面保持默认 44dp
+            itemMinHeight = 40.dp,
             content = content,
         )
     }
@@ -224,7 +227,8 @@ private fun DisplayChipSection(
     Column(Modifier.padding(top = 8.dp)) {
         Text(
             title,
-            style = MaterialTheme.typography.bodyLarge,
+            // 14sp：照参考的 `subtitle` 字号（原来是 bodyLarge 16sp，观感偏大、显得松）
+            style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         androidx.compose.foundation.layout.FlowRow(

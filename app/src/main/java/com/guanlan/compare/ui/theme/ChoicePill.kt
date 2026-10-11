@@ -184,6 +184,12 @@ fun ChoiceBlockGroup(
     /** 放进横向滚动容器时必须传 false（无限宽约束下 weight 恒为 0）。 */
     distribute: Boolean = true,
     itemMinWidth: Dp = 64.dp,
+    /**
+     * 槽内每个选项的**最小高度**。默认 44dp（M3 最小触控）—— 只有「显示方式」面板传 40dp
+     * （照参考更紧凑的观感），其余页面一律走默认值，别在别处改这个数。
+     * ⚠ 收起时用 `heightIn`（不是 `height`）：200% 字阶下固定高度会把标签裁掉半行。
+     */
+    itemMinHeight: Dp = 44.dp,
     content: @Composable ChoiceBlockGroupScope.() -> Unit,
 ) {
     // **一整条槽**（参考实现的形态，2026-10 用户要求照它做）：
@@ -200,7 +206,7 @@ fun ChoiceBlockGroup(
             horizontalArrangement = Arrangement.spacedBy(spacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ChoiceBlockGroupScope(this, distribute, itemMinWidth).content()
+            ChoiceBlockGroupScope(this, distribute, itemMinWidth, itemMinHeight).content()
         }
     }
 }
@@ -210,6 +216,7 @@ class ChoiceBlockGroupScope internal constructor(
     private val row: RowScope,
     private val distribute: Boolean,
     private val itemMinWidth: Dp,
+    private val itemMinHeight: Dp,
 ) {
     @Composable
     fun ChoiceBlock(
@@ -232,7 +239,7 @@ class ChoiceBlockGroupScope internal constructor(
                 .alpha(if (enabled) 1f else 0.38f)
                 .defaultMinSize(minWidth = itemMinWidth)
                 // heightIn 而不是 height：200% 字阶下固定高度会把标签裁掉半行
-                .heightIn(min = 44.dp)
+                .heightIn(min = itemMinHeight)
                 .clip(MaterialTheme.shapes.medium)
                 .background(
                     // 选中块比槽亮一档（凸起感）；未选中完全透明 —— 槽色直接透出来，

@@ -159,7 +159,10 @@ internal fun BottomPanel(
                                 },
                             )
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp)
+                            // ⚠ 内容区**不再叠水平内边距**（原来是 20dp）：参考 `AppDialog` 的卡片
+                            // 只有外边距 16dp、内容直接铺到卡片边，由各节自己的留白决定观感。
+                            // 叠了之后每边 = 16 + 20 = 36dp，内容被明显收窄（用户报「离边框太远、
+                            // 排版不能横向拉长」）。两个面板共用本组件，改这里即两处一起对齐。
                             .padding(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         content = content,

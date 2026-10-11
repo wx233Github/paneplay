@@ -898,7 +898,8 @@ class HomeShellWiringTest {
             val src = stripComments(File("src/main/java/com/guanlan/compare/$rel").readText())
             val ok = if (rel.contains("SettingsDialog")) {
                 // 设置页必须**按宿主传进来的量**渲染，不许自己写死（写死过一次 → 与首页不一致）
-                src.contains("padding(bottom = snackbarBottomOffset)")
+                // 必须是宿主组件收这个量（现在是共用 TopLevelSnackbarHost 的 bottomOffset）
+                src.contains("bottomOffset = snackbarBottomOffset")
             } else {
                 src.contains("ui.glass.bottomTipOffset(bottomBarStyle, selecting)")
             }
@@ -969,6 +970,92 @@ class HomeShellWiringTest {
         assertTrue(
             "「显示内容」不许用 M3 FilterChip（未选中默认带描边），要自绘实心块",
             !panel.contains("FilterChip(") && panel.contains("private fun DisplayFieldChip("),
+        )
+    }
+
+    /** **面板内容铺到卡片边**：卡片只有外边距 16dp，内容区不许再叠水平内边距。 */
+    @Test
+    fun panelContentGoesEdgeToEdgeInsideTheCard() {
+        val panel = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/glass/BottomPanel.kt").readText(),
+        )
+        assertTrue(
+            "内容区不许再叠水平内边距（叠了每边 = 16 外边距 + 内边距，内容被收窄；" +
+                "参考 AppDialog 只有外边距）",
+            !panel.contains("padding(horizontal = 20.dp)"),
+        )
+    }
+
+    /** 面板更紧凑的两处**只作用于显示方式面板**：共用件的默认值不能被改。 */
+    @Test
+    fun compactPanelSpacingIsScopedToTheDisplaySheet() {
+        val pill = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/theme/ChoicePill.kt").readText(),
+        )
+        assertTrue(
+            "共用件 ChoiceBlockGroup 的默认槽高必须保持 44dp（改它会连带其它页面）",
+            pill.contains("itemMinHeight: Dp = 44.dp,") &&
+                pill.contains(".heightIn(min = itemMinHeight)"),
+        )
+        val sheet = stripComments(
+            File("src/main/java/com/guanlan/compare/feature/home/DisplayModeSheet.kt").readText(),
+        )
+        assertTrue(
+            "只有显示方式面板传 40dp + 小节标题用 titleSmall（14sp，照参考的 subtitle）",
+            sheet.contains("itemMinHeight = 40.dp,") &&
+                sheet.contains("style = MaterialTheme.typography.titleSmall,"),
+        )
+    }
+
+    /** **所有贴底提示必须同一个宿主**（首页与设置页）：宿主不同 → 宽度/形状/位置都不一样。 */
+    @Test
+    fun allBottomTipsUseTheSameHost() {
+        val settings = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
+        )
+        assertTrue(
+            "设置页提示必须用与首页同一个 TopLevelSnackbarHost",
+            settings.contains("TopLevelSnackbarHost("),
+        )
+        assertTrue(
+            "不许再用原生 SnackbarHost(settingsSnackbar)（通栏一条、位置也不同）",
+            !settings.contains("SnackbarHost(settingsSnackbar)"),
+        )
+    }
+
+    /** **设置页不吃窗口 inset**：宿主首页 Scaffold 的内容区已经吃过一次（否则标题整体下移一个状态栏）。 */
+    @Test
+    fun settingsPageTakesNoWindowInsets() {
+        val settings = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
+        )
+        assertTrue(
+            "设置页 Scaffold 必须 contentWindowInsets = 0 且 TopAppBar windowInsets = 0",
+            settings.contains("contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),") &&
+                settings.contains("windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),"),
+        )
+    }
+
+    /** **MD3 档选择栏必须抬到手势条之上**（`navigationBarsPadding` 要放在 `height` 之前）。 */
+    @Test
+    fun selectionDockClearsTheNavigationBar() {
+        val dock = stripComments(
+            File("src/main/java/com/guanlan/compare/feature/home/SelectionDock.kt").readText(),
+        )
+        assertTrue(
+            "选择栏 MD3 档必须 navigationBarsPadding().height(BottomBarHeight)（顺序不能反，" +
+                "反了会把 64dp 内容再压一次）",
+            dock.contains("modifier.navigationBarsPadding().height(BottomBarHeight)"),
+        )
+    }
+
+    /** 「全部会话」的开/关状态要能跨「去对比页 → 返回」保住（回来仍停在那一页）。 */
+    @Test
+    fun allSessionsSurvivesNavigation() {
+        val src = stripComments(home)
+        assertTrue(
+            "showAllSessions 必须用 rememberSaveable（remember 会在返回时被重建 → 落回历史页）",
+            src.contains("var showAllSessions by rememberSaveable { mutableStateOf(false) }"),
         )
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -67,7 +68,10 @@ internal fun SelectionDock(
     } else {
         // MD3 档：不透明表面 + 胶囊形状（与 `GlassCapsuleBar` 同高，切档时高度不跳）
         Surface(
-            modifier = modifier.height(BottomBarHeight),
+            // ⚠ 导航栏 inset 必须**放在 height 之前**：放在后面会把 64dp 内容再压一次（文字被挤），
+            // 放前面才是"整条抬到手势条之上"，与 M3 `NavigationBar` 的 windowInsets 行为一致。
+            // 悬浮档由调用方已加 `navigationBarsPadding()`，这里只管 MD3 停靠档（用户报"离底部导航栏太近"）。
+            modifier = modifier.navigationBarsPadding().height(BottomBarHeight),
             shape = RoundedCornerShape(percent = 50),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 3.dp,
