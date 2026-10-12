@@ -45,6 +45,22 @@ import kotlin.math.roundToInt
  *   必须落在 **Popup 自身的 offset** 上、不能写成内容内部的 padding——Popup 窗口按内容尺寸量，
  *   内容带内边距时窗口会把那片空白也盖住，变成吞触摸的死区（真机现象：提示在屏时工具条点不动）。
  */
+/**
+ * 发一条贴底提示，**先把上一条顶掉**。
+ *
+ * 为什么不直接用 `showSnackbar`：M3 的 `SnackbarHostState` 是**排队**的 —— 上一条走完才轮到下一条，
+ * 于是「收藏 → 再取消收藏」会看到第二条**等**第一条（用户报障）。贴底提示是"当前状态的一句话"，
+ * 旧的那句已经过期，顶掉比排队更对。
+ */
+internal suspend fun androidx.compose.material3.SnackbarHostState.showReplacing(
+    message: String,
+    duration: androidx.compose.material3.SnackbarDuration =
+        androidx.compose.material3.SnackbarDuration.Short,
+) {
+    currentSnackbarData?.dismiss()
+    showSnackbar(message, duration = duration)
+}
+
 @Composable
 fun TopLevelSnackbarHost(hostState: SnackbarHostState, bottomOffset: Dp = 24.dp) {
     val snackbarData = hostState.currentSnackbarData

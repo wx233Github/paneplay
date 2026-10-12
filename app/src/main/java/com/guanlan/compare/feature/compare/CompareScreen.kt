@@ -200,6 +200,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.guanlan.compare.ui.theme.showReplacing
 import kotlin.math.roundToInt
 import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.diagnostics.RecompositionProbe
@@ -645,10 +646,7 @@ fun CompareScreen(
             // 实际行为不符，已按 4 秒对齐）。
             // ⚠ D-08 标记撤销的入口已移到标记行内的占位条，这里不再传 actionLabel；时长仍显式给
             // Short，不依赖 M3 默认值（默认值随版本变，且带动作时会切 Indefinite）。
-            snackbarHostState.showSnackbar(
-                it,
-                duration = SnackbarDuration.Short,
-            )
+            snackbarHostState.showReplacing(it)
             onDismissStatus()
         }
     }

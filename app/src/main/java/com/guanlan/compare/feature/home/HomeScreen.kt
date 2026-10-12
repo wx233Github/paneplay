@@ -122,6 +122,8 @@ import com.guanlan.compare.ui.glass.BottomBarStyle
 import com.guanlan.compare.ui.glass.GlassCapsuleBar
 import com.guanlan.compare.ui.glass.barGlassRecorder
 import com.guanlan.compare.ui.glass.rememberBarBackdrop
+import com.guanlan.compare.ui.theme.settleBarPill
+import com.guanlan.compare.ui.theme.showReplacing
 import com.guanlan.compare.ui.videoinfo.VideoInfoSheet
 import com.guanlan.compare.ui.theme.TopLevelSnackbarHost
 import kotlin.math.roundToInt
@@ -191,7 +193,11 @@ fun HomeScreen(
      * 会被当成一次返回提交（真机报障：子文件夹里播放完返回退到顶级文件夹）。
      */
     pageActive: Boolean = true,
-    settingsContent: @Composable () -> Unit = {},
+    /**
+     * 设置页内容。**入参是首页的提示宿主 state** —— 设置页不再自建宿主（见下方 `TopLevelSnackbarHost`），
+     * 否则同一个 88dp 落在两个不同的父容器上、两页提示高度会差一个底栏（用户报障）。
+     */
+    settingsContent: @Composable (androidx.compose.material3.SnackbarHostState) -> Unit = {},
     /** 视频库取数态与 4 个持久化设置（宿主持有）。 */
     library: LibraryUiState,
     /** 视频库顶栏动作的全部回调。不可给默认值：漏传必须编译失败 */
@@ -257,7 +263,7 @@ fun HomeScreen(
             // 小字、不注意看不到（真机图二）。选择态下 Snackbar 整体上移（见 bottomOffset），
             // 所以不会盖住「开始」/ ✕。上限数字仍从同一个真源算，不在文案里写死「4」。
             exceedsSelectionLimit(selectedUris, uri) -> scope.launch {
-                snackbarHostState.showSnackbar(
+                snackbarHostState.showReplacing(
                     "最多同时对比 ${VideoSelection.limitForComparison(selectedUris + uri).size} 路视频",
                 )
             }
@@ -298,7 +304,7 @@ fun HomeScreen(
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
-            snackbarHostState.showSnackbar(it)
+            snackbarHostState.showReplacing(it)
             onDismissStatus()
         }
     }
@@ -364,7 +370,7 @@ fun HomeScreen(
                             }
                             leaveSelection()
                             scope.launch {
-                                snackbarHostState.showSnackbar(
+                                snackbarHostState.showReplacing(
                                     if (allSelectedAreFavorited) "已取消收藏 $count 个视频" else "已收藏 $count 个视频",
                                 )
                             }
@@ -439,7 +445,7 @@ fun HomeScreen(
                     // 设置是底栏的目的地之一：开着时内容区给它，底栏照常显示
                     //（`if/else` 而不是叠加：两者不共存，也没有"半透明叠着"的中间态）
                     if (settingsOpen) {
-                        settingsContent()
+                        settingsContent(snackbarHostState)
                         return@Box
                     }
                     // ⚠ 规格必须在**组合期**取好再交给 `transitionSpec`：那个 lambda 不是 @Composable，
@@ -540,8 +546,7 @@ fun HomeScreen(
                 val pillScope = rememberCoroutineScope()
                 val pillReducedMotion = rememberReducedMotion()
                 LaunchedEffect(pillTarget) {
-                    if (pillReducedMotion) pillIndex.snapTo(pillTarget)
-                    else pillIndex.animateTo(pillTarget, BarPillSpring)
+                    settleBarPill(pillIndex, pillTarget, pillReducedMotion)
                 }
                 GlassCapsuleBar(
                     style = bottomBarStyle,
@@ -554,12 +559,12 @@ fun HomeScreen(
                         detectHorizontalDragGestures(
                             onDragEnd = {
                                 val landed = pillIndex.value.roundToInt().coerceIn(0, pillCount - 1)
-                                pillScope.launch { pillIndex.animateTo(landed.toFloat(), BarPillSpring) }
+                                pillScope.launch { settleBarPill(pillIndex, landed.toFloat(), pillReducedMotion) }
                                 if (landed == HomeTab.entries.size) onOpenSettings()
                                 else HomeTab.entries.getOrNull(landed)?.let(switchTab)
                             },
                             onDragCancel = {
-                                pillScope.launch { pillIndex.animateTo(pillTarget, BarPillSpring) }
+                                pillScope.launch { settleBarPill(pillIndex, pillTarget, pillReducedMotion) }
                             },
                         ) { _, dragAmount ->
                             val itemPx = size.width.toFloat() / pillCount
@@ -881,8 +886,17 @@ private fun HistoryTab(
     }
     // 「全部」：完整会话列表（重命名/删除/撤销都在这里，与旧版同一套行）—— 会话是唯一入口，
     // 不能只留横条上的最近几张，否则早先的会话就没有管理入口了。
-    if (showAllSessions) {
+    // 进出都做**淡**（约 180ms、减动效瞬切）：同级内容切换只做淡、不做位移（rules-ui）。
+    // `AnimatedVisibility` 让退场期还组合着，所以把"是否活跃"传下去禁掉返回处理器
+    //（否则退场那一下按返回会打到一个正在离场的页面上）。
+    androidx.compose.animation.AnimatedVisibility(
+        visible = showAllSessions,
+        enter = androidx.compose.animation.fadeIn(rememberContentSwitchSpec()),
+        exit = androidx.compose.animation.fadeOut(rememberContentSwitchSpec()),
+        label = "allSessionsPage",
+    ) {
         SessionListSheet(
+            active = showAllSessions,
             sessions = sessions,
             onRestoreRecentSession = {
                 // 先关本页再跳：旧实现是 Dialog，切页后它还盖在上面，要按返回才露出对比页（用户报障）
@@ -1034,10 +1048,12 @@ private fun SessionListSheet(
     onDismiss: () -> Unit,
     /** 内容区底部内边距：与收藏页/视频页同一份间距真源。 */
     bottomInset: androidx.compose.ui.unit.Dp,
+    /** 是否**活跃**：退场动画期间仍组合着，此时返回处理器必须让位。 */
+    active: Boolean = true,
 ) {
     // **独立界面**（用户要求：不再是底部弹层）：整页 + 顶栏「← + 全部会话」，
     // 返回键与 ← 都能回。入场走内容切换的标准过渡（与其它页面一致）。
-    BackHandler(enabled = true) { onDismiss() }
+    BackHandler(enabled = active) { onDismiss() }
     // **同一窗口内的页面**（用户报：用 Dialog 时"像盖了一层弹窗"、状态栏被压暗）→ 不建新窗口
     androidx.compose.material3.Surface(
         Modifier.fillMaxSize(),
@@ -1045,6 +1061,9 @@ private fun SessionListSheet(
     ) {
             Column(Modifier.fillMaxSize()) {
                 androidx.compose.material3.TopAppBar(
+                    // 窗口 inset 由宿主（首页内容区已 `.padding(insets)`）统一吃，这里必须归零 ——
+                    // 否则标题会像设置页那样整体下移一个状态栏（用户报「全部会话标题也下移」）。
+                    windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
                     title = { Text("全部会话") },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {

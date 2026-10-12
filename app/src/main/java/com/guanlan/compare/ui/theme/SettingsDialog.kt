@@ -216,6 +216,11 @@ fun SettingsScreen(
      * 不留这一截就会出现"滑到底最后一条仍被胶囊压住"（用户报障）。停靠档传 0。
      */
     contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
+    /**
+     * 提示宿主 state：**由首页传入**（全应用只有首页那一处 `TopLevelSnackbarHost`）。
+     * 🚫 不许在这里自建 —— 自建就是第二个宿主，同一个抬高量会落在另一个父容器上（两页高度差一个底栏）。
+     */
+    snackbarHostState: androidx.compose.material3.SnackbarHostState,
 ) {
     // 位置轮询降频门控（见 SettingsVisibility 注释）：挂在最外层，切子页不撤销
     DisposableEffect(Unit) {
@@ -230,11 +235,6 @@ fun SettingsScreen(
 
     // 轻提示宿主：诊断页「开始记录」这类只告知一句的反馈走它（不用弹窗打断）。
     // 必须提升到这一层——宿主是 `SettingsLayer` 的 Scaffold，而产生方在二级页内部。
-    // ⚠ 必须 `remember`：直接构造的话每次重组都换一个新实例，
-    // `showSnackbar` 挂起在新实例上、宿主订阅的是旧实例 → 提示永远不显示（实测节点为 0）。
-    val settingsSnackbar = androidx.compose.runtime.remember {
-        androidx.compose.material3.SnackbarHostState()
-    }
     var currentGroup by remember { mutableStateOf<SettingsGroup?>(null) }
 
     // 每次**打开**设置都回到首页：这个覆盖层的首页层是常驻组合的（二级页叠在它之上），
@@ -425,15 +425,6 @@ fun SettingsScreen(
                     val departure = currentGroup
                     animateSubPage(subProgress, subFling, 1f) { if (currentGroup == departure) currentGroup = null }
                 },
-                snackbarHost = {
-                    // 与首页**同一个宿主组件**（自绘 Popup 胶囊：宽度/形状/横滑甩掉/抬高量全部同源）。
-                    // 原来这里用的是原生 `SnackbarHost` → 通栏一条、位置也不同，
-                    // 用户报「「开始记录」与收藏提示不一样」，根因就在宿主不是同一个（用户给的图是对的）。
-                    TopLevelSnackbarHost(
-                        hostState = settingsSnackbar,
-                        bottomOffset = snackbarBottomOffset,
-                    )
-                },
                 modifier = subFlip
                     // 顶层要吞掉落在空白处的点击：底层的首页卡片就在同一位置，
                     // 不吞就会「点子页的空白 → 打开了另一个设置组」。
@@ -486,7 +477,7 @@ fun SettingsScreen(
                     exportInFlight = exportInFlight,
                     recording = recording,
                     onRecordingChange = { recording = it },
-                    snackbarHostState = settingsSnackbar,
+                    snackbarHostState = snackbarHostState,
                     crashReportTargetPath = crashReportTargetPath,
                 )
                 // 导出反馈不在这里渲染：用户要求用弹窗通知（见下面 exportFeedback 的 AlertDialog）。
@@ -1351,7 +1342,7 @@ private fun DiagnosticsSection(
                     onCheckedChange = { on ->
                         onRecordingChange(on)
                         if (on) {
-                            scope.launch { snackbarHostState.showSnackbar("开始记录") }
+                            scope.launch { snackbarHostState.showReplacing("开始记录") }
                         }
                     },
                 )

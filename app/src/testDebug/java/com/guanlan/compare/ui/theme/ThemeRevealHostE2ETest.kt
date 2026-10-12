@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -123,6 +124,7 @@ class ThemeRevealHostE2ETest {
                             },
                         ) {
                             SettingsScreen(
+                                snackbarHostState = remember { SnackbarHostState() },
                                 sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                                 onSliderGlassModeChange = {},
                                 bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,

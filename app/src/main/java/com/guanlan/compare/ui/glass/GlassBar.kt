@@ -1,9 +1,11 @@
 package com.guanlan.compare.ui.glass
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -159,7 +161,7 @@ internal fun GlassCapsuleBar(
     pillColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     content: @Composable RowScope.() -> Unit,
 ) {
-    Row(
+    Box(
         modifier = modifier
             .height(BottomBarHeight)
             .glassSurface(
@@ -167,25 +169,21 @@ internal fun GlassCapsuleBar(
                 backdrop = backdrop,
                 shape = RoundedCornerShape(percent = 50),
                 surfaceColor = surfaceColor,
-            )
-            // 药丸：drawBehind 画在**内容之下、表面之上**（玻璃档原来靠各项自己的选中底片，
-            // 那样"跟手拖动"就没法做成一块连续的块 —— 参考实现的 FloatingBottomBar 是一枚共享块）
-            .drawBehind {
-                val fraction = pillFraction?.invoke() ?: return@drawBehind
-                if (pillWidthFraction <= 0f) return@drawBehind
-                val padY = 8.dp.toPx()
-                val w = size.width * pillWidthFraction
-                val left = (size.width * fraction - w / 2f).coerceIn(0f, (size.width - w).coerceAtLeast(0f))
-                drawRoundRect(
-                    color = pillColor,
-                    topLeft = Offset(left, padY),
-                    size = Size(w, size.height - padY * 2),
-                    cornerRadius = CornerRadius((size.height - padY * 2) / 2f),
-                )
-            }
-            .padding(contentPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        content = content,
-    )
+            ),
+    ) {
+        // 药丸画在**独立节点**上（不再挂在玻璃表面那一个节点里）：玻璃档表面是 AGSL 着色器，
+        // 同一节点内的绘制会跟那一层一起被缓存 → 药丸逐帧变化不重绘，观感就是"只会闪"（用户报障）。
+        BarPillIndicator(
+            fraction = pillFraction,
+            widthFraction = pillWidthFraction,
+            contentPadding = contentPadding,
+            color = pillColor,
+        )
+        Row(
+            Modifier.fillMaxSize().padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            content = content,
+        )
+    }
 }

@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.performScrollTo
 import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.playback.DecoderMode
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.guanlan.compare.ui.theme.TopLevelSnackbarHost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -80,7 +83,12 @@ class SettingsDialogLayoutTest {
             val mode = modeOverride ?: if (dark) ThemeMode.DARK else ThemeMode.LIGHT
             VideoCompareTheme(themeMode = mode, toneSeed = palette) {
                 Box(Modifier.fillMaxSize()) {
+                    // 提示宿主在**页面之上**（生产里由首页的 Scaffold 承担）：设置页自己不再开宿主 ——
+                    // 开了就是第二个宿主，同一个抬高量会落在另一个父容器上（两页差一个底栏，用户报障）。
+                    val tipState = remember { SnackbarHostState() }
+                    TopLevelSnackbarHost(tipState)
                     SettingsScreen(
+                        snackbarHostState = tipState,
                         sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                         onSliderGlassModeChange = {},
                         bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
@@ -471,6 +479,7 @@ class SettingsSegmentGeometryTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     SettingsScreen(
+                        snackbarHostState = remember { SnackbarHostState() },
                         sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                         onSliderGlassModeChange = {},
                         bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
@@ -660,6 +669,7 @@ class SettingsDialogNarrowLayoutTest {
                 VideoCompareTheme {
                     Box(Modifier.fillMaxSize()) {
                         SettingsScreen(
+                            snackbarHostState = remember { SnackbarHostState() },
                             sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                             onSliderGlassModeChange = {},
                             bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,

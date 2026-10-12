@@ -61,7 +61,9 @@ internal fun DisplayModeSheet(
         BottomPanel(
         title = "显示方式",
         onDismiss = onDismiss,
-        fixedHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.72f),
+        // ⚠ 不再写死高度：写死时"内容全显示完了、下面那截空白还能滚"（用户报障）。
+        // 改成自适应 + 上限（屏高 72%）：装得下贴着内容收、装不下才滚。
+        maxHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.72f),
     ) {
         Column(
             Modifier

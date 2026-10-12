@@ -68,6 +68,24 @@ private val UndoTipLiftSpec: FiniteAnimationSpec<IntOffset> =
  */
 internal val BarPillSpring = spring<Float>(dampingRatio = 1f, stiffness = 300f)
 
+/**
+ * 药丸**落位**：松手、以及外部切 tab 都走它。
+ *
+ * 抽出来是为了能被机器判"到底是逐帧动还是瞬移"——测试里用受控时钟跑它，
+ * 取中段时刻断言 `value` 落在两端**之间**（`snapTo` 会立刻到终点，判得出来）。
+ * 减动效时瞬移，这是项目纪律（减动效一律 snap）。
+ */
+internal suspend fun settleBarPill(
+    pill: androidx.compose.animation.core.Animatable<
+        Float,
+        androidx.compose.animation.core.AnimationVector1D,
+        >,
+    target: Float,
+    reducedMotion: Boolean,
+) {
+    if (reducedMotion) pill.snapTo(target) else pill.animateTo(target, BarPillSpring)
+}
+
 internal val ContentSwitchFadeSpec: FiniteAnimationSpec<Float> = tween(durationMillis = 180)
 
 /**

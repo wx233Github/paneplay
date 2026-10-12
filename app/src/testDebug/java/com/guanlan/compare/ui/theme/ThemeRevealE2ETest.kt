@@ -3,7 +3,9 @@ package com.guanlan.compare.ui.theme
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -58,6 +60,7 @@ class ThemeRevealE2ETest {
                         },
                     ) {
                         SettingsScreen(
+                            snackbarHostState = remember { SnackbarHostState() },
                             sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                             onSliderGlassModeChange = {},
                             bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,

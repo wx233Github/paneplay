@@ -118,12 +118,19 @@ class UndoTipMotionWiringTest {
 
     @Test
     fun undoSnackbarPassesExplicitShortDuration() {
-        val call = stripLineComments(compareScreen).substringAfter("showSnackbar(").substringBefore(")")
+        // 业务侧现在一律走 `showReplacing`（它先把上一条顶掉，否则 M3 会排队）；
+        // 时长由 helper 的默认值给死 Short（≈4s），不再每个调用点各写一遍。
         assertTrue(
-            "带「撤销」的提示必须显式传 SnackbarDuration.Short（≈4s）：M3 在 actionLabel 非空时" +
-                "默认走 Indefinite，靠默认值等于「永不自动消失」，用户等不到它自己走" +
-                "（design-log 记的「默认 4 秒」与实际行为不符，已按 4 秒对齐）。实测调用：$call",
-            call.contains("duration = SnackbarDuration.Short"),
+            "对比页的提示必须走 showReplacing",
+            stripLineComments(compareScreen).contains("showReplacing("),
+        )
+        val helper = stripLineComments(
+            File("src/main/java/com/guanlan/compare/ui/theme/TopLevelSnackbar.kt").readText(),
+        )
+        assertTrue(
+            "带「撤销」的提示必须是 Short（≈4s）：M3 在 actionLabel 非空时默认走 Indefinite，" +
+                "靠默认值等于「永不消失」",
+            helper.contains("androidx.compose.material3.SnackbarDuration.Short"),
         )
     }
 

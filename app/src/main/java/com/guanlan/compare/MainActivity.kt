@@ -3041,7 +3041,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                     // 首页是否是当前前台目的地：只有它是前台，库页/收藏页的下钻返回处理器才激活
                     //（官方口径；不绑会让「从播放页回来」被当成一次返回提交）
                     pageActive = appDestination == AppDestination.PROJECTS,
-                    settingsContent = {
+                    settingsContent = { homeSnackbarHostState ->
                         // 主题揭示动画宿主（抓帧 + 从点击处向外扩散的圆）：原先挂在覆盖层的 Surface 上，
                         // 设置改成**内容目的地**后必须挪到这里 —— 只写组件不接线 = 动画永不触发。
                         // 局部绑定是必须的：`themeReveal` 是 by-delegate 属性，在嵌套 lambda 里
@@ -3060,6 +3060,8 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                             },
                         ) {
                     SettingsScreen(
+                                            // 用**首页那一个**宿主 state：设置页不再自建（否则两页提示差一个底栏）
+                                            snackbarHostState = homeSnackbarHostState,
                                             // 与首页同一个判据函数：两处提示高度必须一致
                                             snackbarBottomOffset = com.guanlan.compare.ui.glass.bottomTipOffset(),
                                             // 悬浮档底栏不占布局位：设置页滚动内容也要留出它（滑到底不被胶囊压住）

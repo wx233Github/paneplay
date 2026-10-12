@@ -69,6 +69,13 @@ internal fun BottomPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     fixedHeight: Dp? = null,
+    /**
+     * 自适应档的**高度上限**（`fixedHeight == null` 时才用）。
+     *
+     * 传屏幕高度的某个比例，让面板"装得下就贴着内容收、装不下才滚" —— 写死固定高度会出现
+     * 「内容全都显示完了、下面那截空白照样能滚」（用户报障）。
+     */
+    maxHeight: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(enabled = true) { onDismiss() }
@@ -116,7 +123,7 @@ internal fun BottomPanel(
                             Modifier.height(fixedHeight)
                         } else {
                             // 自适应高度：内容多少就多高，超上限才滚（上限留出顶栏与安全区）
-                            Modifier.heightIn(max = 560.dp)
+                            Modifier.heightIn(max = maxHeight ?: 560.dp)
                         },
                     )
                     .graphicsLayer {

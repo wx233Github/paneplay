@@ -534,8 +534,9 @@ class HomeShellWiringTest {
         )
         assertEquals("顶栏三形态切换要包 Crossfade", 1, Regex("label = \"homeTopBar\"").findAll(code).count())
         assertEquals(
-            "五处（tab / 顶栏 / 停靠底栏 / 悬浮底栏 / 浏览模式）都要用同一枚减动效感知规格",
-            5,
+            "七处（tab / 顶栏 / 停靠底栏 / 悬浮底栏 / 浏览模式 / 全部会话进 / 全部会话出）" +
+                "都要用同一枚减动效感知规格",
+            7,
             // 按**调用**计数而不是按 `animationSpec = ` 前缀：tab 那处规格必须在组合期取好
             // 再交给 `AnimatedContent` 的 `transitionSpec`（那个 lambda 不是 @Composable）。
             Regex("rememberContentSwitchSpec\\(\\)").findAll(code + lib).count(),
@@ -772,7 +773,8 @@ class HomeShellWiringTest {
             "设置页要作为**内容区的目的地**渲染（不是顶层覆盖层）：覆盖层要么盖住底栏、" +
                 "要么让出栏高后从缝里透出首页内容（真机图一）。实测 settingsContent 出现 " +
                 Regex("settingsContent").findAll(code).count() + " 处",
-            code.contains("if (settingsOpen) {") && code.contains("settingsContent()") &&
+            code.contains("if (settingsOpen) {") &&
+                code.contains("settingsContent(snackbarHostState)") &&
                 activity.contains("settingsContent = {"),
         )
         assertTrue(
@@ -899,9 +901,9 @@ class HomeShellWiringTest {
         ).forEach { rel ->
             val src = stripComments(File("src/main/java/com/guanlan/compare/$rel").readText())
             val ok = if (rel.contains("SettingsDialog")) {
-                // 设置页必须**按宿主传进来的量**渲染，不许自己写死（写死过一次 → 与首页不一致）
-                // 必须是宿主组件收这个量（现在是共用 TopLevelSnackbarHost 的 bottomOffset）
-                src.contains("bottomOffset = snackbarBottomOffset")
+                // 设置页**已经没有自己的宿主**了（宿主唯一在首页，见 allBottomTipsUseTheSameHost）：
+                // 这里判"确实没长出新宿主"，避免又出现两处父容器不同、差一个底栏的老问题。
+                !src.contains("TopLevelSnackbarHost(")
             } else {
                 src.contains("ui.glass.bottomTipOffset()")
             }
@@ -917,7 +919,7 @@ class HomeShellWiringTest {
             "胶囊底栏必须接横向拖动、越阈值切到相邻 tab",
             // 现在是**共享药丸**：跟手 snapTo + 松手 spring 落位 + 落到哪项切哪项
             src.contains("pillIndex.snapTo(") &&
-                src.contains("pillIndex.animateTo(landed.toFloat(), BarPillSpring)") &&
+                src.contains("settleBarPill(pillIndex, landed.toFloat(), pillReducedMotion)") &&
                 src.contains("HomeTab.entries.getOrNull(landed)?.let(switchTab)"),
         )
     }
@@ -1017,13 +1019,15 @@ class HomeShellWiringTest {
             File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
         )
         assertTrue(
-            "设置页提示必须用与首页同一个 TopLevelSnackbarHost",
-            settings.contains("TopLevelSnackbarHost("),
+            "设置页**不许自建宿主**（它就是第二个宿主 → 同一个抬高量落在另一个父容器上，" +
+                "两页高度差一个底栏；用户报障）",
+            !settings.contains("TopLevelSnackbarHost(") &&
+                !settings.contains("SnackbarHostState()"),
         )
-        assertTrue(
-            "不许再用原生 SnackbarHost(settingsSnackbar)（通栏一条、位置也不同）",
-            !settings.contains("SnackbarHost(settingsSnackbar)"),
+        val home = stripComments(
+            File("src/main/java/com/guanlan/compare/feature/home/HomeScreen.kt").readText(),
         )
+        assertTrue("提示宿主由首页收，且它要收一个 state 入参", home.contains("TopLevelSnackbarHost("))
     }
 
     /** **设置页不吃窗口 inset**：宿主首页 Scaffold 的内容区已经吃过一次（否则标题整体下移一个状态栏）。 */
@@ -1149,20 +1153,115 @@ class HomeShellWiringTest {
         assertTrue(
             "拖动中必须 snapTo（弹簧会拖不动）；落位与外部切 tab 才走 BarPillSpring",
             src.contains("pillIndex.snapTo(") &&
-                src.contains("pillIndex.animateTo(pillTarget, BarPillSpring)") &&
-                src.contains("pillIndex.animateTo(landed.toFloat(), BarPillSpring)"),
+                src.contains("settleBarPill(pillIndex, pillTarget, pillReducedMotion)") &&
+                src.contains("settleBarPill(pillIndex, landed.toFloat(), pillReducedMotion)"),
         )
         val bar = stripComments(
             File("src/main/java/com/guanlan/compare/ui/glass/GlassBar.kt").readText(),
         )
         assertTrue(
             "药丸必须画在内容之下且不改布局（drawBehind）",
-            bar.contains(".drawBehind {") && bar.contains("pillFraction: (() -> Float)? = null"),
+            bar.contains("BarPillIndicator(") && bar.contains("pillFraction: (() -> Float)? = null"),
         )
         assertTrue(
             "弹簧规格必须在 Motion.kt（规格唯一真源）",
             File("src/main/java/com/guanlan/compare/ui/theme/Motion.kt").readText()
                 .contains("internal val BarPillSpring = spring<Float>(dampingRatio = 1f, stiffness = 300f)"),
+        )
+    }
+
+    /** **全应用只有一处贴底提示宿主**（首页那处）：设置页靠首页把 state 传进来。 */
+    @Test
+    fun tipsRenderFromASingleHost() {
+        // 对比工作台是**另一个整屏页面**（与首页不同屏），它自己的宿主不算分叉；
+        // 要守的是「首页与设置页共用同一个宿主」。
+        val homeSrc = stripComments(
+            File("src/main/java/com/guanlan/compare/feature/home/HomeScreen.kt").readText(),
+        )
+        val settings = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
+        )
+        assertEquals("首页必须恰好一处宿主", 1, homeSrc.split("TopLevelSnackbarHost(").size - 1)
+        assertEquals(
+            "设置页必须**零处**宿主（它收首页传进来的 state）",
+            0,
+            settings.split("TopLevelSnackbarHost(").size - 1,
+        )
+        assertTrue(
+            "设置页必须收首页传进来的 state（形参声明在 SettingsScreen）",
+            settings.contains("snackbarHostState: androidx.compose.material3.SnackbarHostState,"),
+        )
+    }
+
+    /** **发新提示前先顶掉旧的**（M3 默认是排队：上一条走完才轮到下一条）。 */
+    @Test
+    fun tipsReplaceInsteadOfQueueing() {
+        val snackbar = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/theme/TopLevelSnackbar.kt").readText(),
+        )
+        assertTrue(
+            "helper 必须先把当前那条 dismiss 掉",
+            snackbar.contains("internal suspend fun androidx.compose.material3.SnackbarHostState.showReplacing(") &&
+                snackbar.contains("currentSnackbarData?.dismiss()"),
+        )
+        val main = File("src/main/java/com/guanlan/compare").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .map { stripComments(it.readText()) }.toList()
+        val raw = main.sumOf { src -> src.split("showSnackbar(").size - 1 }
+        assertEquals(
+            "`showSnackbar(` 只许出现在 helper 内部（业务侧一律走 showReplacing）",
+            1,
+            raw,
+        )
+    }
+
+    /** 显示方式面板**自适应高度**：内容装得下就贴着内容收，不写死高度。 */
+    @Test
+    fun displayPanelWrapsItsContent() {
+        val sheet = stripComments(
+            File("src/main/java/com/guanlan/compare/feature/home/DisplayModeSheet.kt").readText(),
+        )
+        assertTrue(
+            "不许再传 fixedHeight（写死高度会出现「内容全显示完了、下面空白还能滚」）",
+            !sheet.contains("fixedHeight =") && sheet.contains("maxHeight ="),
+        )
+        val panel = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/glass/BottomPanel.kt").readText(),
+        )
+        assertTrue(
+            "BottomPanel 的自适应档要能收上限（heightIn(max = maxHeight ?: …)）",
+            panel.contains("Modifier.heightIn(max = maxHeight ?: 560.dp)"),
+        )
+    }
+
+    /** 「全部会话」：顶栏不吃窗口 inset + 进出有淡入淡出。 */
+    @Test
+    fun allSessionsPageAlignsAndFades() {
+        val src = stripComments(home)
+        assertTrue(
+            "该页 TopAppBar 的窗口 inset 必须归零（宿主已吃过一次，否则标题下移一个状态栏）",
+            src.contains("windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),"),
+        )
+        assertTrue(
+            "进出要有淡入淡出（同级内容切换只做淡、不做位移）",
+            src.contains("androidx.compose.animation.fadeIn(rememberContentSwitchSpec())") &&
+                src.contains("androidx.compose.animation.fadeOut(rememberContentSwitchSpec())"),
+        )
+        assertTrue(
+            "退场期返回处理器必须让位（否则按返回打到一个正在离场的页面上）",
+            src.contains("BackHandler(enabled = active) { onDismiss() }"),
+        )
+    }
+
+    /** 药丸画在**独立绘制节点**上（挂在玻璃表面同一节点会被着色层缓存 → 只会闪）。 */
+    @Test
+    fun barPillDrawsInItsOwnNode() {
+        val bar = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/glass/GlassBar.kt").readText(),
+        )
+        assertTrue(
+            "GlassCapsuleBar 必须把药丸交给 BarPillIndicator（独立节点），而不是自己 drawBehind",
+            bar.contains("BarPillIndicator(") && !bar.contains("drawRoundRect("),
         )
     }
 }
