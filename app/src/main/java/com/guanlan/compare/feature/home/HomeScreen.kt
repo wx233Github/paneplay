@@ -15,6 +15,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.selection.selectable
@@ -234,6 +235,11 @@ fun HomeScreen(
     val floatingBar = bottomBarStyle.isGlass
     // 悬浮档不占布局位，把它遮住的高度交给各 tab 的**滚动容器 contentPadding**（不是容器外层 padding）
     val contentBottomInset = if (floatingBar) FloatingBarReserve else 0.dp
+    /**
+     * **页面级目的地**的底部预留：它们画在底栏**下面**（底栏是根层最后画的），
+     * 所以停靠档也要留出底栏高度，否则最后一条会被底栏压住点不到。
+     */
+    val pageBottomInset = if (floatingBar) FloatingBarReserve else BottomBarHeight
 
     // 搜索与选择态都住在**外壳**：顶栏（搜索栏 / 「已选择 N」）与底栏（选择栏取代底栏）
     // 都要读它们，放进视频库页里就得往上传两层。
@@ -252,7 +258,10 @@ fun HomeScreen(
     var infoTarget by remember { mutableStateOf<LibraryVideo?>(null) }
     // 「全部会话」不是弹窗（用户报：Dialog 像盖了一层、状态栏被压暗）——页面在历史 tab 内渲染，
     // 这里只收它的可见性，用来让顶栏让位（页面自带 ← + 标题）。
-    var allSessionsVisible by remember { mutableStateOf(false) }
+    // 「全部会话」的开/关（`rememberSaveable`：从对比页返回仍停在那一页）
+    var showAllSessions by rememberSaveable { mutableStateOf(false) }
+    /** 页面级目的地：它们要**整窗**渲染（表面盖住状态栏与导航栏区域），故不在 Scaffold 内容区里。 */
+    val pageLevelOpen = settingsOpen || showAllSessions
     val scope = rememberCoroutineScope()
 
     val toggleSelection: (LibraryVideo) -> Unit = { video ->
@@ -316,13 +325,40 @@ fun HomeScreen(
             activeTab == HomeTab.VIDEOS && searchActive -> HomeTopBarMode.SEARCH
             else -> HomeTopBarMode.NORMAL
         }
+        // 停靠档底栏（含选择栏）：**唯一实现**，两处调用（Scaffold 底栏槽 / 页面级目的地的根层）
+        val dockedBarSlot: @Composable () -> Unit = {
+            Crossfade(
+                targetState = selecting,
+                animationSpec = rememberContentSwitchSpec(),
+                label = "homeDockedBar",
+            ) { selectingNow ->
+                if (selectingNow) {
+                    SelectionDock(
+                        style = bottomBarStyle,
+                        backdrop = barBackdrop,
+                        selected = selectedVideos,
+                        onRemove = toggleSelection,
+                        onStart = { onStartComparison(selectedVideos) },
+                    )
+                } else {
+                    HomeDockedNavigationBar(
+                        activeTab = activeTab,
+                        onTabChange = switchTab,
+                        onOpenSettings = onOpenSettings,
+                        settingsOpen = settingsOpen,
+                        onCloseSettings = onCloseSettings,
+                    )
+                }
+            }
+        }
+
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = topBar@{
                 // 设置是底栏的目的地之一：它开着时顶栏交给设置页自己 —— 首页那条
                 // 「视频 + 搜索/列表/⋮」不许留在画面上（真机图 28091 就是它压在「设置」标题上方）。
-                // 「全部会话」也有自己的顶栏（← + 标题）：它开着时首页顶栏同样让位
-                if (settingsOpen || allSessionsVisible) return@topBar
+                // 设置 / 全部会话是**根层整窗页**：它们自己盖住顶栏，
+                // 所以这里**不做让位**（让位会让内容区高度突变 → 进页面时 UI 跳动，用户报障）。
                 // ⑩-3：三形态之间淡入淡出。`Crossfade` 只能吃一个 targetState，
                 // 所以条件先收成枚举，这里按枚举分派。
                 Crossfade(
@@ -408,30 +444,9 @@ fun HomeScreen(
 
             },
             bottomBar = {
-                if (!floatingBar) {
-                    Crossfade(
-                        targetState = selecting,
-                        animationSpec = rememberContentSwitchSpec(),
-                        label = "homeDockedBar",
-                    ) { selectingNow ->
-                    if (selectingNow) {
-                        SelectionDock(
-                            style = bottomBarStyle,
-                            backdrop = barBackdrop,
-                            selected = selectedVideos,
-                            onRemove = toggleSelection,
-                            onStart = { onStartComparison(selectedVideos) },
-                        )
-                    } else {
-                        HomeDockedNavigationBar(
-                            activeTab = activeTab,
-                            onTabChange = switchTab,
-                            onOpenSettings = onOpenSettings,
-                            settingsOpen = settingsOpen,
-                            onCloseSettings = onCloseSettings,
-                        )
-                    }                    }
-                }
+                // 页面级目的地（设置 / 全部会话）是**根层整窗页**，会盖住这个槽 →
+                // 那时底栏改在根层、页面之上再画一次（同一个 lambda，不重复实现）。
+                if (!floatingBar && !pageLevelOpen) dockedBarSlot()
             },
         ) { insets ->
             Box(
@@ -492,7 +507,7 @@ fun HomeScreen(
                                 onUndoSessionDelete = onUndoSessionDelete,
                                 onRenameSession = onRenameSession,
                                 bottomInset = contentBottomInset,
-                                onAllSessionsVisibilityChange = { allSessionsVisible = it },
+                                onOpenAll = { showAllSessions = true },
                             )
 
                             HomeTab.FAVORITES -> FavoritesTab(
@@ -508,6 +523,53 @@ fun HomeScreen(
                 }
             }
         }
+
+        // ── 页面级目的地：**根层整窗页** ─────────────────────────────────────────────
+        // 为什么必须在根层：它们的**表面**要铺满整个窗口（含状态栏与导航栏那两条），否则预测返回的
+        // 缩放/位移带不动那两条 —— 对比页就是这么做的（表面整窗 + 内容按 `systemBars` 自己内缩）。
+        // 留在 Scaffold 内容区里会被 `.padding(insets)` 收进来，表面只到状态栏下沿/导航栏上沿（用户报障）。
+        // 顺带：整窗页自己盖住顶栏 → 首页**不需要**顶栏让位 → 进页面时没有高度突变（修「UI 跳动」）。
+        androidx.compose.animation.AnimatedVisibility(
+            visible = settingsOpen,
+            enter = androidx.compose.animation.fadeIn(rememberContentSwitchSpec()),
+            exit = androidx.compose.animation.fadeOut(rememberContentSwitchSpec()),
+            label = "settingsPage",
+        ) {
+            androidx.compose.material3.Surface(
+                Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                settingsContent(snackbarHostState)
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showAllSessions,
+            enter = androidx.compose.animation.fadeIn(rememberContentSwitchSpec()),
+            exit = androidx.compose.animation.fadeOut(rememberContentSwitchSpec()),
+            label = "allSessionsPage",
+        ) {
+            androidx.compose.material3.Surface(
+                Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                SessionListSheet(
+                    active = showAllSessions,
+                    sessions = sessions,
+                    onRestoreRecentSession = {
+                        showAllSessions = false
+                        onRestoreRecentSession(it)
+                    },
+                    onRequestSessionDelete = onRequestSessionDelete,
+                    pendingSessionDeleteIds = pendingSessionDeleteIds,
+                    onUndoSessionDelete = onUndoSessionDelete,
+                    onRenameSession = onRenameSession,
+                    onDismiss = { showAllSessions = false },
+                    bottomInset = pageBottomInset,
+                )
+            }
+        }
+        // 页面级目的地开着时，停靠档底栏画在它们**之上**（否则被整窗页盖住）
+        if (pageLevelOpen && !floatingBar) dockedBarSlot()
 
         // 胶囊档的悬浮底栏（或选择栏）：画在 Scaffold 之上（根 Box 的最后一层），内容从它下面穿过去
         if (floatingBar && barBackdrop != null) {
@@ -803,7 +865,15 @@ private fun RowScope.CapsuleBarItem(
             .background(pillColor)
             // 用 `selectable(role = Role.Tab)` 而不是 `clickable`：两档底栏的项要是**同一类语义**，
             // 无障碍才会都读成「标签页」；门也才能只按 Role=Tab 取项，不被顶栏同名标题串到。
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            // ⚠ `indication = null`：选中反馈由**共享药丸的移动**承担，再叠一层 M3 ripple 会出现
+            // 「先冒出一个灰色方块、再切过去」（用户报障；各项底片已让位，ripple 直接画在透明底上）。
+            .selectable(
+                selected = selected,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick,
+            )
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -846,8 +916,8 @@ private fun HistoryTab(
     // 原先这里收 `style`/`backdrop` 让段切换器也做玻璃 —— **已撤**：它在录制层子树内部
     // 采样同一个 backdrop，违反「两件套不能互为父子」（真机 AGSL 崩）。段切换器改走普通 M3 表面。
     bottomInset: Dp = 0.dp,
-    /** 页面可见性上报：首页据此让顶栏让位（页面自带 ← + 标题）。 */
-    onAllSessionsVisibilityChange: (Boolean) -> Unit,
+    /** 「全部」入口：开完整会话列表（页面本体在**根层整窗**渲染，见 HomeScreen）。 */
+    onOpenAll: () -> Unit,
 ) {
     // **F 方案**（2026-10 用户拍板）：顶部一排横向会话卡 + 下面播放记录长列表。
     // 会话是进入对比流程的**唯一入口**，所以它常驻第一屏、不随列表滚走。
@@ -855,11 +925,6 @@ private fun HistoryTab(
     val videoListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     // `rememberSaveable`：从「全部会话」点进对比页、返回时要**回到这一页**（用户要求 3-乙）。
     // 它住在历史 tab 内，而 tab 内容外面套着 `SaveableStateProvider(tab)`，故能跨页保住。
-    var showAllSessions by rememberSaveable { mutableStateOf(false) }
-    // 上报给首页：页面开着时首页顶栏让位（否则「历史播放」会压在页面的 ← 标题上方）
-    androidx.compose.runtime.LaunchedEffect(showAllSessions) {
-        onAllSessionsVisibilityChange(showAllSessions)
-    }
     // 左右间距**与收藏页同一来源**（用户要求统一）：页自己再写一套 12/32 两档会与它分叉
     val pagePadding = libraryContentPadding(bottomInset)
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
@@ -872,7 +937,7 @@ private fun HistoryTab(
             SessionsStrip(
                 sessions = sessions,
                 onRestore = onRestoreRecentSession,
-                onOpenAll = { showAllSessions = true },
+                onOpenAll = onOpenAll,
             )
             HistoryVideoList(
                 videos = recentVideos,
@@ -886,31 +951,6 @@ private fun HistoryTab(
     }
     // 「全部」：完整会话列表（重命名/删除/撤销都在这里，与旧版同一套行）—— 会话是唯一入口，
     // 不能只留横条上的最近几张，否则早先的会话就没有管理入口了。
-    // 进出都做**淡**（约 180ms、减动效瞬切）：同级内容切换只做淡、不做位移（rules-ui）。
-    // `AnimatedVisibility` 让退场期还组合着，所以把"是否活跃"传下去禁掉返回处理器
-    //（否则退场那一下按返回会打到一个正在离场的页面上）。
-    androidx.compose.animation.AnimatedVisibility(
-        visible = showAllSessions,
-        enter = androidx.compose.animation.fadeIn(rememberContentSwitchSpec()),
-        exit = androidx.compose.animation.fadeOut(rememberContentSwitchSpec()),
-        label = "allSessionsPage",
-    ) {
-        SessionListSheet(
-            active = showAllSessions,
-            sessions = sessions,
-            onRestoreRecentSession = {
-                // 先关本页再跳：旧实现是 Dialog，切页后它还盖在上面，要按返回才露出对比页（用户报障）
-                showAllSessions = false
-                onRestoreRecentSession(it)
-            },
-            onRequestSessionDelete = onRequestSessionDelete,
-            pendingSessionDeleteIds = pendingSessionDeleteIds,
-            onUndoSessionDelete = onUndoSessionDelete,
-            onRenameSession = onRenameSession,
-            onDismiss = { showAllSessions = false },
-            bottomInset = bottomInset,
-        )
-    }
 }
 
 /** 横条最多露几张会话卡（再多就靠「全部」）。 */
@@ -1059,11 +1099,10 @@ private fun SessionListSheet(
         Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
     ) {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                 androidx.compose.material3.TopAppBar(
-                    // 窗口 inset 由宿主（首页内容区已 `.padding(insets)`）统一吃，这里必须归零 ——
-                    // 否则标题会像设置页那样整体下移一个状态栏（用户报「全部会话标题也下移」）。
-                    windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+                    // 该页现在是**根层整窗页**：窗口 inset 由它自己吃（默认值）；
+                    // 归零是"宿主已吃过一次"时的修法，那时它在内容区里（用户报标题下移）。
                     title = { Text("全部会话") },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {

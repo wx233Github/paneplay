@@ -504,15 +504,13 @@ private fun SettingsLayer(
 ) {
     Scaffold(
         modifier = modifier,
-        // ⚠ 宿主（首页 Scaffold）的内容区已经 `.padding(insets)` 吃过一次窗口 inset；
-        // 这里再吃一次会让整页（含标题）整体下移一个状态栏 —— 用户报「设置标题比别的 tab 低」。
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+        // 设置页现在是**根层整窗页**（表面铺满窗口、含状态栏与导航栏区域）——
+        // 所以窗口 inset 必须由**它自己**吃（默认值即可）：归零是"宿主已吃过一次"时的修法，
+        // 那时它被收在 Scaffold 内容区里，表面只到状态栏下沿/导航栏上沿（预测返回带不动那两条，用户报障）。
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = snackbarHost,
         topBar = {
             TopAppBar(
-                // 同理：窗口 inset 由宿主统一吃，这里归零，标题才与首页各 tab 同高
-                windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
                 // 字重不在这里定：`Type.kt` 是唯一真源，titleLarge = 22sp/Bold。
                 title = { Text(title) },
                 navigationIcon = {

@@ -76,7 +76,10 @@ class HomeShellWiringTest {
         )
         assertTrue(
             "两档底栏不得同时组合（默认档把胶囊也画出来就是两条底栏叠在一起）",
-            home.contains("if (!floatingBar)") && home.contains("if (floatingBar && barBackdrop != null)"),
+            // 停靠档底栏抽成了一处 lambda，两处调用**互斥**（页面级目的地开着时只走根层那处）
+            home.contains("if (!floatingBar && !pageLevelOpen) dockedBarSlot()") &&
+                home.contains("if (pageLevelOpen && !floatingBar) dockedBarSlot()") &&
+                home.contains("if (floatingBar && barBackdrop != null)"),
         )
     }
 
@@ -534,9 +537,9 @@ class HomeShellWiringTest {
         )
         assertEquals("顶栏三形态切换要包 Crossfade", 1, Regex("label = \"homeTopBar\"").findAll(code).count())
         assertEquals(
-            "七处（tab / 顶栏 / 停靠底栏 / 悬浮底栏 / 浏览模式 / 全部会话进 / 全部会话出）" +
+            "九处（tab / 顶栏 / 停靠底栏 / 悬浮底栏 / 浏览模式 / 设置页进 / 设置页出 / 全部会话进 / 全部会话出）" +
                 "都要用同一枚减动效感知规格",
-            7,
+            9,
             // 按**调用**计数而不是按 `animationSpec = ` 前缀：tab 那处规格必须在组合期取好
             // 再交给 `AnimatedContent` 的 `transitionSpec`（那个 lambda 不是 @Composable）。
             Regex("rememberContentSwitchSpec\\(\\)").findAll(code + lib).count(),
@@ -937,8 +940,11 @@ class HomeShellWiringTest {
             src.contains("showAllSessions = false") && src.contains("onRestoreRecentSession(it)"),
         )
         assertTrue(
-            "开着「全部会话」时首页顶栏必须让位（页面自带 ← + 标题，否则两条顶栏叠着）",
-            src.contains("if (settingsOpen || allSessionsVisible) return@topBar"),
+            "该页在**根层整窗**渲染（自己盖住顶栏），所以首页**不需要**顶栏让位 —— " +
+                "让位会让内容区高度突变、进页面时 UI 跳动（用户报障）",
+            src.contains("label = \"allSessionsPage\"") &&
+                !src.contains("if (settingsOpen || allSessionsVisible) return@topBar") &&
+                !src.contains("if (settingsOpen || showAllSessions) return@topBar"),
         )
     }
 
@@ -1037,9 +1043,10 @@ class HomeShellWiringTest {
             File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
         )
         assertTrue(
-            "设置页 Scaffold 必须 contentWindowInsets = 0 且 TopAppBar windowInsets = 0",
-            settings.contains("contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),") &&
-                settings.contains("windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),"),
+            "设置页是**根层整窗页**：窗口 inset 必须由它自己吃（不许再归零 —— 归零是「宿主已吃过」的修法，" +
+                "那时它被收在内容区里、表面只到状态栏下沿/导航栏上沿，预测返回带不动那两条）",
+            !settings.contains("contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),") &&
+                !settings.contains("windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),"),
         )
     }
 
@@ -1239,8 +1246,8 @@ class HomeShellWiringTest {
     fun allSessionsPageAlignsAndFades() {
         val src = stripComments(home)
         assertTrue(
-            "该页 TopAppBar 的窗口 inset 必须归零（宿主已吃过一次，否则标题下移一个状态栏）",
-            src.contains("windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),"),
+            "该页现在是根层整窗页：顶栏用默认窗口 inset（不再归零）",
+            !src.contains("windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),"),
         )
         assertTrue(
             "进出要有淡入淡出（同级内容切换只做淡、不做位移）",
@@ -1250,6 +1257,10 @@ class HomeShellWiringTest {
         assertTrue(
             "退场期返回处理器必须让位（否则按返回打到一个正在离场的页面上）",
             src.contains("BackHandler(enabled = active) { onDismiss() }"),
+        )
+        assertTrue(
+            "底栏项不许带 ripple（反馈由共享药丸的移动承担）",
+            src.contains("indication = null,"),
         )
     }
 
@@ -1262,6 +1273,35 @@ class HomeShellWiringTest {
         assertTrue(
             "GlassCapsuleBar 必须把药丸交给 BarPillIndicator（独立节点），而不是自己 drawBehind",
             bar.contains("BarPillIndicator(") && !bar.contains("drawRoundRect("),
+        )
+    }
+
+    /**
+     * **页面级目的地（设置 / 全部会话）必须是根层整窗页**。
+     *
+     * 判据三件：①两页都在根 Box 层（`settingsPage` / `allSessionsPage` 两处 AnimatedVisibility）；
+     * ②首页顶栏**不再让位**（让位会让内容区高度突变 → 进页面 UI 跳动）；
+     * ③停靠档底栏在页面打开时画在**根层、页面之上**（否则被整窗页盖住看不见）。
+     */
+    @Test
+    fun pageLevelDestinationsRenderFullWindowAtRoot() {
+        val src = stripComments(home)
+        assertTrue(
+            "两页都必须在根层整窗渲染",
+            src.contains("label = \"settingsPage\"") && src.contains("label = \"allSessionsPage\""),
+        )
+        assertTrue(
+            "顶栏不许再为设置/全部会话让位（那是 UI 跳动的来源）",
+            !src.contains("if (settingsOpen || showAllSessions) return@topBar") &&
+                !src.contains("if (settingsOpen || allSessionsVisible) return@topBar"),
+        )
+        assertTrue(
+            "页面打开时停靠档底栏要画在页面之上",
+            src.contains("if (pageLevelOpen && !floatingBar) dockedBarSlot()"),
+        )
+        assertTrue(
+            "底栏只有一处实现（抽成 dockedBarSlot，两处调用）",
+            (src.split("dockedBarSlot()").size - 1) == 2,
         )
     }
 }
