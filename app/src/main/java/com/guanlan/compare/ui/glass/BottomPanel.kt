@@ -34,6 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -148,6 +151,11 @@ internal fun BottomPanel(
                                 .padding(horizontal = 20.dp, vertical = 8.dp),
                         )
                     }
+                    // 内容超出上限时**底部渐隐**：面板能滚、却"看不出还有内容、也看不出能滑"
+                    //（用户报障）。渐隐到卡片底色，判据是 `canScrollForward`（滚到底自动消失）。
+                    // 画在**滚动之外**这一层：叠加矩形不随内容滚动，始终贴视口下沿。
+                    val scrollState = rememberScrollState()
+                    val panelColor = MaterialTheme.colorScheme.surfaceContainerLow
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -159,10 +167,26 @@ internal fun BottomPanel(
                                 if (fixedHeight != null) {
                                     Modifier.weight(1f)
                                 } else {
-                                    Modifier.heightIn(max = 480.dp)
+                                    // ⚠ 这里原来写死 480dp，把面板传进来的上限（如显示方式面板的
+                                    // 「屏高 72%」）**架空了** ✗ —— 内容多于 480dp 就被截在视口外，
+                                    // 看起来像"内容没了"。改为与面板同一个上限。
+                                    Modifier.heightIn(max = maxHeight ?: 480.dp)
                                 },
                             )
-                            .verticalScroll(rememberScrollState())
+                            .drawWithContent {
+                                drawContent()
+                                if (scrollState.canScrollForward) {
+                                    val fadePx = 28.dp.toPx()
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(Color.Transparent, panelColor),
+                                            startY = size.height - fadePx,
+                                            endY = size.height,
+                                        ),
+                                    )
+                                }
+                            }
+                            .verticalScroll(scrollState)
                             // ⚠ 内容区**不再叠水平内边距**（原来是 20dp）：参考 `AppDialog` 的卡片
                             // 只有外边距 16dp、内容直接铺到卡片边，由各节自己的留白决定观感。
                             // 叠了之后每边 = 16 + 20 = 36dp，内容被明显收窄（用户报「离边框太远、

@@ -1240,6 +1240,16 @@ class HomeShellWiringTest {
             "BottomPanel 的自适应档要能收上限（heightIn(max = maxHeight ?: …)）",
             panel.contains("Modifier.heightIn(max = maxHeight ?: 560.dp)"),
         )
+        assertTrue(
+            "内容区的滚动视口**不许写死高度**（写死会把面板传进来的上限架空 → 内容被截在视口外）",
+            !panel.contains("Modifier.heightIn(max = 480.dp)") &&
+                panel.contains("Modifier.heightIn(max = maxHeight ?: 480.dp)"),
+        )
+        assertTrue(
+            "内容超出时必须给**底部渐隐**提示可滚（判据 canScrollForward）",
+            panel.contains("scrollState.canScrollForward") &&
+                panel.contains("Brush.verticalGradient"),
+        )
     }
 
     /** 「全部会话」：顶栏不吃窗口 inset + 进出有淡入淡出。 */
