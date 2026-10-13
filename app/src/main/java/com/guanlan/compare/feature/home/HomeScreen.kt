@@ -446,7 +446,15 @@ fun HomeScreen(
             bottomBar = {
                 // 页面级目的地（设置 / 全部会话）是**根层整窗页**，会盖住这个槽 →
                 // 那时底栏改在根层、页面之上再画一次（同一个 lambda，不重复实现）。
-                if (!floatingBar && !pageLevelOpen) dockedBarSlot()
+                // ⚠ 但槽**必须留出同样高度**（放等高 `Spacer`）：直接空掉会让内容区高度突变一个
+                // 底栏高（64dp），底下的 tab 内容跟着跳一下（用户报「切设置界面 UI 会跳动」）。
+                if (!floatingBar) {
+                    if (pageLevelOpen) {
+                        Spacer(Modifier.height(BottomBarHeight))
+                    } else {
+                        dockedBarSlot()
+                    }
+                }
             },
         ) { insets ->
             Box(
