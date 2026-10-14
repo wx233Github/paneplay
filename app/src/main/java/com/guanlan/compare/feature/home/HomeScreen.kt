@@ -450,7 +450,9 @@ fun HomeScreen(
                 // 底栏高（64dp），底下的 tab 内容跟着跳一下（用户报「切设置界面 UI 会跳动」）。
                 if (!floatingBar) {
                     if (pageLevelOpen) {
-                        Spacer(Modifier.height(BottomBarHeight))
+                        // 与真底栏**完全等高**：M3 `NavigationBar` 自己带导航栏 inset，
+                        // 占位板必须带同一个，否则真机上还是差一个手势条的高度
+                        Spacer(Modifier.height(BottomBarHeight).navigationBarsPadding())
                     } else {
                         dockedBarSlot()
                     }

@@ -55,7 +55,16 @@ enum class BottomBarStyle(val label: String) {
  * 胶囊高度（dp）：照参考库 `LiquidBottomTabs`（64dp）。**玻璃几何的真源**，
  * 门 `BottomBarGlassModeTest` 由它算出「折射带必须严格小于半高」。
  */
-internal val BottomBarHeight: Dp = 64.dp
+/**
+ * 底栏高度。**必须等于 M3 `NavigationBar` 的真实高度（80dp）** —— 由
+ * `BottomBarHeightTest` 用真实组件量出来钉住（不是钉一个写死的数：M3 改规范这里会红）。
+ *
+ * 为什么必须一致：凡是"要跟底栏一样高"的地方都引用它 —— 底栏让位时的占位板、选择栏、
+ * 玻璃胶囊、页面底部预留、提示抬高量。曾经这里是 **64dp** 而 M3 真底栏是 **80dp** ✗，
+ * 于是同一个错账引发四处 16dp 跳动：切设置页内容跳、设置页最后一行被压、
+ * 换底栏档跳、进选择态跳（用户逐条报到）。
+ */
+internal val BottomBarHeight: Dp = 80.dp
 
 /**
  * 贴底提示的统一抬高量（有悬浮底栏时用）。

@@ -78,7 +78,7 @@ class HomeShellWiringTest {
             "两档底栏不得同时组合（默认档把胶囊也画出来就是两条底栏叠在一起）",
             // 停靠档底栏抽成了一处 lambda，两处调用**互斥**（页面级目的地开着时只走根层那处）
             home.contains("if (pageLevelOpen) {") &&
-                home.contains("Spacer(Modifier.height(BottomBarHeight))") &&
+                home.contains("Spacer(Modifier.height(BottomBarHeight).navigationBarsPadding())") &&
                 home.contains("if (pageLevelOpen && !floatingBar) dockedBarSlot()") &&
                 home.contains("if (floatingBar && barBackdrop != null)"),
         )
@@ -1311,8 +1311,8 @@ class HomeShellWiringTest {
             src.contains("if (pageLevelOpen && !floatingBar) dockedBarSlot()"),
         )
         assertTrue(
-            "底栏槽在页面打开时必须**留出等高 Spacer**（直接空掉会让内容区高度突变 64dp → UI 跳动）",
-            src.contains("Spacer(Modifier.height(BottomBarHeight))"),
+            "底栏槽在页面打开时必须**留出等高 Spacer**（直接空掉会让内容区高度突变一个底栏高 → UI 跳动）",
+            src.contains("Spacer(Modifier.height(BottomBarHeight).navigationBarsPadding())"),
         )
         assertTrue(
             "底栏只有一处实现（抽成 dockedBarSlot，两处调用）",
