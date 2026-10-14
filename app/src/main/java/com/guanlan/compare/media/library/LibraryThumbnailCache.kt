@@ -45,9 +45,16 @@ internal object LibraryThumbnailCache : LruCache<String, Bitmap>(64) {
  * 带内嵌封面的容器（内嵌 poster 的 mp4/mkv）在这一档能直接拿到一张高质量图。
  *
  * ## 顺序为什么是「系统缩略图在前、内嵌封面在后」
- * `loadThumbnail` 是一次 binder 调用；内嵌封面要新建 `MediaMetadataRetriever`、打开文件、解析容器头。
- * 视频库列表可能有几百行，逐行付这个代价会把滚动拖垮 —— 内嵌封面只在系统那档**失败之后**才试。
- * （参考实现 only_player 把内嵌封面放在最前，那是它按需单张取图的场景，与列表批量取图不同。）
+ * **顺序：内嵌封面优先，系统缩略图兜底**（2026-10-14 用户拍板「甲」）。
+ *
+ * 为什么改：系统缩略图（`loadThumbnail`，一次 binder 调用）对视频给的是**某一帧**，
+ * 而内嵌封面是作者给的"这张视频长这样" —— 带封面的片子应当显示封面（第 36 条真机验证：
+ * `testdata/cover-art-sample.mp4`，封面为纯品红）。
+ *
+ * ⚠ 代价与挡法：内嵌封面要新建 `MediaMetadataRetriever`、打开文件、解析容器头，**比 binder 调用贵** ✗。
+ * 挡法有三层：①结果进 `LibraryThumbnailCache`（同一 URI 只付一次）；②整个读取在 `Dispatchers.IO`；
+ * ③列表是 `LazyColumn`，只对**可见行**取图。若真机上快速滑动仍见卡顿，下一步是加"**廉价探测**"：
+ * 只对 MP4 家族扫容器头里有没有 `covr` 原子，有才走 MMR（纯函数可门）。
  *
  * @param filePath 该行在文件系统上的绝对路径（`LibraryVideo.filePath`）。为 null 时按 URI 取；
  *   content URI 与 `file:` URI 都能读。
@@ -63,7 +70,8 @@ internal suspend fun loadLibraryThumbnail(
         val system = runCatching {
             context.contentResolver.loadThumbnail(uri, Size(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT), null)
         }.getOrNull()
-        val bitmap = system ?: readEmbeddedArtwork(context, uri, filePath)
+        // 封面优先（用户拍板「甲」）：带 cover art 的片子显示封面，没有才退回系统缩略图
+        val bitmap = readEmbeddedArtwork(context, uri, filePath) ?: system
         bitmap?.also { LibraryThumbnailCache.put(key, it) }
     }
 

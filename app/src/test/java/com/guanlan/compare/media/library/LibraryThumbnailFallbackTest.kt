@@ -70,19 +70,22 @@ class LibraryThumbnailFallbackTest {
     }
 
     /**
-     * 顺序：系统缩略图**先试**，只有它回 null 才试内嵌封面。
+     * **内嵌封面优先、系统缩略图兜底**（2026-10-14 用户拍板「甲」，第 36 条真机验证的依据）。
      *
-     * 判据钉在 `?: readEmbeddedArtwork(` 这个 Elvis 回退位上 —— 只判「两者都存在」的话，
-     * 把内嵌封面提到前面（每行都建一次 `MediaMetadataRetriever`）照样绿。
+     * 判据读源码里两处的**先后**：封面那档必须写成 `readEmbeddedArtwork(...) ?: system`。
+     * 反向实验：写回老的 `system ?: readEmbeddedArtwork(...)` 实测变红 —— 老口径的门就是那样写的，
+     * 本次一并改判（它当时防的是"每行都建一次 MMR"的性能，改口径后靠缓存 + IO 线程 + 只加载可见行挡）。
      */
     @Test
-    fun embeddedArtworkIsOnlyTriedAfterTheSystemThumbnailFails() {
+    fun embeddedCoverArtWinsOverTheSystemThumbnail() {
         val code = stripComments(thumbnailSource)
+        val cover = code.indexOf("readEmbeddedArtwork(context, uri, filePath) ?: system")
         val system = code.indexOf("contentResolver.loadThumbnail(")
-        val fallback = code.indexOf("?: readEmbeddedArtwork(")
-        assertTrue("必须真的调系统缩略图", system >= 0)
-        assertTrue("内嵌封面必须挂在系统那档的回退位（`?:`）上", fallback >= 0)
-        assertTrue("系统缩略图必须先试：system=$system fallback=$fallback", system < fallback)
+        assertTrue(
+            "封面必须优先（写成 system ?: … 就会先显示视频帧，带封面的片子看起来就是错的）",
+            cover >= 0,
+        )
+        assertTrue("系统缩略图仍要保留（没有封面时兜底）", system >= 0)
     }
 
     /**

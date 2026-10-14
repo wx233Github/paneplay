@@ -1320,4 +1320,5 @@ class HomeShellWiringTest {
             (src.split("dockedBarSlot()").size - 1) == 2,
         )
     }
+
 }
