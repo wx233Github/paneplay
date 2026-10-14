@@ -469,10 +469,6 @@ fun HomeScreen(
                 Box(Modifier.fillMaxSize()) {
                     // 设置是底栏的目的地之一：开着时内容区给它，底栏照常显示
                     //（`if/else` 而不是叠加：两者不共存，也没有"半透明叠着"的中间态）
-                    if (settingsOpen) {
-                        settingsContent(snackbarHostState)
-                        return@Box
-                    }
                     // ⚠ 规格必须在**组合期**取好再交给 `transitionSpec`：那个 lambda 不是 @Composable，
                     // 在里面调 rememberXxxSpec() 会编译不过（这里踩过）。
                     val contentFade = rememberContentSwitchSpec()

@@ -777,8 +777,9 @@ class HomeShellWiringTest {
             "设置页要作为**内容区的目的地**渲染（不是顶层覆盖层）：覆盖层要么盖住底栏、" +
                 "要么让出栏高后从缝里透出首页内容（真机图一）。实测 settingsContent 出现 " +
                 Regex("settingsContent").findAll(code).count() + " 处",
-            code.contains("if (settingsOpen) {") &&
-                code.contains("settingsContent(snackbarHostState)") &&
+            // 设置页**只许在根层整窗渲染一处**：内容区那份必须已经删掉
+            // （曾经两份并存：内容区那份硬出现、根层那份淡入 → 布局不同 → 切过去跳一下）
+            (code.split("settingsContent(").size - 1) == 1 &&
                 activity.contains("settingsContent = {"),
         )
         assertTrue(
