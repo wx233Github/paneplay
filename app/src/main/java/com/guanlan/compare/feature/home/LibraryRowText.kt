@@ -16,15 +16,20 @@ import com.guanlan.compare.ui.format.DisplayFormat
  * 而不是画一行空的 `Text`（空 Text 会占一行高度，行高忽高忽低）。
  *
  * @param progressMs 最近播放位置；`null` 或 ≤0 表示没看过，此时 [LibraryDisplayField.PROGRESS] 不出一项。
+ * @param frameRate 帧率；`null` = 读不到，此时 [LibraryDisplayField.FRAME_RATE] 不出一项
+ *   （与「播放进度」同一口径：拿不到的数据不出空位）。
  */
 internal fun libraryRowSubtitle(
     video: LibraryVideo,
     fields: Set<LibraryDisplayField>,
     progressMs: Long? = null,
+    frameRate: Float? = null,
 ): String? {
     val parts = buildList {
         if (LibraryDisplayField.SIZE in fields) DisplayFormat.size(video.sizeBytes)?.let(::add)
         if (LibraryDisplayField.DATE in fields) DisplayFormat.date(video.dateModifiedMs)?.let(::add)
+        // 帧率紧跟日期：用户给的示例就是「292.3MB · 2026/9/25 · 24fps」
+        if (LibraryDisplayField.FRAME_RATE in fields) frameRateText(frameRate)?.let(::add)
         if (LibraryDisplayField.EXTENSION in fields) extensionOf(video.displayName)?.let(::add)
         if (LibraryDisplayField.RESOLUTION in fields && video.width > 0 && video.height > 0) {
             add("${video.width}×${video.height}")
@@ -35,6 +40,19 @@ internal fun libraryRowSubtitle(
         if (LibraryDisplayField.PROGRESS in fields) progressText(progressMs, video.durationMs)?.let(::add)
     }
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+/**
+ * 帧率文案：`24fps` / `29.97fps` / `23.98fps`。读不到（null、≤0、非有限值）返回 null → 不出这一项。
+ *
+ * 判据：保留两位小数，**只去掉末尾的 0**（24.000 → `24fps`、29.970 → `29.97fps`、
+ * 23.976 → `23.98fps`）。刻意**不把 23.976 抹成 24**：补帧/超分判读时「这片是不是整 24」
+ * 本身是信息，抹平了就分不出 23.976 与 24.000 两条路。小数点固定用 `.`（不随系统区域变逗号）。
+ */
+internal fun frameRateText(frameRate: Float?): String? {
+    if (frameRate == null || !frameRate.isFinite() || frameRate <= 0f) return null
+    val text = String.format(java.util.Locale.US, "%.2f", frameRate).trimEnd('0').trimEnd('.')
+    return "${text}fps"
 }
 
 /** 「已看 mm:ss / mm:ss」；缺时长时只报「已看 mm:ss」。 */

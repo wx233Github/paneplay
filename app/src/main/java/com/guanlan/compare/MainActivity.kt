@@ -1425,6 +1425,22 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     private var libraryLoading by mutableStateOf(false)
 
     /**
+     * 是否正在重查（手上已有列表时的刷新）。
+     *
+     * 与 [libraryLoading] 分工见 `LibraryUiState.refreshing`：首帧由骨架表达，这个只管
+     * 「列表在屏上、后台在查」，界面据此在顶栏出一枚转圈。
+     */
+    private var libraryRefreshing by mutableStateOf(false)
+
+    /**
+     * 列表内容版本号：重查**真的换了内容**才 +1（界面据此播「刷新完内容淡入」）。
+     *
+     * 用「内容变没变」而不是「刷新结束没结束」：翻开关但结果没变时不该闪一下；
+     * 探测补帧率这类局部更新也不该触发（那条路换的是列表实例、不是本版本号）。
+     */
+    private var libraryContentRevision by mutableIntStateOf(0)
+
+    /**
      * 视频库列表的落盘缓存（冷启动播种）。为什么用私有文件而不是 prefs、以及时序，
      * 见 `LibraryVideoCache` 的 KDoc。`onCreate` 建，之后只被读一次、被查询成功路径覆盖写。
      */
@@ -1920,6 +1936,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             libraryLoaded = false
             // 未授权时不画骨架：界面那一路会先出授权引导，骨架只会把引导推后一帧
             libraryLoading = false
+            libraryRefreshing = false
             return
         }
         // **必须离开主线程**：接入文件系统扫描之后，一次全量遍历是「几万次 stat」级别的活儿
@@ -1929,6 +1946,8 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         val ignoreNoMedia = libraryIgnoreNoMedia
         // 只有手上一条都没有时才亮骨架：缓存播种已经把列表画出来了，再闪一下骨架是倒退
         if (libraryVideos.isEmpty()) libraryLoading = true
+        // 转圈只在「列表已经在屏上」时有意义：首帧那档由骨架表达，两个指示器同时出不叫反馈
+        libraryRefreshing = libraryVideos.isNotEmpty()
         lifecycleScope.launch {
             val rows = withContext(Dispatchers.IO) {
                 VideoLibraryQuery.query(this@MainActivity, ignoreNoMedia, indexHidden)
@@ -1940,9 +1959,13 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             ) {
                 return@launch
             }
+            // 内容真变了才升版本号（界面据此淡入）：翻开关但结果一样时不该闪一下
+            val changed = rows != libraryVideos
             libraryVideos = rows
             libraryLoaded = true
             libraryLoading = false
+            libraryRefreshing = false
+            if (changed) libraryContentRevision++
             // 落盘交给 IO：几万条时这不是一帧能干完的活（它是下次冷启动的播种源）
             withContext(Dispatchers.IO) { libraryVideoCache.save(rows) }
         }
@@ -3138,6 +3161,8 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         // 保持全量是为了让勾选面板能列出被排除的目录。
                         videos = libraryVideos,
                         loading = libraryLoading,
+                        refreshing = libraryRefreshing,
+                        contentRevision = libraryContentRevision,
                         viewMode = libraryViewMode,
                         folderViewMode = libraryFolderViewMode,
                         contentMode = libraryContentMode,

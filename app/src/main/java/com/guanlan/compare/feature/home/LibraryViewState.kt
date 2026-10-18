@@ -58,10 +58,13 @@ enum class LibraryContentMode(val label: String) {
 }
 
 /**
- * 列表行/网格格里**显示哪几项**（参考实现 `MediaDisplayFields` 的 7 个 + 我们补的 [DATE]）。
+ * 列表行/网格格里**显示哪几项**（参考实现 `MediaDisplayFields` 的 7 个 + 我们补的 [DATE] 与 [FRAME_RATE]）。
  *
  * 为什么补 [DATE]：参考实现的 7 个里没有日期，而日期是本库的**现行默认排序**、也是行内副标题的
  * 一半（「大小 · 日期」）。不补的话「缺省＝与既有观感一致」就做不到，升级上来列表会少一截信息。
+ *
+ * 为什么补 [FRAME_RATE]：判断「补帧/超分后是不是真的变流畅」时帧率是第一读数，
+ * 而系统索引里没有它（见 [FRAME_RATE] 的 KDoc），只能按需懒读 —— 故默认关，开了才付这份代价。
  */
 enum class LibraryDisplayField(val label: String) {
     THUMBNAIL("缩略图"),
@@ -72,6 +75,12 @@ enum class LibraryDisplayField(val label: String) {
     PATH("文件夹路径"),
     RESOLUTION("分辨率"),
     PROGRESS("播放进度"),
+
+    /**
+     * 帧率。**系统索引里通常没有**，见 [com.guanlan.compare.media.library.LibraryVideo.frameRate]：
+     * 查询白拿 `CAPTURE_FRAMERATE`，取不到再由可见行懒读容器头（结果进进程级缓存）。
+     */
+    FRAME_RATE("帧率"),
     ;
 
     companion object {

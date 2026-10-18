@@ -371,17 +371,22 @@ object VideoLibraryQuery {
         selectionArgs: Array<String>?,
         requireHidden: Boolean,
     ): List<LibraryVideo> {
-        val projection = arrayOf(
-            MediaStore.MediaColumns._ID,
-            MediaStore.MediaColumns.DISPLAY_NAME,
-            MediaStore.MediaColumns.DURATION,
-            MediaStore.MediaColumns.SIZE,
-            MediaStore.MediaColumns.DATE_MODIFIED,
-            MediaStore.MediaColumns.RELATIVE_PATH,
-            MediaStore.MediaColumns.DATA,
-            MediaStore.MediaColumns.WIDTH,
-            MediaStore.MediaColumns.HEIGHT,
-        )
+        val projection = buildList {
+            add(MediaStore.MediaColumns._ID)
+            add(MediaStore.MediaColumns.DISPLAY_NAME)
+            add(MediaStore.MediaColumns.DURATION)
+            add(MediaStore.MediaColumns.SIZE)
+            add(MediaStore.MediaColumns.DATE_MODIFIED)
+            add(MediaStore.MediaColumns.RELATIVE_PATH)
+            add(MediaStore.MediaColumns.DATA)
+            add(MediaStore.MediaColumns.WIDTH)
+            add(MediaStore.MediaColumns.HEIGHT)
+            // CAPTURE_FRAMERATE 是 API 30 才有的列（本项目 minSdk 29）：低版本查它会让整次查询
+            // 因「未知列」直接失败。它白拿，但**通常只有相机录像才有**，取不到由列表行懒读补。
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                add(MediaStore.MediaColumns.CAPTURE_FRAMERATE)
+            }
+        }.toTypedArray()
         val order = "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
         val result = ArrayList<LibraryVideo>()
         context.contentResolver.query(collection, projection, selection, selectionArgs, order)?.use { cursor ->
@@ -394,6 +399,11 @@ object VideoLibraryQuery {
             val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
             val widthIdx = cursor.getColumnIndex(MediaStore.MediaColumns.WIDTH)
             val heightIdx = cursor.getColumnIndex(MediaStore.MediaColumns.HEIGHT)
+            val frameRateIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                cursor.getColumnIndex(MediaStore.MediaColumns.CAPTURE_FRAMERATE)
+            } else {
+                -1
+            }
             if (idIdx < 0) return emptyList()
 
             while (cursor.moveToNext()) {
@@ -434,6 +444,8 @@ object VideoLibraryQuery {
                     width = if (widthIdx >= 0) cursor.getInt(widthIdx) else 0,
                     height = if (heightIdx >= 0) cursor.getInt(heightIdx) else 0,
                     fromHiddenDir = requireHidden,
+                    // 列不存在或该行没值时 `getFloat` 给 0 → 统一成 null（「没有」比「0fps」诚实）
+                    frameRate = if (frameRateIdx >= 0) cursor.getFloat(frameRateIdx).takeIf { it > 0f } else null,
                 )
             }
         }

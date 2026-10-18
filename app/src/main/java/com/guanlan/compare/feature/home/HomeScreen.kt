@@ -2,6 +2,7 @@ package com.guanlan.compare.feature.home
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,6 +95,7 @@ import com.guanlan.compare.ui.theme.BarSelectedColorSpec
 import com.guanlan.compare.ui.theme.rememberContentShiftSpec
 import com.guanlan.compare.ui.theme.rememberContentSwitchSpec
 import com.guanlan.compare.ui.theme.rememberReducedMotion
+import com.guanlan.compare.ui.theme.rememberRefreshIndicatorFadeSpec
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -105,6 +108,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -428,7 +433,11 @@ fun HomeScreen(
                         onClose = closeSearch,
                     )
 
-                    HomeTopBarMode.NORMAL -> HomeTopBar(title = activeTab.label) {
+                    HomeTopBarMode.NORMAL -> HomeTopBar(
+                        title = activeTab.label,
+                        // 只有视频库会重查（收藏/历史没有刷新动作）
+                        refreshing = activeTab == HomeTab.VIDEOS && library.refreshing,
+                    ) {
                         // 设置键**始终直挂顶栏**（三个 tab 都一样）：设置是最高频的出口，
                         // 收进溢出菜单会让「从首页进设置」多一次点击（也有既有门盯着这个入口）。
                         if (activeTab == HomeTab.VIDEOS) {
@@ -719,12 +728,45 @@ private fun exceedsSelectionLimit(current: List<String>, candidate: String): Boo
 @Composable
 private fun HomeTopBar(
     title: String,
+    /**
+     * 刷新中：标题后面挂一枚转圈。
+     *
+     * 为什么挂在**标题槽**而不是动作区：动作区是右对齐的，插一枚图标会把搜索/显示方式/⋮
+     * 整体推走一格（就是项目里反复修的「UI 跳动」）；标题是左对齐的，转圈出现在它右边，
+     * 不动任何既有控件的位置。
+     */
+    refreshing: Boolean = false,
     actions: @Composable RowScope.() -> Unit,
 ) {
     TopAppBar(
         // 必须 `maxLines = 1`：200% 字阶下两字标题会折成两行，把整条顶栏撑高到 ~150dp
         // （离线出图实测，见 `HomeRenderTest.homeListFont200Narrow`），动作图标也被挤到中间。
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    // fill = false：标题按内容宽占位、挤不下时才缩，转圈永远留在可见区
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                AnimatedVisibility(
+                    visible = refreshing,
+                    enter = fadeIn(rememberRefreshIndicatorFadeSpec()),
+                    exit = fadeOut(rememberRefreshIndicatorFadeSpec()),
+                ) {
+                    CircularProgressIndicator(
+                        Modifier
+                            .padding(start = 8.dp)
+                            // 18dp：比动作图标（24dp）小一档、又比 16dp 在 200% 字阶下更看得出来
+                            .size(18.dp)
+                            .semantics { contentDescription = "正在刷新" },
+                        color = MaterialTheme.colorScheme.primary,
+                        strokeWidth = 2.dp,
+                    )
+                }
+            }
+        },
         actions = actions,
     )
 }

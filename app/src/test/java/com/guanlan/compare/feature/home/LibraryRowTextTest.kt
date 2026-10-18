@@ -130,4 +130,51 @@ class LibraryRowTextTest {
             libraryRowSubtitle(video(folder = ""), setOf(LibraryDisplayField.PATH)),
         )
     }
+
+    /**
+     * 帧率文案：整档去小数、非整档保留两位 —— **不把 23.976 抹成 24**。
+     *
+     * 抹平会掩盖「这片不是整 24」这个事实，而补帧/超分判读恰恰要看它；用户要的「24.000 去小数」
+     * 只对真整档成立。
+     */
+    @Test
+    fun frameRateKeepsFractionalRatesAndDropsTrailingZerosOnExactOnes() {
+        assertEquals("24fps", frameRateText(24f))
+        assertEquals("25fps", frameRateText(25f))
+        assertEquals("30fps", frameRateText(30f))
+        assertEquals("24fps", frameRateText(24.0004f))
+        assertEquals("23.98fps", frameRateText(23.976f))
+        assertEquals("29.97fps", frameRateText(29.97f))
+        assertEquals("59.94fps", frameRateText(59.94f))
+        assertEquals("23.5fps", frameRateText(23.5f))
+    }
+
+    /** 读不到帧率时**整项不显示**（与「播放进度」同一口径），不是画一个空位。 */
+    @Test
+    fun unknownFrameRateContributesNothing() {
+        val fields = setOf(LibraryDisplayField.FRAME_RATE)
+        assertNull(libraryRowSubtitle(video(), fields, frameRate = null))
+        assertNull(libraryRowSubtitle(video(), fields, frameRate = 0f))
+        assertNull(libraryRowSubtitle(video(), fields, frameRate = -24f))
+        assertNull(libraryRowSubtitle(video(), fields, frameRate = Float.NaN))
+        assertEquals("24fps", libraryRowSubtitle(video(), fields, frameRate = 24f))
+    }
+
+    /** 帧率的位置在**日期之后**（用户给的示例：`292.3MB · 2026/9/25 · 24fps`）。 */
+    @Test
+    fun frameRateSitsRightAfterTheDate() {
+        val v = video()
+        assertEquals(
+            "${DisplayFormat.size(v.sizeBytes)} · ${DisplayFormat.date(v.dateModifiedMs)} · 24fps",
+            libraryRowSubtitle(
+                v,
+                setOf(
+                    LibraryDisplayField.SIZE,
+                    LibraryDisplayField.DATE,
+                    LibraryDisplayField.FRAME_RATE,
+                ),
+                frameRate = 24f,
+            ),
+        )
+    }
 }

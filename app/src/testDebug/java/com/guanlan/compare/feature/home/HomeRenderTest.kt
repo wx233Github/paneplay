@@ -167,6 +167,37 @@ class HomeRenderTest {
         shoot("home-display-sheet-390")
     }
 
+    /** 刷新中：标题后面那枚转圈（用户要的「刷新有反馈」）。 */
+    @Test
+    fun homeRefreshing() {
+        library = LibraryUiState(permissionGranted = true, videos = videos, refreshing = true)
+        show()
+        shoot("home-refreshing-390")
+    }
+
+    /** 最坏组合：320dp + 200% 字阶下转圈不得把标题挤断、也不得推走动作图标。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
+    fun homeRefreshingAtNarrowAndLargeFont() {
+        library = LibraryUiState(permissionGranted = true, videos = videos, refreshing = true)
+        show(fontScale = 2f)
+        shoot("home-refreshing-320-font200")
+    }
+
+    /** 打开「帧率」显示项后的行（整档写 24fps、非整档写 23.98fps）。 */
+    @Test
+    fun homeListWithFrameRateField() {
+        library = LibraryUiState(
+            permissionGranted = true,
+            videos = videos.mapIndexed { index, video ->
+                video.copy(frameRate = if (index % 2 == 0) 24f else 23.976f)
+            },
+            displayFields = LibraryDisplayField.DEFAULT + LibraryDisplayField.FRAME_RATE,
+        )
+        show()
+        shoot("home-list-framerate-390")
+    }
+
     /** 最坏组合：320dp 窄屏 + 200% 字阶下的同一面板（选项标签是溢出的第一现场）。 */
     @Test
     @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")

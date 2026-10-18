@@ -1352,4 +1352,70 @@ class HomeShellWiringTest {
             settings.contains("Text(decoderMode.label"),
         )
     }
+
+    /**
+     * 刷新反馈的**接线**：转圈跟着「正在重查」、内容淡入跟着「内容版本号」。
+     *
+     * 三件都是编译器管不到的：`libraryRefreshing` 置真了却没收、版本号在刷新结束时无条件 +1
+     * （内容没变也闪一下）、淡入挂在 `state.videos` 的实例身份上（探测补帧率也会触发）。
+     * 判据落在**行为函数**上：转圈两态与「不推走图标」由 `HomeShellTest` 量，这里只管线接没接。
+     */
+    @Test
+    fun refreshFeedbackIsWiredToTheHostState() {
+        val tab = stripComments(library)
+        assertTrue(
+            "内容淡入必须调用 Motion.kt 那枚函数（否则「淡入」只是写了个 Animatable）",
+            tab.contains("refreshContentFadeIn(contentAlpha, contentFadeSpec)"),
+        )
+        assertTrue(
+            "淡入必须只改透明度（子级滚动位置/行状态不受影响）",
+            tab.contains("alpha = contentAlpha.value"),
+        )
+        assertTrue(
+            "淡入的触发键必须是**内容版本号**，不是 videos 的实例身份",
+            tab.contains("LaunchedEffect(state.contentRevision)"),
+        )
+
+        // ⚠ 必须判在 refreshLibrary 的**函数体**里：`libraryRefreshing = false` 在「未授权」
+        // 那一支也有一份，整文件判会被它满足 —— 实测把成功路径那句删掉，整文件断言照样绿。
+        val refresh = functionBody(stripComments(main), "refreshLibrary")
+        assertTrue(
+            "刷新开始要亮转圈（列表已在屏上时）",
+            refresh.contains("libraryRefreshing = libraryVideos.isNotEmpty()"),
+        )
+        assertTrue(
+            "刷新结束要收转圈（漏了就是一直转）",
+            refresh.contains("libraryRefreshing = false"),
+        )
+        // ⚠ `libraryRefreshing = false` 在「未授权」那一支也有一份，`contains` 判不出
+        // 「成功路径忘了收」这一态（实测：删掉成功路径那句，整函数断言照样绿）。
+        // 故判**位置**：取最后一处（成功路径那句在 `libraryLoaded = true` 之后），
+        // 删掉它之后 `lastIndexOf` 落到未授权那处、位置比 `libraryLoaded = true` 靠前 → 红。
+        assertTrue(
+            "转圈必须在**成功路径**上收（只写在未授权分支 = 刷新完一直转）",
+            refresh.lastIndexOf("libraryRefreshing = false") > refresh.indexOf("libraryLoaded = true"),
+        )
+        assertTrue(
+            "版本号只在内容**真的变了**时 +1（无条件 +1 = 内容没变也闪一下）",
+            refresh.contains("if (changed) libraryContentRevision++"),
+        )
+    }
+
+    /** 帧率显示项：懒读必须挂在**行**上（只对可见行）、结果必须进缓存。 */
+    @Test
+    fun frameRateIsProbedLazilyPerVisibleRowThroughTheCache() {
+        val tab = stripComments(library)
+        assertTrue(
+            "帧率懒读必须在行里触发（LazyColumn 只组合可见行 = 只对可见行付这份代价）",
+            tab.contains("loadLibraryFrameRate(context, video.uri, video.filePath)"),
+        )
+        assertTrue(
+            "只在用户开了「帧率」显示项时才读（否则每行都白开一次容器）",
+            tab.contains("val wantsFrameRate = LibraryDisplayField.FRAME_RATE in fields"),
+        )
+        assertTrue(
+            "查询必须白拿 CAPTURE_FRAMERATE（能拿到就不用开容器）",
+            stripComments(query).contains("add(MediaStore.MediaColumns.CAPTURE_FRAMERATE)"),
+        )
+    }
 }

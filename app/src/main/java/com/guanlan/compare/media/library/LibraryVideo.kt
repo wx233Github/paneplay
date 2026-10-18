@@ -7,6 +7,9 @@ import android.net.Uri
  *
  * 字段全部来自一次 `MediaStore` 游标（`docs/rules-playback.md` 的「数据与实现纪律」要求列表页
  * 不得逐项跑 `MediaExtractor`）：时长/体积/日期/宽高都是系统已索引值，读它们零解码开销。
+ *
+ * **唯一例外是 [frameRate]**：系统索引里通常没有，只在用户打开「帧率」显示项时由**可见行**懒读一次
+ * （判据与挡法见该字段的 KDoc）。其余字段仍必须来自游标。
  */
 data class LibraryVideo(
     /** `MediaStore.Files` 的 `_ID`。两个查询同源同 ID 空间，故可用它去重。 */
@@ -36,6 +39,19 @@ data class LibraryVideo(
      * （`_ID` 在两个来源里不是同一个空间，不能用来比对）。
      */
     val filePath: String? = null,
+    /**
+     * 帧率（fps）。`null` = 还不知道。
+     *
+     * 两个来源（决策与代价见 `docs/design-log.md` 的「帧率」条）：
+     * ① 查询时白拿 `MediaStore.MediaColumns.CAPTURE_FRAMERATE`（API 30+）—— 但**通常只有相机录像才有**；
+     * ② 取不到时由列表行对**可见行**懒读容器头 `MediaFormat.KEY_FRAME_RATE`（`loadLibraryFrameRate`，
+     *    结果进 `LibraryFrameRateCache`，同一 URI 只付一次）。这是「列表页不得逐项跑 `MediaExtractor`」
+     *    的**唯一例外**，且只在用户打开「帧率」显示项时发生。
+     *
+     * ⚠ 它**不落盘**（不在 `LibraryVideoCodec` 里）：缓存播种那一瞬不显示帧率无妨，查询回来就有；
+     * 为一次查询就能补回的字段改缓存格式不划算。
+     */
+    val frameRate: Float? = null,
 ) {
     /** 竖屏视频（高 > 宽）：播放页据此决定进竖屏还是横屏，判据只此一处 */
     val isPortrait: Boolean get() = height > width

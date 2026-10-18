@@ -6,6 +6,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -186,6 +187,49 @@ internal val ContentShiftSpec: FiniteAnimationSpec<IntOffset> = tween(durationMi
 @Composable
 internal fun rememberContentShiftSpec(): FiniteAnimationSpec<IntOffset> =
     if (rememberReducedMotion()) snap() else ContentShiftSpec
+
+// ── 视频库刷新（顶栏转圈 + 刷新完内容淡入）──
+
+/**
+ * 刷新中**顶栏转圈**的淡入淡出。
+ *
+ * 比 [ContentSwitchSpec] 略短：它是「一个控件出现了」，不是「换了一屏」，慢了会读成卡了一下。
+ */
+internal val RefreshIndicatorFadeSpec: TweenSpec<Float> = tween(durationMillis = 160)
+
+/**
+ * 刷新完成后**列表内容淡入**的规格。
+ *
+ * 比 [ContentSwitchFadeSpec] 慢一档：淡的是一整屏内容，180ms 在真机上读成「闪一下」。
+ */
+internal val RefreshContentFadeSpec: TweenSpec<Float> = tween(durationMillis = 220)
+
+/** 减动效时转圈/内容都当帧到位（纪律同 [rememberContentSwitchSpec]：减动效一律 snap）。 */
+@Composable
+internal fun rememberRefreshIndicatorFadeSpec(): FiniteAnimationSpec<Float> =
+    if (rememberReducedMotion()) snap() else RefreshIndicatorFadeSpec
+
+/** 见 [rememberRefreshIndicatorFadeSpec]。 */
+@Composable
+internal fun rememberRefreshContentFadeSpec(): FiniteAnimationSpec<Float> =
+    if (rememberReducedMotion()) snap() else RefreshContentFadeSpec
+
+/**
+ * 刷新完成后把列表内容从透明拉到不透明。
+ *
+ * 抽成函数是为了能被机器判「逐帧淡入还是瞬移」（门 `RefreshMotionTest`：受控时钟下取中段，
+ * `snapTo` 会立刻到 1，判得出来）——与 [settleBarPill] 同一套装置、同一理由。
+ */
+internal suspend fun refreshContentFadeIn(
+    alpha: androidx.compose.animation.core.Animatable<
+        Float,
+        androidx.compose.animation.core.AnimationVector1D,
+        >,
+    spec: FiniteAnimationSpec<Float>,
+) {
+    alpha.snapTo(0f)
+    alpha.animateTo(1f, spec)
+}
 
 /**
  * 文件夹/收藏夹下钻时，**旧层上那层暗化**的最大不透明度。

@@ -33,6 +33,21 @@ data class LibraryUiState(
      * 界面据此显示骨架（见 `VideoLibraryTab` 的 `LibrarySkeleton`）。
      */
     val loading: Boolean = false,
+    /**
+     * 是否**正在重查**（手上已有列表时点「刷新」、或翻了「隐藏文件/目录」这类会重查的开关）。
+     *
+     * 与 [loading] 分工：[loading] 只表示「首帧还没拿到结果 → 画骨架」；本项表示「列表已经在屏上、
+     * 正在后台重查」，界面据此在顶栏出一枚转圈。刷新入口在 ⋮ 菜单里，点完菜单就关了 ——
+     * 反馈放在菜单里等于没有，故挂在顶栏常驻可见。首帧骨架期**不算**刷新（骨架本身就是反馈）。
+     */
+    val refreshing: Boolean = false,
+    /**
+     * 列表内容的**版本号**：每次重查**真的换了内容**才 +1。
+     *
+     * 界面拿它播「刷新完内容淡入」。为什么不用「刷新结束」当信号：内容没变的重查也会闪一下；
+     * 也不能用 [videos] 的实例身份 —— 探测补帧率这类局部更新同样会换列表实例。
+     */
+    val contentRevision: Int = 0,
     val viewMode: LibraryViewMode = LibraryViewMode.DEFAULT,
     /**
      * **文件夹**的布局，与 [viewMode]（视频的布局）各一个键。

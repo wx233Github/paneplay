@@ -126,6 +126,8 @@ class HomeShellTest {
         composeRule.onNodeWithText("布局").assertExists()
         composeRule.onNodeWithText("方向").assertExists()
         composeRule.onNodeWithText("显示内容").assertExists()
+        // 新增的显示项必须有标签可点（加了枚举却没进面板是常见漏项）
+        composeRule.onNodeWithText("帧率").assertExists()
 
         // 即时生效：点一下就当场上报，不需要「确定」
         composeRule.onNodeWithText("树形目录").performScrollTo().performClick()
@@ -149,6 +151,62 @@ class HomeShellTest {
             pickedFields!!.contains(LibraryDisplayField.RESOLUTION) &&
                 pickedFields!!.containsAll(LibraryDisplayField.DEFAULT),
         )
+    }
+
+    /**
+     * 刷新中：顶栏出转圈，且**不得推走动作图标**。
+     *
+     * 两态都判（刷新中 / 刷新完），并量「搜索」图标的左边缘 —— 转圈若被放进右对齐的动作区，
+     * 三个图标会整体左移一格，那正是项目里反复修的「UI 跳动」。挂在标题槽则量不出来位移。
+     */
+    @Test
+    fun theRefreshSpinnerAppearsInTheTitleSlotWithoutMovingTheActions() {
+        showHome(
+            library = LibraryUiState(
+                permissionGranted = true,
+                videos = listOf(testLibraryVideo(1, "a.mp4")),
+            ),
+        )
+        composeRule.onNodeWithContentDescription("正在刷新").assertDoesNotExist()
+        val searchLeftBefore = composeRule.onNodeWithContentDescription("搜索视频")
+            .getUnclippedBoundsInRoot().left
+
+        libraryRefreshToggle!!.value = true
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription("正在刷新").assertExists()
+        val searchLeftWhileRefreshing = composeRule.onNodeWithContentDescription("搜索视频")
+            .getUnclippedBoundsInRoot().left
+        assertEquals(
+            "转圈必须落在标题槽：出现在动作区会把搜索/显示方式/⋮ 整体推走一格（UI 跳动）",
+            searchLeftBefore.value.toDouble(),
+            searchLeftWhileRefreshing.value.toDouble(),
+            0.5,
+        )
+
+        libraryRefreshToggle!!.value = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("正在刷新").assertDoesNotExist()
+    }
+
+    /**
+     * 「帧率」显示项真的把读数带到行里（宿主数据 → 行 → 副标题整条链路）。
+     *
+     * 纯函数的格式门在 `LibraryRowTextTest`；这条守的是**接线**：`displayFields` 里开了
+     * 「帧率」、行里也确实显示出来了，而不是只多了一个面板标签。
+     */
+    @Test
+    fun frameRateDisplayFieldReachesTheRowSubtitle() {
+        showHome(
+            library = LibraryUiState(
+                permissionGranted = true,
+                videos = listOf(testLibraryVideo(1, "a.mp4").copy(frameRate = 23.976f)),
+                displayFields = setOf(LibraryDisplayField.FRAME_RATE),
+            ),
+        )
+
+        // 23.976 保留两位写 23.98fps（判据在 `frameRateText`：不把非整档抹成整数）
+        composeRule.onNodeWithText("23.98fps").assertExists()
     }
 
     /**
@@ -307,6 +365,14 @@ class HomeShellTest {
         assertNull("缺时长算不出平均码率", averageBitrateText(v.copy(durationMs = 0L)))
     }
 
+    /**
+     * 「正在刷新」开关：只 `setContent` 一次，测试里翻这个状态就能看刷新前后两态。
+     *
+     * 为什么不让测试自己再 `setContent` 一次：compose 测试规则不允许同一个测试里换一棵树，
+     * 而「转圈出现时动作图标有没有被推走」这条判据必须在**同一棵树**上量前后两次。
+     */
+    private var libraryRefreshToggle: androidx.compose.runtime.MutableState<Boolean>? = null
+
     private fun showHome(
         settingsOpen: Boolean = false,
         style: BottomBarStyle = BottomBarStyle.MD3,
@@ -320,6 +386,10 @@ class HomeShellTest {
         onFavoriteVideos: (List<LibraryVideo>) -> Unit = {},
     ) {
         composeRule.setContent {
+            val refreshing = androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(library.refreshing)
+            }
+            libraryRefreshToggle = refreshing
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
@@ -334,7 +404,7 @@ class HomeShellTest {
                         onOpenSettings = {},
                         settingsOpen = settingsOpen,
                         predictiveBackEnabled = false,
-                        library = library,
+                        library = library.copy(refreshing = refreshing.value),
                         libraryCallbacks = callbacks,
                         favorites = favorites,
                         favoriteCallbacks = favoriteCallbacks,

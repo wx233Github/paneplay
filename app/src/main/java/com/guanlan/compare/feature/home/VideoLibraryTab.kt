@@ -1,9 +1,12 @@
 package com.guanlan.compare.feature.home
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import com.guanlan.compare.ui.gesture.blockPointerFallThrough
 import com.guanlan.compare.ui.theme.DrillScrimMaxAlpha
 import com.guanlan.compare.ui.theme.rememberContentSwitchSpec
+import com.guanlan.compare.ui.theme.rememberRefreshContentFadeSpec
+import com.guanlan.compare.ui.theme.refreshContentFadeIn
 import kotlinx.coroutines.launch
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.BackHandler
@@ -54,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
@@ -82,6 +86,7 @@ import com.guanlan.compare.media.library.LibraryVideo
 import com.guanlan.compare.navigation.PredictiveBackMotion
 import com.guanlan.compare.media.library.VideoLibraryQuery
 import com.guanlan.compare.media.library.loadLibraryThumbnail
+import com.guanlan.compare.media.library.loadLibraryFrameRate
 import com.guanlan.compare.ui.format.DisplayFormat
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
@@ -393,10 +398,28 @@ internal fun VideoLibraryTab(
 
     val selecting = selectedUris.isNotEmpty()
 
+    // 刷新完成后的**内容淡入**：只在「重查真的换了内容」（版本号变了）时播一次。
+    // ⚠ 用 `remember` 存上一次看到的版本号而不是 `rememberSaveable`：切 tab 重新进入组合时
+    // 不该重播（首帧就该画在 1f 上，否则每次进「视频」都闪一下）。
+    // 判据也**不是** `state.videos` 的实例身份：探测补帧率那类局部更新同样会换列表实例。
+    val contentAlpha = remember { Animatable(1f) }
+    val contentFadeSpec = rememberRefreshContentFadeSpec()
+    var lastContentRevision by remember { mutableIntStateOf(state.contentRevision) }
+    LaunchedEffect(state.contentRevision) {
+        if (state.contentRevision == lastContentRevision) return@LaunchedEffect
+        lastContentRevision = state.contentRevision
+        refreshContentFadeIn(contentAlpha, contentFadeSpec)
+    }
+
     LibraryContentFrame(modifier) {
         // 顶部让出「部分授权」提示条的位置：列表/网格/文件夹总览都要能被它顶下去，
         // 故三者一律挂在同一个 Column 里并各占 `weight(1f)` 拿剩余高度。
-        Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                // 淡入只改这一层的透明度：子级（LazyColumn 的滚动位置、行状态）不受影响
+                .graphicsLayer { alpha = contentAlpha.value },
+        ) {
             if (state.partialAccess) {
                 PartialAccessBanner(onRequestFull = callbacks.onRequestPermission)
             }
@@ -874,6 +897,21 @@ internal fun LibraryVideoRow(
     highlighted: Boolean = false,
 ) {
     val thumbnailSize = rememberThumbnailSize()
+    // 帧率：系统索引里通常没有（`CAPTURE_FRAMERATE` 基本只有相机录像才有），只有用户打开
+    // 「帧率」显示项时才**对可见行**懒读一次容器头，结果进进程级缓存（同一 URI 只付一次）。
+    // 装置与缩略图同一套（`produceState` + IO + 缓存 + LazyColumn 只组合可见行）：
+    // 列表页「不得逐项跑 MediaExtractor」的例外**只有这一项**，理由见 `LibraryVideo.frameRate`。
+    val wantsFrameRate = LibraryDisplayField.FRAME_RATE in fields
+    val context = LocalContext.current
+    val frameRate by produceState(
+        initialValue = video.frameRate,
+        video.uri.toString(),
+        wantsFrameRate,
+    ) {
+        if (value == null && wantsFrameRate) {
+            value = loadLibraryFrameRate(context, video.uri, video.filePath)
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -904,7 +942,7 @@ internal fun LibraryVideoRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            libraryRowSubtitle(video, fields, progressMs)?.let { subtitle ->
+            libraryRowSubtitle(video, fields, progressMs, frameRate)?.let { subtitle ->
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.labelSmall,
