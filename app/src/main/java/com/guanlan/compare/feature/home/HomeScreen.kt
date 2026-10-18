@@ -575,7 +575,13 @@ fun HomeScreen(
             }
         }
         // 页面级目的地开着时，停靠档底栏画在它们**之上**（否则被整窗页盖住）
-        if (pageLevelOpen && !floatingBar) dockedBarSlot()
+        // ⚠ 必须显式贴底：Scaffold 的底栏槽会自动贴底，根 Box **不会** ——
+        // 少了这一句底栏会摆到屏幕**最上面**并压住状态栏（用户报障，真机图 1255）。
+        if (pageLevelOpen && !floatingBar) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                dockedBarSlot()
+            }
+        }
 
         // 胶囊档的悬浮底栏（或选择栏）：画在 Scaffold 之上（根 Box 的最后一层），内容从它下面穿过去
         if (floatingBar && barBackdrop != null) {

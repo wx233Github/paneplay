@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -891,9 +893,43 @@ private fun PlaybackSection(
     SettingsSegmentColumn {
         SettingsSegment(index = 0, count = 3) {
             SettingLabel("解码方式")
-            ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                DecoderMode.entries.forEach { mode ->
-                    ChoiceBlock(mode.label, selected = mode == decoderMode, onClick = { onDecoderModeChange(mode) })
+            // **下拉（Exposed Dropdown 形态）**：平时只显示**当前值**，点一下才把选项弹出来挑。
+            // 为什么不用 `ExposedDropdownMenuBox`：那是实验 API，收益（只是外观）不足以引入；
+            // 用稳定版 `DropdownMenu` + 一个可点行，形态与语义一致。
+            // 为什么改：原来的 `ChoiceBlockGroup` 是分段选择器 —— 三个选项**全摊在明面上**，
+            // 用户说「现在是展开的，我要点一下才弹出来」（2026-10-18）。
+            var decoderMenuOpen by remember { mutableStateOf(false) }
+            Box(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable { decoderMenuOpen = true }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(decoderMode.label, style = MaterialTheme.typography.bodyLarge)
+                    Spacer(Modifier.weight(1f))
+                    // 用字符箭头而不是图标：`ArrowDropDown` 不在本仓引入的图标集里（编译报过）
+                    Text(
+                        "▾",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                DropdownMenu(
+                    expanded = decoderMenuOpen,
+                    onDismissRequest = { decoderMenuOpen = false },
+                ) {
+                    DecoderMode.entries.forEach { mode ->
+                        DropdownMenuItem(
+                            text = { Text(mode.label) },
+                            onClick = {
+                                onDecoderModeChange(mode)
+                                decoderMenuOpen = false
+                            },
+                        )
+                    }
                 }
             }
         }

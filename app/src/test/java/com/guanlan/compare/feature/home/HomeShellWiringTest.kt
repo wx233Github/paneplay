@@ -79,7 +79,7 @@ class HomeShellWiringTest {
             // 停靠档底栏抽成了一处 lambda，两处调用**互斥**（页面级目的地开着时只走根层那处）
             home.contains("if (pageLevelOpen) {") &&
                 home.contains("Spacer(Modifier.height(BottomBarHeight).navigationBarsPadding())") &&
-                home.contains("if (pageLevelOpen && !floatingBar) dockedBarSlot()") &&
+                home.contains("if (pageLevelOpen && !floatingBar) {") &&
                 home.contains("if (floatingBar && barBackdrop != null)"),
         )
     }
@@ -1309,7 +1309,7 @@ class HomeShellWiringTest {
         )
         assertTrue(
             "页面打开时停靠档底栏要画在页面之上",
-            src.contains("if (pageLevelOpen && !floatingBar) dockedBarSlot()"),
+            src.contains("if (pageLevelOpen && !floatingBar) {"),
         )
         assertTrue(
             "底栏槽在页面打开时必须**留出等高 Spacer**（直接空掉会让内容区高度突变一个底栏高 → UI 跳动）",
@@ -1321,4 +1321,35 @@ class HomeShellWiringTest {
         )
     }
 
+    /** **根层底栏必须显式贴底**：Scaffold 的底栏槽会自动贴底，根 Box 不会。 */
+    @Test
+    fun rootLevelDockedBarIsBottomAligned() {
+        val src = stripComments(home)
+        assertTrue(
+            "根层的 dockedBarSlot 必须包在 Box(contentAlignment = Alignment.BottomCenter) 里 —— " +
+                "少了它底栏会摆到屏幕最上面、压住状态栏（用户报障，真机图 1255）",
+            src.contains("contentAlignment = Alignment.BottomCenter) {") &&
+                src.contains("dockedBarSlot()"),
+        )
+    }
+
+    /** **解码方式改成下拉**：平时只显示当前值，点一下才弹选项（不再是分段选择器）。 */
+    @Test
+    fun decoderModeIsADropdownNotASegmentedControl() {
+        val settings = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
+        )
+        assertTrue(
+            "解码方式必须是下拉（DropdownMenu + DropdownMenuItem）",
+            settings.contains("DropdownMenu(") && settings.contains("DropdownMenuItem("),
+        )
+        assertTrue(
+            "不许再用分段选择器渲染解码方式（所有选项摊在明面上 = 用户说的「展开」）",
+            !settings.contains("ChoiceBlock(mode.label, selected = mode == decoderMode"),
+        )
+        assertTrue(
+            "行内必须显示**当前值**（否则不知道现在用的是哪个）",
+            settings.contains("Text(decoderMode.label"),
+        )
+    }
 }
