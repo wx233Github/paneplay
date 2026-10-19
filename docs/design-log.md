@@ -2213,3 +2213,20 @@ M3 `DropdownMenu` 把菜单**左边缘对齐触发件**，只有当「左 + 宽 
 而 tab 之间是「滑 1/14 屏宽 + 淡」。同族两页改成同一套：进场从右滑入 + 淡入、退场原路滑出 + 淡出，
 规格复用 `rememberContentShiftSpec()` / `rememberContentSwitchSpec()`（减动效 snap）。
 规格必须在**组合期**取好再交给 `enter`/`exit` —— 那两个参数不是 `@Composable`。
+
+## 2026-10-19 第二轮：菜单「按需」左移、页面退场时 tab 不再同跑
+
+**一、菜单边距不能写死。** 上一版统一 `offset = -16dp`，等于把所有菜单都往左挪 —— 居中锚点的菜单
+（解码方式）也跟着偏了，用户一眼否掉：「应该只在离屏幕低于 16dp 时才调整」。改法：共用件里放一个
+**零尺寸测量点**（与触发件同层，左上角即 M3 用的锚点左边缘）+ 用 `maxIntrinsicWidth` 量菜单内容宽，
+位移量交给纯函数 `menuShiftPx`：右边缘超出「屏宽 − 16dp」多少就移多少，没超就是 0。
+⚠ 不按 M3 的 8dp 夹紧余量算 —— 真机上那一档就是贴到屏幕边（倍速菜单），按 0 余量算才不会少移。
+
+**二、页面退场与 tab 进场同跑 = 底下的页闪一下。** 探针逐帧取图（开设置 → 点收藏，0/30/60/90/120/180ms）：
+60ms 时设置页仍半透明可见，底下的收藏页已经滑入 + 淡入（内容"透"出来），120ms 才变实。
+根因是关页面与切 tab 同帧发生、两段 180ms 动效叠加。改法：切 tab 时若页面级目的地开着，记
+`TabSwitchGate.snapNext`，`transitionSpec` 里**读一次即清**并走 `snap()` —— 内容直接到位（被页面盖着看不见），只留页面退场那一段；
+⚠ 这里连踩两坑，都靠探针逐帧解出两层透明度才定位（`settings` 1.00→0.00 的同时 `favorites` 必须恒为 1.00）：
+① 第一版用 `LaunchedEffect(activeTab)` 复位 —— 那个 effect 比 `transitionSpec` **先**组合、先执行，标记还没被读到就被清掉；
+② 第二版改成在 `transitionSpec` 里「读一次即清」—— `AnimatedContent` 在过渡期间**每次重组都会重算** `transitionSpec` 并采用最后一次返回值，于是第一次 true、后续两次 false，动画照旧回来。
+最终口径：`TabSwitchGate.snapForTab` 记**目标 tab**（普通字段，不是 State），`transitionSpec` 只读不消耗，下一次切 tab 时被重新赋值自然失效。

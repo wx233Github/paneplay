@@ -1502,24 +1502,65 @@ class HomeShellWiringTest {
     }
 
     /**
-     * 下拉菜单**右边缘必须离屏幕边 ≥16dp**。
+     * 下拉菜单的右边距：**只在会贴边时才左移**（用户 2026-10-19 拍板）。
      *
-     * 根因：M3 把菜单左边缘对齐触发件、只有「左 + 宽 > 屏宽 − 8dp」才夹紧 —— 「刚好放得下」那一档
-     * 会右边缘压屏幕边（真机 2026-10-19：倍速菜单贴边，而同一套的 ⋮ 菜单因溢出被夹紧反而有边距）。
-     * 故共用件统一左移 `MenuEdgeMargin`。反向验证：把 `-MenuEdgeMargin` 改成 `0.dp` 实测变红。
+     * 根因：M3 把菜单左边缘对齐触发件、只有溢出才夹紧 —— 「刚好放得下」那一档会右边缘压屏幕边
+     * （倍速菜单贴边，而同一套的 ⋮ 菜单因溢出被夹紧反而有边距）。位移量是纯函数 `menuShiftPx`，
+     * 两态由 `AppDropdownMenuShiftTest` 机器判；这里只钉「接线」：量锚点 + 量内容宽 + 用位移量。
+     * 反向验证：把 `offset` 改回固定 `-MenuEdgeMargin`（恒移）实测变红。
      */
     @Test
-    fun dropdownMenusKeepAScreenEdgeMargin() {
+    fun dropdownMenusKeepAScreenEdgeMarginOnlyWhenNeeded() {
         val shared = stripComments(
             File("src/main/java/com/guanlan/compare/ui/AppDropdownMenu.kt").readText(),
         )
         assertTrue(
-            "共用件必须整体左移一档（M3 只在溢出时才夹紧，「刚好放得下」会贴边）",
-            shared.contains("offset = DpOffset(x = -MenuEdgeMargin, y = MenuAnchorGap)"),
+            "必须按 `menuShiftPx` 的结果位移，而不是写死一个偏移（写死 = 所有菜单都偏）",
+            shared.contains("val shiftPx = menuShiftPx(") &&
+                shared.contains("offset = DpOffset(x = with(density) { (-shiftPx).toDp() }, y = MenuAnchorGap)"),
+        )
+        assertTrue(
+            "锚点位置必须真的量出来（零尺寸测量点 + positionInRoot）",
+            shared.contains("onGloballyPositioned { anchorLeftPx = it.positionInRoot().x.toInt() }"),
+        )
+        assertTrue(
+            "菜单内容宽必须量出来（否则算不出会不会贴边）",
+            shared.contains("maxIntrinsicWidth(constraints.maxWidth)"),
         )
         assertTrue(
             "边距常量必须是 16dp（改小到 0 就回到贴边那一态）",
             shared.contains("internal val MenuEdgeMargin = 16.dp"),
+        )
+    }
+
+    /**
+     * 从页面级目的地切回 tab 时，**tab 内容不参与动画**（用户 2026-10-19 报「收藏页闪一下」）。
+     *
+     * 根因：关页面与切 tab 同帧发生，页面退场（滑+淡）与内容进场（滑+淡）同跑，两层同时半透明
+     * → 底下的页"透"出来再变实。判据落在**接线**上：切 tab 时置标记、transitionSpec 走 snap、切完复位。
+     * 反向验证：把 `snapTabSwitch = settingsOpen || showAllSessions` 删掉实测变红。
+     */
+    @Test
+    fun tabSwitchUnderAPageLevelDestinationDoesNotAnimate() {
+        val src = stripComments(home)
+        assertTrue(
+            "切 tab 时必须记下「从页面级目的地切回来」这件事（其余切换记为 null = 正常滑入）",
+            src.contains("tabSwitchGate.snapForTab = if (settingsOpen || showAllSessions) tab else null"),
+        )
+        assertTrue(
+            "该标记命中目标 tab 时 transitionSpec 必须走 snap（不是 EnterTransition.None：零动画下过渡永不结束）",
+            src.contains("val snapThisSwitch = tabSwitchGate.snapForTab == targetState") &&
+                src.contains("fadeIn(snap()) togetherWith fadeOut(snap())"),
+        )
+        assertTrue(
+            "判据**不得消耗**标记：`AnimatedContent` 过渡期间每次重组都会重算 transitionSpec 并采用最后一次，" +
+                "「读一次即清」会让后续求值退回滑入（实测：第一次 true、之后两次 false，动画照旧）",
+            !src.contains("tabSwitchGate.snapForTab = null\n                            ") &&
+                src.contains("var snapForTab: HomeTab? = null"),
+        )
+        assertTrue(
+            "也不能用 `LaunchedEffect(activeTab)` 复位：它比 transitionSpec 先组合、先执行，会提前清掉标记",
+            !src.contains("LaunchedEffect(activeTab) { snapTabSwitch = false }"),
         )
     }
 

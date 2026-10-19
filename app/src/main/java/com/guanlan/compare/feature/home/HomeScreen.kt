@@ -228,6 +228,12 @@ fun HomeScreen(
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var activeTab by rememberSaveable { mutableStateOf(HomeTab.DEFAULT) }
+    // 页面级目的地（设置 / 全部会话）开着时切 tab：**内容不参与动画**。
+    // 那些页面是整窗不透明页、盖着内容区，用户在页面上点底栏时看的是"页面退场"；
+    // 底下 tab 再滑一次会与页面退场同时半透明 → 观感是"收藏页闪一下"（用户 2026-10-19 报）。
+    // 用普通可变字段而不是 State：它在 `transitionSpec`（非 @Composable、在组合之外）里读写，
+    // 不参与重组，也不会在组合期写 State。
+    val tabSwitchGate = remember { TabSwitchGate() }
     // 底栏"上一项"：只为算滑入方向（见 CapsuleBarItem 的 slideFrom）
     var previousTab by remember { mutableStateOf(activeTab) }
     val tabStateHolder = rememberSaveableStateHolder()
@@ -302,6 +308,8 @@ fun HomeScreen(
     }
     val switchTab: (HomeTab) -> Unit = { tab ->
         if (tab != activeTab) {
+            // 从页面级目的地切回来时，内容直接到位（只留页面退场那一段动效）
+            tabSwitchGate.snapForTab = if (settingsOpen || showAllSessions) tab else null
             activeTab = tab
             // 切 tab 清掉选择与搜索：选择栏只在视频库页有意义，带着一串看不见的选中项切到
             // 「最近播放」再切回来，用户会以为是自己记错了。
@@ -478,10 +486,22 @@ fun HomeScreen(
                         transitionSpec = {
                             // 方向感：往右切时新页从右侧滑入、往左切从左侧滑入。
                             // 方向与底栏选中块的滑入同源（都由 tab 序号决定），两处读起来是一件事。
-                            val shift = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                            (slideInHorizontally(contentShift) { w -> shift * w / 14 } +
-                                fadeIn(contentFade))
-                                .togetherWith(fadeOut(contentFade))
+                            // ⚠ 标记必须在这里**读并清**，不能靠 `LaunchedEffect(activeTab)` 复位：
+                            // 那个 effect 比 AnimatedContent 先组合、先跑，会在本 lambda 读到之前
+                            // 就把标记清掉（实测：加了复位后动画又回来了）。
+                            // ⚠ 判据**不消耗**标记：`AnimatedContent` 在过渡期间每次重组都会重新调用本
+                            // lambda 并采用最后返回值 —— 「读一次即清」会让后续调用退回滑入（实测：第一次
+                            // snap=true、之后两次 false，动画照旧）。故按「目标 tab」记，下一次切换时自然被覆盖。
+                            val snapThisSwitch = tabSwitchGate.snapForTab == targetState
+                            if (snapThisSwitch) {
+                                // 页面级目的地正在退场：内容直接到位，两段动效不同跑
+                                fadeIn(snap()) togetherWith fadeOut(snap())
+                            } else {
+                                val shift = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                                (slideInHorizontally(contentShift) { w -> shift * w / 14 } +
+                                    fadeIn(contentFade))
+                                    .togetherWith(fadeOut(contentFade))
+                            }
                         },
                         label = "homeTabContent",
                     ) { tab ->
@@ -1325,3 +1345,20 @@ private fun ProjectThumbnail(session: ComparisonSession, modifier: Modifier? = n
 
 /** 顶栏三形态。收成枚举是因为 `Crossfade` 只能吃一个 targetState（⑩-3）。 */
 private enum class HomeTopBarMode { SELECTION, SEARCH, NORMAL }
+
+/**
+ * 「下一次 tab 切换要不要跳过动画」的一次性开关。
+ *
+ * 为什么不是 `mutableStateOf`：它只在 [HomeScreen] 的 `transitionSpec`（非 @Composable、
+ * 在组合之外执行）里读写，用 State 会在组合期写状态；用普通字段既无副作用也不会引发重组。
+ */
+private class TabSwitchGate {
+    /**
+     * 哪一次 tab 切换要直接到位（从页面级目的地切回来时用；其余为 null = 正常滑入）。
+     *
+     * 按**目标 tab** 记而不是「下一次」布尔：`AnimatedContent` 在过渡期间每次重组都会重新求值
+     * `transitionSpec`，布尔读一次就被清掉、后续求值退回滑入（实测）。按 tab 记则整段过渡内稳定，
+     * 下一次切 tab 时被重新赋值（无页面打开 → null）。
+     */
+    var snapForTab: HomeTab? = null
+}
