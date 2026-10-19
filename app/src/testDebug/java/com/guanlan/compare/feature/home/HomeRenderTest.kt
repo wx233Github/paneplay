@@ -2,6 +2,8 @@ package com.guanlan.compare.feature.home
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,6 +105,7 @@ class HomeRenderTest {
         fontScale: Float = 1f,
         recent: List<RecentVideo> = recentVideos,
         favorites: List<com.guanlan.compare.session.FavoriteItem> = emptyList(),
+        settingsOpen: Boolean = false,
     ) {
         composeRule.setContent {
             val base = LocalDensity.current
@@ -126,6 +129,19 @@ class HomeRenderTest {
                             favoriteCallbacks = testFavoriteCallbacks(),
                             onFavoriteVideos = {},
                             bottomBarStyle = style,
+                            settingsOpen = settingsOpen,
+                            onCloseSettings = {},
+                            settingsContent = { _ ->
+                                androidx.compose.material3.Surface(
+                                    Modifier.fillMaxSize(),
+                                    color = androidx.compose.ui.graphics.Color(0xFFF7F2FA),
+                                ) {
+                                    androidx.compose.material3.Text(
+                                        "设置页（占位）",
+                                        modifier = Modifier.padding(24.dp),
+                                    )
+                                }
+                            },
                             onStartComparison = {},
                             recentVideos = recent,
                             onRemoveRecentVideo = {},
@@ -156,6 +172,28 @@ class HomeRenderTest {
     private fun shoot(name: String) {
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/roborazzi/$name.png")
+    }
+
+    /**
+     * 设置页开着时底栏**仍画在页面之上**（底栏从 Scaffold 槽搬到根层后的回归图）：
+     * 搬错了会变成被整窗页盖住 —— 观感是"进设置底栏就没了"。
+     */
+    @Test
+    fun homeSettingsOpenKeepsTheDockedBarAboveThePage() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        show(settingsOpen = true)
+        shoot("home-settings-open-bar-390")
+    }
+
+    /** 库页 ⋮ 菜单：共用件之后的观感（16dp 圆角 + 宽度随内容）。Popup 是独立窗口，单独拍。 */
+    @Test
+    fun libraryOverflowMenu() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        show()
+        composeRule.onNodeWithContentDescription("更多").performClick()
+        composeRule.waitForIdle()
+        // Robolectric 的整屏截图**包含 Popup 窗口**，拍一张即可（菜单位置也在这张里）
+        composeRule.onRoot().captureRoboImage("build/roborazzi/home-overflow-menu-390.png")
     }
 
     /** 「显示方式」面板：五组选项在 390dp 下的排布（选择器横滚 + 左右边缘渐隐）。 */

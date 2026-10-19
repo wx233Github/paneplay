@@ -456,6 +456,22 @@ class SettingsDialogLayoutTest {
         assertEquals("「显示范围」必须回调到宿主", 1, scope)
         assertEquals("「管理文件夹」必须回调到宿主", 1, folders)
     }
+
+    /**
+     * 解码方式下拉的**展开态**：菜单在 Popup（独立窗口）里，`onRoot()` 拍不到 ——
+     * 故单独拍 Popup 自己（圆角 / 单选圈 / 宽度自适应），页面那张仍拍主窗口（行内「当前值 + 箭头」）。
+     */
+    @Test
+    fun decoderMenuOpen() {
+        setSettings()
+        composeRule.onNodeWithText("播放").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("自动（硬解优先）").performClick()
+        composeRule.waitForIdle()
+        // ⚠ Robolectric 的 `onRoot()` 截图**包含 Popup 窗口**（实测 popup 与整屏两张逐字节相同），
+        // 所以拍一张就够；菜单相对行的位置也在这张里。
+        composeRule.onRoot().captureRoboImage("build/roborazzi/settings-decoder-menu-390.png")
+    }
 }
 
 /**
@@ -868,6 +884,30 @@ class SettingsDialogNarrowLayoutTest {
         }
         walk(composeRule.onRoot().fetchSemanticsNode())
         return count
+    }
+
+    /**
+     * 320dp × 200%：本次两处改动的窄屏最坏组合 —— 手势页的「返回预测」独立小卡、解码方式下拉的展开态。
+     */
+    @Test
+    fun decoderMenuAndPredictiveBackCardAtNarrowAndLargeFont() {
+        render(fontScale = 2f, capturePath = "build/roborazzi/settings-narrow-font200-gestures.png")
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText("手势").performClick()
+        composeRule.mainClock.advanceTimeBy(2_000)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/settings-narrow-font200-gestures.png")
+        composeRule.onNodeWithContentDescription("返回设置").performClick()
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText("播放").performClick()
+        composeRule.mainClock.advanceTimeBy(2_000)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("自动（硬解优先）").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/settings-narrow-font200-decoder-menu.png")
     }
 }
 

@@ -108,6 +108,7 @@ import com.guanlan.compare.ui.theme.resolveDark
 import com.guanlan.compare.ui.theme.themeRevealEffect
 import com.guanlan.compare.ui.theme.ColorStyle
 import com.guanlan.compare.ui.theme.ColorSpecVersion
+import com.guanlan.compare.ui.theme.refreshIndicatorRemainingMs
 import com.guanlan.compare.feedback.MarkerFeedback
 import com.guanlan.compare.session.ComparisonSession
 import com.guanlan.compare.session.ComparisonSessionStore
@@ -1948,6 +1949,8 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         if (libraryVideos.isEmpty()) libraryLoading = true
         // 转圈只在「列表已经在屏上」时有意义：首帧那档由骨架表达，两个指示器同时出不叫反馈
         libraryRefreshing = libraryVideos.isNotEmpty()
+        // 转圈最短可见时长的起点（小库上查询只有几十毫秒，不补时长就看不见）
+        val refreshStartedAt = SystemClock.elapsedRealtime()
         lifecycleScope.launch {
             val rows = withContext(Dispatchers.IO) {
                 VideoLibraryQuery.query(this@MainActivity, ignoreNoMedia, indexHidden)
@@ -1964,8 +1967,15 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             libraryVideos = rows
             libraryLoaded = true
             libraryLoading = false
-            libraryRefreshing = false
             if (changed) libraryContentRevision++
+            // 指示器**最短可见**：内容已经落地，这里只让转圈多留一会儿，不拖慢列表。
+            // 延迟后必须复核代际 —— 期间又发起一次刷新的话，转圈归新的那次管，不能被这里关掉。
+            val holdMs = refreshIndicatorRemainingMs(
+                refreshStartedAt,
+                SystemClock.elapsedRealtime(),
+            )
+            if (holdMs > 0) delay(holdMs)
+            if (generation == libraryQueryGeneration) libraryRefreshing = false
             // 落盘交给 IO：几万条时这不是一帧能干完的活（它是下次冷启动的播种源）
             withContext(Dispatchers.IO) { libraryVideoCache.save(rows) }
         }

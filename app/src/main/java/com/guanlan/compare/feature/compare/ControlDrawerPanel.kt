@@ -51,7 +51,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.animation.AnimatedVisibility
@@ -112,6 +111,7 @@ import com.guanlan.compare.ui.theme.ChoicePillGroup
 import com.guanlan.compare.playback.InspectionSettings
 import com.guanlan.compare.playback.SourceRole
 import com.guanlan.compare.playback.StepMode
+import com.guanlan.compare.ui.AppDropdownMenu
 
 /**
  * 「画面比例」三档。**必须用 ExoPlayer 自己的 RESIZE_MODE 常量**：
@@ -345,7 +345,7 @@ internal fun ControlDrawerPanel(
                                 style = MaterialTheme.typography.titleSmall,
                             )
                         }
-                        DropdownMenu(expanded = referenceMenu, onDismissRequest = { referenceMenu = false }) {
+                        AppDropdownMenu(expanded = referenceMenu, onDismissRequest = { referenceMenu = false }) {
                             videos.forEach { video ->
                                 DropdownMenuItem(
                                     text = { Text(videoLabel(video)) },
@@ -513,7 +513,7 @@ internal fun ControlDrawerPanel(
                                             enabled = interactable,
                                             contentPadding = PaddingValues(horizontal = 6.dp),
                                         ) { Text(targetLabel, style = MaterialTheme.typography.labelSmall) }
-                                        DropdownMenu(expanded = targetMenu, onDismissRequest = { targetMenu = false }) {
+                                        AppDropdownMenu(expanded = targetMenu, onDismissRequest = { targetMenu = false }) {
                                             DropdownMenuItem(
                                                 text = { Text("整体（同步集合）") },
                                                 onClick = { targetMenu = false; onUpdateLoop(index, loop.copy(target = null)) },

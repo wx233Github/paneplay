@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -73,6 +72,13 @@ import androidx.compose.ui.unit.dp
 import com.guanlan.compare.BuildConfig
 import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.playback.DecoderMode
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.guanlan.compare.ui.AppDropdownMenu
 
 /**
  * 设置弹窗是否打开（全局可见的最小状态）。
@@ -899,36 +905,63 @@ private fun PlaybackSection(
             // 为什么改：原来的 `ChoiceBlockGroup` 是分段选择器 —— 三个选项**全摊在明面上**，
             // 用户说「现在是展开的，我要点一下才弹出来」（2026-10-18）。
             var decoderMenuOpen by remember { mutableStateOf(false) }
-            Box(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.small)
-                        .clickable { decoderMenuOpen = true }
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(decoderMode.label, style = MaterialTheme.typography.bodyLarge)
-                    Spacer(Modifier.weight(1f))
-                    // 用字符箭头而不是图标：`ArrowDropDown` 不在本仓引入的图标集里（编译报过）
-                    Text(
-                        "▾",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // 箭头展开时转 180°：动画规格走 Motion.kt 的纪律（减动效当帧到位）
+            val chevronRotation by animateFloatAsState(
+                targetValue = if (decoderMenuOpen) 180f else 0f,
+                animationSpec = rememberContentSwitchSpec(),
+                label = "decoderChevron",
+            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable { decoderMenuOpen = true }
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    decoderMode.label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                // ⚠ 锚点必须**只包箭头**：`DropdownMenu` 锚的是父布局节点，把它放进整行
+                // `fillMaxWidth` 的容器里，菜单会从**行的左边缘**弹出（用户 2026-10-18 报
+                // 「出现位置怎么不会跟随点击位置变化」）。包住行尾这一小块 → 菜单贴着右侧向下展开。
+                Box {
+                    Icon(
+                        Icons.Filled.ArrowDropDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(24.dp)
+                            .rotate(chevronRotation),
                     )
-                }
-                DropdownMenu(
-                    expanded = decoderMenuOpen,
-                    onDismissRequest = { decoderMenuOpen = false },
-                ) {
-                    DecoderMode.entries.forEach { mode ->
-                        DropdownMenuItem(
-                            text = { Text(mode.label) },
-                            onClick = {
-                                onDecoderModeChange(mode)
-                                decoderMenuOpen = false
-                            },
-                        )
+                    AppDropdownMenu(
+                        expanded = decoderMenuOpen,
+                        onDismissRequest = { decoderMenuOpen = false },
+                    ) {
+                        DecoderMode.entries.forEach { mode ->
+                            val selected = mode == decoderMode
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    // 当前值型下拉用单选圈表达选中（参考图 1262）；`onClick = null`
+                                    // 让整行负责点击，圆圈只是指示，不是第二个点击目标
+                                    RadioButton(selected = selected, onClick = null)
+                                },
+                                text = {
+                                    Text(
+                                        mode.label,
+                                        fontWeight = if (selected) FontWeight.SemiBold else null,
+                                    )
+                                },
+                                onClick = {
+                                    onDecoderModeChange(mode)
+                                    decoderMenuOpen = false
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -1287,7 +1320,6 @@ private fun GesturesSection(
         Triple("滑动进退", "左右滑动控制进度", gestures.seekEnabled to { v: Boolean -> onChange(gestures.copy(seekEnabled = v)) }),
         Triple("双指缩放", "两根手指放大/缩小画面；放大后双击复位、其余手势暂停", gestures.pinchZoomEnabled to { v: Boolean -> onChange(gestures.copy(pinchZoomEnabled = v)) }),
         Triple("双击进退", "双击屏幕左/右边缘后退/前进", gestures.doubleTapSeekEnabled to { v: Boolean -> onChange(gestures.copy(doubleTapSeekEnabled = v)) }),
-        Triple("返回预测", "返回手势中预览播放器或项目库", predictiveBackEnabled to onPredictiveBackEnabledChange),
     )
     val total = switches.size + 2
     SettingsSegmentColumn {
@@ -1320,6 +1352,19 @@ private fun GesturesSection(
                 "双击屏幕中央切换播放/暂停",
                 gestures.doubleTapPlayEnabled,
             ) { onChange(gestures.copy(doubleTapPlayEnabled = it)) }
+        }
+    }
+    // 「返回预测」**独立成卡**：它管的是系统返回手势的动效，不是播放器手势，混在一串开关里
+    // 语义不对（用户 2026-10-18 拍板）。单独一张段（count = 1 → 四角全圆），与手势组隔一段空。
+    Spacer(Modifier.height(12.dp))
+    SettingsSegmentColumn {
+        SettingsSegment(index = 0, count = 1) {
+            SettingsSwitchRow(
+                "返回预测",
+                "返回手势中预览播放器或项目库",
+                predictiveBackEnabled,
+                onPredictiveBackEnabledChange,
+            )
         }
     }
 }

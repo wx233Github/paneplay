@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>观澜 · 解码方式下拉（方案 A 原型）</title>
+<style>
+  /* token 照 M3 baseline；真机取主题 token（本项目不在业务里写死颜色） */
+  :root{
+    --primary:#5B4A9B; --on-primary:#FFFFFF;
+    --primary-container:#EADDFF; --on-primary-container:#21005D;
+    --surface:#FEF7FF; --surface-lowest:#FFFFFF; --surface-low:#F7F2FA;
+    --surface-container-high:#ECE6F0; --surface-container:#F3EDF7;
+    --on-surface:#1D1B20; --on-surface-var:#49454F;
+    --outline:#79747E; --outline-var:#CAC4D0;
+    --shadow:0 10px 28px rgba(0,0,0,.20), 0 2px 8px rgba(0,0,0,.10);
+    --t:160ms cubic-bezier(.4,0,.2,1);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:22px 20px 70px;background:var(--surface);color:var(--on-surface);
+       font:14px/1.55 -apple-system,"Noto Sans CJK SC","PingFang SC",system-ui,sans-serif}
+  h1{font-size:20px;margin:0 0 6px}
+  h2{font-size:15px;margin:30px 0 6px;padding-top:14px;border-top:1px solid var(--outline-var)}
+  h2 .n{color:var(--on-surface-var);font-weight:400;font-size:13px}
+  .lead{color:var(--on-surface-var);font-size:12.5px;margin:0 0 4px}
+  code{background:var(--surface-container-high);border-radius:4px;padding:1px 5px;font-size:11.5px;
+       font-family:ui-monospace,"SF Mono",Menlo,monospace}
+  .row{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start;margin-top:14px}
+  .col{display:flex;flex-direction:column;gap:8px}
+  .cap{font-size:11.5px;color:var(--on-surface-var);text-align:center}
+  .bad{color:#B3261E;font-weight:600}
+  .good{color:#1B6E3C;font-weight:600}
+
+  /* ── 手机框（390dp 宽，只截一段设置页） ── */
+  .phone{width:390px;height:520px;background:var(--surface);border:1px solid var(--outline-var);
+         border-radius:26px;padding:14px 14px 0;position:relative;overflow:hidden}
+  .phone.narrow{width:320px;height:470px}
+  .phone .bar{display:flex;align-items:center;gap:10px;padding:2px 2px 12px}
+  .phone .bar .t{font-size:22px;font-weight:700}
+  .phone .bar .back{font-size:20px;color:var(--on-surface-var)}
+
+  /* ── 设置段 ── */
+  .seg{background:var(--surface-container-high);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+  .seg .label{font-size:12px;color:var(--on-surface-var);margin:0 0 2px}
+  .pick{display:flex;align-items:center;gap:10px;border-radius:8px;padding:10px 4px;cursor:pointer;
+        transition:background var(--t)}
+  .pick:hover{background:rgba(0,0,0,.03)}
+  .pick .v{font-size:16px;flex:1}
+  .pick .chev{width:24px;height:24px;flex:none;color:var(--on-surface-var);
+              transition:transform var(--t)}
+  .open .pick .chev{transform:rotate(180deg)}
+
+  /* ── 菜单：贴右侧锚点、向下展开 ── */
+  .menu-wrap{position:relative}
+  .menu{position:absolute;top:calc(100% + 4px);right:0;width:212px;padding:6px;
+        background:var(--surface-container);border-radius:18px;box-shadow:var(--shadow);
+        transform-origin:top right;transform:scale(.86);opacity:0;pointer-events:none;
+        transition:transform 120ms cubic-bezier(.2,0,0,1), opacity 120ms linear}
+  .open .menu{transform:scale(1);opacity:1;pointer-events:auto}
+  .mi{display:flex;align-items:center;gap:12px;padding:12px 12px;border-radius:12px;cursor:pointer;
+      font-size:15px;transition:background 120ms}
+  .mi:hover{background:rgba(0,0,0,.04)}
+  .mi .radio{width:20px;height:20px;flex:none;border-radius:50%;border:2px solid var(--outline);
+             position:relative;transition:border-color var(--t)}
+  .mi.on .radio{border-color:var(--primary)}
+  .mi.on .radio::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--primary)}
+  .mi.on{font-weight:600}
+
+  /* 对照：M3 原生观感（4dp 圆角 + 勾） */
+  .menu.m3{width:196px;border-radius:4px;padding:8px 0;background:var(--surface-container)}
+  .menu.m3 .mi{border-radius:0;padding:12px 16px;font-size:15px;font-weight:400}
+  .menu.m3 .mi .tick{width:18px;height:18px;flex:none;color:var(--primary);opacity:0}
+  .menu.m3 .mi.on .tick{opacity:1}
+  .menu.m3 .mi.on{font-weight:400}
+
+  /* ── 规格表 ── */
+  table{border-collapse:collapse;margin:10px 0 0;font-size:12.5px;width:100%;max-width:760px}
+  th,td{border:1px solid var(--outline-var);padding:6px 9px;text-align:left;vertical-align:top}
+  th{background:var(--surface-low);font-weight:600}
+  .spec{background:var(--surface-low);border:1px solid var(--outline-var);border-radius:12px;
+        padding:12px 14px;margin:12px 0 0;font-size:12.5px;max-width:760px}
+  .spec ul{margin:6px 0 0;padding-left:18px}
+  .spec li{margin:3px 0}
+  .hint{font-size:11.5px;color:var(--on-surface-var);margin-top:6px}
+</style>
+</head>
+<body>
+
+<h1>解码方式下拉 · 方案 A 原型</h1>
+<p class="lead">静态原型，只镜像<b>形态与交互</b>；最终以 Compose 实现为准（<code>docs/rules-ui.md</code>：静态稿不反向决定架构）。真机颜色/字号取主题 token，这里用 M3 baseline 画。</p>
+
+<h2><span class="n">1</span> 现状的问题（复现）</h2>
+<div class="row">
+  <div class="col">
+    <div class="phone">
+      <div class="bar"><span class="back">←</span><span class="t">播放</span></div>
+      <div class="seg">
+        <div class="label">解码方式</div>
+        <div class="pick">
+          <span class="v">自动（硬解优先）</span>
+          <span class="chev" style="display:flex;align-items:center;justify-content:center">▾</span>
+        </div>
+      </div>
+      <div class="seg" style="opacity:.55"><div class="pick"><span class="v">回到上次播放状态</span></div></div>
+      <div class="seg" style="opacity:.55"><div class="pick"><span class="v">后台播放通知</span></div></div>
+      <!-- 现状：菜单挂在整行 Box 上 → 从行左边缘弹出 -->
+      <div class="menu" style="position:absolute;left:26px;top:132px;width:210px;transform:scale(1);opacity:1;pointer-events:none;border-radius:4px;padding:8px 0">
+        <div class="mi" style="border-radius:0;font-weight:400">自动（硬解优先）</div>
+        <div class="mi" style="border-radius:0;font-weight:400">仅硬解</div>
+        <div class="mi" style="border-radius:0;font-weight:400">仅软解</div>
+      </div>
+    </div>
+    <div class="cap"><span class="bad">✗ 现状</span>　字符 <code>▾</code>　菜单从<b>行左边缘</b>弹出，不跟点击位置</div>
+  </div>
+
+  <div class="col">
+    <div class="phone">
+      <div class="bar"><span class="back">←</span><span class="t">播放</span></div>
+      <div class="seg">
+        <div class="label">解码方式</div>
+        <div class="pick">
+          <span class="v">自动（硬解优先）</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="currentColor" style="transform:rotate(180deg)">
+            <path d="M7 10l5 5 5-5z"/>
+          </svg>
+        </div>
+      </div>
+      <div class="seg" style="opacity:.55"><div class="pick"><span class="v">回到上次播放状态</span></div></div>
+      <div class="seg" style="opacity:.55"><div class="pick"><span class="v">后台播放通知</span></div></div>
+      <div class="menu" style="position:absolute;right:26px;top:132px;transform:scale(1);opacity:1;pointer-events:none">
+        <div class="mi on"><span class="radio"></span>自动（硬解优先）</div>
+        <div class="mi"><span class="radio"></span>仅硬解</div>
+        <div class="mi"><span class="radio"></span>仅软解</div>
+      </div>
+    </div>
+    <div class="cap"><span class="good">✓ 方案 A</span>　真图标 + 展开旋转 180°　菜单<b>贴右</b>向下展开 + 单选圈</div>
+  </div>
+</div>
+
+<h2><span class="n">2</span> 方案 A（可交互 · 点行开合、点选项切换）</h2>
+<div class="row">
+  <div class="col">
+    <div class="phone" id="demo">
+      <div class="bar"><span class="back">←</span><span class="t">播放</span></div>
+      <div class="seg">
+        <div class="label">解码方式</div>
+        <div class="menu-wrap">
+          <div class="pick" id="pick">
+            <span class="v" id="cur">自动（硬解优先）</span>
+            <svg class="chev" viewBox="0 0 24 24" fill="currentColor"><path d="M7 10l5 5 5-5z"/></svg>
+          </div>
+          <div class="menu" id="menu">
+            <div class="mi on" data-v="自动（硬解优先）"><span class="radio"></span>自动（硬解优先）</div>
+            <div class="mi" data-v="仅硬解"><span class="radio"></span>仅硬解</div>
+            <div class="mi" data-v="仅软解"><span class="radio"></span>仅软解</div>
+          </div>
+        </div>
+      </div>
+      <div class="seg"><div class="pick"><span class="v">回到上次播放状态</span></div></div>
+      <div class="seg"><div class="pick"><span class="v">后台播放通知</span></div></div>
+      <div class="seg" style="opacity:.5"><div class="pick"><span class="v">（下面还有设置项…）</span></div></div>
+    </div>
+    <div class="cap">点「自动（硬解优先）」这一行试试</div>
+  </div>
+
+  <div class="col" style="max-width:380px">
+    <div class="spec">
+      <b>与现状的差别</b>
+      <ul>
+        <li><b>锚点</b>：<code>DropdownMenu</code> 从「整行 Box」挪到<b>行右侧那一小块</b>（值 + 箭头），并让它右边缘贴行右内边距 → 菜单从<b>你点的地方</b>下方展开。</li>
+        <li><b>箭头</b>：字符 <code>▾</code> → <code>Icons.Filled.ArrowDropDown</code>（24dp，<code>onSurfaceVariant</code>），展开时 <b>旋转 180°</b>（<code>animateFloatAsState</code>）。</li>
+        <li><b>选中态</b>：菜单项左侧加单选圈（<code>RadioButton</code> 或自绘圆点），当前项加粗 + 主色圆点 —— 照参考图 1262。</li>
+        <li><b>关闭</b>：点选项立即生效并关闭；点外部关闭（<code>DropdownMenu</code> 自带 scrim 外点关闭）。</li>
+      </ul>
+    </div>
+    <div class="spec">
+      <b>尺寸口径</b>
+      <ul>
+        <li>菜单宽度：<code>212dp</code>（内容自适应，最长项「自动（硬解优先）」≈ 168dp + 单选圈 20 + 间距 12 + 内边距 24）</li>
+        <li>菜单圆角：<code>MaterialTheme.shapes.large</code>（16dp）；不写死 raw 圆角</li>
+        <li>菜单项高 <code>48dp</code>、左右内边距 <code>12dp</code>、项间距 <code>0</code>（靠 6dp 容器内边距撑开）</li>
+        <li>菜单与行的竖直间距 <code>4dp</code>；水平：菜单右边缘 = 行右边缘 − <code>12dp</code>（行内边距）</li>
+        <li>展开动效：缩放 0.86→1 + 淡入 <code>120ms</code>，<code>transform-origin: top right</code>；减动效 <code>snap</code></li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<h2><span class="n">3</span> 对照：M3 原生 DropdownMenu 观感（4dp 圆角 + 勾）</h2>
+<div class="row">
+  <div class="col">
+    <div class="phone">
+      <div class="bar"><span class="back">←</span><span class="t">播放</span></div>
+      <div class="seg">
+        <div class="label">解码方式</div>
+        <div class="pick">
+          <span class="v">自动（硬解优先）</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="currentColor" style="transform:rotate(180deg)"><path d="M7 10l5 5 5-5z"/></svg>
+        </div>
+      </div>
+      <div class="seg" style="opacity:.55"><div class="pick"><span class="v">回到上次播放状态</span></div></div>
+      <div class="menu m3" style="position:absolute;right:26px;top:132px;transform:scale(1);opacity:1;pointer-events:none">
+        <div class="mi on"><svg class="tick" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.2l-3.5-3.5L4 14.2 9 19l11-11-1.4-1.4z"/></svg>自动（硬解优先）</div>
+        <div class="mi"><svg class="tick" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.2l-3.5-3.5L4 14.2 9 19l11-11-1.4-1.4z"/></svg>仅硬解</div>
+        <div class="mi"><svg class="tick" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.2l-3.5-3.5L4 14.2 9 19l11-11-1.4-1.4z"/></svg>仅软解</div>
+      </div>
+    </div>
+    <div class="cap">更「系统原生」，但比参考图素</div>
+  </div>
+  <div class="col" style="max-width:380px">
+    <div class="spec">
+      <b>A1（推荐，上面第 2 节）vs A2（本节）</b>
+      <ul>
+        <li>A1 更接近你给的参考图 1262（圆角浮层 + 单选圈 + 当前项加粗），在「一排设置段」里更像一个<b>选择器</b>而不是系统菜单。</li>
+        <li>A2 就是 <code>DropdownMenu</code> 默认观感（4dp 圆角、勾选），实现最省，但和参考图差得远。</li>
+        <li>两者实现成本差 <b>很小</b>（都是同一个 <code>DropdownMenu</code>，只是 shape / 选项内容不同）。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<h2><span class="n">4</span> 320dp × 200% 字阶（窄屏最坏组合）</h2>
+<div class="row">
+  <div class="col">
+    <div class="phone narrow">
+      <div class="bar"><span class="back">←</span><span class="t" style="font-size:26px">播放</span></div>
+      <div class="seg" style="padding:12px 14px">
+        <div class="label" style="font-size:15px">解码方式</div>
+        <div class="pick">
+          <span class="v" style="font-size:22px">自动（硬解优先）</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="currentColor" style="width:28px;height:28px;transform:rotate(180deg)"><path d="M7 10l5 5 5-5z"/></svg>
+        </div>
+      </div>
+      <div class="seg" style="padding:12px 14px"><div class="pick"><span class="v" style="font-size:22px">回到上次播放状态</span></div></div>
+      <div class="menu" style="position:absolute;right:26px;top:150px;width:250px;transform:scale(1);opacity:1;pointer-events:none">
+        <div class="mi on" style="font-size:20px"><span class="radio" style="width:24px;height:24px"></span>自动（硬解优先）</div>
+        <div class="mi" style="font-size:20px"><span class="radio" style="width:24px;height:24px"></span>仅硬解</div>
+        <div class="mi" style="font-size:20px"><span class="radio" style="width:24px;height:24px"></span>仅软解</div>
+      </div>
+    </div>
+    <div class="cap">菜单宽度随最长项增长，右边缘仍贴行；行内文字不折行</div>
+  </div>
+  <div class="col" style="max-width:380px">
+    <div class="spec">
+      <b>窄屏要守的两条</b>
+      <ul>
+        <li>菜单宽度取「内容宽」，但要 <code>widthIn(max = 屏宽 − 2×16dp)</code>，防止 200% 字阶下顶出屏幕。</li>
+        <li>行内当前值 <code>maxLines = 1</code> + 省略号；箭头不参与压缩（固定 24dp）。</li>
+      </ul>
+      <div class="hint">这只是原型，真机还要按 <code>docs/rules-ui.md</code> 的验收门禁走 320dp / 125% / 150% / 200% 出图。</div>
+    </div>
+  </div>
+</div>
+
+<h2><span class="n">5</span> 落实现时对应的 Compose 件（供核对，不是现在的代码）</h2>
+<table>
+  <tr><th>原型里的东西</th><th>Compose 对应</th></tr>
+  <tr><td>行右侧锚点</td><td>把 <code>DropdownMenu</code> 放进<b>只包「值 + 箭头」</b>的 <code>Box</code>，而不是整行那个 <code>Box(Modifier.fillMaxWidth())</code></td></tr>
+  <tr><td>贴右展开</td><td><code>DropdownMenu(offset = DpOffset(0.dp, 4.dp))</code> + 该 Box 的 <code>Alignment.CenterEnd</code>；必要时 <code>Modifier.align(Alignment.End)</code></td></tr>
+  <tr><td>箭头图标</td><td><code>Icons.Filled.ArrowDropDown</code>（<code>material-icons-core</code> 里有，已核对 aar）</td></tr>
+  <tr><td>展开旋转</td><td><code>animateFloatAsState(if (open) 180f else 0f)</code> + <code>Modifier.rotate()</code>；减动效瞬切</td></tr>
+  <tr><td>单选圈 / 选中态</td><td><code>DropdownMenuItem(leadingIcon = { RadioButton(selected = …, onClick = null) })</code></td></tr>
+  <tr><td>圆角</td><td><code>shape = MaterialTheme.shapes.large</code>（16dp），不写 raw 值</td></tr>
+</table>
+
+<script>
+  const demo = document.getElementById('demo');
+  const pick = document.getElementById('pick');
+  const menu = document.getElementById('menu');
+  const cur = document.getElementById('cur');
+  pick.addEventListener('click', () => demo.classList.toggle('open'));
+  menu.querySelectorAll('.mi').forEach(el => {
+    el.addEventListener('click', () => {
+      menu.querySelectorAll('.mi').forEach(m => m.classList.remove('on'));
+      el.classList.add('on');
+      cur.textContent = el.dataset.v;
+      demo.classList.remove('open');
+    });
+  });
+</script>
+</body>
+</html>

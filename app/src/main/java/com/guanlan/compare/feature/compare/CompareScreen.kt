@@ -108,7 +108,6 @@ import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
 
 import androidx.compose.material3.ExperimentalMaterial3Api
 
@@ -123,7 +122,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Surface
@@ -231,6 +229,7 @@ import com.guanlan.compare.playback.SourceRole
 import com.guanlan.compare.ui.gesture.VideoZoomPolicy
 import com.guanlan.compare.ui.glass.paneGlassRecorder
 import kotlinx.coroutines.delay
+import com.guanlan.compare.ui.AppDropdownMenu
 
 /**
  * 性能条上提量：视频标识条自带 bottom padding 10dp，性能条 Row 自带 vertical 5dp，
@@ -3037,7 +3036,7 @@ internal fun PaneControlBar(
                             ) {
                                 Text("${formatSpeed(controls.sourceSpeed(video.id))}", color = Color.White.copy(alpha = 0.92f), style = MaterialTheme.typography.labelSmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
                             }
-                            DropdownMenu(
+                            AppDropdownMenu(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                                 expanded = speedMenuOpen, onDismissRequest = { onSpeedMenuOpenChange(false) }) {
                                 listOf(0.5f, 1f, 1.5f, 2f).forEach { s ->
@@ -3077,7 +3076,7 @@ internal fun PaneControlBar(
                                 ) {
                                     Icon(Icons.Default.MoreVert, "更多", tint = Color.White, modifier = Modifier.size(20.dp))
                                 }
-                                DropdownMenu(
+                                AppDropdownMenu(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                                     expanded = moreMenuOpen, onDismissRequest = { onMoreMenuOpenChange(false) }) {
                                     if (controls.isSourceDetached(video.id)) {

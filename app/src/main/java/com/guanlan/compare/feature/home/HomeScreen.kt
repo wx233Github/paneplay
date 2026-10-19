@@ -79,18 +79,14 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.animation.core.snap
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import com.guanlan.compare.ui.glass.BottomTipLift
 import com.guanlan.compare.ui.glass.FloatingBarReserve
 import com.guanlan.compare.ui.theme.BarPillScaleSpec
 import com.guanlan.compare.ui.theme.BarPillSelectedScale
 import com.guanlan.compare.ui.theme.BarPillSlideDistance
 import com.guanlan.compare.ui.theme.BarPillSlideSpec
-import com.guanlan.compare.ui.theme.BarPillSpring
 import com.guanlan.compare.ui.theme.BarSelectedColorSpec
 import com.guanlan.compare.ui.theme.rememberContentShiftSpec
 import com.guanlan.compare.ui.theme.rememberContentSwitchSpec
@@ -122,7 +118,6 @@ import com.guanlan.compare.session.FavoriteKind
 import com.guanlan.compare.session.favoriteKeyOf
 import com.guanlan.compare.session.FavoriteItem
 import com.guanlan.compare.session.RecentVideo
-import com.guanlan.compare.session.SessionPresentation
 import com.guanlan.compare.ui.glass.BottomBarHeight
 import com.guanlan.compare.ui.glass.BottomBarStyle
 import com.guanlan.compare.ui.glass.GlassCapsuleBar
@@ -265,8 +260,6 @@ fun HomeScreen(
     // 这里只收它的可见性，用来让顶栏让位（页面自带 ← + 标题）。
     // 「全部会话」的开/关（`rememberSaveable`：从对比页返回仍停在那一页）
     var showAllSessions by rememberSaveable { mutableStateOf(false) }
-    /** 页面级目的地：它们要**整窗**渲染（表面盖住状态栏与导航栏区域），故不在 Scaffold 内容区里。 */
-    val pageLevelOpen = settingsOpen || showAllSessions
     val scope = rememberCoroutineScope()
 
     val toggleSelection: (LibraryVideo) -> Unit = { video ->
@@ -453,18 +446,14 @@ fun HomeScreen(
 
             },
             bottomBar = {
-                // 页面级目的地（设置 / 全部会话）是**根层整窗页**，会盖住这个槽 →
-                // 那时底栏改在根层、页面之上再画一次（同一个 lambda，不重复实现）。
-                // ⚠ 但槽**必须留出同样高度**（放等高 `Spacer`）：直接空掉会让内容区高度突变一个
-                // 底栏高（64dp），底下的 tab 内容跟着跳一下（用户报「切设置界面 UI 会跳动」）。
+                // 停靠档底栏**永远只画在根层**（见下方 `if (!floatingBar)` 那段），这里只留等高占位。
+                // 为什么不能在两处各画一次：页面级目的地开关时节点会在「Scaffold 槽」与「根层」之间
+                // 迁移 —— 旧节点被销毁、新节点重建，且与整窗页 180ms 的淡出不同步，真机表现是
+                // 「从设置页切到别的底栏项，底栏先消失、淡出完又突然出现」（用户 2026-10-18 报障）。
+                // ⚠ 槽必须留出与真底栏**完全等高**的空间：M3 `NavigationBar` 自带导航栏 inset，
+                // 占位板必须带同一个，否则内容区高度差一个手势条、切页面时内容跟着跳。
                 if (!floatingBar) {
-                    if (pageLevelOpen) {
-                        // 与真底栏**完全等高**：M3 `NavigationBar` 自己带导航栏 inset，
-                        // 占位板必须带同一个，否则真机上还是差一个手势条的高度
-                        Spacer(Modifier.height(BottomBarHeight).navigationBarsPadding())
-                    } else {
-                        dockedBarSlot()
-                    }
+                    Spacer(Modifier.height(BottomBarHeight).navigationBarsPadding())
                 }
             },
         ) { insets ->
@@ -583,10 +572,12 @@ fun HomeScreen(
                 )
             }
         }
-        // 页面级目的地开着时，停靠档底栏画在它们**之上**（否则被整窗页盖住）
+        // 停靠档底栏：**全应用唯一的一份**，恒定画在根层（页面级目的地之上，否则被整窗页盖住）。
+        // 不再按 `pageLevelOpen` 在两处之间二选一：那样切页面会让底栏节点被销毁重建，
+        // 且与整窗页 180ms 淡出不同步 → 真机「底栏闪烁」（用户 2026-10-18 报障）。
         // ⚠ 必须显式贴底：Scaffold 的底栏槽会自动贴底，根 Box **不会** ——
         // 少了这一句底栏会摆到屏幕**最上面**并压住状态栏（用户报障，真机图 1255）。
-        if (pageLevelOpen && !floatingBar) {
+        if (!floatingBar) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                 dockedBarSlot()
             }

@@ -200,9 +200,35 @@ internal val RefreshIndicatorFadeSpec: TweenSpec<Float> = tween(durationMillis =
 /**
  * 刷新完成后**列表内容淡入**的规格。
  *
- * 比 [ContentSwitchFadeSpec] 慢一档：淡的是一整屏内容，180ms 在真机上读成「闪一下」。
+ * 比 [ContentSwitchFadeSpec] 慢两档（220ms → 300ms）：淡的是一整屏内容，220ms 在真机上
+ * 仍读成「闪了一下」而不是「换了一屏」（用户 2026-10-18 报障）。
  */
-internal val RefreshContentFadeSpec: TweenSpec<Float> = tween(durationMillis = 220)
+internal val RefreshContentFadeSpec: TweenSpec<Float> = tween(durationMillis = 300)
+
+/**
+ * 刷新完成时内容淡入的**起点不透明度**。
+ *
+ * 不从 0 起：整块归零会先让列表消失一帧，观感是「闪一下再出现」而不是「新内容浮进来」。
+ * 0.15 是「看得出在变、但还认得出是同一屏」的档。
+ */
+internal const val RefreshContentFadeFrom = 0.15f
+
+/**
+ * 刷新指示器**最短可见时长**（毫秒）。
+ *
+ * 小库上一次查询只有几十毫秒，转圈闪一帧就没了 = 等于没有反馈。指示器至少留这么久，
+ * 期间内容照常更新（只让指示器多留一会儿，不拖慢列表）。
+ */
+internal const val RefreshIndicatorMinVisibleMs = 500L
+
+/**
+ * 刷新指示器还要再显示多久（毫秒），已经超过最短时长则返回 0。
+ *
+ * 抽成纯函数是为了能被机器判：「快查询要补、慢查询不补」两态必须分得开（门 `RefreshMotionTest`），
+ * 否则这条最短时长很容易被写成恒 `delay(500)`（慢库上白白多转半秒）。
+ */
+internal fun refreshIndicatorRemainingMs(startedAtMs: Long, nowMs: Long): Long =
+    (RefreshIndicatorMinVisibleMs - (nowMs - startedAtMs)).coerceAtLeast(0L)
 
 /** 减动效时转圈/内容都当帧到位（纪律同 [rememberContentSwitchSpec]：减动效一律 snap）。 */
 @Composable
@@ -215,7 +241,7 @@ internal fun rememberRefreshContentFadeSpec(): FiniteAnimationSpec<Float> =
     if (rememberReducedMotion()) snap() else RefreshContentFadeSpec
 
 /**
- * 刷新完成后把列表内容从透明拉到不透明。
+ * 刷新完成后把列表内容从 [RefreshContentFadeFrom] 拉到不透明。
  *
  * 抽成函数是为了能被机器判「逐帧淡入还是瞬移」（门 `RefreshMotionTest`：受控时钟下取中段，
  * `snapTo` 会立刻到 1，判得出来）——与 [settleBarPill] 同一套装置、同一理由。
@@ -227,7 +253,7 @@ internal suspend fun refreshContentFadeIn(
         >,
     spec: FiniteAnimationSpec<Float>,
 ) {
-    alpha.snapTo(0f)
+    alpha.snapTo(RefreshContentFadeFrom)
     alpha.animateTo(1f, spec)
 }
 

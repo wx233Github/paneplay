@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,6 +67,7 @@ import com.guanlan.compare.session.favoriteKeyOf
 import com.guanlan.compare.ui.format.DisplayFormat
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
+import com.guanlan.compare.ui.AppDropdownMenu
 
 /** 收藏页的全部回调。**不可给默认值**：漏传必须编译失败。 */
 data class FavoriteCallbacks(
@@ -396,7 +396,7 @@ private fun FavoriteRow(
             IconButton(onClick = { menuExpanded = true }) {
                 Icon(Icons.Default.MoreVert, "更多", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                 DropdownMenuItem(
                     text = { Text("移动到…") },
                     onClick = {

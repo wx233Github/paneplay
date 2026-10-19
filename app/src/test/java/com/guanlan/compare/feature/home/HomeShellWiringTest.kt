@@ -76,10 +76,9 @@ class HomeShellWiringTest {
         )
         assertTrue(
             "两档底栏不得同时组合（默认档把胶囊也画出来就是两条底栏叠在一起）",
-            // 停靠档底栏抽成了一处 lambda，两处调用**互斥**（页面级目的地开着时只走根层那处）
-            home.contains("if (pageLevelOpen) {") &&
+            // 停靠档底栏只有**根层一处**（`!floatingBar` 分支），与胶囊档互斥
+            home.contains("if (!floatingBar) {") &&
                 home.contains("Spacer(Modifier.height(BottomBarHeight).navigationBarsPadding())") &&
-                home.contains("if (pageLevelOpen && !floatingBar) {") &&
                 home.contains("if (floatingBar && barBackdrop != null)"),
         )
     }
@@ -1308,16 +1307,20 @@ class HomeShellWiringTest {
                 !src.contains("if (settingsOpen || allSessionsVisible) return@topBar"),
         )
         assertTrue(
-            "页面打开时停靠档底栏要画在页面之上",
-            src.contains("if (pageLevelOpen && !floatingBar) {"),
+            "停靠档底栏必须**恒在根层**、全应用只画一份：按 `pageLevelOpen` 在「Scaffold 槽」与" +
+                "「根层」之间二选一，会让节点在切页面时被销毁重建、且与整窗页 180ms 淡出不同步 → " +
+                "真机「从设置页切到别的底栏项，底栏先消失再突然出现」（用户 2026-10-18 报障）",
+            !src.contains("if (pageLevelOpen && !floatingBar)") &&
+                !src.contains("if (pageLevelOpen) {\n                        dockedBarSlot()"),
         )
         assertTrue(
             "底栏槽在页面打开时必须**留出等高 Spacer**（直接空掉会让内容区高度突变一个底栏高 → UI 跳动）",
             src.contains("Spacer(Modifier.height(BottomBarHeight).navigationBarsPadding())"),
         )
         assertTrue(
-            "底栏只有一处实现（抽成 dockedBarSlot，两处调用）",
-            (src.split("dockedBarSlot()").size - 1) == 2,
+            "底栏只有一处实现、且只在一处调用（根层）：实测 dockedBarSlot() 出现 " +
+                "${src.split("dockedBarSlot()").size - 1} 次",
+            (src.split("dockedBarSlot()").size - 1) == 1,
         )
     }
 
@@ -1340,8 +1343,8 @@ class HomeShellWiringTest {
             File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
         )
         assertTrue(
-            "解码方式必须是下拉（DropdownMenu + DropdownMenuItem）",
-            settings.contains("DropdownMenu(") && settings.contains("DropdownMenuItem("),
+            "解码方式必须走共用件（AppDropdownMenu + DropdownMenuItem）",
+            settings.contains("AppDropdownMenu(") && settings.contains("DropdownMenuItem("),
         )
         assertTrue(
             "不许再用分段选择器渲染解码方式（所有选项摊在明面上 = 用户说的「展开」）",
@@ -1349,7 +1352,21 @@ class HomeShellWiringTest {
         )
         assertTrue(
             "行内必须显示**当前值**（否则不知道现在用的是哪个）",
-            settings.contains("Text(decoderMode.label"),
+            settings.contains("decoderMode.label"),
+        )
+        assertTrue(
+            "箭头必须是图标、不许再用字符（用户 2026-10-18：「不要用字符 ▾」）",
+            settings.contains("Icons.Filled.ArrowDropDown") && !settings.contains("\"▾\""),
+        )
+        assertTrue(
+            "当前项要用单选圈表达（参考图 1262）",
+            settings.contains("RadioButton(selected = selected, onClick = null)"),
+        )
+        assertTrue(
+            "菜单锚点必须**只包箭头**：`DropdownMenu` 锚的是父布局节点，放进整行 `fillMaxWidth` 的" +
+                "容器里会从**行的左边缘**弹出（用户 2026-10-18 报「出现位置不跟随点击位置」）",
+            !settings.contains("Box(Modifier.fillMaxWidth())") &&
+                settings.indexOf("AppDropdownMenu(") > settings.indexOf("Icons.Filled.ArrowDropDown"),
         )
     }
 
@@ -1416,6 +1433,88 @@ class HomeShellWiringTest {
         assertTrue(
             "查询必须白拿 CAPTURE_FRAMERATE（能拿到就不用开容器）",
             stripComments(query).contains("add(MediaStore.MediaColumns.CAPTURE_FRAMERATE)"),
+        )
+    }
+
+    /**
+     * 全仓下拉菜单**只走共用件**：观感（16dp 圆角 + 宽度策略）只写一处。
+     *
+     * 为什么必须有：8 处各写一遍时改观感要改 8 遍 —— 2026-10-18 之前解码方式正是漏了锚点那一条，
+     * 其余 7 处各写各的、没人保证一致。
+     */
+    @Test
+    fun allDropdownMenusGoThroughTheSharedComponent() {
+        val offenders = File("src/main/java/com/guanlan/compare")
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.name != "AppDropdownMenu.kt" }
+            .filter { file ->
+                Regex("(^|[^A-Za-z])DropdownMenu\\(").containsMatchIn(stripComments(file.readText()))
+            }
+            .map { it.name }
+            .toList()
+        assertTrue(
+            "裸 `DropdownMenu(` 只允许出现在共用件里，实测这些文件还在自己建：$offenders",
+            offenders.isEmpty(),
+        )
+        val shared = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/AppDropdownMenu.kt").readText(),
+        )
+        assertTrue(
+            "共用件必须钉住圆角与宽度策略（16dp 圆角 + 随内容自适应 + 窄屏上限）",
+            shared.contains("shape = MaterialTheme.shapes.large") &&
+                shared.contains("widthIn(min = MinMenuWidth, max = maxWidth)"),
+        )
+    }
+
+    /**
+     * 转圈**最短可见 500ms** 的接线。
+     *
+     * 两态（快查询要补、慢查询不补）由 `RefreshMotionTest` 量；这里只判「宿主真的用了它，
+     * 且延迟后复核代际」—— 少了复核，期间又发起一次刷新时，旧的那次会把新的转圈关掉。
+     */
+    @Test
+    fun refreshIndicatorHoldsForAMinimumVisibleDuration() {
+        val body = functionBody(stripComments(main), "refreshLibrary")
+        assertTrue(
+            "必须按「已用时长」补足最短可见时长，而不是恒 delay(500)（慢库上白等半秒）",
+            body.contains("refreshIndicatorRemainingMs("),
+        )
+        assertTrue(
+            "补足时长必须真的延迟，且延迟后**复核代际**再关转圈",
+            body.contains("if (holdMs > 0) delay(holdMs)") &&
+                body.contains("if (generation == libraryQueryGeneration) libraryRefreshing = false"),
+        )
+    }
+
+    /** 视频行增删要有动画：新增那一行自己淡入，而不是整块换掉（用户 2026-10-18 报「硬插入」）。 */
+    @Test
+    fun videoRowsAnimateTheirInsertion() {
+        val code = stripComments(library)
+        assertTrue(
+            "列表与网格的 item 都要挂 `animateItem`（只挂一处的话另一种视图下新增行仍是硬插入）",
+            Regex("Modifier\\.animateItem\\(\\)").findAll(code).count() >= 2,
+        )
+        assertTrue(
+            "减动效时不挂（常驻位移动画会让首帧测量与增删多跑一段）",
+            code.contains("val reducedMotion = rememberReducedMotion()") &&
+                code.contains("if (reducedMotion) Modifier else Modifier.animateItem()"),
+        )
+    }
+
+    /** 「返回预测」独立成卡：不再混在播放器手势那一串开关里（用户 2026-10-18 拍板）。 */
+    @Test
+    fun predictiveBackLivesInItsOwnCard() {
+        val settings = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
+        )
+        assertFalse(
+            "「返回预测」不得再作为 Triple 混进手势开关列表",
+            settings.contains("Triple(\"返回预测\""),
+        )
+        assertTrue(
+            "它必须单独渲染成一行只含自己的段（四角全圆的小卡）",
+            settings.contains("\"返回预测\",") &&
+                settings.indexOf("\"返回预测\",") > settings.indexOf("SettingsSegment(index = 0, count = 1) {"),
         )
     }
 }

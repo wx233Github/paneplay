@@ -5,7 +5,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.clickable
@@ -50,6 +49,7 @@ import com.guanlan.compare.session.SessionPresentation
 import com.guanlan.compare.ui.format.DisplayFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.guanlan.compare.ui.AppDropdownMenu
 
 /**
  * 历史播放页的「视频」子列表。
@@ -195,7 +195,7 @@ private fun HistoryRow(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                 DropdownMenuItem(
                     text = { Text("从历史中移除") },
                     onClick = {

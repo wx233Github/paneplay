@@ -6,6 +6,7 @@ import com.guanlan.compare.ui.gesture.blockPointerFallThrough
 import com.guanlan.compare.ui.theme.DrillScrimMaxAlpha
 import com.guanlan.compare.ui.theme.rememberContentSwitchSpec
 import com.guanlan.compare.ui.theme.rememberRefreshContentFadeSpec
+import com.guanlan.compare.ui.theme.rememberReducedMotion
 import com.guanlan.compare.ui.theme.refreshContentFadeIn
 import kotlinx.coroutines.launch
 import androidx.activity.compose.PredictiveBackHandler
@@ -46,7 +47,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,6 +90,7 @@ import com.guanlan.compare.media.library.loadLibraryFrameRate
 import com.guanlan.compare.ui.format.DisplayFormat
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
+import com.guanlan.compare.ui.AppDropdownMenu
 
 /**
  * 视频库顶栏动作（列表/网格、平铺/文件夹、排序、溢出菜单）。
@@ -138,7 +139,7 @@ internal fun LibraryTopBarActions(
         IconButton(onClick = { overflowOpen = true }) {
             Icon(Icons.Default.MoreVert, "更多", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
+        AppDropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
             DropdownMenuItem(
                 text = { Text("导入视频…") },
                 onClick = { overflowOpen = false; callbacks.onImport() },
@@ -618,6 +619,12 @@ private fun VideoGridOrList(
     val rowClick: (LibraryVideo) -> Unit = { video ->
         libraryRowClick(selecting, video, onOpenVideo, onToggleSelect)
     }
+    // 增删行时让**新增那一行**自己淡入、其余行滑开让位（用户 2026-10-18 要求：刷新后新增的视频
+    // 不该"硬插入"）。与树形同一口径（`FolderTreeList`）：减动效时不挂 —— 常驻的位移动画会让
+    // 首帧测量与增删都多跑一段。
+    // ⚠ `Modifier.animateItem()` 是 `LazyItemScope` 的成员扩展，**只能在 item lambda 里取**；
+    // 在列表外面先算好会编译不过（Unresolved reference）。
+    val reducedMotion = rememberReducedMotion()
     when (viewMode) {
         LibraryViewMode.LIST -> LazyColumn(
             state = listState,
@@ -628,15 +635,17 @@ private fun VideoGridOrList(
             // 同一文件里 list 与 grid 的 `items` 扩展同名，各导一次会读成歧义。
             items(videos.size, key = { videos[it].uri.toString() }) { index ->
                 val video = videos[index]
-                LibraryVideoRow(
-                    video = video,
-                    selected = video.uri.toString() in selectedUris,
-                    fields = fields,
-                    progressMs = recentPositions[video.uri.toString()],
-                    highlighted = video.uri.toString() == lastPlayedUri,
-                    onClick = { rowClick(video) },
-                    onLongClick = { onToggleSelect(video) },
-                )
+                Box(if (reducedMotion) Modifier else Modifier.animateItem()) {
+                    LibraryVideoRow(
+                        video = video,
+                        selected = video.uri.toString() in selectedUris,
+                        fields = fields,
+                        progressMs = recentPositions[video.uri.toString()],
+                        highlighted = video.uri.toString() == lastPlayedUri,
+                        onClick = { rowClick(video) },
+                        onLongClick = { onToggleSelect(video) },
+                    )
+                }
             }
         }
 
@@ -652,13 +661,15 @@ private fun VideoGridOrList(
         ) {
             items(videos.size, key = { videos[it].uri.toString() }) { index ->
                 val video = videos[index]
-                LibraryVideoTile(
-                    video = video,
-                    selected = video.uri.toString() in selectedUris,
-                    fields = fields,
-                    onClick = { rowClick(video) },
-                    onLongClick = { onToggleSelect(video) },
-                )
+                Box(if (reducedMotion) Modifier else Modifier.animateItem()) {
+                    LibraryVideoTile(
+                        video = video,
+                        selected = video.uri.toString() in selectedUris,
+                        fields = fields,
+                        onClick = { rowClick(video) },
+                        onLongClick = { onToggleSelect(video) },
+                    )
+                }
             }
         }
     }
