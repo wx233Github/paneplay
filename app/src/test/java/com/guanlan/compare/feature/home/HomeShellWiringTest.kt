@@ -1516,16 +1516,26 @@ class HomeShellWiringTest {
         )
         assertTrue(
             "必须按 `menuShiftPx` 的结果位移，而不是写死一个偏移（写死 = 所有菜单都偏）",
-            shared.contains("val shiftPx = menuShiftPx(") &&
+            shared.contains("var shiftPx by remember { mutableIntStateOf(0) }") &&
                 shared.contains("offset = DpOffset(x = with(density) { (-shiftPx).toDp() }, y = MenuAnchorGap)"),
         )
         assertTrue(
-            "锚点位置必须真的量出来（零尺寸测量点 + positionInRoot）",
-            shared.contains("onGloballyPositioned { anchorLeftPx = it.positionInRoot().x.toInt() }"),
+            "菜单必须**报自己的真实位置**（M3 在四个候选里挑，没有可抄的常数）",
+            shared.contains("onGloballyPositioned { coords ->") &&
+                shared.contains("coords.positionOnScreen().x.toInt() + coords.size.width"),
         )
         assertTrue(
-            "菜单内容宽必须量出来（否则算不出会不会贴边）",
-            shared.contains("maxIntrinsicWidth(constraints.maxWidth)"),
+            "必须用 on-screen 坐标：菜单在 Popup 里，window/root 坐标恒从 0 起（实测 36px）",
+            !shared.contains("positionInWindow()") && !shared.contains("positionInRoot()"),
+        )
+        assertTrue(
+            "**每次展开只量一次**：边量边改会自激振荡（实测 Compose 报 did not get idle）",
+            shared.contains("if (measured) return@onGloballyPositioned") &&
+                shared.contains("measured = true"),
+        )
+        assertTrue(
+            "位移量必须有上限（= 边距本身）：挡住测到偏大坐标时把菜单推太左（实测 Robolectric 偏大约 37px）",
+            shared.contains(".coerceIn(0, edgeMarginPx)"),
         )
         assertTrue(
             "边距常量必须是 16dp（改小到 0 就回到贴边那一态）",

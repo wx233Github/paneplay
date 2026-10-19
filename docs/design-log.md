@@ -2230,3 +2230,24 @@ M3 `DropdownMenu` 把菜单**左边缘对齐触发件**，只有当「左 + 宽 
 ① 第一版用 `LaunchedEffect(activeTab)` 复位 —— 那个 effect 比 `transitionSpec` **先**组合、先执行，标记还没被读到就被清掉；
 ② 第二版改成在 `transitionSpec` 里「读一次即清」—— `AnimatedContent` 在过渡期间**每次重组都会重算** `transitionSpec` 并采用最后一次返回值，于是第一次 true、后续两次 false，动画照旧回来。
 最终口径：`TabSwitchGate.snapForTab` 记**目标 tab**（普通字段，不是 State），`transitionSpec` 只读不消耗，下一次切 tab 时被重新赋值自然失效。
+
+## 2026-10-19 第三轮：菜单右边距改用「菜单自报位置」（方案 B）
+
+先说被证伪的方案 A：本想抄 M3「夹紧时留多少边距」的常数，反编译 `DropdownMenuPositionProvider` 后
+发现**根本没有这个常数** —— 它是在「左对齐锚点 / 右对齐锚点 / 贴窗口左 / 贴窗口右」四个候选里挑一个，
+贴窗口那两条的边距硬编码为 `0`。于是：⋮ 菜单因为选了「右对齐锚点」，右边距来自控制条自身留白（≈16dp）；
+倍速菜单选了「贴窗口」，右边距 0。**同一个常数没法同时满足两种行为** —— 上一版按「右边缘=屏宽」硬算，
+就把本来已经有边距的 ⋮ 菜单又多推了 16dp（用户量图发现）。
+
+最终方案：菜单**报自己的真实位置**，只补「超出 屏宽 − 16dp」的差额，并把位移上限压到 16dp 本身
+（M3 保证菜单不出窗口，补满即到目标；这条上限也顺带挡住坐标误差）。三个实现坑：
+
+1. **坐标参照系**：菜单在 Popup 里，`positionInWindow()` / `positionInRoot()` 恒从 0 起（实测 36px），
+   只有 `positionOnScreen()` 才是屏幕上的真实位置（实测 592px）。
+2. **每次展开只量一次**：位置里含我们自己施加的位移，边量边改会自激振荡 —— 实测 Compose 直接报
+   「did not get idle after 117369 attempts」，测试卡死 60 秒。故用 `measured` 标记，展开时复位。
+3. **上限不能省**：Robolectric 的 popup on-screen 坐标比真实位置大约 37px，没有上限会算出 68px 位移，
+   把菜单推到 34dp 处 —— 正是用户否掉的「推太左」。加上 `coerceIn(0, edgeMarginPx)` 后量到正好 16.0dp。
+
+门：`AppDropdownMenuShiftTest`（只补差额 / 已有边距不动 / 上限 = 16dp）+
+`AppDropdownMenuPixelTest`（渲染后量判据色像素，右边缘离屏边 ≥16dp；断开接线实测 0px 变红）。
