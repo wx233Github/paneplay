@@ -537,9 +537,9 @@ class HomeShellWiringTest {
         )
         assertEquals("顶栏三形态切换要包 Crossfade", 1, Regex("label = \"homeTopBar\"").findAll(code).count())
         assertEquals(
-            "九处（tab / 顶栏 / 停靠底栏 / 悬浮底栏 / 浏览模式 / 设置页进 / 设置页出 / 全部会话进 / 全部会话出）" +
+            "六处（tab / 顶栏 / 停靠底栏 / 悬浮底栏 / 浏览模式 / 页面级目的地共用一份 pageFade）" +
                 "都要用同一枚减动效感知规格",
-            9,
+            6,
             // 按**调用**计数而不是按 `animationSpec = ` 前缀：tab 那处规格必须在组合期取好
             // 再交给 `AnimatedContent` 的 `transitionSpec`（那个 lambda 不是 @Composable）。
             Regex("rememberContentSwitchSpec\\(\\)").findAll(code + lib).count(),
@@ -1261,9 +1261,9 @@ class HomeShellWiringTest {
             !src.contains("windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),"),
         )
         assertTrue(
-            "进出要有淡入淡出（同级内容切换只做淡、不做位移）",
-            src.contains("androidx.compose.animation.fadeIn(rememberContentSwitchSpec())") &&
-                src.contains("androidx.compose.animation.fadeOut(rememberContentSwitchSpec())"),
+            "进出与 tab 同一套：滑 1/14 屏宽 + 淡（用户 2026-10-19 拍板；原先只有淡入，观感是「直接淡出来」）",
+            src.contains("slideInHorizontally(pageShift) { it / 14 }") &&
+                src.contains("fadeIn(pageFade)"),
         )
         assertTrue(
             "退场期返回处理器必须让位（否则按返回打到一个正在离场的页面上）",
@@ -1498,6 +1498,52 @@ class HomeShellWiringTest {
             "减动效时不挂（常驻位移动画会让首帧测量与增删多跑一段）",
             code.contains("val reducedMotion = rememberReducedMotion()") &&
                 code.contains("if (reducedMotion) Modifier else Modifier.animateItem()"),
+        )
+    }
+
+    /**
+     * 下拉菜单**右边缘必须离屏幕边 ≥16dp**。
+     *
+     * 根因：M3 把菜单左边缘对齐触发件、只有「左 + 宽 > 屏宽 − 8dp」才夹紧 —— 「刚好放得下」那一档
+     * 会右边缘压屏幕边（真机 2026-10-19：倍速菜单贴边，而同一套的 ⋮ 菜单因溢出被夹紧反而有边距）。
+     * 故共用件统一左移 `MenuEdgeMargin`。反向验证：把 `-MenuEdgeMargin` 改成 `0.dp` 实测变红。
+     */
+    @Test
+    fun dropdownMenusKeepAScreenEdgeMargin() {
+        val shared = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/AppDropdownMenu.kt").readText(),
+        )
+        assertTrue(
+            "共用件必须整体左移一档（M3 只在溢出时才夹紧，「刚好放得下」会贴边）",
+            shared.contains("offset = DpOffset(x = -MenuEdgeMargin, y = MenuAnchorGap)"),
+        )
+        assertTrue(
+            "边距常量必须是 16dp（改小到 0 就回到贴边那一态）",
+            shared.contains("internal val MenuEdgeMargin = 16.dp"),
+        )
+    }
+
+    /**
+     * 页面级目的地（设置 / 全部会话）的进出必须与 tab 同一套：**滑 1/14 屏宽 + 淡**。
+     *
+     * 原来只有 `fadeIn/fadeOut`，观感是「直接淡出来」、没有方向感（用户 2026-10-19 报
+     * 「底栏其他页切换到设置页没有平移动画」）。反向验证：把 enter 改回纯 `fadeIn` 实测变红。
+     */
+    @Test
+    fun pageLevelDestinationsSlideInLikeTabs() {
+        val src = stripComments(home)
+        assertTrue(
+            "两个页面都要滑入（只改设置页的话同族两页动效不一致）",
+            Regex("slideInHorizontally\\(pageShift\\) \\{ it / 14 \\}").findAll(src).count() == 2,
+        )
+        assertTrue(
+            "退场要原路滑出（否则是「淡出 + 底下内容原地出现」，没有回退的方向感）",
+            Regex("slideOutHorizontally\\(pageShift\\) \\{ it / 14 \\}").findAll(src).count() == 2,
+        )
+        assertTrue(
+            "规格必须在组合期取好（`enter`/`exit` 不是 @Composable，里面取会编译不过）",
+            src.contains("val pageShift = rememberContentShiftSpec()") &&
+                src.contains("val pageFade = rememberContentSwitchSpec()"),
         )
     }
 

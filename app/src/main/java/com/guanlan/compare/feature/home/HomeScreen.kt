@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -528,6 +529,12 @@ fun HomeScreen(
             }
         }
 
+        // 页面级目的地进出的规格：与 tab 切换**同一套**（滑 1/14 屏宽 + 淡）。
+        // ⚠ 必须在组合期取好再交给 `enter`/`exit` —— 那两个参数不是 @Composable，
+        // 在里面调 `rememberXxxSpec()` 编译不过（同一坑见上面 tab 的 `transitionSpec`）。
+        val pageFade = rememberContentSwitchSpec()
+        val pageShift = rememberContentShiftSpec()
+
         // ── 页面级目的地：**根层整窗页** ─────────────────────────────────────────────
         // 为什么必须在根层：它们的**表面**要铺满整个窗口（含状态栏与导航栏那两条），否则预测返回的
         // 缩放/位移带不动那两条 —— 对比页就是这么做的（表面整窗 + 内容按 `systemBars` 自己内缩）。
@@ -535,8 +542,12 @@ fun HomeScreen(
         // 顺带：整窗页自己盖住顶栏 → 首页**不需要**顶栏让位 → 进页面时没有高度突变（修「UI 跳动」）。
         androidx.compose.animation.AnimatedVisibility(
             visible = settingsOpen,
-            enter = androidx.compose.animation.fadeIn(rememberContentSwitchSpec()),
-            exit = androidx.compose.animation.fadeOut(rememberContentSwitchSpec()),
+            // 从右侧滑入 1/14 屏宽 + 淡入；退场原路向右滑出 —— 与底栏 tab 切换同一套观感。
+            // 设置是底栏最后一项，方向恒为「从右进、向右出」，不随来源 tab 变（用户 2026-10-19 拍板）。
+            enter = androidx.compose.animation.slideInHorizontally(pageShift) { it / 14 } +
+                androidx.compose.animation.fadeIn(pageFade),
+            exit = androidx.compose.animation.slideOutHorizontally(pageShift) { it / 14 } +
+                androidx.compose.animation.fadeOut(pageFade),
             label = "settingsPage",
         ) {
             androidx.compose.material3.Surface(
@@ -548,8 +559,11 @@ fun HomeScreen(
         }
         androidx.compose.animation.AnimatedVisibility(
             visible = showAllSessions,
-            enter = androidx.compose.animation.fadeIn(rememberContentSwitchSpec()),
-            exit = androidx.compose.animation.fadeOut(rememberContentSwitchSpec()),
+            // 与设置页同一套进出（同族页面动效必须一致，用户 2026-10-19 拍板「一起改」）
+            enter = androidx.compose.animation.slideInHorizontally(pageShift) { it / 14 } +
+                androidx.compose.animation.fadeIn(pageFade),
+            exit = androidx.compose.animation.slideOutHorizontally(pageShift) { it / 14 } +
+                androidx.compose.animation.fadeOut(pageFade),
             label = "allSessionsPage",
         ) {
             androidx.compose.material3.Surface(

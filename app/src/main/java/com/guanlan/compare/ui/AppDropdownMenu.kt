@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.DpOffset
 
 /**
  * 全项目**唯一**的下拉菜单外壳（用户 2026-10-18 拍板：所有下拉统一成参考图的菜单观感）。
@@ -40,9 +41,24 @@ internal fun AppDropdownMenu(
         modifier = Modifier.widthIn(min = MinMenuWidth, max = maxWidth),
         shape = MaterialTheme.shapes.large,
         containerColor = containerColor,
+        // ⚠ 必须整体左移一档：M3 把菜单**左边缘对齐触发件**、只有「左 + 宽 > 屏宽 − 8dp」时才
+        // 夹紧，于是「刚好放得下」那一档会**右边缘压在屏幕边上**（真机 2026-10-19：倍速菜单贴边，
+        // 而同一套的 ⋮ 菜单因溢出被夹紧、反而有边距）。统一左移后两者都有 ≥16dp 边距。
+        offset = DpOffset(x = -MenuEdgeMargin, y = MenuAnchorGap),
         content = content,
     )
 }
+
+/**
+ * 菜单**右边缘**离屏幕边的最小距离。
+ *
+ * 见上面 `offset` 那段：M3 的定位没有这个保护，靠这一档固定位移补出来。
+ * 🚫 不得改成 0（改回去倍速那类「刚好放得下」的菜单会重新贴边）。
+ */
+internal val MenuEdgeMargin = 16.dp
+
+/** 菜单与触发件的竖直间距（原 `DropdownMenu` 默认贴边，留一点更像"从按钮下展开"）。 */
+internal val MenuAnchorGap = 4.dp
 
 /**
  * 菜单最小宽度。

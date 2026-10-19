@@ -60,6 +60,7 @@ class HomeRenderTest {
     val composeRule = createComposeRule()
 
     private var library by mutableStateOf(LibraryUiState())
+    private var settingsOpenState by mutableStateOf(false)
     private var style by mutableStateOf(BottomBarStyle.MD3)
 
     private val sessions = listOf(
@@ -107,6 +108,7 @@ class HomeRenderTest {
         favorites: List<com.guanlan.compare.session.FavoriteItem> = emptyList(),
         settingsOpen: Boolean = false,
     ) {
+        settingsOpenState = settingsOpen
         composeRule.setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
@@ -129,7 +131,7 @@ class HomeRenderTest {
                             favoriteCallbacks = testFavoriteCallbacks(),
                             onFavoriteVideos = {},
                             bottomBarStyle = style,
-                            settingsOpen = settingsOpen,
+                            settingsOpen = settingsOpenState,
                             onCloseSettings = {},
                             settingsContent = { _ ->
                                 androidx.compose.material3.Surface(
@@ -183,6 +185,23 @@ class HomeRenderTest {
         library = LibraryUiState(permissionGranted = true, videos = videos)
         show(settingsOpen = true)
         shoot("home-settings-open-bar-390")
+    }
+
+    /**
+     * 设置页滑入的**中段**一帧：页面此刻应仍向右偏着、且半透明 —— 证明进场是「滑 + 淡」而不是硬切。
+     */
+    @Test
+    fun homeSettingsSlidesIn() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        composeRule.mainClock.autoAdvance = false
+        show(settingsOpen = false)
+        settingsOpenState = true
+        composeRule.mainClock.advanceTimeBy(80L)
+        composeRule.onRoot().captureRoboImage("build/roborazzi/home-settings-slide-80ms.png")
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/home-settings-slide-done.png")
     }
 
     /** 库页 ⋮ 菜单：共用件之后的观感（16dp 圆角 + 宽度随内容）。Popup 是独立窗口，单独拍。 */
