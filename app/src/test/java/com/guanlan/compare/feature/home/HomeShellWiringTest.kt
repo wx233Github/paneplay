@@ -1529,9 +1529,10 @@ class HomeShellWiringTest {
             !shared.contains("positionInWindow()") && !shared.contains("positionInRoot()"),
         )
         assertTrue(
-            "**每次展开只量一次**：边量边改会自激振荡（实测 Compose 报 did not get idle）",
-            shared.contains("if (measured) return@onGloballyPositioned") &&
-                shared.contains("measured = true"),
+            "**每次展开只量一次**，且**只在没施加位移时采信读数**（含/不含 offset 两种实现都要对，" +
+                "否则位移被重复计算、永远卡在上限：真机实测多推 16dp）",
+            shared.contains("if (rawRightPx >= 0 || shiftPx != 0) return@onGloballyPositioned") &&
+                shared.contains("rawRightPx = coords.positionOnScreen().x.toInt() + coords.size.width"),
         )
         assertTrue(
             "位移量必须有上限（= 边距本身）：挡住测到偏大坐标时把菜单推太左（实测 Robolectric 偏大约 37px）",
@@ -1595,6 +1596,29 @@ class HomeShellWiringTest {
             "规格必须在组合期取好（`enter`/`exit` 不是 @Composable，里面取会编译不过）",
             src.contains("val pageShift = rememberContentShiftSpec()") &&
                 src.contains("val pageFade = rememberContentSwitchSpec()"),
+        )
+    }
+
+    /**
+     * 「关于」里必须显示**内部版本号**（短提交 + 提交时间）。
+     *
+     * 排障时「你装的是哪个包」只能靠这个答 —— 之前靠包文件时间戳推断，来回确认三轮都没落地
+     * （用户明确要求加这一行）。字段必须由构建脚本注入，不是手写死字符串。
+     */
+    @Test
+    fun aboutShowsTheInternalBuildId() {
+        val settings = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
+        )
+        assertTrue(
+            "版本行必须拼上 BuildConfig 里的内部版本号",
+            settings.contains("BuildConfig.GIT_HASH") && settings.contains("BuildConfig.GIT_TIME"),
+        )
+        val gradle = File("build.gradle.kts").readText()
+        assertTrue(
+            "内部版本号必须由构建脚本注入（手写死字符串就失去「区分包」的意义）",
+            gradle.contains("buildConfigField(\"String\", \"GIT_HASH\"") &&
+                gradle.contains("buildConfigField(\"String\", \"GIT_TIME\""),
         )
     }
 

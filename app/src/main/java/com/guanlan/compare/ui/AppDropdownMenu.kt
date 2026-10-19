@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -55,13 +54,15 @@ internal fun AppDropdownMenu(
 
     // 当前施加的左移量。菜单自己报位置 → 只补差额。
     var shiftPx by remember { mutableIntStateOf(0) }
-    // 本次展开是否已量过。**每次展开只量一次**：位置里含我们施加的位移，边量边改会自激振荡
-    // （实测：Compose 直接报「did not get idle」，一直重组不停）。
-    var measured by remember { mutableStateOf(false) }
+    // 本次展开测到的 M3 **原位置**右边缘（未施加我们的位移）。-1 = 还没测到。
+    // **每次展开只量一次**：边量边改会自激振荡（实测 Compose 报「did not get idle」，一直重组）。
+    var rawRightPx by remember { mutableIntStateOf(-1) }
+    // 在**关闭时**复位，而不是打开时：打开时复位会与「首次布局 → 测量」抢时序
+    // （`LaunchedEffect` 与 popup 首次 layout 的先后不保证），可能把刚量到的位移又清掉。
     LaunchedEffect(expanded) {
-        if (expanded) {
+        if (!expanded) {
             shiftPx = 0
-            measured = false
+            rawRightPx = -1
         }
     }
 
@@ -75,19 +76,22 @@ internal fun AppDropdownMenu(
     ) {
         Box(
             Modifier.onGloballyPositioned { coords ->
-                if (measured) return@onGloballyPositioned
+                if (rawRightPx >= 0 || shiftPx != 0) return@onGloballyPositioned
                 // ⚠ 必须用 `positionOnScreen()` 而不是 `positionInWindow()`：菜单在 Popup 里，
                 // 那个窗口的原点就是菜单自己 —— window/root 坐标恒从 0 起（实测 36px），
                 // 只有 on-screen 坐标才是它在整块屏幕上的真实位置（实测 592px）。
+                //
+                // ⚠ **只在「还没施加位移」时采信读数**（`shiftPx != 0` 直接返回）：
+                // 不同实现里 on-screen 坐标对 `offset` 的反应不一致 —— 有的含、有的不含。
+                // 若含而我又把位移加回去，就会重复计算，位移永远卡在上限（真机实测：多推 16dp）；
+                // 若不含而我按「含」去还原，同样会多算。只在 shiftPx == 0 时量，两种实现都对。
                 @Suppress("DEPRECATION")
-                val rightPx = coords.positionOnScreen().x.toInt() + coords.size.width
-                // 量的时候 `shiftPx` 还是 0（见上面的 LaunchedEffect），所以这就是 M3 的原位置
+                rawRightPx = coords.positionOnScreen().x.toInt() + coords.size.width
                 shiftPx = menuShiftPx(
-                    rawRightPx = rightPx,
+                    rawRightPx = rawRightPx,
                     screenWidthPx = screenWidthPx,
                     edgeMarginPx = edgeMarginPx,
                 )
-                measured = true
             },
         ) {
             Column { content() }

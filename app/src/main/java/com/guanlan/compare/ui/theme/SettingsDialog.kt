@@ -104,7 +104,15 @@ object SettingsVisibility {
  * 完全一致，但界面响应差 2~4 倍。不看变体就分不清手上是哪个包，性能结论会错到
  * 「拿 debug 包判卡顿」那种程度（本项目真踩过）。
  */
-fun buildVariantLabel(): String = BuildConfig.VERSION_NAME + " · " + BuildConfig.BUILD_TYPE
+fun buildVariantLabel(): String {
+    // 内部版本号 = 短提交 + 提交时间：排障时一眼看出「装的是哪个包」。
+    // 之前只能靠包文件时间戳猜，来回确认了三轮都没落地。
+    val build = listOf(BuildConfig.GIT_HASH, BuildConfig.GIT_TIME)
+        .filter { it.isNotBlank() }
+        .joinToString(" ")
+    val suffix = if (build.isEmpty()) "" else " · $build"
+    return BuildConfig.VERSION_NAME + " · " + BuildConfig.BUILD_TYPE + suffix
+}
 
 /** 设置分组：首页一张导航卡 = 一个二级页。顺序即首页顺序。 */
 enum class SettingsGroup(val title: String, val summary: String, val icon: ImageVector) {

@@ -21,6 +21,20 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
+        // 内部版本号：git 短提交 + 提交时间。用来区分「装的是哪个包」——
+        // 之前靠包时间戳推断，来回折腾了三轮。两者都随提交稳定，不会每次构建都变
+        // （不写构建时刻：那会让配置缓存每次失效、且同一提交出现多个"版本"）。
+        val gitHash = providers.exec {
+            commandLine("git", "rev-parse", "--short", "HEAD")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.map { it.trim() }.getOrElse("")
+        val gitTime = providers.exec {
+            commandLine("git", "log", "-1", "--format=%cd", "--date=format:%m-%d %H:%M")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.map { it.trim() }.getOrElse("")
+        buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
+        buildConfigField("String", "GIT_TIME", "\"$gitTime\"")
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
