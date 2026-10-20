@@ -2284,3 +2284,18 @@ M3 `DropdownMenu` 把菜单**左边缘对齐触发件**，只有当「左 + 宽 
 所以改成自己算：`Popup` + 自定义 `PopupPositionProvider`，候选顺序照 M3、贴窗口时留 16dp。
 位置在**布局前**一次算好 → 无测量、无首帧跳动、两次展开必然一致。纯函数 `menuPositionX/Y` 可单测，
 另有像素门量真实渲染结果。
+
+## 2026-10-20 菜单「边框跳动」：进场动画放错了层
+
+现象：菜单打开瞬间边框像在跳。根因不是定位，是**动画放在了布局层**：我用
+`AnimatedVisibility` 包住 `Surface`，它控制的是「内容是否参与布局」—— 首帧 `Popup` 量到的
+`popupContentSize` 是 0/半成品，`calculatePosition` 就按错误尺寸算位置，下一帧真实尺寸到位后
+再被重算一次 = 窗口挪一下。
+
+M3 的做法是内容**恒定按最终尺寸布局**，进场只动画 `graphicsLayer` 的 alpha + scale。
+改法照抄：`updateTransition(expandedState)` + `graphicsLayer { scaleX/scaleY/alpha/transformOrigin }`，
+缩放原点按「菜单与锚点相交区域的中心」算（取自 M3 `calculateTransformOrigin`）—— 菜单在锚点下方
+就朝上方那个角长，在右侧就朝左侧那个角长；取中心缩放会让边框四面一起外扩，看起来像抖。
+
+逐帧实测（16ms 一帧）：首帧可见时 `x 532..746 / y 41..255`，之后左、下边缘向外扩到
+`524..747 / 41..264` —— **右上角（锚点角）始终不动**，只有缩放本身在变，不是布局位移。

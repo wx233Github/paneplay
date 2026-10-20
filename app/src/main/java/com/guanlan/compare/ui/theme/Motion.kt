@@ -264,3 +264,21 @@ internal suspend fun refreshContentFadeIn(
  * ——再深会把底下的缩略图压成灰块，再浅则看不出层次（两层同时位移的旧做法会被读成"整页在滑"）。
  */
 internal const val DrillScrimMaxAlpha = 0.08f
+
+// ── 下拉菜单展开（缩放 + 淡入）──
+
+/**
+ * 菜单展开的缩放/淡入规格。
+ *
+ * 只改绘制层（`graphicsLayer`），**不参与布局** —— 菜单从第一帧就按最终尺寸布局，
+ * `Popup` 量到的尺寸恒定，位置不会被重算（真机 2026-10-20 报「边框跳动」就是布局层动画造成的）。
+ */
+internal val MenuExpandSpec: TweenSpec<Float> = tween(durationMillis = 120)
+
+/** 减动效时当帧到位（纪律同其它规格：减动效一律 snap）。 */
+@Composable
+internal fun rememberMenuExpandSpec(): FiniteAnimationSpec<Float> =
+    if (rememberReducedMotion()) snap() else MenuExpandSpec
+
+/** 菜单展开时的起始缩放（M3 同档：从 0.9 展开到 1）。 */
+internal const val MenuClosedScale = 0.9f

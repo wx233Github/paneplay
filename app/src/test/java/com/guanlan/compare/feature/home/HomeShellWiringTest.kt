@@ -1534,6 +1534,19 @@ class HomeShellWiringTest {
             "🚫 不得退回「测量菜单位置再补位移」：那套已证伪（真机多推 16dp、两次位置不同）",
             !shared.contains("positionOnScreen") && !shared.contains("menuShiftPx"),
         )
+        assertTrue(
+            "进场动画只能改**绘制层**（graphicsLayer 的 scale/alpha）：用 AnimatedVisibility 之类" +
+                "会改变「是否参与布局」，首帧 Popup 量到的尺寸就不是最终尺寸 → 位置被重算一次" +
+                "（真机 2026-10-20 报「边框跳动」）",
+            !shared.contains("AnimatedVisibility") &&
+                shared.contains("updateTransition(expandedState") &&
+                shared.contains("this.transformOrigin = origin.value"),
+        )
+        assertTrue(
+            "缩放原点必须按触发件所在角算（中心缩放会让边框四面一起外扩，读起来像在抖）",
+            shared.contains("menuTransformOrigin(") &&
+                shared.contains("internal class MenuTransformOrigin"),
+        )
     }
 
     /**
