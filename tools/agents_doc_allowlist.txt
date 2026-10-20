@@ -65,3 +65,7 @@ FOREGROUND_SERVICE
 # 同族的 FOREGROUND_SERVICE_MEDIA_PLAYBACK 未列入：它的名字按 [._] 切段后含 MEDIA/PLAYBACK，
 # 逐段匹配已能命中源码，故不必登记（登记了也无害）。
 WAKE_LOCK
+
+# —— 外部库 API（本仓未使用，文档里作对照说明）——
+DropdownMenuPopup
+MenuAnchorPosition

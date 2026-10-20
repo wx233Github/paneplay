@@ -2270,3 +2270,17 @@ M3 `DropdownMenu` 把菜单**左边缘对齐触发件**，只有当「左 + 宽 
 排障时「你装的是哪个包」只能靠这个答，之前靠包文件时间戳推断、来回确认三轮。做法：构建时注入
 `GIT_HASH`（`git rev-parse --short HEAD`）与 `GIT_TIME`（提交时间），「关于 → 版本」显示成
 `0.1.0 · perf · <hash> <提交时间>`。不写「构建时刻」——那会让配置缓存每次失效，且同一提交会出现多个版本。
+
+## 2026-10-20 菜单定位改为「自己算一次」（方案 B1）
+
+前两版的「测量真实位置再补 offset」有两个死结，都是测量法的固有毛病：
+① 真机上 `positionOnScreen()` 不含我们自己施加的 `offset`，按「含」去还原就把位移算两遍 → 多推 16dp；
+② 第一次展开时 Popup 窗口还没被摆到终位，量到的是中间态 → **第一次与第二次位置不同**。
+
+查官方源码后才明白 M3 为什么没有 margin 参数：它在 `DropdownMenuPositionProvider` 里按
+「start 对齐父 → end 对齐父 → 贴窗口」挑一个能放下的，**贴窗口那两条边距是 0**；可插拔定位
+（`DropdownMenuPopup` + `MenuAnchorPosition.Custom`）只在 androidx-main，1.4.0 与 CMP 1.12 都还没有。
+
+所以改成自己算：`Popup` + 自定义 `PopupPositionProvider`，候选顺序照 M3、贴窗口时留 16dp。
+位置在**布局前**一次算好 → 无测量、无首帧跳动、两次展开必然一致。纯函数 `menuPositionX/Y` 可单测，
+另有像素门量真实渲染结果。

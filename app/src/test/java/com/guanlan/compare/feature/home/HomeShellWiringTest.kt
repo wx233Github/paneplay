@@ -1515,32 +1515,24 @@ class HomeShellWiringTest {
             File("src/main/java/com/guanlan/compare/ui/AppDropdownMenu.kt").readText(),
         )
         assertTrue(
-            "必须按 `menuShiftPx` 的结果位移，而不是写死一个偏移（写死 = 所有菜单都偏）",
-            shared.contains("var shiftPx by remember { mutableIntStateOf(0) }") &&
-                shared.contains("offset = DpOffset(x = with(density) { (-shiftPx).toDp() }, y = MenuAnchorGap)"),
+            "菜单必须走**自定义定位器**：位置在布局前算好，不做「先画出来再测量补偿」" +
+                "（那种做法会有首帧跳动与「第一次≠第二次」）",
+            shared.contains("Popup(") &&
+                shared.contains("popupPositionProvider = remember(edgeMarginPx, gapPx)") &&
+                shared.contains(": PopupPositionProvider"),
         )
         assertTrue(
-            "菜单必须**报自己的真实位置**（M3 在四个候选里挑，没有可抄的常数）",
-            shared.contains("onGloballyPositioned { coords ->") &&
-                shared.contains("coords.positionOnScreen().x.toInt() + coords.size.width"),
+            "贴窗口那一档必须留 16dp（M3 是 0，正是「菜单贴边」的来源）",
+            shared.contains("val flushRight = windowWidth - margin - menuWidth") &&
+                shared.contains("internal val MenuEdgeMargin = 16.dp"),
         )
         assertTrue(
-            "必须用 on-screen 坐标：菜单在 Popup 里，window/root 坐标恒从 0 起（实测 36px）",
-            !shared.contains("positionInWindow()") && !shared.contains("positionInRoot()"),
+            "候选顺序必须与 M3 一致：start 对齐 → end 对齐 → 贴窗口（只是贴窗口时留边距）",
+            shared.contains("val startAligned =") && shared.contains("val endAligned ="),
         )
         assertTrue(
-            "**每次展开只量一次**，且**只在没施加位移时采信读数**（含/不含 offset 两种实现都要对，" +
-                "否则位移被重复计算、永远卡在上限：真机实测多推 16dp）",
-            shared.contains("if (rawRightPx >= 0 || shiftPx != 0) return@onGloballyPositioned") &&
-                shared.contains("rawRightPx = coords.positionOnScreen().x.toInt() + coords.size.width"),
-        )
-        assertTrue(
-            "位移量必须有上限（= 边距本身）：挡住测到偏大坐标时把菜单推太左（实测 Robolectric 偏大约 37px）",
-            shared.contains(".coerceIn(0, edgeMarginPx)"),
-        )
-        assertTrue(
-            "边距常量必须是 16dp（改小到 0 就回到贴边那一态）",
-            shared.contains("internal val MenuEdgeMargin = 16.dp"),
+            "🚫 不得退回「测量菜单位置再补位移」：那套已证伪（真机多推 16dp、两次位置不同）",
+            !shared.contains("positionOnScreen") && !shared.contains("menuShiftPx"),
         )
     }
 
