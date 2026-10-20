@@ -3,6 +3,7 @@ package com.guanlan.compare.ui
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -18,7 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -28,7 +30,6 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.guanlan.compare.ui.theme.MenuClosedScale
 import com.guanlan.compare.ui.theme.rememberMenuExpandSpec
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
@@ -70,9 +71,8 @@ internal fun AppDropdownMenu(
     val density = LocalDensity.current
     val edgeMarginPx = with(density) { MenuEdgeMargin.roundToPx() }
     val gapPx = with(density) { MenuAnchorGap.roundToPx() }
-    // 缩放原点由定位器算、用**普通对象**带出来（不走 State：布局期写 State 会触发重组，
-    // 而原点只在绘制期读）。中心缩放会让边框四面一起外扩，读起来像在抖。
-    val origin = remember { MenuTransformOrigin() }
+    // 「菜单在触发件上方还是下方」由定位器算、用**普通对象**带出来（布局期写 State 会触发重组）
+    val placement = remember { MenuPlacement() }
     val expandSpec = rememberMenuExpandSpec()
 
     Popup(
@@ -80,44 +80,55 @@ internal fun AppDropdownMenu(
             MenuPopupPositionProvider(
                 edgeMarginPx = edgeMarginPx,
                 gapPx = gapPx,
-                onOrigin = { origin.value = it },
+                onPlacedAbove = { placement.opensUp = it },
             )
         },
         onDismissRequest = onDismissRequest,
         // focusable = true：外点与返回键都能关（与 M3 菜单一致）
         properties = PopupProperties(focusable = true),
     ) {
-        // ⚠ 进场动画**只改绘制层**：一旦用 `AnimatedVisibility` 之类会改变「是否参与布局」的容器，
-        // 首帧 `Popup` 量到的尺寸就是 0/半成品，定位器按错误尺寸算位置 → 下一帧再挪一次
-        // （真机 2026-10-20 报「菜单边框跳动」）。故内容恒定按最终尺寸布局，缩放/淡入走 graphicsLayer。
+        // ⚠ 进场动画**只许改绘制层**：用 `AnimatedVisibility` 之类改变「是否参与布局」的容器时，
+        // 首帧 `Popup` 量到的尺寸是 0/半成品 → 定位器按错误尺寸算位置 → 下一帧再挪（真机报「跳动」）。
+        // ⚠ 也不许动**缩放**：菜单是带阴影的卡片，缩放时阴影逐帧重算，边框会闪（真机 2026-10-20 实测：
+        // 关掉系统动画就不闪）。故只做「淡入 + 自上而下裁剪露出」——两者都只影响绘制。
         val transition = updateTransition(expandedState, label = "menu")
-        val scale by transition.animateFloat(transitionSpec = { expandSpec }) {
-            if (it) 1f else MenuClosedScale
-        }
         val alpha by transition.animateFloat(transitionSpec = { expandSpec }) {
             if (it) 1f else 0f
         }
-        Surface(
-            modifier = Modifier
-                .widthIn(min = MinMenuWidth, max = maxWidth)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    this.alpha = alpha
-                    this.transformOrigin = origin.value
+        val reveal by transition.animateFloat(transitionSpec = { expandSpec }) {
+            if (it) 1f else 0f
+        }
+        Box(
+            Modifier
+                .graphicsLayer { this.alpha = alpha }
+                .drawWithContent {
+                    val h = size.height * reveal
+                    if (placement.opensUp) {
+                        // 向上展开：从底部开始露出
+                        clipRect(0f, size.height - h, size.width, size.height) {
+                            this@drawWithContent.drawContent()
+                        }
+                    } else {
+                        // 向下展开：从顶部开始露出
+                        clipRect(0f, 0f, size.width, h) { this@drawWithContent.drawContent() }
+                    }
                 },
-            shape = MaterialTheme.shapes.large,
-            color = containerColor,
-            tonalElevation = MenuDefaults.TonalElevation,
-            shadowElevation = MenuDefaults.ShadowElevation,
         ) {
-            Column(
-                Modifier
-                    .width(IntrinsicSize.Max)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = MenuVerticalPadding),
+            Surface(
+                modifier = Modifier.widthIn(min = MinMenuWidth, max = maxWidth),
+                shape = MaterialTheme.shapes.large,
+                color = containerColor,
+                tonalElevation = MenuDefaults.TonalElevation,
+                shadowElevation = MenuDefaults.ShadowElevation,
             ) {
-                content()
+                Column(
+                    Modifier
+                        .width(IntrinsicSize.Max)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = MenuVerticalPadding),
+                ) {
+                    content()
+                }
             }
         }
     }
@@ -132,7 +143,7 @@ internal fun AppDropdownMenu(
 internal class MenuPopupPositionProvider(
     private val edgeMarginPx: Int = 0,
     private val gapPx: Int = 0,
-    private val onOrigin: (TransformOrigin) -> Unit = {},
+    private val onPlacedAbove: (Boolean) -> Unit = {},
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -158,54 +169,25 @@ internal class MenuPopupPositionProvider(
                 gap = gapPx,
                 margin = edgeMarginPx,
             )
-        onOrigin(
-            menuTransformOrigin(
-                anchor = anchorBounds,
-                menu = IntRect(x, y, x + popupContentSize.width, y + popupContentSize.height),
-            ),
-        )
+        onPlacedAbove(y < anchorBounds.top)
         return IntOffset(x, y)
     }
 }
 
-/** 缩放原点在布局期算好、绘制期读 —— 用普通字段而不是 State（布局期写 State 会引发重组）。 */
-internal class MenuTransformOrigin {
-    var value: TransformOrigin = TransformOrigin(0f, 0f)
+/** 「菜单落在触发件上方」的标记：布局期写、绘制期读（普通字段，不触发重组）。 */
+internal class MenuPlacement {
+    var opensUp: Boolean = false
 }
 
 /**
- * 缩放原点：取菜单与锚点**相交区域**的中心（M3 同款）—— 菜单在锚点下方就往上方那角长，
- * 在右侧就往左侧那角长。取中心缩放会让边框四面一起外扩，看起来像在抖。
- */
-internal fun menuTransformOrigin(anchor: IntRect, menu: IntRect): TransformOrigin {
-    val pivotX =
-        when {
-            menu.left >= anchor.right -> 0f
-            menu.right <= anchor.left -> 1f
-            menu.width == 0 -> 0f
-            else -> {
-                val center = (max(anchor.left, menu.left) + min(anchor.right, menu.right)) / 2
-                (center - menu.left).toFloat() / menu.width
-            }
-        }
-    val pivotY =
-        when {
-            menu.top >= anchor.bottom -> 0f
-            menu.bottom <= anchor.top -> 1f
-            menu.height == 0 -> 0f
-            else -> {
-                val center = (max(anchor.top, menu.top) + min(anchor.bottom, menu.bottom)) / 2
-                (center - menu.top).toFloat() / menu.height
-            }
-        }
-    return TransformOrigin(pivotX, pivotY)
-}
-
-/**
- * 水平落点：① 左边缘对齐锚点左边缘；② 放不下就右边缘对齐锚点右边缘；③ 仍放不下就贴窗口
- * —— 但留 [margin]，🚫 不贴到 0（M3 就是 0，那正是"菜单贴边"的来源）。
+ * 水平落点：**左边缘对齐锚点，再平移入库**（与 Floating UI 的 `shift` + `padding` 同义）。
  *
- * 最后再夹一次，保证菜单**完整落在窗口内且两侧都不小于 margin**（窄窗口下两边冲突时以左侧为准）。
+ * `x = clamp(锚点左, margin, 窗口宽 − margin − 菜单宽)` —— 放不下时**只平移、不改对齐**。
+ *
+ * 🚫 没有「右边缘对齐锚点」这一档：那是 M3 的候选顺序（start→end→贴窗口），在「同一控制条上
+ * 相邻两个触发件」时会让两个菜单一左一右（真机 2026-10-20 报倍速菜单偏移到左边）；
+ * 主流做法（Floating UI / Popper）只平移。
+ * 🚫 也不许贴到 0：两侧一律留 [margin]（M3 贴窗口那档是 0，正是「菜单贴边」的来源）。
  */
 internal fun menuPositionX(
     anchorLeft: Int,
@@ -216,16 +198,8 @@ internal fun menuPositionX(
     rtl: Boolean,
 ): Int {
     val startAligned = if (rtl) anchorRight - menuWidth else anchorLeft
-    val endAligned = if (rtl) anchorLeft else anchorRight - menuWidth
-    val flushRight = windowWidth - margin - menuWidth
-    val x =
-        when {
-            startAligned >= margin && startAligned + menuWidth <= windowWidth - margin -> startAligned
-            endAligned >= margin && endAligned + menuWidth <= windowWidth - margin -> endAligned
-            else -> flushRight
-        }
     val upper = max(margin, windowWidth - margin - menuWidth)
-    return min(max(x, margin), upper)
+    return startAligned.coerceIn(margin, upper)
 }
 
 /**

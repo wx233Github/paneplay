@@ -27,15 +27,16 @@ class AppDropdownMenuShiftTest {
     }
 
     @Test
-    fun menuAlignsToAnchorEndWhenStartDoesNotFit() {
-        // 锚点 800..840：左对齐会到 1100 超窗 → 右边缘对齐锚点右边缘 = 840
-        assertEquals("放不下就右边缘对齐锚点右边缘", 840 - 300, x(800, 840))
+    fun menuShiftsToFitInsteadOfReAligningToTheAnchor() {
+        // 锚点 800..840：左对齐会到 1100 超窗 → **平移**到右边缘 1032（不改成「右对齐锚点」）
+        // 右对齐锚点会得到 840-300=540：那正是真机 2026-10-20 报的「倍速菜单偏移」
+        assertEquals("放不下时只平移，不右对齐锚点", 1080 - 48 - 300, x(800, 840))
     }
 
     @Test
-    fun menuNeverTouchesTheScreenEdge() {
-        // 锚点 1000..1040：end 对齐也是 740..1040 > 1032 → 贴窗口，但必须留 16dp
-        assertEquals("贴窗口时必须留 16dp（不是贴到 0）", 1080 - 48 - 300, x(1000, 1040))
+    fun menuNeverTouchesEitherScreenEdge() {
+        assertEquals("右侧放不下：右边缘贴 16dp", 1080 - 48 - 300, x(1000, 1040))
+        assertEquals("左侧也越界（锚点贴左）：左边缘至少 16dp", 48, x(-40, 0))
     }
 
     @Test

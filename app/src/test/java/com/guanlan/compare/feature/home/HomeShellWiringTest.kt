@@ -1522,13 +1522,13 @@ class HomeShellWiringTest {
                 shared.contains(": PopupPositionProvider"),
         )
         assertTrue(
-            "贴窗口那一档必须留 16dp（M3 是 0，正是「菜单贴边」的来源）",
-            shared.contains("val flushRight = windowWidth - margin - menuWidth") &&
+            "两侧都必须留 16dp（M3 贴窗口那档是 0，正是「菜单贴边」的来源）",
+            shared.contains("startAligned.coerceIn(margin, upper)") &&
                 shared.contains("internal val MenuEdgeMargin = 16.dp"),
         )
         assertTrue(
             "候选顺序必须与 M3 一致：start 对齐 → end 对齐 → 贴窗口（只是贴窗口时留边距）",
-            shared.contains("val startAligned =") && shared.contains("val endAligned ="),
+            shared.contains("val startAligned =") && !shared.contains("val endAligned ="),
         )
         assertTrue(
             "🚫 不得退回「测量菜单位置再补位移」：那套已证伪（真机多推 16dp、两次位置不同）",
@@ -1540,12 +1540,19 @@ class HomeShellWiringTest {
                 "（真机 2026-10-20 报「边框跳动」）",
             !shared.contains("AnimatedVisibility") &&
                 shared.contains("updateTransition(expandedState") &&
-                shared.contains("this.transformOrigin = origin.value"),
+                shared.contains(".graphicsLayer { this.alpha = alpha }"),
         )
         assertTrue(
-            "缩放原点必须按触发件所在角算（中心缩放会让边框四面一起外扩，读起来像在抖）",
-            shared.contains("menuTransformOrigin(") &&
-                shared.contains("internal class MenuTransformOrigin"),
+            "🚫 不得再动**缩放**：带阴影的卡片缩放时阴影逐帧重算，边框会闪" +
+                "（真机 2026-10-20 实测：关掉系统动画就不闪）",
+            !shared.contains("scaleX =") && !shared.contains("MenuClosedScale"),
+        )
+        assertTrue(
+            "展开必须是**绘制层裁剪露出**（drawWithContent + clipRect）：尺寸与位置在布局期恒定，" +
+                "只按「菜单在上方/下方」决定从底边还是顶边露出",
+            shared.contains("drawWithContent") &&
+                shared.contains("clipRect(") &&
+                shared.contains("internal class MenuPlacement"),
         )
     }
 

@@ -268,10 +268,11 @@ internal const val DrillScrimMaxAlpha = 0.08f
 // ── 下拉菜单展开（缩放 + 淡入）──
 
 /**
- * 菜单展开的缩放/淡入规格。
+ * 菜单展开的淡入/露出规格。
  *
- * 只改绘制层（`graphicsLayer`），**不参与布局** —— 菜单从第一帧就按最终尺寸布局，
- * `Popup` 量到的尺寸恒定，位置不会被重算（真机 2026-10-20 报「边框跳动」就是布局层动画造成的）。
+ * 只改绘制层（`graphicsLayer` + `drawWithContent` 裁剪），**不参与布局、也不做缩放** ——
+ * 菜单从第一帧就按最终尺寸布局，`Popup` 量到的尺寸恒定、位置不会被重算；
+ * 而缩放会让带阴影的卡片逐帧重算阴影，边框会闪（真机 2026-10-20 实测：关掉系统动画就不闪）。
  */
 internal val MenuExpandSpec: TweenSpec<Float> = tween(durationMillis = 120)
 
@@ -279,6 +280,3 @@ internal val MenuExpandSpec: TweenSpec<Float> = tween(durationMillis = 120)
 @Composable
 internal fun rememberMenuExpandSpec(): FiniteAnimationSpec<Float> =
     if (rememberReducedMotion()) snap() else MenuExpandSpec
-
-/** 菜单展开时的起始缩放（M3 同档：从 0.9 展开到 1）。 */
-internal const val MenuClosedScale = 0.9f
