@@ -2314,3 +2314,18 @@ M3 的做法是内容**恒定按最终尺寸布局**，进场只动画 `graphics
    改为自下而上。纯绘制、不改布局尺寸 —— `Popup` 量到的尺寸恒定，位置不会被重算。
 
 `MenuClosedScale` / `MenuTransformOrigin` / `menuTransformOrigin` 一并删除（缩放不再存在，原点无意义）。
+
+## 2026-10-21 展开动画定为「卡片真长高」（用户选定方案 B）
+
+上一版用 `clipRect` 裁剪露出，真机两条反馈：①感知不到在展开（120ms 太快且被淡入盖住）；
+②下半部分圆角处有一道生硬阴影边 —— 因为裁剪框卡在盒子边界，把卡片溢出到外面的阴影切掉了。
+
+方案 B：**卡片真的从 0 长高**，圆角与阴影全程跟着卡片。难点是「高度在变 = 布局尺寸在变」，
+而位置依赖尺寸正是前面三轮（跳动 / 偏移 / 再跳动）的根：解法是**外层固定高度空盒子**——
+先用 `SubcomposeLayout` 量一次最终高度，外层按这个高度定死把 `Popup` 撑住，内层卡片高度做动画。
+窗口尺寸恒定 → `calculatePosition` 不会被每帧重算。
+
+两个实现坑：① 测量副本必须 `clearAndSetSemantics {}`（否则语义树里出现两份菜单项）；
+② `Constraints` 的 `maxHeight` 必须给上界，不然卡片内部的 `verticalScroll` 直接抛
+「measured with an infinity maximum height constraints」。
+时序：淡入 80ms（先亮）→ 长高 200ms 减速曲线（后长），后者才是主角。

@@ -1548,11 +1548,12 @@ class HomeShellWiringTest {
             !shared.contains("scaleX =") && !shared.contains("MenuClosedScale"),
         )
         assertTrue(
-            "展开必须是**绘制层裁剪露出**（drawWithContent + clipRect）：尺寸与位置在布局期恒定，" +
-                "只按「菜单在上方/下方」决定从底边还是顶边露出",
-            shared.contains("drawWithContent") &&
-                shared.contains("clipRect(") &&
-                shared.contains("internal class MenuPlacement"),
+            "展开必须是**卡片真长高**（用户选定方案 B）：外层定高盒子把 Popup 撑住、内层卡片高度做动画，" +
+                "这样圆角与阴影全程跟着卡片，而窗口尺寸恒定、定位不会被每帧重算",
+            shared.contains("SubcomposeLayout") &&
+                shared.contains("fullHeightPx * reveal") &&
+                shared.contains("internal class MenuPlacement") &&
+                !shared.contains("clipRect("),
         )
     }
 

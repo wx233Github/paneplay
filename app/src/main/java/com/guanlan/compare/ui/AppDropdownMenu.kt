@@ -4,6 +4,7 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -17,11 +18,15 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -30,7 +35,9 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.guanlan.compare.ui.theme.rememberMenuExpandSpec
+import androidx.compose.ui.Alignment
+import com.guanlan.compare.ui.theme.rememberMenuFadeSpec
+import com.guanlan.compare.ui.theme.rememberMenuRevealSpec
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -73,7 +80,8 @@ internal fun AppDropdownMenu(
     val gapPx = with(density) { MenuAnchorGap.roundToPx() }
     // 「菜单在触发件上方还是下方」由定位器算、用**普通对象**带出来（布局期写 State 会触发重组）
     val placement = remember { MenuPlacement() }
-    val expandSpec = rememberMenuExpandSpec()
+    val fadeSpec = rememberMenuFadeSpec()
+    val revealSpec = rememberMenuRevealSpec()
 
     Popup(
         popupPositionProvider = remember(edgeMarginPx, gapPx) {
@@ -87,49 +95,77 @@ internal fun AppDropdownMenu(
         // focusable = true：外点与返回键都能关（与 M3 菜单一致）
         properties = PopupProperties(focusable = true),
     ) {
-        // ⚠ 进场动画**只许改绘制层**：用 `AnimatedVisibility` 之类改变「是否参与布局」的容器时，
-        // 首帧 `Popup` 量到的尺寸是 0/半成品 → 定位器按错误尺寸算位置 → 下一帧再挪（真机报「跳动」）。
-        // ⚠ 也不许动**缩放**：菜单是带阴影的卡片，缩放时阴影逐帧重算，边框会闪（真机 2026-10-20 实测：
-        // 关掉系统动画就不闪）。故只做「淡入 + 自上而下裁剪露出」——两者都只影响绘制。
+        // 进场动画：**只淡入 + 卡片真的长高**（用户 2026-10-20 选定方案 B —— 圆角与阴影全程跟着卡片走）。
+        // ⚠ 不许缩放：带阴影的卡片缩放时阴影逐帧重算，边框会闪（真机实测关掉系统动画就不闪）。
+        // ⚠ 高度在变 = 布局尺寸在变，所以**外层用一个固定高度的空盒子把 Popup 撑住**，
+        //    窗口尺寸恒定 → 定位器不会每帧重算（历史坑：跳动 / 偏移都出在「尺寸驱动位置」上）。
         val transition = updateTransition(expandedState, label = "menu")
-        val alpha by transition.animateFloat(transitionSpec = { expandSpec }) {
-            if (it) 1f else 0f
+        val alpha by transition.animateFloat(transitionSpec = { fadeSpec }) { if (it) 1f else 0f }
+        val reveal by transition.animateFloat(transitionSpec = { revealSpec }) { if (it) 1f else 0f }
+
+        // 只量不画：拿到菜单**最终高度**，给外层当定高（也用于把卡片高度从 0 长到它）
+        var fullHeightPx by remember { mutableIntStateOf(0) }
+        SubcomposeLayout { constraints ->
+            val placeable = subcompose("menuHeight") {
+                MenuCard(
+                    containerColor = containerColor,
+                    maxWidth = maxWidth,
+                    modifier = Modifier.clearAndSetSemantics {},
+                    content = content,
+                )
+            }.firstOrNull()?.measure(
+                // ⚠ maxHeight 必须给上界：卡片内部是 verticalScroll，收到无限高约束会直接抛异常
+                Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight),
+            )
+            val h = placeable?.height ?: 0
+            if (h > 0 && h != fullHeightPx) fullHeightPx = h
+            layout(0, 0) {}
         }
-        val reveal by transition.animateFloat(transitionSpec = { expandSpec }) {
-            if (it) 1f else 0f
-        }
+
+        val cardHeightDp = with(density) { (fullHeightPx * reveal).toInt().toDp() }
+        val fullHeightDp = with(density) { fullHeightPx.toDp() }
         Box(
             Modifier
-                .graphicsLayer { this.alpha = alpha }
-                .drawWithContent {
-                    val h = size.height * reveal
-                    if (placement.opensUp) {
-                        // 向上展开：从底部开始露出
-                        clipRect(0f, size.height - h, size.width, size.height) {
-                            this@drawWithContent.drawContent()
-                        }
-                    } else {
-                        // 向下展开：从顶部开始露出
-                        clipRect(0f, 0f, size.width, h) { this@drawWithContent.drawContent() }
-                    }
-                },
+                .height(fullHeightDp)
+                .graphicsLayer { this.alpha = alpha },
+            contentAlignment = if (placement.opensUp) Alignment.BottomStart else Alignment.TopStart,
         ) {
-            Surface(
-                modifier = Modifier.widthIn(min = MinMenuWidth, max = maxWidth),
-                shape = MaterialTheme.shapes.large,
-                color = containerColor,
-                tonalElevation = MenuDefaults.TonalElevation,
-                shadowElevation = MenuDefaults.ShadowElevation,
-            ) {
-                Column(
-                    Modifier
-                        .width(IntrinsicSize.Max)
-                        .verticalScroll(rememberScrollState())
-                        .padding(vertical = MenuVerticalPadding),
-                ) {
-                    content()
-                }
-            }
+            MenuCard(
+                containerColor = containerColor,
+                maxWidth = maxWidth,
+                modifier = Modifier.height(cardHeightDp),
+                content = content,
+            )
+        }
+    }
+}
+
+/**
+ * 菜单卡片本体（一处实现，两处使用：测量副本 + 可见卡片）。
+ *
+ * 高度由调用方给（`Modifier.height(...)`）—— 展开时从 0 长到最终高度，圆角与阴影始终跟着卡片走。
+ */
+@Composable
+private fun MenuCard(
+    containerColor: Color,
+    maxWidth: Dp,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier.widthIn(min = MinMenuWidth, max = maxWidth),
+        shape = MaterialTheme.shapes.large,
+        color = containerColor,
+        tonalElevation = MenuDefaults.TonalElevation,
+        shadowElevation = MenuDefaults.ShadowElevation,
+    ) {
+        Column(
+            Modifier
+                .width(IntrinsicSize.Max)
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = MenuVerticalPadding),
+        ) {
+            content()
         }
     }
 }

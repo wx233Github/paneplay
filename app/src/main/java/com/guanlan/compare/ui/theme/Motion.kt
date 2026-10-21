@@ -274,9 +274,23 @@ internal const val DrillScrimMaxAlpha = 0.08f
  * 菜单从第一帧就按最终尺寸布局，`Popup` 量到的尺寸恒定、位置不会被重算；
  * 而缩放会让带阴影的卡片逐帧重算阴影，边框会闪（真机 2026-10-20 实测：关掉系统动画就不闪）。
  */
-internal val MenuExpandSpec: TweenSpec<Float> = tween(durationMillis = 120)
+internal val MenuFadeSpec: TweenSpec<Float> = tween(durationMillis = 80)
+
+/**
+ * 菜单**长高**的规格（高度 0 → 最终高度）。
+ *
+ * 比淡入长：淡入只是"亮起来"，长高才是"展开"这场戏的主角；120ms 太快，真机上看不出在长
+ * （用户 2026-10-20 报「感受不到从上往下的展开」）。
+ */
+internal val MenuRevealSpec: TweenSpec<Float> =
+    tween(durationMillis = 200, easing = androidx.compose.animation.core.FastOutSlowInEasing)
 
 /** 减动效时当帧到位（纪律同其它规格：减动效一律 snap）。 */
 @Composable
-internal fun rememberMenuExpandSpec(): FiniteAnimationSpec<Float> =
-    if (rememberReducedMotion()) snap() else MenuExpandSpec
+internal fun rememberMenuFadeSpec(): FiniteAnimationSpec<Float> =
+    if (rememberReducedMotion()) snap() else MenuFadeSpec
+
+/** 见 [rememberMenuFadeSpec]。 */
+@Composable
+internal fun rememberMenuRevealSpec(): FiniteAnimationSpec<Float> =
+    if (rememberReducedMotion()) snap() else MenuRevealSpec
