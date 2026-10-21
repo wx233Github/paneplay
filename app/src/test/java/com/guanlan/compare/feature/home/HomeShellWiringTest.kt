@@ -1540,7 +1540,7 @@ class HomeShellWiringTest {
                 "（真机 2026-10-20 报「边框跳动」）",
             !shared.contains("AnimatedVisibility") &&
                 shared.contains("updateTransition(expandedState") &&
-                shared.contains(".graphicsLayer { this.alpha = alpha }"),
+                shared.contains("this.alpha = alpha"),
         )
         assertTrue(
             "🚫 不得再动**缩放**：带阴影的卡片缩放时阴影逐帧重算，边框会闪" +
@@ -1632,6 +1632,52 @@ class HomeShellWiringTest {
             "内部版本号必须由构建脚本注入（手写死字符串就失去「区分包」的意义）",
             gradle.contains("buildConfigField(\"String\", \"GIT_HASH\"") &&
                 gradle.contains("buildConfigField(\"String\", \"GIT_TIME\""),
+        )
+    }
+
+    /**
+     * 菜单动效档位：设置页可切、宿主下发、全仓 8 处菜单都跟着变。
+     *
+     * 判据落在这三件编译器管不到的事上：① 宿主真的把档位 provide 给 `LocalMenuMotion`
+     * （否则设置改了但菜单不跟着变）；② 设置页那行真的把选择回调出去并写进 prefs；
+     * ③ 退场时长 = 展开 × 0.6（用户拍板 3A，防止 920ms 展开配 920ms 收回）。
+     */
+    @Test
+    fun menuMotionIsASettingThatReachesEveryMenu() {
+        val main = stripComments(File("src/main/java/com/guanlan/compare/MainActivity.kt").readText())
+        assertTrue(
+            "宿主必须把档位下发到菜单侧（8 处调用点才不用各自传参）。" +
+                "走 MenuMotionState 而不是 CompositionLocalProvider：后者要在主题外再包一层 lambda，" +
+                "会撞 SettingsOverlayPlacementTest 的「前缀未闭合块数」判据（那枚门守的是真机报过的" +
+                "「项目库页打不开设置」）",
+            main.contains("MenuMotionState.current = menuMotion") &&
+                main.contains("MenuMotionState.current = chosen"),
+        )
+        assertTrue(
+            "改档必须落盘（否则重启就回落默认）",
+            main.contains("MenuMotion.PREF_KEY") && main.contains("putString("),
+        )
+        val settings = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
+        )
+        assertTrue(
+            "设置页必须能用（那一行存在且有单选圈）",
+            settings.contains("菜单动效") &&
+                settings.contains("MenuMotion.entries.forEach") &&
+                settings.contains("onMenuMotionChange(option)"),
+        )
+        val motion = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/MenuMotion.kt").readText(),
+        )
+        assertTrue(
+            "收回时长必须 = 展开 × 0.6（用户拍板 3A）",
+            motion.contains("val exitMs: Int get() = (enterMs * 6) / 10"),
+        )
+        assertTrue(
+            "档位必须覆盖 4 效果 × 2 时长 + 关闭",
+            listOf("两段式 · 640ms", "两段式 · 920ms", "落位 · 640ms", "落位 · 920ms",
+                "滑入 · 640ms", "滑入 · 920ms", "逐项浮现 · 640ms", "逐项浮现 · 920ms", "关闭（瞬开）")
+                .all { motion.contains(it) },
         )
     }
 

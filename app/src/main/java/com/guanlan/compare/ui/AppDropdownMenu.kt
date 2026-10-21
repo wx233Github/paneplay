@@ -36,8 +36,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
+import com.guanlan.compare.ui.theme.MenuShiftDistance
+import com.guanlan.compare.ui.theme.rememberMenuEnterSpec
+import com.guanlan.compare.ui.theme.rememberMenuExitSpec
 import com.guanlan.compare.ui.theme.rememberMenuFadeSpec
-import com.guanlan.compare.ui.theme.rememberMenuRevealSpec
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -80,8 +82,12 @@ internal fun AppDropdownMenu(
     val gapPx = with(density) { MenuAnchorGap.roundToPx() }
     // 「菜单在触发件上方还是下方」由定位器算、用**普通对象**带出来（布局期写 State 会触发重组）
     val placement = remember { MenuPlacement() }
+    // 动效档位来自宿主（设置 → 外观 → 菜单动效）；默认档在 MenuMotion 里定
+    val motion = LocalMenuMotion.current
     val fadeSpec = rememberMenuFadeSpec()
-    val revealSpec = rememberMenuRevealSpec()
+    // 展开/收回各自的规格：收回按用户拍板取展开的 60%（展开 920ms 时收回不能也 920ms）
+    val enterSpec = rememberMenuEnterSpec(motion)
+    val exitSpec = rememberMenuExitSpec(motion)
 
     Popup(
         popupPositionProvider = remember(edgeMarginPx, gapPx) {
@@ -101,7 +107,15 @@ internal fun AppDropdownMenu(
         //    窗口尺寸恒定 → 定位器不会每帧重算（历史坑：跳动 / 偏移都出在「尺寸驱动位置」上）。
         val transition = updateTransition(expandedState, label = "menu")
         val alpha by transition.animateFloat(transitionSpec = { fadeSpec }) { if (it) 1f else 0f }
-        val reveal by transition.animateFloat(transitionSpec = { revealSpec }) { if (it) 1f else 0f }
+        val reveal by transition.animateFloat(
+            // `Transition.Segment` 给的是 initialState/targetState：targetState=true 表示正在展开
+            transitionSpec = { if (targetState) enterSpec else exitSpec },
+        ) { if (it) 1f else 0f }
+        // ⑥ 落位 / ⑦ 滑入：只动绘制位移（不改布局，碰不到定位）
+        val shift by transition.animateFloat(
+            // `Transition.Segment` 给的是 initialState/targetState：targetState=true 表示正在展开
+            transitionSpec = { if (targetState) enterSpec else exitSpec },
+        ) { if (it) 0f else 1f }
 
         // 只量不画：拿到菜单**最终高度**，给外层当定高（也用于把卡片高度从 0 长到它）
         var fullHeightPx by remember { mutableIntStateOf(0) }
@@ -124,16 +138,26 @@ internal fun AppDropdownMenu(
 
         val cardHeightDp = with(density) { (fullHeightPx * reveal).toInt().toDp() }
         val fullHeightDp = with(density) { fullHeightPx.toDp() }
+        val shiftPx = with(density) { MenuShiftDistance.toPx() } * shift
         Box(
             Modifier
                 .height(fullHeightDp)
-                .graphicsLayer { this.alpha = alpha },
+                .graphicsLayer {
+                    this.alpha = alpha
+                    when (motion.effect) {
+                        MenuEffect.DROP -> translationY = -shiftPx
+                        MenuEffect.SLIDE -> translationX = shiftPx
+                        else -> Unit
+                    }
+                },
             contentAlignment = if (placement.opensUp) Alignment.BottomStart else Alignment.TopStart,
         ) {
             MenuCard(
                 containerColor = containerColor,
                 maxWidth = maxWidth,
                 modifier = Modifier.height(cardHeightDp),
+                // ⑧ 逐项浮现：高度先长，内容再多淡一层（近似“一项项出现”）
+                contentAlpha = if (motion.effect == MenuEffect.FADE) alpha else 1f,
                 content = content,
             )
         }
@@ -150,6 +174,7 @@ private fun MenuCard(
     containerColor: Color,
     maxWidth: Dp,
     modifier: Modifier,
+    contentAlpha: Float = 1f,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -163,7 +188,8 @@ private fun MenuCard(
             Modifier
                 .width(IntrinsicSize.Max)
                 .verticalScroll(rememberScrollState())
-                .padding(vertical = MenuVerticalPadding),
+                .padding(vertical = MenuVerticalPadding)
+                .graphicsLayer { alpha = contentAlpha },
         ) {
             content()
         }

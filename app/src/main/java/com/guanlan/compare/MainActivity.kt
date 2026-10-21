@@ -1456,6 +1456,9 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     /** 色彩空间（规范版本）。缺省 `SPEC_2021`（= 改造前的固定行为）。 */
     private var colorSpecVersion by mutableStateOf(ColorSpecVersion.DEFAULT)
     internal var decoderMode by mutableStateOf(DecoderMode.HARDWARE)
+
+    /** 菜单展开动效档位（设置 → 外观 → 菜单动效）；默认值见 `MenuMotion.DEFAULT`。 */
+    internal var menuMotion by mutableStateOf(com.guanlan.compare.ui.MenuMotion.DEFAULT)
     internal var displayMode by mutableStateOf(ComparisonDisplayMode.SPLIT)
     internal var appDestination by mutableStateOf(AppDestination.PROJECTS)
 
@@ -2685,6 +2688,11 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             getPreferences(MODE_PRIVATE).getString(COLOR_SPEC_VERSION_KEY, null),
         )
         decoderMode = DecoderMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString(DecoderMode.PREF_KEY, null))
+        menuMotion = com.guanlan.compare.ui.MenuMotion.fromStored(
+            getPreferences(MODE_PRIVATE).getString(com.guanlan.compare.ui.MenuMotion.PREF_KEY, null),
+        )
+        // 同步给菜单（菜单在组合期读这个全局值，见 MenuMotion.kt 的说明）
+        com.guanlan.compare.ui.MenuMotionState.current = menuMotion
         gestureSettings = com.guanlan.compare.playback.GestureSettings.load(
             get = { key, def -> getPreferences(MODE_PRIVATE).getBoolean(key, def) },
             getLong = { key, def -> getPreferences(MODE_PRIVATE).getLong(key, def) },
@@ -3108,6 +3116,14 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                                             // 否则它会吃掉页面级返回（只把子页置空，用户看不到任何变化）
                                             overlayVisible = settingsOpen,
                                             decoderMode = decoderMode,
+                                            menuMotion = menuMotion,
+                                            onMenuMotionChange = { chosen ->
+                                                menuMotion = chosen
+                                                com.guanlan.compare.ui.MenuMotionState.current = chosen
+                                                getPreferences(MODE_PRIVATE).edit()
+                                                    .putString(com.guanlan.compare.ui.MenuMotion.PREF_KEY, chosen.name)
+                                                    .apply()
+                                            },
                                             onDecoderModeChange = ::applyDecoderMode,
                                             resumeLastState = resumeLastState,
                                             onResumeLastStateChange = ::persistResumeLastState,

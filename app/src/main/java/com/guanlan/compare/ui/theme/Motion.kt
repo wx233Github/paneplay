@@ -285,6 +285,51 @@ internal val MenuFadeSpec: TweenSpec<Float> = tween(durationMillis = 80)
 internal val MenuRevealSpec: TweenSpec<Float> =
     tween(durationMillis = 200, easing = androidx.compose.animation.core.FastOutSlowInEasing)
 
+/** 菜单展开/收回的位移幅度（⑥ 落位 / ⑦ 滑入 用，只作用于绘制层）。 */
+internal val MenuShiftDistance = 8.dp
+
+/**
+ * 菜单**展开**规格：按设置档位取时长，曲线也随效果走。
+ *
+ * - ⑤ 两段式：`keyframes` —— 45% 时间走完 75%，其余慢慢补齐（有明显的起步与收尾两拍）；
+ * - ⑥⑦⑧：统一的减速曲线（位移/内容由调用方各自驱动）；
+ * - 关闭档：`snap`（瞬开）。
+ */
+@Composable
+internal fun rememberMenuEnterSpec(
+    motion: com.guanlan.compare.ui.MenuMotion,
+): FiniteAnimationSpec<Float> {
+    if (motion.enterMs <= 0 || rememberReducedMotion()) return snap()
+    return when (motion.effect) {
+        com.guanlan.compare.ui.MenuEffect.TWO_STAGE ->
+            androidx.compose.animation.core.keyframes {
+                durationMillis = motion.enterMs
+                0f at 0
+                0.75f at (motion.enterMs * 45) / 100 using androidx.compose.animation.core.FastOutSlowInEasing
+                1f at motion.enterMs
+            }
+        else ->
+            tween(
+                durationMillis = motion.enterMs,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing,
+            )
+    }
+}
+
+/**
+ * 菜单**收回**规格：时长 = 展开 × 0.6（用户 2026-10-21 拍板 3A）。
+ *
+ * 为什么不能沿用展开规格：展开选 920ms 时收回也 920ms，会明显“拖”；收回是用眼睛等它消失，
+ * 比等它出现更烦。
+ */
+@Composable
+internal fun rememberMenuExitSpec(
+    motion: com.guanlan.compare.ui.MenuMotion,
+): FiniteAnimationSpec<Float> {
+    if (motion.exitMs <= 0 || rememberReducedMotion()) return snap()
+    return tween(durationMillis = motion.exitMs, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+}
+
 /** 减动效时当帧到位（纪律同其它规格：减动效一律 snap）。 */
 @Composable
 internal fun rememberMenuFadeSpec(): FiniteAnimationSpec<Float> =

@@ -155,6 +155,10 @@ enum class SettingsGroup(val title: String, val summary: String, val icon: Image
 fun SettingsScreen(
     /** 覆盖层是否仍然可见（= MainActivity 的 `settingsOpen`）。 */
     overlayVisible: Boolean,
+    /** 菜单展开动效档位（用户 2026-10-21 要求做成 App 内可选项）。默认取宿主下发的档位。 */
+    menuMotion: com.guanlan.compare.ui.MenuMotion = com.guanlan.compare.ui.LocalMenuMotion.current,
+    /** 切换菜单动效档位。宿主必须传（接线由 `HomeShellWiringTest` 钉住）。 */
+    onMenuMotionChange: (com.guanlan.compare.ui.MenuMotion) -> Unit = {},
     /** 打开「编辑工具栏」弹窗（弹窗本体托管在 MainActivity）。 */
     onOpenToolbarEditor: () -> Unit,
     /**
@@ -449,6 +453,8 @@ fun SettingsScreen(
             ) {
                 SettingsSubPage(
                     group = group,
+                    menuMotion = menuMotion,
+                    onMenuMotionChange = onMenuMotionChange,
                     onOpenToolbarEditor = onOpenToolbarEditor,
                     onOpenScope = onOpenScope,
                     onManageFolders = onManageFolders,
@@ -696,6 +702,9 @@ private fun SettingsHome(onOpen: (SettingsGroup) -> Unit) {
 @Composable
 private fun SettingsSubPage(
     group: SettingsGroup,
+    /** 菜单动效档位（外观页分组用）。不可给默认值：漏传必须编译失败 */
+    menuMotion: com.guanlan.compare.ui.MenuMotion,
+    onMenuMotionChange: (com.guanlan.compare.ui.MenuMotion) -> Unit,
     onOpenToolbarEditor: () -> Unit,
     onOpenScope: () -> Unit,
     onManageFolders: () -> Unit,
@@ -759,7 +768,9 @@ private fun SettingsSubPage(
                 onManageFolders = onManageFolders,
             )
             SettingsGroup.APPEARANCE -> AppearanceSection(
-                themeMode, onThemeModeChange,
+                menuMotion = menuMotion,
+                onMenuMotionChange = onMenuMotionChange,
+                themeMode = themeMode, onThemeModeChange = onThemeModeChange,
                 toneSeed, onToneSeedChange, customSeed, onCustomSeedChange,
                 tonePalette, onTonePaletteChange,
                 screenOrientation, onScreenOrientationChange,
@@ -1001,6 +1012,8 @@ private fun PlaybackSection(
 
 @Composable
 private fun AppearanceSection(
+    menuMotion: com.guanlan.compare.ui.MenuMotion,
+    onMenuMotionChange: (com.guanlan.compare.ui.MenuMotion) -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     toneSeed: ToneSeed,
@@ -1191,6 +1204,62 @@ private fun AppearanceSection(
                 selectedIndex = barStyles.indexOf(bottomBarStyle),
                 onSelect = { onBottomBarStyleChange(barStyles[it]) },
             )
+        }
+    }
+
+    // ── 菜单动效（用户 2026-10-21 要求做成 App 内可选项）─────────────────────────
+    // 原型 mockups/menu-expand-effects.html 里 ⑤~⑧ 四种效果 × 640/920 两档；
+    // 退场时长按 3A 取展开的 60%（展开很慢时收回不能一样慢）。
+    AppearanceGroupCard(AppearanceGroup("菜单动效", "下拉菜单展开的效果与时长", segments = 1)) {
+        SettingsSegment(index = 0, count = 1) {
+            SettingLabel("展开效果")
+            var motionMenuOpen by remember { mutableStateOf(false) }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable { motionMenuOpen = true }
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    menuMotion.label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                // 锚点只包箭头（见 rules-ui「下拉菜单统一观感」）
+                Box {
+                    Icon(
+                        Icons.Filled.ArrowDropDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    AppDropdownMenu(
+                        expanded = motionMenuOpen,
+                        onDismissRequest = { motionMenuOpen = false },
+                    ) {
+                        com.guanlan.compare.ui.MenuMotion.entries.forEach { option ->
+                            val selected = option == menuMotion
+                            DropdownMenuItem(
+                                leadingIcon = { RadioButton(selected = selected, onClick = null) },
+                                text = {
+                                    Text(
+                                        option.label,
+                                        fontWeight = if (selected) FontWeight.SemiBold else null,
+                                    )
+                                },
+                                onClick = {
+                                    onMenuMotionChange(option)
+                                    motionMenuOpen = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

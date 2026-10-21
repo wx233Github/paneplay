@@ -2329,3 +2329,19 @@ M3 的做法是内容**恒定按最终尺寸布局**，进场只动画 `graphics
 ② `Constraints` 的 `maxHeight` 必须给上界，不然卡片内部的 `verticalScroll` 直接抛
 「measured with an infinity maximum height constraints」。
 时序：淡入 80ms（先亮）→ 长高 200ms 减速曲线（后长），后者才是主角。
+
+## 2026-10-21 菜单动效做成 App 内可选项
+
+用户从三份原型里定下方向后，把原型里 ⑤~⑧ 四种效果 × 640/920 两档做成设置项
+（设置 → 外观 → 菜单动效，共 9 项含「关闭」），并拍板：**收回 = 展开 × 0.6**。
+
+实现要点：
+- `MenuMotion` 枚举（效果 + 时长 + `exitMs = enterMs * 6 / 10`）+ `MenuEffect`；
+- 宿主把当前档位写进 `MenuMotionState.current`，菜单**组合期**读取（菜单每次展开都会重新组合，
+  因此不需要重组订阅）；
+- 🚫 没用 `CompositionLocalProvider`：那要在主题外再包一层 lambda，而
+  `SettingsOverlayPlacementTest` 用「前缀未闭合块数 == 4」判定「设置覆盖层没被条件包住」
+  （守的是真机报过的「项目库页打不开设置」），多一层就误报；
+- ⑥ 落位 / ⑦ 滑入只动 `graphicsLayer` 位移，⑧ 逐项浮现用「高度先长 + 内容延后淡入」近似
+  （真正逐项需要给每个 item 挂钩子，`DropdownMenuItem` 不开放）；⑤ 两段式用 `keyframes`。
+- 三个原型（`mockups/menu-expand-timing|bounce|effects.html`）留在仓库里作为选型依据。
