@@ -21,15 +21,24 @@ enum class MenuEffect(val label: String) {
     /** ⑧ 逐项浮现：高度先长，内容延后淡入（近似“一项项出现”）。 */
     FADE("逐项浮现"),
 
+    /**
+     * 参考 App 的原样：**单段强减速**长高 + **慢淡入**（240ms 一起浮出来，边亮边长）。
+     *
+     * 用户 2026-10-22 从录屏里量出来的规格（顶边固定、前 3 帧走完约 80%），
+     * 用来替掉原来那 4 个「很慢」的 920ms 档 —— 920ms 实测太拖，没有使用价值。
+     */
+    STANDARD("标准"),
+
     /** 瞬开（无障碍/排障用）。 */
     INSTANT("无动画"),
 }
 
 /**
- * 「设置 → 外观 → 菜单动效」的可选档位：4 种效果 × 2 档时长 + 关闭。
+ * 「设置 → 外观 → 菜单动效」的可选档位：4 种效果 × 640ms + **标准 420ms** + 关闭。
  *
- * 时长取自原型里用户认可的两档：640ms（慢但可控）、920ms（很慢，供调参对比）。
- * 退场按用户拍板的 3A：**收回时长 = 展开时长 × 0.6** —— 展开 920ms 时收回不能也 920ms。
+ * 420ms 那档是参考 App 的原样（用户 2026-10-22 从录屏量出来后拍板加进来），
+ * 同时**替掉原来的 4 个 920ms 档**（实测太拖、没人会用）。
+ * 退场：标准档 0.7×（参考 App 实测），其余 0.6×（用户 2026-10-21 拍板 3A）。
  */
 enum class MenuMotion(
     val label: String,
@@ -37,24 +46,24 @@ enum class MenuMotion(
     val effect: MenuEffect,
 ) {
     TWO_STAGE_640("两段式 · 640ms", 640, MenuEffect.TWO_STAGE),
-    TWO_STAGE_920("两段式 · 920ms（很慢）", 920, MenuEffect.TWO_STAGE),
     DROP_640("落位 · 640ms", 640, MenuEffect.DROP),
-    DROP_920("落位 · 920ms（很慢）", 920, MenuEffect.DROP),
     SLIDE_640("滑入 · 640ms", 640, MenuEffect.SLIDE),
-    SLIDE_920("滑入 · 920ms（很慢）", 920, MenuEffect.SLIDE),
     FADE_640("逐项浮现 · 640ms", 640, MenuEffect.FADE),
-    FADE_920("逐项浮现 · 920ms（很慢）", 920, MenuEffect.FADE),
+    STANDARD_420("标准 · 420ms", 420, MenuEffect.STANDARD),
     OFF("关闭（瞬开）", 0, MenuEffect.INSTANT),
     ;
 
-    /** 收回时长：按 3A 取展开的 60%（0 表示瞬收）。 */
-    val exitMs: Int get() = (enterMs * 6) / 10
+    /** 收回时长：标准档按 0.7×（参考 App 实测），其余 0.6×（用户 2026-10-21 拍板 3A）。 */
+    val exitMs: Int
+        get() = if (enterMs <= 0) 0
+        else if (effect == MenuEffect.STANDARD) (enterMs * 7) / 10
+        else (enterMs * 6) / 10
 
     companion object {
         const val PREF_KEY = "menu_motion"
 
-        /** 默认档：两段式 640ms（用户从原型里选的“有明显起步与收尾”那一档）。 */
-        val DEFAULT = TWO_STAGE_640
+        /** 默认档：**标准 · 420ms**（参考 App 的原样，实测最自然）。 */
+        val DEFAULT = STANDARD_420
 
         /** 按 `name` 存（老存档/未知值一律落回默认，不崩）。 */
         fun fromStored(raw: String?): MenuMotion =

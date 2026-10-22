@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>参考 App「背景样式」菜单动效复刻</title>
+<style>
+  :root{
+    --page:#F7F7F7; --ink:#1B1B1F; --ink2:#6B6B70; --line:rgba(0,0,0,.06);
+    --accent:#3E4C86; --card:#FFFFFF;
+    --shadow:0 4px 16px rgba(0,0,0,.10), 0 1px 3px rgba(0,0,0,.06);
+    /* 视频里量出来的时序 */
+    --open-ms:420; --close-ms:300; --fade-ms:240;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:20px 18px 60px;background:#FAFAFA;color:var(--ink);
+       font:14px/1.55 -apple-system,"Noto Sans CJK SC","PingFang SC",system-ui,sans-serif}
+  h1{font-size:19px;margin:0 0 6px}
+  .lead{color:var(--ink2);font-size:12.5px;margin:0 0 14px;max-width:860px}
+  code{background:rgba(0,0,0,.06);border-radius:4px;padding:1px 5px;font-size:11.5px;font-family:ui-monospace,Menlo,monospace}
+  .toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 16px;
+           padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:12px}
+  button{border:1px solid rgba(0,0,0,.12);background:#fff;border-radius:10px;padding:7px 14px;
+         font:inherit;font-size:13px;cursor:pointer}
+  button:hover{background:#f2f2f2}
+  .readout{font-size:11.5px;color:var(--ink2);font-family:ui-monospace,Menlo,monospace}
+  .row{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap}
+  .cap{font-size:12px;color:var(--ink2);margin:6px 0 0;max-width:390px}
+
+  /* 手机 */
+  .phone{position:relative;width:390px;height:720px;background:var(--page);border-radius:26px;
+         overflow:hidden;border:1px solid rgba(0,0,0,.08)}
+  .bar{display:flex;align-items:center;gap:12px;padding:22px 18px 10px;font-size:21px;font-weight:700}
+  .bar .back{font-size:20px;font-weight:400}
+  .list{padding:8px 0}
+  .item{display:flex;align-items:center;gap:14px;padding:14px 18px}
+  .item .ic{width:26px;height:26px;border-radius:8px;border:1.6px solid #2B2B2F;flex:none;
+            display:flex;align-items:center;justify-content:center;font-size:13px}
+  .item .tx{flex:1}
+  .item .t{font-size:15.5px;font-weight:600}
+  .item .s{font-size:12.5px;color:var(--ink2);margin-top:1px}
+  .item .val{font-size:13px;color:var(--ink2)}
+  .switch{width:46px;height:26px;border-radius:999px;background:#CBD5E6;position:relative;flex:none}
+  .switch::after{content:"";position:absolute;top:3px;left:23px;width:20px;height:20px;border-radius:50%;
+                 background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+  .switch.on{background:var(--accent)}
+  .switch.on::after{left:3px}
+  .dot{width:26px;height:26px;border-radius:50%;background:var(--accent);flex:none}
+  .tappable{cursor:pointer}
+  .tappable.pressed{background:rgba(0,0,0,.05)}
+
+  /* 菜单：顶部固定、向下长高 + 淡入（视频里量到的行为） */
+  .menu{position:absolute;width:180px;background:var(--card);border-radius:16px;
+        box-shadow:var(--shadow);overflow:hidden;height:0;opacity:0;
+        /* 位置：右侧留 16px，贴着「背景样式」行下方 */
+        right:16px;top:520px}
+  .mrow{display:flex;align-items:center;gap:12px;padding:15px 16px;font-size:15px;font-weight:600;white-space:nowrap}
+  .radio{width:19px;height:19px;border-radius:50%;border:2px solid #9A9AA0;flex:none;position:relative}
+  .radio.on{border-color:var(--accent)}
+  .radio.on::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--accent)}
+  .mrow.on{font-weight:700}
+</style>
+</head>
+<body>
+
+<h1>参考 App「背景样式」菜单 · 动效复刻</h1>
+<p class="lead">
+  从录屏里逐帧量出来的：菜单卡片 <b>顶边固定不动、向下长高</b>（高度 21→113→179→221→239→253→262→268→271px，
+  每 50ms 一帧 → <b>边距递减、明显 ease-out</b>），同时 <b>整体淡入</b>；总时长约 <b>420ms</b>，关闭约 300ms。
+  点「背景样式」那一行开合，或按下面的按钮。
+</p>
+
+<div class="toolbar">
+  <button id="play">播一次（开→关）</button>
+  <button id="open">只展开</button>
+  <button id="close">只收起</button>
+  <label class="readout">展开时长 <input id="dur" type="range" min="200" max="700" step="20" value="420" style="width:140px"> <span id="durv">420ms</span></label>
+  <span class="readout" id="state">—</span>
+</div>
+
+<div class="row">
+  <div class="phone" id="phone">
+    <div class="bar"><span class="back">←</span><span>主题</span></div>
+    <div class="list">
+      <div class="item"><div class="ic">☀</div><div class="tx"><div class="t">主题模式</div><div class="s">自动</div></div></div>
+      <div class="item"><div class="ic">◆</div><div class="tx"><div class="t">主题颜色</div></div><div class="dot"></div></div>
+      <div class="item"><div class="ic">🎨</div><div class="tx"><div class="t">Material You 动态颜色</div><div class="s">仅适用于 Android 12 及以上系统</div></div><div class="switch on"></div></div>
+      <div class="item"><div class="ic">A</div><div class="tx"><div class="t">自定义应用字体</div><div class="s">支持 TTF、OTF</div></div><div class="switch"></div></div>
+      <div class="item"><div class="ic">▢</div><div class="tx"><div class="t">使用悬浮导航栏</div></div><div class="switch on"></div></div>
+      <div class="item tappable" id="bgRow"><div class="ic">▤</div><div class="tx"><div class="t">背景样式</div><div class="s">动态颜色</div></div></div>
+    </div>
+
+    <div class="menu" id="menu">
+      <div class="mrow"><span class="radio"></span>默认颜色</div>
+      <div class="mrow on"><span class="radio on"></span>动态颜色</div>
+      <div class="mrow"><span class="radio"></span>背景图</div>
+    </div>
+  </div>
+  <div class="cap">
+    复刻要点：<br>
+    ① 卡片<b>顶边不动</b>，只有高度在长 —— 不是从中心放大；<br>
+    ② 增长曲线是<b>强 ease-out</b>（前 3 帧走完约 80%）；<br>
+    ③ 同步淡入（约 240ms 到全不透明），所以开头两帧几乎是透明的；<br>
+    ④ 关闭是反向缩回 + 淡出，比展开快（约 0.7×）。
+  </div>
+</div>
+
+<script>
+const menu = document.getElementById('menu');
+const bgRow = document.getElementById('bgRow');
+const stateEl = document.getElementById('state');
+const durEl = document.getElementById('dur');
+const durv = document.getElementById('durv');
+let dur = 420, opened = false, raf = null;
+
+menu.style.height = 'auto';
+const FULL = menu.offsetHeight;
+menu.style.height = '0px';
+stateEl.textContent = `卡片最终尺寸 ${menu.offsetWidth}×${FULL}px`;
+
+durEl.addEventListener('input', () => { dur = +durEl.value; durv.textContent = dur + 'ms'; });
+
+const easeOut = t => 1 - Math.pow(1 - t, 3);   // 视频里量到的减速形态
+
+function animate(toOpen, ms) {
+  if (raf) cancelAnimationFrame(raf);
+  const from = menu.getBoundingClientRect().height;
+  const to = toOpen ? FULL : 0;
+  const fromA = +(menu.style.opacity || 0);
+  const toA = toOpen ? 1 : 0;
+  const fadeMs = toOpen ? 240 : ms * 0.7;
+  const start = performance.now();
+  opened = toOpen;
+  bgRow.classList.toggle('pressed', toOpen);
+
+  const tick = now => {
+    const t = Math.min(1, (now - start) / ms);
+    const e = easeOut(t);
+    const h = from + (to - from) * e;
+    menu.style.height = h + 'px';
+    const at = Math.min(1, (now - start) / fadeMs);
+    menu.style.opacity = String(fromA + (toA - fromA) * at);
+    if (t < 1) raf = requestAnimationFrame(tick);
+    else { raf = null; menu.style.height = to + 'px'; menu.style.opacity = String(toA); }
+  };
+  raf = requestAnimationFrame(tick);
+}
+
+function toggle() {
+  animate(!opened, opened ? Math.round(dur * 0.7) : dur);
+}
+bgRow.addEventListener('click', toggle);
+document.getElementById('open').addEventListener('click', () => animate(true, dur));
+document.getElementById('close').addEventListener('click', () => animate(false, Math.round(dur * 0.7)));
+document.getElementById('play').addEventListener('click', () => {
+  animate(true, dur);
+  setTimeout(() => animate(false, Math.round(dur * 0.7)), dur + 700);
+});
+setTimeout(() => animate(true, dur), 350);
+</script>
+</body>
+</html>

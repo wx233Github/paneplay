@@ -1683,14 +1683,18 @@ class HomeShellWiringTest {
             File("src/main/java/com/guanlan/compare/ui/MenuMotion.kt").readText(),
         )
         assertTrue(
-            "收回时长必须 = 展开 × 0.6（用户拍板 3A）",
-            motion.contains("val exitMs: Int get() = (enterMs * 6) / 10"),
+            "收回：标准档 0.7×（参考 App 实测），其余 0.6×（用户拍板 3A）",
+            motion.contains("(enterMs * 7) / 10") && motion.contains("(enterMs * 6) / 10"),
         )
         assertTrue(
-            "档位必须覆盖 4 效果 × 2 时长 + 关闭",
-            listOf("两段式 · 640ms", "两段式 · 920ms", "落位 · 640ms", "落位 · 920ms",
-                "滑入 · 640ms", "滑入 · 920ms", "逐项浮现 · 640ms", "逐项浮现 · 920ms", "关闭（瞬开）")
-                .all { motion.contains(it) },
+            "档位必须覆盖 4 效果 × 640ms + 标准 420ms + 关闭，且**不再有 920ms**（被 420 替掉）",
+            listOf("两段式 · 640ms", "落位 · 640ms", "滑入 · 640ms", "逐项浮现 · 640ms",
+                "标准 · 420ms", "关闭（瞬开）").all { motion.contains(it) } &&
+                !motion.contains("920"),
+        )
+        assertTrue(
+            "默认档必须是标准 420ms（参考 App 的原样）",
+            motion.contains("val DEFAULT = STANDARD_420"),
         )
     }
 

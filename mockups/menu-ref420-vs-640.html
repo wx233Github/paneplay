@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>参考 App · 420ms ｜ 对比 ｜ 现在 640ms 各效果</title>
+<style>
+  :root{--bg:#FAFAFA;--ink:#1B1B1F;--ink2:#6B6B70;--line:rgba(0,0,0,.10);--card:#fff;
+        --shadow:0 4px 16px rgba(0,0,0,.10),0 1px 3px rgba(0,0,0,.06);--accent:#3E4C86}
+  *{box-sizing:border-box}
+  body{margin:0;padding:18px 16px 60px;background:var(--bg);color:var(--ink);
+       font:14px/1.55 -apple-system,"Noto Sans CJK SC","PingFang SC",system-ui,sans-serif}
+  h1{font-size:18px;margin:0 0 6px}
+  .lead{color:var(--ink2);font-size:12.5px;margin:0 0 14px;max-width:900px}
+  code{background:rgba(0,0,0,.06);border-radius:4px;padding:1px 5px;font-size:11.5px;font-family:ui-monospace,Menlo,monospace}
+  .rowhead{display:flex;align-items:baseline;gap:10px;margin:26px 0 8px;padding-top:10px;border-top:1px solid var(--line)}
+  .rowhead h2{font-size:15px;margin:0}
+  .rowhead .hint{font-size:12px;color:var(--ink2)}
+  .pair{display:flex;gap:18px;flex-wrap:wrap}
+  .cell{width:320px}
+  .cell .tag{font-size:12px;font-weight:600;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center}
+  .cell .spec{font-size:11px;color:var(--ink2);font-family:ui-monospace,Menlo,monospace;margin:6px 0 0}
+  button{border:1px solid var(--line);background:#fff;border-radius:9px;padding:5px 11px;font:inherit;font-size:12px;cursor:pointer}
+  button:hover{background:#f2f2f2}
+  .phone{position:relative;width:320px;height:380px;background:#F7F7F7;border-radius:20px;overflow:hidden;
+         border:1px solid var(--line)}
+  .vid{position:absolute;left:10px;right:10px;top:10px;height:170px;border-radius:12px;background:#000}
+  .vid::after{content:"";position:absolute;inset:0;border-radius:12px;
+              background:radial-gradient(90px 120px at 50% 45%,#6d5b57 0%,#221f1e 60%,#000 100%)}
+  .ctl{position:absolute;left:10px;right:10px;bottom:150px;display:flex;align-items:center;gap:10px;
+       color:#fff;font:600 12px/1 -apple-system,system-ui;padding:0 6px}
+  .ctl .sp{flex:1}
+  .trig{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:24px;
+        border-radius:6px;cursor:pointer}
+  .trig:hover{background:rgba(255,255,255,.12)}
+  .menu{position:absolute;right:10px;top:196px;width:158px;background:var(--card);border-radius:14px;
+        box-shadow:var(--shadow);overflow:hidden;height:0;opacity:0;will-change:height,transform}
+  .mrow{display:flex;align-items:center;gap:10px;padding:12px 13px;font-size:13.5px;font-weight:600;white-space:nowrap}
+  .rd{width:17px;height:17px;border-radius:50%;border:2px solid #9A9AA0;flex:none;position:relative}
+  .rd.on{border-color:var(--accent)}
+  .rd.on::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--accent)}
+  .rd2{font-size:10.5px;color:var(--ink2);font-family:ui-monospace,Menlo,monospace;margin-top:5px}
+</style>
+</head>
+<body>
+
+<h1>参考 App · 420ms ｜ 对比 ｜ 现在的 640ms（逐效果）</h1>
+<p class="lead">
+  每一行是一种效果，<b>左列 = 参考 App 原样</b>（只有“顶边固定 + 向下长高 + 慢淡入”，420ms），
+  <b>右列 = 我们现在那一档 640ms</b>（淡入 80ms、收回 0.6×，并叠加该效果）。
+  每格点「播一次」看 展开 → 停住 → 收起。
+</p>
+
+<div id="root"></div>
+
+<script>
+const ITEMS = ['默认颜色','动态颜色','背景图'];
+
+// 参考 App：单段强 ease-out，淡入 240ms，收回 0.7×
+const REF = {
+  key:'ref', label:'参考 App · 420ms', dur:420, fadeMs:240, exitFactor:0.7,
+  curve:'outQuint', extra:null,
+  spec:'grow · outQuint · fade 240ms · exit 0.7×',
+};
+// 现在这一档：640ms，淡入 80ms，收回 0.6×
+const NOW = [
+  { key:'staged', label:'现在 · 两段式 640ms', dur:640, fadeMs:80, exitFactor:0.6,
+    curve:'staged', extra:null, spec:'grow · 45% 走 75% 再补齐 · fade 80ms · exit 0.6×' },
+  { key:'drop',   label:'现在 · 落位 640ms',   dur:640, fadeMs:80, exitFactor:0.6,
+    curve:'outCubic', extra:'drop', spec:'grow + translateY −6px→0 · fade 80ms · exit 0.6×' },
+  { key:'slide',  label:'现在 · 滑入 640ms',   dur:640, fadeMs:80, exitFactor:0.6,
+    curve:'outCubic', extra:'slide', spec:'grow + translateX 8px→0 · fade 80ms · exit 0.6×' },
+  { key:'fade',   label:'现在 · 逐项浮现 640ms', dur:640, fadeMs:80, exitFactor:0.6,
+    curve:'outCubic', extra:'stagger', spec:'grow + 每项间隔 40ms 浮现 · fade 80ms · exit 0.6×' },
+];
+
+const E = {
+  outCubic: t => 1 - Math.pow(1 - t, 3),
+  outQuint: t => 1 - Math.pow(1 - t, 5),
+  staged: t => t < 0.45 ? (t / 0.45) * 0.75 : 0.75 + E.outCubic((t - 0.45) / 0.55) * 0.25,
+};
+
+const root = document.getElementById('root');
+const cards = new Map();
+
+function makeCell(plan, sideLabel) {
+  const cell = document.createElement('div');
+  cell.className = 'cell';
+  cell.innerHTML = `
+    <div class="tag"><span>${sideLabel}</span><button data-play="${plan.key}">播一次</button></div>
+    <div class="phone">
+      <div class="vid"></div>
+      <div class="ctl"><span>00:00 / 00:24</span><span class="sp"></span>
+        <span class="trig">1.0x</span><span>🔇</span><span>⋮</span></div>
+      <div class="menu">${ITEMS.map(t => `<div class="mrow"><span class="rd"></span>${t}</div>`).join('')}</div>
+    </div>
+    <p class="spec">${plan.spec}</p>
+    <p class="rd2" data-read="${plan.key}">菜单 ${plan.fullPx || ''}</p>`;
+  const menu = cell.querySelector('.menu');
+  menu.style.height = 'auto';
+  const full = menu.offsetHeight || 132;   // 兜底：万一量到 0（字体未就绪）也不至于整块消失
+  // 初始就是**展开态**：这样页面一打开每格都看得见菜单，点「播一次」才演示动画
+  menu.style.height = full + 'px';
+  menu.style.opacity = '1';
+  cards.set(plan.key, {
+    menu, full, plan,
+    items: [...menu.querySelectorAll('.mrow')],
+    all: [...menu.querySelectorAll('.mrow .rd')],
+    readout: cell.querySelector(`[data-read="${plan.key}"]`),
+  });
+  cards.get(plan.key).readout.textContent = `菜单 ${menu.offsetWidth}×${full}px · 点「播一次」`;
+  cell.querySelector('[data-play]').addEventListener('click', () => sequence(plan.key));
+  cell.querySelector('.trig').addEventListener('click', () => sequence(plan.key));
+  return cell;
+}
+
+NOW.forEach((now, i) => {
+  const head = document.createElement('div');
+  head.className = 'rowhead';
+  head.innerHTML = `<h2>${i+1}. ${now.label.split('·')[1].trim()}</h2>
+    <span class="hint">左：参考 App 原样（420ms）　｜　右：现在这一档（640ms + 该效果）</span>`;
+  root.appendChild(head);
+  const pair = document.createElement('div');
+  pair.className = 'pair';
+  pair.appendChild(makeCell({ ...REF, key: 'ref' + i }, '参考 App · 420ms'));
+  pair.appendChild(makeCell({ ...now, key: now.key + i }, now.label));
+  root.appendChild(pair);
+});
+
+let raf = new Map();
+function animate(key, toOpen, plan) {
+  const rec = cards.get(key);
+  if (!rec) return;
+  const { menu, full, items } = rec;
+  if (raf.has(key)) cancelAnimationFrame(raf.get(key));
+
+  const ease = E[plan.curve];
+  const dur = toOpen ? plan.dur : Math.round(plan.dur * plan.exitFactor);
+  const fadeMs = toOpen ? plan.fadeMs : dur * 0.7;
+
+  const h0 = parseFloat(menu.style.height) || 0;
+  const a0 = parseFloat(menu.style.opacity) || 0;
+  const h1 = toOpen ? full : 0;
+  const a1 = toOpen ? 1 : 0;
+  const start = performance.now();
+
+  const tick = now => {
+    const t = Math.min(1, (now - start) / dur);
+    const e = ease(t);
+    menu.style.height = (h0 + (h1 - h0) * e).toFixed(1) + 'px';
+    const at = Math.min(1, (now - start) / fadeMs);
+    menu.style.opacity = String(a0 + (a1 - a0) * at);
+
+    if (plan.extra === 'drop') menu.style.transform = `translateY(${(-6 * (1 - e)).toFixed(2)}px)`;
+    else if (plan.extra === 'slide') menu.style.transform = `translateX(${(8 * (1 - e)).toFixed(2)}px)`;
+    else if (plan.extra === 'stagger') {
+      items.forEach((el, i) => {
+        const d0 = i * 40, d1 = d0 + 160;
+        const p = Math.max(0, Math.min(1, ((now - start) - d0) / (d1 - d0)));
+        el.style.opacity = String(p);
+      });
+    }
+
+    rec.readout.textContent = `t=${(t*100)|0}%  h=${((parseFloat(menu.style.height)/full)*100)|0}%`;
+    if (t < 1) raf.set(key, requestAnimationFrame(tick));
+    else {
+      raf.delete(key);
+      menu.style.height = h1 + 'px';
+      menu.style.opacity = String(a1);
+      if (plan.extra === 'stagger' && !toOpen) items.forEach(el => el.style.opacity = '1');
+      rec.readout.textContent = toOpen ? '展开完成' : '收起完成';
+    }
+  };
+  raf.set(key, requestAnimationFrame(tick));
+}
+
+function sequence(key) {
+  const rec = cards.get(key);
+  if (!rec) return;
+  // 复位
+  rec.menu.style.transition = 'none';
+  rec.menu.style.height = '0px';
+  rec.menu.style.opacity = '0';
+  rec.menu.style.transform = 'none';
+  rec.items.forEach(el => el.style.opacity = '1');
+  animate(key, true, rec.plan);
+  setTimeout(() => animate(key, false, rec.plan), rec.plan.dur + 600);
+}
+
+// 初始保持展开态，不自动播（要看看动画就点「播一次」）
+</script>
+</body>
+</html>

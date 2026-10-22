@@ -301,6 +301,12 @@ internal fun rememberMenuEnterSpec(
 ): FiniteAnimationSpec<Float> {
     if (motion.enterMs <= 0 || rememberReducedMotion()) return snap()
     return when (motion.effect) {
+        // 标准档（参考 App 原样）：单段**强减速** —— 前 3 帧走完约 80%
+        com.guanlan.compare.ui.MenuEffect.STANDARD ->
+            tween(
+                durationMillis = motion.enterMs,
+                easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f),
+            )
         com.guanlan.compare.ui.MenuEffect.TWO_STAGE ->
             androidx.compose.animation.core.keyframes {
                 durationMillis = motion.enterMs
@@ -332,8 +338,19 @@ internal fun rememberMenuExitSpec(
 
 /** 减动效时当帧到位（纪律同其它规格：减动效一律 snap）。 */
 @Composable
-internal fun rememberMenuFadeSpec(): FiniteAnimationSpec<Float> =
-    if (rememberReducedMotion()) snap() else MenuFadeSpec
+internal fun rememberMenuFadeSpec(
+    motion: com.guanlan.compare.ui.MenuMotion = com.guanlan.compare.ui.MenuMotion.DEFAULT,
+): FiniteAnimationSpec<Float> {
+    if (rememberReducedMotion()) return snap()
+    // 标准档（参考 App 原样）：淡入和长高一起走（实测约 240ms，边亮边长）
+    if (motion.effect == com.guanlan.compare.ui.MenuEffect.STANDARD) {
+        return tween(
+            durationMillis = motion.enterMs * 240 / 420,
+            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+        )
+    }
+    return MenuFadeSpec
+}
 
 /** 见 [rememberMenuFadeSpec]。 */
 @Composable

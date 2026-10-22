@@ -85,7 +85,7 @@ internal fun AppDropdownMenu(
     // ⚠ 直接读全局档位，**不能**读 `LocalMenuMotion.current`：CompositionLocal 的默认值
     // 只求值一次并缓存，用户改设置后菜单拿到的还是旧档位（真机 2026-10-22 报「切换没用」）。
     val motion = MenuMotionState.current
-    val fadeSpec = rememberMenuFadeSpec()
+    val fadeSpec = rememberMenuFadeSpec(motion)
     // 展开/收回各自的规格：收回按用户拍板取展开的 60%（展开 920ms 时收回不能也 920ms）
     val enterSpec = rememberMenuEnterSpec(motion)
     val exitSpec = rememberMenuExitSpec(motion)
