@@ -2345,3 +2345,12 @@ M3 的做法是内容**恒定按最终尺寸布局**，进场只动画 `graphics
 - ⑥ 落位 / ⑦ 滑入只动 `graphicsLayer` 位移，⑧ 逐项浮现用「高度先长 + 内容延后淡入」近似
   （真正逐项需要给每个 item 挂钩子，`DropdownMenuItem` 不开放）；⑤ 两段式用 `keyframes`。
 - 三个原型（`mockups/menu-expand-timing|bounce|effects.html`）留在仓库里作为选型依据。
+
+## 2026-10-22 「动效设置不生效」「收回看不见」两条根因
+
+1. **设置不生效**：档位原本走 `LocalMenuMotion.current`（CompositionLocal）。CompositionLocal 的
+   **默认值只求值一次并缓存**，所以用户改完设置、下一次展开菜单拿到的还是旧档位。改成菜单直接读
+   `MenuMotionState.current`（组合期求值，每次都新）。
+2. **收回看不见**：收回时高度确实在缩，但 **alpha 用的是展开时的 80ms 淡出** —— 80ms 就淡没了，
+   230ms 后才缩完，肉眼只看到"消失"。改成收回时 alpha 跟 `exitSpec`（展开 × 0.6）走同一条规格。
+   逐帧实测：`416 → 416 → 408 → 317 → 消失`，中间能看到两帧在缩。

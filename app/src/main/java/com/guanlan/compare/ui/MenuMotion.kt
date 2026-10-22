@@ -1,6 +1,5 @@
 package com.guanlan.compare.ui
 
-import androidx.compose.runtime.compositionLocalOf
 
 /**
  * 菜单展开动效的**效果**（时长另由 [MenuMotion] 决定）。
@@ -75,5 +74,7 @@ object MenuMotionState {
     var current: MenuMotion = MenuMotion.DEFAULT
 }
 
-/** 读取当前档位（CompositionLocal 只为可测/可预览：默认值取自 [MenuMotionState]）。 */
-val LocalMenuMotion = compositionLocalOf { MenuMotionState.current }
+/**
+ * ⚠ 不要用 CompositionLocal 传档位：它的默认值只求值一次并缓存，用户改设置后菜单读到的还是旧值
+ * （真机 2026-10-22 报「菜单动效切换设置没用」）。统一读 [MenuMotionState]。
+ */

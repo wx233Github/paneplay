@@ -156,7 +156,7 @@ fun SettingsScreen(
     /** 覆盖层是否仍然可见（= MainActivity 的 `settingsOpen`）。 */
     overlayVisible: Boolean,
     /** 菜单展开动效档位（用户 2026-10-21 要求做成 App 内可选项）。默认取宿主下发的档位。 */
-    menuMotion: com.guanlan.compare.ui.MenuMotion = com.guanlan.compare.ui.LocalMenuMotion.current,
+    menuMotion: com.guanlan.compare.ui.MenuMotion = com.guanlan.compare.ui.MenuMotion.DEFAULT,
     /** 切换菜单动效档位。宿主必须传（接线由 `HomeShellWiringTest` 钉住）。 */
     onMenuMotionChange: (com.guanlan.compare.ui.MenuMotion) -> Unit = {},
     /** 打开「编辑工具栏」弹窗（弹窗本体托管在 MainActivity）。 */

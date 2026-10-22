@@ -82,8 +82,9 @@ internal fun AppDropdownMenu(
     val gapPx = with(density) { MenuAnchorGap.roundToPx() }
     // 「菜单在触发件上方还是下方」由定位器算、用**普通对象**带出来（布局期写 State 会触发重组）
     val placement = remember { MenuPlacement() }
-    // 动效档位来自宿主（设置 → 外观 → 菜单动效）；默认档在 MenuMotion 里定
-    val motion = LocalMenuMotion.current
+    // ⚠ 直接读全局档位，**不能**读 `LocalMenuMotion.current`：CompositionLocal 的默认值
+    // 只求值一次并缓存，用户改设置后菜单拿到的还是旧档位（真机 2026-10-22 报「切换没用」）。
+    val motion = MenuMotionState.current
     val fadeSpec = rememberMenuFadeSpec()
     // 展开/收回各自的规格：收回按用户拍板取展开的 60%（展开 920ms 时收回不能也 920ms）
     val enterSpec = rememberMenuEnterSpec(motion)
@@ -106,7 +107,11 @@ internal fun AppDropdownMenu(
         // ⚠ 高度在变 = 布局尺寸在变，所以**外层用一个固定高度的空盒子把 Popup 撑住**，
         //    窗口尺寸恒定 → 定位器不会每帧重算（历史坑：跳动 / 偏移都出在「尺寸驱动位置」上）。
         val transition = updateTransition(expandedState, label = "menu")
-        val alpha by transition.animateFloat(transitionSpec = { fadeSpec }) { if (it) 1f else 0f }
+        val alpha by transition.animateFloat(
+            // 展开：先亮（80ms）；**收回：跟着缩回的节奏淡出**，否则 80ms 就淡没了、
+            // 根本看不到高度在缩（真机 2026-10-22 报「反向收回也没有」）。
+            transitionSpec = { if (targetState) fadeSpec else exitSpec },
+        ) { if (it) 1f else 0f }
         val reveal by transition.animateFloat(
             // `Transition.Segment` 给的是 initialState/targetState：targetState=true 表示正在展开
             transitionSpec = { if (targetState) enterSpec else exitSpec },

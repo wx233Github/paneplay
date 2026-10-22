@@ -1645,6 +1645,19 @@ class HomeShellWiringTest {
     @Test
     fun menuMotionIsASettingThatReachesEveryMenu() {
         val main = stripComments(File("src/main/java/com/guanlan/compare/MainActivity.kt").readText())
+        val menu = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/AppDropdownMenu.kt").readText(),
+        )
+        assertTrue(
+            "菜单必须**直接读** MenuMotionState.current：CompositionLocal 的默认值只求值一次并缓存，" +
+                "改了设置菜单拿到的还是旧档位（真机 2026-10-22 报「切换没用」）",
+            menu.contains("val motion = MenuMotionState.current") &&
+                !menu.contains("LocalMenuMotion.current"),
+        )
+        assertTrue(
+            "收回时 alpha 不得抢跑：必须跟缩回同一条规格，否则 80ms 就淡没了、看不到高度在缩",
+            menu.contains("if (targetState) fadeSpec else exitSpec"),
+        )
         assertTrue(
             "宿主必须把档位下发到菜单侧（8 处调用点才不用各自传参）。" +
                 "走 MenuMotionState 而不是 CompositionLocalProvider：后者要在主题外再包一层 lambda，" +
