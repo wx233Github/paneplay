@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -122,8 +123,13 @@ internal fun AppDropdownMenu(
             transitionSpec = { if (targetState) enterSpec else exitSpec },
         ) { if (it) 0f else 1f }
 
-        // 只量不画：拿到菜单**最终高度**，给外层当定高（也用于把卡片高度从 0 长到它）
+        // 只量不画：拿到菜单**最终高度**，给外层当定高（也用于把卡片高度从 0 长到它）。
+        // ⚠ **每次展开只量一次、动画期间绝不写状态**：动画每帧高度都在变，若测量还在写状态，
+        // 就会形成「写状态 → 重组 → 再测量」的循环，某帧量到半成品就画出空卡片 ——
+        // 真机 2026-10-23 录屏逐帧实测：内容每约 280ms 掉一帧（520 → 280 → 525），肉眼就是「闪一下」。
+        // 复位放在**展开时**（不是关闭时）：保证内容变长/变短后，下一次打开能按新高度量。
         var fullHeightPx by remember { mutableIntStateOf(0) }
+        LaunchedEffect(expanded) { if (expanded) fullHeightPx = 0 }
         SubcomposeLayout { constraints ->
             val placeable = subcompose("menuHeight") {
                 MenuCard(
@@ -137,7 +143,8 @@ internal fun AppDropdownMenu(
                 Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight),
             )
             val h = placeable?.height ?: 0
-            if (h > 0 && h != fullHeightPx) fullHeightPx = h
+            // 只写一次：0 → 实测值。之后整个动画期间不再写，避免每帧重组造成闪烁。
+            if (fullHeightPx == 0 && h > 0) fullHeightPx = h
             layout(0, 0) {}
         }
 

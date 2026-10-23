@@ -1655,6 +1655,13 @@ class HomeShellWiringTest {
                 !menu.contains("LocalMenuMotion.current"),
         )
         assertTrue(
+            "高度必须**每次展开只量一次**：动画期间绝不能再写状态（真机 2026-10-23 录屏实测" +
+                "「内容每约 280ms 掉一帧」＝写状态→重组→再测量打转，画出空卡片）",
+            menu.contains("if (fullHeightPx == 0 && h > 0) fullHeightPx = h") &&
+                menu.contains("LaunchedEffect(expanded) { if (expanded) fullHeightPx = 0 }") &&
+                !menu.contains("h != fullHeightPx"),
+        )
+        assertTrue(
             "收回时 alpha 不得抢跑：必须跟缩回同一条规格，否则 80ms 就淡没了、看不到高度在缩",
             menu.contains("if (targetState) fadeSpec else exitSpec"),
         )
