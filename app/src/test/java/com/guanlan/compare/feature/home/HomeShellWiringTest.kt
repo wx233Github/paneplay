@@ -1655,11 +1655,21 @@ class HomeShellWiringTest {
                 !menu.contains("LocalMenuMotion.current"),
         )
         assertTrue(
-            "高度必须**每次展开只量一次**：动画期间绝不能再写状态（真机 2026-10-23 录屏实测" +
-                "「内容每约 280ms 掉一帧」＝写状态→重组→再测量打转，画出空卡片）",
-            menu.contains("if (fullHeightPx == 0 && h > 0) fullHeightPx = h") &&
-                menu.contains("LaunchedEffect(expanded) { if (expanded) fullHeightPx = 0 }") &&
-                !menu.contains("h != fullHeightPx"),
+            "高度必须**每次展开只量一次**：动画期间不得写状态（真机 2026-10-23 录屏实测" +
+                "「内容每约 280ms 掉一帧」＝写状态→重组→再测量打转，画出空卡片）；" +
+                "且**绝不清零**（清零那一帧 Popup 窗口塌成 0 高，连续开关必闪）",
+            menu.contains("if (pendingMeasure && h > 0)") &&
+                menu.contains("LaunchedEffect(expanded) { if (expanded) pendingMeasure = true }") &&
+                // 写入必须包在 pendingMeasure 里（每次展开最多一次），且绝不清零
+                menu.contains("pendingMeasure = false") &&
+                !menu.contains("fullHeightPx = 0"),
+        )
+        assertTrue(
+            "Popup 不能靠 `currentState/targetState` 决定存活：中途打断时两者同时为 false，" +
+                "Popup 会被当场销毁又重建（窗口空白一帧）。必须自己记 keepAlive，等收回动画归零才销毁",
+            menu.contains("var keepAlive by remember { mutableStateOf(expanded) }") &&
+                menu.contains("reveal <= 0.001f") &&
+                !menu.contains("if (!expandedState.currentState && !expandedState.targetState) return"),
         )
         assertTrue(
             "收回时 alpha 不得抢跑：必须跟缩回同一条规格，否则 80ms 就淡没了、看不到高度在缩",

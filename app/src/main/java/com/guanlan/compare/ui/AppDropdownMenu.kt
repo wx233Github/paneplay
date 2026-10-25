@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -73,7 +74,6 @@ internal fun AppDropdownMenu(
     // 与 M3 同款：先记「目标为 true」，退场动画跑完再真正移除 Popup
     val expandedState = remember { MutableTransitionState(false) }
     expandedState.targetState = expanded
-    if (!expandedState.currentState && !expandedState.targetState) return
 
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val maxWidth = (screenWidth - 32.dp).coerceAtLeast(MinMenuWidth)
@@ -90,7 +90,36 @@ internal fun AppDropdownMenu(
     // 展开/收回各自的规格：收回按用户拍板取展开的 60%（展开 920ms 时收回不能也 920ms）
     val enterSpec = rememberMenuEnterSpec(motion)
     val exitSpec = rememberMenuExitSpec(motion)
+    // 菜单最终高度：**必须存在 Popup 外**。Popup 的内容每次「开→关→开」都会重建，
+    // 放在里面 remember 会归零 → 外层定高盒子（= Popup 窗口高度）塌成 0 → 空白一帧 = 闪一下。
+    // 真机 2026-10-25 实测：单次打开不闪、连续开关才闪，正是这条。
+    var fullHeightPx by remember { mutableIntStateOf(0) }
+    var pendingMeasure by remember { mutableStateOf(true) }
+    LaunchedEffect(expanded) { if (expanded) pendingMeasure = true }
 
+    // 动画状态**必须放在 Popup 外**：Popup 内容每次「开→关→开」都会重建，而 `currentState`
+    // 只在动画真正跑完才翻转 —— 中途打断时 `!current && !target` 会让 Popup 当场销毁又重建，
+    // 窗口空白一帧 = 闪一下（真机 2026-10-25：单次打开不闪、连续开关才闪）。
+    // 现在自己记「还要不要活」，只在收回动画真的归零后才销毁。
+        val transition = updateTransition(expandedState, label = "menu")
+        val alpha by transition.animateFloat(
+            // 展开：先亮（80ms）；**收回：跟着缩回的节奏淡出**，否则 80ms 就淡没了、
+            // 根本看不到高度在缩（真机 2026-10-22 报「反向收回也没有」）。
+            transitionSpec = { if (targetState) fadeSpec else exitSpec },
+        ) { if (it) 1f else 0f }
+        val reveal by transition.animateFloat(
+            // `Transition.Segment` 给的是 initialState/targetState：targetState=true 表示正在展开
+            transitionSpec = { if (targetState) enterSpec else exitSpec },
+        ) { if (it) 1f else 0f }
+        // ⑥ 落位 / ⑦ 滑入：只动绘制位移（不改布局，碰不到定位）
+        val shift by transition.animateFloat(
+            // `Transition.Segment` 给的是 initialState/targetState：targetState=true 表示正在展开
+            transitionSpec = { if (targetState) enterSpec else exitSpec },
+        ) { if (it) 0f else 1f }
+    var keepAlive by remember { mutableStateOf(expanded) }
+    if (expanded) keepAlive = true
+    if (keepAlive && !expanded && reveal <= 0.001f) keepAlive = false
+    if (!keepAlive) return
     Popup(
         popupPositionProvider = remember(edgeMarginPx, gapPx) {
             MenuPopupPositionProvider(
@@ -107,29 +136,14 @@ internal fun AppDropdownMenu(
         // ⚠ 不许缩放：带阴影的卡片缩放时阴影逐帧重算，边框会闪（真机实测关掉系统动画就不闪）。
         // ⚠ 高度在变 = 布局尺寸在变，所以**外层用一个固定高度的空盒子把 Popup 撑住**，
         //    窗口尺寸恒定 → 定位器不会每帧重算（历史坑：跳动 / 偏移都出在「尺寸驱动位置」上）。
-        val transition = updateTransition(expandedState, label = "menu")
-        val alpha by transition.animateFloat(
-            // 展开：先亮（80ms）；**收回：跟着缩回的节奏淡出**，否则 80ms 就淡没了、
-            // 根本看不到高度在缩（真机 2026-10-22 报「反向收回也没有」）。
-            transitionSpec = { if (targetState) fadeSpec else exitSpec },
-        ) { if (it) 1f else 0f }
-        val reveal by transition.animateFloat(
-            // `Transition.Segment` 给的是 initialState/targetState：targetState=true 表示正在展开
-            transitionSpec = { if (targetState) enterSpec else exitSpec },
-        ) { if (it) 1f else 0f }
-        // ⑥ 落位 / ⑦ 滑入：只动绘制位移（不改布局，碰不到定位）
-        val shift by transition.animateFloat(
-            // `Transition.Segment` 给的是 initialState/targetState：targetState=true 表示正在展开
-            transitionSpec = { if (targetState) enterSpec else exitSpec },
-        ) { if (it) 0f else 1f }
 
         // 只量不画：拿到菜单**最终高度**，给外层当定高（也用于把卡片高度从 0 长到它）。
-        // ⚠ **每次展开只量一次、动画期间绝不写状态**：动画每帧高度都在变，若测量还在写状态，
-        // 就会形成「写状态 → 重组 → 再测量」的循环，某帧量到半成品就画出空卡片 ——
-        // 真机 2026-10-23 录屏逐帧实测：内容每约 280ms 掉一帧（520 → 280 → 525），肉眼就是「闪一下」。
-        // 复位放在**展开时**（不是关闭时）：保证内容变长/变短后，下一次打开能按新高度量。
-        var fullHeightPx by remember { mutableIntStateOf(0) }
-        LaunchedEffect(expanded) { if (expanded) fullHeightPx = 0 }
+        // ⚠ 两条禁令（都由真机录屏逐帧取证得来）：
+        // ① 动画期间不得写状态 —— 动画每帧高度都在变，测量再写状态会形成「写 → 重组 → 再测量」的
+        //    回环，某帧量到半成品就画出空卡片（2026-10-23：内容每约 280ms 掉一帧）。
+        // ② **绝不能把高度复位成 0** —— 外层定高盒子的高度就是 Popup 窗口高度，归零那一帧整个窗口
+        //    塌成 0 高、界面空白，下一帧再撑回来，肉眼就是「闪一下」。连续开关必现（2026-10-25 真机：
+        //    单次打开不闪，只有连续开关才闪）。旧值先留着当兜底，测到新值再替换。
         SubcomposeLayout { constraints ->
             val placeable = subcompose("menuHeight") {
                 MenuCard(
@@ -143,8 +157,11 @@ internal fun AppDropdownMenu(
                 Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight),
             )
             val h = placeable?.height ?: 0
-            // 只写一次：0 → 实测值。之后整个动画期间不再写，避免每帧重组造成闪烁。
-            if (fullHeightPx == 0 && h > 0) fullHeightPx = h
+            // 每次展开只写一次：旧高度继续兜底，测到新值才替换（绝不清零）。
+            if (pendingMeasure && h > 0) {
+                pendingMeasure = false
+                if (h != fullHeightPx) fullHeightPx = h
+            }
             layout(0, 0) {}
         }
 

@@ -2378,3 +2378,28 @@ if (h > 0 && h != fullHeightPx) fullHeightPx = h   // 动画每帧高度都在�
 测量处只做 `0 → 实测值` 的一次性写入，动画期间完全不写。
 逐帧实测（打开，每 40ms 一帧）卡高 `0,0,0,305,366,394,407,412,415,415,415,416,416,416`，
 内容暗像素 `3520→3872→3903` 后恒定 —— 不再出现掉帧。
+
+## 2026-10-25 连续开关菜单「闪一下」：Popup 因 `currentState/targetState` 同时为 false 被销毁重建
+
+真机判定：**单次打开不闪，连续开关才闪**。根因是存活判据写错了：
+
+```kotlin
+if (!expandedState.currentState && !expandedState.targetState) return
+```
+
+`MutableTransitionState.currentState` 只在动画**真正跑完**才翻转。所以「开→中途关」时两者同时为 false，
+Popup 被当场销毁；下一帧重新组合又建一个新窗口，中间那一帧窗口是空的 —— 就是闪。
+离线探针（逐帧与「空态帧」做差分）复现：关闭后 40ms 那帧整窗消失（差异像素 0），120ms 又回来。
+
+改成自己记存活，等收回动画真的归零才销毁：
+
+```kotlin
+var keepAlive by remember { mutableStateOf(expanded) }
+if (expanded) keepAlive = true
+if (keepAlive && !expanded && reveal <= 0.001f) keepAlive = false
+if (!keepAlive) return
+```
+
+配套两点：`fullHeightPx` / `pendingMeasure` 与动画状态**全部提到 `Popup` 外**（Popup 内容每次开合都重建，
+remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**（旧值兜底，`pendingMeasure` 只标记「要重量一次」）。
+逐帧实测关闭序列从「40ms 整窗消失」变成「40ms 仍有 259px 在缩」。
