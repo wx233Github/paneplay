@@ -1266,8 +1266,9 @@ class HomeShellWiringTest {
                 src.contains("fadeIn(pageFade)"),
         )
         assertTrue(
-            "退场期返回处理器必须让位（否则按返回打到一个正在离场的页面上）",
-            src.contains("BackHandler(enabled = active) { onDismiss() }"),
+            "退场期返回处理器必须让位，且与预测返回**按开关互斥**" +
+                "（否则按返回打到正在离场的页面上，或一次手势被处理两次）",
+            src.contains("BackHandler(enabled = active && !predictiveBackEnabled) { onDismiss() }"),
         )
         assertTrue(
             "底栏项不许带 ripple（反馈由共享药丸的移动承担）",

@@ -3113,6 +3113,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                             },
                         ) {
                     SettingsScreen(
+                                            onCloseSettings = ::closeSettings,
                                             // 用**首页那一个**宿主 state：设置页不再自建（否则两页提示差一个底栏）
                                             snackbarHostState = homeSnackbarHostState,
                                             // 与首页同一个判据函数：两处提示高度必须一致

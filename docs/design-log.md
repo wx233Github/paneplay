@@ -2454,3 +2454,19 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 （`stableForDiff() = copy(frameRate = null)`）。不选「把 frameRate 写进缓存」（B），因为懒读回填
 （`loadLibraryFrameRate` 走 MediaExtractor）与查询值本来就会不同，B 会把闪从冷启动挪到手动刷新。
 门：`LibraryContentSameTest.frameRateOnlyDifferenceIsNotAContentChange`（双向）。将来新增派生字段一并加进 `stableForDiff`。
+
+## 2026-10-26 补两处预测返回：设置页根层、「全部会话」页
+
+审计发现两处没接：
+
+1. **设置页根层**（停在分组列表 `currentGroup == null`）—— 宿主的 `BackHandler(settingsOpen && !predictiveBackEnabled)` 在开关打开时整条让位，
+   二级页那条又只认 `currentGroup != null`，于是**按返回落到系统默认（退出 App）**。这是功能性缺口。
+   修法：`SettingsDialog` 新增 `onCloseSettings` 参数（无默认值 → 漏传编译失败），加根层 `PredictiveBackHandler`，
+   动效 = 整页淡出 + 轻微缩小（`slideFraction` 驱动，不做水平位移，同级内容走标准过渡）。
+2. **「全部会话」页**（`showAllSessions`，整页覆盖层）只有普通 `BackHandler` —— 接预测返回，动效同为淡 + 轻微缩小。
+
+两条都按项目既有预测返回纪律写：`interruptStart` 取打断起点、`applyGestureProgress` 做进度映射、提交期间吞掉新手势
+（`SettingsOverlayWiringTest` 的两条契约门正好挡这些，第一版被它们判红后改正）。
+
+门：新增 `PredictiveBackCoverageTest`（根层处理器 + 落地复核 + 取消滑回；全部会话互斥；宿主传 `closeSettings`），
+并把 `HomeShellWiringTest` 里旧的「无条件 `BackHandler(enabled = active)`」判据改成新形态。

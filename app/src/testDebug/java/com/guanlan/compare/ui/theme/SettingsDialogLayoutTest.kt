@@ -88,6 +88,7 @@ class SettingsDialogLayoutTest {
                     val tipState = remember { SnackbarHostState() }
                     TopLevelSnackbarHost(tipState)
                     SettingsScreen(
+                        onCloseSettings = {},
                         snackbarHostState = tipState,
                         sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                         onSliderGlassModeChange = {},
@@ -495,6 +496,7 @@ class SettingsSegmentGeometryTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     SettingsScreen(
+                        onCloseSettings = {},
                         snackbarHostState = remember { SnackbarHostState() },
                         sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                         onSliderGlassModeChange = {},
@@ -685,6 +687,7 @@ class SettingsDialogNarrowLayoutTest {
                 VideoCompareTheme {
                     Box(Modifier.fillMaxSize()) {
                         SettingsScreen(
+                            onCloseSettings = {},
                             snackbarHostState = remember { SnackbarHostState() },
                             sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                             onSliderGlassModeChange = {},

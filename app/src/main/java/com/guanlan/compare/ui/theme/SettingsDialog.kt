@@ -155,6 +155,11 @@ enum class SettingsGroup(val title: String, val summary: String, val icon: Image
 fun SettingsScreen(
     /** 覆盖层是否仍然可见（= MainActivity 的 `settingsOpen`）。 */
     overlayVisible: Boolean,
+    /**
+     * 关闭整个设置页。**根层（分组列表）的预测返回**要用它 —— 宿主那条普通 BackHandler
+     * 被 `!predictiveBackEnabled` 挡掉，这里不接管就会落到系统默认（退出 App）。
+     */
+    onCloseSettings: () -> Unit,
     /** 菜单展开动效档位（用户 2026-10-21 要求做成 App 内可选项）。默认取宿主下发的档位。 */
     menuMotion: com.guanlan.compare.ui.MenuMotion = com.guanlan.compare.ui.MenuMotion.DEFAULT,
     /** 切换菜单动效档位。宿主必须传（接线由 `HomeShellWiringTest` 钉住）。 */
@@ -320,6 +325,43 @@ fun SettingsScreen(
         }
     }
 
+    // ── 根层（分组列表）的预测返回：关闭整个设置页 ─────────────────────────────
+    // 为什么必须在这里：MainActivity 那条「关设置页」的 BackHandler 带 `!predictiveBackEnabled`，
+    // 开关打开后它就整条让位；而上面那条只认 currentGroup != null。两处都不接管时，
+    // 停在分组列表按返回会落到系统默认（退出 App）—— 功能性缺口，不是观感问题。
+    // 动效：整页**淡 + 轻微缩小**（与二级页/首页的整窗后退一致），不做水平位移。
+    val rootProgress = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val rootFling = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val rootMotion = com.guanlan.compare.navigation.PredictiveBackMotion
+    // 提交补间进行中：吞掉新手势（连按两次返回 = 想退两层，不是取消上一层）
+    var rootCommitAnimating by remember { androidx.compose.runtime.mutableStateOf(false) }
+    PredictiveBackHandler(enabled = overlayVisible && currentGroup == null && predictiveBackEnabled) { events ->
+        if (rootCommitAnimating) {
+            events.collect { }
+            return@PredictiveBackHandler
+        }
+        // 打断起步：从页面**当前实际位移**续上（硬清成 0 会让已飞走的页面被拽回 = 可见跳变）
+        val from0 = com.guanlan.compare.navigation.PredictiveBackMotion.interruptStart(
+            rootProgress.floatValue, rootFling.floatValue,
+        )
+        rootFling.floatValue = 0f
+        rootProgress.floatValue = from0
+        try {
+            events.collect {
+                rootProgress.floatValue = com.guanlan.compare.navigation.PredictiveBackMotion
+                    .applyGestureProgress(from0, it.progress)
+            }
+            // 落地复核：补间期间用户可能已点进某个分组，那就不是「关整页」了
+            rootCommitAnimating = true
+            animateSubPage(rootProgress, rootFling, 1f) {
+                rootCommitAnimating = false
+                if (currentGroup == null) onCloseSettings()
+            }
+        } catch (e: java.util.concurrent.CancellationException) {
+            animateSubPage(rootProgress, rootFling, 0f) { rootCommitAnimating = false }
+        }
+    }
+
     // 二级页返回动效作用在**整页**（含顶栏）上，不是只作用在内容列上。
     // 只动内容列时顶栏原地不动，观感是「只有内容在缩放」；主页面那套（CompareScreen 的
     // flipModifier）本来就是套在 Scaffold 上的，这里对齐同一层级。
@@ -349,7 +391,18 @@ fun SettingsScreen(
     //   顶层 = 二级页整屏（含自己的顶栏），离场动效作用在这一整层上。
     // 为什么必须分两层：原实现只有一层 Scaffold、底下什么都没有，离场动效把 alpha 推到 0 后
     // 露出的是更外层 Surface 的底色 = 一整屏空白，也就是用户报的「二级页返回先白屏一下」。
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier.fillMaxSize().graphicsLayer {
+            val p = rootMotion.mergedProgress(rootProgress.floatValue, rootFling.floatValue)
+            if (p > 0f) {
+                val fraction = rootMotion.slideFraction(p)
+                alpha = 1f - fraction * 0.85f
+                val scale = 1f - fraction * 0.06f
+                scaleX = scale
+                scaleY = scale
+            }
+        },
+    ) {
         // 底层（首页）也要参与推进：手势期间从左侧滑入补位。
         // ⚠ 必须**只在手势期间**挂变换——`backgroundShiftPx(0f, W) = −W`（完全在屏外），
         // 静止时挂上会把首页整页推到屏幕左边（出图门实测：卡片色一个都找不到）。

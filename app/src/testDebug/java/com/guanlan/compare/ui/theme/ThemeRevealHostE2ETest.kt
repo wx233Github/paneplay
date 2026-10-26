@@ -124,6 +124,7 @@ class ThemeRevealHostE2ETest {
                             },
                         ) {
                             SettingsScreen(
+                                onCloseSettings = {},
                                 snackbarHostState = remember { SnackbarHostState() },
                                 sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                                 onSliderGlassModeChange = {},
