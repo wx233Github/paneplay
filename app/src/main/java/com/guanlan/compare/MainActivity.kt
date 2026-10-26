@@ -1969,7 +1969,12 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             // ⚠ 判据必须是**与顺序无关**的内容比较：缓存播种的顺序来自上次查询，而
             // 「MediaStore + 文件系统扫描」合流的顺序不保证跨进程稳定 —— 用 `rows != libraryVideos`
             // 时每次冷启动都会因顺序抖动被判成「变了」，于是每次启动都闪一下（真机 2026-10-26 报障）。
-            val changed = !VideoLibraryQuery.sameContent(rows, libraryVideos)
+            val previous = libraryVideos
+            val changed = !VideoLibraryQuery.sameContent(rows, previous)
+            com.guanlan.compare.diagnostics.RuntimeLog.log(
+                "lib:refresh changed=$changed prev=${previous.size} rows=${rows.size} " +
+                    "sameSet=${rows.mapTo(HashSet()) { it.id } == previous.mapTo(HashSet()) { it.id }}",
+            )
             libraryVideos = rows
             libraryLoaded = true
             libraryLoading = false
@@ -2679,9 +2684,13 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         //「进 App 先闪一下空态」的根因）。参考实现同款做法，时序见 `LibraryVideoCache` 的 KDoc。
         // ⚠ 真正的新鲜度仍由 onResume 的 `syncMediaPermission` → `refreshLibrary` 负责：
         // 播种只管「第一眼不空」，不是缓存优先、不再查。
+        // 日志开关**跨重启保留**：启动期问题（冷启动闪一下）只在进程起来那几百毫秒内发生，
+        // 必须在这里先把上次的选择恢复回来，否则那几行永远采不到。
+        com.guanlan.compare.diagnostics.RuntimeLog.attach(applicationContext)
         libraryVideoCache = LibraryVideoCache(applicationContext)
         if (libraryPermissionGranted) {
             libraryVideos = libraryVideoCache.load()
+            com.guanlan.compare.diagnostics.RuntimeLog.log("boot:cache-seeded n=${libraryVideos.size}")
         }
         // 只有一条都没播到种时才亮骨架（首次安装，或缓存被清）
         libraryLoading = libraryPermissionGranted && libraryVideos.isEmpty()

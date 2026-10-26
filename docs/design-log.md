@@ -2416,3 +2416,21 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
    → 列表里那几项自己换位置 ＝ 位置跳一下。补 `withIdTieBreak`（`_ID` 唯一）后比较器成为全序，输出与输入顺序无关。
 
 门：新增 `LibraryContentSameTest`（顺序不同→不算变；字段变/少行/换行→算变；重复 id 退化；五档排序 × 升降序输出与输入顺序无关）。
+
+## 2026-10-26 冷启动闪一下：先补「启动期取证能力」
+
+上一轮按「顺序抖动」改了 `sameContent` + id 次级键，真机反馈：**每次启动还是闪，但手动刷新不闪**。
+这条判据直接否掉了「内容淡入」这个解释（手动刷新同样会走 revision），说明问题只在**冷启动路径**上，
+而冷启动那几百毫秒内的日志原本采不到：`RuntimeLog.log()` 在开关关闭时直接 return，且开关「重启后默认关」——
+用户开开关的动作永远晚于问题发生。
+
+所以先补取证能力（不改动 UI 行为）：
+- `RuntimeLog.attach(context)` 在 `MainActivity` 最早处按持久化值恢复开关；`updateRecording(v)` 写回 prefs
+  （名字避开 `enabled` 的自动 setter，否则 JVM 签名冲突）。设置页改用 `updateRecording`。
+- 新增两行启动期读数：`boot:cache-seeded n=` 与
+  `lib:refresh changed= prev= rows= sameSet=`。
+门：`RuntimeLogPersistenceTest`（开关活过重启；默认关）。
+
+下一步取证动作（用户侧）：设置 → 诊断 → 打开「运行日志」→ 杀进程 → 冷启动复现 → 导出日志。
+判读：若 `lib:refresh changed=false`，则闪与刷新无关，要转向「首帧/缩略图/主题」这条线；
+若 `changed=true` 且 `sameSet=true`，则是字段差异，可按行比对定位。

@@ -250,7 +250,8 @@ fun SettingsScreen(
     // 运行日志手动开关：不持久化；导出成功后 MainActivity 置 enabled=false，
     // exportFeedback 变化时回读同步开关状态
     var recording by remember { mutableStateOf(RuntimeLog.enabled) }
-    LaunchedEffect(recording) { RuntimeLog.enabled = recording }
+    // 用 updateRecording 而不是直接赋值：开关要持久化，否则冷启动那几百毫秒采不到（启动期闪一下这类问题）
+    LaunchedEffect(recording) { RuntimeLog.updateRecording(recording) }
     LaunchedEffect(exportFeedback) { recording = RuntimeLog.enabled }
 
     // 轻提示宿主：诊断页「开始记录」这类只告知一句的反馈走它（不用弹窗打断）。

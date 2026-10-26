@@ -1,6 +1,7 @@
 package com.guanlan.compare.diagnostics
 
 import android.content.Context
+import android.content.SharedPreferences
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.ArrayDeque
@@ -15,9 +16,21 @@ import java.util.concurrent.ExecutorService
  * 设置页「诊断 → 运行日志」开关，导出后停止并清空。
  */
 object RuntimeLog {
-    /** 手动记录开关：默认关，设置页开启；重启后默认关。 */
+    /**
+     * 手动记录开关：默认关，设置页开启。
+     *
+     * **跨重启保留**（见 [attach]/[updateRecording]）：启动期的问题（冷启动闪一下、首帧落位）
+     * 只发生在进程起来的那几百毫秒内，开关如果重启即关，这类问题永远采集不到 ——
+     * 用户能做的只有「开开关 → 杀掉 → 冷启动复现 → 导出」，前提正是开关能活过重启。
+     */
     @Volatile
     var enabled: Boolean = false
+
+    private const val PREF_NAME = "runtime_log"
+    private const val PREF_KEY = "enabled"
+
+    /** 由宿主在 `Application.onCreate`/`Activity.onCreate` 最早处 [attach] 一次。 */
+    private var prefs: SharedPreferences? = null
 
     const val CAP = 2000
     private const val FILE_NAME = "runtime.log"
@@ -87,6 +100,20 @@ object RuntimeLog {
     }
 
     @Synchronized
+    /** 恢复上次的开关状态（必须在任何 [log] 调用之前执行）。 */
+    fun attach(context: Context) {
+        if (prefs != null) return
+        val p = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        prefs = p
+        enabled = p.getBoolean(PREF_KEY, false)
+    }
+
+    /** 设置开关并持久化：下次冷启动仍按这次的选择（名字避开 `enabled` 的自动 setter）。 */
+    fun updateRecording(value: Boolean) {
+        enabled = value
+        prefs?.edit()?.putBoolean(PREF_KEY, value)?.apply()
+    }
+
     fun log(event: String) {
         if (!enabled) return
         val thread = Thread.currentThread().name.ifEmpty { "?" }.take(20)
