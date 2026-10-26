@@ -2434,3 +2434,23 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 下一步取证动作（用户侧）：设置 → 诊断 → 打开「运行日志」→ 杀进程 → 冷启动复现 → 导出日志。
 判读：若 `lib:refresh changed=false`，则闪与刷新无关，要转向「首帧/缩略图/主题」这条线；
 若 `changed=true` 且 `sameSet=true`，则是字段差异，可按行比对定位。
+
+## 2026-10-26 冷启动闪一下：真因是 `frameRate` 不落盘却参与内容比较（日志实证）
+
+设备日志（`RuntimeLog`，开关已支持跨重启保留）：
+
+```
+19:00:05.496 [main] boot:cache-seeded n=173
+19:00:08.048 [main] lib:refresh changed=true prev=173 rows=173 sameSet=true
+```
+
+`changed=true` 但 `sameSet=true`、条数相同 → 同一批视频、逐字段比较有差异。差异字段是
+`LibraryVideo.frameRate`：它**不在 `LibraryVideoCodec` 里**（缓存不落盘），冷启动时缓存那 173 条全是
+`null`，而查询结果里相机录像从 `CAPTURE_FRAMERATE` 拿到了值 → 逐字段比较必然不等 → `contentRevision++`
+→ 播一次 300ms 内容淡入 ＝「每次启动闪一下」；手动刷新时列表已是查询结果（帧率已有值），两边相等 → 不闪，
+与真机观察完全吻合。
+
+修法（用户拍板 A）：`sameContent` 里把**不落盘的派生字段从 diff 中投影掉**
+（`stableForDiff() = copy(frameRate = null)`）。不选「把 frameRate 写进缓存」（B），因为懒读回填
+（`loadLibraryFrameRate` 走 MediaExtractor）与查询值本来就会不同，B 会把闪从冷启动挪到手动刷新。
+门：`LibraryContentSameTest.frameRateOnlyDifferenceIsNotAContentChange`（双向）。将来新增派生字段一并加进 `stableForDiff`。

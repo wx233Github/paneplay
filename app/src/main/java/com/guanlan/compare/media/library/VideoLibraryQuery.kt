@@ -284,9 +284,22 @@ object VideoLibraryQuery {
         if (a.size != b.size) return false
         val byId = b.associateBy { it.id }
         // 有重复 id 时这张表会丢行，退化成有序比较（宁可多播一次淡入，也不要漏判成"没变"）
-        if (byId.size != b.size) return a == b
-        return a.all { row -> byId[row.id] == row }
+        if (byId.size != b.size) return a.map { it.stableForDiff() } == b.map { it.stableForDiff() }
+        return a.all { row -> byId[row.id]?.stableForDiff() == row.stableForDiff() }
     }
+
+    /**
+     * 参与「内容是否变化」判定的字段集合：**排除不落盘的派生字段**。
+     *
+     * [LibraryVideo.frameRate] 不进 `LibraryVideoCodec`（查询白拿的 `CAPTURE_FRAMERATE` 只是一部分来源，
+     * 主体是列表行懒读容器头的回填）。因此：
+     * ① 冷启动时缓存的 173 条全为 `null`、查询结果里相机录像带值 → 逐字段比较必然不等 →
+     *    `changed=true` → 播一次内容淡入 = 真机报的「每次启动闪一下」（2026-10-26 日志实证：
+     *    `changed=true prev=173 rows=173 sameSet=true`）；
+     * ② 懒读回填补上帧率时同样会判成「变了」，再白闪一次。
+     * 它也不参与任何排序键，排除它不影响顺序。**将来再加派生字段，一并加到这里。**
+     */
+    private fun LibraryVideo.stableForDiff(): LibraryVideo = copy(frameRate = null)
 
     /** 名称升序（大小写不敏感）。同值档的**次级键**：没有它，先后由游标顺序决定，列表会自己跳。 */
     private val NAME_ORDER: Comparator<LibraryVideo> =

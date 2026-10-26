@@ -56,6 +56,19 @@ class LibraryContentSameTest {
     }
 
     @Test
+    fun frameRateOnlyDifferenceIsNotAContentChange() {
+        // 缓存不落盘 frameRate：冷启动两侧必然一边 null 一边有值（真机日志 changed=true sameSet=true 的来源）
+        val cached = listOf(video(1), video(2))
+        val fresh = listOf(video(1).copy(frameRate = 60f), video(2))
+        assertTrue(
+            "只有派生字段 frameRate 不同 → 不算内容变化（否则每次冷启动都播一次淡入＝闪一下）",
+            VideoLibraryQuery.sameContent(fresh, cached),
+        )
+        // 反向也不能因为补了帧率就误判
+        assertTrue(VideoLibraryQuery.sameContent(cached, fresh))
+    }
+
+    @Test
     fun duplicateIdsFallBackToOrderedComparison() {
         val a = listOf(video(1), video(1).copy(displayName = "x"))
         val b = listOf(video(1).copy(displayName = "x"), video(1))
