@@ -261,11 +261,31 @@ object VideoLibraryQuery {
             VideoSortField.FOLDER ->
                 if (sort.ascending) FOLDER_ORDER else FOLDER_ORDER.reversed()
         }
+        // 最后一级一律补 **id**：名字/日期/体积同值的项（真实库里很常见：同目录同名的连拍、
+        // 同一天导入的一批）如果只到名称这一级，它们的相对顺序就由底层顺序决定 ——
+        // 而底层顺序在「MediaStore + 文件系统扫描」合流时并不保证跨进程稳定，表现出来就是
+        // 「每次启动列表里的几项自己换个位置」。补 id 后是全序，输入顺序不再影响输出。
         return if (sort.field == VideoSortField.NAME) {
-            videos.sortedWith(primary)
+            videos.sortedWith(withIdTieBreak(primary))
         } else {
-            videos.sortedWith(withNameTieBreak(primary))
+            videos.sortedWith(withIdTieBreak(withNameTieBreak(primary)))
         }
+    }
+
+    /**
+     * 内容是否相同（**与顺序无关**）。
+     *
+     * 判据从「列表相等」升级成「按 id 对齐后逐字段相等」：
+     * 缓存播种的那份与本次查询结果只要**是同一批视频**就算没变，顺序抖动不该被当成内容变化 ——
+     * 否则每次冷启动都会因为顺序不同而播一次 300ms 内容淡入（用户看到「刷新完闪一下」）。
+     */
+    fun sameContent(a: List<LibraryVideo>, b: List<LibraryVideo>): Boolean {
+        if (a === b) return true
+        if (a.size != b.size) return false
+        val byId = b.associateBy { it.id }
+        // 有重复 id 时这张表会丢行，退化成有序比较（宁可多播一次淡入，也不要漏判成"没变"）
+        if (byId.size != b.size) return a == b
+        return a.all { row -> byId[row.id] == row }
     }
 
     /** 名称升序（大小写不敏感）。同值档的**次级键**：没有它，先后由游标顺序决定，列表会自己跳。 */
@@ -297,6 +317,10 @@ object VideoLibraryQuery {
      */
     private fun withNameTieBreak(primary: Comparator<LibraryVideo>): Comparator<LibraryVideo> =
         Comparator { a, b -> primary.compare(a, b).takeIf { it != 0 } ?: NAME_ORDER.compare(a, b) }
+
+    /** 最后一级按 id：`_ID` 唯一，补上它比较器就成为**全序**，`sortedWith` 的输出与输入顺序无关。 */
+    private fun withIdTieBreak(primary: Comparator<LibraryVideo>): Comparator<LibraryVideo> =
+        Comparator { a, b -> primary.compare(a, b).takeIf { it != 0 } ?: a.id.compareTo(b.id) }
 
     /**
      * 文件名/文件夹名子串匹配（不区分大小写，不做拼音——不引第三方依赖）。

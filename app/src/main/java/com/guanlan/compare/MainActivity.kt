@@ -1965,8 +1965,11 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             ) {
                 return@launch
             }
-            // 内容真变了才升版本号（界面据此淡入）：翻开关但结果一样时不该闪一下
-            val changed = rows != libraryVideos
+            // 内容真变了才升版本号（界面据此淡入）：翻开关但结果一样时不该闪一下。
+            // ⚠ 判据必须是**与顺序无关**的内容比较：缓存播种的顺序来自上次查询，而
+            // 「MediaStore + 文件系统扫描」合流的顺序不保证跨进程稳定 —— 用 `rows != libraryVideos`
+            // 时每次冷启动都会因顺序抖动被判成「变了」，于是每次启动都闪一下（真机 2026-10-26 报障）。
+            val changed = !VideoLibraryQuery.sameContent(rows, libraryVideos)
             libraryVideos = rows
             libraryLoaded = true
             libraryLoading = false
