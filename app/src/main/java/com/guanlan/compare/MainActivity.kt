@@ -3807,6 +3807,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         folderScopeSheet?.let { kind ->
                             FolderScopePage(
                                 kind = kind,
+                                predictiveBackEnabled = predictiveBackEnabled,
                                 // 面板要列**全量**目录（含已被排除的）：传过滤后的会形成死角 ——
                                 // 排除了就再也看不见，也就点不回来
                                 videos = libraryVideos,

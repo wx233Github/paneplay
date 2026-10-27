@@ -1,6 +1,7 @@
 package com.guanlan.compare.feature.home
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.guanlan.compare.media.library.LibraryVideo
+import com.guanlan.compare.navigation.predictivePageBack
 
 /** 勾选语义：白名单（只显示这些）还是黑名单（排除这些）。 */
 internal enum class FolderScopeKind(
@@ -71,11 +73,48 @@ internal fun FolderScopePage(
     videos: List<LibraryVideo>,
     selected: Set<String>,
     onSelectionChange: (Set<String>) -> Unit,
+    /** 「返回预测」开关：开启时返回走跟手预览（与设置页二级页同一套变换），关闭时退回普通返回。 */
+    predictiveBackEnabled: Boolean,
     onDismiss: () -> Unit,
 ) {
     // ⚠ 整页覆盖层必须自己吃掉系统返回：不注册的话这一发会落到 Activity 的默认处理 → 回桌面
     //（真机报障；与视频信息独立页是同一个遗漏，已全仓扫过：整页覆盖层只此一处漏）
-    BackHandler(enabled = true) { onDismiss() }
+    // 开了「返回预测」时交给下面的 PredictiveBackHandler，两条按开关互斥。
+    BackHandler(enabled = !predictiveBackEnabled) { onDismiss() }
+    // 与设置页二级页**同一套**离场变换与补间（用户指出过「返回效果和设置页的不一样」）
+    val backProgress = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val backFling = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var backCommitAnimating by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val backDeviceCorner = com.guanlan.compare.navigation.rememberDeviceCornerRadiusDp()
+    PredictiveBackHandler(enabled = predictiveBackEnabled) { events ->
+        if (backCommitAnimating) {
+            // 提交补间进行中：吞掉这一发（连按两次返回 = 想退两层）
+            events.collect { }
+            return@PredictiveBackHandler
+        }
+        // 打断起步：从当前实际位移续上
+        val from0 = com.guanlan.compare.navigation.PredictiveBackMotion.interruptStart(
+            backProgress.floatValue, backFling.floatValue,
+        )
+        backFling.floatValue = 0f
+        backProgress.floatValue = from0
+        try {
+            events.collect {
+                backProgress.floatValue = com.guanlan.compare.navigation.PredictiveBackMotion
+                    .applyGestureProgress(from0, it.progress)
+            }
+            backCommitAnimating = true
+            com.guanlan.compare.navigation.animatePredictiveBack(backProgress, backFling, 1f) {
+                backCommitAnimating = false
+                onDismiss()
+            }
+        } catch (e: java.util.concurrent.CancellationException) {
+            com.guanlan.compare.navigation.animatePredictiveBack(backProgress, backFling, 0f) {
+                backCommitAnimating = false
+            }
+        }
+    }
+
     val tree = remember(videos) { LibraryFolderTree.build(videos) }
     // 平铺成带缩进的单列：勾选列表不需要展开/折叠（要么全列出来，要么先折叠再勾一层）
     // **复用树形目录的结构**（用户 2026-10 要求）：箭头管展开/折叠，行的其余部分管勾选。
@@ -85,7 +124,10 @@ internal fun FolderScopePage(
     // **子界面形态**（2026-10 用户要求：照参考实现做成子页，不再是底部弹层）：
     // 整页 + 顶栏标题 + 左上角返回，与设置页的二级页同形。状态与回调仍由宿主持有，
     // 所以这次只换了呈现，没有动接线。
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(
+        Modifier.fillMaxSize().predictivePageBack(backProgress, backFling, backDeviceCorner),
+        color = MaterialTheme.colorScheme.background,
+    ) {
         Column(Modifier.fillMaxSize()) {
             TopAppBar(
                 title = { Text(kind.title) },

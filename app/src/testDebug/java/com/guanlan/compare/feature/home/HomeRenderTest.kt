@@ -284,6 +284,7 @@ class HomeRenderTest {
             VideoCompareTheme {
                 FolderScopePage(
                     kind = FolderScopeKind.EXCLUDED,
+                    predictiveBackEnabled = false,
                     videos = videos,
                     selected = emptySet(),
                     onSelectionChange = {},

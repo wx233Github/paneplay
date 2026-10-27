@@ -133,6 +133,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.guanlan.compare.navigation.predictivePageBack
 
 /**
  * 常驻首页外壳：**顶栏（按 tab 换内容）+ 内容区 + 底栏（三档观感）**。
@@ -1185,6 +1186,7 @@ private fun SessionListSheet(
     val backProgress = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val backFling = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val backMotion = com.guanlan.compare.navigation.PredictiveBackMotion
+    val backDeviceCorner = com.guanlan.compare.navigation.rememberDeviceCornerRadiusDp()
     var backCommitAnimating by remember { androidx.compose.runtime.mutableStateOf(false) }
     PredictiveBackHandler(enabled = active && predictiveBackEnabled) { events ->
         if (backCommitAnimating) {
@@ -1198,26 +1200,20 @@ private fun SessionListSheet(
         try {
             events.collect { backProgress.floatValue = backMotion.applyGestureProgress(from0, it.progress) }
             backCommitAnimating = true
-            settleSessionListBack(backProgress, backFling, 1f) {
+            com.guanlan.compare.navigation.animatePredictiveBack(backProgress, backFling, 1f) {
                 backCommitAnimating = false
                 onDismiss()
             }
         } catch (e: java.util.concurrent.CancellationException) {
-            settleSessionListBack(backProgress, backFling, 0f) { backCommitAnimating = false }
+            com.guanlan.compare.navigation.animatePredictiveBack(backProgress, backFling, 0f) {
+                backCommitAnimating = false
+            }
         }
     }
     // **同一窗口内的页面**（用户报：用 Dialog 时"像盖了一层弹窗"、状态栏被压暗）→ 不建新窗口
     androidx.compose.material3.Surface(
-        Modifier.fillMaxSize().graphicsLayer {
-            val p = backMotion.mergedProgress(backProgress.floatValue, backFling.floatValue)
-            if (p > 0f) {
-                val fraction = backMotion.slideFraction(p)
-                alpha = 1f - fraction * 0.6f
-                val scale = 1f - fraction * 0.06f
-                scaleX = scale
-                scaleY = scale
-            }
-        },
+        // 与设置页同一套离场变换（位移 + 缩 0.9 + 设备圆角），见 `predictivePageBack`
+        Modifier.fillMaxSize().predictivePageBack(backProgress, backFling, backDeviceCorner),
         color = MaterialTheme.colorScheme.background,
     ) {
             Column(Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -1403,35 +1399,4 @@ private class TabSwitchGate {
      * 下一次切 tab 时被重新赋值（无页面打开 → null）。
      */
     var snapForTab: HomeTab? = null
-}
-
-/**
- * 「全部会话」页预测返回的补间：提交 [PredictiveBackMotion.FLING_DURATION_MS]、
- * 取消 [PredictiveBackMotion.CANCEL_DURATION_MS]，曲线与其它页同一真源。
- */
-private fun settleSessionListBack(
-    progress: androidx.compose.runtime.MutableFloatState,
-    fling: androidx.compose.runtime.MutableFloatState,
-    target: Float,
-    onDone: () -> Unit = {},
-) {
-    val motion = com.guanlan.compare.navigation.PredictiveBackMotion
-    val from = progress.floatValue
-    val duration = if (target >= 1f) motion.FLING_DURATION_MS else motion.CANCEL_DURATION_MS
-    val animation = android.animation.ValueAnimator.ofFloat(from, target).apply {
-        this.duration = duration
-        interpolator = if (target >= 1f) motion.commitInterpolator() else motion.cancelInterpolator()
-        addUpdateListener {
-            progress.floatValue = it.animatedValue as Float
-            fling.floatValue = if (target >= 1f) it.animatedFraction else 0f
-        }
-        addListener(object : android.animation.AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: android.animation.Animator) {
-                fling.floatValue = 0f
-                progress.floatValue = target
-                onDone()
-            }
-        })
-    }
-    animation.start()
 }

@@ -1,4 +1,9 @@
 package com.guanlan.compare.navigation
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 
 
 /**
@@ -279,4 +284,75 @@ fun rememberDeviceCornerRadiusDp(): Float {
             PredictiveBackMotion.CORNER_RADIUS_DP
         }
     }
+}
+
+/**
+ * 页面级预测返回的**统一离场变换**：水平位移 + 缩到 0.9 + 设备真实圆角裁剪。
+ *
+ * 三处整页（设置页根层、设置页二级页、设置页里的「显示范围 / 管理文件夹」、「全部会话」页）
+ * 必须用同一份 —— 曾出现「一处淡出、一处位移」两种观感，用户直接指出
+ * 「返回效果和设置页的不一样」。
+ *
+ * 入参用 [MutableFloatState] 而不是 Float：`graphicsLayer` 的 block 在绘制阶段读值，
+ * 传 Float 会让 Modifier 地址随每帧变化（每帧重装 layer）。
+ */
+fun Modifier.predictivePageBack(
+    progress: MutableFloatState,
+    fling: MutableFloatState,
+    deviceCornerDp: Float,
+): Modifier = graphicsLayer {
+    val p = PredictiveBackMotion.mergedProgress(progress.floatValue, fling.floatValue)
+    if (p > 0f) {
+        val shift = PredictiveBackMotion.foregroundShiftPx(p, size.width)
+        val f = fling.floatValue
+        translationX = shift + f * (PredictiveBackMotion.flingTargetPx(size.width) - shift)
+        scaleX = PredictiveBackMotion.foregroundScale(p)
+        scaleY = PredictiveBackMotion.foregroundScale(p)
+        shape = RoundedCornerShape(
+            PredictiveBackMotion.foregroundCornerRadiusDp(p, deviceCornerDp).dp,
+        )
+        clip = true
+    }
+}
+
+private val Float.dp: Dp get() = Dp(this)
+
+/**
+ * 预测返回的补间：提交跑 [FLING_DURATION_MS]、取消跑 [CANCEL_DURATION_MS]，曲线与其它页同一真源。
+ *
+ * 收进这里是为了让「设置页根层 / 全部会话页 / 显示范围页」三处**只有一份实现** ——
+ * 各写一份时曲线或时长很容易漂移（历史上就出现过两处曲线不同导致观感不一致）。
+ */
+fun animatePredictiveBack(
+    progress: MutableFloatState,
+    fling: MutableFloatState,
+    target: Float,
+    onDone: () -> Unit = {},
+) {
+    val from = progress.floatValue
+    val duration = if (target >= 1f) {
+        PredictiveBackMotion.FLING_DURATION_MS
+    } else {
+        PredictiveBackMotion.CANCEL_DURATION_MS
+    }
+    val anim = android.animation.ValueAnimator.ofFloat(from, target).apply {
+        this.duration = duration
+        interpolator = if (target >= 1f) {
+            PredictiveBackMotion.commitInterpolator()
+        } else {
+            PredictiveBackMotion.cancelInterpolator()
+        }
+        addUpdateListener {
+            progress.floatValue = it.animatedValue as Float
+            fling.floatValue = if (target >= 1f) it.animatedFraction else 0f
+        }
+        addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                fling.floatValue = 0f
+                progress.floatValue = target
+                onDone()
+            }
+        })
+    }
+    anim.start()
 }

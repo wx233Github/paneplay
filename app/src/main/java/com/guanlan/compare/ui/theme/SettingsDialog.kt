@@ -79,6 +79,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.guanlan.compare.ui.AppDropdownMenu
+import com.guanlan.compare.navigation.predictivePageBack
 
 /**
  * 设置弹窗是否打开（全局可见的最小状态）。
@@ -391,17 +392,12 @@ fun SettingsScreen(
     //   顶层 = 二级页整屏（含自己的顶栏），离场动效作用在这一整层上。
     // 为什么必须分两层：原实现只有一层 Scaffold、底下什么都没有，离场动效把 alpha 推到 0 后
     // 露出的是更外层 Surface 的底色 = 一整屏空白，也就是用户报的「二级页返回先白屏一下」。
+    val rootDeviceCorner = com.guanlan.compare.navigation.rememberDeviceCornerRadiusDp()
     Box(
-        Modifier.fillMaxSize().graphicsLayer {
-            val p = rootMotion.mergedProgress(rootProgress.floatValue, rootFling.floatValue)
-            if (p > 0f) {
-                val fraction = rootMotion.slideFraction(p)
-                alpha = 1f - fraction * 0.85f
-                val scale = 1f - fraction * 0.06f
-                scaleX = scale
-                scaleY = scale
-            }
-        },
+        // 与设置页二级页**同一套离场变换**（位移 + 缩 0.9 + 设备圆角）：曾一处淡出、一处位移，
+        // 用户直接指出「返回效果和设置页的不一样」→ 收进 PredictiveBackMotion.predictivePageBack。
+        Modifier.fillMaxSize()
+            .predictivePageBack(rootProgress, rootFling, rootDeviceCorner),
     ) {
         // 底层（首页）也要参与推进：手势期间从左侧滑入补位。
         // ⚠ 必须**只在手势期间**挂变换——`backgroundShiftPx(0f, W) = −W`（完全在屏外），

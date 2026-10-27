@@ -2470,3 +2470,20 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 
 门：新增 `PredictiveBackCoverageTest`（根层处理器 + 落地复核 + 取消滑回；全部会话互斥；宿主传 `closeSettings`），
 并把 `HomeShellWiringTest` 里旧的「无条件 `BackHandler(enabled = active)`」判据改成新形态。
+
+## 2026-10-27 预测返回收口：统一离场变换 + 显示范围页接入
+
+用户指出两点：①新加的两处（设置页根层、「全部会话」页）返回效果与设置页二级页**不一样**；
+②「媒体库」下的「显示范围 / 管理文件夹」整页也能用预测返回。
+
+1. **统一变换**：新增 `PredictiveBackMotion.predictivePageBack(progress, fling, deviceCornerDp)`
+   （水平位移 + `foregroundScale` 缩 0.9 + `foregroundCornerRadiusDp` 设备圆角裁剪），
+   与 `animatePredictiveBack(...)`（提交 450ms / 取消 240ms，曲线同一真源）成对使用。
+   设置页根层、「全部会话」页、显示范围页三处全部改用它 —— 原先各自写的「淡出 + 轻微缩小」已删。
+   （这类"各写一份"是观感漂移的根源：曲线、时长、圆角任一处分叉，用户就会看到"不一样"。）
+2. **`FolderScopePage` 接入预测返回**：新增 `predictiveBackEnabled` 参数（无默认值，漏传编译失败），
+   `BackHandler` 改为 `enabled = !predictiveBackEnabled` 与预测返回按开关互斥；
+   调用点（`MainActivity`）补传 `predictiveBackEnabled`。
+
+门：`PredictiveBackCoverageTest` 扩到四组 —— 设置页根层（处理器 + 落地复核 + 取消滑回 + 统一变换）、
+全部会话页（互斥 + 统一变换）、显示范围页（同上）、宿主传参。

@@ -37,6 +37,11 @@ class PredictiveBackCoverageTest {
             "取消路径必须滑回原位（不能停在半路）",
             src.contains("animateSubPage(rootProgress, rootFling, 0f)"),
         )
+        assertTrue(
+            "根层离场必须用**统一变换**（位移 + 缩 0.9 + 设备圆角），" +
+                "不许自己写「淡出 + 轻微缩小」——用户指出过「返回效果和设置页的不一样」",
+            src.contains(".predictivePageBack(rootProgress, rootFling, rootDeviceCorner)"),
+        )
     }
 
     @Test
@@ -58,6 +63,27 @@ class PredictiveBackCoverageTest {
         assertTrue(
             "普通返回与预测返回必须按开关互斥，否则一次返回被处理两次",
             src.contains("BackHandler(enabled = active && !predictiveBackEnabled) { onDismiss() }"),
+        )
+        assertTrue(
+            "离场必须用统一变换（与设置页同一套）",
+            src.contains(".predictivePageBack(backProgress, backFling, backDeviceCorner)"),
+        )
+    }
+
+    @Test
+    fun folderScopePageHasPredictiveBack() {
+        val src = strip(File("src/main/java/com/guanlan/compare/feature/home/FolderScopeSheet.kt").readText())
+        assertTrue(
+            "显示范围/管理文件夹（媒体库下的整页）必须接预测返回：它与设置页二级页同形",
+            src.contains("PredictiveBackHandler(enabled = predictiveBackEnabled)"),
+        )
+        assertTrue(
+            "普通返回必须让位给预测返回（否则一次返回被处理两次）",
+            src.contains("BackHandler(enabled = !predictiveBackEnabled) { onDismiss() }"),
+        )
+        assertTrue(
+            "离场用统一变换",
+            src.contains(".predictivePageBack(backProgress, backFling, backDeviceCorner)"),
         )
     }
 
