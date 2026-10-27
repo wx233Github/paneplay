@@ -63,7 +63,7 @@ object PredictiveBackMotion {
      * p=0.180→0.410（实测 0.407）。RGB 三通道比值完全相同（0.552/0.553/0.552）
      * → 是**纯黑**遮罩，不是带色叠加。
      */
-    const val BACKGROUND_SCRIM_MAX = 0.5f
+    const val BACKGROUND_SCRIM_MAX = com.guanlan.compare.ui.theme.Scrim.Modal
 
     /**
      * 提交段（松手后补完）时长（ms）：**450**（= AOSP `POST_COMMIT_DURATION`）。

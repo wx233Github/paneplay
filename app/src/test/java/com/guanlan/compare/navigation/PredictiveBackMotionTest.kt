@@ -88,11 +88,13 @@ class PredictiveBackMotionTest {
     /** 底层暗化：0.5·(1−合成进度)，划到底完全不暗（用户：「也是从右往左逐渐亮起来」）。 */
     @Test
     fun scrimBrightensAsGestureProgresses() {
-        assertEquals(0.5f, PredictiveBackMotion.backgroundScrimAlpha(0f), 1e-6f)
+        // 上限取 Scrim.Modal = 0.32（用户 2026-10-27 拍板：对齐 Material 3 scrim；
+        // 原先 0.5 偏重，与面板的 0.6 一起收到同一个真源）
+        assertEquals(com.guanlan.compare.ui.theme.Scrim.Modal, PredictiveBackMotion.backgroundScrimAlpha(0f), 1e-6f)
         assertEquals(0f, PredictiveBackMotion.backgroundScrimAlpha(1f), 1e-6f)
-        // 实测两个采样点：p=0.101→0.448、p=0.180→0.407
-        assertEquals(0.4495f, PredictiveBackMotion.backgroundScrimAlpha(0.101f), 0.01f)
-        assertEquals(0.41f, PredictiveBackMotion.backgroundScrimAlpha(0.18f), 0.01f)
+        // 同一曲线，按新上限等比：p=0 → 0.32；p=0.101 → 0.32×0.899 = 0.2877；p=0.18 → 0.32×0.82 = 0.2624
+        assertEquals(0.2877f, PredictiveBackMotion.backgroundScrimAlpha(0.101f), 0.005f)
+        assertEquals(0.2624f, PredictiveBackMotion.backgroundScrimAlpha(0.18f), 0.005f)
         // 单调变亮
         var prev = 1f
         for (step in 0..20) {

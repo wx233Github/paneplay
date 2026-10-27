@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Modifier
@@ -26,33 +27,35 @@ import androidx.compose.ui.graphics.graphicsLayer
  * 各页只手写自己的层号，宿主按「当前层号 > 本层号」决定要不要对自己做补位/压暗。
  */
 object OverlayBackBackdrop {
-    /** 跟手进度（0..1），由正在返回的那一页写入。 */
-    val progress = mutableFloatStateOf(0f)
-
-    /** 提交段补完量（0..1），与 [progress] 合成后用。 */
-    val fling = mutableFloatStateOf(0f)
+    /**
+     * 正在返回的那一页自己的进度 / 补完状态**对象**（不是快照值）。
+     *
+     * ⚠ 必须持有对象引用：上一版只存了一份 `mutableFloatStateOf(0f)` 副本，页面把进度写进自己的
+     * 状态、从不写这里 → 下层永远读到 0，表现为「底层等顶层走完才动」（显示范围）
+     * 与「底层空白、没有压暗」（全部会话）。
+     */
+    private var pageProgress: MutableFloatState = mutableFloatStateOf(0f)
+    private var pageFling: MutableFloatState = mutableFloatStateOf(0f)
 
     /** 正在返回的页面所在层；0 表示没有正在进行的预测返回。 */
     val depth = mutableIntStateOf(0)
 
-    /** 手势开始：记下自己的层号（0 之外的最小值保证下层立即开始补位）。 */
-    fun begin(layer: Int) {
+    /** 手势开始：记下自己的层号与自己那两个状态对象。 */
+    fun begin(layer: Int, progress: MutableFloatState, fling: MutableFloatState) {
         depth.intValue = layer
-        progress.floatValue = 0f
-        fling.floatValue = 0f
+        pageProgress = progress
+        pageFling = fling
     }
 
-    /** 手势结束（提交或取消都走这里，补间结束后清空）。 */
+    /** 手势结束（提交或取消都走这里，补间结束后清空层号）。 */
     fun end() {
         depth.intValue = 0
-        progress.floatValue = 0f
-        fling.floatValue = 0f
     }
 
     /** 合成进度：跟手 + 提交补完。 */
     fun combined(): Float = PredictiveBackMotion.mergedProgress(
-        progress.floatValue,
-        fling.floatValue,
+        pageProgress.floatValue,
+        pageFling.floatValue,
     )
 }
 

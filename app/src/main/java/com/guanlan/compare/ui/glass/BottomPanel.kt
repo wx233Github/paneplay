@@ -95,6 +95,15 @@ internal fun BottomPanel(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        // 面板遮罩强度：`DialogProperties` 没有 dim 参数，必须落到 window。
+        // 不设就是系统默认 `android:backgroundDimAmount = 0.6`（真机截图实测 0.59），
+        // 与预测返回的层间压暗不一致；统一取 `Scrim.Modal`（0.32，对齐 Material 3 scrim）。
+        // ⚠ 只改遮罩强度，**不要**动下面那层「点外面关闭」的透明点击区（它跟 dim 无关）。
+        val panelView = androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.SideEffect {
+            (panelView.parent as? androidx.compose.ui.window.DialogWindowProvider)
+                ?.window?.setDimAmount(com.guanlan.compare.ui.theme.Scrim.Modal)
+        }
         // 居中浮起（照 Muiix `WindowDialog` 的口径：`DialogContentLayout` + `outsideMargin`
         // 四边留白 + `maxWidth` 上限 + `cornerRadius` 全圆角）。**不是贴屏幕下沿的托底窗**。
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

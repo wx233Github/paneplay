@@ -1201,7 +1201,7 @@ private fun SessionListSheet(
             return@PredictiveBackHandler
         }
         // 告诉下层：第 2 层（「全部会话」）正在返回
-        com.guanlan.compare.navigation.OverlayBackBackdrop.begin(2)
+        com.guanlan.compare.navigation.OverlayBackBackdrop.begin(2, backProgress, backFling)
         // 打断起步：从当前实际位移续上（与其它页面同一纪律）
         val from0 = backMotion.interruptStart(backProgress.floatValue, backFling.floatValue)
         backFling.floatValue = 0f

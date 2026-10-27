@@ -2500,3 +2500,20 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
   `HomeScreen` 给三层各自挂补位并在层 0 / 层 1 之上各插一处压暗。
 - 前景仍走 `predictivePageBack(...)`（位移 + 设备圆角裁剪，不缩放）。
 门：`PredictiveBackCoverageTest.backdropParallaxAndScrimAreWiredForEveryOverlayLayer`。
+
+## 2026-10-27 遮罩收口 0.32 + 修「下层补位不跟手/空白」
+
+三件事一起处理（用户 2026-10-27 拍板「都用 0.32」）：
+
+1. **遮罩分叉**：预测返回层间压暗是 `0.5`，面板吃 `Dialog` 系统默认 `0.6`（真机截图实测：
+   面板底色 244、面板外 100 → 0.59）。新增 `ui/theme/Scrim.Modal = 0.32f` 作唯一真源，
+   两处都引用它；面板用 `SideEffect { (view.parent as DialogWindowProvider).window?.setDimAmount(...) }`
+   显式设 dim（`DialogProperties` 没有 dim 参数）。
+2. **「显示范围」返回时下层不跟手**：`OverlayBackBackdrop` 上一版只存了一份进度副本，
+   页面把进度写进自己的状态、从不写副本 → 下层恒读 0，停在 `−0.25 屏宽` 不动，顶层飞完才归位。
+   改为 `begin(layer, progress, fling)` **持有页面自己的状态对象**。
+3. **「全部会话」返回时下层空白、无压暗**：同一根因（下层被固定推走 25%，左条露窗口底色、
+   压暗层跟着平移）。修复同上。
+
+门：新增 `ScrimWiringTest`（0.32 真源 + 两处引用 + 面板显式 dim + 保留点击层 + begin 签名）；
+`PredictiveBackMotionTest` 的压暗采样点按新上限等比更新。

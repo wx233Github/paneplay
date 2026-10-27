@@ -93,7 +93,7 @@ internal fun FolderScopePage(
             return@PredictiveBackHandler
         }
         // 告诉下层（设置页）：第 3 层正在返回
-        com.guanlan.compare.navigation.OverlayBackBackdrop.begin(3)
+        com.guanlan.compare.navigation.OverlayBackBackdrop.begin(3, backProgress, backFling)
         // 打断起步：从当前实际位移续上
         val from0 = com.guanlan.compare.navigation.PredictiveBackMotion.interruptStart(
             backProgress.floatValue, backFling.floatValue,
