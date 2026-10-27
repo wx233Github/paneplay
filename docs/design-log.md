@@ -2517,3 +2517,17 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 
 门：新增 `ScrimWiringTest`（0.32 真源 + 两处引用 + 面板显式 dim + 保留点击层 + begin 签名）；
 `PredictiveBackMotionTest` 的压暗采样点按新上限等比更新。
+
+## 2026-10-27 低内存构建口径（OOM 止血）
+
+这台机器 1.9G 物理内存，`assemblePerf --rerun-tasks` 的 D8 合并反复 OOM（`D8: java.lang.OutOfMemoryError`），
+甚至把整轮单测杀掉（日志停在 `> Task :app:testDebugUnitTest`，无 BUILD 行）。调整并实测：
+
+| 参数 | 改前 | 改后 | 结果 |
+|---|---|---|---|
+| `org.gradle.jvmargs` | `-Xmx1024m` | **`-Xmx768m`** | 可用 |
+| `kotlin.daemon.jvmargs` | `-Xmx768m` | `-Xmx768m`（试过 512m） | **512m 编译直接 OOM**，必须留 768m |
+| `org.gradle.parallel` | `true` | **`false`** | 峰值显著下降 |
+| 命令行 | 默认 workers | **`--max-workers=1`** | 全量单测 5m29s 通过，结束后仍余 ~1GB |
+
+纪律：先 `./gradlew --stop && pkill -f KotlinCompileDaemon` 再跑；**不要**在测试与出包之间不清理就连跑。

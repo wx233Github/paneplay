@@ -45,10 +45,12 @@ object OverlayBackBackdrop {
         depth.intValue = layer
         pageProgress = progress
         pageFling = fling
+        com.guanlan.compare.diagnostics.RuntimeLog.log("back:begin layer=$layer")
     }
 
     /** 手势结束（提交或取消都走这里，补间结束后清空层号）。 */
     fun end() {
+        com.guanlan.compare.diagnostics.RuntimeLog.log("back:end was=${depth.intValue}")
         depth.intValue = 0
     }
 

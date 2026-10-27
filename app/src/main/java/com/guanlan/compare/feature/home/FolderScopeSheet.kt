@@ -84,8 +84,16 @@ internal fun FolderScopePage(
     // 与设置页二级页**同一套**离场变换与补间（用户指出过「返回效果和设置页的不一样」）
     val backProgress = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val backFling = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    var backCommitAnimating by remember { androidx.compose.runtime.mutableStateOf(false) }
     val backDeviceCorner = com.guanlan.compare.navigation.rememberDeviceCornerRadiusDp()
+    // **进入动画**：这一页原先是 `folderScopeSheet?.let { ... }` 硬出现（用户报「进入没有动画」）。
+    // 复用同一个进度：进场时把它从 1 补到 0（= 从右侧滑入到位），与返回手势/补间共用一条变换，
+    // 不另造一套。时长与曲线取 `ENTER_DURATION_MS` / `enterInterpolator()`（与设置页二级页进场同源）。
+    var backCommitAnimating by remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        backProgress.floatValue = 1f
+        backFling.floatValue = 0f
+        com.guanlan.compare.navigation.animatePredictiveBack(backProgress, backFling, 0f)
+    }
     PredictiveBackHandler(enabled = predictiveBackEnabled) { events ->
         if (backCommitAnimating) {
             // 提交补间进行中：吞掉这一发（连按两次返回 = 想退两层）
@@ -94,6 +102,7 @@ internal fun FolderScopePage(
         }
         // 告诉下层（设置页）：第 3 层正在返回
         com.guanlan.compare.navigation.OverlayBackBackdrop.begin(3, backProgress, backFling)
+        com.guanlan.compare.diagnostics.RuntimeLog.log("back:scope-gesture begin depth=3")
         // 打断起步：从当前实际位移续上
         val from0 = com.guanlan.compare.navigation.PredictiveBackMotion.interruptStart(
             backProgress.floatValue, backFling.floatValue,

@@ -20,6 +20,6 @@
 
 - **无 Lint / 格式检查命令**：本仓未接 ktlint/detekt/spotless，唯一自动检查是 `tools/agents_doc_check.sh`（文档-代码一致性）。
 - 项目路径 `/root/项目/video-compare`；SDK 在 `/opt/android-sdk`（platform-37 + build-tools 34.0.0/35.0.0/36.0.0 + platform-tools）。**每个新 shell 先 `source /etc/profile.d/android-env.sh`**——不 source 时 Gradle 报「SDK location not found」（本机没有 `local.properties`）。
-- **内存与构建**：本机 `nproc = 2`（Gradle 默认也是 2 workers，命令里不必再写 `--max-workers=2`）；内存 1.9G + 4GB swap，`gradle.properties` 限 Gradle daemon `-Xmx1024m`、Kotlin daemon `-Xmx768m`。**不要把两个 Gradle 命令并发跑**（daemon 叠加会 OOM）。判断够不够看 `available` 与 `SwapFree`、不看 `MemFree`；只剩两三百兆时先 `./gradlew --stop && pkill -f KotlinCompileDaemon`（会连带杀掉其他会话在用的 daemon，只在确实需要时做）。
+- **内存与构建**：本机 `nproc = 2`；内存 1.9G + 4GB swap。`gradle.properties` 现为 Gradle daemon **`-Xmx768m`**、Kotlin daemon **`-Xmx768m`**、**`org.gradle.parallel=false`**（2026-10-27 实测：1024m + 并行时 `assemblePerf --rerun-tasks` 的 D8 合并必 OOM；降到 768m + 关并行后，`--max-workers=1` 跑全量单测通过且结束仍有 1GB 空闲）。⚠ Kotlin daemon **不能**降到 512m：`compileDebugKotlin` 直接 `GC overhead limit exceeded`。并发纪律：**不要把两个 Gradle 命令并发跑**（daemon 叠加会 OOM）。判断够不够看 `available` 与 `SwapFree`、不看 `MemFree`；只剩两三百兆时先 `./gradlew --stop && pkill -f KotlinCompileDaemon`（会连带杀掉其他会话在用的 daemon，只在确实需要时做）。
 - **一次 Gradle 调用只跑一个 `--rerun-tasks` 任务**：两个一起会在 `compilePerfKotlin` 抛 `OutOfMemoryError: Java heap space`，报错形态是「Compilation error. See log for more details」，需 `2>&1 | grep -E "^e: "` 才看得到真实原因。**输出先重定向到文件再反复 grep，不要为读报错重跑构建**。
 - 涉及真机验证的改动，VPS 上没有 adb/设备，只有用户手动安装 APK 这一条回路——每一轮未经验证的断言都要花掉一次完整往返，所以先跑单测/源码门、再用运行日志取证，最后才请用户装包。
