@@ -54,6 +54,41 @@ class PredictiveBackCoverageTest {
     }
 
     @Test
+    fun backdropParallaxAndScrimAreWiredForEveryOverlayLayer() {
+        val home = strip(File("src/main/java/com/guanlan/compare/feature/home/HomeScreen.kt").readText())
+        assertTrue(
+            "层 0（tab 内容）必须挂补位变换",
+            home.contains("Box(Modifier.fillMaxSize().overlayBackBackdrop(0))"),
+        )
+        assertTrue(
+            "设置页整窗必须挂层 1 补位",
+            home.contains("Modifier.fillMaxSize().overlayBackBackdrop(1)"),
+        )
+        assertTrue(
+            "「全部会话」整窗必须挂层 2 补位",
+            home.contains(".overlayBackBackdrop(2)"),
+        )
+        assertTrue(
+            "层间压暗必须两处：层 0 与层 1 之上",
+            home.contains("OverlayBackScrim(layer = 0)") &&
+                home.contains("OverlayBackScrim(layer = 1)"),
+        )
+        val settings = strip(File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText())
+        assertTrue("设置页根层要声明自己是第 1 层", settings.contains("OverlayBackBackdrop.begin(1)"))
+        assertTrue(
+            "设置页根层结束（提交/取消都）要清空共享层号",
+            settings.contains("OverlayBackBackdrop.end()"),
+        )
+        val scope = strip(File("src/main/java/com/guanlan/compare/feature/home/FolderScopeSheet.kt").readText())
+        assertTrue("显示范围页要声明自己是第 3 层", scope.contains("OverlayBackBackdrop.begin(3)"))
+        assertTrue("显示范围页结束要清空", scope.contains("OverlayBackBackdrop.end()"))
+        assertTrue(
+            "「全部会话」要声明自己是第 2 层",
+            home.contains("OverlayBackBackdrop.begin(2)"),
+        )
+    }
+
+    @Test
     fun allSessionsPageHasPredictiveBack() {
         val src = strip(File("src/main/java/com/guanlan/compare/feature/home/HomeScreen.kt").readText())
         assertTrue(

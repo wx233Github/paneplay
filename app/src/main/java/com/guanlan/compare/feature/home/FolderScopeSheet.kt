@@ -92,6 +92,8 @@ internal fun FolderScopePage(
             events.collect { }
             return@PredictiveBackHandler
         }
+        // 告诉下层（设置页）：第 3 层正在返回
+        com.guanlan.compare.navigation.OverlayBackBackdrop.begin(3)
         // 打断起步：从当前实际位移续上
         val from0 = com.guanlan.compare.navigation.PredictiveBackMotion.interruptStart(
             backProgress.floatValue, backFling.floatValue,
@@ -106,11 +108,13 @@ internal fun FolderScopePage(
             backCommitAnimating = true
             com.guanlan.compare.navigation.animatePredictiveBack(backProgress, backFling, 1f) {
                 backCommitAnimating = false
+                com.guanlan.compare.navigation.OverlayBackBackdrop.end()
                 onDismiss()
             }
         } catch (e: java.util.concurrent.CancellationException) {
             com.guanlan.compare.navigation.animatePredictiveBack(backProgress, backFling, 0f) {
                 backCommitAnimating = false
+                com.guanlan.compare.navigation.OverlayBackBackdrop.end()
             }
         }
     }

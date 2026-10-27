@@ -134,6 +134,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.guanlan.compare.navigation.predictivePageBack
+import com.guanlan.compare.navigation.overlayBackBackdrop
 
 /**
  * 常驻首页外壳：**顶栏（按 tab 换内容）+ 内容区 + 底栏（三档观感）**。
@@ -475,7 +476,8 @@ fun HomeScreen(
                     // 采样源挂在**内容区**（底栏的兄弟节点）：挂到底栏自己身上会自采样
                     .barGlassRecorder(bottomBarStyle, barBackdrop),
             ) {
-                Box(Modifier.fillMaxSize()) {
+                // 第 0 层 = 首页 tab 内容：上层覆盖页正在返回时从左侧补位，并被压暗
+                Box(Modifier.fillMaxSize().overlayBackBackdrop(0)) {
                     // 设置是底栏的目的地之一：开着时内容区给它，底栏照常显示
                     //（`if/else` 而不是叠加：两者不共存，也没有"半透明叠着"的中间态）
                     // ⚠ 规格必须在**组合期**取好再交给 `transitionSpec`：那个 lambda 不是 @Composable，
@@ -562,6 +564,8 @@ fun HomeScreen(
         // 缩放/位移带不动那两条 —— 对比页就是这么做的（表面整窗 + 内容按 `systemBars` 自己内缩）。
         // 留在 Scaffold 内容区里会被 `.padding(insets)` 收进来，表面只到状态栏下沿/导航栏上沿（用户报障）。
         // 顺带：整窗页自己盖住顶栏 → 首页**不需要**顶栏让位 → 进页面时没有高度突变（修「UI 跳动」）。
+        // 层 0（tab 内容）在被上层覆盖页返回时压暗：放在设置页之前 = 画在 tab 内容之上、设置页之下
+        com.guanlan.compare.navigation.OverlayBackScrim(layer = 0)
         androidx.compose.animation.AnimatedVisibility(
             visible = settingsOpen,
             // 从右侧滑入 1/14 屏宽 + 淡入；退场原路向右滑出 —— 与底栏 tab 切换同一套观感。
@@ -573,12 +577,15 @@ fun HomeScreen(
             label = "settingsPage",
         ) {
             androidx.compose.material3.Surface(
-                Modifier.fillMaxSize(),
+                // 第 1 层 = 设置页整窗：更上层的「全部会话/显示范围」返回时它也补位
+                Modifier.fillMaxSize().overlayBackBackdrop(1),
                 color = MaterialTheme.colorScheme.background,
             ) {
                 settingsContent(snackbarHostState)
             }
         }
+        // 设置页在被更上层的「全部会话/显示范围」返回时压暗
+        com.guanlan.compare.navigation.OverlayBackScrim(layer = 1)
         androidx.compose.animation.AnimatedVisibility(
             visible = showAllSessions,
             // 与设置页同一套进出（同族页面动效必须一致，用户 2026-10-19 拍板「一起改」）
@@ -1193,6 +1200,8 @@ private fun SessionListSheet(
             events.collect { }
             return@PredictiveBackHandler
         }
+        // 告诉下层：第 2 层（「全部会话」）正在返回
+        com.guanlan.compare.navigation.OverlayBackBackdrop.begin(2)
         // 打断起步：从当前实际位移续上（与其它页面同一纪律）
         val from0 = backMotion.interruptStart(backProgress.floatValue, backFling.floatValue)
         backFling.floatValue = 0f
@@ -1202,18 +1211,22 @@ private fun SessionListSheet(
             backCommitAnimating = true
             com.guanlan.compare.navigation.animatePredictiveBack(backProgress, backFling, 1f) {
                 backCommitAnimating = false
+                com.guanlan.compare.navigation.OverlayBackBackdrop.end()
                 onDismiss()
             }
         } catch (e: java.util.concurrent.CancellationException) {
             com.guanlan.compare.navigation.animatePredictiveBack(backProgress, backFling, 0f) {
                 backCommitAnimating = false
+                com.guanlan.compare.navigation.OverlayBackBackdrop.end()
             }
         }
     }
     // **同一窗口内的页面**（用户报：用 Dialog 时"像盖了一层弹窗"、状态栏被压暗）→ 不建新窗口
     androidx.compose.material3.Surface(
         // 与设置页同一套离场变换（位移 + 缩 0.9 + 设备圆角），见 `predictivePageBack`
-        Modifier.fillMaxSize().predictivePageBack(backProgress, backFling, backDeviceCorner),
+        Modifier.fillMaxSize()
+            .overlayBackBackdrop(2)
+            .predictivePageBack(backProgress, backFling, backDeviceCorner),
         color = MaterialTheme.colorScheme.background,
     ) {
             Column(Modifier.fillMaxSize().navigationBarsPadding()) {

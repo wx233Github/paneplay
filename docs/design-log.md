@@ -2487,3 +2487,16 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 
 门：`PredictiveBackCoverageTest` 扩到四组 —— 设置页根层（处理器 + 落地复核 + 取消滑回 + 统一变换）、
 全部会话页（互斥 + 统一变换）、显示范围页（同上）、宿主传参。
+
+## 2026-10-27 预测返回补成「双层」：抽出 OverlayBackBackdrop
+
+用户指出设置页的返回不止「位移 + 圆角」：还有**下层底线补位**与**层间压暗**。核对属实，且
+`foregroundScale` 恒为 1（2026-09-15 定案不缩放），我之前说的「缩到 0.9」是错的。
+
+- 新增 `navigation/OverlayBackBackdrop.kt`：共享 `progress/fling/depth` + `begin(layer)/end()`，
+  并提供 `Modifier.overlayBackBackdrop(layer)`（下层补位）与 `OverlayBackScrim(layer)`（层间压暗）。
+- 层号：0 首页 tab 内容、1 设置页整窗、2 「全部会话」、3 显示范围页；宿主按 `depth > layer` 生效。
+- 三页（设置页根层、全部会话、显示范围）手势开始 `begin(N)`、提交/取消补间结束 `end()`；
+  `HomeScreen` 给三层各自挂补位并在层 0 / 层 1 之上各插一处压暗。
+- 前景仍走 `predictivePageBack(...)`（位移 + 设备圆角裁剪，不缩放）。
+门：`PredictiveBackCoverageTest.backdropParallaxAndScrimAreWiredForEveryOverlayLayer`。

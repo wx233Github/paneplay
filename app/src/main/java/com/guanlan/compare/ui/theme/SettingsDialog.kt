@@ -341,6 +341,8 @@ fun SettingsScreen(
             events.collect { }
             return@PredictiveBackHandler
         }
+        // 告诉下层（首页 tab 内容）：第 1 层正在返回 → 它开始补位/被压暗
+        com.guanlan.compare.navigation.OverlayBackBackdrop.begin(1)
         // 打断起步：从页面**当前实际位移**续上（硬清成 0 会让已飞走的页面被拽回 = 可见跳变）
         val from0 = com.guanlan.compare.navigation.PredictiveBackMotion.interruptStart(
             rootProgress.floatValue, rootFling.floatValue,
@@ -356,10 +358,14 @@ fun SettingsScreen(
             rootCommitAnimating = true
             animateSubPage(rootProgress, rootFling, 1f) {
                 rootCommitAnimating = false
+                com.guanlan.compare.navigation.OverlayBackBackdrop.end()
                 if (currentGroup == null) onCloseSettings()
             }
         } catch (e: java.util.concurrent.CancellationException) {
-            animateSubPage(rootProgress, rootFling, 0f) { rootCommitAnimating = false }
+            animateSubPage(rootProgress, rootFling, 0f) {
+                rootCommitAnimating = false
+                com.guanlan.compare.navigation.OverlayBackBackdrop.end()
+            }
         }
     }
 
