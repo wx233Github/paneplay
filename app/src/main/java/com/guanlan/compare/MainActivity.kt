@@ -3808,6 +3808,12 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                             FolderScopePage(
                                 kind = kind,
                                 predictiveBackEnabled = predictiveBackEnabled,
+                                // 与设置页同一份底栏让位口径：不然这一页会把底栏整条盖住
+                                contentBottomInset = if (bottomBarStyle.isGlass) {
+                                    com.guanlan.compare.ui.glass.FloatingBarReserve
+                                } else {
+                                    com.guanlan.compare.ui.glass.BottomBarHeight
+                                },
                                 // 面板要列**全量**目录（含已被排除的）：传过滤后的会形成死角 ——
                                 // 排除了就再也看不见，也就点不回来
                                 videos = libraryVideos,

@@ -75,6 +75,13 @@ internal fun FolderScopePage(
     onSelectionChange: (Set<String>) -> Unit,
     /** 「返回预测」开关：开启时返回走跟手预览（与设置页二级页同一套变换），关闭时退回普通返回。 */
     predictiveBackEnabled: Boolean,
+    /**
+     * 底部为底栏让出的高度（停靠档 = `BottomBarHeight`，玻璃档 = `FloatingBarReserve`）。
+     *
+     * ⚠ 这一页是**根层整窗 Surface**：不给自己留这条缝，它会把首页底栏整条盖住
+     * （真机 2026-10-28 报「进入显示范围/管理文件夹没有底栏了」）。口径与设置页同一份。
+     */
+    contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     onDismiss: () -> Unit,
 ) {
     // ⚠ 整页覆盖层必须自己吃掉系统返回：不注册的话这一发会落到 Activity 的默认处理 → 回桌面
@@ -141,7 +148,9 @@ internal fun FolderScopePage(
     // 整页 + 顶栏标题 + 左上角返回，与设置页的二级页同形。状态与回调仍由宿主持有，
     // 所以这次只换了呈现，没有动接线。
     Surface(
-        Modifier.fillMaxSize().predictivePageBack(backProgress, backFling, backDeviceCorner),
+        Modifier.fillMaxSize()
+            .padding(bottom = contentBottomInset)
+            .predictivePageBack(backProgress, backFling, backDeviceCorner),
         color = MaterialTheme.colorScheme.background,
     ) {
         Column(Modifier.fillMaxSize()) {
