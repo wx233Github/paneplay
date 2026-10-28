@@ -327,20 +327,22 @@ fun animatePredictiveBack(
     progress: MutableFloatState,
     fling: MutableFloatState,
     target: Float,
+    /** 进场补间：走 [PredictiveBackMotion.ENTER_DURATION_MS] + `enterInterpolator()`（与设置页二级页进场同源）。 */
+    entering: Boolean = false,
     onDone: () -> Unit = {},
 ) {
     val from = progress.floatValue
-    val duration = if (target >= 1f) {
-        PredictiveBackMotion.FLING_DURATION_MS
-    } else {
-        PredictiveBackMotion.CANCEL_DURATION_MS
+    val duration = when {
+        entering -> PredictiveBackMotion.ENTER_DURATION_MS
+        target >= 1f -> PredictiveBackMotion.FLING_DURATION_MS
+        else -> PredictiveBackMotion.CANCEL_DURATION_MS
     }
     val anim = android.animation.ValueAnimator.ofFloat(from, target).apply {
         this.duration = duration
-        interpolator = if (target >= 1f) {
-            PredictiveBackMotion.commitInterpolator()
-        } else {
-            PredictiveBackMotion.cancelInterpolator()
+        interpolator = when {
+            entering -> PredictiveBackMotion.enterInterpolator()
+            target >= 1f -> PredictiveBackMotion.commitInterpolator()
+            else -> PredictiveBackMotion.cancelInterpolator()
         }
         addUpdateListener {
             progress.floatValue = it.animatedValue as Float

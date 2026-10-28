@@ -82,7 +82,9 @@ internal fun FolderScopePage(
     // 开了「返回预测」时交给下面的 PredictiveBackHandler，两条按开关互斥。
     BackHandler(enabled = !predictiveBackEnabled) { onDismiss() }
     // 与设置页二级页**同一套**离场变换与补间（用户指出过「返回效果和设置页的不一样」）
-    val backProgress = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    // ⚠ 初值必须是 1f（已在屏外）：原先写 0f，首帧先按「已就位」画出来，`LaunchedEffect` 再把它跳成 1
+    //   → 用户看到「进入时闪一下」。进场补间随后把它补到 0。
+    val backProgress = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
     val backFling = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val backDeviceCorner = com.guanlan.compare.navigation.rememberDeviceCornerRadiusDp()
     // **进入动画**：这一页原先是 `folderScopeSheet?.let { ... }` 硬出现（用户报「进入没有动画」）。
@@ -90,9 +92,10 @@ internal fun FolderScopePage(
     // 不另造一套。时长与曲线取 `ENTER_DURATION_MS` / `enterInterpolator()`（与设置页二级页进场同源）。
     var backCommitAnimating by remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        backProgress.floatValue = 1f
         backFling.floatValue = 0f
-        com.guanlan.compare.navigation.animatePredictiveBack(backProgress, backFling, 0f)
+        com.guanlan.compare.navigation.animatePredictiveBack(
+            backProgress, backFling, 0f, entering = true,
+        )
     }
     PredictiveBackHandler(enabled = predictiveBackEnabled) { events ->
         if (backCommitAnimating) {
