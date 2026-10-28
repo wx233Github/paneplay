@@ -135,6 +135,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.guanlan.compare.navigation.predictivePageBack
 import com.guanlan.compare.navigation.overlayBackBackdrop
+import androidx.compose.ui.layout.onGloballyPositioned
 
 /**
  * 常驻首页外壳：**顶栏（按 tab 换内容）+ 内容区 + 底栏（三档观感）**。
@@ -241,7 +242,14 @@ fun HomeScreen(
     var previousTab by remember { mutableStateOf(activeTab) }
     val tabStateHolder = rememberSaveableStateHolder()
     // 只有玻璃档建采样源：默认档建了不画，也照样每帧录整个内容区（同「默认档不挂录制层」的开销纪律）
-    val barBackdrop = rememberBarBackdrop(bottomBarStyle)
+    // ⚠ 采样层必须**跟着 tab 重建**：读数实证（2026-10-28）全程只有一次 `glass:backdrop-created`，
+    // 切 tab 不重建 → 底栏一直残留上一个 tab 的画面（真机确认「一直在」）。
+    // `key()` 只能用在**组合体内**（不能塞进 Modifier 链），这里正是合法位置。
+    // ⚠ 采样层必须跟着**内容身份**重建。只按 `activeTab` 不够：切到「设置」时 `activeTab` 不变、
+    // 变的是 `settingsOpen`（真机 2026-10-28 明确指出「只有切到设置页不重建」）。
+    val barBackdrop = androidx.compose.runtime.key(activeTab, settingsOpen) {
+        rememberBarBackdrop(bottomBarStyle)
+    }
     val floatingBar = bottomBarStyle.isGlass
     // 悬浮档不占布局位，把它遮住的高度交给各 tab 的**滚动容器 contentPadding**（不是容器外层 padding）
     val contentBottomInset = if (floatingBar) FloatingBarReserve else 0.dp
@@ -481,7 +489,17 @@ fun HomeScreen(
                     com.guanlan.compare.diagnostics.RuntimeLog.log("glass:tab=$activeTab")
                 }
                 // 第 0 层 = 首页 tab 内容：上层覆盖页正在返回时从左侧补位，并被压暗
-                Box(Modifier.fillMaxSize().overlayBackBackdrop(0)) {
+                Box(
+                    Modifier.fillMaxSize().overlayBackBackdrop(0).then(
+                        Modifier.onGloballyPositioned { coords ->
+                            com.guanlan.compare.navigation.logLayerGeometry(
+                                "layer0",
+                                coords.size.width,
+                                coords.size.height,
+                            )
+                        },
+                    ),
+                ) {
                     // 设置是底栏的目的地之一：开着时内容区给它，底栏照常显示
                     //（`if/else` 而不是叠加：两者不共存，也没有"半透明叠着"的中间态）
                     // ⚠ 规格必须在**组合期**取好再交给 `transitionSpec`：那个 lambda 不是 @Composable，

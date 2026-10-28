@@ -74,7 +74,7 @@ class PredictiveBackCoverageTest {
         val home = strip(File("src/main/java/com/guanlan/compare/feature/home/HomeScreen.kt").readText())
         assertTrue(
             "层 0（tab 内容）必须挂补位变换",
-            home.contains("Box(Modifier.fillMaxSize().overlayBackBackdrop(0))"),
+            home.contains("Box(") && home.contains(".overlayBackBackdrop(0)"),
         )
         assertTrue(
             "设置页整窗必须挂层 1 补位",

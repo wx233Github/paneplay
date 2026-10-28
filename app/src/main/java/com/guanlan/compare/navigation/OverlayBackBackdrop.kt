@@ -122,3 +122,19 @@ fun logGestureProgress(tag: String, progress: Float) {
 }
 
 private var lastLogAt = 0L
+
+/**
+ * 层几何读数：只在尺寸**变化**时打一行。
+ *
+ * 用途：判断被补位的那个盒子到底是「整窗尺寸」还是「被 insets 收窄的内容区」——
+ * 若是后者，位移会被父级裁掉，表现为「进度走了但画面不动」（真机 2026-10-28 的「全部会话白色无压暗」）。
+ */
+private var lastW = -1
+private var lastH = -1
+
+fun logLayerGeometry(tag: String, widthPx: Int, heightPx: Int) {
+    if (widthPx == lastW && heightPx == lastH) return
+    lastW = widthPx
+    lastH = heightPx
+    com.guanlan.compare.diagnostics.RuntimeLog.log("geom:$tag w=$widthPx h=$heightPx")
+}
