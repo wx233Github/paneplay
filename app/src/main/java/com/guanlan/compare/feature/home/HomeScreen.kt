@@ -476,6 +476,10 @@ fun HomeScreen(
                     // 采样源挂在**内容区**（底栏的兄弟节点）：挂到底栏自己身上会自采样
                     .barGlassRecorder(bottomBarStyle, barBackdrop),
             ) {
+                // 读数：切 tab 的时间点，与 `glass:backdrop-created` 配对就能判断采样层是否重建
+                androidx.compose.runtime.LaunchedEffect(activeTab) {
+                    com.guanlan.compare.diagnostics.RuntimeLog.log("glass:tab=$activeTab")
+                }
                 // 第 0 层 = 首页 tab 内容：上层覆盖页正在返回时从左侧补位，并被压暗
                 Box(Modifier.fillMaxSize().overlayBackBackdrop(0)) {
                     // 设置是底栏的目的地之一：开着时内容区给它，底栏照常显示
@@ -1212,7 +1216,12 @@ private fun SessionListSheet(
         backFling.floatValue = 0f
         backProgress.floatValue = from0
         try {
-            events.collect { backProgress.floatValue = backMotion.applyGestureProgress(from0, it.progress) }
+            events.collect {
+                backProgress.floatValue = backMotion.applyGestureProgress(from0, it.progress)
+                com.guanlan.compare.navigation.logGestureProgress(
+                    "sessions", backProgress.floatValue,
+                )
+            }
             backCommitAnimating = true
             com.guanlan.compare.navigation.animatePredictiveBack(backProgress, backFling, 1f) {
                 backCommitAnimating = false

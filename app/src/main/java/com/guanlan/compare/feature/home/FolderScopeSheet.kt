@@ -123,6 +123,9 @@ internal fun FolderScopePage(
             events.collect {
                 backProgress.floatValue = com.guanlan.compare.navigation.PredictiveBackMotion
                     .applyGestureProgress(from0, it.progress)
+                com.guanlan.compare.navigation.logGestureProgress(
+                    "scope", backProgress.floatValue,
+                )
             }
             backCommitAnimating = true
             com.guanlan.compare.navigation.animatePredictiveBack(backProgress, backFling, 1f) {

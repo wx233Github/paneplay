@@ -125,7 +125,19 @@ internal val BottomBarStyle.spec: GlassSpec
  */
 @Composable
 internal fun rememberBarBackdrop(style: BottomBarStyle): LayerBackdrop? =
-    if (style.isGlass) rememberLayerBackdrop() else null
+    if (!style.isGlass) {
+        null
+    } else {
+        // 读数：切 tab 后如果这个 id 没变，说明采样层**没有重建**——正是「底栏残留上一个 tab」的候选根因
+        // （真机 2026-10-28 确认残留「一直在」）。真机诊断用，不参与逻辑。
+        rememberLayerBackdrop().also { bd ->
+            androidx.compose.runtime.LaunchedEffect(bd) {
+                com.guanlan.compare.diagnostics.RuntimeLog.log(
+                    "glass:backdrop-created id=${System.identityHashCode(bd)}",
+                )
+            }
+        }
+    }
 
 /**
  * 内容区采样源：玻璃档挂录制层，默认档（`backdrop == null`）原样返回同一个 Modifier 实例。

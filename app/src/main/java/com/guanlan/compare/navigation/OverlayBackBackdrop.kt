@@ -105,3 +105,20 @@ fun OverlayBackScrim(layer: Int) {
             .background(Color.Black),
     )
 }
+
+/**
+ * 跟手期间的**节流读数**：每 ≥120ms 打一行，用来区分「进度没走」与「进度走了但画面没动」。
+ *
+ * 为什么要这个：`back:begin/end` 只能证明处理器进了，证明不了「底页是否真的在动」。
+ * 真机 2026-10-28 的三个渲染问题（底页空白、玻璃底栏被污染、切 tab 残留）都卡在这一步。
+ */
+fun logGestureProgress(tag: String, progress: Float) {
+    val now = android.os.SystemClock.elapsedRealtime()
+    if (now - lastLogAt < 120L) return
+    lastLogAt = now
+    com.guanlan.compare.diagnostics.RuntimeLog.log(
+        "back:$tag p=${"%.2f".format(progress)} depth=${OverlayBackBackdrop.depth.intValue} backdrop=${OverlayBackBackdrop.backdropLayer.intValue}",
+    )
+}
+
+private var lastLogAt = 0L

@@ -353,6 +353,9 @@ fun SettingsScreen(
             events.collect {
                 rootProgress.floatValue = com.guanlan.compare.navigation.PredictiveBackMotion
                     .applyGestureProgress(from0, it.progress)
+                com.guanlan.compare.navigation.logGestureProgress(
+                    "settings-root", rootProgress.floatValue,
+                )
             }
             // 落地复核：补间期间用户可能已点进某个分组，那就不是「关整页」了
             rootCommitAnimating = true
