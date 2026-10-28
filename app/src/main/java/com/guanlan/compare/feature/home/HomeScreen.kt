@@ -134,7 +134,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.guanlan.compare.navigation.predictivePageBack
-import com.guanlan.compare.navigation.overlayBackBackdrop
 import androidx.compose.ui.layout.onGloballyPositioned
 
 /**
@@ -490,7 +489,7 @@ fun HomeScreen(
                 }
                 // 第 0 层 = 首页 tab 内容：上层覆盖页正在返回时从左侧补位，并被压暗
                 Box(
-                    Modifier.fillMaxSize().overlayBackBackdrop(0).then(
+                    Modifier.fillMaxSize().then(
                         Modifier.onGloballyPositioned { coords ->
                             com.guanlan.compare.navigation.logLayerGeometry(
                                 "layer0",
@@ -600,7 +599,7 @@ fun HomeScreen(
         ) {
             androidx.compose.material3.Surface(
                 // 第 1 层 = 设置页整窗：更上层的「全部会话/显示范围」返回时它也补位
-                Modifier.fillMaxSize().overlayBackBackdrop(1),
+                Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background,
             ) {
                 settingsContent(snackbarHostState)
@@ -1257,7 +1256,7 @@ private fun SessionListSheet(
     androidx.compose.material3.Surface(
         // 与设置页同一套离场变换（位移 + 缩 0.9 + 设备圆角），见 `predictivePageBack`
         Modifier.fillMaxSize()
-            .overlayBackBackdrop(2)
+            
             .predictivePageBack(backProgress, backFling, backDeviceCorner),
         color = MaterialTheme.colorScheme.background,
     ) {

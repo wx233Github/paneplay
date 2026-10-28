@@ -77,21 +77,6 @@ object OverlayBackBackdrop {
     )
 }
 
-/**
- * 下层补位：当有更靠上的层正在返回时，本层从左侧滑入（`backgroundShiftPx`）。
- *
- * @param layer 本层号；`depth > layer` 时才动。
- */
-fun Modifier.overlayBackBackdrop(layer: Int): Modifier = graphicsLayer {
-    if (OverlayBackBackdrop.depth.intValue != 0 && OverlayBackBackdrop.backdropLayer.intValue == layer) {
-        val p = OverlayBackBackdrop.combined()
-        val shift = PredictiveBackMotion.foregroundShiftPx(p, size.width)
-        translationX = PredictiveBackMotion.backgroundShiftPx(shift, size.width)
-    } else {
-        translationX = 0f
-    }
-}
-
 /** 下层压暗：有更靠上的层正在返回时叠一层黑罩（`backgroundScrimAlpha`）。 */
 @Composable
 fun OverlayBackScrim(layer: Int) {

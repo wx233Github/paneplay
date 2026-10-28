@@ -59,49 +59,39 @@ class PredictiveBackCoverageTest {
             File("src/main/java/com/guanlan/compare/navigation/OverlayBackBackdrop.kt").readText(),
         )
         assertTrue(
-            "只有**显式声明的底页**才允许补位：上一版用 depth > layer 让所有下层一起动，" +
-                "把首页内容也推走 → 玻璃底栏跟着被污染、会话页露出窗底色（真机 2026-10-28）",
-            backdrop.contains("OverlayBackBackdrop.backdropLayer.intValue == layer"),
+            "压暗只作用在**显式声明的底页**上：上一版用 depth > layer 让所有下层一起动，" +
+                "把首页内容也推走 → 玻璃底栏跟着被污染（真机 2026-10-28）",
+            backdrop.contains("backdropLayer.intValue < layer"),
         )
         assertTrue(
             "不许再回到 depth > layer 的写法",
             !backdrop.contains("depth.intValue > layer"),
+        )
+        assertTrue(
+            "底页**不做位移**（跨宿主位移会露出窗口底色 = 白底无压暗）；视差要等两层收进同一容器再做",
+            !backdrop.contains("backgroundShiftPx("),
         )
     }
 
     @Test
     fun backdropParallaxAndScrimAreWiredForEveryOverlayLayer() {
         val home = strip(File("src/main/java/com/guanlan/compare/feature/home/HomeScreen.kt").readText())
+        // 底页不再挂位移修饰符（跨宿主位移会露出窗口底色）；只保留压暗，且两处都是显式层号
         assertTrue(
-            "层 0（tab 内容）必须挂补位变换",
-            home.contains("Box(") && home.contains(".overlayBackBackdrop(0)"),
+            "层 0 之上必须有压暗",
+            home.contains("OverlayBackScrim(layer = 0)"),
         )
         assertTrue(
-            "设置页整窗必须挂层 1 补位",
-            home.contains("Modifier.fillMaxSize().overlayBackBackdrop(1)"),
-        )
-        assertTrue(
-            "「全部会话」整窗必须挂层 2 补位",
-            home.contains(".overlayBackBackdrop(2)"),
-        )
-        assertTrue(
-            "层间压暗必须两处：层 0 与层 1 之上",
-            home.contains("OverlayBackScrim(layer = 0)") &&
-                home.contains("OverlayBackScrim(layer = 1)"),
+            "设置页之上必须有压暗",
+            home.contains("OverlayBackScrim(layer = 1)"),
         )
         val settings = strip(File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText())
         assertTrue("设置页根层要声明自己是第 1 层", settings.contains("OverlayBackBackdrop.begin(1, 0, rootProgress, rootFling)"))
-        assertTrue(
-            "设置页根层结束（提交/取消都）要清空共享层号",
-            settings.contains("OverlayBackBackdrop.end()"),
-        )
+        assertTrue("设置页根层结束要清空", settings.contains("OverlayBackBackdrop.end()"))
         val scope = strip(File("src/main/java/com/guanlan/compare/feature/home/FolderScopeSheet.kt").readText())
         assertTrue("显示范围页要声明自己是第 3 层", scope.contains("OverlayBackBackdrop.begin(3, 1, backProgress, backFling)"))
         assertTrue("显示范围页结束要清空", scope.contains("OverlayBackBackdrop.end()"))
-        assertTrue(
-            "「全部会话」要声明自己是第 2 层",
-            home.contains("OverlayBackBackdrop.begin(\n            2, backdropLayer, backProgress, backFling,"),
-        )
+        assertTrue("「全部会话」要声明自己是第 2 层", home.contains("2, backdropLayer, backProgress, backFling,"))
     }
 
     @Test
