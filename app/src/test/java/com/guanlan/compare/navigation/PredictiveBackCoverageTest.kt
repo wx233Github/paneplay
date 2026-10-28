@@ -54,6 +54,22 @@ class PredictiveBackCoverageTest {
     }
 
     @Test
+    fun onlyTheDeclaredBackdropLayerMoves() {
+        val backdrop = strip(
+            File("src/main/java/com/guanlan/compare/navigation/OverlayBackBackdrop.kt").readText(),
+        )
+        assertTrue(
+            "只有**显式声明的底页**才允许补位：上一版用 depth > layer 让所有下层一起动，" +
+                "把首页内容也推走 → 玻璃底栏跟着被污染、会话页露出窗底色（真机 2026-10-28）",
+            backdrop.contains("OverlayBackBackdrop.backdropLayer.intValue == layer"),
+        )
+        assertTrue(
+            "不许再回到 depth > layer 的写法",
+            !backdrop.contains("depth.intValue > layer"),
+        )
+    }
+
+    @Test
     fun backdropParallaxAndScrimAreWiredForEveryOverlayLayer() {
         val home = strip(File("src/main/java/com/guanlan/compare/feature/home/HomeScreen.kt").readText())
         assertTrue(
@@ -74,17 +90,17 @@ class PredictiveBackCoverageTest {
                 home.contains("OverlayBackScrim(layer = 1)"),
         )
         val settings = strip(File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText())
-        assertTrue("设置页根层要声明自己是第 1 层", settings.contains("OverlayBackBackdrop.begin(1, rootProgress, rootFling)"))
+        assertTrue("设置页根层要声明自己是第 1 层", settings.contains("OverlayBackBackdrop.begin(1, 0, rootProgress, rootFling)"))
         assertTrue(
             "设置页根层结束（提交/取消都）要清空共享层号",
             settings.contains("OverlayBackBackdrop.end()"),
         )
         val scope = strip(File("src/main/java/com/guanlan/compare/feature/home/FolderScopeSheet.kt").readText())
-        assertTrue("显示范围页要声明自己是第 3 层", scope.contains("OverlayBackBackdrop.begin(3, backProgress, backFling)"))
+        assertTrue("显示范围页要声明自己是第 3 层", scope.contains("OverlayBackBackdrop.begin(3, 1, backProgress, backFling)"))
         assertTrue("显示范围页结束要清空", scope.contains("OverlayBackBackdrop.end()"))
         assertTrue(
             "「全部会话」要声明自己是第 2 层",
-            home.contains("OverlayBackBackdrop.begin(2, backProgress, backFling)"),
+            home.contains("OverlayBackBackdrop.begin(\n            2, backdropLayer, backProgress, backFling,"),
         )
     }
 

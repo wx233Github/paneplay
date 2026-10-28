@@ -58,12 +58,12 @@ class ScrimWiringTest {
         )
         assertTrue(
             "begin 必须接收页面自己的状态对象（只传层号会让下层永远读到 0）",
-            src.contains("fun begin(layer: Int, progress: MutableFloatState, fling: MutableFloatState)"),
+            src.contains("backdropLayer: Int,") && src.contains("progress: MutableFloatState"),
         )
         listOf(
-            "src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt" to "begin(1, rootProgress, rootFling)",
-            "src/main/java/com/guanlan/compare/feature/home/HomeScreen.kt" to "begin(2, backProgress, backFling)",
-            "src/main/java/com/guanlan/compare/feature/home/FolderScopeSheet.kt" to "begin(3, backProgress, backFling)",
+            "src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt" to "begin(1, 0, rootProgress, rootFling)",
+            "src/main/java/com/guanlan/compare/feature/home/HomeScreen.kt" to "2, backdropLayer, backProgress, backFling,",
+            "src/main/java/com/guanlan/compare/feature/home/FolderScopeSheet.kt" to "begin(3, 1, backProgress, backFling)",
         ).forEach { (path, expected) ->
             assertTrue(
                 "$path 必须把本页状态对象交给共享层",

@@ -40,9 +40,24 @@ object OverlayBackBackdrop {
     /** 正在返回的页面所在层；0 表示没有正在进行的预测返回。 */
     val depth = mutableIntStateOf(0)
 
+    /**
+     * 该页的**底页**层号：只有这一层会被补位/压暗。
+     *
+     * ⚠ 上一版用「`depth > layer` 就动」，等于让所有下层一起动 —— 显示范围页（3）会把
+     * **首页内容（0）**也推走，而玻璃底栏正是采样这一层画的，表现为「返回预测污染了底栏」
+     * （真机 2026-10-28）；「全部会话」也因此露出窗口底色（白、无压暗）。现在改为显式声明。
+     */
+    val backdropLayer = mutableIntStateOf(0)
+
     /** 手势开始：记下自己的层号与自己那两个状态对象。 */
-    fun begin(layer: Int, progress: MutableFloatState, fling: MutableFloatState) {
+    fun begin(
+        layer: Int,
+        backdropLayer: Int,
+        progress: MutableFloatState,
+        fling: MutableFloatState,
+    ) {
         depth.intValue = layer
+        this.backdropLayer.intValue = backdropLayer
         pageProgress = progress
         pageFling = fling
         com.guanlan.compare.diagnostics.RuntimeLog.log("back:begin layer=$layer")
@@ -52,6 +67,7 @@ object OverlayBackBackdrop {
     fun end() {
         com.guanlan.compare.diagnostics.RuntimeLog.log("back:end was=${depth.intValue}")
         depth.intValue = 0
+        backdropLayer.intValue = 0
     }
 
     /** 合成进度：跟手 + 提交补完。 */
@@ -67,7 +83,7 @@ object OverlayBackBackdrop {
  * @param layer 本层号；`depth > layer` 时才动。
  */
 fun Modifier.overlayBackBackdrop(layer: Int): Modifier = graphicsLayer {
-    if (OverlayBackBackdrop.depth.intValue > layer) {
+    if (OverlayBackBackdrop.depth.intValue != 0 && OverlayBackBackdrop.backdropLayer.intValue == layer) {
         val p = OverlayBackBackdrop.combined()
         val shift = PredictiveBackMotion.foregroundShiftPx(p, size.width)
         translationX = PredictiveBackMotion.backgroundShiftPx(shift, size.width)
@@ -79,7 +95,8 @@ fun Modifier.overlayBackBackdrop(layer: Int): Modifier = graphicsLayer {
 /** 下层压暗：有更靠上的层正在返回时叠一层黑罩（`backgroundScrimAlpha`）。 */
 @Composable
 fun OverlayBackScrim(layer: Int) {
-    if (OverlayBackBackdrop.depth.intValue <= layer) return
+    if (OverlayBackBackdrop.depth.intValue == 0) return
+    if (OverlayBackBackdrop.backdropLayer.intValue < layer) return
     val p = OverlayBackBackdrop.combined()
     Box(
         Modifier

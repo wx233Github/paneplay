@@ -602,6 +602,7 @@ fun HomeScreen(
                 SessionListSheet(
                     active = showAllSessions,
                     predictiveBackEnabled = predictiveBackEnabled,
+                    backdropLayer = if (settingsOpen) 1 else 0,
                     sessions = sessions,
                     onRestoreRecentSession = {
                         showAllSessions = false
@@ -1170,6 +1171,8 @@ private fun SessionList(
 private fun SessionListSheet(
     /** 「返回预测」开关：开启时返回走跟手预览，关闭时退回普通返回。 */
     predictiveBackEnabled: Boolean,
+    /** 这一页的**底页**层号：设置页开着时是 1，否则是首页内容 0。 */
+    backdropLayer: Int,
     sessions: List<ComparisonSession>,
     onRestoreRecentSession: (ComparisonSession) -> Unit,
     onRequestSessionDelete: (ComparisonSession) -> Unit,
@@ -1200,8 +1203,10 @@ private fun SessionListSheet(
             events.collect { }
             return@PredictiveBackHandler
         }
-        // 告诉下层：第 2 层（「全部会话」）正在返回
-        com.guanlan.compare.navigation.OverlayBackBackdrop.begin(2, backProgress, backFling)
+        // 告诉下层：第 2 层（「全部会话」）正在返回；底页由调用方给（设置页开着是 1，否则 0）
+        com.guanlan.compare.navigation.OverlayBackBackdrop.begin(
+            2, backdropLayer, backProgress, backFling,
+        )
         // 打断起步：从当前实际位移续上（与其它页面同一纪律）
         val from0 = backMotion.interruptStart(backProgress.floatValue, backFling.floatValue)
         backFling.floatValue = 0f

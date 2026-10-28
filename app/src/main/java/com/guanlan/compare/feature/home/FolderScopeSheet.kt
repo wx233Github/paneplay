@@ -111,7 +111,7 @@ internal fun FolderScopePage(
             return@PredictiveBackHandler
         }
         // 告诉下层（设置页）：第 3 层正在返回
-        com.guanlan.compare.navigation.OverlayBackBackdrop.begin(3, backProgress, backFling)
+        com.guanlan.compare.navigation.OverlayBackBackdrop.begin(3, 1, backProgress, backFling)
         com.guanlan.compare.diagnostics.RuntimeLog.log("back:scope-gesture begin depth=3")
         // 打断起步：从当前实际位移续上
         val from0 = com.guanlan.compare.navigation.PredictiveBackMotion.interruptStart(
