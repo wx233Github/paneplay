@@ -63,4 +63,4 @@
 
 ## 五、不做
 
-- 不做 ②（理由见 §一）；不为批量清除新增浮条/弹窗；不改既有三处宿主的行为；不动 `mockups/undo-inline-placeholder.html`（A/B/C 历史真源）。
+- 不做 ②（理由见 §一）；不为批量清除新增浮条/弹窗；不改既有三处宿主的行为；不动那份历史真源稿（A/B/C；`mockups/undo-inline-placeholder.html` 已删，可从提交取回）。

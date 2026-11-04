@@ -171,7 +171,7 @@
 
 **两个设置页宿主都必须传 `onGestureSettingsChange`**：`MainActivity → HomeScreen` 曾只传了值、漏了回调，HomeScreen 落到默认空实现 `{}` → 从项目库进设置页时**任何手势开关都点不动**。危害链很容易误导排查：`brightnessEnabled` 默认 false 打不开 → 亮度手势必然无效；`volumeEnabled` 默认 true 不用打开就能用 → 症状呈「同一模式里音量能用、亮度不能用」的不对称。
 
-**配色方案 7 → 5，色点形态重做（2026-09-14 拍板）**：参考图给的方向是「卡片分组 + 大块选择器 + 色点 + 带勾开关」，~~据此把 `AppPalette` 从 7 个砍到 5 个~~ **本段所述 `AppPalette` 机制已于 2026-09-19 整体废弃**：现行为 8 个 `ToneSeed` + 自定义色调，`app_palette` 键不再读取（`ui/theme/ToneSeed.kt:10`「旧 AppPalette 已删」、`MainActivity.kt:236`）。以下保留当时推理：当时把 `AppPalette` 从 7 个砍到 5 个（紫罗兰 / 蓝 / 绿 / 橙 / 玫红，删 `INDIGO`/`TEAL`）、色点从 30dp 放大到 44dp 并改用**双色勾**（白勾 + 深色描边，浅色主题用 `onSurface`、深色主题用 `onPrimary`）。砍配色的直接原因是**尺寸**：7 个 44dp 色点 = 308dp，320dp 窄机上色点之间一点空隙都不剩、选中环会被容器切掉（实拍 `ui-preview/settings-redesign/dot-style-44dp-320.png`）；5 个 = 220dp，每个色点还能余约 12dp。
+**配色方案 7 → 5，色点形态重做（2026-09-14 拍板）**：参考图给的方向是「卡片分组 + 大块选择器 + 色点 + 带勾开关」，~~据此把 `AppPalette` 从 7 个砍到 5 个~~ **本段所述 `AppPalette` 机制已于 2026-09-19 整体废弃**：现行为 8 个 `ToneSeed` + 自定义色调，`app_palette` 键不再读取（`ui/theme/ToneSeed.kt:10`「旧 AppPalette 已删」、`MainActivity.kt:236`）。以下保留当时推理：当时把 `AppPalette` 从 7 个砍到 5 个（紫罗兰 / 蓝 / 绿 / 橙 / 玫红，删 `INDIGO`/`TEAL`）、色点从 30dp 放大到 44dp 并改用**双色勾**（白勾 + 深色描边，浅色主题用 `onSurface`、深色主题用 `onPrimary`）。砍配色的直接原因是**尺寸**：7 个 44dp 色点 = 308dp，320dp 窄机上色点之间一点空隙都不剩、选中环会被容器切掉（实拍 `ui-preview/settings-redesign/dot-style-44dp-320.png`，本地稿已删）；5 个 = 220dp，每个色点还能余约 12dp。
 
 > **项目未上线、当前无外部用户**：砍配色只影响开发机上的本地偏好（`app_palette` 里若存了 `INDIGO`/`TEAL` 会回落紫罗兰），不需要写迁移代码，也**不需要**在交付说明里提兼容性。`AppPalette.fromStoredValue` 本就对未知值回落 `PURPLE`。（该机制已废，见上一段。）
 >
@@ -391,7 +391,7 @@
 
 用户否掉上一版（「方向错了」）后给出准确描述：「**顶层和底层的都向右移动，顶层刚好消失，底层也刚好完全出现的线性动画效果**」。
 
-先做 HTML 交互原型（`ui-preview/back-motion/index.html`，4 种方向可拖可比）确认几何，并当场问清了两个会再次翻车的点：
+先做 HTML 交互原型（本地稿 `ui-preview/back-motion/index.html` 已删、未入库；4 种方向可拖可比）确认几何，并当场问清了两个会再次翻车的点：
 
 ① **底层是自己滑进来还是一直不动**——「刚好完全出现」有两种解法。用户选「甲：从左侧滑入补位」，于是几何闭合为
    顶层 `x = W·p`、底层 `x = W·(p−1)`：两层**速度相同、方向相同、右缘始终相差一个屏宽**，所以全程既无空隙（不会露白）也不会重叠，p=1 时顶层正好整屏出屏、底层正好整屏占满。
@@ -2344,7 +2344,7 @@ M3 的做法是内容**恒定按最终尺寸布局**，进场只动画 `graphics
   （守的是真机报过的「项目库页打不开设置」），多一层就误报；
 - ⑥ 落位 / ⑦ 滑入只动 `graphicsLayer` 位移，⑧ 逐项浮现用「高度先长 + 内容延后淡入」近似
   （真正逐项需要给每个 item 挂钩子，`DropdownMenuItem` 不开放）；⑤ 两段式用 `keyframes`。
-- 三个原型（`mockups/menu-expand-timing|bounce|effects.html`）留在仓库里作为选型依据。
+- 三个原型（`mockups/menu-expand-timing|bounce|effects.html`）当时留在仓库作选型依据；稿已删，可从提交取回。
 
 ## 2026-10-22 「动效设置不生效」「收回看不见」两条根因
 
@@ -2531,3 +2531,686 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 | 命令行 | 默认 workers | **`--max-workers=1`** | 全量单测 5m29s 通过，结束后仍余 ~1GB |
 
 纪律：先 `./gradlew --stop && pkill -f KotlinCompileDaemon` 再跑；**不要**在测试与出包之间不清理就连跑。
+
+## 2026-10-28 覆盖页预测返回收进一个容器：三页各写一套 → 一份宿主
+
+真机装机验 d8dee4f 后四个现象仍在（视频逐帧核对）：
+
+| 现象 | 帧上读数 |
+|---|---|
+| 「全部会话」滑返回：页面右移，左侧是空底、无压暗 | 露出条带 `253,249,240`（主题底色），压暗应为 ~200 级 |
+| 「显示范围/管理文件夹」滑返回：底页有压暗但**不位移** | 底页 `205,200,196`；白页底边止于 y≈2030/2376，下面 346px≈112dp 是露出的底页 |
+| 停在「管理文件夹」时玻璃底栏透出**历史播放**的缩略图 | 底栏采样区是 tab 内容，不是当前页 |
+| 范围页上点底栏其它项：只有药丸动、界面不变 | 点击到了底栏，但 `closeSettings()` 不清 `folderScopeSheet` |
+
+根因是一致的：**底页与前景不在同一宿主**，压暗又由另一个全局对象（`OverlayBackBackdrop` 的 depth/层号）驱动。
+三处各写一套时，每一处单独看都"接线正确"（源码门全绿），但底页被 `.padding(insets)` 收窄、被父级裁剪，
+页面自己的进度与压暗注册表脱钩 → 要么空白、要么只暗不动；范围页更在 `MainActivity` 根层，
+它的 Surface 为给底栏让位加了 `padding(bottom)`，于是返回时移动的只是"一块停在底栏上方的圆角卡片"。
+
+收敛方式：
+
+- 新增 `navigation/PredictivePageBackHost`：一个 Box 里画三层（底页补位 + 进场淡出、层间压暗、前景位移/圆角），
+  进度/手势/提交 450ms/取消 240ms/进场全在宿主内部；`active` 为假时只画底页，所以宿主可以常驻组合，
+  底页（首页 tab、设置首页）不会重建。进度只在 `graphicsLayer` 绘制期读。
+- **嵌套宿主**表达层级：`folder-scope` 宿主包住 `all-sessions` 宿主（它的底页 = Scaffold + 设置页），
+  设置二级页在自己那层用宿主（底页 = 设置首页）。
+- 玻璃采样层从 Scaffold 内容区上移到"包住所有页面层"的容器，底栏画在采样层之外。
+- 设置首页**不再拦截**返回：它是底栏目的地之一，按返回直接回桌面（用户 2026-10-28 拍板）。
+- `closeSettings()` 一并清 `folderScopeSheet`；切 tab 一并收「全部会话」。
+- 退役：`OverlayBackBackdrop` / `OverlayBackScrim` / `PredictiveBackMotion.predictivePageBack` /
+  `animatePredictiveBack` / `MainActivity` 的 `settingsPredictiveProgress` 一族。
+
+门：`PredictiveBackCoverageTest`（结构：只剩宿主一份实现、设置首页不拦返回、关设置连带收范围页）+
+`PredictivePageBackHostRenderTest`（像素：p=0.6 时底页必须同时被压暗与补位；取 x=5%/15%/80% 三点，
+两态可区分——去掉压暗层读数回到原色、去掉补位红条带会铺到 20%）。
+
+## 2026-10-29 返回优先级：手势被看不见的底页吃掉（真机报障第二次）
+
+用户装机后报：「显示范围/管理文件夹」滑返回**第一次没有反应**，第二次才收掉这一页，
+而且播的是「返回设置首页」的动效。
+
+- 机制：`OnBackPressedDispatcher` 的优先级由**注册顺序**决定（后注册的优先），
+  Compose 按组合顺序注册。宿主把 `PredictiveBackHandler`/`BackHandler` 写在
+  `backdrop`/`content` 之前 → 嵌在底页里的设置二级页宿主反倒排到范围页之后注册。
+- 现场：`设置 → 媒体库 → 显示范围` 时两个宿主同时 `active`。第一发手势落在**被范围页整页盖住的**
+  媒体库二级页上：它原地播完离场动画（用户眼里就是「没反应」），提交后 `currentGroup` 归零，
+  这一发返回白白用掉；第二发才轮到范围页，动效与「二级页 → 设置首页」同族，所以像"回设置首页"。
+- 改法：宿主的两个处理器挪到三层 `Box` **之后**（同一文件末尾），嵌套宿主里外层写在后面 →
+  屏幕最上面那一页永远优先。判定只靠顺序，没有引入任何显式优先级 API。
+- 反向验证：`BackPriorityTest`（两层宿主都 active、真实派发一次返回）在改前实测
+  `expected:<[scope]> but was:<[settings-subpage]>`，改后绿。
+  `PredictiveBackCoverageTest` 追加源码顺序门（`content { state.animateOut() }` 必须早于两个处理器），
+  防止将来有人"整理"代码把它们挪回顶部。
+
+## 2026-10-30 返回优先级第二次：真因是「注册时刻」，不是「写在哪个位置」
+
+上一条的改法（把处理器挪到宿主文件末尾）装机后**仍然复现**，说明判断错了。
+
+- 字节码取证（`activity-compose 1.10.0` 的 aar，`javap` 反汇编）：
+  `PredictiveBackHandlerKt` 在 `DisposableEffect(dispatcher, lifecycleOwner)` 里 `addCallback`，
+  `enabled` 只由 LaunchedEffect 调 `PredictiveBackHandlerCallback.setIsEnabled`；
+  `BackHandlerKt` 是 `SideEffect` 设 enabled + 同样 key 的 `DisposableEffect` 注册。
+  ⇒ 两个 helper 都**只在首次组合时注册一次**，`enabled` 变化只翻开关、**不重排队列**。
+  优先级仍然等于注册顺序，但决定顺序的是**这个宿主哪一刻第一次组合**，与它在层栈里的位置无关。
+- 现场：`HomeScreen` 常驻 → 显示范围页宿主启动即注册（当时 `active=false`）；
+  设置页整页在 `AnimatedVisibility(visible = settingsOpen)` 里 → **打开设置那一刻才组合**，
+  它内部二级页宿主于是注册得比范围页更晚 = 永久最高优先级。
+  所以「设置 → 媒体库 → 显示范围」时，第一发手势仍落在被整页盖住的媒体库二级页上（原地播完离场 =
+  用户眼里「没反应」），第二发才轮到范围页。
+- 改法：宿主内加激活代次 `activationEpoch`（`mutableIntStateOf`），只在 `active` 变真时 `++`，
+  两个处理器用 `key(activationEpoch)` 包住 → **成为页面的那一刻重新登记 = 登顶**。
+  `active` 变假不重建，守住「常驻组合、只翻 enabled」纪律（条件组合会在手势协程没跑完时
+  `removeCallback`，7edecb2 就是这类）。嵌套深度、源码位置都不再影响优先级。
+- 反向验证：`BackPriorityTest.pageThatBecameActiveLastWinsTheBackGesture` 复刻真机时间线
+  （范围页宿主常驻不 active → 打开设置页组合 → 二级页 active → 范围页 active → 派发一次返回），
+  改前实测红 `expected:<[scope]> but was:<[settings-subpage]>`，改后绿；
+  `PredictiveBackCoverageTest` 追加「代次只在 active 分支 +1」「两条处理器必须被 `key(activationEpoch)` 包住」。
+- 教训：上一轮那条「嵌套宿主里外层写在后面 → 最上面那一页永远优先」的结论是错的，已由本条取代；
+  源码里处理器放末尾仍然要保留（同一拍组合时它是对的），但**它不足以修这个 bug**。
+
+## 2026-10-30 刷新反馈换成「新增行亮一下」：撤掉整层淡入 + 补骨架交接
+
+真机报障（用户）：「首次进入 app / 手动刷新时，有新视频的话，视频列表/文件夹是闪一下的动画」。
+
+- 现场：`libraryContentRevision` 升版本号 → `VideoLibraryTab` 把**整层内容** alpha 从 0.15
+  用 300ms 拉回 1。这不是内容跳动，是整页透明度被拉下去又拉回来。首次进 app 与手动刷新共用
+  同一条链路（判据是内容版本号，不是刷新动作）。
+- 演化史：design-log 第 37 条「丙方案」（顶栏转圈 + 刷新完淡入一次）是用户拍板的；2026-10-18
+  已把起点 0f→0.15、220ms→300ms 仍嫌闪。**这条路已到极限**：再抬就不是「浮进来」而是「没变化」。
+- 做法：先出静态对比页（五个手机框并排、可重播、含附录；稿 `mockups/refresh-feedback.html` 已删，可从提交取回），
+  用户拍板 **D**（新增行高亮 600ms）**+ 附录项**（骨架→内容 160ms 淡入）。
+  落码：
+  - `Motion.kt` 删 `RefreshContentFadeSpec`/`RefreshContentFadeFrom`/`refreshContentFadeIn`，
+    增 `NewRowFlashSpec`(600ms)/`NewRowFlashMaxAlpha`(0.10)/`SkeletonHandoffFadeSpec`(160ms)
+    与 `Modifier.newRowFlash(color, alpha)`（透明度在**绘制期**读，600ms 不触发重组）。
+  - `VideoLibraryQuery.addedUris(previous, current)`：按 id 求差集，**冷启动与「只掉了行」返回空集**
+    ——否则整页亮一遍，等于把撤掉的闪一下换个样子搬回来。
+  - `MainActivity.refreshLibrary` 先落 `libraryAddedUris` 再升版本号；`LibraryUiState.addedUris` 下发。
+  - `VideoLibraryTab`：`rowFlash` Animatable 从 1 退到 0，只给新增那几行；整层透明度只剩骨架交接
+    那一档（`handoffAlpha`，`fromSkeleton` 门控）。行/格的绘制顺序是 **选中底色 → 高亮 → 内容**。
+- 反向验证（都实测红过）：`NewRowFlashMaxAlpha` 改 0.5 → `NewRowFlashRenderTest` 报
+  「实测 127」；`NewRowFlashSpec` 改 100ms → `RefreshMotionTest` 两条红；
+  去掉 `addedUris` 冷启动守卫 → `LibraryContentSameTest` 报 `expected:<[]> but was:<[…2, …3]>`；
+  去掉「没有新增就不亮」守卫 → `HomeShellWiringTest` 红。
+- 一处刻意的取舍：骨架与内容**不重叠**淡接（骨架消失后内容从 0 淡上来，160ms）。真重叠要求两者
+  同处一个 Box，得把 `VideoLibraryTab` 的三段早退（未授权 / 骨架 / 空态）重排成一层；同一背景色下
+  这 160ms 的空白帧看不出差别，不值得为它动那段结构。
+
+## 2026-10-30 「显示范围 / 管理文件夹」头部重做 + 长按选择态的删除/重命名
+
+- 症状（用户三次报）：①勾选后提示行由两行变一行、整个列表向上跳一行；②说明文字贴屏幕边缘、
+  首字像被切；③长按选择态只有 ⓘ/★/✕ 三个图标，删不掉也改不了名；④刷新回来有新视频时列表
+  自动滚走了、看不到新增行。
+- 决策链：先出两个静态对比页（`scope-header-jump.html` 比「不跳」的四种做法、
+  `folder-scope-styles.html` 比四种视觉风格；两稿已删，可从提交取回），用户先选 S1，看稿时提出「原来 D 稿的
+  底色和清除是有重点的，现在全是文字」，遂改选 **S4 工具条带 + 顶栏右侧纯图标 ✕**，
+  并拍板「统一 16dp」「✕ 不带文字」「菜单里显示选中数量」。
+- 落码：
+  - 头部三段**高度与勾选状态无关**：顶栏 ✕（仅勾选时画，顶栏定高）、说明行常驻 `minLines = 2`、
+    通栏条带（`surfaceVariant` + `heightIn(min = 44.dp)`，左状态右折叠；原 `6/6` 与「清除」
+    `TextButton` 一并删掉——计数说两遍、按钮三种形态都是噪音）。
+  - `LibraryContentHorizontalPadding = 16.dp` 成为**四个列表页 + 范围页头部 + 两条提示条**的
+    同一条竖线；树行因此去掉自带的 `4.dp`（否则 16+4=20 反又差 4dp）。
+  - 长按选择态：✕ 进 `HomeTopBar` 新开的 `navigationIcon` 槽（最左），原位置换成 ⋮ 菜单
+    「删除 N 个项目 / 重命名」；部分授权时两项置灰、菜单底部留一行**可点**的指路。
+  - 真写文件：删除走 `MediaStore.createDeleteRequest`（用户可取消，取消不算成功），
+    改名 `createWriteRequest` → `ContentResolver.update(DISPLAY_NAME)`；成功后必须
+    `FavoriteStore.retarget` 迁移收藏身份（收藏按绝对路径存 key），会话/最近播放/缩略图
+    缓存的 key 是 URI，天然不受影响。改名撞名不改 `(2)`，用对话框内联报错挡住。
+  - 刷新回来**保守回顶**：仅当列表本来就在顶部（`firstVisibleItemIndex == 0`）才滚回 0，
+    停在中间时不动——用户明确要求「别抢我的滚动位置」。
+- 反向验证（都实测红过，`cp` 备份还原后 `md5sum` 核对）：
+  说明行改成「勾选后消失」→ `FolderScopePageLayoutTest` 报
+  `expected:<166.0> but was:<120.0>`（跳 46px）；✕ 改成常驻 → 同门红（`assertDoesNotExist` 失败）；
+  `createDeleteRequest` 换 `createWriteRequest` → `deleteGoesThroughTheSystemConfirmation` 红
+  （该门后来随「删除改应用内确认」改名为 `deletingConfirmsInTheAppAndSkipsTheSystemPromptWhenAllowed`）；
+  回顶判据改 `>= 0` → `refreshScrollsToTopOnlyWhenTheListWasAlreadyAtTheTop` 红；
+  `VideoNameRules` 只比精确相等 → 只改大小写那一条红（改 `equals(ignoreCase = true)` 后绿）。
+- 取舍：说明行**不设** `maxLines`。原先写 `maxLines = 2` 更"整齐"，但 200% 字阶下会把
+  「一个都不勾 = 不限范围」截成「一个都不勾 = 不限…」——原则是「页头高度不随勾选变」，
+  不是「页头必须两行」；文案是常量，放开行数不会带来跳动。
+
+## 2026-10-30 显示范围页：勾选改「只有勾选框管」、父目录清不掉、删除改应用内确认
+
+- 真机报障三条（同一次）：①「点了子目录之后，父目录再也清不掉」；②「只有打勾框是勾选，
+  其他为展开/收起」；③删除界面还是系统那张脸，要改成 MD3。
+- ①的根因是**两套判据**：画勾选框用双向前缀匹配（我或子孙在集合里就显示已勾），点击只看
+  「我自己在不在集合里」。勾了 `A/B` 后点父 `A` 只会把 `A` 加进集合，画面几乎无变化。
+  修法：抽 `FolderScopeSelection`（`stateOf` / `toggle` / `isToggleable`），显示与点击共用
+  一份前缀语义；父目录第一下清整棵子树。四态 `ON / INHERITED / PARTIAL / OFF` 中
+  `INHERITED`（被上级捎带）半选 + 38% 不透明、点它只弹提示，`PARTIAL`（子孙有勾）半选但可点。
+- 求子树必须用 `LibraryFolderTree.allPaths(tree)`：`tree` 只有根节点，直接
+  `tree.map { it.path }` 会漏掉子目录 —— 这个错第一版就写进去了，是
+  `FolderScopePageLayoutTest.tappingAParentClearsTheSubtreeEvenWhenOnlyAChildWasSelected`
+  实测 `expected:<[]> but was:<[DCIM/Camera, DCIM]>` 抓出来的。
+- ②的落地：整行与行首箭头都调 `expandToggle`，`TriStateCheckbox` 是唯一勾选入口；清除 ✕ 由
+  裸 `IconButton` 换 `FilledTonalIconButton`（用户原话「清理按键不显眼」——同色同重的细线 ✕
+  读起来像装饰）。
+- ③按用户选的「乙」：先弹应用内 `DeleteVideosDialog`（M3），有「所有文件访问」或 API 29 时
+  确认完直接删（`deleteVideosWithoutPrompt`），没那个权限才回退系统 `createDeleteRequest`。
+  代价是权限不足时连弹两次，已接受；收益是主路径的删除界面终于是应用自己的。
+- 反向验证（`cp` 备份还原，`md5sum` 核对）：去掉祖先守卫 → `FolderScopeSelectionTest` 红；
+  行点击改回 `toggle` → 交互门两条红；删除分支写死走系统框 → 接线门红（第一版门写成
+  `contains("AllFilesAccess.isGranted(this)")` 被 `syncAllFilesAccess()` 那处同名调用放过，
+  收紧成整句条件后才红）；✕ 退回裸 `IconButton` → 门红；`allPaths` 退回根节点 → 布局门红。
+- 出图：`home-selection-menu-390`、`home-selection-menu-320-font200`、`home-delete-dialog-390`。
+  320dp + 200% 下选择态标题被截成「已选…」，是既有的 `maxLines = 1` 行为（省略号收尾、不溢出），
+  不在本次范围内。
+
+## 2026-10-31 收藏页改版：失联行对齐、顶栏 ＋、搜索，以及五个列表统一 16dp
+
+报障原话（用户，附 1380×3036 真机截图）：审评收藏页 UI。截图量出来的三条硬伤：
+失联行文字比其它行左移 80dp；「新建收藏夹」卡片底色 (254,242,228) vs 页面 (255,248,242)
+只有 1.03:1；列表内容左边缘 24dp 而标题 16dp。
+
+- 失联行左移的成因在 `FavoriteRow` 的 `when`：文件夹行 `FolderBadge()`、找到的视频
+  `LibraryVideoThumbnail(...)`，两者都是 104×64；失联只摆一枚 24dp 星形，后面的文字
+  自然被带前一整截。修法不是加点内边距去凑，而是补一个**同尺寸的占位片** `LostBadge`
+  （`surfaceContainerHighest` 实心底 + 星形）。用户先问「虚线/实心在 html 没看到啊」——
+  第一版对比区两个框都没画星形、虚线只差 1px 边，等于没做；重做成 1:1 三框（虚线 / 实心 /
+  虚线 2× 放大）后选定**实心**：低分辨率屏上虚线会糊成灰线，反而更像没加载出来。
+- 「新建收藏夹」从列表首行撤掉、入口改顶栏 ＋：那张卡与页面只差 1.03:1，边界根本读不出来；
+  顺带把它从「列表第一行」这个位置解放出来（搜索时它也不该参与过滤）。空态按用户要求
+  **只留说明文字**，不放按钮。
+- 收藏页补搜索。搜索词住在宿主（`searchActive/searchQuery` 与库页共用一条搜索顶栏），
+  收藏页只按标题过滤**当前这一层**：跨层搜要么得画路径、要么点进去落到别的层，两种都难解释。
+  空态因此分两种文案（「没有匹配的收藏」/「还没有收藏」），否则搜不到时会被读成「收藏没了」。
+- 失联行给出口：行尾 ⋮ 里加「重新定位…」，候选 = 媒体库里**同名**的视频，选中后
+  `FavoriteStore.replaceTarget(id, …)` 改身份。**不用系统文件选择器**：SAF 给的 URI 拿不到
+  绝对路径，而收藏存的就是绝对路径 —— 拿一个 SAF URI 回来反而写不进 `targetKey`。
+  没有同名候选时该菜单项置灰（点了也没得选）。
+- 「列表回到 16dp」的对照读数是：现状 24（留白 12 + 行内 12）、改成 16 留白后 28
+  （16 + 12）、甲方案 16（16 + 0）。用户选甲（标题不动）。顺着这个问题又盘出**另外三处**
+  同样带 12dp 行内边距的列表：历史播放行、会话横条（12dp，比标题还缩 4）、全部会话行。
+  用户回「都收」，于是五处一次收齐。
+- 反向验证（`cp` 备份还原，`md5sum` 核对）：行内 12dp 加回去 →
+  `FavoritesLayoutTest` 实测 `expected:<130.0> but was:<142.0>`；失联行退回裸星形 →
+  `expected:<130.0> but was:<50.0>`（两条对齐门同时红）；顶栏 ＋ 改写成
+  `newFavoriteFolderOpen = false` → 接线门红。门本身也踩过一次假绿：默认语义树里
+  `onNodeWithText` 拿到的是**整行**（合并语义）节点，它的 left 恒为 16dp —— 换成
+  `useUnmergedTree = true` 才量到文字自己，第一版实测正是 16.0。
+- 出图：`home-favorites-390`（三行同基线、失联行实心片）、`home-favorites-320-font200`
+  （200% 下列表不溢出）、`home-favorites-search-390`（输入「删掉」后只剩一行、位置不动）。
+
+## 2026-10-31 收藏夹下钻改页面级目的地、圆角容器收口、会话卡涟漪只压缩略图
+
+用户一次报五条：①收藏子目录返回图标不在 16dp；②在子目录里切底栏项再切回收藏变空白；③收藏子目录与「全部会话」要用设置页同款的返回预测动画；④历史页会话卡圆角啃到「N 路 · 时间」；⑤长按涟漪与视频选中态背景是方的。
+
+### 现场与根因
+
+| 报障 | 根因 |
+|---|---|
+| ① | 上一轮把「横向留白统一由滚动区 16dp 提供」推到所有行，但**面包屑在 `LazyColumn` 之外**，拿不到滚动内边距，删掉行内 12dp 后落到 0dp |
+| ② | 下钻状态一半存一半不存：`openedFolderId` 是 `rememberSaveable`、叠层进度 `drillProgress` 是普通 `remember`；切 tab 回来层级还在、进度归零 → 夹内那层 `alpha = 0` 画成透明，标题栏仍在，看着就是「有标题、内容空白」（用户确认「返回一次就回到收藏首页」，说明那层还是活的） |
+| ③ | 三处动画三套实现：设置二级页走宿主默认整屏滑、全部会话单独 `enter = SlideFade`（只滑 1/14 + 淡）、收藏下钻是手写的「底页不动 + 0.08 压暗 + 上层纯淡入」 |
+| ④ | `SessionCard` 整张卡是一个 `Surface(onClick, shape = 12dp)`，涟漪就是那块 12dp 圆角矩形，压在文字上 |
+| ⑤ | 行根 `fillMaxWidth().background(...).combinedClickable(...)` 既没圆角也没裁切 → 底色铺到屏幕边、涟漪是方角 |
+
+### 决定（用户在对比页上拍的）
+
+- ③ 选**乙**：滑动范围 = 整页（标题栏跟着一起滑），夹内的标题栏属于每一层；
+- ⑤ 选 **A**：色块左右各让 16dp、圆角 12dp，与标题、缩略图、勾选框同一条竖线；
+- ④ 选 **P2**：涟漪只挂缩略图，卡片本体 `indication = null`。
+
+### 落码
+
+1. **收藏夹下钻 = 页面级目的地**：`HomeScreen` 里给收藏夹加一层 `PredictivePageBackHost(name = "favorite-folder")`，`favoriteTrail: List<Long>` 用 `rememberSaveable`；`FavoritesTab` 只画当前层（新形参 `levelId`/`onOpenFolder`/`onJumpToLevel`），内部 `openedFolderId`/`drillProgress`/`drillJob`/`animateDrill`/`enterFolder`/`exitFolder`/两个返回处理器与双层叠加全部删除；夹内页 `FavoritesFolderPage` 自带 `TopAppBar(← + 夹名)`。切 tab 清空 trail（与设置页/全部会话一致），夹被删时退到最近存活的那层。
+2. **圆角容器**：九行（库列表/网格/文件夹概览/文件夹瓦片/树行/历史行/收藏行/移动目标行/首页项目行）统一 `clip(MaterialTheme.shapes.medium)` 且放在承载点击的那一层 —— 底色与涟漪必然同形。
+3. **会话卡**：卡片 `indication = null`，缩略图 `.indication(pressInteraction, ripple())` + 圆角。
+4. **面包屑**：自己补 16dp（不在列表里的行没有滚动内边距可借）。
+5. **全部会话**：去掉 `enter = SlideFade`，与设置二级页同一套。
+6. **宿主补指针拦截**（顺带发现的真缺陷）：四个整窗页原先只有库页自己挂了 `blockPointerFallThrough()`，其余页面空白处点一下会穿给下面的 tab 内容（在设置页空白一点就打开了下面的视频）。收口到宿主前景层，一处覆盖四页。
+
+### 反向验证（都实测红过，`cp` 备份/还原后 `md5sum` 核对一致）
+
+| 实验 | 红在哪 |
+|---|---|
+| 删掉 `LibraryVideoRow` 的 `clip` | `VideoLibraryTab.kt 的 LibraryVideoRow 必须自己带圆角…`（第一版门只数总数 ≥7，删一行仍绿 —— **假绿**，已改成逐行判「body 里有 clip 且早于 clickable」） |
+| 历史行外层加 `clipToBounds()` | `HistoryVideoList.kt 不许用外层 clipToBounds() 代替行自己的圆角（会切掉涟漪的四角…）` |
+| 卡片去掉 `indication = null` | `卡片本体必须关掉自带 indication（否则涟漪又压在文字上）` |
+| `favoriteTrail` 改回普通 `remember` | `层级必须 rememberSaveable（切 tab / 重建后还在那一层，而不是发白）` |
+| 宿主去掉 `blockPointerFallThrough()` | `整窗页（设置/全部会话/显示范围/收藏夹）的指针拦截必须收口在宿主里…` |
+
+行为门 `LibraryBackNavigationTest.favoritesFolderSurvivesATabRoundTrip`：进夹 → 切「视频」→ 切回「收藏」→ 断言回到根级且**列表真的画出来**（不能是「有标题、内容空白」）。这条第一版断言写成「切回来还在夹里」被实测否掉 —— 实际约定是切底栏项就离开这一页（与设置页/全部会话一致），所以改成判「回到根级 + 根级列表可见」。
+
+## 2026-10-31 底栏 tab 改整页横移、全部会话行尾改 ⋮、失联占位收成一份
+
+用户三条报障（原话）：
+
+- 「全部会话页的播放图标也统一为更多按钮。被删除的视频背景没有统一（历史记录/收藏页）。先讨论」
+- 「还有底栏的tab切到动画速度主流数值是多少，现在我感觉有点快了」
+- 稿页试用后追加：「tab动画还是很快啊，看看别人是怎么实现的（only_player）。影片的图标太小了。」
+
+### 现场读数
+
+| 事 | 改前 |
+|---|---|
+| tab 切换 | `slideInHorizontally(contentShift) { w -> shift * w / 14 }` + `fadeOut(180ms)` —— 位移约 **26px**（390dp 屏），屏幕主体几乎不动，读成「瞬间换完」 |
+| 全部会话行尾 | 一枚 `Icon(PlayArrow)` **不可点**，重命名/删除只能长按整行弹 `ModalBottomSheet`；其它三页都是行尾 ⋮ + `AppDropdownMenu` |
+| 失联占位 | 收藏 `surfaceContainerHighest` + `Icons.Default.Star` **24dp**；历史把 `Icons.Default.Movie` 的 `modifier` 直接塞成 `fillMaxSize()` → **铺满 104×64 整块**；底色差 ≤2/255（`223,227,217` vs `225,228,219`），肉眼差的是图标尺寸与文案 |
+| 历史失联副标题 | `historySubtitle` 只拼「相对时间 + 体积 + 高度p」，`libraryVideo == null` 时静默少两段 → 「21 天前」与正常记录长得一样 |
+
+### 参考实现（only_player，读的是 main 分支源码）
+
+- 四个根 tab 就是一个 `HorizontalPager`（`beyondViewportPageCount = 0`），**不淡入**，切换是 `pagerState.animateScrollBy(整页宽度)`；时长 `100 * pageDistance + 100`、`EaseInOut` → 相邻 **200ms**。
+- 它的 200ms 比我们的 180ms **还短**，却「慢得清楚」：差别在**位移量**（整屏 360px 两层一起走 vs 我们 26px + 交叉淡化）。这条否掉了「调时长」这个方向（用户已在稿页上把 180/220/240 三档都试过）。
+
+### 决定
+
+- tab 切换选**乙**：新页整屏滑入、旧页反向退 1/4 屏并压暗、500ms + `CubicBezierEasing(0.32f, 0f, 0.16f, 1f)`；
+- 失联占位图标**44dp 影片图标居中**（36/40/44 三档里选的 44；28dp 那次反馈「太小」）；
+- 全部会话行尾 ▶ → ⋮，**长按入口不保留**（用户原话「按长不保留」）。
+
+### 落码
+
+1. `Motion.kt`：`TabSwitchDurationMs = 500`、`TabSwitchSpec`、`TabSwitchFadeSpec`、`TabSwitchExitAlpha = 0.55f`、`TabSwitchExitFraction = 4`、`rememberTabSwitchSpec()`/`rememberTabSwitchFadeSpec()`（减动效 `snap()`）。
+2. `HomeScreen` 的 tab `AnimatedContent`：`Modifier.fillMaxSize().clipToBounds()`（裁掉滑出内容区的页面）+ 新页 `shift * w` + 旧页 `-shift * w / 4` 且 `fadeOut(targetAlpha = 0.55f)`。旧页淡到 0 会露出窗口底色 = 闪白一下，所以留 0.55。
+3. 新文件 `feature/home/LostMediaBadge.kt`：`LostMediaIconSize = 44.dp`，`Box(缩略图真源尺寸, shapes.small, surfaceContainerHighest)` + 居中 `Icons.Default.Movie`（`contentDescription = null`，语义由行内文案承载）。收藏页删掉私有 `LostBadge()` 与星形导入；历史页两处（文件已不在 / 这一次取不到帧）都改调它。
+4. `HistoryVideoList.historyVideoMissing(video, libraryVideo)`：**媒体库 URI 且库里查不到**才算丢失。只看「查不到」会冤枉「导入…」进来的 SAF 视频（它们的 authority 是某个 provider，本来就不进媒体库列表）——这正是真机上点「导入…」播完一支再回历史会看到的样子。
+5. `historySubtitle`：丢失时直接返回「找不到该文件 · 相对时间」；`HistoryRow` 丢失时不再跨进程抓帧（读也读不到）。
+6. `ProjectRow`：`combinedClickable(onClick, onLongClick)` → `clickable(onClick)`；行尾 `IconButton(MoreVert) + AppDropdownMenu(重命名/删除)`；整段 `ModalBottomSheet` 删除。
+
+### 门与反向实验（八条都实测红过，文件按 `md5sum` 还原一致）
+
+| 实验 | 红在哪 |
+|---|---|
+| `AnimatedContent` 去掉 `.clipToBounds()` | `tabSwitchingMovesWholePagesAndDimsTheOldOne`：整屏位移必须裁边… |
+| 位移改回 `shift * w / 14` | 同上：新页必须按**整屏宽度**进场 |
+| 旧页去掉 `targetAlpha = TabSwitchExitAlpha` | 同上：旧页反向只退 1/4 屏并压暗 |
+| `TabSwitchSpec` 去掉减动效 `snap()` 分支 | 同上：减动效一律 snap |
+| 行尾 ⋮ 换成别的图标 | `theSessionRowOffersTheSameOverflowMenuAsOtherLists`：行尾必须是 ⋮ |
+| `AppDropdownMenu(` 写成 `AppDropdownMenu (` | 同上：菜单必须走共用件 |
+| `historyVideoMissing` 去掉 URI authority 门槛 | `HistorySubtitleTest.safImportsAreNotCalledMissingJustBecauseTheLibraryCannotSeeThem` |
+| 收藏页 `else -> LostMediaBadge()` 换成空 `Box` | `FavoritesWiringTest.lostPlaceholderHasExactlyOneImplementation`（+ `lostRowsShowABadgeAndOfferRelocation`） |
+
+顺带修了一处门自身的假绿：`rowsPaintTheirOwnRoundedShape` 原来对**整个文件**禁用 `clipToBounds()`，而 tab 整页横移新增的那一处是**裁页面**不是「给行假圆角」→ 反判收进逐行 `body`（原意就是「行不许用外层 clipToBounds 代替自己的圆角」），牙齿保留、误伤消除。
+
+### 出图
+
+`home-history-lost-390.png` / `home-history-lost-320-font200.png`（新增：一条还在 + 一条失联并列）、`home-favorites-390.png`（失联行换成 44dp 影片占位）。390 下两页占位完全一致；320dp + 200% 下副标题被截成「找不到该…」——与同一行片名被截成「已经删…」属同一类（`maxLines = 1` 的既定取舍），不额外加宽。
+
+---
+
+## 2026-11-01 底栏 tab 切换去掉旧页淡化（「现状改」）
+
+真机报障（用户附 7.37s 录屏）：「这动画对吗？而且设置页的动画还不一样啊」；看完稿页后又问「现状的 tab 有叠影无法解决吗？」。
+
+### 现场读数
+
+| | 底栏 tab 切换 | 设置页进出 |
+|---|---|---|
+| 新页 | `slideInHorizontally(tabSlide) { shift * w }`（整屏） | `slideInHorizontally(pageShift) { it / 14 }`（约 77px）+ `fadeIn` |
+| 旧页 | 退 1/4 + `fadeOut(targetAlpha = 0.55f)` | 同向滑出 + `fadeOut` |
+| 时长 | 500ms / `.32,0,.16,1` | 位移 200ms、淡化 180ms |
+
+两地并存源于 2026-10-31 那一轮只改了 tab，设置页从未跟随 —— 当时文档里「tab 与设置页同一套」的说法随之失效。
+
+### 根因（拆成两半，只有一半是缺陷）
+
+1. **缺陷**：旧页「压暗」被写成 `fadeOut(targetAlpha = 0.55f)`，即**变淡**而非变暗。切换头 250ms 里大半个屏幕是「半透明的旧页压在窗口底色上」，真机读成幽灵/发白。
+2. **不是缺陷**：切换期间两层同框。隔离探针（两页纯色，逐帧量新页左边缘：120ms 98% → 240ms 47% → 360ms 12% → 540ms 0%）证明新页不透明且画在旧页之上，被覆盖处是纯新页色；"两层"只发生在没被盖住的那 1/4 条，那是纵深本意。
+
+### 决定
+
+用户拍板**先按「现状改」出一版**：只去掉旧页淡化，位移量、时长、曲线、退 1/4 全部不变（当时稿页的 `nowfix` 格；`mockups/motion-unified-schemes.html` 已删）。全站统一形态（方案一/二/三）留待真机看过这一版再定。
+
+### 落码
+
+1. `HomeScreen` 的 tab `AnimatedContent`：旧页 `slideOutHorizontally(tabSlide) { -shift * w / TabSwitchExitFraction }`，**不再 `+ fadeOut(...)`**；`val tabFade` 与两条 import（`TabSwitchExitAlpha`、`rememberTabSwitchFadeSpec`）一并删除。
+2. `Motion.kt`：删 `TabSwitchFadeSpec`、`TabSwitchExitAlpha = 0.55f`、`rememberTabSwitchFadeSpec()`（本次变更导致失效的死规格）；`TabSwitchExitFraction` 的 KDoc 补「🚫 退场这一层不许再叠淡化」。
+3. `docs/rules-ui.md`：底栏条目去掉淡化表述、补禁令；门名改为 `tabSwitchingMovesWholePagesWithoutFading`。
+
+### 门与反向实验（都实测红过，文件按 `md5sum` 还原一致）
+
+| 实验 | 红在哪 |
+|---|---|
+| 旧页加回 `fadeOut(tabFade)` | `tabSwitchingMovesWholePagesWithoutFading`：「旧页退场不许叠淡化：半透明旧页会透出窗口底色，真机上读成幽灵/发白」 |
+| `Motion.kt` 加回 `TabSwitchExitAlpha = 0.55f` | 同上：「压暗档已随淡化一起去掉，别留在 Motion.kt 里当摆设」 |
+
+（第一条实验同时让 `contentSwitchesUseTheSharedFadeSpecAndRespectReducedMotion` 报 `expected:<5> but was:<6>` —— 那是实验本身多调了一次 `rememberContentSwitchSpec()`，不是回归。）
+
+## 2026-11-01 续：叠影的真根因（tab 页没有不透明底）+ 设置页并入宿主
+
+### 现场
+
+去掉旧页淡化后用户仍报「还是有叠影」，并追加「设置页的动画还不一样」（m04558/m04972 两段录屏）。逐帧取证（1080×2376、7.28s）拿到两条互不相干的结论：
+
+| 现象 | 读数 | 结论 |
+|---|---|---|
+| 切 tab 途中整屏像两页叠着 | 1.05s 帧里，「收藏」自己的 7 行之外，每一行的**空隙**都透出上一页（历史播放）的行：`Record_2026-10-2… / 找不到该文件 · 14 小时前`、`《存在感：零》第六集… / 21 小时前 · 22.1MB · 720p` 等；1.30s 帧全部消失 | 新页（有文件夹卡）盖住旧页的缩略图，所以新页在上层 → 幽灵来自**上层新页背景透明** |
+| 一次切换的可见位移约 400ms | 中部暗块 x：90.7%(0.77s) → 41%(0.93s) → 11%(1.05s) → 4.6%(1.17s) | 机制正常（500ms + 曲线尾部极慢），问题不在时长/曲线 |
+
+### 根因
+
+1. `HomeScreen.kt:706` 的 `AnimatedContent` content 直接是 `SaveableStateProvider(tab) { when(tab){…} }`，**三个 tab 页都没有底色**；`FavoritesTab` 里那块 `Surface(background)` 属于夹内页 `FavoritesFolderPage`，不是 tab 页本身。仓内早有同型注释：`VideoLibraryTab.kt:531`「★ 不透明底：内容层必须盖住底下的总览」。删 `fadeOut` 只是把「变淡透出」换成「原样透出」。
+2. 设置首页是**唯一**没进宿主的层级页：`AnimatedVisibility` + `slideInHorizontally(pageShift){ it / 14 }`（约 77px）+ `fadeIn/fadeOut(pageFade)` 200/180ms，底页纹丝不动；另外四页是宿主 420ms 整屏滑 + 补位 + 压暗。全仓 `it / 14` 只剩那两行。
+3. 设置页自持补间的另一个后果：它挂在 `favorite-folder` 宿主的 `backdrop` 里，**打开设置前不清页面栈**时会被收藏夹/全部会话整页盖住（「只有药丸动、界面不变」同款）。
+
+### 决定（用户拍板）
+
+- tab 页不透明底 = **修法甲**：在 `AnimatedContent` 的**页面包装层**加一处（覆盖三个 tab），不许每页各写一遍。
+- 设置首页**并入宿主**并统一 420ms 整屏滑，但**不接管返回**：它要的是与另外四页同一套动效，返回仍由系统「窗口缩回桌面」处理（用户原话「按返回直接回桌面这不是合理的设计吗」——那是的，前提是**不接管**手势；一旦挂 `PredictiveBackHandler`，预览露出的是下面的 tab 内容、提交却退出应用，预览与结果不一致）。
+
+### 落码
+
+1. 宿主新增 `kind: PredictivePageKind`（`Stacked` / `Destination`）：`Destination` 不登记返回处理器、进出都整屏滑（`ENTER_DURATION_MS`）、底页不淡化不压暗；`settle(...)` 新增 `interpolator` 形参（`setInterpolator(...)`，不能写成 `interpolator = ...` —— 撞 `ValueAnimator` 同名属性会报 `'val' cannot be reassigned`）。
+2. `HomeScreen`：设置页从 `AnimatedVisibility` 换成 `PredictivePageBackHost(name = "settings", kind = Destination, backdrop = { Scaffold(...) }, content = { Surface(...) { settingsContent(...) } })`；tab content 包一层 `Box(Modifier.fillMaxSize().background(colorScheme.background))`；新增 `openSettings` 统一「先清页面栈再开设置」（浮条与停靠条共用）；删 `pageShift`/`pageFade`。
+3. `Motion.kt` 删 `ContentShiftSpec`/`rememberContentShiftSpec()`（`ContentSwitchFadeSpec` 仍有顶栏/底栏/浏览模式四处用）。
+
+### 门与反向实验（都实测红，文件 `cp` 还原后 `md5sum` 一致）
+
+| 实验 | 红在哪 |
+|---|---|
+| 去掉 tab 包装层的 `.background(...)` | `tabContentPagesPaintAnOpaqueBackground`：「tab 页面包装层必须铺不透明底」 |
+| 设置页 `kind` 改回 `Stacked` | `everyPageLevelDestinationSharesOneHostMotion`：「设置页是底栏目的地…必须声明 kind」 |
+| 宿主 `val consumesBack = true`（忽略 kind） | `PredictiveBackCoverageTest`「只有压层级页登记返回」+ 像素门 `destinationKeepsTheBackdropStillAndUndimmed`「底页不许补位，实测 r=237 b=131」 |
+| 往 HomeScreen 注入 `slideInHorizontally(spec) { it / 14 }` | `everyPageLevelDestinationSharesOneHostMotion`：「设置页不许再出现 `it / 14`」 |
+
+另：`homeSettingsSlidesIn` 这张「滑入中段」截图**删了** —— 宿主的进度由 `ValueAnimator` 驱动，Robolectric 的 compose 时钟推不动它，拍到的永远是"已到位"；动效两态改由 `PredictivePageBackHostRenderTest` 直接摆进度量像素（新增 `destinationKeepsTheBackdropStillAndUndimmed`）。
+
+## 2026-11-01 续二：底栏目的地改「两层整屏推出」，tab 与设置合并成一套
+
+用户原话：「改成前面说的"新页整屏滑入，旧页整屏向左推出，不淡不压暗。tab 与设置完全同一套"」——指稿页的 `s1` 方案（`mockups/motion-unified-schemes.html`，稿已删）。
+
+### 现场（改前）
+
+| | 底栏 tab 切换 | 设置首页（`kind = Destination`） |
+|---|---|---|
+| 新页 | 整屏滑入 | 整屏滑入 |
+| 旧页 / 底页 | 反向只退 **1/4 屏** | **完全不动**（只是被前景盖住） |
+| 时长 / 曲线 | 500ms + `cubic-bezier(.32,0,.16,1)` | 420ms + `PathInterpolator(0.2,0,0,1)` |
+| 淡化 / 压暗 | 无 | 无 |
+
+两处「不淡不压暗」都到位了，差的是两件事：①旧页/底页的位移量不对称（一个 1/4、一个 0），读起来都像「换内容」而不是「换了一页」；②时长曲线两套，切换 tab 再进设置能明显感到速度不一样。
+
+### 决定
+
+- 一个规格管两处：`DestinationSlideDurationMs = 220` + `cubic-bezier(.4,0,.2,1)`（Material 标准缓动，落在 motion token short4/medium1 的 200~250ms 区间）。
+- 位移对称：前景 `+p·宽`、底页/旧页 `−p·宽`，两层同拍整屏反向横移。
+- 不淡不压暗：`fadeOut`、压暗层、`TabSwitchExitFraction` 全部不参与这条路。
+
+为什么可以比 500ms 短：500ms 属于「旧页只退 1/4 + 新页整屏」那版 —— 两层位移量不对称，才需要拖长时间把动作看清楚。两层都走整屏之后位移量本身足够，220ms 反而不显拖沓（稿页上用户挑的 `s1` 就是这个数值）。
+
+### 落码
+
+1. `ui/theme/Motion.kt`：`TabSwitchDurationMs`/`TabSwitchSpec`/`TabSwitchExitFraction`/`rememberTabSwitchSpec()` → `DestinationSlideDurationMs = 220`、`DestinationSlideSpec`（`tween(220, CubicBezierEasing(0.4f, 0f, 0.2f, 1f))`）、`rememberDestinationSlideSpec()`。
+2. `navigation/PredictiveBackMotion.kt`：新增 `destinationInterpolator()`（`PathInterpolator(0.4f, 0f, 0.2f, 1f)`）—— 同一套动作给 `ValueAnimator` 的那份表达。
+3. `navigation/PredictivePageBackHost.kt`：Destination 的进/退场改用 `DestinationSlideDurationMs.toLong()` + `destinationInterpolator()`；底页 `graphicsLayer` 的 Destination 分支 `translationX = -p * size.width`（原来停在 0）；补位/压暗的条件收紧成 `consumesBack && …`。
+4. `feature/home/HomeScreen.kt`：tab 旧页 `-shift * w / TabSwitchExitFraction` → `-shift * w`（整屏）。
+
+### 门与反向实验（都实测红，`cp` 还原后 `md5sum` 一致）
+
+| 实验 | 红在哪 |
+|---|---|
+| 底页 `translationX = -p * size.width` 改回 `0f` | 像素门 `destinationPushesTheBackdropOutWithoutDimmingOrFading`：「p=0.6 时 x=5% 应为蓝，实测 r=229 b=53」（红块没被推走） |
+| tab 旧页改回 `-shift * w / 4` | `tabSwitchingMovesWholePagesWithoutFading`：「旧页必须**整屏左推**」 |
+| 设置页 `kind` 改回 `Stacked` | `everyPageLevelDestinationSharesOneHostMotion`：「设置页是底栏目的地…必须声明 kind」 |
+
+`tabSwitchingMovesWholePagesWithoutFading` 新增一条跨文件对应关系：宿主必须同时出现 `DestinationSlideDurationMs.toLong()` 与 `PredictiveBackMotion.destinationInterpolator()`，且 `PredictiveBackMotion.kt` 里那条曲线是 `(0.4f, 0f, 0.2f, 1f)` —— 两处各写一份数字就会漂移，而「tab 与设置不一样」正是漂移的结果。
+
+## 2026-11-01 续三：底栏目的地底页横移漏了「shown」前提 → 除设置页外全空白
+
+**现场**：装机后首页三个 tab 全白（只剩底栏），进设置页正常，关于页版本行也不动。
+
+**根因（一处，非两处）**：`PredictivePageBackHost` 的 `Destination` 底页位移写成了无条件 `translationX = -p * size.width`。宿主闲置时 `state.progress` 停在 **1**（复位到屏外的既定值），于是设置宿主的底页 —— 也就是整个 `Scaffold`（三个 tab 的全部内容）—— 被永久推到左边一整个屏宽之外。设置页自身正常，因为它是该宿主的前景。上一版给 Destination 加"底页整屏反向左推"时，只在**进场段**（`shown = true, p = 0.6`）量过像素，闲置态没人量。
+
+**改法**：`translationX = if (state.shown) -p * size.width else 0f`。只在过渡期间横移，过渡结束（`shown = false`）回到 0。
+
+**为什么现有门没抓到**：像素门 `destinationPushesTheBackdropOutWithoutDimmingOrFading` 把进度摆在 0.6 且 `active = true`，从来没测过"宿主没被激活"这一态；源码门只能证明表达式在，证明不了它在闲置时算了什么。
+
+**新门**：`inactiveDestinationLeavesTheBackdropInPlace`（`PredictivePageBackHostRenderTest`）——`active = false`、`progress = 1`，断言 x=5% 仍是红条带（r>215 b<60）、x=80% 仍是蓝（r<60 b>200）。反向实验：去掉 `state.shown` 前提 → 实测「x=5% 应是红条带（0xE5≈229），实测 r=250 b=250」＝窗口白底，与真机截图同形。
+
+**关于页版本行**：`BuildConfig.GIT_HASH`/`GIT_TIME` 取自**最后一次 git 提交**（`app/build.gradle.kts:35-36`），不是构建时刻 —— 本批改动至今未提交，所以仍显示 `d8dee4f 10-28 18:55`。这不是缺陷，是当初刻意的设计（同一提交版本号固定）。要让它变，得提交。
+
+## 2026-11-01 续四：设置页入场「整屏白闪」的真根因（底页算成 `−p·宽`）+ 版本行补构建时刻
+
+**用户报障**：「tab 切到设置页动画不一致」（7.23s 录屏），并纠正我上一轮把原因归到顶栏：不一致的是**切入切出设置页这一下本身**，和另外三个页面对不上。
+
+**帧证据**（1080×2376 / 30fps，逐帧量白色像素列）：
+
+| 时刻 | 纯白（`r=g=b≥249`）列占比 | 说明 |
+|---|---|---|
+| 5.067s（进场首帧） | **87%** | 整屏几乎全白 |
+| 5.101s | 4% | 白带收缩到屏幕中部 |
+| 5.134s | 2% | 缝消失 |
+
+同一位置量 tab→tab 切换（1.37s）：没有任何纯白列，两层严丝合缝地铺满。
+
+**根因**：`PredictivePageBackHost` 的 Destination 底页位移写成 `−p·宽`，而前景是 `+p·宽` —— 两层**朝相反方向同时离开屏幕**。进场时 `p` 从 1 开始，等于底页一上来就在 `−1·宽`（整屏外），前景在 `+1·宽`（整屏外），中间露出 `(2p−1)` 屏宽的白底，再随动画合拢。这是「整屏白闪一下再拼回来」，和 tab 的「一张横条整体平移」完全不是一回事。
+
+**改法**：底页 `(p−1)·宽`。这样两层**永远正好差一屏**（底页在前景左边一格），进场 = 整条左移一屏、退场 = 整条右移一屏，与 `AnimatedContent` 里 tab 的 `slideIn/slideOut` 几何完全一致。
+
+**为什么原有的三枚像素门都是绿的**：它们只取 x=5%（靠左，任何写法的底页都盖得住）和 x=80%（前景），中间的缝正好落在采样点之间；而源码门只能证明表达式在，证明不了两个表达式加起来是什么形状。新门 `destinationKeepsTheBackdropAdjacentToTheForeground` 专门取 **x=45% / 55%**：p=0.6 时底页铺到 0.6W，这两点必须是底页；写回 `−p·宽` 时实测 `r=g=b=250`（窗口白底），与真机读数同形。
+
+**顺带**（同一次交付）：`GIT_HASH`/`GIT_TIME` 随提交固定，未提交的重复出包在关于页完全一样 —— 而这正是当初加内部版本号要解决的「分清装的是哪个包」。版本行末尾加 `· 包 MM-DD HH:MM`，值由 `-PbuildStamp` 注入，**默认空**：日常构建不传，配置缓存照旧命中；只有交付那一次传入，本来就要整包重建，多一次缓存失效无感。门 `aboutShowsTheInternalBuildId` 扩成三问（注入方式、默认空、版本行真的拼上去）。
+
+**仍未统一的一处**（未改，等拍板）：tab 切换时顶栏在 `Scaffold(topBar)` 槽里不动、标题原地瞬变（`title = activeTab.label`）；设置页是一整窗页，顶栏跟着滑。要让两者彻底同形需把顶栏搬进滑动层（三形态各渲染一份）。
+
+## 2026-11-02 五项：顶栏并入滑动层、进度改缩略图进度条、版本行、收藏夹定位、下拉刷新
+
+**用户口径**（m06347 + m06492）：「先出顶栏钉住不动/顶栏并入滑动层的 html，其他问题先讨论：显示内容的播放进度改成进度条出现在视频缩略图里面，版本号文字重叠了，创建收藏夹时在列表附近不会自动定位过去，视频库的手动刷新改成在顶部时下滑刷新（松手刷新，反向就取消刷新），去掉刷新按钮」→ 看过稿页后拍板「顶栏乙 · 进度条默认 · 版本行甲 · 定位甲 · 删转圈 + 只认手势」。
+
+**① 顶栏并入滑动层（乙）**。现场：tab 切换时内容整屏横移，顶栏却挂在 `Scaffold(topBar)` 槽里原地不动、`title = activeTab.label` 瞬间换字；设置页是整窗页，标题跟着一起滑 —— 同一块屏两套动作。改法：普通态顶栏抽成 `HomeTabTopBar(tab)` 画进 `AnimatedContent` 的 content（每页各带一份），选择态/搜索态仍留槽里（它们是跨 tab 的模态状态，跟某一页滑会在切换途中消失），槽里写 `HomeTopBarMode.NORMAL -> Unit`。顶栏搬进页面后必须 `windowInsets = WindowInsets(0, 0, 0, 0)`：内容区已被 Scaffold 的 `insets` 让过状态栏，再让一次会多一条空白。
+
+**② 播放进度改成缩略图里的进度条**。现场：进度是副标题里的文字项，而网格格根本不画副标题 —— 这一项在网格布局下等于失效。改法：`LibraryVideoThumbnail(progressMs = …)` 贴底画 3dp 条（画在选中蒙版之前），副标题删掉「已看 mm:ss / mm:ss」。历史页原本就内联了一个 `LinearProgressIndicator`（同高 3dp），于是把两者收成共用件 `ThumbnailProgressBar`（`libraryRowSubtitle` 不再吃 `progressMs`）。比例换算 `thumbnailProgressFraction`：没看过/时长不可用 → 不画。
+
+**③ 版本行重叠**。现场：`DiagnosticRow` 是 `Row { Text(label, weight(1f)); trailing() }`，而版本值是「不带权重的等宽长串」（`0.1.0 · perf · d8dee4f 10-28 18:55 · 包 11-02 01:52`）—— 它先按自身宽度量走，把标签挤成只剩一个字、值自己再折行。改法：`VersionRow` 上下两行（标签一行、值一行占满宽），与标签互不争宽。
+
+**④ 新建收藏夹后不定位**。现场：排序是「夹子在前、同级按加入时间倒序」→ 新建的夹永远落在当前层第一条，但列表停在中段时用户看不到它，也不知道建到哪去了。改法：计 `createdToken`，`LaunchedEffect` 里 `listState.animateScrollToItem(0)` + 复用刷新新增行那套 `newRowFlash` 闪第一行（不需要 id 通路，因为新夹必然在第一）。只有第一行闪 —— 整列都闪等于没定位。
+
+**⑤ 刷新改下拉**。现场：入口在 ⋮ 菜单里，顶栏另画一枚转圈当反馈 —— 同一件事两个入口，且转圈在自动重查时也会亮，读起来像列表自己在动。改法：库页内容包进 `PullToRefreshBox`（M3 自带「松手才刷 / 反向退回即取消 / 过阈值才触发」），删掉菜单项与顶栏转圈；指示器只认 `gestureRefresh`（用户手势），自动重查不点亮。
+
+**门与反向验证**：新增 `HomeShellWiringTest.tabTopBarSlidesWithItsPage` / `refreshingOnlyHappensByPullingDown` / `versionValueGetsItsOwnLine` / `watchProgressBarHasOneImplementation`、`FavoritesWiringTest.newFolderScrollsIntoViewAndFlashes`，改写 `LibraryRowTextTest.progressIsDrawnAsABarInsteadOfSubtitleText`、`HomeShellTest.theTopBarNeverDrawsARefreshSpinner`。五条反向实验各自实测变红（去掉 tab 页不透明底 / 顶栏放回槽 / 去掉 `PullToRefreshBox` / `VersionRow` 换回 `DiagnosticRow` / 去掉 `animateScrollToItem`），文件按 `md5sum` 还原一致。
+
+**出图踩的坑**：第一版 `home-thumb-progress-390.png` 与基线 `home-list-390-md3.png` **字节完全相同** —— 进度条受「播放进度」显示项控制，而 `LibraryDisplayField.DEFAULT` 里没有它，出图装置没开这一项就等于没画。加上 `displayFields = DEFAULT + PROGRESS` 后才有条。
+
+## 2026-11-02 续：冷启动看不见新增、高亮太快、不定位
+
+**用户口径**（m06941/m06979）：只讨论有缓存时首次打开 app 那条；另外「列表已画出来之后的刷新 600ms 太快」「不会自动定位过去」；随后拍板「你合理的判断一下」→ 按建议落地。
+
+**① 冷启动不亮 = 判据把"变化"定义成了"变化发生在我画出来之后"**。现场：缓存先播种（`MainActivity.kt:2768`）、真正的查询在 `onResume` 补（`MainActivity.kt:156` → `:2109`），高亮却靠 `lastContentRevision`——它用**当前**版本号初始化（`VideoLibraryTab.kt` 的 `mutableIntStateOf(state.contentRevision)`）。查询若在列表页第一次组合之前落地，`LaunchedEffect` 首跑就 `return`，一次都不亮。改法：抽纯函数 `shouldFlashNewRows(contentRevision, addedUris, lastFlashedRevision)`，**初值 -1**，只要当下有新增就必亮一次，亮完按版本号去重（切 tab 回来不重播）。抽成纯函数是为了能被机器判：源码上「用当前版本号初始化」与「用 -1 初始化」长得几乎一样，扫描判不出来。
+
+**② 600ms 太快 = 形状问题，不只是时长**。原规格是 600ms 的 1 → 0 直线淡出，人眼能抓住的只有开头两三百毫秒。改成「线性时钟 + 纯形状函数」：时钟 1200ms 匀速 0 → 1，`newRowFlashAlpha` 给形状——亮起 120ms → 停住 600ms → 退 480ms，峰值 10% → 14%。取 1800ms 以上会被读成「选中态底色」，故封顶。
+
+**③ 不定位 = 旧策略只覆盖"本来就在顶部"**。旧门 `refreshScrollsToTopOnlyWhenTheListWasAlreadyAtTheTop` 保证「停在中段时不抢滚动位置」，但冷启动本来就在顶部，那条策略等于什么都不做。新规则：**新增行不在屏上才滚过去**，目标是**第一条新增**在**渲染列表**（过范围白/黑名单 + 搜索之后的 `visible`）里的下标（不是 0）；在屏上就只亮不滚。文件夹总览与文件夹内部不参与且**不消费**这次新增（画的是文件夹、滚动由 `FolderContent` 托管），回到平铺列表时补亮。
+
+**反向验证**（四条，都实测变红、`cp` 还原后 `md5sum` 一致）：
+
+| 实验 | 红点 |
+|---|---|
+| `lastFlashedRevision` 初值改回 `state.contentRevision` | `HomeShellWiringTest.refreshFeedbackIsWiredToTheHostState` |
+| 滚动判据改回 `firstVisibleItemIndex == 0` | `MediaActionsWiringTest.newRowsAreScrolledToOnlyWhenTheyAreOffScreen` |
+| `NewRowFlashMaxAlpha` 降到 0.02 | `NewRowFlashRenderTest.midFlashTintsTheSurfaceWhileIdleRowsStayUntouched` |
+| 形状函数换成直线淡出 | `RefreshMotionTest.newRowFlashShapeRisesHoldsThenFades` |
+
+**出图**：`home-new-rows-flash-390.png` / `home-new-rows-flash-320-font200.png`（拍在停住段；`show()` 新增 `clockHoldMs` 参数，用 `mainClock.autoAdvance = false` 停住时钟，否则 `waitForIdle` 会把动画一路跑完、只剩"已退干净"那一帧）。
+
+## 2026-11-02 续二：冷启动新增仍不亮（二次失败）＋ 收藏页删除也闪
+
+**用户反馈**（m07206）：「还是不行啊，而且收藏夹删除也会高亮」+ 7.7s 录屏。逐帧取样（10fps，行背景 20×20 平均色）整段平直无任何偏色 → 确实一次都没亮。
+
+**停止在"时序"这条路上继续猜**：上一版把初值改成 -1，方向对但没动**信号的生命周期**。这次换观测对象——看宿主那份集合怎么被写：`libraryAddedUris` 是「本次查询的差集」，每次重查都整份覆盖。于是只要紧跟一次"没有新增"的重查（`onResume` 的权限同步、开关切换、授权回来都会触发），它就被写成空集；列表页第一次组合晚于这一拍时，拿到的已经是空集 —— 与初值无关，永远不亮。
+
+**改法（把信号从"每次覆盖"改成"待办"）**：宿主只在**真有新增**时覆盖 `libraryAddedUris`；清空只发生在界面真的亮过之后（新增回调 `LibraryCallbacks.onNewRowsShown()`）。界面判据退化成纯函数 `shouldFlashNewRows(addedUris, firstNewIndex)`：待播非空 + 渲染列表里能找到行。文件夹总览/文件夹内部照旧不消费。
+
+**收藏页删除也闪**：`LaunchedEffect(createdToken, rows.firstOrNull()?.id)` 把首行 id 也当键 —— 删掉第一条时 id 变了而 `createdToken` 仍非 0，于是重跑一次、闪一下。改成只按 `createdToken` 判、用已消费的 `flashedToken` 去重，`rows.first().kind == FOLDER` 只用来等新夹真的落到列表。顺带修掉一处：`newFolderFlash` 还在用旧语义 `snapTo(1f) → animateTo(0f)`，在"时钟 0→1 + 形状函数"的新规格下会在动画**中段**亮起（正是用户看到的"删除也高亮"的观感来源），已改成 `snapTo(0f) → animateTo(1f)`。
+
+**反向验证**（三条，都实测变红、`cp` 还原后 `md5sum` 一致）：
+
+| 实验 | 红点 |
+|---|---|
+| 空重查也覆盖待播集合（改回 `libraryAddedUris = added`） | `HomeShellWiringTest.refreshFeedbackIsWiredToTheHostState` |
+| 界面不消费（删掉 `callbacks.onNewRowsShown()`） | 同上 |
+| 收藏页去掉 `flashedToken` 去重 | `FavoritesWiringTest.newFolderScrollsIntoViewAndFlashes` |
+
+**仍未拿到读数的地方**：如果装上这版还是不亮，说明 `added` 本身就是空集（缓存里已经有这支视频，或查询没跑）。为此在刷新与播放两处各留了一行日志：`lib:refresh changed=… prev=… rows=… added=N`、`lib:flash n=… first=…`（还有消费时的 `lib:shown n=…`）——开「设置 → 诊断 → 运行日志」复现一次并导出，就能直接看出是"没有新增"还是"有新增但没亮"。
+
+## 2026-11-02 续三：刷新后"在顶部也不定位"——按落位之后的布局判
+
+**现场**（用户 15:53 录屏 12.1s，1080×2376，装在 `11-02 11:02` 包上，关于页版本行读数确认）：
+在列表顶部下拉刷新，新录的视频（`Record_2026-11-02-15-53-…` 3.4MB）出现在第一行，但一帧之后整行被顶到屏幕上方只露下半截，
+列表既没对齐到它、也没回到顶部。逐帧取样：8.4s 首行还是 `10-45-1…`，9.0s 换成 `15-53-…`，10.2s 起该行上沿被切掉。
+
+**根因**：上一版判据是"新增行不在屏上才滚"，而它读的是**换数据之前那一帧**的 `layoutInfo`。
+那一刻可见区是 `[0..7]`、新增行下标 0 ⇒ 判成"在屏上、不用滚"。
+但 `LazyColumn` 带 `key`，数据一变会按 key **锚住旧首行**，新行被插到视口上方 —— 于是谁也没把列表对回去。
+
+**改法**：两读。等帧之前读 `atTop()`（旧布局 = 用户当时的位置），`repeat(2) { withFrameNanos { } }` 之后读
+`visibleIndexes()`（新布局），判据 `wasAtTop || firstNew !in visibleIndexes()`，滚动统一 `animateScrollToItem(firstNew, scrollOffset = 0)`。
+"本来在顶部 → 一定对齐"正是用户这次要的；"停在中段 → 只在不在屏上时滚"保留上一版的取舍。
+
+**门**：`MediaActionsWiringTest.newRowsAreRevealedAfterTheLayoutSettles`（断言两读顺序、`repeat(2) { withFrameNanos { } }`
+必须早于判据、`atTop()` 必须早于等帧、两档状态对象都接上）。反向实验：删掉等帧那一行 → 红。
+⚠ 顺带发现这条门原来拿 `LaunchedEffect(state.contentRevision, state.addedUris)` 当锚点，键在 v3 改过之后锚点失效
+（`substringAfter` 找不到就返回原串，门等于在整份文件里搜），已改成 `LaunchedEffect(state.addedUris)`。
+
+## 2026-11-02 续四：新增行改「静态上色到用户滚动」+ 定位改用「手势滚动记录」
+
+**真机现场**（20:24 录屏，1080×2376，装的是 `· 包 11-02 16:13`）：下拉刷新后新行 `Record_2026-11-02-20-24-…`
+在 7.08s 只露出下半截（`2.0MB · 62fps · 1080×2376` 那行可见、片名在屏外），7.14s 才被用户手动划上来；
+整段没有任何着色（新行右侧底色 6.95→9.10s 恒为 `252,245,245`，14% 主色应有的 `222,228,219` 一次都没出现）。
+
+**根因一（定位）**：判断「本来在不在顶部」用的是 `atTop()` 现读 `layoutInfo`，但这段代码跑在**新数据落位之后**。
+`LazyColumn` 带 `key` 会把旧首行锚住 = 新行被插到视口上方半行，此时首项 offset 为负 → `atTop()` 判 false，
+而「新增行在不在屏上」判 true（露半截也算在屏上）→ 两个条件都不成立 → 不滚。
+改法：`listAtTop` / `gridAtTop` 由 `snapshotFlow` 只在 `isScrollInProgress` 时更新（用户手势留下的读数），
+定位判据改用这份记录；自己发起的滚动置 `autoScrolling` 以免被当成用户滚动。
+
+**根因二（着色）**：`rowFlash` 是 1200ms 一次性动画，且 `newRowFlashAlpha` 在进度 0 与 1 两端都返回 0 ——
+用户没盯住那一秒就什么都看不到。离线探针（挂真 `VideoLibraryTab`，先空集再置 `addedUris`）读到
+`consumedAtEnd=1`（effect 整条跑完），另一个探针直接挂两个 `LibraryVideoRow` 比像素
+（`flash = { 0.4f }` → `232,223,242`；`flash = null` → `253,247,255`）证明绘制链本身正常。
+故不再赌时机：新增行改传 `NewRowFlashHoldProgress` **静态上色**，直到用户自己滚动列表才由
+`onNewRowsShown()` 消费掉（两档列表各一个收集器）。
+
+**门**：`HomeShellWiringTest.refreshFeedbackIsWiredToTheHostState`（静态着色 + 消费点两处 + 反判 `rowFlash.animateTo(` 已删）、
+`MediaActionsWiringTest.newRowsAreRevealedAfterTheLayoutSettles`（`wasAtTop` 取自记录 + `autoScrolling` 两处）。
+反向实验：`val wasAtTop = true` → 红「「本来在顶部」必须取自手势滚动留下的记录」；
+`newRowFlashAlpha = { 0f }` → 红「新增行必须静态着色」。
+
+## 2026-11-02 续五：取消选中时页面跳动 + 收藏新建夹的定位与着色
+
+**真机现场**（用户 2026-11-02）：①退出选择态时「标题下移又恢复」；②新建收藏夹「没有高亮也没有定位」。
+
+**跳动根因**：顶栏三形态原来包在 `Scaffold(topBar)` 里的 `Crossfade` 中。普通态的画在**页面里**（乙方案，
+随 tab 整屏横移），选择/搜索态画在**槽里**。退出选择态时 `topBarMode` 立刻变 NORMAL，槽里的选择态还要淡出 180ms，
+这期间两层同时在场、槽高仍在 → 页面被顶下去一整个顶栏高度，淡出结束再弹回来。
+改法：跨层切换改直接 `when (topBarMode)` 瞬时切（同层模态态之间才谈得上过渡）。
+门：`HomeShellWiringTest.contentSwitchesUseTheSharedFadeSpecAndRespectReducedMotion` 现在断言
+`label = "homeTopBar"` 出现 **0** 次、且 `rememberContentSwitchSpec()` 从四处降到三处。反向实验：把 Crossfade 塞回去 → 红。
+
+**收藏新建夹根因**：高亮沿用一次性动画（`snapTo(0f)` → `animateTo(1f, newRowFlashSpec)`），
+与库页新增行是同一个毛病 —— 要求用户恰好在那一秒看屏幕；且动画两端 alpha 都为 0，没盯住就等于没反馈。
+改法：与库页统一成**静态着色**（`NewRowFlashHoldProgress`），着色留到用户自己滚动列表才由
+`snapshotFlow { listState.isScrollInProgress }` 清掉；自己那次 `animateScrollToItem(0)` 用 `autoScrolling` 排除，
+否则刚滚完就把着色清掉。门：`FavoritesWiringTest.newFolderScrollsIntoViewAndFlashes` 改判静态着色 + 滚动清空。
+反向实验：着色改回 `0f` → 红。
+
+## 2026-11-02 续六：页面顶栏改为「无条件在场」
+
+**真机现场**：退出选择态仍「闪一下」（上一轮只撤了跨形态的 `Crossfade`，高度依赖还在）。
+**根因**：页面顶栏原来用 `if (topBarMode == HomeTopBarMode.NORMAL)` 门控 —— 进选择态时它消失、槽里的选择栏出现；
+两层的**内容区高度**都要在这一帧切换（Scaffold 先量顶栏再排内容），真机上读成一帧的下移再复位。
+**改法**：页面顶栏**三种形态下都画**（去掉门控）。模态顶栏照旧画在 `Scaffold` 槽里、盖在它上面（不透明 `TopAppBar`），
+于是内容区高度在所有形态下恒定，没有可跳的量。
+**另一处**：收藏新建夹的 `fav:flash` 读数已加进运行日志（`token` / `rows` / `first`），用于在真机上区分
+「effect 没跑」与「跑了但没画出来」—— 这是第三次「有操作但没有任何反馈」，不再凭猜。
+
+## 2026-11-03 续七：收藏新建夹按 id 定位（不再假定排第一）
+
+用户拍板「先按 B 做」：`FavoriteCallbacks.onAddFolder` 从 `-> Unit` 改成 `-> Long`（回传新夹 id），
+`MainActivity.addFavoriteFolder` 把 `FavoriteStore.addFolder` 的返回值透出去，`FavoritesTab` 记 `createdFolderId`，
+`FavoriteLevel` 用 `rows.indexOfFirst { it.id == targetId }` 取**真实下标**再 `animateScrollToItem(index, scrollOffset = 0)`，
+着色按 id 命中该行（`highlightedId`），等一帧让新行落位后再滚（与库页同一套时序）。
+门：`FavoritesWiringTest.newFolderScrollsIntoViewAndFlashes` 现在判 id 通路 + 真实下标 + 静态着色 + 滚动清空；
+反向实验：把滚动的目标改回 `0` → 红「按 id 找它在当前层的真实下标」。
+运行日志补 `fav:flash token=… rows=… index=…`，用于真机区分「effect 没跑」与「跑了但没画出来」。
+
+## 2026-11-03 续八：页面顶栏必须条件渲染（「两条顶栏」是自己的回归）
+
+**现场**：用户装机后发截图（1380×3036）：「这不对吧，不是应该替换顶栏吗」——选择态里
+「已选择 1 / ✕ ⓘ ☆ ⋮」在最上，下一行还是「视频 + 搜索/布局/⋮」两条顶栏并列。
+
+**怎么来的**：上一版为了「进/退选择态时内容区高度不变」，把页面顶栏改成三种形态都无条件渲染
+（去掉 `if (topBarMode == HomeTopBarMode.NORMAL)`）。假设是「模态顶栏画在槽里、盖在它上面」，
+但 `Scaffold` 的 `topBar` 槽是**占位**（把内容推下去），不是覆盖层 —— 两层同时画必然上下排列，
+内容还额外被顶下去一个顶栏高，于是「切进切出选择态 UI 跳动」反而更明显。
+
+**先量后改**（离线探针，Robolectric NATIVE，`w390dp-h844dp-xhdpi`）：
+- 语义量：普通态首行 `v1.top = 304`，选择态同样 `304` → **两态内容顶边相同**，不需要「无条件在场」钉高度。
+- 像素量：`normal → selected` 差异行从 y=43 起（顶栏区）；退出后 `exit+32ms` 起与普通态只差底部
+  y≥1528 那一段（底栏换场），顶栏与列表区在一帧内回到普通态。
+
+**决定**：页面顶栏恢复条件渲染，槽里那份负责模态态。门 `tabTopBarSlidesWithItsPage` 追加断言
+「`HomeTabTopBar(` 前必须紧邻 `if (topBarMode == HomeTopBarMode.NORMAL) {`」；反向实验把条件换成
+`run {` → 该门变红（消息「两层同时画就是两条顶栏叠着」），`cp` 还原后 `md5sum` 一致。
+
+**教训**：`Scaffold` 的 topBar/bottomBar 槽是占位而非覆盖层；「把两层同时画上去」这种改法必须先量
+两态的内容顶边，不能只凭「模态应该盖在上面」的直觉。
+
+## 2026-11-03 续九：新增行着色改成「有操作就收 / 最多 3 秒」
+
+**背景**：着色从「一次性闪光」改成「静态保持」是为了让用户看得见，但保持条件是「用户滚动列表」——
+于是打开后什么都不做，那一屏就一直泛着 14% 主色，读起来像选中态（用户 2026-11-03 报障并拍板改法）。
+
+**改法**：两页同一套收起口径 ——
+①**任何按下**即收：`Modifier.pointerInput { awaitPointerEventScope { awaitPointerEvent(PointerEventPass.Initial) } }`
+（Initial 段只观察、不消费，不影响行点击与下拉刷新）；
+②**满 3 秒**兜底：`LaunchedEffect(addedUris) { delay(NewRowHighlightTimeoutMs); if (非空) onNewRowsShown() }`（收藏页对 `highlightedId` 同理）。
+常量只留一处：`Motion.kt` 的 `NewRowHighlightTimeoutMs = 3_000L`。
+
+**门**：`HomeShellWiringTest.newRowHighlightIsDismissedByAnyActionOrTimeout`（两页都要有 `delay(NewRowHighlightTimeoutMs)`
+与 `PointerEventPass.Initial` + `PointerEventType.Press`，常量必须是 3_000L）；
+`refreshFeedbackIsWiredToTheHostState` 里原先「消费点恰好 2 处」收紧成 `>= 2`（滚动两档），新增的两处收起由前者单独钉。
+反向实验：删掉库页的 `delay(...)` → 实测红「VideoLibraryTab.kt 的着色必须 3 秒后自动收起」，`cp` 还原后 `md5sum` 一致。
+
+## 2026-11-03 续十：「取消选中 / 关闭搜索会闪一下」= 退出选择那一帧整页下移 64dp
+
+**用户报障**：「现在取消选中状态和搜索都会闪一下」（此前两版修法都没打中：11-02 撤掉跨形态 `Crossfade`、11-03 把页面顶栏改成三种形态都画——后者还引入了「两条顶栏叠着」）。
+
+**取证**（`Record_2026-11-03-21-43-06…mp4`，6.66s / 1080×2376 / `fps=30` 抽 200 帧）：
+- 逐帧扫「哪一块像素在变」：整段只有一次全屏级变化落在 **t=2.00s 那一帧**（f0060），其余变化都在顶栏或底栏条带内。
+- 量文字带 y：普通态与选择态的顶栏标题都落在 y=187–243、首行缩略图都在 y=372 —— 两态**稳态位置相同**（与更早的 `SelectionShiftProbeTest` 读数一致：首行 144px / 第二行 304px 两态相同）。
+- 但 f0060 那一帧所有带整体 +192px：**192px = 64dp = 一个 `TopAppBar` 高** ⇒ 那一帧内容被多顶了一个顶栏，下一帧回位。用户看到的「闪一下」就是这 33ms。
+- 同一段录屏里搜索态进出（f0089 进、f0133 出）：barDark / 文字带 y 全不变 ⇒ **没有位移**。
+
+**根因**：顶栏跨两层。普通态的顶栏画在页面里（`AnimatedContent` 的 content 内），选择/搜索态画在 `Scaffold(topBar)` 槽里。退出选择的那一帧：`topBarMode` 已变 NORMAL（页面顶栏开始画），而 `Scaffold` 的槽还报着上一帧的 64dp 高 —— 于是「槽占位 64 + 页面自画 64」= 内容被顶下 192px；下一帧槽重新测量为 0，弹回。
+
+**决定**：顶栏整体搬进内容层，`Scaffold` 的 `topBar` 恒空。普通态顶栏无条件在页面里（随 tab 滑）；选择/搜索态画在同一内容层、**盖在**页面顶栏之上（不透明画布 + `TopStart`），只盖不占位。这样进出模态态不改变任何被测量的量。
+
+**落码**：`HomeScreen.kt` —— `topBar = {},`；页面顶栏去掉 `if (topBarMode == HomeTopBarMode.NORMAL)` 包裹；模态顶栏移到 `AnimatedContent` 之后的 `if (topBarMode != HomeTopBarMode.NORMAL) { Box(... .background(background)) { when (topBarMode) { … } } }`；两处顶栏改传 `windowInsets = WindowInsets(0, 0, 0, 0)`（`HomeSearchTopBar` 新增该参数），因为状态栏那段已由 `Scaffold` 的 `insets` 让过。
+
+**反向验证**（实测红，还原后 `md5sum` 一致 `cd1dd0824fe23c494105e3d50b948beb`）：把页面顶栏加回 `if (topBarMode == HomeTopBarMode.NORMAL) { … }` → 新门 `HomeShellTest.enteringAndLeavingModalTopBarsNeverMovesTheList` 在「进选择态不许把列表推下去」处变红（`HomeShellTest.kt:482`）。
+
+**门**：`HomeShellTest.enteringAndLeavingModalTopBarsNeverMovesTheList`（普通/选择/退出/搜索四态列表首行 y 一律不动）、`HomeShellWiringTest.tabTopBarSlidesWithItsPage`（槽恒空 + 页面顶栏无条件 + 模态顶栏在 `homeTabContent` 之后 + 三处 `WindowInsets(0,0,0,0)` + 模态画布不透明）。
+
+## 2026-11-04 删除视频改成「乐观移除 + 3.5 秒撤销窗口」
+
+**报障**：用户「删除视频不能先在视频库移除吗，现在有延迟」。
+
+**现场（改前链路）**：`HomeScreen` 确认框 → `leaveSelection()` → `onDeleteVideos` → `deleteVideosWithoutPrompt` 在 IO 线程删文件 → **成功后才** `refreshLibrary()`（MediaStore + 文件系统扫描）→ `libraryVideos = rows` 列表才换。也就是说「点确认」到「行消失」之间，界面完全没有反馈；`requestDeleteVideos` 的注释里还写着「本地不做乐观删除：重查一遍媒体库才算数」——延迟是那条设计决定的直接后果。两条分支（直接删 / 系统删除请求）都一样。
+
+**决定**（用户拍板「乙」）：确认后**立刻**摘行 + 底部给可撤销的提示，3.5 秒窗口过后才真删；删成功只做静默对账（不亮转圈）。
+
+**落码**：新增 `app/src/main/java/com/guanlan/compare/media/library/VideoDeletion.kt`（`VideoDeleteNotice(count, token)`、`withoutUris`、`restoreVideoRows`）；`MainActivity` 里 `requestDeleteVideos` 改为「暂存 + 乐观移除 + `delay(UndoPlaceholderWindowMs)` 后 `commitStagedVideoDeletion()`」，新增 `undoStagedVideoDeletion()`、`performVideoDeletion()`（原分档逻辑）、失败/系统框取消都 `restoreVideoRows`；`refreshLibrary(showIndicator: Boolean = true)`（后台对账不亮指示器），骨架条件收紧成「首次加载」（`libraryVideos.isEmpty() && !libraryLoaded`，删空后不再闪骨架）；`HomeScreen` 新增 `videoDeleteNotice` / `onUndoVideoDelete` 两个**无默认值**形参 + `LaunchedEffect(videoDeleteNotice?.token)` 的 Indefinite Snackbar（`actionLabel = "撤销"`）。
+
+**反向验证**（五条，全部实测红，`cp` 还原后 `md5sum` 一致）：去掉乐观移除 →「删除确认后必须先把行从列表里摘掉」；`delay(UndoPlaceholderWindowMs)` → `delay(0L)` → 同门变红（窗口常量断言）；撤销不还原行 →「撤销必须按原位插回」；`restoreVideoRows` 改成追加 → `VideoDeletionTest.restorePutsRowsBackAtTheirOriginalIndexes` 红；提示动作改「确定」→ 提示门红。
+
+**门**：`VideoDeletionWiringTest`（5 例：顺序 / 窗口后才真删 / 撤销还原 / 失败与取消还原 + 静默对账 / 提示接线）、`VideoDeletionTest`（4 例：只摘目标、插回原位、不重复插、末尾插入）。
+
+**出图**：`home-delete-undo-390.png`（行已消失、提示条挂「已删除 2 个视频 · 撤销」）、`home-delete-undo-320-font200.png`（320dp + 200% + 两位数条数，提示与「撤销」仍单行不溢出）。
+
+## 2026-11-04 收藏夹的文件夹图标放大到与影片图标同尺寸（44dp）
+
+**报障**：用户「收藏夹的文件图标改成和影片大小一样」。
+
+**现场**：`FavoritesTab.FolderBadge` 的 `Icon(Icons.Default.Folder, …)` 是 `Modifier.size(28.dp)`；同一列里失联行用共用件 `LostMediaBadge`，影片图标是 `LostMediaIconSize` = 44dp（2026-10-31 用户选定）。两枚图标并排差一圈。
+
+**决定**：文件夹图标直接用 `LostMediaIconSize`，尺寸只留那一处定义，不另起常量。
+
+**落码**：`app/src/main/java/com/guanlan/compare/feature/home/FavoritesTab.kt` 的 `FolderBadge` 改 `Modifier.size(LostMediaIconSize)`，KDoc 记下 24dp → 28dp → 44dp 的由来。
+
+**反向验证**：改回 `Modifier.size(28.dp)` → `FavoritesWiringTest.folderBadgeIconIsAsBigAsTheLostMediaIcon` 实测红（「文件夹图标必须与失联占位的影片图标同尺寸」），`cp` 还原后 `md5sum` 一致。
+
+**出图**：`home-favorites-390.png` / `home-favorites-320-font200.png` 目视两枚图标等大、320dp+200% 不溢出。
