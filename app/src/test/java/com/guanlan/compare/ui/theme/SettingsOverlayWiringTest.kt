@@ -34,33 +34,13 @@ class SettingsOverlayWiringTest {
     /**
      * 剥掉**整行注释**后的源码。
      *
-     * ⚠ 本项目已被这类假阳性骗过五次：判字符串时匹配到了注释本身。
+     * 本项目已被这类假阳性骗过五次：判字符串时匹配到了注释本身。
      * 最典型的一次就是下面的 `LaunchedEffect(appDestination)` 里不得有 `ValueAnimator`——
      * 代码里已经把动画删掉了，却因为旁边一句「只清进度的话，在跑的那只 ValueAnimator …」
      * 的注释而报红。注释里引用标识符是**正常的**，所以判据必须先剥注释。
      * 只剥整行（以行注释符或块注释符开头的行），不碰行内 `//`：那会误削带 URL 的字符串。
      */
 
-
-    /**
-     * 设置页的底层暗化层必须叠 `settingsOpen`。
-     *
-     * 这一层是**独立于设置页之外**画的（`AnimatedVisibility` 消失后它照样在组合里），
-     * 只要进度被任何路径留在 (0,1)，就会**永久压暗底下的播放器/项目库**——
-     * 用户连报两轮「设置页返回后还是变暗」。设置页开着时它被整屏页盖住、本来也看不见，
-     * 所以这个门不误伤任何可见状态。
-     */
-    @Test
-    fun settingsScrimRequiresSettingsOpen() {
-        val src = main
-        assertTrue(
-            "设置页 scrim 的渲染条件必须叠 settingsOpen",
-            Regex(
-                "if \\(settingsOpen &&\\s*\\n?\\s*\\(settingsPredictiveProgress\\.floatValue > 0f",
-                RegexOption.DOT_MATCHES_ALL,
-            ).containsMatchIn(src),
-        )
-    }
 
     /**
      * 进入播放页的动画起点必须在**改目的地的那一拍**就置好。
@@ -79,7 +59,7 @@ class SettingsOverlayWiringTest {
             ).containsMatchIn(src),
         )
         assertTrue("进入动画起点只允许一处实现", Regex("private fun beginEntryAnimation\\(\\)").findAll(src).count() == 1)
-        // ⚠ 本门原先只判到上面三条 + 「entryProgress 写入点恰好 2 处」，结果**没拦住真机事故**：
+        // 本门原先只判到上面三条 + 「entryProgress 写入点恰好 2 处」，结果**没拦住真机事故**：
         // 把那两份动画合并成「只留一个写者」时，若把动画本体一起删掉，写入点恰好只剩
         // 「置起点 1 处 + 回项目库复位 1 处」= 2 处，旧门全绿，而进度被永久钉在 1
         // （页面停在屏外、且 `appDestination` 已是 COMPARE 救不回来）——
@@ -156,7 +136,7 @@ class SettingsOverlayWiringTest {
      * 判法是「该调用是否被 `withContext(Dispatchers.IO)` 包住」这类语义，编译期管不到 ——
      * 把 `warmUriQueries(uris)` 从 IO 块里挪出来、或把 fd 读取搬回主线程，都必须红。
      *
-     * ⚠ 两个事实必须**成对**判：显示名与 resolver MIME 是同一个函数里的**同类** binder 往返。
+     * 两个事实必须**成对**判：显示名与 resolver MIME 是同一个函数里的**同类** binder 往返。
      * 只缓存显示名时，第二次真机采样的 `mediaItemFor` 仍有 17%（x6）—— 剩下的就是 getType。
      * 所以这里同时锁「两个缓存都存在」与「预热把两个都覆盖」。
      */
@@ -226,10 +206,16 @@ class SettingsOverlayWiringTest {
     @Test
     fun overlayCloseGoesThroughCloseSettings() {
         val src = main
-        assertTrue("覆盖层的 onDismiss 必须走 closeSettings()", src.contains("onDismiss = { closeSettings() },"))
         assertTrue("打开设置必须走 openSettings()（它负责暂停与记忆播放意图）", src.contains("onOpenSettings = ::openSettings"))
-        assertTrue("不得直接把开关写 false 当关闭：会跳过恢复播放", !src.contains("onDismiss = { settingsOpen = false }"))
-        assertTrue("handleBack 必须调 closeSettings", src.contains("private fun closeSettings()"))
+        assertTrue(
+            "任何入口都不得绕开 closeSettings 直接关门（会跳过恢复播放与范围页收起）",
+            !src.contains("onDismiss = { settingsOpen = false }"),
+        )
+        assertTrue("关闭必须集中在一处（closeSettings）", src.contains("private fun closeSettings()"))
+        assertTrue(
+            "关设置必须连带收起范围页（少这一句 = 点底栏其它项时界面不变）",
+            src.substring(src.indexOf("private fun closeSettings()")).contains("folderScopeSheet = null"),
+        )
     }
 
 
@@ -307,8 +293,14 @@ class SettingsOverlayWiringTest {
             Regex("SettingsHome\\(\\s*\\n?\\s*onOpen =").containsMatchIn(src),
         )
         assertTrue(
-            "二级页要叠在单独一层上（SettingsLayer + 离场变换 subFlip）",
-            Regex("currentGroup\\?\\.let").containsMatchIn(src) && src.contains("modifier = subFlip"),
+            "二级页要作为容器的前景层叠在首页之上（`PredictivePageBackHost` 的 content），" +
+                "顶栏随整页动（变换不许只挂在内容列上）",
+            src.contains("PredictivePageBackHost(") && src.contains("content = { closeAnimated ->") &&
+                Regex("currentGroup\\?\\.let").containsMatchIn(src),
+        )
+        assertTrue(
+            "二级页的 ← 必须用宿主给的 closeAnimated（播完滑出再关，直接置空会丢掉离场动画）",
+            src.contains("onIconClick = closeAnimated"),
         )
     }
 
@@ -324,7 +316,7 @@ class SettingsOverlayWiringTest {
         val files = listOf(
             "src/main/java/com/guanlan/compare/feature/compare/CompareScreen.kt",
             "src/main/java/com/guanlan/compare/MainActivity.kt",
-            "src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt",
+            "src/main/java/com/guanlan/compare/navigation/PredictivePageBackHost.kt",
         ).associateWith { File(it).readText() }
 
         files.forEach { (path, raw) ->
@@ -344,9 +336,8 @@ class SettingsOverlayWiringTest {
             //    （本门第一版正是如此，反向实验实测没红）。
             val scrims = Regex("backgroundScrimAlpha").findAll(src).count()
             val expected = when {
-                name == "MainActivity.kt" -> 2      // 工作区 → 项目库、设置页 → 底层
-                name == "SettingsDialog.kt" -> 1    // 二级页 → 首页
-                else -> 1                            // CompareScreen：工作区 → 检查页
+                name == "MainActivity.kt" -> 1      // 工作区 → 项目库（设置页那处已并入宿主）
+                else -> 1                            // CompareScreen：工作区 → 检查页；宿主：层间压暗
             }
             assertTrue(
                 "$name 的底层暗化处数应为 $expected（工作区/检查页/设置页/二级页各一处），实际 $scrims",
@@ -413,7 +404,7 @@ class SettingsOverlayWiringTest {
         // 改后的契约是「从当前实际位移续上」，残留由映射消化而非靠清零。
         listOf(
             "src/main/java/com/guanlan/compare/MainActivity.kt",
-            "src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt",
+            "src/main/java/com/guanlan/compare/navigation/PredictivePageBackHost.kt",
         ).forEach { path ->
             val src = File(path).readText().lines()
                 .filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
@@ -439,13 +430,13 @@ class SettingsOverlayWiringTest {
      */
     @Test
     fun subPageHomeLayerMovesOppositeToSubPage() {
-        val src = File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText()
+        val src = File("src/main/java/com/guanlan/compare/navigation/PredictivePageBackHost.kt").readText()
         assertTrue(
-            "首页层必须挂自己的变换（modifier = homeShift），不能只让子页动",
-            src.contains("modifier = homeShift"),
+            "底页（首页层）必须挂自己的补位变换，不能只让子页动",
+            src.contains("translationX = PredictiveBackMotion.backgroundShiftPx"),
         )
-        assertTrue("子页（顶层）要用 foregroundShiftPx", src.contains("foregroundShiftPx"))
-        assertTrue("首页（底层）要用 backgroundShiftPx", src.contains("backgroundShiftPx"))
+        assertTrue("前景（子页）要用 foregroundShiftPx", src.contains("foregroundShiftPx"))
+        assertTrue("底页要用 backgroundShiftPx", src.contains("backgroundShiftPx"))
     }
 
     /**
@@ -460,7 +451,7 @@ class SettingsOverlayWiringTest {
     fun backgroundShiftIsOnlyAppliedWhileGestureActive() {
         listOf(
             "src/main/java/com/guanlan/compare/MainActivity.kt" to "predictiveFlipOn",
-            "src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt" to "subActive",
+            "src/main/java/com/guanlan/compare/navigation/PredictivePageBackHost.kt" to "state.shown && !state.entering && !state.exiting && p > 0f",
         ).forEach { (path, guard) ->
             val src = File(path).readText()
             assertTrue(
@@ -472,10 +463,14 @@ class SettingsOverlayWiringTest {
 
     @Test
     fun deviceCornerRadiusIsReadPerPage() {
-        val src = File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText()
+        val src = File("src/main/java/com/guanlan/compare/navigation/PredictivePageBackHost.kt").readText()
         assertTrue(
-            "设置二级页必须取设备真实圆角（漏传会落回 32dp 常量，与工作区不一致）",
-            Regex("subDeviceCorner|rememberDeviceCornerRadiusDp").containsMatchIn(src),
+            "宿主必须取设备真实圆角（漏传会落回 32dp 常量，与工作区不一致）",
+            src.contains("rememberDeviceCornerRadiusDp()"),
+        )
+        assertTrue(
+            "圆角必须把它传进 foregroundCornerRadiusDp",
+            src.contains("foregroundCornerRadiusDp(p, deviceCornerDp)"),
         )
     }
 
@@ -489,30 +484,21 @@ class SettingsOverlayWiringTest {
      */
     @Test
     fun everySettleAnimationIsCancellable() {
-        val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").readText()
-        val dlg = File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText()
-        // ⚠ 必须**按函数体**判：`subSettleGeneration` 这个标识符在别处（声明、onOpen 递增）
-        //   也会出现，只判「字符串存在」时把递增删掉门照样绿（本门第一版实测如此）。
-        fun bodyOf(src: String, fn: String): String {
-            val i = src.indexOf("private fun $fn(")
-            assertTrue("找不到函数 $fn", i >= 0)
-            // 取到下一个顶层 private fun 为止
-            val j = src.indexOf("\nprivate fun ", i + 10)
-            return src.substring(i, if (j > 0) j else src.length)
-        }
-        // 子页补间：递增代际号 + cancel 句柄 + 两处守卫（update 监听 + 结束回调）
-        val subBody = bodyOf(dlg, "animateSubPage")
-        assertTrue("animateSubPage 必须递增子页代际号", subBody.contains("subSettleGeneration++"))
-        assertTrue("animateSubPage 必须 cancel 上一发", subBody.contains("subSettle?.cancel()"))
-        val guards = Regex("generation != subSettleGeneration").findAll(subBody).count()
-        assertTrue("animateSubPage 的 update 监听与结束回调都必须守卫代际号（实际 $guards 处）", guards >= 2)
-        // 设置页补间：同款
-        val setBody = bodyOf(main, "settleSettingsPredictive")
-        assertTrue("settleSettingsPredictive 必须递增代际号", setBody.contains("settingsSettleGeneration++"))
-        assertTrue("settleSettingsPredictive 必须 cancel 上一发", setBody.contains("settingsSettle?.cancel()"))
-        // 打开子页/打开设置页时也要作废在跑的那发
-        assertTrue("打开子页时必须作废在跑的补间", dlg.contains("subSettle?.cancel()"))
-        assertTrue("打开设置页时必须作废在跑的补间", main.contains("settingsSettle?.cancel()"))
+        // 设置页/二级页/范围页的补间现在只有宿主那一份：代际号 + cancel 句柄 + 回调守卫。
+        val host = File("src/main/java/com/guanlan/compare/navigation/PredictivePageBackHost.kt").readText()
+        val i = host.indexOf("private fun settle(")
+        assertTrue("找不到宿主的 settle 补间", i > 0)
+        val body = host.substring(i, host.indexOf("private val Float.dp", i).let { if (it > 0) it else host.length })
+        assertTrue("续跑新补间前必须递增代际号", body.contains("state.generation++"))
+        assertTrue("必须 cancel 上一发", body.contains("state.animator?.cancel()"))
+        val guards = Regex("generation != state.generation").findAll(body).count()
+        assertTrue("update 监听与结束回调都必须守卫代际号（实际 $guards 处）", guards >= 2)
+        assertTrue("取消时必须把提交中标记清掉（否则新手势被永久吞）", body.contains("state.commitAnimating = false"))
+        val endBody = body.substring(body.indexOf("override fun onAnimationEnd"))
+        assertTrue(
+            "结束回调必须先清标记再判代际（顺序反了会永久为真）",
+            endBody.indexOf("state.commitAnimating = false") < endBody.indexOf("generation != state.generation"),
+        )
     }
 
     /**
@@ -531,32 +517,37 @@ class SettingsOverlayWiringTest {
         // 页面级：捕获出发地、落地复核
         assertTrue("页面级提交必须在落地复核 appDestination", main.contains("if (appDestination == departure) performBack()"))
         assertTrue("页面级提交必须捕获出发地", main.contains("val departure = appDestination"))
-        // 设置页：落地复核还开着
-        // 设置页**不再有**提交补间：改成底栏目的地后它不再飞出去（上面两条是页面级/子页）。
-        // 子页：落地复核还在同一组
-        assertTrue("子页返回必须在落地复核 currentGroup", dlg.contains("if (currentGroup == departure) currentGroup = null"))
+        // 设置页**不再有**提交补间：改成底栏目的地后它不再飞出去（上面两条是页面级）。
+        // 子页/全部会话/范围页：落地复核在宿主里（stillActive = 提交期间用户是否已经离开这一页）
+        val host = File("src/main/java/com/guanlan/compare/navigation/PredictivePageBackHost.kt").readText()
+        assertTrue("宿主提交必须在落地复核当前页仍在场", host.contains("if (stillActive) currentDismiss()"))
     }
 
     /**
-     * 子页补间的 `onDone` 必须**无条件**调用。
+     * 补间的 `onDone` 必须**无条件**调用。
      *
      * 原来写成 `if (target >= 1f) onDone()`，而「点击进入」那发 target=0f → 回调永不执行
      * → `subEntering` 永卡 true → 首页 alpha 恒 0（返回先闪一帧）+ scrim 被永久跳过
      * （用户报的「其它地方的暗度和播放页回项目页不一致」）。
+     * 宿主的进场 also 依赖同一个 onDone 清 `entering`，所以这条纪律必须继续成立。
      */
     @Test
     fun subPageCallbackRunsOnEnterToo() {
-        val dlg = File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText()
-        val i = dlg.indexOf("private fun animateSubPage(")
-        val raw = dlg.substring(i, dlg.indexOf("\nprivate fun ", i + 10).let { if (it > 0) it else dlg.length })
-        // 先剥注释：本函数的注释里就写着那句错写法（说明为什么不能那样写），
-        // 不剥的话门会对自己的说明文字报警（本门第一版实测如此）
+        val host = File("src/main/java/com/guanlan/compare/navigation/PredictivePageBackHost.kt").readText()
+        val raw = host.substring(host.indexOf("private fun settle("))
         val body = raw.lines().filterNot { it.trimStart().startsWith("//") }.joinToString("\n")
         assertTrue(
             "onDone 不得被 target>=1f 条件包住（进入动画 target=0 会永不回调）",
             !body.contains("if (target >= 1f) onDone()"),
         )
-        assertTrue("animateSubPage 必须调 onDone", body.contains("onDone()"))
+        assertTrue("settle 必须调 onDone", body.contains("onDone()"))
+        // 2026-11-01：进场调用改成多行（ Destination 要额外传时长与曲线），判据随之改成
+        // 「调用里传了 entering = true 且回调里清了 state.entering」，不再钉整行字符串。
+        assertTrue(
+            "进场结束必须清 entering（否则宿主的底页淡出/压暗分流会永久停在进场态）",
+            host.contains("target = 0f,") && host.contains("entering = true,") &&
+                host.contains(") { state.entering = false }"),
+        )
     }
 
     /**
@@ -578,11 +569,11 @@ class SettingsOverlayWiringTest {
         //   ② 提交期间吞手势：「连按两次返回」是想退两层，不是取消上一层；让第二发顶掉
         //      第一发的补间，第一发的导航 onDone 就被丢弃 = 用户报的「连续快滑返回循环」。
         //
-        // ⚠ 计数一律**排除声明行**：`private var xCommitAnimating = false` 本身就能匹配
+        // 计数一律**排除声明行**：`private var xCommitAnimating = false` 本身就能匹配
         // 「xCommitAnimating = false」，不排除的话门会被声明喂饱（本文件第 3 次踩这个坑）。
         listOf(
             "MainActivity.kt" to File("src/main/java/com/guanlan/compare/MainActivity.kt").readText(),
-            "SettingsDialog.kt" to File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
+            "PredictivePageBackHost.kt" to File("src/main/java/com/guanlan/compare/navigation/PredictivePageBackHost.kt").readText(),
         ).forEach { (name, full) ->
             val src = full.lines()
                 .filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
@@ -591,15 +582,23 @@ class SettingsOverlayWiringTest {
             assertTrue("$name 必须用 interruptStart 取打断起点", src.contains("interruptStart("))
             assertTrue("$name 必须用 applyGestureProgress 映射手势", src.contains("applyGestureProgress("))
 
-            // ②a 每个声明的标记都必须有「清零」出现（只声明不清 = 永久为真）
+            // ②a 提交中标记：每个标记都必须有「清零」出现（只声明不清 = 永久为真）。
+            // 宿主把它收进了 state（`PredictivePageBackHostState.commitAnimating`），判据随形。
             val flags = Regex("private var (\\w*CommitAnimating) = false")
                 .findAll(full).map { it.groupValues[1] }.toList()
-            assertTrue("$name 应至少声明一个 *CommitAnimating 标记", flags.isNotEmpty())
-            flags.forEach { flag ->
+            if (name == "PredictivePageBackHost.kt") {
                 assertTrue(
-                    "$name 的 $flag 必须被清零（否则提交期间的手势会被永久吞掉）",
-                    src.contains("$flag = false"),
+                    "宿主的提交中标记必须被清零（否则提交期间的手势会被永久吞掉）",
+                    src.contains("state.commitAnimating = false"),
                 )
+            } else {
+                assertTrue("$name 应至少声明一个 *CommitAnimating 标记", flags.isNotEmpty())
+                flags.forEach { flag ->
+                    assertTrue(
+                        "$name 的 $flag 必须被清零（否则提交期间的手势会被永久吞掉）",
+                        src.contains("$flag = false"),
+                    )
+                }
             }
             // ②b 每个返回处理器都要有吞手势分支（数量对齐，不靠「文件里出现过」）
             val handlers = Regex("PredictiveBackHandler\\(").findAll(src).count()
@@ -721,9 +720,9 @@ class SettingsOverlayWiringTest {
         val src = full.lines().filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
             .joinToString("\n")
         assertTrue("组合期必须读布尔量 entryActive", src.contains("entryActive"))
-        // ⚠ 只判 **flipActive 那一句**：`entryProgress.value` 出现在 graphicsLayer{} 里是**正确**的
+        // 只判 **flipActive 那一句**：`entryProgress.value` 出现在 graphicsLayer{} 里是**正确**的
         // （绘制期读，不触发重组）。第一版门判「全文不得出现」→ 对自己的正解报警（实测踩过）。
-        // ⚠ 表达式跨三行（`predictiveFlipOn ||` / `(page == …)` / `entryActive`），
+        // 表达式跨三行（`predictiveFlipOn ||` / `(page == …)` / `entryActive`），
         // 第一版正则 `val flipActive =[^\n]*` 只吃到第一行 → 反向实验**没红**（假门）。
         // 改成取「val flipActive」到下一个顶层 `val ` 之间整段。
         val start = src.indexOf("val flipActive")

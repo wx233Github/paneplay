@@ -197,7 +197,7 @@ class VideoBadgeLayoutTest {
     /**
      * 进程内取像素。
      *
-     * ⚠ **不要**改成 `captureRoboImage` 落盘再 `BitmapFactory.decodeFile` 读回来：Recording 关掉时
+     * **不要**改成 `captureRoboImage` 落盘再 `BitmapFactory.decodeFile` 读回来：Recording 关掉时
      * `captureRoboImage` 是空操作，门会读到上一轮留下的旧 png —— 平时"绿"、删掉 `app/build/roborazzi`
      * 就 NPE，而两次都不是在判当前布局（AGENTS.md §6 有明文禁令）。
      */

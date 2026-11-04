@@ -62,7 +62,7 @@ internal object ThumbnailDiskCache {
 
     /** 缓存文件路径；[fingerprint] 为 null（无法判定内容）时返回 null，调用方应跳过缓存。 */
     private fun fileFor(context: Context, uri: Uri, fingerprint: String): File {
-        // ⚠ 键里必须含**算法版本**：否则改了取帧/渲染逻辑后，旧缓存（例如修好「黑开头」之前
+        // 键里必须含**算法版本**：否则改了取帧/渲染逻辑后，旧缓存（例如修好「黑开头」之前
         // 存下的黑图）仍会命中，表现为「修了跟没修一样」（2026-09-23 实测）。见
         // [ThumbnailProtocol.CACHE_ALGORITHM_VERSION]。
         val raw = "${ThumbnailProtocol.CACHE_ALGORITHM_VERSION}|${uri}:$fingerprint"
@@ -76,12 +76,12 @@ internal object ThumbnailDiskCache {
     /**
      * 读缓存；命中则解码返回并**触碰访问时间**（LRU 依据）。
      *
-     * ⚠ 解码失败（文件被截断/损坏）时删掉该条目并返回 null —— 留着它会让每次启动都白读一遍。
+     * 解码失败（文件被截断/损坏）时删掉该条目并返回 null —— 留着它会让每次启动都白读一遍。
      */
     fun read(context: Context, uri: Uri, fingerprint: String): Bitmap? {
         val file = fileFor(context, uri, fingerprint)
         if (!file.exists()) return null
-        // ⚠ 空文件也要**删掉**再返回：只在「解码失败」分支里删的话，长度 0 的条目会永远留着
+        // 空文件也要**删掉**再返回：只在「解码失败」分支里删的话，长度 0 的条目会永远留着
         // （每次都命中「不存在内容」却又不被清理），等于缓存永久失效还占位。
         if (file.length() == 0L) {
             runCatching { file.delete() }

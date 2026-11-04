@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
  * - 勾是画在色点**内部**的 `Canvas`，`if (isSelected)` 写错或色点被标签行裁掉时，
  *   图上看起来只是「少了个勾」，没有断言会一路蒙混过去。
  *
- * ⚠ 行列判定必须用**纵向中心距**，不能用「纵向范围是否相交」：44dp 圆 + 标签只有 3dp 间距，
+ * 行列判定必须用**纵向中心距**，不能用「纵向范围是否相交」：44dp 圆 + 标签只有 3dp 间距，
  * 相邻两行圆心的纵坐标差必须大于圆直径，用「范围相交」会把同一行判定成两行。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -53,7 +53,7 @@ class PaletteDotRowTest {
      * 等窗口绘制超时（`ComposeTimeoutException`）；可用路径是直接对 decorView `draw()` 到
      * Bitmap——这也正是 roborazzi 落盘时的做法。
      *
-     * ⚠ 每个测试只能调一次 [androidx.compose.ui.test.junit4.ComposeContentTestRule.setContent]。
+     * 每个测试只能调一次 [androidx.compose.ui.test.junit4.ComposeContentTestRule.setContent]。
      */
     private fun render(selected: ToneSeed = ToneSeed.PURPLE, fontScale: Float = 1f): Bitmap {
         composeRule.setContent {
@@ -100,7 +100,7 @@ class PaletteDotRowTest {
      * 判据是「**赤道行**」：只有圆最宽处（≈直径宽）的那几行才同时满足「4 段」且「每段都接近 44dp」。
      * 取这些连续行的中点即圆心。
      *
-     * ⚠ 不要用「行高 ≥ 圆直径」过滤：圆的上下缘宽度从 0 渐变到直径，宽度达标的那段只有 60px
+     * 不要用「行高 ≥ 圆直径」过滤：圆的上下缘宽度从 0 渐变到直径，宽度达标的那段只有 60px
      * 左右（实测 88px 直径的圆只有中段 60px 满足），按 88px 卡会**把每一行都丢掉**（实测踩过，
      * 表现为「8 个色点被判定成 1 行」）。
      */
@@ -126,7 +126,7 @@ class PaletteDotRowTest {
     /**
      * 320dp 上必须是 **2 行 × 4 列**，且最右一列不得被裁（判据是右侧还有背景留白）。
      *
-     * ⚠ 行列判定用**纵向中心距**：同一行内两个色点圆心纵坐标相同；改回一行 8 个时这里会变 1 行，
+     * 行列判定用**纵向中心距**：同一行内两个色点圆心纵坐标相同；改回一行 8 个时这里会变 1 行，
      * 改回一行 5 个时是 2 行但列数 5/3（不整齐），两种回归都能抓到。
      */
     @Test

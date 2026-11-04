@@ -33,7 +33,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
  * 两档胶囊的差异与面板/滑块条同源：**做在大面积可见的表面色上**，而不是只拉开模糊量级
  * （面板档连调两轮模糊都被真机报「两档没区别」，见 `docs/rules-ui.md`）。
  *
- * ⚠ 按枚举 `name` 持久化（键 `bottom_bar_style`）：改枚举名会让老设置静默回落 [DEFAULT]。
+ * 按枚举 `name` 持久化（键 `bottom_bar_style`）：改枚举名会让老设置静默回落 [DEFAULT]。
  */
 enum class BottomBarStyle(val label: String) {
     MD3("默认"),
@@ -72,14 +72,14 @@ internal val BottomBarHeight: Dp = 80.dp
  * **口径**：只要悬浮底栏在场，所有贴底提示统一抬这么多（选择态再多抬一个选择栏高度）。
  * 宿主逐个用它避让 —— 这条挡的是「提示被底栏压住」这一类反复出现的缺陷
  * （真机先后报过：收藏后的提示、选择上限提示、设置页的「开始记录」）。
- * ⚠ 底栏是**画在内容之上**的覆盖层，所以不能只靠「内容区的 padding」避开它。
+ * 底栏是**画在内容之上**的覆盖层，所以不能只靠「内容区的 padding」避开它。
  */
 internal val BottomTipLift: Dp = BottomBarHeight + 24.dp
 
 /**
  * 贴底提示的抬高量：**一律** [BottomTipLift]（不分底栏档、不分页）。
  *
- * ⚠ 为什么不分档：提示宿主 `TopLevelSnackbarHost` 是 **Popup（独立窗口）**，锚在**窗口底部**，
+ * 为什么不分档：提示宿主 `TopLevelSnackbarHost` 是 **Popup（独立窗口）**，锚在**窗口底部**，
  * **不在** Scaffold 的内容区里 —— 所以"停靠档内容本来就在底栏之上、只要 24dp"这个假设不成立 ✗。
  * 曾经按档分过（玻璃 88 / 停靠 24），后果就是停靠档的收藏提示**正好压在底栏上**（用户报障），
  * 且与设置页（88）**高度不一致**。选择态的选择栏与底栏同高，故也不需要另加。
@@ -98,7 +98,7 @@ internal val FloatingBarReserve: Dp = BottomBarHeight + 32.dp
 /**
  * 折射作用带（dp）= 高度的 25%（同胶囊工具栏 12/48、滑块条 10/40）。
  *
- * 🚫 不得照抄别处的绝对值：折射/模糊的观感正比于**占元素高度的比例**，
+ * 不得照抄别处的绝对值：折射/模糊的观感正比于**占元素高度的比例**，
  * 同一个 12dp 搬到 64dp 的胶囊上只占 19%，会退化成一条发丝。
  */
 internal val BottomBarRefractionBand: Dp = BottomBarHeight / 4
@@ -142,7 +142,7 @@ internal fun rememberBarBackdrop(style: BottomBarStyle): LayerBackdrop? =
 /**
  * 内容区采样源：玻璃档挂录制层，默认档（`backdrop == null`）原样返回同一个 Modifier 实例。
  *
- * ⚠ 只能挂在**内容区**（列表/页面主体），不能挂在底栏自己身上：采样源与玻璃件互为父子会自采样。
+ * 只能挂在**内容区**（列表/页面主体），不能挂在底栏自己身上：采样源与玻璃件互为父子会自采样。
  * 判据与实现都收在共用原语 [paneGlassRecorder] 里，本函数只负责把档位翻译成参数。
  */
 internal fun Modifier.barGlassRecorder(style: BottomBarStyle, backdrop: LayerBackdrop?): Modifier =
@@ -151,10 +151,10 @@ internal fun Modifier.barGlassRecorder(style: BottomBarStyle, backdrop: LayerBac
 /**
  * 胶囊玻璃底栏（底栏与悬浮选择栏共用）。
  *
- * ⚠ **只在玻璃档调用**：`style.isGlass == false` 时调用方应走 M3 `NavigationBar`，
+ * **只在玻璃档调用**：`style.isGlass == false` 时调用方应走 M3 `NavigationBar`，
  * 本函数会画出全零参数（等于只剩阴影的半透明条），那是误用。
  *
- * ⚠ 形状必须是 `CornerBasedShape`（胶囊用的是 `RoundedCornerShape`），
+ * 形状必须是 `CornerBasedShape`（胶囊用的是 `RoundedCornerShape`），
  * 其余形状会让库的 `lens()` 抛 `UnsupportedOperationException`。
  *
  * @param style 玻璃档位；取 [BottomBarStyle.spec] 逐档参数

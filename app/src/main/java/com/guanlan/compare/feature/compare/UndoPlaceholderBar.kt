@@ -34,10 +34,10 @@ import com.guanlan.compare.ui.theme.UndoTipShiftSpec
 import com.guanlan.compare.ui.theme.rememberReducedMotion
 import kotlin.math.roundToInt
 
-/** 槽位高度（规格 §一 几何表 `rowSlot`）：删除前是原行、删除后是矮条，**前后恒定 48dp**。 */
+/** 槽位高度（规格 §一几何表 `rowSlot`）：删除前是原行、删除后是矮条，**前后恒定 48dp**。 */
 internal val UndoPlaceholderSlotHeight = 48.dp
 
-/** 矮条体高度（规格 §一 几何表 `placeholderBar`）：在槽位内居中，上下各留 8dp。 */
+/** 矮条体高度（规格 §一几何表 `placeholderBar`）：在槽位内居中，上下各留 8dp。 */
 internal val UndoPlaceholderBarHeight = 32.dp
 
 /** 原行内容向上平移淡出的幅度（规格 §一「上下平移」）。 */
@@ -97,7 +97,7 @@ internal fun UndoPlaceholderSlot(
     reducedMotion: Boolean = rememberReducedMotion(),
     content: @Composable (interactable: Boolean) -> Unit,
 ) {
-    // ⚠ 两个动画必须**无条件**组合：animateFloatAsState 在首次组合时把 target 当起点，
+    // 两个动画必须**无条件**组合：animateFloatAsState 在首次组合时把 target 当起点，
     // 若按 deleted 条件调用，矮条一出现就是终值，没有任何入场过程。
     val shift by animateFloatAsState(
         targetValue = if (deleted) 1f else 0f,
@@ -177,7 +177,7 @@ internal fun UndoPlaceholderBar(
     Box(
         modifier = modifier
             .height(UndoPlaceholderBarHeight)
-            // ⚠ 必须先 clip 再涂底：否则底部 2dp 进度线（直角、贴满宽）会戳出小圆角——
+            // 必须先 clip 再涂底：否则底部 2dp 进度线（直角、贴满宽）会戳出小圆角——
             // 真机实测「超出了圆角范围」（对照原型 .holder 的 overflow:hidden）。
             .clip(MaterialTheme.shapes.small)
             .background(color = MaterialTheme.colorScheme.primaryContainer),
@@ -195,7 +195,7 @@ internal fun UndoPlaceholderBar(
  * 条底进度线：底色为 `primary` 25% alpha（等价原型 `rgba(103,80,164,.25)`），进度块在
  * [UndoPlaceholderWindowMs] 内线性 0→1 走满。
  *
- * ⚠ 这里的 `tween(UndoPlaceholderWindowMs, LinearEasing)` 是**时长表达**（撤销窗口有多长），
+ * 这里的 `tween(UndoPlaceholderWindowMs, LinearEasing)` 是**时长表达**（撤销窗口有多长），
  * 不是运动 token：
  * 位移/透明度的运动 token 只在 `ui/theme/Motion.kt`（[UndoTipShiftSpec] / [UndoTipFadeSpec]）。
  *
@@ -238,7 +238,7 @@ private fun UndoPlaceholderTrack(
  * M3 的最小触控尺寸在 1.4.0 上只扩触控区、不改布局尺寸（实测语义 bounds 仍是 40dp），
  * 靠它自己兜不住「≥44dp」这条判据，也无法被门读到。
  *
- * ⚠ 未激活分支**绝不能**挂 `clickable(enabled = false)`：那仍是命中路径上的节点，会挡掉下层原行的
+ * 未激活分支**绝不能**挂 `clickable(enabled = false)`：那仍是命中路径上的节点，会挡掉下层原行的
  * ✕/✎。要彻底不参与命中，只能不挂任何 pointer 修饰符。
  *
  * @param enabled 占位是否处于可撤销状态

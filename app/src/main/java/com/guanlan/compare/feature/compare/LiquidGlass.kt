@@ -74,7 +74,7 @@ import com.kyant.backdrop.isRuntimeShaderSupported
  *
  * 两档透出率 **45% : 70%**（差 25 个百分点），与模糊差异叠加，大面积可辨。
  *
- * ## ⚠ 可读性不靠这个值
+ * ## 可读性不靠这个值
  * 卡上文字由**光晕**托底（见 `Type.kt` 的 `withTextHalo`），光晕自己就是文字的直接底色
  * ⇒ 表面色怎么调都不影响文字对比度。故这里可以放心按观感取，不必为可读性让步。
  * （这也是 2026-09-26 那个「玻璃感 vs 可读性无解」被解开的直接收益。）
@@ -127,7 +127,7 @@ internal const val panelCardAlpha = 0.45f
  *   形状全失，与「默认档」在「能否看出后面有视频」这一维度上没有区别，语义塌了。
  * - `LIQUID` **4dp**：官方 Glass Bottom Sheet 取值，细节保留，靠边缘折射出彩。
  *
- * ⚠ **两档的差距是判据不是装饰**。已连续被真机报「两档一样」两轮，值依次是：
+ * **两档的差距是判据不是装饰**。已连续被真机报「两档一样」两轮，值依次是：
  * `8 / 4`（2.0×，且叠了相同取值的卡面模糊把差距淹没）→ `10 / 4`（2.5×，**仍被报「没区别」**）。
  * 根因：**2.5× 的倍数是虚的，人眼看的是绝对差**——`10-4 = 6dp` 的绝对差在整块面板上不够。
  * 现在改成**质性差别**：毛玻璃＝**糊**（10dp，细节不可读）、液态玻璃＝**清**（2dp，细节可见、
@@ -145,10 +145,10 @@ internal val PanelGlassMode.blurRadius: Dp
 /**
  * 面板玻璃液态档的折射作用带（dp）。
  *
- * ## ⚠ 只有**顶边**会真的出现折射带——几何必然，不是参数问题
+ * ## 只有**顶边**会真的出现折射带——几何必然，不是参数问题
  * 手机竖屏下面板是个贴满两侧与底部的 bottom sheet：
  * ```
- *   面板      x 0~390,  y 287~844      ← 左/右/底 三边 = 屏幕边缘
+ *   面板      x 0~390,  y 287~844      ← 左/右/底三边 = 屏幕边缘
  *   录制层(视频) x 12~378, y 64~844
  * ```
  * 折射带要「折射」，必须能从**元素边界之外**采到内容。面板左/右/底三边之外是屏幕外，
@@ -225,7 +225,7 @@ internal val ToolbarGlassMode.blurRadius: Dp
 /**
  * 折射作用带宽度（dp）：**只有距边缘这么宽的范围内做折射**。`DEFAULT`/`FROSTED` 不折射。
  *
- * ⚠ **必须严格小于 `ToolbarCapsuleHeight / 2`（=24dp）**，这是本档的核心几何约束：
+ * **必须严格小于 `ToolbarCapsuleHeight / 2`（=24dp）**，这是本档的核心几何约束：
  * 库的着色器是 `if (-sd >= refractionHeight) return 原样;`，`refractionHeight` 是
  * **「距边缘多少像素内做折射」**，不是「透镜厚度」。一旦它 ≥ 半高，**整个元素都落在折射带内**、
  * 边缘采样被推到元素之外，观感就是「整片被拉糊」= 毛玻璃，而不是「边缘一圈透镜」。
@@ -279,7 +279,7 @@ enum class PanelGlassMode(val label: String) {
     companion object {
         /** 存档读回：未知/缺失一律回落 [OFF]（旧存档没有这个键）。
          *
-         * ⚠ 旧值 `FOLLOW_TOOLBAR`（2026-09-26 当天曾发布过）不再认识 ⇒ 静默回落 `OFF`，
+         * 旧值 `FOLLOW_TOOLBAR`（2026-09-26 当天曾发布过）不再认识 ⇒ 静默回落 `OFF`，
          * 不迁移到具体档位：迁移就等于帮用户做了「面板用哪个档」的选择。
          */
         fun fromStoredValue(value: String?): PanelGlassMode =
@@ -356,7 +356,7 @@ internal fun Modifier.panelGlass(
     shape = { shape },
     effects = {
         vibrancy()
-        // ⚠ 三档必须**逐档**给参数：写成常量会让「毛玻璃」档也做折射、且两档外观完全相同
+        // 三档必须**逐档**给参数：写成常量会让「毛玻璃」档也做折射、且两档外观完全相同
         // （2026-09-26 实现过一版，真机报「跟随工具栏时液态玻璃没有效果」——根因就是这里）。
         blur(mode.blurRadius.toPx())
         lens(mode.refractionBand.toPx(), mode.refractionAmount.toPx())
@@ -405,10 +405,10 @@ internal fun rememberToolbarGlassBackdrop(mode: ToolbarGlassMode): LayerBackdrop
 /**
  * 把视频区容器内容登记为玻璃的采样源。
  *
- * ⚠ **两侧都默认档时必须完全不挂**（不是挂一个惰性实现）：`layerBackdrop` 的实现是
+ * **两侧都默认档时必须完全不挂**（不是挂一个惰性实现）：`layerBackdrop` 的实现是
  * 在 `draw()` 里 `recordLayer { drawContent() }`，只要挂着就每帧录一次视频区。
  *
- * ⚠ 判据必须**合流全部玻璃消费方**（工具栏胶囊 / 控制面板 / 滑块条）：任一处单开玻璃时
+ * 判据必须**合流全部玻璃消费方**（工具栏胶囊 / 控制面板 / 滑块条）：任一处单开玻璃时
  * 若漏判、没挂录制层，那一处就会画出采样不到东西的半透明块（不崩，但效果全丢，真机上一眼难归因）。
  * 门 `LiquidGlassToolbarTest.disabledLayerAttachesNothing` 对这个参数**逐路做反向实验**守这条。
  *
@@ -430,7 +430,7 @@ internal fun Modifier.toolbarGlassLayer(
  * 调用方需保证 `this` 已被 [Modifier.toolbarGlassLayer] 登记过采样源，且**不在**录制容器内部。
  * 形状由库在测量阶段 `clip = true` 施加，内容不会越出圆角，无需调用方再 `clip`。
  *
- * ⚠ `lens()` 的 `band`/`amount` 在**默认档与毛玻璃档都必须为 0**：库在
+ * `lens()` 的 `band`/`amount` 在**默认档与毛玻璃档都必须为 0**：库在
  * `refractionHeight <= 0f || refractionAmount <= 0f` 时直接 return，正好表达「这一档不折射」。
  */
 internal fun Modifier.toolbarGlass(
@@ -496,12 +496,12 @@ private const val SliderDefaultSurfaceAlpha = 0.88f
  * 滑块条（音量条 / 亮度条）观感档：由 `CompareScreen` 在**工作区入口**提供一次，
  * 格内浮层（[PaneVolumePopover]）就地读取。
  *
- * ⚠ 为什么走 CompositionLocal 而不是逐层传参：它要在 `VideoPane` 与 `CroppedVideoPane`
+ * 为什么走 CompositionLocal 而不是逐层传参：它要在 `VideoPane` 与 `CroppedVideoPane`
  * 两条路径的格内浮层处读到，而这两条路径的中间层（`VideoWorkspace` → `SharedComparisonSurface`
  * → 各档 surface）已经各有 20+ 个参数，且都与「显示档位」无关；为只影响视觉的一个档位
  * 再去加宽每一条签名，收益不抵成本（同 `LocalGestureFlashClock` 的取舍）。
  *
- * ⚠ 默认值 `DEFAULT` 是**安全兜底**：直接组合 `VideoPane` 的单测（如 `GestureBrightnessE2ETest`）
+ * 默认值 `DEFAULT` 是**安全兜底**：直接组合 `VideoPane` 的单测（如 `GestureBrightnessE2ETest`）
  * 不必提供它。生产路径必须真的提供 —— 由源码接线门 `SliderGlassWiringTest` 守。
  */
 internal val LocalSliderGlassMode = staticCompositionLocalOf { SliderGlassMode.DEFAULT }

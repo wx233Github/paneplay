@@ -47,7 +47,7 @@ import org.robolectric.annotation.GraphicsMode
  * `./gradlew testDebugUnitTest --tests "*HomeRenderTest*" -Proborazzi.test.record=true`
  * 出图在 `app/build/roborazzi/`。
  *
- * ⚠ 缩略图在这一层必然是占位（Robolectric 没有系统媒体库，`loadThumbnail` 取不到）；
+ * 缩略图在这一层必然是占位（Robolectric 没有系统媒体库，`loadThumbnail` 取不到）；
  * 这里要看的是**版式**：行高、名称截断、副标题、时长角标的位置、网格列数、底栏两档的容器差异、
  * 320dp 与 200% 字阶下的溢出。
  */
@@ -66,7 +66,7 @@ class HomeRenderTest {
     private val sessions = listOf(
         ComparisonSession(
             id = "one",
-            name = "春日影像 对比",
+            name = "春日影像对比",
             updatedAtMs = 1_715_000_000_000L,
             videoUris = emptyList(),
             referenceSource = "video-0",
@@ -102,19 +102,31 @@ class HomeRenderTest {
         return calendar.timeInMillis
     }
 
+    /**
+     * 挂载首页。
+     *
+     * [clockHoldMs] 非空时把 Compose 时钟停住、只推这么多毫秒再拍：动画类场景（例如新增行高亮）
+     * 用 `waitForIdle` 会一路跑到动画结束，拍到的永远是「已经退干净」的那一帧。
+     */
     private fun show(
         fontScale: Float = 1f,
         recent: List<RecentVideo> = recentVideos,
         favorites: List<com.guanlan.compare.session.FavoriteItem> = emptyList(),
         settingsOpen: Boolean = false,
+        folderScope: FolderScopeRequest? = null,
+        clockHoldMs: Long? = null,
+        videoDeleteNotice: com.guanlan.compare.media.library.VideoDeleteNotice? = null,
     ) {
         settingsOpenState = settingsOpen
+        if (clockHoldMs != null) composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
                 VideoCompareTheme {
                     Box(Modifier.fillMaxSize()) {
                         HomeScreen(
+                            folderScope = folderScope,
+                            onDismissFolderScope = {},
                             sessions = sessions,
                             onRestoreRecentSession = {},
                             onRequestSessionDelete = {},
@@ -130,6 +142,10 @@ class HomeRenderTest {
                             favorites = favorites,
                             favoriteCallbacks = testFavoriteCallbacks(),
                             onFavoriteVideos = {},
+                            onDeleteVideos = {},
+                            videoDeleteNotice = videoDeleteNotice,
+                            onUndoVideoDelete = {},
+                            onRenameVideo = { _, _ -> },
                             bottomBarStyle = style,
                             settingsOpen = settingsOpenState,
                             onCloseSettings = {},
@@ -153,7 +169,11 @@ class HomeRenderTest {
                 }
             }
         }
-        composeRule.waitForIdle()
+        if (clockHoldMs != null) {
+            composeRule.mainClock.advanceTimeBy(clockHoldMs)
+        } else {
+            composeRule.waitForIdle()
+        }
     }
 
 
@@ -188,20 +208,18 @@ class HomeRenderTest {
     }
 
     /**
-     * 设置页滑入的**中段**一帧：页面此刻应仍向右偏着、且半透明 —— 证明进场是「滑 + 淡」而不是硬切。
+     * 设置页是**整窗页**：开着时它铺满窗口（底栏照常在上层，见上一张图）。
+     *
+     * 这里拍不到「滑入中段」：宿主的前景位移由 `ValueAnimator` 驱动进度，Robolectric 的
+     * compose 时钟（`mainClock.advanceTimeBy`）推不动它 —— 拍到的永远是"已到位"。动效的两态
+     * 由 `PredictivePageBackHostRenderTest` 直接摆进度来量（`destinationPushesTheBackdropOutWithoutDimmingOrFading`
+     * / `backdropIsDimmedAndShiftedAtMidGesture`），不再靠截图。
      */
     @Test
-    fun homeSettingsSlidesIn() {
+    fun homeSettingsPageCoversTheWholeWindow() {
         library = LibraryUiState(permissionGranted = true, videos = videos)
-        composeRule.mainClock.autoAdvance = false
-        show(settingsOpen = false)
-        settingsOpenState = true
-        composeRule.mainClock.advanceTimeBy(80L)
-        composeRule.onRoot().captureRoboImage("build/roborazzi/home-settings-slide-80ms.png")
-        composeRule.mainClock.advanceTimeBy(1_000L)
-        composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/roborazzi/home-settings-slide-done.png")
+        show(settingsOpen = true)
+        shoot("home-settings-open-390")
     }
 
     /** 库页 ⋮ 菜单：共用件之后的观感（16dp 圆角 + 宽度随内容）。Popup 是独立窗口，单独拍。 */
@@ -224,21 +242,92 @@ class HomeRenderTest {
         shoot("home-display-sheet-390")
     }
 
-    /** 刷新中：标题后面那枚转圈（用户要的「刷新有反馈」）。 */
+    /**
+     * 播放进度画成缩略图里的进度条（三档位置：1/3、接近看完、没看过）。
+     *
+     * 没看过那一行是**对照组**：它不该有任何进度条（否则每格都挂一条空轨道）。
+     */
     @Test
-    fun homeRefreshing() {
-        library = LibraryUiState(permissionGranted = true, videos = videos, refreshing = true)
+    fun homeListWithWatchProgressBars() {
+        library = LibraryUiState(
+            permissionGranted = true,
+            videos = videos,
+            // 进度条受「播放进度」显示项控制（与旧文字项同一个开关），默认集里没有它
+            displayFields = LibraryDisplayField.DEFAULT + LibraryDisplayField.PROGRESS,
+            recentPositions = mapOf(
+                videos[0].uri.toString() to (videos[0].durationMs / 3),
+                videos[1].uri.toString() to (videos[1].durationMs - 5_000L),
+            ),
+        )
         show()
-        shoot("home-refreshing-390")
+        shoot("home-thumb-progress-390")
     }
 
-    /** 最坏组合：320dp + 200% 字阶下转圈不得把标题挤断、也不得推走动作图标。 */
+    /** 最坏组合：320dp + 200% 字阶下进度条不得盖住时长角标、也不得把行撑高。 */
     @Test
     @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
-    fun homeRefreshingAtNarrowAndLargeFont() {
-        library = LibraryUiState(permissionGranted = true, videos = videos, refreshing = true)
+    fun homeListWithWatchProgressBarsAtNarrowAndLargeFont() {
+        library = LibraryUiState(
+            permissionGranted = true,
+            videos = videos,
+            displayFields = LibraryDisplayField.DEFAULT + LibraryDisplayField.PROGRESS,
+            recentPositions = mapOf(videos[0].uri.toString() to (videos[0].durationMs / 3)),
+        )
         show(fontScale = 2f)
-        shoot("home-refreshing-320-font200")
+        shoot("home-thumb-progress-320-font200")
+    }
+
+    /** 新增行高亮：拍在「停住」段（亮起 120ms 之后），用来核「一眼能不能看见」。 */
+    @Test
+    fun homeListWithNewRowsFlash() {
+        library = LibraryUiState(
+            permissionGranted = true,
+            videos = videos,
+            contentRevision = 1,
+            addedUris = setOf(videos[0].uri.toString(), videos[1].uri.toString()),
+        )
+        show(clockHoldMs = 300L)
+        shoot("home-new-rows-flash-390")
+    }
+
+    /** 最坏组合：320dp + 200% 字阶下同一个高亮不得盖住片名与时长角标。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
+    fun homeListWithNewRowsFlashAtNarrowAndLargeFont() {
+        library = LibraryUiState(
+            permissionGranted = true,
+            videos = videos,
+            contentRevision = 1,
+            addedUris = setOf(videos[0].uri.toString(), videos[1].uri.toString()),
+        )
+        show(fontScale = 2f, clockHoldMs = 300L)
+        shoot("home-new-rows-flash-320-font200")
+    }
+
+    /** 删除确认后的那一屏：行已经消失，底部挂着「已删除 N 个视频 · 撤销」。 */
+    @Test
+    fun homeListAfterDeletingVideos() {
+        library = LibraryUiState(
+            permissionGranted = true,
+            // 两行已经在确认那一刻被乐观移除了（列表上只剩三条）
+            videos = videos.drop(2),
+        )
+        show(
+            videoDeleteNotice = com.guanlan.compare.media.library.VideoDeleteNotice(count = 2, token = 1),
+        )
+        shoot("home-delete-undo-390")
+    }
+
+    /** 最坏组合：320dp + 200% 字阶 + 两位数条数，「撤销」不许被挤掉或换行顶高提示条。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
+    fun homeDeleteUndoAtNarrowAndLargeFont() {
+        library = LibraryUiState(permissionGranted = true, videos = videos.drop(2))
+        show(
+            fontScale = 2f,
+            videoDeleteNotice = com.guanlan.compare.media.library.VideoDeleteNotice(count = 12, token = 1),
+        )
+        shoot("home-delete-undo-320-font200")
     }
 
     /** 打开「帧率」显示项后的行（整档写 24fps、非整档写 23.98fps）。 */
@@ -284,15 +373,112 @@ class HomeRenderTest {
             VideoCompareTheme {
                 FolderScopePage(
                     kind = FolderScopeKind.EXCLUDED,
-                    predictiveBackEnabled = false,
                     videos = videos,
                     selected = emptySet(),
                     onSelectionChange = {},
-                    onDismiss = {},
+                    onHint = {},
+                    onCloseAnimated = {},
                 )
             }
         }
         shoot("home-scope-excluded-390")
+    }
+
+    /** 范围页**新头部**（S4 条带 + 顶栏 ✕）在有勾选时的排布：状态文字与折叠键同占一行。 */
+    @Test
+    fun folderScopeHeaderWithSelection() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        style = BottomBarStyle.MD3
+        show(
+            folderScope = FolderScopeRequest(
+                kind = FolderScopeKind.INCLUDED,
+                videos = videos,
+                selected = setOf("Download"),
+                onSelectionChange = {},
+            ),
+        )
+        shoot("home-scope-header-390")
+    }
+
+    /** 同一屏的最坏文字组合：320dp + 200% 字阶（状态文字、折叠键、✕ 都不得溢出或换行）。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
+    fun folderScopeHeaderAtNarrowAndLargeFont() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        style = BottomBarStyle.MD3
+        show(
+            fontScale = 2f,
+            folderScope = FolderScopeRequest(
+                kind = FolderScopeKind.INCLUDED,
+                videos = videos,
+                selected = setOf("Download"),
+                onSelectionChange = {},
+            ),
+        )
+        shoot("home-scope-header-320-font200")
+    }
+
+    /**
+     * **真实层栈**：设置页开着、范围页叠在它之上（用户 2026-10-28 报障的那一幕）。
+     *
+     * 要看的三件事：①范围页铺满整窗（底边到窗口底、不再是一块停在底栏上方的卡片）；
+     * ②底栏仍画在最上层且可见；③范围页里显示的是 scope 自己的目录树（不是被盖住的 tab 内容）。
+     *
+     * 只能用默认档底栏：玻璃档要编译 AGSL 着色器，Robolectric 的 NATIVE 图形不支持
+     * （实测 `'color' is not a valid layout qualifier` / `cannot swizzle value of type 'shader'`）。
+     * 玻璃"采样到哪一层"因此只能真机核 —— 代码侧由 `PredictiveBackCoverageTest` 判
+     * 「采样层包住所有页面层、底栏在采样层之外」。
+     */
+    @Test
+    fun settingsWithFolderScopeOnTop() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        style = BottomBarStyle.MD3
+        show(
+            settingsOpen = true,
+            folderScope = FolderScopeRequest(
+                kind = FolderScopeKind.EXCLUDED,
+                videos = videos,
+                selected = emptySet(),
+                onSelectionChange = {},
+            ),
+        )
+        shoot("home-scope-over-settings-390")
+    }
+
+    /** 同一层栈的最坏文字组合：320dp + 200% 字阶（标题/tagline/行文本都不得溢出或错行）。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
+    fun settingsWithFolderScopeAtNarrowAndLargeFont() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        style = BottomBarStyle.MD3
+        show(
+            fontScale = 2f,
+            settingsOpen = true,
+            folderScope = FolderScopeRequest(
+                kind = FolderScopeKind.EXCLUDED,
+                videos = videos,
+                selected = setOf("Download"),
+                onSelectionChange = {},
+            ),
+        )
+        shoot("home-scope-over-settings-320-font200")
+    }
+
+    /** 同一层栈的另一种勾选状态（「已选 N 个目录 + 清除可用」的行排版）。 */
+    @Test
+    fun settingsWithFolderScopeOnTopIncluded() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        style = BottomBarStyle.MD3
+        show(
+            settingsOpen = true,
+            folderScope = FolderScopeRequest(
+                kind = FolderScopeKind.INCLUDED,
+                videos = videos,
+                selected = setOf("Download"),
+                onSelectionChange = {},
+            ),
+        )
+        shoot("home-scope-over-settings-included-390")
     }
 
     /** 树形目录：展开两级后的缩进与层级读数。 */
@@ -322,7 +508,7 @@ class HomeRenderTest {
     /**
      * 390dp + **MD3** 底栏。
      *
-     * ⚠ 两档**胶囊玻璃**底栏在本通道里出不了图，且这是平台限制而不是本页的缺陷：
+     * 两档**胶囊玻璃**底栏在本通道里出不了图，且这是平台限制而不是本页的缺陷：
      * `backdrop` 库的 AGSL 着色器在 Robolectric 下编译不过（实测报
      * `IllegalArgumentException: error: 4: 'color' is not a valid layout qualifier`），
      * 与 `docs/rules-ui.md`「离线出图看不到真折射」记的是同一条。
@@ -440,6 +626,65 @@ class HomeRenderTest {
         shoot("home-history-390")
     }
 
+    /**
+     * 历史页里「文件已经不在了」那条：占位与收藏页同一套（44dp 影片图标居中），副标题直接说原因。
+     *
+     * 同时放一条**还在**的记录做对照 —— 两行除了占位与副标题，其余（行高、⋮、时间）该一模一样。
+     * 改前这一页的占位是「场记板 `fillMaxSize()` 铺满整块」，与收藏页的 24dp 星形差一圈，用户报「没统一」。
+     */
+    @Test
+    fun homeHistoryRowWhoseFileIsGone() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        show(
+            recent = listOf(
+                RecentVideo(
+                    "content://media/external/video/media/1",
+                    "春日影像_最终版_4K60.mp4",
+                    1_715_000_000_000L,
+                    1_562_000L,
+                    640_000L,
+                ),
+                RecentVideo(
+                    "content://media/external/video/media/9999",
+                    "已经删掉的片子.mp4",
+                    1_714_000_000_000L,
+                    0L,
+                    -1L,
+                ),
+            ),
+        )
+        clickBottomBarTab("历史")
+        shoot("home-history-lost-390")
+    }
+
+    /** 同上，最坏组合（320dp + 200%）：占位块不被文字挤变形、副标题「找不到该文件 · …」不断在奇怪处。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
+    fun homeHistoryRowWhoseFileIsGoneAtNarrowAndLargeFont() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        show(
+            fontScale = 2f,
+            recent = listOf(
+                RecentVideo(
+                    "content://media/external/video/media/1",
+                    "春日影像_最终版_4K60.mp4",
+                    1_715_000_000_000L,
+                    1_562_000L,
+                    640_000L,
+                ),
+                RecentVideo(
+                    "content://media/external/video/media/9999",
+                    "已经删掉的片子.mp4",
+                    1_714_000_000_000L,
+                    0L,
+                    -1L,
+                ),
+            ),
+        )
+        clickBottomBarTab("历史")
+        shoot("home-history-lost-320-font200")
+    }
+
     /** 同一页的**对比会话**栏（点顶部胶囊切过去）。 */
     @Test
     fun homeHistorySessionsSection() {
@@ -451,6 +696,49 @@ class HomeRenderTest {
         composeRule.waitForIdle()
         shoot("home-history-sessions-390")
     }
+
+    /**
+     * 收藏页的**最坏文字组合**：320dp + 200% 字阶，行里同时有收藏夹、找得到的视频、失联视频。
+     *
+     * 看三件事：失联行与其它行的文字在同一条竖线、副标题「N 个视频」不被截成省略号、
+     * 顶栏搜索/＋ 两枚图标不挤掉标题。
+     */
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
+    fun homeFavoritesAtNarrowAndLargeFont() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        style = BottomBarStyle.MD3
+        show(fontScale = 2f, favorites = favoritesSample())
+        composeRule.onNodeWithText("收藏").performClick()
+        composeRule.waitForIdle()
+        shoot("home-favorites-320-font200")
+    }
+
+    /** 收藏页的搜索态：图标在顶栏右侧，输入后只留下命中的那一行。 */
+    @Test
+    fun homeFavoritesSearchFiltersRows() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        style = BottomBarStyle.MD3
+        show(favorites = favoritesSample())
+        composeRule.onNodeWithText("收藏").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("搜索收藏").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("搜索视频名或文件夹").performTextInput("删掉")
+        composeRule.waitForIdle()
+        shoot("home-favorites-search-390")
+    }
+
+    /** 收藏页的三态样张：收藏夹 / 找得到的视频 / 失联视频。 */
+    private fun favoritesSample() = listOf(
+        testFavoriteItem(id = 1, title = "动画", kind = FavoriteKind.FOLDER),
+        testFavoriteItem(
+            id = 2,
+            title = videos.first().displayName,
+            targetKey = "content://media/external/video/media/${videos.first().id}",
+        ),
+        testFavoriteItem(id = 3, title = "已经删掉的片子.mp4", targetKey = "/gone/gone.mp4"),
+    )
 
     /** 「历史播放」页在播放记录为空时：**画自己的空态**（改前是什么都不画）。 */
     @Test
@@ -494,6 +782,57 @@ class HomeRenderTest {
         composeRule.onNodeWithText("收藏").performClick()
         composeRule.waitForIdle()
         shoot("home-favorites-390")
+    }
+
+    /**
+     * 收藏夹页（页面级目的地）：自带顶栏「← + 夹名」、标题随层一起滑 = 乙方案的样子。
+     *
+     * 为什么要出图：这一页的顶栏是**新加的**（原来夹内没有自己的标题栏，靠页内面包屑），
+     * 320dp + 200% 下夹名会不会把返回箭头挤掉，只能看图。
+     */
+    @Test
+    fun homeFavoritesFolderPage() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        show(
+            favorites = listOf(
+                testFavoriteItem(id = 1, title = "动画", kind = FavoriteKind.FOLDER),
+                testFavoriteItem(
+                    id = 2,
+                    title = videos.first().displayName,
+                    parentId = 1,
+                    targetKey = "content://media/external/video/media/${videos.first().id}",
+                ),
+            ),
+        )
+        composeRule.onNodeWithText("收藏").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("动画").performClick()
+        composeRule.waitForIdle()
+        shoot("home-favorites-folder-390")
+    }
+
+    /** 收藏夹页在最坏组合（320dp + 200%）：夹名与返回箭头必须还在一行里。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
+    fun homeFavoritesFolderPageAtNarrowAndLargeFont() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        show(
+            fontScale = 2f,
+            favorites = listOf(
+                testFavoriteItem(id = 1, title = "动画剧集合集", kind = FavoriteKind.FOLDER),
+                testFavoriteItem(
+                    id = 2,
+                    title = videos.first().displayName,
+                    parentId = 1,
+                    targetKey = "content://media/external/video/media/${videos.first().id}",
+                ),
+            ),
+        )
+        composeRule.onNodeWithText("收藏").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("动画剧集合集").performClick()
+        composeRule.waitForIdle()
+        shoot("home-favorites-folder-320-font200")
     }
 
     /**
@@ -579,5 +918,47 @@ class HomeRenderTest {
         composeRule.mainClock.advanceTimeBy(1_000L)
         composeRule.waitForIdle()
         shoot("home-folder-content-320-font200")
+    }
+
+    /** 选择态 ⋮ 菜单：删除 / 重命名两个入口（用户 2026-10-30 要求加进菜单）。 */
+    @Test
+    fun homeSelectionMenu() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        show()
+        composeRule.onNodeWithText("春日影像_最终版_4K60.mp4").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("更多操作").performClick()
+        composeRule.waitForIdle()
+        shoot("home-selection-menu-390")
+    }
+
+    /** 320dp + 200% 字阶：菜单项「删除 1 个项目」在最坏组合下不能截成两行。 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
+    fun homeSelectionMenuFont200Narrow() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        show(fontScale = 2f)
+        composeRule.onNodeWithText("春日影像_最终版_4K60.mp4").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("更多操作").performClick()
+        composeRule.waitForIdle()
+        shoot("home-selection-menu-320-font200")
+    }
+
+    /** 删除确认框（M3）：数量进标题、正文写明不可恢复、确认按钮红字。 */
+    @Test
+    fun deleteVideosDialog() {
+        composeRule.setContent {
+            VideoCompareTheme {
+                Box(Modifier.fillMaxSize()) {
+                    DeleteVideosDialog(
+                        videos = videos.take(2),
+                        onDismiss = {},
+                        onConfirm = {},
+                    )
+                }
+            }
+        }
+        shoot("home-delete-dialog-390")
     }
 }

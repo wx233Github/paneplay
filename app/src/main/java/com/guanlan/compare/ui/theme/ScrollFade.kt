@@ -30,10 +30,10 @@ internal val ScrollFadeWidth = 28.dp
  *    观感是「图标被竖向截断」，而不是渐渐淡出。
  *
  * `DstOut` 是真正把内容擦成透明、露出下层（卡片或玻璃底色），渐变末端无台阶。
- * ⚠ 擦除量只取决于渐变的 alpha，所以掩码色**必须用 `Color.Black`**，不能用主题底色——
+ * 擦除量只取决于渐变的 alpha，所以掩码色**必须用 `Color.Black`**，不能用主题底色——
  * 用底色时，若下层本身带 alpha，擦除会跟着变浅、渐隐失效。
  *
- * ⚠ 必须与内容处在**同一个离屏图层**里才生效（见 [ScrollFadeBox] 与 `CompareScreen` 工具栏的
+ * 必须与内容处在**同一个离屏图层**里才生效（见 [ScrollFadeBox] 与 `CompareScreen` 工具栏的
  * `CompositingStrategy.Offscreen`）：否则 `DstOut` 会连带擦掉容器自己的底色。
  */
 internal fun Modifier.scrollFadeMask(brush: Brush): Modifier =
@@ -47,11 +47,11 @@ internal fun Modifier.scrollFadeMask(brush: Brush): Modifier =
  * **为什么左右都要**：只做右侧时，滑到中间状态左侧同样有内容被硬切一半，
  * 观感是「第一个胶囊被截断」而不是「还能往左滑」（真机报障口径）。
  *
- * ⚠ `content` 收到的是**要挂到可滚动内容自身**的 Modifier（已含 `fillMaxWidth` +
+ * `content` 收到的是**要挂到可滚动内容自身**的 Modifier（已含 `fillMaxWidth` +
  * `horizontalScroll`），调用侧只需把它交给内部的 `Row`/`ChoiceBlockGroup` 等容器；
- * 🚫 不要在外层再包一层 `horizontalScroll`（嵌套滚动会让渐隐判断失效）。
+ * 不要在外层再包一层 `horizontalScroll`（嵌套滚动会让渐隐判断失效）。
  *
- * ⚠ 渐隐带用**固定高度**（`fadeHeight`）而不是 `fillMaxHeight`：本组件常被放进
+ * 渐隐带用**固定高度**（`fadeHeight`）而不是 `fillMaxHeight`：本组件常被放进
  * `verticalScroll` 的容器里（约束 `maxHeight = Infinity`），`fillMaxHeight` 会取到无限高
  * 而把整段撑开——工具栏那处踩过同类坑（见 `CompareScreen` 渐隐层注释）。
  */

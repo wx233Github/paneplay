@@ -35,7 +35,7 @@ class ActiveSourceSetTest {
      *
      * 必须也剥块注释：KDoc 里常引用被禁写法作为反例说明（本仓 `activeSourceIds` 的
      * 注释就写了「禁止在别处写 players.take(...)」），不剥会把说明当违规。
-     * 🚫 不用正则整体剥块注释（块注释起始符出现在字符串里会误吞后续内容）；逐行判配对。
+     * 不用正则整体剥块注释（块注释起始符出现在字符串里会误吞后续内容）；逐行判配对。
      */
     private fun offenders(pattern: Regex, allowMarker: String): List<String> {
         val hits = mutableListOf<String>()

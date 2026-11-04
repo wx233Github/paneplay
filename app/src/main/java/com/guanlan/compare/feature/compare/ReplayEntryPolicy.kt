@@ -10,7 +10,7 @@ package com.guanlan.compare.feature.compare
  * 这个状态并进可见性判据。
  *
  * 与工具栏「自动重播」（autoReplay）的关系：开启时播完会自动回片头、没有停留态，
- * 此时🚫 不得显示重播钮——否则循环播放中画面会常挂一枚永远点不到的按钮。
+ * 此时不得显示重播钮——否则循环播放中画面会常挂一枚永远点不到的按钮。
  */
 object ReplayEntryPolicy {
 
@@ -30,7 +30,7 @@ object ReplayEntryPolicy {
      * （`activePlayers.all { STATE_ENDED }`）——否则会出现
      * 「按钮说重播、点下去却走起播」或反过来的错配。
      *
-     * ⚠ `anySourcePlaying` 优先：播完态由位置循环汇聚，与播放态之间存在一拍延迟，
+     * `anySourcePlaying` 优先：播完态由位置循环汇聚，与播放态之间存在一拍延迟，
      * 两值理论上短暂同真（例如刚点重播那一拍）。此时按「在播」显示（暂停），
      * 否则按钮会在一瞬间说「重播全部」而实际已经在播。
      */

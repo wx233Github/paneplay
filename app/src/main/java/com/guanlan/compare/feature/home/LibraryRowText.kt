@@ -7,7 +7,8 @@ import com.guanlan.compare.ui.format.DisplayFormat
 /**
  * 列表行的副标题 = 按**用户开的显示项**拼出来的那串小字。
  *
- * 纯函数（可门）：不碰 Compose、不查库，进度由调用方从最近播放记录里取好传进来。
+ * 纯函数（可门）：不碰 Compose、不查库；帧率由调用方读好传进来（播放进度不在这里，见
+ * [thumbnailProgressFraction] 与 `LibraryVideoThumbnail` 的进度条）。
  *
  * 拼接顺序固定（不随集合的迭代顺序变），否则同一设置在不同机型上会排出不同的副标题 —— 
  * `Set` 的迭代顺序是插入序，而插入序取决于用户点开关的先后。
@@ -15,14 +16,16 @@ import com.guanlan.compare.ui.format.DisplayFormat
  * 全为空（用户把副标题相关的项全关了）时返回 `null`，调用方据此**整行不画**，
  * 而不是画一行空的 `Text`（空 Text 会占一行高度，行高忽高忽低）。
  *
- * @param progressMs 最近播放位置；`null` 或 ≤0 表示没看过，此时 [LibraryDisplayField.PROGRESS] 不出一项。
  * @param frameRate 帧率；`null` = 读不到，此时 [LibraryDisplayField.FRAME_RATE] 不出一项
  *   （与「播放进度」同一口径：拿不到的数据不出空位）。
+ *
+ * 「播放进度」不再进副标题（2026-11-02 用户拍板）：它改画在缩略图里的进度条上
+ * （见 [thumbnailProgressFraction] 与 `LibraryVideoThumbnail`）。网格格本来不画副标题，
+ * 写成文字时这一项在网格布局下等于失效。
  */
 internal fun libraryRowSubtitle(
     video: LibraryVideo,
     fields: Set<LibraryDisplayField>,
-    progressMs: Long? = null,
     frameRate: Float? = null,
 ): String? {
     val parts = buildList {
@@ -37,9 +40,19 @@ internal fun libraryRowSubtitle(
         if (LibraryDisplayField.PATH in fields) {
             add(video.folderPath.ifEmpty { LibraryFolderPath.ROOT_NAME })
         }
-        if (LibraryDisplayField.PROGRESS in fields) progressText(progressMs, video.durationMs)?.let(::add)
     }
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+/**
+ * 缩略图进度条的比例（0..1）；没看过或时长不可用返回 `null` → 不画条。
+ *
+ * 口径与旧的「已看 mm:ss / mm:ss」一致：`progressMs` 为 `null`/≤0 表示没看过；
+ * `durationMs` 读不到（≤0）时无从算比例，也不画（而不是画一条满格骗人）。
+ */
+internal fun thumbnailProgressFraction(progressMs: Long?, durationMs: Long): Float? {
+    if (progressMs == null || progressMs <= 0L || durationMs <= 0L) return null
+    return (progressMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
 }
 
 /**
@@ -53,14 +66,6 @@ internal fun frameRateText(frameRate: Float?): String? {
     if (frameRate == null || !frameRate.isFinite() || frameRate <= 0f) return null
     val text = String.format(java.util.Locale.US, "%.2f", frameRate).trimEnd('0').trimEnd('.')
     return "${text}fps"
-}
-
-/** 「已看 mm:ss / mm:ss」；缺时长时只报「已看 mm:ss」。 */
-private fun progressText(progressMs: Long?, durationMs: Long): String? {
-    if (progressMs == null || progressMs <= 0L) return null
-    val seen = DisplayFormat.duration(progressMs) ?: return null
-    val total = DisplayFormat.duration(durationMs)
-    return if (total == null) "已看 $seen" else "已看 $seen / $total"
 }
 
 /** 扩展名大写（`movie.mp4` → `MP4`）。无扩展名（没有点、或以点结尾）时返回 null。 */

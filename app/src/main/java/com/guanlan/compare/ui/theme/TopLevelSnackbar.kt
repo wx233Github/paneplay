@@ -61,6 +61,22 @@ internal suspend fun androidx.compose.material3.SnackbarHostState.showReplacing(
     showSnackbar(message, duration = duration)
 }
 
+/**
+ * 带动作的「顶掉上一条」提示（删除撤销用）：同样先 `dismiss` 掉在显示的那条。
+ *
+ * 为什么单独一个：动作型提示要传 `actionLabel` + `Indefinite`，与 [showReplacing] 的两种用法
+ * 混在一起会变成「默认参数满天飞」；两处都还是只调一次 `showSnackbar`，业务侧一律走这两个 helper。
+ */
+internal suspend fun androidx.compose.material3.SnackbarHostState.showActionReplacing(
+    message: String,
+    actionLabel: String,
+    duration: androidx.compose.material3.SnackbarDuration =
+        androidx.compose.material3.SnackbarDuration.Indefinite,
+): androidx.compose.material3.SnackbarResult {
+    currentSnackbarData?.dismiss()
+    return showSnackbar(message = message, actionLabel = actionLabel, duration = duration)
+}
+
 @Composable
 fun TopLevelSnackbarHost(hostState: SnackbarHostState, bottomOffset: Dp = 24.dp) {
     val snackbarData = hostState.currentSnackbarData
@@ -127,7 +143,7 @@ private class LastSnackbar {
  * 底 `primaryContainer` + 字 `onPrimaryContainer` + 动作 `primary`，与行内「撤销占位条」同色系，
  * 一眼能认出是「撤销/恢复类」提示。
  *
- * ⚠ **不再用 `inverseSurface`**：浅色主题下它是近黑大块，撞项目「禁止巨大黑色胶囊」的既有禁令；
+ * **不再用 `inverseSurface`**：浅色主题下它是近黑大块，撞项目「禁止巨大黑色胶囊」的既有禁令；
  * 高度由 M3 `Snackbar` 单行 48dp 决定，故文案须保持一行（超长文案会换行并把高度顶到 68dp）。
  */
 @Composable

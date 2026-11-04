@@ -57,7 +57,7 @@ class VideoReorderSurfaceStabilityTest {
         Player::class.java.classLoader,
         arrayOf(Player::class.java),
     ) { proxy, method, args ->
-        // ⚠ 装置坑：代理会拦下 Object 三方法。漏掉 equals/hashCode 会让每个假 player
+        // 装置坑：代理会拦下 Object 三方法。漏掉 equals/hashCode 会让每个假 player
         // 与任何对象都不相等（equals 落到 `returnType == Boolean -> false`），
         // 于是「表面绑着正确的 player」这条判据在**初始态**就报错，看起来像实现坏了。
         when (method.name) {

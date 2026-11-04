@@ -46,7 +46,7 @@ object LoopRecordingPolicy {
     /**
      * 录制会话是否进行中（含离场中）——三键区是否参与组合、进度带是否可见的依据。
      *
-     * ⚠ 用途要跟 [isInteractive] 分清：本函数答的是「录制的视觉还在不在」，
+     * 用途要跟 [isInteractive] 分清：本函数答的是「录制的视觉还在不在」，
      * 不答「现在能不能打点」。
      */
     fun isSessionActive(phase: LoopRecordingPhase): Boolean = phase != LoopRecordingPhase.IDLE

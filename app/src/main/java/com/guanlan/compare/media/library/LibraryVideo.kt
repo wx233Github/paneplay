@@ -48,7 +48,7 @@ data class LibraryVideo(
      *    结果进 `LibraryFrameRateCache`，同一 URI 只付一次）。这是「列表页不得逐项跑 `MediaExtractor`」
      *    的**唯一例外**，且只在用户打开「帧率」显示项时发生。
      *
-     * ⚠ 它**不落盘**（不在 `LibraryVideoCodec` 里）：缓存播种那一瞬不显示帧率无妨，查询回来就有；
+     * 它**不落盘**（不在 `LibraryVideoCodec` 里）：缓存播种那一瞬不显示帧率无妨，查询回来就有；
      * 为一次查询就能补回的字段改缓存格式不划算。
      */
     val frameRate: Float? = null,

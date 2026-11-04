@@ -446,7 +446,7 @@ class InspectionPageLayoutTest {
             blocks.size,
         )
         assertEquals(
-            "两帧必须同尺度（整层等比缩小）：黑块宽度 上=${blocks[0].third} 下=${blocks[1].third}",
+            "两帧必须同尺度（整层等比缩小）：黑块宽度上=${blocks[0].third} 下=${blocks[1].third}",
             blocks[0].third.toFloat(),
             blocks[1].third.toFloat(),
             3f,
@@ -807,7 +807,7 @@ class InspectionPageLayoutTest {
             abs(target.height - target.width * 16f / 9f) <= 2f || target.bottom >= root.bottom - 1f,
         )
         // 像素判据（语义 bounds 会被视口裁切，单靠它分不出「完整」与「只剩一条」）：
-        // 两帧各画一个纯黑块。⚠ 只认**高度 ≥20 行**的实心块：参考帧是「16:9 内容贴进 9:16 画布」的
+        // 两帧各画一个纯黑块。 只认**高度 ≥20 行**的实心块：参考帧是「16:9 内容贴进 9:16 画布」的
         // 位图，`ContentScale.Crop` 后上下各露出约 1 像素的画布黑边——2026-10-02 去掉琥珀外框后
         // 那一行不再被盖住，按「行数聚类」会多出一个 1 像素的簇（曾因此误红一次）。
         val marks = blackBlocks().filter { it.second - it.first >= 20 }
@@ -909,7 +909,7 @@ class InspectionPageLayoutTest {
         )
         val after = blackPixelCount()
         assertTrue(
-            "捏合后可见的对比层必须真的变了（黑块像素 前 $before / 后 $after）——" +
+            "捏合后可见的对比层必须真的变了（黑块像素前 $before / 后 $after）——" +
                 "缩放图层挂在被盖住的视频表面上时，被放大的那层看不见，这两个数逐字节相同",
             kotlin.math.abs(after - before) > before / 100,
         )
@@ -1096,7 +1096,7 @@ class InspectionPageLayoutTest {
         )
 
         // 点空白处（页面下方的空背景，页面上没有任何可点元素）→ 必须退出编辑态。
-        // ⚠ 不点画面区：那里有视频表面，点击会被它吃掉，验不到本页的取消逻辑
+        // 不点画面区：那里有视频表面，点击会被它吃掉，验不到本页的取消逻辑
         composeRule.onRoot().performTouchInput { click(Offset(400f, 3000f)) }
         composeRule.waitForIdle()
         assertEquals(

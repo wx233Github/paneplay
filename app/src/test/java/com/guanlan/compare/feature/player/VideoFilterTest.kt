@@ -22,7 +22,7 @@ import java.io.File
  * 照直觉把 1.0 传给 `Contrast` 会得到一个「对比拉到爆」的画面，而且**不报错** ——
  * 所以这里除了行为断言，还扫一眼那行换算是否还在。
  *
- * ⚠ 必须挂 Robolectric：`Brightness`/`Contrast` 的构造会碰 `android.opengl.Matrix`，
+ * 必须挂 Robolectric：`Brightness`/`Contrast` 的构造会碰 `android.opengl.Matrix`，
  * 裸 JUnit 下它是 stub（`Method setIdentityM ... not mocked`）。
  */
 @RunWith(RobolectricTestRunner::class)

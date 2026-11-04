@@ -14,14 +14,17 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * 刷新动效与指示器时长的机器判据（顶栏转圈 / 刷新完内容淡入 / 转圈最短可见）。
+ * 刷新反馈与指示器时长的机器判据（顶栏转圈 / 新增行高亮 / 骨架交接淡入）。
  *
- * 为什么必须有：用户要的是「刷新有反馈」这件事的**观感**，源码扫描判不出来 ——
- * 写了 `Animatable` 却直接 `snapTo(1f)` 与根本没动画，在源码上长得一模一样。
- * 判据拆成四件能判的事：①受控时钟下取中段必须落在起点与 1 之间（瞬移会正好是 1）；
- * ②起点必须**高于 0**（整块归零 = 先消失一帧再出现，真机读成"闪一下"）；
+ * 为什么必须有：用户要的是这一串反馈的**观感**，源码扫描判不出来 —— 写了 `Animatable` 却直接
+ * `snapTo` 与根本没动画，在源码上长得一模一样。判据拆成四件能判的事：
+ * ①受控时钟下取中段必须落在两端之间（瞬移会正好是端点）；
+ * ②时长必须落在窗口里（「亮一下」不能短到看不见，也不能长到像选中态）；
  * ③减动效必须当帧到位（项目纪律：减动效一律 snap）；
  * ④转圈最短可见时长：快查询要补、慢查询不补。
+ *
+ * 2026-10-30 用户拍板方案 D：**整层内容淡入撤掉**（那正是「刷新完闪一下」的现场），
+ * 反馈改成「新增行亮一下 600ms」，另给「骨架 → 内容」补 160ms 交接淡入。
  */
 @RunWith(RobolectricTestRunner::class)
 class RefreshMotionTest {
@@ -29,75 +32,111 @@ class RefreshMotionTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** 刷新完成后内容必须**逐帧**淡入，而不是直接出现。 */
+    /**
+     * 高亮是一支**线性时钟**（0 → 1）＋一个纯形状函数：时钟必须真的逐帧推进，
+     * 形状由 [newRowFlashAlpha] 决定（亮起 → 停住 → 退）。
+     *
+     * 拆成两支的理由：动画曲线里写 keyframes 只能靠肉眼核「停住了多久」，
+     * 而纯函数能被机器按读数判（`0.3` 必须是满强度、端点必须是 0）。
+     */
     @Test
-    fun contentFadesInInsteadOfSnapping() {
+    fun newRowFlashRunsAClockWhoseShapeHoldsThenFades() {
         composeRule.mainClock.autoAdvance = false
-        lateinit var alpha: Animatable<Float, AnimationVector1D>
+        lateinit var clock: Animatable<Float, AnimationVector1D>
         composeRule.setContent {
-            val a = remember { Animatable(1f) }
-            alpha = a
-            LaunchedEffect(Unit) { refreshContentFadeIn(a, RefreshContentFadeSpec) }
+            val a = remember { Animatable(0f) }
+            clock = a
+            LaunchedEffect(Unit) {
+                a.snapTo(0f)
+                a.animateTo(1f, NewRowFlashSpec)
+            }
         }
-        // 300ms 的规格，取 90ms 作中段
-        composeRule.mainClock.advanceTimeBy(90L)
-        val mid = alpha.value
+        composeRule.mainClock.advanceTimeBy(600L)
+        val mid = clock.value
         assertTrue(
-            "内容必须从起点**逐帧**拉起来：90ms 时应落在起点与 1 之间（实测 $mid；瞬移会正好是 1）",
-            mid > RefreshContentFadeFrom && mid < 0.99f,
+            "时钟必须逐帧推进：600ms 时应落在 0 与 1 之间（实测 $mid；snap 会正好是 1）",
+            mid > 0.05f && mid < 0.95f,
         )
         composeRule.mainClock.advanceTimeBy(2_000L)
-        assertEquals("最终必须完全不透明", 1f, alpha.value, 0.001f)
+        assertEquals("时钟最终要走到 1（形状函数在 1 处返回 0，于是这一层不再画）", 1f, clock.value, 0.001f)
+    }
+
+    /** 形状：0 → 亮起 → 停在满强度 → 退掉 → 0。 */
+    @Test
+    fun newRowFlashShapeRisesHoldsThenFades() {
+        assertEquals("还没开始（0）什么都不画", 0f, newRowFlashAlpha(0f), 0.001f)
+        assertEquals("亮起段中点必须是一半强度", 0.5f, newRowFlashAlpha(0.05f), 0.01f)
+        assertEquals("亮起结束即满强度", 1f, newRowFlashAlpha(0.1f), 0.01f)
+        assertEquals("停住段开头仍是满强度", 1f, newRowFlashAlpha(0.3f), 0.001f)
+        assertEquals("停住段末尾仍是满强度", 1f, newRowFlashAlpha(0.6f), 0.001f)
+        assertEquals("退场段中点是一半强度", 0.5f, newRowFlashAlpha(0.8f), 0.01f)
+        assertEquals("结束（1）必须完全退掉", 0f, newRowFlashAlpha(1f), 0.001f)
+        assertEquals("越界（>1）也不许残留", 0f, newRowFlashAlpha(1.4f), 0.001f)
     }
 
     /**
-     * 淡入**不能从 0 起**：整块归零会先让列表消失一帧，观感是「闪一下再出现」
-     * （用户 2026-10-18 报「整个视频列表直接闪了一下」）。起点改成 0.15 之后，
-     * 第一帧就该在 0.15 附近，而不是 0。
+     * 「亮一下」的时长窗口：短于 900ms 用户真机报「太快、看不见」；长于 1800ms 就会被读成
+     * 「选中态底色」，而不是「刚多了几行」。
      */
     @Test
-    fun contentFadeStartsAboveZero() {
-        composeRule.mainClock.autoAdvance = false
-        lateinit var alpha: Animatable<Float, AnimationVector1D>
-        composeRule.setContent {
-            val a = remember { Animatable(1f) }
-            alpha = a
-            LaunchedEffect(Unit) { refreshContentFadeIn(a, RefreshContentFadeSpec) }
-        }
-        composeRule.mainClock.advanceTimeByFrame()
-        // ⚠ 判据用**字面量下限**而不是 `RefreshContentFadeFrom`：拿常量自己比自己时，
-        // 把常量改成 0 这条照样绿（反向实验实测）。0.1 是「明显不是从全透明起」的下限。
-        assertTrue(
-            "淡入起点必须高于 0（实测第一帧 ${alpha.value}；整块归零会先让列表消失一帧 = 闪一下）",
-            alpha.value >= 0.1f,
-        )
-        assertTrue(
-            "起点也不能高到看不出淡入（实测 ${alpha.value}）",
-            alpha.value < 0.5f,
+    fun newRowFlashStaysInTheReadableWindow() {
+        val ms = NewRowFlashSpec.durationMillis
+        assertTrue("新增行高亮不得短于 900ms（否则等于没亮，实测 $ms）", ms >= 900)
+        assertTrue("新增行高亮不得长于 1800ms（否则与选中态混淆，实测 $ms）", ms <= 1800)
+        assertEquals(
+            "总时长必须等于亮起 + 停住 + 退（改了两段忘改总时长会让形状拐点漂移）",
+            NewRowFlashRiseMs + NewRowFlashHoldMs + NewRowFlashFadeMs,
+            NewRowFlashDurationMs,
         )
     }
 
-    /** 减动效时当帧到位（不闪、不拖）。 */
+    /** 骨架 → 内容的交接必须从 0 淡上来（硬切就是用户报的「列表一下跳出来」）。 */
     @Test
-    fun reducedMotionShowsTheContentImmediately() {
+    fun skeletonHandoffFadesTheContentIn() {
         composeRule.mainClock.autoAdvance = false
         lateinit var alpha: Animatable<Float, AnimationVector1D>
         composeRule.setContent {
             val a = remember { Animatable(0f) }
             alpha = a
-            LaunchedEffect(Unit) { refreshContentFadeIn(a, snap()) }
+            LaunchedEffect(Unit) { a.animateTo(1f, SkeletonHandoffFadeSpec) }
         }
-        composeRule.mainClock.advanceTimeByFrame()
-        assertEquals("减动效时必须直接到位", 1f, alpha.value, 0.001f)
+        composeRule.mainClock.advanceTimeBy(60L)
+        val mid = alpha.value
+        assertTrue(
+            "交接必须逐帧淡上来：60ms 时应落在 0 与 1 之间（实测 $mid；瞬移会正好是 1）",
+            mid > 0.02f && mid < 0.99f,
+        )
+        composeRule.mainClock.advanceTimeBy(2_000L)
+        assertEquals("交接结束必须完全不透明", 1f, alpha.value, 0.001f)
     }
 
-    /** 转圈的淡入淡出规格必须短于内容淡入：转圈是「控件出现了」，内容淡入是「换了一屏」。 */
+    /** 交接要比「换一屏」快得多：它只是遮住骨架消失那一瞬，拖久了读成卡住。 */
     @Test
-    fun indicatorFadesFasterThanTheContent() {
-        assertTrue(
-            "转圈淡入必须比内容淡入短（否则读成卡了一下）",
-            RefreshIndicatorFadeSpec.durationMillis < RefreshContentFadeSpec.durationMillis,
-        )
+    fun skeletonHandoffIsBrief() {
+        val ms = SkeletonHandoffFadeSpec.durationMillis
+        assertTrue("骨架交接不得短于 100ms（否则等于硬切，实测 $ms）", ms >= 100)
+        assertTrue("骨架交接不得长于 300ms（否则读成卡了一下，实测 $ms）", ms <= 300)
+    }
+
+    /** 减动效时两档都当帧到位（不闪、不拖）。 */
+    @Test
+    fun reducedMotionShowsBothFeedbacksImmediately() {
+        composeRule.mainClock.autoAdvance = false
+        lateinit var flash: Animatable<Float, AnimationVector1D>
+        lateinit var handoff: Animatable<Float, AnimationVector1D>
+        composeRule.setContent {
+            val f = remember { Animatable(1f) }
+            val h = remember { Animatable(0f) }
+            flash = f
+            handoff = h
+            // 两档各起一个 effect：写在同一个 effect 里时后一档要等前一档 let 完，
+            // 只推进一帧的话第二次挂起还没被唤醒（实测：高亮停在 1f）
+            LaunchedEffect(Unit) { f.animateTo(0f, snap()) }
+            LaunchedEffect(Unit) { h.animateTo(1f, snap()) }
+        }
+        composeRule.mainClock.advanceTimeBy(32L)
+        assertEquals("减动效时高亮必须直接退掉", 0f, flash.value, 0.001f)
+        assertEquals("减动效时交接必须直接到位", 1f, handoff.value, 0.001f)
     }
 
     /**

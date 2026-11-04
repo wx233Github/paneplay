@@ -35,7 +35,7 @@ object FrameResampler {
     /**
      * 缩放到 [width]×[height]。
      *
-     * 宽高比不一致时**等比缩放 + 居中留边**，🚫 不做非等比拉伸——拉伸是"把两路的几何差异伪装成
+     * 宽高比不一致时**等比缩放 + 居中留边**， 不做非等比拉伸——拉伸是"把两路的几何差异伪装成
      * 算法差异"（真机报障 2026-10-01：16:9 参考帧被拉成 9:16 的目标尺寸，人脸整体变形）。
      */
     fun scale(source: Bitmap, width: Int, height: Int): ResampledBitmap {

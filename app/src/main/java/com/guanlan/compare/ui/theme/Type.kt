@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.sp
 /**
  * M3 类型角色（对齐静态原型 md3-prototype 的 type 层级）。
  *
- * ⚠ **本文件是字重的唯一真源**：页面里不要写 `fontWeight = ...`，也不要 `style.copy(fontWeight=...)`。
+ * **本文件是字重的唯一真源**：页面里不要写 `fontWeight = ...`，也不要 `style.copy(fontWeight=...)`。
  * 需要强调就换角色（`titleSmall` = 14sp/Medium，专给「行内强调文本与等宽数值」用）。
  * 就地覆盖会绕过这里、并让同一语义在不同页面各成一个字重——本项目实测出现过
  * 「卡片标题」5 种组合、「顶栏标题」2 种、「弹窗标题」2 种。
@@ -52,7 +52,7 @@ val AppTypography = Typography(
  * **自动跟随色调与明暗**；而 `onSurface` 对它的对比度本就是主题的既有硬约束
  * （`ThemeContrastTest` 已守）。
  *
- * ⚠ 光晕不是描边：`TextStyle.shadow` 画的是**偏移模糊副本**，故 radius 给足才盖得住文字边缘。
+ * 光晕不是描边：`TextStyle.shadow` 画的是**偏移模糊副本**，故 radius 给足才盖得住文字边缘。
  * 门 `PanelGlassHaloTest` 用真实合成像素断言「文字像素与光晕色的对比度达标」。
  */
 internal const val PanelTextHaloAlpha = 0.75f
@@ -69,7 +69,7 @@ internal const val PanelTextHaloAlpha = 0.75f
  * `MaterialTheme.typography` 是**唯一被所有文字读取的公共入口**，在它上面挂一次即可全覆盖；
  * `ProvideTextStyle` 对「显式传 style」无效，但改 `LocalTypography` 是——这是两者的关键差别。
  *
- * ⚠ 只覆盖**面板子树**，不改全局 `AppTypography`：其余页面的文字不该带光晕。
+ * 只覆盖**面板子树**，不改全局 `AppTypography`：其余页面的文字不该带光晕。
  */
 internal fun Typography.withTextHalo(
     halo: Color,

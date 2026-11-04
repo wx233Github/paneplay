@@ -78,16 +78,37 @@ class HistorySubtitleTest {
     }
 
     @Test
-    fun subtitleDegradesWhenTheLibraryNoLongerHasTheVideo() {
+    fun subtitleSaysTheFileIsGoneWhenItIs() {
         assertEquals(
-            "库里找不到那支（被删/移走）时只出时间，不编体积与分辨率",
-            "刚刚",
+            "文件不在了必须**说出来**：改前这里只静默少掉体积与分辨率，" +
+                "「21 天前」与正常播放记录长得一模一样（用户 2026-10-31 报障）",
+            "找不到该文件 · 刚刚",
             historySubtitle(video(), libraryVideo = null, nowMs = now),
         )
         assertEquals(
-            "宽或高为 0 时不画分辨率（免得出现「0p」）",
+            "宽或高为 0 时不画分辨率（免得出现「0p」），但体积照出",
+            "刚刚 · 1.0MB",
+            historySubtitle(video(), libraryVideo(1_048_576L, 0, 0), now),
+        )
+    }
+
+    /**
+     * 「找不到该文件」只能盖在**媒体库 URI** 上。
+     *
+     * 历史里混着两类 URI：从视频库点开的（`content://media/…`）和从「导入…」进来的（SAF，
+     * `content://<某 provider>`）。SAF 那一类本来就不在媒体库列表里，只看「库里查不到」会把它
+     * 冤枉成"文件没了"——这正是在真机上点了「导入…」播完一支、再回历史会看到的样子。
+     */
+    @Test
+    fun safImportsAreNotCalledMissingJustBecauseTheLibraryCannotSeeThem() {
+        val saf = video().copy(uri = "content://com.android.providers.media.documents/document/video%3A42")
+        assertTrue("媒体库 URI 在库里查不到 = 文件没了", historyVideoMissing(video(), libraryVideo = null))
+        assertTrue("SAF 那条不能据此宣告丢失", !historyVideoMissing(saf, libraryVideo = null))
+        assertTrue("库里查得到就不算丢失", !historyVideoMissing(video(), libraryVideo(1_048_576L, 1920, 1080)))
+        assertEquals(
+            "SAF 行照旧只出时间（不能凭空说文件没了）",
             "刚刚",
-            historySubtitle(video(), libraryVideo(0L, 0, 0), now),
+            historySubtitle(saf, libraryVideo = null, nowMs = now),
         )
     }
 }

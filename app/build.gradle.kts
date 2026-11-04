@@ -34,6 +34,14 @@ android {
         }.standardOutput.asText.map { it.trim() }.getOrElse("")
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         buildConfigField("String", "GIT_TIME", "\"$gitTime\"")
+        // 构建时刻：**只在显式传入时才有值**（`-PbuildStamp="$(date +'%m-%d %H:%M')"`）。
+        // 为什么要它：上面两个字段随提交固定，未提交的重复出包看起来完全一样 ——
+        // 当初加内部版本号就是为了「分清装的是哪个包」（旧会话 session-ca92f34f 起因），
+        // 只认提交号等于把这个目的丢了。
+        // 为什么默认空：写死的时刻会让 Gradle 配置缓存每次失效（构建慢几十秒）。
+        // 交付包本来就整包重建，多这一次失效无所谓；日常构建不传 ⇒ 缓存照旧命中。
+        val buildStamp = providers.gradleProperty("buildStamp").getOrElse("")
+        buildConfigField("String", "BUILD_STAMP", "\"$buildStamp\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

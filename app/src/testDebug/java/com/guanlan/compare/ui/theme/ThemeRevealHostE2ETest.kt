@@ -39,7 +39,7 @@ import org.robolectric.annotation.GraphicsMode
  * 主题揭示的**宿主级端到端门**：把 `MainActivity` 设置覆盖层的**真实结构**原样拼起来，
  * 真实点击深浅色胶囊，断言动画中途屏幕上**同时**存在旧主题与新主题的底色。
  *
- * ## ⚠ 为什么装置必须逐字复刻 `MainActivity`（本门踩过两次，🚫 不要简化）
+ * ## 为什么装置必须逐字复刻 `MainActivity`（本门踩过两次， 不要简化）
  * 第一版装置只写了「主题状态 + 揭示状态 + 修饰符 + provider」，测试**全绿**，
  * 但真机报「没有揭示动画」。原因：简化掉的三个元素恰恰是宿主真实环境的一部分——
  * `AnimatedVisibility`（内部带 fadeOut 的 alpha 图层）、`settingsFlip`
@@ -124,7 +124,6 @@ class ThemeRevealHostE2ETest {
                             },
                         ) {
                             SettingsScreen(
-                                onCloseSettings = {},
                                 snackbarHostState = remember { SnackbarHostState() },
                                 sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                                 onSliderGlassModeChange = {},
@@ -173,7 +172,6 @@ class ThemeRevealHostE2ETest {
                                 crashReportTargetPath = "/tmp/x.txt",
                                 exportFeedback = null,
                                 onDismissExportFeedback = {},
-                                onDismiss = {},
                             )
                         }
                     }
@@ -198,8 +196,8 @@ class ThemeRevealHostE2ETest {
         composeRule.onNodeWithText("深色").performClick()
         composeRule.waitForIdle()
 
-        // ② ⚠ 闪现帧（t=0，一毫秒都不推进）：`toImageBitmap()` 是 suspend，要到下一拍才抓到，
-        //    这一帧必须**直接画图层里残留的旧主题**。🚫 若此处 `record` 了当前内容，录进去的
+        // ② 闪现帧（t=0，一毫秒都不推进）：`toImageBitmap()` 是 suspend，要到下一拍才抓到，
+        // 这一帧必须**直接画图层里残留的旧主题**。 若此处 `record` 了当前内容，录进去的
         //    就是**新主题**（`themeMode` 早已变），全屏铺开 = 真机症状「先闪一下新底色再出动画」。
         //    真机报的就是这个，故必须在此处设卡，只在 200ms 后采样会**漏掉它**。
         val cornerAtFlashFrame = cornerPixel()
@@ -217,7 +215,7 @@ class ThemeRevealHostE2ETest {
         val cornerAfter = cornerPixel()
         val centerAfter = nearCenterPixel()
 
-        // ③ 强判据（弱判据踩过，🚫 不要再退回「全屏数浅色像素」）：
+        // ③ 强判据（弱判据踩过， 不要再退回「全屏数浅色像素」）：
         //    圆外那一点必须与揭示前**逐位相同**（= 旧帧真的被冻结住了），
         //    圆心那一点必须已经变成新主题。
         //    为什么不能用「浅色像素数 > 0」：`SettingsScreen` 自身就有浅色元素，

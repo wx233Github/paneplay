@@ -16,9 +16,9 @@ import org.junit.Test
  *
  * 本项目已有先例：手势开关漏传回调导致「开关点了没反应」，为此立了 `GestureSettingsWiringTest`。
  *
- * ⚠ 通知那一路的玻璃（`PopupGlassMode` / `popup_glass_mode`）已于 2026-10-05 整条撤除，
+ * 通知那一路的玻璃（`PopupGlassMode` / `popup_glass_mode`）已于 2026-10-05 整条撤除，
  * 相关门同步删除；不要在这里再为通知加断言。
- * ⚠ 否定断言一律先剥注释（见 [stripComments]）：注释里写着「不得再用 Popup」是**说明**、不是代码。
+ * 否定断言一律先剥注释（见 [stripComments]）：注释里写着「不得再用 Popup」是**说明**、不是代码。
  */
 class SliderGlassWiringTest {
     private fun read(path: String) = File(path).readText()

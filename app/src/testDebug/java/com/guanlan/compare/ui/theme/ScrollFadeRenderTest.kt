@@ -40,8 +40,8 @@ import org.robolectric.annotation.GraphicsMode
  * - 真擦除 ⇒ 渐隐带末端露出绿色下层（绿度高）；
  * - 叠底色 ⇒ 末端只是「白了又叠一层」，绿度不会抬起来。
  *
- * ⚠ 下层必须与内容**异色**：白内容 + 白掩码时注入缺陷照样绿（弱装置，项目踩过）。
- * ⚠ 取像素必须**进程内** `decorView.draw()`，不能落盘再读（Recording 关掉时是空操作，
+ * 下层必须与内容**异色**：白内容 + 白掩码时注入缺陷照样绿（弱装置，项目踩过）。
+ * 取像素必须**进程内** `decorView.draw()`，不能落盘再读（Recording 关掉时是空操作，
  *    门会拿旧 png 断言、永远不红）。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -66,7 +66,7 @@ class ScrollFadeRenderTest {
     /**
      * 场景：绿色下层上放一块**内容宽度超出容器**的可滚动区，容器自身带左右渐隐。
      *
-     * ⚠ 滚动位置必须**从中间开始**（`initial`）：初始位置为 0 时 `canScrollBackward = false`，
+     * 滚动位置必须**从中间开始**（`initial`）：初始位置为 0 时 `canScrollBackward = false`，
      * 左缘本来就不该有渐隐——那时测左缘会误判成「缺陷」（实测踩过）。滚到中间两侧才都在。
      *
      * 内容用白色并铺满可滚动区，这样在容器左右两端（渐隐带处）能明确分辨

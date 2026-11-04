@@ -1,7 +1,5 @@
 package com.guanlan.compare.ui.theme
 
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,7 +58,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -79,7 +76,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.guanlan.compare.ui.AppDropdownMenu
-import com.guanlan.compare.navigation.predictivePageBack
 
 /**
  * 设置弹窗是否打开（全局可见的最小状态）。
@@ -90,7 +86,7 @@ import com.guanlan.compare.navigation.predictivePageBack
  * 真机日志里设置页滑动段与面板段同一批热点。这里由弹窗内容自己登记开合，
  * 两个宿主页（项目库 / 对比页）共用同一份实现，弹窗关闭自动撤销。
  *
- * ⚠ 登记点必须在**弹窗最外层**（导航首页/二级页的共同父级）：挂到某一页上时，
+ * 登记点必须在**弹窗最外层**（导航首页/二级页的共同父级）：挂到某一页上时，
  * 切页会把整段降频一起撤销。
  */
 object SettingsVisibility {
@@ -111,8 +107,12 @@ fun buildVariantLabel(): String {
     val build = listOf(BuildConfig.GIT_HASH, BuildConfig.GIT_TIME)
         .filter { it.isNotBlank() }
         .joinToString(" ")
+    // 交付包的构建时刻（`-PbuildStamp=…` 才有值）：提交号随提交固定，不传它的话
+    // 未提交的两次出包版本行一模一样，排障时分不清装的是哪一个。
+    val stamp = BuildConfig.BUILD_STAMP
+    val stampSuffix = if (stamp.isBlank()) "" else " · 包 $stamp"
     val suffix = if (build.isEmpty()) "" else " · $build"
-    return BuildConfig.VERSION_NAME + " · " + BuildConfig.BUILD_TYPE + suffix
+    return BuildConfig.VERSION_NAME + " · " + BuildConfig.BUILD_TYPE + suffix + stampSuffix
 }
 
 /** 设置分组：首页一张导航卡 = 一个二级页。顺序即首页顺序。 */
@@ -121,7 +121,7 @@ enum class SettingsGroup(val title: String, val summary: String, val icon: Image
     // 34：把原来藏在库页 ⋮ 里的两个入口搬进设置页（参考实现也是把「扫描目录/管理文件夹」放设置里）
     LIBRARY("媒体库", "显示范围、管理文件夹", Icons.Default.VideoLibrary),
     // 副标题必须与段内**实际顺序与用词**一致：原先写「主题模式、配色方案、屏幕方向」，
-    // 实际顺序是 屏幕方向 → 主题模式 → 色调，且正文里那一项叫「色调」不叫「配色方案」。
+    // 实际顺序是屏幕方向 → 主题模式 → 色调，且正文里那一项叫「色调」不叫「配色方案」。
     // 新增取色三项后同步补上：仍只列设置项名，不列完整顺序（副标题是索引不是清单）。
     APPEARANCE("外观", "屏幕方向、主题模式、色调、莫奈取色、色彩风格、色彩空间", Icons.Default.Palette),
     GESTURES("手势", "音量、亮度、进退、缩放、双击、返回预测", Icons.Default.TouchApp),
@@ -137,16 +137,16 @@ enum class SettingsGroup(val title: String, val summary: String, val icon: Image
  * 「字段多时用 **full-screen dialog**」——所以这不是「弹窗调大」，是**整屏页面**：
  * 铺满全屏、顶部 `TopAppBar`（首页 =「设置」+ 关闭；二级页 =「← 组名」）、
  * 内容在宽屏上限宽居中（官方：「不要让单栏设置项拉满全宽」）。
- * 🚫 不要退回 520dp 浮层：20 项设置塞进浮层必然要滚动 + 底部固定按钮，是两层壳。
+ * 不要退回 520dp 浮层：20 项设置塞进浮层必然要滚动 + 底部固定按钮，是两层壳。
  *
  * 形态 2026-09-14 按参考图重做：导航首页 → 二级页；组内容装在 `surfaceContainerHigh`
- * 圆角卡里（原先是无框小标题靠留白分段）。当时外壳：520dp 宽度上限、88dvh 内滚（**现已改整屏页**，见上方 🚫）、
+ * 圆角卡里（原先是无框小标题靠留白分段）。当时外壳：520dp 宽度上限、88dvh 内滚（**现已改整屏页**，见上方 ）、
  * `shapes.extraLarge` 圆角、底部固定「完成」。
  *
  * **手势分组原先「默认收起」是被删掉的**：那把长内容压进单页的权宜之计；二级页本身就是
  * 收纳层，再套一层折叠是两层抽屉，所以 `gesturesExpanded` 及其动画一并删除（设置项一项不少）。
  *
- * ⚠ 参数表是这个页面与 `MainActivity` 之间的完整契约，**注释已压缩**：每项归属哪个二级页
+ * 参数表是这个页面与 `MainActivity` 之间的完整契约，**注释已压缩**：每项归属哪个二级页
  * 见 `SettingsGroup`，逐项含义见各 Section 实现（`PlaybackSection`/`AppearanceSection`/
  * `GesturesSection`/`DiagnosticsSection`/`AboutSection`），不要在这里再抄一遍。
  * 宿主调用点：`HomeScreen:191`、`CompareScreen:1050`。
@@ -156,11 +156,6 @@ enum class SettingsGroup(val title: String, val summary: String, val icon: Image
 fun SettingsScreen(
     /** 覆盖层是否仍然可见（= MainActivity 的 `settingsOpen`）。 */
     overlayVisible: Boolean,
-    /**
-     * 关闭整个设置页。**根层（分组列表）的预测返回**要用它 —— 宿主那条普通 BackHandler
-     * 被 `!predictiveBackEnabled` 挡掉，这里不接管就会落到系统默认（退出 App）。
-     */
-    onCloseSettings: () -> Unit,
     /** 菜单展开动效档位（用户 2026-10-21 要求做成 App 内可选项）。默认取宿主下发的档位。 */
     menuMotion: com.guanlan.compare.ui.MenuMotion = com.guanlan.compare.ui.MenuMotion.DEFAULT,
     /** 切换菜单动效档位。宿主必须传（接线由 `HomeShellWiringTest` 钉住）。 */
@@ -229,11 +224,10 @@ fun SettingsScreen(
     crashReportTargetPath: String,
     exportFeedback: String?,
     onDismissExportFeedback: () -> Unit,
-    onDismiss: () -> Unit,
     /**
      * 贴底轻提示的抬高量（由宿主按底栏档位算好传进来）。
      *
-     * ⚠ 不要在这里写死：设置页曾经**无条件**抬 `BottomTipLift`，
+     * 不要在这里写死：设置页曾经**无条件**抬 `BottomTipLift`，
      * 于是停靠档下它比首页的收藏提示高出一截（用户报「两处高度要统一」）。
      */
     snackbarBottomOffset: androidx.compose.ui.unit.Dp = 24.dp,
@@ -244,7 +238,7 @@ fun SettingsScreen(
     contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     /**
      * 提示宿主 state：**由首页传入**（全应用只有首页那一处 `TopLevelSnackbarHost`）。
-     * 🚫 不许在这里自建 —— 自建就是第二个宿主，同一个抬高量会落在另一个父容器上（两页高度差一个底栏）。
+     * 不许在这里自建 —— 自建就是第二个宿主，同一个抬高量会落在另一个父容器上（两页高度差一个底栏）。
      */
     snackbarHostState: androidx.compose.material3.SnackbarHostState,
 ) {
@@ -270,300 +264,107 @@ fun SettingsScreen(
     LaunchedEffect(overlayVisible) {
         if (overlayVisible) currentGroup = null
     }
-    // ⚠ 只在二级页注册：回到首页这一层的返回由 MainActivity 统一管（它要按「返回预测」开关
-    // 决定走预测返回动效还是直接关页）。这里若常驻注册，按 Compose 返回回调的 LIFO 顺序，
-    // 它会比 MainActivity 后注册而**吃掉预测返回手势** → 动效永远不播。
-    // ⚠ `predictiveBackEnabled` 只决定「走不走动效」，**不能**用来决定「注册不注册」：
-    // 关掉返回预测时这个 BackHandler 与下面那个 PredictiveBackHandler 都还在，而设置页
-    // 一旦被关闭（`settingsOpen=false`）覆盖层仍在做 300ms 淡出、这个 composable 还活着，
-    // 此时系统返回会命中这里的处理器 → 只把 currentGroup 置空（用户看不到任何变化）
-    // → 表现就是「按返回没反应 / 回不到项目库、只能一直循环」。
-    // 让位条件与 MainActivity 那两处保持一致：`settingsOpen && ...`（由宿主传入）。
-    BackHandler(enabled = overlayVisible && currentGroup != null && !predictiveBackEnabled) {
-        currentGroup = null
-    }
-
-    // 二级页的预测返回：动效作用在**二级页内容**上（离场的是子页，顶栏不动），落地 = 回首页。
-    // 与 MainActivity 那个「关设置页」的处理器按 enabled 互斥：本页在 CompositionLocal 树里
-    // 更深、注册更晚，两者同时 enabled 时由本处理器先接管（Compose 返回回调是 LIFO）。
-    // 这也正是「二级页返回走子页动效、首页返回才关整页」能不加参数就成立的原因。
-    val subProgress = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    val subFling = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    // 是否处于「点击进入子页」的动画中：进入走首页淡出（参考实现 fadeOut），
-    // 不走 scrim；离场才走 scrim。两者同时开会让首页被压暗两次。
-    val subEntering = remember { androidx.compose.runtime.mutableStateOf(false) }
-    val density = androidx.compose.ui.platform.LocalDensity.current.density
-    PredictiveBackHandler(enabled = overlayVisible && currentGroup != null && predictiveBackEnabled) { events ->
-        if (subCommitAnimating) {
-            // 提交补间进行中：吞掉这一发（连按两次返回 = 想退两层，不是取消上一层）
-            events.collect { }
-            return@PredictiveBackHandler
-        }
-        try {
-            // 打断语义：从子页**当前的实际位移**续上，不回到 identity（否则已飞走的子页被拽回）
-            val from0 = com.guanlan.compare.navigation.PredictiveBackMotion.interruptStart(
-                subProgress.floatValue, subFling.floatValue,
-            )
-            subFling.floatValue = 0f
-            subProgress.floatValue = from0
-            events.collect {
-                subProgress.floatValue = com.guanlan.compare.navigation.PredictiveBackMotion
-                    .applyGestureProgress(from0, it.progress)
-            }
-            // 同页面级/设置页：落地复核「还在这一组」再回首页。补间跑 900ms，
-            // 期间用户可能已经点了别的组（`currentGroup` 变了）——无条件置 null 会把新页关掉。
-            val departure = currentGroup
-            // 同页面级/设置页：置位「已提交」，此后 catch 不得撤销它
-            animateSubPage(subProgress, subFling, 1f) {
-                if (currentGroup == departure) currentGroup = null
-            }
-        } catch (e: java.util.concurrent.CancellationException) {
-            // 能走到这里的必是「本发被新手指打断」——滑回原位。
-            // 旧写法靠一个「已提交」标志挡「上一发的提交」，但本发自己的取消也被它挡住；
-            // 而标志只在 onDone 里清、onDone 在被取消时不执行 → 一旦被取消就永久为真，
-            // 此后每次取消都不滑回，progress 卡在半路（同页面级那个 bug）。
-            animateSubPage(subProgress, subFling, 0f)
-        }
-    }
-
-    // ── 根层（分组列表）的预测返回：关闭整个设置页 ─────────────────────────────
-    // 为什么必须在这里：MainActivity 那条「关设置页」的 BackHandler 带 `!predictiveBackEnabled`，
-    // 开关打开后它就整条让位；而上面那条只认 currentGroup != null。两处都不接管时，
-    // 停在分组列表按返回会落到系统默认（退出 App）—— 功能性缺口，不是观感问题。
-    // 动效：整页**淡 + 轻微缩小**（与二级页/首页的整窗后退一致），不做水平位移。
-    val rootProgress = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    val rootFling = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    val rootMotion = com.guanlan.compare.navigation.PredictiveBackMotion
-    // 提交补间进行中：吞掉新手势（连按两次返回 = 想退两层，不是取消上一层）
-    var rootCommitAnimating by remember { androidx.compose.runtime.mutableStateOf(false) }
-    PredictiveBackHandler(enabled = overlayVisible && currentGroup == null && predictiveBackEnabled) { events ->
-        if (rootCommitAnimating) {
-            events.collect { }
-            return@PredictiveBackHandler
-        }
-        // 告诉下层（首页 tab 内容）：第 1 层正在返回 → 它开始补位/被压暗
-        com.guanlan.compare.navigation.OverlayBackBackdrop.begin(1, 0, rootProgress, rootFling)
-        // 打断起步：从页面**当前实际位移**续上（硬清成 0 会让已飞走的页面被拽回 = 可见跳变）
-        val from0 = com.guanlan.compare.navigation.PredictiveBackMotion.interruptStart(
-            rootProgress.floatValue, rootFling.floatValue,
-        )
-        rootFling.floatValue = 0f
-        rootProgress.floatValue = from0
-        try {
-            events.collect {
-                rootProgress.floatValue = com.guanlan.compare.navigation.PredictiveBackMotion
-                    .applyGestureProgress(from0, it.progress)
-                com.guanlan.compare.navigation.logGestureProgress(
-                    "settings-root", rootProgress.floatValue,
-                )
-            }
-            // 落地复核：补间期间用户可能已点进某个分组，那就不是「关整页」了
-            rootCommitAnimating = true
-            animateSubPage(rootProgress, rootFling, 1f) {
-                rootCommitAnimating = false
-                com.guanlan.compare.navigation.OverlayBackBackdrop.end()
-                if (currentGroup == null) onCloseSettings()
-            }
-        } catch (e: java.util.concurrent.CancellationException) {
-            animateSubPage(rootProgress, rootFling, 0f) {
-                rootCommitAnimating = false
-                com.guanlan.compare.navigation.OverlayBackBackdrop.end()
-            }
-        }
-    }
-
-    // 二级页返回动效作用在**整页**（含顶栏）上，不是只作用在内容列上。
-    // 只动内容列时顶栏原地不动，观感是「只有内容在缩放」；主页面那套（CompareScreen 的
-    // flipModifier）本来就是套在 Scaffold 上的，这里对齐同一层级。
-    // 圆角必须带**设备真实窗口圆角**（这里原先漏了第二个参数，落成 32dp 常量回退值，
-    // 而工作区/设置页用的是设备圆角 → 同一次返回里三个页面的圆角不一样 = 用户说的「没统一」）
-    val subDeviceCorner = com.guanlan.compare.navigation.rememberDeviceCornerRadiusDp()
-    val subFlip = Modifier.graphicsLayer {
-        val p = subProgress.floatValue
-        val f = subFling.floatValue
-        val motion = com.guanlan.compare.navigation.PredictiveBackMotion
-        // 进入动画中（子页正在滑入）不缩放：参考 `LyraVoid/FolkPatch` 的
-        // `slideInHorizontally(initialOffsetX = { it })` 是**纯位移、无缩放**。
-        // 返回/手势路径才缩到 0.9。区分两者靠 subEntering。
-        val scale = if (subEntering.value) 1f else motion.foregroundScale(p)
-        scaleX = scale
-        scaleY = scale
-        val shift = motion.foregroundShiftPx(p, size.width)
-        translationX = shift + f * (motion.flingTargetPx(size.width) - shift)
-        alpha = 1f
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(
-            motion.foregroundCornerRadiusDp(p, subDeviceCorner).dp,
-        )
-        clip = true
-    }
-    // 两层结构（与项目库「底层常驻 + 前景飞走」同一套路）：
-    //   底层 = 首页整屏（含自己的顶栏），**恒常驻**；
-    //   顶层 = 二级页整屏（含自己的顶栏），离场动效作用在这一整层上。
-    // 为什么必须分两层：原实现只有一层 Scaffold、底下什么都没有，离场动效把 alpha 推到 0 后
-    // 露出的是更外层 Surface 的底色 = 一整屏空白，也就是用户报的「二级页返回先白屏一下」。
-    val rootDeviceCorner = com.guanlan.compare.navigation.rememberDeviceCornerRadiusDp()
-    Box(
-        // 与设置页二级页**同一套离场变换**（位移 + 缩 0.9 + 设备圆角）：曾一处淡出、一处位移，
-        // 用户直接指出「返回效果和设置页的不一样」→ 收进 PredictiveBackMotion.predictivePageBack。
-        Modifier.fillMaxSize()
-            .predictivePageBack(rootProgress, rootFling, rootDeviceCorner),
-    ) {
-        // 底层（首页）也要参与推进：手势期间从左侧滑入补位。
-        // ⚠ 必须**只在手势期间**挂变换——`backgroundShiftPx(0f, W) = −W`（完全在屏外），
-        // 静止时挂上会把首页整页推到屏幕左边（出图门实测：卡片色一个都找不到）。
-        // 与工作区那一侧同款（那边也是包在 `if (predictiveFlipOn ...)` 里）。
-        val subActive = subProgress.floatValue > 0f || subFling.floatValue > 0f
-        val homeShift = if (subActive) {
-            Modifier.graphicsLayer {
-                val motion = com.guanlan.compare.navigation.PredictiveBackMotion
-                val fg = motion.foregroundShiftPx(subProgress.floatValue, size.width) +
-                    subFling.floatValue * (motion.flingTargetPx(size.width) -
-                        motion.foregroundShiftPx(subProgress.floatValue, size.width))
-                translationX = motion.backgroundShiftPx(fg, size.width)
-                // 首页自身 alpha **只在点击进入时**淡出（参考实现 `LyraVoid/FolkPatch` 的
-                // `NavTransitions.kt`：非底栏路由进入时 `slideOutHorizontally(-it/4) + fadeOut()`）。
-                // 返回/手势路径不淡——那条路径靠 scrim 压暗（实测首页亮度 = 1 − 0.5(1−p)，
-                // 即首页 alpha 恒 1）。两条通路同时开会双倍压暗。
-                alpha = if (subEntering.value) motion.mergedProgress(subProgress.floatValue, subFling.floatValue) else 1f
-            }
-        } else {
-            Modifier
-        }
-        SettingsLayer(
-            contentBottomInset = contentBottomInset,
-            title = "设置",
-            modifier = homeShift,
-        ) {
-            SettingsHome(
-                onOpen = {
-                    // 作废还在跑的补间：只清 progress 不够——上一发补间下一帧就会把它顶回 1
-                    // （子页立刻又飞出屏，表现为「点了没反应」）
-                    subSettleGeneration++
-                    subSettle?.cancel()
-                    subSettle = null
-                    subFling.floatValue = 0f
-                    // 点击进入的动画（参考 `LyraVoid/FolkPatch` 的 `NavTransitions.kt`）：
-                    //   子页 `slideInHorizontally(initialOffsetX = { it })` —— 从右缘整屏滑入
-                    //   首页 `slideOutHorizontally(targetOffsetX = { -it / 4 }) + fadeOut()`
-                    // `subProgress` 的语义是「子页离场进度」（0=子页盖满，1=子页完全离场），
-                    // 所以进入 = 从 1 动画到 0：起点子页在屏外右侧（x=W）、首页归位；
-                    // 终点子页盖满（x=0）、首页左移 1/4 屏并淡出。
-                    subProgress.floatValue = 1f
-                    subEntering.value = true
-                    currentGroup = it
-                    animateSubPage(subProgress, subFling, 0f, entering = true) {
-                        subEntering.value = false
-                    }
-                },
-            )
-        }
-        // 导出反馈弹窗（用户 2026-09-15 要求：日志导出用弹窗通知）。
-        // 宿主是本覆盖层自己，不是 MainActivity 的 statusMessage（它的宿主是 Popup，
-        // 设置页开着时会被整个盖住等于没提示）。
-        if (exportFeedback != null) {
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = onDismissExportFeedback,
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = onDismissExportFeedback) {
-                        Text("好")
-                    }
-                },
-                title = { Text("导出完成") },
-                text = {
-                    Text(exportFeedback, style = MaterialTheme.typography.bodyMedium)
-                },
-            )
-        }
-        // 二级页的底层暗化：子页叠在首页之上，离场时首页要被压暗。
-        // 与工作区→项目库、工作区→检查页同源（`backgroundScrimAlpha`）——缺这层时
-        // 子页飞走、底下首页是全亮的，观感比播放页返回差一档（用户报「底层没有阴影效果」）。
-        // scrim 与「首页自身 alpha」是**两条互斥通路**，同时开会双倍压暗：
-        //   实测（用户截图两点拟合）返回路径首页亮度 = 1 − 0.5(1−p)，即首页 alpha 保持 1、
-        //   只靠 scrim 压暗；而参考实现的点击进入是 `fadeOut()`（首页自己淡），不叠 scrim。
-        // 进入段由 subEntering 分流——⚠ 这个标志曾因 onDone 只在 target>=1 回调而永卡 true，
-        // 直接导致「其它地方的暗度和播放页回项目页不一致」（scrim 被永久跳过）。
-        if (subActive && !subEntering.value) {
-            Box(
-                Modifier.fillMaxSize().graphicsLayer {
-                    alpha = com.guanlan.compare.navigation.PredictiveBackMotion
-                        .backgroundScrimAlpha(
-                            com.guanlan.compare.navigation.PredictiveBackMotion.mergedProgress(
-                                subProgress.floatValue, subFling.floatValue,
-                            )
-                        )
-                }.background(androidx.compose.ui.graphics.Color.Black),
-            )
-        }
-        currentGroup?.let { group ->
+    // ── 二级页：由容器统一接管（底页 = 设置首页）────────────────────────────────
+    // 返回手势、底页补位、层间压暗、前景离场变换都收在 `PredictivePageBackHost` 里。
+    // 这里**不再**自己注册 BackHandler/PredictiveBackHandler，也不再自己算 scrim 与位移：
+    // 三处各写一份正是「同一个返回，三页三个观感」的成因（真机 2026-10-27/28 连报）。
+    val subPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState()
+    com.guanlan.compare.navigation.PredictivePageBackHost(
+        active = currentGroup != null,
+        predictiveEnabled = predictiveBackEnabled,
+        onDismiss = { currentGroup = null },
+        name = "settings-subpage",
+        state = subPageHost,
+        backdrop = {
             SettingsLayer(
                 contentBottomInset = contentBottomInset,
-                title = group.title,
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                iconDescription = "返回设置",
-                onIconClick = {
-                    val departure = currentGroup
-                    animateSubPage(subProgress, subFling, 1f) { if (currentGroup == departure) currentGroup = null }
-                },
-                modifier = subFlip
+                title = "设置",
+            ) {
+                SettingsHome(onOpen = { currentGroup = it })
+            }
+        },
+        content = { closeAnimated ->
+            currentGroup?.let { group ->
+                SettingsLayer(
+                    contentBottomInset = contentBottomInset,
+                    title = group.title,
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    iconDescription = "返回设置",
+                    onIconClick = closeAnimated,
                     // 顶层要吞掉落在空白处的点击：底层的首页卡片就在同一位置，
                     // 不吞就会「点子页的空白 → 打开了另一个设置组」。
                     // 子项先命中，所以卡片/开关自己的点击不受影响。
-                    .pointerInput(Unit) { detectTapGestures { } },
-            ) {
-                SettingsSubPage(
-                    group = group,
-                    menuMotion = menuMotion,
-                    onMenuMotionChange = onMenuMotionChange,
-                    onOpenToolbarEditor = onOpenToolbarEditor,
-                    onOpenScope = onOpenScope,
-                    onManageFolders = onManageFolders,
-                    decoderMode = decoderMode,
-                    onDecoderModeChange = onDecoderModeChange,
-                    resumeLastState = resumeLastState,
-                    onResumeLastStateChange = onResumeLastStateChange,
-                    notificationsGranted = notificationsGranted,
-                    onOpenNotificationSettings = onOpenNotificationSettings,
-                    predictiveBackEnabled = predictiveBackEnabled,
-                    onPredictiveBackEnabledChange = onPredictiveBackEnabledChange,
-                    themeMode = themeMode,
-                    onThemeModeChange = onThemeModeChange,
-                    toneSeed = toneSeed,
-                    onToneSeedChange = onToneSeedChange,
-                    customSeed = customSeed,
-                    onCustomSeedChange = onCustomSeedChange,
-                    tonePalette = tonePalette,
-                    onTonePaletteChange = onTonePaletteChange,
-                    screenOrientation = screenOrientation,
-                    onScreenOrientationChange = onScreenOrientationChange,
-                    toolbarGlassMode = toolbarGlassMode,
-                    onToolbarGlassModeChange = onToolbarGlassModeChange,
-                    panelGlassMode = panelGlassMode,
-                    onPanelGlassModeChange = onPanelGlassModeChange,
-                    sliderGlassMode = sliderGlassMode,
-                    onSliderGlassModeChange = onSliderGlassModeChange,
-                    bottomBarStyle = bottomBarStyle,
-                    onBottomBarStyleChange = onBottomBarStyleChange,
-                    gestureSettings = gestureSettings,
-                    onGestureSettingsChange = onGestureSettingsChange,
-                    dynamicColor = dynamicColor,
-                    onDynamicColorChange = onDynamicColorChange,
-                    colorStyle = colorStyle,
-                    onColorStyleChange = onColorStyleChange,
-                    colorSpecVersion = colorSpecVersion,
-                    onColorSpecVersionChange = onColorSpecVersionChange,
-                    crashReportAvailable = crashReportAvailable,
-                    onExportCrashReport = onExportCrashReport,
-                    onExportRuntimeLog = onExportRuntimeLog,
-                    onExportThumbnailDiagnostic = onExportThumbnailDiagnostic,
-                    exportInFlight = exportInFlight,
-                    recording = recording,
-                    onRecordingChange = { recording = it },
-                    snackbarHostState = snackbarHostState,
-                    crashReportTargetPath = crashReportTargetPath,
-                )
-                // 导出反馈不在这里渲染：用户要求用弹窗通知（见下面 exportFeedback 的 AlertDialog）。
+                    modifier = Modifier.pointerInput(Unit) { detectTapGestures { } },
+                ) {
+                    SettingsSubPage(
+                        group = group,
+                        menuMotion = menuMotion,
+                        onMenuMotionChange = onMenuMotionChange,
+                        onOpenToolbarEditor = onOpenToolbarEditor,
+                        onOpenScope = onOpenScope,
+                        onManageFolders = onManageFolders,
+                        decoderMode = decoderMode,
+                        onDecoderModeChange = onDecoderModeChange,
+                        resumeLastState = resumeLastState,
+                        onResumeLastStateChange = onResumeLastStateChange,
+                        notificationsGranted = notificationsGranted,
+                        onOpenNotificationSettings = onOpenNotificationSettings,
+                        predictiveBackEnabled = predictiveBackEnabled,
+                        onPredictiveBackEnabledChange = onPredictiveBackEnabledChange,
+                        themeMode = themeMode,
+                        onThemeModeChange = onThemeModeChange,
+                        toneSeed = toneSeed,
+                        onToneSeedChange = onToneSeedChange,
+                        customSeed = customSeed,
+                        onCustomSeedChange = onCustomSeedChange,
+                        tonePalette = tonePalette,
+                        onTonePaletteChange = onTonePaletteChange,
+                        screenOrientation = screenOrientation,
+                        onScreenOrientationChange = onScreenOrientationChange,
+                        toolbarGlassMode = toolbarGlassMode,
+                        onToolbarGlassModeChange = onToolbarGlassModeChange,
+                        panelGlassMode = panelGlassMode,
+                        onPanelGlassModeChange = onPanelGlassModeChange,
+                        sliderGlassMode = sliderGlassMode,
+                        onSliderGlassModeChange = onSliderGlassModeChange,
+                        bottomBarStyle = bottomBarStyle,
+                        onBottomBarStyleChange = onBottomBarStyleChange,
+                        gestureSettings = gestureSettings,
+                        onGestureSettingsChange = onGestureSettingsChange,
+                        dynamicColor = dynamicColor,
+                        onDynamicColorChange = onDynamicColorChange,
+                        colorStyle = colorStyle,
+                        onColorStyleChange = onColorStyleChange,
+                        colorSpecVersion = colorSpecVersion,
+                        onColorSpecVersionChange = onColorSpecVersionChange,
+                        crashReportAvailable = crashReportAvailable,
+                        onExportCrashReport = onExportCrashReport,
+                        onExportRuntimeLog = onExportRuntimeLog,
+                        onExportThumbnailDiagnostic = onExportThumbnailDiagnostic,
+                        exportInFlight = exportInFlight,
+                        recording = recording,
+                        onRecordingChange = { recording = it },
+                        snackbarHostState = snackbarHostState,
+                        crashReportTargetPath = crashReportTargetPath,
+                    )
+                }
             }
-        }
+        },
+    )
+
+    if (exportFeedback != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = onDismissExportFeedback,
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = onDismissExportFeedback) {
+                    Text("好")
+                }
+            },
+            title = { Text("导出完成") },
+            text = {
+                Text(exportFeedback, style = MaterialTheme.typography.bodyMedium)
+            },
+        )
     }
 }
 
@@ -624,103 +425,10 @@ private fun SettingsLayer(
     }
 }
 
-/**
- * 二级页的返回预测补间：提交滑出 [PredictiveBackMotion.FLING_DURATION_MS] 后 onDone，
- * 取消滑回 [PredictiveBackMotion.CANCEL_DURATION_MS]。与 MainActivity 那套同源同曲线。
- */
-/**
- * 二级页进出补间。
- *
- * ⚠ 必须带**代际号 + cancel 句柄**，与设置页那发补间同款（`settingsSettleGeneration`）：
- * 用户「返回设置页然后立即点击设置」时，上一发补间**仍在跑**，下一帧它会把刚清零的
- * progress 顶回 1（页面立刻飞出屏），末尾还要执行它捕获的 `onDone()`（把刚打开的又关掉）。
- * 表现就是「点了没反应」。设置页那处修过同样的坑，这里漏了——同类缺陷一并收口。
- */
-private var subSettleGeneration = 0
-private var subSettle: android.animation.ValueAnimator? = null
-
-/**
- * 子页提交补间进行中：吞掉新手势。
- *
- * 「连按两次返回」的真实意图是退两层，不是取消上一层；让第二发顶掉第一发的补间，
- * 第一发的导航（onDone）就被丢弃 → 表现为「返回循环、退不出去」。
- * 生命周期**绑在动画本身**（开始置位、结束/取消都清零），不会被取消卡住——
- * 这正是已退役的「已提交标志」（只在 onDone 里清）栽的地方。
- */
-private var subCommitAnimating = false
-
-private fun animateSubPage(
-    progress: androidx.compose.runtime.MutableFloatState,
-    fling: androidx.compose.runtime.MutableFloatState,
-    target: Float,
-    entering: Boolean = false,
-    onDone: () -> Unit = {},
-) {
-    val from = progress.floatValue
-    val duration = when {
-        target >= 1f -> com.guanlan.compare.navigation.PredictiveBackMotion.FLING_DURATION_MS
-        entering -> com.guanlan.compare.navigation.PredictiveBackMotion.ENTER_DURATION_MS
-        else -> com.guanlan.compare.navigation.PredictiveBackMotion.CANCEL_DURATION_MS
-    }
-    // 作废还在跑的那一发（否则它下一帧顶回 progress、末尾还会执行旧 onDone）
-    subSettleGeneration++
-    val generation = subSettleGeneration
-    subSettle?.cancel()
-    subSettle = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-        this.duration = duration
-        // 与工作区/设置页同一真源，不另写一条曲线（用户要求「统一用播放页返回项目页的效果」）
-        interpolator = if (target >= 1f) {
-            com.guanlan.compare.navigation.PredictiveBackMotion.commitInterpolator()
-        } else if (entering) {
-            com.guanlan.compare.navigation.PredictiveBackMotion.enterInterpolator()
-        } else {
-            com.guanlan.compare.navigation.PredictiveBackMotion.cancelInterpolator()
-        }
-        if (target >= 1f) subCommitAnimating = true
-        var cancelled = false
-        addUpdateListener { anim ->
-            if (generation != subSettleGeneration) return@addUpdateListener
-            val t = anim.animatedValue as Float
-            progress.floatValue = from + (target - from) * t
-            if (target >= 1f) fling.floatValue = t
-        }
-        addListener(object : android.animation.AnimatorListenerAdapter() {
-            override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
-            override fun onAnimationEnd(animation: android.animation.Animator) {
-                // ⚠ 标记清零必须在代际检查**之前**：代际不匹配就 return 会让「提交中」永久为真，
-                // 此后子页返回手势全被吞掉（再也退不回首页）。
-                if (target >= 1f) subCommitAnimating = false
-                if (cancelled) {
-                    // 提交被接管：子页还在台上，两个量都归零——scrim 的条件是
-                    // `subActive && !subEntering`（subActive 就是「两个量任一 > 0」），
-                    // 留着就会在黑罩下露出已半滑出的子页。与页面级/设置页同口径。
-                    progress.floatValue = 0f
-                    fling.floatValue = 0f
-                    return
-                }
-                // 被新手势/新补间接管时丢掉收尾，否则会拿旧目标莫名切页
-                if (generation != subSettleGeneration) return
-                progress.floatValue = target
-                fling.floatValue = if (target >= 1f) 1f else 0f
-                // ⚠ 这里**不复位**。`graphicsLayer {}` 的块是**绘制期**求值（不是重组期），
-                // 同一拍里「把 progress 清 0」与「移除子页层」会让绘制跑在重组之前，
-                // 画出一帧 identity 的子页盖在首页上 = 用户报的「从二级页返回会闪一下」。
-                // 复位改到**下次打开子页时**（见下面 SettingsHome 的 onOpen），配对成立。
-                // ⚠ onDone 必须**无条件**调：原来写成 `if (target >= 1f) onDone()`，
-                // 而「点击进入」那发补间 target=0f → 回调永不执行 → `subEntering` 卡在 true
-                // → 首页 alpha 恒 0（返回时先闪一帧空白）+ scrim 被 `!subEntering` 永久关掉
-                // （用户报的「其它地方的暗度和播放页回项目页不一致」）。
-                onDone()
-            }
-        })
-        start()
-    }
-}
-
 /** 设置首页：一段一类的分段列表，整段可点。标题在顶栏，页内不再重复。 */
 @Composable
 private fun SettingsHome(onOpen: (SettingsGroup) -> Unit) {
-    // ⚠ 必须走 SettingsSegmentColumn（带 3dp 段间距）：直接塞进普通 Column 时段与段相连，
+    // 必须走 SettingsSegmentColumn（带 3dp 段间距）：直接塞进普通 Column 时段与段相连，
     // 只有相邻边界抗锯齿的一线浅色，看起来仍是一整块——「首末大圆角、中间小圆角」就白做了
     Column(Modifier.padding(top = 8.dp)) {
         SettingsSegmentColumn {
@@ -1004,7 +712,7 @@ private fun PlaybackSection(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                // ⚠ 锚点必须**只包箭头**：`DropdownMenu` 锚的是父布局节点，把它放进整行
+                // 锚点必须**只包箭头**：`DropdownMenu` 锚的是父布局节点，把它放进整行
                 // `fillMaxWidth` 的容器里，菜单会从**行的左边缘**弹出（用户 2026-10-18 报
                 // 「出现位置怎么不会跟随点击位置变化」）。包住行尾这一小块 → 菜单贴着右侧向下展开。
                 Box {
@@ -1104,11 +812,11 @@ private fun AppearanceSection(
     // 分组（用户要求「功能组做出分区」）：**每组一张卡**，组标题在卡上方。
     // 组 = 「同一类设置」；组内段间距 2dp（沿用原规格），组间距 GroupGap 明显更大——
     // 分区感来自「卡片边界 + 更大留白」，而不是只靠标题文字。
-    // ⚠ 段序号必须在**组内**重新计数（index/count 按组算），否则组内首段拿不到 16dp 外角、
+    // 段序号必须在**组内**重新计数（index/count 按组算），否则组内首段拿不到 16dp 外角、
     //    整页会读成「一条被细缝切开的列表」而不是「若干张卡」。
     val monetAvailable = monetSupported()
     // 莫奈开启时色调置灰（2-a / 本轮 Q3=B：**保持置灰、不隐藏**）。
-    // ⚠ 色彩风格**不再**随之置灰：壁纸色只是换个种子，风格算法照样生效
+    // 色彩风格**不再**随之置灰：壁纸色只是换个种子，风格算法照样生效
     //   （用户实测「开启莫奈取色时色彩风格用不了」——那是多余限制，已取消）。
     val dynamicOn = dynamicColor && monetAvailable
 
@@ -1141,7 +849,7 @@ private fun AppearanceSection(
                     hint = if (monetAvailable) "取系统壁纸主色作为色调，自动跟随壁纸变化"
                     else "需要 Android 12 及以上系统",
                     checked = dynamicOn,
-                    // 不支持的机型上🈲 不写 onChange：写了就等于留一条静默失效的路径
+                    // 不支持的机型上不写 onChange：写了就等于留一条静默失效的路径
                     onChange = { if (monetAvailable) onDynamicColorChange(it) },
                 )
             }
@@ -1155,7 +863,7 @@ private fun AppearanceSection(
                 onCustomSeedChange = onCustomSeedChange,
                 tonePalette = tonePalette,
                 onTonePaletteChange = onTonePaletteChange,
-                // 色点必须显示**当前档位**下的主色，🚫 不读 isSystemInDarkTheme()
+                // 色点必须显示**当前档位**下的主色， 不读 isSystemInDarkTheme()
                 isDark = themeMode.resolveDark(isSystemInDarkTheme()),
                 colorStyle = colorStyle,
                 colorSpecVersion = colorSpecVersion,
@@ -1171,7 +879,7 @@ private fun AppearanceSection(
             ChoiceScrollRow(
                 labels = ColorStyle.entries.map { it.label },
                 selectedIndex = ColorStyle.entries.indexOf(colorStyle),
-                // ⚠ 不随莫奈置灰：风格在莫奈下仍生效
+                // 不随莫奈置灰：风格在莫奈下仍生效
                 enabled = true,
                 onSelect = { onColorStyleChange(ColorStyle.entries[it]) },
             )
@@ -1267,7 +975,7 @@ private fun AppearanceSection(
     }
 
     // ── 菜单动效（用户 2026-10-21 要求做成 App 内可选项）─────────────────────────
-    // 原型 mockups/menu-expand-effects.html 里 ⑤~⑧ 四种效果 × 640/920 两档；
+    // 原型稿（mockups/menu-expand-effects.html，已删）里 ⑤~⑧ 四种效果 × 640/920 两档；
     // 退场时长按 3A 取展开的 60%（展开很慢时收回不能一样慢）。
     AppearanceGroupCard(AppearanceGroup("菜单动效", "下拉菜单展开的效果与时长", segments = 1)) {
         SettingsSegment(index = 0, count = 1) {
@@ -1355,7 +1063,7 @@ private fun ThemeModeChoiceRow(themeMode: ThemeMode, onThemeModeChange: (ThemeMo
     // 主题揭示动画：把**点击位置**上报给宿主，让它从那里向外扩散。
     // 位置必须换算到**组合根**坐标（宿主据此减自身位置）：`pointerInput` 给的是本节点
     // 局部坐标，故先记下行在根中的位置，相加得到点击处在根中的坐标。
-    // 🚫 不要省掉 `positionInRoot` 直接用局部坐标：设置页有段内边距与卡片圆角，
+    // 不要省掉 `positionInRoot` 直接用局部坐标：设置页有段内边距与卡片圆角，
     // 局部坐标会让圆心偏到左上角（实测偏差可达整段高度）。
     val trigger = LocalThemeRevealTrigger.current
     val rowPosInRoot = remember { androidx.compose.runtime.mutableStateOf(Offset.Zero) }
@@ -1419,7 +1127,7 @@ private fun AdaptiveChoiceRow(
                 }
             }
         } else {
-            // 无限宽约束里🚫 不能均分（weight 恒为 0），必须 distribute = false + itemMinWidth。
+            // 无限宽约束里不能均分（weight 恒为 0），必须 distribute = false + itemMinWidth。
             // 两侧渐隐走统一实现 ScrollFadeBox（原先只做右侧，且用被 LiquidGlass 注释否定的
             // background(Brush) 写法——叠底色会出硬台阶）。
             val scrollState = rememberScrollState()
@@ -1528,7 +1236,7 @@ private fun DiagnosticsSection(
     SettingsSegmentColumn {
         SettingsSegment(index = 0, count = 3) {
             DiagnosticRow(label = "崩溃报告") {
-                // 🚫 不再显示「无记录」：按钮的亮/灰已经表达有没有东西可导（用户 2026-09-23 要求去掉）
+                // 不再显示「无记录」：按钮的亮/灰已经表达有没有东西可导（用户 2026-09-23 要求去掉）
                 TextButton(
                     onClick = { confirmingCrashExport = true },
                     enabled = crashReportAvailable && !exportInFlight,
@@ -1552,8 +1260,8 @@ private fun DiagnosticsSection(
                     checked = recording,
                     // 拨开**立即生效**，同时弹一条提示告知适用范围——是「提示」不是「确认」：
                     // 日志只覆盖最近约 10.7 分钟且不跨重启，不说清楚用户会拿着残缺日志做因果推断。
-                    // 🚫 不要做成「先确认再开始」：那样开关拨到位了实际没在记，状态与开关不一致。
-                    // 轻提示只用四个字（用户 2026-09-23 要求），🚫 不附任何说明词
+                    // 不要做成「先确认再开始」：那样开关拨到位了实际没在记，状态与开关不一致。
+                    // 轻提示只用四个字（用户 2026-09-23 要求）， 不附任何说明词
                     onCheckedChange = { on ->
                         onRecordingChange(on)
                         if (on) {
@@ -1587,7 +1295,7 @@ private fun DiagnosticsSection(
     if (confirmingCrashExport) {
         ConfirmDialog(
             title = "崩溃报告",
-            // 内容 = 报告路径（用户 2026-09-23 要求），🚫 不要写「导出后会清除」这类提示词
+            // 内容 = 报告路径（用户 2026-09-23 要求）， 不要写「导出后会清除」这类提示词
             message = crashReportTargetPath,
             confirmLabel = "导出",
             onConfirm = {
@@ -1666,7 +1374,28 @@ private fun LogViewerDialog(
             ) { Text("复制") }
         },
     )
-    // ⚠ 关闭只收起弹窗，**不清空**：清空只发生在导出成功后（见 RuntimeLog.clear 的调用点）
+    // 关闭只收起弹窗，**不清空**：清空只发生在导出成功后（见 RuntimeLog.clear 的调用点）
+}
+
+/**
+ * 版本行：标签独占一行，值另起一行占满宽度。
+ *
+ * 为什么不用 [DiagnosticRow]：值是 `0.1.0 · perf · d8dee4f 10-28 18:55 · 包 11-01 21:52`
+ * 这种不带权重的等宽长串，它会先按自身宽度量走，把 `weight(1f)` 的标签挤成只剩一个字、
+ * 值自己再折行（2026-11-01 真机截图就是这个形态）。上下两行后两者互不争宽。
+ */
+@Composable
+private fun VersionRow() {
+    Column(Modifier.fillMaxWidth()) {
+        Text("版本", style = MaterialTheme.typography.bodyLarge)
+        Text(
+            buildVariantLabel(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
 }
 
 /** 诊断页的“标签 + 行尾控件”行（开关与状态文字都在行尾）。 */
@@ -1688,21 +1417,14 @@ private fun DiagnosticRow(label: String, trailing: @Composable () -> Unit) {
  * 而设置页已不是 Dialog），2026-09-15 用户要求加回 —— 这里用 [androidx.compose.ui.window.Dialog]
  * 承接：该 Composable 本来就是窗口级，挂在整屏页里与挂在弹窗里行为一致。
  *
- * ⚠ 版本号同时出现在**首页页脚**（排查「手上是哪个包」要第一屏可见）。
+ * 版本号同时出现在**首页页脚**（排查「手上是哪个包」要第一屏可见）。
  */
 @Composable
 private fun AboutSection() {
     var showLicenses by remember { mutableStateOf(false) }
     SettingsSegmentColumn {
         SettingsSegment(index = 0, count = 2) {
-            DiagnosticRow(label = "版本") {
-                Text(
-                    buildVariantLabel(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = FontFamily.Monospace,
-                )
-            }
+            VersionRow()
         }
         SettingsSegment(index = 1, count = 2) {
             DiagnosticRow(label = "开源许可") {

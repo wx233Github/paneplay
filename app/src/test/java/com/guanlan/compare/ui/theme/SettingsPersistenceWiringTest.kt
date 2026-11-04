@@ -67,7 +67,7 @@ class SettingsPersistenceWiringTest {
             "library_ignore_nomedia",
         )) {
             assertFalse(
-                "🚫 界面层不得直接写偏好字面量 `$raw`：键归 `LibraryUiPreferences` 一处管，" +
+                " 界面层不得直接写偏好字面量 `$raw`：键归 `LibraryUiPreferences` 一处管，" +
                     "两处各写一份会在改键名时只改到一半",
                 code.contains(raw),
             )

@@ -384,7 +384,7 @@ class ControlPanelLayoutTest {
     @Test
     @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
     fun videoOrderRowsAnimateToNewSlotInsteadOfJumping() {
-        // ⚠ 装置必须接**真实** onMoveVideo：`ControlDrawerPanelUnderTest` 走默认空实现，
+        // 装置必须接**真实** onMoveVideo：`ControlDrawerPanelUnderTest` 走默认空实现，
         // 顺序永远不变 → 门根本走不到动画判据（实测踩过）。
         val order = androidx.compose.runtime.mutableStateOf(listOf(0, 1, 2, 3))
         val all = videos(4)
@@ -398,7 +398,7 @@ class ControlPanelLayoutTest {
                 }
             }
         }
-        // ⚠ 先**折叠「时间对齐」段**：它默认展开且含「视频 1 · REF」等文本，
+        // 先**折叠「时间对齐」段**：它默认展开且含「视频 1 · REF」等文本，
         // 不解掉的话 `onAllNodesWithText("视频 1", substring)[0]` 命中的是那一段的行，
         // 位置当然不随排序变化 → 「装置前提」断言恒失败（实测踩过）。
         composeRule.onNodeWithText("时间对齐").performClick()
@@ -411,13 +411,13 @@ class ControlPanelLayoutTest {
             composeRule.onAllNodesWithText("sample-$identity", substring = true)[0]
                 .fetchSemanticsNode().boundsInRoot.top
 
-        // ⚠ 判据必须落在**被让位的行**（sample-1）上，不能落在被拖的行（sample-0）：
+        // 判据必须落在**被让位的行**（sample-1）上，不能落在被拖的行（sample-0）：
         // 被拖行是「跟手」的（offset = slot*rowPx + dragOffsetY，**不带** tween），
         // 拿它当判据会量到手指位移，与让位动画无关（实测起点=670 途中=628 终点=766 而失败）。
         val v1Start = topOf(1)
 
         // 冻结时钟后触发**真实长按拖拽**把第一行往下拖一格。
-        // ⚠ 2026-09-29 起上下移按钮已撤（真机确认拖拽可用后理由消失），
+        // 2026-09-29 起上下移按钮已撤（真机确认拖拽可用后理由消失），
         // 故这里必须走拖拽路径——这也正是本门要守的行为。
         val row = composeRule.onAllNodesWithContentDescription("长按拖动排序")[0]
             .fetchSemanticsNode().boundsInRoot
@@ -428,7 +428,7 @@ class ControlPanelLayoutTest {
             // 下移一行半：越过行边界即触发 onMoveVideo(from=0, to=1)
             moveBy(androidx.compose.ui.geometry.Offset(0f, row.height * 1.5f))
         }
-        // ⚠ 必须先采一次样（哪怕不用它的值）：`fetchSemanticsNode` 会强制同步一次组合，
+        // 必须先采一次样（哪怕不用它的值）：`fetchSemanticsNode` 会强制同步一次组合，
         // 使上面的 moveBy 触发的状态变更生效、让位动画从这一刻起注册计时。
         // 少了这一步，下面的 advanceTimeBy 是在动画注册**之前**推进的，采样会读到起点值
         // （实测：起点=766 途中=766 终点=670 → 门以「没有中间态」假红）。
@@ -472,7 +472,7 @@ class ControlPanelLayoutTest {
      * 参考路下拉（A 方案）：改前这行是**只读文本**，切参考只能去点画面左上角那枚小徽章。
      *
      * 门锁两件事：①点按钮能展开菜单、菜单列出全部路；②选某一路把该路的 REF 交给上层。
-     * ⚠ 菜单渲染在 Popup 里，而面板内同名的偏移行（「视频 3」）会重名 → 用 `isPopup()` 祖先筛出菜单项，
+     * 菜单渲染在 Popup 里，而面板内同名的偏移行（「视频 3」）会重名 → 用 `isPopup()` 祖先筛出菜单项，
      * 不靠「第几个节点」猜顺序。
      */
     @Test
@@ -497,7 +497,7 @@ class ControlPanelLayoutTest {
                     .fetchSemanticsNodes().isNotEmpty(),
             )
         }
-        // ⚠ 弹层**位置**不在这里判：Popup 是独立窗口，其语义坐标不落在根坐标系（实测恒为 200 余 px，
+        // 弹层**位置**不在这里判：Popup 是独立窗口，其语义坐标不落在根坐标系（实测恒为 200 余 px，
         // 改前改后同一个数）——这种判据分不出两态，属弱装置。位置由出图 `panel-reference-switch.png` 看：
         // 缺陷形态（菜单锚到撑满宽度的外层 Box）时菜单会跑到标题那一侧。
         composeRule.onNode(hasText("视频 3") and hasAnyAncestor(isPopup())).performClick()

@@ -81,7 +81,7 @@ object MainThreadSampler {
     /**
      * 类名集合匹配，**含嵌套类**。
      *
-     * ⚠ 只写 `className in set` 会漏掉所有嵌套类：探针自己的 `FrameJankSampler$frameCallback$1`
+     * 只写 `className in set` 会漏掉所有嵌套类：探针自己的 `FrameJankSampler$frameCallback$1`
      * 与被排除的管线类 `AndroidUiDispatcher$dispatchCallback$1` / `AndroidComposeView$snapshotObserver$1`
      * 都是嵌套类，精确匹配一律 miss。真机日志里两个后果都能看到：
      * - 探针自身 `FrameJankSampler$frameCallback$1.doFrame` 占 6~9% 主线程样本（上面注释

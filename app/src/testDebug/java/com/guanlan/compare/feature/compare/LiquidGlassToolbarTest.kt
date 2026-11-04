@@ -58,7 +58,7 @@ import org.robolectric.annotation.GraphicsMode
  * 2. 玻璃态必须更「绿」：表面色带 alpha（[GlassSurfaceAlpha] < 1），下层绿色透上来；
  *    不透明态是灰紫实色。这条挡住「玻璃分支画成另一个实心色」的假通过。
  *
- * ⚠ 取像素必须**进程内**对 decorView `draw()`，不能落盘再读（Recording 关掉时是空操作，
+ * 取像素必须**进程内**对 decorView `draw()`，不能落盘再读（Recording 关掉时是空操作，
  *    门会拿旧 png 断言、永远不红——本项目踩过，见 `PaletteDotRowTest`）。
  *
  * 反向实验：把 `ToolbarCapsule` 的玻璃分支改成直接 `Surface`（忽略 `glassBackdrop`），本门变红。
@@ -107,9 +107,9 @@ class LiquidGlassToolbarTest {
                 Modifier.fillMaxWidth().padding(top = capsuleTopDp.dp)
                     .height(capsuleHeightDp.dp),
             ) {
-                // ⚠ 两侧内容必须**逐字相同**（这里都留空）：一旦两侧文字不同，
+                // 两侧内容必须**逐字相同**（这里都留空）：一旦两侧文字不同，
                 // 「像素不同」这条判据仅凭文字差异就能成立，玻璃失效也照样绿（弱断言，实测踩过）。
-                // ⚠ 胶囊必须 `fillMaxSize` 占满各自半屏：不填满时胶囊按内容自适应宽度，
+                // 胶囊必须 `fillMaxSize` 占满各自半屏：不填满时胶囊按内容自适应宽度，
                 // 测量区间会大部分落在**胶囊外的背景**上，量到的是背景而非表面色（实测踩过：
                 // 不透明态被量成背景绿 123 而非表面色 -15，判据整体失效）。
                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -133,7 +133,7 @@ class LiquidGlassToolbarTest {
     /**
      * 渐隐场景：绿色下层 + 白色内容 + 右缘渐隐掩码。
      *
-     * ⚠ 下层必须与内容**异色**。最初的装置是「白色内容 + 叠白色掩码」，注入缺陷后门照样绿
+     * 下层必须与内容**异色**。最初的装置是「白色内容 + 叠白色掩码」，注入缺陷后门照样绿
      * （两者不可区分，纯弱装置，实测踩过）。绿色下层才能分辨「擦除露出下层」与「叠一层底色」。
      */
     @Composable
@@ -283,7 +283,7 @@ class LiquidGlassToolbarTest {
      * 真机现场：胶囊 48dp、band 曾取 24dp（抄 64dp 高的 `LiquidBottomTabs` 却搬到矮胶囊上），
      * 恰好 = 半高 → 用户报「这不是毛玻璃吗，哪里有液态玻璃效果」。
      *
-     * ⚠ 这条门不能靠「看代码里写了多少」来判——必须**由常量与高度算出**，改坏任一边都变红。
+     * 这条门不能靠「看代码里写了多少」来判——必须**由常量与高度算出**，改坏任一边都变红。
      */
     @Test
     fun refractionBandStaysInsideCapsule() {
@@ -379,7 +379,7 @@ class LiquidGlassToolbarTest {
      * 判据是「擦除的直接后果」：**渐隐末端必须与下层同色**（内容真被擦掉、露出绿色下层）。
      * 叠底色实现做不到这点——它只会让末端变成背景色 + 叠色，绿度显著偏低。
      *
-     * ⚠ 不要用「相邻像素无突跳」当判据：`Transparent→Black` 与 `Transparent→White` 在 DstOut 下
+     * 不要用「相邻像素无突跳」当判据：`Transparent→Black` 与 `Transparent→White` 在 DstOut 下
      * 都是真擦除、都无突跳，分不出对错（弱判据，实测踩过）。
      */
     @Test

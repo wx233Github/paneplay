@@ -83,6 +83,8 @@ class LibraryBackNavigationTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
+                        folderScope = null,
+                        onDismissFolderScope = {},
                         sessions = listOf(
                             ComparisonSession(
                                 id = "one",
@@ -114,6 +116,10 @@ class LibraryBackNavigationTest {
                         favorites = favorites,
                         favoriteCallbacks = testFavoriteCallbacks(),
                         onFavoriteVideos = {},
+                        onDeleteVideos = {},
+                        videoDeleteNotice = null,
+                        onUndoVideoDelete = {},
+                        onRenameVideo = { _, _ -> },
                         bottomBarStyle = BottomBarStyle.MD3,
                         onStartComparison = {},
                         recentVideos = emptyList(),
@@ -226,6 +232,53 @@ class LibraryBackNavigationTest {
         assertEquals("总览态这一页不处理返回：文件夹行仍在（画面没被自己改掉）", 1, visibleTextCount("Movies"))
     }
 
+
+    /**
+     * 收藏夹**切底栏再切回来还在那一层**（真机 2026-10-31 报「子目录时切到底栏其他项再切回收藏变空白」）。
+     *
+     * 为什么必须行为判：缺陷形态是「层级存了、那一层却画成透明」——源码上看不出，只有真点一遍
+     * 才能发现画面是白的。断言三条：切回来仍有顶栏标题、仍有「返回上一级」、夹内那条视频还在。
+     */
+    @Test
+    fun favoritesFolderSurvivesATabRoundTrip() {
+        showHome(
+            favorites = listOf(
+                testFavoriteItem(id = 1, title = "动画", kind = FavoriteKind.FOLDER),
+                testFavoriteItem(
+                    id = 2,
+                    title = "夹内的片子.mp4",
+                    parentId = 1,
+                    targetKey = "/gone/夹内的片子.mp4",
+                ),
+            ),
+        )
+        composeRule.onNodeWithText("收藏").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("动画").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "先进到夹里（前置条件）",
+            1,
+            composeRule.onAllNodesWithContentDescription("返回").fetchSemanticsNodes().size,
+        )
+
+        composeRule.onNodeWithText("视频").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("收藏").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "切底栏项=离开这一页（与设置页/全部会话一致），回到收藏根级",
+            0,
+            composeRule.onAllNodesWithContentDescription("返回").fetchSemanticsNodes().size,
+        )
+        assertEquals(
+            "根级必须真的画出列表 —— 不能是「有标题、内容一片空白」（真机 2026-10-31 报障）",
+            1,
+            composeRule.onAllNodesWithText("动画").fetchSemanticsNodes().size,
+        )
+    }
+
     /**
      * 收藏页的下钻：按系统返回必须回到**根级**（⑩-5）。
      *
@@ -244,24 +297,24 @@ class LibraryBackNavigationTest {
         composeRule.onNodeWithText("收藏").performClick()
         composeRule.waitForIdle()
         assertEquals(
-            "根级不该有返回上一级那一行（那一行只在夹内出现）",
+            "根级不该有顶栏返回（那只在夹内页出现）",
             0,
-            composeRule.onAllNodesWithContentDescription("返回上一级").fetchSemanticsNodes().size,
+            composeRule.onAllNodesWithContentDescription("返回").fetchSemanticsNodes().size,
         )
 
         composeRule.onNodeWithText("动画").performClick()
         composeRule.waitForIdle()
         assertEquals(
-            "进了收藏夹要出现「返回上一级」那一行（整行可点 = 回上一级）",
+            "进了收藏夹要出现页面顶栏的返回箭头",
             1,
-            composeRule.onAllNodesWithContentDescription("返回上一级").fetchSemanticsNodes().size,
+            composeRule.onAllNodesWithContentDescription("返回").fetchSemanticsNodes().size,
         )
 
         pressSystemBack()
         assertEquals(
             "按返回要回到根级（不是切走 tab、更不是退出 App）",
             0,
-            composeRule.onAllNodesWithContentDescription("返回上一级").fetchSemanticsNodes().size,
+            composeRule.onAllNodesWithContentDescription("返回").fetchSemanticsNodes().size,
         )
     }
 

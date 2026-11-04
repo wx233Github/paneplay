@@ -25,12 +25,12 @@ import org.robolectric.annotation.GraphicsMode
  * 主题揭示动画的**离线出图**（人类看的，无断言——机器判据在 `ThemeRevealTest` 与
  * `ColorWiringTest`）。这条验证「圆真的从点击处长出来、且旧帧真的被冻结」。
  *
- * ⚠ 必须用**真正的** `themeRevealEffect` 出图，而不是画一份几何副本：副本只能证明
+ * 必须用**真正的** `themeRevealEffect` 出图，而不是画一份几何副本：副本只能证明
  * 「几何算对了」，证明不了「layer.record 抓帧 + drawLayer 反向圆」这套真机制可用
  * ——后者恰恰最容易到真机才暴露（Robolectric 的离屏录制能力有限，本测试同时也是
  * 「这套 API 在本项目依赖与 NATIVE 图形下可用」的证据）。
  *
- * ⚠ 每个测试只调一次 `setContent`（Compose 限制），多张图靠推进动画时钟实现。
+ * 每个测试只调一次 `setContent`（Compose 限制），多张图靠推进动画时钟实现。
  * 跑法：`./gradlew testDebugUnitTest --tests "*ThemeRevealRenderTest*" -Proborazzi.test.record=true`
  */
 @RunWith(RobolectricTestRunner::class)

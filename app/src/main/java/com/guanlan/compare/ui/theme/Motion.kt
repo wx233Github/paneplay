@@ -5,6 +5,7 @@ import android.provider.Settings
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.snap
@@ -15,6 +16,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.IntOffset
@@ -92,7 +95,7 @@ internal val ContentSwitchFadeSpec: FiniteAnimationSpec<Float> = tween(durationM
 /**
  * 取用切换规格：**减动效时瞬时**。
  *
- * 🚫 不许用 `EnterTransition.None` / `ExitTransition.None` 代替：零动画下过渡永不结束，
+ * 不许用 `EnterTransition.None` / `ExitTransition.None` 代替：零动画下过渡永不结束，
  * 宿主会永久留存并吞掉触摸（项目规则里记着这条）。
  */
 @Composable
@@ -113,7 +116,7 @@ internal val UndoTipShiftSpec: FiniteAnimationSpec<Float> =
 /**
  * 浮层可见性状态：入/退场动画跑完才算落定。
  *
- * ⚠ 宿主（`Popup`）不能只看数据是否为空——数据置空当帧就拆窗口的话，退场动画永远不播
+ * 宿主（`Popup`）不能只看数据是否为空——数据置空当帧就拆窗口的话，退场动画永远不播
  * （这正是改前「柔和出现、硬切消失」的成因）。判据用 [needsUndoTipHost]。
  */
 @Composable
@@ -137,7 +140,7 @@ internal fun undoTipEnter(): EnterTransition = if (rememberReducedMotion()) {
 /**
  * 退场：反向落回底部 + 淡出；减动效走 [snap]。
  *
- * ⚠ 减动效**不能**用 `ExitTransition.None`：`visibleState` 版 `AnimatedVisibility` 在「零动画」下
+ * 减动效**不能**用 `ExitTransition.None`：`visibleState` 版 `AnimatedVisibility` 在「零动画」下
  * 过渡永不结束（实测 `currentState` 恒 true，探针跑过 1.2 秒仍不翻），[needsUndoTipHost] 就一直为
  * true——宿主永远拆不掉，真机上等于留着一个吞触摸的空窗口。`snap()` 同样当帧到位，
  * 但过渡会正常收尾（与面板 `animateContentSize` 的减动效写法同源）。
@@ -175,18 +178,33 @@ internal const val BarPillSelectedScale = 1.04f
 /** 选中块滑入的起步偏移（贴边起步再归位，读起来就是"药丸从那一项滑过来"）。 */
 internal val BarPillSlideDistance = 28.dp
 
-/**
- * 同级内容切换的**方向位移**规格：新页只从切换方向那一侧滑进一小段（屏宽的 1/14），
- * 不是整页位移 —— 整屏位移会把「标签页切换」读成「进入下一层」，那是另一种语义。
- *
- * 与 [ContentSwitchFadeSpec] 同时发生：位移给方向感，淡入给"两页不是硬切"的过渡。
- */
-internal val ContentShiftSpec: FiniteAnimationSpec<IntOffset> = tween(durationMillis = 200)
+// ── 底栏目的地切换（tab 内容 / 设置首页）：整屏推入 + 旧页整屏左推（用户 2026-11-01 拍板）──
 
-/** 减动效时位移用 `snap<IntOffset>()`（与淡入的 snap 同源，见 [rememberContentSwitchSpec]）。 */
+/**
+ * 底栏目的地切换的时长：**220ms**，曲线 `cubic-bezier(.4,0,.2,1)`（Material 标准缓动）。
+ *
+ * 一个常量管两处：底栏 tab 内容切换、设置首页进出 —— 用户 2026-11-01
+ * 「新页整屏滑入，旧页整屏向左推出，不淡不压暗，tab 与设置完全同一套」。
+ *
+ * 为什么不是 500ms：500ms 属于「旧页只退 1/4 + 新页整屏」那一版（稿页乙格）——
+ * 两层位移量不对称，才需要拖长时间把动作看清楚。两层都走整屏之后位移量本身足够，
+ * 220ms 落在 Material 3 的推荐区间（motion token short4 / medium1 = 200~250ms）。
+ *
+ * 两层都**不许淡化、不许压暗**：半透明的旧页会透出窗口底色，真机上读成「幽灵/发白」
+ * （用户 2026-11-01 报障）。这一条由 `HomeShellWiringTest` 与像素门钉住。
+ */
+internal const val DestinationSlideDurationMs = 220
+
+/** 见 [DestinationSlideDurationMs]。 */
+internal val DestinationSlideSpec: FiniteAnimationSpec<IntOffset> = tween(
+    durationMillis = DestinationSlideDurationMs,
+    easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.2f, 1f),
+)
+
+/** 减动效一律 snap（纪律同 [rememberContentSwitchSpec]）。 */
 @Composable
-internal fun rememberContentShiftSpec(): FiniteAnimationSpec<IntOffset> =
-    if (rememberReducedMotion()) snap() else ContentShiftSpec
+internal fun rememberDestinationSlideSpec(): FiniteAnimationSpec<IntOffset> =
+    if (rememberReducedMotion()) snap() else DestinationSlideSpec
 
 // ── 视频库刷新（顶栏转圈 + 刷新完内容淡入）──
 
@@ -198,20 +216,86 @@ internal fun rememberContentShiftSpec(): FiniteAnimationSpec<IntOffset> =
 internal val RefreshIndicatorFadeSpec: TweenSpec<Float> = tween(durationMillis = 160)
 
 /**
- * 刷新完成后**列表内容淡入**的规格。
+ * 刷新带来的**新增行高亮**：亮起 → 停住 → 退，共 1200ms（用户 2026-11-02 拍板）。
  *
- * 比 [ContentSwitchFadeSpec] 慢两档（220ms → 300ms）：淡的是一整屏内容，220ms 在真机上
- * 仍读成「闪了一下」而不是「换了一屏」（用户 2026-10-18 报障）。
+ * 旧规格是 600ms 的 1 → 0 直线淡出 —— 人眼能抓住的只有开头两三百毫秒，真机上被报「太快、看不见」。
+ * 现在走的是**线性时钟**（0 → 1，匀速），真正的形状由纯函数 [newRowFlashAlpha] 给：
+ * 快速亮起 → 停住 → 退。「看见」主要来自停住那一段，而不是峰值。
+ *
+ * 总时长上限压在 1800ms 以内：再长会被读成「选中态底色」，而不是「刚多了几行」。
+ * 整块内容的透明度这一版**仍然不动** —— 那正是用户两次报障的「闪一下」。
+ * 形状做成纯函数是为了能被机器判（两态必须分得开），而不是把四段时长写进动画曲线里靠肉眼核。
  */
-internal val RefreshContentFadeSpec: TweenSpec<Float> = tween(durationMillis = 300)
+internal val NewRowFlashSpec: TweenSpec<Float> = tween(
+    durationMillis = NewRowFlashDurationMs,
+    easing = LinearEasing,
+)
+
+/** 亮起用掉的时长（毫秒）：够短才读成「亮了一下」，不是「渐显」。 */
+internal const val NewRowFlashRiseMs = 120
+
+/** 停在峰值上的时长（毫秒）：真正让人看清「哪几行是刚来的」靠这一段。 */
+internal const val NewRowFlashHoldMs = 600
+
+/** 退掉的时长（毫秒）。 */
+internal const val NewRowFlashFadeMs = 480
 
 /**
- * 刷新完成时内容淡入的**起点不透明度**。
+ * [NewRowFlashSpec] 的总时长（毫秒）= 亮起 + 停住 + 退。
  *
- * 不从 0 起：整块归零会先让列表消失一帧，观感是「闪一下再出现」而不是「新内容浮进来」。
- * 0.15 是「看得出在变、但还认得出是同一屏」的档。
+ * 必须写在三个分项**之后**：Kotlin 的顶层 `const` 按声明顺序求值，
+ * 反过来写会报「Variable 'NewRowFlashRiseMs' must be initialized」。
  */
-internal const val RefreshContentFadeFrom = 0.15f
+internal const val NewRowFlashDurationMs = NewRowFlashRiseMs + NewRowFlashHoldMs + NewRowFlashFadeMs
+
+/**
+ * 新增行高亮在 [progress]（0 → 1 的线性时钟）处的**强度**（0 → 1）。
+ *
+ * 三段：前 [NewRowFlashRiseMs] 线性亮起 → 接着 [NewRowFlashHoldMs] 停在 1 → 最后 [NewRowFlashFadeMs] 线性退掉。
+ * 端点两端都返回 0：动画结束（或从未开始）时这一层完全不画。
+ */
+internal fun newRowFlashAlpha(progress: Float): Float {
+    if (progress <= 0f || progress >= 1f) return 0f
+    val elapsed = progress * NewRowFlashDurationMs
+    return when {
+        elapsed <= NewRowFlashRiseMs -> elapsed / NewRowFlashRiseMs
+        elapsed <= NewRowFlashRiseMs + NewRowFlashHoldMs -> 1f
+        else -> 1f - (elapsed - NewRowFlashRiseMs - NewRowFlashHoldMs) / NewRowFlashFadeMs
+    }
+}
+
+/**
+ * 新增行高亮的**最大不透明度**（叠在行底色上）。
+ *
+ * 14% 是一眼能瞟到、又不盖住缩略图与文字的档；再深会与选中态的 `primaryContainer` 抢读。
+ * （2026-10-30 曾是 10%，随「看不见」的反馈一并抬高。）
+ */
+internal const val NewRowFlashMaxAlpha = 0.14f
+
+/**
+ * 「静态高亮」用的时钟值：落在 [NewRowFlashRiseMs] 之后的**停住段**里，[newRowFlashAlpha] 恒为 1。
+ *
+ * 为什么新增行不靠动画亮：一次性闪光要求用户恰好在那一秒多看屏幕，真机上反复出现「有新增却看不见」
+ * （2026-11-02 三次报障）。改成**保持着色直到用户自己滚动列表**之后，看不看得见不再取决于时机。
+ */
+internal const val NewRowFlashHoldProgress = 0.5f
+
+/**
+ * 新增行高亮的**自动收起时长**（毫秒，2026-11-03 用户拍板）。
+ *
+ * 高亮原本一直留到用户滚动列表为止；用户要求改成「有别的操作就收、最多留 3 秒」——
+ * 3 秒够看清是哪几行新来的，又不会让一屏泛着底色、看着像选中态。
+ * 操作只要**按下**就算（点行、点顶栏、开始滑），不必等它完成。
+ */
+internal const val NewRowHighlightTimeoutMs = 3_000L
+
+/**
+ * 骨架 → 内容的**交接淡入**（用户 2026-10-30 拍板随方案 D 一起加）。
+ *
+ * 只在「骨架刚刚消失」那一拍播一次。首帧就有缓存播种的那一档**不播** ——
+ * 那正是「进 App 列表闪一下」的现场，播它等于把问题换个地方。
+ */
+internal val SkeletonHandoffFadeSpec: TweenSpec<Float> = tween(durationMillis = 160)
 
 /**
  * 刷新指示器**最短可见时长**（毫秒）。
@@ -237,24 +321,23 @@ internal fun rememberRefreshIndicatorFadeSpec(): FiniteAnimationSpec<Float> =
 
 /** 见 [rememberRefreshIndicatorFadeSpec]。 */
 @Composable
-internal fun rememberRefreshContentFadeSpec(): FiniteAnimationSpec<Float> =
-    if (rememberReducedMotion()) snap() else RefreshContentFadeSpec
+internal fun rememberNewRowFlashSpec(): FiniteAnimationSpec<Float> =
+    if (rememberReducedMotion()) snap() else NewRowFlashSpec
+
+/** 见 [rememberNewRowFlashSpec]。 */
+@Composable
+internal fun rememberSkeletonHandoffFadeSpec(): FiniteAnimationSpec<Float> =
+    if (rememberReducedMotion()) snap() else SkeletonHandoffFadeSpec
 
 /**
- * 刷新完成后把列表内容从 [RefreshContentFadeFrom] 拉到不透明。
+ * 把「新增行」的一次性高亮画在行/格背后 —— 不动布局、不动滚动位置，只加一层绘制。
  *
- * 抽成函数是为了能被机器判「逐帧淡入还是瞬移」（门 `RefreshMotionTest`：受控时钟下取中段，
- * `snapTo` 会立刻到 1，判得出来）——与 [settleBarPill] 同一套装置、同一理由。
+ * [progress] 在**绘制期**读：1200ms 里只重画、不重组，几百行的列表也不会因此掉帧
+ * （与「只在 `graphicsLayer` 绘制期读进度」同一条理由，见 `PredictivePageBackHost`）。
  */
-internal suspend fun refreshContentFadeIn(
-    alpha: androidx.compose.animation.core.Animatable<
-        Float,
-        androidx.compose.animation.core.AnimationVector1D,
-        >,
-    spec: FiniteAnimationSpec<Float>,
-) {
-    alpha.snapTo(RefreshContentFadeFrom)
-    alpha.animateTo(1f, spec)
+internal fun Modifier.newRowFlash(color: Color, progress: () -> Float): Modifier = drawBehind {
+    val strength = newRowFlashAlpha(progress())
+    if (strength > 0f) drawRect(color = color.copy(alpha = NewRowFlashMaxAlpha * strength))
 }
 
 /**
@@ -285,7 +368,7 @@ internal val MenuFadeSpec: TweenSpec<Float> = tween(durationMillis = 80)
 internal val MenuRevealSpec: TweenSpec<Float> =
     tween(durationMillis = 200, easing = androidx.compose.animation.core.FastOutSlowInEasing)
 
-/** 菜单展开/收回的位移幅度（⑥ 落位 / ⑦ 滑入 用，只作用于绘制层）。 */
+/** 菜单展开/收回的位移幅度（⑥ 落位 / ⑦ 滑入用，只作用于绘制层）。 */
 internal val MenuShiftDistance = 8.dp
 
 /**

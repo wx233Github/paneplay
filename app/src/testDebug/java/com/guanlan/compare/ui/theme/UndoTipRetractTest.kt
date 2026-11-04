@@ -58,7 +58,7 @@ import org.robolectric.annotation.GraphicsMode
  *  ④ 减动效（`ANIMATOR_DURATION_SCALE = 0`）必须**当帧**拆掉：残留说明没接减动效分支，
  *     Compose 的动画不会自己跟随系统动画缩放。
  *
- * ⚠ 采样前必须先 `waitForIdle()` 让入场跑完再冻结时钟：入场未完成时冻结，
+ * 采样前必须先 `waitForIdle()` 让入场跑完再冻结时钟：入场未完成时冻结，
  * `advanceTimeBy` 推的是入场、采样点会落在错误的相位上（同类坑见 `ControlPanelLayoutTest`）。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -98,7 +98,7 @@ class UndoTipRetractTest {
     /**
      * 冻结时钟下强制同步一次组合。
      *
-     * ⚠ 实测（探针 4）：`autoAdvance = false` 时，**只有语义树查询**才会让待生效的重组落地
+     * 实测（探针 4）：`autoAdvance = false` 时，**只有语义树查询**才会让待生效的重组落地
      * ——单靠 `advanceTimeBy` 推进多少毫秒都不会重组。项目在 `ControlPanelLayoutTest` 记过同一坑
      * （「`fetchSemanticsNode` 会强制同步一次组合」）。
      */
@@ -140,7 +140,7 @@ class UndoTipRetractTest {
         showUndoSnackbar()
         composeRule.mainClock.autoAdvance = false
         // 谁都不点、只推时间：Short（≈4s）必须自己走掉。
-        // ⚠ 判据不能写成「3.4 秒时仍在」——`waitForIdle` 会吃掉一部分倒计时（实测同一条门
+        // 判据不能写成「3.4 秒时仍在」——`waitForIdle` 会吃掉一部分倒计时（实测同一条门
         //   在两次运行里一次绿一次红）。只留「无人操作时会在有界时长内消失」：
         //   Indefinite（没显式传 Short）会一直留着 → 必红。
         composeRule.mainClock.advanceTimeBy(6_000)

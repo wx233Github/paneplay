@@ -116,10 +116,10 @@ class HomeShellTest {
 
         composeRule.onNodeWithContentDescription("显示方式").performClick()
 
-        // 各节标题都在（「布局」已把视频/文件夹**合并成一条**）。⚠ 面板可纵向滚动，靠下的组必须先 `performScrollTo()` ——
+        // 各节标题都在（「布局」已把视频/文件夹**合并成一条**）。 面板可纵向滚动，靠下的组必须先 `performScrollTo()` ——
         // 直接 `assertIsDisplayed()` 会因为「在屏幕外」而红，那是装置问题不是缺陷；
         // 而且先滚动再断言反而更强：它顺带证明了这些组**够得着**。
-        // ⚠ 靠下的组在屏外：面板比窗口高时 `assertIsDisplayed()` 会红（装置问题），
+        // 靠下的组在屏外：面板比窗口高时 `assertIsDisplayed()` 会红（装置问题），
         // 而这些组**能否被渲染出来**才是这条门要守的，故用 `assertExists()`。
         composeRule.onNodeWithText("浏览模式").assertExists()
         composeRule.onNodeWithText("树形目录").assertExists()
@@ -154,13 +154,13 @@ class HomeShellTest {
     }
 
     /**
-     * 刷新中：顶栏出转圈，且**不得推走动作图标**。
+     * 刷新反馈只走**下拉指示器**：顶栏不再画转圈（用户 2026-11-02 拍板「删转圈」）。
      *
-     * 两态都判（刷新中 / 刷新完），并量「搜索」图标的左边缘 —— 转圈若被放进右对齐的动作区，
-     * 三个图标会整体左移一格，那正是项目里反复修的「UI 跳动」。挂在标题槽则量不出来位移。
+     * 判两态：自动重查（进入页面/授权回来）与手势下拉都不得在顶栏出现「正在刷新」。
+     * 顺带量「搜索」图标的左边缘 —— 顶栏动作区必须纹丝不动（项目里反复修的「UI 跳动」）。
      */
     @Test
-    fun theRefreshSpinnerAppearsInTheTitleSlotWithoutMovingTheActions() {
+    fun theTopBarNeverDrawsARefreshSpinner() {
         showHome(
             library = LibraryUiState(
                 permissionGranted = true,
@@ -174,11 +174,11 @@ class HomeShellTest {
         libraryRefreshToggle!!.value = true
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithContentDescription("正在刷新").assertExists()
+        composeRule.onNodeWithContentDescription("正在刷新").assertDoesNotExist()
         val searchLeftWhileRefreshing = composeRule.onNodeWithContentDescription("搜索视频")
             .getUnclippedBoundsInRoot().left
         assertEquals(
-            "转圈必须落在标题槽：出现在动作区会把搜索/显示方式/⋮ 整体推走一格（UI 跳动）",
+            "刷新态不得推走顶栏动作图标（UI 跳动）",
             searchLeftBefore.value.toDouble(),
             searchLeftWhileRefreshing.value.toDouble(),
             0.5,
@@ -393,6 +393,8 @@ class HomeShellTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
+                        folderScope = null,
+                        onDismissFolderScope = {},
                         sessions = sessions,
                         onRestoreRecentSession = {},
                         onRequestSessionDelete = {},
@@ -409,6 +411,10 @@ class HomeShellTest {
                         favorites = favorites,
                         favoriteCallbacks = favoriteCallbacks,
                         onFavoriteVideos = onFavoriteVideos,
+                        onDeleteVideos = {},
+                        videoDeleteNotice = null,
+                        onUndoVideoDelete = {},
+                        onRenameVideo = { _, _ -> },
                                             
                         bottomBarStyle = style,
                         onStartComparison = { startedWith = it; starts.incrementAndGet() },
@@ -450,7 +456,7 @@ class HomeShellTest {
     /**
      * 列表行节点。
      *
-     * ⚠ 不能用 `onNodeWithText(name)`：进入选择态后，选择栏上的已选胶囊会印**同一个文件名**
+     * 不能用 `onNodeWithText(name)`：进入选择态后，选择栏上的已选胶囊会印**同一个文件名**
      * （`InputChip` 带 `Role = Checkbox`），`onAllNodesWithText` 会撞到两个节点并直接抛
      * 「Expected exactly 1 node but found 2」（实测踩到）。判据取「没有 Role」的那一个 ——
      * 行本身（`combinedClickable`）不设 Role，胶囊是 `Role.Checkbox`。
@@ -458,6 +464,50 @@ class HomeShellTest {
     private fun rowNode(name: String) = composeRule.onAllNodes(
         hasText(name) and SemanticsMatcher.keyNotDefined(SemanticsProperties.Role),
     )[0]
+
+    /**
+     * 进/出选择态与搜索态，列表首行的 y 必须一动不动。
+     *
+     * 真机 2026-11-03 逐帧实测过两种坏形态：①模态顶栏在 `Scaffold(topBar)` 槽里占位时，
+     * 退出选择那一帧槽高还没更新、页面顶栏又冒出来 → 整页下移 64dp 再弹回（用户说的「闪一下」）；
+     * ②把页面顶栏改成"三种形态都画"想钉住高度，槽照样占位 → 选择态多出一条顶栏、内容恒偏低 64dp。
+     * 现在顶栏整体搬进内容层（槽是空的、页面顶栏无条件在场、模态那份只盖不占位），
+     * 所以任何一个形态下这条 y 都不许变。
+     */
+    @Test
+    fun enteringAndLeavingModalTopBarsNeverMovesTheList() {
+        val videos = listOf(testLibraryVideo(1, "a.mp4"), testLibraryVideo(2, "b.mp4"))
+        showHome(library = LibraryUiState(permissionGranted = true, videos = videos))
+        val normalTop = rowNode("a.mp4").getUnclippedBoundsInRoot().top
+
+        longPressRow("a.mp4")
+        assertEquals(
+            "进选择态不许把列表推下去（模态顶栏只该盖在页面顶栏上，不该占位）",
+            normalTop.value,
+            rowNode("a.mp4").getUnclippedBoundsInRoot().top.value,
+            1f,
+        )
+
+        composeRule.onNodeWithContentDescription("退出选择").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "退出选择态不许把列表推一下（这是用户报的「闪一下」）",
+            normalTop.value,
+            rowNode("a.mp4").getUnclippedBoundsInRoot().top.value,
+            1f,
+        )
+
+        composeRule.onNodeWithContentDescription("搜索视频").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("退出搜索").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "进出搜索态同样不许推动列表",
+            normalTop.value,
+            rowNode("a.mp4").getUnclippedBoundsInRoot().top.value,
+            1f,
+        )
+    }
 
     /** 长按某一行进入选择态／在选择态里点它是同一个入口。 */
     private fun longPressRow(name: String) {
@@ -1048,7 +1098,7 @@ class HomeShellTest {
 
     /** 收藏页：根级**不画**面包屑（那行等于一条没信息的副标题），进夹子后要保留它做导航。 */
     @Test
-    fun theFavoritesPageDropsTheBreadcrumbAtTheRootButKeepsItInsideAFolder() {
+    fun theFavoritesFolderGetsItsOwnTopBarInsteadOfAnInPageBreadcrumb() {
         showHome(
             library = LibraryUiState(
                 permissionGranted = true,
@@ -1067,16 +1117,21 @@ class HomeShellTest {
         composeRule.onNodeWithText("收藏").performClick()
         composeRule.waitForIdle()
         assertEquals(
-            "根级不该有返回上一级那一行",
+            "根级不该有夹内顶栏的返回箭头",
             0,
-            composeRule.onAllNodesWithContentDescription("返回上一级").fetchSemanticsNodes().size,
+            composeRule.onAllNodesWithContentDescription("返回").fetchSemanticsNodes().size,
         )
 
         composeRule.onNodeWithText("动画").performClick()
         composeRule.waitForIdle()
         assertEquals(
-            "进了收藏夹要有「返回上一级」那一行（整行可点 = 回上一级）",
+            "进了收藏夹：夹内页自带顶栏「← + 夹名」",
             1,
+            composeRule.onAllNodesWithContentDescription("返回").fetchSemanticsNodes().size,
+        )
+        assertEquals(
+            "而且只此一处 —— 页内再画一行面包屑就是同一页两个返回入口（2026-10-31 出图发现）",
+            0,
             composeRule.onAllNodesWithContentDescription("返回上一级").fetchSemanticsNodes().size,
         )
     }

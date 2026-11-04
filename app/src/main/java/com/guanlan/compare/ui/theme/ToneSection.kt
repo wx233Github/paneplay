@@ -83,7 +83,7 @@ fun ToneSection(
     // （alpha 不拦事件，滑杆照样能拖）。
     val panelExpanded = expanded && enabled
     val customColor = customSeed?.let { customSeedColor(it) }
-    // ⚠ 必须 remember：`primaryColor` 内部是**一整条色阶生成**（实测 ~0.8ms），
+    // 必须 remember：`primaryColor` 内部是**一整条色阶生成**（实测 ~0.8ms），
     // 在每帧重组里现算就是白烧帧预算（真机报障「和色调有关的操作之后滑动掉帧」的同源问题）。
     val seedPrimaryColor = remember(toneSeed, isDark, colorStyle, colorSpecVersion) {
         toneSeed.primaryColor(isDark, colorStyle, colorSpecVersion)
@@ -144,7 +144,7 @@ private fun ToneCustomRow(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                // 置灰时 🚫 不能只靠 alpha 挡：clickable 仍会响应，这里直接封掉
+                // 置灰时不能只靠 alpha 挡：clickable 仍会响应，这里直接封掉
                 enabled = enabled,
                 onClick = onToggle,
             )
@@ -156,7 +156,7 @@ private fun ToneCustomRow(
         Text("自定义色调", style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.weight(1f))
         // 展开箭头：必须用矢量图标。原先用 Text("⌃"/"⌄") 文字充当图标，
-        // 不同字体会渲染成不同形状/基线，且违 rules-ui「🚫 Emoji/文字伪图标」。
+        // 不同字体会渲染成不同形状/基线，且违 rules-ui「 Emoji/文字伪图标」。
         Icon(
             if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
             contentDescription = null,
@@ -180,7 +180,7 @@ private fun ToneCustomPanel(
     onSelectPalette: (Int) -> Unit,
 ) {
     // 展开时的起始色 = 当前生效色；此后三个分量自己就是真源
-    // （🚫 不要每帧从颜色反解 HSV：灰阶上色相不可恢复，滑杆会自己跳回 0）
+    // （ 不要每帧从颜色反解 HSV：灰阶上色相不可恢复，滑杆会自己跳回 0）
     val initial = remember(activeColor) { hsvOf(activeColor) }
     var hue by remember(activeColor) { mutableStateOf(initial[0]) }
     var sat by remember(activeColor) { mutableStateOf(initial[1]) }
@@ -252,7 +252,7 @@ private fun ToneCustomPanel(
 /**
  * 色板条目：44dp 圆 + 右上角删除钮；**选中用与固定色调同一枚白勾**（不缩圆、不加环）。
  *
- * 🚫 不要给色板单独换一套选中语言（曾用过「缩成 32dp + 底色缝 + 主色环」）：
+ * 不要给色板单独换一套选中语言（曾用过「缩成 32dp + 底色缝 + 主色环」）：
  * 同一个页面里的「选中」必须只有一种样子，否则用户要学两套语义。
  */
 @Composable
@@ -276,7 +276,7 @@ private fun PaletteChip(
                 )
                 .semantics {
                     contentDescription = "我的色板 " + customToneAccessibilityName(argb) +
-                        if (isSelected) " 已选中" else ""
+                        if (isSelected) "已选中" else ""
                 },
         ) {
             if (isSelected) ToneCheckMark(color = toneCheckMarkColor(color), diameter = 44.dp)
@@ -323,7 +323,7 @@ private fun ToneSlider(
     trackOf: () -> List<Color>,
     onChange: (Float) -> Unit,
 ) {
-    // ⚠️ pointerInput 的 block 只在 key 变化时重启，**启动时捕获的 lambda 会一直用旧的**。
+    // pointerInput 的 block 只在 key 变化时重启，**启动时捕获的 lambda 会一直用旧的**。
     // 面板切换主色调时 `remember(activeColor)` 会把 hue/sat/value 换成新的 state 对象，
     // 旧 lambda 仍在写已被丢弃的旧对象 —— 写进去没人读，滑杆表现为「拖不动」
     // （用户报障：选中主色调后色相无法调整）。必须走 rememberUpdatedState 读最新回调，

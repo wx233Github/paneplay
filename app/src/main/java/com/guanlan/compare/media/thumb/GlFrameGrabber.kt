@@ -91,7 +91,7 @@ internal class GlFrameGrabber(
     /**
      * **每一帧**就绪都会回调。在创建本对象的线程上调用（即 `SurfaceTexture` 的 creator looper）。
      *
-     * ⚠ **每帧都必须回调、且回调内必须消费帧**（`updateTexImage`，见 [create]）：
+     * **每帧都必须回调、且回调内必须消费帧**（`updateTexImage`，见 [create]）：
      * 调用方按间隔节流的是**读回**（`glReadPixels`，很贵），不是消费。若因为「不需要这一帧」
      * 就跳过 `updateTexImage`，BufferQueue 会堆满 → 解码器阻塞 → 后续帧不再到达
      * → 采样循环永远等不到新帧，表现为「等到超时也没画面」。
@@ -116,9 +116,9 @@ internal class GlFrameGrabber(
             initSourceTexture()
             val st = SurfaceTexture(sourceTexture)
             st.setOnFrameAvailableListener {
-                // ⚠ 本回调在 SurfaceTexture 的 creator looper 上，而 GL 调用要求 current context
+                // 本回调在 SurfaceTexture 的 creator looper 上，而 GL 调用要求 current context
                 // 恰在此线程 —— 所以消费与抓帧都只能在这里做。
-                // ⚠ **每帧都要 updateTexImage**：它是「把最新帧交给外部纹理」的消费动作。跳过它
+                // **每帧都要 updateTexImage**：它是「把最新帧交给外部纹理」的消费动作。跳过它
                 // BufferQueue 会堆满、解码器阻塞、后续帧不再到达（详见 onFrameAvailable 的说明）。
                 // 抓帧（FBO 渲染 + glReadPixels）很贵，由调用方在需要时调 captureFrame。
                 runCatching {
@@ -155,7 +155,7 @@ internal class GlFrameGrabber(
      * 必须由 [onFrameAvailable] 回调驱动（同一线程），且**只在确实需要这一帧时**调用 ——
      * `glReadPixels` 很贵，调用方按 [ThumbnailProtocol.SAMPLE_INTERVAL_MS] 节流。
      *
-     * ⚠ 这里**不调 `updateTexImage`**：消费已在回调里做过（每帧一次）。若这里再调一次，
+     * 这里**不调 `updateTexImage`**：消费已在回调里做过（每帧一次）。若这里再调一次，
      * 会消费掉**下一帧**，导致「取到的帧」与「刚通知的帧」错位。
      */
     fun captureFrame(): Bitmap? = try {
@@ -267,7 +267,7 @@ internal class GlFrameGrabber(
         if (!EGL14.eglInitialize(display, version, 0, version, 1)) {
             throw GlUnavailableException("eglInitialize 失败 0x${Integer.toHexString(EGL14.eglGetError())}")
         }
-        // ⚠ 只申请 PBUFFER：本类不建 window surface（离屏 FBO 才是渲染目标），
+        // 只申请 PBUFFER：本类不建 window surface（离屏 FBO 才是渲染目标），
         // 申请 WINDOW_BIT 反而可能选到不支持 pbuffer 的配置。
         val attribs = intArrayOf(
             EGL14.EGL_RED_SIZE, 8,
@@ -349,7 +349,7 @@ internal class GlFrameGrabber(
         GLES20.glGenTextures(1, tex, 0)
         if (tex[0] == 0) throw GlUnavailableException("glGenTextures 返回 0（无 current context？）")
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex[0])
-        // ⚠ 外部纹理必须用 CLAMP_TO_EDGE 且**不能有 mipmap**：其他组合会让采样返回黑图。
+        // 外部纹理必须用 CLAMP_TO_EDGE 且**不能有 mipmap**：其他组合会让采样返回黑图。
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)

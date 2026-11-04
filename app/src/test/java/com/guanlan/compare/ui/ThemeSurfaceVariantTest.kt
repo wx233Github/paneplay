@@ -44,7 +44,7 @@ class ThemeSurfaceVariantTest {
     /**
      * AMOLED 下页面底为纯黑，卡片只能靠 `outlineVariant` 边框区分。
      *
-     * ⚠ 2026-09-25：AMOLED 的中性容器改由 `amoledCrushedNeutrals` 压向黑（见
+     * 2026-09-25：AMOLED 的中性容器改由 `amoledCrushedNeutrals` 压向黑（见
      * `amoledNeutralsAreCrushedTowardBlackNotEqualToDark`）。本门只守「卡片可辨」这一
      * **真实意图**（边框差 + 卡片差），不锁具体色值，故压暗后依然成立。
      */
@@ -66,7 +66,7 @@ class ThemeSurfaceVariantTest {
     /**
      * AMOLED 的中性容器阶梯**必须整体压向黑**，不能与深色档同值。
      *
-     * ⚠ 为什么必须有这一条（2026-09-25 真机报障「AMOLED 没效果了」）：本文件里另外三条
+     * 为什么必须有这一条（2026-09-25 真机报障「AMOLED 没效果了」）：本文件里另外三条
      * 涉及 AMOLED 的断言**全都发现不了这个回归**——它们只查了 `background`、
      * `outlineVariant`、`surfaceContainerHigh`、`outline` 这几个色位。
      * 而 `material-kolor` 生成器的 `isAmoled = true` **只改
@@ -82,7 +82,7 @@ class ThemeSurfaceVariantTest {
      */
     @Test
     fun amoledNeutralsAreCrushedTowardBlackNotEqualToDark() {
-        // ⚠ 判据用「**通道和差**」而不是相对亮度差：这些色位被压到黑附近后，相对亮度
+        // 判据用「**通道和差**」而不是相对亮度差：这些色位被压到黑附近后，相对亮度
         // （WCAG 线性化）在极暗区几乎分辨不出来——实测 `surfaceContainerLowest`
         // DARK `#0F0D13` vs AMOLED `#010101` 的亮度差只有 **1.0/255**，
         // 但通道和差是 **44/255**（压暗了 ~93%），肉眼就是「黑了 vs 没黑」的天壤之别。

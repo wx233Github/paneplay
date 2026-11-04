@@ -125,7 +125,7 @@ class PlayerGestureE2ETest {
      * 只从「两指同时落下」开始的捏合在两种实现下都会绿，判不出差异，故必须复现这个顺序。
      *
      * 两指位置按**半间距**给：初始 `halfStart`、终止 `halfEnd` → 间距比就是这一发的缩放比
-     * （`halfEnd < halfStart` 即向里捏合缩小）。⚠ 两指不能交叉移动：交叉时间距没变，等于没捏，
+     * （`halfEnd < halfStart` 即向里捏合缩小）。 两指不能交叉移动：交叉时间距没变，等于没捏，
      * 门会假红（本门第一版就是这么写错的）。质心整体平移 `centroidShiftX` 用来制造平移分量。
      */
     private fun pinchAfterSingleFingerDrag(
@@ -163,7 +163,7 @@ class PlayerGestureE2ETest {
     /**
      * 单击。
      *
-     * ⚠ 必须把虚拟时钟**推过双击窗口**：`onTap` 与 `onDoubleTap` 同时在时，单击要等
+     * 必须把虚拟时钟**推过双击窗口**：`onTap` 与 `onDoubleTap` 同时在时，单击要等
      * 「这不是某次双击的第一下」确认之后才回调（播放器都这样，不先排除就没法区分）。
      * 只 `waitForIdle()` 不会推进这段 `withTimeout`，断言会看到「压根没回调」（实测踩到）。
      */

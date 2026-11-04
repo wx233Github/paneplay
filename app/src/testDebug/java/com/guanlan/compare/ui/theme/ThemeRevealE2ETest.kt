@@ -26,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
  * 主题揭示动画的**端到端门**：真实点击「深浅色模式」胶囊，断言揭示触发被调到、
  * 且上报的坐标落在**该行之内**（不是 (0,0)）。
  *
- * ⚠ 为什么必须有（项目纪律：源码字符串扫描只能证明「参数传了」，证不了「点击真的会调到它」）：
+ * 为什么必须有（项目纪律：源码字符串扫描只能证明「参数传了」，证不了「点击真的会调到它」）：
  * `ColorWiringTest.theRevealIsWiredIntoTheSettingsOverlay` 只能证明
  * `LocalThemeRevealTrigger.current` 在源码里出现过，证明不了**点击真的触发它**、
  * 更证明不了**上报的是点击位置而非 (0,0)**。后者一旦错，圆会从屏幕左上角长出来
@@ -60,7 +60,6 @@ class ThemeRevealE2ETest {
                         },
                     ) {
                         SettingsScreen(
-                            onCloseSettings = {},
                             snackbarHostState = remember { SnackbarHostState() },
                             sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                             onSliderGlassModeChange = {},
@@ -108,7 +107,6 @@ class ThemeRevealE2ETest {
                             crashReportTargetPath = "/tmp/x.txt",
                             exportFeedback = null,
                             onDismissExportFeedback = {},
-                            onDismiss = {},
                         )
                     }
                 }
@@ -137,9 +135,9 @@ class ThemeRevealE2ETest {
         )
         assertEquals("揭示只应触发一次", 1, triggerCount)
 
-        // ⚠ 强判据：圆心必须**落在被点击的那个胶囊的范围内**。
+        // 强判据：圆心必须**落在被点击的那个胶囊的范围内**。
         // 取胶囊在组合根里的真实 bounds（语义节点给的就是根坐标），再断言圆心在框内。
-        // 🚫 不要退回「x > 0」「y > 0」这类弱判据：局部坐标同样满足它们——
+        // 不要退回「x > 0」「y > 0」这类弱判据：局部坐标同样满足它们——
         //   实测反向注入「漏掉 positionInRoot 换算」时，弱判据**全绿**（放过了一个真缺陷）。
         val chip = composeRule.onNodeWithText("深色").fetchSemanticsNode().boundsInRoot
         val o = captured!!

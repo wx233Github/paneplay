@@ -48,7 +48,7 @@ private val BLOCK_COMMENT = Regex("/\\*[\\s\\S]*?\\*/")
 /**
  * 块注释起始符（斜杠 + 星号）。
  *
- * ⚠ 为什么不直接写字面量：Kotlin 的块注释**可嵌套**，在 KDoc 正文里写出这个两字符序列会
+ * 为什么不直接写字面量：Kotlin 的块注释**可嵌套**，在 KDoc 正文里写出这个两字符序列会
  * 开一层嵌套注释、把后面的代码整段吃掉（本次实测踩到：「未闭合注释」编译错）。
  */
 private const val COMMENT_OPEN = "/" + "*"
@@ -56,7 +56,7 @@ private const val COMMENT_OPEN = "/" + "*"
 /**
  * 在 [stripComments] 之上**再整段吃掉 `/* … */`**（含 KDoc、含单行内联写法）。
  *
- * ## ⚠ 这是个危险工具，用之前先确认目标文件里没有字面 `/*` 的字符串
+ * ## 这是个危险工具，用之前先确认目标文件里没有字面 `/*` 的字符串
  *
  * 它靠非贪婪正则 `/*…*/` 配对：只要源码的**字符串字面量**里出现这两个字符（例如解释渲染管线的
  * 文案、或正则字面量本身），配对就会从那里开始、一路吞到下一个 `*/` —— 把中间的真代码整段吃掉，
@@ -90,7 +90,7 @@ internal fun stripWholeLineComments(src: String): String = src.lines().joinToStr
 /**
  * 剥掉 XML 注释块（manifest 用）。
  *
- * ⚠ 与 [stripComments] 是两个东西：manifest 的说明注释里**同样写着** `smallestScreenSize`、
+ * 与 [stripComments] 是两个东西：manifest 的说明注释里**同样写着** `smallestScreenSize`、
  * `FOREGROUND_SERVICE_MEDIA_PLAYBACK` 这些关键字，不剥的话断言会被注释满足 ——
  * 于是「把那行真代码删掉」照样绿（实测踩到，两条 manifest 判据当时都没真正被验证）。
  */
@@ -103,7 +103,7 @@ internal fun stripXmlComments(src: String): String =
  * 支持扩展函数写法 `fun MainActivity.xxx(...)` 与 `override fun xxx()`：只找 `fun xxx(` 的版本
  * 定位不到扩展函数（那一次的假红就是这么来的）。
  *
- * 🚫 **表达式体**（`fun f() = expr`）会显式失败：它没有花括号，`indexOf('{')` 会跳到**下一个函数**
+ * **表达式体**（`fun f() = expr`）会显式失败：它没有花括号，`indexOf('{')` 会跳到**下一个函数**
  * 的括号，于是门判的是别处的代码 —— 这是最难发现的假绿。遇到这种函数请改用文本判据。
  */
 internal fun functionBody(source: String, name: String): String {
@@ -112,7 +112,7 @@ internal fun functionBody(source: String, name: String): String {
     val open = source.indexOf('{', match!!.range.first)
     check(open >= 0) { "函数 $name 必须有函数体" }
     // 判断 `=` 时要跳过参数表里的默认值（`fun f(x: Int = 1) {`），故只在括号深度 0 处认。
-    // ⚠ 初始深度为 **1**：子串从参数表的 `(` **之后**开始，此刻正在参数表里面；
+    // 初始深度为 **1**：子串从参数表的 `(` **之后**开始，此刻正在参数表里面；
     // 起始写成 0 的话，默认值会被当成表达式体（实测踩到）。
     var parenDepth = 1
     var expressionBody = false

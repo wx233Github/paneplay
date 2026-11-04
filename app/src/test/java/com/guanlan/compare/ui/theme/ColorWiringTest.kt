@@ -125,7 +125,7 @@ class ColorWiringTest {
 
     /**
      * ⑤ API < 31 必须有兜底：`minSdk = 29`，Monet 由 API 31 引入。
-     * 取不到壁纸色时🚫 不得让开关「打开却毫无变化」——必须回落所选色调。
+     * 取不到壁纸色时不得让开关「打开却毫无变化」——必须回落所选色调。
      */
     @Test
     fun monetHasFallbackBelowApi31() {
@@ -151,7 +151,7 @@ class ColorWiringTest {
      * ⑥ 莫奈开启时**色调置灰**（2-a / 本轮 Q3=B：保持置灰、不隐藏），
      * 而**色彩风格与色彩空间都必须继续生效**。
      *
-     * ⚠ 色彩风格**刻意不再**随莫奈置灰（2026-09-25 修正）：壁纸色只是换个种子，
+     * 色彩风格**刻意不再**随莫奈置灰（2026-09-25 修正）：壁纸色只是换个种子，
      * 风格算法照样套得上——曾一度把它回落默认，用户实测「开启莫奈取色时色彩风格用不了」，
      * 那是多余限制。这条判据就是防止它被改回去。
      */
@@ -167,7 +167,7 @@ class ColorWiringTest {
             Regex("specVersion\\s*=\\s*colorSpecVersion").containsMatchIn(theme),
         )
         assertTrue(
-            "🚫 不得再出现「莫奈下风格回落默认」的写法",
+            " 不得再出现「莫奈下风格回落默认」的写法",
             !Regex("if\\s*\\(effectiveMonet\\)\\s*ColorStyle\\.DEFAULT").containsMatchIn(theme),
         )
 
@@ -177,7 +177,7 @@ class ColorWiringTest {
             dialog.contains("enabled = !dynamicOn"),
         )
         // 色彩风格段必须是 enabled = true（莫奈下仍可用）。
-        // ⚠ 色彩空间段改用 ChoiceBlockGroup（两格并排分段，照 FolkPatch 的
+        // 色彩空间段改用 ChoiceBlockGroup（两格并排分段，照 FolkPatch 的
         //   ColorStandardSelector），该组件**没有 enabled 参数**——它天然恒可用，
         //   故这里只锁「风格不置灰」这一条，不再数 enabled = true 的处数。
         assertTrue(
@@ -192,9 +192,9 @@ class ColorWiringTest {
             "色彩空间必须走两格并排分段 ChoiceBlockGroup（照 FolkPatch 的 ColorStandardSelector）",
             Regex("ChoiceBlockGroup[\\s\\S]{0,400}ColorSpecVersion\\.entries").containsMatchIn(dialog),
         )
-        // 🚫 不得回退成纵向列表：9 个风格排成 9 行会把设置页撑得很长，且失去「一眼扫完」的意义
+        // 不得回退成纵向列表：9 个风格排成 9 行会把设置页撑得很长，且失去「一眼扫完」的意义
         assertTrue(
-            "🚫 色彩风格不得回退成纵向的 ChoiceOptionList",
+            " 色彩风格不得回退成纵向的 ChoiceOptionList",
             !Regex("ChoiceOptionList[\\s\\S]{0,300}ColorStyle\\.entries").containsMatchIn(dialog),
         )
     }
@@ -205,7 +205,7 @@ class ColorWiringTest {
      * `Modifier.alpha` 不拦触摸：只加 alpha 的话，置灰区域照样能点、滑杆照样能拖。
      * 实测过的坑：自绘滑杆走 `pointerInput`，alpha 对它毫无作用。
      *
-     * ⚠ 判据必须落在 **`clickable(...)` 的实参块里**，不能只搜 `enabled = enabled`：
+     * 判据必须落在 **`clickable(...)` 的实参块里**，不能只搜 `enabled = enabled`：
      * 文件里同时有「向上转发给子组件的 `enabled = enabled`」（`ToneDot(enabled = enabled)`），
      * 只搜后者时把 `clickable` 里的 `enabled` 删掉照样绿 —— 已用反向实验证实。
      */
@@ -238,7 +238,7 @@ class ColorWiringTest {
      * 判据落在「调用了 `animateColorScheme`」且「时长取常量而非字面量」：
      * 后者保证改时长只有一处（`ColorTransitionDurationMs`），不会出现两个地方各写一个数。
      *
-     * ⚠ 为什么门必须存在：`animateColorScheme` 一旦被删回 `val colors = rawColors`，
+     * 为什么门必须存在：`animateColorScheme` 一旦被删回 `val colors = rawColors`，
      * 界面照样能跑、所有色值门照样绿——只是过渡没了。这是「功能静默降级」的典型形态。
      */
     @Test
@@ -249,7 +249,7 @@ class ColorWiringTest {
             theme.contains("animateColorScheme("),
         )
         assertTrue(
-            "过渡必须引用常量 ColorTransitionDurationMs（🚫 不要在这里写字面量时长）",
+            "过渡必须引用常量 ColorTransitionDurationMs（ 不要在这里写字面量时长）",
             theme.contains("durationMillis = ColorTransitionDurationMs"),
         )
         assertTrue(
@@ -269,7 +269,7 @@ class ColorWiringTest {
      * 于是不缓存时：每次重组都造一个新实例 → 判定「目标又变了」→ 重启动画 → 触发重组
      * → 又造新实例 …… 动画**永远收敛不了**，UI 线程被无限重组占满。
      *
-     * ⚠ 这条门极其重要：删掉 `remember` 后**所有功能与色值门照样全绿**
+     * 这条门极其重要：删掉 `remember` 后**所有功能与色值门照样全绿**
      * （颜色是对的，只是卡），只有真机手感能发现。必须机器守住。
      */
     @Test
@@ -287,7 +287,7 @@ class ColorWiringTest {
             Regex("remember\\s*\\([^)]*\\)\\s*\\{[\\s\\S]{0,200}?associateWith").containsMatchIn(swatch),
         )
         assertTrue(
-            "🚫 色点不得在每帧重组里逐个现算 primaryColor",
+            " 色点不得在每帧重组里逐个现算 primaryColor",
             !Regex("ToneDot\\([\\s\\S]{0,200}?tone\\.primaryColor\\(").containsMatchIn(swatch),
         )
         val section = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/ToneSection.kt"))
@@ -300,7 +300,7 @@ class ColorWiringTest {
     /**
      * ⑩ **跨明暗档必须走 snap**（接线门）。
      *
-     * ⚠ 为什么必须有这一条：`ColorLinkageTest.crossTierColorChangeSnapsInsteadOfGradient`
+     * 为什么必须有这一条：`ColorLinkageTest.crossTierColorChangeSnapsInsteadOfGradient`
      * 只测 `crossesLightnessTier` 这个**纯函数**、`naiveGradientAcrossTiersWouldBreakContrast`
      * 只测插值数学——两者都**证不了** `Theme.kt` 真的拿它去分支。
      * 反向实验证实：把 `animationSpec` 里那个 `if` 整段删掉、退回无条件 `tween`，
@@ -318,9 +318,9 @@ class ColorWiringTest {
             "动画时长常量必须存在且为 420",
             Regex("ColorTransitionDurationMs\\s*=\\s*420").containsMatchIn(theme),
         )
-        // 🚫 不得退回「animationSpec 无条件 tween」——那正是「切浅/深色整屏糊成灰」的旧缺陷
+        // 不得退回「animationSpec 无条件 tween」——那正是「切浅/深色整屏糊成灰」的旧缺陷
         assertTrue(
-            "🚫 animationSpec 不得无条件 tween（跨档会糊成一团灰）",
+            " animationSpec 不得无条件 tween（跨档会糊成一团灰）",
             !Regex("animationSpec\\s*=\\s*\\{[^}]*tween\\(durationMillis = ColorTransitionDurationMs[^}]*\\}\\s*,\\s*label")
                 .containsMatchIn(theme),
         )
@@ -329,7 +329,7 @@ class ColorWiringTest {
     /**
      * ⑪ **主题揭示动画必须真的接线**（接线门）。
      *
-     * ⚠ 为什么必须有：`ThemeRevealTest` 只测 `revealRadiusToFarthestCorner` 这个**纯函数**，
+     * 为什么必须有：`ThemeRevealTest` 只测 `revealRadiusToFarthestCorner` 这个**纯函数**，
      * **证不了**它被用在绘制里、更证不了宿主真的挂了抓帧与反向圆。
      * （同类教训已发生过一次：跨档 snap 的纯函数门抓不到「没接线」。）
      *
@@ -345,7 +345,7 @@ class ColorWiringTest {
         val reveal = stripWholeLineComments(read("src/main/java/com/guanlan/compare/ui/theme/ThemeReveal.kt"))
         assertTrue(
             "揭示必须用反向圆（ClipOp.Difference）盖旧帧：圆内露新、圆外仍旧。" +
-                "🚫 不得用 Intersect（那等于没揭示）",
+                " 不得用 Intersect（那等于没揭示）",
             reveal.contains("ClipOp.Difference"),
         )
         assertTrue(
@@ -356,13 +356,13 @@ class ColorWiringTest {
             "揭示必须绘制抓到的图层（drawLayer）",
             reveal.contains("drawLayer("),
         )
-        // ⚠ 这两条锁的是真机「没有揭示动画」的根因（2026-09-25），🚫 不要删。
+        // 这两条锁的是真机「没有揭示动画」的根因（2026-09-25）， 不要删。
         // `GraphicsLayer` 存的是**绘制指令**不是像素，主题一变图层内容跟着变，
         // 「圆外」露出的就是新主题 → 旧帧与新帧同色，看上去只是瞬间切换。
         // 权威实现 ThemeAnimator 的 ThemeAnimationNode 同样先 toImageBitmap() 物化。
         assertTrue(
             "冻结帧必须物化成不可变位图（layer.toImageBitmap()）——" +
-                "🚫 不能直接留 GraphicsLayer 引用当快照，那是活图层、会跟着主题一起变" +
+                " 不能直接留 GraphicsLayer 引用当快照，那是活图层、会跟着主题一起变" +
                 "（真机症状：完全没有揭示动画）",
             reveal.contains("toImageBitmap()"),
         )
@@ -371,7 +371,7 @@ class ColorWiringTest {
             Regex("drawImage\\s*\\(\\s*snapshot\\s*\\)").containsMatchIn(reveal),
         )
 
-        // ⚠⚠ 下面两条锁的是真机「先闪一下新底色再出动画」的根因（2026-09-25），🚫 不要删。
+        // 下面两条锁的是真机「先闪一下新底色再出动画」的根因（2026-09-25）， 不要删。
         // 机制：`toImageBitmap()` 是 suspend，点击后要**等一拍**才拿到快照。这一拍里
         // `themeMode` 早已变成新档——若此时再 `record`，录进去的就是**新主题**，
         // 全屏铺开 = 那一闪。ThemeAnimator 用 `RecordStatus` 两阶段协议避免它；

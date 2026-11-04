@@ -49,7 +49,7 @@ internal fun FramePair.targetDisplayAspect(): Float =
  * 在抽帧管线内完成（不自己写着色器），**目标被放大**时走 CPU 双线性；官方缩放结果尺寸不符或抽帧
  * 失败即回落到 CPU 路径，回落后 [FramePair.resampleNote] 写的是**实际**用过的手法。
  *
- * ⚠ 与播放画面的关系：本路径从文件重新解码，**不保证与 ExoPlayer 正在显示的 HDR 画面逐像素一致**
+ * 与播放画面的关系：本路径从文件重新解码，**不保证与 ExoPlayer 正在显示的 HDR 画面逐像素一致**
  * （Media3 官方对「HDR 抽帧 Bitmap」与「SurfaceView 播放」的一致性不作保证），界面须如实标注来源。
  *
  * 调用方必须放在 IO 线程（`getFrame(...).get()` 是阻塞等待）。

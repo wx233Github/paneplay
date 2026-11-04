@@ -35,7 +35,7 @@ import org.robolectric.annotation.GraphicsMode
  * 为什么必须量真像素：`heightIn(min = …)` 是写在实现里的意图，改坏了编译一样过；
  * 只有读 `positionInRoot()` 才能发现「下面那行被顶上去了 8px」。
  *
- * ⚠ 时钟纪律：删除后要等位移弹簧（FastSpatial，240ms 量级）跑完再采样，故 `autoAdvance = false`
+ * 时钟纪律：删除后要等位移弹簧（FastSpatial，240ms 量级）跑完再采样，故 `autoAdvance = false`
  * 后手动推进 2 秒；且**推进时间不会让待生效的重组落地**，必须再查一次语义树强制同步
  * （同坑记录见 `UndoTipRetractTest.syncComposition`）。不这么做会读到「动画刚开始」的中间态。
  */
@@ -120,7 +120,7 @@ class UndoPlaceholderLayoutTest {
             before["below"],
             after["below"],
         )
-        // ⚠ 符号：UndoRowLiftOffset 本身是负值（向上），位移量要**加上**它
+        // 符号：UndoRowLiftOffset 本身是负值（向上），位移量要**加上**它
         val expectedSlotTop = before["slot"]!! + with(deviceDensity) { UndoRowLiftOffset.roundToPx() }
         assertTrue(
             "槽位内的内容在占位期间也只能做 -8dp 的位移（不得被祖先高度变化推动）：" +

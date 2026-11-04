@@ -43,8 +43,8 @@ import org.robolectric.annotation.GraphicsMode
  * 所以在底带里距左边缘 2dp 的位置：裁剪生效时它在弧外（读到下层容器色），
  * 裁剪失效时它被进度线的直角块覆盖（读到进度线色）——**同一点、两态两种颜色**。
  *
- * 🚫 不取**最角落那一像素**：那里正好落在弧外的两层抗锯齿之间，两态都可能读到混合色（假绿/假红）。
- * 🚫 不走 `captureRoboImage` 落盘再读：常规轮 Recording 关闭时它是空操作，门会拿旧 png 断言、
+ * 不取**最角落那一像素**：那里正好落在弧外的两层抗锯齿之间，两态都可能读到混合色（假绿/假红）。
+ * 不走 `captureRoboImage` 落盘再读：常规轮 Recording 关闭时它是空操作，门会拿旧 png 断言、
  *    永远不红（`VideoBadgeLayoutTest`/`PaletteDotRowTest` 记过这个坑）。这里一律
  *    `decorView.draw(Canvas(bitmap))` 在**进程内**取像素。
  *

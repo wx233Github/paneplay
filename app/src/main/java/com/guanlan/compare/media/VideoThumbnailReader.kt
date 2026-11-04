@@ -64,7 +64,7 @@ object VideoThumbnailReader {
      * `HandlerThread` 纯属浪费。各请求的回包靠各自的 `Handler` 实例区分
      * （`Message.replyTo` 指向的就是那个实例）。
      *
-     * ⚠ **刻意不 quit**：它是共享的，任何一次调用结束都不能把它关掉（关了后续请求就收不到回包）。
+     * **刻意不 quit**：它是共享的，任何一次调用结束都不能把它关掉（关了后续请求就收不到回包）。
      * 随进程退出回收。
      */
     private val replyLooper: android.os.Looper by lazy {
@@ -89,7 +89,7 @@ object VideoThumbnailReader {
 
     fun read(context: Context, uri: Uri): Bitmap? {
         CrashBreadcrumb.mark("thumb:read seg=${uri.lastPathSegment}")
-        // ⚠ 指纹取不到（provider 不返回 size）就没法判断内容是否变过，此时**跳过缓存**：
+        // 指纹取不到（provider 不返回 size）就没法判断内容是否变过，此时**跳过缓存**：
         // 用不可靠的键缓存会长期显示错图，比每次重抓更糟。
         val fingerprint = ThumbnailDiskCache.fingerprint(context, uri)
         if (fingerprint != null) {
@@ -98,7 +98,7 @@ object VideoThumbnailReader {
                 return it
             }
         }
-        // ⚠ 必须**显式拆开**写成两条语句，不能用 `?:` 串联后再埋点：`?:` 的右操作数只会在左
+        // 必须**显式拆开**写成两条语句，不能用 `?:` 串联后再埋点：`?:` 的右操作数只会在左
         // 为 null 时求值，那样这条边界埋点就跑到「抓帧之后」了，语义完全颠倒（它要证明的是
         // 「MMR 完整返回了」）。
         val viaRetriever = when {
@@ -140,7 +140,7 @@ object VideoThumbnailReader {
     /**
      * 次选路径：系统解析器。会为 MPEG-TS 返回 null，那种情况交给 `:thumb` 进程。
      *
-     * ⚠ 元数据读不出时**必须直接返回 null，禁止再调 `getFrameAtTime()`**：MMR 既然读不出这个
+     * 元数据读不出时**必须直接返回 null，禁止再调 `getFrameAtTime()`**：MMR 既然读不出这个
      * 容器的元数据，就说明它不支持这个容器 —— 支持与否是容器级的，不会只有元数据不行而取帧
      * 可以。强取帧直接在 native 层崩（2026-09-22 真机实证，`runCatching` 拦不住）。
      */
@@ -166,7 +166,7 @@ object VideoThumbnailReader {
      * 短路语义：首个候选点（0ms）就达到亮度阈值时立刻返回 —— 正常视频不会因为这条逻辑变慢。
      * 只有首帧偏暗才继续往后取（片头黑场的情形）。
      *
-     * ⚠ **探测与交付必须是同一个 `OPTION_CLOSEST`**。2026-09-24 真机证伪了「关键帧探测 + 精取」
+     * **探测与交付必须是同一个 `OPTION_CLOSEST`**。2026-09-24 真机证伪了「关键帧探测 + 精取」
      * 的省时方案：同一时间点 `t=5000ms`，`OPTION_CLOSEST_SYNC` 给 `lum=16`（达标）、
      * `OPTION_CLOSEST` 给 `lum=5`（暗）—— **两者取的是不同的帧**。于是探测会在 `t=5s`
      * 就误判达标而收手，精取交付的却是 `lum=5` 的暗帧；反不如老老实实用 CLOSEST 扫到
@@ -290,9 +290,9 @@ object VideoThumbnailReader {
     /**
      * 绑定、发一次请求、等回包、解码。
      *
-     * ⚠ 必须在**非主线程**调用（首页在 `Dispatchers.IO` 上调）：这里会同步等待。
+     * 必须在**非主线程**调用（首页在 `Dispatchers.IO` 上调）：这里会同步等待。
      *
-     * ⚠ 回包 Handler **刻意不挂主 Looper**：主线程此刻正忙于首页重组（同时发起多路请求），
+     * 回包 Handler **刻意不挂主 Looper**：主线程此刻正忙于首页重组（同时发起多路请求），
      * 回包排在它后面会被显著拖延甚至超出超时 → 无谓失败并触发熔断。故这里显式起一条
      * `HandlerThread` 专收回包。
      */

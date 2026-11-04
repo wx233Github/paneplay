@@ -561,7 +561,7 @@ internal fun MainActivity.warmUriQueries(uris: List<Uri>) {
 /** 上限只是防守：条数等于导入过的视频数，正常远低于此。 */
 internal fun MainActivity.displayNameFor(uri: Uri): String? {
     val key = uri.toString()
-    // ⚠ 用 containsKey 而不是「查出来是 null 就重查」：显示名**允许**为 null
+    // 用 containsKey 而不是「查出来是 null 就重查」：显示名**允许**为 null
     // （`uri.lastPathSegment` 也可能是 null），那样写等于 null 永远不进缓存、
     // 每次调用照旧一次 binder 查询，缓存形同虚设。
     synchronized(displayNameCache) {

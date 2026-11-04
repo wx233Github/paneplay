@@ -35,7 +35,7 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
 
 
     /**
-     * 🚫 `!= AppDestination.PROJECTS` 这个写法**必须绝迹**。
+     * `!= AppDestination.PROJECTS` 这个写法**必须绝迹**。
      *
      * 它不是「不是首页」，而是「是不是覆盖页」—— 两者在只有一个覆盖页时碰巧等价，
      * 多一个目的地就静默错（阶段 6 的 PLAYER 就是那个多出来的）。
@@ -43,7 +43,7 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
     @Test
     fun theDangerousNotProjectsIdiomIsGone() {
         assertFalse(
-            "🚫 不得再写 `!= AppDestination.PROJECTS`：要问「是不是覆盖页」就用 `isOverlayPage`，" +
+            " 不得再写 `!= AppDestination.PROJECTS`：要问「是不是覆盖页」就用 `isOverlayPage`，" +
                 "要问「是不是某一页」就直接点名那一页。这个写法在新增目的地时会静默把它算进来",
             stripComments(main).contains("!= AppDestination.PROJECTS"),
         )

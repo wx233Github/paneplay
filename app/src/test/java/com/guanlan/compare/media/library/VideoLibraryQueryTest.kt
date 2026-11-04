@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
  * 走 Robolectric 只为一件事：`android.net.Uri.parse` 在裸 JUnit 下是 stub（会抛）。
  * 判据本身全部是纯函数，不碰 MediaStore、不需要设备。
  *
- * ⚠ 排序的次级键（同值项按名称）是**判据的一部分**，不是实现细节：没有它，同日期/同体积项的
+ * 排序的次级键（同值项按名称）是**判据的一部分**，不是实现细节：没有它，同日期/同体积项的
  * 先后由游标顺序决定，每次查询都可能不同，列表会自己跳 —— 故断言写成逐项精确顺序。
  */
 @RunWith(RobolectricTestRunner::class)

@@ -597,7 +597,7 @@ private fun CroppedComparisonSurface(
     // 手势提示的刷新 tick：GestureFlashLifetime 的 text 不是 Compose 状态，靠它驱动重组
     var zoneFlashTick by remember(videos.map { it.id }) { mutableStateOf(0) }
     val reducedMotion = rememberReducedMotion()
-    // ⚠ 播放态不是可观察状态（宿主给的是 coordinator 查询）：本档必须自己轮询，
+    // 播放态不是可观察状态（宿主给的是 coordinator 查询）：本档必须自己轮询，
     // 否则「起播 3 秒后自动收起」等不到 key 变化、永不触发（真机复测：播放中控制层一直不隐藏）。
     var zonePlayingNow by remember(videos.map { it.id }) { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(selectedId) {

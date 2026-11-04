@@ -13,13 +13,13 @@ import java.io.File
  * 5 处横滚里有 2 处**完全没有**渐隐、另 2 处只有右侧，且存在两套互相否定的实现
  * （被 `LiquidGlass` 注释否定的旧 `background(Brush)` 叠底色写法仍在用）。
  *
- * ⚠ 这些一律是**结构断言**：证明「接线在」，不证明「像素真的被擦了」。
+ * 这些一律是**结构断言**：证明「接线在」，不证明「像素真的被擦了」。
  * 像素判据在 testDebug 的 `LiquidGlassToolbarTest.scrollFadeErasesToUnderlay`
  * （末端必须露出下层）与 `ScrollFadeRenderTest`（左右两侧取样）。
  */
 class ScrollFadeWiringTest {
 
-    // ⚠ 路径以 `app/` 为工作目录（与 ColorWiringTest 一致），🚫 不要写成仓库根相对路径。
+    // 路径以 `app/` 为工作目录（与 ColorWiringTest 一致）， 不要写成仓库根相对路径。
     private val sources: Map<String, String> by lazy {
         listOf(
             "ScrollFade.kt",
@@ -72,7 +72,7 @@ class ScrollFadeWiringTest {
     }
 
     /**
-     * ② 渐隐必须走 **DstOut 擦除**，🚫 不得回到「叠一层渐变底色」。
+     * ② 渐隐必须走 **DstOut 擦除**， 不得回到「叠一层渐变底色」。
      *
      * 叠底色在玻璃/半透明下层上等于叠第二层表面色，且渐变末端是满 alpha 底色 →
      * 出现硬台阶，观感是「内容被竖向截断」而不是渐渐淡出（真机截图取像素确认过）。
@@ -89,15 +89,15 @@ class ScrollFadeWiringTest {
             "掩码色必须用 Color.Black（只用其 alpha 做擦除量）",
             Regex("Color\\.Black").containsMatchIn(src),
         )
-        // 🚫 不得在渐隐里叠底色
+        // 不得在渐隐里叠底色
         assertTrue(
-            "🚫 渐隐不得用 background(Brush) 叠底色：玻璃/半透明下层上会叠出更白的竖带 + 末端硬台阶",
+            " 渐隐不得用 background(Brush) 叠底色：玻璃/半透明下层上会叠出更白的竖带 + 末端硬台阶",
             !Regex("background\\s*\\(\\s*Brush").containsMatchIn(src),
         )
     }
 
     /**
-     * ③ **所有横滚调用点都必须走 `ScrollFadeBox`**，🚫 不得留下裸 `horizontalScroll`。
+     * ③ **所有横滚调用点都必须走 `ScrollFadeBox`**， 不得留下裸 `horizontalScroll`。
      *
      * 裸横滚 = 用户看不见「那个方向还有内容」。`CompareScreen` 的工具栏是唯一例外：
      * 它要配合液态玻璃的 `matchParentSize` 与 `CompositingStrategy.Offscreen`，

@@ -44,10 +44,23 @@ data class LibraryUiState(
     /**
      * 列表内容的**版本号**：每次重查**真的换了内容**才 +1。
      *
-     * 界面拿它播「刷新完内容淡入」。为什么不用「刷新结束」当信号：内容没变的重查也会闪一下；
-     * 也不能用 [videos] 的实例身份 —— 探测补帧率这类局部更新同样会换列表实例。
+     * 界面拿它当「该给新增行亮一下了」的触发信号（与 [addedUris] 同一拍下发）。
+     * 为什么不用「刷新结束」当信号：内容没变的重查也会亮；也不能用 [videos] 的实例身份 ——
+     * 探测补帧率这类局部更新同样会换列表实例。
      */
     val contentRevision: Int = 0,
+    /**
+     * **还没被看见**的新增视频 URI（空 = 没有待播的新增）。
+     *
+     * 只服务「新增行亮一下」（方案 D）：整块内容的透明度**不再动**，反馈落在真正变了的那几行上。
+     * 冷启动播种那份与首查结果的差集不算新增 —— 那时全屏都是「新的」，全亮一遍就是又闪一屏。
+     *
+     * 它是**待办信号**，不是"本次查询的差集"：宿主在**没有新增**的重查里**不清空**它，
+     * 只有界面真的把这几行亮过（`LibraryCallbacks.onNewRowsShown`）才清。
+     * 早先按"每次查询覆盖"下发时，一次紧接着的空重查就能在列表页第一次组合之前把它抹掉，
+     * 冷启动于是永远不亮（真机 2026-11-02 报障，二次修复仍未解决）。
+     */
+    val addedUris: Set<String> = emptySet(),
     val viewMode: LibraryViewMode = LibraryViewMode.DEFAULT,
     /**
      * **文件夹**的布局，与 [viewMode]（视频的布局）各一个键。
@@ -116,6 +129,13 @@ data class LibraryCallbacks(
     /** 「忽略 .nomedia 目录」开关。 */
     val onIgnoreNoMediaChange: (Boolean) -> Unit,
     val onRefresh: () -> Unit,
+    /**
+     * 界面把「待播的新增」真的亮过了（宿主据此清空它，同一批只亮一次）。
+     *
+     * 必须由**能画出来的那一层**调用：文件夹总览/文件夹内部画不到视频行时不许消费，
+     * 否则回到平铺列表就再也不会亮了。
+     */
+    val onNewRowsShown: () -> Unit,
     /** 保留的 SAF「导入…」入口（可选目录之外的视频、临时选片直接进对比）。 */
     val onImport: () -> Unit,
     val onRequestPermission: () -> Unit,

@@ -76,7 +76,7 @@ class ReplayEntryPolicyTest {
         // 而 allEndedState 要到下一拍才刷新，两值短暂同真。此时若按 allEnded 显示，
         // 按钮会一瞬间说「重播全部」而实际已经在播。
         //
-        // ⚠ 这条守卫**不是**「播完不切重播」的原因——真机上全播完后 anySourcePlaying 仍为 true
+        // 这条守卫**不是**「播完不切重播」的原因——真机上全播完后 anySourcePlaying 仍为 true
         // 是上游谓词的缺陷（playWhenReady 在 STATE_ENDED 后仍为 true），已在
         // PlaybackCoordinator.isActivelyPlaying() 修掉，并由此处「在播优先」暴露得更久。
         assertFalse(

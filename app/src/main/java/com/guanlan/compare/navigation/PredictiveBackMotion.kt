@@ -1,9 +1,4 @@
 package com.guanlan.compare.navigation
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.MutableFloatState
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.Dp
 
 
 /**
@@ -48,7 +43,7 @@ object PredictiveBackMotion {
      * 视频交叉验证误差 2.7~3.7px（@540 宽）。
      *
      * 物理含义：两层**同向向右**，底层速度是顶层的 1/4 —— 这就是用户描述的
-     * 「叠加显示、同步向右移动」。🚫 **不是反向**（反向是 2026-09-15 那版，方向错了）；
+     * 「叠加显示、同步向右移动」。 **不是反向**（反向是 2026-09-15 那版，方向错了）；
      * 也不是同速（同速是 2026-09-16 上午那版，用户说「方向还是不对」）。
      *
      * p=1 时底层位移归 0 → 顶层正好完全划出去、底层正好完全显示，与用户描述一致。
@@ -89,7 +84,7 @@ object PredictiveBackMotion {
     /**
      * 点击进入子页/播放页的时长（ms）：**420**。
      *
-     * ⚠ 2026-09-16 用户「进入播放页的动画太快了」：原取参考实现同文件淡入淡出的
+     * 2026-09-16 用户「进入播放页的动画太快了」：原取参考实现同文件淡入淡出的
      * `tween(340)`，实测偏快（340ms 里还要前段重地走完，肉眼只剩一瞬）。加长到 420ms，
      * 并配 [enterInterpolator] 的减速曲线（前快后慢），结束更稳。
      *
@@ -98,6 +93,14 @@ object PredictiveBackMotion {
      * 默认 spring（无固定时长）；同文件的淡入淡出分支显式用 `tween(340)`，取该值。
      */
     const val ENTER_DURATION_MS = 420L
+
+    /**
+     * 覆盖页**被外部置空**时的收法：滑 1/14 屏宽 + 淡，与底栏切页同一套（180ms）。
+     *
+     * 与预测返回的区别：那条要有底页补位与层间压暗（底页留在原地），而切底栏/关设置时
+     * 底页也在同一拍离开 —— 两套动作同时播会互相干扰，所以这条路只做页面过渡。
+     */
+    const val PAGE_TRANSITION_MS = 180L
 
     /** 一屏宽（[foregroundShiftPx] 在 p=1 时的系数，写在常量里避免魔数散落） */
     private const val SHIFT_ONE_SCREEN = 1f
@@ -108,7 +111,7 @@ object PredictiveBackMotion {
     /**
      * 跟手曲线：系统 `BackGestureInterpolator` = PathInterpolator(0.1, 0.1, 0, 1)。
      *
-     * ⚠ 2026-09-15 用户要求「线性幅度增大一些」后，位移**不再**走这条曲线——
+     * 2026-09-15 用户要求「线性幅度增大一些」后，位移**不再**走这条曲线——
      * 它前段快后段缓，在 25% 屏宽这样的大位移下会读成「先猛冲再拖住」。
      * 2026-09-15 起**位移一律直接用 clamped progress**（线性），本函数已无调用点，
      * 保留是因为它的曲线求值仍是「手感对照」的参考实现。
@@ -124,7 +127,7 @@ object PredictiveBackMotion {
 
     /**
      * 离场页（顶层）向右推进的位移（px）= 屏宽 × [GESTURE_SHIFT_SCREENS] × 跟手进度。
-     * 线性（直接用 clamped progress），🚫 不用 [slideFraction]——见其注释。
+     * 线性（直接用 clamped progress）， 不用 [slideFraction]——见其注释。
      */
     fun foregroundShiftPx(progress: Float, pageWidthPx: Float): Float =
         GESTURE_SHIFT_SCREENS * pageWidthPx * clamp(progress)
@@ -137,7 +140,7 @@ object PredictiveBackMotion {
     /**
      * 提交段（松手后飞出）的插值曲线：**线性**。
      *
-     * ⚠ 2026-09-16 用户「松手时返回动画慢一点结束」定案。原来用
+     * 2026-09-16 用户「松手时返回动画慢一点结束」定案。原来用
      * `PathInterpolator(0.05f, 0.7f, 0.1f, 1f)`（系统 Emphasized 系）——它极度前段重：
      * 真机日志实测 900ms 的行程里，**前 90ms 就走完 0.06→0.62**，剩下 800ms 只在
      * 0.62→1.00 之间爬。观感就是「一松手页面瞬间飞走、然后拖着不动」，
@@ -149,7 +152,7 @@ object PredictiveBackMotion {
     /**
      * 线性插值器，**纯 Kotlin 实现**。
      *
-     * ⚠ 不用 `android.view.animation.LinearInterpolator`：它的 `getInterpolation` 在
+     * 不用 `android.view.animation.LinearInterpolator`：它的 `getInterpolation` 在
      * 普通 JVM 单测里是 not-mocked（抛 RuntimeException），门就只能退化成「判源码字符串」。
      * 自实现只是 `return input`，能让 `commitPhaseIsLinear` 真的量到数值。
      */
@@ -170,6 +173,16 @@ object PredictiveBackMotion {
      */
     fun enterInterpolator(): android.view.animation.Interpolator =
         android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+
+    /**
+     * 底栏目的地（tab 内容 / 设置首页）整屏推入推出的插值曲线 `cubic-bezier(.4,0,.2,1)`。
+     *
+     * 与 `ui.theme.DestinationSlideSpec` 是同一套动作的两处表达（那边给 Compose 的 tween、
+     * 这边给 `ValueAnimator`），时长都取 `DestinationSlideDurationMs`；一处改了另一处必须同改，
+     * `HomeShellWiringTest` 的门盯着这条对应关系。
+     */
+    fun destinationInterpolator(): android.view.animation.Interpolator =
+        android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
 
     /**
      * 合成进度 = 跟手进度 + 提交段补完量。
@@ -205,7 +218,7 @@ object PredictiveBackMotion {
     /**
      * 底层暗化：`[BACKGROUND_SCRIM_MAX] × (1 − 合成进度)` —— 跟手越深越亮，到底（p=1）完全不暗。
      *
-     * ⚠ 入参用 [mergedProgress] 的合成值（跟手进度 + fling 补完量），不是单独的 fling。
+     * 入参用 [mergedProgress] 的合成值（跟手进度 + fling 补完量），不是单独的 fling。
      * 用户描述：「暗色也是一个道理，也是从右往左逐渐地就亮了起来」——划到底（合成进度=1）
      * 时底层完全不暗。
      */
@@ -227,7 +240,7 @@ object PredictiveBackMotion {
      *
      * `= 0.25 ×（顶层位移 − 屏宽）`。p=0 → −0.25W（在屏幕左侧外）；p=1 → 0（正好归位）。
      *
-     * ⚠ 入参必须是**顶层当前的实际位移**（含 fling 补完量），不是裸 progress：
+     * 入参必须是**顶层当前的实际位移**（含 fling 补完量），不是裸 progress：
      * 传 progress 会让松手补完段脱节（顶层飞到 W、底层还按旧速度算）→ 末帧露白。
      */
     fun backgroundShiftPx(foregroundShiftPx: Float, pageWidthPx: Float): Float =
@@ -284,77 +297,4 @@ fun rememberDeviceCornerRadiusDp(): Float {
             PredictiveBackMotion.CORNER_RADIUS_DP
         }
     }
-}
-
-/**
- * 页面级预测返回的**统一离场变换**：水平位移 + 缩到 0.9 + 设备真实圆角裁剪。
- *
- * 三处整页（设置页根层、设置页二级页、设置页里的「显示范围 / 管理文件夹」、「全部会话」页）
- * 必须用同一份 —— 曾出现「一处淡出、一处位移」两种观感，用户直接指出
- * 「返回效果和设置页的不一样」。
- *
- * 入参用 [MutableFloatState] 而不是 Float：`graphicsLayer` 的 block 在绘制阶段读值，
- * 传 Float 会让 Modifier 地址随每帧变化（每帧重装 layer）。
- */
-fun Modifier.predictivePageBack(
-    progress: MutableFloatState,
-    fling: MutableFloatState,
-    deviceCornerDp: Float,
-): Modifier = graphicsLayer {
-    val p = PredictiveBackMotion.mergedProgress(progress.floatValue, fling.floatValue)
-    if (p > 0f) {
-        val shift = PredictiveBackMotion.foregroundShiftPx(p, size.width)
-        val f = fling.floatValue
-        translationX = shift + f * (PredictiveBackMotion.flingTargetPx(size.width) - shift)
-        scaleX = PredictiveBackMotion.foregroundScale(p)
-        scaleY = PredictiveBackMotion.foregroundScale(p)
-        shape = RoundedCornerShape(
-            PredictiveBackMotion.foregroundCornerRadiusDp(p, deviceCornerDp).dp,
-        )
-        clip = true
-    }
-}
-
-private val Float.dp: Dp get() = Dp(this)
-
-/**
- * 预测返回的补间：提交跑 [FLING_DURATION_MS]、取消跑 [CANCEL_DURATION_MS]，曲线与其它页同一真源。
- *
- * 收进这里是为了让「设置页根层 / 全部会话页 / 显示范围页」三处**只有一份实现** ——
- * 各写一份时曲线或时长很容易漂移（历史上就出现过两处曲线不同导致观感不一致）。
- */
-fun animatePredictiveBack(
-    progress: MutableFloatState,
-    fling: MutableFloatState,
-    target: Float,
-    /** 进场补间：走 [PredictiveBackMotion.ENTER_DURATION_MS] + `enterInterpolator()`（与设置页二级页进场同源）。 */
-    entering: Boolean = false,
-    onDone: () -> Unit = {},
-) {
-    val from = progress.floatValue
-    val duration = when {
-        entering -> PredictiveBackMotion.ENTER_DURATION_MS
-        target >= 1f -> PredictiveBackMotion.FLING_DURATION_MS
-        else -> PredictiveBackMotion.CANCEL_DURATION_MS
-    }
-    val anim = android.animation.ValueAnimator.ofFloat(from, target).apply {
-        this.duration = duration
-        interpolator = when {
-            entering -> PredictiveBackMotion.enterInterpolator()
-            target >= 1f -> PredictiveBackMotion.commitInterpolator()
-            else -> PredictiveBackMotion.cancelInterpolator()
-        }
-        addUpdateListener {
-            progress.floatValue = it.animatedValue as Float
-            fling.floatValue = if (target >= 1f) it.animatedFraction else 0f
-        }
-        addListener(object : android.animation.AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: android.animation.Animator) {
-                fling.floatValue = 0f
-                progress.floatValue = target
-                onDone()
-            }
-        })
-    }
-    anim.start()
 }

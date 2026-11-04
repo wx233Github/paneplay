@@ -25,15 +25,15 @@ import com.materialkolor.ktx.animateColorScheme
  *
  * 而旧结构只把强调色交给生成器，后果是**背景/卡片/组标题不跟随色调与莫奈取色**
  * （用户实测「莫奈取色只变主色、背景不变」）——这正是本次修的核心缺陷。
- * 🚫 不要退回「四套手写 base + 只覆盖强调色」：那会让联动失效。
+ * 不要退回「四套手写 base + 只覆盖强调色」：那会让联动失效。
  *
- * 生成器仍给不出的两项由下面的**项目修补**补齐（🚫 不要删）：
+ * 生成器仍给不出的两项由下面的**项目修补**补齐（ 不要删）：
  * ① **奶油档**：生成器只认「浅色/深色」，不知道「奶油」——实测浅色与奶油在生成器下
  *    **逐位相同**（四档 distinct 只有 3），必须叠加 [warmCreamNeutrals]；
  * ② **`scrim`**：生成器给**不透明纯黑**，而遮罩（弹窗/底部弹层）必须半透明，
- *    🚫 不透明黑会把底下内容全盖住、失去层次。
+ * 不透明黑会把底下内容全盖住、失去层次。
  *
- * ⚠ 项目原有几条被真机报障修出来的约束（AMOLED 边框可辨、`outline` 与 `highest` 拉开、
+ * 项目原有几条被真机报障修出来的约束（AMOLED 边框可辨、`outline` 与 `highest` 拉开、
  * `surface == background` 防顶栏色带）仍由 `ThemeSurfaceVariantTest` / `ThemeContrastTest`
  * 逐条守着——**换实现载体不等于放宽判据**。
  */
@@ -41,7 +41,7 @@ import com.materialkolor.ktx.animateColorScheme
 /**
  * 奶油档暖化增量（刻度 = 1/255；实测 8 种子全通过既有约束的可用值）。
  *
- * ⚠ 这个值**不能小**：`0.030` 只把蓝压掉一点，紫种子下得 `#FDF7F7`（**G − B = 0**），
+ * 这个值**不能小**：`0.030` 只把蓝压掉一点，紫种子下得 `#FDF7F7`（**G − B = 0**），
  * 观感是**淡粉白而非奶油**——用户据此报「奶油颜色改回来」。`0.080` 下紫种子底色
  * `#FDF7EB`、卡片 `#ECE6DA`（G − B = 12），与旧手写奶油 `#FAF8F5`/`#EAE4DA` 观感一致。
  */
@@ -55,7 +55,7 @@ internal val ProjectScrim = Color(0x6B000000)
  *
  * 为什么需要过渡：换色调/开莫奈/切风格都是**整屏几十个色位同时变**，瞬间跳变观感很生硬；
  * 420ms 的缓动让人眼能跟上「颜色在变」这件事本身。
- * ⚠ 不要再加长（>600ms 会显得拖沓、且设置页连续点选时出现排队感）。
+ * 不要再加长（>600ms 会显得拖沓、且设置页连续点选时出现排队感）。
  */
 internal const val ColorTransitionDurationMs = 420
 
@@ -65,7 +65,7 @@ internal const val ColorTransitionDurationMs = 420
  * 用途：决定换色时走渐变还是瞬时（见 `VideoCompareTheme` 里的 `animateColorScheme`）。
  * 判据 = 背景**相对亮度**差是否超过 [LightnessTierThreshold]。
  *
- * ⚠ 为什么用背景亮度而不是比较 `themeMode` 枚举：色阶生成器给的值才是屏幕真实亮度，
+ * 为什么用背景亮度而不是比较 `themeMode` 枚举：色阶生成器给的值才是屏幕真实亮度，
  * 而且这个函数只拿到两套 `ColorScheme`（拿不到 themeMode）。实测四档背景亮度：
  * 浅色 0.946 / 奶油 0.934 / 深色 0.0065 / 纯黑 0.000——同档内最大差 0.033、
  * 跨档最小差 0.88，阈值取 0.2 时有 26 倍安全余量（不会因主题微调而误判）。
@@ -73,35 +73,35 @@ internal const val ColorTransitionDurationMs = 420
 internal fun crossesLightnessTier(from: ColorScheme, to: ColorScheme): Boolean =
     kotlin.math.abs(from.background.luminance() - to.background.luminance()) > LightnessTierThreshold
 
-/** 相对亮度差阈值（见 [crossesLightnessTier]；实测余量 26 倍，🚫 不要凭感觉调小）。 */
+/** 相对亮度差阈值（见 [crossesLightnessTier]；实测余量 26 倍， 不要凭感觉调小）。 */
 internal const val LightnessTierThreshold = 0.2f
 
 // 注：`Color.luminance()` 复用 `PaletteSwatch.kt` 里的既有实现（同包 internal）。
-// 🚫 不要在这里再定义一份——重载冲突会让编译失败（曾踩过）。
+// 不要在这里再定义一份——重载冲突会让编译失败（曾踩过）。
 
 
 /**
- * 奶油档暖化：只饰**中性色**，🚫 不动强调色与 `error`（语义色不该被色温污染）。
+ * 奶油档暖化：只饰**中性色**， 不动强调色与 `error`（语义色不该被色温污染）。
  *
  * 算法：**只扣 B 通道 `delta`**，R 与 G **都不动**。
  *
  * 为什么只扣 B（2026-09-25 真机报障修正）：奶油的「黄」= **R ≈ G > B**——黄味全来自
- * 「蓝被压下去」，不需要碰 R 和 G。⚠ 曾一度写成「抬 R + 压 G + 压 B」的「米黄化」，
+ * 「蓝被压下去」，不需要碰 R 和 G。 曾一度写成「抬 R + 压 G + 压 B」的「米黄化」，
  * 那是把 **R 与 G 拉开**，出来的是**粉／鲑鱼色**（紫种子底色 `#FFF3EE`、卡片 `#FBE2DD`，
  * 卡片 R−G = 25），真机一眼就看出「一点都不像奶油」。正确配方下卡片为 `#ECE6DA`
  * （R−G = 6、G−B = 12），与旧手写奶油 `#EAE4DA` **逐通道只差 2/2/0**。
  *
- * ⚠ 必须**固定施加**，不能写成「够暖就跳过」：偏暖的种子（黄/橙）会因此与浅色档
+ * 必须**固定施加**，不能写成「够暖就跳过」：偏暖的种子（黄/橙）会因此与浅色档
  * 生成同一个底色、档位分不出来（实测该策略下 8/8 种子全部撞色）。
  *
- * ⚠ 增量**不能小**：`d=0.030` 时 G−B 只有 0（紫种子 `#FDF7F7`，观感淡粉），
+ * 增量**不能小**：`d=0.030` 时 G−B 只有 0（紫种子 `#FDF7F7`，观感淡粉），
  * 这正是用户上一次报「奶油不像」的原因；`d=0.080` 才有 `G−B ≥ 12` 的明确黄味。
  *
- * ⚠ 向旧奶油锚点插值这条路径**已证伪**：实测 `outline` 掉到 1.96~2.59、
+ * 向旧奶油锚点插值这条路径**已证伪**：实测 `outline` 掉到 1.96~2.59、
  * `onSurfaceVariant` 掉到 2.91~3.67，双双破项目对比度门槛，故不采用。
  */
 internal fun ColorScheme.warmCreamNeutrals(delta: Float = CreamWarmDelta): ColorScheme {
-    // 只压蓝：黄味 = R≈G > B。🚫 不要给 R/G 加系数——那会把 R 与 G 拉开成粉色。
+    // 只压蓝：黄味 = R≈G > B。 不要给 R/G 加系数——那会把 R 与 G 拉开成粉色。
     fun warm(c: Color): Color = Color(
         red = c.red,
         green = c.green,
@@ -141,15 +141,15 @@ internal fun ColorScheme.warmCreamNeutrals(delta: Float = CreamWarmDelta): Color
  * 旧的基线实现是**写死一组纯灰**（`#0A0A0A`/`#141414`/`#1C1C1C`），能过门但丢失
  * 色相、与「整套色阶由种子生成」的完全联动方向相悖，故改为压暗而非写死。
  *
- * ⚠ 这是**项目修补**，与 [warmCreamNeutrals] 同性质：生成器给不出的部分由项目补齐。
- * 🚫 不要因为「生成器已经支持 isAmoled」就把这个函数删掉——它的存在正是因为
+ * 这是**项目修补**，与 [warmCreamNeutrals] 同性质：生成器给不出的部分由项目补齐。
+ * 不要因为「生成器已经支持 isAmoled」就把这个函数删掉——它的存在正是因为
  * 生成器的 isAmoled 覆盖不全（实测只覆盖 3 个色位）。
  */
 internal fun ColorScheme.amoledCrushedNeutrals(): ColorScheme {
     // 各色位的压暗比例。取值贴着既有门调过（实测全 8 种子）：
     //   `outline` 对**最亮容器**（surfaceContainerHighest）必须 ≥3:1 —— 这是最紧的一条；
     //   `onSurfaceVariant` 对最暗底 ≥4.5:1；卡片对底色 ≥12/255；边框对底色 ≥8/255。
-    // 🚫 不要凭感觉调：把 `outline` 系数调小（如 0.62）实测掉到 2.62:1、破 3:1 门槛。
+    // 不要凭感觉调：把 `outline` 系数调小（如 0.62）实测掉到 2.62:1、破 3:1 门槛。
     fun crush(c: Color, factor: Float): Color {
         val k = factor.coerceIn(0f, 1f)
         return Color(red = c.red * k, green = c.green * k, blue = c.blue * k, alpha = c.alpha)
@@ -191,13 +191,13 @@ fun VideoCompareTheme(
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    // 全站唯一取色点：业务代码🚫 不要自己推导明暗（见 ThemeMode.resolveDark 注释）
+    // 全站唯一取色点：业务代码不要自己推导明暗（见 ThemeMode.resolveDark 注释）
     val systemDark = isSystemInDarkTheme()
     val dark = themeMode.resolveDark(systemDark)
 
     // 莫奈取色：种子来自系统壁纸。**无封面/无素材**，故只能取壁纸（本项目不联网、无图片素材）。
     val monetSeed = if (dynamicColor) rememberMonetSeedColor(LocalContext.current, dark) else null
-    // API < 31 取不到壁纸色 —— 回落所选色调，🚫 不要留一个「开关打开但毫无变化」的态。
+    // API < 31 取不到壁纸色 —— 回落所选色调， 不要留一个「开关打开但毫无变化」的态。
     val effectiveMonet = dynamicColor && monetSeed != null
 
     val effectiveSeed = when {
@@ -206,7 +206,7 @@ fun VideoCompareTheme(
         else -> customSeedColor(customSeed)
     }
 
-    // ⚠ 必须 `remember`（2026-09-25 真机报障修正）：`colorSchemeFor` 是**一整条色阶生成**
+    // 必须 `remember`（2026-09-25 真机报障修正）：`colorSchemeFor` 是**一整条色阶生成**
     // （实测 ~0.8ms/次，SPEC_2025 首次 8ms），而 `ColorScheme` **没有覆写 `equals`**
     // （javap 实测 equals/hashCode 均为 0 个）。不缓存会形成死循环：
     //   每帧新建实例 → `animateColorScheme` 的 transition 按**引用**判定「目标值又变了」
@@ -217,7 +217,7 @@ fun VideoCompareTheme(
             seed = effectiveSeed,
             themeMode = themeMode,
             systemDark = systemDark,
-            // 🚫 莫奈开启时**不要**把风格回落默认：壁纸色只是换个种子，风格算法照样套得上。
+            // 莫奈开启时**不要**把风格回落默认：壁纸色只是换个种子，风格算法照样套得上。
             // （曾一度如此置灰，用户实测「开启莫奈取色时色彩风格用不了」——那是多余限制。）
             style = colorStyle,
             specVersion = colorSpecVersion,
@@ -227,23 +227,23 @@ fun VideoCompareTheme(
     // 颜色过渡：**仅在同一个明暗档内**换色调/开莫奈/切风格时渐变（420ms），
     // 跨明暗档（浅↔深/纯黑）则**瞬时**切换。
     //
-    // ⚠ 为什么跨明暗档必须瞬时（2026-09-25 真机报障「动画效果不对」的根因）：
+    // 为什么跨明暗档必须瞬时（2026-09-25 真机报障「动画效果不对」的根因）：
     // `animateColorScheme` 用 `Color.VectorConverter` **逐通道**插值，而 `background` 与
     // `onBackground` 是**各自独立**插值的。浅色档背景 `#FDF7FF`(亮度 0.95) 与正文
     // `#1D1B20`(亮度 0.014) 相对深色档正好**互换位置**，两条插值线在半路必然**交叉**——
     // 交叉点即「正文与背景同色」。实测 420ms 中途：
-    //   浅→深 正文对比度最低 **1.10:1** @t=0.5（卡片/次级文字 **1.03:1**）
-    //   浅→纯黑 最低 **1.25:1**
+    //   浅→深正文对比度最低 **1.10:1** @t=0.5（卡片/次级文字 **1.03:1**）
+    //   浅→纯黑最低 **1.25:1**
     //   ——正文门槛是 4.5:1，整屏会先糊成一团灰再变清（用户口径：「动画效果不对」）。
     // 而**同档内**换色（紫→蓝/黄/单色）背景亮度几乎不变，过渡全程 ≥16:1，渐变是安全的。
     //
-    // ⚠ 用 `segment.initialState/targetState` 判定而不是自己存「上一次的档位」状态：
+    // 用 `segment.initialState/targetState` 判定而不是自己存「上一次的档位」状态：
     // 无需额外可变状态，且判据跟着 transition 真正要走的这对起止值走，天然不会漂移。
     //   实测阈值余量极大：同档内最大亮度差 0.033（浅↔奶油），跨档最小 0.88（奶油↔深）——26 倍余量。
     val colors = animateColorScheme(
         colorScheme = rawColors,
-        // ⚠ 这是**带接收者的可组合 lambda**（`this` 即 `Transition.Segment<ColorScheme>`）——
-        // 🚫 不要写成 `{ segment -> ... }`：那会被解析成 2 参版本、类型推断失败（曾编译报错）。
+        // 这是**带接收者的可组合 lambda**（`this` 即 `Transition.Segment<ColorScheme>`）——
+        // 不要写成 `{ segment -> ... }`：那会被解析成 2 参版本、类型推断失败（曾编译报错）。
         animationSpec = {
             if (crossesLightnessTier(initialState, targetState)) {
                 // snap = 立即到位，不做插值（避免上面那条「灰糊」区间）

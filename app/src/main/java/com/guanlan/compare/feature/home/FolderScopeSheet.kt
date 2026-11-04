@@ -1,26 +1,28 @@
 package com.guanlan.compare.feature.home
 
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,12 +31,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.guanlan.compare.media.library.LibraryVideo
-import com.guanlan.compare.navigation.predictivePageBack
+
+/**
+ * 「显示范围 / 管理文件夹」的整页请求：数据与回调由**宿主**（`MainActivity`）持有，
+ * 首页只负责把它当设置页之上的一层渲染（这样底页、压暗、离场变换、底栏采样都在同一容器里）。
+ */
+data class FolderScopeRequest(
+    val kind: FolderScopeKind,
+    val videos: List<LibraryVideo>,
+    val selected: Set<String>,
+    val onSelectionChange: (Set<String>) -> Unit,
+)
 
 /** 勾选语义：白名单（只显示这些）还是黑名单（排除这些）。 */
-internal enum class FolderScopeKind(
+enum class FolderScopeKind(
     val title: String,
     val hint: String,
     /** 一个都没勾时右侧那句状态读数。 */
@@ -53,14 +69,15 @@ internal enum class FolderScopeKind(
 }
 
 /**
- * 目录白/黑名单的勾选面板（参考实现「扫描目录 / 管理文件夹」两行对应到这里）。
+ * 目录白/黑名单的整页子页（设置 → 媒体库 → 显示范围 / 管理文件夹）。
  *
- * ## 为什么是弹层而不是设置页的二级页
- * 它管的是**视频库怎么显示**，与「隐藏文件/目录」「忽略 .nomedia」同族，都住在库里那一页的
- * 溢出菜单里；搬进设置页会让「库的显示设置」分居两处。参考实现放在设置里是它的导航结构使然。
+ * ## 呈现
+ * 与设置页的二级页**同形**：整窗 Surface + 顶栏「← + 标题」，由 [PredictivePageBackHost] 承担
+ * 返回手势（本页**不再自己注册**返回处理器，也不自己做离场变换）。
  *
- * ## 勾选中不落盘、点了立刻生效
- * 与「显示方式」面板同一口径（即时生效）：每个勾选直接回调整份集合，没有「确定」。
+ * 表面必须铺满整窗：页面级预测返回的离场层就是"这一整张页"，留出底栏高度的 padding 会让
+ * 返回时移动的只是"一块停在底栏上方的圆角卡片"（真机 2026-10-28 明确指出）。
+ * 底栏由宿主画在页面**之上**；内容给底栏让位靠 [contentBottomInset] 落到列表的滚动内边距。
  *
  * ## 只列**有视频的目录**
  * 树来自当前库里的视频（`LibraryFolderTree`），不是全盘目录树 —— 列一堆空目录只会让人挑不着重点，
@@ -73,94 +90,42 @@ internal fun FolderScopePage(
     videos: List<LibraryVideo>,
     selected: Set<String>,
     onSelectionChange: (Set<String>) -> Unit,
-    /** 「返回预测」开关：开启时返回走跟手预览（与设置页二级页同一套变换），关闭时退回普通返回。 */
-    predictiveBackEnabled: Boolean,
     /**
-     * 底部为底栏让出的高度（停靠档 = `BottomBarHeight`，玻璃档 = `FloatingBarReserve`）。
+     * 内容底部为底栏让出的高度（停靠档 = `BottomBarHeight`，玻璃档 = `FloatingBarReserve`）。
      *
-     * ⚠ 这一页是**根层整窗 Surface**：不给自己留这条缝，它会把首页底栏整条盖住
-     * （真机 2026-10-28 报「进入显示范围/管理文件夹没有底栏了」）。口径与设置页同一份。
+     * 只加进**列表的滚动内边距**，不要加在外层 Surface 上：外层会把整页截短，
+     * 返回动效就只剩一块卡片在动（见上）。
      */
     contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
-    onDismiss: () -> Unit,
+    /** 顶栏 ←：交给宿主播完滑出再关（宿主注入，直接置空会丢掉离场动画）。 */
+    onCloseAnimated: () -> Unit,
+    /**
+     * 说一句话给用户（当前只用于「这个目录已被上级包含」）。
+     *
+     * 界面里已有自己的提示宿主（`TopLevelSnackbarHost`），宿主注入比在这里另建一个更省事，
+     * 也不会多出一条压住底栏的提示。
+     */
+    onHint: (String) -> Unit,
 ) {
-    // ⚠ 整页覆盖层必须自己吃掉系统返回：不注册的话这一发会落到 Activity 的默认处理 → 回桌面
-    //（真机报障；与视频信息独立页是同一个遗漏，已全仓扫过：整页覆盖层只此一处漏）
-    // 开了「返回预测」时交给下面的 PredictiveBackHandler，两条按开关互斥。
-    BackHandler(enabled = !predictiveBackEnabled) { onDismiss() }
-    // 与设置页二级页**同一套**离场变换与补间（用户指出过「返回效果和设置页的不一样」）
-    // ⚠ 初值必须是 1f（已在屏外）：原先写 0f，首帧先按「已就位」画出来，`LaunchedEffect` 再把它跳成 1
-    //   → 用户看到「进入时闪一下」。进场补间随后把它补到 0。
-    val backProgress = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
-    val backFling = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    val backDeviceCorner = com.guanlan.compare.navigation.rememberDeviceCornerRadiusDp()
-    // **进入动画**：这一页原先是 `folderScopeSheet?.let { ... }` 硬出现（用户报「进入没有动画」）。
-    // 复用同一个进度：进场时把它从 1 补到 0（= 从右侧滑入到位），与返回手势/补间共用一条变换，
-    // 不另造一套。时长与曲线取 `ENTER_DURATION_MS` / `enterInterpolator()`（与设置页二级页进场同源）。
-    var backCommitAnimating by remember { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        backFling.floatValue = 0f
-        com.guanlan.compare.navigation.animatePredictiveBack(
-            backProgress, backFling, 0f, entering = true,
-        )
-    }
-    PredictiveBackHandler(enabled = predictiveBackEnabled) { events ->
-        if (backCommitAnimating) {
-            // 提交补间进行中：吞掉这一发（连按两次返回 = 想退两层）
-            events.collect { }
-            return@PredictiveBackHandler
-        }
-        // 告诉下层（设置页）：第 3 层正在返回
-        com.guanlan.compare.navigation.OverlayBackBackdrop.begin(3, 1, backProgress, backFling)
-        com.guanlan.compare.diagnostics.RuntimeLog.log("back:scope-gesture begin depth=3")
-        // 打断起步：从当前实际位移续上
-        val from0 = com.guanlan.compare.navigation.PredictiveBackMotion.interruptStart(
-            backProgress.floatValue, backFling.floatValue,
-        )
-        backFling.floatValue = 0f
-        backProgress.floatValue = from0
-        try {
-            events.collect {
-                backProgress.floatValue = com.guanlan.compare.navigation.PredictiveBackMotion
-                    .applyGestureProgress(from0, it.progress)
-                com.guanlan.compare.navigation.logGestureProgress(
-                    "scope", backProgress.floatValue,
-                )
-            }
-            backCommitAnimating = true
-            com.guanlan.compare.navigation.animatePredictiveBack(backProgress, backFling, 1f) {
-                backCommitAnimating = false
-                com.guanlan.compare.navigation.OverlayBackBackdrop.end()
-                onDismiss()
-            }
-        } catch (e: java.util.concurrent.CancellationException) {
-            com.guanlan.compare.navigation.animatePredictiveBack(backProgress, backFling, 0f) {
-                backCommitAnimating = false
-                com.guanlan.compare.navigation.OverlayBackBackdrop.end()
-            }
-        }
-    }
-
     val tree = remember(videos) { LibraryFolderTree.build(videos) }
     // 平铺成带缩进的单列：勾选列表不需要展开/折叠（要么全列出来，要么先折叠再勾一层）
     // **复用树形目录的结构**（用户 2026-10 要求）：箭头管展开/折叠，行的其余部分管勾选。
     var expanded by remember { mutableStateOf(emptySet<String>()) }
     val rows = remember(tree, expanded) { visibleNodes(tree, expanded) }
+    // 有子目录的节点（「展开全部 / 折叠全部」的作用对象）：叶子节点展开没有意义。
+    val expandable = remember(tree) { tree.filter { it.children.isNotEmpty() }.map { it.path }.toSet() }
+    // 整棵树的所有目录路径：勾父目录时用它求「整棵子树」，从而一次清干净。
+    // 注意：tree 只有**根节点**，子孙挂在 children 上 —— 直接用 tree.map{it.path} 会漏掉子目录，
+    // 于是「父目录清掉整棵子树」会在子目录被勾时失效（门 FolderScopePageLayoutTest 抓到过）。
+    val allPaths = remember(tree) { LibraryFolderTree.allPaths(tree).toSet() }
+    val allExpanded = expandable.isNotEmpty() && expanded.containsAll(expandable)
 
-    // **子界面形态**（2026-10 用户要求：照参考实现做成子页，不再是底部弹层）：
-    // 整页 + 顶栏标题 + 左上角返回，与设置页的二级页同形。状态与回调仍由宿主持有，
-    // 所以这次只换了呈现，没有动接线。
-    Surface(
-        Modifier.fillMaxSize()
-            .padding(bottom = contentBottomInset)
-            .predictivePageBack(backProgress, backFling, backDeviceCorner),
-        color = MaterialTheme.colorScheme.background,
-    ) {
-        Column(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             TopAppBar(
                 title = { Text(kind.title) },
                 navigationIcon = {
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = onCloseAnimated) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "返回",
@@ -168,70 +133,153 @@ internal fun FolderScopePage(
                         )
                     }
                 },
+                actions = {
+                    // 清除 = 顶栏右侧的纯图标 ✕（用户 2026-10 定）：只在有勾选时出现。
+                    // 顶栏高度固定，故它的出现/消失不改变「页头到列表首行」的距离 —— 见下方说明行。
+                    // 用 FilledTonalIconButton 而不是裸 IconButton：裸图标与顶栏文字同色同重，
+                    // 读起来像装饰（用户 2026-10-30：「清理按键不显眼」）。带上 tonal 底色后
+                    // 它才是一个看得出来的按键；仍不带文字，符合「✕ 纯图标」的口径。
+                    if (selected.isNotEmpty()) {
+                        FilledTonalIconButton(
+                            onClick = { onSelectionChange(emptySet()) },
+                            modifier = Modifier.padding(end = 8.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "清除勾选",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                },
             )
             Column(
-                // 与视频库树形页**同一套内边距**（用户要求）：不再自己加 20dp 横向内缩，
-                // 行的对齐靠 `TreeFolderRow` 内的 4dp + 16dp×层级（两页逐像素同形）。
+                // 与视频库树形页**同一套内边距**（用户要求）：横向留白一律走
+                // `libraryContentPadding` 与 [LibraryContentHorizontalPadding]，行内只留缩进。
                 Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+            // 说明：**常驻 + 至少两行**的空间。文案不随勾选变，所以页头高度也不会变 ——
+            // 之前提示行勾选后消失，整个列表会向上跳一行（用户 2026-10 报障）。
+            // 不设 `maxLines`：文案本身是常量，截断只会在 200% 字阶把「一个都不勾 = 不限范围」吃掉。
             Text(
                 kind.hint,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                minLines = 2,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = LibraryContentHorizontalPadding,
+                        end = LibraryContentHorizontalPadding,
+                        top = 8.dp,
+                        bottom = 8.dp,
+                    ),
             )
-            Row(
-                Modifier.fillMaxWidth().padding(top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // 状态条带（S4）：通栏底色把「当前范围」与「折叠」收在一条线上，勾选只换字不换高。
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    if (selected.isEmpty()) "当前：${kind.emptySummary}" else "已选 ${selected.size} 个目录",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                // 一个都不勾 = 恢复默认（不限范围 / 不排除），需要一个明确出口，
-                // 否则用户只能把勾好的几十个逐个点掉。
-                TextButton(onClick = { onSelectionChange(emptySet()) }, enabled = selected.isNotEmpty()) {
-                    Text("清除")
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp)
+                        .padding(start = LibraryContentHorizontalPadding, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (selected.isEmpty()) "当前：${kind.emptySummary}" else "已选 ${selected.size} 个目录",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (expandable.isNotEmpty()) {
+                        TextButton(
+                            onClick = { expanded = if (allExpanded) emptySet() else expandable },
+                        ) {
+                            Text(if (allExpanded) "折叠全部" else "展开全部")
+                        }
+                    }
                 }
             }
+            if (rows.isEmpty()) {
+                // 空态：库里一个视频都没有时，勾选列表是空的 —— 不说一句会像"页面没加载出来"。
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(LibraryContentHorizontalPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "媒体库里还没有视频，导入后这里会出现可选目录。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
             LazyColumn(
                 Modifier.fillMaxWidth().weight(1f),
-                contentPadding = libraryContentPadding(0.dp),
+                contentPadding = libraryContentPadding(contentBottomInset),
             ) {
                 items(rows.size, key = { rows[it].path }) { index ->
                     val node = rows[index]
-                    // 勾选判据与 [LibraryScope.matches] 同源（勾了父目录，子目录行也显示为已勾）
-                    val checked = selected.any {
-                        LibraryScope.matches(node.path, it) || LibraryScope.matches(it, node.path)
+                    val expandToggle: () -> Unit = {
+                        expanded = if (node.path in expanded) expanded - node.path
+                        else expanded + node.path
                     }
+                    // 三态与点击判据同源（[FolderScopeSelection]）：自己勾了 = 实勾，
+                    // 被上级捎带勾上 = 半选，都没勾 = 空。原来两套判据不一致，父目录永远点不掉。
+                    val state = FolderScopeSelection.stateOf(node.path, selected, allPaths)
                     val toggle: () -> Unit = {
-                        onSelectionChange(
-                            if (node.path in selected) selected - node.path else selected + node.path,
-                        )
+                        if (state == FolderScopeCheckState.INHERITED) {
+                            // 半选的勾选框点了没有"状态可切"：把原因说出来，而不是让它静默不动。
+                            onHint("「${node.name}」已包含在上级勾选的目录里，要取消请先取消上级目录。")
+                        } else {
+                            onSelectionChange(
+                                FolderScopeSelection.toggle(node.path, selected, allPaths),
+                            )
+                        }
                     }
                     TreeFolderRow(
                         node = node,
                         expanded = node.path in expanded,
-                        onClick = toggle,
-                        onArrowClick = {
-                            expanded = if (node.path in expanded) expanded - node.path
-                            else expanded + node.path
+                        // 用户 2026-10-30：**只有勾选框负责勾选**，整行（含箭头）负责展开/收起。
+                        onClick = expandToggle,
+                        onArrowClick = expandToggle,
+                        // 副标题：目录里有几个视频（含子目录）+ 几个直接子目录 —— 勾选前先知道
+                        // 「这个目录里到底有多少东西」，否则只能靠猜（用户 2026-10 评审意见）。
+                        subtitle = buildString {
+                            append("${node.totalCount} 个视频")
+                            if (node.children.isNotEmpty()) {
+                                append(" · ${node.children.size} 个子目录")
+                            }
                         },
                         // 勾选框约束成与右侧文字同高（20dp）：M3 默认最小触控尺寸会把行撑高，
                         // 于是范围页的行距看起来与树形页不一致（用户报障）。
                         trailing = {
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = { toggle() },
-                                modifier = Modifier.size(20.dp),
+                            TriStateCheckbox(
+                                state = when (state) {
+                                    FolderScopeCheckState.ON -> ToggleableState.On
+                                    FolderScopeCheckState.INHERITED -> ToggleableState.Indeterminate
+                                    FolderScopeCheckState.PARTIAL -> ToggleableState.Indeterminate
+                                    FolderScopeCheckState.OFF -> ToggleableState.Off
+                                },
+                                onClick = toggle,
+                                // 被上级包含的行「置灰」：半选 + 降透明度，读起来是"不可单独改"，
+                                // 而不是"可以点但点了没反应"（用户 2026-10-30 选了方案二）。
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .alpha(if (state == FolderScopeCheckState.INHERITED) 0.38f else 1f),
                             )
                         },
                     )
                 }
+            }
             }
         }
     }

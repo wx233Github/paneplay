@@ -61,7 +61,7 @@ internal fun DisplayModeSheet(
         BottomPanel(
         title = "显示方式",
         onDismiss = onDismiss,
-        // ⚠ 不再写死高度：写死时"内容全显示完了、下面那截空白还能滚"（用户报障）。
+        // 不再写死高度：写死时"内容全显示完了、下面那截空白还能滚"（用户报障）。
         // 改成自适应 + 上限（屏高 72%）：装得下贴着内容收、装不下才滚。
         maxHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.72f),
     ) {
@@ -134,7 +134,7 @@ internal fun DisplayModeSheet(
                         label = field.label,
                         selected = field in state.displayFields,
                         onClick = { callbacks.onDisplayFieldsChange(toggleDisplayField(state, field)) },
-                        // ⚠ 不给 weight：均分会让「视频标题」这类长标签被省略号截掉（用户报「标签不能缩略」）。
+                        // 不给 weight：均分会让「视频标题」这类长标签被省略号截掉（用户报「标签不能缩略」）。
                         // 标签按内容宽排，每行最多 3 个，排不下就换行。
                     )
                 }
@@ -154,7 +154,7 @@ private fun toggleDisplayField(
 /**
  * 一组「标题 + 一行选项」，选项**均分铺满**整行。
  *
- * ⚠ 两个口径（都是用户 2026-10 报障后的定论）：
+ * 两个口径（都是用户 2026-10 报障后的定论）：
  * 1. **不许左对齐、右边留空**：两项就该各占一半 —— 所以 `distribute = true`；
  * 2. `distribute = true` 要求容器**不是横向无限约束**，因此这里**不能**再套 `ScrollFadeBox`
  *    （无限宽下 `weight` 恒为 0，选项会缩成细条）。

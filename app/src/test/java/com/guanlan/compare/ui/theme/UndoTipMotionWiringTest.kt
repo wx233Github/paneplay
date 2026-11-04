@@ -244,10 +244,11 @@ class UndoTipMotionWiringTest {
                 inspectionCode.contains("IconButton(onClick = onDelete, enabled = interactable)"),
         )
         assertEquals(
-            "五处宿主都必须「暂存 → 到点提交」：窗口走满才真删/真清空" +
-                "（循环预设行、标记行、视频列表行、项目库会话行各一条 + 整卡清除循环一条，" +
+            "六处宿主都必须「暂存 → 到点提交」：窗口走满才真删/真清空" +
+                "（循环预设行、标记行、视频列表行、项目库会话行各一条 + 整卡清除循环一条" +
+                " + 视频库删除一条（2026-11-04 起视频删除也走 3.5s 撤销窗口），" +
                 "每项一条 delay(UndoPlaceholderWindowMs)）",
-            5,
+            6,
             Regex("delay\\(UndoPlaceholderWindowMs\\)").findAll(hostCode).count(),
         )
         assertTrue(
@@ -439,9 +440,18 @@ class UndoTipMotionWiringTest {
             rowCode.contains("UndoPlaceholderSlot(") && rowCode.contains("\"已删除会话\""),
         )
         assertTrue(
-            "占位期整行不可点：`interactable` 必须接到 `combinedClickable(enabled = ...)` 上" +
-                "（打开会话 / 长按菜单 / 改名一并关掉）。实测行体：$rowCode",
-            Regex("combinedClickable\\(\\s*enabled = interactable,").containsMatchIn(rowCode),
+            "占位期整行不可点：`interactable` 必须接到行根的 `clickable(enabled = ...)` 上" +
+                "（打开会话关掉）。实测行体：$rowCode",
+            Regex("clickable\\(\\s*enabled = interactable,").containsMatchIn(rowCode),
+        )
+        assertTrue(
+            "占位期的行尾 ⋮ 也必须一起置灰（改名/删除不能对一条等着落地的行生效）：" +
+                "`IconButton(enabled = interactable, …)`。实测行体：$rowCode",
+            Regex("IconButton\\(\\s*enabled = interactable,").containsMatchIn(rowCode),
+        )
+        assertTrue(
+            "行内不得再有长按动作（用户 2026-10-31 拍板「按长不保留」，行尾 ⋮ 是唯一菜单入口）",
+            !rowCode.contains("onLongClick") && !rowCode.contains("combinedClickable("),
         )
         assertTrue(
             "行菜单里的「删除」只能请求宿主（`onRequestDelete()`），不得再有确认弹窗那一步",

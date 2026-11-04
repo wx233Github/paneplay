@@ -68,7 +68,7 @@ class ThumbnailProtocolTest {
         )
         val argb = rgbaBytesToArgb(glOrder, width = 1, height = 2, flipVertically = true)
         assertEquals("上排应是源里最上面那行", 0x44112233, argb[0])
-        // ⚠ 必须 `.toInt()`：`0x88556677` 超出 Int 范围，Kotlin 会把它推成 Long，
+        // 必须 `.toInt()`：`0x88556677` 超出 Int 范围，Kotlin 会把它推成 Long，
         // 与 Int 的 `argb[1]` 比较恒不相等（实测报 expected:<2287298167> but was:<-2007669129>，
         // 两者其实是同一个位模式）。
         assertEquals("下排应是源里最下面那行", 0x88556677.toInt(), argb[1])

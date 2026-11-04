@@ -22,7 +22,7 @@ enum class ThemeMode(val label: String) {
 
 /**
  * 「是否深色」的**唯一**判定点（`SYSTEM` 要读系统、其余四档由自己决定）。
- * 业务代码🚫 不要自己写 `themeMode == DARK || themeMode == AMOLED`——多一个判定点就多一处漏改。
+ * 业务代码不要自己写 `themeMode == DARK || themeMode == AMOLED`——多一个判定点就多一处漏改。
  */
 fun ThemeMode.resolveDark(systemDark: Boolean): Boolean = when (this) {
     ThemeMode.SYSTEM -> systemDark

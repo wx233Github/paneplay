@@ -85,7 +85,7 @@ class ThumbnailService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        // ⚠ 必须在这里初始化：`:thumb` 是**独立进程**，不会执行 `MainActivity.onCreate`，
+        // 必须在这里初始化：`:thumb` 是**独立进程**，不会执行 `MainActivity.onCreate`，
         // 而 `CrashBreadcrumb.mark` 在未 init 时静默 return —— 忘了这一句，本进程所有埋点
         // 全部丢失，抓帧崩溃时报告里什么都看不到（等于又回到「只有一句 Native崩溃」）。
         CrashBreadcrumb.init(applicationContext)
@@ -166,7 +166,7 @@ class ThumbnailService : Service() {
         // 还没拿到解码器时就被判超时。比客户端多等 2s，让服务端先放弃并回包，避免「假超时」。
         val timeout = Runnable {
             CrashBreadcrumb.mark("thumb:service timeout")
-            // ⚠ 超时不等于失败：若预算内已采到过帧，就用**手上最亮的那张**收尾（片头黑场超过
+            // 超时不等于失败：若预算内已采到过帧，就用**手上最亮的那张**收尾（片头黑场超过
             // 采样预算时，采到的都是暗帧，但给一张暗图远好过判失败 —— 失败会连败两次触发熔断，
             // 让该 URI 在进程存活期间彻底没有缩略图）。`bestBitmap` 是工作线程状态，故投回去收尾。
             val worker = request.worker
@@ -195,7 +195,7 @@ class ThumbnailService : Service() {
             // 帧到达时当场读取（回调就在本工作线程上，GL 上下文当前）
             grabber.onFrameAvailable = { onGrabberFrame(request, grabber) }
             val exoPlayer = ExoPlayer.Builder(applicationContext)
-                // ⚠ 播放器必须建在**它的监听回调所在线程**上：media3 会校验
+                // 播放器必须建在**它的监听回调所在线程**上：media3 会校验
                 // 「当前线程 == applicationLooper」，且下面用到的 `worker.looper` 是
                 // 本抓帧器 SurfaceTexture 的创建 looper（帧回调也投到这里）。
                 .setLooper(worker.looper)
@@ -246,7 +246,7 @@ class ThumbnailService : Service() {
     /**
      * 收到一帧：按间隔采样，直到够亮 / 预算用尽，然后交 [finishWithBest] 收尾。
      *
-     * ⚠ **刻意不做 `seekTo` 重试**（2026-09-23 真机回归：TS 缩略图重新消失）。
+     * **刻意不做 `seekTo` 重试**（2026-09-23 真机回归：TS 缩略图重新消失）。
      *
      * 曾按 MMR 路径那套思路，在首帧偏暗时 `player.seekTo(候选点)` 再抓一帧。但这条 GPU 路径
      * 服务的正是 **MPEG-TS / 杜比视界**，而这类流的**时长常常未知** ——
@@ -259,7 +259,7 @@ class ThumbnailService : Service() {
      * 的间隔连续采样、始终只留最亮的一张，直到越过片头黑场（实测 3~5 秒）或预算用尽。
      * 这条路径与 seek 无关，因此时长未知也不受影响。
      *
-     * ⚠ 运行在工作线程（帧回调线程），GL 上下文当前有效。
+     * 运行在工作线程（帧回调线程），GL 上下文当前有效。
      */
     private fun onGrabberFrame(request: PendingRequest, grabber: GlFrameGrabber) {
         if (request.finishing) return
@@ -320,7 +320,7 @@ class ThumbnailService : Service() {
     /**
      * 用手上**最亮**的那张位图收尾：写盘、回包。
      *
-     * ⚠ 必须与帧回调在**同一线程**（工作线程）调用：`bestBitmap` 是工作线程状态。
+     * 必须与帧回调在**同一线程**（工作线程）调用：`bestBitmap` 是工作线程状态。
      * 幂等：由 [PendingRequest.finishing] 保证只走一次。
      */
     private fun finishWithBest(request: PendingRequest) {
@@ -358,7 +358,7 @@ class ThumbnailService : Service() {
         if (request.finished) return
         request.finished = true
         request.timeout?.let { coordinatorHandler.removeCallbacks(it) }
-        // ⚠ GL 资源必须在**创建它的线程**上释放（EGL 上下文属于当前线程）。
+        // GL 资源必须在**创建它的线程**上释放（EGL 上下文属于当前线程）。
         // 在 coordinator 线程上 close() 是错的：那会让 eglMakeCurrent/glDelete* 作用于
         // 一个 current 并不在本线程的上下文 → 释放失败或行为未定义。
         // 所以先在这里解绑表面（跨线程安全，Player 自己会切线程），再把释放投回工作线程。

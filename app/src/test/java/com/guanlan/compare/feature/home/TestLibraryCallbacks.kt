@@ -23,6 +23,7 @@ internal fun testLibraryCallbacks(
     onIndexHiddenChange: (Boolean) -> Unit = {},
     onIgnoreNoMediaChange: (Boolean) -> Unit = {},
     onRefresh: () -> Unit = {},
+    onNewRowsShown: () -> Unit = {},
     onImport: () -> Unit = {},
     onRequestPermission: () -> Unit = {},
     onRequestAllFilesAccess: () -> Unit = {},
@@ -38,6 +39,7 @@ internal fun testLibraryCallbacks(
     onIndexHiddenChange = onIndexHiddenChange,
     onIgnoreNoMediaChange = onIgnoreNoMediaChange,
     onRefresh = onRefresh,
+    onNewRowsShown = onNewRowsShown,
     onImport = onImport,
     onRequestPermission = onRequestPermission,
     onRequestAllFilesAccess = onRequestAllFilesAccess,
@@ -71,15 +73,17 @@ internal fun testLibraryVideo(
  * 4 个 lambda 每条门各写一遍会把「这条门关心哪个回调」淹没。
  */
 internal fun testFavoriteCallbacks(
-    onAddFolder: (String, Long?) -> Unit = { _, _ -> },
+    onAddFolder: (String, Long?) -> Long = { _, _ -> 0L },
     onMove: (Set<Long>, Long?) -> Unit = { _, _ -> },
     onDelete: (Set<Long>) -> Unit = {},
     onOpenVideo: (LibraryVideo) -> Unit = {},
+    onRelocate: (Long, String, String) -> Unit = { _, _, _ -> },
 ): FavoriteCallbacks = FavoriteCallbacks(
     onAddFolder = onAddFolder,
     onMove = onMove,
     onDelete = onDelete,
     onOpenVideo = onOpenVideo,
+    onRelocate = onRelocate,
 )
 
 /** 门用的最小收藏项。 */

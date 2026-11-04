@@ -260,7 +260,7 @@ data class CompareVideo(
     /**
      * 会话内**自定义名称**（可空 = 未命名，回落「视频 N」）。
      *
-     * ⚠ 只用于显示。禁止拿它做容器 MIME 判定——`VideoMetadata.displayName` 参与
+     * 只用于显示。禁止拿它做容器 MIME 判定——`VideoMetadata.displayName` 参与
      * `VideoContainerMime.preferFor`/`isVideoUri`，被别名覆盖会让 MPEG-TS 预判失效
      * （每次白费约 2.2 秒扫描）。
      */
@@ -432,7 +432,7 @@ fun CompareScreen(
     /**
      * 入场图层是否已挂（**组合期唯一读的入场量**）。
      *
-     * ⚠ 不能在组合期读 [entryProgress]：那会让动画每帧重组整个 CompareScreen
+     * 不能在组合期读 [entryProgress]：那会让动画每帧重组整个 CompareScreen
      * （真机日志实测进入播放页 `frame ui=98fps p99=33 max=107 slow=24/246`）。
      * 浮点值只在 graphicsLayer 的绘制期读。
      */
@@ -491,7 +491,7 @@ fun CompareScreen(
     /**
      * 面板玻璃档位（**独立于工具栏**，null = 不使用），见 `PanelGlassMode`。
      *
-     * ⚠ 三种布局**都生效**（竖屏 bottom sheet + 横屏右锚浮层）。横屏面板同样压在视频上，
+     * 三种布局**都生效**（竖屏 bottom sheet + 横屏右锚浮层）。横屏面板同样压在视频上，
      * 故录制层在横屏与竖屏都要挂——曾只在竖屏挂，导致横屏面板采样不到东西、
      * 只剩半透明表面色（真机 2026-09-26 报「横向的面板没有液态玻璃效果」）。
      * 与**工具栏胶囊**的判据不同：胶囊在横屏竖排于视频右侧、不重叠，横屏不启用玻璃。
@@ -643,7 +643,7 @@ fun CompareScreen(
             // 时长必须显式给 Short（≈4s）：M3 在 actionLabel 非空时**默认走 Indefinite**，
             // 带「撤销」的提示会永不自动消失（1.4.0 字节码核实；design-log 记的「默认 4 秒」与
             // 实际行为不符，已按 4 秒对齐）。
-            // ⚠ D-08 标记撤销的入口已移到标记行内的占位条，这里不再传 actionLabel；时长仍显式给
+            // D-08 标记撤销的入口已移到标记行内的占位条，这里不再传 actionLabel；时长仍显式给
             // Short，不依赖 M3 默认值（默认值随版本变，且带动作时会切 Indefinite）。
             snackbarHostState.showReplacing(it)
             onDismissStatus()
@@ -835,7 +835,7 @@ fun CompareScreen(
     // 判据用「任一路在播」而非 `isPlaying` 意图位：异步档可以逐路起播，意图位仍是 false，
     // 工具条会永远不隐藏；全部逐路暂停后意图位也不变，图标不联动（用户报障）。
     //
-    // ⚠ 录制态**恒不隐藏**：三键是本次录制的唯一入口（X 还是唯一退出路径），藏起来等于
+    // 录制态**恒不隐藏**：三键是本次录制的唯一入口（X 还是唯一退出路径），藏起来等于
     // 让用户点了「录制」却看不到 A/X/B、只能再翻出面板取消。参与计算的两个值都覆盖，
     // 否则横屏/同屏档（非 scrollDrivenToolbar）会走 anySourcePlaying 那条把胶囊藏掉。
     val recordSessionActive = LoopRecordingPolicy.isSessionActive(loopRecordPhase)
@@ -849,7 +849,7 @@ fun CompareScreen(
     // 退出录制时把**隐藏位**复位：录制期间它可能已被滚动写脏（那时胶囊恒显、用户看不出），
     // 不复位的话退出瞬间胶囊会突然跳到隐藏位。
     //
-    // ⚠ 这里**不碰滚动位置**（`toolbarHScroll`/`toolbarVScroll`）。曾经的写法在进入录制时
+    // 这里**不碰滚动位置**（`toolbarHScroll`/`toolbarVScroll`）。曾经的写法在进入录制时
     // `scrollTo(0)`，理由是"退出后用户看到的是滚动区从头开始"——那是个坏主意：用户滚动
     // 工具栏是为了够到某个功能，录制结束后想接着点它，回零等于把用户刚建立的方位丢掉。
     // 而且录制态本就不渲染滚动区（被三键接管），滚动位置既看不见也不会被改，
@@ -985,7 +985,7 @@ fun CompareScreen(
                 // 录制层也挂在横屏的视频区 Box 上（**不能只挂竖屏**）：横屏的控制面板是
                 // 右锚浮层、确实压在视频上，只挂竖屏会让横屏面板采样不到任何东西
                 // ⇒ 面板只剩半透明表面色、液态玻璃的折射与模糊全无（真机 2026-09-26 报「横向的面板没有液态玻璃效果」）。
-                // ⚠ 横屏**工具栏胶囊**依旧不启用玻璃：它竖排在视频区**右侧、不重叠**，
+                // 横屏**工具栏胶囊**依旧不启用玻璃：它竖排在视频区**右侧、不重叠**，
                 // 采样范围内没有可折射的下层内容，只会退化成无折射的半透明块还白付每帧录制开销。
                 // 即：录制层挂载看「面板要不要玻璃」，胶囊档位单独判（两者合流见 toolbarGlassLayer）。
                 Box(
@@ -1097,7 +1097,7 @@ fun CompareScreen(
                 .background(MaterialTheme.colorScheme.background)
                 // 原先由 Scaffold contentWindowInsets 垫的导航栏/状态栏/挖孔区，覆盖层自己补回；
                 // 必须含状态栏：只补导航栏时顶栏顶到屏幕最上沿，返回键与标题被盖住（2026-10-02 真机报障）。
-                // 🚫 不得用 `safeDrawing`——它**含键盘高度**（safeDrawing = systemBars ∪ cutout ∪ ime）：
+                // 不得用 `safeDrawing`——它**含键盘高度**（safeDrawing = systemBars ∪ cutout ∪ ime）：
                 // 一弹键盘就把整页从外面按键盘高度压掉，页面下方留出一大片空白（2026-10-02 用户报「备注会抬出
                 // 一大片空白」）。键盘避让下沉到检查页自己的滚动内容里（`InspectionPage` 根 Column 的 `imePadding()`）
                 // ——输入框照样能滚到键盘上方，而页面高度不被键盘吃掉。
@@ -1157,7 +1157,7 @@ fun CompareScreen(
         onDismiss = onDismissResumeUndo,
     )
     // 工具栏两条滑块弹层（音量 / 亮度）：**页内**承载，玻璃才能在同一窗口里采样视频区录制层。
-    // ⚠ 必须在录制容器之外（这里是页面根 Box ✓）：放进录制容器会采到自己上一帧（拖影）。
+    // 必须在录制容器之外（这里是页面根 Box ✓）：放进录制容器会采到自己上一帧（拖影）。
     toolbarSliderPopover?.let { kind ->
         ToolbarSliderPopoverOverlay(
             kind = kind,
@@ -1292,7 +1292,7 @@ fun CompareScreen(
                     }
                 } else {
                     // 玻璃档：形状/几何与默认档逐项一致，只换外壳与卡面不透明度。
-                    // ⚠ 现有 `shadowElevation = 12.dp` 在玻璃档由库的 `GlassShadow`（radius 24dp）代替，
+                    // 现有 `shadowElevation = 12.dp` 在玻璃档由库的 `GlassShadow`（radius 24dp）代替，
                     // 两者不等价 ⇒ 列入真机确认项（悬浮感是否偏心）。
                     Box(
                         Modifier
@@ -1728,7 +1728,7 @@ internal fun WorkspaceToolbar(
     // 只在录制态接管中间滑动区。字母用 titleSmall（14sp/Medium，Type.kt 把「行内强调」
     // 这个角色给了它）——禁止硬编码 sp，也禁止在页面里写 fontWeight。
     //
-    // ⚠ 这里有两个布尔量，**分工不能合并**（合并会让离场动画晚 260ms 才开始）：
+    // 这里有两个布尔量，**分工不能合并**（合并会让离场动画晚 260ms 才开始）：
     //   `recording`  = isInteractive → 三键的**可见性**。点 X 当帧即为 false，
     //                  所以点下去立刻开始滑出。若改用它判结构，退出动画会被 state 清空打断。
     //   `recordSession` = isSessionActive → 三键是否**留在组合里**（结构分支）。
@@ -1754,7 +1754,7 @@ internal fun WorkspaceToolbar(
             targetValue = if (marked) litContainer else dimContainer,
             animationSpec = recordKeyColorSpec(), label = "recordAContainer",
         )
-        // ⚠ **内容色（字母）恒不透明**：只有底色该在点亮/熄灭间过渡。
+        // **内容色（字母）恒不透明**：只有底色该在点亮/熄灭间过渡。
         // 曾经把熄灭态的字母也写成 `copy(alpha = 0f)`，结果未点亮的 A/X 字母全透明、
         // 在界面上彻底消失；而 B 因为 `enabled = false` 走了 Compose 默认禁用色
         // （实心灰底 + 灰字）反而最显眼。真机反馈「刚录制只显示 b」「选中 a 只显示 a」
@@ -1785,7 +1785,7 @@ internal fun WorkspaceToolbar(
         val marked = loopDraftEndMs > loopDraftStartMs && loopDraftEndMs > 0L
         val litContainer = MaterialTheme.colorScheme.primaryContainer
         val dimContainer = MaterialTheme.colorScheme.surfaceContainerHighest
-        // ⚠ 禁用态**不做额外淡化**，与另外两键的未点亮态长得一样。
+        // 禁用态**不做额外淡化**，与另外两键的未点亮态长得一样。
         //
         // 两次都错在"要让用户看出 B 不能点"这个念头上：
         //  ① 用 Compose 默认禁用色 → 画成一颗**实心灰圆**，比点亮的键还抢眼，
@@ -1820,7 +1820,7 @@ internal fun WorkspaceToolbar(
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = container,
                 contentColor = contentColor,
-                // ⚠ **必须显式把禁用槽指向同一组动画值**：否则 Compose 在 `enabled = false` 时
+                // **必须显式把禁用槽指向同一组动画值**：否则 Compose 在 `enabled = false` 时
                 // 会套用默认的 `disabledContainerColor`（实心 surfaceVariant 灰圆）盖掉上面的
                 // 动画值——那正是真机截图里"三键只看得见一颗灰 B"的成因。
                 disabledContainerColor = container,
@@ -1836,7 +1836,7 @@ internal fun WorkspaceToolbar(
     }
 
     // X（确认 / 取消）：内容随 canCommit 在两颗图标间过渡。
-    // ⚠ 这是用户点名要求的动画——B 确认后打勾要"变"过去，不能是硬切。
+    // 这是用户点名要求的动画——B 确认后打勾要"变"过去，不能是硬切。
     val recordX: @Composable () -> Unit = {
         val litContainer = MaterialTheme.colorScheme.primaryContainer
         val dimContainer = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -1862,7 +1862,7 @@ internal fun WorkspaceToolbar(
             AnimatedContent(
                 targetState = recordCanCommit,
                 transitionSpec = {
-                    // ⚠ 这里是**官方默认 spec 的形状**，并且是刻意的，不是随手抄的：
+                    // 这里是**官方默认 spec 的形状**，并且是刻意的，不是随手抄的：
                     //
                     //   fadeIn(tween(220, delayMillis = 90)) + scaleIn(initialScale = 0.92f, 同 delay)
                     //     togetherWith fadeOut(tween(90))
@@ -1882,7 +1882,7 @@ internal fun WorkspaceToolbar(
                     // 在 20dp 的小图标上读起来是"弹进来"，而图标切换需要的是**几乎察觉不到的**
                     // 体积暗示。幅度越大越像故障。
                     //
-                    // ⚠ 仍不用 `rotateIn`/`rotateOut`：本仓 Compose 版本里它们不存在
+                    // 仍不用 `rotateIn`/`rotateOut`：本仓 Compose 版本里它们不存在
                     // （`scaleIn`/`scaleOut` 在 EnterExitTransitionKt，rotate 系列已移除，写了编译失败）。
                     //
                     // 延迟只在「变成打勾」这一向上叠加（用户要求"打勾比 B 的背景晚一点"）；
@@ -2072,7 +2072,7 @@ private const val SWIPE_SEEK_FULL_WIDTH_MS = 120_000L
  *     呈 (190,189,191)→(172,169,176)）。用户说的"突兀"就是这一下。
  *  ② 手写 ms + easing 无法表达 M3「颜色**不允许** overshoot、位移/缩放**允许**」这层区分。
  *
- * ⚠ **不能直接用 `MaterialTheme.motionScheme` 或 `MotionSchemeKeyTokens.value()`**：
+ * **不能直接用 `MaterialTheme.motionScheme` 或 `MotionSchemeKeyTokens.value()`**：
  * 本项目解析到的 material3（1.4.0）里 `motionScheme` 访问器与 `MotionSchemeKeyTokens`
  * 都标着 `internal`，业务代码取不到（写了直接编译失败，实测）。
  * 因此这里引用**官方 token 的数值**并注明出处，等上游转公开后可直接换成 API 调用。
@@ -2492,12 +2492,12 @@ data class PerVideoControls(
     val loopStartMs: Long,
     val loopEndMs: Long,
     /**
-     * 区间录制相位 + **未 gate 的草稿**（卡片顶部 A→当前 进度带用）。
+     * 区间录制相位 + **未 gate 的草稿**（卡片顶部 A→当前进度带用）。
      *
      * 走 `controls` 透传链路而不是另开页面级参数，理由同上面的 `autoReplay`：
      * 本项目为「透传漏传」付过六轮代价，链越长越危险，能搭既有链路就不另铺一条。
      *
-     * ⚠ 与传给 `ControlDrawerPanel` 的那份**取值不同**是有意的：面板只认真正录制中的
+     * 与传给 `ControlDrawerPanel` 的那份**取值不同**是有意的：面板只认真正录制中的
      * 草稿（离场期传 -1，避免闪一下残影），而进度带必须在离场期继续读到真实几何值才谈得上
      * 淡出——传 -1 会让它先塌成零宽再消失。
      */
@@ -2640,9 +2640,9 @@ data class PerVideoControls(
  * 手势内部状态（起始点、轴向锁、累计比例、起始音量/亮度、寻道累计）就地持有；
  * 跨块共享的（多指态、提示生命周期、控件快照）由调用方透传。
  *
- * ⚠ 缩放态或三个拖动类手势全关时**不挂检测器**：`detectDragGestures` 一旦运行就会消费单指拖动，
+ * 缩放态或三个拖动类手势全关时**不挂检测器**：`detectDragGestures` 一旦运行就会消费单指拖动，
  * 与内部判据无关（真机报障「只能从屏幕边缘滑动」的根因），故两条守卫都写在这里。
- * ⚠ `controls` 每拍重建，不能当 `pointerInput` 的 key（拖动中会重启手势），故函数内重新
+ * `controls` 每拍重建，不能当 `pointerInput` 的 key（拖动中会重启手势），故函数内重新
  * `rememberUpdatedState`：闭包必须读**最新**的值型字段，否则亮度会「摆动后弹回」。
  */
 @Composable
@@ -2680,14 +2680,14 @@ internal fun paneDragGestures(
     var gestureStartVolume by remember(video.id) { mutableStateOf(0f) }
     var gestureStartBrightness by remember(video.id) { mutableStateOf(1f) }
     return Modifier.pointerInput(video.id, gestures, zoomed) {
-    // ⚠️ 缩放态**不挂拖动检测器**：放大后单指位移必须全部归平移
+    // 缩放态**不挂拖动检测器**：放大后单指位移必须全部归平移
     // （2026-10-02 拍板「触发双指缩放后禁用其他手势」）；要调音量/亮度/进度先双击复位。
-    // ⚠️ 判据必须进 key：`pointerInput` 的 lambda 只在挂载时跑一次，
+    // 判据必须进 key：`pointerInput` 的 lambda 只在挂载时跑一次，
     // 只有 key 变了才会真正装上/卸下检测器。
     if (zoomed) {
         return@pointerInput
     }
-    // ⚠️ 三个拖动类手势（音量/亮度/进退）全关时**不挂拖动检测器**：
+    // 三个拖动类手势（音量/亮度/进退）全关时**不挂拖动检测器**：
     // `detectDragGestures` 一旦运行就会消费单指拖动，与内部
     // `seekEnabled/volumeEnabled/brightnessEnabled` 判据无关。检查页正是三者全关
     // （只留捏合/双击复位），于是它把整页滚动吃掉 —— 真机报障「只能从屏幕边缘滑动」。
@@ -2818,7 +2818,7 @@ internal fun PaneCenterControls(
     onFlash: (String) -> Unit = {},
     onRequestControlsVisible: () -> Unit = {},
 ) {
-    // ⚠ 播放态**不是** Compose 可观察状态：宿主给的是 `coordinator.isSourcePlaying(id)` 这类查询，
+    // 播放态**不是** Compose 可观察状态：宿主给的是 `coordinator.isSourcePlaying(id)` 这类查询，
     // 宿主不重组时图标会一直停在旧值（真机复测：工具条已是暂停、格内仍是「播放」）→ 本组件自己轮询。
     var playingNow by remember(video.id) { mutableStateOf(controls.isSourcePlaying(video.id)) }
     var endedNow by remember(video.id) { mutableStateOf(controls.isEnded(video.id)) }
@@ -3184,7 +3184,7 @@ internal fun VideoPane(
     /**
      * 本格的采样源：**只录这一格的视频画面**，供本格音量条做玻璃。
      *
-     * ⚠ 不能复用页面级 `toolbarGlassBackdrop`：本格音量条在页面录制容器**内部**，
+     * 不能复用页面级 `toolbarGlassBackdrop`：本格音量条在页面录制容器**内部**，
      * 采样外层那个 layer 会采到它自己上一帧的画面（自反馈拖影）。
      * 挂载见下面的 `paneGlassRecorder` 门：只有（本格音量条打开 + 档位要玻璃）时才付录制开销。
      */
@@ -3315,7 +3315,7 @@ internal fun VideoPane(
                         }
                         .then(
                             if (gestures.pinchZoomEnabled) {
-                                // 🚫 不用 Modifier.transformable：本页在整页 verticalScroll 里，两者会互相抢
+                                // 不用 Modifier.transformable：本页在整页 verticalScroll 里，两者会互相抢
                                 // （官方 transformable 文档自己写明「canPan = { scale != 1f } 才能在可滚动容器里
                                 // 正常工作」，且 1.4 起有过 transform 与 scroll 互吃的已知问题）。自建手势：
                                 // **两指在手才 consume**（捏合与平移都归两指），单指一律不 consume——
@@ -3603,7 +3603,7 @@ internal fun VideoPane(
                     // 徽章显隐/高度变化都能自动跟随；单开性能条时紧贴顶部）
                     val badgeShown = VideoOverlayPolicy.shouldShow(isEnabled = isVideoOverlayEnabled)
                     // 独立路单独一枚（标识关时跟控件显隐，与徽章同一条淡入淡出）：见 VideoOverlayPolicy
-                    // 安全网：无论宿主是否透传，交互/显隐一律按「标识开 或 独立标记在」判定
+                    // 安全网：无论宿主是否透传，交互/显隐一律按「标识开或独立标记在」判定
                     val overlayActive = badgeShown || VideoOverlayPolicy.shouldShowDetachedBadge(
                         isEnabled = false,
                         detached = controls.isSourceDetached(video.id),
@@ -3621,7 +3621,7 @@ internal fun VideoPane(
                     // （不需要硬编码 top 对位，标识条显隐/高度变化都能自动跟随）。
                     //
                     // 但 alpha **只加在标识条自己身上**，不能加在这个 Column 上：
-                    // `overlayAlpha` 的判据是「视频标识开 或 该路是独立路」，加在 Column 上会把
+                    // `overlayAlpha` 的判据是「视频标识开或该路是独立路」，加在 Column 上会把
                     // 性能条也一起隐掉（真机报障「视频标识关掉后性能标识打不开」）。
                     //
                     // 独立徽章的渲染条件（真机报障：只开性能条时独立徽章不见了）：
@@ -4572,7 +4572,7 @@ internal fun ResumeUndoBubble(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    // ⚠ 不再显示秒数读数、也不再用 M3 `TextButton`：TextButton 最小高 48dp 会把气泡顶到 56dp；
+                    // 不再显示秒数读数、也不再用 M3 `TextButton`：TextButton 最小高 48dp 会把气泡顶到 56dp；
                     // 这里自绘可点文本（视觉只有文字，命中高度＝气泡的 48dp ≥44dp）。
                     Box(
                         Modifier.fillMaxHeight()
@@ -4620,7 +4620,7 @@ internal fun PaneGestureHint(text: String, modifier: Modifier = Modifier) {
  * 提示回收驱动器（逐路与「裁剪/整帧」共用）：手势进行中不回收；抬手/一次性提示按 [lifetime]
  * 的截止时间延时，到点清空并回调 [onExpired]（调用方据此自增展示用 tick，触发重组隐藏提示）。
  *
- * ⚠ 这是「手势提示」的配套机制，不是可选装饰：只把提示 UI 抽成共用组件、不把本驱动器一起搬，
+ * 这是「手势提示」的配套机制，不是可选装饰：只把提示 UI 抽成共用组件、不把本驱动器一起搬，
  * 提示会永不消失（真机已踩）。[tickKey] 与展示提示的 tick 同源，变化即重进循环、重读截止时间。
  */
 @Composable

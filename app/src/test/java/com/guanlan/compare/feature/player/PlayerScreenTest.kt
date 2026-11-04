@@ -74,7 +74,7 @@ class PlayerScreenTest {
     /**
      * 点一下画面把控件叫出来。
      *
-     * ⚠ 单击要等双击窗口过去才回调（`onTap` 与 `onDoubleTap` 同时在时的必然代价），
+     * 单击要等双击窗口过去才回调（`onTap` 与 `onDoubleTap` 同时在时的必然代价），
      * 只 `waitForIdle` 不会推进那段 `withTimeout` —— 实测会看到「点了没反应」的假红。
      */
     private fun revealControls() {

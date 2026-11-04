@@ -84,7 +84,7 @@ class PlayerRenderTest {
         composeRule.waitForIdle()
         if (revealControls) {
             // 控件**进入即隐藏**（沉浸，与参考实现 mpvEx 同形），所以要看顶栏/底栏排布就必须先点一下叫出来。
-            // ⚠ 单击要等双击窗口过去才回调，只 waitForIdle 不会推进那段 withTimeout。
+            // 单击要等双击窗口过去才回调，只 waitForIdle 不会推进那段 withTimeout。
             composeRule.onRoot().performTouchInput { click() }
             composeRule.mainClock.advanceTimeBy(1_000L)
             composeRule.waitForIdle()

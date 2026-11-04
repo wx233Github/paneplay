@@ -15,7 +15,7 @@ import androidx.media3.effect.HslAdjustment
  * 界面与存档一律用「倍率」直觉（亮度 1.0、对比 1.0、饱和 1.0、色相 0°）—— 用户看滑杆就知道
  * 中间位置是原样。到底层 API 的换算全部集中在 [VideoFilterEffects] 一处。
  *
- * ## ⚠ 底层 API 收的都是**增量**，不是倍率（0 = 不变）
+ * ## 底层 API 收的都是**增量**，不是倍率（0 = 不变）
  * `Brightness(x)` / `Contrast(x)` / `HslAdjustment.adjustSaturation(x)` **三个都一样**：
  * `isNoOp` 的判据是「矩阵 == 4×4 单位阵」或 `x == 0`，即 **0 才是原样**，全部要传 `倍率 - 1`。
  *
@@ -124,7 +124,7 @@ internal data class VideoFilterSettings(
  *   GL 合成会丢掉杜比视界元数据，真机实测表现为**画面颜色不对、甚至播不了**。
  * - `videoFormat`（服务侧看**当前**视频轨）：`ColorInfo.isTransferHdr` 为真就不挂，这是最后一道保险。
  *
- * ⚠ `dynamicRange == null`（元数据没读到）时这一层**放行**，靠 `videoFormat` 那层兜底 ——
+ * `dynamicRange == null`（元数据没读到）时这一层**放行**，靠 `videoFormat` 那层兜底 ——
  * 两者都取不到才允许挂，避免普通文件上滤镜静默失效。
  */
 internal fun filterEffectsAllowed(
@@ -161,11 +161,11 @@ internal object VideoFilterEffects {
         if (safe.isIdentity) return emptyList()
         return buildList {
             if (safe.brightness != VideoFilterSettings.IDENTITY_BRIGHTNESS) {
-                // ⚠ 增量：0 才是不变（直传倍率会在 >1 时抛 IllegalArgumentException）
+                // 增量：0 才是不变（直传倍率会在 >1 时抛 IllegalArgumentException）
                 add(Brightness(safe.brightness - VideoFilterSettings.IDENTITY_BRIGHTNESS))
             }
             if (safe.contrast != VideoFilterSettings.IDENTITY_BRIGHTNESS) {
-                // ⚠ 增量：0 才是不变
+                // 增量：0 才是不变
                 add(Contrast(safe.contrast - VideoFilterSettings.IDENTITY_BRIGHTNESS))
             }
             val saturationDelta = safe.saturation - VideoFilterSettings.IDENTITY_BRIGHTNESS

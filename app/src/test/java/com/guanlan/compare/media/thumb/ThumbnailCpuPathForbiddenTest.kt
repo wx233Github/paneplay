@@ -61,7 +61,7 @@ class ThumbnailCpuPathForbiddenTest {
     /**
      * 抓帧必须**经 GPU**：`GlFrameGrabber` 里要有真实的 `SurfaceTexture` 与 `glReadPixels` **调用**。
      *
-     * ⚠ 判据必须是 `GLES20.glReadPixels(`（带类名前缀的调用），不能只判 `glReadPixels` 这个词：
+     * 判据必须是 `GLES20.glReadPixels(`（带类名前缀的调用），不能只判 `glReadPixels` 这个词：
      * 该词在本文件的 KDoc 里出现多次（解释为什么不能用窗口表面读），只判词的话**把调用删掉
      * 门仍是绿的**（反向验证实测：替换掉调用后门未变红）。这类「判据被说明文字满足」的
      * 弱断言是本仓已记录的坑。
@@ -216,7 +216,7 @@ class ThumbnailCpuPathForbiddenTest {
      *
      * 片头黑场/淡入是常见剪辑手法，固定取第 0 帧必然得到全黑缩略图。
      *
-     * ⚠ `OPTION_CLOSEST_SYNC` 取的是**关键帧**（AOSP `MediaMetadataRetriever.java` 原文：
+     * `OPTION_CLOSEST_SYNC` 取的是**关键帧**（AOSP `MediaMetadataRetriever.java` 原文：
      * 「a sync frame that has a timestamp closest to …」）。关键帧间隔常超过 3 秒，于是
      * 0/1/2/3 秒四个候选**全部返回同一个关键帧**、亮度完全相同 —— 多候选筛选形同虚设。
      * 这正是 2026-09-23 真机「黑开头没变化」的根因。
@@ -236,7 +236,7 @@ class ThumbnailCpuPathForbiddenTest {
             "取完要算亮度",
             code.contains("ThumbnailFrameSelection.averageLuminance("),
         )
-        // ⚠ 判据必须**带逗号**：`MediaMetadataRetriever.OPTION_CLOSEST` 是
+        // 判据必须**带逗号**：`MediaMetadataRetriever.OPTION_CLOSEST` 是
         // `MediaMetadataRetriever.OPTION_CLOSEST_SYNC` 的前缀，不带逗号会被后者误命中。
         assertTrue(
             "最终取帧必须用 OPTION_CLOSEST（最接近该时刻的帧，不必是关键帧）。" +

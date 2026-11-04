@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
  *   一次 binder 调用，API 29+ 可用 = 本项目 minSdk 29 全覆盖）。
  *
  * 共用一个 LruCache 会互相挤掉（首页 20 条会话 vs 视频库几百条），且无法分辨是哪一类在涨。
- * ⚠ 分家的代价是**内存归因必须求和**：`MainActivityExport.memoryAttributionLine` 的 `thumb=` 读数
+ * 分家的代价是**内存归因必须求和**：`MainActivityExport.memoryAttributionLine` 的 `thumb=` 读数
  * 已把两者相加，新增第三类位图缓存时必须一并计入，否则归因失真。
  */
 internal object LibraryThumbnailCache : LruCache<String, Bitmap>(64) {
@@ -51,7 +51,7 @@ internal object LibraryThumbnailCache : LruCache<String, Bitmap>(64) {
  * 而内嵌封面是作者给的"这张视频长这样" —— 带封面的片子应当显示封面（第 36 条真机验证：
  * `testdata/cover-art-sample.mp4`，封面为纯品红）。
  *
- * ⚠ 代价与挡法：内嵌封面要新建 `MediaMetadataRetriever`、打开文件、解析容器头，**比 binder 调用贵** ✗。
+ * 代价与挡法：内嵌封面要新建 `MediaMetadataRetriever`、打开文件、解析容器头，**比 binder 调用贵** ✗。
  * 挡法有三层：①结果进 `LibraryThumbnailCache`（同一 URI 只付一次）；②整个读取在 `Dispatchers.IO`；
  * ③列表是 `LazyColumn`，只对**可见行**取图。若真机上快速滑动仍见卡顿，下一步是加"**廉价探测**"：
  * 只对 MP4 家族扫容器头里有没有 `covr` 原子，有才走 MMR（纯函数可门）。

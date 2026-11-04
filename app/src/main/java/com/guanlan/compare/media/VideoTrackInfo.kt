@@ -50,7 +50,7 @@ internal object VideoTrackInfoReader {
 
     fun read(context: Context, uri: Uri, filePath: String? = null): VideoTrackInfo? =
         runCatching {
-            // ⚠ `MediaExtractorCompat` **不实现** `AutoCloseable`（javap 核对过），`use {}` 编译不过，
+            // `MediaExtractorCompat` **不实现** `AutoCloseable`（javap 核对过），`use {}` 编译不过，
             // 只能 try/finally 显式 release —— 漏掉它就是一个每次都泄漏一个 extractor 的面板。
             val extractor = MediaExtractorCompat(context)
             try {

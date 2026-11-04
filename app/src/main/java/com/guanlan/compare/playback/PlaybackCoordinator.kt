@@ -74,7 +74,7 @@ class PlaybackCoordinator(
      * （`BufferingIndicatorPolicy.shouldShow` 第一个参数正是「在播」，恒 false 则 spinner 永不显示）。
      * 用户语义上按了暂停才算暂停，重缓冲不是暂停。
      *
-     * ⚠ 还必须排除 `isEnded`：**播到结尾时 ExoPlayer 的 `playWhenReady` 仍为 true**
+     * 还必须排除 `isEnded`：**播到结尾时 ExoPlayer 的 `playWhenReady` 仍为 true**
      * （它是「意图播放」不是「正在出帧」），只读它会把播完的路算成在播。后果是真机上
      * 工具栏全播完后仍显示「暂停全部」，且第一次点击被判成暂停（`togglePlayback` 取反失效），
      * 要再点一次才是重播——用户报障「播放按钮不会自动变重播，要手动点一下」的真根因。
@@ -102,7 +102,7 @@ class PlaybackCoordinator(
      * 同一判定只留一份——三处（单路/全部/同步集合）曾各写一遍 `isPlayRequested`，
      * 漏掉 `!isEnded` 时只有部分入口出错，正是「工具栏要手点一下才变重播」的表现。
      *
-     * ⚠ 第二个条件 `seekResumePending` 同样不可省：`dispatchSeek` 定位前必须 `pause()`，
+     * 第二个条件 `seekResumePending` 同样不可省：`dispatchSeek` 定位前必须 `pause()`，
      * 那会把 `playWhenReady` 一并擦掉。播完重播走的是 seek 链（`seek(0, resume=true)`），
      * 于是 seek 对齐期间「想播=false + 已离开 ENDED」= 被读成未播放态，工具栏先闪一下
      * 播放键再跳回暂停键（用户报障「点重播时先显示未播放状态」）。待恢复重播本身就是
@@ -332,7 +332,7 @@ class PlaybackCoordinator(
      * - [stepSeekPlayer] 只做「记节流 + 清 pending + seekTo」，**不清 detach、不动 play/pause**，
      *   正是这里要的：位置改了，播放/暂停态与同步成员身份都不变。
      *
-     * ⚠ **独立路直接返回**：独立路的位置本就自成一体（不参与 [correctDrift]），
+     * **独立路直接返回**：独立路的位置本就自成一体（不参与 [correctDrift]），
      * 偏移对它当前无作用；不在这里顺带改语义，只保持原状。
      */
     fun applyOffset(sourceId: String, offsetMs: Long, logicalPositionMs: Long, nowMs: Long = 0L) {
@@ -350,7 +350,7 @@ class PlaybackCoordinator(
     /**
      * 全局起播：**含独立路**（独立路只 play，不重定位）。
      *
-     * ⚠ 这是 seek 恢复链路的复用入口（恢复定位后统一起播），必须覆盖全部路——
+     * 这是 seek 恢复链路的复用入口（恢复定位后统一起播），必须覆盖全部路——
      * 用户按钮/双击中央的起播走 [playAtSync]（只作用同步集合）。
      */
     fun playAt(logicalPositionMs: Long, nowMs: Long = 0L) {
@@ -513,7 +513,7 @@ class PlaybackCoordinator(
      * 契约：独立路「位置独立、播放也独立」——双击某格只该管该格（与长按同语义），
      * 长按变速早已收进同步集合，播放/暂停不跟着收就仍呈「同步档手势传导到独立视频」。
      *
-     * ⚠ 与 [pauseAll] 区分：**离开页面/停止全部**这种场景必须停独立路（否则页面退到后台
+     * 与 [pauseAll] 区分：**离开页面/停止全部**这种场景必须停独立路（否则页面退到后台
      * 独立路声音还在响），所以不用本方法。
      */
     fun pauseSync() {

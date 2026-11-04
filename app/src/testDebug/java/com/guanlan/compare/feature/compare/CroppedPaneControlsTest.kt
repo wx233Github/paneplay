@@ -42,7 +42,7 @@ import org.robolectric.annotation.GraphicsMode
  * （`smallestScreenWidthDp < 600`），故平板那条同时是否定判据的区分力对照——若控件压根画不出来，
  * 它会红。
  *
- * ⚠ **摆位也进门**：控制条必须落在该格**下方**（必须比中心播放键更靠下）。曾经的真实缺陷是
+ * **摆位也进门**：控制条必须落在该格**下方**（必须比中心播放键更靠下）。曾经的真实缺陷是
  * `PaneControlBar` 声明了 `modifier` 却没用它 ⇒ 调用方给的 `align(BottomCenter)` 从未生效，
  * 控制条被当第一个子节点顶到格顶（真机截图一眼可见）。只判「控件在不在」的门抓不到这类摆位回归。
  *
@@ -198,7 +198,7 @@ class CroppedPaneControlsTest {
         val badgeY = composeRule.onAllNodesWithText("1920×1080", substring = true).onFirst()
             .fetchSemanticsNode().boundsInRoot.center.y
         assertTrue(
-            "控制条必须落在该格下方；实测 控制条 y=$barY、标识 y=$badgeY" +
+            "控制条必须落在该格下方；实测控制条 y=$barY、标识 y=$badgeY" +
                 " —— 若两者接近说明 align(BottomCenter) 没生效、控制条顶到了格顶",
             barY > badgeY + 100f,
         )

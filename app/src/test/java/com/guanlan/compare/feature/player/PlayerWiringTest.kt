@@ -158,11 +158,11 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
             close.contains("mainHandler.post") && close.contains("player.release()"),
         )
         assertFalse(
-            "🚫 这里的等一帧**不得用 withFrameNanos**：它要求协程上下文带 MonotonicFrameClock，" +
+            " 这里的等一帧**不得用 withFrameNanos**：它要求协程上下文带 MonotonicFrameClock，" +
                 "而 lifecycleScope 没有 —— 真机上每次退出播放页都抛 IllegalStateException" +
                 "（现象是返回即崩溃、用户看到的就是直接退出 App）。" +
                 "本门第一版恰好把这个写法断言成了必须有，是反向的教训，故现在反过来禁掉它。",
-            // ⚠ 负向断言必须先剥注释：这段代码的注释里就写着「不能用 withFrameNanos」
+            // 负向断言必须先剥注释：这段代码的注释里就写着「不能用 withFrameNanos」
             stripComments(close).contains("withFrameNanos"),
         )
         assertTrue(
@@ -194,7 +194,7 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
             "返回链必须有一枚播放页分支：漏了会落到 `else -> finish()`，按返回**直接退出 App**",
             main.contains("appDestination == AppDestination.PLAYER -> closeSingleVideo()"),
         )
-        // ⚠ 判据必须在**剥掉注释**的源码上算：这枚分支旁边那句注释本身就写着
+        // 判据必须在**剥掉注释**的源码上算：这枚分支旁边那句注释本身就写着
         // 「必须排在 `else -> finish()` 之前」，拿原文比索引会命中注释里的字面量
         // （第一版就是这么假红的，而且是同一个测试里的第二次同类假红）。
         val code = stripComments(main)
@@ -251,7 +251,7 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
             screen.contains("useController = false"),
         )
         assertTrue(
-            "🚫 不得登记进 WorkspaceSurfaceRegistry：那套是工作区与检查页抢同一批 player 的归还协议，" +
+            " 不得登记进 WorkspaceSurfaceRegistry：那套是工作区与检查页抢同一批 player 的归还协议，" +
                 "本页的播放器私有且退出即 release（判据剥注释：KDoc 里的反例说明不算代码）",
             !stripComments(screen).contains("WorkspaceSurfaceRegistry"),
         )
@@ -305,7 +305,7 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
             screen.contains("player?.setPlaybackSpeed(if (holdActive) holdSpeed else 1f)"),
         )
         assertTrue(
-            "🚫 不得写全局 isMuted（用户可见且随会话存档持久化）：本页用私有播放器的音量表达静音",
+            " 不得写全局 isMuted（用户可见且随会话存档持久化）：本页用私有播放器的音量表达静音",
             !stripComments(screen).contains("isMuted"),
         )
         assertTrue(
@@ -335,7 +335,7 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
             code.contains("event.calculateZoom()") && code.contains("event.calculatePan()"),
         )
         assertFalse(
-            "🚫 不得再挂 `Modifier.transformable`（真机第 11/13 条报障的根因，见方法注释）",
+            " 不得再挂 `Modifier.transformable`（真机第 11/13 条报障的根因，见方法注释）",
             code.contains("transformable"),
         )
         assertTrue(
@@ -365,7 +365,7 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
                 layer.contains("zoom: PlayerZoomState,"),
         )
         assertTrue(
-            "🚫 宿主不得再自留一份缩放态（两份状态就是那个快照窗口本身）",
+            " 宿主不得再自留一份缩放态（两份状态就是那个快照窗口本身）",
             !stripComments(screen).contains("var zoomScale by remember") &&
                 !stripComments(screen).contains("var zoomOffset by remember"),
         )
@@ -394,7 +394,7 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
             main.contains("seekTargets = PlayerSeekTargets(") && main.contains("preview = sourceSeekPreview"),
         )
         val preview = File("src/main/java/com/guanlan/compare/MainActivitySeekPreview.kt").readText()
-        // ⚠ 判据必须**限定在播放页那个函数体里**：同一文件里工作区的 `previewSourceSeek` 也有
+        // 判据必须**限定在播放页那个函数体里**：同一文件里工作区的 `previewSourceSeek` 也有
         // 一模一样的「查缓存 + 投递」两行，拿整个文件判会被它满足（第一版就是这么逃逸的）。
         val playerPreview = functionBody(preview, "previewPlayerSeek")
         assertTrue(
@@ -483,7 +483,7 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
         assertTrue(
             "必须设 `setSourceRectHint` 并接上画面矩形的上报：不设的话系统只能从整屏缩放推进 PiP，" +
                 "而 Lint 的 `PictureInPictureIssue` 正是在提醒 targetSdk ≥ 31 且声明 PiP 时两件事都要做",
-            // ⚠ 剥注释：`pipParams` 的 KDoc 里就写着 `setSourceRectHint`，不剥会被注释满足
+            // 剥注释：`pipParams` 的 KDoc 里就写着 `setSourceRectHint`，不剥会被注释满足
             stripComments(main).contains("builder::setSourceRectHint") &&
                 main.contains("onVideoBoundsChange = { rect ->") &&
                 screen.contains(".onGloballyPositioned { pipTargets?.onVideoBoundsChange(it.boundsInWindow()) }"),
@@ -491,7 +491,7 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
         assertTrue(
             "周期回写必须先启动（控制器连上后）再谈取消，且退出与 onDestroy 都要停：" +
                 "后台继续播放时只在 onStop 存一次，进程被回收会让恢复位置落后整段后台时长",
-            // ⚠ 认**调用点**而不是整个文件：函数定义本身也含 `startPlayerProgressSaver()`
+            // 认**调用点**而不是整个文件：函数定义本身也含 `startPlayerProgressSaver()`
             functionBody(main, "connectPlayerController").contains("startPlayerProgressSaver()") &&
                 main.contains("MainActivity.PROGRESS_SAVE_INTERVAL_MS") &&
                 functionBody(main, "closeSingleVideo").contains("stopPlayerProgressSaver()") &&

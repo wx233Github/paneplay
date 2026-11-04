@@ -61,7 +61,7 @@ import kotlin.math.min
  *
  * 外观仍用 M3 的 `Surface` + 调用方传入的 `DropdownMenuItem`；圆角/底色/宽度策略与改造前一致。
  *
- * ⚠ **锚点由调用方负责**：本组件必须放进**只包触发件**的 wrap `Box`（图标/文字按钮/箭头），
+ * **锚点由调用方负责**：本组件必须放进**只包触发件**的 wrap `Box`（图标/文字按钮/箭头），
  * 否则菜单会跑到整行的左边缘（真机 2026-10-02 控制面板参考路、2026-10-18 解码方式各犯一次）。
  */
 @Composable
@@ -83,7 +83,7 @@ internal fun AppDropdownMenu(
     val gapPx = with(density) { MenuAnchorGap.roundToPx() }
     // 「菜单在触发件上方还是下方」由定位器算、用**普通对象**带出来（布局期写 State 会触发重组）
     val placement = remember { MenuPlacement() }
-    // ⚠ 直接读全局档位，**不能**读 `LocalMenuMotion.current`：CompositionLocal 的默认值
+    // 直接读全局档位，**不能**读 `LocalMenuMotion.current`：CompositionLocal 的默认值
     // 只求值一次并缓存，用户改设置后菜单拿到的还是旧档位（真机 2026-10-22 报「切换没用」）。
     val motion = MenuMotionState.current
     val fadeSpec = rememberMenuFadeSpec(motion)
@@ -133,12 +133,12 @@ internal fun AppDropdownMenu(
         properties = PopupProperties(focusable = true),
     ) {
         // 进场动画：**只淡入 + 卡片真的长高**（用户 2026-10-20 选定方案 B —— 圆角与阴影全程跟着卡片走）。
-        // ⚠ 不许缩放：带阴影的卡片缩放时阴影逐帧重算，边框会闪（真机实测关掉系统动画就不闪）。
-        // ⚠ 高度在变 = 布局尺寸在变，所以**外层用一个固定高度的空盒子把 Popup 撑住**，
+        // 不许缩放：带阴影的卡片缩放时阴影逐帧重算，边框会闪（真机实测关掉系统动画就不闪）。
+        // 高度在变 = 布局尺寸在变，所以**外层用一个固定高度的空盒子把 Popup 撑住**，
         //    窗口尺寸恒定 → 定位器不会每帧重算（历史坑：跳动 / 偏移都出在「尺寸驱动位置」上）。
 
         // 只量不画：拿到菜单**最终高度**，给外层当定高（也用于把卡片高度从 0 长到它）。
-        // ⚠ 两条禁令（都由真机录屏逐帧取证得来）：
+        // 两条禁令（都由真机录屏逐帧取证得来）：
         // ① 动画期间不得写状态 —— 动画每帧高度都在变，测量再写状态会形成「写 → 重组 → 再测量」的
         //    回环，某帧量到半成品就画出空卡片（2026-10-23：内容每约 280ms 掉一帧）。
         // ② **绝不能把高度复位成 0** —— 外层定高盒子的高度就是 Popup 窗口高度，归零那一帧整个窗口
@@ -153,7 +153,7 @@ internal fun AppDropdownMenu(
                     content = content,
                 )
             }.firstOrNull()?.measure(
-                // ⚠ maxHeight 必须给上界：卡片内部是 verticalScroll，收到无限高约束会直接抛异常
+                // maxHeight 必须给上界：卡片内部是 verticalScroll，收到无限高约束会直接抛异常
                 Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight),
             )
             val h = placeable?.height ?: 0
@@ -275,10 +275,10 @@ internal class MenuPlacement {
  *
  * `x = clamp(锚点左, margin, 窗口宽 − margin − 菜单宽)` —— 放不下时**只平移、不改对齐**。
  *
- * 🚫 没有「右边缘对齐锚点」这一档：那是 M3 的候选顺序（start→end→贴窗口），在「同一控制条上
+ * 没有「右边缘对齐锚点」这一档：那是 M3 的候选顺序（start→end→贴窗口），在「同一控制条上
  * 相邻两个触发件」时会让两个菜单一左一右（真机 2026-10-20 报倍速菜单偏移到左边）；
  * 主流做法（Floating UI / Popper）只平移。
- * 🚫 也不许贴到 0：两侧一律留 [margin]（M3 贴窗口那档是 0，正是「菜单贴边」的来源）。
+ * 也不许贴到 0：两侧一律留 [margin]（M3 贴窗口那档是 0，正是「菜单贴边」的来源）。
  */
 internal fun menuPositionX(
     anchorLeft: Int,
@@ -319,7 +319,7 @@ internal fun menuPositionY(
 /**
  * 菜单**右边缘**离屏幕边的最小距离。
  *
- * 🚫 不得改成 0：改成 0 就回到「菜单贴着屏幕边」的老问题（真机 2026-10-19 倍速菜单）。
+ * 不得改成 0：改成 0 就回到「菜单贴着屏幕边」的老问题（真机 2026-10-19 倍速菜单）。
  */
 internal val MenuEdgeMargin = 16.dp
 

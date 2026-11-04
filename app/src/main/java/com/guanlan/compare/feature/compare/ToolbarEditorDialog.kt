@@ -126,7 +126,7 @@ private val GAP = 4.dp
  * 让其他格子滑开让位；位移用 `positionChange()` **累加**，并在槽位变化时把差值反向补掉，
  * 否则格子换了槽位会整体跳一格（这是该实现最容易错的一处）。
  *
- * 高度显式算出来再 `animateDpAsState`：🚫 不用 `animateContentSize`——
+ * 高度显式算出来再 `animateDpAsState`： 不用 `animateContentSize`——
  * 换行时 wrap-content 高度与内部重排互相反馈会持续闪烁。
  */
 @Composable
@@ -163,7 +163,7 @@ private fun SaveArea(
     var dragDelta by remember { mutableStateOf(Offset.Zero) }
     val origin = remember { OffsetHolder() }
 
-    // ⚠️ pointerInput 的 block 只在 key 变化时重启，**捕获的变量会一直是旧的**；而拖动期间
+    // pointerInput 的 block 只在 key 变化时重启，**捕获的变量会一直是旧的**；而拖动期间
     // 绝不能重启（会中断手势）。所以用 rememberUpdatedState 读最新值 —— 这正是色相滑杆
     // 「切换主色调后拖不动」的同一条坑。
     val latestItems by rememberUpdatedState(items)
@@ -222,11 +222,11 @@ private fun SaveArea(
                         val from = list.indexOf(item)
                         if (from < 0) return@detectDragGesturesAfterLongPress
                         val pointer = change.position
-                        // ⚠️ 位移**必须自己用绝对坐标差分**，不能用 onDrag 的第二个参数
+                        // 位移**必须自己用绝对坐标差分**，不能用 onDrag 的第二个参数
                         // （= change.positionChange()）：在本版本实测它恒为 0，而表现恰好是
                         // 「其他格子实时让位（那用的是绝对坐标）、被拖的格子却停在原地」
-                        // —— 因为每次换位的补偿项 -Δ槽位 精确抵消了槽位移动，
-                        // 视觉位置 = 槽位 + 累积位移 恒等于初始位置。绝对坐标是可靠的。
+                        // —— 因为每次换位的补偿项 -Δ槽位精确抵消了槽位移动，
+                        // 视觉位置 = 槽位 + 累积位移恒等于初始位置。绝对坐标是可靠的。
                         val step = pointer - lastPointer.value
                         lastPointer.value = pointer
                         latestOnDragMoved(origin.value + pointer)
@@ -263,10 +263,10 @@ private fun SaveArea(
                 dragging = dragging == item,
                 dragDelta = if (dragging == item) dragDelta else Offset.Zero,
                 // 让**其他**格子滑开让位——只有 Lazy 布局提供 animateItem。
-                // ⚠️ 被拖的那一格绝不能加：animateItem 会把槽位变化做成一段动画，
+                // 被拖的那一格绝不能加：animateItem 会把槽位变化做成一段动画，
                 // 而我同时用 dragDelta 把槽位差**瞬时**补掉了 —— 一个慢慢动、一个要求立刻到位，
                 // 叠加的结果就是「格子跟不上手指」（用户报障两次）。
-                // ⚠️ 位移动画**只在拖动期间**挂：
+                // 位移动画**只在拖动期间**挂：
                 //  · 不拖时挂上 → 首次测量（perRow 从默认值收敛）会触发一次排列动画，
                 //    用户看到「刚进编辑器它自己排了一次队」（报障）；
                 //  · 不拖时挂上 → 增删功能引起的行数变化会同时跑 10 路位移动画，
@@ -309,7 +309,7 @@ private val CELL = 44.dp
  * 滚动区一排最多 6 个、会换行，纯按 x 位移算下标在换行处会算错目标位置。
  * 命中矩形在换行、字阶放大、横屏下都成立。
  *
- * ⚠ 坐标系：`detectDragGesturesAfterLongPress` 给的指针位置是**该格子自己的局部坐标**，
+ * 坐标系：`detectDragGesturesAfterLongPress` 给的指针位置是**该格子自己的局部坐标**，
  * 而命中判定要与 [boundsInRoot] 测出的矩形比较，必须先把局部坐标换算到根坐标。
  */
 @OptIn(ExperimentalLayoutApi::class)

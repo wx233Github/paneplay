@@ -3,7 +3,7 @@ package com.guanlan.compare.feature.compare
 /**
  * 底部工具栏**可配置的功能项**（单一真源）。
  *
- * [id] 是持久化标识——**🚫 不要改**：改了老存档会认不出这项而回落默认（同 `ComparisonDisplayMode`
+ * [id] 是持久化标识——** 不要改**：改了老存档会认不出这项而回落默认（同 `ComparisonDisplayMode`
  * 按 `name` 存的坑）。[label] 只用于设置页与编辑器展示。
  *
  * 新增功能时：在这里加一项即可。**老存档会自动把它补进滚动区末尾**（见 [ToolbarConfig.parse]），
@@ -109,7 +109,7 @@ data class ToolbarConfig(
      */
     fun serialize(): String {
         // 写出顺序 = 真实呈现顺序（左固定 → 滚动区按用户排的顺序 → 右固定 → 隐藏项）。
-        // ⚠ 滚动区必须按 [scrolling] 写出而不是按枚举顺序：否则用户的排序会在重启后被抹平。
+        // 滚动区必须按 [scrolling] 写出而不是按枚举顺序：否则用户的排序会在重启后被抹平。
         val ordered = buildList {
             pinnedLeft?.let { add(it to 'L') }
             scrolling.forEach { add(it to 'S') }

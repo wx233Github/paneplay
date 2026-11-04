@@ -48,7 +48,7 @@ class ColorStyleTest {
      * `tertiaryContainer` 用 0 处 → 两个胶囊都是「点了没反应」。保留 `Fidelity`
      * （参考实现 NeriPlayer 同样只放它）。
      *
-     * ⚠ 需要澄清的实测事实（**不是**接线坏了）：6 种彩色风格的主色生成结果逐位相同，
+     * 需要澄清的实测事实（**不是**接线坏了）：6 种彩色风格的主色生成结果逐位相同，
      * 差异只在 `secondary`/`tertiary`。这条守卫只保证**不打折扣地提供所选组合**，
      * 不假装它们差异很大——见 [specVersionAppliesToGenerationAsMeasured]。
      */
@@ -118,9 +118,9 @@ class ColorStyleTest {
      * - **`primaryContainer` 两版逐位相同的（6 种）**：`Fidelity`/`Content`（`#6750A4`）、
      *   `Neutral`/`Rainbow`/`FruitSalad`（`#E9DDFF`）、`Monochrome`（`#432B7E`）
      *
-     * ⚠ 但「`primaryContainer` 相同」**不等于**「整条色阶相同」——实测 `Neutral` 虽然
+     * 但「`primaryContainer` 相同」**不等于**「整条色阶相同」——实测 `Neutral` 虽然
      * `primary`/`primaryContainer` 两版一致，`secondary`/`tertiary` **仍会变**。
-     * 所以两组分别用**不同判据**，🚫 不要统一成「四色位全同」：
+     * 所以两组分别用**不同判据**， 不要统一成「四色位全同」：
      * 敏感组守 `primaryContainer` 可辨，不敏感组只守 `primary` + `primaryContainer` 两色位相同。
      *
      * 机制：不敏感这几族的算法不按「规范里的明度阶梯表」取主色（`Monochrome` 直接去彩色、
@@ -190,7 +190,7 @@ class ColorStyleTest {
      *
      * 这里直接问上游要 `Content` 的结果（枚举里已无该项）。门的作用是：哪天上游改了算法、
      * 让两者主色真的分道扬镳了，就说明「删 Content」的前提变了、可以重新评估是否放回。
-     * 🚫 不要因为它变红就把 `Content` 悄悄加回枚举——先重新评估选项组合。
+     * 不要因为它变红就把 `Content` 悄悄加回枚举——先重新评估选项组合。
      */
     @Test
     fun contentIsExcludedBecauseItOnlyDiffersInTertiary() {
@@ -224,7 +224,7 @@ class ColorStyleTest {
         )
 
     /**
-     * 🚫 **不得**为了「让风格差异更大」而自创生成算法或改写上游色值。
+     * **不得**为了「让风格差异更大」而自创生成算法或改写上游色值。
      *
      * 允许的取舍只有一种：**按实测删掉摆出来看不出区别的项**（当前删的就是 `Content`，
      * 它与 `Fidelity` 的差异只落在 `tertiary` 族）。除此之外：
@@ -284,7 +284,7 @@ class ColorStyleTest {
         assertEquals("#FFE9DDFF", scheme.primaryContainer.toHexArgb())
     }
 
-    /** 非法存档值必须回落默认，🚫 不能抛异常（老存档/手改偏好）。 */
+    /** 非法存档值必须回落默认， 不能抛异常（老存档/手改偏好）。 */
     @Test
     fun invalidStoredValueFallsBackToDefault() {
         assertEquals(ColorStyle.DEFAULT, ColorStyle.fromStoredValue(null))

@@ -35,7 +35,7 @@ import org.robolectric.annotation.GraphicsMode
  * 走真实 [SharedComparisonSurface]（线上那条渲染路径），不手搭镜像装置——手搭的装置
  * 只能证明「参数传了」，证不了切片分支真的收成一行。
  *
- * ⚠ 行判定必须用纵向**中心距**：用「纵向范围相交」会把上下相邻的两行判成同一行
+ * 行判定必须用纵向**中心距**：用「纵向范围相交」会把上下相邻的两行判成同一行
  * （两条都压在中线附近时范围必然相交），本项目已踩过。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -126,7 +126,7 @@ class CompactOverlayRowTest {
     private fun hasText(text: String): Boolean =
         composeRule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
-    /** 单行档断言（切片恒单行；整帧只在横屏单行）。⚠ 一个测试只能 setContent 一次，故每档一条用例。 */
+    /** 单行档断言（切片恒单行；整帧只在横屏单行）。 一个测试只能 setContent 一次，故每档一条用例。 */
     private fun assertCompactOverlay(label: String) {
         assertTrue("$label：标识里必须有分辨率", hasText("1920×1080"))
         assertTrue("$label：标识里必须有漂移", hasText("漂移"))
@@ -136,7 +136,7 @@ class CompactOverlayRowTest {
             deltaPx < 2f,
         )
         // 只保留分辨率 · 漂移：编码/帧率/码率与 fps/掉帧这一档不得出现。
-        // ⚠ 否定断言的词必须是**逐路路径真会显示**的词（H.264 是格式化后的品牌名；avc 这类内部 mime 串
+        // 否定断言的词必须是**逐路路径真会显示**的词（H.264 是格式化后的品牌名；avc 这类内部 mime 串
         //   任何一档都不显示——拿它当判据等于没有区分力，本项目已踩过）。
         listOf("H.264", "Mbps", "30fps", " fps", "掉帧").forEach { token ->
             assertTrue("$label：单行标识里不应再出现「$token」", !hasText(token))

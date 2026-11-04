@@ -46,7 +46,7 @@ object CrashBreadcrumb {
     /**
      * 在 App onCreate 注入一次。
      *
-     * ⚠ **刻意不删旧文件**（与 [RuntimeLog.init] 相反）：崩溃后面包屑必须还在，
+     * **刻意不删旧文件**（与 [RuntimeLog.init] 相反）：崩溃后面包屑必须还在，
      * 用户下次启动导出报告时才读得到「上次崩在哪」。清理只发生在导出成功后（[clear]）。
      */
     fun init(appContext: Context) {

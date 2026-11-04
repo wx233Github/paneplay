@@ -16,7 +16,7 @@ import com.materialkolor.dynamicColorScheme
  * 本枚举只管**色相**；生成算法（风格）与规范版本（色彩空间）分别由 [ColorStyle] 与
  * [ColorSpecVersion] 给出，两者都是 [colorSchemeFor] 的入参。莫奈取色开启时种子改由
  * 系统壁纸给出（见 `MonetColor.kt`），本枚举随之置灰；但 [ColorStyle]**继续生效**
- * （壁纸色只是换个种子，风格算法照样套得上，🚫 不要置灰它）。
+ * （壁纸色只是换个种子，风格算法照样套得上， 不要置灰它）。
  *
  * 取值是**种子**不是最终色：屏幕上的主色由生成器在该色相下取标准明度档
  * （浅色约 tone 40、深色约 tone 80）。例如种子里「黄」显示出来是 `#795900`。
@@ -32,7 +32,7 @@ enum class ToneSeed(val label: String, val hex: Long) {
     MAGENTA("洋红", 0xFFC425A8);
 
     companion object {
-        /** 存储值非法（老存档、改名、手改偏好）时的回落项——🚫 不要改成抛异常。 */
+        /** 存储值非法（老存档、改名、手改偏好）时的回落项—— 不要改成抛异常。 */
         val DEFAULT = PURPLE
 
         fun fromStoredValue(value: String?): ToneSeed =
@@ -54,7 +54,7 @@ enum class ToneSeed(val label: String, val hex: Long) {
  * 奶油档与 AMOLED 档的明暗**只由档位决定**（奶油=浅色、AMOLED=深色），与 `SYSTEM` 跟随系统
  * 区分开——这是 [ThemeMode.resolveDark] 的既有语义，这里照用不另判。
  *
- * ⚠ 纯函数、不做动画：配色过渡交给 `VideoCompareTheme`，这里保持能被普通 JVM 单测直接断言
+ * 纯函数、不做动画：配色过渡交给 `VideoCompareTheme`，这里保持能被普通 JVM 单测直接断言
  * （`ThemeSurfaceVariantTest` 就是这么测的）。
  */
 fun colorSchemeFor(
@@ -65,12 +65,12 @@ fun colorSchemeFor(
     specVersion: ColorSpecVersion = ColorSpecVersion.DEFAULT,
 ): ColorScheme {
     val dark = themeMode.resolveDark(systemDark)
-    // 唯一生成调用：整套色阶（强调色 + 中性色）一次算出，🚫 不要拆成多次再各取一半色，
+    // 唯一生成调用：整套色阶（强调色 + 中性色）一次算出， 不要拆成多次再各取一半色，
     // 那样 primary 与 surface 会来自不同规范的色阶、对比度配对不再成立。
     val generated = generatedScheme(
         seed = seed,
         dark = dark,
-        // AMOLED 开启生成器的 isAmoled。⚠ 它**只覆盖 background/surface/onSurface**
+        // AMOLED 开启生成器的 isAmoled。 它**只覆盖 background/surface/onSurface**
         // 三个色位，其余中性容器与 DARK 逐位相同——补全由下面的 amoledCrushedNeutrals 负责。
         amoled = themeMode == ThemeMode.AMOLED,
         style = style,
@@ -89,7 +89,7 @@ fun colorSchemeFor(
  * 生成器的**唯一调用点**：风格与色彩空间在此合流（用户确认的 `3-b`：
  * 色彩空间同时作用于风格生成）。
  *
- * ⚠ `style` 与 `specVersion` 是**同一次生成**的两个入参，🚫 不要拆成两次调用再各取一半色——
+ * `style` 与 `specVersion` 是**同一次生成**的两个入参， 不要拆成两次调用再各取一半色——
  * 那样 `primary` 与 `surface` 会来自不同规范的色阶，对比度配对不再成立。
  */
 private fun generatedScheme(
@@ -111,7 +111,7 @@ fun ToneSeed.seedColor(): Color = Color(0xFF000000L or hex)
 
 /**
  * 用户在自定义色板里挑的任意色（`0xRRGGBB`）→ 生成器的入参颜色。
- * 🚫 不要让它在组合期抛异常：非法输入按 [ToneSeed.DEFAULT] 处理（老存档/坏值兜底）。
+ * 不要让它在组合期抛异常：非法输入按 [ToneSeed.DEFAULT] 处理（老存档/坏值兜底）。
  */
 fun customSeedColor(argb: Int?): Color =
     if (argb == null) ToneSeed.DEFAULT.seedColor() else Color(0xFF000000L or (argb.toLong() and 0xFFFFFF))
@@ -126,9 +126,9 @@ fun ToneSeed.primaryColor(
 /**
  * 任意种子色在指定明暗档下的实际主色（自定义色点、莫奈色点用）。
  *
- * ⚠ 必须带上 [style] / [specVersion]：色点展示的是「**这套设置下屏幕会变成什么样**」，
+ * 必须带上 [style] / [specVersion]：色点展示的是「**这套设置下屏幕会变成什么样**」，
  * 用户改风格或色彩空间后色点不跟着变，就成了误导（等于让用户对着旧值挑）。
- * 🚫 不要图省事固定 `ColorStyle.DEFAULT`。
+ * 不要图省事固定 `ColorStyle.DEFAULT`。
  */
 fun primaryColorFor(
     seed: Color,

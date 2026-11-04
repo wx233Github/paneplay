@@ -2,6 +2,7 @@ package com.guanlan.compare.ui.theme
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,22 +53,23 @@ class ScrimWiringTest {
     }
 
     @Test
-    fun overlayBackdropTakesThePagesOwnStateObjects() {
-        val src = strip(
-            File("src/main/java/com/guanlan/compare/navigation/OverlayBackBackdrop.kt").readText(),
+    fun overlayScrimIsDrivenByTheHostsOwnProgress() {
+        val host = strip(
+            File("src/main/java/com/guanlan/compare/navigation/PredictivePageBackHost.kt").readText(),
         )
         assertTrue(
-            "begin 必须接收页面自己的状态对象（只传层号会让下层永远读到 0）",
-            src.contains("backdropLayer: Int,") && src.contains("progress: MutableFloatState"),
+            "层间压暗必须由宿主自己的进度驱动（全局 depth/层号注册表已退役）",
+            host.contains("backgroundScrimAlpha(") && host.contains("state.progress.floatValue"),
         )
         listOf(
-            "src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt" to "begin(1, 0, rootProgress, rootFling)",
-            "src/main/java/com/guanlan/compare/feature/home/HomeScreen.kt" to "2, backdropLayer, backProgress, backFling,",
-            "src/main/java/com/guanlan/compare/feature/home/FolderScopeSheet.kt" to "begin(3, 1, backProgress, backFling)",
-        ).forEach { (path, expected) ->
-            assertTrue(
-                "$path 必须把本页状态对象交给共享层",
-                strip(File(path).readText()).contains(expected),
+            "ui/theme/SettingsDialog.kt",
+            "feature/home/HomeScreen.kt",
+            "feature/home/FolderScopeSheet.kt",
+        ).forEach { path ->
+            val src = strip(File("src/main/java/com/guanlan/compare/$path").readText())
+            assertFalse(
+                "$path 不许再自己算压暗/补位（那是宿主的三层结构）",
+                src.contains("backgroundScrimAlpha(") || src.contains("backgroundShiftPx("),
             )
         }
     }

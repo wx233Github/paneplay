@@ -17,13 +17,13 @@ import com.guanlan.compare.media.VideoContainerMime
  * 为什么从「6 个内置档」改成「字段 × 方向」：参考实现（only_player 的 `Sort.by` × `Sort.order`）
  * 就是这两维；内置方向时每加一维就得翻倍枚举，面板上也没法表达「大小 + 小→大」。
  *
- * ⚠ 比参考实现多一个 [DATE]：它的四字段是标题/时长/位置/大小，而**日期是本库的现行默认**
+ * 比参考实现多一个 [DATE]：它的四字段是标题/时长/位置/大小，而**日期是本库的现行默认**
  * （最近改动的排前面），去掉它会让默认排序被迫换成别的，整个列表观感都变。
  *
  * 「名称」档一律用 `String.CASE_INSENSITIVE_ORDER`，且都带**名称作次级键**——只按日期/体积排序时
  * 同值项的先后由系统游标顺序决定，每次查询都可能不同，列表会「自己跳」。次级键把顺序钉死。
  *
- * ⚠ 按枚举 `name` 持久化（键 `library_sort_field`）：改枚举名会让老设置静默回落 [DEFAULT]。
+ * 按枚举 `name` 持久化（键 `library_sort_field`）：改枚举名会让老设置静默回落 [DEFAULT]。
  * 展示文案放这里与 `VideoMetadataLabel`（`media/VideoMetadata.kt`）同一先例：媒体层已承载展示串。
  */
 enum class VideoSortField(val label: String) {
@@ -63,7 +63,7 @@ data class VideoSort(val field: VideoSortField, val ascending: Boolean) {
     /**
      * 合成标签，给无障碍与测试用（面板上是两行独立的选择器，不显示这一串）。
      *
-     * ⚠ 刻意写成**初始化式**而不是 `get() =` 访问器：访问器里的 `field` 是 Kotlin 的**背后字段**
+     * 刻意写成**初始化式**而不是 `get() =` 访问器：访问器里的 `field` 是 Kotlin 的**背后字段**
      * 标识符，会遮住构造参数 `field`（编译错「Property must be initialized」）。
      */
     val label: String = "${field.label}（${field.directionLabel(ascending)}）"
@@ -89,7 +89,7 @@ data class VideoSort(val field: VideoSortField, val ascending: Boolean) {
  *   公开 API 既没有 `QUERY_ARG_MATCH_HIDDEN` 也没有 `MediaColumns.IS_HIDDEN`（compileSdk 37 的
  *   `android.jar` 逐类核对过），换表是唯一办法。
  *
- * ⚠ **真机验证点（方案里的 V1）**：`mime_type` 列对 `media_type=0` 的行是否已写入需实测；
+ * **真机验证点（方案里的 V1）**：`mime_type` 列对 `media_type=0` 的行是否已写入需实测；
  * 若该查询返回空表，则「隐藏文件/目录」开关需要改走受信目录扫描（SAF + 递归），不是改这里几行。
  * 因此本函数对隐藏查询**整体 `runCatching`**：取不到就退回可见项，不崩、不空列表。
  *
@@ -273,17 +273,35 @@ object VideoLibraryQuery {
     }
 
     /**
+     * 这次重查里**新出现**的视频 URI（空集 = 没有新增）。
+     *
+     * 只服务「新增行高亮」（方案 D）：反馈落在真正变了的那几行上，整块内容的透明度不再动。
+     *
+     * `previous` 为空时**一律**返回空集：那是首次查询（缓存没播种的首次安装），此刻屏上还没有
+     * 任何一行可比，把首查结果全标成「新增」就是整屏亮一遍 —— 与要消掉的那个观感同一个东西。
+     * 内容没变时也提前返回：省掉几万条时的差集计算，也就不会有「没变却亮了几行」。
+     */
+    fun addedUris(previous: List<LibraryVideo>, current: List<LibraryVideo>): Set<String> {
+        if (previous.isEmpty()) return emptySet()
+        if (previous.size == current.size && sameContent(previous, current)) return emptySet()
+        val known = previous.mapTo(HashSet(previous.size)) { it.id }
+        return current.asSequence()
+            .filterNot { it.id in known }
+            .mapTo(HashSet()) { it.uri.toString() }
+    }
+
+    /**
      * 内容是否相同（**与顺序无关**）。
      *
      * 判据从「列表相等」升级成「按 id 对齐后逐字段相等」：
      * 缓存播种的那份与本次查询结果只要**是同一批视频**就算没变，顺序抖动不该被当成内容变化 ——
-     * 否则每次冷启动都会因为顺序不同而播一次 300ms 内容淡入（用户看到「刷新完闪一下」）。
+     * 否则每次冷启动都会因为顺序不同而播一次刷新反馈（用户看到「刷新完闪一下」）。
      */
     fun sameContent(a: List<LibraryVideo>, b: List<LibraryVideo>): Boolean {
         if (a === b) return true
         if (a.size != b.size) return false
         val byId = b.associateBy { it.id }
-        // 有重复 id 时这张表会丢行，退化成有序比较（宁可多播一次淡入，也不要漏判成"没变"）
+        // 有重复 id 时这张表会丢行，退化成有序比较（宁可多亮一次新增行，也不要漏判成"没变"）
         if (byId.size != b.size) return a.map { it.stableForDiff() } == b.map { it.stableForDiff() }
         return a.all { row -> byId[row.id]?.stableForDiff() == row.stableForDiff() }
     }
@@ -294,7 +312,7 @@ object VideoLibraryQuery {
      * [LibraryVideo.frameRate] 不进 `LibraryVideoCodec`（查询白拿的 `CAPTURE_FRAMERATE` 只是一部分来源，
      * 主体是列表行懒读容器头的回填）。因此：
      * ① 冷启动时缓存的 173 条全为 `null`、查询结果里相机录像带值 → 逐字段比较必然不等 →
-     *    `changed=true` → 播一次内容淡入 = 真机报的「每次启动闪一下」（2026-10-26 日志实证：
+     *    `changed=true` → 整层内容淡入一次 = 真机报的「每次启动闪一下」（该淡入已按方案 D 撤掉）（2026-10-26 日志实证：
      *    `changed=true prev=173 rows=173 sameSet=true`）；
      * ② 懒读回填补上帧率时同样会判成「变了」，再白闪一次。
      * 它也不参与任何排序键，排除它不影响顺序。**将来再加派生字段，一并加到这里。**
@@ -383,7 +401,7 @@ object VideoLibraryQuery {
             collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
             // MEDIA_TYPE_NONE(0)：扫描期被判为隐藏的文件都落在这一档。
             //
-            // ⚠ mime **不能只认 `LIKE 'video/%'`**：被标成隐藏项的扫描路径不保证把 mime 写进去，
+            // mime **不能只认 `LIKE 'video/%'`**：被标成隐藏项的扫描路径不保证把 mime 写进去，
             // 漏掉 NULL 会把这类行整批丢掉 —— 真机报障「隐藏文件/目录打开没作用」的候选成因之一。
             // 放宽到 NULL 之后再在 Kotlin 侧按**容器后缀**过滤，避免把非视频的隐藏文件也收进来。
             selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE}=? AND (" +
@@ -454,7 +472,7 @@ object VideoLibraryQuery {
                     relativePath = if (relativeIdx >= 0) cursor.getString(relativeIdx) else null,
                     dataPath = dataPath,
                 )
-                // 🚫 这里**不得**再按「路径里有没有 `.` 开头的一段」二次判定隐藏。
+                // 这里**不得**再按「路径里有没有 `.` 开头的一段」二次判定隐藏。
                 //
                 // 判据已经在 selection 里：调用方查的是 `media_type=0` 那一档，而
                 // `MEDIA_TYPE_NONE` 正是扫描器给隐藏文件/隐藏目录打上的标记

@@ -122,7 +122,7 @@ internal fun MainActivity.openSingleVideo(request: PlayerRequest) {
         playerVideoIsPortrait = null
         appDestination = AppDestination.PLAYER
         setSystemBarsHidden(true)
-        // ⚠ 这里**不**请求转向：此刻还不知道视频是竖是横，先按横屏请求再改成竖屏会转两次
+        // 这里**不**请求转向：此刻还不知道视频是竖是横，先按横屏请求再改成竖屏会转两次
         // （用户看到「先横过去再竖回来」）。转向只在下面元数据到手后请求一次。
         val uri = request.uri
         // 扩展函数里没有 `this@MainActivity` 这种类标签，而 `launch` 的 lambda 里 `this` 是 CoroutineScope ——
@@ -206,7 +206,7 @@ internal fun MainActivity.playerMediaItem(uri: android.net.Uri, title: String): 
     /**
      * 退出播放页：存回播放进度 → 复位方向与系统栏 → 释放播放器。
      *
-     * ⚠ **释放必须等表面交回去**：先把 `appDestination` 落回首页让组合拆掉 `PlayerView`
+     * **释放必须等表面交回去**：先把 `appDestination` 落回首页让组合拆掉 `PlayerView`
      * （它的 `onRelease` 会 `pv.player = null`），下一帧才 `release()`。顺序反了就是
      * 「解码器往一个正在解绑的表面里写」（`docs/rules-playback.md`「表面释放顺序不可颠倒」）。
      */
@@ -239,7 +239,7 @@ internal fun MainActivity.closeSingleVideo() {
             runCatching { pending.cancel(true) }
         }
         if (player != null) {
-            // ⚠ **不能**用 `withFrameNanos`：它要求协程上下文里有 MonotonicFrameClock，而
+            // **不能**用 `withFrameNanos`：它要求协程上下文里有 MonotonicFrameClock，而
             // `lifecycleScope` 没有 —— 会抛 IllegalStateException，现象就是「从播放页返回直接退出 app」
             // （真机报障，第 9/15/19 三条同源）。改用主线程消息队列推一帧：场景要求只是「等组合先跑完
             // 这一帧的拆解（PlayerView.onRelease 里 pv.player = null）」，与帧时钟无关。

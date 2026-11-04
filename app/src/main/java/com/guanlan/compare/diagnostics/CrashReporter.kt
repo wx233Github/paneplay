@@ -50,7 +50,7 @@ class CrashReporter(
     }
 
     fun install() {
-        // ⚠ 必须**先**作废旧包留下的报告，再采系统退出记录：否则「上一版装的时候崩过」
+        // 必须**先**作废旧包留下的报告，再采系统退出记录：否则「上一版装的时候崩过」
         // 会被当成「这一版崩了」，用户看到的是早就不存在的崩溃（2026-09-22 实证：连续三次
         // 导出拿到逐字节相同的一份 02:12 报告，而当时装的是 17:48 的包）。
         dropReportFromPreviousInstall()
@@ -131,7 +131,7 @@ class CrashReporter(
      * 的根因之一）。native abort / 低内存被杀也不走 Java 的 uncaught handler，
      * 只有这条路能拿到。
      *
-     * ⚠ **已导出过的退出记录不得再报**（用户报「崩溃报告导出后重启又出现」的根因）：
+     * **已导出过的退出记录不得再报**（用户报「崩溃报告导出后重启又出现」的根因）：
      * `getHistoricalProcessExitReasons` 读的是**系统**记录，不随应用数据清除，而导出只清了
      * SharedPreferences 里的 last_report；于是每次重启都会重新查到同一条旧退出记录、
      * `exportableReport()` 回落到它 → 报告无限复活。这里用**已导出时间戳**过滤：
@@ -187,7 +187,7 @@ class CrashReporter(
      * native 崩溃与低内存被杀没有 Java 栈，以往这里返回 null → 导出按钮置灰、无从取证；
      * 而只给一句「Native崩溃」同样无从归因（2026-09-22 实证），故必须带上 tombstone 摘要。
      *
-     * ⚠ 这条路**也必须打 `build=`**：不加就分不清报告来自哪个包 —— 旧包没有采 tombstone 的
+     * 这条路**也必须打 `build=`**：不加就分不清报告来自哪个包 —— 旧包没有采 tombstone 的
      * 代码、新包可能读取失败，两者都表现为「只有两行」，正是 2026-09-22 反复误判的根源。
      */
     fun exportableReport(): String = read() ?: recentSystemExit?.let { summary ->
@@ -204,7 +204,7 @@ class CrashReporter(
                 appendLine("--- 原生栈（tombstone 摘要）---")
                 appendLine(trace)
             }
-            // ⚠ 面包屑是 native 崩溃**唯一**的「崩在哪一步」来源：没有 Java 栈、tombstone 又取不到时，
+            // 面包屑是 native 崩溃**唯一**的「崩在哪一步」来源：没有 Java 栈、tombstone 又取不到时，
             // 只有它能把崩溃点收敛到某一行埋点（2026-09-22 连续两轮只有一句「Native崩溃」）。
             CrashBreadcrumb.dump().takeIf { it.isNotBlank() }?.let {
                 appendLine("--- 崩溃前面包屑（同步落盘，最后一行即崩溃点附近）---")

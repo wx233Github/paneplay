@@ -6,13 +6,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -84,6 +89,8 @@ class UndoPlaceholderSessionRowTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
+                        folderScope = null,
+                        onDismissFolderScope = {},
                         sessions = sessions,
                         onRestoreRecentSession = { opens.incrementAndGet() },
                         onRequestSessionDelete = { requestDeletes.incrementAndGet() },
@@ -99,6 +106,10 @@ class UndoPlaceholderSessionRowTest {
                         favorites = emptyList(),
                                             favoriteCallbacks = testFavoriteCallbacks(),
                                             onFavoriteVideos = {},
+                                            onDeleteVideos = {},
+                                            videoDeleteNotice = null,
+                                            onUndoVideoDelete = {},
+                                            onRenameVideo = { _, _ -> },
                                             
                         bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
                         onStartComparison = {},
@@ -122,30 +133,37 @@ class UndoPlaceholderSessionRowTest {
         composeRule.waitForIdle()
     }
 
+    /** 会话行数 = 行尾 ⋮ 的个数（每行恰好一枚；行根那枚 ▶ 装饰图标已随菜单改造删除）。 */
     private fun rowCount(): Int =
-        composeRule.onAllNodesWithContentDescription("打开会话").fetchSemanticsNodes().size
+        composeRule.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().size
 
     private fun countWithText(text: String): Int =
         composeRule.onAllNodesWithText(text).fetchSemanticsNodes().size
 
     /**
-     * 会话**行**的选择器：横条上的会话卡也叫同一个名字，必须按「有长按动作」把两者分开
-     * —— 行是 `combinedClickable`（带菜单），卡只有普通点击。
+     * 会话**行**的选择器：横条上的会话卡也叫同一个名字，必须按「行尾带 ⋮」把两者分开
+     * —— 行是「整行 clickable + 行尾 ⋮ 菜单」，卡只有普通点击、没有 ⋮。
+     *
+     * 原来是按「有长按动作」分的（行以前是 `combinedClickable`）；2026-10-31 用户拍板
+     * 「长按不保留」、菜单入口只留行尾 ⋮ 之后，长按语义没了，改用 ⋮ 当行标记。
      */
     private fun sessionRow(name: String) = composeRule.onNode(
-        hasText(name) and SemanticsMatcher("这一行有长按动作（行是 combinedClickable，卡不是）") { node ->
-            node.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
-        },
+        hasText(name) and hasAnyDescendant(hasContentDescription("更多操作")),
+    )
+
+    /** 某个会话行**自己的** ⋮（菜单入口；占位期它也必须点不动）。 */
+    private fun sessionRowMenu(name: String) = composeRule.onNode(
+        hasContentDescription("更多操作") and hasAnyAncestor(hasText(name)),
     )
 
     @Test
     fun deleteMenuOnlyRequestsInsteadOfDeletingOnTheSpot() {
         showHome(pending = emptySet())
 
-        sessionRow("会话一").performTouchInput { longClick() }
+        sessionRowMenu("会话一").performClick()
         composeRule.waitForIdle()
         assertEquals(
-            "装置前提：长按必须打开行菜单（打不开的话下面「点删除只请求」就是假绿）",
+            "装置前提：点行尾 ⋮ 必须打开行菜单（打不开的话下面「点删除只请求」就是假绿）",
             1,
             countWithText("删除"),
         )
@@ -182,18 +200,19 @@ class UndoPlaceholderSessionRowTest {
             rowCount(),
         )
 
-        // 占位期整行不可点：打开会话与长按菜单（改名入口）一并关掉
-        sessionRow("会话一").performTouchInput { click() }
-        sessionRow("会话一").performTouchInput { longClick() }
+        // 占位期整行不可点：打开会话关掉，行尾 ⋮（改名/删除入口）也一起置灰。
+        // 这里判**语义不可用**，不去真点 ⋮：占位期行收成 48dp 矮条，⋮ 的坐标正好压在矮条的
+        // 「撤销」上，点它会命中撤销（矮条该有的行为），量到的就不是 ⋮ 的死活了。
+        sessionRow("会话一").assertIsNotEnabled()
+        sessionRowMenu("会话一").assertIsNotEnabled()
+        // 点行的左侧（缩略图那一带）：既不该打开会话，也不该误触右侧的撤销
+        sessionRow("会话一").performTouchInput { click(Offset(12f, height / 2f)) }
         composeRule.waitForIdle()
         assertEquals("占位期点该行不得打开会话", 0, opens.get())
-        assertEquals(
-            "占位期长按不得弹出「会话操作」菜单（改名就在那个菜单里，不能对一条等着提交的行生效）",
-            0,
-            countWithText("会话操作"),
-        )
-
+        assertEquals("占位期点矮条左侧不得误触撤销", 0, undos.get())
         // 对照组：另一行照常可点——否则上一条的「点不动」是装置没把手势送进去
+        sessionRow("会话二").assertIsEnabled()
+        sessionRowMenu("会话二").assertIsEnabled()
         sessionRow("会话二").performClick()
         assertEquals("对照组：非占位行必须照常打开（实测 opens=${opens.get()}）", 1, opens.get())
         // 点会话会**先关掉本页再跳**（用户要求：不能像 Dialog 那样盖在上面、要按返回才露出对比页）
@@ -206,6 +225,7 @@ class UndoPlaceholderSessionRowTest {
             1,
             countWithText("撤销"),
         )
+        println("DEBUG before-undo undos=" + undos.get())
         composeRule.onNodeWithText("撤销").performClick()
         assertEquals("点行内「撤销」必须回调宿主（宿主据此摘暂存，不落地删除）", 1, undos.get())
 

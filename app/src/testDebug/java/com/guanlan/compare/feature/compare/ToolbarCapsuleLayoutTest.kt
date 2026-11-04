@@ -214,7 +214,7 @@ class ToolbarCapsuleLayoutTest {
         composeRule.onRoot().captureRoboImage("build/roborazzi/toolbar-capsule-portrait-2.png")
     }
 
-    // ⚠ 这里**不给出玻璃态的出图用例**：Roborazzi 的 `captureRoboImage` 在录制本库
+    // 这里**不给出玻璃态的出图用例**：Roborazzi 的 `captureRoboImage` 在录制本库
     // `GraphicsLayer` 时会让测试进程 SIGSEGV（exit 139，实测稳定复现），而换 `decorView.draw()`
     // 就正常——是录制路径的 native 崩溃，不是玻璃本身的问题。玻璃的「生效/回落」由
     // `LiquidGlassToolbarTest` 用进程内取像素判定（门），无需再补一张离线图。

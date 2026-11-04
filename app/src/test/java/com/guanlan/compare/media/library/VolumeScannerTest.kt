@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
  * 「开关打开没作用」（跳过太多）或「列表里冒出 .nomedia 里的东西」（跳过太少）——
  * 两者都不是异常，只有真的摆一棵树进去才能判。
  *
- * ⚠ 临时目录的形态刻意做成与设备一致：`root/Movies/…`、`root/.hidden/…`、`root/Doc/.nomedia/…`。
+ * 临时目录的形态刻意做成与设备一致：`root/Movies/…`、`root/.hidden/…`、`root/Doc/.nomedia/…`。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])

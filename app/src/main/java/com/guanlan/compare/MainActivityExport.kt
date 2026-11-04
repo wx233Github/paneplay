@@ -201,7 +201,7 @@ internal fun MainActivity.exportThumbnailDiagnostic() {
         val path = writeToDownloads(name, content)
         exportInFlight = false
         if (path != null) {
-            // ⚠ 刻意**不清**面包屑：诊断导出可能连做几次（复现后再导出），清掉就没得导了。
+            // 刻意**不清**面包屑：诊断导出可能连做几次（复现后再导出），清掉就没得导了。
             exportFeedback = "缩略图诊断已导出\n完整路径：$path"
         } else {
             exportFeedback = "缩略图诊断导出失败（写 Downloads 被拒绝）"
@@ -225,7 +225,7 @@ internal fun MainActivity.exportRuntimeLog() {
         appendLine("--- 日志完整性 ---")
         appendLine("本次缓冲 $buffered 行（上限 ${runtimeLog.CAP}）；丢弃 $dropped 行")
         if (dropped > 0) {
-            appendLine("⚠ 有丢行：队列积压或缓冲溢出，更早的行已被冲掉，因果链可能不完整")
+            appendLine("有丢行：队列积压或缓冲溢出，更早的行已被冲掉，因果链可能不完整")
         }
         appendLine("注意：日志不跨重启（每次启动清空），且只保留最近约 10.7 分钟")
         appendLine("--- 运行日志 ---")

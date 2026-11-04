@@ -67,7 +67,7 @@ object VideoMetadataReader {
     /**
      * 读容器轨道元数据。
      *
-     * ⚠ 与播放器（ExoPlayer）是**两套独立实现**：这里走系统 `MediaExtractor`，它对某些容器的
+     * 与播放器（ExoPlayer）是**两套独立实现**：这里走系统 `MediaExtractor`，它对某些容器的
      * 特征识别不出来（真机实证：`.ts` 里的 Dolby Vision 读不出 → `dynamicRange` 缺失 →
      * 调用方按 SDR 播 → 画面偏色）。因此成功与失败两条路都必须留读数，
      * 否则「为什么读不出、读出来的是什么」只能靠猜。

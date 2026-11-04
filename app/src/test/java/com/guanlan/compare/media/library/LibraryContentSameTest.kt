@@ -1,6 +1,7 @@
 package com.guanlan.compare.media.library
 
 import android.net.Uri
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -74,6 +75,41 @@ class LibraryContentSameTest {
         val b = listOf(video(1).copy(displayName = "x"), video(1))
         // 重复 id 时按 id 建表会丢行，此时退化为有序比较：顺序不同即判变了（宁可多播一次，不误判没变）
         assertFalse(VideoLibraryQuery.sameContent(a, b))
+    }
+
+    /**
+     * 「哪几行是刚刷进来的」：只认**这一次**真新增的 id，且冷启动一律不算。
+     *
+     * 为什么必须判三态：
+     * ① 冷启动 `previous` 为空 —— 库里每一行对它都是"新的"，若上报全部新增，屏幕上整页亮一遍，
+     *    正是用户报的「闪一下」换了个样子回来；
+     * ② 只是顺序/派生字段变了 —— `sameContent` 已判「没变」，这里也必须空集，否则版本号不升、
+     *    高亮却亮一次（两个开关对不上）；
+     * ③ 真的多了一条 —— 只上报那一条，不能把已有的也带上。
+     */
+    @Test
+    fun addedUrisReportsOnlyGenuinelyNewItems() {
+        val previous = listOf(video(1), video(2), video(3))
+        assertEquals(
+            "冷启动（没有上一次的列表）不算新增",
+            emptySet<String>(),
+            VideoLibraryQuery.addedUris(emptyList(), previous),
+        )
+        assertEquals(
+            "新增一条时只上报那一条",
+            setOf("content://media/external/video/media/4"),
+            VideoLibraryQuery.addedUris(previous, previous + video(4)),
+        )
+        assertEquals(
+            "只是顺序不同 → 没有新增",
+            emptySet<String>(),
+            VideoLibraryQuery.addedUris(previous, listOf(video(3), video(1), video(2))),
+        )
+        assertEquals(
+            "掉了几行（不是新增）→ 空集，别把留下的判成新的",
+            emptySet<String>(),
+            VideoLibraryQuery.addedUris(previous, listOf(video(1), video(2))),
+        )
     }
 
     @Test

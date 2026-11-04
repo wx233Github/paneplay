@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * 禁用态不透明度（Material 既有值）。置灰但**仍保持可读**——用户要看得见「这里有什么」，
- * 才能在关掉莫奈取色后知道回来能调什么。🚫 不要为了「更明显」调到 0.2 以下。
+ * 才能在关掉莫奈取色后知道回来能调什么。 不要为了「更明显」调到 0.2 以下。
  */
 internal const val DisabledAlpha = 0.38f
 
@@ -41,7 +41,7 @@ internal const val DisabledAlpha = 0.38f
  *
  * 形态照参考实现：圆角 20dp、选中填 `primaryContainer` + 放大 1.05x（弹性动画）、
  * 未选中 `surfaceContainerLow`（比卡片低一档，成排看是一组浅色片）。
- * ⚠ 必须 `distribute = false`：横向滚动是**无限宽约束**，均分的 weight 会解析成 0 宽，
+ * 必须 `distribute = false`：横向滚动是**无限宽约束**，均分的 weight 会解析成 0 宽，
  * 选项会缩成看不见的细条（`ChoicePillGroup` 的参数文档已点名此坑）。
  */
 @Composable
@@ -79,7 +79,7 @@ internal fun ChoiceScrollRow(
 /**
  * 单个可选胶囊。选中时填 `primaryContainer` 并轻微放大（弹性动画，给「按下去有反馈」的手感）。
  *
- * ⚠ 放大只作用于**视觉**，不改测量尺寸：`graphicsLayer` 之后才缩放，否则相邻项会互相推挤、
+ * 放大只作用于**视觉**，不改测量尺寸：`graphicsLayer` 之后才缩放，否则相邻项会互相推挤、
  * 滚动位置也会跳（参考实现用 `Modifier.scale`，同样不参与测量）。
  */
 @Composable

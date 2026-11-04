@@ -84,6 +84,6 @@ object MenuMotionState {
 }
 
 /**
- * ⚠ 不要用 CompositionLocal 传档位：它的默认值只求值一次并缓存，用户改设置后菜单读到的还是旧值
+ * 不要用 CompositionLocal 传档位：它的默认值只求值一次并缓存，用户改设置后菜单读到的还是旧值
  * （真机 2026-10-22 报「菜单动效切换设置没用」）。统一读 [MenuMotionState]。
  */

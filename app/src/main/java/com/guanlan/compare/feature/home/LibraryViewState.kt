@@ -38,7 +38,7 @@ enum class LibraryViewMode(val label: String) {
  * 与 [LibraryViewMode] **正交**：一个是「怎么分组」，一个是「排成列表还是网格」，
  * 文件夹内部照样能切列表/网格，故不合并成一个枚举（合并会让两态互相覆盖）。
  *
- * ⚠ 标签刻意**不叫「视频」**（参考实现那三档是 树形目录/文件夹/视频）：底栏那个 tab 已经叫「视频」，
+ * 标签刻意**不叫「视频」**（参考实现那三档是树形目录/文件夹/视频）：底栏那个 tab 已经叫「视频」，
  * 同一个屏幕里出现两个「视频」会让人分不清点哪个 —— 本仓在历史页已按同一理由把胶囊标签从
  * 「视频」改成「播放记录」。
  */
@@ -114,7 +114,7 @@ enum class LibraryDisplayField(val label: String) {
 /**
  * 视频库的视图设置。
  *
- * ⚠ **不新建 prefs 文件**：设置一律住 `MainActivity.getPreferences(MODE_PRIVATE)`，与
+ * **不新建 prefs 文件**：设置一律住 `MainActivity.getPreferences(MODE_PRIVATE)`，与
  * `toolbar_glass_mode` / `panel_glass_mode` / `slider_glass_mode` / `screen_orientation` / `bottom_bar_style` 同源。
  * 独立文件只留给**数据**（`comparison_sessions` / `recent_videos` / `favorites`）—— 设置分家会让
  * 「清空某类数据」与「重置设置」的边界变得说不清。

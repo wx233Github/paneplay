@@ -187,7 +187,7 @@ object VolumeScanner {
         // 分组键必须与 MediaStore 的 `RELATIVE_PATH` **同形态**（相对路径，空串 = 存储根）：
         // 用绝对父目录会让同一个文件夹在「文件夹模式」里分裂成两行（`Movies` 与
         // `/storage/emulated/0/Movies`），而这两行其实是同一批文件。
-        // ⚠ 不能写 `substringBeforeLast('/')`：卷根下的文件算出来的相对路径里没有斜杠，
+        // 不能写 `substringBeforeLast('/')`：卷根下的文件算出来的相对路径里没有斜杠，
         // 那个调用会**原样返回文件名**（把文件当成自己的文件夹）。自己取目录部分。
         val relative = path.removePrefix(root.absolutePath).trimStart('/')
         val lastSlash = relative.lastIndexOf('/')

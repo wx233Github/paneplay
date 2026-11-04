@@ -170,7 +170,7 @@ class PlaybackCoordinatorTest {
 
         // 被改的路落到「逻辑位 + 新偏移」
         assertEquals(1_030L, second.positionMs)
-        // ⚠ 其余路**一动不动**（这是与全局 seekTo 的关键区别：改一路偏移不该抖动整屏）
+        // 其余路**一动不动**（这是与全局 seekTo 的关键区别：改一路偏移不该抖动整屏）
         assertEquals(1_000L, first.positionMs)
         assertEquals(0, first.seekCount)
     }

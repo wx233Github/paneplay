@@ -399,7 +399,7 @@ internal fun ControlDrawerPanel(
                     }
                     // 归零入口**常驻、偏移为 0 时置灰**。
                     //
-                    // ⚠ 曾经做成「偏移非 0 才出现」，被真机一眼否掉：按钮出现/消失会让
+                    // 曾经做成「偏移非 0 才出现」，被真机一眼否掉：按钮出现/消失会让
                     // 这一行其余控件**整体横移 40dp**（值文字 weight(1f) 被挤、`‹` `›` 铅笔
                     // 一起左移），而它恰好在「按箭头使偏移离开 0」的瞬间发生 —— 越交互越跳。
                     // 「行内不换行」不等于「不跳动」，当时的注释把这两件事混为一谈了。
@@ -863,7 +863,7 @@ internal fun ControlDrawerPanel(
  * 逐个加参数会每新增一处就漏一处（漏了就是实色块浮在玻璃上，很显眼但编译不报错）；
  * 统一在面板根节点提供，新加的分组只要走同一套卡面修饰符就自动跟随。
  *
- * ⚠ **只有透明度，没有「卡面自己模糊」那一项**：卡面再挂一次 blur 是双层模糊（面板已糊过），
+ * **只有透明度，没有「卡面自己模糊」那一项**：卡面再挂一次 blur 是双层模糊（面板已糊过），
  * 只增加泛白、不增玻璃感，已删除。卡面就是一层半透明填色，模糊全部由面板承担。
  */
 internal data class PanelCardStyle(val alpha: Float)
@@ -879,7 +879,7 @@ internal val LocalPanelCardStyle = staticCompositionLocalOf { PanelCardStyle(1f)
  *   两者用**同一系数**而不是各自取一个：面板里「表层元素随材质一起淡」是一个观感，
  *   两个独立系数只会多一个漂移点。
  *
- * ## ⚠ 不覆盖 `ColorScheme`
+ * ## 不覆盖 `ColorScheme`
  * 曾想过整体覆盖 `ColorScheme` 让卡内所有实色块一起变淡。**放弃了**：
  * `Slider` 轨道、`Switch` 未选中态、`HorizontalDivider` 等 M3 控件各自从 `ColorScheme`
  * 取色，面板里覆盖一次就等于让它们的观感与全应用其余处不一致，且让
@@ -899,7 +899,7 @@ internal fun PanelCardMaterial(
         ) { content() }
     }
     // `alpha < 1f` 即「玻璃档」⇒ 挂文字光晕；默认档（1f）**完全不挂**，观感与改造前逐像素一致。
-    // ⚠ 走**嵌套 MaterialTheme** 而不是 `LocalTypography provides`：后者在 material3 里是
+    // 走**嵌套 MaterialTheme** 而不是 `LocalTypography provides`：后者在 material3 里是
     // `internal`，跨模块访问不到。嵌套 MaterialTheme 是公开 API，且同样会提供 LocalTypography。
     // colorScheme / shapes 原样回传 ⇒ 只有 typography 变了这一个语义。
     if (alpha < 1f) {
@@ -941,7 +941,7 @@ private fun FoldSection(
         Modifier.fillMaxWidth()
             .clip(cardShape)
             // 卡面 = **一层半透明填色**，不自己再模糊。
-            // ⚠ 曾写成 `panelCardGlass(...)`（卡面再挂一次 blur），实为双层模糊：
+            // 曾写成 `panelCardGlass(...)`（卡面再挂一次 blur），实为双层模糊：
             // 面板已把下层视频糊过一遍，卡面再糊一次只增加白/灰、不增玻璃感，
             // 是「泛白」的主要成因（用户 2026-09-26 报告）。这正是 Apple
             //「avoid applying the material to both layers」的字面情形。
@@ -1013,8 +1013,8 @@ private val VideoOrderRowHeight = 48.dp
  * 故改用 `Box` + 逐行 `offset`：被拖行跟手（[dragOffsetY]，**不带动画**，否则拖起来发黏），
  * 其余行按 `slot * rowHeight` 用 `animateFloatAsState` 滑到新格位。
  *
- * ⚠ 不能用 `Modifier.animateItem`：面板是 `Column + verticalScroll`（非 Lazy），没有该 API。
- * ⚠ 行的 `key` 必须按**身份**：拖动实时改顺序时节点跟着身份走，否则行的内部状态会串到别的视频。
+ * 不能用 `Modifier.animateItem`：面板是 `Column + verticalScroll`（非 Lazy），没有该 API。
+ * 行的 `key` 必须按**身份**：拖动实时改顺序时节点跟着身份走，否则行的内部状态会串到别的视频。
  *
  * 行右侧三枚图标：眼睛（隐藏/恢复，两态）、垃圾桶（删除）、铅笔（重命名）。
  * 原来的 `↑` `↓` 已撤掉——那对按钮当初是「拖拽在无真机环境下无法验证」的兜底通道，
@@ -1143,7 +1143,7 @@ private fun VideoOrderList(
 ) {
     val density = LocalDensity.current
     // 行高随字阶放大（同 SettingRow 的 labelWidth 处置）：固定 48dp 在 200% 字阶下会裁字。
-    // ⚠ 拖拽换算与行渲染**必须读同一个值**，否则高字阶下「指针 y / 行高」算出错行。
+    // 拖拽换算与行渲染**必须读同一个值**，否则高字阶下「指针 y / 行高」算出错行。
     val rowHeight = VideoOrderRowHeight * density.fontScale.coerceIn(1f, 1.5f)
     val rowPx = with(density) { rowHeight.toPx() }
     val reducedMotion = rememberReducedMotion()
@@ -1440,7 +1440,7 @@ private fun <T> SegSettingRow(
         }
     }
     if (inline) {
-        // ⚠ 行间必须有纵向留白：胶囊高 40dp，而三行紧挨时 top/bottom 首尾相接
+        // 行间必须有纵向留白：胶囊高 40dp，而三行紧挨时 top/bottom 首尾相接
         // （实测 508/548/588 → 零间隙），成排读起来像「粘在一起的一整块」。
         // 用户真机横屏报障即此（竖屏同样存在，只是行少没注意）。
         SettingRow(label, Modifier.padding(vertical = 4.dp)) {
@@ -1482,7 +1482,7 @@ private fun SwitchSetting(label: String, hint: String, checked: Boolean, onChang
 
 
 /**
- * 滑块设置行：第一层 功能名(左) + 当前值(右)，第二层滑块（项目所有倍速设置共用此形态）。
+ * 滑块设置行：第一层功能名(左) + 当前值(右)，第二层滑块（项目所有倍速设置共用此形态）。
  */
 @Composable
 private fun SliderSetting(

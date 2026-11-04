@@ -120,7 +120,7 @@ class LibraryUiPreferencesTest {
         val source = File("src/main/java/com/guanlan/compare/feature/home/LibraryViewState.kt").readText()
         assertFalse(
             "旧的合并键 `library_include_hidden` 不得再出现（拆分后只应有 library_index_hidden " +
-                "与 library_ignore_nomedia）。⚠ 判据必须**剥注释**：说明「旧键已删」的那段注释" +
+                "与 library_ignore_nomedia）。 判据必须**剥注释**：说明「旧键已删」的那段注释" +
                 "本身就会带上这个名字。",
             stripComments(source).contains("library_include_hidden"),
         )

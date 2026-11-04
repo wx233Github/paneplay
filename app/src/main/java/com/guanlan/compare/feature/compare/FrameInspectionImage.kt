@@ -88,7 +88,7 @@ internal fun FrameInspectionImage(
                 val fit = pairLayerFitScale(naturalHeight, maxHeight)
                 // 用 `wrapContentHeight(unbounded = true, align = Top)` 让内容按**自然尺寸**测量，
                 // 同时把节点自身尺寸夹回盒高——节点尺寸＝盒高，父 Box 的落点与缩放的枢轴就都落在盒顶，
-                // 缩小后的内容正好铺满盒子。🚫 不要改成 `requiredHeight(naturalHeight)`：那会让节点尺寸
+                // 缩小后的内容正好铺满盒子。 不要改成 `requiredHeight(naturalHeight)`：那会让节点尺寸
                 // 变成自然高度（远大于盒子），父 Box 的落点随之偏移，内容被画到盒子之外（实测整幅空白）。
                 val scaleLayer = Modifier.graphicsLayer(
                     scaleX = fit,

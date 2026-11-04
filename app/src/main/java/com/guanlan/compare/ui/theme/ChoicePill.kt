@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
  * 否则一排完全不透明的色块叠在玻璃上，玻璃白做（用户 2026-09-26 真机截图：选项胶囊是
  * 一堆实色块，把玻璃遮死）。
  *
- * ⚠ **三道约束**（缺一条就会出真机缺陷）：
+ * **三道约束**（缺一条就会出真机缺陷）：
  * 1. **选中态不乘这个系数**：`primaryContainer` 是「这就是当前选项」的唯一视觉信号，
  *    随材质漂会让选中态在浅色视频上发白、看不出选中。
  * 2. **不得取 0（全透明）**：本组件的 KDoc 已写明理由——纯透明时成排的选项在浅色卡面上
@@ -63,7 +63,7 @@ val LocalUnselectedPillAlpha = staticCompositionLocalOf { 1f }
  *
  * 未选中底片取 `surfaceContainerHighest`——这是**压在卡片上的值**（控制面板、设置页的卡片分组
  * 都是 `surfaceContainerHigh`，两层刚好差一档）。
- * ⚠ 选项**直接坐在弹出窗体面上**时不要用这个组件：窗体面（`surfaceContainerLowest`）与
+ * 选项**直接坐在弹出窗体面上**时不要用这个组件：窗体面（`surfaceContainerLowest`）与
  * `Highest` 只差 3~6% 亮度，成排看像一排灰印子。那个场景用
  * [ChoiceBlock]（底片取 `surfaceContainerLowest`，与面板同色、靠选中色与形状区分）。
  *
@@ -187,7 +187,7 @@ fun ChoiceBlockGroup(
     /**
      * 槽内每个选项的**最小高度**。默认 44dp（M3 最小触控）—— 只有「显示方式」面板传 40dp
      * （照参考更紧凑的观感），其余页面一律走默认值，别在别处改这个数。
-     * ⚠ 收起时用 `heightIn`（不是 `height`）：200% 字阶下固定高度会把标签裁掉半行。
+     * 收起时用 `heightIn`（不是 `height`）：200% 字阶下固定高度会把标签裁掉半行。
      */
     itemMinHeight: Dp = 44.dp,
     content: @Composable ChoiceBlockGroupScope.() -> Unit,

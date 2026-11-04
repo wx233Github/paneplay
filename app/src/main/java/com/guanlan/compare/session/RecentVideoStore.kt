@@ -31,7 +31,7 @@ class RecentVideoStore(context: Context) {
     /**
      * 一次记多条（开始对比时把所选每一路都记上）。
      *
-     * 🚫 不要写成循环调 [record]：每次 record 都是一次「全量读 + clear + 全量写」，
+     * 不要写成循环调 [record]：每次 record 都是一次「全量读 + clear + 全量写」，
      * 4 路就是 8 次盘操作，而这次写盘正好落在「进入对比页」那一帧上（主线程）。
      */
     fun recordAll(videos: List<RecentVideo>) {

@@ -1,6 +1,7 @@
 package com.guanlan.compare.feature.home
 
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.MoreVert
@@ -15,16 +16,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -106,7 +104,11 @@ internal fun historySubtitle(
     libraryVideo: LibraryVideo?,
     nowMs: Long,
 ): String {
-    val parts = mutableListOf(relativePlayedAt(nowMs, video.lastPlayedAtMs))
+    val playedAt = relativePlayedAt(nowMs, video.lastPlayedAtMs)
+    // 文件不在了必须**说出来**：改前这里只是静默少掉体积与分辨率，
+    // 界面上「21 天前」和「正常的播放记录」长得一模一样（用户 2026-10-31 报障）
+    if (historyVideoMissing(video, libraryVideo)) return "找不到该文件 · $playedAt"
+    val parts = mutableListOf(playedAt)
     libraryVideo?.let { lib ->
         DisplayFormat.size(lib.sizeBytes)?.let { parts += it }
         // 图七那行的「2560p」就是**高度**；宽高都有效才画，免得出现「0p」
@@ -114,6 +116,19 @@ internal fun historySubtitle(
     }
     return parts.joinToString(" · ")
 }
+
+/**
+ * 这一行的视频文件是不是**已经不在**了（被删 / 被移走 / 卸载了存储卷）。
+ *
+ * 判据 = 「媒体库 URI」+「库里查不到」。两条都要，缺一条会误判：
+ * 历史里混着两类 URI —— 从视频库点开的（MediaStore，`content://media/...`）和从「导入…」进来的
+ * （SAF，`content://<某 provider>`）。SAF 那一类本来就不在媒体库列表里，只看「查不到」会**冤枉**它，
+ * 把好好的文件说成「找不到该文件」。故先按 authority 认人再看在不在。
+ */
+internal fun historyVideoMissing(video: RecentVideo, libraryVideo: LibraryVideo?): Boolean =
+    libraryVideo == null && runCatching {
+        Uri.parse(video.uri).authority == MediaStore.AUTHORITY
+    }.getOrDefault(false)
 
 /**
  * 相对时间（图七的「8分钟前」）。超过 30 天回落成日期 —— 「37 天前」不如直接给日期有用。
@@ -146,8 +161,11 @@ private fun HistoryRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            // 横向留白由滚动区的 libraryContentPadding(16dp) 提供：行内再加 12dp 会让缩略图
+            // 落在 28dp，比同页标题多缩 12dp（用户 2026-10-31：各页列表要和视频库同一条线）
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -158,16 +176,16 @@ private fun HistoryRow(
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center,
         ) {
-            HistoryVideoThumbnail(video = video, modifier = Modifier.fillMaxSize())
+            // 文件不在了就不再试着读缩略图（读也读不到，还白起一次跨进程抓帧）；
+            // 占位与收藏页共用同一份 [LostMediaBadge]
+            if (historyVideoMissing(video, libraryVideo)) {
+                LostMediaBadge()
+            } else {
+                HistoryVideoThumbnail(video = video, modifier = Modifier.fillMaxSize())
+            }
             // 看过的进度贴底画一条：一眼看出哪几支是接着看的，不用点进去
-            if (video.positionMs > 0L && video.durationMs > 0L) {
-                LinearProgressIndicator(
-                    progress = { (video.positionMs.toFloat() / video.durationMs).coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(3.dp),
-                )
+            thumbnailProgressFraction(video.positionMs, video.durationMs)?.let { watched ->
+                ThumbnailProgressBar(watched, Modifier.align(Alignment.BottomCenter))
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -239,12 +257,9 @@ private fun HistoryVideoThumbnail(video: RecentVideo, modifier: Modifier = Modif
             contentScale = ContentScale.Crop,
         )
     } else {
-        Icon(
-            Icons.Default.Movie,
-            contentDescription = null,
-            modifier = modifier,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        // 文件可能还在、只是这一次取不到帧（MediaStore 缩略图为空 / 抓帧失败）：
+        // 画同一份占位，观感与「文件没了」一致，不再另写一套
+        LostMediaBadge()
     }
 }
 

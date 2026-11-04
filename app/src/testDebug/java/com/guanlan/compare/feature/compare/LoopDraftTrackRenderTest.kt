@@ -44,7 +44,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
  * 判据（量真实像素）：同一张卡片、同一时刻，**录制中 + 已打 A** 与 **未录制** 两态相比，
  * 主色像素数必须显著更多；差值由进度条上的草稿高亮贡献。
  *
- * ⚠ 装置纪律四条（本项目在别处逐条踩过）：
+ * 装置纪律四条（本项目在别处逐条踩过）：
  *  1. **一个测试只能调一次 `setContent`** —— 两态之间靠 `mutableStateOf` 驱动，不能重设内容。
  *  2. 取像素走 **`decorView.draw()` 到内存 Bitmap**，不能用 `captureToImage()`
  *     （Robolectric 下在 `waitUntil` 里等窗口绘制会超时）也不能用 `captureRoboImage(path)`
@@ -196,7 +196,7 @@ class LoopDraftTrackRenderTest {
         val idleRows = rowProfile(idleShot, primary)
         val recRows = rowProfile(recShot, primary)
 
-        // ⚠ 判据必须限定在"录制独有的行"，不能全图统计。
+        // 判据必须限定在"录制独有的行"，不能全图统计。
         // 全图会混入中央播放键的主色（它随状态在 Replay/Pause 之间换图标，
         // 像素数差异远大于草稿高亮那条细带）——本门首版实测读数 idle(1244) > recording(708)，
         // 方向都是反的，因为中央键的减少盖过了草稿的增加。

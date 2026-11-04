@@ -42,8 +42,8 @@ import java.lang.reflect.Proxy
  * 判据（能区分两态）：在拖动行上逐行量高亮块宽度，**顶行与底行必须明显窄于中行**
  * ——这是圆角的必要条件。直角矩形每行等宽 → 断言必红（反向实验已证实：去掉 `clip` 后门变红）。
  *
- * 🚫 不用「有没有高亮色」当判据：直角矩形同样有高亮色，反向实验不会变红 = 弱门。
- * 🚫 不走 `captureRoboImage` 再读文件：常规轮 Recording 关闭时它是空操作，
+ * 不用「有没有高亮色」当判据：直角矩形同样有高亮色，反向实验不会变红 = 弱门。
+ * 不走 `captureRoboImage` 再读文件：常规轮 Recording 关闭时它是空操作，
  *    门会拿旧 png 断言、**永远不红**（`PaletteDotRowTest` 已记录该坑）。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -168,7 +168,7 @@ class VideoOrderDragRenderTest {
 
         val bitmap = renderBitmap()
 
-        // ⚠ 必须按**拖动高亮色**匹配，不能按「不等于卡片底色」——面板外还有更浅的窗口底色，
+        // 必须按**拖动高亮色**匹配，不能按「不等于卡片底色」——面板外还有更浅的窗口底色，
         // 那样每行都会量到全宽（实测 top/mid/bottom 恒 780，门形状失效）。
         // 高亮 = surfaceContainerHighest 压在半透明卡片上；用取样得到的实色并给容差。
         val highlight = Color.rgb(230, 224, 233)
@@ -190,7 +190,7 @@ class VideoOrderDragRenderTest {
             return if (lo < 0) 0 else hi - lo + 1
         }
 
-        // ⚠ 不能按宽度阈值过滤 band：圆角**收边的窄行本身宽度就小**，会被滤掉，
+        // 不能按宽度阈值过滤 band：圆角**收边的窄行本身宽度就小**，会被滤掉，
         // 于是 bottom 落到直线段上、与 mid 等宽 → 门静默失效（实测 top=650/mid=687/bottom=725
         // 里 bottom 宽度等于 mid）。
         // 正确做法：高亮像素的 y 范围**就是**拖动行的 bbox（圆角外是卡片底色，不算高亮）。

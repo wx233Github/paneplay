@@ -3,6 +3,7 @@ package com.guanlan.compare.feature.home
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -53,6 +55,10 @@ internal fun FolderTreeList(
     onToggleSelect: (LibraryVideo) -> Unit,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
+    /** 本次重查里**新增**的视频 URI（与列表/网格同一份，见 `VideoLibraryTab`）。 */
+    newUris: Set<String>,
+    /** 新增行高亮的进度（1 → 0）；在**绘制期**读。 */
+    newRowFlashAlpha: () -> Float,
 ) {
     // 减动效：树形增删的位移动画整条不挂（项目纪律：减动效一律 snap，禁 EnterTransition.None）
     val reducedMotion = rememberReducedMotion()
@@ -80,6 +86,7 @@ internal fun FolderTreeList(
                     selected = row.video.uri.toString() in selectedUris,
                     fields = fields,
                     indent = TreeIndentStep * row.depth,
+                    flash = if (row.video.uri.toString() in newUris) newRowFlashAlpha else null,
                     // 与列表/网格共用同一判定（32：这里曾漏掉 selecting，点击会直接播放）
                     onClick = { libraryRowClick(selecting, row.video, onOpenVideo, onToggleSelect) },
                     onLongClick = { onToggleSelect(row.video) },
@@ -113,12 +120,20 @@ internal fun TreeFolderRow(
     onArrowClick: (() -> Unit)? = null,
     /** 行尾插槽（范围页放勾选框）。 */
     trailing: @Composable (() -> Unit)? = null,
+    /**
+     * 名称下方的一行小字（范围页：`128 个视频 · 4 个子目录`）。
+     *
+     * 为什么单独给一个参数而不是让调用方自己拼：名称在**权重 1** 的那一格，副标题必须和它
+     * 同宽同缩进；调用方拿不到那个布局槽。null = 不占行高（视频库树形页保持原样）。
+     */
+    subtitle: String? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick)
-            .padding(start = 4.dp + TreeIndentStep * node.depth, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = TreeIndentStep * node.depth, end = 12.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -138,13 +153,23 @@ internal fun TreeFolderRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )
-        Text(
-            node.name,
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                node.name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (trailing == null) {
             Text(
                 "${node.totalCount} 个视频",

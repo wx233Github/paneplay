@@ -22,7 +22,7 @@ import android.provider.Settings
  *（`ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`），回来再查 `Environment.isExternalStorageManager()`。
  * 故本文件给的是「查状态」与「拿设置页 Intent」两件事，不含启动器。
  *
- * ⚠ 这条权限是 Google Play 严格限制的一类（一般只批给文件管理器/杀毒等）。本项目是自用工具、
+ * 这条权限是 Google Play 严格限制的一类（一般只批给文件管理器/杀毒等）。本项目是自用工具、
  * 不上架，故按用户明确要求引入；代价写在这里，避免以后被当成「顺手加的权限」。
  */
 object AllFilesAccess {

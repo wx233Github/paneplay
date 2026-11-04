@@ -81,7 +81,7 @@ class ToolbarEditorTest {
         render()
 
         // ① 默认：10 个功能全在工具栏上 → 可选项为空
-        // ⚠ 用 check 而不是 assert：JVM 默认不开 -ea，assert 会静默变成空操作
+        // 用 check 而不是 assert：JVM 默认不开 -ea，assert 会静默变成空操作
         check(poolIsEmpty()) { "默认配置下可选项应为空（全部功能都在工具栏上）" }
 
         // ② 把「亮度」移出 → 它必须出现在可选项里，空池提示消失

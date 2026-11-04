@@ -65,7 +65,7 @@ class BottomBarGlassModeTest {
     /**
      * **几何门**：折射带必须严格小于胶囊半高，且按高度比例取值。
      *
-     * ⚠ 判据由 [BottomBarHeight] 与 [BottomBarRefractionBand] **算出**，不写死数值：
+     * 判据由 [BottomBarHeight] 与 [BottomBarRefractionBand] **算出**，不写死数值：
      * 胶囊改高时这条会要求折射带同步跟上，不会出现「代码改了、门还守旧值」。
      * 库的着色器是 `if (-sd >= refractionHeight) return 原样;` —— 作用带 ≥ 半高时整条都落在带内、
      * 边缘采样被推到元素之外，观感是「整片被拉糊」= 毛玻璃（胶囊档曾取 24dp = 半高而真机报障）。

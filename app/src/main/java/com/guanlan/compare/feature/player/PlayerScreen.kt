@@ -98,8 +98,8 @@ internal data class PlayerPipTargets(
  * 单视频的「是否正在播放」判据（**纯函数**，门 `SingleVideoPlayStateTest` 直接判）。
  *
  * 与工作区同一口径（`docs/rules-playback.md`「播放与同步」那条）：
- * - 🚫 不读 `ExoPlayer.isPlaying`：它表示**正在出帧**，缓冲期为 false → 按钮会闪回「播放」；
- * - ⚠ 只读 `playWhenReady` 也不行：它是「播放意图」，`STATE_ENDED` 之后仍为 true →
+ * - 不读 `ExoPlayer.isPlaying`：它表示**正在出帧**，缓冲期为 false → 按钮会闪回「播放」；
+ * - 只读 `playWhenReady` 也不行：它是「播放意图」，`STATE_ENDED` 之后仍为 true →
  *   播完的片子会一直显示「暂停」，点一下什么都不会发生。
  */
 internal fun isSingleVideoPlaying(playWhenReady: Boolean, playbackState: Int): Boolean =
@@ -209,7 +209,7 @@ internal fun PlayerScreen(
     }
 
     // 位置/时长：双击与横滑的进退目标要用它。500ms 一次（与工作区遥测同频）。
-    // 🚫 不每帧读：高频 state 每帧写会连带失效整棵读它的重组作用域。
+    // 不每帧读：高频 state 每帧写会连带失效整棵读它的重组作用域。
     LaunchedEffect(player) {
         val target = player ?: return@LaunchedEffect
         while (true) {
@@ -226,7 +226,7 @@ internal fun PlayerScreen(
     }
 
     // 长按倍速的开始与结束都收在这一处：开始提速、抬手/取消回落 1x。
-    // 🚫 不写全局 `isMuted`（用户可见、随会话存档持久化）；本页用私有播放器的音量表达静音。
+    // 不写全局 `isMuted`（用户可见、随会话存档持久化）；本页用私有播放器的音量表达静音。
     LaunchedEffect(player, holdActive) {
         player?.setPlaybackSpeed(if (holdActive) holdSpeed else 1f)
     }
@@ -283,7 +283,7 @@ internal fun PlayerScreen(
             }
         },
         onHoldStart = { holdActive = true },
-        // ⚠ 长按结束必须**同样结束提示的生命周期**：`onFlashDuringGesture` 起的是「不设截止时间」的
+        // 长按结束必须**同样结束提示的生命周期**：`onFlashDuringGesture` 起的是「不设截止时间」的
         // 常显态，只有 `endGesture()` 才会开始收尾计时。漏了它 = 倍速徽章永久挂在画面上
         //（真机报障第 10/12 条「倍数胶囊不会收起」）。
         onHoldEnd = {

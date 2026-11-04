@@ -76,7 +76,7 @@ data class ComparisonSession(
     /**
      * 每路的**自定义名称**（按身份序号存，空串 = 未命名，回落文件名）。
      *
-     * ⚠ 刻意与 `VideoMetadata.displayName` 分开：后者参与容器 MIME 判定
+     * 刻意与 `VideoMetadata.displayName` 分开：后者参与容器 MIME 判定
      * （`VideoContainerMime.preferFor` / `isVideoUri`），拿别名覆盖它会让 MPEG-TS
      * 预判失效（每次白费约 2.2 秒扫描）。别名只用于显示。
      */

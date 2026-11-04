@@ -240,7 +240,7 @@ class ComparisonSessionCodecTest {
     /** 名称含分隔符/中文/空串时必须靠 encodeField 保住（否则整条会话错位）。 */
     @Test
     fun videoNamesSurviveSeparatorCharacters() {
-        val tricky = listOf("a|b", "c,d", "中文 名称", "")
+        val tricky = listOf("a|b", "c,d", "中文名称", "")
         val session = ComparisonSession(
             videoUris = listOf("u0", "u1", "u2", "u3"),
             referenceSource = "video-0",
@@ -256,7 +256,7 @@ class ComparisonSessionCodecTest {
     /**
      * 旧存档（无 videoNames / displayOrder 槽位）必须回落，不能解码失败。
      *
-     * ⚠ 这条守的是静默数据丢失：`ComparisonSessionStore.loadAll` 用
+     * 这条守的是静默数据丢失：`ComparisonSessionStore.loadAll` 用
      * `runCatching{}.getOrNull()` 吞异常，解码一失败用户看到的就是「会话无故消失」。
      */
     @Test

@@ -16,6 +16,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import android.provider.MediaStore
 import androidx.compose.runtime.getValue
@@ -61,7 +62,6 @@ import com.guanlan.compare.feature.player.VideoFilterSettings
 import com.guanlan.compare.feature.player.PlayerScreen
 import com.guanlan.compare.feature.player.PlayerSeekTargets
 import com.guanlan.compare.feature.home.FolderScopeKind
-import com.guanlan.compare.feature.home.FolderScopePage
 import com.guanlan.compare.feature.home.HomeScreen
 import com.guanlan.compare.feature.home.FavoriteCallbacks
 import com.guanlan.compare.feature.home.LibraryCallbacks
@@ -73,8 +73,13 @@ import com.guanlan.compare.feature.home.LibraryViewMode
 import com.guanlan.compare.media.library.AllFilesAccess
 import com.guanlan.compare.media.library.LibraryVideo
 import com.guanlan.compare.media.library.LibraryVideoCache
+import com.guanlan.compare.media.library.VideoDeleteNotice
+import com.guanlan.compare.media.library.VideoFileEditor
 import com.guanlan.compare.media.library.VideoLibraryQuery
+import com.guanlan.compare.media.library.VideoNameRules
 import com.guanlan.compare.media.library.VideoSort
+import com.guanlan.compare.media.library.restoreVideoRows
+import com.guanlan.compare.media.library.withoutUris
 import com.guanlan.compare.ui.glass.BottomBarStyle
 import com.guanlan.compare.analysis.FramePair
 import com.guanlan.compare.analysis.FramePairExtractor
@@ -114,6 +119,7 @@ import com.guanlan.compare.session.ComparisonSession
 import com.guanlan.compare.session.ComparisonSessionStore
 import com.guanlan.compare.session.RecentVideo
 import com.guanlan.compare.session.FavoriteStore
+import com.guanlan.compare.session.favoriteKeyOf
 import com.guanlan.compare.session.RecentVideoLibrary
 import com.guanlan.compare.session.RecentVideoStore
 import com.guanlan.compare.session.LoopRange
@@ -243,7 +249,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
          * 与色调三键分开：色调管**色相来源**（选了哪个色 / 自定义色 / 色板），这三键管
          * **怎么生成**（是否取系统壁纸、用哪套算法、用哪版规范）。
          * 莫奈开启时色调置灰但**保留其存档值**——关掉莫奈要能回到用户上次选的色，
-         * 🚫 不要因为置灰就把色调键清空。
+         * 不要因为置灰就把色调键清空。
          */
         const val DYNAMIC_COLOR_KEY = "dynamic_color"
         const val COLOR_STYLE_KEY = "color_style"
@@ -300,7 +306,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     /**
      * 最近播放的修订号：+1 触发首页那份 `recentVideos` 走 IO 重读（与会话列表同一范式）。
      *
-     * 🚫 不要在合成期直接 `recentVideoStore.loadAll()`：读盘落在进入对比页那一帧上，
+     * 不要在合成期直接 `recentVideoStore.loadAll()`：读盘落在进入对比页那一帧上，
      * 会话列表早年就是这么踩到 223ms 主线程卡顿的（见 `homeSessions` 处的注释）。
      */
     internal var recentRevision by mutableStateOf(0)
@@ -323,7 +329,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     /**
      * 每路**自定义名称**（按身份序号存，空串 = 未命名）。
      *
-     * ⚠ 与 `displayNameCache`/`VideoMetadata.displayName` 严格分开：后者参与容器 MIME
+     * 与 `displayNameCache`/`VideoMetadata.displayName` 严格分开：后者参与容器 MIME
      * 判定（`VideoContainerMime.preferFor`/`isVideoUri`），被别名覆盖会让 MPEG-TS 预判失效
      * （每次白费约 2.2 秒扫描）。别名只用于显示。
      */
@@ -346,7 +352,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      *
      * 隐藏与删除都会减少它；隐藏不改变「视频列表」行数，删除才减。
      *
-     * ⚠ 撤销窗口内已暂存删除的路（[pendingVideoDeletes]）**也算在里面**：本窗口的播放语义是
+     * 撤销窗口内已暂存删除的路（[pendingVideoDeletes]）**也算在里面**：本窗口的播放语义是
      * 「点删除当帧就停播并移出画面」（与改造前逐条等价），那一路当帧已经不在画面里，所以它必须
      * 立刻从路数里减掉——上限/下限按钮也就同步变灰/复亮。**不存在**第二份「再减掉暂存数」的
      * 有效路数：那会把同一路减两次，按钮过早变灰。
@@ -818,7 +824,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      * 的收尾：把身份写进 [removedSlots]（入存档），再按 [finalizeDeleteVideoSlot] 的既有语义释放
      * 播放器、清该路设置。
      *
-     * ⚠ 顺序不能反：先把身份从暂存里摘掉再落地，否则「已在暂存」判据会把落地动作自己挡掉。
+     * 顺序不能反：先把身份从暂存里摘掉再落地，否则「已在暂存」判据会把落地动作自己挡掉。
      */
     private fun commitVideoDelete(identity: Int) {
         pendingVideoDeletes = pendingVideoDeletes - identity
@@ -831,7 +837,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      * 删除一路的**落地段**：把身份写进 [removedSlots]（画面与列表行都消失、入存档），播放器只停
      * 不释放——释放与清设置见 [finalizeDeleteVideoSlot]。
      *
-     * ⚠ 停播与「移出画面」**不在这里**（那是 [requestVideoDelete] 的当帧段）：窗口内该路早已不在
+     * 停播与「移出画面」**不在这里**（那是 [requestVideoDelete] 的当帧段）：窗口内该路早已不在
      * 画面里，落地时再做一遍只会与暂存态互相打架。同理这里**不再复核** `canDelete`——那个决定在
      * 用户点删除那一刻已经做过并且已经生效（当帧移出画面）；落地时再判一次等于同一决定判两遍，
      * 判不过就会把一路已经 `stop()`、不会自动 `prepare()` 的路原样放回画面（黑格且永不就绪）。
@@ -891,7 +897,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 .onFailure { crashReporter.record("slot:release-$identity ${it.javaClass.simpleName}") }
         }
         // 参考路 / 分析目标若被删，改指剩余路：走与隐藏共用的兜底。
-        // ⚠ 这里曾写成「先 set referenceSource = remaining.first()，再用 SourceRolePolicy.normalize
+        // 这里曾写成「先 set referenceSource = remaining.first()，再用 SourceRolePolicy.normalize
         // 覆盖」——sourceRoles 此时已被清成 UNASSIGNED，normalize 会把**下标 0** 设成 REF，
         // 与上一行的赋值不一致（当 remaining.first() != 0 时参考路指向错）。
         ensureReferenceIsActive()
@@ -964,7 +970,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 runCatching { VideoMetadataReader.read(this@MainActivity, uri) }.getOrNull()
             } ?: return@launch
             videoMetadata[uri.toString()] = meta
-            // ⚠ 这里**不得**写 statusMessage：它在播放页是弹窗/toast 形态，补路的反馈只该走
+            // 这里**不得**写 statusMessage：它在播放页是弹窗/toast 形态，补路的反馈只该走
             // 面板的 panelMessage（用户报「多出一个弹窗提示」就是这行造成的）。
             // 元数据写入 videoMetadata（state map）本身即触发重组，列表名随之变为文件名。
             // 新文件可能改变可播集合（如补进来的正是杜比视界路），故重算一次。
@@ -1054,7 +1060,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     /**
      * 当前**已停用**的槽位（隐藏 + 已删除 + 撤销窗口内当帧已移出画面的暂存删除）。
      *
-     * 所有「活跃路」判据都必须先减掉它。⚠ 暂存删除（[pendingVideoDeletes]）**必须在里面**：
+     * 所有「活跃路」判据都必须先减掉它。 暂存删除（[pendingVideoDeletes]）**必须在里面**：
      * 窗口内那一路上播放已 `stop()`、画面也已移出，若这里不含它，就会出现「已经不在画面里、
      * 却仍算活跃路」的自相矛盾（就绪判定等它 READY、播完判定等它 ENDED → 卡死）。
      */
@@ -1064,12 +1070,12 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     /**
      * 活跃路 id 集合：**所有播放相关判据的唯一基数**。
      *
-     * ⚠ 不能写成 `playableSourceIds` 减停用槽：它只在 `loadVideos` 里算过一次，补路进来的
+     * 不能写成 `playableSourceIds` 减停用槽：它只在 `loadVideos` 里算过一次，补路进来的
      * 新槽**不在其中**（真机复现：添加视频后整个播放页无法播放——新路被当成「非活跃」而永不就绪）。
      * 故与 [activeIdentities] 同源，都取 `selectedUris.indices` 减停用槽；
      * 「这条路能不能播」由 [degradedSources] / `playableSourceIds` 的既有语义另管。
      *
-     * ⚠ 禁止在别处写 `players.take(selectedUris.size)`——它把隐藏与已删除的槽也算进
+     * 禁止在别处写 `players.take(selectedUris.size)`——它把隐藏与已删除的槽也算进
      * 「应该就绪/应该播完」的范围，而它们 `stop()` 后既不是 `READY` 也不是 `ENDED`，
      * 会让「等待所有视频准备完成」永不满足、「重播全部」永不出现、恢复定位轮询必然超时。
      * 门 `ActiveSourceSetTest` 扫源码禁止该写法。
@@ -1116,7 +1122,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         }
         // 删除过的槽会被 `VideoSlotPolicy.availableSlots` 优先复用；删除真正落地时该实例
         // 已被 `release()`，但仍占着数组下标（下标 = 身份号，全仓依赖该对齐，不能摘除）。
-        // ⚠ 已释放的 ExoPlayer **不是**空壳：`release()` 不清 timeline，`mediaItemCount`
+        // 已释放的 ExoPlayer **不是**空壳：`release()` 不清 timeline，`mediaItemCount`
         // 仍是旧值 → 下面的挂载判据恒 false → 静默跳过 → 新路永不加载（画面空白）。
         // 故复用槽位前必须先换掉已释放的实例。
         releasedPlayerSlots(players).forEach { index ->
@@ -1226,7 +1232,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      * 而且它是会话入口——用户从横屏播放页按返回时，如果项目库跟着横着，就得再手动转回来。
      * 只在**手机**（最小宽度 < 600dp）强制：平板上项目库横屏是正常用法。
      *
-     * ⚠ 工具条的方向键（[onToggleScreenOrientation]）不写偏好、直接改 `requestedOrientation`，
+     * 工具条的方向键（[onToggleScreenOrientation]）不写偏好、直接改 `requestedOrientation`，
      * 是有意的临时直切；本函数只在**换页**与**改偏好**时调用，不会把它冲掉。
      */
     /**
@@ -1350,7 +1356,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     /**
      * 视频库是否已拿到读视频权限。
      *
-     * ⚠ **不要用 `libraryVideos.isEmpty()` 反推权限态**：`VideoLibraryQuery.query` 在「未授权」与
+     * **不要用 `libraryVideos.isEmpty()` 反推权限态**：`VideoLibraryQuery.query` 在「未授权」与
      * 「真的没有视频」两种情况下都返回空表，用空表反推会让「授权引导」与「空态」互相冒充。
      */
     private var libraryPermissionGranted by mutableStateOf(false)
@@ -1434,12 +1440,20 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     private var libraryRefreshing by mutableStateOf(false)
 
     /**
-     * 列表内容版本号：重查**真的换了内容**才 +1（界面据此播「刷新完内容淡入」）。
+     * 列表内容版本号：重查**真的换了内容**才 +1（界面据此播「新增行高亮」）。
      *
-     * 用「内容变没变」而不是「刷新结束没结束」：翻开关但结果没变时不该闪一下；
+     * 用「内容变没变」而不是「刷新结束没结束」：翻开关但结果没变时不该亮；
      * 探测补帧率这类局部更新也不该触发（那条路换的是列表实例、不是本版本号）。
      */
     private var libraryContentRevision by mutableIntStateOf(0)
+
+    /**
+     * 与 [libraryContentRevision] **同一拍**写入：这次重查里新出现的视频 URI。
+     *
+     * 分开存而不让界面自己算：界面拿不到「上一次的列表」，而两处各算一次必然漂
+     * （`sameContent` 是顺序无关比较，差集不是它的子集）。空集 = 没有新增可标。
+     */
+    private var libraryAddedUris by mutableStateOf<Set<String>>(emptySet())
 
     /**
      * 视频库列表的落盘缓存（冷启动播种）。为什么用私有文件而不是 prefs、以及时序，
@@ -1500,12 +1514,10 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      *
      * 由 MainActivity 顶层持有：它是**两个入口（项目库 / 对比页）共用的唯一开关**；
      * 设置页本身渲染在两层页面之上的顶层覆盖层里（不是 Dialog，也不进 AppDestination）——
-     * 底层页面常驻组合、`PlayerView` 表面不搬迁（仓库硬约束：🚫 不上 NavHost）。
+     * 底层页面常驻组合、`PlayerView` 表面不搬迁（仓库硬约束： 不上 NavHost）。
      */
     // 设置页改成内容目的地后，这两个进度仍被**页面级**的预测返回逻辑读写
     //（关页补间/代际号那套把设置也当作一个可退出的页面），所以不能删。
-    private val settingsPredictiveProgress = androidx.compose.runtime.mutableFloatStateOf(0f)
-    private val settingsPredictiveFling = androidx.compose.runtime.mutableFloatStateOf(0f)
     private var settingsOpen by mutableStateOf(false)
 
     /**
@@ -1557,7 +1569,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     /**
      * 入场「图层是否已挂」的**布尔**开关（组合期唯一读的量）。
      *
-     * ⚠ 不能让 `CompareScreen` 在组合期读 [entryProgress]（浮点）：那等于动画每帧
+     * 不能让 `CompareScreen` 在组合期读 [entryProgress]（浮点）：那等于动画每帧
      * 重组整个 CompareScreen —— 真机日志实测进入播放页时
      * `frame ui=98fps p99=33 max=107 slow=24/246`（慢帧 24 次），
      * 而同文件的设计铁律正是「逐帧进度只在 graphicsLayer 绘制期读，不参与组合」。
@@ -1571,7 +1583,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     /**
      * 起「进入播放页」的入场动画：从右缘整屏滑入。
      *
-     * ⚠ 本函数必须**同时**做两件事：① 立刻把进度置到起点（1 = 页面在整屏外）；
+     * 本函数必须**同时**做两件事：① 立刻把进度置到起点（1 = 页面在整屏外）；
      * ② **自己持有把进度动画回 0 的那只 `ValueAnimator`**。
      *
      * 只剩 ① 是本项目踩过的机型级事故：曾为了「不闪一帧」在改 `appDestination` 的同拍调用本
@@ -1586,7 +1598,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      * 子页点击进入同一条曲线），不另造。
      */
     private fun beginEntryAnimation() {
-        // ⚠ 顺序不能反：cancel 会触发旧动画的 onAnimationEnd（把进度归 0、卸图层），
+        // 顺序不能反：cancel 会触发旧动画的 onAnimationEnd（把进度归 0、卸图层），
         // 所以必须**先 cancel 再置起点**；反过来写会被那一下归零抹掉起点，
         // 表现就变成「没有进入动画」（或从半路开始滑）。
         entryAnim?.cancel()
@@ -1595,7 +1607,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         // 归入 flip: 族（与 fling/settle/commit/reset 同前缀）：用户报「进入播放页动画卡顿」，
         // 下次日志里这两行的时间戳就是动画区间，直接与 `frame ... | workspace` 的
         // 慢帧数/最慢帧对齐，不必再靠「哪个窗口慢」反推。
-        // ⚠ 首行必须**同时**出现在同一份日志里（见上面注释：只有 start 没有 end = 回归）。
+        // 首行必须**同时**出现在同一份日志里（见上面注释：只有 start 没有 end = 回归）。
         RuntimeLog.log(
             "flip: enter start dur=${com.guanlan.compare.navigation.PredictiveBackMotion.ENTER_DURATION_MS}ms",
         )
@@ -1603,7 +1615,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             duration = com.guanlan.compare.navigation.PredictiveBackMotion.ENTER_DURATION_MS
             interpolator = com.guanlan.compare.navigation.PredictiveBackMotion.enterInterpolator()
             addUpdateListener { entryProgress.floatValue = it.animatedValue as Float }
-            // ⚠ Android 在 cancel 之后**仍会**调 onAnimationEnd，所以「被打断的动画」也会走到下头。
+            // Android 在 cancel 之后**仍会**调 onAnimationEnd，所以「被打断的动画」也会走到下头。
             // 用 cancelled 把两者分开：`enter end` 必须**只**代表「真的跑完了」，
             // 否则「start / end 成对」这条判断（本项目的回归探针）会被重入时的假 end 蒙过去。
             // 归位与卸图层两件事无论如何都要做（重入时调用方也会再置起点，幂等）。
@@ -1624,19 +1636,11 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     }
 
     /**
-     * 设置页的**进场**进度（1 = 整屏在右缘之外，0 = 就位）。与离场用的
-     * [settingsPredictiveProgress] 分开持有：那个由手势/提交/复位配对驱动，
-     * 复用它会让两套状态互相复位（二级页那对也是同样理由）。
-     */
-
-    /** 进场图层是否已挂（组合期只读它；浮点值只在 graphicsLayer 绘制期读）。 */
-
-    /**
      * 主题揭示动画的在飞请求（null = 无）。
      *
      * 由设置页的「深浅色模式」胶囊点击时填入**该胶囊在设置页坐标系里的中心**，
      * 交给 `ThemeRevealHost` 扩散。动画结束由宿主回调清空。
-     * 🚫 不要在别处（如工具条）复用同一个状态：揭示圆心的坐标系是**宿主自身**的，
+     * 不要在别处（如工具条）复用同一个状态：揭示圆心的坐标系是**宿主自身**的，
      * 不同宿主的坐标不能互相套用。
      */
     private var themeReveal by mutableStateOf<com.guanlan.compare.ui.theme.ThemeRevealRequest?>(null)
@@ -1649,7 +1653,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      * 是本项目已定的动画语言，设置页作为同级整屏页不该另起一条曲线。
      * 原先只靠 `AnimatedVisibility` 的默认淡入，在 4 路视频之上读起来像「突然盖上来」。
      *
-     * ⚠ 与 `openSettings()` 里那处「作废在跑的关页补间」是两件事：关页补间写的是
+     * 与 `openSettings()` 里那处「作废在跑的关页补间」是两件事：关页补间写的是
      */
     
     /** 提交动画代际：await 期间若被新手势/新提交接管，旧的待启动画作废 */
@@ -1679,10 +1683,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      */
     private var predictiveCommitAnimating = false
 
-    /**
-     * 设置页那层的同款标记。
-     */
-    private var settingsCommitAnimating = false
 
     /**
      * 页面级返回的**打断交接口**（新手势按下时调用）：把「离场进度」折算成「已完成的行程比例」。
@@ -1690,7 +1690,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      * 打断语义取自 AOSP PredictiveBack：手指落到哪、页面就从哪继续——
      * 被打断的页面**不回到 identity**，所以不会出现「上一发被取消后停在半路」的残留。
      *
-     * ⚠ 为什么必须折算而不能原样留着：`progress` 是**手势位移比例**（0→1 对应手指从右缘滑到左缘），
+     * 为什么必须折算而不能原样留着：`progress` 是**手势位移比例**（0→1 对应手指从右缘滑到左缘），
      * 而提交段已经把位移推到**整屏**（`fling` 补完量）。只留 progress 会让新手指一按住就把
      * 已飞走的页面**拽回 53.7%**——那是可见的跳变。折算成 `from` 后，新动画从「页面当前的
      * 实际位置」起步，位移连续。
@@ -1925,12 +1925,16 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     }
 
     /**
-     * 重新查询设备视频库。
-     *
      * 未授权时清空列表并返回（**不弹提示**：引导在首页的空态里）。隐藏目录查询的失败回退
      * 收在 `VideoLibraryQuery` 内部，这里不接异常。
      */
-    private fun refreshLibrary() {
+    /**
+     * 重新查询设备视频库。
+     *
+     * [showIndicator] = false 用于**后台对账**（删除成功后）：内容已经落地、行也早摘掉了，
+     * 再亮一次转圈/骨架只会让"已经删完了"看起来还没完。
+     */
+    private fun refreshLibrary(showIndicator: Boolean = true) {
         val state = VideoLibraryQuery.accessState(this)
         libraryPermissionGranted = state != VideoLibraryQuery.MediaAccess.NONE
         libraryPartialAccess = state == VideoLibraryQuery.MediaAccess.PARTIAL
@@ -1948,10 +1952,10 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         val generation = ++libraryQueryGeneration
         val indexHidden = libraryIndexHidden
         val ignoreNoMedia = libraryIgnoreNoMedia
-        // 只有手上一条都没有时才亮骨架：缓存播种已经把列表画出来了，再闪一下骨架是倒退
-        if (libraryVideos.isEmpty()) libraryLoading = true
+        // 骨架只属于**首次加载**：缓存播种已经把列表画出来了、或删空后剩下的空态，再闪骨架都是倒退
+        if (libraryVideos.isEmpty() && !libraryLoaded) libraryLoading = true
         // 转圈只在「列表已经在屏上」时有意义：首帧那档由骨架表达，两个指示器同时出不叫反馈
-        libraryRefreshing = libraryVideos.isNotEmpty()
+        libraryRefreshing = showIndicator && libraryVideos.isNotEmpty()
         // 转圈最短可见时长的起点（小库上查询只有几十毫秒，不补时长就看不见）
         val refreshStartedAt = SystemClock.elapsedRealtime()
         lifecycleScope.launch {
@@ -1965,19 +1969,26 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             ) {
                 return@launch
             }
-            // 内容真变了才升版本号（界面据此淡入）：翻开关但结果一样时不该闪一下。
-            // ⚠ 判据必须是**与顺序无关**的内容比较：缓存播种的顺序来自上次查询，而
+            // 内容真变了才升版本号（界面据此给**新增的那几行**亮一下）：翻开关但结果一样时不该亮。
+            // 判据必须是**与顺序无关**的内容比较：缓存播种的顺序来自上次查询，而
             // 「MediaStore + 文件系统扫描」合流的顺序不保证跨进程稳定 —— 用 `rows != libraryVideos`
-            // 时每次冷启动都会因顺序抖动被判成「变了」，于是每次启动都闪一下（真机 2026-10-26 报障）。
+            // 时每次冷启动都会因顺序抖动被判成「变了」，于是每次启动都亮一遍（真机 2026-10-26 报障）。
             val previous = libraryVideos
             val changed = !VideoLibraryQuery.sameContent(rows, previous)
+            val added = VideoLibraryQuery.addedUris(previous, rows)
             com.guanlan.compare.diagnostics.RuntimeLog.log(
                 "lib:refresh changed=$changed prev=${previous.size} rows=${rows.size} " +
-                    "sameSet=${rows.mapTo(HashSet()) { it.id } == previous.mapTo(HashSet()) { it.id }}",
+                    "sameSet=${rows.mapTo(HashSet()) { it.id } == previous.mapTo(HashSet()) { it.id }} " +
+                    "added=${added.size}",
             )
             libraryVideos = rows
             libraryLoaded = true
             libraryLoading = false
+            // 先落「哪几行是新的」，再升版本号：版本号是界面的触发键，它在自增时就该能读到这份集合
+            // 只在**真有新增**时覆盖：没有新增的重查**不清空**待播集合。
+            // 按"每次查询覆盖"下发时，一次紧接着的空重查会在列表页第一次组合之前把它抹掉，
+            // 冷启动于是永远不亮（真机 2026-11-02 报障，二次修复仍未解决）。
+            if (added.isNotEmpty()) libraryAddedUris = added
             if (changed) libraryContentRevision++
             // 指示器**最短可见**：内容已经落地，这里只让转圈多留一会儿，不拖慢列表。
             // 延迟后必须复核代际 —— 期间又发起一次刷新的话，转圈归新的那次管，不能被这里关掉。
@@ -2156,10 +2167,10 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     }
 
     /** 在 [parentId] 下新建收藏夹（null = 根级）。 */
-    internal fun addFavoriteFolder(title: String, parentId: Long?) {
-        if (title.isBlank()) return
-        favoriteStore.addFolder(title.trim(), parentId, System.currentTimeMillis())
+    internal fun addFavoriteFolder(title: String, parentId: Long?): Long {
+        val id = favoriteStore.addFolder(title.trim(), parentId, System.currentTimeMillis())
         favoritesRevision++
+        return id
     }
 
     /** 移动收藏项（非法目标由 `FavoriteLibrary.move` 拒绝，这里不做第二套判据）。 */
@@ -2174,6 +2185,21 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         if (ids.isEmpty()) return
         favoriteStore.remove(ids)
         favoritesRevision++
+    }
+
+    /**
+     * 失联收藏重新定位：把一条收藏的目标身份换成媒体库里现在的那份。
+     *
+     * 与改名迁移同源（都改 `targetKey`），但这条是按**条目 id** 精确改 —— 失联行的旧路径
+     * 指向早就不存在的文件，按路径是找不到它的。
+     */
+    internal fun relocateFavorite(id: Long, newKey: String, newTitle: String) {
+        if (favoriteStore.replaceTarget(id, newKey, newTitle)) {
+            favoritesRevision++
+            statusMessage = "已重新定位到「$newTitle」"
+        } else {
+            statusMessage = "这条收藏已经不在了"
+        }
     }
 
 
@@ -2196,6 +2222,11 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 refreshLibrary()
             },
             onRefresh = ::refreshLibrary,
+            // 界面把那几行亮过了 → 清空待播集合，同一批只亮一次
+            onNewRowsShown = {
+                RuntimeLog.log("lib:shown n=${libraryAddedUris.size}")
+                libraryAddedUris = emptySet()
+            },
             // 保留下来的 SAF 多选入口：授权目录之外、或临时挑两个视频不进「视频」页也能直接开对比
             onImport = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
             onRequestPermission = ::requestMediaPermissionNow,
@@ -2222,81 +2253,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         colorSpecVersion = version
         getPreferences(MODE_PRIVATE).edit().putString(COLOR_SPEC_VERSION_KEY, version.name).apply()
     }
-
-    /**
-     * 设置页的返回预测补间：提交滑出 [PredictiveBackMotion.FLING_DURATION_MS] 后关页，
-     * 取消滑回 [PredictiveBackMotion.CANCEL_DURATION_MS]。曲线与页面级同一套。
-     */
-    private fun settleSettingsPredictive(target: Float, onDone: () -> Unit = {}) {
-        val from = settingsPredictiveProgress.floatValue
-        // 每段补间带代际号：新手势/重新打开设置会 +1，旧动画的 onAnimationEnd 据此作废。
-        // 没有它就会出现「返回后立刻点设置 → 开了一下又被关掉」（真机报障的偶发没反应）：
-        // 关页那发 450ms 补间还在跑，用户这一拍重开，动画下一帧把 progress 顶回 1（页面飞走），
-        // 末尾再执行 `closeSettings()` 把刚开的设置关掉。
-        settingsSettleGeneration++
-        val generation = settingsSettleGeneration
-        settingsSettle?.cancel()
-        // 曲线取自 PredictiveBackMotion（与工作区那套同一真源）：原来这里用 slideFraction
-        // 当提交段插值器，与播放页实际用的 PathInterpolator(0.05,0.7,0.1,1) 不是一条曲线，
-        // 观感对不上——用户要求「返回预测统一用播放页返回项目页的效果」。
-        val spec = if (target >= 1f) {
-            PredictiveBackMotion.commitInterpolator()
-        } else {
-            PredictiveBackMotion.cancelInterpolator()
-        }
-        val duration = if (target >= 1f) PredictiveBackMotion.FLING_DURATION_MS
-        else PredictiveBackMotion.CANCEL_DURATION_MS
-        if (target >= 1f) settingsCommitAnimating = true
-        var cancelled = false
-        settingsSettle = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            this.duration = duration
-            interpolator = spec
-            addUpdateListener { anim ->
-                if (generation != settingsSettleGeneration) return@addUpdateListener
-                val t = anim.animatedValue as Float
-                settingsPredictiveProgress.floatValue = from + (target - from) * t
-                if (target >= 1f) settingsPredictiveFling.floatValue = t
-            }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationCancel(animation: android.animation.Animator) {
-                    cancelled = true
-                    // 取消当场就把两个量归零：scrim 的渲染条件是「进度或 fling > 0」，
-                    // 等 onAnimationEnd 收尾会留下一段黑罩（这条门抓的就是这个窗口）。
-                    settingsPredictiveProgress.floatValue = 0f
-                    settingsPredictiveFling.floatValue = 0f
-                }
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    // ⚠ 标记清零必须在代际号检查**之前**：代际不匹配时直接 return 会把标记永久留在
-                    // 「提交中」，此后新手势全被吞掉（设置页返回再也进不去）。它描述的是
-                    // 「本动画是否还在跑」，与代际无关。
-                    if (target >= 1f) settingsCommitAnimating = false
-                    if (cancelled) {
-                        // 提交被接管：页面没关，**必须把两个量都归零**。
-                        // 只靠「覆盖层 onDispose 复位」不够——它要等 AnimatedVisibility 的淡出跑完，
-                        // 而 scrim 的渲染条件正是 `settingsProgress > 0 || settingsFling > 0`，
-                        // 中间这段窗口黑罩就留在屏幕上（用户报「设置页返回后还是变暗」）。
-                        // 与页面级 settlePredictiveBack 的取消分支同口径。
-                        // ⚠ 归零必须写在这里：原先靠「设置覆盖层 onDispose」兜底，
-                        // 覆盖层改成内容目的地后那条路没了 —— 少了这两行，被接管的那一发
-                        // 会把进度/fling 留在半路，scrim 黑罩就挂在屏上（门抓到的就是这个）。
-                        settingsPredictiveProgress.floatValue = 0f
-                        settingsPredictiveFling.floatValue = 0f
-                        return
-                    }
-                    if (generation != settingsSettleGeneration) return
-                    settingsPredictiveProgress.floatValue = target
-                    settingsPredictiveFling.floatValue = if (target >= 1f) 1f else 0f
-                    // 复位不在这里：见 closeSettings 的注释，改由覆盖层离组时统一做
-                    if (target >= 1f) onDone()
-                }
-            })
-            start()
-        }
-    }
-
-    /** 设置页补间动画句柄与代际号（见 [settleSettingsPredictive] 的竞态注释）。 */
-    private var settingsSettle: android.animation.ValueAnimator? = null
-    private var settingsSettleGeneration = 0
 
     /**
      * 返回预测进度补间到端点后再执行 onDone（提交滑出 180ms / 取消滑回 240ms）。
@@ -2336,7 +2292,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 duration = PredictiveBackMotion.FLING_DURATION_MS
                 interpolator = PredictiveBackMotion.commitInterpolator()
                 addUpdateListener {
-                    // ⚠ 代际号守卫：与取消段对称。没有它时「提交动画被新一轮接管」会继续
+                    // 代际号守卫：与取消段对称。没有它时「提交动画被新一轮接管」会继续
                     // 按旧的 from/target 写 progress —— 用户「返回项目库后立即点视频」，
                     // 换页已发生、这发动画还在推旧页位移，表现为「点了没反应 / 页面卡一下」。
                     if (generation != settleGeneration) return@addUpdateListener
@@ -2350,7 +2306,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 addListener(object : android.animation.AnimatorListenerAdapter() {
                     override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
                     override fun onAnimationEnd(animation: android.animation.Animator) {
-                        // ⚠ 标记必须在**两条路径**都清：只清正常结束那条，会让标记在取消后永久为真
+                        // 标记必须在**两条路径**都清：只清正常结束那条，会让标记在取消后永久为真
                         // （已退役的 `*CommitInFlight` 正是死在这个形态上）
                         predictiveCommitAnimating = false
                         if (cancelled) {
@@ -2418,7 +2374,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
                 override fun onAnimationEnd(animation: android.animation.Animator) {
-                    // ⚠ 这里**刻意不清零**（与提交段相反，别按「统一口径」改掉）：
+                    // 这里**刻意不清零**（与提交段相反，别按「统一口径」改掉）：
                     // 本动画是**滑回段**（from → target < from），被取消只可能是「新手势接管」，
                     // 而 `pageInterruptStart()` 会**先读当前值**再从那里续上（打断语义）。
                     // 清零会让进度从半路（如 0.3）瞬间跳到 0 = 一次可见的回弹。
@@ -2470,7 +2426,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     }
     private var seekResumePendingAtMs = 0L
     internal val readySourcesRequiredForPlay: Set<String>
-        // ⚠ 必须先减**停用槽**（隐藏 + 已删除）再减降级路：隐藏路已被 stop()，
+        // 必须先减**停用槽**（隐藏 + 已删除）再减降级路：隐藏路已被 stop()，
         // 它的 readyStates 恒不为 true，留在集合里会让「等待所有视频准备完成」永不满足
         // （真机复现：隐藏一路后整个播放页按播放无反应）。降级路的 ifEmpty 兜底沿用原语义。
         get() = activeSourceIds.minus(degradedSources).ifEmpty { activeSourceIds }
@@ -2602,6 +2558,224 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         loadVideos(videos)
     }
 
+    // ── 真实文件的两个写操作（删除 / 改名） ──────────────────────────────
+    // 待确认的目标：系统弹窗是**异步**的，回到这里时只知道"用户点了允许/取消"，
+    // 不知道对象是谁 —— 所以要在发起前把它记下来，回调里再取用（取完立刻清空）。
+    private var stagedDeletionAwaitingSystemDialog: StagedVideoDeletion? = null
+    private var pendingRename: Pair<LibraryVideo, String>? = null
+
+    /**
+     * 删除：**先过系统确认弹窗**（用户 2026-10 拍板），不在 App 里再叠一层确认。
+     *
+     * API 30+ 走 `MediaStore.createDeleteRequest`（系统弹窗，用户可取消）；
+     * API 29 没有这套 API，直接删 —— 删别人的文件会抛 `RecoverableSecurityException`，
+     * 那就退化成"请在系统相册里删"的提示，不假装成功。
+     */
+    /**
+     * 删除视频。应用内已经用 M3 确认框问过一次了（[com.guanlan.compare.feature.home.DeleteVideosDialog]）。
+     *
+     * 分档（用户 2026-10-30 定「删除 UI 用 MD3 样式」）：
+     * - 有「所有文件访问」→ **直接删**，不再弹系统确认框（否则会连着问两次，后一次还是系统脸）；
+     * - 没有该权限（Android 11+）→ 回退到系统删除请求，这一次确认躲不掉；
+     * - Android 10 没有那个 API → 直接删。
+     */
+    /**
+     * 一批「已确认、还没真删」的视频。**乐观移除 + 可撤销窗口**（用户 2026-11-04 拍板「乙」）。
+     *
+     * 旧链路是「删文件 → 重查整个库 → 列表才换」，中间两段异步全程不反馈，真机上读成
+     * 「点了删除没反应」。现在：确认后立刻把行摘掉 → 底部给一条「已删除 N 个视频 · 撤销」 →
+     * 窗口（[UndoPlaceholderWindowMs]，与会话删除同一个 3.5s 口径）过后才动文件 →
+     * 删成功后只做**静默对账**（不亮转圈，用户刚删完不该再看一次加载）。
+     */
+    private class StagedVideoDeletion(val entries: List<Pair<Int, LibraryVideo>>) {
+        var commitJob: Job? = null
+    }
+
+    private var stagedVideoDeletion: StagedVideoDeletion? = null
+    private var videoDeleteNoticeToken = 0L
+
+    /** 界面据它显示「已删除 N 个视频 · 撤销」；置空即收起提示。 */
+    internal var videoDeleteNotice by mutableStateOf<VideoDeleteNotice?>(null)
+
+    private fun requestDeleteVideos(videos: List<LibraryVideo>) {
+        if (videos.isEmpty()) return
+        if (libraryPartialAccess) {
+            statusMessage = "当前只授权了部分视频，无法删除"
+            return
+        }
+        // 上一批还在撤销窗口里：先让它落地，避免两批共用一个窗口（撤销只会还原一批）
+        commitStagedVideoDeletion()
+        val uris = videos.map { it.uri }.toSet()
+        val entries = libraryVideos.withIndex()
+            .filter { it.value.uri in uris }
+            .map { it.index to it.value }
+        if (entries.isEmpty()) return
+        libraryVideos = withoutUris(libraryVideos, uris)
+        if (libraryAddedUris.isNotEmpty()) {
+            libraryAddedUris = libraryAddedUris - uris.map { it.toString() }.toSet()
+        }
+        val staged = StagedVideoDeletion(entries)
+        stagedVideoDeletion = staged
+        videoDeleteNoticeToken += 1
+        videoDeleteNotice = VideoDeleteNotice(count = entries.size, token = videoDeleteNoticeToken)
+        RuntimeLog.log(
+            "lib:delete-staged n=${entries.size} token=$videoDeleteNoticeToken",
+        )
+        staged.commitJob = lifecycleScope.launch {
+            delay(UndoPlaceholderWindowMs)
+            // 期间可能被撤销或换成新的一批：只有"还是我"才提交
+            if (stagedVideoDeletion === staged) commitStagedVideoDeletion()
+        }
+    }
+
+    /** 撤销窗口到点（或用户又发起一批）：把这批真删掉。 */
+    private fun commitStagedVideoDeletion() {
+        val staged = stagedVideoDeletion ?: return
+        stagedVideoDeletion = null
+        staged.commitJob?.cancel()
+        videoDeleteNotice = null
+        RuntimeLog.log("lib:delete-commit n=${staged.entries.size}")
+        performVideoDeletion(staged)
+    }
+
+    /** 用户点了「撤销」：窗口内不碰文件，把行按原位插回。 */
+    internal fun undoStagedVideoDeletion() {
+        val staged = stagedVideoDeletion ?: return
+        stagedVideoDeletion = null
+        staged.commitJob?.cancel()
+        videoDeleteNotice = null
+        libraryVideos = restoreVideoRows(libraryVideos, staged.entries)
+        RuntimeLog.log("lib:delete-undone n=${staged.entries.size}")
+    }
+
+    /**
+     * 真删这一批，按权限分档（用户 2026-10-30 定「删除 UI 用 MD3 样式」）：
+     * - 有「所有文件访问」→ 直接删，不再弹系统确认框（否则会连着问两次，后一次还是系统脸）；
+     * - 没有该权限（Android 11+）→ 回退到系统删除请求，这一次确认躲不掉；
+     * - Android 10 没有那个 API → 直接删。
+     */
+    private fun performVideoDeletion(staged: StagedVideoDeletion) {
+        val uris = staged.entries.map { it.second.uri }
+        if (AllFilesAccess.isGranted(this) || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            deleteVideosWithoutPrompt(staged)
+        } else {
+            stagedDeletionAwaitingSystemDialog = staged
+            val request = MediaStore.createDeleteRequest(contentResolver, uris)
+            deleteVideosLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+        }
+    }
+
+    /**
+     * 直接删（应用内已确认过）。
+     *
+     * 失败或被系统拦下时把行**插回原位**并给出可执行的下一步 —— 行已经在确认那一刻从列表上
+     * 消失了，这里不还原就是"凭空少了一条"。
+     */
+    private fun deleteVideosWithoutPrompt(staged: StagedVideoDeletion) {
+        val uris = staged.entries.map { it.second.uri }
+        lifecycleScope.launch {
+            val removed = withContext(Dispatchers.IO) {
+                runCatching { VideoFileEditor.delete(contentResolver, uris) }
+            }
+            removed.fold(
+                onSuccess = { count ->
+                    if (count > 0) {
+                        // 静默对账：行早就摘掉了，转圈只会让"已删完"看起来还没完
+                        refreshLibrary(showIndicator = false)
+                    } else {
+                        libraryVideos = restoreVideoRows(libraryVideos, staged.entries)
+                        statusMessage = "没有删掉任何视频，可能需要在系统相册里删除"
+                    }
+                },
+                onFailure = { error ->
+                    crashReporter.record("media:delete-failed ${error.javaClass.simpleName}")
+                    libraryVideos = restoreVideoRows(libraryVideos, staged.entries)
+                    statusMessage = "删除失败，请在系统相册里删除"
+                },
+            )
+        }
+    }
+
+    private val deleteVideosLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            val staged = stagedDeletionAwaitingSystemDialog
+            stagedDeletionAwaitingSystemDialog = null
+            if (staged == null) return@registerForActivityResult
+            if (result.resultCode == android.app.Activity.RESULT_OK) {
+                // 系统已经删完了：行早就摘掉，这里只对账，不再亮转圈
+                refreshLibrary(showIndicator = false)
+            } else {
+                // 系统框被取消：行已经乐观移除了，按原位还原，别让列表凭空少一条
+                libraryVideos = restoreVideoRows(libraryVideos, staged.entries)
+                RuntimeLog.log("lib:delete-cancelled n=${staged.entries.size}")
+            }
+        }
+
+    /**
+     * 改名：先改**真实文件名**（用户拍板不用本地别名），再迁移按路径存身份的收藏。
+     *
+     * 30+ 先要一次写权限（`createWriteRequest`，系统弹窗）；同一次授权在应用下次重启前都有效，
+     * 所以不是每次改名都弹窗。
+     */
+    private fun requestRenameVideo(video: LibraryVideo, newBaseName: String) {
+        if (libraryPartialAccess) {
+            statusMessage = "当前只授权了部分视频，无法改名"
+            return
+        }
+        val newDisplayName = newBaseName + VideoNameRules.extensionOf(video.displayName)
+        if (newDisplayName == video.displayName) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            pendingRename = video to newDisplayName
+            val request = MediaStore.createWriteRequest(contentResolver, listOf(video.uri))
+            renameVideoLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+        } else {
+            performRename(video, newDisplayName)
+        }
+    }
+
+    private val renameVideoLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            val pending = pendingRename
+            pendingRename = null
+            if (result.resultCode == android.app.Activity.RESULT_OK && pending != null) {
+                performRename(pending.first, pending.second)
+            }
+        }
+
+    private fun performRename(video: LibraryVideo, newDisplayName: String) {
+        lifecycleScope.launch {
+            val changed = withContext(Dispatchers.IO) {
+                runCatching { VideoFileEditor.rename(contentResolver, video.uri, newDisplayName) }
+            }
+            changed.fold(
+                onSuccess = { ok ->
+                    if (!ok) {
+                        statusMessage = "改名没有生效：这条记录已经不在了"
+                        return@launch
+                    }
+                    // 收藏按**绝对路径**存身份，改名换的正是路径 → 不同步迁移就会变成一条点不开的收藏。
+                    // 会话 / 最近播放 / 缩略图缓存存的是 URI，改名不动 URI，故不用管。
+                    val oldKey = favoriteKeyOf(video)
+                    val newKey = video.filePath
+                        ?.let { path ->
+                            val dir = path.substringBeforeLast('/', "")
+                            if (dir.isEmpty()) newDisplayName else "$dir/$newDisplayName"
+                        }
+                        ?: oldKey
+                    if (newKey != oldKey && favoriteStore.retarget(oldKey, newKey, newDisplayName)) {
+                        favoritesRevision++
+                    }
+                    statusMessage = "已改名为「$newDisplayName」"
+                    refreshLibrary()
+                },
+                onFailure = { error ->
+                    crashReporter.record("media:rename-failed ${error.javaClass.simpleName}")
+                    statusMessage = "改名没有成功：系统没有允许这次修改"
+                },
+            )
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 导航栏完全透明：auto 模式浅色主题会给手势条区垫白色 scrim，形成底部白边
@@ -2682,7 +2856,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         libraryPartialAccess = VideoLibraryQuery.accessState(this) == VideoLibraryQuery.MediaAccess.PARTIAL
         // 冷启动**播种**：先把上次查到的列表喂给界面，首帧就是内容而不是空态（真机报障
         //「进 App 先闪一下空态」的根因）。参考实现同款做法，时序见 `LibraryVideoCache` 的 KDoc。
-        // ⚠ 真正的新鲜度仍由 onResume 的 `syncMediaPermission` → `refreshLibrary` 负责：
+        // 真正的新鲜度仍由 onResume 的 `syncMediaPermission` → `refreshLibrary` 负责：
         // 播种只管「第一眼不空」，不是缓存优先、不再查。
         // 日志开关**跨重启保留**：启动期问题（冷启动闪一下）只在进程起来那几百毫秒内发生，
         // 必须在这里先把上次的选择恢复回来，否则那几行永远采不到。
@@ -2834,7 +3008,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 // 为什么放这里而不是面板/检查页里：面板在 AnimatedVisibility 内，收起即离开组合，
                 // 本地计时会让「已点删除」在窗口内静默失效（用户看不到行、却也没删成）；这里是整个
                 // 主题作用域内常驻的层级。撤销＝把该项从 pending 里摘掉 → 键变化 → 协程取消（不再落地）。
-                // ⚠ 必须 `key(identityHashCode(项))`：同参数的两条若用值做键会撞键，且不 key 的话
+                // 必须 `key(identityHashCode(项))`：同参数的两条若用值做键会撞键，且不 key 的话
                 // 列表增删会让「位置」把协程错配到另一条上。
                 pendingLoopDeletes.forEach { loop ->
                     androidx.compose.runtime.key(System.identityHashCode(loop)) {
@@ -2882,7 +3056,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 }
                 // 区间录制离场收尾：动画跑完才清草稿。
                 // **顺序是本条的全部意义**——离场期间（EXITING）草稿必须原样保留，
-                // 卡片顶部那条 A→当前 进度带才有值可淡出、胶囊也才有旧宽度可收回。
+                // 卡片顶部那条 A→当前进度带才有值可淡出、胶囊也才有旧宽度可收回。
                 // 若改成点 X 时直接清草稿，进度带会先塌成零宽再消失（视觉上是抽一下），
                 // 这就是用户要求「点击确认后也需要动画离场」要挡住的形态。
                 androidx.compose.runtime.LaunchedEffect(loopRecordPhase) {
@@ -2917,7 +3091,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 // ── 进入动画（照参考实现 `LyraVoid/FolkPatch` 的 NavTransitions.kt）──
                 // 进入非底栏路由：子页 `slideInHorizontally(initialOffsetX = { it })`（从右缘整屏滑入）。
                 //
-                // ⚠ 这里**只负责回项目库时的复位**，起动画是 `beginEntryAnimation()` 一个人的事。
+                // 这里**只负责回项目库时的复位**，起动画是 `beginEntryAnimation()` 一个人的事。
                 // 原先这里也起一份动画（`ValueAnimator` + 自己的 `addUpdateListener`），而
                 // `loadVideos` 那边为了「不闪一帧」改成同拍置位之后，**两处都会起动画**：
                 // 真机日志 `flip: enter start` 4 次 / `enter end` 2 次 —— 第二个动画在
@@ -2952,7 +3126,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         // 必须排在 `else -> finish()` 之前 —— 漏了这枚分支按返回会**直接退出 App**。
                         appDestination == AppDestination.PLAYER -> closeSingleVideo()
                         appDestination == AppDestination.COMPARE -> {
-                            // ⚠ 顺序：**先落目的地 → 立刻发转向请求 → 再干别的活**。
+                            // 顺序：**先落目的地 → 立刻发转向请求 → 再干别的活**。
                             // `applyOrientation()` 按 `appDestination == PROJECTS` 决定要不要强制竖屏，
                             // 所以必须排在赋值之后；但它又必须排在 `pauseAll()`/`saveSession()` **之前**。
                             // 真机日志实测这段顺序的代价（`flip: commit` → `activity:configChange`）：
@@ -2994,11 +3168,11 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                     if (appDestination == AppDestination.PLAYER) closeSingleVideo()
                 }
                 // 项目库根层不拦截（enabled=false）：否则系统 back-to-home 动画被吃掉
-                // ⚠ 必须叠加 !settingsOpen：设置页是**顶层覆盖层**，不是 AppDestination。
+                // 必须叠加 !settingsOpen：设置页是**顶层覆盖层**，不是 AppDestination。
                 // 不拦的话系统返回手势会命中这个页面级预测返回 → 底下的对比页被翻走
                 // （设置页还盖在上面），落地后用户看到的是「返回把播放器关了、设置还在」。
                 PredictiveBackHandler(
-                    // ⚠ 也必须叠加 !录制会话语义：录制中按返回是「放弃本次录制」，
+                    // 也必须叠加 !录制会话语义：录制中按返回是「放弃本次录制」，
                     // 不能让页面级预测返回把整页翻走（三键刚滑入就被整页飞出去，观感是崩的）
                     enabled = predictiveBackEnabled && !controlDrawerOpen && !settingsOpen &&
                         !LoopRecordingPolicy.isSessionActive(loopRecordPhase) &&
@@ -3027,16 +3201,16 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         }
                     } catch (e: java.util.concurrent.CancellationException) {
                         // 手势取消：滑回原位，不导航不存盘。
-                        // ⚠ 不再需要 `if (!commitInFlight)` 守卫：本发若已提交，说明 collect 段早已
+                        // 不再需要 `if (!commitInFlight)` 守卫：本发若已提交，说明 collect 段早已
                         // 结束、协程不会停在这里；能走到这条 catch 的一定是「本发被新手指打断」。
                         // 旧写法把「上一发」的提交状态留给「这一发」判断，标志一旦没被清掉就永久为真
                         // → 此后再也不滑回 → progress 卡在半路（用户报的连续快滑循环 + 返回后变暗）。
                         settlePredictiveBack(0f)
                     }
                 }
-                // 关掉「返回预测」开关时，设置页那层的返回走这条普通路径（预测手势回调是关的，
-                // 而页面级 BackHandler 又因 !settingsOpen 让位——没有这条，按返回会直接退出应用）
-                BackHandler(enabled = settingsOpen && !predictiveBackEnabled) { closeSettings() }
+                // 设置首页（分组列表）**不拦截返回**：它和别的底栏项同级，按返回应当直接回桌面
+                // （系统自带的 back-to-home 动画才有机会播）。原先靠这条 BackHandler 与设置页根层的
+                // PredictiveBackHandler 关页 → 用户报「设置首页回不到桌面」（真机 2026-10-28）。
                 // 会话列表：首帧同步读一次（没有旧值可显示），之后每次刷新都走 IO 线程。
                 // 原来写作 remember(sessionRevision) { sessionStore.loadAll() } —— 在合成期读盘：
                 // saveSession() 的 sessionRevision++ 正好落在返回项目库那一帧，主线程卡 223ms
@@ -3088,6 +3262,33 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                     onOpenSettings = ::openSettings,
                     settingsOpen = settingsOpen,
                     onCloseSettings = ::closeSettings,
+                    // 范围页作为「设置页之上的一层」交给首页的容器渲染：
+                    // 底页（设置页）、压暗、离场变换、底栏采样因此都在同一个宿主里。
+                    folderScope = folderScopeSheet?.let { kind ->
+                        androidx.compose.runtime.remember(
+                            kind, libraryVideos, libraryScopeIncluded, libraryScopeExcluded,
+                        ) {
+                            com.guanlan.compare.feature.home.FolderScopeRequest(
+                                kind = kind,
+                                // 列**全量**目录（含已被排除的）：传过滤后的会形成死角 ——
+                                // 排除了就再也看不见，也就点不回来
+                                videos = libraryVideos,
+                                selected = if (kind == FolderScopeKind.INCLUDED) {
+                                    libraryScopeIncluded
+                                } else {
+                                    libraryScopeExcluded
+                                },
+                                onSelectionChange = { paths ->
+                                    if (kind == FolderScopeKind.INCLUDED) {
+                                        persistLibraryScopeIncluded(paths)
+                                    } else {
+                                        persistLibraryScopeExcluded(paths)
+                                    }
+                                },
+                            )
+                        }
+                    },
+                    onDismissFolderScope = { folderScopeSheet = null },
                     // 设置页作为**首页内容区的目的地**渲染（用户要求：转过去显示底栏，
                     // 不是独立界面）。放在这里而不是顶层覆盖层：底栏与它天然共存，
                     // 也不会有"覆盖层底部让出一个栏高、缝里透出首页内容"那个问题。
@@ -3113,7 +3314,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                             },
                         ) {
                     SettingsScreen(
-                                            onCloseSettings = ::closeSettings,
                                             // 用**首页那一个**宿主 state：设置页不再自建（否则两页提示差一个底栏）
                                             snackbarHostState = homeSnackbarHostState,
                                             // 与首页同一个判据函数：两处提示高度必须一致
@@ -3181,7 +3381,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                                             crashReportTargetPath = crashReportTargetPath(),
                                             exportFeedback = exportFeedback,
                                             onDismissExportFeedback = { exportFeedback = null },
-                                            onDismiss = { closeSettings() },
                                         )
                         }
                         }
@@ -3202,6 +3401,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         loading = libraryLoading,
                         refreshing = libraryRefreshing,
                         contentRevision = libraryContentRevision,
+                        addedUris = libraryAddedUris,
                         viewMode = libraryViewMode,
                         folderViewMode = libraryFolderViewMode,
                         contentMode = libraryContentMode,
@@ -3225,7 +3425,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                     onStartComparison = { videos ->
                         // 长按选择 → 开始对比：先记最近播放（写盘之后再进对比页，顺序不影响正确性，
                         // 但先记能保证「进了对比页再返回」时首页那份列表已经能重读到），再走既有的 loadVideos。
-                        // ⚠ 不在这里补 takePersistableUriPermission：MediaStore 的 URI 本来就取不到
+                        // 不在这里补 takePersistableUriPermission：MediaStore 的 URI 本来就取不到
                         // 持久授权（那是 SAF 的能力），补一次只会拿到 no-op 或异常。
                         // 路数上下限（2~4）已由选择栏保证，与 VideoSelection.limitForComparison 同源。
                         recordRecentVideos(videos)
@@ -3246,8 +3446,14 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         onOpenVideo = { video ->
                             openSingleVideo(PlayerRequest(uri = video.uri, title = video.displayName))
                         },
+                        onRelocate = { id, key, title -> relocateFavorite(id, key, title) },
                     ),
                     onFavoriteVideos = ::addFavoriteVideos,
+                    onDeleteVideos = ::requestDeleteVideos,
+                    onRenameVideo = ::requestRenameVideo,
+                    // 「已删除 N 个视频 · 撤销」：撤销窗口开着时给出这条提示，宿主置空即收起
+                    videoDeleteNotice = videoDeleteNotice,
+                    onUndoVideoDelete = ::undoStagedVideoDeletion,
                 )
                 }
                 // 底层暗化 scrim（参考图：露出的前页较暗）：盖在项目库上、对比页下，
@@ -3343,7 +3549,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         // 与格位在此分离——列表顺序是「画在哪」，id/player/角色是「是谁」。
                         // 这样渲染层与各消费点（偏移/音量/标记/循环按 id 取）无需感知排序。
                         //
-                        // ⚠ 编号只数**画面路**（隐藏与已删除的不占号）：先滤掉停用槽再写
+                        // 编号只数**画面路**（隐藏与已删除的不占号）：先滤掉停用槽再写
                         // displayNumber。若把隐藏路也算进编号，恢复后会跳号。
                         videos = VideoDisplayOrder
                             .normalize(displayOrder, selectedUris.size)
@@ -3479,7 +3685,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                              markers = markers,
                              loopStartMs = activeLoopRange?.startMs ?: -1L,
                              loopEndMs = activeLoopRange?.endMs ?: -1L,
-                             // 录制相位 + **未 gate 的草稿**：卡片顶部那条 A→当前 进度带
+                             // 录制相位 + **未 gate 的草稿**：卡片顶部那条 A→当前进度带
                              // 在离场期间（EXITING）还要读草稿值做淡出，所以这里不能像面板那样
                              // 把草稿收成 -1——那样进度带会先塌掉再淡出。可见性由相位单独判定。
                              loopRecordPhase = loopRecordPhase,
@@ -3659,7 +3865,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         // 反馈由可视元素承担：进度带淡出 + A-B 高亮立刻出现在各条进度条上。
                         onLoopRecordCommit = {
                             if (LoopRecordingPolicy.canCommit(loopDraftStartMs, loopDraftEndMs)) {
-                                // ⚠ 先取下标再赋值：`loopRanges` 一旦重新赋值，`loopRanges.size` 就变成新长度
+                                // 先取下标再赋值：`loopRanges` 一旦重新赋值，`loopRanges.size` 就变成新长度
                                 val newIndex = loopRanges.size
                                 loopRanges = loopRanges + LoopRange(loopDraftStartMs, loopDraftEndMs)
                                 activeLoopIndex = newIndex
@@ -3771,67 +3977,9 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         onSeekMarker = ::moveInspectionPosition,
                       )
                 }
-                // ── 设置整屏页（顶层覆盖层）─────────────────────────────────────
-                // 为什么盖在最外层而不是进了 AppDestination：设置页没有视频表面可飞，
-                // 插进 flip/预测返回的状态机会让「离场页缩 0.9 + 右移」作用在一张纯设置页上；
-                // 覆盖层则保证项目库/播放器**全程留在组合里**（PlayerView 表面不搬迁 → 不黑帧）。
-                // 打开时暂停全部播放器、关闭时恢复（整屏后视频不可见，继续播只耗解码与电）。
-                // 设置页的底层暗化：设置页是「盖在最上面的整页覆盖层」，
-                // 与工作区→项目库、工作区→检查页一样，离场时底层要被压暗
-                // （不放 scrim 时设置页飞走、底下的播放器/项目库是全亮的，比原生返回预览亮一档）。
-                // 只在预测返回进行中画（与工作区 `predictiveFlipOn` 同一语义）：
-                // 平常打开设置页时它是整屏不透明页，垫一层黑影没有意义，还会在淡入期压暗底层。
-                //
-                // ⚠ 必须叠 `settingsOpen`：这一层是**独立于设置页之外**画的（AnimatedVisibility
-                // 消失后它照样在），只要进度被哪条路径留在 (0,1) 就会**永久压暗底下的播放器**——
-                // 用户报的「设置页返回后还是变暗」。设置页开着时它被整屏页盖住、本来也看不见，
-                // 所以这个门不会误伤任何可见状态；关页后则彻底杜绝残留黑罩。
-                if (settingsOpen &&
-                    (settingsPredictiveProgress.floatValue > 0f || settingsPredictiveFling.floatValue > 0f)
-                ) {
-                    Box(
-                        Modifier.fillMaxSize().graphicsLayer {
-                            alpha = com.guanlan.compare.navigation.PredictiveBackMotion
-                                .backgroundScrimAlpha(
-                                    com.guanlan.compare.navigation.PredictiveBackMotion.mergedProgress(
-                                        settingsPredictiveProgress.floatValue, settingsPredictiveFling.floatValue,
-                                    )
-                                )
-                        }.background(androidx.compose.ui.graphics.Color.Black),
-                    )
-                }
-
-                // ⚠ 必须画在**设置覆盖层之后**（同级、且在后）：范围页是整页 Surface，
-                // 不再是 ModalBottomSheet（弹层自带独立窗口、永远在最上）。
-                // 放在设置页之前会被设置页整页盖住 —— 表现就是"点显示范围/管理文件夹没反应"。
-                        folderScopeSheet?.let { kind ->
-                            FolderScopePage(
-                                kind = kind,
-                                predictiveBackEnabled = predictiveBackEnabled,
-                                // 与设置页同一份底栏让位口径：不然这一页会把底栏整条盖住
-                                contentBottomInset = if (bottomBarStyle.isGlass) {
-                                    com.guanlan.compare.ui.glass.FloatingBarReserve
-                                } else {
-                                    com.guanlan.compare.ui.glass.BottomBarHeight
-                                },
-                                // 面板要列**全量**目录（含已被排除的）：传过滤后的会形成死角 ——
-                                // 排除了就再也看不见，也就点不回来
-                                videos = libraryVideos,
-                                selected = if (kind == FolderScopeKind.INCLUDED) {
-                                    libraryScopeIncluded
-                                } else {
-                                    libraryScopeExcluded
-                                },
-                                onSelectionChange = { paths ->
-                                    if (kind == FolderScopeKind.INCLUDED) {
-                                        persistLibraryScopeIncluded(paths)
-                                    } else {
-                                        persistLibraryScopeExcluded(paths)
-                                    }
-                                },
-                                onDismiss = { folderScopeSheet = null },
-                            )
-                        }
+                // 设置页是**首页内容区的目的地**（不是 Activity 级覆盖层）：
+                // 它连同「按下返回回桌面」的语义一起收在 HomeScreen 的容器里，
+                // 这里不再画独立的 scrim，也不再持有它的预测返回进度（那套状态已无写入方）。
             }
         }
     }
@@ -3861,7 +4009,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     override fun onStop() {
         super.onStop()
         // 退到后台/被杀前保存当前每路位置，「回到上次播放状态」下次恢复用。
-        // ⚠ 判据是**比较工作台**而不是「正好是工作区」：检查页用的是同一批播放器与同一个会话，
+        // 判据是**比较工作台**而不是「正好是工作区」：检查页用的是同一批播放器与同一个会话，
         // 在检查页退到后台同样必须存盘（原先写 `== COMPARE`，在检查页退后台等于不存 —— 真缺陷）。
         if (appDestination.isCompareWorkbench) saveSession()
         // 播放页同理（R19 起它会继续在后台播，进程被回收时不存就丢进度）
@@ -3969,7 +4117,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         /**
          * 会话恢复用的起始位置（逻辑位 + 各路偏移 + 独立路位置）。
          *
-         * ⚠ 为什么必须**传进来**而不是恢复完再 seek：`setMediaItem(item, pos)` 的 pos 只能在
+         * 为什么必须**传进来**而不是恢复完再 seek：`setMediaItem(item, pos)` 的 pos 只能在
          * prepare 之前给。而恢复链原本的顺序是「loadVideos → 恢复 offsets/detached → 事后 seek」，
          * 于是 setMediaItem 那一刻 offsets 还是空的、独立路标记也还没恢复 —— 算出来的位置全错
          * （同步路缺偏移、独立路被当成同步路），用户看到的就是「先从头跳一下」。
@@ -3998,7 +4146,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         displayOrder.clear()
         videoNames.clear()
         // 槽位状态重置：隐藏是临时态（新会话一律可见）。
-        // ⚠ `removedSlots` **只在新建会话时清空**：恢复链必须在 loadVideos **之前**就设好它
+        // `removedSlots` **只在新建会话时清空**：恢复链必须在 loadVideos **之前**就设好它
         // （否则已删除的路会被当成活跃路加载一轮），故恢复流程（`isRestoringSession`）下不能清。
         hiddenSlots.value = emptySet()
         if (!isRestoringSession) removedSlots.value = emptySet()
@@ -4101,7 +4249,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 mediaPreparationPending = false
                 statusMessage = "没有可在当前设备上正确解码的视频"
             }
-            // ⚠ 恢复链的参数必须在这里就位，且**早于下面的 setMediaItem**：
+            // 恢复链的参数必须在这里就位，且**早于下面的 setMediaItem**：
             // 偏移决定同步路的起播位置、独立路标记决定它用自己的位置还是逻辑位。
             // 原来这两样都在 loadVideos 返回之后才恢复 → setMediaItem 拿到的是错值。
             val restoreLogicalPos = restore?.logicalPositionMs
@@ -4290,7 +4438,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 val tickNowMs = SystemClock.elapsedRealtime()
                 if (tickNowMs - lastTelemetryUpdateAtMs >= TELEMETRY_UPDATE_INTERVAL_MS) {
                     lastTelemetryUpdateAtMs = tickNowMs
-                    // ⚠ 必须用 activeIdentities 配对取**身份号**：activePlayers 的序号是「活跃序号」，
+                    // 必须用 activeIdentities 配对取**身份号**：activePlayers 的序号是「活跃序号」，
                     // 隐藏中间一路后两者不再相等（用序号当身份会把遥测写到别的路上）。
                     activePlayers.zip(activeIdentities).forEach { (player, identity) ->
                     val sourceId = "video-$identity"
@@ -4383,11 +4531,11 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         // 归因读数降频：每 4 拍（约 10s）一次就够看趋势，而 Debug.getMemoryInfo
                         // 读 /proc/self/smaps 很慢，每 2.5s 一次是纯浪费。
                         //
-                        // ⚠ 整行必须到 IO 线程去算：它是一个**纯诊断字符串**，没有任何东西等它。
+                        // 整行必须到 IO 线程去算：它是一个**纯诊断字符串**，没有任何东西等它。
                         // 主线程采样里它的命中形态是 `memoryAttributionLine ⟸
                         // MainActivity.access$memoryAttributionLine ⟸
                         // MainActivity$startPositionUpdates$1.invokeSuspend`（占 8~9%）。
-                        // ⚠ 别把它说成「每个 124ms 重帧的元凶」——实测 `mem` 行前的主线程空洞只有
+                        // 别把它说成「每个 124ms 重帧的元凶」——实测 `mem` 行前的主线程空洞只有
                         // 42~44ms，落在 124ms 帧之内但只占其中一部分（同一窗里还有 pv: factory、
                         // buffer:start 等）。它是被证实的一段，不是全部。
                         if (hhNow - lastMemoryAttributionMs >= 10_000L) {
@@ -4427,7 +4575,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 val activeLoop = activeLoopRange
                 // 目标失效（身份在本会话里不存在，如新会话路数变少）一律按**整体**处理：
                 // 与界面同一条判据（ControlDrawerPanel 那边查不到即显示「整体」）。
-                // ⚠ 曾只判 `playerFor(...) != null`，失效时静默什么都不做，
+                // 曾只判 `playerFor(...) != null`，失效时静默什么都不做，
                 // 而界面显示「整体」→ 用户以为在整体循环、实际循环没动。
                 val loopTarget = activeLoop?.target?.takeIf { id ->
                     id.substringAfterLast('-').toIntOrNull()?.let { it in selectedUris.indices } == true
@@ -4478,9 +4626,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         // 强制从 identity 打开：上一次关闭若仍在退场动画里（覆盖层被复用、onDispose 没跑），
         // progress 会停在 1 → 页被平移出屏 → 用户点不到顶栏的 ×（真机报障过一次）
         // 同时作废还在跑的关页补间：否则它下一帧就把 progress 顶回 1，末尾还会把设置关掉
-        settingsSettleGeneration++
-        settingsSettle?.cancel()
-        settingsSettle = null
         settingsResumePlayback = isPlaying || anySourcePlayingState
         if (anySourcePlayingState) {
             coordinator.pauseAll()
@@ -4492,27 +4637,17 @@ private const val VIDEO_FILTER_KEY = "video_filter"
 
     /** 关闭设置页：只在进页前确实在播时才自动续播（进页前是暂停态就保持暂停）。 */
     /**
-     * 关闭设置页。
+     * 关闭设置页（切到别的底栏项、或从范围页退出时）。
      *
-     * ⚠ 这里**不复位**预测返回进度：`AnimatedVisibility` 的退场动画还要跑约 300ms，
-     * 期间覆盖层仍在画；此时把进度清 0 等于「离场页恢复 identity = 完全可见」，
-     * 真机观感就是「退出设置页时闪一下设置页的画面」。
-     * 复位改在覆盖层**真正离开组合**时做（下面的 `DisposableEffect.onDispose`）。
+     * 退场仍是 `AnimatedVisibility` 的「滑 1/14 屏宽 + 淡出」，与 tab 切换同一套；
+     * 范围页是设置页之上的子页，必须**同拍一起收**（见下）。
      */
     private fun closeSettings() {
-        // 这里**不动**预测返回进度：关页走 `AnimatedVisibility` 的淡出（手势提交那一路
-        // 已经自己把进度推满并让 alpha 归零了）。复位只在覆盖层真正离组时做——
-        // 放在这里同拍复位会在淡出期间把离场页恢复成 identity，表现为「退出时闪一下设置页」。
-        // 落一行读数：真机上若再报「返回后还是变暗」，这行直接给出关页那一刻的进度残值
-        // （scrim 的 alpha 由它算），不必再靠肉眼猜是哪条路径留的。
-        RuntimeLog.log(
-            "settings:close p=${"%.2f".format(settingsPredictiveProgress.floatValue)} " +
-                "f=${"%.2f".format(settingsPredictiveFling.floatValue)}",
-        )
-        // 进场动画若还在跑就停掉：退场淡出期间若仍挂着「整屏外」的位移，
-        // 那一下淡出会带着位移走（观感像又滑了一下）。停在这儿并把进度归位，
-        // 退场就只是纯淡出（与原行为一致）。
         settingsOpen = false
+        // 范围页是设置页之上的子页：关设置必须连它一起收。
+        // 少了这一句，点底栏其它项时设置关了、范围页还盖着 → 用户看到「界面不变」
+        // （真机 2026-10-28 报障）。
+        folderScopeSheet = null
         if (settingsResumePlayback) {
             settingsResumePlayback = false
             togglePlayback()
@@ -4523,7 +4658,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      * 码率封顶一次：实际平均码率 = 文件字节×8000 / 时长(ms)，READY 后时长可用时算一次，
      * 覆盖容器 KEY_BIT_RATE 声明的固定值。
      *
-     * ⚠ 文件大小（`openFileDescriptor`/`openAssetFileDescriptor`）必须走 IO 线程：
+     * 文件大小（`openFileDescriptor`/`openAssetFileDescriptor`）必须走 IO 线程：
      * 本函数由 `onPlaybackStateChanged` 的 READY 分支调用，**恒在主线程**，而真机 hot 采样
      * 点名 `MainActivity.computeBitrateAtReady` 占 9%、且正落在进入动画那几帧里——
      * 4 路各一次 fd 打开就是 4 次主线程存储往返。
@@ -4819,7 +4954,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      *
      * 只登记的话偏移要等 [PlaybackCoordinator.correctDrift] 生效，而它死区是 120ms ⇒
      * 单次 10ms 落在死区里、什么都不做（真机「按了没有反馈」的根因）。
-     * ⚠ 内部用单路轻量定位，**不影响其余路**（见 `PlaybackCoordinator.applyOffset`）。
+     * 内部用单路轻量定位，**不影响其余路**（见 `PlaybackCoordinator.applyOffset`）。
      */
     private fun applyOffsetInteractive(sourceId: String, offsetMs: Long) {
         offsetsMs[sourceId] = offsetMs
@@ -5019,7 +5154,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                     RestoreStart(lPos, session.offsetsMs, dPos)
                 } else null
             } else null
-            // ⚠ 已删除槽位必须在 **loadVideos 之前**恢复：loadVideos 会按 uris.size 建播放器、
+            // 已删除槽位必须在 **loadVideos 之前**恢复：loadVideos 会按 uris.size 建播放器、
             // 清 readyStates 并派发 prepare，若此时 removedSlots 还是空，已删除的路会被当成
             // 活跃路加载一轮（白建播放器、白 prepare，且中途 ready 状态被写脏）。
             // 隐藏是临时态、不入存档 → 恢复后一律可见。
@@ -5198,11 +5333,11 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      * provider 查询），而 `mediaItemFor()` 在 `loadVideos` 的循环里逐路调它 —— 4 路就是 4 次。
      * 真机 hot 采样点名 `MainActivity.mediaItemFor ⟸ displayNameFor` 占 10%。
      *
-     * ⚠ 同一个函数里还有**同类**的第二次 binder 往返：`contentResolver.getType(uri)`。
+     * 同一个函数里还有**同类**的第二次 binder 往返：`contentResolver.getType(uri)`。
      * 只缓存显示名后，第二次真机采样的 `mediaItemFor` 仍有 **17%** —— 剩下的就是它。
      * 所以两个事实必须成对缓存（见 [warmUriQueries]），少一个就只修掉一半。
      */
-    // ⚠ 必须线程安全：预热在 IO 线程写、`mediaItemFor`/`isVideoUri` 在主线程读。
+    // 必须线程安全：预热在 IO 线程写、`mediaItemFor`/`isVideoUri` 在主线程读。
     // 普通 HashMap 并发扩容会死循环（rehash 成环），这是经典事故，不是理论风险。
     // 用 synchronizedMap 而不是 ConcurrentHashMap：后者不接受 null 值，而这两个事实都允许为 null。
     internal val displayNameCache =

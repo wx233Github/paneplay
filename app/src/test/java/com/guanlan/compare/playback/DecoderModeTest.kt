@@ -103,7 +103,7 @@ class DecoderModeTest {
     /**
      * 造一个假的解码器条目前置元数据（`newInstance` 是 public static，不需要 Android 运行时）。
      *
-     * ⚠ 五个布尔的**实际次序**是 `(hardwareAccelerated, softwareOnly, vendor, forceDisableAdaptive,
+     * 五个布尔的**实际次序**是 `(hardwareAccelerated, softwareOnly, vendor, forceDisableAdaptive,
      * forceEnableAdaptive)` —— 不是 `(adaptive, tunneling, secure, …)`：自适应那三个由 `capabilities`
      * 推出来。曾按后面的次序传，结果两个假解码器的 `softwareOnly` 全是 false，三条门一起报红。
      * 故此处**自检**：参数序再变就当场炸，而不是让下面的门静默测了个空集。

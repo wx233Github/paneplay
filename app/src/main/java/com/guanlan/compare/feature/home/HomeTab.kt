@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
  *
  * [DEFAULT] 刻意是 [VIDEOS]：进 App 第一眼是设备上的全部视频（旧首页的会话列表退到第二项）。
  *
- * ⚠ 常量名是**持久化键**：`activeTab` 走 `rememberSaveable`，枚举按 `name` 存。
+ * 常量名是**持久化键**：`activeTab` 走 `rememberSaveable`，枚举按 `name` 存。
  * 改「历史播放」只许改 [label]（显示文案），改常量名会让「进程被杀后恢复」回落默认 tab。
  */
 enum class HomeTab(val label: String, val icon: ImageVector) {

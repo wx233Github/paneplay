@@ -47,7 +47,7 @@ import androidx.compose.ui.window.DialogProperties
 /**
  * 浮起的面板卡片（「显示方式 / 视频信息」这两个面板的唯一外壳）。
  *
- * ⚠ 形态是**四周留白的独立卡片**，不是贴屏幕下沿的"托底窗"：真机对照图里参考实现的面板
+ * 形态是**四周留白的独立卡片**，不是贴屏幕下沿的"托底窗"：真机对照图里参考实现的面板
  * 下沿离屏幕底还有一段距离、四角全圆、左右也不贴边（`FloatingPlayerPanel` 默认就是留边居中式的定位）。
  *
  * ## 为什么不用 `ModalBottomSheet`
@@ -98,7 +98,7 @@ internal fun BottomPanel(
         // 面板遮罩强度：`DialogProperties` 没有 dim 参数，必须落到 window。
         // 不设就是系统默认 `android:backgroundDimAmount = 0.6`（真机截图实测 0.59），
         // 与预测返回的层间压暗不一致；统一取 `Scrim.Modal`（0.32，对齐 Material 3 scrim）。
-        // ⚠ 只改遮罩强度，**不要**动下面那层「点外面关闭」的透明点击区（它跟 dim 无关）。
+        // 只改遮罩强度，**不要**动下面那层「点外面关闭」的透明点击区（它跟 dim 无关）。
         val panelView = androidx.compose.ui.platform.LocalView.current
         androidx.compose.runtime.SideEffect {
             (panelView.parent as? androidx.compose.ui.window.DialogWindowProvider)
@@ -122,10 +122,10 @@ internal fun BottomPanel(
                 // 四角全圆（不再只圆上面两个角）——参考实现是**独立浮起的一张卡片**
                 shape = RoundedCornerShape(28.dp),
                 modifier = modifier
-                    // 四周留白：左右 16dp、下方 24dp。⚠ 别做成贴屏幕下沿的"托底窗"：
+                    // 四周留白：左右 16dp、下方 24dp。 别做成贴屏幕下沿的"托底窗"：
                     // 真机对照图里参考的面板下沿离屏幕底还有一段（用户明确否定贴底形态）。
                     // 照参考的 `AppDialogDefaults.dialogMargin = 16.dp`：四边各 16dp。
-                    // ⚠ 不要在这里再叠 `widthIn(max = 520.dp)` —— 参考的宽度上限是
+                    // 不要在这里再叠 `widthIn(max = 520.dp)` —— 参考的宽度上限是
                     // 「屏宽 − 2 × 16dp」（跟屏幕走），写死 520 会在宽屏上再砍一刀，
                     // 那正是「两边间距显得大」的来源（用户报障）。
                     .padding(16.dp)
@@ -146,7 +146,7 @@ internal fun BottomPanel(
                     },
             ) {
                 Column(Modifier.fillMaxWidth()) {
-                    // ⚠ 这里曾经有一个 32×4dp 的"拖拽把手"（底部弹层时代的遗留 ✗）：
+                    // 这里曾经有一个 32×4dp 的"拖拽把手"（底部弹层时代的遗留 ✗）：
                     // 它不接拖动、却暗示"可以往下拉关"，而本面板是**居中浮起卡片**、关闭方式是
                     // 点外面/返回键 —— 用户问「这个横条是干什么的」，答案就是"没用"，故删除。
                     if (title != null) {
@@ -168,7 +168,7 @@ internal fun BottomPanel(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            // ⚠ 两档都必须给**有限**高度约束：Dialog 的内容拿到的是无限高，
+                            // 两档都必须给**有限**高度约束：Dialog 的内容拿到的是无限高，
                             // 直接把 verticalScroll 挂上去会抛「Vertically scrollable component was
                             // measured with an infinity maximum height」（固定档走 weight，
                             // 自适应档给一个上限）。
@@ -176,7 +176,7 @@ internal fun BottomPanel(
                                 if (fixedHeight != null) {
                                     Modifier.weight(1f)
                                 } else {
-                                    // ⚠ 这里原来写死 480dp，把面板传进来的上限（如显示方式面板的
+                                    // 这里原来写死 480dp，把面板传进来的上限（如显示方式面板的
                                     // 「屏高 72%」）**架空了** ✗ —— 内容多于 480dp 就被截在视口外，
                                     // 看起来像"内容没了"。改为与面板同一个上限。
                                     Modifier.heightIn(max = maxHeight ?: 480.dp)
@@ -196,7 +196,7 @@ internal fun BottomPanel(
                                 }
                             }
                             .verticalScroll(scrollState)
-                            // ⚠ 内容区**不再叠水平内边距**（原来是 20dp）：参考 `AppDialog` 的卡片
+                            // 内容区**不再叠水平内边距**（原来是 20dp）：参考 `AppDialog` 的卡片
                             // 只有外边距 16dp、内容直接铺到卡片边，由各节自己的留白决定观感。
                             // 叠了之后每边 = 16 + 20 = 36dp，内容被明显收窄（用户报「离边框太远、
                             // 排版不能横向拉长」）。两个面板共用本组件，改这里即两处一起对齐。

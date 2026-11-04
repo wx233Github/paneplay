@@ -46,13 +46,13 @@ import org.robolectric.annotation.GraphicsMode
  *  · 未播完            → 必须不存在（否则控制层永远关不掉、压住画面）；
  *  · 已播完 + 自动重播开 → 必须不存在（用户拍板：循环中不显示重播钮）。
  *
- * ⚠ **前三条的已知缺口**：它们直接喂 `isEnded` lambda，**绕过了 `PlaybackCoordinator` 的谓词**，
+ * **前三条的已知缺口**：它们直接喂 `isEnded` lambda，**绕过了 `PlaybackCoordinator` 的谓词**，
  * 所以真机上「`playWhenReady` 在播完后仍为 true → `anySourcePlaying` 恒 true → 工具栏不切重播、
  * 首点被判成暂停」这个 bug 它们发现不了（实测：谓词退回缺陷版，这三条依旧全绿）。
  * **该缺口已由下面三条 `toolbar…` 补齐**（真 `PlaybackCoordinator` + 真 `WorkspaceToolbar`，
  * 把谓词纳入同一条链）：同一缺陷版下 `toolbarBecomesReplayAfterAllSourcesEnded` 与
  * `toolbarKeepsPauseDuringReplaySeekResume` 立刻红。
- * 🚫 不要因为「这三条绿了」就以为工具栏那条链已被覆盖。
+ * 不要因为「这三条绿了」就以为工具栏那条链已被覆盖。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -160,7 +160,7 @@ class ReplayEntryE2ETest {
     //
     // 为什么必须补这一层：上面三条只喂 `isEnded` lambda，**绕过了在播谓词**，所以第一版上线后
     // 真机报障（工具栏不自动变重播、点一下才变）它们全绿却毫无察觉。本层把
-    // `PlaybackCoordinator.isActivelyPlaying()` → `anySourcePlaying` → 工具栏图标 串成一条链，
+    // `PlaybackCoordinator.isActivelyPlaying()` → `anySourcePlaying` → 工具栏图标串成一条链，
     // 谓词一旦退回「只读 playWhenReady」（或漏掉 !isEnded / seekResumePending）这里立刻红。
     //
     // 关键装置：`FakeController.isPlayRequested` 与 `isPlaying` **解耦**且播完时保持 true

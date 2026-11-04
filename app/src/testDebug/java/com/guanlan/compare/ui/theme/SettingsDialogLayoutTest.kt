@@ -56,7 +56,7 @@ class SettingsDialogLayoutTest {
     /**
      * 用例级隔离：`RuntimeLog` 是**进程级单例**（对象，不受 JUnit 每条用例新建实例的影响），
      * 上一条用例留下的「记录中」会让后续所有截图里的开关都是开的（实测出图里开关一直是 ON）。
-     * 🚫 不要在 `setSettings` 里清——那会把「先造内容再渲染」的用例（可导出判据门）内容也清掉。
+     * 不要在 `setSettings` 里清——那会把「先造内容再渲染」的用例（可导出判据门）内容也清掉。
      */
     @org.junit.After
     fun resetRuntimeLogGlobalState() {
@@ -88,7 +88,6 @@ class SettingsDialogLayoutTest {
                     val tipState = remember { SnackbarHostState() }
                     TopLevelSnackbarHost(tipState)
                     SettingsScreen(
-                        onCloseSettings = {},
                         snackbarHostState = tipState,
                         sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                         onSliderGlassModeChange = {},
@@ -136,7 +135,6 @@ class SettingsDialogLayoutTest {
                         crashReportTargetPath = crashReportTargetPath,
                         exportFeedback = exportFeedback,
                         onDismissExportFeedback = {},
-                        onDismiss = {},
                     )
                 }
             }
@@ -206,7 +204,7 @@ class SettingsDialogLayoutTest {
     /**
      * 在**卡片外的左边距**、纵向 [fraction] 处取一像素的 (R, G, B) —— 量的是页面底色。
      *
-     * ⚠ 不要改成「水平居中」：设置卡片按 `min(screenWidthDp - 24, 640)dp` 限宽居中，
+     * 不要改成「水平居中」：设置卡片按 `min(screenWidthDp - 24, 640)dp` 限宽居中，
      * 中线恒落在卡片内，于是「取到的是页面底还是卡片色」取决于**该高度处有没有卡片**。
      * 外观页从 5 段增到 8 段（新增取色三项）后内容撑满，97% 高度落到末段卡片上，
      * 实测取到 `#141414`（= `surfaceContainerHigh`）→ AMOLED 门误红。
@@ -327,8 +325,8 @@ class SettingsDialogLayoutTest {
         composeRule.onNodeWithText("导出崩溃").performClick()
         composeRule.waitForIdle()
         assertEquals("点按钮不得直接导出", 0, exports)
-        // 弹窗标题 = 「崩溃报告」，内容 = 报告路径，🚫 不写提示词（用户 2026-09-23 要求）。
-        // ⚠ 标题与页面行标签同名，必须限定在对话框子树里断言，否则会命中两个节点
+        // 弹窗标题 = 「崩溃报告」，内容 = 报告路径， 不写提示词（用户 2026-09-23 要求）。
+        // 标题与页面行标签同名，必须限定在对话框子树里断言，否则会命中两个节点
         composeRule.onNode(
             androidx.compose.ui.test.hasText("崩溃报告") and
                 androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog()),
@@ -372,7 +370,7 @@ class SettingsDialogLayoutTest {
         composeRule.waitForIdle()
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         composeRule.waitForIdle()
-        // ⚠ 必须**精确**匹配：`onNodeWithText` 是「包含」语义，
+        // 必须**精确**匹配：`onNodeWithText` 是「包含」语义，
         // 写成「开始记录：只保留最近约 10.7 分钟…」也照样过——这条要求是「就四个字」，
         // 所以用 assertTextEquals 锁死，多一个字都红。
         composeRule.onNodeWithText("开始记录").assertTextEquals("开始记录")
@@ -469,7 +467,7 @@ class SettingsDialogLayoutTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("自动（硬解优先）").performClick()
         composeRule.waitForIdle()
-        // ⚠ Robolectric 的 `onRoot()` 截图**包含 Popup 窗口**（实测 popup 与整屏两张逐字节相同），
+        // Robolectric 的 `onRoot()` 截图**包含 Popup 窗口**（实测 popup 与整屏两张逐字节相同），
         // 所以拍一张就够；菜单相对行的位置也在这张里。
         composeRule.onRoot().captureRoboImage("build/roborazzi/settings-decoder-menu-390.png")
     }
@@ -496,7 +494,6 @@ class SettingsSegmentGeometryTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     SettingsScreen(
-                        onCloseSettings = {},
                         snackbarHostState = remember { SnackbarHostState() },
                         sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                         onSliderGlassModeChange = {},
@@ -544,7 +541,6 @@ class SettingsSegmentGeometryTest {
                         crashReportTargetPath = "/d/crash.txt",
                         exportFeedback = null,
                         onDismissExportFeedback = {},
-                        onDismiss = {},
                     )
                 }
             }
@@ -576,7 +572,7 @@ class SettingsSegmentGeometryTest {
             counts[c] = (counts[c] ?: 0) + 1
         }
         // 页面底色取**探针列最底部**那一像素：列表下方一定是页面底。
-        // 🚫 不要用 `getPixel(2, 2)`——那里是窗口状态栏区域的默认白底（Activity 主题色），
+        // 不要用 `getPixel(2, 2)`——那里是窗口状态栏区域的默认白底（Activity 主题色），
         // 与页面底同色只是巧合；主题把 background 从纯白改成 #F8F9FA 后，探针会把真正的
         // 页面底误判成卡片色，整屏连成一段、门以「实际 0 段」变红（本项目实测踩过）。
         val background = bitmap.getPixel(x, bitmap.height - 1)
@@ -687,7 +683,6 @@ class SettingsDialogNarrowLayoutTest {
                 VideoCompareTheme {
                     Box(Modifier.fillMaxSize()) {
                         SettingsScreen(
-                            onCloseSettings = {},
                             snackbarHostState = remember { SnackbarHostState() },
                             sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                             onSliderGlassModeChange = {},
@@ -735,7 +730,6 @@ class SettingsDialogNarrowLayoutTest {
                             crashReportTargetPath = "/d/crash.txt",
                             exportFeedback = null,
                             onDismissExportFeedback = {},
-                                onDismiss = {},
                         )
                     }
                 }
@@ -768,12 +762,12 @@ class SettingsDialogNarrowLayoutTest {
      * 而它右边还有一枚按钮 —— 320dp + 200% 正是最坏组合：文案一挤就把按钮顶出屏外，
      * 而那是用户唯一的开启入口，顶出去就再也点不到。故判据必须量几何，不能只断言文本存在。
      *
-     * ⚠ **本条的区分力有限，如实记下**：该行的状态文案带 `Modifier.weight(1f)`，会被挤窄，
+     * **本条的区分力有限，如实记下**：该行的状态文案带 `Modifier.weight(1f)`，会被挤窄，
      * 所以「文案变长把按钮顶出行外」这种溢出**在结构上不可能发生** —— 实测注入一段三倍长的文案
      * 本条照样绿。它真正守的是：这一行在 320dp×200% 下**仍被渲染出来**（存在 + 接线 + 可读），
      * 以及行内容确实落在段内可用宽内。
      *
-     * ⚠ 别再用**根坐标**判「按钮是否在屏内」：二级页是从右侧滑入的层，实测**整页**被平移约 188dp
+     * 别再用**根坐标**判「按钮是否在屏内」：二级页是从右侧滑入的层，实测**整页**被平移约 188dp
      * （连本测试没碰过的 `解码方式` 也量到 left=188），拿根坐标判会把整页偏移算成这一行的错。
      */
     @Test
@@ -786,7 +780,7 @@ class SettingsDialogNarrowLayoutTest {
         )
         // 二级页是**从右侧滑入**的（`slideInHorizontally(initialOffsetX = { it })`）：
         // 滑动途中量几何会得到整体右移的坐标（实测整页右移约 188dp，按钮因此落在 452 > 屏宽 320）。
-        // ⚠ `mainClock` 默认 `autoAdvance = true`，此时手动 `advanceTimeBy` 不生效 —— 必须显式接管时钟。
+        // `mainClock` 默认 `autoAdvance = true`，此时手动 `advanceTimeBy` 不生效 —— 必须显式接管时钟。
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithText("播放").performClick()
         composeRule.mainClock.advanceTimeBy(2_000)
@@ -797,7 +791,7 @@ class SettingsDialogNarrowLayoutTest {
         composeRule.onNodeWithText("后台播放通知").assertIsDisplayed()
         composeRule.onNodeWithText("去开启").assertIsDisplayed()
 
-        // ⚠ 判据必须**与平移无关**：二级页是从右侧滑入的（`slideInHorizontally(initialOffsetX = { it })`），
+        // 判据必须**与平移无关**：二级页是从右侧滑入的（`slideInHorizontally(initialOffsetX = { it })`），
         // 在 320dp×200% 这一档实测**整页**被右移约 188dp（连本测试没碰过的 `解码方式` 也量到 left=188），
         // 拿根坐标判「按钮是否在屏内」会把整页偏移算成我的行的错。所以改成量**相对父容器**：
         // 按钮必须完整装在它所在的那一行里（装不下就说明文案把按钮挤出去了）。
@@ -836,7 +830,7 @@ class SettingsDialogNarrowLayoutTest {
         // 五个选项都在。
         ThemeMode.entries.forEach { composeRule.onNodeWithText(it.label).assertExists() }
         // 大字阶下必须**真的挂了横向滚动**（= 走了滚动分支，标签才完整可读）。
-        // ⚠ 三条判据都试过，前两条无区分力（反向实验把分支改成「永远均分」实测照样全绿）：
+        // 三条判据都试过，前两条无区分力（反向实验把分支改成「永远均分」实测照样全绿）：
         //   ① 五个都 assertIsDisplayed —— 滚动分支里屏幕外的选项本就不可见，必红；
         //   ② performScrollTo().assertIsDisplayed() —— 对**没有**横向滚动的容器同样通过；
         //   ③ 量「最右项右边缘是否超出根宽」—— 均分分支下文字溢出自己的格子（被省略号截断）
@@ -854,7 +848,7 @@ class SettingsDialogNarrowLayoutTest {
         // 两处档位行的标签都必须完整可读（「液态玻璃」4 字是这里最长的标签）。
         // 判据与上面同源：节点存在 + performScrollTo 后可见——不依赖「是否在首屏内可见」，
         // 因为 320dp/200% 下它必然进入横向滚动分支（已出图确认）。
-        // ⚠ 必须用 `onAllNodesWithText` 而**不是** `onNodeWithText`：档位各自独立后，
+        // 必须用 `onAllNodesWithText` 而**不是** `onNodeWithText`：档位各自独立后，
         //「毛玻璃」「液态玻璃」在设置页各出现**四次**（工具栏 / 面板 / 滑块条 / 底栏），
         // `onNodeWithText` 会因「Expected exactly 1 node but found 4」直接报错
         // （2026-09-26 实测踩到）。三行用同一个 `AdaptiveChoiceRow` ⇒ 同一字阶下都走滚动分支，

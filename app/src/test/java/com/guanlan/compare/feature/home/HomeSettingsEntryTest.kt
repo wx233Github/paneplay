@@ -39,6 +39,8 @@ class HomeSettingsEntryTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
+                        folderScope = null,
+                        onDismissFolderScope = {},
                         sessions = emptyList(),
                         onRestoreRecentSession = {},
                         onRequestSessionDelete = {},
@@ -55,6 +57,10 @@ class HomeSettingsEntryTest {
                         favorites = emptyList(),
                                             favoriteCallbacks = testFavoriteCallbacks(),
                                             onFavoriteVideos = {},
+                                            onDeleteVideos = {},
+                                            videoDeleteNotice = null,
+                                            onUndoVideoDelete = {},
+                                            onRenameVideo = { _, _ -> },
                                             
                         bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
                         onStartComparison = {},

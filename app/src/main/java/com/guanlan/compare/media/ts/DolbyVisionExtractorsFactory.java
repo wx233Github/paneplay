@@ -24,7 +24,7 @@ import java.util.Map;
  * 真的出现 {@code 0xB0} 描述符时才改变 Format，否则走的还是官方 {@link TsExtractor} 逻辑；
  * 而且官方工厂会用它自己的默认 {@code DefaultTsPayloadReaderFactory} 处理其余分支。
  *
- * <p>⚠ 这里复刻了 {@code DefaultExtractorsFactory} 构造 {@link TsExtractor} 时的默认取值
+ * <p> 这里复刻了 {@code DefaultExtractorsFactory} 构造 {@link TsExtractor} 时的默认取值
  * （{@code MODE_SINGLE_PMT}、flags = 0、{@code DefaultSubtitleParserFactory}）。项目若开始
  * 用 {@code setTsExtractorFlags} / {@code setTsExtractorMode} / 自定义字幕解析器，必须同步
  * 本类，否则那些设置会在 TS 这一路上被本类覆盖掉。

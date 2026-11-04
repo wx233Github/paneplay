@@ -15,7 +15,7 @@ import org.junit.Test
  *  4. 面板那三个旧旗标键确实没了
  *  5. 门自己的切片边界字符串还在（否则同一个文件里另两个门会静默失效）
  *
- * ⚠ 第 5 条不是形式主义：`OffsetRowStabilityTest` 与 `OffsetIndicatorTest` 都用
+ * 第 5 条不是形式主义：`OffsetRowStabilityTest` 与 `OffsetIndicatorTest` 都用
  * `.substringBefore("区间循环（A-B）")` 划偏移行的范围。这个注释串一旦被改写，
  * 它们会切到文件尾——门还在跑、还在绿，但已经什么都不测了。本门替它们守着这个前提。
  */
@@ -100,7 +100,7 @@ class LoopRecordingWiringTest {
     @Test
     fun panelGetsGatedDraftWhileVideoGetsRawDraft() {
         // 面板：离场期传 -1（避免闪一下残影）。
-        // ⚠ gate 落在 **MainActivity 的 CompareScreen 实参**处，不在 CompareScreen 内部
+        // gate 落在 **MainActivity 的 CompareScreen 实参**处，不在 CompareScreen 内部
         // ——CompareScreen 只是把收到的 loopDraft 原样转给面板（本门首版错在断言了内部）。
         val screenCall = balanced("CompareScreen(", activity.substringAfter("if (selectedUris.size >= 2"))
         assertTrue(
@@ -226,7 +226,7 @@ class LoopRecordingWiringTest {
      */
     @Test
     fun draftRangeIsWiredIntoTheBottomProgressTrack() {
-        // ⚠ 必须取**最后一个** `ProgressTrack(`（那是调用点）：文件里先出现的是函数签名
+        // 必须取**最后一个** `ProgressTrack(`（那是调用点）：文件里先出现的是函数签名
         // `private fun ProgressTrack(`，用 substringAfter 会命中签名、断言到形参而非实参
         // ——本门首版就错在这里，报的是"调用点没传草稿"而实际传了。
         val trackCall = screen.substring(screen.lastIndexOf("ProgressTrack("))

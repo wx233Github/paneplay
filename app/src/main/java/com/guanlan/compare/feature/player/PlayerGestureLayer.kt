@@ -145,7 +145,7 @@ internal fun PlayerGestureLayer(
                 // 单指拖动才会在第二根手指落下的那一拍立刻取消 —— 否则捏合期间画面还在跑亮/音量。
                 awaitPointerEventScope {
                     while (true) {
-                        // ⚠ 走 Initial 遍：Main 遍里本层的拖动回调可能先于观察者执行，
+                        // 走 Initial 遍：Main 遍里本层的拖动回调可能先于观察者执行，
                         // 那样「多指」会晚一拍被识别 → 捏合的第一段位移被当成单指（真机报障第 13 条）
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val multi = event.changes.count { it.pressed } > 1

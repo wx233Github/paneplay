@@ -106,21 +106,28 @@ class LibraryRowTextTest {
         )
     }
 
+    /**
+     * 「播放进度」显示项**不进副标题**（2026-11-02 用户拍板）：它改画成缩略图里的进度条，
+     * 换算在 [thumbnailProgressFraction]。这里守的是两半：副标题不再出「已看…」，
+     * 比例只在「真的看过」且「时长可用」时才非空。
+     */
     @Test
-    fun progressAppearsOnlyWhenThereIsARealPosition() {
+    fun progressIsDrawnAsABarInsteadOfSubtitleText() {
         val v = video(duration = 65_000L)
-        val withProgress = libraryRowSubtitle(
-            v,
-            setOf(LibraryDisplayField.PROGRESS),
-            progressMs = 30_000L,
+        // 哪怕开了「播放进度」这一项，副标题里也不该再出现「已看」——那会与进度条重复
+        assertNull(
+            "副标题不再承载播放进度（改画缩略图进度条）",
+            libraryRowSubtitle(v, setOf(LibraryDisplayField.PROGRESS)),
         )
-        // 时长格式沿用 `DisplayFormat.duration` 的既有口径（分不补零：`0:30`、`1:05`），
-        // 与缩略图角标同一份实现 —— 不另造一套补零写法。
-        assertEquals("已看 0:30 / 1:05", withProgress)
 
-        // 没看过（null）与 0 位置都不出一项 —— 否则每行都挂一句「已看 00:00」
-        assertNull(libraryRowSubtitle(v, setOf(LibraryDisplayField.PROGRESS), progressMs = null))
-        assertNull(libraryRowSubtitle(v, setOf(LibraryDisplayField.PROGRESS), progressMs = 0L))
+        assertEquals(0.5f, thumbnailProgressFraction(30_000L, 60_000L)!!, 0.001f)
+        // 没看过（null）与 0 位置都不画条 —— 否则每格都挂一条空轨道
+        assertNull(thumbnailProgressFraction(null, 65_000L))
+        assertNull(thumbnailProgressFraction(0L, 65_000L))
+        // 时长读不到时算不出比例：不画，而不是画满格骗人
+        assertNull(thumbnailProgressFraction(30_000L, 0L))
+        // 越界保护：位置比总时长还大时按满格画
+        assertEquals(1f, thumbnailProgressFraction(90_000L, 65_000L)!!, 0.001f)
     }
 
     @Test
