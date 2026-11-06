@@ -3214,3 +3214,185 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 **反向验证**：改回 `Modifier.size(28.dp)` → `FavoritesWiringTest.folderBadgeIconIsAsBigAsTheLostMediaIcon` 实测红（「文件夹图标必须与失联占位的影片图标同尺寸」），`cp` 还原后 `md5sum` 一致。
 
 **出图**：`home-favorites-390.png` / `home-favorites-320-font200.png` 目视两枚图标等大、320dp+200% 不溢出。
+
+## 2026-11-05 单视频播放页照 only_player 复刻控件层与「更多」菜单（手势视觉不做）
+
+**需求**（用户原话）：「复刻Only Player的视频播放界面ui设计到单视频播放界面」；范围由用户拍板（m00105）：「我的想法是除了手势的视觉效果之外都复刻出来」——控件骨架 + 菜单浮动卡片照抄，侧竖条/双击半屏椭圆/长按 overlay/中央 InfoView 这些手势视觉不做，保留原有顶部文字胶囊。
+
+**参考实现实测**（`/tmp/only_player_ref`，`feature/player`）：整屏一层 `Black@0.3` 遮罩、控件本身无底条；顶栏 `padding(h4, v4)` + `systemBars ∪ displayCutout`（bottom 置 0），按钮 40dp/图标 24dp、片名 `body1` + Medium 单行省略；底栏 `padding(h8, v8)` + `spacedBy(4dp)`，进度条独占一行（轨高 4dp、`White@0.3` 底轨、拇指 14dp = 白 2dp 描边 + 主色、`thumbTrackGapSize = 0`、无 stop indicator、轨端离屏边 30dp = 8 + 15 + 7 拇指半径），第二行是 28dp 纯图标播放键 + 两行时间（第一行可点切成 `-剩余`，第二行恒为总长 `White@0.6`）；「菜单」键在顶栏最右端，打开的是屏内浮动卡片（`FloatingPlayerPanel`：边距 12dp、圆角 28dp、投影 16dp、竖屏 45% 高 / 横屏 45% 宽最多 400dp、磁贴网格 `Adaptive(92dp)` + 84dp 磁贴），开菜单先 `hideControls()`、关菜单 `showControls()`。
+
+**决定**：形态照抄、材质走 `MaterialTheme`（参考用自家 panel token，我们不用 raw hex）；菜单从 `ModalBottomSheet` 换成屏内浮动卡片（`PlayerMoreMenu`），`PlayerMoreSheet` 整文件删除。
+
+**落码**：`app/src/main/java/com/guanlan/compare/feature/player/PlayerScreen.kt`（控件层重写 + 常量 `PlayerControlsButtonSize/IconSize/PlayerPlayPauseIconSize/PlayerProgressTrackHeight/ThumbSize/SideInset/ScrimAlpha/FadeMs`）；`app/src/main/java/com/guanlan/compare/feature/player/PlayerMoreMenu.kt`（新文件）；`PlayerSeekPolicy.kt` 增 `positionText`/`remainingText`。
+
+**教训（一条被实验否定的假设）**：原以为 40dp 触点必须 `LocalMinimumInteractiveComponentSize provides Dp.Unspecified` 才压得住 M3 的 48dp 最小触区。反向实验把它删掉后量到**完全相同**的 40dp —— M3 `IconButton` 的最小触区只扩触摸范围、不撑布局尺寸，那段包裹是纯死代码，已删。真正会把它变成 48dp 的只有人自己写的 `.size(48.dp)`。
+
+**反向验证（四条，全部实测红，`cp` 还原后 md5 一致）**：顶栏按钮改 `size(48.dp)` → `PlayerControlsLayoutTest.topBarButtonsStayAtFortyDp` 红；`PlayerProgressSideInset` 改 0dp → `theSeekbarKeepsItsOwnRowAndSideInset` 红；`MoreTileHeight` 改 92dp → `PlayerWiringTest.theMoreMenuFollowsTheReferenceTileGridLayout` 红；「更多」`onClick` 改成空 lambda → `PlayerWiringTest.videoInfoTakesTracksFromTheLivePlayerAndFallsBackToMetadata` 红。
+
+**出图**：`player-preparing-390.png`、`player-preparing-320-font200.png`（320dp + 200% 字阶下五枚元素仍排得下，片名保留「一部名字…」）、`player-preparing-844-landscape.png`、`player-more-menu-390.png`、`player-more-menu-320-font200.png`、`player-more-menu-844-landscape.png`（卡片贴右、45% 宽）。390dp 图实测：拇指左缘 23dp、轨道右端 359dp —— 与「轨端离屏边 30dp、拇指中心落在 30dp」一致（像素首末非黑列 46px/718px ÷ 2）。
+
+**没做**：手势视觉（用户明确排除）；`PlayerGestureLayer` 的上报通道因此未改。
+
+## 2026-11-05 播放页图标组按参考的「槽位」归位 + 滤镜入菜单 + 真实上一支/下一支
+
+**报障**（用户原话，m00648）：「你好好看看Only Player的播放界面，怎么你就复刻了一个播放键呢」——附 only_player 横屏实机截图：顶栏 = 圆圈箭头返回 + 长片名 + 一枚三横线菜单；底栏 = 全宽进度条 + 下一行「描边播放键 · 两行时间 · 上一集 · 下一集 · 弹性空隙 · 右下三枚角落图标」。
+
+**根因**：上一轮只复刻了控件骨架的**尺寸与间距**，没照参考的**图标槽位**：滤镜 `Tune`、画中画、三点 `MoreVert` 三枚实心图标全堆在顶栏，底栏 `Spacer(weight(1f))` 之后是空的；返回是光秃箭头（参考是圆圈箭头 `MingCuteArrowLeftCircle`）、播放键是实心（参考是描边 `MingCutePlay`）。参考实现的 `PlayerControlSlot { TOP_RIGHT, BOTTOM_RIGHT, MENU, HIDDEN }` 就规定了「顶栏只留返回与菜单、滤镜属 MENU 槽、角落控件属底栏右端」。
+
+**用户拍板**（ask_user_question 三问）：右下角只放 PiP、滤镜改成菜单里的一枚磁贴；图标用 Material Outlined 近似（不引 MingCute 图标库）；上一集/下一集「完整做好」。
+
+**决定**：顶栏压到两枚触点（返回 + 菜单）；画中画进底栏右端角落组（`pipTargets == null` 时整组不画）；滤镜进「更多」菜单第二块磁贴；上一支/下一支实做 —— 队列 = **最近播放**的快照，进入播放页那一刻冻结，当前这一支不在其中时插到队首（于是「下一支」永远有得翻）。队列只取最近播放的理由：项目库顺序由排序/筛选在界面层算、收藏是可嵌套的树，宿主层都没有「眼前的上一支」。
+
+**落码**：`app/src/main/java/com/guanlan/compare/feature/player/PlayerScreen.kt`（`PlayerSkipTargets` 数据类 + 强制形参 `skipTargets`、图标换 `Icons.Outlined.*`、`PlayerControlsTopBar(title, onBack, onOpenMore)`、底栏加上一支/下一支与 `PlayerCornerControls(pipTargets)`、`PlayerControlsButton` 加 `enabled` + `PlayerControlsDisabledAlpha = 0.4f`）；`app/src/main/java/com/guanlan/compare/feature/player/PlayerMoreMenu.kt`（`onOpenFilter` + 滤镜磁贴）；新文件 `app/src/main/java/com/guanlan/compare/feature/player/PlayerQueue.kt`（`playerQueueOf`）；`MainActivity.kt`（`playerQueue` / `recentPlayerRequests` 两个宿主字段 + `PlayerScreen` 调用点算 `playerQueueIndex` + 首页把 `homeRecentVideos` 映射成快照）；`MainActivityPlayer.kt`（`openSingleVideo` 仅在进入播放页时冻结队列）。
+
+**门**：`PlayerQueueTest`（纯函数三态：在序列里保名次 / 不在序列里插队首 / 空历史就这一支）、`PlayerScreenTest.skipButtonsFollowTheQueueAndCallBack`（队首「上一支」禁用 + 「下一支」真回调）、`PlayerControlsLayoutTest.theCornerControlsSitAtTheBottomRight`（画中画在进度条下一行、与播放键同行、贴右端 ≤12dp）、`PlayerMoreMenuTest.moreMenuOpensTheFilterSheetFromItsTile`（滤镜磁贴开弹层且菜单让位）、`PlayerWiringTest.theIconGroupsSitInTheReferenceSlots`（槽位源码门：播放页里不得再有 `Tune`）。
+
+**教训**：顶栏那三枚实心图标编译得过、出图也「不难看」，所以上一轮四条门全绿——**形态类的复刻必须把「谁在哪个槽位」写成门**，否则只能等用户装机看图。这次补的 `theIconGroupsSitInTheReferenceSlots` 与 `theCornerControlsSitAtTheBottomRight` 就是对着这个漏点写的。
+
+## 2026-11-05 播放页：画中画回顶栏右上角，右下角补齐参考实现的 旋转 / 播放列表 / 倍速
+
+**需求**（用户原话，m00956）：「pip放右上角，右下角完整按照Only Player的功能实现」——上一轮把画中画塞进了底栏右端角落组，而参考实现的角落组是 `DefaultBottomRightControls = [ROTATE, PLAYLIST, PLAYBACK_SPEED]` 三枚真功能。
+
+**参考实现实测**：`ui/PlayerControlBindings.kt` 把 `ROTATE` 绑 `Execute(onRotate)`、`PLAYLIST` 绑 `OpenPanel(MenuRoute.Playlist)`、`PLAYBACK_SPEED` 绑 `OpenPanel(MenuRoute.PlaybackSpeed)`，菜单磁贴与角落按钮**共用同一份绑定**；`isAvailable=false` 整枚不渲染、`isEnabled=false` 渲染但点不动。旋转是「按当前屏幕方向取反」（`state/RotationState.kt` 的 `rotate()`，不写方向偏好）。播放列表是一列「序号 + 片名」，当前项高亮、打开时滚到当前项、点行走 `seekToItem`。倍速页是步进键 + 大号数值 + 滑杆 + 十枚预设 chip + 「跳过静音」开关。三者在参考里都是同一个浮动卡片的子页，带返回键回根菜单。
+
+**决定**：
+- 画中画挪回顶栏（片名之后、「更多」之前）；角落组三枚 = 旋转 / 播放列表 / 倍速，都是真功能。
+- 卡片升级成**有路由的容器** `PlayerPanel`（`Menu / Playlist / PlaybackSpeed`），关闭时内容停在最后那一页播完退场（照参考的 `lastVisibleRoute`，否则关卡片会先闪回菜单）；`PlayerMoreMenu.kt` 只留菜单页内容 `PlayerMenuContent`。
+- 播放列表的数据源用宿主已冻结的 `playerQueue`（最近播放快照），**不给删除与拖动重排**：参考那份是它自己的播放队列，我们这份是历史快照，删了就是删历史。
+- 倍速页不搬「跳过静音」：`setSkipSilenceEnabled` 在 `androidx.media3.common.Player` 接口上不存在（`javap` 核实 1.11.1 只有 `setPlaybackSpeed`/`setVolume`/`COMMAND_SET_SPEED_AND_PITCH`），本页拿的是跨进程 `MediaController`，够不到 `ExoPlayer` 独有方法。
+
+**落码**：新文件 `app/src/main/java/com/guanlan/compare/feature/player/PlayerPanel.kt`（`PlayerPanelRoute`、`PlayerPlaylist`/`PlayerPlaylistItem`、`PlayerPanel`、`PlayerPanelCard`、`PlayerPanelHeader`、`PlayerPlaylistContent`、`PlayerSpeedContent` + 全部常量）；`PlayerMoreMenu.kt` 退成菜单页内容；`PlayerScreen.kt`（`moreMenuOpen` → `panelRoute`、新增 `playbackSpeed` state 并把它接进倍速唯一出口 `setPlaybackSpeed(if (holdActive) holdSpeed else playbackSpeed)`、强制形参 `playlist`/`onRotate`、顶栏加画中画、角落组换三枚）；`MainActivity.kt`（调用点给 `playlist` 与 `onRotate`，旋转直接改 `requestedOrientation`、不碰方向偏好）。
+
+**门**：`PlayerScreenTest.cornerControlsTriggerRotateAndOpenThePlaylistPage`（旋转真回调、播放列表页打开、点另一支真回调）、`PlayerScreenTest.speedPageChangesThePlaybackSpeedAndGoesBack`（点 2.0× 后大号数值与 chip 都变、返回键回根菜单）、`PlayerControlsLayoutTest.theCornerControlsSitAtTheBottomRight`（三枚 40dp、与播放键同行、左到右次序 旋转→播放列表→倍速、贴右 ≤12dp，且画中画回到顶栏）、`PlayerWiringTest.theIconGroupsSitInTheReferenceSlots`（三枚角落图标 + 三个 contentDescription）、`PlayerWiringTest.gestureLayerIsWiredAndKeepsSingleSourcesOfTruth`（倍速出口只有一处，断言串随 `playbackSpeed` 更新）。
+
+**反向验证（四条，全部实测红，`cp` 还原后 md5 一致）**：旋转键 `onClick` 置空 → `PlayerScreenTest.cornerControlsTriggerRotateAndOpenThePlaylistPage` 红；播放列表行 `clickable` 置空 → 同一门红；倍速 chip `onClick` 置空 → `PlayerScreenTest.speedPageChangesThePlaybackSpeedAndGoesBack` 红；角落组删掉倍速那枚 → `PlayerControlsLayoutTest.theCornerControlsSitAtTheBottomRight` 红。
+
+**出图**：`player-playlist-390.png`（序号 + 片名两行 + 当前项高亮与播放图标）、`player-speed-390.png`、`player-speed-844-landscape.png`（卡片贴右占 45% 宽）、`player-speed-320-font200.png`（200% 字阶下内容超出 45% 高度、卡片内滚动）、`player-preparing-390.png`（顶栏三枚触点 + 底栏右下三枚角落控件的新形态）。
+
+**踩坑**：① 次序断言初版写成「左缘递减」，实测「播放列表 232dp」直接红——左到右是**递增**，改成 `left > previousLeft`；② 倍速 chip 的选中判据初版比格式化字符串（`speedText(speed) == speedText(preset)`），改成「百分之一为单位的整数」相等，免得格式化四舍五入把两档判成同一档。
+
+## 2026-11-05 播放列表行补缩略图 + 方向图标换成「设备换方向」
+
+**需求**（用户原话，m01270）：「播放列表怎么没有视频的缩略图，横竖屏的图标换一个，这个看着不像」——两件事：播放列表页从只有文字变成带图的行；角落组那枚方向键换成参考那种图形。
+
+**参考实现实测**：`AppIcons.Rotation = MingCuteRotation`（`core/ui/.../designsystem/MingCuteRotation.kt`）画的是**一横一竖两块圆角矩形 + 右上角一支小箭头**，语义标签 `R.string.screen_rotation` —— 是「设备换方向」，不是我们原来用的圆环箭头 `Icons.Outlined.RotateRight`（那看着像「刷新」）。参考自己的播放列表（`ui/PlaylistView.kt`）**没有缩略图**，只有序号 + 片名 —— 所以这一项是按我们的界面口径加的，不是照抄参考。
+
+**决定**：
+- 方向键换 `Icons.Outlined.ScreenRotation`（最近似的 Material Outlined 图形，与其余图标同一套）。
+- 播放列表行首加 **64×36 缩略图**（16:9，`shapes.small` 圆角），序号列**撤掉**（缩略图自带辨识度，再塞序号会把片名挤到两行还放不下）。
+- 取图统一到**一个入口** `loadVideoThumbnail(context, uri)`（`media/library/LibraryThumbnailCache.kt`）：`loadLibraryThumbnail`（内嵌封面优先 → 系统缩略图）→ 取不到再 `VideoThumbnailReader.read` 抓帧并回填 `LibraryThumbnailCache`。原因：列表里的行有两种 URI —— 库点开的是 MediaStore（系统缩略图够用），「导入…」进来的是 SAF/`file:`（系统那档恒 null），只留一条路必有一类永远是占位图标。历史播放原来自己拼过这两路，本次一并收到这个入口（它额外写的那层 `ThumbnailCache` 保留，读回路径不变）。
+
+**落码**：`PlayerPanel.kt`（`PlayerPlaylistItem` 加 `uri: Uri`；新增 `PlaylistThumbnail`，64×36 + `Icons.Outlined.Movie` 占位 + `testTag("播放列表缩略图")`；行距 4dp → 2dp，行内竖向 padding 10dp）；`PlayerScreen.kt`（`RotateRight` → `ScreenRotation`）；`LibraryThumbnailCache.kt`（新增 `loadVideoThumbnail`）；`HistoryVideoList.kt`（改调共用入口，删掉重复的两路兜底与两个 coroutine import）；`MainActivity.kt`（`playlist` 的 items 带上 `request.uri`）。
+
+**门**：`PlayerScreenTest.cornerControlsTriggerRotateAndOpenThePlaylistPage` 里加「每行一枚缩略图」的计数断言（`onAllNodesWithTag("播放列表缩略图", useUnmergedTree = true)` 恰好 = 行数）；`PlayerWiringTest.theIconGroupsSitInTheReferenceSlots` 的图标串改判 `Icons.Outlined.ScreenRotation`。
+
+**反向验证**：删掉 `PlaylistThumbnail(uri = item.uri)` 那一行 → 上面的计数门实测红（`expected:<2> but was:<0>`），`cp` 还原后 md5 与改动版一致。
+
+**踩坑**：行本身是可点击节点，子树语义被合并 —— `onAllNodesWithTag` 不传 `useUnmergedTree = true` 会拿到 0 个，看着像「缩略图根本没画」。
+
+**出图**：`player-playlist-390.png`（三支：缩略图 + 片名两行，当前支高亮 + 播放图标；Robolectric 里没有真实媒体，故显示占位影片图标）、`player-preparing-390.png`（角落组第一枚已换成 `ScreenRotation`）。
+
+## 2026-11-05 底栏让开全面屏手势区 + 角落组次序与方向图标尺寸
+
+**报障**（用户原话，m01486）：「底部控件没有给出手机全面屏手势的间距，播放列表按键放到右下第一位置，旋转图标太大了吧」——附真机截图，底栏第二排按钮的下沿离屏底约 18dp，手势条正压在这一排上。
+
+**根因**：播放页是沉浸式，`MainActivity.kt:1275` 的 `setSystemBarsHidden(true)` 用 `WindowController.hide(WindowInsetsCompat.Type.systemBars())`；系统栏被藏起来后，Compose 的 `WindowInsets.systemBars` 底部读数就是 **0**，底栏因此只剩自己的 8dp 内边距。`navigationBarsPadding()` 同理为零，换它不解决问题。
+
+**口径**：底部改用「即使系统栏被藏起来也占着的位置」——`systemBars ∪ systemBarsIgnoringVisibility ∪ systemGestures ∪ displayCutout` 再 `only(WindowInsetsSides.Bottom)`（`union` 逐边取最大，不会叠成两倍），横向仍只用 `systemBars ∪ displayCutout` 的 `only(Horizontal)`：`systemGestures` 的左右是返回手势区，加到横向上会把整排内容往里挤。顶栏不动（沉浸时它只靠挖孔 inset，截图里位置正常）。
+
+**另外两项**：角落组次序按用户指定改成「播放列表 → 旋转 → 倍速」（参考实现是 `[ROTATE, PLAYLIST, PLAYBACK_SPEED]`，这里以用户为准）；方向那枚的字形缩到 20dp（`PlayerCornerRotateIconSize`）——`Icons.Outlined.ScreenRotation` 的图形几乎顶满 24dp 画布，与另两枚并排实测宽 85px vs 80/75px（3x 密度），视觉上就是大一号。
+
+**落码**：`app/src/main/java/com/guanlan/compare/feature/player/PlayerScreen.kt`（底栏两层 `windowInsetsPadding`、`PlayerCornerControls` 换序、`PlayerControlsButton` 新增 `iconSize: Dp = PlayerControlsIconSize`、常量 `PlayerCornerRotateIconSize = 20.dp`）。
+
+**门**：`PlayerControlsLayoutTest.theRotateGlyphIsSmallerThanItsNeighbours`（未合并树里量图标节点：旋转 20dp、另两枚 24dp）、`PlayerControlsLayoutTest.theCornerControlsSitAtTheBottomRight`（次序改为 播放列表 → 旋转 → 倍速，左缘递增）。
+
+**反向验证**：删掉 `iconSize = PlayerCornerRotateIconSize` → 上面那枚新门实测红（1 failed），`cp` 还原后 md5 `edffa15ea5f27c4748a68d764f6d8fe2` 一致。
+
+**踩坑**：`WindowInsets.systemBarsIgnoringVisibility` 是 `@ExperimentalLayoutApi`，而 `@OptIn(ExperimentalMaterial3Api::class)` 与 `@Composable` 分处两行，用「注解紧贴 `private fun`」的模式替换会落空——要连 `@Composable` 一起匹配，否则改了等于没改、编译错误照旧。
+
+## 2026-11-05 播放列表升级成播放器真队列（✕ 出队 + 长按重排）+ 返回键换 MD3 无圈箭头
+
+**起因**（用户原话）：m01683「1乙 2 先评判一下Only Player的ui设计，再说复刻」、m01700「片名 2 行，分辨率不要了，其他的复刻过来」、m01718「都要。被oom的原因还不是能避免吗？」、m01743「1不写盘 2动  改好了再用 systemd-run --scope 跑一次交付构建做验证」。
+
+**为什么旧实现注定做不了删除与重排**：此前播放页只持一个 `MediaController`，队列是宿主里「最近播放快照冻结」的那份 `playerQueue`，播放器里只有**一条** `MediaItem`；点播放列表的另一支是重新 `openSingleVideo`（拆播放器再连一次）。在这种结构上画 ✕ 与拖动只能是界面层的假动作：删掉的行下次进页面又回来，拖完的位置对播放器毫无影响。
+
+**口径**：队列的真相搬进播放器 —— 进页时 `controller.setMediaItems(queue.map { playerMediaItem(...) }, startIndex, 0L)`，此后换片 `seekToDefaultPosition(i)`、出队 `removeMediaItem(i)`、重排 `moveMediaItem(from, to)`、上一支/下一支 `seekToPreviousMediaItem()/seekToNextMediaItem()`；`playerQueue` 降级成镜像，由 `onTimelineChanged` / `onMediaItemTransition` 经 `syncPlayerQueue(player)` 抄回。`onMediaItemTransition` 里同步更新 `playerRequest`（进度回写按当前项、`mediaId = uri`）并重读元数据 → 重新转向、重算 PiP、重发滤镜命令。**不写盘**（用户指定）：`closeSingleVideo` 与 `teardownPlayerInstance` 都 `clearMediaItems()`，退出即清空。
+
+**视觉照参考的七点、按用户砍掉分辨率**：标题带计量「正在播放 · N 项」；缩略图 96dp 宽 16:10（原 64×36）；右下时长角标；当前项中央 26dp 半透明播放圈 + 片名 SemiBold；片名两行（原来两行、参考三行，用户定两行）；行尾 ✕ **仅当队列 >1 项**；打开时滚到当前项。
+
+**重排落点**：`playlistDropIndex(from, dragY, itemHeights)`，判据是**中心距离最近**（「纵向范围相交」分不出「还在原行」与「已越过」），没量到高度的行用已量行平均值兜底。
+
+**返回键**：用户问「返回按钮是 md3 的样式吗」→ 我们此前用的是 `Icons.Outlined.ArrowCircleLeft`（圆圈箭头），那是参考实现自家 MingCute 的 `MingCuteArrowLeftCircle`，不是 MD3。选「只换图形」：`Icons.AutoMirrored.Outlined.ArrowBack`，触区仍 40dp（320dp×200% 那一排要排得下）。注意 `ArrowCircleLeft` 同时是面板子页「返回菜单」的图标，那枚保持不动。
+
+**坑**：media3 的 `Player` 没有 `seekToMediaItem`（编译报 `Unresolved reference`），换片是 `seekToDefaultPosition(i)`；`onAllNodesWithContentDescription` 是 `androidx.compose.ui.test` 的顶层扩展，不是 rule 的成员（与 `onNode` 相反），漏 import 编译不过；行是可点击节点会合并子树语义，找缩略图/✕ 必须 `useUnmergedTree = true`。
+
+## 2026-11-06 播放列表三处返工：卡片返回键换 MD3、计量放大、缩略图跟着删行走
+
+**报障**（用户原话）：「返回按键用md3样式，"30项"该大一些，删除播放列表的视频缩略图不会更新的」——附真机截图，卡片标题行左侧仍是圆圈箭头、右侧「30 项」是脚注大小。
+
+**缩略图那条是真 bug**（不是观感）：`PlaylistThumbnail` 用的是 `produceState<Bitmap?>(initialValue = LibraryThumbnailCache.get(key), key)`。`produceState` 的实现是 `remember { mutableStateOf(initialValue) }` + `LaunchedEffect(key)`——key 变了只重启 producer，**状态对象还是原来那个**，块内 `if (value == null)` 看到的是上一支的图，于是什么都不做。列表又是 `itemsIndexed` 没有 key，删掉一行后同一个槽位换成了另一支视频，行状态被复用 → 下面每一行都顶着前一行的缩略图，标题却是新的。修法：`remember(key) { mutableStateOf(LibraryThumbnailCache.get(key)) }` + `LaunchedEffect(key)`，状态跟着 uri 重建。
+
+**另外两处**：卡片返回键 `Icons.Outlined.ArrowCircleLeft` → `Icons.AutoMirrored.Outlined.ArrowBack`（与播放页顶栏同一枚，圆圈箭头是参考实现自家 MingCute 的图形）；计量 `labelMedium` → `titleMedium`（280dp 卡片里 12sp 读起来像脚注）。
+
+**门**：`PlayerWiringTest.thePanelBackButtonIsMd3AndThumbnailsAreKeyedByUri`——后半条钉住 `remember(key)`/`LaunchedEffect(key)` 且不许再出现 `produceState<`。这类「图是哪一支的」出图看不出来、Robolectric 也取不到 Bitmap 内容，只能钉写法。
+
+**反向验证**：把 `remember(key)` 改回 `remember` → 该门实测红；`cp` 还原后 `PlayerPanel.kt` md5 见交付记录。
+
+## 2026-11-06 播放列表：子页返回直接关卡片、删行不再被拉回、删行带动画
+
+**报障原话**：「播放列表返回按钮怎么是回到更多页面，还有删除播放列表视频在非首位时，会被拉回首位，给删除增加动画」。
+
+**三件事的根因**
+
+| 问题 | 根因 |
+|---|---|
+| 子页返回落到「更多」页 | 照抄了参考实现的 `FloatingPlayerPanel` 路由纪律（子页返回键回根菜单）。参考实现里根菜单是用户的主入口，回菜单算「上一级」；但在我们这里用户是**从画面直达播放列表**的，回菜单等于凭空多出一层 |
+| 删一行列表跳回正在播的那一行 | 打开时的自动滚动写成 `LaunchedEffect(playlist.items.size)`。删行让 `size` 变，效果重启，`scrollToItem(当前项)` 又跑了一遍 —— 用户手在第 7 行，列表自己跳回正在播的第 3 行 |
+| 删行是瞬间塌掉 | 行没有 key、也没有 `animateItem`：`itemsIndexed` 默认按 index 认行，删完中间一行，后面每行的内容都往前挪一格，观感是「整块换掉」而不是「一行抽走」 |
+
+**改法**：`PlayerPanel` 去掉 `onBack` 形参，子页箭头与系统返回一律 `onDismiss`（contentDescription 改「关闭卡片」）；滚动定位改 `LaunchedEffect(Unit)`；行加 `key = { _, item -> item.uri.toString() }` 与 `Modifier.animateItem()`。
+
+**门**：`PlayerScreenTest.removingARowKeepsTheScrollPosition`（10 支、正在播的放在第 3 支、滚到第 10 支删掉，断言第 9 支仍可见且第 3 支不在组合里）+ `PlayerScreenTest.speedPageChangesThePlaybackSpeedAndGoesBack` 末段（返回后卡片整张消失、且不出现「更多」）+ `PlayerWiringTest.thePanelBackButtonIsMd3AndThumbnailsAreKeyedByUri` 新加四条源码断言（`onBack = if (shown == PlayerPanelRoute.Menu) null else onDismiss`、无 `onBack: () -> Unit`、`key = { _, item -> item.uri.toString() }`、`.animateItem()`、无 `LaunchedEffect(playlist.items.size)`）。
+
+**反向验证与一次假绿**：把 `LaunchedEffect(Unit)` 改回 `items.size` → 门**第一次仍绿**：装置里正在播的是第 1 支，`if (current > 0)` 不成立，旧代码本来也不会滚。把正在播的挪到第 3 支、行数加到 10 支之后同一改动才红。教训记在门注释里：**滚动类断言必须让「该滚」与「不该滚」两态都成立**，否则测的是「没滚」这件事本身。
+
+**出图**：`player-playlist-390.png` 重录（行 key 变化后缩略图不再串位）。
+
+## 2026-11-06 播放列表排序不合理：队列来源从「最近播放」换成「眼前那份列表」
+
+**报障原话**：「播放列表的排序不合理。先讨论」。讨论后用户拍板（原话）「选b，其他你推荐」——采方案 B「所见即队列」，其余四项按推荐定：排序键跟随来源列表当前排序、筛选/搜索按所见结果、走到末尾停住不接最近播放、删除/重排在本进程内记住。
+
+**根因不是排序键选错，是数据源选错**：队列一直来自 `recentPlayerRequests`（`RecentVideoStore.loadAll()` 按 `lastPlayedAtMs` 倒序、上限 30 条）。于是
+
+| 症状 | 由来 |
+|---|---|
+| 刚点开一支，「上一支」恒灰 | 当前这支就是 recent[0]，`hasPrevious = index > 0` 不成立 |
+| 「下一支」翻到的是上个礼拜看的片子 | recent 是「看过的顺序」，与眼前这批视频的排列无关 |
+| 顺序与库里看到的对不上 | 库里按名称/时间排，队列按播放时间排 |
+| 队列里塞着 30 支跨文件夹的无关视频 | 来源是全应用历史，不是当前文件夹 |
+
+**为什么选 B 而不是「只修顺序」**：项目库的可见列表本身已经是「按文件夹分组 + 用户选的排序 + 搜索/显示范围过滤」的结果，把**那份**交给队列，同文件夹相邻的效果自然就有了，不必另写一层目录查询；收藏、最近播放各自成队列，语义一致。当时还权衡了「同文件夹队列（C）」（要另查目录、忽略当前排序与搜索）与「手动队列（D）」（要新的交互与持久化，与「不写盘」冲突）。
+
+**落码**：`LibraryCallbacks.onOpenVideo` / `FavoriteCallbacks.onOpenVideo` 改成 `(LibraryVideo, List<LibraryVideo>) -> Unit`，三个渲染分支各交自己那份（`visible` / `treeOpenableVideos` / `folderVideos`，收藏交当前层）；宿主按 `PlayerQueueOrigin(key, items)` 收，key 取 `library:<folderPath>` / `favorites` / `recent`；`playerQueueReusable(cachedOriginKey, incoming, cachedQueue, current)` 判断能否沿用缓存（来源键相同、且这一支仍在缓存队列里），否则 `playerQueueOf(request, incoming.items)` 重建。`PlayerRequest` 顺带带上 `durationMs`（`LibraryVideo.toPlayerRequest()`），播放列表缩略图的时长角标在进页前就有数据。
+
+**门**：`PlayerQueueTest`（三种入队 + 三种复用判定）、`PlayerWiringTest.thePlaylistQueueIsTheListTheUserWasLookingAt`（回调必须交同批可见视频、三个分支各交自己那份、宿主按来源构造、复用函数被调用）、`PlayerScreenTest.skipButtonsFollowTheQueueAndCallBack`（禁用态与真回调）。
+
+**反向验证与一次假绿**：把库入口的 `origin = playerQueueOriginOf("library:…", siblings)` 改回 `PlayerQueueOrigin("library:…", recentPlayerRequests)` → 新门红。第一版门判的是裸串 `origin = PlayerQueueOrigin(` + `items = siblings.map { it.toPlayerRequest() }`，**改坏库入口那一条仍然绿** —— 因为收藏入口那份一模一样的代码还在，两处共用同一串，全局 `contains` 分不出坏的是哪一支。改成按 key 前缀分别判（`playerQueueOriginOf("library:` / `playerQueueOriginOf("favorites"`），并把这层映射收进 `playerQueueOriginOf(key, videos)` 一个函数，才做到「改哪一支就红哪一支」。教训与「滚动类断言要两态都成立」同类：**同构代码有两份时，源码门必须按分支分别下判据**。
+
+## 2026-11-07 播放列表改「乙方案」：行压到 56dp、读数换体积·已看%、补搜索/靶心/滚动条
+
+**报障链路**：用户先说「播放列表怎么没有视频的缩略图，横竖屏的图标换一个」→ 补齐缩略图；随后「返回按键用 md3 样式，"30项"该大一些，删除播放列表的视频缩略图不会更新的」→ 修掉 `produceState` 串图；再「播放列表的排序不合理」（另案，见上条）；最后讨论「播放列表的 UI 优化」，三方向（甲 抽屉化 / 乙 列表化 / 丙 聚焦化）里用户定（原话）「用乙，把缩略图的时间角标放到右上角，把第二行改成视频大小加上已看 x%，给视频定位换一个更符合的图标，先改好html」，随后又改（原话）「1靶心 2视频库不是有数据吗？缺的话就不显示那一段。 把视频库和播放列表的时长角标挪到右下角」与「1留 2挪 3删除带 4 秒撤销不需要」——即：保留缩略图进度条、角标挪右下、删除**无撤销**。
+
+**为什么必须先量再改**：卡片竖屏只有 `fillMaxHeight(0.45f)`≈380dp，旧版行高 86dp → 一屏 3.7 行，178 项要滚 48 屏。原型里实测：45% 高度剩 3.6 行（grabber 又吃掉 8px）、56dp 行高 5.1 行、展开搜索再少 0.9 行。所以「搜索默认折叠」「计量写 12 / 178 而不是 178 项」不是审美，是一屏只有五行时唯一的位置感来源。
+
+**否决掉的**：给列表做「按片名首字分组 + 粘性组头」——中文片名下每个字一组（第/慢/光/雨/铁），组头比正文还密，实测是负优化，已从原型删掉，别再试。「4 秒撤销 toast」也不要（用户明确不要撤销）。
+
+**体积从哪来（方案 B）**：`RecentVideo` 当初按「播放记录」设计，只存 5 个字段，`recordRecentVideos` 里 `LibraryVideo.sizeBytes` 就在手上却没写下去 —— 不是拿不到，是当初没记。修法是让记录自己带体积（codec 追加第 6 段，老记录读 0 → 那几行不写体积，下次播放补上），而不是渲染时按 uri 去查库：库是「现在磁盘上有什么」，最近播放是「历史上放过什么」，无媒体权限 / 显示范围过滤 / 文件被删这三种情形下查库反而查不到，那几行仍要显示。
+
+`MediaMetadata` 没有体积字段 → 只能走 `extras`：`playerMediaItem` 写、`syncPlayerQueue` 与 `onMediaItemTransition` 读回。漏任一处，换片后第二行「4.7 GB」静默消失（队列是真身，`playerQueue` 只是镜像）。
+
+**字号那次真被绊了一下**：320dp×200% 出图里时长角标被裁成「1:30:」——「1:30:23」在 200% 字阶下要 ~110dp，缩略图只有 64dp 宽。角标是压在画面上的水印、不是正文，故用 `CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 1f))` 锁住它；同一张图里标题「正在播放」被省略成「正…」，改成 `maxLines = 2` 才读得出是哪个页面。
+
+**门**：`PlayerScreenTest.playlistRowsShowSizeAndWatchedProgress`（"2.0GB · 已看 25%" / "4.7GB · 未看" / 体积未知只剩「未看」）、`PlayerScreenTest.searchingFiltersTheRowsButKeepsOriginalIndexes`（搜索默认折叠 → 展开过滤 → 点行仍报原始下标 4）、`PlayerWiringTest.theFileSizeTravelsThroughTheQueue`、`PlayerWiringTest.thePlaylistKeepsSearchLocateAndScrim`、`RecentVideoTest.codecKeepsTheFileSizeAndLegacyRecordsReadItAsUnknown`。
+
+**三条反向验证**（`cp` 还原并核 md5）：删掉 `.setExtras(...)` → `theFileSizeTravelsThroughTheQueue` 红（`PlayerWiringTest.kt:886`）；`rows` 恒返回全量 → `searchingFiltersTheRowsButKeepsOriginalIndexes` 红（`PlayerScreenTest.kt:480`）；`sizeText` 置 null → `playlistRowsShowSizeAndWatchedProgress` 红（`PlayerScreenTest.kt:437`）。

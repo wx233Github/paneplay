@@ -69,4 +69,19 @@ WAKE_LOCK
 # —— 外部库 API（本仓未使用，文档里作对照说明）——
 DropdownMenuPopup
 MenuAnchorPosition
+# Material3 的滑杆状态对象：文档里写的是「不采用它」这一句，源码自然没有这个名字。
+SliderState
+# only_player 参考实现里装磁贴网格的 composable 名：文档只在「照它这个形状」处提到。
+MenuRootContent
+# only_player 参考实现里右下角落组的默认值（[ROTATE, PLAYLIST, PLAYBACK_SPEED]）：我们照它搬功能，但不搬它的偏好机制。
+DefaultBottomRightControls
 compileDebugKotlin
+
+# 只出现在「别再用它」的禁令里：Material 的圆环箭头图标（用户「这个看着不像」）与参考实现的 MingCute 图标名。
+RotateRight
+Rotation
+
+# —— Gradle 任务名（只在构建日志与文档里出现）——
+mergeDexPerf
+MemoryMax	# systemd-run 的 cgroup 内存上限属性名（交付构建隔离）
+mergeExtDexPerf	# AGP 的 D8 合并任务名（交付构建报错时用它定位）
