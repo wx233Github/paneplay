@@ -82,7 +82,7 @@ data class FavoriteCallbacks(
     /** 删除一个收藏项及其全部子孙。 */
     val onDelete: (ids: Set<Long>) -> Unit,
     /** 打开收藏里的一个视频（走单视频播放页）。 */
-    val onOpenVideo: (LibraryVideo) -> Unit,
+    val onOpenVideo: (LibraryVideo, List<LibraryVideo>) -> Unit,
     /** 失联行重新定位：把这条收藏的目标换成 [newKey]（改完后不再失联）。 */
     val onRelocate: (id: Long, newKey: String, newTitle: String) -> Unit,
 )
@@ -587,6 +587,11 @@ private fun FavoriteLevel(
     } else {
         allRows.filter { it.title.contains(query, ignoreCase = true) }
     }
+    // 收藏页「眼前这一批」＝当前层按显示顺序排出的视频（夹子行不参与）：
+    // 从收藏点开一支，上一支/下一支就是它上下的邻居。
+    val favoriteVideos = remember(rows) {
+        rows.mapNotNull { byKey[it.targetKey] }
+    }
     val listState = rememberLazyListState()
     // 新建夹子后的「定位」：滚到第一条 + 第一行闪一下（复用刷新新增行的同一套高亮）
     //
@@ -681,7 +686,7 @@ private fun FavoriteLevel(
                         onClick = {
                             when (item.kind) {
                                 FavoriteKind.FOLDER -> onOpenFolder(item.id)
-                                FavoriteKind.VIDEO -> byKey[item.targetKey]?.let { callbacks.onOpenVideo(it) }
+                                FavoriteKind.VIDEO -> byKey[item.targetKey]?.let { callbacks.onOpenVideo(it, favoriteVideos) }
                             }
                         },
                         onMove = { onMove(item) },

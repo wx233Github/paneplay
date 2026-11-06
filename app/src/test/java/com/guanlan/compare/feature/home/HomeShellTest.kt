@@ -1027,7 +1027,7 @@ class HomeShellTest {
                 videos = videos,
                 contentMode = LibraryContentMode.FOLDER_TREE,
             ),
-            callbacks = testLibraryCallbacks(onOpenVideo = { opened += it.displayName }),
+            callbacks = testLibraryCallbacks(onOpenVideo = { video, _ -> opened += video.displayName }),
         )
         composeRule.onAllNodesWithContentDescription("展开").onFirst().performClick()
         composeRule.waitForIdle()

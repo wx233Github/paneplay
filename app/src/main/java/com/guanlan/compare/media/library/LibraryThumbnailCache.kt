@@ -7,6 +7,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
 import android.util.Size
+import com.guanlan.compare.media.VideoThumbnailReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -74,6 +75,23 @@ internal suspend fun loadLibraryThumbnail(
         val bitmap = readEmbeddedArtwork(context, uri, filePath) ?: system
         bitmap?.also { LibraryThumbnailCache.put(key, it) }
     }
+
+/**
+ * 一条视频的缩略图，**两条路兜底**：先 [loadLibraryThumbnail]（系统缩略图 / 内嵌封面），
+ * 取不到再退回跨进程抓帧（`VideoThumbnailReader`）。
+ *
+ * 为什么必须两条路：本页与会话里可能混着两种 URI —— 从视频库点开的（MediaStore，
+ * `loadThumbnail` 一次 binder 调用就够）和从「导入…」（SAF）进来的（系统媒体库不认识它）。
+ * 只留一条路的话，总有一类永远显示占位图标。抓帧那一档的结果同样进 [LibraryThumbnailCache]，
+ * 同一 URI 只付一次代价。
+ *
+ * 所有读取都在 `Dispatchers.IO`：列表滚动时只在可见行上跑。
+ */
+internal suspend fun loadVideoThumbnail(context: Context, uri: Uri): Bitmap? {
+    loadLibraryThumbnail(context, uri)?.let { return it }
+    return withContext(Dispatchers.IO) { VideoThumbnailReader.read(context, uri) }
+        ?.also { LibraryThumbnailCache.put(uri.toString(), it) }
+}
 
 /**
  * 取容器内嵌封面（poster/cover）。失败一律返回 null。

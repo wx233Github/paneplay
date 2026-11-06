@@ -1,0 +1,994 @@
+package com.guanlan.compare.feature.player
+
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.asImageBitmap
+import android.graphics.Bitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import com.guanlan.compare.feature.home.thumbnailProgressFraction
+import com.guanlan.compare.media.library.LibraryThumbnailCache
+import com.guanlan.compare.media.library.loadVideoThumbnail
+import com.guanlan.compare.ui.format.DisplayFormat
+import com.guanlan.compare.ui.theme.Scrim
+import kotlin.math.abs
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+
+/** 卡片与屏边的距离（参考实现 `FloatingPlayerPanelDefaults.Margin`）。 */
+internal val PlayerPanelMargin = 12.dp
+
+/** 卡片圆角（参考实现 `PlayerPanelTokens.containerCornerRadius`）。 */
+internal val PlayerPanelCornerRadius = 28.dp
+
+/** 卡片投影（参考实现 `FloatingPlayerPanelDefaults.Elevation`）。 */
+private val PlayerPanelElevation = 16.dp
+
+/** 竖屏卡片高度占可用高度的比例（参考实现 `DefaultPortraitHeightFraction`）。 */
+private const val PlayerPanelPortraitHeightFraction = 0.45f
+
+/** 横屏卡片宽度占可用宽度的比例（参考实现 `DefaultLandscapeWidthFraction`）。 */
+private const val PlayerPanelLandscapeWidthFraction = 0.45f
+
+/** 横屏卡片宽度上限（参考实现 `MaxLandscapeWidth`）。 */
+private val PlayerPanelMaxLandscapeWidth = 400.dp
+
+/** 子页切换的淡入淡出时长（参考实现 `AnimatedContent(fadeIn togetherWith fadeOut)`）。 */
+private const val PlayerPanelPageFadeMs = 150
+
+/** 卡片标题栏里返回键的触点（与顶栏控件同尺寸）。 */
+private val PlayerPanelBackButtonSize = 40.dp
+
+/** 播放速度范围与步进（参考实现 `minValue = 0.2f`..`maxValue = 4.0f`、`stepSize = 0.01f`）。 */
+private const val PlayerSpeedMin = 0.2f
+private const val PlayerSpeedMax = 4f
+private const val PlayerSpeedStep = 0.01f
+
+/** 倍速面板的十枚预设（参考实现 `PlaybackSpeedSelectorContent` 的 chips）。 */
+private val PlayerSpeedPresets = listOf(0.2f, 0.5f, 0.75f, 1f, 1.5f, 2f, 2.5f, 3f, 3.5f, 4f)
+
+/**
+ * 播放页浮动卡片当前停在哪一页。
+ *
+ * 照参考实现的 `MenuRoute` 取子集：它不是路由栈，只有「根菜单 + 两个从角落控件直达的子页」，
+ * 子页一律返回根菜单，关卡片只能从根菜单关（同参考实现的 `navigationIcon` 回 `MenuRoute.Root`）。
+ */
+internal enum class PlayerPanelRoute { Menu, Playlist, PlaybackSpeed }
+
+/**
+ * 播放列表里的一支。
+ *
+ * [isCurrent] 标出当前正在播的那一条；[uri] 取缩略图；[durationMs] 画右下角时长角标；
+ * [sizeBytes] 与 [progressMs] 拼第二行的「4.7 GB · 已看 18%」——两者都是 0/负值就整段不画，
+ * 不留一个孤零零的「·」挂在行尾（用户 2026-11-07「缺的话就不显示那一段」）。
+ */
+internal data class PlayerPlaylistItem(
+    val uri: Uri,
+    val title: String,
+    val isCurrent: Boolean,
+    val durationMs: Long = 0L,
+    val sizeBytes: Long = 0L,
+    val progressMs: Long = -1L,
+)
+
+/**
+ * 播放列表的画面数据与三个动作。
+ *
+ * 自 2026-11-05 起它照的是**播放器自己的队列**（用户拍板要真删除与真重排）：三个动作由宿主
+ * 直接落在 `Player` 上（`seekToMediaItem` / `removeMediaItem` / `moveMediaItem`），
+ * 队列不写盘，退出播放页即清空。
+ */
+internal data class PlayerPlaylist(
+    val items: List<PlayerPlaylistItem>,
+    val onSelect: (Int) -> Unit,
+    val onRemove: (Int) -> Unit,
+    val onMove: (from: Int, to: Int) -> Unit,
+)
+
+/**
+ * 播放页的屏内浮动卡片，一个容器装三页：菜单 / 播放列表 / 播放速度。
+ *
+ * 参考实现把 `MenuRoute.Playlist` 与 `MenuRoute.PlaybackSpeed` 都渲染在同一个
+ * `FloatingPlayerPanel` 里，由角落控件 `OpenPanel(route)` 直达、返回键回根菜单；
+ * 这里容器同形，但返回键的动作不同：用户 2026-11-06 要求子页返回**直接关卡片回画面**。
+ *
+ * [route] 为 null = 卡片关闭。关闭时内容停在**最后那一页**上继续播出退场动画
+ * （参考实现的 `lastVisibleRoute` 同法），否则关卡片会先闪回菜单再淡出。
+ */
+@Composable
+internal fun PlayerPanel(
+    route: PlayerPanelRoute?,
+    playlist: PlayerPlaylist,
+    /** 播放器上的实时位置：当前那一支的「已看 x%」跟着它走，否则停在最近一次落盘的位置上。 */
+    currentPositionMs: Long,
+    speed: Float,
+    onSpeedChange: (Float) -> Unit,
+    onDismiss: () -> Unit,
+    onOpenVideoInfo: () -> Unit,
+    onOpenFilter: () -> Unit,
+) {
+    var lastRoute by remember { mutableStateOf(PlayerPanelRoute.Menu) }
+    LaunchedEffect(route) { if (route != null) lastRoute = route }
+    val shown = route ?: lastRoute
+    // 搜索默认折叠：卡片竖屏只有 45% 高（一屏 5 行），搜索框一行就要吃掉将近一整行的高度。
+    // 折叠时只留标题栏右侧一枚放大镜（用户 2026-11-07 定案）
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    // 靶心键每按一次加一：滚动状态在播放列表页里，动作得从标题栏传进去
+    var locateTick by remember { mutableStateOf(0) }
+
+    // 卡片不是模态窗口，系统返回不会替它关：任何一页的返回都是关卡片
+    BackHandler(enabled = route != null, onBack = onDismiss)
+
+    PlayerPanelCard(
+        visible = route != null,
+        title = when (shown) {
+            PlayerPanelRoute.Menu -> "更多"
+            PlayerPanelRoute.Playlist -> "正在播放"
+            PlayerPanelRoute.PlaybackSpeed -> "播放速度"
+        },
+        // 参考实现的标题带计量（`now_playing_with_count`）：卡片里一次只看得见三四行，
+        // 用户要知道「一共几支、这一支在哪一段」。计量单独挂右端 —— 拼进标题里，
+        // 320dp × 200% 字阶下标题会被省略号吃掉，剩下「正在播放 …」
+        trailing = when (shown) {
+            // 「12 / 178」而不是「178 项」：一屏只有五行，光知道总量不够 —— 用户 2026-11-07
+            // 选定的乙方案用这一串数字替代「按首字分组」来给位置感（中文片名首字分组是废的）
+            PlayerPanelRoute.Playlist -> {
+                val current = playlist.items.indexOfFirst { it.isCurrent }
+                if (current >= 0) "${current + 1} / ${playlist.items.size}" else "${playlist.items.size} 项"
+            }
+
+            else -> null
+        },
+        // 子页的返回键 = 关卡片回到画面。参考实现是回根菜单，但用户 2026-11-06 明确说
+        // 「播放列表返回按钮怎么是回到更多页面」——他要的是一次回到视频，不是先落一层菜单
+        onBack = if (shown == PlayerPanelRoute.Menu) null else onDismiss,
+        onDismiss = onDismiss,
+        headerActions = if (shown != PlayerPanelRoute.Playlist) {
+            null
+        } else {
+            {
+                IconButton(
+                    onClick = {
+                        searchOpen = !searchOpen
+                        // 收起时顺手清空：下次展开看到的是全量，而不是上一次的过滤结果
+                        if (!searchOpen) query = ""
+                    },
+                    modifier = Modifier.size(PlayerPanelHeaderActionSize),
+                ) {
+                    Icon(
+                        Icons.Outlined.Search,
+                        contentDescription = if (searchOpen) "收起搜索" else "搜索播放列表",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(
+                    onClick = { locateTick++ },
+                    modifier = Modifier.size(PlayerPanelHeaderActionSize),
+                ) {
+                    Icon(
+                        // 靶心：Material 里「回到当前位置」的标准图形（用户 2026-11-07 从三枚候选里挑的）
+                        Icons.Outlined.MyLocation,
+                        contentDescription = "定位到正在播放",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        },
+    ) {
+        AnimatedContent(
+            targetState = shown,
+            transitionSpec = {
+                fadeIn(tween(PlayerPanelPageFadeMs)) togetherWith fadeOut(tween(PlayerPanelPageFadeMs))
+            },
+            label = "player-panel-page",
+        ) { page ->
+            when (page) {
+                PlayerPanelRoute.Menu -> PlayerMenuContent(
+                    onOpenVideoInfo = onOpenVideoInfo,
+                    onOpenFilter = onOpenFilter,
+                )
+
+                PlayerPanelRoute.Playlist -> PlayerPlaylistContent(
+                    playlist = playlist,
+                    currentPositionMs = currentPositionMs,
+                    searchOpen = searchOpen,
+                    query = query,
+                    onQueryChange = { query = it },
+                    locateTick = locateTick,
+                )
+                PlayerPanelRoute.PlaybackSpeed -> PlayerSpeedContent(speed, onSpeedChange)
+            }
+        }
+    }
+}
+
+/**
+ * 卡片本体（底、描边、投影、标题栏、进出动画）—— 三页共用的一份壳。
+ *
+ * 不能写成 `if (visible)`：那样只有进场动画没有退场。两段动画（点空白关闭的遮罩层、
+ * 卡片本体）各自独立，退场时也都还在。
+ */
+@Composable
+private fun PlayerPanelCard(
+    visible: Boolean,
+    title: String,
+    trailing: String?,
+    onBack: (() -> Unit)?,
+    onDismiss: () -> Unit,
+    headerActions: (@Composable RowScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val landscape = maxWidth > maxHeight
+        // 点空白关闭：只吃掉点击，不要涟漪（同屏是视频画面，涟漪会像画面自己在闪）。
+        // 这一层同时就是遮罩：卡片后面压 `Scrim.Modal`（0.32 黑），否则面板浮在亮色的
+        // 列表页/画面上边界不清（用户 2026-11-07 定的遮罩档位，与全应用模态同一真源）
+        AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = Scrim.Modal))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
+            )
+        }
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn() + scaleIn(initialScale = 0.96f),
+            exit = fadeOut() + scaleOut(targetScale = 0.96f),
+            modifier = Modifier
+                .align(if (landscape) Alignment.CenterEnd else Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(PlayerPanelMargin)
+                .then(
+                    if (landscape) {
+                        Modifier
+                            .fillMaxWidth(PlayerPanelLandscapeWidthFraction)
+                            .widthIn(max = PlayerPanelMaxLandscapeWidth)
+                            .fillMaxHeight()
+                    } else {
+                        Modifier.fillMaxWidth().fillMaxHeight(PlayerPanelPortraitHeightFraction)
+                    },
+                ),
+        ) {
+            val shape = RoundedCornerShape(PlayerPanelCornerRadius)
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .shadow(elevation = PlayerPanelElevation, shape = shape, clip = false)
+                    .clip(shape)
+                    // 卡片底要比画面亮一档才浮得起来：主题 surface 加一点不透明度
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
+                    .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), shape)
+                    // 吃掉落在卡片上的点击，免得穿透到底下那层「点空白关闭」
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+            ) {
+                PlayerPanelHeader(
+                    title = title,
+                    trailing = trailing,
+                    onBack = onBack,
+                    actions = headerActions,
+                )
+                content()
+            }
+        }
+    }
+}
+
+/**
+ * 标题栏：返回键在左、标题紧随其后、计量贴右。
+ *
+ * 标题**不居中**：居中时两侧要留等宽空位，320dp × 200% 字阶下标题被压掉一半；
+ * 左对齐后标题只让出返回键那一枚，`weight(1f)` 让它先吃剩余宽度，计量（「3 项」）保持完整。
+ */
+@Composable
+private fun PlayerPanelHeader(
+    title: String,
+    trailing: String?,
+    onBack: (() -> Unit)?,
+    actions: (@Composable RowScope.() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = if (onBack == null) 16.dp else 6.dp,
+                // 右侧有动作键时不额外留白：动作键自己带 40dp 触点，再垫 16dp 会把它推到卡片外缘
+                end = if (actions == null) 16.dp else 4.dp,
+                top = 16.dp,
+                bottom = 10.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(PlayerPanelBackButtonSize),
+            ) {
+                Icon(
+                    // 与播放页顶栏一致：MD3 的导航图标是无圈箭头（用户 2026-11-06「返回按键用 md3 样式」）
+                    Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "关闭卡片",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            // 200% 字阶 + 320dp 屏时「正在播放」四个字要 ~128dp，标题栏只剩 ~90dp；
+            // 单行会被省略成「正…」（实测出图），两行才读得出是哪个页
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = trailing,
+                // 用户 2026-11-06「“30 项”该大一些」：labelMedium 在 280dp 卡片里像脚注，
+                // 提到 titleMedium 才读得出「这是一共有几支」的量级
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        actions?.invoke(this)
+    }
+}
+
+private val PlaylistThumbnailWidth = 64.dp
+
+/** 缩略图比例：参考实现用 16:10（比 16:9 稳，行高不会因为片名换行而抖）。 */
+private const val PlaylistThumbnailAspect = 16f / 10f
+
+/**
+ * 行间距。
+ *
+ * 从 6dp 收到 2dp：乙方案（用户 2026-11-07 定稿）把行高从 86dp 压到 56dp 换密度，
+ * 行间还留 6dp 的话一屏又少掉半行 —— 间距在等高的列表里本来也不承担分组职责。
+ */
+private val PlaylistRowSpacing = 2.dp
+
+/** 标题栏动作键的触点（与卡片返回键同尺寸）。 */
+private val PlayerPanelHeaderActionSize = 40.dp
+
+/** 右侧常驻滚动条：宽 4dp、短列表不出、最小拇指 24dp。 */
+private val PlaylistScrollRailWidth = 4.dp
+private val PlaylistScrollRailMinThumb = 24.dp
+
+/** 缩略图底的进度条（保留：用户 2026-11-07「1留」）。 */
+private val PlaylistProgressBarHeight = 2.dp
+
+/**
+ * 播放列表行的缩略图（16:10、64×40）。
+ *
+ * 取图走 [loadVideoThumbnail]（系统缩略图 / 内嵌封面 → 跨进程抓帧两条路兜底），
+ * 结果进 [LibraryThumbnailCache]，滚动时同一支只付一次代价。
+ * 取不到就画一枚影片占位图标 —— 与视频库/历史行的口径一致（不画渐变、也不留空白）。
+ *
+ * 角标与进度条都在底边：[durationMs] 的时长角标右下（离底 5dp 让开进度条），
+ * 进度条贴最底 2dp。当前项**不再**画播放圈 —— 40dp 高的缩略图里角标与播放圈会叠在一起
+ * （量到重叠 16×7px），当前项改由行左侧的主色竖条 + 行底 + 片名 SemiBold 三样一起标。
+ */
+@Composable
+private fun PlaylistThumbnail(item: PlayerPlaylistItem) {
+    val context = LocalContext.current
+    val key = item.uri.toString()
+    // 状态必须**按 uri 重建**：`produceState(initialValue, key)` 只让 producer 重跑，
+    // `remember` 出来的状态对象不跟着换，`if (value == null)` 于是永远看到上一支的图 ——
+    // 删掉一行后下面每一行都顶着前一行的缩略图（用户 2026-11-06「删除播放列表的视频缩略图不会更新」）。
+    var cached by remember(key) { mutableStateOf<Bitmap?>(LibraryThumbnailCache.get(key)) }
+    LaunchedEffect(key) {
+        if (cached == null) cached = loadVideoThumbnail(context, item.uri)
+    }
+    // 取成局部量：delegated property 不能被智能转换，后面 `frame != null` 的分支编译不过
+    val frame = cached
+    // 尺寸对两种状态都恒定（列表不许因为某行还没取到图就跳一下），但底色只给真有图的那一态：
+    // 当前行本身就是 surfaceContainerHighest，占位块再刷同色就整块隐形，只剩一枚小图标飘着。
+    Box(
+        Modifier
+            .width(PlaylistThumbnailWidth)
+            .aspectRatio(PlaylistThumbnailAspect)
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                if (frame != null) {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                } else {
+                    // 占位态也要有块看得见的底，否则 64×40 的位置只剩一枚图标飘在行里，
+                    // 读起来仍然像「没有缩略图」（用户 2026-11-05 报的就是这个观感）
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                },
+            )
+            .testTag("播放列表缩略图"),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (frame != null) {
+            Image(
+                bitmap = frame.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Icon(
+                Icons.Outlined.Movie,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        // 进度条贴最底：看过多少一眼能看出来，不用去读第二行的百分比
+        thumbnailProgressFraction(item.progressMs, item.durationMs)?.let { watched ->
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .height(PlaylistProgressBarHeight)
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(watched)
+                        .height(PlaylistProgressBarHeight)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+            }
+        }
+        DisplayFormat.duration(item.durationMs)?.let { text ->
+            // 角标是压在画面上的水印，**不跟系统字阶放大**：200% 字阶下「1:30:23」要 ~110dp，
+            // 缩略图只有 64dp 宽，跟着放大就被裁成「1:30:」（320dp×200% 出图实测）。
+            // 这也让角标宽度与缩略图宽度解耦，后续换字号不用重算版式。
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f),
+            ) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        // 底边让开 2dp 进度条（用户 2026-11-07「把时长角标挪到右下角」，
+                        // 视频库与播放列表同一口径）
+                        .padding(end = 3.dp, bottom = 5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color.Black.copy(alpha = 0.66f))
+                        .padding(horizontal = 3.dp, vertical = 1.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 第二行读数：「4.7 GB · 已看 18%」。
+ *
+ * 体积来自 `PlayerRequest.sizeBytes`（0 = 未知），已看比例来自播放进度与时长。
+ * 任一段缺失就只画另一段，两段都缺返回 null（这一行不许留空行）；
+ * 时长读不到时不写「未看」—— 那会把「没索引到时长」谎报成「没看过」。
+ */
+internal fun playlistMetaText(
+    item: PlayerPlaylistItem,
+    currentPositionMs: Long,
+    watchedColor: Color,
+): AnnotatedString? {
+    val sizeText = DisplayFormat.size(item.sizeBytes)
+    // 当前这一支的进度跟着播放器走：最近一次落盘的位置可能已经是上一次退出时的旧值
+    val progressMs = if (item.isCurrent) maxOf(item.progressMs, currentPositionMs) else item.progressMs
+    val watched = thumbnailProgressFraction(progressMs, item.durationMs)
+    val watchedText = if (item.durationMs > 0L) {
+        if (watched == null) "未看" else "已看 ${(watched * 100).roundToInt()}%"
+    } else {
+        null
+    }
+    if (sizeText == null && watchedText == null) return null
+    return buildAnnotatedString {
+        if (sizeText != null) append(sizeText)
+        if (sizeText != null && watchedText != null) append(" · ")
+        if (watchedText != null) {
+            // 看过的那一段用主色：一列扫下去，「哪些看过」是这一页最主要的分组感
+            withStyle(SpanStyle(color = if (watched == null) Color.Unspecified else watchedColor)) {
+                append(watchedText)
+            }
+        }
+    }
+}
+
+/**
+ * 拖动重排的落点：把第 [from] 行往下/往上拖了 [dragY] 像素之后，它应该停在哪个下标。
+ *
+ * 判据是**中心距离最近**：只有「纵向范围相交」分不出「同一行」与「越过去了」，
+ * 这一点与仓库里 `VideoBadgeLayoutTest` 的取舍一致。没量到高度的行（还没进视口）用平均值兜底。
+ */
+internal fun playlistDropIndex(from: Int, dragY: Float, itemHeights: List<Float>): Int {
+    if (itemHeights.isEmpty() || from !in itemHeights.indices) return from
+    val known = itemHeights.filter { it > 0f }
+    val fallback = if (known.isEmpty()) 1f else known.average().toFloat()
+    fun heightOf(index: Int): Float = itemHeights[index].takeIf { it > 0f } ?: fallback
+    fun centerOf(index: Int): Float {
+        var y = 0f
+        for (k in 0 until index) y += heightOf(k)
+        return y + heightOf(index) / 2f
+    }
+    val dragged = centerOf(from) + dragY
+    var best = from
+    var bestDistance = Float.MAX_VALUE
+    for (index in itemHeights.indices) {
+        val distance = abs(centerOf(index) - dragged)
+        if (distance < bestDistance) {
+            bestDistance = distance
+            best = index
+        }
+    }
+    return best
+}
+
+/**
+ * 播放列表页：一支一行（56dp 量级），当前那一支高亮且不可点（点了也是重播同一支）。
+ *
+ * 三类交互照参考实现：点行换片、行尾 ✕ 出队（**仅当队列 >1 项**，否则删除键会把最后一支
+ * 也删掉，播放器就空了）、长按拖动重排。三者都落在播放器队列上。
+ *
+ * 乙方案（用户 2026-11-07 定稿）的三样页级装置：搜索（默认折叠在标题栏）、靶心回到当前项、
+ * 右侧常驻滚动条 —— 一屏只有五行左右，长列表没有这三样就没有位置感。
+ */
+@Composable
+private fun PlayerPlaylistContent(
+    playlist: PlayerPlaylist,
+    currentPositionMs: Long,
+    searchOpen: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    locateTick: Int,
+) {
+    if (playlist.items.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                "没有可播放的条目",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    val listState = rememberLazyListState()
+    // 过滤只影响「看哪几行」，动作仍然拿**原始下标**：onSelect/onRemove/onMove 都落在播放器队列上
+    val rows = remember(playlist.items, query) {
+        if (query.isBlank()) {
+            playlist.items.withIndex().toList()
+        } else {
+            val needle = query.trim()
+            playlist.items.withIndex().filter { it.value.title.contains(needle, ignoreCase = true) }
+        }
+    }
+    // 打开时滚到当前项：长列表里不滚的话，用户第一眼看到的是一堆与此无关的行。
+    // key 必须是 Unit —— 拿 items.size 当 key 的话，删掉一行就会重新滚到当前项，
+    // 用户刚在第五行下手，列表自己被拉回第一行（用户 2026-11-06 的报障）
+    LaunchedEffect(Unit) {
+        val current = playlist.items.indexOfFirst { it.isCurrent }
+        if (current > 0) listState.scrollToItem(current)
+    }
+    // 靶心：从标题栏按下来（locateTick 递增）就滚回当前这一支
+    LaunchedEffect(locateTick) {
+        if (locateTick == 0) return@LaunchedEffect
+        val target = rows.indexOfFirst { it.value.isCurrent }
+        if (target >= 0) listState.animateScrollToItem(target)
+    }
+    var draggingIndex by remember { mutableStateOf<Int?>(null) }
+    var dragOffset by remember { mutableStateOf(0f) }
+    val rowHeights = remember { mutableStateMapOf<Int, Float>() }
+    Column(Modifier.fillMaxSize()) {
+        if (searchOpen) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                placeholder = { Text("搜索片名", style = MaterialTheme.typography.bodyMedium) },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Outlined.Close, contentDescription = "清空搜索", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 6.dp)
+                    .testTag("播放列表搜索框"),
+            )
+        }
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            if (rows.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        "没有匹配的视频",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().testTag("playlist_list"),
+                    // 右侧留出滚动条那 4dp + 4dp 空隙，行才不会压在条上
+                    contentPadding = PaddingValues(start = 8.dp, end = 12.dp, top = 2.dp, bottom = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(PlaylistRowSpacing),
+                ) {
+                    // key 用 uri：删行后同一个槽位换的是另一支视频，没有 key 的话行状态（缩略图、
+                    // 拖动态）会留在原位；有了 key 才能让 `animateItem` 把「谁走了、谁补上来」算对
+                    items(rows, key = { it.value.uri.toString() }) { entry ->
+                        val index = entry.index
+                        val item = entry.value
+                        val dragging = draggingIndex == index
+                        Box(
+                            Modifier
+                                // 删除/重排时让整列自己滑过去、被删的那行淡出收拢，而不是瞬间塌掉
+                                .animateItem()
+                                .fillMaxWidth()
+                                // 被抬起的那一行浮在其它行之上，否则它会被下一行盖住半边
+                                .zIndex(if (dragging) 1f else 0f)
+                                .graphicsLayer { translationY = if (dragging) dragOffset else 0f }
+                                .onGloballyPositioned { coordinates ->
+                                    rowHeights[index] = coordinates.size.height.toFloat()
+                                }
+                                .clip(MaterialTheme.shapes.medium)
+                                .background(
+                                    if (dragging) {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    } else if (item.isCurrent) {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                )
+                                .clickable(enabled = !item.isCurrent) { playlist.onSelect(index) }
+                                // 长按抬起 → 跟手 → 松手落到最近的那一行；点击仍然由上面的 clickable 管
+                                .pointerInput(index, playlist.items.size) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            draggingIndex = index
+                                            dragOffset = 0f
+                                        },
+                                        onDragCancel = {
+                                            draggingIndex = null
+                                            dragOffset = 0f
+                                        },
+                                        onDragEnd = {
+                                            val from = draggingIndex
+                                            val offset = dragOffset
+                                            draggingIndex = null
+                                            dragOffset = 0f
+                                            if (from != null) {
+                                                val heights = playlist.items.indices.map { rowHeights[it] ?: 0f }
+                                                val target = playlistDropIndex(from, offset, heights)
+                                                if (target != from) playlist.onMove(from, target)
+                                            }
+                                        },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            dragOffset += amount.y
+                                        },
+                                    )
+                                },
+                        ) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                PlaylistThumbnail(item = item)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (item.isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        // 乙方案一行一条：两行标题会把 56dp 的行撑到 76dp，
+                                        // 一屏直接少掉一整行（用户 2026-11-07「片名 2 行」指的是
+                                        // 原来的两行版式，压缩行的收益优先）
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    playlistMetaText(item, currentPositionMs, MaterialTheme.colorScheme.primary)?.let { meta ->
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = meta,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                                // 只剩一支时不给删除键：删完队列就空了，播放器会停在「无媒体项」上
+                                if (playlist.items.size > 1) {
+                                    IconButton(
+                                        onClick = { playlist.onRemove(index) },
+                                        modifier = Modifier.size(36.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Close,
+                                            contentDescription = "从播放列表移除",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            // 当前项的标记之「竖条」：缩略图里的播放圈被角标撞掉之后，
+                            // 行左缘这条 4dp 主色是最好认的那一笔（底色与 SemiBold 是另两笔）
+                            if (item.isCurrent) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.CenterStart)
+                                        .fillMaxHeight()
+                                        .width(4.dp)
+                                        .background(MaterialTheme.colorScheme.primary),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            PlaylistScrollRail(
+                state = listState,
+                itemCount = rows.size,
+                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(PlaylistScrollRailWidth),
+            )
+        }
+    }
+}
+
+/**
+ * 右侧常驻细滚动条（4dp）：一屏只有五行时，「这是 178 支里的哪一段」全靠它。
+ *
+ * 拇指高度按可见行数占全量比例算（最小 24dp，太短就点不着也看不清），位置按首行下标线代；
+ * 不足一屏时整条不画。
+ */
+@Composable
+private fun PlaylistScrollRail(state: LazyListState, itemCount: Int, modifier: Modifier = Modifier) {
+    val information = state.layoutInfo
+    val visible = information.visibleItemsInfo.size
+    if (visible == 0 || itemCount <= visible) return
+    BoxWithConstraints(modifier) {
+        val track = maxHeight
+        val thumb = (track * (visible.toFloat() / itemCount.toFloat())).coerceAtLeast(PlaylistScrollRailMinThumb)
+        val maxFirst = (itemCount - visible).coerceAtLeast(1).toFloat()
+        // `firstVisibleItemIndex` 在 `LazyListState` 上（`LazyListLayoutInfo` 只给可见项的下标偏移）
+        val progress = (state.firstVisibleItemIndex.toFloat() / maxFirst).coerceIn(0f, 1f)
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .width(PlaylistScrollRailWidth)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+        )
+        Box(
+            Modifier
+                .offset(y = (track - thumb) * progress)
+                .height(thumb)
+                .width(PlaylistScrollRailWidth)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)),
+        )
+    }
+}
+
+/**
+ * 倍速页：步进键 + 数值、滑杆与复位、十枚预设。
+ *
+ * 参考实现这一页还有「跳过静音」开关，我们不搬：`skipSilenceEnabled` 不在
+ * `androidx.media3.common.Player` 接口上（只有 `ExoPlayer` 有），而本页拿的是
+ * 跨进程的 `MediaController`，够不到这个开关。
+ */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerSpeedContent(speed: Float, onSpeedChange: (Float) -> Unit) {
+    fun setSpeed(value: Float) {
+        onSpeedChange(((value * 100).roundToInt() / 100f).coerceIn(PlayerSpeedMin, PlayerSpeedMax))
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlayerSpeedStepButton(
+                icon = Icons.Outlined.Remove,
+                contentDescription = "减慢",
+                enabled = speed > PlayerSpeedMin,
+                onClick = { setSpeed(speed - PlayerSpeedStep) },
+            )
+            Text(
+                text = speedText(speed),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
+            )
+            PlayerSpeedStepButton(
+                icon = Icons.Outlined.Add,
+                contentDescription = "加快",
+                enabled = speed < PlayerSpeedMax,
+                onClick = { setSpeed(speed + PlayerSpeedStep) },
+            )
+        }
+        // 与底栏进度条同一口径：不要 M3 默认在轨道末端画的那颗 stop indicator
+        // （在这张浅色卡片上看起来像一粒掉出来的像素）
+        Slider(
+            value = speed,
+            onValueChange = { setSpeed(it) },
+            valueRange = PlayerSpeedMin..PlayerSpeedMax,
+            track = { sliderState ->
+                SliderDefaults.Track(
+                    sliderState = sliderState,
+                    drawStopIndicator = null,
+                )
+            },
+        )
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // 选中判据用「百分之一为单位的整数」比，别比格式化后的字符串
+            val currentHundredths = (speed * 100).roundToInt()
+            PlayerSpeedPresets.forEach { preset ->
+                FilterChip(
+                    selected = currentHundredths == (preset * 100).roundToInt(),
+                    onClick = { setSpeed(preset) },
+                    label = { Text(speedText(preset)) },
+                )
+            }
+        }
+    }
+}
+
+/** 步进键：44dp 圆底 + 22dp 图标（参考实现 `SpeedStepButton`）。 */
+@Composable
+private fun PlayerSpeedStepButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    ) {
+        Icon(
+            icon,
+            contentDescription = contentDescription,
+            tint = if (enabled) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            },
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+/** `1.0×` / `1.25×` —— 与参考实现的 `speed.round(2).toString()` 同精度，只是带上单位。 */
+private fun speedText(speed: Float): String {
+    val rounded = (speed * 100).roundToInt() / 100f
+    return "${rounded}×"
+}

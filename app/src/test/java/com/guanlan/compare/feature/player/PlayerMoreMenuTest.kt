@@ -56,6 +56,14 @@ class PlayerMoreMenuTest {
                         onFilterSettingsChange = {},
                         seekTargets = PlayerSeekTargets(onPreview = {}, onCommit = {}, onCancel = {}),
                         preview = null,
+                        skipTargets = PlayerSkipTargets(
+                            hasPrevious = false,
+                            hasNext = false,
+                            onPrevious = {},
+                            onNext = {},
+                        ),
+                        playlist = PlayerPlaylist(items = emptyList(), onSelect = {}, onRemove = {}, onMove = { _, _ -> }),
+                        onRotate = {},
                         pipTargets = null,
                         onBack = {},
                     )
@@ -94,6 +102,30 @@ class PlayerMoreMenuTest {
         )
         // 播放器为 null 且没有元数据 → 落到失败态文案，而不是画一片空白
         composeRule.onNodeWithText("读不到轨道信息").assertIsDisplayed()
+    }
+
+    /**
+     * 滤镜从顶栏挪进了菜单（参考实现把 VIDEO_FILTERS 归 MENU 槽）：磁贴点击后
+     * 菜单必须让位给滤镜弹层，两层不叠。
+     */
+    @Test
+    fun moreMenuOpensTheFilterSheetFromItsTile() {
+        show(metadata = null)
+
+        composeRule.onNodeWithContentDescription("更多").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("滤镜").performClick()
+        composeRule.waitForIdle()
+
+        // 滤镜弹层出来了（标题 + 重置键 + 那条说明）
+        composeRule.onNodeWithText("重置").assertIsDisplayed()
+        composeRule.onNodeWithText("只影响这一路的画面观感，不改原始文件。锐化与 Gamma 暂无官方效果，未纳入。")
+            .assertIsDisplayed()
+        // 菜单已关：磁贴上的「视频信息」不该还挂着
+        assertEquals(
+            0,
+            composeRule.onAllNodesWithText("视频信息").fetchSemanticsNodes().size,
+        )
     }
 
     @Test

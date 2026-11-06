@@ -141,5 +141,5 @@ data class LibraryCallbacks(
     val onRequestPermission: () -> Unit,
     /** 跳系统设置的「所有文件访问」页（隐藏目录/未索引文件的前提权限）。 */
     val onRequestAllFilesAccess: () -> Unit,
-    val onOpenVideo: (LibraryVideo) -> Unit,
+    val onOpenVideo: (LibraryVideo, List<LibraryVideo>) -> Unit,
 )

@@ -30,8 +30,9 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
     private val layer = File("src/main/java/com/guanlan/compare/feature/player/PlayerGestureLayer.kt").readText()
     private val zoomState = File("src/main/java/com/guanlan/compare/feature/player/PlayerZoomState.kt").readText()
     private val service = File("src/main/java/com/guanlan/compare/feature/player/PlaybackService.kt").readText()
-    private val moreSheet = File("src/main/java/com/guanlan/compare/feature/player/PlayerMoreSheet.kt").readText()
+    private val moreMenu = File("src/main/java/com/guanlan/compare/feature/player/PlayerMoreMenu.kt").readText()
     private val filter = File("src/main/java/com/guanlan/compare/feature/player/VideoFilter.kt").readText()
+    private val panel = File("src/main/java/com/guanlan/compare/feature/player/PlayerPanel.kt").readText()
 
 
     /**
@@ -301,8 +302,8 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
             screen.contains("player?.volume = if (holdActive) 0f else volumePercent / 100f"),
         )
         assertTrue(
-            "长按倍速同样收在一处（开始提速、抬手回落 1x）",
-            screen.contains("player?.setPlaybackSpeed(if (holdActive) holdSpeed else 1f)"),
+            "长按倍速同样收在一处（开始提速、抬手回落到用户选的倍速）：两处各写一次会互相覆盖",
+            screen.contains("player?.setPlaybackSpeed(if (holdActive) holdSpeed else playbackSpeed)"),
         )
         assertTrue(
             " 不得写全局 isMuted（用户可见且随会话存档持久化）：本页用私有播放器的音量表达静音",
@@ -630,23 +631,25 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
         )
         assertTrue(
             "「更多」键必须真的打开菜单，而不是只画了个图标",
-            body.contains("onClick = { moreSheetOpen = true }"),
+            body.contains("contentDescription = \"更多\"") &&
+                body.contains("onClick = onOpenMore") &&
+                body.contains("panelRoute = PlayerPanelRoute.Menu"),
         )
         assertTrue(
-            "点菜单里的「视频信息」必须先关菜单再开面板（两层模态弹层叠着会互相抢返回键）",
-            body.contains("moreSheetOpen = false") && body.contains("videoInfoOpen = true"),
+            "点菜单里的「视频信息」必须先关卡片再开面板（两级同时开着会互相抢返回键）",
+            body.contains("panelRoute = null") && body.contains("videoInfoOpen = true"),
         )
     }
 
     /**
-     * 「更多」面板必须用**参考实现的磁贴网格布局**（用户要求照 only_player）。
+     * 「更多」菜单必须用**参考实现的磁贴网格布局**（用户要求照 only_player）。
      *
      * 三要素一起判：磁贴网格（不是竖排列表）、磁贴内「图标在上、标签在下、居中」、磁贴高度 84dp。
      * 这类"布局是否符合参考"的约束编译器管不到，只能源码扫描（值本身抽成了常量，避免散落在布局里）。
      */
     @Test
     fun theMoreMenuFollowsTheReferenceTileGridLayout() {
-        val code = stripComments(moreSheet)
+        val code = stripComments(moreMenu)
         assertTrue(
             "照参考实现用磁贴网格（LazyVerticalGrid + GridCells.Adaptive），不是竖排列表",
             code.contains("LazyVerticalGrid(") &&
@@ -658,5 +661,268 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
                 code.contains("verticalArrangement = Arrangement.Center"),
         )
         assertTrue("磁贴高度照参考实现的 84dp", code.contains("MoreTileHeight = 84.dp"))
+    }
+
+    /**
+     * 图标组必须落在参考实现规定的**槽位**上（m00648 投诉的那一版把滤镜/PiP 全塞进了顶栏）。
+     *
+     * 参考实现的 `PlayerControlSlot` 是四个固定坑位：顶栏只有返回与菜单，滤镜属 MENU 槽（磁贴），
+     * 画中画属角落组（底栏右端）。这类「图标放错位置」编译器管不到 —— 顶栏多一枚照样编译、
+     * 出图也能看，只有真机上才显得不像参考，所以留一枚源码门。
+     */
+    @Test
+    fun theIconGroupsSitInTheReferenceSlots() {
+        val body = stripComments(screen)
+        assertTrue(
+            "顶栏的返回用 MD3 的无圈箭头（用户 2026-11-05「返回按钮是 md3 的样式吗」选只换图形），菜单仍是三横线",
+            body.contains("Icons.AutoMirrored.Outlined.ArrowBack") &&
+                body.contains("contentDescription = \"返回\"") &&
+                body.contains("Icons.Outlined.Menu") &&
+                !body.contains("Icons.Default.MoreVert") &&
+                !body.contains("Icons.Outlined.ArrowCircleLeft"),
+        )
+        assertTrue(
+            "播放键照参考用描边图标",
+            body.contains("Icons.Outlined.PlayArrow") && body.contains("Icons.Outlined.Pause"),
+        )
+        assertFalse(
+            "滤镜已挪进「更多」菜单的磁贴，播放页里不该再有 Tune 图标",
+            body.contains("Tune"),
+        )
+        assertTrue(
+            "画中画照用户 2026-11-05 的口径挪到顶栏右上角，用描边图标",
+            body.contains("Icons.Outlined.PictureInPictureAlt") &&
+                !body.contains("Icons.Default.PictureInPicture") &&
+                body.contains("contentDescription = \"画中画\""),
+        )
+        assertTrue(
+            "上一支/下一支在底栏播放键之后（参考实现的 PREVIOUS / NEXT 槽）",
+            body.contains("Icons.Outlined.SkipPrevious") && body.contains("Icons.Outlined.SkipNext"),
+        )
+        assertTrue(
+            "右下角落组照参考的三枚：屏幕方向 / 播放列表 / 倍速",
+            body.contains("Icons.Outlined.ScreenRotation") &&
+                body.contains("Icons.Outlined.PlaylistPlay") &&
+                body.contains("Icons.Outlined.Speed") &&
+                body.contains("contentDescription = \"旋转\"") &&
+                body.contains("contentDescription = \"播放列表\"") &&
+                body.contains("contentDescription = \"倍速\""),
+        )
+        assertTrue(
+            "滤镜磁贴必须在「更多」菜单里",
+            stripComments(moreMenu).contains("label = \"滤镜\""),
+        )
+    }
+
+    /**
+     * 角落控件的三个出口必须真的接到宿主上（编译器只能保证「传了」，保不了「传的不是空壳」）。
+     *
+     * 挡的是这一态：播放页形参齐全、按钮也画了，但宿主传了 `onRotate = {}`、
+     * `playlist = PlayerPlaylist(emptyList(), {})` —— 界面看起来完全正常，点下去没反应。
+     */
+    @Test
+    fun theCornerControlOutletsAreWiredToTheHost() {
+        val host = stripComments(main)
+        assertTrue(
+            "旋转要真的改屏幕方向（照参考实现的 rotate()）",
+            host.contains("requestedOrientation = if (landscapeNow)") &&
+                host.contains("SCREEN_ORIENTATION_SENSOR_PORTRAIT"),
+        )
+        assertTrue(
+            "播放列表要拿冻结的队列当数据源、点行走播放器的队列（控制器还没连上时才退化成重新打开）",
+            host.contains("playlist = PlayerPlaylist(") &&
+                host.contains("controller.seekToDefaultPosition(index)"),
+        )
+    }
+
+    /**
+     * 播放列表必须是**播放器自己的队列**（用户 2026-11-05 拍板要真删除与真重排）。
+     *
+     * 挡的是「界面上加了一枚 ✕ 和一段拖动，实际只动了宿主那份快照」那一态 ——
+     * 那样删掉的行下次进页面又回来、拖完的位置对播放器毫无影响，而界面上一切正常。
+     */
+    @Test
+    fun thePlaylistIsThePlayersRealQueue() {
+        val host = stripComments(main)
+        val panel = stripComments(
+            File("src/main/java/com/guanlan/compare/feature/player/PlayerPanel.kt").readText(),
+        )
+        assertTrue(
+            "整段队列要一次交给播放器（不是拆成单条 setMediaItem）",
+            host.contains("controller.setMediaItems(") && !host.contains("controller.setMediaItem("),
+        )
+        assertTrue(
+            "队列不写盘：退出与换片时都清空（否则下次开别的视频会带着上一轮的队列）",
+            host.contains("controller.clearMediaItems()") && host.contains("player.clearMediaItems()"),
+        )
+        assertTrue(
+            "换片 / 删除 / 重排 / 上一支 / 下一支都落在播放器队列上",
+            host.contains("seekToDefaultPosition(index)") &&
+                host.contains("removeMediaItem(index)") &&
+                host.contains("moveMediaItem(from, to)") &&
+                host.contains("seekToPreviousMediaItem()") &&
+                host.contains("seekToNextMediaItem()"),
+        )
+        assertTrue(
+            "队列一变就抄回界面状态（否则删了一行、拖完一次列表还停在旧内容）",
+            host.contains("override fun onTimelineChanged(") &&
+                host.contains("override fun onMediaItemTransition(") &&
+                host.contains("syncPlayerQueue(player)"),
+        )
+        assertTrue(
+            "只剩一支时不给删除键（删空队列播放器就没内容了）",
+            panel.contains("if (playlist.items.size > 1)"),
+        )
+    }
+
+    /**
+     * 卡片返回键也走 MD3 无圈箭头；缩略图的状态必须**按 uri 重建**。
+     *
+     * 后半条是机器可以判的形态门：`produceState(initialValue, key)` 只让 producer 重跑，
+     * `remember` 出来的状态对象不跟着 key 换，`if (value == null)` 于是永远读到上一支的图 ——
+     * 删掉一行后下面每一行都顶着前一行的缩略图（用户 2026-11-06 报的那一版）。
+     * 出图与 Robolectric 都看不出「图是哪一支的」，所以只能钉住这个写法。
+     */
+    @Test
+    fun thePanelBackButtonIsMd3AndThumbnailsAreKeyedByUri() {
+        val panel = stripComments(
+            File("src/main/java/com/guanlan/compare/feature/player/PlayerPanel.kt").readText(),
+        )
+        assertTrue(
+            "卡片的返回键用 MD3 无圈箭头（与播放页顶栏一致）",
+            panel.contains("Icons.AutoMirrored.Outlined.ArrowBack"),
+        )
+        assertFalse(
+            "不要再出现圆圈箭头（那是参考实现自家 MingCute 的图形）",
+            panel.contains("ArrowCircleLeft"),
+        )
+        assertTrue(
+            "缩略图状态按 uri 重建",
+            panel.contains("remember(key)") && panel.contains("LaunchedEffect(key)"),
+        )
+        assertFalse(
+            "produceState<...>(initialValue, key) 会留下上一支的图，不要再用",
+            panel.contains("produceState<"),
+        )
+        assertTrue(
+            "卡片子页的返回键是关卡片，不是回「更多」页（用户 2026-11-06 报障）",
+            panel.contains("onBack = if (shown == PlayerPanelRoute.Menu) null else onDismiss"),
+        )
+        assertFalse(
+            "面板不再有「回根菜单」这条出口",
+            panel.contains("onBack: () -> Unit"),
+        )
+        assertTrue(
+            "行按 uri 建 key，删行/重排时行状态才不会串（搜索过滤后下标会变，key 必须仍是 uri）",
+            panel.contains("key = { it.value.uri.toString() }"),
+        )
+        assertTrue(
+            "行要带动画：删掉的行为整列滑过去并把被删行淡出收拢",
+            panel.contains(".animateItem()"),
+        )
+        assertFalse(
+            "滚动定位不能拿 items.size 当 key —— 删一行就会把列表拉回当前项",
+            panel.contains("LaunchedEffect(playlist.items.size)"),
+        )
+    }
+
+    /**
+     * 「所见即队列」：播放列表的队列必须来自用户点开那一刻**眼前那份列表**，而不是最近播放。
+     *
+     * 判据三组，缺一组这条链路就断在不同地方：
+     * ① 库/收藏的回调把**同批可见视频**一起交出来（只给单支 → 宿主无从知道邻居是谁）；
+     * ② 三个渲染分支各自交的是**它自己那份**（树形交展开后的行、文件夹内交该文件夹、收藏交当前层）；
+     * ③ 进入播放页时来源变了才重建，否则沿用缓存（删掉的行、拖过的顺序才不会复原）。
+     *
+     * 只看 `playerQueueOf(` 存在是不够的 —— 它一直存在，坏的是喂给它的那份列表。
+     */
+    @Test
+    fun thePlaylistQueueIsTheListTheUserWasLookingAt() {
+        val libraryCallbacks = File(
+            "src/main/java/com/guanlan/compare/feature/home/LibraryUiState.kt",
+        ).readText()
+        val favorites = File("src/main/java/com/guanlan/compare/feature/home/FavoritesTab.kt").readText()
+        val library = File("src/main/java/com/guanlan/compare/feature/home/VideoLibraryTab.kt").readText()
+
+        assertTrue(
+            "库的回调必须连着同批可见视频一起交出去，否则宿主不知道邻居是谁",
+            libraryCallbacks.contains("val onOpenVideo: (LibraryVideo, List<LibraryVideo>) -> Unit"),
+        )
+        listOf("visible", "treeOpenableVideos", "folderVideos").forEach { list ->
+            assertTrue(
+                "库的「$list」分支必须交它自己那份列表",
+                library.contains("callbacks.onOpenVideo(video, $list)"),
+            )
+        }
+        assertTrue(
+            "收藏页交当前层排出的视频",
+            favorites.contains("callbacks.onOpenVideo(it, favoriteVideos)"),
+        )
+
+        // 两个入口各用各的 key，且都把**同批可见视频**交给 `playerQueueOriginOf`；
+        // 写成裸 `PlayerQueueOrigin(` 不行 —— 换回「最近播放」那一态照样能凑出来。
+        assertTrue(
+            "库入口必须按「所见列表」构造队列",
+            main.contains("playerQueueOriginOf(\"library:"),
+        )
+        assertTrue(
+            "收藏入口必须按「所见列表」构造队列",
+            main.contains("playerQueueOriginOf(\"favorites\""),
+        )
+        assertTrue(
+            "同一来源再次进入要沿用缓存队列（否则删掉的行、拖过的顺序会复原）",
+            main.contains("playerQueueReusable(playerQueueOriginKey, incoming, playerQueue, request)"),
+        )
+    }
+    /**
+     * 体积要跟着队列走一圈。
+     *
+     * `MediaMetadata` 没有「文件多大」这个字段，只能走 extras：漏在 `playerMediaItem` 里写、
+     * 或漏在 `syncPlayerQueue` / `onMediaItemTransition` 里读，播放列表第二行的「4.7 GB」
+     * 就会在**换片之后**变回空（队列才是真身，`playerQueue` 只是镜像）—— 而这三处都编译得过。
+     */
+    @Test
+    fun theFileSizeTravelsThroughTheQueue() {
+        assertTrue(
+            "交队列时必须把体积写进 extras",
+            main.contains("putLong(PlayerMediaItemSizeExtra, sizeBytes)"),
+        )
+        assertTrue(
+            "从 timeline 抄回队列时必须读回来",
+            main.contains("sizeBytes = item.mediaMetadata.sizeBytesOrZero()"),
+        )
+        assertTrue(
+            "换片时当前这一支也要读回来",
+            main.contains("sizeBytes = mediaItem.mediaMetadata.sizeBytesOrZero()"),
+        )
+        assertTrue(
+            "记最近播放时要带上体积",
+            main.contains("sizeBytes = request.sizeBytes"),
+        )
+        assertTrue(
+            "库/收藏入口的 PlayerRequest 要带体积",
+            main.contains("sizeBytes = sizeBytes"),
+        )
+        assertTrue(
+            "视频库回填最近播放时也要写体积（否则老记录永远是 0）",
+            main.contains("sizeBytes = video.sizeBytes"),
+        )
+    }
+
+    /**
+     * 播放列表这一版的三样装置必须在（用户 2026-11-07 定稿的乙方案）。
+     *
+     * 这三样都不是「好看」：卡片竖屏只有 45% 高、一屏五行左右 —— 搜索、靶心、常驻滚动条
+     * 是长列表唯一的位置感与回位手段；遮罩则把卡片从亮色列表页里分出来。
+     */
+    @Test
+    fun thePlaylistKeepsSearchLocateAndScrim() {
+        assertTrue("第二行读数要由纯函数算（体积 + 已看比例）", panel.contains("internal fun playlistMetaText("))
+        assertTrue("体积走 DisplayFormat.size", panel.contains("DisplayFormat.size(item.sizeBytes)"))
+        assertTrue("已看比例不得在时长未知时谎报「未看」", panel.contains("if (item.durationMs > 0L)"))
+        assertTrue("靶心回到当前项", panel.contains("Icons.Outlined.MyLocation"))
+        assertTrue("搜索默认折叠，标题栏只给一枚放大镜", panel.contains("Icons.Outlined.Search"))
+        assertTrue("卡片后面压 0.32 遮罩", panel.contains("background(Color.Black.copy(alpha = Scrim.Modal))"))
+        assertTrue("「12 / 178」比「178 项」有位置感", panel.contains("{current + 1} / "))
     }
 }

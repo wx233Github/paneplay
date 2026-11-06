@@ -57,10 +57,15 @@ import com.guanlan.compare.feature.compare.UndoPlaceholderWindowMs
 import com.guanlan.compare.feature.player.PlayerPipTargets
 import com.guanlan.compare.feature.player.NotificationPermission
 import com.guanlan.compare.feature.player.PlaybackService
+import com.guanlan.compare.feature.player.PlayerQueueOrigin
+import com.guanlan.compare.feature.player.playerQueueOriginOf
 import com.guanlan.compare.feature.player.PlayerRequest
 import com.guanlan.compare.feature.player.VideoFilterSettings
 import com.guanlan.compare.feature.player.PlayerScreen
 import com.guanlan.compare.feature.player.PlayerSeekTargets
+import com.guanlan.compare.feature.player.PlayerPlaylist
+import com.guanlan.compare.feature.player.PlayerPlaylistItem
+import com.guanlan.compare.feature.player.PlayerSkipTargets
 import com.guanlan.compare.feature.home.FolderScopeKind
 import com.guanlan.compare.feature.home.HomeScreen
 import com.guanlan.compare.feature.home.FavoriteCallbacks
@@ -1479,6 +1484,30 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     /** 单视频播放页的入参（null = 不在播放页）。 */
     internal var playerRequest by mutableStateOf<PlayerRequest?>(null)
 
+    /**
+     * 播放页的播放队列（**进入播放页那一刻冻结**）。
+     *
+     * 「上一支 / 下一支」按这条序列前后翻。冻结而不是每次实时读最近播放：最近播放会随播放记录
+     * 重排（`recordRecentVideos` 走的是全量重放），实时读的话在播放页里翻一支，序列就在脚下
+     * 挪一格，两枚键的可用性跟着跳。播放页内部换片沿用同一份队列。
+     */
+    internal var playerQueue by mutableStateOf<List<PlayerRequest>>(emptyList())
+
+    /**
+     * 最近播放的**播放请求快照**（首页组合期写入；`openSingleVideo` 据此冻结队列）。
+     *
+     * 与 [playerQueue] 的区别：这份随最近播放实时更新，队列只在进入播放页那一刻从它拷一份。
+     */
+    internal var recentPlayerRequests by mutableStateOf<List<PlayerRequest>>(emptyList())
+
+    /**
+     * 当前 [playerQueue] 是从哪个入口的列表来的（"library:目录" / "favorites" / "recent"）。
+     *
+     * 同一个来源再次进入播放页时**沿用**缓存队列 —— 否则用户删掉的行、拖过的顺序一退出就复原。
+     * 队列本身仍不写盘：进程结束即清空。
+     */
+    internal var playerQueueOriginKey by mutableStateOf<String?>(null)
+
     /** 播放页元数据：同时决定「进竖屏还是横屏」与「用 SurfaceView 还是 TextureView」。 */
     internal var playerMetadata by mutableStateOf<VideoMetadata?>(null)
 
@@ -2148,6 +2177,9 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                     displayName = video.displayName,
                     lastPlayedAtMs = now,
                     durationMs = video.durationMs,
+                    // 体积手里本来就有（`LibraryVideo.sizeBytes`）：记下来，播放列表的第二行
+                    // 才能写「4.7 GB · 已看 18%」，而不是回头再去库索引里查（库可能是空的）
+                    sizeBytes = video.sizeBytes,
                 )
             },
         )
@@ -2231,8 +2263,12 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             onImport = { pickVideos.launch(VideoSelection.acceptedMimeTypes) },
             onRequestPermission = ::requestMediaPermissionNow,
             onRequestAllFilesAccess = ::requestAllFilesAccess,
-            onOpenVideo = { video ->
-                openSingleVideo(PlayerRequest(uri = video.uri, title = video.displayName))
+            onOpenVideo = { video, siblings ->
+                openSingleVideo(
+                    request = video.toPlayerRequest(),
+                    // 「所见即队列」：项目库当前的排序、筛选、分组都体现在这份 siblings 上
+                    origin = playerQueueOriginOf("library:${video.folderPath}", siblings),
+                )
             },
         )
 
@@ -3224,6 +3260,14 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 androidx.compose.runtime.LaunchedEffect(recentRevision) {
                     homeRecentVideos = withContext(Dispatchers.IO) { recentVideoStore.loadAll() }
                 }
+                // 播放页「上一支 / 下一支」的队列要在 openSingleVideo（不是组合函数）里落成，
+                // 而那里不能读盘（rules-playback：主线程 loadAll 会卡住进入那一帧）——
+                // 所以这里把已加载的那份最近播放推给宿主，队列只认这一个来源
+                androidx.compose.runtime.LaunchedEffect(homeRecentVideos) {
+                    recentPlayerRequests = homeRecentVideos.map {
+                        PlayerRequest(uri = Uri.parse(it.uri), title = it.displayName)
+                    }
+                }
                 // 收藏：同一范式（首帧同步读一次给旧值，之后每次 +revision 都走 IO）
                 var homeFavorites by remember { mutableStateOf(favoriteStore.loadAll()) }
                 androidx.compose.runtime.LaunchedEffect(favoritesRevision) {
@@ -3435,7 +3479,16 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                     predictiveBackEnabled = predictiveBackEnabled,
                     onRemoveRecentVideo = { video -> removeRecentVideo(video.uri) },
                     onOpenRecentVideo = { video ->
-                        openSingleVideo(PlayerRequest(uri = Uri.parse(video.uri), title = video.displayName))
+                        // 最近播放：队列仍是这份最近播放本身（唯一的跨入口序列）
+                        openSingleVideo(
+                            request = PlayerRequest(
+                                uri = Uri.parse(video.uri),
+                                title = video.displayName,
+                                durationMs = video.durationMs,
+                                sizeBytes = video.sizeBytes,
+                            ),
+                            origin = PlayerQueueOrigin(key = "recent", items = recentPlayerRequests),
+                        )
                     },
                     favorites = homeFavorites,
                     favoriteCallbacks = FavoriteCallbacks(
@@ -3443,8 +3496,11 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         onMove = { ids, parentId -> moveFavorites(ids, parentId) },
                         onDelete = { ids -> deleteFavorites(ids) },
                         // 收藏里点视频 = 进单视频播放页（与「最近播放」同一出口）
-                        onOpenVideo = { video ->
-                            openSingleVideo(PlayerRequest(uri = video.uri, title = video.displayName))
+                        onOpenVideo = { video, siblings ->
+                            openSingleVideo(
+                                request = video.toPlayerRequest(),
+                                origin = playerQueueOriginOf("favorites", siblings),
+                            )
                         },
                         onRelocate = { id, key, title -> relocateFavorite(id, key, title) },
                     ),
@@ -3472,6 +3528,13 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 }
                 // 单视频播放页：盖在常驻首页之上（与工作区同级；两者目的地互斥，不会同时组合）
                 if (appDestination == AppDestination.PLAYER) {
+                    // 当前这一支在冻结队列里的下标（-1 = 不在队列里，两枚按钮都置灰）
+                    val playerQueueIndex = playerQueue.indexOfFirst { it.uri == playerRequest?.uri }
+                    // 播放列表第二行的「已看 x%」：与视频库「播放进度」显示项同一份数据
+                    // （`homeRecentVideos` 的 positionMs），键是 URI 字符串
+                    val recentPositionByUri = homeRecentVideos
+                        .filter { it.positionMs > 0L }
+                        .associate { it.uri to it.positionMs }
                     PlayerScreen(
                         title = playerRequest?.title.orEmpty(),
                         metadata = playerMetadata,
@@ -3490,6 +3553,67 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                             onCancel = ::cancelPlayerSeek,
                         ),
                         preview = sourceSeekPreview,
+                        // 播放列表：队列（`playerQueue`）由这里冻结、换片走同一个 `openSingleVideo`；
+                        // 面板里只读、当前那一支高亮
+                        playlist = PlayerPlaylist(
+                            items = playerQueue.mapIndexed { index, request ->
+                                PlayerPlaylistItem(
+                                    uri = request.uri,
+                                    title = request.title,
+                                    isCurrent = index == playerQueueIndex,
+                                    durationMs = request.durationMs,
+                                    sizeBytes = request.sizeBytes,
+                                    // 「已看 x%」取最近播放里那次落下的位置；当前这一支由面板
+                                    // 用播放器的实时位置覆盖（`PLAYER` 页里 `positionMs` 一直在走）
+                                    progressMs = recentPositionByUri[request.uri.toString()] ?: -1L,
+                                )
+                            },
+                            // 三个动作全部落在**播放器队列**上（真队列）：换片不重建播放器，删除只出队，
+                            // 拖动重排直接改队列次序（用户 2026-11-05 拍板要真功能，不写盘）
+                            onSelect = { index ->
+                                val controller = playerInstance
+                                if (controller != null) {
+                                    controller.seekToDefaultPosition(index)
+                                } else {
+                                    playerQueue.getOrNull(index)?.let { openSingleVideo(it) }
+                                }
+                            },
+                            onRemove = { index -> playerInstance?.removeMediaItem(index) },
+                            onMove = { from, to -> playerInstance?.moveMediaItem(from, to) },
+                        ),
+                        // 旋转：照参考实现的 `RotationState.rotate()` —— 按**当前屏幕方向取反**，
+                        // 不写设置里的方向偏好（那是 `applyOrientation` 的事，只在换页/改偏好时跑）
+                        onRotate = {
+                            val landscapeNow = resources.configuration.orientation ==
+                                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                            requestedOrientation = if (landscapeNow) {
+                                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                            } else {
+                                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            }
+                        },
+                        // 上一支/下一支：作用在播放器队列上（`seekToPreviousMediaItem`），
+                        // 可用性由同一份下标算出 —— 与播放列表页看到的是同一个队列
+                        skipTargets = PlayerSkipTargets(
+                            hasPrevious = playerQueueIndex > 0,
+                            hasNext = playerQueueIndex in 0 until playerQueue.lastIndex,
+                            onPrevious = {
+                                val controller = playerInstance
+                                if (controller != null) {
+                                    controller.seekToPreviousMediaItem()
+                                } else {
+                                    playerQueue.getOrNull(playerQueueIndex - 1)?.let { openSingleVideo(it) }
+                                }
+                            },
+                            onNext = {
+                                val controller = playerInstance
+                                if (controller != null) {
+                                    controller.seekToNextMediaItem()
+                                } else {
+                                    playerQueue.getOrNull(playerQueueIndex + 1)?.let { openSingleVideo(it) }
+                                }
+                            },
+                        ),
                         inPictureInPicture = playerInPip,
                         // 设备不支持 PiP 时不给目标（给了也点不动）
                         pipTargets = if (pipSupported) {

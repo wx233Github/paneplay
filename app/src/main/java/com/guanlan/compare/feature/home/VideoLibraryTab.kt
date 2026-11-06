@@ -578,7 +578,7 @@ internal fun VideoLibraryTab(
                     selectedUris = selectedUris,
                     fields = state.displayFields,
                     recentPositions = state.recentPositions,
-                    onOpenVideo = callbacks.onOpenVideo,
+                    onOpenVideo = { video -> callbacks.onOpenVideo(video, visible) },
                     onToggleSelect = onToggleSelect,
                     listState = overviewListState,
                     gridState = overviewGridState,
@@ -671,6 +671,11 @@ internal fun VideoLibraryTab(
                     val rows = remember(tree, expandedTreePaths) {
                         LibraryFolderTree.visibleRows(tree, expandedTreePaths)
                     }
+                    // 树形里「眼前这一批」＝展开后依次排出的视频行（文件夹行不参与）：
+                    // 点开一支，上一支/下一支就是它上下的邻居，而不是最近看过的另一支。
+                    val treeOpenableVideos = remember(rows) {
+                        rows.mapNotNull { (it as? TreeRow.Video)?.video }
+                    }
                     FolderTreeList(
                         rows = rows,
                         listState = overviewListState,
@@ -687,7 +692,7 @@ internal fun VideoLibraryTab(
                             }
                             expandedTreeCsv = next.sorted().joinToString("\n")
                         },
-                        onOpenVideo = callbacks.onOpenVideo,
+                        onOpenVideo = { video -> callbacks.onOpenVideo(video, treeOpenableVideos) },
                         onToggleSelect = onToggleSelect,
                         bottomInset = bottomInset,
                         modifier = Modifier.weight(1f),
@@ -938,7 +943,7 @@ private fun FolderContent(
                 selectedUris = selectedUris,
                 fields = state.displayFields,
                 recentPositions = state.recentPositions,
-                onOpenVideo = callbacks.onOpenVideo,
+                onOpenVideo = { video -> callbacks.onOpenVideo(video, folderVideos) },
                 onToggleSelect = onToggleSelect,
                 listState = listState,
                 gridState = gridState,
@@ -1282,11 +1287,11 @@ internal fun LibraryVideoThumbnail(
             Icon(
                 Icons.Default.Movie,
                 null,
-                // 占位图标贴**左下**而不是居中：时长角标在右上，200% 字阶下角标会横跨到
-                // 缩略图中间（实测 320dp/200% 时两者叠在一起），错开位置比压扁角标更划算。
+                // 占位图标贴**左上**：时长角标自 2026-11-07 起挪到右下（与播放列表同一口径），
+                // 左下又要让给贴底的播放进度条，只剩左上这一角是空的。
                 // 有真实缩略图时这个图标根本不画，故只影响占位态。
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 6.dp).size(20.dp),
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 6.dp).size(20.dp),
             )
         }
         if (showDuration) {
@@ -1296,8 +1301,10 @@ internal fun LibraryVideoThumbnail(
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp)
+                        // 右下角、离底 6dp：底下压着 3dp 的播放进度条，贴底会让角标骑在条上
+                        // （用户 2026-11-07「把视频库和播放列表的时长角标挪到右下角」）
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 4.dp, bottom = 6.dp)
                         .clip(RoundedCornerShape(4.dp))
                         .background(Color.Black.copy(alpha = 0.55f))
                         .padding(horizontal = 4.dp, vertical = 1.dp),

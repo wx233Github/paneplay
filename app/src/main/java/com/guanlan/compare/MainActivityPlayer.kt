@@ -1,10 +1,17 @@
 package com.guanlan.compare
 
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.feature.player.PlayerPipPolicy
 import com.guanlan.compare.navigation.AppDestination
 import com.guanlan.compare.feature.player.PlayerRequest
+import com.guanlan.compare.feature.player.PlayerQueueOrigin
+import com.guanlan.compare.feature.player.playerQueueOf
+import com.guanlan.compare.feature.player.playerQueueReusable
+import com.guanlan.compare.media.library.LibraryVideo
 import com.guanlan.compare.feature.player.PlaybackService
 import com.guanlan.compare.media.VideoMetadataReader
 import com.guanlan.compare.session.RecentVideo
@@ -112,11 +119,30 @@ internal fun MainActivity.saveCurrentPlayerProgress() {
      * 顺序刻意是「先读元数据 → 再定方向 → 再建播放器与表面」：元数据同时决定**转向**与
      * **表面类型**（SDR 走 `TextureView`、非 SDR 走 `SurfaceView`），两件事都必须在建表面之前
      * 定下来——表面类型后改要多重建一次 View（黑一下）。代价是开头几百毫秒，由播放页的进度圈承接。
+     *
+     * 队列只在**从别的目的地进播放页**那一刻落成 `playerQueue`；播放页内部切上一支/下一支
+     * 走的是同一个函数，此时沿用已冻结的那一份（实时重建会让序列在脚下重排）。
      */
-internal fun MainActivity.openSingleVideo(request: PlayerRequest) {
+internal fun MainActivity.openSingleVideo(
+    request: PlayerRequest,
+    origin: PlayerQueueOrigin? = null,
+) {
         if (appDestination == AppDestination.PLAYER && playerRequest?.uri == request.uri) return
         // 播放页里又点了另一支：先把上一支收干净（否则两个播放器同时解码）
-        if (appDestination == AppDestination.PLAYER) teardownPlayerInstance()
+        if (appDestination == AppDestination.PLAYER) {
+            teardownPlayerInstance()
+        } else {
+            // 只在进入播放页时冻结队列。来源 = 用户点开那一刻**眼前那份列表**（项目库/收藏/最近播放），
+            // 没给来源时退化成最近播放。
+            val incoming = origin ?: PlayerQueueOrigin(key = "recent", items = recentPlayerRequests)
+            // 同一来源再次进来时沿用缓存：删掉的行、拖过的顺序都还在（队列仍不写盘，进程结束即清空）
+            playerQueue = if (playerQueueReusable(playerQueueOriginKey, incoming, playerQueue, request)) {
+                playerQueue
+            } else {
+                playerQueueOf(request, incoming.items)
+            }
+            playerQueueOriginKey = incoming.key
+        }
         playerRequest = request
         playerMetadata = null
         playerVideoIsPortrait = null
@@ -170,10 +196,19 @@ internal fun MainActivity.connectPlayerController(uri: android.net.Uri, title: S
                     return@addListener
                 }
                 playerControllerFuture = null
-                controller.setMediaItem(playerMediaItem(uri, title))
+                // 队列：进播放页那一刻冻结的那一份（`playerQueue`）。整段交给播放器之后，
+                // 「点哪一行 / 删哪一行 / 拖到哪个位置」都是对播放器队列的真操作（用户 2026-11-05 拍板）。
+                val queue = playerQueue
+                val startIndex = queue.indexOfFirst { it.uri == uri }.coerceAtLeast(0)
+                controller.setMediaItems(
+                    queue.map { playerMediaItem(it.uri, it.title, it.durationMs, it.sizeBytes) },
+                    startIndex,
+                    0L,
+                )
                 controller.prepare()
                 controller.play()
                 playerInstance = controller
+                controller.addListener(playerQueueListener(controller))
                 // 滤镜同步：效果链只能挂在**服务里**的 ExoPlayer 上（界面拿到的是 MediaController，
                 // 而 `setVideoEffects` 是 ExoPlayer 独有的 API），所以这里只把参数发过去。
                 controller.sendCustomCommand(
@@ -193,15 +228,114 @@ internal fun MainActivity.connectPlayerController(uri: android.net.Uri, title: S
      * 复用工作区那份 `mediaItemFor`（按文件名/容器写好 mimeType，TS 与杜比视界靠这一步），
      * 再补上**通知与锁屏控制要用的元数据**：不设标题，系统通知上显示的就是一串 URI。
      */
-internal fun MainActivity.playerMediaItem(uri: android.net.Uri, title: String): androidx.media3.common.MediaItem =
+/**
+ * 库/收藏里的视频 → 播放请求。
+ *
+ * 带上 `durationMs`：播放列表的缩略图右下角要显示时长，进播放页之前宿主手上只有这份元数据。
+ */
+internal fun LibraryVideo.toPlayerRequest(): PlayerRequest =
+    PlayerRequest(
+        uri = uri,
+        title = displayName,
+        durationMs = durationMs,
+        sizeBytes = sizeBytes,
+    )
+
+internal fun MainActivity.playerMediaItem(
+        uri: android.net.Uri,
+        title: String,
+        durationMs: Long = 0L,
+        sizeBytes: Long = 0L,
+    ): androidx.media3.common.MediaItem =
         mediaItemFor(uri).buildUpon()
             .setMediaId(uri.toString())
             .setMediaMetadata(
                 androidx.media3.common.MediaMetadata.Builder()
                     .setTitle(title)
+                    // 只为播放列表的时长角标：等播放器把时长报上来再补会先在角标位置闪一下空白
+                    .setDurationMs(durationMs.takeIf { it > 0L })
+                    // 体积只能走 extras：`MediaMetadata` 没有「文件多大」这个字段，而播放列表的
+                    // 第二行要写它。不带上的话，进播放页之后一旦 `syncPlayerQueue` 从 timeline
+                    // 抄回队列，体积就丢了（队列才是真身，`playerQueue` 只是镜像）
+                    .setExtras(
+                        android.os.Bundle().apply {
+                            putLong(PlayerMediaItemSizeExtra, sizeBytes)
+                        },
+                    )
                     .build(),
             )
             .build()
+
+/** 媒体项 extras 里存体积的键。零依赖：`Bundle` 与 `MediaMetadata.extras` 都是平台自带的。 */
+private const val PlayerMediaItemSizeExtra = "com.guanlan.compare.extra.sizeBytes"
+
+private fun androidx.media3.common.MediaMetadata.sizeBytesOrZero(): Long =
+    extras?.getLong(PlayerMediaItemSizeExtra) ?: 0L
+
+    /**
+     * 播放器队列的镜像：队列一变就把播放器里的条目抄回 `playerQueue`（界面只读这份状态）。
+     *
+     * 为什么不直接让界面读 `Player`：`MediaController` 的对象不驱动 Compose 重组，
+     * 拖重排完如果不抄回来，列表会停在旧位置直到下一次别的原因触发重组。
+     */
+internal fun MainActivity.syncPlayerQueue(player: Player) {
+        val items = buildList {
+            for (index in 0 until player.mediaItemCount) {
+                val item = player.getMediaItemAt(index)
+                val uri = item.mediaId.takeIf { it.isNotEmpty() }?.let(android.net.Uri::parse) ?: continue
+                add(
+                    PlayerRequest(
+                        uri = uri,
+                        title = item.mediaMetadata.title?.toString().orEmpty(),
+                        durationMs = item.mediaMetadata.durationMs ?: 0L,
+                        sizeBytes = item.mediaMetadata.sizeBytesOrZero(),
+                    ),
+                )
+            }
+        }
+        playerQueue = items
+    }
+
+    /**
+     * 播放器队列/当前项的监听：换片、删除、重排都从播放器这一侧通知回来。
+     *
+     * 换片时**当前这一支**要跟着变（`playerRequest`），否则进度会写回上一支；
+     * 元数据（宽高、动态范围）也要重读 —— 转向、PiP 比例与滤镜效果链都以新这一支为准。
+     */
+internal fun MainActivity.playerQueueListener(player: Player): Player.Listener {
+        val host = this
+        return object : Player.Listener {
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                host.syncPlayerQueue(player)
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                host.syncPlayerQueue(player)
+                val uri = mediaItem?.mediaId?.takeIf { it.isNotEmpty() }?.let(android.net.Uri::parse) ?: return
+                val title = mediaItem.mediaMetadata.title?.toString().orEmpty()
+                host.playerRequest = PlayerRequest(
+                    uri = uri,
+                    title = title,
+                    durationMs = mediaItem.mediaMetadata.durationMs ?: 0L,
+                    sizeBytes = mediaItem.mediaMetadata.sizeBytesOrZero(),
+                )
+                host.lifecycleScope.launch {
+                    val metadata = withContext(Dispatchers.IO) { VideoMetadataReader.read(host, uri) }
+                    if (host.playerRequest?.uri != uri || host.appDestination != AppDestination.PLAYER) {
+                        return@launch
+                    }
+                    host.playerMetadata = metadata
+                    host.playerVideoIsPortrait = metadata?.let { it.height > it.width }
+                    host.applyOrientation(AppDestination.PLAYER)
+                    host.syncPipAutoEnter()
+                    host.playerInstance?.sendCustomCommand(
+                        PlaybackService.filterCommand(),
+                        PlaybackService.filterArgs(host.videoFilterSettings, metadata?.dynamicRange),
+                    )
+                }
+            }
+        }
+    }
 
     /**
      * 退出播放页：存回播放进度 → 复位方向与系统栏 → 释放播放器。
@@ -246,6 +380,8 @@ internal fun MainActivity.closeSingleVideo() {
             mainHandler.post {
                 runCatching {
                     player.stop()
+                    // 队列**不写盘**（用户 2026-11-05 拍板）：退出即清空，否则下次开别的视频会带着上一轮的队列
+                    player.clearMediaItems()
                     player.release()
                     stopService(android.content.Intent(activity, PlaybackService::class.java))
                 }.onFailure { RuntimeLog.log("player:close failed ${it.message}") }
@@ -270,6 +406,7 @@ internal fun MainActivity.savePlayerProgress(request: PlayerRequest?, positionMs
                 lastPlayedAtMs = System.currentTimeMillis(),
                 durationMs = durationMs,
                 positionMs = positionMs,
+                sizeBytes = request.sizeBytes,
             ),
         )
         recentRevision++
@@ -286,6 +423,7 @@ internal fun MainActivity.teardownPlayerInstance() {
         playerInstance = null
         runCatching {
             controller.stop()
+            controller.clearMediaItems()
             controller.release()
         }
     }

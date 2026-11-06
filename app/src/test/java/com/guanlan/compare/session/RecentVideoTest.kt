@@ -72,6 +72,18 @@ class RecentVideoTest {
     }
 
     @Test
+    fun codecKeepsTheFileSizeAndLegacyRecordsReadItAsUnknown() {
+        val sized = video("uri-a", "a.mp4", playedAt = 5L, size = 4_722_366_464L)
+        assertEquals(4_722_366_464L, RecentVideoCodec.decode(RecentVideoCodec.encode(sized))?.sizeBytes)
+
+        // 老记录只有 5 段：体积读不到 → 0（播放列表第二行不写「·」那一段），也不是整条丢弃。
+        // 下次播放时 `recordRecentVideos` 会把 `LibraryVideo.sizeBytes` 补进来
+        val legacy = RecentVideoCodec.encode(sized).split("|").take(5).joinToString("|")
+        assertEquals(0L, RecentVideoCodec.decode(legacy)?.sizeBytes)
+        assertEquals("老记录仍然可用", "a.mp4", RecentVideoCodec.decode(legacy)?.displayName)
+    }
+
+    @Test
     fun malformedRecordIsRejectedInsteadOfCrashing() {
         assertNull(RecentVideoCodec.decode(""))
         assertNull(RecentVideoCodec.decode("only-one-field"))
@@ -79,11 +91,18 @@ class RecentVideoTest {
         assertNull(RecentVideoCodec.decode("dXJp|bmFtZQ|not-a-number|0"))
     }
 
-    private fun video(uri: String, name: String, playedAt: Long, position: Long = -1L) = RecentVideo(
+    private fun video(
+        uri: String,
+        name: String,
+        playedAt: Long,
+        position: Long = -1L,
+        size: Long = 0L,
+    ) = RecentVideo(
         uri = uri,
         displayName = name,
         lastPlayedAtMs = playedAt,
         durationMs = 60_000L,
         positionMs = position,
+        sizeBytes = size,
     )
 }

@@ -34,15 +34,31 @@ object PlayerSeekPolicy {
         abs(positionMs - anchorMs) >= PREVIEW_THRESHOLD_MS
 
     /**
-     * 时间读数。
+     * 时间读数（单行形态，`12:34 / 1:02:03`）：用在**行内联排**的地方（拖动预览弹窗）。
      *
-     * 有片长 → `12:34 / 1:02:03`；片长读不出（≤0）→ 只给当前位置，**不编造**一个 0:00 的总长
+     * 有片长 → 两段；片长读不出（≤0）→ 只给当前位置，**不编造**一个 0:00 的总长
      * （那会让用户以为片子只有几秒）。
      */
     fun timeText(positionMs: Long, durationMs: Long): String {
-        val current = DisplayFormat.duration(positionMs) ?: "0:00"
+        val current = positionText(positionMs)
         val total = DisplayFormat.duration(durationMs)
         return if (total == null) current else "$current / $total"
+    }
+
+    /**
+     * 底栏第一行的「当前位置」。片长未知时也照样给 `0:00` —— 底栏两行是**固定排版**，
+     * 少一行会让控件层在播放器还没报时长的那几百毫秒里上下跳一次。
+     */
+    fun positionText(positionMs: Long): String = DisplayFormat.duration(positionMs) ?: "0:00"
+
+    /**
+     * 底栏第一行的「剩余」形态（`-1:02:03`）。片长未知时返回 null（调用方退回 [positionText]）：
+     * 没有总长就算不出剩余，编一个 `-0:00` 是假读数。
+     */
+    fun remainingText(positionMs: Long, durationMs: Long): String? {
+        if (durationMs <= 0L) return null
+        val remaining = (durationMs - positionMs).coerceAtLeast(0L)
+        return "-" + (DisplayFormat.duration(remaining) ?: "0:00")
     }
 
     /**

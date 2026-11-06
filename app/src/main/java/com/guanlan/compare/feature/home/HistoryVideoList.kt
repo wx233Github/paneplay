@@ -38,15 +38,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.guanlan.compare.media.VideoThumbnailReader
 import com.guanlan.compare.media.library.LibraryVideo
 import com.guanlan.compare.media.library.LibraryThumbnailCache
-import com.guanlan.compare.media.library.loadLibraryThumbnail
+import com.guanlan.compare.media.library.loadVideoThumbnail
 import com.guanlan.compare.session.RecentVideo
 import com.guanlan.compare.session.SessionPresentation
 import com.guanlan.compare.ui.format.DisplayFormat
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.guanlan.compare.ui.AppDropdownMenu
 
 /**
@@ -242,10 +239,9 @@ private fun HistoryVideoThumbnail(video: RecentVideo, modifier: Modifier = Modif
         key,
     ) {
         if (value == null) {
-            val uri = Uri.parse(key)
-            value = loadLibraryThumbnail(context, uri)
-                ?: withContext(Dispatchers.IO) { VideoThumbnailReader.read(context, uri) }
-                    ?.also { ThumbnailCache.put(key, it) }
+            // 两条路（系统缩略图/内嵌封面 → 跨进程抓帧）收在 `loadVideoThumbnail` 一处
+            value = loadVideoThumbnail(context, Uri.parse(key))
+                ?.also { ThumbnailCache.put(key, it) }
         }
     }
     val frame = bitmap

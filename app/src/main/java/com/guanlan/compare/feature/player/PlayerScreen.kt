@@ -1,26 +1,52 @@
 package com.guanlan.compare.feature.player
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PictureInPicture
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.PlaylistPlay
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.ScreenRotation
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SkipPrevious
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,10 +59,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,13 +74,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
@@ -66,6 +97,7 @@ import com.guanlan.compare.feature.compare.LocalGestureFlashClock
 import com.guanlan.compare.media.VideoMetadata
 import com.guanlan.compare.media.videoTrackInfoFromMetadata
 import com.guanlan.compare.media.videoTrackInfoFromPlayerTracks
+import com.guanlan.compare.ui.format.DisplayFormat
 import com.guanlan.compare.ui.videoinfo.PlayerVideoInfoSheetContent
 import com.guanlan.compare.playback.GestureSettings
 import com.guanlan.compare.playback.VideoDynamicRange
@@ -92,6 +124,22 @@ internal data class PlayerPipTargets(
     val onEnterPip: () -> Unit,
     /** 画面在**窗口坐标**里的矩形；由宿主随 `PictureInPictureParams` 一起交出去。 */
     val onVideoBoundsChange: (androidx.compose.ui.geometry.Rect) -> Unit,
+)
+
+/**
+ * 上一支 / 下一支（照参考实现的 `AppIcons.SkipPrevious` / `SkipNext`）。
+ *
+ * 队列由宿主持有 —— 播放页只报「上下还有没有」与「点了要哪一支」，自己不认识队列，
+ * 否则「退出播放页后本轮播放序列失效」这类生命周期得在界面层再存一遍。
+ *
+ * 两枚按钮**常驻、不可用时只置灰**（参考实现 `PlayerCornerControls` 的 `White@0.4`）：
+ * 按有无隐藏它们的话，底栏宽度会在切歌时跳一格。
+ */
+internal data class PlayerSkipTargets(
+    val hasPrevious: Boolean,
+    val hasNext: Boolean,
+    val onPrevious: () -> Unit,
+    val onNext: () -> Unit,
 )
 
 /**
@@ -143,6 +191,20 @@ internal fun PlayerScreen(
     seekTargets: PlayerSeekTargets,
     /** 宿主送来的预览帧（null = 还没有或已收起） */
     preview: SeekPreviewFrames?,
+    /**
+     * 上一支 / 下一支的动作与可用性（队列在宿主）。
+     *
+     * 刻意不给默认值：漏传会静默变成「两枚灰键」，而那正是本轮要消灭的形态。
+     */
+    skipTargets: PlayerSkipTargets,
+    /**
+     * 播放列表（右下角「播放列表」那一页的内容与换片出口）。
+     *
+     * 队列在宿主冻结，本页只读。刻意不给默认值：漏传会静默变成「空列表」。
+     */
+    playlist: PlayerPlaylist,
+    /** 旋转：把屏幕方向按当前方向取反（与参考实现的 `RotationState.rotate()` 同义） */
+    onRotate: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     /** 是否处在系统托管的画中画窗口里（进 PiP 后收掉控件与手势） */
@@ -164,10 +226,12 @@ internal fun PlayerScreen(
     // `GestureHandler.kt` 里 `if (controlsShown) hideControls() else showControls()`（同样是切换）。
     var controlsVisible by remember { mutableStateOf(false) }
     var filterSheetOpen by remember { mutableStateOf(false) }
-    // 「更多」面板与它里面的「视频信息」：两级弹层，各自独立开关（关掉菜单再开面板，
-    // 免得两层 ModalBottomSheet 叠在一起）
-    var moreSheetOpen by remember { mutableStateOf(false) }
+    // 浮动卡片当前停在哪一页（null = 关闭）与它里面的「视频信息」：两级，各自独立开关
+    // （关掉卡片再开面板，免得两级叠在一起）
+    var panelRoute by remember { mutableStateOf<PlayerPanelRoute?>(null) }
     var videoInfoOpen by remember { mutableStateOf(false) }
+    // 倍速：右下角角落控件的「播放速度」页改它；转屏/进 PiP 回来不该被重置
+    var playbackSpeed by rememberSaveable { mutableFloatStateOf(1f) }
     var playing by remember(player) { mutableStateOf(false) }
     // 单视频音量：私有播放器自带音量，不必走协调器那套 `applyAudioSelection`
     var volumePercent by remember { mutableStateOf(100) }
@@ -182,6 +246,9 @@ internal fun PlayerScreen(
     val seekSession = remember { PlayerSeekDragSession() }
     var dragPositionMs by remember { mutableStateOf<Long?>(null) }
     var previewShown by remember { mutableStateOf(false) }
+    // 时间第一行显示的到底是「当前位置」还是「剩余」：点一下切换（参考实现同一点法）。
+    // 用 rememberSaveable —— 转屏/进 PiP 回来不该把用户选的口径重置掉。
+    var showRemaining by rememberSaveable { mutableStateOf(false) }
     // 预览弹窗要两个几何：滑轨在窗口里的位置、以及父容器原点（Popup 的 offset 相对父布局）
     var sliderBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -225,10 +292,11 @@ internal fun PlayerScreen(
         player?.volume = if (holdActive) 0f else volumePercent / 100f
     }
 
-    // 长按倍速的开始与结束都收在这一处：开始提速、抬手/取消回落 1x。
+    // 长按倍速的开始与结束都收在这一处：开始提速、抬手/取消回落用户选的倍速（默认 1x）。
     // 不写全局 `isMuted`（用户可见、随会话存档持久化）；本页用私有播放器的音量表达静音。
-    LaunchedEffect(player, holdActive) {
-        player?.setPlaybackSpeed(if (holdActive) holdSpeed else 1f)
+    // 倍速面板改的是 `playbackSpeed`，与长按共用这一个出口 —— 两处各写一次会互相覆盖。
+    LaunchedEffect(player, holdActive, playbackSpeed, holdSpeed) {
+        player?.setPlaybackSpeed(if (holdActive) holdSpeed else playbackSpeed)
     }
 
     // 播放中控件自动收起（3 秒）：不收起就不是播放器了，顶栏与进度条会一直压在画面上
@@ -385,111 +453,66 @@ internal fun PlayerScreen(
             }
         }
 
-        if (controlsVisible && PlayerPipPolicy.showsControls(inPictureInPicture)) {
-            Column(Modifier.fillMaxSize()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.35f))
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = Color.White)
-                    }
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(start = 4.dp),
+        // 控件层：整屏一层 **0.3 黑遮罩**，控件本身**没有底条** ——
+        // 参考实现 only_player 在画面之上只叠这一层 scrim，顶栏/底栏都是透明贴边。
+        AnimatedVisibility(
+            visible = controlsVisible && PlayerPipPolicy.showsControls(inPictureInPicture),
+            enter = fadeIn(tween(PlayerControlsFadeMs)),
+            exit = fadeOut(tween(PlayerControlsFadeMs)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = PlayerControlsScrimAlpha)),
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    PlayerControlsTopBar(
+                        title = title,
+                        onBack = onBack,
+                        pipTargets = pipTargets,
+                        onOpenMore = {
+                            // 参考实现打开面板时先把手势控件收掉（`hideControls()` 再改路由），
+                            // 否则顶栏会压在卡片上方抢同一块画面
+                            panelRoute = PlayerPanelRoute.Menu
+                            controlsVisible = false
+                        },
                     )
-                    IconButton(onClick = { filterSheetOpen = true }) {
-                        Icon(
-                            Icons.Default.Tune,
-                            "滤镜",
-                            tint = Color.White,
-                        )
-                    }
-                    // 只在支持 PiP 的设备上画（不支持时传 null）：点了没反应比没有按钮更差
-                    pipTargets?.let { pip ->
-                        IconButton(onClick = pip.onEnterPip) {
-                            Icon(
-                                Icons.Default.PictureInPicture,
-                                "画中画",
-                                tint = Color.White,
-                            )
-                        }
-                    }
-                    // 「更多」放最右端：与参考实现 only_player 的菜单键同位置
-                    // （`ControlsTopModernView` 的 `btn_menu`，contentDescription = 菜单）
-                    IconButton(onClick = { moreSheetOpen = true }) {
-                        Icon(
-                            Icons.Default.MoreVert,
-                            "更多",
-                            tint = Color.White,
-                        )
-                    }
-                }
-                Box(Modifier.weight(1f))
-                // 进度条：拖动只发预览、抬手才提交（工作区同一条口径）。
-                // 时间读数用 DisplayFormat（与视频库列表同一份时长格式化，不另写一份）。
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.35f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        PlayerSeekPolicy.timeText(dragPositionMs ?: positionMs, durationMs),
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                    )
-                    Slider(
-                        value = PlayerSeekPolicy.fractionFor(dragPositionMs ?: positionMs, durationMs),
-                        onValueChange = { fraction ->
+                    Spacer(Modifier.weight(1f))
+                    PlayerControlsBottomBar(
+                        positionMs = dragPositionMs ?: positionMs,
+                        durationMs = durationMs,
+                        playing = playing,
+                        playEnabled = activePlayer != null,
+                        ended = activePlayer?.playbackState == Player.STATE_ENDED,
+                        showRemaining = showRemaining,
+                        onToggleRemaining = { showRemaining = !showRemaining },
+                        onTogglePlay = { targets.onTogglePlay() },
+                        skipTargets = skipTargets,
+                        onRotate = onRotate,
+                        onOpenPlaylist = {
+                            panelRoute = PlayerPanelRoute.Playlist
+                            controlsVisible = false
+                        },
+                        onOpenPlaybackSpeed = {
+                            panelRoute = PlayerPanelRoute.PlaybackSpeed
+                            controlsVisible = false
+                        },
+                        onSeekValueChange = { fraction ->
                             val target = PlayerSeekPolicy.positionForFraction(fraction, durationMs)
                             previewShown = seekSession.onValueChanged(target)
                             dragPositionMs = target
                             if (previewShown) seekTargets.onPreview(target)
                         },
-                        onValueChangeFinished = {
+                        onSeekFinished = {
                             seekSession.finish()?.let(seekTargets.onCommit)
                             dragPositionMs = null
                             previewShown = false
                         },
-                        enabled = durationMs > 0L,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = MaterialTheme.colorScheme.primary,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.3f),
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 8.dp)
-                            // 预览弹窗要按拇指位置定位，故必须知道滑轨在窗口里的位置
-                            .onGloballyPositioned { coords ->
-                                val next = coords.boundsInWindow()
-                                if (next != sliderBounds) sliderBounds = next
-                            },
+                        onSliderBounds = { next ->
+                            if (next != sliderBounds) sliderBounds = next
+                        },
                     )
-                    FilledTonalButton(
-                        onClick = { targets.onTogglePlay() },
-                        enabled = activePlayer != null,
-                    ) {
-                        val ended = activePlayer?.playbackState == Player.STATE_ENDED
-                        Icon(
-                            imageVector = when {
-                                ended -> Icons.Default.Replay
-                                playing -> Icons.Default.Pause
-                                else -> Icons.Default.PlayArrow
-                            },
-                            contentDescription = if (playing) "暂停" else "播放",
-                        )
-                    }
                 }
             }
         }
@@ -541,6 +564,33 @@ internal fun PlayerScreen(
                 }
             }
         }
+
+        // 播放页的面板：屏内浮动卡片，挂在根 Box 里而不是 Popup/模态弹层 ——
+        // 参考实现就是把它当画面之上的一层叠上去（`MenuOverlayView` → `FloatingPlayerPanel`）。
+        // 关掉卡片再把控件放回来（参考实现：关菜单 `showControls()`），否则用户关掉菜单后
+        // 顶栏还是不见的，像页面卡住了。
+        PlayerPanel(
+            route = panelRoute,
+            playlist = playlist,
+            // 当前这一支的「已看 x%」跟着进度走：最近播放里存的是上一次落盘的位置
+            currentPositionMs = positionMs,
+            speed = playbackSpeed,
+            onSpeedChange = { playbackSpeed = it },
+            onDismiss = {
+                panelRoute = null
+                controlsVisible = true
+            },
+            onOpenVideoInfo = {
+                panelRoute = null
+                videoInfoOpen = true
+            },
+            // 滤镜归在菜单里（参考实现 `DefaultMenuControls` 含 `VIDEO_FILTERS`），
+            // 顶栏不再为它单开一枚键
+            onOpenFilter = {
+                panelRoute = null
+                filterSheetOpen = true
+            },
+        )
     }
 
     if (filterSheetOpen) {
@@ -555,16 +605,6 @@ internal fun PlayerScreen(
         )
     }
 
-    if (moreSheetOpen) {
-        PlayerMoreSheet(
-            onDismiss = { moreSheetOpen = false },
-            onOpenVideoInfo = {
-                moreSheetOpen = false
-                videoInfoOpen = true
-            },
-        )
-    }
-
     if (videoInfoOpen) {
         PlayerVideoInfoSheetContent(
             videoTitle = title,
@@ -575,5 +615,343 @@ internal fun PlayerScreen(
                 ?: videoTrackInfoFromMetadata(metadata),
             onDismiss = { videoInfoOpen = false },
         )
+    }
+}
+
+/**
+ * 控件读数（照参考实现 only_player 的播放页取数）：
+ * 触点 40dp / 图标 24dp、播放暂停图标 28dp、进度轨 4dp、拇指 14dp、轨端离屏边 30dp。
+ */
+private val PlayerControlsButtonSize = 40.dp
+private val PlayerControlsIconSize = 24.dp
+private val PlayerPlayPauseIconSize = 28.dp
+private val PlayerProgressTrackHeight = 4.dp
+private val PlayerProgressThumbSize = 14.dp
+
+/**
+ * 进度轨两端让出的**额外**内边距：8dp（底栏容器）+ 15dp（这里）+ 7dp（拇指半径）= 30dp，
+ * 与参考实现 `playerProgressHorizontalPadding(containerHorizontalPadding = 8.dp, trackEdgeInset = 7.dp)`
+ * 的算式 `(30 - 8 - 7)` 同值 —— 拇指滑到两端时不该半颗压在屏边外。
+ */
+private val PlayerProgressSideInset = 15.dp
+
+/** 整屏遮罩透明度（参考实现 `Color.Black.copy(alpha = 0.3f)`）。 */
+private const val PlayerControlsScrimAlpha = 0.3f
+
+/** 控件层淡入淡出时长（参考实现的显隐是 `AnimatedVisibility` 的默认淡入淡出）。 */
+private const val PlayerControlsFadeMs = 150
+
+/** 不可用控件的白色透明度（参考实现 `PlayerCornerControls` 的 `Color.White.copy(alpha = 0.4f)`）。 */
+private const val PlayerControlsDisabledAlpha = 0.4f
+
+/** 方向键的字形比另两枚更满，缩到 20dp 才与它们等重（用户 2026-11-05「旋转图标太大了吧」）。 */
+private val PlayerCornerRotateIconSize = 20.dp
+
+/**
+ * 控件层顶栏：透明贴边、无底条 —— 参考实现 only_player 的 `ControlsTopModernView`
+ * 就是「返回 / 片名（占满剩余宽度）/ 右侧一串 40dp 触点」直接压在画面上。
+ *
+ * 右侧只放「画中画（设备支持时才有）+ 菜单键」：参考实现的顶栏右侧是
+ * `topRightControls`（默认空）+ `AppIcons.Menu`，其余功能键走菜单磁贴或底栏右下角的角落组。
+ * 用户在 2026-11-05 明确「pip 放右上角」，所以它留在这里；滤镜按参考的功能归类收进菜单。
+ */
+@Composable
+private fun PlayerControlsTopBar(
+    title: String,
+    onBack: () -> Unit,
+    pipTargets: PlayerPipTargets?,
+    onOpenMore: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            // 系统栏 / 挖孔 inset：沉浸时一般为 0（进页即隐藏），但用户上滑唤出系统栏、
+            // 或横屏有刘海的那一刻，按钮不该被盖住、片名不该钻到挖孔里
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 参考实现是「圆圈里一支箭头」（`AppIcons.ArrowBack = MingCuteArrowLeftCircle`），
+        // 不是裸箭头：描边圆圈同时给了这枚按钮一个可读的触区边界
+        PlayerControlsButton(
+            onClick = onBack,
+            contentDescription = "返回",
+            // MD3 顶栏的导航图标就是无圈箭头（用户 2026-11-05 问「返回按钮是 md3 的样式吗」并选「只换图形」）
+            icon = Icons.AutoMirrored.Outlined.ArrowBack,
+        )
+        Text(
+            title,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+        )
+        // 画中画放右上角（用户 2026-11-05 指定）：设备不支持时不画这枚键，片名自然占回宽度
+        if (pipTargets != null) {
+            PlayerControlsButton(
+                onClick = pipTargets.onEnterPip,
+                contentDescription = "画中画",
+                icon = Icons.Outlined.PictureInPictureAlt,
+            )
+        }
+        // 参考实现的菜单键是三横线（`AppIcons.Menu = MingCuteMenu`），不是三点
+        PlayerControlsButton(
+            onClick = onOpenMore,
+            contentDescription = "更多",
+            icon = Icons.Outlined.Menu,
+        )
+    }
+}
+
+/** 控件层的一枚触点：40dp 区域 + 24dp 图标，不可用时白 0.4（参考实现同色）。 */
+@Composable
+private fun PlayerControlsButton(
+    onClick: () -> Unit,
+    contentDescription: String,
+    icon: ImageVector,
+    enabled: Boolean = true,
+    iconSize: Dp = PlayerControlsIconSize,
+) {
+    // 显式钉成 40dp：320dp 宽 + 200% 字阶时底栏是「播放键 + 两行时间 + 上一支 + 下一支 + 角落键」，
+    // M3 默认的 48dp 会把两行时间挤成省略号（`PlayerControlsLayoutTest` 锁这个尺寸，
+    // 出图 `player-preparing-320-font200.png` 对照）
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(PlayerControlsButtonSize),
+    ) {
+        Icon(
+            icon,
+            contentDescription = contentDescription,
+            tint = if (enabled) Color.White else Color.White.copy(alpha = PlayerControlsDisabledAlpha),
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+/** 播放键的三种形态（播完是「重播」：点一下从头放，不是「播放」）。 */
+private enum class PlayButtonState { Play, Pause, Replay }
+
+/**
+ * 控件层底栏：进度条**独占一行**，第二行是「播放键 + 两行时间 + 上一支/下一支 + 右下角落控件」。
+ *
+ * 参考实现（only_player `ControlsBottomModernView`）把时间拆成两行竖排 —— 当前 / 总长，
+ * 点一下第一行切成剩余；两行都贴左上角，播放器读数不再是「一条被进度条挤扁的行」。
+ * 第二行的元素顺序也照抄：播放键 → 时间 → 上一支 → 下一支 → 弹性空隙 → 角落控件组。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun PlayerControlsBottomBar(
+    positionMs: Long,
+    durationMs: Long,
+    playing: Boolean,
+    playEnabled: Boolean,
+    ended: Boolean,
+    showRemaining: Boolean,
+    onToggleRemaining: () -> Unit,
+    onTogglePlay: () -> Unit,
+    skipTargets: PlayerSkipTargets,
+    onRotate: () -> Unit,
+    onOpenPlaylist: () -> Unit,
+    onOpenPlaybackSpeed: () -> Unit,
+    onSeekValueChange: (Float) -> Unit,
+    onSeekFinished: () -> Unit,
+    onSliderBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            // 左右：只让开横向挖孔（横屏刘海）与可见系统栏的侧边
+            .windowInsetsPadding(
+                WindowInsets.systemBars
+                    .union(WindowInsets.displayCutout)
+                    .only(WindowInsetsSides.Horizontal),
+            )
+            // 底部：播放页是沉浸式（`setSystemBarsHidden(true)`），此时 `systemBars` 的 bottom 恒为 0，
+            // 全面屏手势条正好压在这排按钮上（用户 2026-11-05 报「没有给出手机全面屏手势的间距」）。
+            // 所以底部按「即使系统栏被藏起来也占着的位置」∪「系统手势区」取最大值（union 取各边最大，不叠高）。
+            .windowInsetsPadding(
+                WindowInsets.systemBars
+                    .union(WindowInsets.systemBarsIgnoringVisibility)
+                    .union(WindowInsets.systemGestures)
+                    .union(WindowInsets.displayCutout)
+                    .only(WindowInsetsSides.Bottom),
+            )
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        // 进度条：拖动只发预览、抬手才提交（工作区同一条口径）
+        Slider(
+            value = PlayerSeekPolicy.fractionFor(positionMs, durationMs),
+            onValueChange = onSeekValueChange,
+            onValueChangeFinished = onSeekFinished,
+            enabled = durationMs > 0L,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PlayerProgressSideInset)
+                // 预览弹窗要按拇指位置定位，故必须知道滑轨在窗口里的位置
+                .onGloballyPositioned { onSliderBounds(it.boundsInWindow()) },
+            // 拇指：白 2dp 描边 + 主色实心（参考实现 `ModernSeekbar` 的 14dp 圆）
+            thumb = {
+                Box(
+                    Modifier
+                        .size(PlayerProgressThumbSize)
+                        .border(2.dp, Color.White, CircleShape)
+                        .padding(2.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+            },
+            track = { state ->
+                SliderDefaults.Track(
+                    sliderState = state,
+                    modifier = Modifier.height(PlayerProgressTrackHeight),
+                    colors = SliderDefaults.colors(
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.3f),
+                    ),
+                    // 拇指与轨道之间不留缝：留了会在拇指两侧露出两段白边
+                    thumbTrackGapSize = 0.dp,
+                    drawStopIndicator = null,
+                )
+            },
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val playState = when {
+                ended -> PlayButtonState.Replay
+                playing -> PlayButtonState.Pause
+                else -> PlayButtonState.Play
+            }
+            // 纯图标、无底片：参考实现那枚播放键就是 28dp 图标直接压在画面上，
+            // 加一层 `FilledTonalButton` 底片等于在画面上多一块矩形容器
+            IconButton(
+                onClick = onTogglePlay,
+                enabled = playEnabled,
+                modifier = Modifier.size(PlayerControlsButtonSize),
+            ) {
+                Crossfade(
+                    targetState = playState,
+                    animationSpec = tween(120),
+                    label = "player-play-icon",
+                ) { state ->
+                    val (icon, description) = when (state) {
+                        PlayButtonState.Play -> Icons.Outlined.PlayArrow to "播放"
+                        PlayButtonState.Pause -> Icons.Outlined.Pause to "暂停"
+                        PlayButtonState.Replay -> Icons.Outlined.Replay to "重播"
+                    }
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = description,
+                        tint = Color.White,
+                        modifier = Modifier.size(PlayerPlayPauseIconSize),
+                    )
+                }
+            }
+            PlayerTimeColumn(
+                positionMs = positionMs,
+                durationMs = durationMs,
+                showRemaining = showRemaining,
+                onToggle = onToggleRemaining,
+            )
+            // 上一支 / 下一支：常驻，没有就置灰（参考实现 `enabled = hasPrevious` + `White@0.4`）
+            PlayerControlsButton(
+                onClick = skipTargets.onPrevious,
+                contentDescription = "上一支",
+                icon = Icons.Outlined.SkipPrevious,
+                enabled = skipTargets.hasPrevious,
+            )
+            PlayerControlsButton(
+                onClick = skipTargets.onNext,
+                contentDescription = "下一支",
+                icon = Icons.Outlined.SkipNext,
+                enabled = skipTargets.hasNext,
+            )
+            Spacer(Modifier.weight(1f))
+            // 右下角控件组（参考实现 `PlayerCornerControls(bottomRightControls)`）
+            PlayerCornerControls(
+                onRotate = onRotate,
+                onOpenPlaylist = onOpenPlaylist,
+                onOpenPlaybackSpeed = onOpenPlaybackSpeed,
+            )
+        }
+    }
+}
+
+/**
+ * 底栏右下角的角落控件组。
+ *
+ * 照参考实现的 `PlayerControlSlot.BOTTOM_RIGHT` 默认值搬三枚：`[ROTATE, PLAYLIST, PLAYBACK_SPEED]`
+ * —— 参考里这三枚分别执行「屏幕方向取反」、打开「正在播放」面板、打开「播放速度」面板
+ * （`ui/PlayerControlBindings.kt` 的 `ROTATE → Execute(onRotate)`、`PLAYLIST/PLAYBACK_SPEED → OpenPanel(route)`）。
+ * 画中画按用户 2026-11-05 的口径挪去了顶栏右上角。
+ */
+@Composable
+private fun PlayerCornerControls(
+    onRotate: () -> Unit,
+    onOpenPlaylist: () -> Unit,
+    onOpenPlaybackSpeed: () -> Unit,
+) {
+    PlayerControlsButton(
+        onClick = onOpenPlaylist,
+        contentDescription = "播放列表",
+        icon = Icons.Outlined.PlaylistPlay,
+    )
+    PlayerControlsButton(
+        onClick = onRotate,
+        contentDescription = "旋转",
+        icon = Icons.Outlined.ScreenRotation,
+        // `ScreenRotation` 的字形几乎顶满 24dp 画布，与另两枚并排时视觉上大一圈（用户 2026-11-05）
+        iconSize = PlayerCornerRotateIconSize,
+    )
+    PlayerControlsButton(
+        onClick = onOpenPlaybackSpeed,
+        contentDescription = "倍速",
+        icon = Icons.Outlined.Speed,
+    )
+}
+
+/** 两行时间读数：第一行「当前 / 剩余」可切，第二行恒为总长（与参考实现同形）。 */
+@Composable
+private fun PlayerTimeColumn(
+    positionMs: Long,
+    durationMs: Long,
+    showRemaining: Boolean,
+    onToggle: () -> Unit,
+) {
+    val firstLine = if (showRemaining) {
+        PlayerSeekPolicy.remainingText(positionMs, durationMs) ?: PlayerSeekPolicy.positionText(positionMs)
+    } else {
+        PlayerSeekPolicy.positionText(positionMs)
+    }
+    val totalLine = DisplayFormat.duration(durationMs)
+    Column(
+        Modifier
+            .clip(MaterialTheme.shapes.extraSmall)
+            // 点一下在第一行上切「当前位置 / 剩余」：不加涟漪（底下是画面，涟漪像画面自己在闪）
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onToggle,
+            )
+            .padding(horizontal = 4.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            firstLine,
+            color = Color.White,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+        )
+        // 总长读不出就不画第二行：编一个 0:00 是假读数
+        if (totalLine != null) {
+            Text(
+                totalLine,
+                color = Color.White.copy(alpha = 0.6f),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+            )
+        }
     }
 }

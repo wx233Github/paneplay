@@ -212,4 +212,22 @@ class PlayerSeekPolicyTest {
         )
         assertEquals("连当前位置都读不出时退到 0:00", "0:00", PlayerSeekPolicy.timeText(-1L, 0L))
     }
+
+    @Test
+    fun remainingTextCountsDownFromTheTotal() {
+        assertEquals("-1:02:03", PlayerSeekPolicy.remainingText(0L, 3_723_000L))
+        assertEquals(
+            "进度回写会短暂越过片长，剩余不得变成负数",
+            "-0:00",
+            PlayerSeekPolicy.remainingText(3_800_000L, 3_723_000L),
+        )
+    }
+
+    @Test
+    fun remainingTextIsNullWhenTheDurationIsStillUnknown() {
+        assertNull(
+            "没有总长就算不出剩余；编一个 -0:00 是假读数，调用方应退回当前位置",
+            PlayerSeekPolicy.remainingText(300_000L, 0L),
+        )
+    }
 }

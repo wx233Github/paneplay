@@ -27,7 +27,7 @@ internal fun testLibraryCallbacks(
     onImport: () -> Unit = {},
     onRequestPermission: () -> Unit = {},
     onRequestAllFilesAccess: () -> Unit = {},
-    onOpenVideo: (LibraryVideo) -> Unit = {},
+    onOpenVideo: (LibraryVideo, List<LibraryVideo>) -> Unit = { _, _ -> },
 ): LibraryCallbacks = LibraryCallbacks(
     onViewModeChange = onViewModeChange,
     onFolderViewModeChange = onFolderViewModeChange,
@@ -76,7 +76,7 @@ internal fun testFavoriteCallbacks(
     onAddFolder: (String, Long?) -> Long = { _, _ -> 0L },
     onMove: (Set<Long>, Long?) -> Unit = { _, _ -> },
     onDelete: (Set<Long>) -> Unit = {},
-    onOpenVideo: (LibraryVideo) -> Unit = {},
+    onOpenVideo: (LibraryVideo, List<LibraryVideo>) -> Unit = { _, _ -> },
     onRelocate: (Long, String, String) -> Unit = { _, _, _ -> },
 ): FavoriteCallbacks = FavoriteCallbacks(
     onAddFolder = onAddFolder,
