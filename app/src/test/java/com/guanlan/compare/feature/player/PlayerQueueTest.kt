@@ -1,6 +1,7 @@
 package com.guanlan.compare.feature.player
 
 import android.net.Uri
+import com.guanlan.compare.media.library.LibraryVideo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -100,4 +101,27 @@ class PlayerQueueTest {
             ),
         )
     }
+    @Test
+    fun theOriginCarriesDurationForThePlaylistRow() {
+        val video = LibraryVideo(
+            id = 1L,
+            uri = Uri.parse("content://test/a.mp4"),
+            displayName = "a.mp4",
+            durationMs = 120_000L,
+            sizeBytes = 0L,
+            dateModifiedMs = 0L,
+            folderPath = "Movies",
+            width = 1920,
+            height = 1080,
+        )
+
+        val item = playerQueueOriginOf("library:Movies", listOf(video)).items.single()
+
+        assertEquals(
+            "时长要跟着走：第二行的「已看/总长」读它，漏了每行只能写「已看 0:31」",
+            120_000L,
+            item.durationMs,
+        )
+    }
+
 }

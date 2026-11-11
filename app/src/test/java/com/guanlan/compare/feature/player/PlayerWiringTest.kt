@@ -33,6 +33,19 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
     private val moreMenu = File("src/main/java/com/guanlan/compare/feature/player/PlayerMoreMenu.kt").readText()
     private val filter = File("src/main/java/com/guanlan/compare/feature/player/VideoFilter.kt").readText()
     private val panel = File("src/main/java/com/guanlan/compare/feature/player/PlayerPanel.kt").readText()
+    private val comparison = File(
+        "src/main/java/com/guanlan/compare/feature/compare/ComparisonDisplaySurface.kt",
+    ).readText()
+    private val capsule = File(
+        "src/main/java/com/guanlan/compare/feature/player/PlayPauseCapsule.kt",
+    ).readText()
+    private val progress = File(
+        "src/main/java/com/guanlan/compare/feature/player/PlaybackProgress.kt",
+    ).readText()
+    private val manifest = File("src/main/AndroidManifest.xml").readText()
+    private val queue = File(
+        "src/main/java/com/guanlan/compare/feature/player/PlayerQueue.kt",
+    ).readText()
 
 
     /**
@@ -731,7 +744,7 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
         assertTrue(
             "播放列表要拿冻结的队列当数据源、点行走播放器的队列（控制器还没连上时才退化成重新打开）",
             host.contains("playlist = PlayerPlaylist(") &&
-                host.contains("controller.seekToDefaultPosition(index)"),
+                host.contains("seekToQueueItem(index)"),
         )
     }
 
@@ -757,11 +770,11 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
         )
         assertTrue(
             "换片 / 删除 / 重排 / 上一支 / 下一支都落在播放器队列上",
-            host.contains("seekToDefaultPosition(index)") &&
+            host.contains("seekToQueueItem(index)") &&
+                host.contains("seekToQueueItem(playerQueueIndex - 1)") &&
+                host.contains("seekToQueueItem(playerQueueIndex + 1)") &&
                 host.contains("removeMediaItem(index)") &&
-                host.contains("moveMediaItem(from, to)") &&
-                host.contains("seekToPreviousMediaItem()") &&
-                host.contains("seekToNextMediaItem()"),
+                host.contains("moveMediaItem(from, to)"),
         )
         assertTrue(
             "队列一变就抄回界面状态（否则删了一行、拖完一次列表还停在旧内容）",
@@ -875,54 +888,356 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
         )
     }
     /**
-     * 体积要跟着队列走一圈。
+     * 换片后的读数要**立刻**跟上，不能等 500ms 轮询。
      *
-     * `MediaMetadata` 没有「文件多大」这个字段，只能走 extras：漏在 `playerMediaItem` 里写、
-     * 或漏在 `syncPlayerQueue` / `onMediaItemTransition` 里读，播放列表第二行的「4.7 GB」
-     * 就会在**换片之后**变回空（队列才是真身，`playerQueue` 只是镜像）—— 而这三处都编译得过。
+     * 反向面（用户 2026-11-09 报的）：切到一支有进度的视频，那一行先显示 `00:xx`，
+     * 半秒后才跳成真实位置 —— 因为换片时读数被清零，而新的位置只有下一次轮询才拿到。
+     * 播放器的 `onPositionDiscontinuity`（换片、seek、续播定位都会触发）带的就是新位置。
      */
     @Test
-    fun theFileSizeTravelsThroughTheQueue() {
+    fun theCurrentRowFollowsDiscontinuitiesInsteadOfThePoll() {
+        val page = stripComments(screen)
         assertTrue(
-            "交队列时必须把体积写进 extras",
-            main.contains("putLong(PlayerMediaItemSizeExtra, sizeBytes)"),
+            "位置不连续时必须当场校正读数",
+            page.contains("override fun onPositionDiscontinuity(") &&
+                page.contains("applyReportedPosition(newPosition.positionMs.coerceAtLeast(0L), source = \"discontinuity\")"),
         )
         assertTrue(
-            "从 timeline 抄回队列时必须读回来",
-            main.contains("sizeBytes = item.mediaMetadata.sizeBytesOrZero()"),
+            "换片瞬间要顶住续播目标，不能清零（清零就是闪一帧 0:00）",
+            page.contains("positionMs = pendingTargetMs") && !page.contains("positionMs = 0L"),
         )
         assertTrue(
-            "换片时当前这一支也要读回来",
-            main.contains("sizeBytes = mediaItem.mediaMetadata.sizeBytesOrZero()"),
+            "轮询也必须走同一个写入口（换片后那一拍读到的就是落地前的 0）",
+            page.contains("applyReportedPosition(runCatching { target.currentPosition }") &&
+                !page.contains("positionMs = runCatching { target.currentPosition }"),
         )
         assertTrue(
-            "记最近播放时要带上体积",
-            main.contains("sizeBytes = request.sizeBytes"),
+            "换片目标必须从**队列条目自己的记录**算（`resumeTargetFor`），不许读宿主状态：" +
+                "宿主写 state 到重组合落地有 1~4ms 窗口，换片回调正好落在里面 —— " +
+                "2026-11-10 日志里 `prog:pending src=seekTo ms=16374` 之后 4ms 就打出 " +
+                "`prog:pos src=transition reported=0 pending=0`，读到的仍是上一版（0 或上一支的目标）",
+            page.contains("fun resumeTargetFor(mediaId: String): Long") &&
+                page.contains("resumePositionMs(item.progressMs.coerceAtLeast(0L), item.durationMs)") &&
+                page.contains("pendingTargetMs = resumeTargetFor(mediaItem?.mediaId.orEmpty())") &&
+                !page.contains("latestPendingResumeMs"),
         )
         assertTrue(
-            "库/收藏入口的 PlayerRequest 要带体积",
-            main.contains("sizeBytes = sizeBytes"),
+            "那条靠宿主状态喂目标的链路已整条删除（参数、状态、三处写入都不许回来）",
+            !main.contains("playerPendingResumeMs") && !page.contains("pendingResumeMs: Long"),
+        )
+    }
+
+    /**
+     * 换片要「接着上次看」（用户 2026-11-08 拍板「甲」）。
+     *
+     * 反向面：三处里任何一处退回「从 0 开始」，都编译得过、界面也正常，只是每次点开都从头播 ——
+     * 这正是报障「播放列表里切换有进度的视频怎么是重新开始」的形态，所以只能靠源码门钉住。
+     */
+    @Test
+    fun theQueueResumesFromTheStoredPosition() {
+        val host = stripComments(main)
+        assertTrue(
+            "交队列时必须给起始位置（原来第三参硬写 0L）",
+            host.contains("val startPositionMs = resumePositionFor(uri)") &&
+                host.contains("startIndex,\n                    startPositionMs,"),
         )
         assertTrue(
-            "视频库回填最近播放时也要写体积（否则老记录永远是 0）",
-            main.contains("sizeBytes = video.sizeBytes"),
+            "续播位置由纯函数算（看完的回 0，边缘回 0）",
+            host.contains("resumePositionMs(progressMs, durationMs)"),
+        )
+        assertTrue(
+            "播放列表点行 / 上一支 / 下一支共用一个口，且不再直接 seekToDefaultPosition",
+            host.contains("seekToQueueItem(index)") && !host.contains("seekToDefaultPosition"),
+        )
+        assertTrue(
+            "外部 app 递来的单支不续播（用户从别的 app 点开＝现在就看）",
+            host.contains("playerResumeEnabled = origin?.key?.startsWith(\"external:\") != true"),
+        )
+        assertTrue(
+            "续播要给一句提示",
+            host.contains("playerResumeNotice = \"从 \$text 继续\""),
+        )
+        assertTrue(
+            "提示只显示一次：界面显示后回调宿主清空",
+            screen.contains("LaunchedEffect(resumeNotice)") &&
+                screen.contains("onResumeNoticeShown()"),
         )
     }
 
     /**
      * 播放列表这一版的三样装置必须在（用户 2026-11-07 定稿的乙方案）。
      *
-     * 这三样都不是「好看」：卡片竖屏只有 45% 高、一屏五行左右 —— 搜索、靶心、常驻滚动条
+     * 这几样都不是「好看」：卡片竖屏只有 45% 高、一屏五行左右 —— 搜索、靶心、常驻滚动条
      * 是长列表唯一的位置感与回位手段；遮罩则把卡片从亮色列表页里分出来。
      */
     @Test
     fun thePlaylistKeepsSearchLocateAndScrim() {
-        assertTrue("第二行读数要由纯函数算（体积 + 已看比例）", panel.contains("internal fun playlistMetaText("))
-        assertTrue("体积走 DisplayFormat.size", panel.contains("DisplayFormat.size(item.sizeBytes)"))
-        assertTrue("已看比例不得在时长未知时谎报「未看」", panel.contains("if (item.durationMs > 0L)"))
+        assertTrue("第二行读数要由纯函数算（时间 + 体积）", panel.contains("internal fun playlistMetaText("))
+        assertTrue(
+            "整个播放列表不再显示体积（用户 2026-11-08：体积一列彻底撤掉）",
+            !panel.contains("DisplayFormat.size(") && !panel.contains("sizeBytes"),
+        )
+        assertTrue(
+            "第二行的时间读数走 `playlistTimeText`，且是「已看/总长」而不是百分比",
+            panel.contains("playlistTimeText(progressMs") && progress.contains("internal fun playlistTimeText("),
+        )
+        assertTrue(
+            "第二行只剩时间读数（不再拼体积）",
+            panel.contains("playlistTimeText(") && panel.contains("isCurrent = item.isCurrent"),
+        )
+        assertTrue(
+            "看完的行写「已看完」，交给右上角对勾一起表达",
+            progress.contains("COMPLETED_LABEL = \"已看完\""),
+        )
+        assertTrue(
+            "时长未知时只剩「已看 0:30」，不编假总长",
+            progress.contains("已看 \$watched"),
+        )
         assertTrue("靶心回到当前项", panel.contains("Icons.Outlined.MyLocation"))
         assertTrue("搜索默认折叠，标题栏只给一枚放大镜", panel.contains("Icons.Outlined.Search"))
         assertTrue("卡片后面压 0.32 遮罩", panel.contains("background(Color.Black.copy(alpha = Scrim.Modal))"))
         assertTrue("「12 / 178」比「178 项」有位置感", panel.contains("{current + 1} / "))
+    }
+
+    /**
+     * 亮度只在**视频页**接管、离页写回（用户 2026-11-07 报障「调一支视频的亮度整个 App 变暗」）。
+     *
+     * 三件编译器都管不到：接管必须挂在 `appDestination` 这一层（逐页挂必漏一条路径）、
+     * 离开时写的必须是**进页前的快照**而不是当前值（写当前值等于没还原）、
+     * 还原值可能是「跟随系统」哨兵，不能当 0 亮度写进窗口。
+     */
+    @Test
+    fun theBrightnessIsTakenOverOnlyOnVideoPagesAndRestoredOnExit() {
+        val code = stripComments(main)
+        assertTrue(
+            "接管必须挂在目的地这一层（进/离页路径有好几条，逐条挂必漏）",
+            code.contains("DisposableEffect(appDestination)") &&
+                code.contains("if (ownsBrightness) enterBrightnessOwner()") &&
+                code.contains("onDispose { if (ownsBrightness) exitBrightnessOwner() }"),
+        )
+        assertTrue(
+            "只有播放页与对比页算视频页",
+            code.contains("appDestination == AppDestination.PLAYER") &&
+                code.contains("appDestination == AppDestination.COMPARE"),
+        )
+        assertTrue(
+            "离开时必须写回进页前的快照（写当前值 = 根本没还原）",
+            code.contains("writeWindowBrightness(com.guanlan.compare.playback.brightnessOnLeavingVideoPage(snapshot))"),
+        )
+        assertTrue(
+            "还原值是 -1（跟随系统）时不能当亮度写进窗口：0 是全黑",
+            code.contains("android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE"),
+        )
+        assertFalse(
+            "亮度手势的写口必须只有一处（两处各写一次必然漏节流/漏还原）",
+            code.split("window.attributes = window.attributes.apply { this.screenBrightness").size > 2,
+        )
+    }
+
+    /**
+     * 双击播放/暂停的中央胶囊：**只由双击触发**、并且 600ms 后自收。
+     *
+     * 判的是接线而不是观感：提示挂在 `togglePlay` 上时，按底栏播放键也会在画面正中闪一块，
+     * 而任何一条「看得到胶囊」的正向断言都仍然是绿的。
+     */
+    @Test
+    fun thePlayCapsuleIsOnlyForTheDoubleTapAndTimesOutOnItsOwn() {
+        val code = stripComments(screen)
+        assertTrue(
+            "双击分支自己置胶囊状态并自增序号（序号 = 连按也能重新计时）",
+            code.contains("playCapsulePaused = wasPlaying") && code.contains("playCapsuleSeq++"),
+        )
+        assertTrue(
+            "停留时长 600ms（用户 2026-11-07 定档）",
+            capsule.contains("PlayerPlayCapsuleHoldMs = 600L"),
+        )
+        assertTrue(
+            "计时到点必须自己收（常驻提示等于在画面上贴膏药）；" +
+                "形态与计时都在共用组件里，播放页与对比页各用一份实例",
+            capsule.contains("delay(PlayerPlayCapsuleHoldMs)") && capsule.contains("visible = false"),
+        )
+        assertTrue(
+            "底栏播放键走不带胶囊的那个出口",
+            code.contains("onTogglePlay = togglePlay,"),
+        )
+        assertFalse(
+            "底栏播放键不得再借手势层那份（借了就会弹中央提示）",
+            code.contains("onTogglePlay = { targets.onTogglePlay() }"),
+        )
+    }
+
+    /**
+     * 面板高度改成「按行数自适应」（用户 2026-11-07 定 D 方案）。
+     *
+     * 钉住两件事：高度是算出来的（`playerPanelCardHeightDp`），以及**旧的写死比例已经撤掉** ——
+     * 后者才是这一轮真正的回归点：留着 `fillMaxHeight(0.45f)` 的话新公式算得再对也不生效。
+     */
+    @Test
+    fun thePanelHeightComesFromTheRowCountInsteadOfAFixedFraction() {
+        val code = stripComments(panel)
+        assertTrue(
+            "高度必须经 `playerPanelCardHeightDp` 算出来再落到 Modifier 上",
+            code.contains("playerPanelCardHeightDp(") && code.contains(".height(cardHeightDp.dp)"),
+        )
+        assertFalse(
+            "旧写法必须撤干净：留着 `fillMaxHeight(45%)` 就会盖掉算出来的高度。" +
+                "（文件里还有几处 `fillMaxHeight()` 属于滚动条与行内进度条，不算卡片高度，故只钉这一条）",
+            code.contains("fillMaxHeight(PlayerPanelPortraitHeightFraction)"),
+        )
+        assertTrue(
+            "竖屏封顶 70%、横屏不封顶（横屏可用高本来就短）",
+            code.contains("PlayerPanelHeightCapFraction = 0.70f"),
+        )
+    }
+
+    /**
+     * 「看完跳到下一支变未看」这一条缺陷的四段接线。
+     *
+     * 四段缺任一段，现象都一样：刚播完的那支在列表里仍是「未看」。它们全是编译器管不到的 ——
+     * 采样跑不跑、转场时上一支有没有落地、列表读的是快照还是并上实时表。
+     *
+     * 反向实验：把 `progressMs = mergedProgressMs(...)` 改回只读 `recentPositionByUri` → 本条红。
+     */
+    @Test
+    fun theLiveProgressFeedsThePlaylistAndSurvivesTheItemSwitch() {
+        val code = stripComments(main)
+        assertTrue(
+            "每秒采一拍当前进度（只喂内存表）",
+            code.contains("PROGRESS_SAMPLE_INTERVAL_MS") &&
+                code.contains("fun MainActivity.sampleLivePlaybackProgress()"),
+        )
+        assertTrue(
+            "转场前要把**上一支**的进度落盘：`playerRequest` 马上被改成新这一支",
+            code.contains("val previous = host.playerRequest") &&
+                code.contains("host.savePlayerProgress(previous, positionMs, previous.durationMs)"),
+        )
+        assertTrue(
+            "播到尾要记满（内存表 + 落盘），否则差最后这一拍",
+            code.contains("override fun onPlaybackStateChanged(playbackState: Int)") &&
+                code.contains("host.recordLiveProgress(request.uri.toString(), durationMs, durationMs, source = \"ended\")"),
+        )
+        assertTrue(
+            "播放列表读 `max(落盘快照, 实时表)`",
+            code.contains("mergedProgressMs(") && code.contains("liveMs = livePlaybackProgressByUri["),
+        )
+        assertTrue(
+            "退出播放页不采集（对比页那几路与最近播放无关）",
+            code.contains("appDestination != AppDestination.PLAYER"),
+        )
+        assertTrue(
+            "换片记多少要看播放器给的 reason：自然播完按总长记满（用户 2026-11-08 定「甲」）",
+            code.contains("progressOnItemTransition(reason, previous.durationMs, sampledMs)") &&
+                code.contains("host.recordLiveProgress(uri, positionMs, previous.durationMs, source = \"transition\")"),
+        )
+        assertTrue(
+            "只有 AUTO / REPEAT 算播完：SEEK（手动换片）与 PLAYLIST_CHANGED（删/拖）不算",
+            progress.contains("MEDIA_ITEM_TRANSITION_REASON_AUTO") &&
+                progress.contains("MEDIA_ITEM_TRANSITION_REASON_REPEAT"),
+        )
+        assertTrue(
+            "内存表是**覆盖写**：重播一支看完的片子要从 0 重新算，🚫 不许写成只增不减",
+            code.contains("livePlaybackProgressByUri[uri] = resolved") &&
+                !code.contains("resolved > previous"),
+        )
+        assertTrue(
+            "面板当前行的进度读播放头（不是与记录取大者）",
+            panel.contains("if (item.isCurrent) currentPositionMs else item.progressMs") &&
+                !panel.contains("maxOf(item.progressMs, currentPositionMs)"),
+        )
+        assertTrue(
+            "缩略图上不再画时长角标（时长读数搬到第二行）",
+            !panel.contains("DisplayFormat.duration(item.durationMs)"),
+        )
+    }
+
+    /**
+     * 对比页切片/整帧格的双击：直接挂在既有的 `detectTapGestures` 上（用户 2026-11-08 定「甲」），
+     * 中间那格用与播放页**同一份**胶囊组件。
+     *
+     * 为什么判源码：这三格拿不到可注入的假 `PerVideoControls`，行为门的装置成本远高于风险；
+     * 而这里真正会错的是「只接了一半」—— 左右接了中间没接、或自己又写了第二份胶囊。
+     */
+    @Test
+    fun theCroppedPanesAnswerDoubleTapsWithTheSharedCapsule() {
+        val code = stripComments(comparison)
+        assertTrue(
+            "双击必须接在既有 detectTapGestures 上（甲），不是另起一个 pointerInput",
+            code.contains("onDoubleTap = { offset ->") &&
+                code.contains("GestureZonePolicy.zoneOf(offset.x, size.width.toFloat())"),
+        )
+        assertTrue(
+            "左右 1/3 进退、中间 1/3 播放暂停，都受设置页开关控制",
+            code.contains("gestures.doubleTapSeekEnabled") &&
+                code.contains("gestures.doubleTapPlayEnabled") &&
+                code.contains("controls.onSourceSeekCommit(") &&
+                code.contains("controls.onToggleSourcePlay(video.id)"),
+        )
+        assertTrue(
+            "提示用共用胶囊（提示组件只有一份实现）",
+            code.contains("PlayPauseCapsule(seq = zonePlayCapsuleSeq, paused = zonePlayCapsulePaused)"),
+        )
+        assertFalse(
+            "不许自己再造一份胶囊",
+            code.contains("RoundedCornerShape(PlayerPlayCapsuleCorner)"),
+        )
+    }
+    /**
+     * 外部 app「打开方式」的接入（用户 2026-11-08「使用其他app打开视频没有关联到本app」）。
+     *
+     * 三件都是编译器管不到的：
+     * ① manifest 里必须有 `ACTION_VIEW` + 视频 MIME 通配 —— 少了它，系统「打开方式」里根本列不出我们
+     *    （原来只有 SEND / SEND_MULTIPLE，所以只出现在「分享」菜单里）；
+     * ② `ACTION_VIEW` 必须与 `SEND` 分开处理：SEND 走多选对比（`canStartComparison` 要求 2~4 路），
+     *    单支进来会被这条判据挡掉，表现就是「点开没反应」；
+     * ③ 外部单支的队列来源必须是它自己（`external:` 键），否则会误沿用上一次的库队列。
+     */
+    @Test
+    fun externalAppsCanOpenAVideoWithUs() {
+        assertTrue(
+            "manifest 必须声明 VIEW + 视频 MIME，否则「打开方式」里没有本应用",
+            // 判**带引号的完整 action 名**：`VIEW` 是 `VIEW_OFF` 之类的前缀，裸 contains 会假绿
+            manifest.contains("android:name=\"android.intent.action.VIEW\"") &&
+                manifest.contains("android:mimeType=\"video/*\""),
+        )
+        assertTrue("必须真的处理 VIEW", main.contains("Intent.ACTION_VIEW"))
+        assertTrue("外部视频走单独入口", main.contains("private fun openExternalVideo("))
+        assertTrue("队列来源按 uri 区分", main.contains("key = \"external:"))
+        assertTrue("单支也要能进播放页", main.contains("items = listOf(request)"))
+    }
+
+
+    /**
+     * 面板进场必须是「从下往上位移」，不是「从卡片中心缩放」（用户 2026-11-10 选定 B 弹簧）。
+     *
+     * 挡的是退回 `fadeIn() + scaleIn(0.96f)` 那一态：面板锚在底边，中心缩放会让底边往屏幕外跑、
+     * 上边往上抬，看起来是「胀出来」；而且 fade 与 scale 各跑各的默认曲线，中段整张卡半透明、
+     * 文字在动 —— 这就是用户报的「不丝滑」。两者都编译得过、静态截图也看不出，只能在源码里钉死。
+     */
+    @Test
+    fun thePanelSlidesUpInsteadOfZoomingFromTheCenter() {
+        assertTrue(
+            "进场要走位移（slideInVertically），不能是缩放",
+            panel.contains("slideInVertically(") &&
+                !panel.contains("scaleIn(") &&
+                !panel.contains("scaleOut("),
+        )
+        assertTrue(
+            "位移用弹簧（B 方案），阻尼取自常量",
+            panel.contains("animationSpec = spring(") &&
+                panel.contains("dampingRatio = PlayerPanelSpringDamping") &&
+                panel.contains("stiffness = Spring.StiffnessMediumLow"),
+        )
+        assertTrue(
+            "透明度单独一条时钟、只要 80ms（否则中段整卡半透明、文字发虚）",
+            panel.contains("fadeIn(animationSpec = tween(PlayerPanelFadeInMs))") &&
+                panel.contains("private const val PlayerPanelFadeInMs = 80"),
+        )
+        assertTrue(
+            "退场反向位移 + 240ms 加速离场，位移比进场小",
+            panel.contains("slideOutVertically(") &&
+                panel.contains("PlayerPanelExitMs, easing = FastOutLinearInEasing") &&
+                panel.contains("PlayerPanelEnterOffsetDivisor = 13") &&
+                panel.contains("PlayerPanelExitOffsetDivisor = 15"),
+        )
     }
 }

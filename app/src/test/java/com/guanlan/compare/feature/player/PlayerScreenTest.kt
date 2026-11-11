@@ -1,14 +1,19 @@
 package com.guanlan.compare.feature.player
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onLast
@@ -25,6 +30,7 @@ import androidx.compose.ui.test.performTouchInput
 import com.guanlan.compare.ui.theme.VideoCompareTheme
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,6 +58,7 @@ class PlayerScreenTest {
 
     private val backs = AtomicInteger()
     private val rotations = AtomicInteger()
+    private val resumeNotices = AtomicInteger()
 
     private val longTitle = "一部名字很长很长很长的纪录片_4K60_HDR_最终版.mkv"
 
@@ -65,6 +72,7 @@ class PlayerScreenTest {
             onNext = {},
         ),
         playlist: PlayerPlaylist = PlayerPlaylist(items = emptyList(), onSelect = {}, onRemove = {}, onMove = { _, _ -> }),
+        resumeNotice: String? = null,
     ) {
         composeRule.setContent {
             VideoCompareTheme {
@@ -84,6 +92,8 @@ class PlayerScreenTest {
                         skipTargets = skipTargets,
                         playlist = playlist,
                         onRotate = { rotations.incrementAndGet() },
+                        resumeNotice = resumeNotice,
+                        onResumeNoticeShown = { resumeNotices.incrementAndGet() },
                         inPictureInPicture = inPictureInPicture,
                         onBack = { backs.incrementAndGet() },
                     )
@@ -395,11 +405,21 @@ class PlayerScreenTest {
     /**
      * 第二行读数：体积 + 已看比例；缺哪一段就不写哪一段（用户 2026-11-07「缺的话就不显示那一段」）。
      *
-     * 这一条挡的是「两段都硬拼」那一态：体积为 0 时写成「 · 未看」、时长未知时把
-     * 「没索引到时长」谎报成「未看」。
+     * 这一条挡的是「两段都硬拼」那一态：体积为 0 时写成「 · 」，或者没看过时仍硬写状态字。
+     * 2026-11-08 起「未开始」不再写任何状态字（Plex/YouTube/Jellyfin 都是缺省），
+     * 所以没看过的行第二行**只剩体积**。
      */
     @Test
-    fun playlistRowsShowSizeAndWatchedProgress() {
+    fun theResumeNoticeIsShownOnceAndThenCleared() {
+        // 宿主说「从 0:31 继续」，界面显示一次就回调清空 —— 不清的话转屏/进 PiP 回来会再弹一遍
+        show(resumeNotice = "从 0:31 继续")
+
+        assertEquals("提示要出现在画面上", 1, textCount("从 0:31 继续"))
+        assertEquals("显示一次就回调宿主清空", 1, resumeNotices.get())
+    }
+
+    @Test
+    fun playlistRowsShowTimeAndDropTheSizeColumn() {
         show(
             playlist = PlayerPlaylist(
                 items = listOf(
@@ -408,7 +428,6 @@ class PlayerScreenTest {
                         title = "看过一半的.mp4",
                         isCurrent = true,
                         durationMs = 120_000L,
-                        sizeBytes = 2_147_483_648L,
                         progressMs = 30_000L,
                     ),
                     PlayerPlaylistItem(
@@ -416,13 +435,12 @@ class PlayerScreenTest {
                         title = "没看过的.mp4",
                         isCurrent = false,
                         durationMs = 60_000L,
-                        sizeBytes = 5_046_586_982L,
                     ),
                     PlayerPlaylistItem(
                         uri = android.net.Uri.parse("content://test/c.mp4"),
-                        title = "体积未知的.mp4",
+                        title = "时长未知的.mp4",
                         isCurrent = false,
-                        durationMs = 60_000L,
+                        progressMs = 30_000L,
                     ),
                 ),
                 onSelect = {},
@@ -434,10 +452,64 @@ class PlayerScreenTest {
         composeRule.onNodeWithContentDescription("播放列表").performClick()
         composeRule.waitForIdle()
 
-        assertEquals("体积与已看比例都要写出来", 1, textCount("2.0GB · 已看 25%"))
-        assertEquals("没看过要写「未看」，不是「已看 0%」", 1, textCount("4.7GB · 未看"))
-        // 体积为 0：第二行只剩已看那一段，不许留一个孤零零的「·」；时长也未知的干脆不画这一行
-        assertEquals(1, textCount("未看"))
+        // 第二行只有一条读数（用户 2026-11-08：整个播放列表都不再显示体积）
+        // 当前这一行读**播放头**而不是记录值（这里播放器还没就绪，播放头是 0）：
+        // 这一行必须恒给「已看/总长」，否则换片瞬间会退化成「只写总长」，看起来与没看过一样
+        assertEquals("当前项：已看/总长（读播放头）", 1, textCount("0:00/2:00"))
+        assertEquals("没看过的行：只给总长", 1, textCount("1:00"))
+        // 时长读不到：只能说看了多少，不编一个假总长
+        assertEquals("时长未知的行", 1, textCount("已看 0:30"))
+        assertEquals("全文不许出现体积", 0, textCount("2.0GB") + textCount("4.7GB"))
+        assertEquals("全文不许再出现「未看」", 0, textCount("未看"))
+        assertEquals("也不许留孤零零的分隔点", 0, textCount(" · "))
+        assertEquals("第二行不再写百分比", 0, textCount("已看 25%"))
+    }
+
+    /**
+     * 播完与「几乎没看」两端：播完写「已看完」并在缩略图上打勾，几乎没看则**什么都不写**。
+     *
+     * 反向面就是用户报的那两行 —— 「已看 100%」与「已看 0%」（0.4% 被四舍五入成 0）。
+     */
+    @Test
+    fun finishedRowsReadAsWatchedThroughWithTheCheckmark() {
+        show(
+            playlist = PlayerPlaylist(
+                items = listOf(
+                    PlayerPlaylistItem(
+                        uri = android.net.Uri.parse("content://test/done.mp4"),
+                        title = "看完的.mp4",
+                        isCurrent = false,
+                        durationMs = 600_000L,
+                        progressMs = 600_000L,
+                    ),
+                    PlayerPlaylistItem(
+                        uri = android.net.Uri.parse("content://test/tiny.mp4"),
+                        title = "刚点开的.mp4",
+                        isCurrent = false,
+                        durationMs = 3_600_000L,
+                        progressMs = 4_000L,
+                    ),
+                ),
+                onSelect = {},
+                onRemove = {},
+                onMove = { _, _ -> },
+            ),
+        )
+        revealControls()
+        composeRule.onNodeWithContentDescription("播放列表").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("播完只说「已看完」（总长与体积都不写）", 1, textCount("已看完"))
+        assertEquals(
+            "看完的行还要在缩略图上打勾（只给看完的那一行）",
+            1,
+            composeRule.onAllNodesWithTag("播放列表已看完", useUnmergedTree = true)
+                .fetchSemanticsNodes().size,
+        )
+        assertEquals("刚点开 4 秒：给出「已看/总长」", 1, textCount("0:04/1:00:00"))
+        assertEquals("这两行都不许出现「已看 100%」", 0, textCount("已看 100%"))
+        assertEquals("也不许出现「已看 0%」", 0, textCount("已看 0%"))
+        assertEquals("体积一列已经撤掉", 0, textCount("1.0GB"))
     }
 
     /**
@@ -481,5 +553,112 @@ class PlayerScreenTest {
         composeRule.onNodeWithText("第 5 支.mp4").performClick()
         composeRule.waitForIdle()
         assertEquals("过滤后点行仍要报原始下标（5 是第 5 支，下标 4）", 4, selections.get())
+    }
+
+    /**
+     * 双击中央的播放/暂停提示（用户 2026-11-07 定：中央胶囊、停留 600ms）。
+     *
+     * 判两件事：**双击真的会弹出**（不是只接上了参数）、以及**600ms 后自己收掉**
+     * （常驻的提示等于在画面上贴了块膏药）。播放器为 null 时「原本没在播」→ 文案取「已播放」。
+     */
+    @Test
+    fun doubleTapInTheMiddleShowsTheCapsuleAndItFadesByItself() {
+        show()
+
+        composeRule.onRoot().performTouchInput { doubleClick(center) }
+        // 双击判定有窗口期，淡入也占时间：推进 400ms 才能看到稳定态
+        composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.waitForIdle()
+        assertEquals("双击中央必须给一次性提示", 1, textCount("已播放"))
+
+        composeRule.mainClock.advanceTimeBy(900L)
+        composeRule.waitForIdle()
+        assertEquals("提示停留 600ms 后必须自己收掉", 0, textCount("已播放"))
+    }
+
+
+    /**
+     * D 方案的高度门：390×844 下播放列表卡片必须长到「6 行」（≈420dp），而不是旧的 45%（337dp）。
+     *
+     * `PlayerPanelHeightTest` 只验算数；算对了但 `Modifier.height` 没接上，量出来还是旧高度 ——
+     * 这一条量的是布局实物。
+     */
+    @Test
+    fun thePlaylistPanelGrowsToSixRows() {
+        show(
+            playlist = PlayerPlaylist(
+                items = (1..8).map { index ->
+                    PlayerPlaylistItem(
+                        uri = Uri.parse("content://test/$index"),
+                        title = "第 $index 支.mp4",
+                        isCurrent = index == 1,
+                    )
+                },
+                onSelect = {},
+                onRemove = {},
+                onMove = { _, _ -> },
+            ),
+        )
+        revealControls()
+        composeRule.onNodeWithContentDescription("播放列表").performClick()
+        composeRule.waitForIdle()
+
+        val bounds = composeRule
+            .onNodeWithTag(PlayerPanelCardTag, useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "面板必须长到 6 行（标题栏 66 + 6×58 + 6 = 420dp）",
+            420f,
+            bounds.bottom.value - bounds.top.value,
+            2f,
+        )
+    }
+
+    /**
+     * 当前项的「左缘 4dp 主色竖条」必须真的画出来（像素门）。
+     *
+     * 上一版把它写成 `fillMaxHeight()` 的子 Box，而列表项拿到的是**无限高**约束 —— 算出来是 0，
+     * 竖条一直不存在，全靠行底色与 SemiBold 顶着。任何结构断言都看不出这一态，只有量像素能。
+     */
+    @Test
+    fun theCurrentRowPaintsItsPrimaryBarOnTheLeftEdge() {
+        show(
+            playlist = PlayerPlaylist(
+                items = (1..3).map { index ->
+                    PlayerPlaylistItem(
+                        uri = Uri.parse("content://test/$index"),
+                        title = "第 $index 支.mp4",
+                        isCurrent = index == 1,
+                        durationMs = 60_000L,
+                    )
+                },
+                onSelect = {},
+                onRemove = {},
+                onMove = { _, _ -> },
+            ),
+        )
+        revealControls()
+        composeRule.onNodeWithContentDescription("播放列表").performClick()
+        composeRule.waitForIdle()
+
+        val pixels = composeRule
+            .onNodeWithTag(PlayerPanelCardTag, useUnmergedTree = true)
+            .captureToImage()
+            .toPixelMap()
+        // 竖条落在列表左内边距（8dp）到缩略图之间：2x 密度下约 x∈[16, 26]
+        var markerPixels = 0
+        for (x in 12 until 32) {
+            if (x >= pixels.width) break
+            for (y in 0 until pixels.height) {
+                val color = pixels[x, y]
+                if (color.blue > 0.45f && color.blue - color.red > 0.12f && color.blue - color.green > 0.15f) {
+                    markerPixels++
+                }
+            }
+        }
+        assertTrue(
+            "当前行的左缘必须有一条 4dp 主色竖条（量到 $markerPixels 个主色像素）",
+            markerPixels > 20,
+        )
     }
 }

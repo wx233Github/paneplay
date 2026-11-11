@@ -16,13 +16,18 @@ internal data class PlayerQueueOrigin(
 /**
  * 库 / 收藏的「眼前这份列表」→ 队列来源。
  *
- * 带上每支的 `durationMs`：播放列表缩略图右下角的时长角标要用它，进播放页之前宿主手上只有这份元数据。
+ * 带上每支的 `durationMs`：播放列表第二行的时长读数要用它，进播放页之前宿主手上只有这份元数据
+ * （漏带的表现是「每行都算不出总长」，第二行退化成「已看 0:31」）。
  */
 internal fun playerQueueOriginOf(key: String, videos: List<LibraryVideo>): PlayerQueueOrigin =
     PlayerQueueOrigin(
         key = key,
         items = videos.map {
-            PlayerRequest(uri = it.uri, title = it.displayName, durationMs = it.durationMs)
+            PlayerRequest(
+                uri = it.uri,
+                title = it.displayName,
+                durationMs = it.durationMs,
+            )
         },
     )
 

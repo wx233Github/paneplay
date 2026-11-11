@@ -66,6 +66,9 @@ class PlayerControlsLayoutTest {
                         onRotate = {},
                         pipTargets = PlayerPipTargets(onEnterPip = {}, onVideoBoundsChange = {}),
                         onBack = {},
+                        // 续播提示由宿主定文案、界面显示一次就清空；本用例不涉及续播
+                        resumeNotice = null,
+                        onResumeNoticeShown = {},
                     )
                 }
             }

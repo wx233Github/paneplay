@@ -5,11 +5,14 @@ import androidx.compose.foundation.Image
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,6 +58,7 @@ import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Remove
@@ -68,7 +72,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -83,16 +86,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import android.graphics.Bitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -100,12 +101,35 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.guanlan.compare.feature.home.thumbnailProgressFraction
 import com.guanlan.compare.media.library.LibraryThumbnailCache
 import com.guanlan.compare.media.library.loadVideoThumbnail
-import com.guanlan.compare.ui.format.DisplayFormat
+import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.ui.theme.Scrim
 import kotlin.math.abs
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+
+/** 卡片本体的测试标记：高度门按它量实际布局尺寸。 */
+internal const val PlayerPanelCardTag = "播放面板"
+
+/** 进场位移 = 卡片高 / 13（420dp 卡 ≈ 32dp，与参考稿的 B 方案一致）。 */
+private const val PlayerPanelEnterOffsetDivisor = 13
+
+/** 退场位移 = 卡片高 / 15（≈ 26dp），比进场略小：退场不抢注意力。 */
+private const val PlayerPanelExitOffsetDivisor = 15
+
+/** 弹簧阻尼 0.6 → 过冲约 9%（32dp 里约 3dp），比 `DampingRatioMediumBouncy`(0.5) 收敛。 */
+private const val PlayerPanelSpringDamping = 0.6f
+
+/**
+ * 透明度只在前 80ms 到位：卡片一出现就该是实心的。
+ * 若与位移同一时钟，中段整张卡半透明、文字发虚 —— 那正是「不丝滑」的来源。
+ */
+private const val PlayerPanelFadeInMs = 80
+
+/** 退场时长；遮罩同步淡出，避免卡片还在、背景已亮。 */
+private const val PlayerPanelExitMs = 240
+
+/** 遮罩淡入淡出。比卡片进场略短，让「压暗」先落定。 */
+private const val PlayerPanelScrimMs = 200
 
 /** 卡片与屏边的距离（参考实现 `FloatingPlayerPanelDefaults.Margin`）。 */
 internal val PlayerPanelMargin = 12.dp
@@ -114,10 +138,26 @@ internal val PlayerPanelMargin = 12.dp
 internal val PlayerPanelCornerRadius = 28.dp
 
 /** 卡片投影（参考实现 `FloatingPlayerPanelDefaults.Elevation`）。 */
-private val PlayerPanelElevation = 16.dp
 
 /** 竖屏卡片高度占可用高度的比例（参考实现 `DefaultPortraitHeightFraction`）。 */
-private const val PlayerPanelPortraitHeightFraction = 0.45f
+internal const val PlayerPanelPortraitHeightFraction = 0.45f
+
+/**
+ * 竖屏卡片高度的上限比例（用户 2026-11-07 定 D 方案时给的「封顶 70%」）。
+ *
+ * 不设上限的话「标题栏 + 6 行」在大屏竖屏上会吃到半屏以上，播放列表变成主角、画面成配角。
+ */
+private const val PlayerPanelHeightCapFraction = 0.70f
+
+/** D 方案的目标行数：卡片高到「正好放下 6 行」为止。 */
+private const val PlayerPanelPlaylistRows = 6f
+
+/** 列表 `contentPadding` 的上下之和（上 2dp + 下 4dp），算卡片高时一起计入。 */
+private const val PlayerPanelPlaylistPaddingDp = 6f
+
+/** 标题栏的上下内边距（与 [PlayerPanelHeader] 里的 padding 同一组数值）。 */
+private val PlayerPanelHeaderTopPadding = 16.dp
+private val PlayerPanelHeaderBottomPadding = 10.dp
 
 /** 横屏卡片宽度占可用宽度的比例（参考实现 `DefaultLandscapeWidthFraction`）。 */
 private const val PlayerPanelLandscapeWidthFraction = 0.45f
@@ -150,16 +190,17 @@ internal enum class PlayerPanelRoute { Menu, Playlist, PlaybackSpeed }
 /**
  * 播放列表里的一支。
  *
- * [isCurrent] 标出当前正在播的那一条；[uri] 取缩略图；[durationMs] 画右下角时长角标；
- * [sizeBytes] 与 [progressMs] 拼第二行的「4.7 GB · 已看 18%」——两者都是 0/负值就整段不画，
- * 不留一个孤零零的「·」挂在行尾（用户 2026-11-07「缺的话就不显示那一段」）。
+ * [isCurrent] 标出当前正在播的那一条；[uri] 取缩略图；[durationMs] 与 [progressMs] 一起
+ * 拼第二行的时长读数（「0:31/16:08」「16:08」「已看完」）。
+ *
+ * 这里**不写体积**（用户 2026-11-08「整个播放列表都不再显示体积」）：第二行只有一条读数，
+ * 200% 字阶下才不会把时间挤掉。
  */
 internal data class PlayerPlaylistItem(
     val uri: Uri,
     val title: String,
     val isCurrent: Boolean,
     val durationMs: Long = 0L,
-    val sizeBytes: Long = 0L,
     val progressMs: Long = -1L,
 )
 
@@ -313,12 +354,16 @@ private fun PlayerPanelCard(
     headerActions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val landscape = maxWidth > maxHeight
+    Box(Modifier.fillMaxSize()) {
         // 点空白关闭：只吃掉点击，不要涟漪（同屏是视频画面，涟漪会像画面自己在闪）。
         // 这一层同时就是遮罩：卡片后面压 `Scrim.Modal`（0.32 黑），否则面板浮在亮色的
-        // 列表页/画面上边界不清（用户 2026-11-07 定的遮罩档位，与全应用模态同一真源）
-        AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
+        // 列表页/画面上边界不清（用户 2026-11-07 定的遮罩档位，与全应用模态同一真源）。
+        // 遮罩铺**整屏**（不受下面的系统栏内边距影响），否则安全区那两条会露出未压暗的边
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(animationSpec = tween(PlayerPanelScrimMs)),
+            exit = fadeOut(animationSpec = tween(PlayerPanelScrimMs)),
+        ) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -330,51 +375,120 @@ private fun PlayerPanelCard(
                     ),
             )
         }
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn() + scaleIn(initialScale = 0.96f),
-            exit = fadeOut() + scaleOut(targetScale = 0.96f),
-            modifier = Modifier
-                .align(if (landscape) Alignment.CenterEnd else Alignment.BottomCenter)
+        // 可用区 = 整屏扣掉系统栏与卡片外边距；`maxHeight` 就是算高度时能用的那一份
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(PlayerPanelMargin)
-                .then(
-                    if (landscape) {
-                        Modifier
-                            .fillMaxWidth(PlayerPanelLandscapeWidthFraction)
-                            .widthIn(max = PlayerPanelMaxLandscapeWidth)
-                            .fillMaxHeight()
-                    } else {
-                        Modifier.fillMaxWidth().fillMaxHeight(PlayerPanelPortraitHeightFraction)
-                    },
-                ),
+                .padding(PlayerPanelMargin),
         ) {
-            val shape = RoundedCornerShape(PlayerPanelCornerRadius)
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .shadow(elevation = PlayerPanelElevation, shape = shape, clip = false)
-                    .clip(shape)
-                    // 卡片底要比画面亮一档才浮得起来：主题 surface 加一点不透明度
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
-                    .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), shape)
-                    // 吃掉落在卡片上的点击，免得穿透到底下那层「点空白关闭」
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
+            val landscape = maxWidth > maxHeight
+            val density = LocalDensity.current
+            val typography = MaterialTheme.typography
+            val headerLineDp = with(density) { typography.titleMedium.lineHeight.toDp() }
+            val rowTextDp = with(density) {
+                typography.bodyMedium.lineHeight.toDp() + typography.labelSmall.lineHeight.toDp()
+            }
+            val thumbnailDp = PlaylistThumbnailWidth / PlaylistThumbnailAspect
+            val rowHeightDp = maxOf(thumbnailDp, rowTextDp) + PlaylistRowVerticalPadding * 2
+            val headerHeightDp = PlayerPanelHeaderTopPadding + PlayerPanelHeaderBottomPadding +
+                maxOf(PlayerPanelBackButtonSize, headerLineDp)
+            val cardHeightDp = playerPanelCardHeightDp(
+                availableHeightDp = maxHeight.value,
+                headerHeightDp = headerHeightDp.value,
+                rowHeightDp = rowHeightDp.value,
+                landscape = landscape,
+            )
+            AnimatedVisibility(
+                visible = visible,
+                // B 方案：从下方 32dp 弹上来（弹簧带约 3dp 过冲），退场 240ms 加速离场。
+                // 🚫 不要换回 scaleIn/scaleOut：面板锚在底边，从中心缩放会让底边往屏幕外跑、
+                // 中段文字压在半透明里移动，看起来是「胀出来」而不是「升起来」。
+                enter = slideInVertically(
+                    animationSpec = spring(
+                        dampingRatio = PlayerPanelSpringDamping,
+                        stiffness = Spring.StiffnessMediumLow,
                     ),
+                    initialOffsetY = { it / PlayerPanelEnterOffsetDivisor },
+                ) + fadeIn(animationSpec = tween(PlayerPanelFadeInMs)),
+                exit = slideOutVertically(
+                    animationSpec = tween(PlayerPanelExitMs, easing = FastOutLinearInEasing),
+                    targetOffsetY = { it / PlayerPanelExitOffsetDivisor },
+                ) + fadeOut(animationSpec = tween(PlayerPanelExitMs)),
+                modifier = Modifier
+                    .align(if (landscape) Alignment.CenterEnd else Alignment.BottomCenter)
+                    .then(
+                        if (landscape) {
+                            Modifier
+                                .fillMaxWidth(PlayerPanelLandscapeWidthFraction)
+                                .widthIn(max = PlayerPanelMaxLandscapeWidth)
+                        } else {
+                            Modifier.fillMaxWidth()
+                        },
+                    )
+                    // D 方案：高度按行数算，不再写死 45% / 铺满
+                    .height(cardHeightDp.dp),
             ) {
-                PlayerPanelHeader(
-                    title = title,
-                    trailing = trailing,
-                    onBack = onBack,
-                    actions = headerActions,
-                )
-                content()
+                val shape = RoundedCornerShape(PlayerPanelCornerRadius)
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        // 高度门要能量到实物尺寸（`PlayerPanelHeightTest` 只算数，量不到布局）
+                        .testTag(PlayerPanelCardTag)
+                        // 分层照 Material 3 的模态底面板来做：容器色位 + 遮罩，不靠投影。
+                        // M3 规范（m3.material.io/styles/elevation/tokens）里 bottom sheet (modal)
+                        // 的 resting level 是 **1dp**，而 1dp 在 0.32 遮罩上根本看不出；
+                        // Material 组件的 sheet 默认色位是 `colorSurfaceContainerLow`、
+                        // `tonalElevation = 0`（material-components-android BottomSheet.md）。
+                        // 我们之前那圈 16dp 是照参考实现抄的 —— 那边卡片直接压在视频上、没有遮罩，
+                        // 才需要投影把它挑出来；这里叠上去只是卡缘多一圈暗晕，开合时还会跟着
+                        // scale 一起糊（用户 2026-11-10「弹出播放列表开始时四周有阴影」）。
+                        .clip(shape)
+                        // 不透明容器：M3 的 sheet 是不透明的，半透明会让亮画面从卡片里透出来
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), shape)
+                        // 吃掉落在卡片上的点击，免得穿透到底下那层「点空白关闭」
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
+                ) {
+                    PlayerPanelHeader(
+                        title = title,
+                        trailing = trailing,
+                        onBack = onBack,
+                        actions = headerActions,
+                    )
+                    content()
+                }
             }
         }
     }
+}
+
+/**
+ * 卡片高度（用户 2026-11-07 定 D 方案）：可用高度的 45% 起，按「标题栏 + 6 行」长，封顶可用高度。
+ *
+ * 竖屏再压一层 70% 的顶：竖屏过高会让播放列表抢走画面。横屏不压顶——横屏的可用高就是手机
+ * 的短边（约 342dp），本来也长不过 6 行，压顶只会让平板横屏也变成通栏。
+ *
+ * 横屏算出来小于可用高度时，调用点用 `CenterEnd` 对齐自动变成「垂直居中的短卡」：
+ * 手机横屏（可用高 < 目标高）取值等于可用高 → 仍是满高，观感与改造前一致。
+ */
+internal fun playerPanelCardHeightDp(
+    availableHeightDp: Float,
+    headerHeightDp: Float,
+    rowHeightDp: Float,
+    landscape: Boolean,
+): Float {
+    if (availableHeightDp <= 0f) return 0f
+    val target = headerHeightDp +
+        PlayerPanelPlaylistRows * (rowHeightDp + PlaylistRowSpacing.value) +
+        PlayerPanelPlaylistPaddingDp
+    val lower = availableHeightDp * PlayerPanelPortraitHeightFraction
+    val upper = if (landscape) availableHeightDp else availableHeightDp * PlayerPanelHeightCapFraction
+    return target.coerceIn(lower.coerceAtMost(upper), upper)
 }
 
 /**
@@ -447,6 +561,9 @@ private val PlaylistThumbnailWidth = 64.dp
 /** 缩略图比例：参考实现用 16:10（比 16:9 稳，行高不会因为片名换行而抖）。 */
 private const val PlaylistThumbnailAspect = 16f / 10f
 
+/** 播放列表行的上下内边距（行高 = max(缩略图高, 两行文字高) + 这一对）。 */
+private val PlaylistRowVerticalPadding = 8.dp
+
 /**
  * 行间距。
  *
@@ -465,6 +582,10 @@ private val PlaylistScrollRailMinThumb = 24.dp
 /** 缩略图底的进度条（保留：用户 2026-11-07「1留」）。 */
 private val PlaylistProgressBarHeight = 2.dp
 
+/** 看完的那枚对勾的直径（16dp 圆 + 11dp 勾，在 64×40 的缩略图上不至于盖住画面主体）。 */
+private val PlaylistCompletedBadgeSize = 16.dp
+private val PlaylistCompletedBadgeIconSize = 11.dp
+
 /**
  * 播放列表行的缩略图（16:10、64×40）。
  *
@@ -472,12 +593,14 @@ private val PlaylistProgressBarHeight = 2.dp
  * 结果进 [LibraryThumbnailCache]，滚动时同一支只付一次代价。
  * 取不到就画一枚影片占位图标 —— 与视频库/历史行的口径一致（不画渐变、也不留空白）。
  *
- * 角标与进度条都在底边：[durationMs] 的时长角标右下（离底 5dp 让开进度条），
- * 进度条贴最底 2dp。当前项**不再**画播放圈 —— 40dp 高的缩略图里角标与播放圈会叠在一起
- * （量到重叠 16×7px），当前项改由行左侧的主色竖条 + 行底 + 片名 SemiBold 三样一起标。
+ * 缩略图上只剩两样东西：贴底 2dp 的进度条、右上角的对勾（看完才画）。
+ * 时长角标 2026-11-08 撤掉了 —— 时长读数搬到第二行（`0:31/16:08`），缩略图里再放一枚
+ * 「1:30:23」既重复又要压字阶（200% 下 64dp 宽放不下，曾用 `Density(fontScale = 1f)` 硬锁）。
+ * 当前项**不画**播放圈：40dp 高的缩略图里对勾与圆圈会叠在一起（量到重叠 16×7px），
+ * 当前项改由行左侧的主色竖条 + 行底 + 片名 SemiBold 三样一起标。
  */
 @Composable
-private fun PlaylistThumbnail(item: PlayerPlaylistItem) {
+private fun PlaylistThumbnail(item: PlayerPlaylistItem, progressMs: Long, completed: Boolean) {
     val context = LocalContext.current
     val key = item.uri.toString()
     // 状态必须**按 uri 重建**：`produceState(initialValue, key)` 只让 producer 重跑，
@@ -523,8 +646,29 @@ private fun PlaylistThumbnail(item: PlayerPlaylistItem) {
                 modifier = Modifier.size(20.dp),
             )
         }
+        // 看完的对勾：右上角（右下角被时长角标占着）。取主流口径 —— Plex / Jellyfin 都是
+        // 「一个符号 + 满进度条」，不靠文字也能扫出「这条看过了」。
+        if (completed) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 3.dp, end = 3.dp)
+                    .size(PlaylistCompletedBadgeSize)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .testTag("播放列表已看完"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Outlined.Check,
+                    contentDescription = "已看完",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(PlaylistCompletedBadgeIconSize),
+                )
+            }
+        }
         // 进度条贴最底：看过多少一眼能看出来，不用去读第二行的百分比
-        thumbnailProgressFraction(item.progressMs, item.durationMs)?.let { watched ->
+        thumbnailProgressFraction(progressMs, item.durationMs)?.let { watched ->
             Box(
                 Modifier
                     .align(Alignment.BottomStart)
@@ -540,63 +684,20 @@ private fun PlaylistThumbnail(item: PlayerPlaylistItem) {
                 )
             }
         }
-        DisplayFormat.duration(item.durationMs)?.let { text ->
-            // 角标是压在画面上的水印，**不跟系统字阶放大**：200% 字阶下「1:30:23」要 ~110dp，
-            // 缩略图只有 64dp 宽，跟着放大就被裁成「1:30:」（320dp×200% 出图实测）。
-            // 这也让角标宽度与缩略图宽度解耦，后续换字号不用重算版式。
-            CompositionLocalProvider(
-                LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f),
-            ) {
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        // 底边让开 2dp 进度条（用户 2026-11-07「把时长角标挪到右下角」，
-                        // 视频库与播放列表同一口径）
-                        .padding(end = 3.dp, bottom = 5.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Color.Black.copy(alpha = 0.66f))
-                        .padding(horizontal = 3.dp, vertical = 1.dp),
-                )
-            }
-        }
     }
 }
 
 /**
- * 第二行读数：「4.7 GB · 已看 18%」。
+ * 第二行读数：「0:31/16:08 · 4.7GB」（时间在前、体积在后）。
  *
- * 体积来自 `PlayerRequest.sizeBytes`（0 = 未知），已看比例来自播放进度与时长。
- * 任一段缺失就只画另一段，两段都缺返回 null（这一行不许留空行）；
- * 时长读不到时不写「未看」—— 那会把「没索引到时长」谎报成「没看过」。
+ * 时间在前不是随手排的：320dp + 200% 字阶下这一行放不下，末尾会被省略号吃掉 ——
+ * 时间在前，被吃掉的只是体积；反过来会把最关键的时间吃掉。
+ * 两段都可缺（体积 `0` = 未知），都缺返回 null（这一行不画，🚫 不留孤零零的「·」）。
  */
-internal fun playlistMetaText(
-    item: PlayerPlaylistItem,
-    currentPositionMs: Long,
-    watchedColor: Color,
-): AnnotatedString? {
-    val sizeText = DisplayFormat.size(item.sizeBytes)
-    // 当前这一支的进度跟着播放器走：最近一次落盘的位置可能已经是上一次退出时的旧值
-    val progressMs = if (item.isCurrent) maxOf(item.progressMs, currentPositionMs) else item.progressMs
-    val watched = thumbnailProgressFraction(progressMs, item.durationMs)
-    val watchedText = if (item.durationMs > 0L) {
-        if (watched == null) "未看" else "已看 ${(watched * 100).roundToInt()}%"
-    } else {
-        null
-    }
-    if (sizeText == null && watchedText == null) return null
-    return buildAnnotatedString {
-        if (sizeText != null) append(sizeText)
-        if (sizeText != null && watchedText != null) append(" · ")
-        if (watchedText != null) {
-            // 看过的那一段用主色：一列扫下去，「哪些看过」是这一页最主要的分组感
-            withStyle(SpanStyle(color = if (watched == null) Color.Unspecified else watchedColor)) {
-                append(watchedText)
-            }
-        }
-    }
+internal fun playlistMetaText(item: PlayerPlaylistItem, currentPositionMs: Long): String? {
+    // 当前这一支读播放头（正在重播就从 0:00 起算），其余读记录
+    val progressMs = if (item.isCurrent) currentPositionMs else item.progressMs
+    return playlistTimeText(progressMs, item.durationMs, isCurrent = item.isCurrent)
 }
 
 /**
@@ -656,6 +757,26 @@ private fun PlayerPlaylistContent(
         }
         return
     }
+    // 取证用（用户 2026-11-08「播完还是显示未看」）：每行把「时长 / 进度 / 是否当前」打进运行日志，
+    // 面板打开与任一进度变化各打一轮 —— 判「是没记上」还是「记上了但没显示」。
+    val progressSignature = playlist.items.map { it.progressMs }
+    LaunchedEffect(playlist.items.size, progressSignature) {
+        playlist.items.forEachIndexed { index, item ->
+            RuntimeLog.log(
+                "prog:row i=$index dur=${item.durationMs} progress=${item.progressMs} " +
+                    "cur=${item.isCurrent} uri=${item.uri}",
+            )
+        }
+    }
+    // 取证（用户 2026-11-09「还是闪」）：上面那轮 `prog:row` 打的是队列里的记录值，
+    // 判不出「当前行实际渲染成了什么」。这里把当前行真正用的文本也打一条，
+    // 录屏里那一帧 `0:00/0:23` 才能与日志逐条对上。
+    val shownIndex = playlist.items.indexOfFirst { it.isCurrent }
+    val shownText = playlist.items.getOrNull(shownIndex)
+        ?.let { playlistMetaText(item = it, currentPositionMs = currentPositionMs) }
+    LaunchedEffect(shownIndex, shownText) {
+        RuntimeLog.log("prog:shown idx=$shownIndex pos=$currentPositionMs text=$shownText")
+    }
     val listState = rememberLazyListState()
     // 过滤只影响「看哪几行」，动作仍然拿**原始下标**：onSelect/onRemove/onMove 都落在播放器队列上
     val rows = remember(playlist.items, query) {
@@ -681,6 +802,8 @@ private fun PlayerPlaylistContent(
     }
     var draggingIndex by remember { mutableStateOf<Int?>(null) }
     var dragOffset by remember { mutableStateOf(0f) }
+    // 当前项竖条的颜色先取出来：`drawBehind` 的 lambda 是 DrawScope，不在组合作用域里
+    val currentMarkerColor = MaterialTheme.colorScheme.primary
     val rowHeights = remember { mutableStateMapOf<Int, Float>() }
     Column(Modifier.fillMaxSize()) {
         if (searchOpen) {
@@ -747,6 +870,18 @@ private fun PlayerPlaylistContent(
                                         Color.Transparent
                                     },
                                 )
+                                // 当前项的标记之「竖条」：左缘 4dp 主色。用 drawBehind 画而不是塞一个
+                                // `fillMaxHeight()` 的子 Box —— 列表项拿到的是**无限高**约束，
+                                // `fillMaxHeight()` 算出来是 0（实测这条竖条一直没画出来，只剩底色与
+                                // SemiBold 两笔）。画在自己身上，高度就是行高，也没有 z 序问题。
+                                .drawBehind {
+                                    if (item.isCurrent) {
+                                        drawRect(
+                                            color = currentMarkerColor,
+                                            size = Size(4.dp.toPx(), size.height),
+                                        )
+                                    }
+                                }
                                 .clickable(enabled = !item.isCurrent) { playlist.onSelect(index) }
                                 // 长按抬起 → 跟手 → 松手落到最近的那一行；点击仍然由上面的 clickable 管
                                 .pointerInput(index, playlist.items.size) {
@@ -783,7 +918,13 @@ private fun PlayerPlaylistContent(
                                     .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                PlaylistThumbnail(item = item)
+                                // 该行的有效进度：当前这一支读播放头（重播就从 0 起算），其余读记录
+                                val rowProgressMs = if (item.isCurrent) currentPositionMs else item.progressMs
+                                PlaylistThumbnail(
+                                    item = item,
+                                    progressMs = rowProgressMs,
+                                    completed = watchedCompleted(rowProgressMs, item.durationMs),
+                                )
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -797,13 +938,16 @@ private fun PlayerPlaylistContent(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    playlistMetaText(item, currentPositionMs, MaterialTheme.colorScheme.primary)?.let { meta ->
+                                    playlistMetaText(item, currentPositionMs)?.let { meta ->
                                         Spacer(Modifier.height(2.dp))
                                         Text(
                                             text = meta,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
+                                            // 320dp×200% 放不下「0:31/16:08 · 1.2GB」时给省略号：
+                                            // 默认 Clip 会留下一个悬空的「·」，读起来像漏字
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
@@ -821,17 +965,6 @@ private fun PlayerPlaylistContent(
                                         )
                                     }
                                 }
-                            }
-                            // 当前项的标记之「竖条」：缩略图里的播放圈被角标撞掉之后，
-                            // 行左缘这条 4dp 主色是最好认的那一笔（底色与 SemiBold 是另两笔）
-                            if (item.isCurrent) {
-                                Box(
-                                    Modifier
-                                        .align(Alignment.CenterStart)
-                                        .fillMaxHeight()
-                                        .width(4.dp)
-                                        .background(MaterialTheme.colorScheme.primary),
-                                )
                             }
                         }
                     }

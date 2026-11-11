@@ -87,6 +87,9 @@ class PlayerRenderTest {
                             // 200% 字阶与 320dp 窄屏下是否还排得下，出图看一眼
                             pipTargets = PlayerPipTargets(onEnterPip = {}, onVideoBoundsChange = {}),
                             onBack = {},
+                            // 续播提示由宿主定文案、界面显示一次就清空；本用例不涉及续播
+                            resumeNotice = null,
+                            onResumeNoticeShown = {},
                         )
                     }
                 }
@@ -251,14 +254,12 @@ class PlayerRenderTest {
                         longTitle,
                         isCurrent = true,
                         durationMs = 5_423_000L,
-                        sizeBytes = 4_722_366_464L,
                     ),
                     PlayerPlaylistItem(
                         android.net.Uri.parse("content://test/b.mp4"),
                         "春夜练习_1080p.mp4",
                         isCurrent = false,
                         durationMs = 723_000L,
-                        sizeBytes = 1_315_000_000L,
                         progressMs = 361_500L,
                     ),
                     PlayerPlaylistItem(
@@ -266,7 +267,8 @@ class PlayerRenderTest {
                         "海边的下午_1080p.mp4",
                         isCurrent = false,
                         durationMs = 12_960_000L,
-                        sizeBytes = 21_474_836_480L,
+                        // 看完的那一行：第二行写「已看完」，缩略图右上角打勾（三档文案的第三档）
+                        progressMs = 12_960_000L,
                     ),
                 ),
                 onSelect = {},
@@ -291,14 +293,12 @@ class PlayerRenderTest {
                         longTitle,
                         isCurrent = true,
                         durationMs = 5_423_000L,
-                        sizeBytes = 4_722_366_464L,
                     ),
                     PlayerPlaylistItem(
                         android.net.Uri.parse("content://test/b.mp4"),
                         "春夜练习_1080p.mp4",
                         isCurrent = false,
                         durationMs = 723_000L,
-                        sizeBytes = 1_315_000_000L,
                         progressMs = 361_500L,
                     ),
                 ),

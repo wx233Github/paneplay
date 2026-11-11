@@ -53,6 +53,9 @@ class SlotStateCleanupTest {
         "holdStepActive" to "长按手势瞬态现场",
         // 连点步进的 seek 目标：瞬态，settle 后失效
         "rapidStepTargets" to "连点步进瞬态目标",
+        // 键是 URI，而且**刻意**不按槽位清理：它是「这一支看到哪」的会话内读数，
+        // 换源/删槽位之后仍然要能显示「已看 x%」（见 PlaybackProgress.kt）
+        "livePlaybackProgressByUri" to "按 URI 记的会话内进度读数",
     )
 
     @Test

@@ -8,9 +8,8 @@ import java.util.Base64
  * 只存「回放这个视频需要的最小信息」：URI + 展示名 + 时间与时长 + 上次位置。
  * 不复制视频文件、不缓存缩略图 —— 与 [ComparisonSession] 同一纪律。
  *
- * [positionMs] 供列表缩略图底部的进度细条用（未播放过 = -1，界面上不画条）。
- * [sizeBytes] 供播放列表第二行写文件体积（0 = 未知，界面整段不画）：
- * 老记录没有这一位，读出来是 0，等这支下次被播放时由 `LibraryVideo.sizeBytes` 补上。
+ * [positionMs] 供列表缩略图底部的进度细条用（未播放过 = -1，界面上不画条），
+ * 也是「接着上次看」的起点（`resumePositionMs`）。
  */
 data class RecentVideo(
     val uri: String,
@@ -18,7 +17,6 @@ data class RecentVideo(
     val lastPlayedAtMs: Long,
     val durationMs: Long = 0L,
     val positionMs: Long = -1L,
-    val sizeBytes: Long = 0L,
 )
 
 /**
@@ -28,7 +26,19 @@ data class RecentVideo(
  * 与 `SessionLibrary` 刻意不同（后者不截断，因为会话是用户自己攒的项目列表）。
  */
 object RecentVideoLibrary {
-    const val LIMIT = 30
+    /**
+     * 存储上限。
+     *
+     * 曾经是 30 —— 那时它同时充当「首页最近播放」的展示上限。但这份记录还兼任**播放进度的唯一来源**：
+     * 播放列表里的「已看 x% / 已看完」全靠它。30 条意味着一个 178 项的文件夹里，只有最近 30 支
+     * 有进度，其余 148 支永远显示「没看过」（用户 2026-11-08 报的就是这个）。
+     * 现在存储放到 500（每条约 100B，合计约 50KB，仍是同一个 prefs 全量重放），
+     * 展示上限单独用 [DISPLAY_LIMIT]。
+     */
+    const val LIMIT = 500
+
+    /** 首页「最近播放」的展示上限：入口只需一眼够点，进度记录才需要深。 */
+    const val DISPLAY_LIMIT = 30
 
     /**
      * 记一条播放：同 URI 去重（旧的被新记录取代，`positionMs` 随之更新），按时间倒序，超限截断。
@@ -59,8 +69,6 @@ object RecentVideoCodec {
         video.durationMs.toString(),
         // 追加（第 5 位）：老记录读不到 → 回落 -1（无进度条）
         video.positionMs.toString(),
-        // 追加（第 6 位）：老记录读不到 → 回落 0（播放列表第二行不写体积那一段）
-        video.sizeBytes.toString(),
     ).joinToString("|")
 
     /** 坏数据返回 null 由调用方丢弃（与 `ComparisonSessionStore.loadAll` 同一处理）。 */
@@ -74,7 +82,6 @@ object RecentVideoCodec {
                 lastPlayedAtMs = parts[2].toLong(),
                 durationMs = parts[3].toLongOrNull() ?: 0L,
                 positionMs = parts.getOrNull(4)?.toLongOrNull() ?: -1L,
-                sizeBytes = parts.getOrNull(5)?.toLongOrNull() ?: 0L,
             )
         }.getOrNull()
     }

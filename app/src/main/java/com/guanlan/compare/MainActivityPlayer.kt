@@ -6,6 +6,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.feature.player.PlayerPipPolicy
+import com.guanlan.compare.feature.player.liveProgressToRecord
+import com.guanlan.compare.feature.player.mergedProgressMs
+import com.guanlan.compare.feature.player.resumePositionMs
+import com.guanlan.compare.ui.format.DisplayFormat
+import com.guanlan.compare.feature.player.progressOnItemTransition
 import com.guanlan.compare.navigation.AppDestination
 import com.guanlan.compare.feature.player.PlayerRequest
 import com.guanlan.compare.feature.player.PlayerQueueOrigin
@@ -96,12 +101,72 @@ internal fun MainActivity.startPlayerProgressSaver() {
                 saveCurrentPlayerProgress()
             }
         }
+        // 采样与回写**分开跑**：采样只喂内存表（供播放列表当场显示），1 秒一次也不写盘；
+        // 回写仍是 30 秒一次（`RecentVideoStore` 每次写都是全量重放，不能跟着采样走）。
+        playerProgressSampleJob?.cancel()
+        playerProgressSampleJob = lifecycleScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(MainActivity.PROGRESS_SAMPLE_INTERVAL_MS)
+                sampleLivePlaybackProgress()
+            }
+        }
+        RuntimeLog.log("prog:saver start build=${BuildConfig.BUILD_STAMP} uri=${playerRequest?.uri}")
     }
 
 internal fun MainActivity.stopPlayerProgressSaver() {
+        if (playerProgressJob != null || playerProgressSampleJob != null) {
+            RuntimeLog.log("prog:saver stop uri=${playerRequest?.uri}")
+        }
         playerProgressJob?.cancel()
         playerProgressJob = null
+        playerProgressSampleJob?.cancel()
+        playerProgressSampleJob = null
     }
+
+/**
+ * 采一拍当前进度进内存表（播放列表「已看 x%」当场就能变）。
+ *
+ * 只在播放页采样：对比页那几路走协调器、与最近播放无关；退到后台仍继续（后台还在播）。
+ */
+internal fun MainActivity.sampleLivePlaybackProgress() {
+    // 采样是否真的在跑、被什么挡住，全靠这几行判定（用户 2026-11-08「进度还是不更新」取证用）
+    val tick = ++playerProgressSampleTicks
+    val controller = playerInstance
+    val request = playerRequest
+    if (controller == null || request == null || appDestination != AppDestination.PLAYER) {
+        if (tick % 30 == 0) {
+            RuntimeLog.log(
+                "prog:sample skip dest=$appDestination ctrl=${controller != null} req=${request != null}",
+            )
+        }
+        return
+    }
+    val positionMs = runCatching { controller.currentPosition }.getOrNull() ?: return
+    val durationMs = runCatching { controller.duration }.getOrNull() ?: 0L
+    if (tick % 10 == 0) {
+        RuntimeLog.log("prog:sample pos=$positionMs dur=$durationMs uri=${request.uri}")
+    }
+    recordLiveProgress(request.uri.toString(), positionMs, durationMs, source = "sample")
+}
+
+/** 把一拍进度并进内存表（覆盖写：读数跟着播放头走，见 `PlaybackProgress.kt` 的口径）。 */
+internal fun MainActivity.recordLiveProgress(
+    uri: String,
+    positionMs: Long,
+    durationMs: Long,
+    source: String = "sample",
+) {
+    val resolved = liveProgressToRecord(positionMs, durationMs)
+    if (resolved <= 0L) {
+        RuntimeLog.log("prog:live src=$source pos=$positionMs dur=$durationMs ignored")
+        return
+    }
+    // 覆盖写（不回退丢弃）：重播一支看完的片子要从 0 开始重新算，
+    // 否则读数卡在旧值上不动、直到播放头越过旧值才一路跳上去（用户 2026-11-08 报的「跳着走」）
+    val previous = livePlaybackProgressByUri[uri] ?: 0L
+    livePlaybackProgressByUri[uri] = resolved
+    RuntimeLog.log("prog:live src=$source pos=$positionMs dur=$durationMs => $resolved was=$previous")
+}
 
     /** 从控制器读位置并回写（`onStop`、周期任务、退出播放页共用一条路径）。 */
 internal fun MainActivity.saveCurrentPlayerProgress() {
@@ -129,6 +194,9 @@ internal fun MainActivity.openSingleVideo(
 ) {
         if (appDestination == AppDestination.PLAYER && playerRequest?.uri == request.uri) return
         // 播放页里又点了另一支：先把上一支收干净（否则两个播放器同时解码）
+        // 续播开关只在这里落一次：外部 app 递来一支视频时用户要的是「现在看这个」，
+        // 不是「接着上次」；其余入口（库/收藏/最近/播放列表换片）都续播。
+        playerResumeEnabled = origin?.key?.startsWith("external:") != true
         if (appDestination == AppDestination.PLAYER) {
             teardownPlayerInstance()
         } else {
@@ -200,13 +268,18 @@ internal fun MainActivity.connectPlayerController(uri: android.net.Uri, title: S
                 // 「点哪一行 / 删哪一行 / 拖到哪个位置」都是对播放器队列的真操作（用户 2026-11-05 拍板）。
                 val queue = playerQueue
                 val startIndex = queue.indexOfFirst { it.uri == uri }.coerceAtLeast(0)
+                // 从上次看到的位置接着播（用户 2026-11-08 拍板「甲」）：看完的按 `resumePositionMs`
+                // 退回 0（接着播只会立刻再判一次「看过」），外部 app 递过来的单支队列不续播。
+                val startPositionMs = resumePositionFor(uri)
+                RuntimeLog.log("prog:pending src=start ms=$startPositionMs")
                 controller.setMediaItems(
-                    queue.map { playerMediaItem(it.uri, it.title, it.durationMs, it.sizeBytes) },
+                    queue.map { playerMediaItem(it.uri, it.title, it.durationMs) },
                     startIndex,
-                    0L,
+                    startPositionMs,
                 )
                 controller.prepare()
                 controller.play()
+                showResumeNotice(startPositionMs)
                 playerInstance = controller
                 controller.addListener(playerQueueListener(controller))
                 // 滤镜同步：效果链只能挂在**服务里**的 ExoPlayer 上（界面拿到的是 MediaController，
@@ -231,21 +304,19 @@ internal fun MainActivity.connectPlayerController(uri: android.net.Uri, title: S
 /**
  * 库/收藏里的视频 → 播放请求。
  *
- * 带上 `durationMs`：播放列表的缩略图右下角要显示时长，进播放页之前宿主手上只有这份元数据。
+ * 带上 `durationMs`：播放列表第二行的时长读数要用它，进播放页之前宿主手上只有这份元数据。
  */
 internal fun LibraryVideo.toPlayerRequest(): PlayerRequest =
     PlayerRequest(
         uri = uri,
         title = displayName,
         durationMs = durationMs,
-        sizeBytes = sizeBytes,
     )
 
 internal fun MainActivity.playerMediaItem(
         uri: android.net.Uri,
         title: String,
         durationMs: Long = 0L,
-        sizeBytes: Long = 0L,
     ): androidx.media3.common.MediaItem =
         mediaItemFor(uri).buildUpon()
             .setMediaId(uri.toString())
@@ -254,23 +325,10 @@ internal fun MainActivity.playerMediaItem(
                     .setTitle(title)
                     // 只为播放列表的时长角标：等播放器把时长报上来再补会先在角标位置闪一下空白
                     .setDurationMs(durationMs.takeIf { it > 0L })
-                    // 体积只能走 extras：`MediaMetadata` 没有「文件多大」这个字段，而播放列表的
-                    // 第二行要写它。不带上的话，进播放页之后一旦 `syncPlayerQueue` 从 timeline
-                    // 抄回队列，体积就丢了（队列才是真身，`playerQueue` 只是镜像）
-                    .setExtras(
-                        android.os.Bundle().apply {
-                            putLong(PlayerMediaItemSizeExtra, sizeBytes)
-                        },
-                    )
                     .build(),
             )
             .build()
 
-/** 媒体项 extras 里存体积的键。零依赖：`Bundle` 与 `MediaMetadata.extras` 都是平台自带的。 */
-private const val PlayerMediaItemSizeExtra = "com.guanlan.compare.extra.sizeBytes"
-
-private fun androidx.media3.common.MediaMetadata.sizeBytesOrZero(): Long =
-    extras?.getLong(PlayerMediaItemSizeExtra) ?: 0L
 
     /**
      * 播放器队列的镜像：队列一变就把播放器里的条目抄回 `playerQueue`（界面只读这份状态）。
@@ -278,6 +336,50 @@ private fun androidx.media3.common.MediaMetadata.sizeBytesOrZero(): Long =
      * 为什么不直接让界面读 `Player`：`MediaController` 的对象不驱动 Compose 重组，
      * 拖重排完如果不抄回来，列表会停在旧位置直到下一次别的原因触发重组。
      */
+/**
+ * 这一支该从哪一毫秒开始播（用户 2026-11-08 拍板「甲」：有进度就接着播，看完的从头重看）。
+ *
+ * 进度取 `mergedProgressMs(落盘快照, 会话内实时表)` —— 实时表优先：**正在看的那一支**只有它新，
+ * 落盘最多落后 30 秒。总长取队列里的那一份，判「是否已到末尾」用。
+ *
+ * 外部 app 递过来的单支队列不续播（用户从别的 app 点开一支视频，意图是「现在看这个」）；
+ * 判据是 [playerResumeEnabled]，由 `openSingleVideo` 按来源落定。
+ */
+internal fun MainActivity.resumePositionFor(uri: android.net.Uri): Long {
+    if (!playerResumeEnabled) return 0L
+    val key = uri.toString()
+    val durationMs = playerQueue.firstOrNull { it.uri == uri }?.durationMs ?: 0L
+    val progressMs = mergedProgressMs(
+        snapshotMs = recentProgressByUri[key] ?: -1L,
+        liveMs = livePlaybackProgressByUri[key],
+    )
+    return resumePositionMs(progressMs, durationMs)
+}
+
+/**
+ * 跳到队列里的第 [index] 支，并按「接着上次看」定位。播放列表点行、上一支/下一支共用这一个口。
+ *
+ * 不能再用 `seekToDefaultPosition`：media3 的「默认位置」就是条目开头，续播等于没做。
+ */
+internal fun MainActivity.seekToQueueItem(index: Int) {
+    val controller = playerInstance ?: return
+    if (index !in 0 until controller.mediaItemCount) return
+    val uri = controller.getMediaItemAt(index).mediaId
+        .takeIf { it.isNotEmpty() }
+        ?.let(android.net.Uri::parse)
+    val positionMs = uri?.let { resumePositionFor(it) } ?: 0L
+    RuntimeLog.log("prog:pending src=seekTo index=$index ms=$positionMs")
+    controller.seekTo(index, positionMs)
+    showResumeNotice(positionMs)
+}
+
+/** 续播时给一句提示（顶部文字胶囊）；没有续播就什么都不说。显示一次由界面清空。 */
+internal fun MainActivity.showResumeNotice(positionMs: Long) {
+    if (positionMs <= 0L) return
+    val text = DisplayFormat.duration(positionMs) ?: return
+    playerResumeNotice = "从 $text 继续"
+}
+
 internal fun MainActivity.syncPlayerQueue(player: Player) {
         val items = buildList {
             for (index in 0 until player.mediaItemCount) {
@@ -288,7 +390,6 @@ internal fun MainActivity.syncPlayerQueue(player: Player) {
                         uri = uri,
                         title = item.mediaMetadata.title?.toString().orEmpty(),
                         durationMs = item.mediaMetadata.durationMs ?: 0L,
-                        sizeBytes = item.mediaMetadata.sizeBytesOrZero(),
                     ),
                 )
             }
@@ -309,15 +410,54 @@ internal fun MainActivity.playerQueueListener(player: Player): Player.Listener {
                 host.syncPlayerQueue(player)
             }
 
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                // 播到尾：把这一支记满（内存表 + 落盘）。播完会自动换下一支，
+                // 换片那条路径只知道「上一支最后采到的位置」，缺这个分支就会差最后这一拍。
+                if (playbackState != Player.STATE_ENDED) return
+                val request = host.playerRequest ?: return
+                val durationMs = runCatching { player.duration }.getOrNull()
+                    ?.takeIf { it > 0L } ?: request.durationMs
+                RuntimeLog.log("prog:ended uri=${request.uri} dur=$durationMs")
+                if (durationMs <= 0L) return
+                host.recordLiveProgress(request.uri.toString(), durationMs, durationMs, source = "ended")
+                host.savePlayerProgress(request, durationMs, durationMs)
+            }
+
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                // 换片前把**上一支**的进度落地：`playerRequest` 马上就要被改成新这一支，
+                // 之后再也没有「上一支是谁、看到哪」的信息（用户报的「看完跳下一支变未看」）。
+                // 记多少由 `reason` 决定：自然播完（AUTO / REPEAT）按总长记满，手动换片只用最后采样值。
+                val previous = host.playerRequest
+                if (previous != null) {
+                    val uri = previous.uri.toString()
+                    val sampledMs = host.livePlaybackProgressByUri[uri] ?: 0L
+                    val positionMs = progressOnItemTransition(reason, previous.durationMs, sampledMs)
+                    RuntimeLog.log(
+                        "prog:transition reason=$reason prevUri=$uri dur=${previous.durationMs} " +
+                            "sampled=$sampledMs chosen=$positionMs",
+                    )
+                    if (positionMs > 0L) {
+                        host.recordLiveProgress(uri, positionMs, previous.durationMs, source = "transition")
+                        host.savePlayerProgress(previous, positionMs, previous.durationMs)
+                    }
+                }
                 host.syncPlayerQueue(player)
                 val uri = mediaItem?.mediaId?.takeIf { it.isNotEmpty() }?.let(android.net.Uri::parse) ?: return
+                // 自然连播到下一支：那一支要是看过一半，也接着上次看（与手动换片同一口径）。
+                // `_SEEK` 不进来 —— 那是我们自己用 `seekTo` 做的定位，已经站在正确位置上了。
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    val resumeMs = host.resumePositionFor(uri)
+                    RuntimeLog.log("prog:pending src=auto ms=$resumeMs")
+                    if (resumeMs > 0L) {
+                        player.seekTo(player.currentMediaItemIndex, resumeMs)
+                        host.showResumeNotice(resumeMs)
+                    }
+                }
                 val title = mediaItem.mediaMetadata.title?.toString().orEmpty()
                 host.playerRequest = PlayerRequest(
                     uri = uri,
                     title = title,
                     durationMs = mediaItem.mediaMetadata.durationMs ?: 0L,
-                    sizeBytes = mediaItem.mediaMetadata.sizeBytesOrZero(),
                 )
                 host.lifecycleScope.launch {
                     val metadata = withContext(Dispatchers.IO) { VideoMetadataReader.read(host, uri) }
@@ -399,6 +539,7 @@ internal fun MainActivity.closeSingleVideo() {
      */
 internal fun MainActivity.savePlayerProgress(request: PlayerRequest?, positionMs: Long, durationMs: Long) {
         if (request == null) return
+        RuntimeLog.log("prog:save uri=${request.uri} pos=$positionMs dur=$durationMs")
         recentVideoStore.record(
             RecentVideo(
                 uri = request.uri.toString(),
@@ -406,7 +547,6 @@ internal fun MainActivity.savePlayerProgress(request: PlayerRequest?, positionMs
                 lastPlayedAtMs = System.currentTimeMillis(),
                 durationMs = durationMs,
                 positionMs = positionMs,
-                sizeBytes = request.sizeBytes,
             ),
         )
         recentRevision++

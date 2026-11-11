@@ -87,10 +87,15 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
             Regex("fun (?:MainActivity\\.)?savePlayerProgress\\(").findAll(code).count(),
         )
         assertEquals(
-            "两个调用点都要走它：定义 1 + 退出播放页 1 + 退到后台 1 = 3。" +
-                "两处各自 new 一个 `RecentVideo` 的话，「存了什么字段」迟早不一致",
-            3,
+            "每个调用点都要走它：定义 1 + 退出播放页 1 + 退到后台 1 + 换片落地上一支 1 + 播完记满 1 = 5。" +
+                "各调用点自己 new 一个 `RecentVideo` 的话，「存了什么字段」迟早不一致",
+            5,
             Regex("savePlayerProgress\\(").findAll(code).count(),
+        )
+        assertTrue(
+            "换片与播完这两条路径也必须落地进度（用户 2026-11-07 报「看完跳到下一支变未看」）",
+            code.contains("host.savePlayerProgress(previous, positionMs, previous.durationMs)") &&
+                code.contains("host.savePlayerProgress(request, durationMs, durationMs)"),
         )
     }
 

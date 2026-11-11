@@ -1,5 +1,7 @@
 package com.guanlan.compare.feature.player
 
+import android.os.SystemClock
+import com.guanlan.compare.diagnostics.RuntimeLog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -64,6 +66,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -206,6 +209,12 @@ internal fun PlayerScreen(
     /** 旋转：把屏幕方向按当前方向取反（与参考实现的 `RotationState.rotate()` 同义） */
     onRotate: () -> Unit,
     onBack: () -> Unit,
+    /**
+     * 续播提示（宿主定，「从 0:31 继续」）。显示一次后回调 [onResumeNoticeShown] 清空 ——
+     * 提示归界面，判定归宿主（它才知道这一支从哪一毫秒开始）。
+     */
+    resumeNotice: String?,
+    onResumeNoticeShown: () -> Unit,
     modifier: Modifier = Modifier,
     /** 是否处在系统托管的画中画窗口里（进 PiP 后收掉控件与手势） */
     inPictureInPicture: Boolean = false,
@@ -233,6 +242,10 @@ internal fun PlayerScreen(
     // 倍速：右下角角落控件的「播放速度」页改它；转屏/进 PiP 回来不该被重置
     var playbackSpeed by rememberSaveable { mutableFloatStateOf(1f) }
     var playing by remember(player) { mutableStateOf(false) }
+    // 双击中央播放/暂停的提示（用户 2026-11-07 定：中央胶囊、停留 600ms、只由双击触发）。
+    // 用自增序号而不是布尔：连按两次「暂停→播放」时值不同、动画能重新跑；序号变了才重启计时。
+    var playCapsuleSeq by remember { mutableIntStateOf(0) }
+    var playCapsulePaused by remember { mutableStateOf(false) }
     // 单视频音量：私有播放器自带音量，不必走协调器那套 `applyAudioSelection`
     var volumePercent by remember { mutableStateOf(100) }
     // 缩放态：**唯一一份**，与手势层共用（见 `PlayerZoomState` KDoc：两个 Float 形参会带来
@@ -242,6 +255,48 @@ internal fun PlayerScreen(
     var holdActive by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
+    // 上一次换片的时刻：判定「刚换片」与「远期抖动」靠它
+    var itemChangeAtMs by remember { mutableLongStateOf(0L) }
+    // 换片时要落地的目标位置。**不再从宿主状态读**：宿主写 state 到重组合落地有 1~4ms 的窗口，
+    // 而换片回调就落在那个窗口里（2026-11-10 日志 `prog:pending src=seekTo ms=16374` 之后 4ms
+    // 就打出 `prog:pos src=transition reported=0 pending=0`）—— 读到的是上一版：要么 0，
+    // 要么上一支的目标。目标改由**队列条目自己的记录**算（`resumeTargetFor`），不依赖时序。
+    var pendingTargetMs by remember { mutableLongStateOf(0L) }
+    val latestPlaylist by rememberUpdatedState(playlist)
+
+    /** 换片目标：用那一条自己的进度算，与宿主 `resumePositionFor` 同一判据（[resumePositionMs]）。 */
+    fun resumeTargetFor(mediaId: String): Long {
+        if (mediaId.isEmpty()) return 0L
+        val item = latestPlaylist.items.firstOrNull { it.uri.toString() == mediaId } ?: return 0L
+        return resumePositionMs(item.progressMs.coerceAtLeast(0L), item.durationMs)
+    }
+
+    /**
+     * `positionMs` 的**唯一写入口**。
+     *
+     * 三个来源（轮询、换片、位置不连续）都能报假 0，分散着写就会各漏一处；
+     * 判据收在 [positionAfterReport] 里，门 `PlaybackProgressTest` 直接判它。
+     */
+    fun applyReportedPosition(reportedMs: Long, source: String) {
+        val before = positionMs
+        val since = SystemClock.elapsedRealtime() - itemChangeAtMs
+        val applied = positionAfterReport(
+            reportedMs = reportedMs,
+            shownMs = before,
+            pendingTargetMs = pendingTargetMs,
+            sinceItemChangeMs = since,
+        )
+        positionMs = applied
+        if (reportedMs > 0L) pendingTargetMs = 0L
+        // 取证（用户 2026-11-09「还是闪」）：判据已经过两轮修改仍复现，不再靠读代码猜。
+        // 只在「显示值真的变了」或「报来的就是 0」时记，否则 500ms 轮询会把日志灌满。
+        if (applied != before || reportedMs == 0L) {
+            RuntimeLog.log(
+                "prog:pos src=$source reported=$reportedMs pending=$pendingTargetMs " +
+                    "since=$since before=$before applied=$applied",
+            )
+        }
+    }
     // 进度条拖动：锚点/预览开关/当前位置都收在状态机里（点一下不得冒预览图，见 PlayerSeekDragSession）
     val seekSession = remember { PlayerSeekDragSession() }
     var dragPositionMs by remember { mutableStateOf<Long?>(null) }
@@ -268,6 +323,34 @@ internal fun PlayerScreen(
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     playing = isSingleVideoPlaying(target.playWhenReady, playbackState)
                 }
+
+                override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                    // 换片瞬间**直接顶上续播目标**，不清零：清零会让新行先闪一帧 `0:00`
+                    // （用户 2026-11-09「来回切时间的数字会闪一下」）；目标是宿主算好要 seek 的位置，
+                    // 定位落地后 `onPositionDiscontinuity` 会用播放器的真值覆盖它。
+                    itemChangeAtMs = SystemClock.elapsedRealtime()
+                    pendingTargetMs = resumeTargetFor(mediaItem?.mediaId.orEmpty())
+                    positionMs = pendingTargetMs
+                    RuntimeLog.log(
+                        "prog:pos src=transition reported=$pendingTargetMs pending=$pendingTargetMs " +
+                            "before=- applied=$positionMs",
+                    )
+                    // 总长不清零：清零会让底栏与那一行在"已知 0:23"和"未知"之间闪一下
+                    // （新一支的总长最多晚一拍到，保留旧值不影响任何判据）
+                }
+
+                override fun onPositionDiscontinuity(
+                    oldPosition: Player.PositionInfo,
+                    newPosition: Player.PositionInfo,
+                    reason: Int,
+                ) {
+                    // 位置不连续（换片、seek、续播定位）**当场**校正读数：轮询 500ms 一拍，
+                    // 光靠它会把「0:00」挂在那一行上直到下一拍才跳到真实位置
+                    // （用户 2026-11-09「切换时先显示 00:xx 再跳到 xx:xx」）。
+                    // 这里不读 `newPosition` 之外的东西：总长仍归轮询管（`PositionInfo` 没有时长）。
+                    // 落地前播放器会先报一次 0，那种抖动不许画上去（见 `positionAfterReport`）。
+                    applyReportedPosition(newPosition.positionMs.coerceAtLeast(0L), source = "discontinuity")
+                }
             }
             target.addListener(listener)
             playing = isSingleVideoPlaying(target.playWhenReady, target.playbackState)
@@ -280,8 +363,12 @@ internal fun PlayerScreen(
     LaunchedEffect(player) {
         val target = player ?: return@LaunchedEffect
         while (true) {
-            positionMs = runCatching { target.currentPosition }.getOrDefault(0L)
-            durationMs = runCatching { target.duration }.getOrDefault(0L).coerceAtLeast(0L)
+            // 轮询同样走单一写入口：换片后这一拍读到的很可能是落地前的 0
+            // （`seekTo` 要过 Binder 才生效），照写就是那一下闪烁。
+            applyReportedPosition(runCatching { target.currentPosition }.getOrDefault(0L), source = "poll")
+            val reportedDuration = runCatching { target.duration }.getOrDefault(0L).coerceAtLeast(0L)
+            // 读不到时长时**不要把已知的总长抹成 0**：底栏会从「0:12 / 0:23」退化成「0:12」再跳回来
+            if (reportedDuration > 0L) durationMs = reportedDuration
             delay(500L)
         }
     }
@@ -330,6 +417,29 @@ internal fun PlayerScreen(
     }
     GestureFlashRecycler(flashLifetime, flashTick) { flashTick++ }
 
+    // 续播提示：宿主定好文案（「从 0:31 继续」），这里显示一次就回调清空 —— 否则
+    // 转屏/进 PiP 回来会再弹一遍（那个状态还挂在那里）。放在 `flashOnce` 之后才拿得到它。
+    LaunchedEffect(resumeNotice) {
+        if (resumeNotice != null) {
+            flashOnce(resumeNotice)
+            onResumeNoticeShown()
+        }
+    }
+
+    // 播放/暂停的唯一动作：底栏播放键与双击中央共用（两处各写一遍必然漂移）。
+    // 胶囊提示**不**放在这里面：底栏按播放键不该弹中央提示（用户 2026-11-07 的口径）。
+    val togglePlay: () -> Unit = {
+        player?.let { target ->
+            if (isSingleVideoPlaying(target.playWhenReady, target.playbackState)) {
+                target.pause()
+            } else {
+                // 播完态点「播放」= 从头重播（否则 paused 停在片尾，点了没反应）
+                if (target.playbackState == Player.STATE_ENDED) target.seekTo(0L)
+                target.play()
+            }
+        }
+    }
+
     val targets = PlayerGestureTargets(
         onBrightnessChange = onBrightnessChange,
         onVolumeChange = { volumePercent = it },
@@ -340,15 +450,11 @@ internal fun PlayerScreen(
             }
         },
         onTogglePlay = {
-            player?.let { target ->
-                if (isSingleVideoPlaying(target.playWhenReady, target.playbackState)) {
-                    target.pause()
-                } else {
-                    // 播完态点「播放」= 从头重播（否则 paused 停在片尾，点了没反应）
-                    if (target.playbackState == Player.STATE_ENDED) target.seekTo(0L)
-                    target.play()
-                }
-            }
+            // 文案取**动作前**的播放态：正在播 → 这一下把它暂停 →「已暂停」
+            val wasPlaying = player?.let { isSingleVideoPlaying(it.playWhenReady, it.playbackState) } == true
+            togglePlay()
+            playCapsulePaused = wasPlaying
+            playCapsuleSeq++
         },
         onHoldStart = { holdActive = true },
         // 长按结束必须**同样结束提示的生命周期**：`onFlashDuringGesture` 起的是「不设截止时间」的
@@ -453,6 +559,10 @@ internal fun PlayerScreen(
             }
         }
 
+        // 双击播放/暂停的中央胶囊（形态与计时都在 `PlayPauseCapsule` 里，
+        // 对比页的切片/整帧格用的是同一份）
+        PlayPauseCapsule(seq = playCapsuleSeq, paused = playCapsulePaused)
+
         // 控件层：整屏一层 **0.3 黑遮罩**，控件本身**没有底条** ——
         // 参考实现 only_player 在画面之上只叠这一层 scrim，顶栏/底栏都是透明贴边。
         AnimatedVisibility(
@@ -487,7 +597,9 @@ internal fun PlayerScreen(
                         ended = activePlayer?.playbackState == Player.STATE_ENDED,
                         showRemaining = showRemaining,
                         onToggleRemaining = { showRemaining = !showRemaining },
-                        onTogglePlay = { targets.onTogglePlay() },
+                        // 底栏播放键走 `togglePlay`（不带中央胶囊）：用户 2026-11-07 的口径是
+                        // 「胶囊只由双击触发」——底栏按键本来就压在画面上，再弹一层提示是噪音
+                        onTogglePlay = togglePlay,
                         skipTargets = skipTargets,
                         onRotate = onRotate,
                         onOpenPlaylist = {
@@ -640,6 +752,8 @@ private const val PlayerControlsScrimAlpha = 0.3f
 
 /** 控件层淡入淡出时长（参考实现的显隐是 `AnimatedVisibility` 的默认淡入淡出）。 */
 private const val PlayerControlsFadeMs = 150
+
+/** 双击播放/暂停胶囊：40dp 高、圆角 20dp、黑 0.6 底、20dp 图标 + 14sp 白字，停留 600ms。 */
 
 /** 不可用控件的白色透明度（参考实现 `PlayerCornerControls` 的 `Color.White.copy(alpha = 0.4f)`）。 */
 private const val PlayerControlsDisabledAlpha = 0.4f

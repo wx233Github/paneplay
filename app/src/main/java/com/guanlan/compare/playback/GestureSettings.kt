@@ -29,6 +29,13 @@ data class GestureSettings(
         const val PREF_KEY_VOLUME = "gesture_volume"
         const val PREF_KEY_BRIGHTNESS = "gesture_brightness"
         const val PREF_KEY_REMEMBER_BRIGHTNESS = "gesture_remember_brightness"
+        /**
+         * 「记住亮度」的存档值（进视频页时沿用）。
+         *
+         * 与上面那批开关放同一个偏好文件：新增一份只会分叉。缺省 [BrightnessFollowSystem]
+         * 表示「没存过」，与「跟随系统」同值但语义不同——后者是每次退出都写回的目标值。
+         */
+        const val PREF_KEY_LAST_BRIGHTNESS = "gesture_last_brightness"
         const val PREF_KEY_SEEK = "gesture_seek"
         const val PREF_KEY_PINCH = "gesture_pinch"
         const val PREF_KEY_DOUBLE_SEEK = "gesture_double_seek"

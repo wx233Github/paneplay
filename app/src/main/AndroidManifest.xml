@@ -92,6 +92,16 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 「打开方式」：外部 app / 文件管理器点开一个视频时把我们列进去。
+                 少了这一条，系统只会在「分享」菜单里列我们（SEND / SEND_MULTIPLE 在下面），
+                 用户点文件 → 打开方式 时就找不到本应用（2026-11-08 报障）。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="video/*" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
 

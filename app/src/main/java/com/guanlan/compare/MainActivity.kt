@@ -64,6 +64,7 @@ import com.guanlan.compare.feature.player.VideoFilterSettings
 import com.guanlan.compare.feature.player.PlayerScreen
 import com.guanlan.compare.feature.player.PlayerSeekTargets
 import com.guanlan.compare.feature.player.PlayerPlaylist
+import com.guanlan.compare.feature.player.mergedProgressMs
 import com.guanlan.compare.feature.player.PlayerPlaylistItem
 import com.guanlan.compare.feature.player.PlayerSkipTargets
 import com.guanlan.compare.feature.home.FolderScopeKind
@@ -94,6 +95,8 @@ import com.guanlan.compare.analysis.SeekPreviewCache
 import com.guanlan.compare.analysis.AnalysisOperation
 import com.guanlan.compare.analysis.AnalysisTarget
 import com.guanlan.compare.analysis.AlignmentMode
+import com.guanlan.compare.playback.BrightnessFollowSystem
+import com.guanlan.compare.playback.GestureSettings
 import com.guanlan.compare.playback.Media3PlayerController
 import com.guanlan.compare.playback.DecoderMode
 import com.guanlan.compare.playback.PlaybackCoordinator
@@ -290,6 +293,9 @@ private const val VIDEO_FILTER_KEY = "video_filter"
 
         /** 播放页周期性回写进度的间隔。30 秒 = 「后台被回收最多丢半分钟」与写盘次数的折中。 */
         internal const val PROGRESS_SAVE_INTERVAL_MS = 30_000L
+
+        /** 会话内进度采样周期（只喂内存表，不写盘）。 */
+        internal const val PROGRESS_SAMPLE_INTERVAL_MS = 1_000L
         /** 「回到上次播放状态」最小有效位置：低于此值视为初始态不恢复/不提示 */
         const val RESUME_MIN_POSITION_MS = 3_000L
     }
@@ -1161,6 +1167,18 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     internal val sourceSpeeds = mutableMapOf<String, Float>()
     private var screenBrightness by mutableFloatStateOf(1f)
 
+    /**
+     * 视频页（播放页 / 对比页）接管屏幕亮度**之前**的窗口值；非视频页为 null。
+     *
+     * 窗口是 Activity 级的：首页、库、播放页、对比页共用同一个 `window`。不记这一份、
+     * 不在离页时写回，就等于「调一支视频的亮度，整个 App 一起变暗，且退出去也不复原」
+     * （用户 2026-11-07 报障原话）。接管只发生在视频页，见 [enterBrightnessOwner]。
+     */
+    private var brightnessOwnerSnapshot: Float? = null
+
+    /** 「记住亮度」的存档值（[BrightnessFollowSystem] = 没存过），进视频页时用它起步。 */
+    private var rememberedBrightness = BrightnessFollowSystem
+
     /** window.attributes 上次写入时刻：手势拖动每帧回调，靠时间节流避免每帧 IPC。 */
     private var lastBrightnessWriteAtMs = 0L
     internal var stepMs by mutableLongStateOf(5_000L)
@@ -1220,7 +1238,56 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         val nowMs = SystemClock.elapsedRealtime()
         if (nowMs - lastBrightnessWriteAtMs >= 16L) {
             lastBrightnessWriteAtMs = nowMs
-            window.attributes = window.attributes.apply { this.screenBrightness = v }
+            writeWindowBrightness(v)
+        }
+    }
+
+    /**
+     * 只写窗口亮度、不动手势读数。
+     *
+     * 还原路径专用：还原值可能是 [BrightnessFollowSystem]（跟随系统），把它当读数写进
+     * `screenBrightness` 会让亮度条显示成 0%。
+     */
+    private fun writeWindowBrightness(v: Float) {
+        val target = if (v > 0f) v else android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        window.attributes = window.attributes.apply { this.screenBrightness = target }
+    }
+
+    /**
+     * 进入视频页：记下窗口原值，并按「记住亮度」决定起步值。
+     *
+     * 幂等（播放页与对比页互相切换时会重复调用）：已经接管时直接返回，否则第二层会把
+     * 「接管后的亮度」误当成原值记下来，退出时就还回不去了。
+     */
+    private fun enterBrightnessOwner() {
+        if (brightnessOwnerSnapshot != null) return
+        val snapshot = window.attributes.screenBrightness
+        brightnessOwnerSnapshot = snapshot
+        val start = com.guanlan.compare.playback.brightnessOnEnteringVideoPage(
+            remember = gestureSettings.rememberBrightness,
+            stored = rememberedBrightness,
+            current = snapshot,
+        )
+        screenBrightness = if (start > 0f) start else 1f
+        if (start != snapshot) writeWindowBrightness(start)
+    }
+
+    /**
+     * 离开视频页：把窗口亮度写回进入前的值，并落「记住亮度」的存档。
+     *
+     * **一律还原**，哪怕「记住亮度」开着：那个开关的语义是「下次进视频页沿用上次的亮度」，
+     * 不是「退出去也把别的页面一起调暗」——后者正是被报的缺陷。
+     */
+    private fun exitBrightnessOwner() {
+        val snapshot = brightnessOwnerSnapshot ?: return
+        brightnessOwnerSnapshot = null
+        writeWindowBrightness(com.guanlan.compare.playback.brightnessOnLeavingVideoPage(snapshot))
+        screenBrightness = if (snapshot > 0f) snapshot else 1f
+        if (gestureSettings.rememberBrightness) {
+            rememberedBrightness = screenBrightness
+            getPreferences(MODE_PRIVATE).edit()
+                .putFloat(GestureSettings.PREF_KEY_LAST_BRIGHTNESS, rememberedBrightness)
+                .apply()
         }
     }
 
@@ -1533,6 +1600,34 @@ private const val VIDEO_FILTER_KEY = "video_filter"
 
     /** 周期回写播放进度的任务（见 `startPlayerProgressSaver`）。 */
     internal var playerProgressJob: kotlinx.coroutines.Job? = null
+
+    /** 会话内进度采样的任务（只喂内存表，见 `sampleLivePlaybackProgress`）。 */
+    /** 采样拍数：只为诊断日志节流（`prog:sample` 每 10 拍打一行，别把环形缓冲冲爆）。 */
+    internal var playerProgressSampleTicks = 0
+
+    internal var playerProgressSampleJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * 会话内播放进度（uri → 位置，只增不减）。
+     *
+     * 只用于**显示**：播放列表的「已看 x%」取 `max(落盘快照, 这里)`。播完自动换下一支时
+     * 上一支的最终位置从来没落过盘，只有这张表能当场反映出来（用户报的「看完变未看」）。
+     * 退出播放页不清空 —— 同一会话里再打开队列还能看到；进程结束自然消失。
+     */
+    internal val livePlaybackProgressByUri = mutableStateMapOf<String, Long>()
+
+    /** 落盘进度快照（按 uri）：「接着上次看」的起点，来自首页那份最近播放。 */
+    internal var recentProgressByUri by mutableStateOf<Map<String, Long>>(emptyMap())
+
+    /**
+     * 续播开关：外部 app 递来的单支队列不续播。
+     *
+     * 判据只在 `openSingleVideo` 落一次，不散在各个 seek 点上 —— 否则换片路径一多必漏一条。
+     */
+    internal var playerResumeEnabled by mutableStateOf(true)
+
+    /** 续播提示（顶部文字胶囊）：显示一次后由界面清空。 */
+    internal var playerResumeNotice by mutableStateOf<String?>(null)
 
     /** 连接中的控制器（连接是异步的：退出时若还没连上，要把它按掉，否则会漏一个连着的会话）。 */
     internal var playerControllerFuture:
@@ -2177,9 +2272,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                     displayName = video.displayName,
                     lastPlayedAtMs = now,
                     durationMs = video.durationMs,
-                    // 体积手里本来就有（`LibraryVideo.sizeBytes`）：记下来，播放列表的第二行
-                    // 才能写「4.7 GB · 已看 18%」，而不是回头再去库索引里查（库可能是空的）
-                    sizeBytes = video.sizeBytes,
                 )
             },
         )
@@ -2919,6 +3011,10 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             get = { key, def -> getPreferences(MODE_PRIVATE).getBoolean(key, def) },
             getLong = { key, def -> getPreferences(MODE_PRIVATE).getLong(key, def) },
         )
+        rememberedBrightness = getPreferences(MODE_PRIVATE).getFloat(
+            GestureSettings.PREF_KEY_LAST_BRIGHTNESS,
+            com.guanlan.compare.playback.BrightnessFollowSystem,
+        )
         resumeLastState = getPreferences(MODE_PRIVATE).getBoolean(RESUME_LAST_STATE_KEY, false)
         predictiveBackEnabled = getPreferences(MODE_PRIVATE).getBoolean(PREDICTIVE_BACK_KEY, false)
         videoFilterSettings = VideoFilterSettings.decode(
@@ -3038,6 +3134,15 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                     logAccessibilityState()
                     // 项目库强制竖屏在这里落地：从横屏播放页返回时，这一拍把屏幕转回竖直
                     applyOrientation()
+                }
+                // 屏幕亮度只在**视频页**（播放页 / 对比页）接管：进页记下窗口原值、离页写回。
+                // 放在目的地这一层而不是各页自己的 onDispose —— 进页/离页的路径各有好几条
+                //（库/最近/收藏/换片/PiP 回退），逐条挂必然漏一条，漏了就整屏亮度泄漏到首页。
+                androidx.compose.runtime.DisposableEffect(appDestination) {
+                    val ownsBrightness = appDestination == AppDestination.PLAYER ||
+                        appDestination == AppDestination.COMPARE
+                    if (ownsBrightness) enterBrightnessOwner()
+                    onDispose { if (ownsBrightness) exitBrightnessOwner() }
                 }
                 // 行内撤销占位条的 3.5 秒窗口计时：**每条待删项各自一条**协程，窗口走满才落地。
                 //
@@ -3265,8 +3370,18 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 // 所以这里把已加载的那份最近播放推给宿主，队列只认这一个来源
                 androidx.compose.runtime.LaunchedEffect(homeRecentVideos) {
                     recentPlayerRequests = homeRecentVideos.map {
-                        PlayerRequest(uri = Uri.parse(it.uri), title = it.displayName)
+                        PlayerRequest(
+                            uri = Uri.parse(it.uri),
+                            title = it.displayName,
+                            // 时长要带：播放列表第二行的「已看/总长」读队列里的这一份，
+                            // 漏带的表现是每行都只能写「已看 0:31」
+                            durationMs = it.durationMs,
+                        )
                     }
+                    // 续播起点：只取真的看过（>0）的那些，未看过的行不参与
+                    recentProgressByUri = homeRecentVideos
+                        .filter { it.positionMs > 0L }
+                        .associate { it.uri to it.positionMs }
                 }
                 // 收藏：同一范式（首帧同步读一次给旧值，之后每次 +revision 都走 IO）
                 var homeFavorites by remember { mutableStateOf(favoriteStore.loadAll()) }
@@ -3475,7 +3590,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                         recordRecentVideos(videos)
                         loadVideos(videos.map { it.uri })
                     },
-                    recentVideos = homeRecentVideos,
+                    recentVideos = homeRecentVideos.take(RecentVideoLibrary.DISPLAY_LIMIT),
                     predictiveBackEnabled = predictiveBackEnabled,
                     onRemoveRecentVideo = { video -> removeRecentVideo(video.uri) },
                     onOpenRecentVideo = { video ->
@@ -3485,7 +3600,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                                 uri = Uri.parse(video.uri),
                                 title = video.displayName,
                                 durationMs = video.durationMs,
-                                sizeBytes = video.sizeBytes,
                             ),
                             origin = PlayerQueueOrigin(key = "recent", items = recentPlayerRequests),
                         )
@@ -3535,6 +3649,11 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                     val recentPositionByUri = homeRecentVideos
                         .filter { it.positionMs > 0L }
                         .associate { it.uri to it.positionMs }
+                    // 时长兜底：文件系统扫进来的行 MediaStore 不给 DURATION（`VolumeScanner` 写 0），
+                    // 那些行算不出百分比、也不显示时长角标；记录里存过时长就直接用它
+                    val recentDurationByUri = homeRecentVideos
+                        .filter { it.durationMs > 0L }
+                        .associate { it.uri to it.durationMs }
                     PlayerScreen(
                         title = playerRequest?.title.orEmpty(),
                         metadata = playerMetadata,
@@ -3561,19 +3680,22 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                                     uri = request.uri,
                                     title = request.title,
                                     isCurrent = index == playerQueueIndex,
-                                    durationMs = request.durationMs,
-                                    sizeBytes = request.sizeBytes,
-                                    // 「已看 x%」取最近播放里那次落下的位置；当前这一支由面板
-                                    // 用播放器的实时位置覆盖（`PLAYER` 页里 `positionMs` 一直在走）
-                                    progressMs = recentPositionByUri[request.uri.toString()] ?: -1L,
+                                    durationMs = request.durationMs.takeIf { it > 0L }
+                                        ?: (recentDurationByUri[request.uri.toString()] ?: 0L),
+                                    // 「已看 x%」取 `max(落盘快照, 会话内实时表)`：刚播完跳到下一支的那支
+                                    // 只有实时表里有数（落盘只在退出/后台/30 秒时发生）
+                                    progressMs = mergedProgressMs(
+                                        snapshotMs = recentPositionByUri[request.uri.toString()] ?: -1L,
+                                        liveMs = livePlaybackProgressByUri[request.uri.toString()],
+                                    ),
                                 )
                             },
                             // 三个动作全部落在**播放器队列**上（真队列）：换片不重建播放器，删除只出队，
                             // 拖动重排直接改队列次序（用户 2026-11-05 拍板要真功能，不写盘）
                             onSelect = { index ->
-                                val controller = playerInstance
-                                if (controller != null) {
-                                    controller.seekToDefaultPosition(index)
+                                // 续播：看过一半的接着上次看，看完的从头（`seekToQueueItem` 里判）
+                                if (playerInstance != null) {
+                                    seekToQueueItem(index)
                                 } else {
                                     playerQueue.getOrNull(index)?.let { openSingleVideo(it) }
                                 }
@@ -3598,22 +3720,24 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                             hasPrevious = playerQueueIndex > 0,
                             hasNext = playerQueueIndex in 0 until playerQueue.lastIndex,
                             onPrevious = {
-                                val controller = playerInstance
-                                if (controller != null) {
-                                    controller.seekToPreviousMediaItem()
+                                // 与播放列表点行同一条路：换片就按续播规则定位
+                                if (playerInstance != null) {
+                                    seekToQueueItem(playerQueueIndex - 1)
                                 } else {
                                     playerQueue.getOrNull(playerQueueIndex - 1)?.let { openSingleVideo(it) }
                                 }
                             },
                             onNext = {
-                                val controller = playerInstance
-                                if (controller != null) {
-                                    controller.seekToNextMediaItem()
+                                if (playerInstance != null) {
+                                    seekToQueueItem(playerQueueIndex + 1)
                                 } else {
                                     playerQueue.getOrNull(playerQueueIndex + 1)?.let { openSingleVideo(it) }
                                 }
                             },
                         ),
+                        // 续播提示（「从 0:31 继续」）：文案由宿主定，界面显示一次就回调清空
+                        resumeNotice = playerResumeNotice,
+                        onResumeNoticeShown = { playerResumeNotice = null },
                         inPictureInPicture = playerInPip,
                         // 设备不支持 PiP 时不给目标（给了也点不动）
                         pipTargets = if (pipSupported) {
@@ -4160,8 +4284,36 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         handleShareIntent(intent)
     }
 
+    /**
+     * 外部 app「打开方式」送进来的单支视频。
+     *
+     * 队列来源用 `external:<uri>` 作键：换一支外部视频就是换来源（不会误沿用上一次的库队列），
+     * 而同一支再来一次仍能沿用用户在这次会话里的编辑结果。
+     */
+    private fun openExternalVideo(uri: Uri) {
+        val request = PlayerRequest(
+            uri = uri,
+            title = displayNameFor(uri) ?: uri.lastPathSegment.orEmpty(),
+        )
+        openSingleVideo(
+            request = request,
+            origin = PlayerQueueOrigin(key = "external:${uri}", items = listOf(request)),
+        )
+    }
+
     private fun handleShareIntent(intent: Intent?) {
         if (intent == null) return
+        // 「打开方式」（ACTION_VIEW）：外部 app / 文件管理器点开一个视频交给我们。
+        // 与「分享」（SEND）不同，这条进来的通常只有一支，语义是「就播它」而不是「拿来对比」，
+        // 所以直接进单视频播放页；队列只有这一支（上一支/下一支置灰），
+        // 也不写进最近播放 —— 对方给的 content:// 是一次性读权限，重启后多半已失效。
+        if (intent.action == Intent.ACTION_VIEW) {
+            val uri = intent.data
+            if (uri != null && isVideoUri(uri)) {
+                openExternalVideo(uri)
+                return
+            }
+        }
         val videos = intent.shareStreamUris()?.takeIf { it.isNotEmpty() } ?: return
         val limited = VideoSelection.limitForComparison(videos)
         if (VideoSelection.canStartComparison(limited.size)) {
