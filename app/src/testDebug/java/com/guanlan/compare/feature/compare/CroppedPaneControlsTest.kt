@@ -147,10 +147,18 @@ class CroppedPaneControlsTest {
             .fetchSemanticsNode().boundsInRoot.center.y
 
     /** 点选某一格（控制层是「点选该格才出现」）：点位取标识行正下方，稳在同一格内。 */
+    /**
+     * 点选某一格。
+     *
+     * 单击要**推进虚拟时钟**才生效：格子里同时挂了 `onTap` 与 `onDoubleTap`（用户 2026-11-08
+     * 定「甲」），`detectTapGestures` 必须等双击窗口过去才回调 `onTap`；只 `waitForIdle`
+     * 不会推进那段计时，现象是「点了没反应」（所有裁剪档用例一起红）。
+     */
     private fun tapZone() {
         val row = composeRule.onAllNodesWithText("1920×1080", substring = true).onFirst()
             .fetchSemanticsNode().boundsInRoot
         composeRule.onRoot().performTouchInput { click(Offset(row.center.x, row.bottom + 60f)) }
+        composeRule.mainClock.advanceTimeBy(1_000L)
         composeRule.waitForIdle()
     }
 

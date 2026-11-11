@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.runtime.remember
@@ -49,7 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.Canvas
 import com.guanlan.compare.analysis.NormalizedRoi
+import com.guanlan.compare.feature.player.PlayPauseCapsule
 import com.guanlan.compare.playback.BufferingIndicatorPolicy
+import com.guanlan.compare.playback.GestureZone
+import com.guanlan.compare.playback.GestureZonePolicy
 import com.guanlan.compare.playback.PerformanceSessionState
 import com.guanlan.compare.playback.PlaybackTelemetry
 import com.guanlan.compare.playback.SourceRole
@@ -680,6 +684,10 @@ private fun CroppedComparisonSurface(
             // 本格在窗口中的原点 + 进度条矩形：拖动时出「预览帧」浮层（与逐路同一份组件）
             var zoneOrigin by remember(video.id) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
             var zoneTrackBounds by remember(video.id) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+            // 双击中间格的播放/暂停提示（与播放页共用 `PlayPauseCapsule`）：
+            // 序号自增 = 再弹一次，`paused` 取动作**前**的播放态
+            var zonePlayCapsuleSeq by remember(video.id) { mutableIntStateOf(0) }
+            var zonePlayCapsulePaused by remember(video.id) { mutableStateOf(false) }
             // 本格的采样源（只录这一格画面）与滑块条档位：供格内音量条做玻璃。
             // 不能复用页面级 backdrop —— 音量条在本格录制容器内部，采样外层会采到自己上一帧。
             val zoneGlassBackdrop = rememberLayerBackdrop()
@@ -707,13 +715,50 @@ private fun CroppedComparisonSurface(
                             onFlashDuringGesture = { zoneFlashLifetime.showDuringGesture(it); zoneFlashTick++ },
                         ),
                     )
-                    .pointerInput(video.id, isSelected) {
-                        detectTapGestures {
-                            // 点同一路在显示/隐藏间切换，点其他路切到该路并显示
-                            val alreadySelected = video.id == selectedId
-                            selectedId = video.id
-                            zoneControlsVisible = if (alreadySelected) !zoneControlsVisible else true
-                        }
+                    .pointerInput(video.id, isSelected, gestures) {
+                        detectTapGestures(
+                            onTap = {
+                                // 点同一路在显示/隐藏间切换，点其他路切到该路并显示
+                                val alreadySelected = video.id == selectedId
+                                selectedId = video.id
+                                zoneControlsVisible = if (alreadySelected) !zoneControlsVisible else true
+                            },
+                            onDoubleTap = { offset ->
+                                // 与「滚动 / 同屏」同一套语义（用户 2026-11-08 定「甲」：直接挂在
+                                // 这个 detectTapGestures 上，代价是单击要等双击判定窗口）：
+                                // 左/右 1/3 进退、中 1/3 播放暂停，都受设置页手势分组的开关控制。
+                                // 同步档里 `onSourceSeekCommit` 会以被点这一路为锚换算整条逻辑轴，
+                                // 所以只给这一路发起也不会破同步。
+                                when (GestureZonePolicy.zoneOf(offset.x, size.width.toFloat())) {
+                                    GestureZone.LEFT -> if (gestures.doubleTapSeekEnabled) {
+                                        val base = controls.sourcePositionMs(video.id)
+                                        controls.onSourceSeekCommit(
+                                            video.id,
+                                            (base - gestures.doubleTapSeekMs).coerceAtLeast(0L),
+                                        )
+                                        zoneFlashLifetime.showOnce("◂◂ ${gestures.doubleTapSeekMs / 1000} 秒")
+                                        zoneFlashTick++
+                                    }
+                                    GestureZone.RIGHT -> if (gestures.doubleTapSeekEnabled) {
+                                        val base = controls.sourcePositionMs(video.id)
+                                        val duration = controls.sourceDurationMs(video.id)
+                                        controls.onSourceSeekCommit(
+                                            video.id,
+                                            (base + gestures.doubleTapSeekMs)
+                                                .coerceIn(0L, duration.coerceAtLeast(1L)),
+                                        )
+                                        zoneFlashLifetime.showOnce("${gestures.doubleTapSeekMs / 1000} 秒 ▸▸")
+                                        zoneFlashTick++
+                                    }
+                                    GestureZone.CENTER -> if (gestures.doubleTapPlayEnabled) {
+                                        // 先看再切：切完再读就永远是「已播放」
+                                        zonePlayCapsulePaused = controls.isSourcePlaying(video.id)
+                                        controls.onToggleSourcePlay(video.id)
+                                        zonePlayCapsuleSeq++
+                                    }
+                                }
+                            },
+                        )
                     },
             ) {
                 // 格内小录制层：只录画面本身，音量条必须在这一层之外（见 LiquidGlass.paneGlassRecorder）
@@ -804,6 +849,8 @@ private fun CroppedComparisonSurface(
                         glassBackdrop = zoneGlassBackdrop,
                     )
                 }
+                // 双击中间的播放/暂停提示：画面正中（与播放页同一份组件）
+                PlayPauseCapsule(seq = zonePlayCapsuleSeq, paused = zonePlayCapsulePaused)
                 val hintText = remember(zoneFlashTick) { zoneFlashLifetime.text }
                 if (hintText != null) {
                     PaneGestureHint(
