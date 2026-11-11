@@ -2,6 +2,7 @@ package com.guanlan.compare.ui
 
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -107,6 +108,13 @@ internal fun AppDropdownMenu(
             // 根本看不到高度在缩（真机 2026-10-22 报「反向收回也没有」）。
             transitionSpec = { if (targetState) fadeSpec else exitSpec },
         ) { if (it) 1f else 0f }
+        // **整层 alpha 只服务收回**（用户 2026-11-11：「收起按以前的来」）：
+        // 展开时 snap 到 1 —— 卡片第一帧就是实色，投影满强度跟着长（「新甲」，2026-11-10 拍板）；
+        // 收回时仍按 exitSpec 淡出 —— 与 2026-10-22 的老行为一致，收得利落，不会盯着一条越缩越细的实心卡片。
+        // 🚫 不要把它改成展开也用 fadeSpec：那等于把「影子先立起来」那个报障放回来。
+        val layerAlpha by transition.animateFloat(
+            transitionSpec = { if (targetState) snap() else exitSpec },
+        ) { if (it) 1f else 0f }
         val reveal by transition.animateFloat(
             // `Transition.Segment` 给的是 initialState/targetState：targetState=true 表示正在展开
             transitionSpec = { if (targetState) enterSpec else exitSpec },
@@ -132,8 +140,12 @@ internal fun AppDropdownMenu(
         // focusable = true：外点与返回键都能关（与 M3 菜单一致）
         properties = PopupProperties(focusable = true),
     ) {
-        // 进场动画：**只淡入 + 卡片真的长高**（用户 2026-10-20 选定方案 B —— 圆角与阴影全程跟着卡片走）。
+        // 进场动画：**卡片真的长高**（用户 2026-10-20 选定方案 B —— 圆角与阴影全程跟着卡片走）。
         // 不许缩放：带阴影的卡片缩放时阴影逐帧重算，边框会闪（真机实测关掉系统动画就不闪）。
+        // 🚫 也不许再给**整层** alpha 淡入（用户 2026-11-10 逐帧核对后拍板 → 改「新甲」）：
+        //    容器底与页面底只差 12/255，整层淡到 0.6 时卡片本体看不见，而投影是往暗方向叠、
+        //    同样的 alpha 先被眼睛读到 —— 观感就是「影子先立起来、卡片后长出来」，落定那一下
+        //    影子还会突然变实。现在卡片第一帧就是实色，影子跟着它一起长。
         // 高度在变 = 布局尺寸在变，所以**外层用一个固定高度的空盒子把 Popup 撑住**，
         //    窗口尺寸恒定 → 定位器不会每帧重算（历史坑：跳动 / 偏移都出在「尺寸驱动位置」上）。
 
@@ -172,7 +184,10 @@ internal fun AppDropdownMenu(
             Modifier
                 .height(fullHeightDp)
                 .graphicsLayer {
-                    this.alpha = alpha
+                    // 用 `layerAlpha` 而不是 `alpha`：`layerAlpha` 在展开方向是 snap（第一帧实色）、
+                    // 只在收回方向才淡出。整层淡入会让「几乎等于页面色」的卡片底先隐形、只剩投影可读
+                    // （用户 2026-11-10 报「阴影后置、抖一下」），所以展开那一侧必须跳变。
+                    this.alpha = layerAlpha
                     when (motion.effect) {
                         MenuEffect.DROP -> translationY = -shiftPx
                         MenuEffect.SLIDE -> translationX = shiftPx

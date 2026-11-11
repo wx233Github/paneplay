@@ -1744,12 +1744,24 @@ class HomeShellWiringTest {
             !shared.contains("positionOnScreen") && !shared.contains("menuShiftPx"),
         )
         assertTrue(
-            "进场动画只能改**绘制层**（graphicsLayer 的 scale/alpha）：用 AnimatedVisibility 之类" +
+            "进场动画只能改**绘制层**（graphicsLayer 的位移）：用 AnimatedVisibility 之类" +
                 "会改变「是否参与布局」，首帧 Popup 量到的尺寸就不是最终尺寸 → 位置被重算一次" +
                 "（真机 2026-10-20 报「边框跳动」）",
             !shared.contains("AnimatedVisibility") &&
                 shared.contains("updateTransition(expandedState") &&
-                shared.contains("this.alpha = alpha"),
+                shared.contains("translationY = -shiftPx"),
+        )
+        assertTrue(
+            "🚫 不许给整层再加**展开方向**的 alpha 淡入（用户 2026-11-10 拍板「新甲」）：容器底与页面底只差 " +
+                "12/255，整层淡到 0.6 时卡片本体看不见、投影却先被读到 —— 观感就是「影子先立起来、卡片后" +
+                "长出来」，落定那一下影子还会突然变实。卡片必须第一帧就是实色",
+            !shared.contains("this.alpha = alpha"),
+        )
+        assertTrue(
+            "整层 alpha 只能来自「展开 snap、收回 exitSpec」那条动画（用户 2026-11-11：「收起按以前的来」）。" +
+                "展开若也走 fadeSpec，报障会原样回来；收回若不给淡出，就会变成盯着一条越缩越细的实心卡片",
+            shared.contains("this.alpha = layerAlpha") &&
+                shared.contains("if (targetState) snap() else exitSpec"),
         )
         assertTrue(
             " 不得再动**缩放**：带阴影的卡片缩放时阴影逐帧重算，边框会闪" +
