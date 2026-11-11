@@ -3396,3 +3396,239 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 **门**：`PlayerScreenTest.playlistRowsShowSizeAndWatchedProgress`（"2.0GB · 已看 25%" / "4.7GB · 未看" / 体积未知只剩「未看」）、`PlayerScreenTest.searchingFiltersTheRowsButKeepsOriginalIndexes`（搜索默认折叠 → 展开过滤 → 点行仍报原始下标 4）、`PlayerWiringTest.theFileSizeTravelsThroughTheQueue`、`PlayerWiringTest.thePlaylistKeepsSearchLocateAndScrim`、`RecentVideoTest.codecKeepsTheFileSizeAndLegacyRecordsReadItAsUnknown`。
 
 **三条反向验证**（`cp` 还原并核 md5）：删掉 `.setExtras(...)` → `theFileSizeTravelsThroughTheQueue` 红（`PlayerWiringTest.kt:886`）；`rows` 恒返回全量 → `searchingFiltersTheRowsButKeepsOriginalIndexes` 红（`PlayerScreenTest.kt:480`）；`sizeText` 置 null → `playlistRowsShowSizeAndWatchedProgress` 红（`PlayerScreenTest.kt:437`）。
+
+## 2026-11-07 亮度外溢、双击播放提示、面板高度按行数算（含一条「竖条根本没画出来」的像素发现）
+
+**报障原话**（m03245）：「单个视频的亮度调节影响对了整个app的亮度了。给双击播放/暂停增加胶囊提示。现在的播放列表真的有45%显示面积吗？先讨论」；面板高度随后定为「D 按行数自适应」，横屏追问后定「方案一」（一条公式两用）。
+
+**亮度为什么外溢**：窗口亮度是 **Activity 级**的，首页/库/播放页/对比页共用一个 `window`；`applyBrightness` 是全仓唯一写入口，却**没有任何还原点**（`BRIGHTNESS_OVERRIDE_NONE` 从未出现过），而且「记住亮度」这个开关虽在 `GestureSettings` 与设置页里，全仓**没人读它** —— 三件事叠起来，就是「调一支视频的亮度，整个 App 跟着变暗，退出也不复原」。接管点放在 `appDestination` 那一层（`DisposableEffect`），不逐页挂 `onDispose`：进/离播放页的路径有库、最近、收藏、换片、PiP 回退好几条，逐条挂必漏一条。还原值可能是「跟随系统」哨兵，必须经 `writeWindowBrightness` 换成 `BRIGHTNESS_OVERRIDE_NONE`，**不能当 0 写**（0 = 全黑，真机上就是黑屏）。「记住亮度」实现成「下次进视频页沿用上次的亮度」，离页仍还原 —— 实现成「退出后保持」等于把这个开关变回用户报的那个泄漏。
+
+**双击播放/暂停的提示为什么一直缺**：`PlayerGesturePolicy.doubleTapAction` 已经会返回 `TOGGLE_PLAY`，`PlayerGestureLayer` 也确实调到了 `onTogglePlay()`，但那条路径**不带任何提示**，而进退用的是另一条 `onFlashDuringGesture`。补的是「只给双击」的中央胶囊：底栏播放键不弹（它本来就在画面上，再叠一层是噪音），600ms 自收，文案取**动作前**的播放态。这里踩过一个坑：底栏原本写 `onTogglePlay = { targets.onTogglePlay() }`，把胶囊也弹一次，必须抽成共用的 `togglePlay` 只给手势路径加提示。
+
+**45% 到底是多大**：用户截图（1380×3036，密度 3.0）量出卡片上沿在屏高 **41.7%** 处、卡片高 421.7dp、标题栏 66dp、可见 4 行 + 第 5 行半截。原因是 `fillMaxHeight(0.45f)` 取的是**可用区**（屏高 − 安全区 − 上下外边距 = 748dp）的 45% = 337dp，占屏只有 39.9%；而 160% 字阶下行高被撑到 ~74dp，一屏只剩 3.6 行。所以「D 按行数算」不是换个百分比，是把高度定义从「屏的几分之几」换成「标题栏 + 6 行 + 内边距」，行高由当前字阶算出来 —— 字阶一变，卡片跟着长高，行数不变。横屏同一公式算出小于可用高时靠 `CenterEnd` 自动变居中短卡：手机横屏（可用 342dp < 目标 420dp）仍满高、观感与改造前一致，平板横屏收成短卡。
+
+**门**：`BrightnessOwnershipTest`（四态：没开记住沿用当前 / 开了用存档 / 存档 −1 与 0 回落 / 离页还原快照）、`PlayerPanelHeightTest`（竖屏 748→420、1600→720、手机横屏 342→342、平板横屏 728→420、可用高 0→0）、`PlayerScreenTest.doubleTapInTheMiddleShowsTheCapsuleAndItFadesByItself`、`PlayerScreenTest.thePlaylistPanelGrowsToSixRows`（量布局实物 420dp ±2 —— 纯函数算对了不等于界面拿到了）、`PlayerWiringTest` 三条源码门。
+
+**反向验证**（一次改三处、`cp` 还原核 md5）：撤 `onDispose { exitBrightnessOwner() }`、`PlayerPlayCapsuleHoldMs = 0L`、`.height(cardHeightDp.dp)` 换回 `fillMaxHeight(PlayerPanelPortraitHeightFraction)` → 实测红五条。其中一次是**假红**：门的初版断言「文件里不得出现 `.fillMaxHeight()`」，而滚动条与行内进度条合法地用了它 —— 改成只钉 `fillMaxHeight(PlayerPanelPortraitHeightFraction)`。源码门里写「全文件不许出现某 API」几乎总会误伤，判「某个特定用法消失」才准。
+
+**顺带的真发现：当前项的竖条一直没画出来**。出图后按像素抽样，第一行左缘 `x=38..56` 全是 `surfaceContainerHighest` 底色，整幅图里主色 `(103,80,164)` 只出现在「已看 50%」那行文字上 —— 4dp 主色竖条自「乙方案」落码起就不存在。根因：竖条写成一个 `fillMaxHeight()` 的子 Box，而 LazyColumn 的**列表项拿到无限高约束**，`fillMaxHeight()` 算出来是 0；结构断言、源码门、目视缩略图都看不出这一态。改成在行 Box 上 `.drawBehind { drawRect(currentMarkerColor, Size(4.dp.toPx(), size.height)) }`（高度就是行高，也没有 z 序问题），并补**像素门** `PlayerScreenTest.theCurrentRowPaintsItsPrimaryBarOnTheLeftEdge`（`captureToImage().toPixelMap()`，扫 `x∈[12,32)` 找蓝通道占优的像素 > 20 个），删掉整段 `drawBehind` 实测变红。教训：`fillMaxHeight()` / `fillMaxWidth()` 在**滚动容器**里等于 0；颜色、描边这类「画出来的东西」只能靠像素门守。
+
+## 2026-11-08 「看完跳到下一支，那一支变未看」的四段根因 + 对比页切片/整帧的双击
+
+**报障原话**：「看完的视频跳到下一个视频后，这个视频看过的视频变成了"未看"。给对比页的切片、整帧模式使用双击手势。先讨论」。截图里三行并存：当前那支「0:05 未看」、「存在感 零 09.mp4 7:34 已看 0%」、再往下 96%/95% —— 三种读数各来自一条不同的路径，所以只修一处必然修不干净。
+
+**四处叠加**：①进度只在「退出播放页 / 退到后台 / 每 30 秒」写盘，且写的永远是**当前这一支**；②`onMediaItemTransition`（播完自动换下一支）只重建队列、换 `playerRequest`、重读元数据，**一句进度都没写**；③播放列表的「已看 x%」是进页那一刻用首页「最近播放」快照算好的 map，会话内不重算；④`playlistMetaText` 见到 `progressMs > 0` 就写「已看 N%」，0.4% 四舍五入成「已看 0%」。只有当前这一支的读数是活的（它取 `max(旧值, 实时位置)`），所以「一边看它一边变、跳走就归零」。
+
+**选定**（用户原话「1 甲 + 未看 <1% + 已看完、2 甲 + 中央胶囊」）：甲 = 宿主建**会话内实时进度表**、不换来换去地读盘；文案加「未看 / 已看完」两档；双击直接接在既有的 `detectTapGestures` 上，提示用播放页那颗中央胶囊。
+
+**落码**：`feature/player/PlaybackProgress.kt` 三个纯口径（`liveProgressToRecord` 尾部 1 秒内记满、`mergedProgressMs` 只增不减、`watchedLabel` 三档）；`MainActivity.livePlaybackProgressByUri`（`mutableStateMapOf`，读它就是读 Compose 状态，进度变了列表当场重组）；`MainActivityPlayer` 里与 30 秒回写**分开**的第二条协程每秒采样（只喂内存表），`onMediaItemTransition` 前把上一支落盘、`onPlaybackStateChanged(STATE_ENDED)` 记满并落盘。
+
+**为什么两条路径不能合并**：采样要 1 秒一次才有「当场」的手感，而 `RecentVideoStore.record` 每次都全量重放 —— 跟着采样走等于每秒写一次盘；反过来只靠落盘，播完换下一支那条路径永远补不上。所以「显示」和「持久化」各走各的。
+
+**双击那一侧**：`CroppedComparisonSurface` 原本只有 `detectTapGestures { onTap }`，新增 `onDoubleTap` 后单击要等双击窗口（约 300ms）——这是「甲」的已知代价，用户接受；换来的是与滚动/同屏完全相同的语义（左/右 1/3 进退、中 1/3 播放暂停、都受设置页开关控制）。同步档的 `onSourceSeekCommit` 以**被点这一路**为锚换算整条逻辑轴，所以只给这一路发起不破同步。
+
+**踩坑（两处都是「同一份形态有两处使用者」带来的）**：
+- 胶囊样式原先写在 `PlayerScreen` 里，给对比页复用时抽成 `PlayPauseCapsule`（形态 + 计时一起搬），于是 `PlayerWiringTest` 里那两条「胶囊 600ms」「收尾计时」的字符串断言跟着搬去新文件 —— 断言写在旧文件上会恒假，看起来像「门还绿着」，实际测的是空气。
+- 双击一落进裁剪刀，`CroppedPaneControlsTest` **十个用例一起红**：它们的 `tapZone()` 只 `waitForIdle()`，不推进虚拟时钟，`onTap` 永远等不到。这正是「单击被推迟」这一代价的实测证据；修法是 helper 里 `mainClock.advanceTimeBy(1_000L)`，不是把双击挪去别处。
+
+**门**：`PlaybackProgressTest`（采样值/尾部记满/只增不减/三档文案/时长未知不画）、`PlayerScreenTest.finishedRowsReadAsWatchedThroughAndTinyProgressReadsAsUnwatched`（「1.0GB · 已看完」与「1.0GB · 未看」并存，且全文不许出现「已看 100%」「已看 0%」）、`PlayerWiringTest.theLiveProgressFeedsThePlaylistAndSurvivesTheItemSwitch`（四段接线）、`PlayerWiringTest.theCroppedPanesAnswerDoubleTapsWithTheSharedCapsule`（甲乙分界：接在既有 `detectTapGestures` 上、不另起 `pointerInput`、不自己再造一份胶囊）。
+
+**反向验证**（`cp` 还原并核 md5）：把「≥99.5% → 已看完」改成 `false ->` → `finishedRowsReadAsWatched…` 红；把 `progressMs = mergedProgressMs(...)` 改回只读快照 → `theLiveProgressFeeds…` 红；删掉 `onDoubleTap` 整段 → `theCroppedPanesAnswerDoubleTaps…` 红。
+
+**顺带**：`SlotStateCleanupTest` 会扫出「以 `String` 为键的容器」并要求在清理函数里处理，`livePlaybackProgressByUri` 按 URI 记读数、**刻意**不随槽位清理（换源删槽后仍要显示已看比例），已登记进该门的 `exempt` 并写明理由。
+
+## 2026-11-08 「播完了还显示已看 94%」：换片时不信采样，信播放器给的 reason
+
+**报障**：用户看过上一版后追问（原话）「播放列表显示已播完的视频时不应该是要更新进度吗？先讨论」。上一版补了「换片前把最后一拍写盘」，但没判「这次换片是不是因为播完」。
+
+**为什么只看采样不够**：采样 1 秒一拍，`liveProgressToRecord` 的容差只有 1 秒。300 秒的片子差 1 秒仍是 99.6%（≥99.5% 算看完，侥幸过关），30 秒的短片差 1.8 秒就只剩 94% —— 短片越容易露馅。`onPlaybackStateChanged(STATE_ENDED)` 也指望不上：队列里有 3 支时 `STATE_ENDED` 只在整个队列放完才来，前两支永远等不到。
+
+**落码**：`PlaybackProgress.progressOnItemTransition(reason, durationMs, sampledMs)`，`MEDIA_ITEM_TRANSITION_REASON_AUTO`（自然播完换下一支）与 `_REPEAT`（循环回开头）按总长记满，`_SEEK`（手动换片）与 `_PLAYLIST_CHANGED`（删/拖）只用采样值；总长未知（≤0）退回采样值 —— 宁可显示「已看 94%」，也不凭猜写一个假总长。`onMediaItemTransition` 拿到 `reason` 后：先 `recordLiveProgress(uri, 记满值, …)` 让列表当场变，再 `savePlayerProgress` 落盘。
+
+**没改的语义（已与用户确认）**：会话内仍是 `max` 合并、「看完即锁定」，所以重看不会把「已看完」降回「已看 N%」；跨会话仍是「最后位置」覆盖（推 10% 就退出，记录会被整体覆成 10%）。这两条不一致是有意的，写进了 `docs/rules-player.md` 的进度回写段，别哪天当 bug 修掉。
+
+**门**：`PlaybackProgressTest.aNaturalTransitionCountsTheWholeVideo`（AUTO / REPEAT 记满、SEEK / PLAYLIST_CHANGED 不记满、总长 0 退回采样值）、`PlayerWiringTest.theLiveProgressFeedsThePlaylistAndSurvivesTheItemSwitch` 新增两条断言（转场要把 `reason` 传进去、只有 AUTO/REPEAT 算播完）。
+
+**反向验证**（`cp` 还原并核 md5：`PlaybackProgress.kt` `30884d32f19cc51347b03a546de4322a`、`MainActivityPlayer.kt` `79d0cc424cefd79e0315bc8c9bb4dc9f`）：把 `reason` 判定换成恒 `false` + 转场固定传 `_SEEK` → `PlaybackProgressTest > aNaturalTransitionCountsTheWholeVideo FAILED`、`PlayerWiringTest > theLiveProgressFeedsThePlaylistAndSurvivesTheItemSwitch FAILED`（`34 tests completed, 2 failed`）。
+
+## 2026-11-08 「178 个视频都显示未看」的三条根因：体积没接线、进度只存 30 条、外部打开缺 VIEW
+
+**报障原话**：「1-178个视频后面都显示未看啊，也都有时长」「播放列表根本就没有体积的显示」「使用其他app打开视频没有关联到本app」。
+
+**体积为什么一列全空**：链路是 `LibraryVideo.sizeBytes` → `playerQueueOriginOf` → `PlayerRequest.sizeBytes` → `playerMediaItem` 写 `MediaMetadata.extras` → `syncPlayerQueue` 读回 → `PlayerPlaylistItem.sizeBytes` → `DisplayFormat.size`。前一次改「方案 B」时把 extras 那两段都补了、也补了门，**但库 → 队列的映射只带了 `durationMs`**，于是 `sizeBytes` 恒 0、`DisplayFormat.size(0)` 返回 null，第二行只剩进度文案。反向验证：删掉 `sizeBytes = it.sizeBytes` 一行 → `PlayerQueueTest.theOriginCarriesDurationAndSizeForThePanel` 与 `PlayerWiringTest.theFileSizeSurvivesTheLibraryToOneQueueMapping` 双双红。**教训**：一条字段要跨四五次搬运时，门只钉中间几段会漏掉最容易漏的那一段（这次是「映射」），而且漏了之后 UI 表现为「静默少一段文案」，不会报错。
+
+**为什么 178 行全是「未看」**：`RecentVideoLibrary.LIMIT` 当时是 30，而这份记录同时充当**播放进度的唯一来源**；180 项的文件夹里只有最近 30 支可能有记录，其余 148 支永远落在「没看过」那一档。30 这个数是「首页最近播放一眼够点」的展示需求，不该兼任数据上限。改成 `LIMIT = 500`（存储）+ `DISPLAY_LIMIT = 30`（首页展示），两者分开。
+
+**为什么写「未看」本身就是错的**：查了 Plex / Jellyfin / YouTube / B 站生态，主流一律把「未开始」画成**缺省**（Plex 帮助页原话：没有进度条、没有 watched 标签就代表没看过）。一屏五行里四行写着「未看」，读起来像「什么都没记住」。故 `watchedLabel` 在 <1 秒或 <1% 时返回 null（不写任何状态字），播完写「已看完」并在缩略图**右上角**打勾（右下角是时长角标）——`watchedCompleted` 与文案同源。
+
+**外部打开为什么没反应**：manifest 只有 `SEND`/`SEND_MULTIPLE`（所以「分享」菜单里有我们），**没有 `ACTION_VIEW`**，系统「打开方式」里列不出本应用。补上 VIEW filter 后还要注意：`SEND` 那条路要求 2~4 路（`VideoSelection.canStartComparison`），单支塞进去会被挡掉，所以 VIEW 必须单独分支、直接进单视频播放页（队列来源 `external:<uri>`，只有这一支）。
+
+**门怎么写的教训**：`manifest.contains("android.intent.action.VIEW")` 会被 `VIEW_OFF` 之类的前缀假绿（我第一次反向验证就遇上了：把 action 改成 `VIEW_OFF`，门仍然是绿的）。改成判**带引号的完整 action 名** `android:name="android.intent.action.VIEW"` 才红得起来。
+
+**验证**：全量单测 212 类 / 1460 用例 0 失败；反向验证两条（体积映射、manifest 的 VIEW）实测红并 `cp` 还原；出图 `player-playlist-390.png` 三行分别读到「4.4GB」「1.2GB · 已看 50%」「20.0GB · 已看完」+ 右上角对勾。
+
+## 2026-11-08 进度读数改「跟着播放头」，第二行改「已看/总长」（B 站写法）
+
+**报障原话**：「打勾已看完的视频重播不会重新计算播放进度比，还有播放进度不是1～9的走，是会跳着走的，短时长我可以接受，但是长时间的视频不应该这样啊。先讨论」
+
+**四条叠加的根因**（都是我自己上一轮加的）：
+
+| 层 | 位置 | 行为 |
+|---|---|---|
+| 内存表 | `MainActivityPlayer.recordLiveProgress` | `if (resolved > previous)` —— 值变小直接丢，日志里连 `prog:live` 都不打 |
+| 合并 | `PlaybackProgress.mergedProgressMs` | `maxOf(快照, 实时表)` |
+| 面板当前行 | `PlayerPanel` 行内 | 再与播放头取一次大者 |
+| 前提 | `setMediaItems(队列, startIndex, 0L)` | 打开视频**永远从 0 开始**（无续播） |
+
+四件事相乘：重播一支看完的片子，实时值一路被丢，读数卡在旧值（100% / 96%）不动，直到播放头**真的越过旧值**才跳上去。短片几秒钟就追上了，所以「短时长我可以接受」；两小时的片子要等十几分钟，于是「跳着走」。第二层不是 bug：整数百分比对两小时片子是 **1% = 72 秒**，天然一格。
+
+「只增不减」是 2026-11-07 为修「往回拖不该把已看 60% 降成 2%」加的——同一句判据在两个方向上各错一次，说明它判的其实是「哪种变化算用户意图」，而不该由数据结构替用户决定。现在改成**播放头为准**（覆盖写），「往回拖」这个旧问题的正解不是 max，而是记录「最后位置」而不是「最远位置」。
+
+**用户拍板（原话）**：「1甲 2消失 3长的和短的不应该统一吗？不如把时间角标放到标题下面行，像b站的显示方式…」→「1去掉 2不带空格 3不动」
+
+**落码**：
+
+- `PlaybackProgress.mergedProgressMs` 改成「有实时值就用实时值」，`recordLiveProgress` 覆盖写（只保留 `resolved <= 0` 这一条丢弃）。
+- 第二行读数：`playlistTimeText(进度, 时长)` —— 没看过 / 已看完只给总长 `16:08`；看了一部分 `0:31/16:08`（斜杠**不留空格**）；总长读不到 `已看 0:31`；不足 1 秒仍算没看过。`playlistMetaText` 组装成 `0:31/16:08 · 4.7GB`（**时间在前**：320dp×200% 截断时先丢体积）。
+- 缩略图撤掉时长角标（读数已在第二行），只留贴底 2dp 进度条 + 右上角对勾。对勾与进度条读同一个「播放头优先」的值 ⇒ **重播一开始即掉勾**。
+- `watchedLabel` / `COMPLETED_LABEL` 删除（三档阈值只剩「看完」这一条判据，由 `watchedCompleted` 承担）；顺带清掉 `PlayerPanel.kt` 里因此失效的 5 个 import。
+
+**门**：`PlaybackProgressTest.theLiveTableFollowsThePlayhead`（实时值比快照小也照用）、`PlaybackProgressTest.theTimeTextReadsAsWatchedOverTotal`、`PlayerScreenTest.playlistRowsShowSizeAndWatchedProgress`、`PlayerScreenTest.finishedRowsReadAsWatchedThroughAndTinyProgressReadsAsUnwatched`、`PlayerWiringTest.theLiveProgressFeedsThePlaylistAndSurvivesTheItemSwitch`（新增三条：覆盖写不带 `resolved > previous`、面板当前行读播放头、缩略图里没有 `DisplayFormat.duration(item.durationMs)`）。
+
+**反向验证四条**（`cp` 备份还原并核 md5：`PlaybackProgress.kt` `fd8d96dc56dd86b52b71ffaad09faab6`、`MainActivityPlayer.kt` `7bf006f8144225920301333c1f6fc6d4`、`PlayerPanel.kt` `2243b86096cfe4031b51b21d3f89d985`）：改回 `maxOf` → `theLiveTableFollowsThePlayhead` 红（`PlaybackProgressTest.kt:40`）；内存表改回只增不减 → 红（`PlayerWiringTest.kt:1088`）；面板当前行改回取大者 → 红（`PlayerWiringTest.kt:1093`）；把 `DisplayFormat.duration(item.durationMs)` 加回缩略图 → 红（`PlayerWiringTest.kt:1098`）。四条各自命中不同的断言行，说明它们是四条判据而不是一条。
+
+## 2026-11-08 播放列表第二行改成「已看/总长」、撤掉体积列、换片改为接着上次看
+
+**报障链路**：用户先说「打勾已看完的视频重播不会重新计算播放进度比，还有播放进度不是 1～9 的走，是会跳着走的」（上一轮已改成「跟着播放头」），随后「看完的视频改成只显示已看完+打勾」「在播放列表切换视频对于已经有观看进度的视频怎么是重新开始播放呢」「切换时会先显示总时长」。最后定口径（原话）「1甲 整个播放列表都不再显示体积 2甲 3按你的建议 4给」。
+
+**为什么撤体积而不是「已看完 · 20.0GB」**：一列里只有看完的行缺体积，读起来像没读到；而且「这支多长」在看完后也没地方看。换成第二行只放时间读数后，「已看完」三个字 + 右上角对勾已经够用，体积这一整条链路（`PlayerRequest.sizeBytes` → `extras` → `PlayerPlaylistItem.sizeBytes`）随之删除。
+
+**「跳着走」是两层**：①上一轮的「只增不减」让重播读数卡在旧值（已修）；②整数百分比对两小时片子是 1% = 72 秒，天生跳格 —— 时间读数把这个根因一起去掉，`watchedLabel` 的三档阈值也只剩「看完」一条判据。
+
+**换片从头播**：全仓没有任何「读进度再 seek」的代码（`setMediaItems(…, 0L)` 与 `seekToDefaultPosition`）。改法是把三处收进一个口：`resumePositionMs` 判边界（不足 1 秒 / 已看完 / 距末尾 ≤1 秒 → 0）、`resumePositionFor` 取数（落盘快照与实时表取实时值）、`seekToQueueItem` 定位（点行、上一支、下一支共用）。外部 `ACTION_VIEW` 递来的单支不续播：用户从别的 app 点开一支视频，意图是「现在看这个」。
+
+**「切换时先显示总时长」是漏了清零**：`positionMs` 每 500ms 才轮询一次，换片瞬间新行会先顶着上一支的位置渲染一拍；此时若按「进度 <1 秒 → 只给总长」判，正在播的那一行看起来与「没看过」完全一样。两手都改：`onMediaItemTransition` 里清零 `positionMs`/`durationMs`，且**正在播的行恒给「已看/总长」**（含 `0:00/16:08`）。`DisplayFormat.duration(0)` 返回 null，所以「已看」那段要兜 `0:00` —— 少了这个兜底，同一行又退化成只写总长（测试第一次就红在这里）。
+
+**门**：`PlaybackProgressTest.theCurrentRowAlwaysShowsWatchedOverTotal` / `theResumePositionSkipsTheStartAndTheEnd`、`PlayerScreenTest.playlistRowsShowTimeAndDropTheSizeColumn` / `finishedRowsReadAsWatchedThroughWithTheCheckmark` / `theResumeNoticeIsShownOnceAndThenCleared`、`PlayerWiringTest.theQueueResumesFromTheStoredPosition`（交队列给起始位置、三处换片走同一口、外部不续播、提示只显示一次）。反向验证两条：`startPositionMs` 改回 `0L` → 续播门红；把 `!isCurrent` 那一半条件删掉 → 当前行门红。
+
+## 2026-11-09 播放列表切换时时间读数闪一下 `0:00`
+
+**报障**：用户先报「切换时先显示 00:xx 再跳到 xx:xx」（已用 `onPositionDiscontinuity` 修掉半秒那一拍），随后又报「来回切时间的数字会闪一下」并附 14 秒录屏。
+
+**怎么取证的**：录屏 1080×2376、874 帧。用 `ffmpeg` 按 10fps 抽出第二行读数的窄条（`crop=440:40:250:1392`）竖着拼成一张图，逐行读就是一条时间轴：`0:12/0:23` → `0:13/0:23` → **`0:00/0:23`（一帧）** → `0:13/0:23`。再用 30fps 复采同一个位置，确认那一帧 `0:00` 确实只存在一帧——所以是"闪"，不是"停"。
+
+**根因**：两处各自都能造出一帧 0。①`onMediaItemTransition` 里把 `positionMs` 清零（当初是为了不让新行顶着上一支的位置），清零到续播定位落地之间必然渲染出一帧 `0:00`；②`onPositionDiscontinuity` 在定位生效前会收到一次 `positionMs = 0` 的回调，直接采用就等于把 0 画上去。
+
+**改法**：让界面在换片那一刻就"知道"目标位置，而不是等播放器告诉它。宿主新增 `playerPendingResumeMs`（三处换片都写：交队列、`seekToQueueItem`、自然连播），`PlayerScreen` 收 `pendingResumeMs` 形参；`onMediaItemTransition` 直接 `positionMs = pendingResumeMs`，不再清零；`onPositionDiscontinuity` 走纯函数 `positionAfterDiscontinuity(reported, shown, sinceItemChange)`——换片 1 秒内的 0 认（那是新一支的开头），之后再来 0 视为抖动、保留原读数。
+
+**门**：`PlaybackProgressTest.aZeroRightAfterTheItemChangeIsRealButALateZeroIsJitter`（三态）、`PlayerWiringTest.theCurrentRowFollowsDiscontinuitiesInsteadOfThePoll`（源码门：必须走纯函数、不许 `positionMs = 0L`、宿主三处都写 `playerPendingResumeMs`）。反向验证：把两处都改回旧写法 → 该门红（`30 tests completed, 1 failed`）。
+
+**教训**：这类"闪一帧"的缺陷靠读代码很难确认（两处清零都各有正当理由），必须**先把录屏抽成帧、把读数排成时间轴**，才能确定它是一帧、以及是哪一帧。窄条裁剪 + 竖拼比看整屏截图有效得多。
+
+## 2026-11-09 「0:00 还是一闪」——形参被监听器捕获成首帧值
+
+上一轮已经让换片回调顶住 `pendingResumeMs`、并给 `onPositionDiscontinuity` 加了抖动判据，用户升级到 `11-09 11:14` 那版后仍报「还是闪，是 00:xx 闪到 xx:xx」。
+
+**取证**：用户给的三点回答（播放列表那一行 / 先 0:00 再跳 / 装的是 11-09 11:14）+ 一份 69 KB 运行日志。日志里 `prog:transition reason=2 … sampled=0 chosen=0` 与随后 `prog:live … => 5892 was=0` 说明：换片后进度表里那一支先是 0，一秒后才出现真实值——与"先 0:00 再跳"完全吻合。
+
+**根因（两层）**：
+1. `Player.Listener` 建在 `DisposableEffect(player)` 里，key 只有 `player`，于是 lambda 里读到的 `pendingResumeMs` 是**首帧那次组合**的值（那时还没有任何换片，恒为 0）。逻辑写得再对，走的分支永远是「目标 = 0」。
+2. 500ms 轮询是第三个写入点，从来没被守卫过；`seekTo` 经 Binder 到 `PlaybackService` 才生效，落地前 `currentPosition` 就是 0。
+
+**改法**：`positionMs` 收成**单一写入口** `applyReportedPosition(reported)`，三处都走它；判据落到纯函数 `positionAfterReport(reported, shown, pendingTarget, sinceItemChange)`；形参改经 `rememberUpdatedState` 读取，换片时写进本地 `pendingTargetMs`。顺带把「总长读不到就抹成 0」也堵掉（那是底栏 `0:12 / 0:23` 退化成 `0:12` 的来源）。
+
+**教训**：Compose 里「形参 → 长生命周期 lambda」这条链路是最容易骗过审查的坑——代码读起来完全正确，编译、单测（如果只测纯函数）也全绿，坏的只是"捕获了哪一版值"。判断依据只有一个：`DisposableEffect`/`LaunchedEffect` 的 key 里有没有这个形参；没有就必须 `rememberUpdatedState`。门里现在钉了 `latestPendingResumeMs` 这一行，反向验证（把 `latestPendingResumeMs` 换回 `pendingResumeMs`）实测红。
+
+## 2026-11-10 换片先闪 `0:00`：三次修改都是「读到了上一版」
+
+**报障**：用户三连（原话）「来回切时间的数字会闪一下」→「还是闪，是 00:xx 闪到 xx:xx。先讨论」→「还是闪，不行就用日志收集看看」。第三次不再改代码，改为只加日志（`prog:pos` / `prog:pending` / `prog:shown` 三组），出一版诊断包。
+
+**日志给出的两次实况**（OnePlus PJD110，安装 `11-10 07:02:41`）：
+
+```
+52.876 prog:pending src=seekTo index=2 ms=16374      ← 宿主打算跳到 16.374s
+52.880 prog:pos src=discontinuity reported=16374 … applied=16374
+52.881 prog:pos src=transition reported=0 pending=0 before=- applied=0   ← 目标读成了 0
+52.917 prog:pos src=discontinuity reported=16374 … applied=16374
+52.926 prog:shown idx=2 pos=0   text=0:00/0:23
+52.954 prog:shown idx=2 pos=16374 text=0:16/0:23
+```
+
+```
+56.478 prog:pending src=seekTo index=0 ms=0          ← 这一支本来就该从头播
+56.480 prog:pos src=transition reported=16374 pending=16374   ← 读到的是**上一支**的目标
+56.512 prog:shown idx=0 pos=16374 text=已看完
+56.707 prog:shown idx=0 pos=66    text=0:00/0:14
+```
+
+两次都是「换片回调读到一个过期的目标值」：一次是 0，一次是上一支的 16.374s。宿主写 state 到重组合落地有 1~4ms 的窗口（日志里 `prog:pending` 与 `prog:pos` 只差 4ms），监听器建在 `DisposableEffect(player)` 里、只在重组合时才拿到新值 —— `rememberUpdatedState` 也救不了，它同样按重组合更新。
+
+**前两次为什么没修好**：第一次只堵了 `onPositionDiscontinuity`；第二次加了宿主 `playerPendingResumeMs` 并让换片回调顶住它。两次都在改「判据」，而问题在「数据是上一版的」。这类 bug 读代码读不出来：判据正确、纯函数单测全绿、编译也过。
+
+**改法**：换片目标改由 `resumeTargetFor(mediaItem.mediaId)` 从 `playlist.items` 里那一条自己的 `progressMs`/`durationMs` 算（过同一个 `resumePositionMs`），不依赖任何宿主时序；`playerPendingResumeMs` 状态、`pendingResumeMs` 形参、三处写入整条删除。
+
+**门与反向验证**：`PlayerWiringTest.theCurrentRowFollowsDiscontinuitiesInsteadOfThePoll` 改为钉「用 `resumeTargetFor`」+「宿主那条链路不许回来」；把 `pendingTargetMs = resumeTargetFor(...)` 改回 `= 0L` → 该门实测红（`30 tests completed, 1 failed`），`cp` 还原后 `PlayerScreen.kt` md5 `6c3855f408e72fc7f1f8334d32a8834b`。
+
+**教训**：跨层传「马上要用的一个值」时，不要走 Compose 状态（它至少晚一帧）；要么写进那个对象自己（这里就是队列条目），要么从事件参数里取。
+
+## 2026-11-10 播放列表面板去掉 16dp 投影
+
+**报障**（用户原话）：「弹出播放列表开始时四周有阴影啊」。
+
+**成因**：卡片 `Modifier.shadow(elevation = 16.dp, shape, clip = false)` 是照参考实现的 `FloatingPlayerPanel` 抄的 —— 参考那张卡**直接浮在视频上、背后没有遮罩**，所以需要投影把卡片从画面里挑出来。我们 2026-11-07 起在卡片后压了 `Scrim.Modal`（0.32），底色又是 `surface@0.96` 的近不透明，投影此时只是在卡缘多一圈暗晕：开合动画里 `scaleIn(0.96f)` 会让这圈暗晕跟着缩放，开头那几帧最显眼（那时卡片还在 `fadeIn`、半透明，暗晕却已经在）。
+
+**改法**：删掉 `.shadow(...)` 与 `PlayerPanelElevation` 常量，分层交给「0.32 遮罩 + `surface@0.96` 底 + 1dp `onSurface@0.1` 描边」。出图 `player-playlist-390.png` 复核：卡缘干净，行内容与角标不受影响。
+
+**判据写进 `docs/rules-player.md`**：面板形态那一条改成「圆角 28dp、**无投影**」，并写明 🚫 不要回到 `shadow(16.dp)` 及原因。
+
+## 2026-11-10 面板分层照 Material 3 落地：容器换 `surfaceContainerLow`，投影保持 0
+
+**问题**：用户报「弹出播放列表开始时四周有阴影」，我删掉 `shadow(16.dp)` 后又反问「浮起来的层次感怎么给」。只靠自己的判断容易来回摇摆，于是先去查主流是怎么定的。
+
+**主流读数**（都是官方页面，不是博客）：
+- `m3.material.io/styles/elevation/tokens`：`Bottom sheet (modal)` 的 resting level 是 **1**，即 **1dp**；6dp 那一档是 dialog / FAB / menu 这类。规范原文一句关键：「Elevation has no shadow or value of its own by default」。
+- material-components-android `docs/components/BottomSheet.md`：sheet 的 `Color` 默认 `?attr/colorSurfaceContainerLow`、`Elevation` 默认 `1dp`。
+- androidx 的 `SheetBottomTokens`：`DockedContainerColor = ColorSchemeKeyTokens.SurfaceContainerLow`、`DockedModalContainerElevation = ElevationTokens.Level1`，同时把 `tonalElevation` 从 `BottomSheetDefaults.Elevation` 改成 **0.dp**（tone-based surface 之后，高度不再靠叠加色/投影表达）。
+- tone-based surfaces 那篇 blog 的迁移表：`Surface at elevation +1 → Surface Container Low`。也就是说「比 surface 提一档」这件事现在由**色位**表达，不由投影。
+
+**结论**：这类面板的层次 = 遮罩 + 容器色位；投影在这一档（1dp）本来就看不见，16dp 是我们从参考实现误搬过来的（那边没有遮罩）。所以不引入「晚出现的 4dp」之类自创档位，直接对齐规范。
+
+**落码**（`app/src/main/java/com/guanlan/compare/feature/player/PlayerPanel.kt`）：
+- `.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))` → `.background(MaterialTheme.colorScheme.surfaceContainerLow)`：色位照规范，且**不透明**（M3 的 sheet 是不透明的；96% 会让亮画面从卡片里透出来，观感发脏）。
+- 投影保持没有（上一条已删 `.shadow`）。
+- 1dp 描边保留：规范没要求，但亮画面 + 0.32 遮罩下这道 10% 的边能稳定住轮廓，代价接近 0。
+
+**复核**：出图 `player-playlist-390.png` 采样卡片底 `(248,242,250)`（`surfaceContainerLow` 的暖色修补后值），卡外 x=10..20 全黑、x≥30 立即到卡片底色，**没有任何渐变暗边**；行内容、对勾、进度条不受影响。全量单测 212 类 / 1464 用例 0 失败；`tools/agents_doc_check.sh` 50 项通过。
+
+**教训**：「照参考抄形态」和「按规范定档位」是两件事。形态可以抄，**档位（几 dp、哪个色位）要有出处**，否则会抄来一个参考实现本来不需要的补偿手段。
+
+## 2026-11-10 面板进场改「从下往上滑 + 弹簧」：不丝滑的两个来源
+
+**报障原话**：「弹出动画不丝滑啊」。先做了 5 个方案的可交互对比稿（`mockups/player-panel-motion.html`，未入库），用户选定 **B 弹簧**。
+
+**两个来源，各自都够呛**：
+
+1. **缩放中心错了。** `scaleIn(initialScale = 0.96f)` 的 `transformOrigin` 默认是 `TransformOrigin.Center`。这张卡片 `align(Alignment.BottomCenter)`、底边贴着屏幕边距——绕中心缩放意味着**底边往下跑出屏幕、上边往上抬**，看起来是「从卡片里面胀出来」，而不是「从下面升起来」。
+2. **透明度与位移不在同一条时钟上。** `fadeIn()` 与 `scaleIn()` 各自带默认 spec（一个 tween、一个 spring），不保证同时结束；过渡中段整张卡处于半透明，文字边缘跟着动，就是「糊」。
+
+**落码**：`slideInVertically(spring(0.6f, StiffnessMediumLow), { it / 13 }) + fadeIn(tween(80))`，退场 `slideOutVertically(tween(240, FastOutLinearInEasing), { it / 15 }) + fadeOut(tween(240))`，遮罩 `tween(200)`。位移量用「卡片高 / 13」「/ 15」表达，这样卡片按行数长高时位移跟着变，不用另写一套 dp。
+
+**门**：`PlayerWiringTest.thePanelSlidesUpInsteadOfZoomingFromTheCenter` —— 这类退化编译得过、静态截图也看不出（渲染的是最终帧），只能钉源码：必须有 `slideInVertically`/`spring`，**不得出现 `scaleIn(`/`scaleOut(`**，并且 `fadeIn` 要带独立的 `tween(PlayerPanelFadeInMs)`。
+
+**顺带的教训**：做对比稿时 `@keyframes` 的 100% 帧只写了 `transform` 没写 `opacity`，CSS 会回落到元素的**基础值**（`.panel-wrap { opacity: 0 }`），于是「弹出来一下又消失」——这条被用户当场抓到。凡是「结束态要保住」的属性，每个关键帧都得写死，不能指望回落。
+
+## 2026-11-10 下拉菜单「影子先立起来」：整层 alpha 淡入被撤掉（新甲）
+
+**报障链路**：用户先问「下拉菜单是不是阴影后置啊？看着不舒服」，我按静止态的颜色与投影找层次（容器 `#EBEBF3` 压在更近的 `#E5E5ED` 之上，主题 warm 处理又只留 6~12/255 的差），没能对上他的感觉；他补了一句「我是指弹出和关闭弹窗的阴影的变化」，并附了第二次录屏 —— 这才指向动画过程。
+
+**逐帧取证**（`ffmpeg -vf "fps=30"` 抽 153 帧，对列 x=700 采样）：卡片填充 `247 → 246(f16) → 242(f17) → 239(f18) → 236(f19-20) → 235(f21+)`，只爬 12/255 却要 ~200ms；开场第 16–17 帧是「文字与一圈阴影已经在、卡片填充还接近页面色」，关闭时完全反向。也就是用户说的「阴影后置」——影子先成形，卡片后长出来。
+
+**根因**：`graphicsLayer { alpha = alpha }` 套在**整个** Popup 内容外。填充对比度只有 12/255，淡到 0.6 就看不出来；而投影是往暗方向叠、同样的 alpha 下先被眼睛读到。再叠一层：`Surface(shadowElevation = 3dp)` 挂在高度从 0 长到全高的节点上，影的轮廓每帧按当前尺寸重算，所以 0~60% 几乎无影、落定那一帧才长满 —— 这一步是用户看到的「落定后再出投影」。
+
+**为什么没走「卡片恒全高 + 位移 + 父级裁剪」**：影子必然与宿主同形状，裁掉半张卡影子也只剩一半；把影放到裁剪层外又变成「整张纸的影配半张纸的卡」，正是原报障。掉头改成「新甲」：去掉整层淡入，卡片第一帧即实色，影跟着卡片连续生长。
+
+**落码**：`AppDropdownMenu.kt` 的 `graphicsLayer` 只剩位移（`DROP` 的 `translationY`、`SLIDE` 的 `translationX`）；`alpha` 动画保留，但只作 `MenuEffect.FADE` 的 `contentAlpha`（不是死代码）。门 `HomeShellWiringTest.dropdownMenusKeepAScreenEdgeMarginOnlyWhenNeeded` 加了反向断言 `!shared.contains("this.alpha = alpha")`。
+
+**教训**：低对比度的底色上，**透明度的优先级高于亮度**——半透明最先被读出来的是「更暗的那部分」（投影），不是「和背景几乎同色的那部分」（卡片底）。这类问题在静止态截图上完全看不出来，必须逐帧采样。
+
+**补丁（同日，用户「收起按以前的来」）**：整层淡入撤掉之后，**收回**也一并变成纯收缩——实色卡片一路缩到只剩一条 6px 的边，逐帧量到约 8 帧（≈270ms）可见；旧包带淡出时 3 帧（≈100ms）就看不到了。用户的判断是收回太拖，于是把两头拆开：`layerAlpha` 用 `transitionSpec = { if (targetState) snap() else exitSpec }` —— **展开 snap、收回淡出**。这也解释了之前那个反直觉读数：旧包「打开只用 4 帧」，其实是因为前段被淡入藏掉了，卡片的几何高度一直是 ~10 帧。教训：**单独改一条通道（透明度）会同时改变另一条通道（尺寸）的可见时长**，收与开要分开定。
