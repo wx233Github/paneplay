@@ -43,8 +43,16 @@ class ScrimWiringTest {
     fun panelsSetWindowDimExplicitly() {
         val src = strip(File("src/main/java/com/guanlan/compare/ui/glass/BottomPanel.kt").readText())
         assertTrue(
-            "面板必须显式设 dim（DialogProperties 没有 dim 参数，不设就吃系统默认 0.6）",
-            src.contains("setDimAmount(com.guanlan.compare.ui.theme.Scrim.Modal)"),
+            "面板的 dim 必须是形参、默认值取 Scrim.Modal（DialogProperties 没有 dim 参数，不设就吃系统默认 0.6）",
+            src.contains("dim: Float = Scrim.Modal"),
+        )
+        assertTrue(
+            "dim 要真的落到窗口上，且夹在 0..1",
+            src.contains("setDimAmount(dim.coerceIn(0f, 1f))"),
+        )
+        assertTrue(
+            "dim = 0f 时必须连 FLAG_DIM_BEHIND 一起摘（只设 0f 而留着 flag，某些版本仍压一层）",
+            src.contains("clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)"),
         )
         assertTrue(
             "「点面板外关闭」的透明点击层必须保留（它跟遮罩强度无关）",

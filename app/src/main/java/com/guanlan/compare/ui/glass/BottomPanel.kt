@@ -1,5 +1,6 @@
 package com.guanlan.compare.ui.glass
 
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,17 +41,21 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import com.guanlan.compare.ui.theme.Scrim
 
 /**
- * 浮起的面板卡片（「显示方式 / 视频信息」这两个面板的唯一外壳）。
+ * 浮起的面板卡片（「显示方式 / 视频信息 / 顶栏玻璃调参」这几个面板的唯一外壳）。
  *
- * 形态是**四周留白的独立卡片**，不是贴屏幕下沿的"托底窗"：真机对照图里参考实现的面板
+ * 默认形态是**四周留白的独立卡片**，不是贴屏幕下沿的"托底窗"：真机对照图里参考实现的面板
  * 下沿离屏幕底还有一段距离、四角全圆、左右也不贴边（`FloatingPlayerPanel` 默认就是留边居中式的定位）。
+ * 例外是 [bottomAligned] = true 的贴底档（给「要边看顶栏边调」的调参面板用）。
  *
  * ## 为什么不用 `ModalBottomSheet`
  * M3 那个把「内容滚动」和「面板位置」联动在一起：内容一滚，整块面板跟着上下跑、还能往下拽关掉。
@@ -79,6 +86,20 @@ internal fun BottomPanel(
      * 「内容全都显示完了、下面那截空白照样能滚」（用户报障）。
      */
     maxHeight: Dp? = null,
+    /**
+     * 遮罩强度；0f = **不要暗压**（要一边看底下的内容一边调参数的面板用）。
+     *
+     * `DialogProperties` 没有 dim 参数，只能落到 window：不设就吃系统默认
+     * `android:backgroundDimAmount = 0.6`（真机截图实测 0.59）。取 0f 时**连窗口级的
+     * `FLAG_DIM_BEHIND` 一起摘掉** —— 只 `setDimAmount(0f)` 而留着 flag，某些版本上仍会压一层。
+     */
+    dim: Float = Scrim.Modal,
+    /**
+     * `true` = 面板贴屏幕底（离底 16dp + 导航栏留位），`false` = 竖直居中。
+     *
+     * 贴底档给「边看顶栏边调」的面板用：居中的对话框正好盖住顶栏，用户没法对着顶栏拖滑杆。
+     */
+    bottomAligned: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(enabled = true) { onDismiss() }
@@ -97,16 +118,26 @@ internal fun BottomPanel(
     ) {
         // 面板遮罩强度：`DialogProperties` 没有 dim 参数，必须落到 window。
         // 不设就是系统默认 `android:backgroundDimAmount = 0.6`（真机截图实测 0.59），
-        // 与预测返回的层间压暗不一致；统一取 `Scrim.Modal`（0.32，对齐 Material 3 scrim）。
+        // 与预测返回的层间压暗不一致；默认统一取 `Scrim.Modal`（0.32，对齐 Material 3 scrim）。
         // 只改遮罩强度，**不要**动下面那层「点外面关闭」的透明点击区（它跟 dim 无关）。
-        val panelView = androidx.compose.ui.platform.LocalView.current
-        androidx.compose.runtime.SideEffect {
-            (panelView.parent as? androidx.compose.ui.window.DialogWindowProvider)
-                ?.window?.setDimAmount(com.guanlan.compare.ui.theme.Scrim.Modal)
+        val panelView = LocalView.current
+        SideEffect {
+            val window = (panelView.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            if (dim > 0f) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                window.setDimAmount(dim.coerceIn(0f, 1f))
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                window.setDimAmount(0f)
+            }
         }
-        // 居中浮起（照 Muiix `WindowDialog` 的口径：`DialogContentLayout` + `outsideMargin`
-        // 四边留白 + `maxWidth` 上限 + `cornerRadius` 全圆角）。**不是贴屏幕下沿的托底窗**。
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        // 默认居中浮起（照 Muiix `WindowDialog` 的口径：`DialogContentLayout` + `outsideMargin`
+        // 四边留白 + `maxWidth` 上限 + `cornerRadius` 全圆角）。**默认不是贴屏幕下沿的托底窗**；
+        // 贴底档只给调参面板（居中正好盖住顶栏）。
+        Box(
+            Modifier.fillMaxSize(),
+            contentAlignment = if (bottomAligned) Alignment.BottomCenter else Alignment.Center,
+        ) {
             // 点面板外的空白关闭（吃掉点击、不留涟漪）
             Box(
                 Modifier
@@ -129,6 +160,8 @@ internal fun BottomPanel(
                     // 「屏宽 − 2 × 16dp」（跟屏幕走），写死 520 会在宽屏上再砍一刀，
                     // 那正是「两边间距显得大」的来源（用户报障）。
                     .padding(16.dp)
+                    // 贴底档：卡片下沿要离系统手势区/导航栏一段，否则最后一行压在手势条上
+                    .then(if (bottomAligned) Modifier.navigationBarsPadding() else Modifier)
                     .fillMaxWidth()
                     .then(
                         if (fixedHeight != null) {

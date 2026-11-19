@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,20 +23,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.guanlan.compare.ui.gesture.blockPointerFallThrough
 import java.util.concurrent.CancellationException
 
-/**
- * 本页与「返回」的关系，决定宿主怎么接管返回、退场怎么画。
- *
- * - [Stacked] 压层级页（全部会话 / 收藏夹 / 显示范围 / 设置二级页）：返回 = 退回上一层，
- *   所以宿主注册返回处理器（开「返回预测」时跟手）；被外部置空时播**页面过渡**（滑 1/14 + 淡）。
- * - [Destination] 底栏目的地（设置首页）：与 tab 平级，**返回 = 退出应用到桌面**（系统预览
- *   「窗口缩回」）。所以宿主**不注册任何返回处理器**——注册了就得给出一份与提交结果一致的
- *   跟手预览，而这里的结果是退出应用，预览却只能露出下面的 tab 内容，两者不一致
- *   （Android 明确反对）。进出都是整屏滑、底页不淡化（淡化会透出窗口底色，读成幽灵/发白）。
- */
-enum class PredictivePageKind {
-    Stacked,
-    Destination,
-}
 
 /**
  * [PredictivePageBackHost] 的进度与句柄。
@@ -46,6 +33,14 @@ enum class PredictivePageKind {
 class PredictivePageBackHostState internal constructor() {
     /** 离场进度：0 = 就位，1 = 完全在右缘之外。 */
     internal val progress = mutableFloatStateOf(1f)
+
+    /**
+     * 供**同进度的兄弟层**（底栏）读取：0 = 页面就位（挡住了底栏该在的位置），1 = 页面已完全离场。
+     *
+     * 只在 `graphicsLayer` / `drawWithContent` 这类**绘制期**读，不要在组合期读（理由见类注释：
+     * 组合期读会让底页每帧重组）。写成函数而不是公开属性，是为了让「这是给绘制层用的」一眼可见。
+     */
+    internal fun progressForSibling(): Float = progress.floatValue
 
     /** 提交段补完量：只服务底页压暗的收尾（与 [PredictiveBackMotion.mergedProgress] 同语义）。 */
     internal val fling = mutableFloatStateOf(0f)
@@ -133,8 +128,6 @@ fun PredictivePageBackHost(
      * 出图/像素门也用它把进度直接摆到中段，不受进场动画干扰。
      */
     animateEntry: Boolean = true,
-    /** 本页与「返回」的关系：压层级页 or 底栏目的地（见 [PredictivePageKind]）。 */
-    kind: PredictivePageKind = PredictivePageKind.Stacked,
     /** 诊断日志里的层名（真机上用它对齐 begin/commit/end 三行读数）。 */
     name: String,
     state: PredictivePageBackHostState = rememberPredictivePageBackHostState(),
@@ -142,8 +135,6 @@ fun PredictivePageBackHost(
     val currentDismiss by rememberUpdatedState(onDismiss)
     val stillActive by rememberUpdatedState(active)
     val deviceCornerDp = rememberDeviceCornerRadiusDp()
-    // 底栏目的地不接管返回（返回交给系统 = 退出应用回桌面，系统自己播「窗口缩回」预览）
-    val consumesBack = kind == PredictivePageKind.Stacked
 
     // 激活代次：每次「本页成为页面」+1，用它把下面两个返回处理器重建成一组新的（见文件末尾说明）。
     var activationEpoch by remember { mutableIntStateOf(0) }
@@ -160,15 +151,7 @@ fun PredictivePageBackHost(
             if (animateEntry) {
                 state.progress.floatValue = 1f
                 state.entering = true
-                // 底栏目的地：220ms + `cubic-bezier(.4,0,.2,1)`，与底栏 tab 切换同一套；
-                // 压层级页：默认的进场时长与曲线（补位 + 压暗那条路）。
-                settle(
-                    state,
-                    target = 0f,
-                    entering = true,
-                    durationMs = if (consumesBack) null else com.guanlan.compare.ui.theme.DestinationSlideDurationMs.toLong(),
-                    interpolator = if (consumesBack) null else PredictiveBackMotion.destinationInterpolator(),
-                ) { state.entering = false }
+                settle(state, target = 0f, entering = true) { state.entering = false }
             } else {
                 state.progress.floatValue = 0f
                 state.entering = false
@@ -181,23 +164,10 @@ fun PredictivePageBackHost(
                 state.shown = false
                 state.fling.floatValue = 0f
             } else {
-                // 退场两条路：
-                // · 压层级页 → 页面过渡：滑 1/14 屏宽 + 淡（底页也在同一拍离开，补位/压暗没有意义）；
-                // · 底栏目的地 → 与进场对称的整屏滑出（底页同拍整屏左推），
-                //   且**不淡化不压暗**：半透明会透出窗口底色，真机上读成幽灵/发白（用户 2026-11-01 报障）。
-                //   时长与曲线取 `DestinationSlideDurationMs` / `destinationInterpolator()`，
-                //   与底栏 tab 切换是同一个规格（用户要求「tab 与设置完全同一套」）。
+                // 退场只有一条路：页面过渡（滑 1/14 屏宽 + 淡），底页也在同一拍离开，
+                // 补位/压暗没有意义（2026-11-15 起「整屏横移」那套已随设置并入内容区目的地一起撤除）。
                 state.exiting = true
-                settle(
-                    state,
-                    target = 1f,
-                    durationMs = if (consumesBack) {
-                        PredictiveBackMotion.PAGE_TRANSITION_MS
-                    } else {
-                        com.guanlan.compare.ui.theme.DestinationSlideDurationMs.toLong()
-                    },
-                    interpolator = if (consumesBack) null else PredictiveBackMotion.destinationInterpolator(),
-                ) {
+                settle(state, target = 1f, durationMs = PredictiveBackMotion.PAGE_TRANSITION_MS) {
                     state.exiting = false
                     state.shown = false
                     state.fling.floatValue = 0f
@@ -225,30 +195,14 @@ fun PredictivePageBackHost(
                     state.progress.floatValue,
                     state.fling.floatValue,
                 )
-                if (consumesBack && state.shown && !state.entering && !state.exiting && p > 0f) {
+                if (state.shown && !state.entering && !state.exiting && p > 0f) {
                     // 压层级页：底页只补位一小段（前景整屏滑，底页跟着退一点，读成纵深）
                     val fg = PredictiveBackMotion.foregroundShiftPx(p, size.width)
                     translationX = PredictiveBackMotion.backgroundShiftPx(fg, size.width)
                     alpha = 1f
-                } else if (!consumesBack) {
-                    // 底栏目的地（设置首页）：前景与底页像一张横条上**相邻的两页**一起平移 ——
-                    // 前景在 `+p·宽`、底页在 `(p−1)·宽`，两者永远正好差一屏（底页在前景左边一格）。
-                    // 进场 p:1→0 = 整条左移一屏（设置页从右滑入、首页整屏左推出）；
-                    // 退场 p:0→1 = 整条右移一屏（设置页滑出、首页整屏滑回）。
-                    //（用户 2026-11-01：「新页整屏滑入，旧页整屏向左推出，不淡不压暗」）。
-                    // 不许写成 `-p·宽`：那样两层同时朝屏幕外飞，进场时底页已在 −宽、前景在 +宽，
-                    // 中间露出 (2p−1) 屏宽的窗口白底 —— 真机 2026-11-01 量到入场首帧 87% 列纯白，
-                    // 用户报「tab 切到设置页动画和其他页不一致」（门 `destinationKeepsTheBackdropAdjacent`）。
-                    // 不淡化：半透明底页会透出窗口底色，真机上读成幽灵/发白。
-                    // 只在 `shown` 期间横移：宿主闲置时 `progress` 停在 1，无条件算会把底页推出屏外
-                    // —— 「除了设置页，其它页全空白」（2026-11-01 真机报障，
-                    // 门 `inactiveDestinationLeavesTheBackdropInPlace` 钉住）。
-                    translationX = if (state.shown) (p - 1f) * size.width else 0f
-                    alpha = 1f
                 } else {
                     translationX = 0f
                     // 进场段底页淡出（参考实现「新页滑入、旧页 fadeOut」）；手势段保持 1，压暗交给 scrim。
-                    // 只对 Stacked 生效：Destination 走上面那条整屏横移，底页不该"化掉"。
                     alpha = if (state.shown && state.entering) p else 1f
                 }
             },
@@ -276,21 +230,18 @@ fun PredictivePageBackHost(
                 // 地方（标题行右侧、列表下方空白）点下去会穿给同一父容器里下层的 tab 内容
                 // —— 在设置页空白处一点就打开了下面的视频（两层同时在场的老坑，
                 // 见 ui/gesture/PointerFallThrough.kt 的注释）。收口在宿主一次覆盖四个页面。
-                Modifier.fillMaxSize().blockPointerFallThrough().graphicsLayer {
+                Modifier
+                    .fillMaxSize()
+                    .blockPointerFallThrough()
+                    .graphicsLayer {
                     val p = PredictiveBackMotion.mergedProgress(
                         state.progress.floatValue,
                         state.fling.floatValue,
                     )
                     if (state.exiting) {
-                        if (consumesBack) {
-                            // 页面过渡（外部置空）：滑 1/14 屏宽 + 淡，与底栏切页同族
-                            translationX = p * size.width / 14f
-                            alpha = 1f - p
-                        } else {
-                            // 底栏目的地：与进场对称的整屏滑出，不淡化
-                            translationX = p * size.width
-                            alpha = 1f
-                        }
+                        // 页面过渡（外部置空）：滑 1/14 屏宽 + 淡，与底栏切页同族
+                        translationX = p * size.width / 14f
+                        alpha = 1f - p
                     } else if (state.entering) {
                         // 进场一律整屏滑（没有"轻过渡"这种第二形态：那套 1/14 加淡读成「几乎没动」）
                         translationX = p * size.width
@@ -333,10 +284,9 @@ fun PredictivePageBackHost(
     // 只在 active 变真时 +1：active 变假时不重建，守住「常驻组合、只翻 enabled」纪律
     // （条件组合会在手势协程没跑完时 removeCallback，见 `MainActivity.kt` 里 7edecb2 的注释）。
     key(activationEpoch) {
-        // `consumesBack = false`（底栏目的地）时两条都置灰：返回交给系统（退出应用回桌面，
-        // 系统播自己的「窗口缩回」预览，与结果一致）。 仍然**注册但不启用**，不要写成条件组合：
+        // 仍然**注册但不启用**（`active` 为假时置灰），不要写成条件组合：
         // 条件组合会在手势协程没跑完时 removeCallback，平台侧接管状态悬空（Activity 层踩过，7edecb2）。
-        PredictiveBackHandler(enabled = active && consumesBack && predictiveEnabled) { events ->
+        PredictiveBackHandler(enabled = active && predictiveEnabled) { events ->
             if (state.commitAnimating) {
                 // 连按两次返回的意图是退两层，不是取消上一层
                 events.collect { }
@@ -366,7 +316,7 @@ fun PredictivePageBackHost(
         }
         // 非预测返回这条路也要留一行读数：真机上「返回打给了谁」只能靠它
         // （日志开关在设置 → 诊断；预测返回那条路另有 begin/commit 两行）。
-        BackHandler(enabled = active && consumesBack && !predictiveEnabled) {
+        BackHandler(enabled = active && !predictiveEnabled) {
             com.guanlan.compare.diagnostics.RuntimeLog.log("back:$name plain")
             currentDismiss()
         }
@@ -439,3 +389,4 @@ private fun settle(
 }
 
 private val Float.dp get() = androidx.compose.ui.unit.Dp(this)
+

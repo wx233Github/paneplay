@@ -30,6 +30,25 @@ class BottomBarHeightTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /**
+     * 悬浮胶囊的视觉带必须与停靠档同重：胶囊 64dp + 上下各 8dp 外间距 = 80dp。
+     *
+     * 挡的是两态：①把 [CapsuleBarHeight] 改回 [BottomBarHeight]（80dp）—— 胶囊又胖又占地方，
+     * 正是用户 2026-11-11 报的「上下间距太大、观感偏肥大」；②只降胶囊、不降外间距（或反之）——
+     * 视觉带变成 72/96dp，与 MD3 档切换时整块内容上下跳。
+     */
+    @Test
+    fun theCapsuleDockMatchesTheDockedBarAsAVisualBand() {
+        val margin = 8f
+        assertEquals("胶囊自身高度", 64f, CapsuleBarHeight.value, 0.5f)
+        assertEquals(
+            "胶囊 + 上下外间距 = 停靠档高度（否则换档时内容会跳 ${BottomBarHeight.value - CapsuleBarHeight.value - margin * 2}dp）",
+            BottomBarHeight.value,
+            CapsuleBarHeight.value + margin * 2,
+            0.5f,
+        )
+    }
+
     @Test
     fun bottomBarHeightMatchesTheMd3NavigationBar() {
         var measuredPx = 0

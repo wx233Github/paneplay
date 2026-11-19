@@ -102,24 +102,33 @@ class SettingsPersistenceWiringTest {
     }
 
     /**
-     * 隐藏目录的**两个**开关都是开关、且默认态一致为「关」——但含义相反，别读错：
-     * `indexHidden` 关 = 不索引 `.` 开头的目录；`ignoreNoMedia` 关 = **不忽略** `.nomedia` 目录。
+     * 隐藏目录的**两个**开关的默认态。2026-11-17 用户反转了第一条的语义，两者不再「同为关」：
+     * - 「隐藏文件/目录」界面默认**关**，对应数据层 `indexHidden` 缺省 **true（包含隐藏项）**；
+     * - 「忽略 .nomedia」缺省 **false = 不忽略**（对齐 only_player）。
      *
      * 默认值在 `LibraryUiPreferences` 里，而界面文案承诺了默认态 —— 两处不一致时用户第一眼
      * 看到的就是错的状态（且这两项都会改变文件系统扫描的范围）。
      */
     @Test
-    fun hiddenFolderIndexingSwitchesBothDefaultToOff() {
+    fun hiddenFolderIndexingSwitchesDefaultsArePinned() {
         val prefs = File("src/main/java/com/guanlan/compare/feature/home/LibraryViewState.kt").readText()
         assertTrue(
-            "「隐藏文件/目录」必须默认关（缺省值就在 `indexHidden()` 的 getBoolean 第二参数）",
-            prefs.contains("getBoolean(KEY_INDEX_HIDDEN, false)"),
+            "「隐藏文件/目录」数据层必须缺省 true = 默认显示隐藏项" +
+                "（界面 `checked = !indexHidden` 才是关，缺省值就在 getBoolean 第二参数）",
+            prefs.contains("getBoolean(KEY_INDEX_HIDDEN, true)"),
         )
         assertTrue("设置项要能真的改到它（写入口）", prefs.contains("putBoolean(KEY_INDEX_HIDDEN"))
         assertTrue(
-            "「忽略 .nomedia」也必须默认关 —— 它的含义是**默认不忽略**（对齐 only_player）",
+            "「忽略 .nomedia」缺省 false —— 它的含义是**默认不忽略**（对齐 only_player）",
             prefs.contains("getBoolean(KEY_IGNORE_NOMEDIA, false)"),
         )
         assertTrue("设置项要能真的改到它（写入口）", prefs.contains("putBoolean(KEY_IGNORE_NOMEDIA"))
+        // 语义反转还要求界面那一侧真的取反：只改数据层缺省而不改 `checked`，
+        // 开关会显示成「默认已隐藏」，与用户要求正好相反。
+        val library = File("src/main/java/com/guanlan/compare/feature/home/VideoLibraryTab.kt").readText()
+        assertTrue(
+            "菜单里的开关必须按取反显示（checked = !state.indexHidden），否则默认态是反的",
+            library.contains("Switch(checked = !state.indexHidden, onCheckedChange = null)"),
+        )
     }
 }

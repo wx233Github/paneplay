@@ -2,6 +2,7 @@ package com.guanlan.compare.ui.glass
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import com.kyant.backdrop.Backdrop
@@ -9,8 +10,11 @@ import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 
 /*
@@ -92,20 +96,77 @@ internal fun Modifier.paneGlassRecorder(enabled: Boolean, backdrop: LayerBackdro
  *
  * `lens()` 的 band/amount 在默认档与毛玻璃档都必须为 0：库在两者任一 ≤ 0 时直接 return，
  * 正好表达「这一档不折射」。
+ *
+ * `shape` 只收 [CornerBasedShape]：库的折射只支持圆角矩形，传 `RectangleShape` 会在
+ * **挂载时**抛 `UnsupportedOperationException: Only RoundedRectangularShape or CornerBasedShape
+ * is supported in lens effects`（2026-11-12 真机启动即崩的根因）。用类型收窄而不是门，
+ * 因为这条约束编译器就能守：要直角就传 `RoundedCornerShape(0.dp)`。
  */
 internal fun Modifier.glassSurface(
     spec: GlassSpec,
     backdrop: Backdrop,
-    shape: Shape,
+    shape: CornerBasedShape,
     surfaceColor: Color,
+    /**
+     * 是否画投影。**通栏页头必须传 `false`**：投影在页头下沿会形成一条硬边，
+     * 看上去就是一道「分隔线」—— 而 2026-11-12 用户选的是 B（页头不加任何线/影）。
+     */
+    drawShadow: Boolean = true,
+    /**
+     * 模糊后的饱和度。`null` = 走库的 [vibrancy]（既有的三处调用保持原观感）；
+     * 传 0~2 之间的值时改用 [colorControls] 压饱和 —— 顶栏要的是「近灰的雾面」，
+     * 而 `vibrancy()` 是**提**饱和，方向相反（2026-11-15 与 InstallerX-Revived 的截图对比：
+     * 条带平均饱和度 我们 13.2 / 对方 1.0）。
+     *
+     * 2026-11-16 起走 `colorControls` 而不是 `ColorMatrix.setToSaturation`：反编译确认其形参就是
+     * `(brightness, contrast, saturation)`，同一个 effect 能顺带把亮度与对比也带上，不必叠两个 colorFilter。
+     */
+    saturation: Float? = null,
+    /**
+     * 模糊后的亮度偏移与对比（默认 0 / 1 = 不改）。三个一起走库的 `colorControls(brightness, contrast, saturation)`
+     * —— 反编译确认的形参顺序就是这三个，`translation = (brightness + 0.5 - 0.5 × contrast) × 255`，
+     * 故「0 / 1 / 1」是恒等变换。只在顶栏这一处传非默认值，其余三处调用保持 [vibrancy] 的原观感。
+     */
+    brightness: Float = 0f,
+    contrast: Float = 1f,
+    /** 折射强度（dp）。`null` = 走 [GlassSpec.amount]（`band × 2` 的库约定）；顶栏要单独调故可覆盖。 */
+    lensAmount: Dp? = null,
+    /**
+     * 顶部内高光不透明度与内暗边不透明度。**`null` = 走库默认；0 = 真不画。**
+     * 顶栏是横贯全宽的直边，没有圆角去表达厚度，只有这两条线能让它读成一块玻璃而不是一块半透明色块。
+     *
+     * ⚠ 为什么是 `Float?` 而不是 `Float = 0f`：此前实现是 `if (x <= 0f) Xxx.Default else Xxx.Default.copy(alpha = x)`，
+     * 即**传 0 等于用库默认值**。而库的默认值不是零（`Highlight.Default` alpha 1.0、
+     * `InnerShadow.Default` **radius 24dp**、Black alpha 0.15）→ 调参面板写「0% = 不画」、实际画得更重；
+     * 内阴影从四边内压 24dp，在通栏页头的底沿就是一条黑边，正是用户报的「顶栏有下分割线」。
+     * 又不能直接把默认值改成 0：胶囊栏与滑块外壳三处调用依赖库默认值才有的亮边/内影（真机验证过的观感）。
+     * 故用 `null` 表达「没指定，走库默认」，`0f` 表达「明确不画」，两者分开。
+     */
+    rimAlpha: Float? = null,
+    innerShadowAlpha: Float? = null,
 ): Modifier = this.drawBackdrop(
     backdrop = backdrop,
     shape = { shape },
     effects = {
-        vibrancy()
+        if (saturation == null && brightness == 0f && contrast == 1f) {
+            vibrancy()
+        } else {
+            colorControls(brightness, contrast, saturation ?: 1f)
+        }
         blur(spec.blur.toPx())
-        lens(spec.band.toPx(), spec.amount.toPx())
+        lens(spec.band.toPx(), (lensAmount ?: spec.amount).toPx())
     },
-    shadow = { GlassShadow },
+    // `null` = 没指定 → 库默认（胶囊/滑块外壳依赖它）；`0f` = 明确不画（顶栏调参面板的 0%）。
+    highlight = {
+        if (rimAlpha == null) Highlight.Default else Highlight.Default.copy(alpha = rimAlpha.coerceIn(0f, 1f))
+    },
+    shadow = { if (drawShadow) GlassShadow else Shadow(alpha = 0f) },
+    innerShadow = {
+        if (innerShadowAlpha == null) {
+            InnerShadow.Default
+        } else {
+            InnerShadow.Default.copy(alpha = innerShadowAlpha.coerceIn(0f, 1f))
+        }
+    },
     onDrawSurface = { drawRect(surfaceColor.copy(alpha = spec.surfaceAlpha)) },
 )

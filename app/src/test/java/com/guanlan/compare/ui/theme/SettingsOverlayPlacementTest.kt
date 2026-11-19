@@ -1,19 +1,19 @@
 package com.guanlan.compare.ui.theme
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * 设置页**摆放位置**门（源码级）。
  *
- * 真机报障「设置页无法从项目页进入、从播放页可以」的根因：覆盖层被写进了
- * `if (selectedUris.size >= 2 && appDestination != PROJECTS) { CompareScreen(...) }` 块**内部**，
+ * 真机报障「设置页无法从项目页进入、从播放页可以」的根因：覆盖层被写进了页面级条件**内部**，
  * 项目库页该条件为假 → 覆盖层压根不在页面树里 → 点设置键把开关置 true 也没人渲染。
- * 编译期完全发现不了（作用域合法、参数齐全）。
  *
- * 2026-10-28 起设置页住在**首页外壳的常驻容器栈**里（`HomeScreen`，`settingsContent` 只此一处），
- * 不再由 `MainActivity` 在页面级条件后面直接渲染 —— 本门判「它落在常驻栈里、且是整窗 Surface」，
+ * 2026-11-15 起设置页是**首页内容区的一个目的地**（`HomeDestination.SETTINGS`），与三个 tab 平级、
+ * 走同一台 `AnimatedContent`，不再是一条压在首页之上的宿主页。本门钉住这三件事：
+ * 它只在常驻外壳里渲染、它只有一份整窗（另一份只能是 0 尺寸预热）、返回语义是回原 tab。
  * 行为面由 `HomeSettingsEntryTest`（真实点击项目库页的设置入口）守。
  */
 class SettingsOverlayPlacementTest {
@@ -24,32 +24,32 @@ class SettingsOverlayPlacementTest {
     @Test
     fun settingsPageLivesInTheAlwaysComposedShell() {
         val src = home
-        val hostLine = src.indexOf("name = \"settings\"")
-        assertTrue("HomeScreen 里找不到设置页的宿主页（name = \"settings\"）", hostLine > 0)
-
-        // ① 设置页必须落在「收藏夹」宿主的**底页**里（= 容器栈的常驻层，宿主不激活时也组合）
         assertTrue(
-            "设置页必须在容器栈的底页里（早于收藏夹宿主的前景层）",
-            src.indexOf("name = \"favorite-folder\"") in 1 until hostLine,
+            "设置必须是内容区的一个目的地（不是压在首页之上的宿主页）",
+            src.contains("HomeDestination.SETTINGS -> Surface(") &&
+                !src.contains("name = \"settings\""),
         )
-        // ② settingsContent 只许一处，且在该层内
+        // 目的地由 `settingsOpen` 推导：外壳无条件组合，设置页只在目的地等于它时才画 ——
+        // 因此它不可能因为某个页面级条件为假而"根本不在树里"（真机报障的那个形态）。
         assertTrue(
-            "settingsContent 只许渲染一处，且在设置页整窗 Surface 里",
-            src.split("settingsContent(").size - 1 == 1 &&
-                src.indexOf("settingsContent(snackbarHostState)") > hostLine,
+            "目的地必须由 settingsOpen 推导（外壳无条件在场，页面级条件管不到它）",
+            src.contains("val destination = if (settingsOpen) HomeDestination.SETTINGS else HomeDestination.of(activeTab)"),
         )
-        // ③ 该层必须夹在宿主的 `backdrop = {` 与它的 `content = {` 之间（= 常驻底页，
-        //    不是某个条件/分支里的兄弟节点）。结构比"有没有 id"更难被误判：宿主不激活时
-        //    backdrop 照常组合，页面不会因为开关为假而从树里消失（真机报障的形态）。
-        val firstContent = src.indexOf("content = { closeAnimated ->")
+        // 两处：① 目的地分支里那份整窗；② 0 尺寸的空闲预热副本（组合一帧即撤）
         assertTrue(
-            "设置页必须是容器的常驻底页（应夹在 backdrop 与 content 之间）",
-            firstContent > hostLine && hostLine > src.indexOf("backdrop = {"),
+            "settingsContent 只许两处（整窗目的地 + 0 尺寸预热）",
+            src.split("settingsContent(").size - 1 == 2 &&
+                src.contains("Box(Modifier.size(0.dp)) { settingsContent("),
         )
-        // ④ 它是**底栏目的地**而不是压出来的层级页：整屏滑、不接管返回（返回仍回桌面）
         assertTrue(
-            "设置页必须声明 kind = PredictivePageKind.Destination",
-            src.contains("kind = PredictivePageKind.Destination"),
+            "设置是内容区里的一项，**不许**自己拦返回：停在分组列表按返回要交给系统（回桌面、播 back-to-home 动画）。" +
+                "真机 2026-10-28 报过「设置首页无法直接返回桌面」——病根就是这里多了一枚 BackHandler(settingsOpen)",
+            !src.contains("BackHandler(enabled = settingsOpen)") &&
+                !src.contains("switchTab(settingsBackTab)"),
+        )
+        assertFalse(
+            "不许再用「底栏目的地」那套宿主 kind 来画设置（它已随宿主页一起撤除）",
+            src.contains("PredictivePageKind.Destination"),
         )
     }
 

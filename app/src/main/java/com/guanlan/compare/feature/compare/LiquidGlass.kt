@@ -2,6 +2,7 @@ package com.guanlan.compare.feature.compare
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -20,6 +21,7 @@ import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.ui.glass.GlassShadow
 import com.guanlan.compare.ui.glass.GlassSpec
 import com.guanlan.compare.ui.glass.GlassSurfaceAlpha
+import com.guanlan.compare.ui.glass.paneGlassRecorder
 import com.guanlan.compare.ui.glass.glassSurface
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -468,7 +470,7 @@ internal fun SliderGlassShell(
     backdrop: LayerBackdrop?,
     surfaceColor: Color,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(12.dp),
+    shape: CornerBasedShape = RoundedCornerShape(12.dp),
     content: @Composable () -> Unit,
 ) {
     val glass = glassMode.isGlass && backdrop != null
@@ -511,3 +513,56 @@ internal val LocalSliderGlassMode = staticCompositionLocalOf { SliderGlassMode.D
 // 理由：同一机制两处各写一遍，改一处必漏另一处——2026-09-25 盘点时 `SettingsDialog`
 // 里就还留着被本文件注释否定的旧 `background(Brush)` 写法。
 // 依赖方向也要求如此：`ui/theme` 是通用层，不能反过来 import `feature/compare`。
+
+/**
+ * 顶栏（首页页头 / 播放页页头）的固定高度：M3 `TopAppBar` 的默认高。
+ *
+ * 内容区顶部要让出这一份（`contentPadding.top`），内容才会从顶栏下方**穿过**去 ——
+ * 少了它，玻璃条采样到的永远是纯页面底色，等于只做了一半（不透明浅色板）。
+ */
+internal val TopBarGlassHeight: Dp = 64.dp
+
+/**
+ * 顶栏液态档的折射作用带：高度的 25%（同胶囊 12/48、底栏 16/64）。
+ *
+ * 不得照抄 `ToolbarGlassMode.refractionBand` 的 12dp：那个值是给 **48dp** 胶囊定的，
+ * 搬到 64dp 的顶栏上只占 19%，折射会退化成一条发丝。
+ */
+internal val TopBarRefractionBand: Dp = TopBarGlassHeight / 4
+
+/**
+ * 顶栏三档的参数组。**逐档取，不写成常量**：常量会让毛玻璃档也折射（面板当年踩过）。
+ *
+ * 语义与其它三处一致：毛玻璃 = 只模糊、更实；液态 = 边缘真折射 + 轻模糊、更透。
+ */
+internal val ToolbarGlassMode.topBarSpec: GlassSpec
+    get() = when (this) {
+        // 默认档根本不会走玻璃绘制（调用方保持不透明外壳），这里给全零值只为让门能判「默认档不带效果」
+        ToolbarGlassMode.DEFAULT -> GlassSpec(blur = 0.dp, band = 0.dp, surfaceAlpha = 0f)
+        ToolbarGlassMode.FROSTED -> GlassSpec(blur = 8.dp, band = 0.dp, surfaceAlpha = 0.55f)
+        ToolbarGlassMode.LIQUID -> GlassSpec(blur = 2.dp, band = TopBarRefractionBand, surfaceAlpha = 0.30f)
+    }
+
+/**
+ * 顶栏玻璃的采样源。**只有玻璃档才建实例**（默认档建了不用也每帧白录）。
+ */
+@Composable
+internal fun rememberTopBarBackdrop(mode: ToolbarGlassMode): LayerBackdrop? =
+    if (!mode.isGlass) {
+        null
+    } else {
+        rememberLayerBackdrop().also { bd ->
+            LaunchedEffect(bd) {
+                RuntimeLog.log("glass:topbar-backdrop id=${System.identityHashCode(bd)}")
+            }
+        }
+    }
+
+/**
+ * 内容区的顶栏采样挂载点。默认档原样返回同一个 Modifier（零开销）。
+ *
+ * 与 [Modifier.toolbarGlassLayer] 的区别：那条要合流三路（工具栏胶囊 / 面板 / 滑块条），
+ * 顶栏只有它自己一个消费方，一个布尔就够。
+ */
+internal fun Modifier.topBarGlassRecorder(mode: ToolbarGlassMode, backdrop: LayerBackdrop?): Modifier =
+    paneGlassRecorder(mode.isGlass, backdrop)

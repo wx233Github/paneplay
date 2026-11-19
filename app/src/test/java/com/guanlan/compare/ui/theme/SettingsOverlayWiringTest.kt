@@ -541,12 +541,12 @@ class SettingsOverlayWiringTest {
             !body.contains("if (target >= 1f) onDone()"),
         )
         assertTrue("settle 必须调 onDone", body.contains("onDone()"))
-        // 2026-11-01：进场调用改成多行（ Destination 要额外传时长与曲线），判据随之改成
-        // 「调用里传了 entering = true 且回调里清了 state.entering」，不再钉整行字符串。
+        // 判据是「进场调用传了 entering = true，且落地回调里清了 state.entering」——
+        // 不钉整行字符串（换行/尾逗号随格式化浮动，钉死会让门在纯格式改动上误红）。
         assertTrue(
             "进场结束必须清 entering（否则宿主的底页淡出/压暗分流会永久停在进场态）",
-            host.contains("target = 0f,") && host.contains("entering = true,") &&
-                host.contains(") { state.entering = false }"),
+            Regex("entering = true\\s*,?\\s*\\)\\s*\\{\\s*state\\.entering = false")
+                .containsMatchIn(host),
         )
     }
 

@@ -99,11 +99,11 @@ class PredictiveBackCoverageTest {
         assertTrue("打断必须从当前位移续上", host.contains("interruptStart("))
         assertTrue("手势进度必须走统一映射", host.contains("applyGestureProgress("))
         assertTrue(
-            "两条返回通路必须按开关互斥（同时 enabled 会处理两次），" +
-                "且**只有压层级页**登记（底栏目的地不接管返回：返回交给系统缩回桌面）",
-            host.contains("enabled = active && consumesBack && predictiveEnabled") &&
-                host.contains("enabled = active && consumesBack && !predictiveEnabled") &&
-                host.contains("val consumesBack = kind == PredictivePageKind.Stacked"),
+            "两条返回通路必须按开关互斥（同时 enabled 会处理两次），且都只在宿主激活时登记；" +
+                "2026-11-15 起宿主只有「压层级页」一种形态（设置已是内容区目的地，不再走宿主）",
+            host.contains("enabled = active && predictiveEnabled") &&
+                host.contains("enabled = active && !predictiveEnabled") &&
+                !host.contains("consumesBack"),
         )
         assertTrue("提交期间必须吞掉新手势", host.contains("state.commitAnimating"))
         assertTrue("顶栏 ← 必须走同一条滑出补间", host.contains("fun animateOut()"))
@@ -113,7 +113,7 @@ class PredictiveBackCoverageTest {
         // 行为面由 `BackPriorityTest`（两层宿主真实派发）守，这里锁住源码顺序不许回退。
         val contentLine = host.indexOf("content { state.animateOut() }")
         val predictiveLine = host.indexOf("PredictiveBackHandler(")
-        val plainLine = host.indexOf("BackHandler(enabled = active && consumesBack && !predictiveEnabled)")
+        val plainLine = host.indexOf("BackHandler(enabled = active && !predictiveEnabled)")
         assertTrue(
             "返回处理器必须写在层栈之后（顺序即优先级）：content@$contentLine predictive@$predictiveLine plain@$plainLine",
             contentLine in 1 until predictiveLine && contentLine < plainLine,
@@ -140,23 +140,22 @@ class PredictiveBackCoverageTest {
             keyLine in 1 until predictiveLine && keyLine < plainLine,
         )
         // 外部把 active 置空（切底栏项 / 关设置连带收范围页）时也必须**播完**退场再收，
-        // 否则那两条路径是硬切。收法必须是**页面过渡**（1/14 + 淡，与底栏切页同族），
-        // 不能顺手播预测返回那套：底页在同一拍也离开，补位与压暗会互相干扰。
+        // 否则那两条路径是硬切。收法统一是**页面过渡**（1/14 + 淡，与底栏切页同族）。
+        // 2026-11-15：设置不再是宿主页（它成了内容区的一个目的地，整屏横移由内容区的
+        // `destinationPagerSpec()` 负责），宿主里那套「底栏目的地」分支随之撤除，
+        // 因此这里同时钉住「宿主不再有第二形态」——`consumesBack` / `kind` 不许复活。
         assertTrue(
-            "外部置空必须播完退场再收（shown/exiting + 补间）：" +
-                "压层级页播页面过渡（1/14 + 淡），底栏目的地播与进场对称的整屏推出" +
-                "（时长/曲线取 DestinationSlideDurationMs，与底栏 tab 同一套）",
+            "外部置空必须播完退场再收（shown/exiting + 页面过渡补间），且宿主只剩一种收法",
             host.contains("internal var shown by mutableStateOf(false)") &&
                 host.contains("internal var exiting by mutableStateOf(false)") &&
                 host.contains("} else if (state.shown) {") &&
-                host.contains("durationMs = if (consumesBack)") &&
-                host.contains("PredictiveBackMotion.PAGE_TRANSITION_MS") &&
-                host.contains("DestinationSlideDurationMs.toLong()") &&
-                host.contains("PredictiveBackMotion.destinationInterpolator()"),
+                host.contains("durationMs = PredictiveBackMotion.PAGE_TRANSITION_MS") &&
+                !host.contains("consumesBack") &&
+                !host.contains("PredictivePageKind"),
         )
         assertTrue(
-            "底页补位与压暗只在压层级页的**手势/提交段**生效（且底栏目的地绝不补位）",
-            host.contains("if (consumesBack && state.shown && !state.entering && !state.exiting && p > 0f)"),
+            "底页补位与压暗只在**手势/提交段**生效",
+            host.contains("if (state.shown && !state.entering && !state.exiting && p > 0f)"),
         )
         // 前景只在 shown 时组合：常驻组合等于每次进首页都白建一遍列表页
         assertTrue(

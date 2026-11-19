@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.guanlan.compare.feature.home.rememberEffectiveDurationMs
 import com.guanlan.compare.media.VideoContainerMime
 import com.guanlan.compare.media.VideoMetadata
 import com.guanlan.compare.media.VideoTrackInfo
@@ -75,6 +76,9 @@ internal sealed interface VideoInfoState {
 @Composable
 internal fun VideoInfoSheet(video: LibraryVideo, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    // 时长与列表角标同一档兜底：MediaStore 没写这一列时补读一次（用户 2026-11-14 报两条录屏无时长）。
+    // 不兜底的话，列表角标显示 1:02、点开详情却是「—」，两处读数打架。
+    val durationMs = rememberEffectiveDurationMs(video)
     val state by produceState<VideoInfoState>(VideoInfoState.Loading, video.uri) {
         value = withContext(Dispatchers.IO) {
             VideoTrackInfoReader.read(context, video.uri, video.filePath)
@@ -87,9 +91,9 @@ internal fun VideoInfoSheet(video: LibraryVideo, onDismiss: () -> Unit) {
     if (detail) {
         VideoInfoDetailPage(
             header = video.displayName,
-            fileRows = libraryVideoFileRows(video),
+            fileRows = libraryVideoFileRows(video, durationMs),
             info = (state as? VideoInfoState.Loaded)?.info,
-            averageBitrate = averageBitrateText(video),
+            averageBitrate = averageBitrateText(video, durationMs),
             message = videoInfoMessage(state),
             // 用户要求：返回**连关两层** —— 直接关掉整个视频信息面板，而不是退回面板那一层
             onClose = {
@@ -98,17 +102,24 @@ internal fun VideoInfoSheet(video: LibraryVideo, onDismiss: () -> Unit) {
             },
         )
     } else {
-        VideoInfoSheetContent(video, state, onDismiss, onOpenDetail = { detail = true })
+        VideoInfoSheetContent(video, state, onDismiss, onOpenDetail = { detail = true }, durationMs = durationMs)
     }
 }
 
-/** 列表侧的文件段字段（面板与独立页共用一份，免得加字段时漏一处）。 */
-internal fun libraryVideoFileRows(video: LibraryVideo): List<Pair<String, String?>> = listOf(
+/**
+ * 列表侧的文件段字段（面板与独立页共用一份，免得加字段时漏一处）。
+ *
+ * [durationMs] 由调用方给（列表侧已做过兜底读数），缺省用视频自己的时长。
+ */
+internal fun libraryVideoFileRows(
+    video: LibraryVideo,
+    durationMs: Long = video.durationMs,
+): List<Pair<String, String?>> = listOf(
     // 不列「文件名」：与上方大标题（同样是文件名）重复、「位置」里也含文件名
     //（用户报「视频名称出现三次」）→ 删掉后名字只剩「大标题 + 路径」两处。
     "位置" to (video.filePath ?: video.folderPath.ifEmpty { LibraryFolderPath.ROOT_NAME }),
     "大小" to DisplayFormat.size(video.sizeBytes),
-    "时长" to DisplayFormat.duration(video.durationMs),
+    "时长" to DisplayFormat.duration(durationMs),
     "格式" to containerLabel(VideoContainerMime.fromFileName(video.displayName)),
 )
 
@@ -133,6 +144,7 @@ internal fun VideoInfoSheetContent(
     state: VideoInfoState,
     onDismiss: () -> Unit,
     onOpenDetail: (() -> Unit)? = null,
+    durationMs: Long = rememberEffectiveDurationMs(video),
 ) {
         BottomPanel(
         // 不显示「视频信息」标题：下面那行文件名本身就是标题（用户要求）
@@ -141,9 +153,9 @@ internal fun VideoInfoSheetContent(
     ) {
         InfoBody(
             header = video.displayName,
-            fileRows = libraryVideoFileRows(video),
+            fileRows = libraryVideoFileRows(video, durationMs),
             info = (state as? VideoInfoState.Loaded)?.info,
-            averageBitrate = averageBitrateText(video),
+            averageBitrate = averageBitrateText(video, durationMs),
             message = videoInfoMessage(state),
             onOpenDetail = onOpenDetail,
         )
@@ -391,9 +403,9 @@ internal fun bitrateText(bps: Long?): String? =
  * 只在轨道没写码率时作为替代显示，且**标签不同**（「平均码率」而不是「比特率」）：
  * 估算值与容器里声明的值是两回事，混用一个标签会让人以为读到了实测值。
  */
-internal fun averageBitrateText(video: LibraryVideo): String? {
-    if (video.sizeBytes <= 0L || video.durationMs <= 0L) return null
-    val bps = video.sizeBytes * 8_000L / video.durationMs
+internal fun averageBitrateText(video: LibraryVideo, durationMs: Long = video.durationMs): String? {
+    if (video.sizeBytes <= 0L || durationMs <= 0L) return null
+    val bps = video.sizeBytes * 8_000L / durationMs
     return "%.1f Mbps（按大小/时长估算）".format(bps / 1_000_000.0)
 }
 

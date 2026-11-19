@@ -174,15 +174,6 @@ object PredictiveBackMotion {
     fun enterInterpolator(): android.view.animation.Interpolator =
         android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
 
-    /**
-     * 底栏目的地（tab 内容 / 设置首页）整屏推入推出的插值曲线 `cubic-bezier(.4,0,.2,1)`。
-     *
-     * 与 `ui.theme.DestinationSlideSpec` 是同一套动作的两处表达（那边给 Compose 的 tween、
-     * 这边给 `ValueAnimator`），时长都取 `DestinationSlideDurationMs`；一处改了另一处必须同改，
-     * `HomeShellWiringTest` 的门盯着这条对应关系。
-     */
-    fun destinationInterpolator(): android.view.animation.Interpolator =
-        android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
 
     /**
      * 合成进度 = 跟手进度 + 提交段补完量。

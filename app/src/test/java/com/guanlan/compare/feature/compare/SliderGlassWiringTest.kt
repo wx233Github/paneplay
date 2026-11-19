@@ -139,20 +139,19 @@ class SliderGlassWiringTest {
     @Test
     fun settingsPageHasSliderGlassRowAndWiring() {
         val src = read("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt")
-        assertTrue("设置页缺「滑块条观感」行", src.contains("SettingLabel(\"滑块条观感\")"))
+        // 2026-11-11 起四处玻璃档位收成「玻璃质感」总档 + 按位置覆盖：
+        // 滑块条那一行只在「按位置覆盖」打开时出现，仍是同一个回调（经总档的映射函数）。
+        assertTrue("设置页缺滑块条的选择行", src.contains("title = \"滑块条\""))
         assertTrue(
-            "「滑块条观感」行必须接上 onSliderGlassModeChange",
-            src.contains("onSelect = { onSliderGlassModeChange(sliderModes[it]) }"),
+            "滑块条那一行必须接上 onSliderGlassModeChange（经总档映射）",
+            src.contains("onSelect = { onSliderGlassModeChange(it.toSliderGlassMode()) }"),
         )
-        // 段数 = 行数：外观卡从 3 段扩到 4 段（工具栏 / 面板 / 滑块条 / 编辑工具栏），
-        // 2026-10-05 又加了底栏观感 → 5 段（工具栏 / 面板 / 滑块条 / 编辑工具栏 / 底栏）
-        assertTrue("外观卡段数必须是 5", src.contains("segments = 5"))
-        (0..4).forEach { index ->
-            assertTrue(
-                "外观卡第 $index 段的 count 必须与段数 5 一致（否则进场动画会漏/多算一段）",
-                src.contains("SettingsSegment(index = $index, count = 5)"),
-            )
-        }
+        assertTrue("档位选择统一走 SettingsPickerRow", src.contains("SettingsPickerRow("))
+        assertTrue(
+            "段数必须随「按位置覆盖」变化：总档 / 覆盖开关 / 顶栏模糊 / 编辑工具栏 = 4，" +
+                "覆盖开着再加 4 行 = 8",
+            src.contains("val interfaceSegmentCount = 3 + overrideRows + topBarRows"),
+        )
     }
 
     /** 新键必须**既写又读**：写得进、读不回 = 重启后档位丢失（退化成默认档）。 */

@@ -21,6 +21,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.core.AnimationSpec
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 
 /** Android 没有跨版本稳定的 Compose reduced-motion token，使用系统动画缩放作为原生信号。 */
@@ -93,6 +96,17 @@ internal suspend fun settleBarPill(
 internal val ContentSwitchFadeSpec: FiniteAnimationSpec<Float> = tween(durationMillis = 180)
 
 /**
+ * 同一位置「换内容」时那点横移的规格（与 [ContentSwitchFadeSpec] 同长同缓动）。
+ *
+ * 位移动画要 `FiniteAnimationSpec<IntOffset>`，喂不进 Float 那条，所以在同一处补一份 IntOffset 形态，
+ * 不另抄一个时长数字。
+ */
+internal val ContentSwitchSlideSpec: FiniteAnimationSpec<IntOffset> = tween(
+    durationMillis = 180,
+    easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.2f, 1f),
+)
+
+/**
  * 取用切换规格：**减动效时瞬时**。
  *
  * 不许用 `EnterTransition.None` / `ExitTransition.None` 代替：零动画下过渡永不结束，
@@ -101,6 +115,38 @@ internal val ContentSwitchFadeSpec: FiniteAnimationSpec<Float> = tween(durationM
 @Composable
 internal fun rememberContentSwitchSpec(): FiniteAnimationSpec<Float> =
     if (rememberReducedMotion()) snap() else ContentSwitchFadeSpec
+
+/** 见 [ContentSwitchSlideSpec]：与 [rememberContentSwitchSpec] 同一纪律，减动效时瞬时。 */
+@Composable
+internal fun rememberContentSwitchSlideSpec(): FiniteAnimationSpec<IntOffset> =
+    if (rememberReducedMotion()) snap() else ContentSwitchSlideSpec
+
+/**
+ * 底栏「换内容」（tab 行 ↔ 选择行）的两段时钟：**进场淡入与出场淡出同时起跑、各 [BarContentSwapMs] 交叠**。
+ *
+ * 为什么必须串行：2026-11-16 用户报「选择态底栏出现的视频标题会闪一下」。原因是进出同时跑——
+ * 四个 tab 标签与视频 chip 挤在同一个 64dp 里同时在场、还各自反向移 4dp，看上去就是叠字抖一下。
+ * 串起来之后任何时刻只有一行字。
+ */
+internal const val BarContentSwapMs = 80
+
+/** 见 [BarContentSwapMs]。两份规格（淡出 / 淡入）：换内容只淡、不做位移。 */
+internal class BarContentSwapSpecs(reducedMotion: Boolean) {
+    val outFade: FiniteAnimationSpec<Float> =
+        if (reducedMotion) snap() else tween(BarContentSwapMs)
+    // 淡入**提前半个时长**起跑，与淡出重叠：原先 delay = 全长 80ms 的串行淡在交接帧留下
+    // 「旧行已淡出、新行 α=0 还没起」的空洞帧，人眼即读成「标题闪一下」（用户 2026-11-18 第 5 次报）。
+    // 这里外壳/采样恒定，内容层短交叠不会重演停靠档「两外壳交叠、投影从 0 涨」那种旧闪。
+    val inFade: FiniteAnimationSpec<Float> =
+        if (reducedMotion) snap() else tween(BarContentSwapMs)
+}
+
+/** 见 [BarContentSwapSpecs]：减动效时四份全瞬时（不许用 `None`，零动画会让过渡永不结束）。 */
+@Composable
+internal fun rememberBarContentSwap(): BarContentSwapSpecs {
+    val reduced = rememberReducedMotion()
+    return remember(reduced) { BarContentSwapSpecs(reduced) }
+}
 
 internal val UndoTipFadeSpec: FiniteAnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 3800f)
 
@@ -178,33 +224,44 @@ internal const val BarPillSelectedScale = 1.04f
 /** 选中块滑入的起步偏移（贴边起步再归位，读起来就是"药丸从那一项滑过来"）。 */
 internal val BarPillSlideDistance = 28.dp
 
-// ── 底栏目的地切换（tab 内容 / 设置首页）：整屏推入 + 旧页整屏左推（用户 2026-11-01 拍板）──
+// ── 底栏目的地切换（tab 内容 / 设置首页）：pager 连续位移（用户 2026-11-17 拍板换 pager）──
 
 /**
- * 底栏目的地切换的时长：**220ms**，曲线 `cubic-bezier(.4,0,.2,1)`（Material 标准缓动）。
+ * 底栏目的地切换的**时长公式**（照抄 Only Player `RootNavigationState.animateTo`）：`100ms × 页距 + 100ms`，页距 `coerceAtLeast(2)`。
  *
- * 一个常量管两处：底栏 tab 内容切换、设置首页进出 —— 用户 2026-11-01
- * 「新页整屏滑入，旧页整屏向左推出，不淡不压暗，tab 与设置完全同一套」。
+ * 为什么不再按「每页 400ms 线性叠加」：那版按剩余页数线性变长，视频↔收藏(2 页)=800ms、
+ * 视频↔设置(3 页)=1200ms —— 用户 2026-11-17 报「两个边上 tab 切换很慢」正是跨 2/3 页的两端最慢。
+ * Only Player 用 `coerceAtLeast(2)` 把相邻页压平、页距封顶 2 后再线性，实测：相邻=300ms、跨 2 页=300ms、
+ * 跨 3 页=400ms，不随跨页线性叠加。pager 从**当前 scroll 偏移**续跑，故连按第二次仍按剩余页距重算，不会「第二次更快」。
  *
- * 为什么不是 500ms：500ms 属于「旧页只退 1/4 + 新页整屏」那一版（稿页乙格）——
- * 两层位移量不对称，才需要拖长时间把动作看清楚。两层都走整屏之后位移量本身足够，
- * 220ms 落在 Material 3 的推荐区间（motion token short4 / medium1 = 200~250ms）。
- *
- * 两层都**不许淡化、不许压暗**：半透明的旧页会透出窗口底色，真机上读成「幽灵/发白」
- * （用户 2026-11-01 报障）。这一条由 `HomeShellWiringTest` 与像素门钉住。
+ * 页内容两层都**不许淡化、不许压暗**：半透明的旧页会透出窗口底色，真机上读成「幽灵/发白」
+ * （用户 2026-11-01 报障）。pager 天然不淡化，这一条由 `HomeShellWiringTest` 与像素门钉住。
  */
-internal const val DestinationSlideDurationMs = 220
+internal const val DestinationSlideBaseMs = 100
 
-/** 见 [DestinationSlideDurationMs]。 */
-internal val DestinationSlideSpec: FiniteAnimationSpec<IntOffset> = tween(
-    durationMillis = DestinationSlideDurationMs,
-    easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.2f, 1f),
-)
+/** 页距 → 时长：`100 × max(2, round(页距)) + 100`（照 Only Player，不随跨页线性变慢）。 */
+internal fun destinationSwitchDurationMs(remainingPages: Float): Int {
+    val pageDistance = abs(remainingPages).roundToInt().coerceAtLeast(2)
+    return DestinationSlideBaseMs * pageDistance + DestinationSlideBaseMs
+}
 
-/** 减动效一律 snap（纪律同 [rememberContentSwitchSpec]）。 */
-@Composable
-internal fun rememberDestinationSlideSpec(): FiniteAnimationSpec<IntOffset> =
-    if (rememberReducedMotion()) snap() else DestinationSlideSpec
+/**
+ * 底栏目的地切换的 pager 动画规格。
+ *
+ * @param remainingPages 目标页与当前滚动位置的距离（单位=页，取绝对值；调用方保证 > 0）
+ * @param reducedMotion 系统关掉了动画 → 直接 snap（纪律同 [rememberContentSwitchSpec]）
+ */
+internal fun destinationPagerSpec(
+    remainingPages: Float,
+    reducedMotion: Boolean,
+): AnimationSpec<Float> = if (reducedMotion) {
+    snap()
+} else {
+    tween(
+        durationMillis = destinationSwitchDurationMs(remainingPages),
+        easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.2f, 1f),
+    )
+}
 
 // ── 视频库刷新（顶栏转圈 + 刷新完内容淡入）──
 

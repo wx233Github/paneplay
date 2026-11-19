@@ -87,13 +87,23 @@ internal val BottomTipLift: Dp = BottomBarHeight + 24.dp
 internal fun bottomTipOffset(): Dp = BottomTipLift
 
 /**
- * **悬浮档内容区要预留的高度**（底栏高 + 32dp）。
+ * 悬浮胶囊底栏的**自身高度**（用户 2026-11-11 要求「上下间距太大、观感偏肥大」）。
+ *
+ * 与 [BottomBarHeight] 分开的理由：`BottomBarHeight` 必须等于 M3 `NavigationBar` 的真高（80dp，
+ * 由 `BottomBarHeightTest` 钉住）—— 那是**停靠档**与「要与底栏同高」的占位/选择栏用的。
+ * 悬浮胶囊不是官方组件，没有「必须 80dp」的约束，观感上 64dp + 上下 8dp = 80dp 的视觉带
+ * 刚好与停靠档同重，而圆角胶囊在 80dp 时会显得又胖又占地方（真机反馈）。
+ */
+internal val CapsuleBarHeight: Dp = 64.dp
+
+/**
+ * **悬浮档内容区要预留的高度**（胶囊高 + 32dp）。
  *
  * 玻璃/悬浮档的底栏**不占布局位**（浮在内容之上），所以凡是「滚到底还要能看见最后一条」的
  * 滚动内容都必须留出它 —— 首页三个 tab 的列表用它，**设置页的滚动内容也要用它**
  * （用户报「玻璃栏时滑到底，最后一条被胶囊压住」）。
  */
-internal val FloatingBarReserve: Dp = BottomBarHeight + 32.dp
+internal val FloatingBarReserve: Dp = CapsuleBarHeight + 32.dp
 
 /**
  * 折射作用带（dp）= 高度的 25%（同胶囊工具栏 12/48、滑块条 10/40）。
@@ -101,7 +111,7 @@ internal val FloatingBarReserve: Dp = BottomBarHeight + 32.dp
  * 不得照抄别处的绝对值：折射/模糊的观感正比于**占元素高度的比例**，
  * 同一个 12dp 搬到 64dp 的胶囊上只占 19%，会退化成一条发丝。
  */
-internal val BottomBarRefractionBand: Dp = BottomBarHeight / 4
+internal val BottomBarRefractionBand: Dp = CapsuleBarHeight / 4
 
 /**
  * 各档取值组。**逐档取，不得写成常量**：`panelGlass` 曾把 blur/lens 写成常量 ⇒
@@ -179,12 +189,19 @@ internal fun GlassCapsuleBar(
     pillFraction: (() -> Float)? = null,
     /** 药丸宽度占栏宽的比例（= 1/项数）。 */
     pillWidthFraction: Float = 0f,
+    /**
+     * 药丸的不透明度，由调用方跟着换场时钟给（见 [BarPillIndicator] 的 KDoc）。
+     *
+     * 显隐必须走这个通道、不要靠把 [pillWidthFraction] 打到 0：宽度归零只是「这一帧不画」，
+     * 拿它当开关会让节点随状态进出组合，药丸就会在文字底下瞬现/瞬灭（用户报的「标题闪一下」）。
+     */
+    pillAlpha: Float = 1f,
     pillColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     content: @Composable RowScope.() -> Unit,
 ) {
     Box(
         modifier = modifier
-            .height(BottomBarHeight)
+            .height(CapsuleBarHeight)
             .glassSurface(
                 spec = style.spec,
                 backdrop = backdrop,
@@ -199,6 +216,7 @@ internal fun GlassCapsuleBar(
             widthFraction = pillWidthFraction,
             contentPadding = contentPadding,
             color = pillColor,
+            alpha = pillAlpha,
         )
         Row(
             Modifier.fillMaxSize().padding(contentPadding),

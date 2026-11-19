@@ -1,5 +1,12 @@
 package com.guanlan.compare.ui.theme
 
+import com.guanlan.compare.feature.compare.GlassLevel
+import com.guanlan.compare.feature.compare.ToolbarGlassMode
+import com.guanlan.compare.feature.compare.toBottomBarStyle
+import com.guanlan.compare.feature.compare.toGlassLevel
+import com.guanlan.compare.feature.compare.toPanelGlassMode
+import com.guanlan.compare.feature.compare.toSliderGlassMode
+import com.guanlan.compare.feature.compare.toToolbarGlassMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,23 +29,49 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Animation
+import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.Brightness6
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.DashboardCustomize
+import androidx.compose.material.icons.outlined.DoubleArrow
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.LinearScale
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.ViewDay
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Undo
+import androidx.compose.material.icons.outlined.Gradient
+import androidx.compose.material.icons.outlined.WebAsset
+import androidx.compose.material.icons.outlined.ViewSidebar
+import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,23 +92,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import com.guanlan.compare.BuildConfig
+import com.guanlan.compare.R
 import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.playback.DecoderMode
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.RadioButton
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.guanlan.compare.ui.AppDropdownMenu
+import com.guanlan.compare.feature.compare.TopBarGlassHeight
+import com.guanlan.compare.feature.compare.rememberTopBarBackdrop
+import com.guanlan.compare.feature.compare.topBarGlassRecorder
+import com.guanlan.compare.ui.glass.PageTopBarBand
+import com.guanlan.compare.ui.glass.TopBarGlassTuning
 
 /**
  * 设置弹窗是否打开（全局可见的最小状态）。
@@ -95,21 +138,24 @@ object SettingsVisibility {
 }
 
 /**
- * 版本行：带上构建变体。
+ * 版本行：带上构建变体与构建时刻。
  *
  * 为什么必须显示它：`quick`（debuggable）与 `perf`（非 debuggable）外观、versionCode
  * 完全一致，但界面响应差 2~4 倍。不看变体就分不清手上是哪个包，性能结论会错到
  * 「拿 debug 包判卡顿」那种程度（本项目真踩过）。
+ *
+ * 构建时刻读 `R.string.build_stamp`（`generateBuildStamp` 每次构建重写），
+ * 不走 `BuildConfig`：配置缓存会把它冻在配置阶段（见 app/build.gradle.kts 末尾说明）。
  */
+@Composable
 fun buildVariantLabel(): String {
     // 内部版本号 = 短提交 + 提交时间：排障时一眼看出「装的是哪个包」。
     // 之前只能靠包文件时间戳猜，来回确认了三轮都没落地。
     val build = listOf(BuildConfig.GIT_HASH, BuildConfig.GIT_TIME)
         .filter { it.isNotBlank() }
         .joinToString(" ")
-    // 交付包的构建时刻（`-PbuildStamp=…` 才有值）：提交号随提交固定，不传它的话
-    // 未提交的两次出包版本行一模一样，排障时分不清装的是哪一个。
-    val stamp = BuildConfig.BUILD_STAMP
+    // 构建时刻：提交号随提交固定，未提交的两次出包版本行一模一样，排障时分不清装的是哪一个。
+    val stamp = stringResource(R.string.build_stamp)
     val stampSuffix = if (stamp.isBlank()) "" else " · 包 $stamp"
     val suffix = if (build.isEmpty()) "" else " · $build"
     return BuildConfig.VERSION_NAME + " · " + BuildConfig.BUILD_TYPE + suffix + stampSuffix
@@ -180,6 +226,19 @@ fun SettingsScreen(
     onOpenNotificationSettings: () -> Unit,
     predictiveBackEnabled: Boolean,
     onPredictiveBackEnabledChange: (Boolean) -> Unit,
+    /**
+     * 二级页（某一组）的预测返回宿主状态，**由宿主创建并传入**。
+     *
+     * 为什么不能在这里 `remember`：底栏要跟二级页**同进度**淡出，而底栏画在 `HomeScreen` 的根层，
+     * 它需要读到这条进度（`progressForSibling()`）。状态留在内部就只有这里看得见，底栏只能靠
+     * 布尔量猜时机 —— 结果就是「页面还没退完、底栏先弹回来」。不可给默认值：漏传必须编译失败。
+     */
+    subPageHost: com.guanlan.compare.navigation.PredictivePageBackHostState,
+    /**
+     * 二级页开合上报（`currentGroup != null`）。与 [subPageHost] 同源，但它是**组合期可读**的布尔量：
+     * 底栏要拿它决定「进度归零后节点还留不留」。不可给默认值：漏传必须编译失败。
+     */
+    onSubPageOpenChange: (Boolean) -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     toneSeed: ToneSeed,
@@ -202,6 +261,30 @@ fun SettingsScreen(
     /** 首页底栏观感（MD3 或两档胶囊玻璃）。不可给默认值：漏传必须编译失败 */
     bottomBarStyle: com.guanlan.compare.ui.glass.BottomBarStyle,
     onBottomBarStyleChange: (com.guanlan.compare.ui.glass.BottomBarStyle) -> Unit,
+    /**
+     * 玻璃质感**总档**：四处（工具栏 / 面板 / 滑块条 / 底栏）一次改齐。
+     * 不可给默认值：漏传必须编译失败。
+     */
+    glassLevel: GlassLevel,
+    onGlassLevelChange: (GlassLevel) -> Unit,
+    /**
+     * 「按位置覆盖」：为真时四处可以各自不同（四个细分行才显示），为假时四处跟随 [glassLevel]。
+     * 不可给默认值：漏传必须编译失败。
+     */
+    glassOverrideEnabled: Boolean,
+    onGlassOverrideEnabledChange: (Boolean) -> Unit,
+    /** 顶栏模糊（2026-11-15 起只有一个开关）：开 = 采样模糊 + 软边，关 = 不透明底。 */
+    topBarBlur: Boolean,
+    onTopBarBlurChange: (Boolean) -> Unit,
+    /**
+     * 顶栏玻璃档（= 宿主的 `topBarGlassMode`）。设置页页头要和首页 / 全部会话共用同一条带子，
+     * 所以档位与九维参数必须由宿主下发：这里自己算一份就会出现「两页顶栏两种糊法」。
+     * 有默认值只为不打断既有测试调用点；生产调用点 `MainActivity` 必须显式传。
+     */
+    topBarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode =
+        com.guanlan.compare.feature.compare.ToolbarGlassMode.DEFAULT,
+    topBarTuning: com.guanlan.compare.ui.glass.TopBarGlassTuning =
+        com.guanlan.compare.ui.glass.TopBarGlassTuning.Default,
     /** 视频表面手势开关（全局偏好，与解码方式同库）；不可给默认值：漏传必须编译失败 */
     gestureSettings: com.guanlan.compare.playback.GestureSettings,
     onGestureSettingsChange: (com.guanlan.compare.playback.GestureSettings) -> Unit,
@@ -264,11 +347,13 @@ fun SettingsScreen(
     LaunchedEffect(overlayVisible) {
         if (overlayVisible) currentGroup = null
     }
+    // 二级页开合上报给宿主：底栏靠它决定「进度归零后节点还留不留」（alpha 不管命中）。
+    LaunchedEffect(currentGroup != null) { onSubPageOpenChange(currentGroup != null) }
     // ── 二级页：由容器统一接管（底页 = 设置首页）────────────────────────────────
     // 返回手势、底页补位、层间压暗、前景离场变换都收在 `PredictivePageBackHost` 里。
     // 这里**不再**自己注册 BackHandler/PredictiveBackHandler，也不再自己算 scrim 与位移：
     // 三处各写一份正是「同一个返回，三页三个观感」的成因（真机 2026-10-27/28 连报）。
-    val subPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState()
+    // 状态由宿主传入（见形参 `subPageHost`）：底栏要跟这条进度同步淡出。
     com.guanlan.compare.navigation.PredictivePageBackHost(
         active = currentGroup != null,
         predictiveEnabled = predictiveBackEnabled,
@@ -279,6 +364,8 @@ fun SettingsScreen(
             SettingsLayer(
                 contentBottomInset = contentBottomInset,
                 title = "设置",
+                topBarGlassMode = topBarGlassMode,
+                topBarTuning = topBarTuning,
             ) {
                 SettingsHome(onOpen = { currentGroup = it })
             }
@@ -288,6 +375,8 @@ fun SettingsScreen(
                 SettingsLayer(
                     contentBottomInset = contentBottomInset,
                     title = group.title,
+                    topBarGlassMode = topBarGlassMode,
+                    topBarTuning = topBarTuning,
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
                     iconDescription = "返回设置",
                     onIconClick = closeAnimated,
@@ -329,6 +418,12 @@ fun SettingsScreen(
                         onSliderGlassModeChange = onSliderGlassModeChange,
                         bottomBarStyle = bottomBarStyle,
                         onBottomBarStyleChange = onBottomBarStyleChange,
+                        glassLevel = glassLevel,
+                        onGlassLevelChange = onGlassLevelChange,
+                        glassOverrideEnabled = glassOverrideEnabled,
+                        onGlassOverrideEnabledChange = onGlassOverrideEnabledChange,
+                        topBarBlur = topBarBlur,
+                        onTopBarBlurChange = onTopBarBlurChange,
                         gestureSettings = gestureSettings,
                         onGestureSettingsChange = onGestureSettingsChange,
                         dynamicColor = dynamicColor,
@@ -368,7 +463,16 @@ fun SettingsScreen(
     }
 }
 
-/** 设置页的一层（整屏）：自己的顶栏 + 限宽居中的可滚动内容。 */
+/**
+ * 设置页的一层（整屏）：玻璃带子上的页头 + 限宽居中的可滚动内容。
+ *
+ * 2026-11-17 起页头不再自己拼 `TopAppBar` 的默认外壳，而是走 [PageTopBarBand]：
+ * 设置首页、设置二级页、全部会话三处必须共用同一条带子（同一档位、同一组九维参数、
+ * 同一套软边与采样层），否则就是用户报的「设置子页顶栏没有模糊、全部会话有下分割线」。
+ *
+ * 带子画在**每一层内部**（跟着 `PredictivePageBackHost` 的层走）：提到最外层时二级页滑出
+ * 会出现「内容走了、带子不动」的割裂。
+ */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsLayer(
@@ -382,17 +486,83 @@ private fun SettingsLayer(
     snackbarHost: @Composable () -> Unit = {},
     /** 悬浮底栏的内容底部预留（见 [SettingsScreen] 的同名参数说明）。 */
     contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
+    /** 顶栏玻璃档与九维参数：与首页 / 全部会话同源，见 [SettingsScreen] 的同名参数。 */
+    topBarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode =
+        com.guanlan.compare.feature.compare.ToolbarGlassMode.DEFAULT,
+    topBarTuning: com.guanlan.compare.ui.glass.TopBarGlassTuning =
+        com.guanlan.compare.ui.glass.TopBarGlassTuning.Default,
     content: @Composable () -> Unit,
 ) {
-    Scaffold(
-        modifier = modifier,
-        // 设置页现在是**根层整窗页**（表面铺满窗口、含状态栏与导航栏区域）——
-        // 所以窗口 inset 必须由**它自己**吃（默认值即可）：归零是"宿主已吃过一次"时的修法，
-        // 那时它被收在 Scaffold 内容区里，表面只到状态栏下沿/导航栏上沿（预测返回带不动那两条，用户报障）。
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = snackbarHost,
-        topBar = {
+    // 设置页在 pager 的 page content 里，拿不到首页读到的 `hostStatusBarInset`，自己读一次。
+    val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    // 采样层挂在内容上、带子画在它上面：内容从玻璃底下穿过去才有东西可糊。
+    val bandBackdrop = rememberTopBarBackdrop(topBarGlassMode)
+    // 「乙 滚动感知」：静止在顶部时页头没有带子，内容滚到它下面才淡入（纪律与首页 `topBarSurfaceAlpha` 一致）。
+    // 设置页此前把内容整体 `padding(top=带高)` 顶到带子下方 → 采样层只采到纯背景，玻璃永远糊不到东西，
+    // 用户 2026-11-17 报的「设置子页顶栏没有模糊 / 顶部一条主色泛光」根因都在这里。
+    var topBarScrollPx by remember { mutableStateOf(0f) }
+    val topBarSurfaceAlpha by animateFloatAsState(
+        targetValue = if (topBarScrollPx > 8f) 1f else 0f,
+        animationSpec = tween(180),
+        label = "settingsTopBarSurfaceAlpha",
+    )
+    val topBarScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // 手指上拖 = 内容上移（available.y < 0）→ 累计滚动深度；往回拖按反方向回收。
+                topBarScrollPx = (topBarScrollPx - available.y).coerceAtLeast(0f)
+                return Offset.Zero
+            }
+        }
+    }
+    Box(modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .nestedScroll(topBarScrollConnection)
+                .topBarGlassRecorder(topBarGlassMode, bandBackdrop),
+        ) {
+            Scaffold(
+                // 顶边由带子让（下面内容用首段 Spacer 让出），导航条那一条外层已经让过 ——
+                // `contentWindowInsets` 归零才不重复。
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                snackbarHost = snackbarHost,
+                topBar = {},
+            ) { insets ->
+                // 宽屏限宽居中：官方「不要让单栏设置项拉满全宽」；竖屏不足 640 自然回退原宽
+                Row(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(insets),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Column(
+                        Modifier
+                            .fillMaxHeight()
+                            .width((LocalConfiguration.current.screenWidthDp - 24).dp.coerceAtMost(640.dp))
+                            .verticalScroll(rememberScrollState())
+                            // 顶部让位放在**滚动内容里**（首段 Spacer）：静止时让开带子、滚动后内容钻到带子下面，
+                            // 采样层才采得到东西。底部让位同理不占布局位，避免滚到底被悬浮胶囊压住。
+                            .padding(bottom = contentBottomInset),
+                    ) {
+                        Spacer(Modifier.height(TopBarGlassHeight + statusBarInset))
+                        content()
+                        Spacer(Modifier.height(24.dp))
+                    }
+                }
+            }
+        }
+        com.guanlan.compare.ui.glass.PageTopBarBand(
+            mode = topBarGlassMode,
+            backdrop = bandBackdrop,
+            tuning = topBarTuning,
+            statusBarInset = statusBarInset,
+            surfaceAlpha = topBarSurfaceAlpha,
+        ) { barModifier ->
             TopAppBar(
+                modifier = barModifier,
+                // 玻璃已铺到屏幕顶，窗口 inset 由带子给，`TopAppBar` 自己不再吃。
                 // 字重不在这里定：`Type.kt` 是唯一真源，titleLarge = 22sp/Bold。
                 title = { Text(title) },
                 navigationIcon = {
@@ -402,25 +572,11 @@ private fun SettingsLayer(
                         }
                     }
                 },
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                ),
             )
-        },
-    ) { insets ->
-        // 宽屏限宽居中：官方「不要让单栏设置项拉满全宽」；竖屏不足 640 自然回退原宽
-        Row(
-            Modifier.fillMaxSize().padding(insets),
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Column(
-                Modifier
-                    .fillMaxHeight()
-                    .width((LocalConfiguration.current.screenWidthDp - 24).dp.coerceAtMost(640.dp))
-                    .verticalScroll(rememberScrollState())
-                    // 悬浮底栏不占布局位：不留这一截，滚到底最后一条仍被胶囊压住
-                    .padding(bottom = contentBottomInset),
-            ) {
-                content()
-                Spacer(Modifier.height(24.dp))
-            }
         }
     }
 }
@@ -452,12 +608,7 @@ private fun SettingsHome(onOpen: (SettingsGroup) -> Unit) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForwardIos,
-                            null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        SettingsRowChevron()
                     }
                 }
             }
@@ -505,6 +656,21 @@ private fun SettingsSubPage(
     /** 首页底栏观感（MD3 或两档胶囊玻璃）。不可给默认值：漏传必须编译失败 */
     bottomBarStyle: com.guanlan.compare.ui.glass.BottomBarStyle,
     onBottomBarStyleChange: (com.guanlan.compare.ui.glass.BottomBarStyle) -> Unit,
+    /**
+     * 玻璃质感**总档**：四处（工具栏 / 面板 / 滑块条 / 底栏）一次改齐。
+     * 不可给默认值：漏传必须编译失败。
+     */
+    glassLevel: GlassLevel,
+    onGlassLevelChange: (GlassLevel) -> Unit,
+    /**
+     * 「按位置覆盖」：为真时四处可以各自不同（四个细分行才显示），为假时四处跟随 [glassLevel]。
+     * 不可给默认值：漏传必须编译失败。
+     */
+    glassOverrideEnabled: Boolean,
+    onGlassOverrideEnabledChange: (Boolean) -> Unit,
+    /** 顶栏模糊（2026-11-15 起只有一个开关）：开 = 采样模糊 + 软边，关 = 不透明底。 */
+    topBarBlur: Boolean,
+    onTopBarBlurChange: (Boolean) -> Unit,
     gestureSettings: com.guanlan.compare.playback.GestureSettings,
     onGestureSettingsChange: (com.guanlan.compare.playback.GestureSettings) -> Unit,
     dynamicColor: Boolean,
@@ -545,6 +711,9 @@ private fun SettingsSubPage(
                 panelGlassMode, onPanelGlassModeChange,
                 sliderGlassMode, onSliderGlassModeChange,
                 bottomBarStyle, onBottomBarStyleChange,
+                glassLevel, onGlassLevelChange,
+                glassOverrideEnabled, onGlassOverrideEnabledChange,
+                topBarBlur, onTopBarBlurChange,
                 onOpenToolbarEditor = onOpenToolbarEditor,
                 dynamicColor = dynamicColor, onDynamicColorChange = onDynamicColorChange,
                 colorStyle = colorStyle, onColorStyleChange = onColorStyleChange,
@@ -631,42 +800,15 @@ private fun SettingsSegmentColumn(content: @Composable () -> Unit) {
  */
 @Composable
 private fun LibrarySection(onOpenScope: () -> Unit, onManageFolders: () -> Unit) {
+    // 缩略图取帧策略已写死为「时长 50% 处 + 避黑自愈」（见 ThumbnailFramePolicy），
+    // 不再暴露设置界面（用户 2026-11-18 定案：去掉三选一与帧位置滑块）。
     SettingsSegmentColumn {
         SettingsSegment(index = 0, count = 2) {
-            ScopeEntryRow("显示范围", "只显示指定目录里的视频", onOpenScope)
+            SettingsLinkRow(Icons.Outlined.FolderOpen, "显示范围", "只显示指定目录里的视频", onOpenScope)
         }
         SettingsSegment(index = 1, count = 2) {
-            ScopeEntryRow("管理文件夹", "排除不想在媒体库里看到的目录", onManageFolders)
+            SettingsLinkRow(Icons.Outlined.CreateNewFolder, "管理文件夹", "排除不想在媒体库里看到的目录", onManageFolders)
         }
-    }
-}
-
-/** 打开面板的一行：主标题 + 副标题 + 右箭头（与目录树的展开行同形）。 */
-@Composable
-private fun ScopeEntryRow(title: String, subtitle: String, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(end = 16.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Icon(
-            Icons.Default.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -684,91 +826,29 @@ private fun PlaybackSection(
     // 每项各自一段：段与段之间只有 3dp，等同参考图里「一条列表被细缝分成若干段」
     SettingsSegmentColumn {
         SettingsSegment(index = 0, count = 3) {
-            SettingLabel("解码方式")
-            // **下拉（Exposed Dropdown 形态）**：平时只显示**当前值**，点一下才把选项弹出来挑。
-            // 为什么不用 `ExposedDropdownMenuBox`：那是实验 API，收益（只是外观）不足以引入；
-            // 用稳定版 `DropdownMenu` + 一个可点行，形态与语义一致。
-            // 为什么改：原来的 `ChoiceBlockGroup` 是分段选择器 —— 三个选项**全摊在明面上**，
-            // 用户说「现在是展开的，我要点一下才弹出来」（2026-10-18）。
-            var decoderMenuOpen by remember { mutableStateOf(false) }
-            // 箭头展开时转 180°：动画规格走 Motion.kt 的纪律（减动效当帧到位）
-            val chevronRotation by animateFloatAsState(
-                targetValue = if (decoderMenuOpen) 180f else 0f,
-                animationSpec = rememberContentSwitchSpec(),
-                label = "decoderChevron",
+            // 选择行（统一语法）：副标题是当前值，右件 ›，点开浮层菜单用单选圈
+            SettingsPickerRow(
+                icon = Icons.Outlined.Memory,
+                title = "解码方式",
+                options = DecoderMode.entries,
+                selected = decoderMode,
+                optionLabel = { it.label },
+                onSelect = onDecoderModeChange,
             )
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable { decoderMenuOpen = true }
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    decoderMode.label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                // 锚点必须**只包箭头**：`DropdownMenu` 锚的是父布局节点，把它放进整行
-                // `fillMaxWidth` 的容器里，菜单会从**行的左边缘**弹出（用户 2026-10-18 报
-                // 「出现位置怎么不会跟随点击位置变化」）。包住行尾这一小块 → 菜单贴着右侧向下展开。
-                Box {
-                    Icon(
-                        Icons.Filled.ArrowDropDown,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .rotate(chevronRotation),
-                    )
-                    AppDropdownMenu(
-                        expanded = decoderMenuOpen,
-                        onDismissRequest = { decoderMenuOpen = false },
-                    ) {
-                        DecoderMode.entries.forEach { mode ->
-                            val selected = mode == decoderMode
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    // 当前值型下拉用单选圈表达选中（参考图 1262）；`onClick = null`
-                                    // 让整行负责点击，圆圈只是指示，不是第二个点击目标
-                                    RadioButton(selected = selected, onClick = null)
-                                },
-                                text = {
-                                    Text(
-                                        mode.label,
-                                        fontWeight = if (selected) FontWeight.SemiBold else null,
-                                    )
-                                },
-                                onClick = {
-                                    onDecoderModeChange(mode)
-                                    decoderMenuOpen = false
-                                },
-                            )
-                        }
-                    }
-                }
-            }
         }
         SettingsSegment(index = 1, count = 3) {
-            SettingsSwitchRow("回到上次播放状态", "重开会话时恢复到上次播放位置与独立态", resumeLastState, onResumeLastStateChange)
+            SettingsSwitchRow(Icons.Outlined.History, "回到上次播放状态", "重开会话时恢复到上次播放位置与独立态", resumeLastState, onResumeLastStateChange)
         }
         SettingsSegment(index = 2, count = 3) {
-            SettingLabel("后台播放通知")
-            Row(
-                Modifier.fillMaxWidth().padding(top = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // 与同组另两行同一套骨架：图标 + 标题 + 副标题（这里是当前状态）+ 行尾动作。
+            // 行内控件不随值出现/消失（docs/rules-ui.md）：不可用只能用 `enabled = false` 表达，
+            // 🚫 不得写成 `if (!notificationsGranted) { TextButton(...) }`。
+            SettingsRow(
+                icon = Icons.Outlined.NotificationsActive,
+                title = "后台播放通知",
+                subtitle = if (notificationsGranted) "已开启" else "未开启：后台播放时通知栏里看不到它",
+                onClick = null,
             ) {
-                Text(
-                    text = if (notificationsGranted) "已开启" else "未开启：后台播放时通知栏里看不到它",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                // 行内控件不随值出现/消失（docs/rules-ui.md）：不可用只能用 `enabled = false` 表达，
-                // 不得写成 `if (!notificationsGranted) { TextButton(...) }`
                 TextButton(onClick = onOpenNotificationSettings, enabled = !notificationsGranted) {
                     Text("去开启")
                 }
@@ -801,6 +881,21 @@ private fun AppearanceSection(
     /** 首页底栏观感（MD3 或两档胶囊玻璃）。不可给默认值：漏传必须编译失败 */
     bottomBarStyle: com.guanlan.compare.ui.glass.BottomBarStyle,
     onBottomBarStyleChange: (com.guanlan.compare.ui.glass.BottomBarStyle) -> Unit,
+    /**
+     * 玻璃质感**总档**：四处（工具栏 / 面板 / 滑块条 / 底栏）一次改齐。
+     * 不可给默认值：漏传必须编译失败。
+     */
+    glassLevel: GlassLevel,
+    onGlassLevelChange: (GlassLevel) -> Unit,
+    /**
+     * 「按位置覆盖」：为真时四处可以各自不同（四个细分行才显示），为假时四处跟随 [glassLevel]。
+     * 不可给默认值：漏传必须编译失败。
+     */
+    glassOverrideEnabled: Boolean,
+    onGlassOverrideEnabledChange: (Boolean) -> Unit,
+    /** 顶栏模糊（2026-11-15 起只有一个开关）：开 = 采样模糊 + 软边，关 = 不透明底。 */
+    topBarBlur: Boolean,
+    onTopBarBlurChange: (Boolean) -> Unit,
     onOpenToolbarEditor: () -> Unit,
     dynamicColor: Boolean,
     onDynamicColorChange: (Boolean) -> Unit,
@@ -820,7 +915,10 @@ private fun AppearanceSection(
     //   （用户实测「开启莫奈取色时色彩风格用不了」——那是多余限制，已取消）。
     val dynamicOn = dynamicColor && monetAvailable
 
-    AppearanceGroupCard(AppearanceGroup("深浅色模式", "快速切换浅色和深色", segments = 2)) {
+    AppearanceGroupCard(
+        AppearanceGroup("深浅色模式", "快速切换浅色和深色", segments = 2),
+        firstInPage = true,
+    ) {
         SettingsSegment(index = 0, count = 2) {
             SettingLabel("屏幕方向")
             ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 2.dp)) {
@@ -845,6 +943,7 @@ private fun AppearanceSection(
             // 点了没反应的开关（本项目纪律：设置项开关必须真的有效）。
             Column(Modifier.alpha(if (monetAvailable) 1f else DisabledAlpha)) {
                 SettingsSwitchRow(
+                    icon = Icons.Outlined.Palette,
                     title = "莫奈取色",
                     hint = if (monetAvailable) "取系统壁纸主色作为色调，自动跟随壁纸变化"
                     else "需要 Android 12 及以上系统",
@@ -904,72 +1003,99 @@ private fun AppearanceSection(
         }
     }
 
-    AppearanceGroupCard(AppearanceGroup("界面", "工具栏、面板、滑块条与底栏观感、内容编辑", segments = 5)) {
-        SettingsSegment(index = 0, count = 5) {
-            SettingLabel("工具栏观感")
-            // 走 AdaptiveChoiceRow：320dp + 200% 字阶下「液态玻璃」4 字均分会被压成「…」，
-            // 该组件会自动改走横向滚动（与主题模式同一套，不重复实现）。
-            val modes = com.guanlan.compare.feature.compare.ToolbarGlassMode.entries
-            AdaptiveChoiceRow(
-                labels = modes.map { it.label },
-                selectedIndex = modes.indexOf(toolbarGlassMode),
-                onSelect = { onToolbarGlassModeChange(modes[it]) },
+    // ── 界面（2026-11-11 四处档位合并成总档；2026-11-15 顶栏退出总档、只留一颗模糊开关）────
+    // 段 = ①玻璃质感 ②按位置覆盖 ③~⑥覆盖开启时的四处细分 ⑦顶栏模糊（始终一颗开关）⑧编辑工具栏
+    // 顶栏不在这四处的细分里：它的玻璃不是材质，而是「内容要不要从标题后面穿过去」这个行为，
+    // 所以不进总档、也不细分档位与边界 —— 开就是采样模糊＋软边，关就是不透明底。
+    val overrideRows = if (glassOverrideEnabled) 4 else 0
+    val topBarRows = 1
+    val interfaceSegmentCount = 3 + overrideRows + topBarRows
+    var interfaceIndex = 0
+    AppearanceGroupCard(
+        AppearanceGroup("界面", "玻璃质感、按位置覆盖、内容编辑", segments = interfaceSegmentCount),
+    ) {
+        SettingsSegment(index = interfaceIndex++, count = interfaceSegmentCount) {
+            SettingsPickerRow(
+                icon = Icons.Outlined.BlurOn,
+                title = "玻璃质感",
+                options = GlassLevel.entries,
+                selected = glassLevel,
+                optionLabel = { it.label },
+                onSelect = onGlassLevelChange,
             )
         }
-        SettingsSegment(index = 1, count = 5) {
-            // 面板玻璃：与工具栏**各自独立**三档（用户 2026-09-26 拍板）。
-            // 同样走 AdaptiveChoiceRow：320dp + 200% 字阶下「液态玻璃」4 字均分会被压成「…」。
-            SettingLabel("面板观感")
-            val panelModes = com.guanlan.compare.feature.compare.PanelGlassMode.entries
-            AdaptiveChoiceRow(
-                labels = panelModes.map { it.label },
-                selectedIndex = panelModes.indexOf(panelGlassMode),
-                onSelect = { onPanelGlassModeChange(panelModes[it]) },
+        SettingsSegment(index = interfaceIndex++, count = interfaceSegmentCount) {
+            SettingsSwitchRow(
+                icon = Icons.Outlined.DashboardCustomize,
+                title = "按位置覆盖",
+                hint = if (glassOverrideEnabled) {
+                    "四处各自选择"
+                } else {
+                    "四处跟随总档"
+                },
+                checked = glassOverrideEnabled,
+                onChange = onGlassOverrideEnabledChange,
             )
         }
-        SettingsSegment(index = 2, count = 5) {
-            // 滑块条（音量条 + 亮度条**共用**这一档，用户 2026-10-05 拍板）。
-            // 同样走 AdaptiveChoiceRow：320dp + 200% 字阶下「液态玻璃」4 字均分会被压成「…」。
-            SettingLabel("滑块条观感")
-            val sliderModes = com.guanlan.compare.feature.compare.SliderGlassMode.entries
-            AdaptiveChoiceRow(
-                labels = sliderModes.map { it.label },
-                selectedIndex = sliderModes.indexOf(sliderGlassMode),
-                onSelect = { onSliderGlassModeChange(sliderModes[it]) },
-            )
-        }
-        SettingsSegment(index = 3, count = 5) {
-            // 与 SettingsSwitchRow 同构：说明在左、控件在右（整行也可点，图标只是视觉入口）
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { onOpenToolbarEditor() },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f).padding(end = 16.dp)) {
-                    Text("编辑工具栏", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "选择底部工具栏显示哪些功能，长按可拖动排序",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Icon(Icons.Default.Edit, null, modifier = Modifier.size(20.dp))
+        if (glassOverrideEnabled) {
+            SettingsSegment(index = interfaceIndex++, count = interfaceSegmentCount) {
+                SettingsPickerRow(
+                    icon = Icons.Outlined.ViewSidebar,
+                    title = "工具栏",
+                    options = GlassLevel.entries,
+                    selected = toolbarGlassMode.toGlassLevel(),
+                    optionLabel = { it.label },
+                    onSelect = { onToolbarGlassModeChange(it.toToolbarGlassMode()) },
+                )
+            }
+            SettingsSegment(index = interfaceIndex++, count = interfaceSegmentCount) {
+                // 面板玻璃与工具栏各自独立（用户 2026-09-26 拍板）：面板面积是胶囊的 8 倍以上。
+                SettingsPickerRow(
+                    icon = Icons.Outlined.Dashboard,
+                    title = "面板",
+                    options = GlassLevel.entries,
+                    selected = panelGlassMode.toGlassLevel(),
+                    optionLabel = { it.label },
+                    onSelect = { onPanelGlassModeChange(it.toPanelGlassMode()) },
+                )
+            }
+            SettingsSegment(index = interfaceIndex++, count = interfaceSegmentCount) {
+                // 音量条与亮度条**共用**这一档（用户 2026-10-05 拍板）。
+                SettingsPickerRow(
+                    icon = Icons.Outlined.LinearScale,
+                    title = "滑块条",
+                    options = GlassLevel.entries,
+                    selected = sliderGlassMode.toGlassLevel(),
+                    optionLabel = { it.label },
+                    onSelect = { onSliderGlassModeChange(it.toSliderGlassMode()) },
+                )
+            }
+            SettingsSegment(index = interfaceIndex++, count = interfaceSegmentCount) {
+                SettingsPickerRow(
+                    icon = Icons.Outlined.ViewDay,
+                    title = "底栏",
+                    options = GlassLevel.entries,
+                    selected = bottomBarStyle.toGlassLevel(),
+                    optionLabel = { it.label },
+                    onSelect = { onBottomBarStyleChange(it.toBottomBarStyle()) },
+                )
             }
         }
-        SettingsSegment(index = 4, count = 5) {
-            // 首页底栏：默认 MD3 标准 NavigationBar（不透明、占位），另两档是**悬浮胶囊**玻璃。
-            // 与工具条/面板/滑块条共用同一套玻璃基础设施，但底栏高 64dp，折射带按高度 25% 取 16dp
-            // —— 照抄别处的绝对值会让折射带只占 19%，退化成一条发丝。
-            SettingLabel("底栏观感")
-            val barStyles = com.guanlan.compare.ui.glass.BottomBarStyle.entries
-            AdaptiveChoiceRow(
-                labels = barStyles.map { it.label },
-                selectedIndex = barStyles.indexOf(bottomBarStyle),
-                onSelect = { onBottomBarStyleChange(barStyles[it]) },
+        SettingsSegment(index = interfaceIndex++, count = interfaceSegmentCount) {
+            SettingsSwitchRow(
+                icon = Icons.Outlined.WebAsset,
+                title = "顶栏模糊",
+                hint = if (topBarBlur) "内容从标题后面穿过，边缘渐隐" else "关闭时用不透明底色",
+                checked = topBarBlur,
+                onChange = onTopBarBlurChange,
+            )
+        }
+        SettingsSegment(index = interfaceSegmentCount - 1, count = interfaceSegmentCount) {
+            SettingsLinkRow(
+                icon = Icons.Outlined.Edit,
+                title = "编辑工具栏",
+                hint = "选择底部工具栏显示哪些功能，长按可拖动排序",
+                onClick = { onOpenToolbarEditor() },
             )
         }
     }
@@ -979,59 +1105,26 @@ private fun AppearanceSection(
     // 退场时长按 3A 取展开的 60%（展开很慢时收回不能一样慢）。
     AppearanceGroupCard(AppearanceGroup("菜单动效", "下拉菜单展开的效果与时长", segments = 1)) {
         SettingsSegment(index = 0, count = 1) {
-            SettingLabel("展开效果")
-            var motionMenuOpen by remember { mutableStateOf(false) }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable { motionMenuOpen = true }
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    menuMotion.label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                // 锚点只包箭头（见 rules-ui「下拉菜单统一观感」）
-                Box {
-                    Icon(
-                        Icons.Filled.ArrowDropDown,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp),
-                    )
-                    AppDropdownMenu(
-                        expanded = motionMenuOpen,
-                        onDismissRequest = { motionMenuOpen = false },
-                    ) {
-                        com.guanlan.compare.ui.MenuMotion.entries.forEach { option ->
-                            val selected = option == menuMotion
-                            DropdownMenuItem(
-                                leadingIcon = { RadioButton(selected = selected, onClick = null) },
-                                text = {
-                                    Text(
-                                        option.label,
-                                        fontWeight = if (selected) FontWeight.SemiBold else null,
-                                    )
-                                },
-                                onClick = {
-                                    onMenuMotionChange(option)
-                                    motionMenuOpen = false
-                                },
-                            )
-                        }
-                    }
-                }
-            }
+            SettingsPickerRow(
+                icon = Icons.Outlined.Animation,
+                title = "展开效果",
+                options = com.guanlan.compare.ui.MenuMotion.entries,
+                selected = menuMotion,
+                optionLabel = { it.label },
+                onSelect = onMenuMotionChange,
+            )
         }
     }
 }
 
-/** 组间距：明显大于组内段间距 2dp，分区感主要来自它。 */
+/**
+ * 组间距：明显大于组内段间距 2dp，分区感主要来自它。
+ *
+ * 🚫 首组不吃它（`AppearanceGroupCard(firstInPage = true)`）：子页外层已经有 8dp
+ * （`SettingsSubPage` 的 `padding(top = 8.dp)`），首组再加 20dp 就成了 28dp —— 比播放/库/手势/
+ * 诊断/关于五个子页的首块（8dp + 段内 12dp）多出一整段空白，真机上读作「外观页标题下面空了一大块」
+ * （用户 2026-11-11 报障，出图实测墨迹顶 194px vs 178px）。
+ */
 private val AppearanceGroupGap = 20.dp
 
 /** 外观页的一个分组：标题 + 副标题 + 段数（段数用于在组内算首末圆角）。 */
@@ -1044,8 +1137,13 @@ private data class AppearanceGroup(val title: String, val subtitle: String, val 
  * 第二套行规格；标题压在卡上方同样达成参考图的分区读感，且不破坏既有几何与出图门。
  */
 @Composable
-private fun AppearanceGroupCard(group: AppearanceGroup, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = AppearanceGroupGap)) {
+private fun AppearanceGroupCard(
+    group: AppearanceGroup,
+    /** 是否是页面里的第一组：首组不加上间距，与其它子页的首块顶边对齐。 */
+    firstInPage: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(top = if (firstInPage) 0.dp else AppearanceGroupGap)) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, bottom = 6.dp)) {
             Text(group.title, style = MaterialTheme.typography.bodyLarge)
             Text(
@@ -1157,19 +1255,20 @@ private fun GesturesSection(
     onPredictiveBackEnabledChange: (Boolean) -> Unit,
 ) {
     // 每项一段（与参考图一致：开关行各自成段、段间 3dp 细缝）
-    val switches: List<Triple<String, String, Pair<Boolean, (Boolean) -> Unit>>> = listOf(
-        Triple("音量手势", "右半屏上下滑动调该路音量", gestures.volumeEnabled to { v: Boolean -> onChange(gestures.copy(volumeEnabled = v)) }),
-        Triple("亮度手势", "左半屏上下滑动调屏幕亮度", gestures.brightnessEnabled to { v: Boolean -> onChange(gestures.copy(brightnessEnabled = v)) }),
-        Triple("记住亮度", "下次启动沿用亮度", gestures.rememberBrightness to { v: Boolean -> onChange(gestures.copy(rememberBrightness = v)) }),
-        Triple("滑动进退", "左右滑动控制进度", gestures.seekEnabled to { v: Boolean -> onChange(gestures.copy(seekEnabled = v)) }),
-        Triple("双指缩放", "两根手指放大/缩小画面；放大后双击复位、其余手势暂停", gestures.pinchZoomEnabled to { v: Boolean -> onChange(gestures.copy(pinchZoomEnabled = v)) }),
-        Triple("双击进退", "双击屏幕左/右边缘后退/前进", gestures.doubleTapSeekEnabled to { v: Boolean -> onChange(gestures.copy(doubleTapSeekEnabled = v)) }),
+    // 图标按「这一行管什么」选，不按手势方向猜（用户 2026-11-12：设置页每行都要有图标）
+    val switches: List<SettingsSwitchItem> = listOf(
+        SettingsSwitchItem(Icons.Outlined.VolumeUp, "音量手势", "右半屏上下滑动调该路音量", gestures.volumeEnabled) { onChange(gestures.copy(volumeEnabled = it)) },
+        SettingsSwitchItem(Icons.Outlined.WbSunny, "亮度手势", "左半屏上下滑动调屏幕亮度", gestures.brightnessEnabled) { onChange(gestures.copy(brightnessEnabled = it)) },
+        SettingsSwitchItem(Icons.Outlined.Brightness6, "记住亮度", "下次启动沿用亮度", gestures.rememberBrightness) { onChange(gestures.copy(rememberBrightness = it)) },
+        SettingsSwitchItem(Icons.Outlined.SwapHoriz, "滑动进退", "左右滑动控制进度", gestures.seekEnabled) { onChange(gestures.copy(seekEnabled = it)) },
+        SettingsSwitchItem(Icons.Outlined.ZoomOutMap, "双指缩放", "两根手指放大/缩小画面；放大后双击复位、其余手势暂停", gestures.pinchZoomEnabled) { onChange(gestures.copy(pinchZoomEnabled = it)) },
+        SettingsSwitchItem(Icons.Outlined.DoubleArrow, "双击进退", "双击屏幕左/右边缘后退/前进", gestures.doubleTapSeekEnabled) { onChange(gestures.copy(doubleTapSeekEnabled = it)) },
     )
     val total = switches.size + 2
     SettingsSegmentColumn {
-        switches.forEachIndexed { index, (title, hint, state) ->
+        switches.forEachIndexed { index, item ->
             SettingsSegment(index = index, count = total) {
-                SettingsSwitchRow(title, hint, state.first, state.second)
+                SettingsSwitchRow(item.icon, item.title, item.hint, item.checked, item.onChange)
             }
         }
         SettingsSegment(index = switches.size, count = total) {
@@ -1192,6 +1291,7 @@ private fun GesturesSection(
         }
         SettingsSegment(index = switches.size + 1, count = total) {
             SettingsSwitchRow(
+                Icons.Outlined.TouchApp,
                 "双击播放/暂停",
                 "双击屏幕中央切换播放/暂停",
                 gestures.doubleTapPlayEnabled,
@@ -1204,6 +1304,7 @@ private fun GesturesSection(
     SettingsSegmentColumn {
         SettingsSegment(index = 0, count = 1) {
             SettingsSwitchRow(
+                Icons.Outlined.Undo,
                 "返回预测",
                 "返回手势中预览播放器或项目库",
                 predictiveBackEnabled,
@@ -1466,37 +1567,173 @@ AndroidX 其它组件（Activity / Lifecycle / Core）— Apache License 2.0
 
 完整许可文本见 https://www.apache.org/licenses/LICENSE-2.0""".trimIndent()
 
-/** 设置页的「标题 + 说明 + 开关」行。 */
+/**
+ * 设置行的统一几何（用户 2026-11-12 拍板：选择 / 开关 / 跳转三种行都按这一套排）。
+ *
+ * 图标 24 + 文字两行 + 右件 24。⚠ **行自己不加内边距**：段的 `padding(h16, v12)` 是唯一来源，
+ * 行再加一层会让缩进变成 32dp、段高回到 88dp（`SettingsSegment` 的注释里那条「规格只有一套」）。
+ */
+private val SettingsRowIconSize = 24.dp
+private val SettingsRowIconGap = 12.dp
+
+/** 行首图标槽。同组内**要么每行都有、要么都没有**（混着排看起来像漏了两个）。 */
+@Composable
+private fun SettingsRowIcon(icon: ImageVector) {
+    Icon(
+        icon,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(SettingsRowIconSize),
+    )
+}
+
+/**
+ * 行尾唯一形态：指向「还有下一层」。
+ *
+ * 🚫 不要再出现 `▾`（`Icons.Filled.ArrowDropDown`）：设置页的选择全是浮层菜单，不是就地展开。
+ * 两种箭头并存时，有的转 180°、有的不转，看起来像坏了一半 —— 用户 2026-11-12 口径是「右边是向右箭头」。
+ */
+@Composable
+private fun SettingsRowChevron() {
+    Icon(
+        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(SettingsRowIconSize),
+    )
+}
+
+/**
+ * 行骨架：图标 + 标题/副标题 + 右件。
+ *
+ * 三种行（选择 / 开关 / 跳转）共用它，差别只在副标题装什么、右件是什么：
+ * 选择行副标题是**当前值**、跳转行是**说明**、开关行是**说明**。`onClick == null` 时整行不可点
+ * （少数行只做展示，点击由右件自己接管）。
+ */
+@Composable
+private fun SettingsRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: (() -> Unit)?,
+    trailing: @Composable () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick == null) {
+                    Modifier
+                } else {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick,
+                    )
+                },
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SettingsRowIcon(icon)
+        Spacer(Modifier.width(SettingsRowIconGap))
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        trailing()
+    }
+}
+
+/** 跳转行：副标题是说明，右件是 ›，点开另一个面板/页面。 */
+@Composable
+private fun SettingsLinkRow(icon: ImageVector, title: String, hint: String, onClick: () -> Unit) {
+    SettingsRow(icon = icon, title = title, subtitle = hint, onClick = onClick) { SettingsRowChevron() }
+}
+
+/**
+ * 选择行：副标题是**当前值**，右件是 ›，点开浮层菜单（菜单里用单选圈标记）。
+ *
+ * 玻璃质感、展开效果、解码方式三处都走这一个 —— 锚点（只包箭头）、菜单圆角、进场动效只有一份实现。
+ * 旧实现里「标题在左、值在右（主色）」的形态已废弃：320dp × 200% 字阶下值会把标题挤成省略号。
+ */
+@Composable
+private fun <T> SettingsPickerRow(
+    icon: ImageVector,
+    title: String,
+    options: List<T>,
+    selected: T,
+    optionLabel: (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    SettingsRow(
+        icon = icon,
+        title = title,
+        subtitle = optionLabel(selected),
+        onClick = { menuOpen = true },
+    ) {
+        // 锚点必须**只包箭头**：`AppDropdownMenu` 锚的是父布局节点，放进整行会从行的左边缘弹出
+        //（用户 2026-10-18 报「出现位置怎么不会跟随点击位置变化」）。
+        Box {
+            SettingsRowChevron()
+            AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                options.forEach { option ->
+                    val isSelected = option == selected
+                    DropdownMenuItem(
+                        leadingIcon = {
+                            // 选中一律单选圈（用户 2026-11-12）；`onClick = null` 让整行负责点击
+                            RadioButton(selected = isSelected, onClick = null)
+                        },
+                        text = {
+                            Text(
+                                optionLabel(option),
+                                fontWeight = if (isSelected) FontWeight.SemiBold else null,
+                            )
+                        },
+                        onClick = {
+                            onSelect(option)
+                            menuOpen = false
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 开关行：副标题是说明，右件是 `Switch`，整行可点。 */
 @Composable
 private fun SettingsSwitchRow(
+    icon: ImageVector,
     title: String,
     hint: String,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            // 不设 heightIn(min)：段内 12dp×2 + 标题/副标题两行已达 65dp，远高于 48dp 触控目标；
-            // 留着它会让开关行（48+24=72dp）比导航卡（41.5+24=65.5dp）高一档，同屏两种高度
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) { onChange(!checked) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(end = 16.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                hint,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    SettingsRow(icon = icon, title = title, subtitle = hint, onClick = { onChange(!checked) }) {
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
+
+/** 手势组的一行开关（图标 + 标题 + 说明 + 开关），列表化便于一次排 7 行。 */
+private data class SettingsSwitchItem(
+    val icon: ImageVector,
+    val title: String,
+    val hint: String,
+    val checked: Boolean,
+    val onChange: (Boolean) -> Unit,
+)
 
 @Composable
 private fun SettingLabel(text: String, modifier: Modifier = Modifier) {

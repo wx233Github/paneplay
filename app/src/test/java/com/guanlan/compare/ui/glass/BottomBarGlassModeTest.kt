@@ -72,14 +72,14 @@ class BottomBarGlassModeTest {
      */
     @Test
     fun refractionBandStaysInsideTheCapsule() {
-        val halfHeight = BottomBarHeight / 2
+        val halfHeight = CapsuleBarHeight / 2
         assertTrue(
             "折射带 $BottomBarRefractionBand 必须严格小于胶囊半高 $halfHeight",
             BottomBarRefractionBand < halfHeight,
         )
         assertEquals(
             "折射带必须按胶囊高度定比例（25%，同工具栏 12/48、滑块条 10/40），不能照抄别处的绝对值",
-            BottomBarHeight.value / 4f,
+            CapsuleBarHeight.value / 4f,
             BottomBarRefractionBand.value,
             0.01f,
         )

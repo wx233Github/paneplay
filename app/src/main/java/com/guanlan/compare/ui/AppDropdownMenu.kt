@@ -347,5 +347,11 @@ internal val MenuVerticalPadding = 8.dp
 /** 菜单进场缩放起点（M3 同档；减动效不影响：只改缩放幅度，不额外加时长）。 */
 internal const val MenuEnterScale = 0.9f
 
-/** 菜单**最小宽度**：命令型菜单只有一项时不该缩成比触发图标还窄的窄条。 */
-internal val MinMenuWidth = 112.dp
+/**
+ * 菜单**最小宽度**。
+ *
+ * 112dp 只够「命令型菜单」两项短词；设置页的选择行要同时排下「单选圈 + 液态玻璃」，
+ * 112dp 会把档位名挤成省略号（用户 2026-11-12 拍板统一选择行后定到 200dp）。
+ * 命令型菜单变宽没有副作用：它本来就 `widthIn(min = …, max = 屏宽 − 32dp)`，内容短就短用。
+ */
+internal val MinMenuWidth = 200.dp

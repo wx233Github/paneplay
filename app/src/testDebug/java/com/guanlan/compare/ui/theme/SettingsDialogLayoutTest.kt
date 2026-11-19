@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsEnabled
@@ -78,6 +80,8 @@ class SettingsDialogLayoutTest {
         exportInFlight: Boolean = false,
         onExportCrashReport: () -> Unit = {},
         crashReportTargetPath: String = "/storage/emulated/0/Download/crash-report-123.txt",
+        /** 「按位置覆盖」是否打开（打开时「界面」组从 3 段变 7 段，四行细分才渲染）。 */
+        glassOverride: Boolean = false,
     ) {
         composeRule.setContent {
             val mode = modeOverride ?: if (dark) ThemeMode.DARK else ThemeMode.LIGHT
@@ -88,11 +92,19 @@ class SettingsDialogLayoutTest {
                     val tipState = remember { SnackbarHostState() }
                     TopLevelSnackbarHost(tipState)
                     SettingsScreen(
+                        topBarBlur = false,
+                        onTopBarBlurChange = {},
+                        subPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState(),
+                        onSubPageOpenChange = {},
                         snackbarHostState = tipState,
                         sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                         onSliderGlassModeChange = {},
                         bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
                         onBottomBarStyleChange = {},
+                        glassLevel = com.guanlan.compare.feature.compare.GlassLevel.DEFAULT,
+                        onGlassLevelChange = {},
+                        glassOverrideEnabled = glassOverride,
+                        onGlassOverrideEnabledChange = {},
                         onOpenToolbarEditor = {},
                         onOpenScope = onOpenScope,
                         onManageFolders = onManageFolders,
@@ -152,6 +164,57 @@ class SettingsDialogLayoutTest {
             composeRule.onNodeWithContentDescription("返回设置").performClick()
             composeRule.waitForIdle()
         }
+    }
+
+    /**
+     * 外观页首块的**墨迹基线**必须与其它子页一致（用户 2026-11-11：「标题和顶栏标题之间间距过大」）。
+     *
+     * 判据量的是一整列的「第一行不是页面底色的像素」：外观页首行是组标题（没有卡片内边距），
+     * 若再叠 `AppearanceGroupGap = 20dp`，它就会比别的子页（首块是卡片：容器 8dp + 段内 12dp）
+     * 低 8dp。旧实现实测 194px vs 178px（390dp/2x），现在都应是 178px 左右。
+     */
+    @Test
+    fun appearanceStartsWithTheSameBaselineAsOtherSubPages() {
+        setSettings()
+        composeRule.waitForIdle()
+        fun firstInkTop(groupTitle: String): Int {
+            composeRule.onNodeWithText(groupTitle).performClick()
+            composeRule.waitForIdle()
+            val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+            val background = bitmap.getPixel(4, 4)
+            // 从**顶栏下沿之下**开始扫：顶栏（返回键 + 标题）每页都在同一高度，把它算进来就永远相等
+            val density = composeRule.density.density
+            val startY = (
+                composeRule.onNodeWithContentDescription("返回设置")
+                    .getUnclippedBoundsInRoot().bottom.value * density
+                ).toInt() + 4
+            var top = bitmap.height
+            var y = startY
+            while (y < bitmap.height && top == bitmap.height) {
+                var x = 20
+                while (x < bitmap.width - 20) {
+                    if (bitmap.getPixel(x, y) != background) {
+                        top = y
+                        break
+                    }
+                    x += 2
+                }
+                y += 1
+            }
+            composeRule.onNodeWithContentDescription("返回设置").performClick()
+            composeRule.waitForIdle()
+            return top
+        }
+
+        val appearanceTop = firstInkTop("外观")
+        val playbackTop = firstInkTop("播放")
+        // 容差 16px（8dp@2x）而不是 0：外观页首行是**组标题文字**、别的子页首行是**卡片上沿**，
+        // 文字有自己的行高空隙（实测 10px），这一段不是布局差。判据真正要挡的是「首组又吃了
+        // 20dp 组间距」那一态（实测会到 50px）。
+        assertTrue(
+            "外观页首块与播放页首块必须同一基线，实测差 ${appearanceTop - playbackTop}px（外观 $appearanceTop / 播放 $playbackTop）",
+            appearanceTop - playbackTop <= 16,
+        )
     }
 
     @Test
@@ -471,6 +534,44 @@ class SettingsDialogLayoutTest {
         // 所以拍一张就够；菜单相对行的位置也在这张里。
         composeRule.onRoot().captureRoboImage("build/roborazzi/settings-decoder-menu-390.png")
     }
+
+    /**
+     * 「界面」组的**总档单行态**（按位置覆盖关闭）：只剩一个下拉，四处跟随。
+     *
+     * `shootAllPages` 拍的是每页首屏，这一组在页面下半部分、拍不到，故单独滚过去拍一张。
+     */
+    @Test
+    fun appearanceGlassLevelSingle() {
+        setSettings()
+        composeRule.onNodeWithText("外观").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("玻璃质感").performScrollTo().assertIsDisplayed()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/roborazzi/settings-appearance-glass-level-390.png",
+        )
+    }
+
+    /**
+     * 「界面」组的**覆盖四行态**（按位置覆盖打开）：总档 + 开关 + 四行（工具栏 / 面板 / 滑块条 / 底栏）。
+     *
+     * 这一态要看的是「四行标题与右侧当前值会不会挤在一起互相顶」（320dp×200% 最坏），
+     * 所以靠看图；判据只挡「整页崩掉 / 某一行不见了」。
+     */
+    @Test
+    fun appearanceGlassLevelWithOverrideRows() {
+        setSettings(glassOverride = true)
+        composeRule.onNodeWithText("外观").performClick()
+        composeRule.waitForIdle()
+        listOf("工具栏", "面板", "滑块条", "底栏").forEach {
+            composeRule.onNodeWithText(it).performScrollTo().assertIsDisplayed()
+        }
+        composeRule.onNodeWithText("按位置覆盖").performScrollTo().assertIsDisplayed()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/roborazzi/settings-appearance-glass-override-390.png",
+        )
+    }
 }
 
 /**
@@ -494,11 +595,19 @@ class SettingsSegmentGeometryTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     SettingsScreen(
+                        topBarBlur = false,
+                        onTopBarBlurChange = {},
+                        subPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState(),
+                        onSubPageOpenChange = {},
                         snackbarHostState = remember { SnackbarHostState() },
                         sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                         onSliderGlassModeChange = {},
                         bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
                         onBottomBarStyleChange = {},
+                        glassLevel = com.guanlan.compare.feature.compare.GlassLevel.DEFAULT,
+                        onGlassLevelChange = {},
+                        glassOverrideEnabled = false,
+                        onGlassOverrideEnabledChange = {},
                         onOpenToolbarEditor = {},
                         onOpenScope = {},
                         onManageFolders = {},
@@ -674,6 +783,7 @@ class SettingsDialogNarrowLayoutTest {
         capturePath: String,
         fontThemeMode: ThemeMode = ThemeMode.SYSTEM,
         notificationsGranted: Boolean = true,
+        glassOverride: Boolean = false,
     ) {
         composeRule.setContent {
             androidx.compose.runtime.CompositionLocalProvider(
@@ -683,11 +793,19 @@ class SettingsDialogNarrowLayoutTest {
                 VideoCompareTheme {
                     Box(Modifier.fillMaxSize()) {
                         SettingsScreen(
+                            topBarBlur = false,
+                            onTopBarBlurChange = {},
+                            subPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState(),
+                        onSubPageOpenChange = {},
                             snackbarHostState = remember { SnackbarHostState() },
                             sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
                             onSliderGlassModeChange = {},
                             bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
                             onBottomBarStyleChange = {},
+                            glassLevel = com.guanlan.compare.feature.compare.GlassLevel.DEFAULT,
+                            onGlassLevelChange = {},
+                            glassOverrideEnabled = glassOverride,
+                            onGlassOverrideEnabledChange = {},
                             onOpenToolbarEditor = {},
                             onOpenScope = {},
                             onManageFolders = {},
@@ -822,6 +940,29 @@ class SettingsDialogNarrowLayoutTest {
      * `heightIn(min = 44.dp)` 是自适应高度，横向均分会不会把「跟随」压成省略号必须看图；
      * 这里用文本仍存在兜住「整页崩掉/选项消失」这一类。
      */
+    /**
+     * 320dp + 200% 字阶 + **覆盖四行全开**：这一态最容易被挤坏的地方是
+     * 「左侧「滑块条」三字 + 右侧「液态玻璃」+ 箭头」并排 —— 200% 下两段都可能被压成省略号。
+     */
+    @Test
+    fun narrowAppearanceGlassOverrideAtLargeFont() {
+        render(
+            2f,
+            "build/roborazzi/settings-narrow-font200-appearance.png",
+            glassOverride = true,
+        )
+        composeRule.onNodeWithText("外观").performClick()
+        composeRule.waitForIdle()
+        listOf("工具栏", "面板", "滑块条", "底栏").forEach {
+            composeRule.onNodeWithText(it).performScrollTo().assertIsDisplayed()
+        }
+        composeRule.onNodeWithText("按位置覆盖").performScrollTo().assertIsDisplayed()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/roborazzi/settings-narrow-font200-glass-override.png",
+        )
+    }
+
     @Test
     fun narrowAppearanceAtLargeFont() {
         render(2f, "build/roborazzi/settings-narrow-font200-appearance.png", fontThemeMode = ThemeMode.SYSTEM)

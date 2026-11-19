@@ -44,6 +44,12 @@ internal fun barPillLeftPx(
  * 必须是**独立绘制节点**（不是挂在玻璃表面那一个节点上的 `drawBehind`）：玻璃档的表面是
  * AGSL 着色器，同一节点内的绘制会跟着那一层一起被缓存 → 药丸的逐帧变化不重绘，
  * 观感就是"只会闪、不会动"（用户报障）。
+ *
+ * [alpha] 与 [widthFraction] 的区别（2026-11-17）：宽度归零只表示「这一帧不该画药丸」，
+ * **不许**拿它当「药丸不存在」的开关提前 `return` —— 那会让节点随状态进出组合，而药丸画在
+ * 文字**下面**：退出选择态时它会**瞬间**在淡入中的 tab 标签底下冒出一块 `secondaryContainer`
+ * 色的圆角块，读起来就是用户报的「选择态底栏出现的视频标题还是会闪一下」。
+ * 归零只跳过绘制、节点常驻；显隐交给 [alpha] 跟着换场时钟淡入淡出。
  */
 @Composable
 internal fun BarPillIndicator(
@@ -52,8 +58,9 @@ internal fun BarPillIndicator(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.secondaryContainer,
+    alpha: Float = 1f,
 ) {
-    if (fraction == null || widthFraction <= 0f) return
+    if (fraction == null) return
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val padStart = with(density) {
@@ -63,11 +70,13 @@ internal fun BarPillIndicator(
         contentPadding.calculateEndPadding(layoutDirection).toPx()
     }
     Canvas(modifier.fillMaxSize()) {
+        val paintAlpha = alpha.coerceIn(0f, 1f)
+        if (paintAlpha <= 0f || widthFraction <= 0f) return@Canvas
         val padY = 8.dp.toPx()
         val content = (size.width - padStart - padEnd).coerceAtLeast(0f)
         val pillWidth = content * widthFraction
         drawRoundRect(
-            color = color,
+            color = color.copy(alpha = color.alpha * paintAlpha),
             topLeft = Offset(
                 barPillLeftPx(size.width, padStart, padEnd, fraction(), widthFraction),
                 padY,
