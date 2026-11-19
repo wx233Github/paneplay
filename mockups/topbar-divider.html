@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>顶栏分隔线：有 / 无 / 阴影</title>
+<style>
+  :root{
+    --bg:#F8F9FE;            /* 页面底色 page background */
+    --surface:#F8F9FE;
+    --surfaceLow:#F3EDF5;    /* surfaceContainerLow（面板用的那一档） */
+    --onSurface:#1C1B1F;
+    --variant:#5F5B66;
+    --divider:rgba(28,27,31,.12);
+    --primary:#6750A4;
+    --chipBg:rgba(103,80,164,.10);
+    --barH:64px;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;padding:28px 24px 56px;
+    font:14px/1.5 -apple-system,"Segoe UI",Roboto,"Noto Sans SC",sans-serif;
+    color:#1B1B1F;background:#EDEEF3;
+  }
+  h1{font-size:19px;margin:0 0 6px}
+  .lead{margin:0 0 18px;color:#5A5763;max-width:1180px}
+  .controls{
+    display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;
+    background:#fff;border-radius:14px;padding:14px 16px;margin-bottom:18px;
+    box-shadow:0 1px 2px rgba(0,0,0,.06);
+  }
+  .ctl{display:flex;align-items:center;gap:8px;font-size:13px;color:#413D4A}
+  .ctl b{font-weight:600;color:#1B1B1F}
+  input[type=range]{width:220px}
+  .chips{display:flex;gap:6px}
+  .chip{
+    border:1px solid rgba(28,27,31,.18);background:#fff;border-radius:999px;
+    padding:5px 12px;font-size:12.5px;color:#3A3642;cursor:pointer;
+  }
+  .chip[aria-pressed=true]{background:var(--chipBg);border-color:rgba(103,80,164,.45);color:#4A3B77;font-weight:600}
+  .stage{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start}
+  .col{width:390px}
+  .colHead{display:flex;align-items:baseline;gap:8px;margin:0 0 8px 4px}
+  .colHead .name{font-size:14px;font-weight:700}
+  .colHead .tag{
+    font-size:11.5px;padding:2px 8px;border-radius:999px;background:rgba(28,27,31,.07);color:#4A4653;
+  }
+  .phone{
+    position:relative;width:390px;height:620px;border-radius:26px;overflow:hidden;
+    background:var(--bg);box-shadow:0 10px 30px rgba(0,0,0,.16);border:1px solid rgba(0,0,0,.05);
+  }
+  .statusbar{
+    position:absolute;z-index:30;top:0;left:0;right:0;height:24px;display:flex;
+    align-items:center;justify-content:space-between;padding:0 16px;
+    font-size:10.5px;color:#3A3642;pointer-events:none;
+  }
+  .viewport{position:absolute;inset:0;overflow:hidden}
+  .list{position:absolute;left:0;right:0;top:0;will-change:transform}
+  .row{display:flex;gap:12px;align-items:center;padding:12px 16px}
+  .thumb{
+    width:96px;height:60px;border-radius:10px;flex:0 0 auto;
+    background:linear-gradient(135deg,#CFD8F7,#EFC7CE 55%,#F6E3B6);
+    display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.05);
+  }
+  .meta{min-width:0}
+  .title{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sub{font-size:12px;color:var(--variant);margin-top:2px}
+  .bar{
+    position:absolute;z-index:20;top:0;left:0;right:0;height:var(--barH);
+    display:flex;align-items:center;gap:4px;padding:0 4px 0 4px;
+    padding-top:24px; /* 状态栏内边距 */
+  }
+  /* 玻璃/底色层：静止时 alpha=0，滚动后到 1 */
+  .barSurface{
+    position:absolute;inset:0;z-index:-1;
+    background:var(--surface);
+    opacity:var(--barSurfaceAlpha,0);
+  }
+  .barGlass .barSurface{
+    background:color-mix(in srgb, var(--surface) 62%, transparent);
+    -webkit-backdrop-filter:blur(9px) saturate(1.15);
+    backdrop-filter:blur(9px) saturate(1.15);
+  }
+  .barDivider .barSurface::after{
+    content:"";position:absolute;left:0;right:0;bottom:0;height:1px;
+    background:var(--divider);
+  }
+  .barShadow .barSurface{
+    box-shadow:0 1px 3px rgba(28,27,31,.10), 0 4px 12px rgba(28,27,31,.06);
+  }
+  .barTitle{font-size:19px;font-weight:600;padding-left:12px;flex:1;color:var(--onSurface)}
+  .iconBtn{
+    width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    color:#2B2830;font-size:17px;
+  }
+  .dock{
+    position:absolute;z-index:25;left:16px;right:16px;bottom:12px;height:64px;border-radius:32px;
+    background:color-mix(in srgb, var(--surface) 66%, transparent);
+    -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+    display:flex;align-items:center;justify-content:space-around;font-size:12px;color:#2E2A36;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),0 6px 18px rgba(0,0,0,.10);
+  }
+  .dock .item{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;opacity:.85}
+  .dock .item.on{opacity:1;color:var(--primary);font-weight:600}
+  .readout{
+    margin-top:10px;font-size:12px;color:#4A4653;background:#fff;border-radius:10px;padding:8px 12px;
+    display:flex;justify-content:space-between;gap:10px;
+  }
+  .readout code{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:#2A2632}
+  table{border-collapse:collapse;width:100%;max-width:1180px;margin-top:22px;background:#fff;border-radius:14px;overflow:hidden}
+  th,td{padding:10px 14px;font-size:12.5px;text-align:left;border-bottom:1px solid rgba(0,0,0,.06);vertical-align:top}
+  th{background:#F6F5FA;font-weight:600;color:#37333F}
+  tr:last-child td{border-bottom:none}
+  .note{margin-top:14px;font-size:12px;color:#5A5763;max-width:1180px}
+</style>
+</head>
+<body>
+  <h1>页头分隔线：有 1dp / 无 / 无但带浅阴影</h1>
+  <p class="lead">三格同步同一份滚动位置。页头走「乙 滚动感知」：<b>静止在顶部时没有带子</b>（透明、无线），内容滚到它下面后，底色/玻璃与分隔线在 ~120ms 内淡入。拖动下面的滑块或直接在手机框里上下拖，看三者的差别。</p>
+
+  <div class="controls">
+    <div class="ctl"><b>滚动</b><input id="scroll" type="range" min="0" max="520" value="0" step="1"><span id="scrollVal">0px</span></div>
+    <div class="ctl"><b>玻璃档位</b>
+      <div class="chips" id="glassChips">
+        <button class="chip" data-glass="default" aria-pressed="false">默认（不透明）</button>
+        <button class="chip" data-glass="frosted" aria-pressed="true">毛玻璃</button>
+        <button class="chip" data-glass="liquid" aria-pressed="false">液态玻璃</button>
+      </div>
+    </div>
+    <div class="ctl"><b>列表停在顶部</b><button class="chip" id="toTop">回到顶部（看「无带子」）</button></div>
+  </div>
+
+  <div class="stage">
+    <div class="col">
+      <div class="colHead"><span class="name">A 有 1dp 分隔线</span><span class="tag">现结论</span></div>
+      <div class="phone barDivider" data-variant="divider">
+        <div class="statusbar"><span>22:58</span><span>7.0 KB/s 5G 52</span></div>
+        <div class="viewport"><div class="list"></div></div>
+        <div class="bar"><div class="barSurface"></div><div class="barTitle">视频</div><div class="iconBtn">⌕</div><div class="iconBtn">▦</div><div class="iconBtn">⋮</div></div>
+        <div class="dock"><div class="item on">▣<span>视频</span></div><div class="item">◷<span>历史</span></div><div class="item">★<span>收藏</span></div><div class="item">⚙<span>设置</span></div></div>
+      </div>
+      <div class="readout"><span>页头</span><code class="ro">alpha 0.00 · 无线</code></div>
+    </div>
+
+    <div class="col">
+      <div class="colHead"><span class="name">B 完全没有分隔线</span><span class="tag">更干净</span></div>
+      <div class="phone" data-variant="none">
+        <div class="statusbar"><span>22:58</span><span>7.0 KB/s 5G 52</span></div>
+        <div class="viewport"><div class="list"></div></div>
+        <div class="bar"><div class="barSurface"></div><div class="barTitle">视频</div><div class="iconBtn">⌕</div><div class="iconBtn">▦</div><div class="iconBtn">⋮</div></div>
+        <div class="dock"><div class="item on">▣<span>视频</span></div><div class="item">◷<span>历史</span></div><div class="item">★<span>收藏</span></div><div class="item">⚙<span>设置</span></div></div>
+      </div>
+      <div class="readout"><span>页头</span><code class="ro">alpha 0.00 · 无线</code></div>
+    </div>
+
+    <div class="col">
+      <div class="colHead"><span class="name">C 无线、改浅阴影</span><span class="tag">候选</span></div>
+      <div class="phone barShadow" data-variant="shadow">
+        <div class="statusbar"><span>22:58</span><span>7.0 KB/s 5G 52</span></div>
+        <div class="viewport"><div class="list"></div></div>
+        <div class="bar"><div class="barSurface"></div><div class="barTitle">视频</div><div class="iconBtn">⌕</div><div class="iconBtn">▦</div><div class="iconBtn">⋮</div></div>
+        <div class="dock"><div class="item on">▣<span>视频</span></div><div class="item">◷<span>历史</span></div><div class="item">★<span>收藏</span></div><div class="item">⚙<span>设置</span></div></div>
+      </div>
+      <div class="readout"><span>页头</span><code class="ro">alpha 0.00 · 阴影</code></div>
+    </div>
+  </div>
+
+  <table>
+    <tr><th>方案</th><th>静止在顶部</th><th>滚动后</th><th>取舍</th></tr>
+    <tr><td>A 1dp 分隔线</td><td>无带子、无线</td><td>玻璃 + 1px `onSurface@12%`</td><td>层次最清楚；浅色主题下这条线是唯一“边界”，深色主题要另给一条亮线</td></tr>
+    <tr><td>B 无分隔线</td><td>无带子、无线</td><td>只有玻璃/底色，边界靠明度差</td><td>最干净；玻璃档位为「默认（不透明）」时，边界只能靠底色差（当前两者几乎同值 → 看不出边界）</td></tr>
+    <tr><td>C 浅阴影</td><td>无带子、无影</td><td>玻璃 + 0/1/3/12 两层阴影</td><td>有“浮起”感、不画线；阴影在深色主题下几乎看不见</td></tr>
+  </table>
+  <p class="note">注意：三格里「默认（不透明）」档位时，页头底色 = 页面底色，边界只能靠 A 的线或 C 的阴影来表达；选 B 就等于接受“默认档时页头与内容没有可见边界”。</p>
+
+<script>
+  const rows = [
+    ["Record_2026-11-12-22-11-4…", "3.9MB · 62fps · 1080×2376"],
+    ["Record_2026-11-12-22-10-3…", "9.8MB · 62fps · 1080×2376"],
+    ["Record_2026-11-12-22-10-2…", "4.7MB · 61fps · 1080×2376"],
+    ["猫 ら日(57) 4.mp4", "16.8MB · 30fps · 1920×1072"],
+    ["Record_2026-11-11-07-01-0…", "2.4MB · 62fps · 1080×2376"],
+    ["Record_2026-11-10-21-18-4…", "3.6MB · 62fps · 1080×2376"],
+    ["存在感 零 09.mp4", "7:34 · 4.4GB"],
+    ["存在感 零 05.mp4", "6:41 · 1.2GB"],
+    ["慢 光 雨 12.mp4", "12:03 · 2.0GB"],
+    ["铁 蓝 07.mp4", "3:36:00 · 20.0GB"],
+    ["Record_2026-11-09-22-04-1…", "5.1MB · 60fps · 1080×2376"],
+    ["Record_2026-11-08-17-08-0…", "23.9MB · 60fps · 1080×2376"]
+  ];
+  function fill(list){
+    list.innerHTML = rows.map(([t,s]) => `
+      <div class="row">
+        <div class="thumb">${s.split(" · ")[0]}</div>
+        <div class="meta"><div class="title">${t}</div><div class="sub">${s}</div></div>
+      </div>`).join("");
+  }
+  document.querySelectorAll(".list").forEach(fill);
+
+  const DEMO_H = 620, BAR = 64, FADE_DIST = 26;   // 滚动 26px 内淡入完
+  const phones = [...document.querySelectorAll(".phone")];
+  const rangeEl = document.getElementById("scroll");
+  const valEl = document.getElementById("scrollVal");
+
+  function apply(scroll){
+    const alpha = Math.min(1, Math.max(0, scroll / FADE_DIST));
+    for (const p of phones){
+      p.querySelector(".list").style.transform = `translateY(${-scroll}px)`;
+      p.style.setProperty("--barSurfaceAlpha", alpha.toFixed(3));
+      const ro = p.parentElement.querySelector(".ro");
+      const variant = p.dataset.variant;
+      const edge = variant === "divider" ? (alpha > .02 ? "1dp 线" : "无线") : variant === "shadow" ? "阴影" : "无线";
+      ro.textContent = `alpha ${alpha.toFixed(2)} · ${edge}`;
+    }
+    valEl.textContent = scroll + "px";
+    rangeEl.value = String(scroll);
+  }
+  rangeEl.addEventListener("input", e => apply(+e.target.value));
+  document.getElementById("toTop").addEventListener("click", () => apply(0));
+
+  // 在手机框里上下拖：拖动量 = 滚动量
+  for (const p of phones){
+    let startY = null, startScroll = 0;
+    p.addEventListener("pointerdown", e => { startY = e.clientY; startScroll = +rangeEl.value; p.setPointerCapture(e.pointerId); });
+    p.addEventListener("pointermove", e => {
+      if (startY == null) return;
+      const dy = startY - e.clientY;
+      apply(Math.min(520, Math.max(0, startScroll + dy)));
+    });
+    p.addEventListener("pointerup", () => { startY = null; });
+  }
+
+  // 玻璃档位
+  const glassChips = document.getElementById("glassChips");
+  glassChips.addEventListener("click", e => {
+    const b = e.target.closest(".chip"); if(!b) return;
+    [...glassChips.children].forEach(c => c.setAttribute("aria-pressed", String(c === b)));
+    const g = b.dataset.glass;
+    for (const p of phones){
+      p.classList.toggle("barGlass", g !== "default");
+      p.style.setProperty("--surface", g === "default" ? "#F8F9FE" : "#F8F9FE");
+    }
+    apply(+rangeEl.value);
+  });
+
+  apply(0);
+</script>
+</body>
+</html>

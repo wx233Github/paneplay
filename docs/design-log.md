@@ -3632,3 +3632,259 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 **教训**：低对比度的底色上，**透明度的优先级高于亮度**——半透明最先被读出来的是「更暗的那部分」（投影），不是「和背景几乎同色的那部分」（卡片底）。这类问题在静止态截图上完全看不出来，必须逐帧采样。
 
 **补丁（同日，用户「收起按以前的来」）**：整层淡入撤掉之后，**收回**也一并变成纯收缩——实色卡片一路缩到只剩一条 6px 的边，逐帧量到约 8 帧（≈270ms）可见；旧包带淡出时 3 帧（≈100ms）就看不到了。用户的判断是收回太拖，于是把两头拆开：`layerAlpha` 用 `transitionSpec = { if (targetState) snap() else exitSpec }` —— **展开 snap、收回淡出**。这也解释了之前那个反直觉读数：旧包「打开只用 4 帧」，其实是因为前段被淡入藏掉了，卡片的几何高度一直是 ~10 帧。教训：**单独改一条通道（透明度）会同时改变另一条通道（尺寸）的可见时长**，收与开要分开定。
+
+## 2026-11-11 外观页标题间距与「二级页不显示底栏」
+
+**报障链路**：用户先指「外观页面里，标题与顶栏标题之间的间距过大，而其他设置页面的子页面都是统一风格」，同一句里要「主流 App 进入子菜单（二级页面）时都不显示底部 dock 栏」，随后拍板（原话）「按你的建议来，一次到位」。
+
+**间距的根因只有一处**：外观页每一组都包在 `AppearanceGroupCard` 里，而它给首行加 `padding(top = AppearanceGroupGap = 20dp)` —— **首组也吃**。其它五个子页的首块是卡片（外层 `SettingsSubPage` 8dp + 段内 12dp），外观页首块是组标题、没有卡片内边距，于是首行比别的页低 8dp。离线出图实测 `settings-light-*.png`：外观首块墨迹顶 194px、播放 178px（390dp/2x）；真机上顶栏标题到首组标题之间 68.7dp 空白。修法是给 `AppearanceGroupCard` 加 `firstInPage`，**只首组置 0**，组间仍是 20dp。
+
+**底栏的根因是「没人负责藏它」**：dock 画在根层（为了不被整窗页盖住），显隐只判停靠/悬浮两档；`settingsOpen` 只决定「设置」那项是否选中。要按页面藏，必须先让 `HomeScreen` 拿到「二级页开着」这件事 —— 而设置子页状态原来是 `SettingsDialog` 内部的 `currentGroup`（`remember`），宿主拿不到。于是把 `PredictivePageBackHostState` 提升到宿主，新增 `progressForSibling()` 给兄弟层读进度，另加一个布尔量 `settingsSubPageOpen`。
+
+**为什么「进度」与「布尔量」两个都要**：一开始只做了进度（`graphicsLayer` 的 alpha 逐帧驱动），行为门直接红 —— `aFadedOutDockDoesNotSwallowTaps` 实测「底栏已淡出、同一坐标还能点开设置」。`graphicsLayer` 的 alpha **只管画、不管命中测试**，alpha=0 的节点照样吃掉那一条的触摸，于是底栏位置变成一条看不见却能点的死区。补法是把「进度归零后离开组合」加进 `DockLayer`：被挡住时在组合期读一次进度决定留不留节点（重组只发生在这一小块、且只在页面进出那一段；画的那部分仍在 `graphicsLayer` 里读，不牵动整页）。
+
+**行为跟着改了一处**：夹内页原来靠「切底栏项」离场，底栏藏掉之后这条通路不存在了 —— `LibraryBackNavigationTest.favoritesFolderSurvivesATabRoundTrip` 改成「夹内没有底栏 → 系统返回 → 底栏回来、列表不空白」，语义与用户拍板一致。
+
+**门与反向验证**：`theDockHidesWithThePageThatCoversIt`、`theAppearancePageStartsWithNoGroupGap`（源码接线）、`DockFollowsFullScreenPagesTest`（像素两态 + 真实触摸，对照组用「底栏在场时点得到」）、`appearanceStartsWithTheSameBaselineAsOtherSubPages`（像素基线）。反向实验：①去掉 `if (visibility <= 0.01f) return` → 触摸门红；②首组改回吃 20dp → 基线门红（50px）。两次都 `cp` 还原。
+
+**教训**：
+- 判据要按「谁画在谁上面」来写。底栏画在页面之上，所以「页面盖住底栏」不是布局事实、而是显隐事实 —— 只调透明度就等于只改了一半（看得见的与点得到的不是同一个东西）。
+- 像素门的比较对象必须同一种东西：外观首块是**文字**、别的子页首块是**卡片上沿**，两者的墨迹顶天然差 5dp（行高空隙）。第一版容差写 0 时，改好的实现也判红；把容差定成 16px 才既放过行高、又拦住 20dp 组间距（50px）。
+
+## 2026-11-11 玻璃档位收成一个总档；悬浮胶囊瘦身到 64dp + 上下 8dp
+
+**报障与诉求**（用户原话）：「把『默认档』『毛玻璃』『液态玻璃』这三种外观合并为一个总的下拉菜单，把现有细分选项作为该下拉菜单下的可扩展选项」「Dock 栏的上下间距太大、观感偏肥大」。随后「按你的建议来」——总档叫**玻璃质感**、覆盖默认关；Dock 取**胶囊 64dp + 外间距 8dp**（视觉带 104 → 80dp）。
+
+**为什么四处并列会自己长回去**：四种表面（工具栏、面板、滑块条、底栏）各有自己的枚举，本来还有正当理由（面板面积是胶囊 8 倍、两处最优档未必相同）。但真实使用里 99% 的情况是「全都要同一档」，于是每个枚举各摆一枚三选一 —— 改一次风格要点四下，且四个键各自落盘，用户很难知道它们其实是四份独立状态。总档把「一起改」变成默认，把「分别调」降级成一个开关，这比再加一枚「全部应用」按钮更稳：按钮只是一次性动作，状态仍然四份；总档则是状态本身。
+
+**迁移取底栏那一级，不取工具栏**：四处不同级时，总档必须等于其中某一处，否则打开设置页的瞬间就有一处被无声改掉。选底栏是因为它最显眼、默认档是 M3 实心（可能是用户唯一在意的那个）；其余三处靠「覆盖开」保持原值。
+
+**五键同写**：`applyGlassLevel` 一次写 `glass_level` + 四个旧键。只写新键是个陷阱 —— 覆盖开着时下次读档走迁移分支，总档会被推回底栏那一级，用户看到「我明明改了总档」。
+
+**Dock 的两个高度常量分工**：`BottomBarHeight`（80dp）是「与 M3 真底栏同高」的锚，占位板、选择栏、提示抬高量都引用它 —— 它曾经是 64dp，一处错账引发四处 16dp 跳动（切设置跳、最后一行被压、换档跳、进选择态跳）。所以「胶囊显得太胖」不能改它，只能另立 `CapsuleBarHeight = 64dp`：悬浮胶囊不是官方组件，没有「必须 80dp」的约束。视觉带靠 64 + 8×2 = 80 与停靠档对齐，折射带跟着变成 16dp（占胶囊 25%，与工具栏 12/48、滑块条 10/40 同一套比例）。
+
+**门与反向验证**：`GlassLevelTest`（四路映射往返、迁移三态、未知存档回落）、`SettingsGlassWiringTest`（四处都写 + 五键落盘 + 界面组只剩一个下拉 + 段数随开关 3↔7 + 外间距 8dp/内容 6dp）、`BottomBarHeightTest.theCapsuleDockMatchesTheDockedBarAsAVisualBand`（64 且 64+16 = 80）。三条一次改坏全部实测红：胶囊改回 80dp、`uniform` 写死 `true`、删掉 `putString(GLASS_LEVEL_KEY …)`。
+
+**连带修掉的陈旧判据**：`HomeShellWiringTest.floatingTierReservesSpaceForTheOverlayBar` 原来钉的是 `FloatingBarReserve = BottomBarHeight + 32.dp`（现已按胶囊算）；`BottomBarGlassModeTest.refractionBandStaysInsideTheCapsule` 原来用 `BottomBarHeight / 4` 判比例；`SliderGlassWiringTest` 原来钉「外观卡必须 5 段」。这三条都是「结构一变就假红」的形态 —— 判据应该钉**关系**（比例、派生来源、段数随开关变化），不要钉当时那个总数。
+
+## 2026-11-12 设置页三种行收成一套语法（图标 + 值作副标题 + ›，菜单单选圈 200dp）
+
+**诉求链路**：用户先要求「所有下拉菜单都统一」，给了参考 App 的截图（行 = 图标 + 标题 + **当前值作副标题** + 右侧 ›）；随后明确（原话）「我要的是当前选中名称显示在功能下面，右边是向右箭头，打开还是时单选圈」「你还要考虑设置的其他界面来设计是否统一，怎么统一」；最后拍板「图标加上，其他按你的建议来」。
+
+**改前为什么读起来不统一**（三处并存，都能编译、都能跑）：①`玻璃质感` 四行是「标题在左、值在右（主色）」，`解码方式` / `展开效果` 是「只显示当前值」、标题靠上一行 `SettingLabel`；②箭头三种：`▾`（玻璃质感，不转）、`▾`（另两处，转 180°）、`›`（跳转行用 `KeyboardArrowRight`、设置首页用更小的 `ArrowForwardIos`）；③开关行完全没有图标。
+
+**落码**：`SettingsRow` 做唯一骨架（图标槽 + 标题/副标题 + 右件），`SettingsLinkRow` / `SettingsPickerRow` / `SettingsSwitchRow` 三个壳；`SettingsPickerRow<T>` 把「行 + 锚点 + 菜单 + 单选圈 + 关闭」收成一份，玻璃质感 5 行、展开效果、解码方式都换过去；设置首页组行的 `ArrowForwardIos` 换同一枚 ›；手势组七行开关的图标随 `SettingsSwitchItem` 逐项带上。菜单最小宽 112 → **200dp**（「单选圈 + 液态玻璃」排不下）。
+
+**踩到的两处坑**：①替换菜单块时把 `SettingsSegment { … }` 的闭合括号一起吃掉了，报出来的却是一串「Unresolved reference 'SettingsLinkRow'」+「Modifier 'private' is not applicable to 'local function'」——**局部函数**这个提示才是大括号错位的信号，别盯着第一个 unresolved 发呆；②行里再给一层 `padding(h16, v10)` 会让缩进变 32dp、段高回到 88dp ——段已经有一套内边距，行的职责只是「排图标/文字/右件」。
+
+**门**：`SettingsRowGrammarTest`（骨架唯一 / 图标形参无默认值 / 尾件唯一且无 `▾` 无 `ArrowForwardIos` / 菜单单选圈 / `MinMenuWidth = 200.dp` / 行内不许再有 padding 常量）、`HomeShellWiringTest.theSettingsPagesShareOneSelectionRowGrammar`（值做副标题、无 ▾、锚点只包箭头）。三条旧判据同步改写：`SettingsGlassWiringTest` 与 `SliderGlassWiringTest` 的旧行名断言改指 `SettingsPickerRow(`、`label = "滑块条"` → `title = "滑块条"`；`HomeShellWiringTest.decoderModeIsADropdownNotASegmentedControl` 重写成行语法门（原判据钉的是 `Icons.Filled.ArrowDropDown`，而它正是这次要干掉的东西）。
+
+## 2026-11-12 「编辑工具栏」点了没反应；顶栏玻璃补成第五处位置
+
+**报障链路**：用户先问「「编辑工具栏」现在用不了了，需要先定位原因并修复」，同时问「Only Player 只有它的顶栏、底栏有模糊效果，能否在本应用复刻」；随后拍板（原话）「1没反应 2开启为毛玻璃，可跟液态玻璃联动 3自行判断 4做」。
+
+**「编辑工具栏」的根因是回归，不是没接线**：`MainActivity.kt` 里 `toolbarEditorOpen` 只有声明与 `onOpenToolbarEditor = { toolbarEditorOpen = true }` 这一处写入，**全仓没有任何读取点**，而 `ToolbarEditorDialog(` 只剩声明、零调用点。`git show 108a400`（2026-10-08「设置改成首页内容区的目的地」）显示那次重构把渲染块一起删掉了，只留下回调——此后每一版都编译得过、设置页也点得到，点了只是界面毫无反应。修法是在 `HomeScreen(...)` 之后补一个 `if (toolbarEditorOpen) { ToolbarEditorDialog(initial = toolbarConfig, onConfirm = …, onDismiss = …) }`。这类「flag 有人写、没人读」的洞编译器管不到，所以补了源码门 `TopBarGlassWiringTest.theToolbarEditorIsActuallyRendered`（`if (toolbarEditorOpen) {` 与 `ToolbarEditorDialog(` 必须在，且不许退回「只置 flag」）。
+
+**顶栏玻璃为什么不是「换个底色」**：首页 tab 内容原本是 `Column { HomeTabTopBar(); Box(weight 1f) { 页面 } }` —— 顶栏是**占位行**，页面从它下面开始。玻璃要采的是「它下面的东西」，占位行下面永远是纯背景色，所以只给顶栏加 `glassSurface` 会得到一条「有色、无模糊」的条。要让玻璃有内容可采，内容必须从顶栏底下穿过去。于是改成叠层：`Box(fillMaxSize) { 内容(挂 topBarGlassRecorder); 顶栏条 }`，顶栏条高度恒为 `TopBarGlassHeight = 64.dp`，页面自己从 `contentPadding.top` 让出这一份。
+
+**让位为什么走 CompositionLocal**：`libraryContentPadding(bottomInset)` 有 9 个调用点、散在 5 个内部 composable 里（`VideoGridOrList`/`LibrarySkeleton`/`FolderContent`/`FolderOverview`/`ContentFrame`）。逐层加 `topInset` 形参要改十几处签名，而漏传一处的表现是「那一页内容藏进页头」——不影响编译。改成 `LocalTopBarInset`（由 `HomeScreen` 在 tab 内容外提供 `TopBarGlassHeight`，页面侧不提供则默认 0），一处提供、全局生效。
+
+**高度恒定是硬约束**：2026-11-03 那条「页头无条件在场」（按形态增删顶栏会让内容区高度变、真机逐帧看到「退出选择那一帧整页下移 64dp、下一帧弹回」）在这里同样成立 —— 所以**默认档也不让位 0dp**，永远让出 `TopBarGlassHeight`：默认档画不透明外壳，内容照样从它下面开始。否则「切换玻璃档 = 内容区高度跳一次」。
+
+**播放页只能 SDR 才做**：播放页的视频表面按内容分流，SDR 走 `TextureView`、非 SDR 走 `SurfaceView`；后者在独立图层、采样层读不到画面（库作者确认 issue #98）。挂上去不会崩，但会得到「半透明但没有模糊」的脏条 —— 所以播放页的采样层用 `metadata?.dynamicRange == SDR` 门控，非 SDR 直接退回 `ToolbarGlassMode.DEFAULT`（不透明外壳）。
+
+**五处一起写**：顶栏作为「玻璃质感」总档的第五处位置，与另外四处同源（`level.toToolbarGlassMode()`），键 `top_bar_glass_mode`；「按位置覆盖」里多说一行「顶栏」，界面组段数 3 ↔ **8**。只写总档不写这一键，读档时这条会回落到总档 —— 用户看到「单独设了顶栏、重启后被打回去」。
+
+**门**：`TopBarGlassWiringTest` 四条（内容挂录制层 / 柱体真画 `glassSurface` / `LocalTopBarInset` 让位且走 `contentPadding.top` / 播放页 SDR 门控 / 五处一起写 / 编辑工具栏真的被渲染），`SettingsGlassWiringTest` 的段数判据随 3↔8 更新。
+
+## 2026-11-12 顶栏玻璃一开就崩：`lens()` 只吃圆角形状
+
+**报障**：用户原话「软件打开就闪退」——装上带顶栏玻璃的那版（`489fe2c3…`，11-12 18:08）后启动即崩。
+
+**定位过程（两次都猜错过，第三次才读到真因）**：
+1. 先怀疑顶栏叠层结构：`HomeScreen` 的右括号错位确实曾让顶栏掉进 `Column`（拿 0 高、按钮落到 y=1528），但那是**上一轮**的坑、已修好，且默认档同样能跑。
+2. 其次怀疑「玻璃采样层没接上」：写探针 `Robolectric.buildActivity(MainActivity).setup()`，死在 `Environment.isExternalStorageManager` 的 Robolectric 影子实现（`ArrayIndexOutOfBoundsException`），是**测试环境限制**，与真机无关。
+3. 真正的证据来自把出图用例的 `topBarGlassMode` 临时改成 `LIQUID` 再跑：
+   `java.lang.UnsupportedOperationException: Only RoundedRectangularShape or CornerBasedShape is supported in lens effects`
+   at `com.kyant.backdrop.effects.LensKt.lens` ← `GlassSurface.glassSurface` ← `DrawBackdropNode.onAttach`。
+
+**根因**：我给顶栏传了 `shape = RectangleShape`（顶栏是直角条）。库的 `lens()` 在**挂载阶段**就校验形状，直角直接抛异常 —— 而这条路径只在玻璃档跑，用户此前把总档设成液态玻璃，于是「一进首页即崩」。默认档不画玻璃，所以所有离线出图与单测都是绿的。
+
+**修法**：把 `glassSurface(shape: Shape)` 收窄成 `glassSurface(shape: CornerBasedShape)`，两处顶栏改传 `RoundedCornerShape(0.dp)`（视觉上与直角的顶栏一致），滑块的 `GlassSlider` 形参同步收窄。**用类型而不是门**：这条约束编译器能守，门只能事后发现。
+
+**留下的教训**：①「玻璃档的代码路径从来没被任何测试跑过」是这次漏网的直接原因 —— 新增档位必须至少有一条用例用非默认档挂载一次；②Robolectric 编不了本库着色器（`cannot swizzle value of type 'shader'`），所以真机能力只能在真机验，但**挂载期的参数校验**（形状/尺寸）是 JVM 层就能炸的，值得用非默认档挂一次。
+
+
+## 2026-11-12 底栏隐藏后的空白、设置页叠两层页头、顶栏玻璃「看不见」
+
+**用户报的三条**（原话）：「设置页字页面已经不再显示 docker 栏了，但是滑动做的底部空白区域仍然存在」；「选中态取消/选中 docker 栏会闪一下」；「顶栏的 ui 问题很大」；追问时补了两条：「视频库里顶栏有一大段间距，播放记录和视频之间也有」；「没有模糊」。
+
+**底部空白**：`DockLayer` 只是把底栏那层画没了，**三处预留都没有跟着收** —— Scaffold 底栏槽里的 `Spacer(BottomBarHeight)`、`contentBottomInset`、`pageBottomInset` 都只看「停靠档/悬浮档」。于是隐藏底栏的页面滑到底仍然空 80/96dp。修法是把同一个 `dockBlocked` 传给这三处：占位槽改成 `if (!floatingBar && !dockBlocked)`，两处 inset 在 `dockBlocked` 时收 0。只收一处会让内容在推进/退出时跳一行，所以必须三处同收。
+
+**设置页叠了两层页头**：首页页头是「叠层 + 让位」后，设置覆盖页打开时那条页头仍然画着 —— 它背后是设置页自己的 `TopAppBar`，于是同屏出现两条标题、且页头外壳的 `.clickable` 会吃掉设置标题栏的点击。修法：`val showTabTopBar = !settingsOpen`，整条页头包进 `if`，同时让 `LocalTopBarInset` 提供 `0.dp`（否则设置页内容白让 64dp）。注意 `HomeTab` 枚举里**没有** SETTINGS —— 设置是覆盖页（`settingsOpen`），不是 tab，判「有没有页头」不能用 tab 枚举。
+
+**顶栏「没有模糊」**：静止在顶部时内容被 `contentPadding.top` 推到页头下方，页头背后是纯底色 —— 玻璃没有东西可采样，看起来就是一条「与背景同色的横条」。这也是「顶栏 ui 问题很大」的实质。用户拍板**乙 滚动感知 + B 无分隔线**：静止时页头完全透明，内容滚过 8px 才在 120ms 内淡入，滚动后只有材质差、不加线也不加阴影。滚动信号用 `NestedScrollConnection` 在 `HomeScreen` 一处收（`onPreScroll` 里按 `available.y` 累计 `topBarScrollPx`）—— 四个 tab 的列表状态都住在各页内部，逐页接线要改 6 个函数、5 个文件，且漏一处就是「某一页滚了页头不动」。
+
+**「一大段间距」= 两层都让位**：两条提示条改成「padding 收进 `if`」之后，视频库少了 128dp 空容器；但紧接着暴露出反过来的问题 —— 固定头部**自己**让位后，列表那一层如果还按 `LocalTopBarInset` 让一次，就是「页头下 64dp 空 + 横幅 + 列表再空 64dp」。修法给 `libraryContentPadding` 加显式 `topInset`，有固定头部的页面传 `0.dp`。
+
+**这条改造最隐蔽的坑**：面包屑（`FolderBreadcrumb`）原本靠那两块无条件占位的 64dp 被推到页头下面；占位一收，它被顶到 `y=0`，而页头外壳是 `fillMaxWidth().height(TopBarGlassHeight).clickable(...)` —— 于是「返回文件夹列表」的点击落在页头外壳上，返回根本不触发。表现是 `HomeShellTest.folderOverviewKeepsItsScrollPositionAfterVisitingAFolder` 报「锚点仍在视野里 expected 1 but was 2」，多出来的节点是一整条 `(0,0)-(780,64)px` 的面包屑。**凡是自行让位的固定头部，都必须自己补一次 `LocalTopBarInset`；漏的那条不是「多空一点」，而是「被页头吃掉点击」。**
+
+**顶栏从「第五处位置」改成独立开关**：用户指出底栏模糊在别的 App 里是材质的一部分，而顶栏的玻璃是「内容要不要从标题后穿过」这个**行为**，所以拆成独立开关（`top_bar_glass_enabled` + `top_bar_glass_level`，空串 = 跟随总档），总档回到四处；最终档位只在 `resolveTopBarGlassMode(enabled, level, total)` 里合成，`applyGlassLevel` 不再顺手改顶栏。界面组段数随之改成 `4 + overrideRows + topBarRows`（写死段数会让圆角与段序号错位）。
+
+## 2026-11-13 顶栏边界做成三档；设置页进场先让一帧重组
+
+**症状**：用户装 11-13 16:40 那版后说「这两个问题没有解决吧？」，并追加「tab 切到设置页不平滑，其他页之间没问题」。逐帧量录屏：顶栏带（y=0..64dp）方差已随内容变化（模糊生效），但 y=64 处仍有 30 多级的亮度台阶。
+
+**根因一（边界）**：「不加分隔线」与「看不出有一条边」是两件事。投影已关，剩下的台阶来自玻璃自身的表面色（整条比内容亮一档）+ 64dp 硬切。→ 新增 `TopBarEdgeStyle` 三档：`SOFT` 用 `BlendMode.DstIn` 竖向渐变把底板下沿吃掉、`TINT` 保留旧白纱硬切、`NONE` 表面色归零。
+
+**根因二（设置页不平滑）**：设置页与 tab 的滑入规格本来就是同一套（220ms、`cubic-bezier(.4,0,.2,1)`），差别不在曲线 —— 在于**最重的那一帧组合正好落在滑入的第一帧**：设置页是一整棵非懒加载的大页面，`shown` 翻真的那一帧要把它整棵组合出来，与滑入首帧叠加就掉帧。→ 底栏目的地进场前先 `withFrameNanos { }` 让重组走完一帧（此刻进度为 1、整页在屏外，多等一帧看不见任何东西）。
+
+**教训**：判断「两处动效不一致」先比规格再比代价 —— 规格相同仍然可能不平滑，因为一帧里同时干了组合与绘制。
+
+## 2026-11-14 切设置「更快一点」：不是曲线，是前两帧被吃掉了；底栏/模态顶栏不再交叠
+
+**症状**：用户装 11-14 00:30 那版后说「tab 切设置还是不一致，感觉切到设置速率更快一点」，并要求把底栏换场、选择态顶栏一起修。
+
+**取证**：对录屏按 30fps 抽帧，用「每帧相对终帧的水平位移」量进场曲线。设置进场：`f115=142px → 64 → 26 → 8 → 1 → 0`；随后 tab 切换：`143 → 64 → 26 → 7 → 1 → 0`。**两条曲线的尾部一模一样，说明规格确实已经是同一套**（220ms + `cubic-bezier(.4,0,.2,1)`）；差别在于设置进场的**第一帧就已经在 53% 处**——前半段被吃掉了。
+
+**根因**：设置页是一整棵非懒加载的大页面，`shown` 翻真那一帧要把它整棵组合出来，与滑入首帧叠加 → 前 2 帧丢帧，观感就是「更快、更陡」。上一版加的 `withFrameNanos { }` 只等了一帧，不够。
+
+**修法**：宿主用 `onPlaced` 打 `placedEpoch`，进场动效等「这一代页真的排完」再启动（上限 160ms 兜底）；多了画外的一两帧，看不见。
+
+**另两处**（用户 2026-11-13 的「底栏阴影闪一下」「选中态顶栏直接覆盖」）：底栏与选择栏是两个不同外壳，`Crossfade` 交叠 → 胶囊投影只能随 alpha 从 0 涨；改成直接换（`if (selecting)` 两处）。模态顶栏改成同一内容层里的 `AnimatedContent` 120ms 淡入淡出，仍不跨层、不占位。
+
+**教训**：判断两处动效「不一致」，先量**位移曲线**，别只看时长常数——时长相同也可能因为丢帧而前半段被吃掉。
+
+## 2026-11-15 设置并入内容区目的地；顶栏收成一条外壳
+
+**症状**（用户原话）：「切到设置页面还是感觉前端快一点啊，底部tab不是统一的吗，换个思路去解决这个问题。选中态太顶部还是覆盖状态。」另有一条附带报障：视频库有两个视频没时长、一个没缩略图。
+
+**为什么上一版没修掉**：上一版给 `PredictivePageBackHost` 加了 `kind = Destination`，指望「规格一致就等于观感一致」。实测录屏的位移曲线尾部确实逐帧相同（`142 → 64 → 26 → 8 → 1 → 0` vs `143 → 64 → 26 → 7 → 1 → 0`），差别在**第一帧**：设置页是唯一「转场第一帧才第一次组合」的目的地，整棵树（几十行卡片 + 六张二级页的入口状态）与滑入首帧抢同一帧，前两帧被吃掉，观感就成了「更快、更陡」。规格再对齐也治不了这个 —— 得让它**在隐藏时就组合过一遍**。
+
+**改法**（三条一起）：
+1. **拍平宿主链**：原先四层嵌套（folder-scope → all-sessions → favorite-folder → settings），设置的底页是收藏夹那一层 —— 摘掉设置就等于把别人的底页抽空，上一版就是在这里回退的。现在改成 `HomePageLayers(layers, base)` 按列表递归建栈，设置**不在栈里**，它变成内容区的一个目的地（`HomeDestination.SETTINGS`），与三个 tab 共用同一台 `AnimatedContent` 和同一套转场规格。拍平后 `kind = Destination` 那一整套（整屏横移分支、`destinationInterpolator()`、两副形态的判断）再无调用方，按死代码纪律一并删掉。
+2. **空闲预热**：`!settingsPrewarmed && !settingsOpen` 时用 0 尺寸 `Box` 组合一次 `settingsContent`，`SideEffect { settingsPrewarmed = true }` 在本次组合提交后撤掉。选 `SideEffect` 而不是 `LaunchedEffect + withFrameNanos`：后者不保证这一帧真的组合过（可能一次都没组就撤），`SideEffect` 在提交后必定执行。**不能常驻隐藏副本** —— `SettingsVisibility.isOpen` 会恒为 true，播放页的位置轮询就从 50ms 永久降到 250ms。
+3. **顶栏合成一条外壳**：浏览/选择/搜索三态原先在两层里（页面自带一条 + 外层 `AnimatedContent(label = "modalTopBar")` 覆盖一条），叠着就是用户说的「选中态把顶栏盖住」。现在页头带子里只有一条 `TopAppBar`，三态只换槽里装什么（标题槽/导航槽/动作槽）。
+
+**取舍：设置不接管返回**。上一会话的 todo 里写过「返回键切回上一个 tab」，那是当时自己设想的行为，没有用户明确指示；而 `docs/rules-ui.md` 记着 2026-10-28 的真机报障「设置首页无法直接返回桌面」——那正是根层有一枚 `BackHandler(settingsOpen)` 吃掉了返回。设置既然已经是底栏目的地之一，与三个 tab 一致的语义就是「按返回离开首页、由系统播 back-to-home」。故不加这枚处理器，也不做「再点一次设置项回上个 tab」的 toggle；设置二级页的返回仍由 `SettingsScreen` 内部宿主接管。
+
+**教训**：把「另一个入口」合并成「同一台容器里的一个目的地」，比把两套容器调到「参数一样」更划算 —— 前者顺手消灭了派生的死代码（两副形态、专属插值器、专属进场等待），后者只会让两套实现越调越像、却永远差那么一帧。
+
+## 2026-11-15 视频库缩略图失败可重试；时长兜底接到视频信息面板
+
+**症状**（用户原话）：「我视频库现在有两个视频是无时长，一个是无缩略图（都能正常播放），最近的视频都是手机录屏的，为什么其他没有问题呢？」
+
+**根因**
+- 时长：`VideoLibraryQuery` 只读 `MediaStore.MediaColumns.DURATION`；录屏的文件在部分机型上这一列是空，`VolumeScanner` 那一路更是直接写死 `durationMs = 0L`。列表在 `durationMs <= 0` 时整块不画角标 —— 看起来就是「这条没有时长」，其实文件能播。
+- 缩略图：三级读取（内存/磁盘缓存 → `MediaStore.loadThumbnail` → `:thumb` 进程抓帧，`GRAB_TIMEOUT_MS = 8s`）任一档失败后，`ThumbnailFailureGuard` 熔断同一 URI 的后续尝试，而 UI 把 `null` 当**终态**画成「空底 + 影片图标」——与「图还在读」长得一模一样，用户没有任何出口，只能重启应用碰运气。
+
+**改法**
+- 时长：新增 `DurationBackfill`（每支只试一次，读不到仍返回 0）+ `rememberEffectiveDurationMs`，列表角标/进度条/视频信息面板统一走它；面板的 `libraryVideoFileRows`、`averageBitrateText` 改成可传时长，避免「列表显示 1:02、点开详情是「—」」。
+- 缩略图：`attempt` 进 `produceState` 的 key = 点击重跑一次读取；重试前 `VideoThumbnailReader.retry(uri)` 清熔断（不清则熔断短路，点了等于没点）。首页会话行（跨进程抓帧那一档）同样处理。
+
+**踩到的坑（都记在这里，免得下次重犯）**
+- 反向验证第一轮「删掉 attempt key 门仍绿」：因为 `finished` 当时按 `(cacheKey, attempt)` 记忆 —— 点击后 `finished` 立刻归假，「重试」自己消失，断言 `!retryShowing()` 假通过。改成只按 cacheKey 记，第二轮才红（`ComposeTimeoutException: Condition still not satisfied after 10000 ms`）。
+- 「重试」文字与时长角标在 320dp + 200% 字阶下必叠：那一格缩略图只有约 110×64dp，而 200% 的角标自己就占满整格。试过挪到左上、缩成 `maxLines = 1`，都还是压着。最终定的不是藏东西，而是**换图标**：左上角在失败态由影片图标变刷新图标（固定 20dp，不随字号放大），时长角标照常画 —— 图标贴顶、角标贴底，200% 下也不相交。文字方案在这一格上从一开始就没有空间，硬塞只会二选一：要么压掉角标（等于把刚修好的「没时长」又藏回去），要么压掉重试。选择态不挂那颗图标的可读名与点击（点这一格是勾选，不是重读），勾选 ✓ 在正中，三者互不干涉（390dp 出图复核）。
+
+**未做**：设置与 tab 之间那段整屏横移没有像素门，只能真机核（判据见 `docs/rules-ui.md`）。
+
+## 2026-11-15 顶栏模糊收成单开关；设置进出有动画；顶栏与底栏的切换有了过渡
+
+**症状**（用户同一轮报四条，附一段 7.8s 录屏）
+- 「缩略图的左上角的刷新图标按了也没有啥作用，反而我切到了历史页面缩略图就出来了」——视频库走 `loadLibraryThumbnail`（缓存 → `loadThumbnail` → 内嵌封面），历史页走 `loadVideoThumbnail`（多一档 `VideoThumbnailReader` 跨进程抓帧，并把结果写进**两边共用的内存缓存**）。所以「点刷新」重跑的是同一条必败链路，「切历史页」才把第三档补上。
+- 「顶部的标题切换过于生硬了……选中态的出现也是一样」——`title` / `actions` 两个槽直接 `when (topBarMode)` 换内容，一帧到位。
+- 「tab 切到/切出设置页直接变成了没有动画，而且标题还下移了很多」——两处：
+  - `val snapThisSwitch = tabSwitchGate.snapForTab == targetState.tab`，而 `HomeDestination.SETTINGS.tab` 是 `null`、平时 `snapForTab` 也是 `null` → `null == null` 恒成立 → 进出设置永远走 `fadeIn(snap()) togetherWith fadeOut(snap())`（零动画）。顺带暴露第二处：`switchTab` 里先把 `showAllSessions = false` 再判 `if (wasSettings || showAllSessions)`，条件恒假，「从整窗页切回 tab 要 snap」这件事其实早就没生效。
+  - `SettingsLayer` 自带 `Scaffold` + M3 `TopAppBar`（默认吃 `TopAppBarDefaults.windowInsets`），而它已经装在首页内容区里、外层 Scaffold 的 `insets` 让过一次 → 状态栏 inset 吃两次，标题比 tab 页低一条状态栏。
+- 「顶栏模糊改成一个独立的开关……不再跟随总栏，也不再区分毛玻璃和液态玻璃，边界也是」——旧结构是「顶栏玻璃开关 + 档位（空串 = 跟随总档）+ 边界三档」。
+
+**改法**
+- 缩略图：删掉刷新入口，改成自动多级链（缓存 → 内嵌封面 → `loadThumbnail` → 跨进程抓帧），第三档全进程串行（`Semaphore(1)`）+ 失败 TTL 60s（过期自动重试）。用户口径「第一个方法不行就第二个，以此类推」；给用户一个「重跑一条已经跑到底的链路」的按钮没有意义。
+- 顶栏：`top_bar_blur` 一个布尔（默认关），开 = `ToolbarGlassMode.FROSTED`（8dp）+ 固定软边，关 = `DEFAULT` + 不透明底；`TopBarEdgeStyle` 整文件删除，旧键 `top_bar_glass_enabled` / `top_bar_glass_level` 只在读档迁移里用（`migrateTopBarBlur`），`top_bar_edge` 不再读。
+- 设置进出：`TabSwitchGate.snapForTab: HomeTab?` → `snapForDestination: HomeDestination?`（「进设置」不再和「没有标记」撞成同一个 `null`），并在清标记**之前**取 `wasOverlayOpen`。
+- 设置标题：`SettingsLayer` 的 `Scaffold(contentWindowInsets = 0)` + `TopAppBar(windowInsets = 0)`。
+- 过渡：标题槽 / 动作槽各包一层 `AnimatedContent`（标题淡 + 1/16 屏宽横移，动作只淡 —— 横移会让按钮在手指没松时挪位置）；悬浮底栏改成「外壳常驻、只换内容」：`GlassCapsuleBar` 只有一份，里面的 `AnimatedContent(targetState = selecting)` 在导航行与 `SelectionDockContent` 之间换，药丸靠 `pillWidthFraction = 0` 隐去。
+
+**踩到的坑**
+- 动作槽包 `AnimatedContent` 后忘了套 `Row`：`AnimatedContent` 自己是个 `Box`，几个 `IconButton` 全叠在同一位置，只有最后画的那个能点到 —— 表现是 17 个交互测试红（点搜索没反应、点 ★ 没回调、⋮ 菜单打不开），其中一条还报 `AppNotIdleException: Compose did not get idle after 63197 attempts`。这个坑没有编译期信号，只有「跑交互测试」能发现。
+- 「独立窗口 + `setBackgroundBlurRadius`」这条路实测走不通，已回滚：录屏里顶栏下面就是锐利的列表内容（带内边缘强度 13.4 vs 带下 7.1、带内亮度 160 vs 212），且 `AnimatedContent` 转场时新旧两页各开一个窗口 → 同帧两份标题叠着、错开约 28px。结构性问题不止是没调参：窗口不吃触摸（搜索/多选/⋮ 全丢）、不随页面滑、不进预测返回预览与无障碍树、API 31+ 而 minSdk 29。
+
+**未做**：设置与 tab 之间那段整屏横移仍没有像素门（判据：转场中底页与前景始终相邻、中缝不露窗口白底），只能真机核。
+
+## 2026-11-16 顶栏玻璃通到屏幕顶；四个数交给运行时调
+
+**症状**（用户两轮报）
+- 「我给你的图片中 InstallerX-Revived 的顶栏模糊是看不出顶栏上下两条分割线的，我要的就是这种效果」——用户截图上我们的顶栏有一条**上线**（状态栏下沿）和一条**下线**（带子下沿）。
+- 上一轮把玻璃压成单开关后仍是「模糊半径 8dp 不够、白纱 0.55 太透、饱和度被 `vibrancy()` 提上去」，用户要求「直接做到 app 里去，我直接在 app 中实时调整参数」。
+
+**为什么会有那两条线**
+- 上线是结构性的：带子画在 `Box(Modifier.fillMaxSize().padding(insets))` 之内、外面又被 `AnimatedContent(modifier = Modifier.fillMaxSize().clipToBounds())` 裁住 → 模糊只存在于状态栏以下，状态栏那一带是**不透明底色**，两者相邻就是一条硬边。垂直亮度剖面实测 y≈152–156 处 Δ = −16.8（248 → 231），正好是状态栏下沿。模糊、白纱、渐隐三个参数都只作用在带子内部，调不掉它。
+- 下线是参数问题：软边只渐隐最后 25%（16dp 于 64dp），y≈393–395 处 Δ = +20.6（232 → 253）。
+
+**改法**
+- 整页画到窗口顶：外层只 `.padding(bottom = insets.calculateBottomPadding())`，带子高 = `statusBarInset + TopBarGlassHeight`，`HomeTopBar` 用 `modifier = Modifier.padding(top = statusBarInset)` 压下来，`LocalTopBarInset` 跟着提供「状态栏 + 64dp」。同一处改动顺带把设置栈从「内容盒」放回整窗（它此前被裁在状态栏以下，是用户说的「子页面返回像应用内返回」的另一半根因）。
+- 四个数改为运行时状态 `TopBarGlassTuning`（模糊 / 白纱 / 饱和度 / 底边渐隐，四键各自落盘），长按页头标题开临时面板实时调；定稿后连入口一起删。
+- 压饱和不能用 `vibrancy()`（`backdrop 2.0.1` 里它**无参**，只提饱和），走 `colorFilter(ColorMatrix().setToSaturation(s))`。
+
+**踩到的坑**：反向验证时把 `GlassSpec` 的包猜成 `feature.compare`（实际在 `ui.glass`），以及第二次注入 `topBarGlassMode.topBarSpec` 时忘了那个 import 已被删 —— 两次都是「没先读一眼现状就动手编译」，各损失半分钟。
+
+**未做**：通栏后状态栏图标直接压在模糊层上的观感、设置↔tab 整屏横移的像素表现，只能真机核（Robolectric 的窗口 inset 恒为 0，离线图看不出差异）。
+
+## 2026-11-16（续）软边遮罩从来没生效过；页头四处不同步；毛玻璃参数补预设
+
+**症状**（用户五问，原话节选）
+- 「底栏的tab切换速度太快了，标题与选中态过渡动画不丝滑，你认为是速度太快还是动画不好导致的？长按标题调的毛玻璃只是这四个参数吗？不对吧，看看主流毛玻璃的参数是什么，还有长按标题调参数不要有暗压，还有顶栏下边的分割线怎么调都是存在的（上分割线是没有了吗。还有构建包时附带的时间信息怎么没有在版本信息中了？」
+
+**五问的判定**：两个是速度、两个是实现错误、一个是我漏传参数。
+- **下分割线「怎么调都在」= 真 bug，不是参数不足**。遮罩原先写在同一条修饰符链上：`Modifier.glassSurface(...).then(Modifier.graphicsLayer { compositingStrategy = Offscreen }.drawWithContent { drawContent(); drawRect(渐变, BlendMode.DstIn) })`。修饰符链里外层先画，`graphicsLayer` 的离屏缓冲里只有 `drawWithContent` 自己那个矩形，`drawContent()` 里**没有玻璃**（玻璃由同链前面的 `glassSurface` 画在外层画布上）→ `DstIn` 乘的是一张空图，渐变从落地那天起就没生效过。这解释了为什么拖动「底边渐隐」滑块毫无反应。改法：外层 `Box` 挂 `graphicsLayer{alpha; Offscreen}` + `drawWithContent`，玻璃降为它的子节点。
+- **标题与选中态不丝滑 = 一条带子上四套时间轴**：退出键 0ms（瞬时插 48dp，把标题起点推右一截）、标题 180ms + 1/16 屏宽（≈24dp，读不出方向）、动作组 180ms 只淡、底板 120ms。逐帧证据（1.00→1.54s 每 60ms 抽帧）：1.30s 帧 ✕ 已整块在最左且旧标题与三枚图标同帧变灰；1.36–1.42s 新旧两组叠在同一位置；1.48s 才干净。改法：`TopBarContentFadeMs = 180` 一处常量、退出键自己展开、标题横移 1/6、底板同一个数。
+- **tab 切换太快 = 速度，不是曲线**：220ms 走完整屏、峰值速度约 5 屏/秒。改 300ms + `cubic-bezier(.05,.7,.1,1)`（强调减速），位移量仍是整屏。
+- **毛玻璃只有四个参数 = 参数面确实窄**：`backdrop 2.0.1` 的 `GlassSpec` 只表达 `blur/band/surfaceAlpha`。主流实现（iOS 26 / Acrylic / CSS 社区）有 8–9 维，其中噪点、色散库没有，内高光（`HighlightStyle`）、内阴影（`InnerShadow`）、折射（`lens` 的两个布尔）库有能力但未接。这一轮先补**可切换预设**（把主流数值折到我们这四个维度上），其余维度在面板 KDoc 里列清缺口。
+- **构建时间缺失 = 我出包时没传 `-PbuildStamp`**：该字段当时默认空，日常出包就不带它，版本行退化成只剩提交号。改法：默认取构建此刻（`LocalDateTime.now()`），代价是配置缓存每次失效。
+
+**踩到的坑**
+- `AnimatedVisibility` 写在 `navigationIcon` 的 lambda 里会命中 `ColumnScope` 重载，直接 `DSL_SCOPE_VIOLATION` 编译失败 —— 必须抽成顶层 composable。这类框架重载冲突只能靠编译暴露，先看仓库里既有写法最快。
+- `app/build.gradle.kts` 里 `java` 是 `JavaPluginExtension`，写 `java.time.LocalDateTime` 会解析到那个扩展并报 `Unresolved reference 'time'` —— 要在脚本顶部 `import`。
+
+**未做**：噪点、内高光、内阴影、折射、色散五个维度没接（库缺或需另开绘制路径）；设置↔tab 整屏横移仍无像素门，只能真机核。
+
+## 2026-11-16（三续）转场时长按峰值速度定；玻璃补到九维；底栏换内容改成串行
+
+**症状**（用户三条，原话节选）
+- 「毛玻璃参数补到8-9维啊，不然现在的方案和调试效果都没法看。底栏 tab 切换速度还是快了。选择态底栏出现的视频标题会闪一下。」
+
+**判定与改法**
+- **tab 还是快 = 我上一轮把曲线选反了**。改动是「300ms + 强调减速 `cubic-bezier(.05,.7,.1,1)`」，看着是加长时长，实际把 70% 位移压进头 1/4 时间：该曲线起点斜率是标准曲线的 14 倍，峰值速度从 220ms/标准的 12.4 屏/秒飙到 **46.6 屏/秒**。改回 **400ms + 标准曲线 `.4,0,.2,1`**（峰值 6.8 屏/秒）。结论：整屏位移的「快慢」只由**峰值速度**决定，比时长更能说明手感；以后调转场先算峰值，别只加毫秒。
+- **玻璃四维 → 九维**：库 `backdrop 2.0.1` 能表达的就九个 —— 模糊、白纱（`surfaceAlpha`）、亮度、对比、饱和（三者同一个 `colorControls(brightness, contrast, saturation)`，反编译确认形参顺序，`0/1/1` 是恒等）、折射带宽、折射强度（`lens(band, amount)`）、内高光（`drawBackdrop` 的 `highlight` 具名参数）、内暗边（同上的 `innerShadow`）。噪点与色散库没有，明确不做。面板分「模糊与厚度 / 颜色 / 边缘」三组，每维一键落盘。
+- **选择态底栏标题闪一下 = 进出同时跑**。`AnimatedContent(selecting)` 的进与出都是 180ms、同时开始：四个 tab 标签与视频 chip 挤在同一个 64dp 里同时在场、还各自反向移 4dp，画面就是叠字抖一下。改法：**串行两段**，旧内容 80ms 退完、新内容再 80ms 进（`rememberBarContentSwap()`，`BarContentSwapMs = 80`，四份规格都带 `delayMillis`）。
+
+**踩到的坑**
+- 反向验证第一版门写弱了：只断言 `tween(BarContentSwapMs, delayMillis = BarContentSwapMs)` 存在一次，而它有淡入与位移入两份 —— 把淡入那份的 `delayMillis` 删掉，门照样绿。改成计数 `== 2` 之后才红。教训：门要对着「最少的独立改动」验，删一处再跑；只断言「出现过」就能被同一模式的第二处掩盖。
+
+**未做**：噪点与色散（库无 effect，要自写 shader）；设置↔tab 整屏横移、状态栏图标压在玻璃上的观感仍只能真机核。
+
+## 2026-11-16（四续）构建时刻必须每次现算，不能留在 BuildConfig
+
+**症状**：上一轮把 `BUILD_STAMP` 从「默认空」改成「没传就取此刻」后，04:57 出的包里版本行写着 `· 包 11-16 03:14`。
+
+**根因**：值是在**配置阶段**算的，而 Gradle 配置缓存会把它连同整份配置一起冻住——同一会话里后续构建复用那条缓存，时间戳就永远停在第一次算出来的那一刻。`--rerun-tasks` 只重跑任务、不重跑配置，所以交付包也躲不过。
+
+**改法**：`app/build.gradle.kts` 新增 `generateBuildStamp` 任务（`outputs.upToDateWhen { false }`，`preBuild` 依赖它），每次构建往 `build/generated/buildStampRes/values/build_stamp.xml` 写一份字符串资源；版本行读 `stringResource(R.string.build_stamp)`，播放进度日志也改读它。`BuildConfig.BUILD_STAMP` 字段整块删掉（留着会变成两个真源）。实测：连续两次跑该任务，值从 `05:13` 变 `05:14`。
+
+**踩到的坑**：AGP 拒绝把 `Provider` 交给 `sourceSets`（`You cannot add Provider instances to the Android SourceSet API`），只能用 `File(layout.buildDirectory.get().asFile, "generated/buildStampRes")` 这种静态路径，任务依赖自己挂在 `preBuild` 上。另外 `SettingsDialog.kt` 在 `ui.theme` 包下，`R` 要显式 import。
+
+## 2026-11-16（五续）九项反馈第二轮：黑屏取证补读数、字幕黑底、黑图兜底、横幅改覆盖层
+
+**字幕「白字黑底、颜色被覆盖」**：`PlayerView` 从未配置过 `CaptionStyle`，吃的是系统无障碍字幕样式，而 `CaptionStyleCompat.DEFAULT` 的背景色就是不透明黑——内嵌字幕的颜色与底全被它盖掉。修法：`PlayerScreen` 显式给 `CaptionStyleCompat(白字, 透明底, 透明底, EDGE_TYPE_OUTLINE, 黑描边, null)` + `setApplyEmbeddedStyles(true)`/`setApplyEmbeddedFontSizes(true)`，内嵌 ASS 样式恢复生效。ASS 定位/动画要还原须 libass（NDK），已立项按 B1→B4 走，先取证 spike。
+
+**4K MKV 黑屏没有错误读数**：单播路径没接 `onPlayerError`、解码器级事件全无——黑屏时日志只能证明「位置没动」，证不了「为什么」。补三处读数：①`MainActivityPlayer` 的队列监听补 `onPlayerError` + `onPlaybackStateChanged`（只在状态变化时打）；②新文件 `playback/DecoderDiagnostics.kt`：一份 `AnalyticsListener`（解码器初始化/输入格式/首帧渲染），播放页与服务（`diagnosticsTag` 区分）共用；③`prog:live` 行补 `state=/pwr=/buf=`。出口与看门狗（5s 位置未变且 state≠READY → 提示+导出日志）属 A2，待真机读数定性后再接。另：`DecoderMode` KDoc 称软解兜底但工厂从未开过——补 `setEnableDecoderFallback(mode.allowsSoftware)`。
+
+**缩略图纯黑图进缓存**：亮度门只挂在跨进程抓帧档，列表的四档链里「系统缩略图」档没有门，黑图直接当封面缓存、抓帧档永远轮不到。修法：每档出图后过同一份 `keep()` 亮度门，判黑不缓存、落到链尾；全失败时返回记下的第一张黑图兜底（`blackFallback`）——列表不能没有东西可点。
+
+**视频库顶部提示条让位两次**：横幅自己补一份 `LocalTopBarInset`，列表层内部又让一次 = 用户报的「间距过大」，且列表被裁在横幅下、任何行都不会从玻璃带下穿过 = 「模糊失效」。修法：横幅改**覆盖层**（不占布局），高度用 `onSizeChanged` 实测后并入 `contentTopInset = LocalTopBarInset.current + 横幅高`，三档列表统一传它。规则已同步进 `docs/rules-ui.md`「顶部固定块只让位一次」。
+
+**全部会话页顶栏无模糊**：它与设置二级页各画各的 M3 `TopAppBar`，不在玻璃采样层作用域。抽 `ui/glass/PageTopBarBand.kt`（mode/backdrop/tuning/状态栏一段的公共外壳），全部会话页先接入（内嵌 `HomeTopBar`，`windowInsets` 归零、底透明，玻璃由带子画）。
+
+**tab 连按两次第二次更快**：机制是 `AnimatedContent` 转场中改目标从当前进度起步。先仪器化再决定：`switchTab` 记 `SystemClock` 起点，新目的地**首次布局**时打 `glass:tab=… switchMs=… retargeted=…`（按目的地去重、一次切换一行）；预热/snap 等手段等真机读数说话。旧 `LaunchedEffect(destination) glass:tab=` 行被该读数取代。
+
+**门同步**：`PlayerWiringTest` 的「服务必须用共用工厂」判据从字面量放宽为正则（调用点新增 `diagnosticsTag = "single"` 具名参数）；`TopBarGlassWiringTest`（外壳计数 2→3、固定块让位整段重写）、`HomeShellWiringTest`（外壳计数、windowInsets 归零计数 1→2）、`LibraryThumbnailFallbackTest`（锚 `keep()` 包裹）按新结构改写。`meta:tracks`（`VideoMetadata` 逐轨 mime + csd 长度）是为字幕取证补的读数——4K 那支 tracks=2 本来就没有字幕轨，字幕问题在另一批文件上。

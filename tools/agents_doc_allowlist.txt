@@ -16,6 +16,9 @@ targetAbi
 # —— Gradle / Android 官方 API 名（本项目未直接引用，只在文档里指认）——
 MediaCodecVideoDecoderFactory
 
+# —— MP4 容器内的原子名（只在文档里指认「有没有内嵌封面」）——
+covr
+
 # —— media3 官方类名（本项目只在文档里指认「为什么不用它」，未直接引用）——
 MediaParserExtractorAdapter
 ProgressiveMediaExtractor

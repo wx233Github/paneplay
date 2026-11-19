@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>顶栏：现状 / 全抄 InstallerX / 折中</title>
+<style>
+  :root{
+    --bg:#f6f3f8; --on:#1c1b1f; --onv:#49454f; --outline:#cac4d0; --primary:#6750a4;
+    --primary-c:#eaddff; --primary-on:#21005d;
+    --bar:64px; --blur:10px; --tint:.30;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#eceaf0;color:var(--on);
+    font:14px/1.5 -apple-system,"Noto Sans SC","PingFang SC",system-ui,sans-serif}
+  header{padding:14px 18px 4px}
+  h1{font-size:16px;margin:0 0 4px}
+  .sub{font-size:12px;color:var(--onv);max-width:880px;margin:0 0 6px}
+  .board{display:flex;gap:18px;padding:12px 18px 6px;flex-wrap:wrap;align-items:flex-start}
+  .col{flex:1 1 280px;min-width:264px;max-width:360px}
+  .col h2{font-size:13px;margin:0 0 2px;display:flex;align-items:center;gap:8px}
+  .col h2 .pos{margin-left:auto;font:11px/1 ui-monospace,Menlo,monospace;color:var(--onv)}
+  .tag{font-size:11px;color:var(--onv);margin:0 0 8px;min-height:46px}
+  .phone{position:relative;width:100%;aspect-ratio:390/844;border-radius:22px;background:var(--bg);
+    overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.14);touch-action:pan-y;cursor:grab}
+  .phone.dragging{cursor:grabbing}
+
+  /* 状态栏只是为对齐参照，不参与交互 */
+  .statusbar{position:absolute;left:0;right:0;top:0;height:26px;z-index:7;display:flex;
+    align-items:center;justify-content:space-between;padding:0 16px;font-size:11px;color:var(--onv);
+    pointer-events:none}
+
+  .list{position:absolute;left:0;right:0;top:0;will-change:transform}
+  .row{display:flex;gap:10px;padding:9px 14px;align-items:center}
+  .thumb{width:74px;height:46px;border-radius:8px;flex:none;position:relative;
+    background:linear-gradient(135deg,#b39ddb,#7e57c2)}
+  .row:nth-child(3n+2) .thumb{background:linear-gradient(135deg,#ffcc80,#ef6c00)}
+  .row:nth-child(3n+3) .thumb{background:linear-gradient(135deg,#90caf9,#1565c0)}
+  .dur{position:absolute;right:3px;bottom:3px;font-size:9px;color:#fff;background:rgba(0,0,0,.55);
+    border-radius:3px;padding:0 3px}
+  .meta{min-width:0}
+  .name{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .info{font-size:11px;color:var(--onv)}
+
+  /* ── 底栏（只为观感参照） ───────────────────────────── */
+  .dock{position:absolute;left:12px;right:12px;bottom:12px;height:60px;border-radius:30px;z-index:6;
+    background:rgba(255,255,255,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    box-shadow:0 2px 8px rgba(0,0,0,.10);display:flex;align-items:center;justify-content:space-around;
+    font-size:10px;color:var(--onv)}
+  .dock .it{display:flex;flex-direction:column;align-items:center;gap:2px;opacity:.75}
+  .dock .it.on{opacity:1;color:var(--primary-on);background:var(--primary-c);border-radius:16px;
+    padding:4px 12px}
+
+  /* ── A：现状——64dp 玻璃带 ───────────────────────────── */
+  .a .glass{position:absolute;left:0;right:0;top:0;height:var(--bar);z-index:3;pointer-events:none;
+    background:rgba(246,243,248,var(--tint));
+    backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur));
+    -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 62%,rgba(0,0,0,.55) 82%,transparent 100%);
+    mask-image:linear-gradient(to bottom,#000 0%,#000 62%,rgba(0,0,0,.55) 82%,transparent 100%)}
+  .a .bar{position:absolute;left:0;right:0;top:0;height:var(--bar);z-index:6;display:flex;
+    align-items:center;gap:10px;padding:0 14px;pointer-events:none}
+  .a .title{font-size:20px;font-weight:500;white-space:nowrap}
+  .a .actions{margin-left:auto;display:flex;gap:16px;color:var(--onv);font-size:16px;align-items:center}
+
+  /* ── B / C：无带子，内容穿到顶栏下并渐隐 ─────────────── */
+  .fade{position:absolute;left:0;right:0;top:0;height:84px;z-index:3;pointer-events:none;
+    background:linear-gradient(to bottom,var(--bg) 0%,var(--bg) 52%,rgba(246,243,248,.74) 76%,rgba(246,243,248,0) 100%)}
+  .b .bar,.c .bar{position:absolute;left:0;right:0;top:0;height:var(--bar);z-index:6;display:flex;
+    align-items:center;gap:10px;padding:0 14px;pointer-events:none}
+  .b .title,.c .title{font-size:22px;font-weight:600;white-space:nowrap}
+  .b .actions,.c .actions{margin-left:auto;display:flex;gap:10px;align-items:center}
+
+  /* B：标题居中 + 右侧两枚白色圆钮 */
+  .b .bar{justify-content:center}
+  .b .title{position:absolute;left:50%;transform:translateX(-50%)}
+  .b .actions{position:absolute;right:12px}
+  .b .actions .circ{width:44px;height:44px;border-radius:50%;background:#fff;color:var(--onv);
+    display:flex;align-items:center;justify-content:center;font-size:16px;
+    box-shadow:0 1px 4px rgba(0,0,0,.12)}
+
+  .b .navleft{position:absolute;left:14px;font-size:17px;color:var(--onv);display:none}
+  body.sel .b .navleft{display:block}
+
+  /* C：左标题 + 右侧圆形浅底动作（M3 FilledTonalIconButton 的量级） */
+  .c .actions .circ{width:40px;height:40px;border-radius:50%;background:var(--primary-c);
+    color:var(--primary-on);display:flex;align-items:center;justify-content:center;font-size:15px}
+
+  /* ── 开关态 ───────────────────────────────────────── */
+  /* 顶栏模糊关：A 退成不透明底；B/C 不再糊（只剩渐隐） */
+  .noblur .a .glass{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none;
+    -webkit-mask-image:none;mask-image:none}
+  .noblur .fade{backdrop-filter:none;-webkit-backdrop-filter:none;
+    -webkit-mask-image:none;mask-image:none;
+    background:linear-gradient(to bottom,var(--bg) 0%,var(--bg) 58%,rgba(246,243,248,.86) 78%,rgba(246,243,248,0) 100%)}
+  /* 顶栏模糊开：B/C 的顶栏区域也采样模糊，并随渐隐一起收掉 */
+  .bluron .fade{backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur));
+    -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 50%,rgba(0,0,0,.5) 76%,transparent 100%);
+    mask-image:linear-gradient(to bottom,#000 0%,#000 50%,rgba(0,0,0,.5) 76%,transparent 100%)}
+
+  /* ── 选择态：三格同时切 ─────────────────────────────── */
+  body.sel .a .title, body.sel .c .title{font-size:20px;font-weight:500}
+  body.sel .b .title{font-size:20px;font-weight:500}
+
+  .controls{margin:8px 18px 18px;display:flex;gap:14px;flex-wrap:wrap;align-items:center;
+    background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .controls .grp{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--onv)}
+  input[type=range]{width:120px}
+  .chip{border:1px solid var(--outline);background:#fff;border-radius:999px;padding:4px 10px;
+    font-size:12px;cursor:pointer;color:var(--on)}
+  footer{padding:0 18px 26px;color:var(--onv);font-size:12px;max-width:900px}
+  footer p{margin:6px 0}
+  code{background:#fff;border-radius:4px;padding:0 4px}
+</style>
+</head>
+<body class="bluron">
+
+<header>
+  <h1>顶栏三选一：现状 / 全抄 InstallerX / 折中</h1>
+  <p class="sub">三格都能拖（默认同步），把列表拖到「刚好有一条缩略图钻到顶栏下面」的位置最能看出差别。下面的开关对三格同时生效：<b>顶栏模糊</b>开/关、<b>选择态</b>开/关、模糊强度。</p>
+</header>
+
+<div class="board">
+  <div class="col a" id="colA">
+    <h2><b>A · 现状</b><span class="pos" data-pos>0</span></h2>
+    <p class="tag">左对齐标题 + 三枚裸图标 + 64dp 玻璃带（软边）。带子随滚动淡入；模糊关时整条退成不透明底。</p>
+    <div class="phone" data-phone>
+      <div class="list" data-list></div>
+      <div class="glass"></div>
+      <div class="bar">
+        <span class="title" data-title>视频</span>
+        <span class="actions" data-actions><span>🔍</span><span>▦</span><span>⋮</span></span>
+      </div>
+      <div class="statusbar"><span>14:22</span><span>5G 25</span></div>
+      <div class="dock"><span class="it on">▣<br>视频</span><span class="it">◷<br>历史</span><span class="it">★<br>收藏</span><span class="it">⚙<br>设置</span></div>
+    </div>
+  </div>
+
+  <div class="col b" id="colB">
+    <h2><b>B · 全抄 InstallerX</b><span class="pos" data-pos>0</span></h2>
+    <p class="tag">标题居中、右侧两枚白色圆钮、完全没有带子——内容钻到顶栏下面并向上渐隐。选择态会把「已选择 N」挤在中央，左右各一组按钮。</p>
+    <div class="phone" data-phone>
+      <div class="list" data-list></div>
+      <div class="fade"></div>
+      <div class="bar">
+        <span class="navleft">✕</span>
+        <span class="title" data-title>视频</span>
+        <span class="actions" data-actions><span class="circ">⌫</span><span class="circ">⚙</span></span>
+      </div>
+      <div class="statusbar"><span>14:22</span><span>5G 25</span></div>
+      <div class="dock"><span class="it on">▣<br>视频</span><span class="it">◷<br>历史</span><span class="it">★<br>收藏</span><span class="it">⚙<br>设置</span></div>
+    </div>
+  </div>
+
+  <div class="col c" id="colC">
+    <h2><b>C · 折中（我的建议）</b><span class="pos" data-pos>0</span></h2>
+    <p class="tag">抄「没有带子 + 顶部渐隐 + 圆形动作按钮」，标题仍左对齐。选择态与现状同构：左 ✕、左对齐「已选择 N」、右侧动作。</p>
+    <div class="phone" data-phone>
+      <div class="list" data-list></div>
+      <div class="fade"></div>
+      <div class="bar">
+        <span class="title" data-title>视频</span>
+        <span class="actions" data-actions><span class="circ">🔍</span><span class="circ">▦</span><span class="circ">⋮</span></span>
+      </div>
+      <div class="statusbar"><span>14:22</span><span>5G 25</span></div>
+      <div class="dock"><span class="it on">▣<br>视频</span><span class="it">◷<br>历史</span><span class="it">★<br>收藏</span><span class="it">⚙<br>设置</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="controls">
+  <label class="grp"><input id="sync" type="checkbox" checked> 同步拖动</label>
+  <label class="grp"><input id="sel" type="checkbox"> 选择态</label>
+  <label class="grp"><input id="blur" type="checkbox" checked> 顶栏模糊</label>
+  <div class="grp">强度 <input id="radius" type="range" min="0" max="20" value="10"></div>
+  <div class="grp">白纱 <input id="tint" type="range" min="0" max="60" value="30"></div>
+  <button class="chip" id="reset">回到顶部</button>
+</div>
+
+<footer>
+  <p><b>看这三处差别</b>：①内容钻到顶栏下面的那一刻，A 是「一条带子压着」，B/C 是「内容往上化开」；②动作按钮是裸图标还是圆钮；③标题居中还是左对齐。</p>
+  <p>B 的选择态（把上面的「选择态」勾上）就是全抄之后的样子：<code>✕</code> 在左、<code>已选择 2</code> 居中、两个圆钮在右——三段挤在 390dp 里，数字一变标题还会左右跳。</p>
+  <p>这份只镜像「画出来是什么样」，不决定实现；模糊在真机上是采样自家内容（<code>glassSurface</code> + <code>topBarGlassRecorder</code>），不是浏览器里这条 <code>backdrop-filter</code>。</p>
+</footer>
+
+<script>
+(function(){
+  "use strict";
+  var rows = [
+    ["Record_2026-11-15-13-50-07.mp4","12.5MB · 62fps · 1080×2376","0:13"],
+    ["Record_2026-11-15-00-51-44.mp4","82.0MB · 61fps · 1080×2376","1:23"],
+    ["Record_2026-11-14-20-52-31.mp4","18.7MB · 62fps · 1080×2376","0:20"],
+    ["Record_2026-11-14-20-51-09.mp4","3.4MB · 62fps · 1080×2376","0:05"],
+    ["Record_2026-11-14-10-49-22.mp4","8.0MB · 61fps · 1080×2376","0:06"],
+    ["Record_2026-11-13-20-56-31.mp4","6.8MB · 62fps · 1080×2376","0:07"],
+    ["Record_2026-11-13-20-56-02.mp4","6.8MB · 62fps · 1080×2376","0:07"],
+    ["Record_2026-11-13-20-47-15.mp4","4.1MB · 60fps · 1080×2376","0:04"],
+    ["存在感 09.mp4","106.1MB · 24fps · 1280×720","2:31"],
+    ["clip-a-1080p.mp4","12.4MB · 30fps · 1920×1080","0:42"]
+  ];
+  var html = rows.map(function(r){
+    return '<div class="row"><div class="thumb"><span class="dur">' + r[2] + '</span></div>' +
+      '<div class="meta"><div class="name">' + r[0] + '</div><div class="info">' + r[1] + '</div></div></div>';
+  }).join('');
+
+  var phones = Array.prototype.slice.call(document.querySelectorAll('[data-phone]'));
+  var state = phones.map(function(){ return 0; });
+  phones.forEach(function(ph){ ph.querySelector('[data-list]').innerHTML = html; });
+
+  function limit(ph){
+    return Math.max(0, ph.querySelector('[data-list]').scrollHeight - ph.clientHeight);
+  }
+  function apply(i, v){
+    var ph = phones[i];
+    v = Math.max(0, Math.min(limit(ph), v));
+    state[i] = v;
+    ph.querySelector('[data-list]').style.transform = 'translateY(' + (-v) + 'px)';
+    var pos = document.querySelectorAll('[data-pos]')[i];
+    if (pos) pos.textContent = Math.round(v) + 'px';
+  }
+  function applyAll(v){ phones.forEach(function(_, i){ apply(i, v); }); }
+
+  phones.forEach(function(ph, i){
+    var dragging = false, startY = 0, startV = 0;
+    ph.addEventListener('pointerdown', function(e){
+      dragging = true; startY = e.clientY; startV = state[i];
+      ph.classList.add('dragging');
+      try { ph.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    ph.addEventListener('pointermove', function(e){
+      if (!dragging) return;
+      var v = startV - (e.clientY - startY);
+      if (document.getElementById('sync').checked) applyAll(v); else apply(i, v);
+    });
+    function end(e){
+      if (!dragging) return;
+      dragging = false; ph.classList.remove('dragging');
+      if (ph.hasPointerCapture && ph.hasPointerCapture(e.pointerId)) ph.releasePointerCapture(e.pointerId);
+    }
+    ph.addEventListener('pointerup', end);
+    ph.addEventListener('pointercancel', end);
+    ph.addEventListener('wheel', function(e){
+      e.preventDefault();
+      var v = state[i] + e.deltaY;
+      if (document.getElementById('sync').checked) applyAll(v); else apply(i, v);
+    }, { passive: false });
+  });
+
+  /* 选择态：三格同时换标题与动作 */
+  var NORMAL = {
+    A: ['视频', '<span>🔍</span><span>▦</span><span>⋮</span>'],
+    B: ['视频', '<span class="circ">⌫</span><span class="circ">⚙</span>'],
+    C: ['视频', '<span class="circ">🔍</span><span class="circ">▦</span><span class="circ">⋮</span>']
+  };
+  var SELECT = {
+    A: ['已选择 2', '<span>ⓘ</span><span>★</span><span>⋮</span>'],
+    B: ['已选择 2', '<span class="circ">ⓘ</span><span class="circ">⋮</span>'],
+    C: ['已选择 2', '<span class="circ">ⓘ</span><span class="circ">★</span><span class="circ">⋮</span>']
+  };
+  function paint(sel){
+    ['A','B','C'].forEach(function(k){
+      var col = document.getElementById('col' + k);
+      var bar = col.querySelector('.bar');
+      var t = bar.querySelector('[data-title]');
+      var act = bar.querySelector('[data-actions]');
+      var src = (sel ? SELECT : NORMAL)[k];
+      // A 的选择态左侧还有一个 ✕（现状里它是 navigationIcon）
+      // A/C 的 ✕ 跟在左对齐标题前面；B 的标题居中，✕ 只能另挂到左边缘（三段挤一条）
+      t.innerHTML = (sel && k !== 'B'
+        ? '<span style="margin-right:12px;color:var(--onv)">✕</span>' : '') + src[0];
+      act.innerHTML = src[1];
+    });
+  }
+
+  document.getElementById('sel').addEventListener('change', function(e){
+    document.body.classList.toggle('sel', e.target.checked);
+    paint(e.target.checked);
+  });
+  document.getElementById('blur').addEventListener('change', function(e){
+    document.body.classList.toggle('bluron', e.target.checked);
+    document.body.classList.toggle('noblur', !e.target.checked);
+  });
+  document.getElementById('radius').addEventListener('input', function(e){
+    document.documentElement.style.setProperty('--blur', e.target.value + 'px');
+  });
+  document.getElementById('tint').addEventListener('input', function(e){
+    document.documentElement.style.setProperty('--tint', (e.target.value / 100).toFixed(2));
+  });
+  document.getElementById('reset').addEventListener('click', function(){ applyAll(0); });
+
+  applyAll(58);
+})();
+</script>
+</body>
+</html>

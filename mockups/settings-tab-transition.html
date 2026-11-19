@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>tab → 设置：甲 并入横移 / 乙 竖直但去抢戏</title>
+<style>
+  :root{
+    --bg:#f6f3f8; --on:#1c1b1f; --onv:#49454f; --outline:#cac4d0; --primary:#6750a4; --primary-c:#eaddff;
+    --dur:260ms; --ease:cubic-bezier(.2,0,0,1);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#eceaf0;color:var(--on);
+    font:14px/1.5 -apple-system,"Noto Sans SC","PingFang SC",system-ui,sans-serif}
+  header{padding:16px 18px 6px}
+  h1{font-size:16px;margin:0 0 4px}
+  .sub{font-size:12px;color:var(--onv);max-width:860px}
+  .board{display:flex;gap:20px;padding:10px 18px 6px;flex-wrap:wrap;align-items:flex-start}
+  .col{flex:1 1 300px;min-width:290px;max-width:400px}
+  .col h2{font-size:13px;margin:0 0 2px}
+  .tag{font-size:11px;color:var(--onv);margin:0 0 8px;min-height:44px}
+  .stage{position:relative;width:100%;aspect-ratio:390/844;border-radius:22px;overflow:hidden;
+    background:var(--bg);box-shadow:0 2px 10px rgba(0,0,0,.14);--p:0}
+  .layer{position:absolute;inset:0;will-change:transform,opacity}
+  .home{background:var(--bg)}
+  .settings{background:var(--bg)}
+  /* 甲：设置并入横移——与 tab 切换同一套：新页整屏从右进、旧页整屏左出，无压暗 */
+  .stage.v-a .home{transform:translateX(calc(var(--p) * -100%))}
+  .stage.v-a .settings{transform:translateX(calc((1 - var(--p)) * 100%))}
+  /* 乙：竖直整屏推进，但去掉层间压暗、底页不补位（只有 4px 的跟随，读不出"抢戏"） */
+  .stage.v-b .home{transform:translateY(calc(var(--p) * -4px))}
+  .stage.v-b .settings{transform:translateY(calc((1 - var(--p)) * 100%));
+    box-shadow:0 -8px 24px rgba(0,0,0,calc(.10 * var(--p)))}
+  /* 现状：乙 + 压暗 + 底页 1/14 补位（对照用，cells 里没有，只写在说明） */
+
+  .topbar{height:64px;display:flex;align-items:center;gap:12px;padding:0 16px}
+  .topbar .t{font-size:20px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topbar .a{margin-left:auto;display:flex;gap:14px;color:var(--onv)}
+  .list{padding:0 0 12px}
+  .row{display:flex;gap:10px;padding:10px 16px;align-items:center}
+  .thumb{width:74px;height:46px;border-radius:8px;flex:none;background:linear-gradient(135deg,#b39ddb,#7e57c2)}
+  .row:nth-child(3n+2) .thumb{background:linear-gradient(135deg,#ffcc80,#ef6c00)}
+  .row:nth-child(3n+3) .thumb{background:linear-gradient(135deg,#90caf9,#1565c0)}
+  .name{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .info{font-size:11px;color:var(--onv)}
+  .dock{position:absolute;left:12px;right:12px;bottom:16px;height:64px;border-radius:32px;
+    background:rgba(255,255,255,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    display:flex;align-items:center;justify-content:space-around;box-shadow:0 2px 8px rgba(0,0,0,.12);z-index:6}
+  .dock .item{font-size:11px;color:var(--onv);text-align:center;padding:6px 10px;border-radius:999px;cursor:pointer;
+    user-select:none}
+  .dock .item[aria-current=true]{background:var(--primary-c);color:#21005d}
+  /* 设置页 */
+  .spage{padding:0 0 20px}
+  .sgroup{margin:12px 16px;background:#fff;border-radius:16px;overflow:hidden}
+  .srow{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid #eee9f2}
+  .srow:last-child{border-bottom:none}
+  .srow .ico{width:24px;height:24px;border-radius:6px;background:#ded3f2;flex:none}
+  .srow .txt{min-width:0}
+  .srow .ttl{font-size:14px}
+  .srow .sub2{font-size:11px;color:var(--onv)}
+  .srow .chev{margin-left:auto;color:var(--onv)}
+  .back{font-size:13px;color:var(--primary);background:none;border:none;padding:0 16px;cursor:pointer}
+  .ctl{display:flex;align-items:center;gap:8px;margin:10px 0 0;font-size:12px;color:var(--onv)}
+  .ctl input[type=range]{flex:1}
+  .ctl button{border:1px solid var(--outline);background:#fff;border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}
+  .readout{font:11px/1.4 ui-monospace,Menlo,monospace;color:var(--onv);margin-top:4px;min-height:16px}
+  footer{padding:8px 18px 28px;color:var(--onv);font-size:12px;max-width:900px}
+  code{background:#fff;border-radius:4px;padding:0 4px}
+</style>
+</head>
+<body>
+<header>
+  <h1>tab → 设置：甲 并入横移 / 乙 竖直但去抢戏</h1>
+  <p class="sub">两格各自独立：点该格底栏里的「设置」就切过去，点设置页里的「返回」就切回来；下面的滑块可以手动把动画停在任意进度上，逐帧看两者差在哪。</p>
+</header>
+
+<div class="board">
+  <div class="col">
+    <h2><b>甲 · 并入横移</b></h2>
+    <p class="tag">把设置当成第 4 个目的地，和三个 tab 用同一套：新页整屏从右进、旧页整屏左出，无压暗、底栏不动。</p>
+    <div class="stage v-a" data-stage data-dur="260">
+      <div class="layer home">
+        <div class="topbar"><span class="t">视频</span><span class="a">🔍 ☰ ⋮</span></div>
+        <div class="list" data-list></div>
+        <div class="dock" data-dock>
+          <div class="item" data-tab="videos" aria-current="true">视频</div>
+          <div class="item" data-tab="recent">历史</div>
+          <div class="item" data-tab="fav">收藏</div>
+          <div class="item" data-tab="settings">设置</div>
+        </div>
+      </div>
+      <div class="layer settings">
+        <div class="topbar"><button class="back" data-back>‹ 返回</button><span class="t">设置</span></div>
+        <div class="spage">
+          <div class="sgroup">
+            <div class="srow"><div class="ico"></div><div class="txt"><div class="ttl">外观</div><div class="sub2">深浅色、玻璃质感</div></div><div class="chev">›</div></div>
+            <div class="srow"><div class="ico"></div><div class="txt"><div class="ttl">播放</div><div class="sub2">解码方式、后台播放</div></div><div class="chev">›</div></div>
+            <div class="srow"><div class="ico"></div><div class="txt"><div class="ttl">手势</div><div class="sub2">双击、长按、竖滑</div></div><div class="chev">›</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="ctl">
+      <input type="range" min="0" max="100" value="0" data-p>
+      <button data-go="1">切到设置</button>
+      <button data-go="0">返回</button>
+    </div>
+    <div class="readout" data-readout>进度 0%</div>
+  </div>
+
+  <div class="col">
+    <h2><b>乙 · 竖直推进，去抢戏</b></h2>
+    <p class="tag">设置仍从下方整屏推上来（与「全部会话／收藏夹内页」同一套方向），但去掉层间压暗、底页只跟着走 4px，不抢主角。</p>
+    <div class="stage v-b" data-stage data-dur="220">
+      <div class="layer home">
+        <div class="topbar"><span class="t">视频</span><span class="a">🔍 ☰ ⋮</span></div>
+        <div class="list" data-list></div>
+        <div class="dock" data-dock>
+          <div class="item" data-tab="videos" aria-current="true">视频</div>
+          <div class="item" data-tab="recent">历史</div>
+          <div class="item" data-tab="fav">收藏</div>
+          <div class="item" data-tab="settings">设置</div>
+        </div>
+      </div>
+      <div class="layer settings">
+        <div class="topbar"><button class="back" data-back>‹ 返回</button><span class="t">设置</span></div>
+        <div class="spage">
+          <div class="sgroup">
+            <div class="srow"><div class="ico"></div><div class="txt"><div class="ttl">外观</div><div class="sub2">深浅色、玻璃质感</div></div><div class="chev">›</div></div>
+            <div class="srow"><div class="ico"></div><div class="txt"><div class="ttl">播放</div><div class="sub2">解码方式、后台播放</div></div><div class="chev">›</div></div>
+            <div class="srow"><div class="ico"></div><div class="txt"><div class="ttl">手势</div><div class="sub2">双击、长按、竖滑</div></div><div class="chev">›</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="ctl">
+      <input type="range" min="0" max="100" value="0" data-p>
+      <button data-go="1">切到设置</button>
+      <button data-go="0">返回</button>
+    </div>
+    <div class="readout" data-readout>进度 0%</div>
+  </div>
+</div>
+
+<footer>
+  <p>你手上那版接近 <b>乙 + 压暗 + 底页补位</b>：设置页从下往上整屏推进的同时，下面那页还会往上补一段、并压一层暗色 —— 两套位移一起动，读起来就"不平滑"。</p>
+  <p>落到 Kotlin：甲 = 把设置从 <code>PredictivePageBackHost</code> 挪进 <code>AnimatedContent</code> 的第四个 destination（同一份 <code>DestinationSlideSpec</code>）；乙 = 保留 <code>PredictivePageBackHost</code>，去掉层间压暗、把底页补位从 1/14 降到 4px。</p>
+</footer>
+
+<script>
+(function(){
+  "use strict";
+  var rows = [
+    ["Record_2026-11-10-18-15-42.mp4","94.9MB · 30fps · 1280×720"],
+    ["Record_2026-11-10-20-55-31.mp4","74.9MB · 30fps · 1280×720"],
+    ["907553e446a54ff3b88369a7.mp4","29.2MB · 576×1024"],
+    ["Record_2026-11-02-07-22-33.mp4","6.7MB · 1080×2376"],
+    ["存在感 09.mp4","106.1MB · 24fps · 1280×720"],
+    ["存在感 08.mp4","85.0MB · 24fps · 1280×720"],
+    ["存在感 07.mp4","96.8MB · 24fps · 1280×720"],
+    ["Record_2026-10-28-09-16-52.mp4","6.8MB · 1080×2376"],
+    ["存在感 06.mp4","42.1MB · 24fps · 1280×720"],
+    ["存在感 05.mp4","58.6MB · 24fps · 1280×720"],
+    ["存在感 04.mp4","31.4MB · 24fps · 1280×720"],
+    ["存在感 03.mp4","27.9MB · 24fps · 1280×720"]
+  ];
+  var html = rows.map(function(r){
+    return '<div class="row"><div class="thumb"></div><div><div class="name">'+r[0]+
+      '</div><div class="info">'+r[1]+'</div></div></div>';
+  }).join('');
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-list]'), function(l){ l.innerHTML = html; });
+
+  function setup(stage){
+    var p = 0, dur = parseInt(stage.getAttribute('data-dur'), 10) || 240, raf = null;
+    var slider = stage.parentNode.querySelector('[data-p]');
+    var readout = stage.parentNode.querySelector('[data-readout]');
+    var animating = false;
+
+    function paint(){
+      stage.style.setProperty('--p', p.toFixed(4));
+      readout.textContent = '进度 ' + Math.round(p * 100) + '%' + (animating ? '（播放中）' : '');
+    }
+    function setP(v){
+      p = Math.max(0, Math.min(1, v));
+      paint();
+    }
+    function animateTo(target){
+      if (raf) cancelAnimationFrame(raf);
+      var from = p, t0 = performance.now();
+      animating = true;
+      var ease = function(t){ return 1 - Math.pow(1 - t, 3); }; // ≈ cubic-bezier(.2,0,0,1) 的观感
+      function frame(now){
+        var k = Math.min(1, (now - t0) / dur);
+        setP(from + (target - from) * ease(k));
+        if (k < 1) { raf = requestAnimationFrame(frame); }
+        else { animating = false; paint(); }
+      }
+      raf = requestAnimationFrame(frame);
+    }
+
+    slider.addEventListener('input', function(){
+      if (raf) { cancelAnimationFrame(raf); raf = null; }
+      animating = false;
+      setP(slider.value / 100);
+    });
+
+    stage.parentNode.querySelectorAll('[data-go]').forEach(function(b){
+      b.addEventListener('click', function(){ animateTo(parseFloat(b.getAttribute('data-go'))); });
+    });
+
+    stage.addEventListener('click', function(e){
+      var item = e.target.closest('[data-tab]');
+      var back = e.target.closest('[data-back]');
+      if (back) { animateTo(0); return; }
+      if (item && item.getAttribute('data-tab') === 'settings') { animateTo(1); }
+    });
+
+    paint();
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-stage]'), setup);
+})();
+</script>
+</body>
+</html>

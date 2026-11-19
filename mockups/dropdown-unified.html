@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>观澜 · 下拉菜单统一（可交互）</title>
+<style>
+  :root{
+    --bg:#f7f2fa; --card:#ece6f0; --ink:#1d1b20; --ink2:#49454f;
+    --primary:#6750a4; --primary-weak:#e8def8; --menu:#fdf7ff;
+    --menu-line:rgba(29,27,32,.10); --shadow:rgba(29,27,32,.18);
+    --line:rgba(29,27,32,.08); --r-card:16px; --r-menu:16px; --r-item:10px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#f2f2f5;color:var(--ink);
+    font:400 14px/1.45 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+  header{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid #e3e1e6;
+    padding:9px 18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:15px;margin:0 10px 0 0;font-weight:600}
+  header .tip{font-size:12px;color:#6b6873}
+  main{display:flex;gap:26px;padding:18px 20px 8px;align-items:flex-start;overflow-x:auto}
+  .demo{flex:0 0 auto;width:390px}
+  .demo>h2{font-size:13.5px;font-weight:600;margin:0 0 2px 2px}
+  .demo>p.sub{margin:0 0 9px 2px;font-size:12px;color:#6b6873;height:32px}
+  .chips{display:flex;gap:6px;margin:0 0 8px 2px;flex-wrap:wrap}
+  .chip{border:1px solid #d3cfd8;background:#fff;color:#3a3742;border-radius:999px;
+    padding:4px 11px;font-size:12px;cursor:pointer}
+  .chip[aria-pressed="true"]{background:var(--primary-weak);border-color:#c8b6ee;color:#3c2a63;font-weight:600}
+  .phone{position:relative;width:390px;height:844px;border-radius:26px;background:var(--bg);
+    box-shadow:0 8px 26px rgba(0,0,0,.14);overflow:hidden}
+  .screen{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain}
+  .statusbar{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;
+    font-size:11px;color:#3a3742}
+  .appbar{height:56px;display:flex;align-items:center;gap:10px;padding:0 12px}
+  .appbar .back{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#3a3742}
+  .appbar .title{font-size:22px;font-weight:500}
+  .body{padding:0 16px 28px}
+  .gtitle{margin:12px 0 3px;font-size:15px;font-weight:600}
+  .ghint{margin:0 0 8px;font-size:12px;color:var(--ink2)}
+  .label{margin:14px 0 0;padding:12px 16px 2px;font-size:12px;font-weight:600;letter-spacing:.04em;color:#4a4458}
+  .card{background:var(--card);border-radius:var(--r-card);overflow:hidden}
+  .seg+.seg{border-top:1px solid var(--line)}
+  /* ── 选择行 ── */
+  .sel{display:flex;align-items:center;gap:12px;padding:10px 16px;min-height:56px;cursor:pointer;
+    user-select:none;-webkit-tap-highlight-color:transparent}
+  .sel:active,.sel:hover{background:rgba(103,80,164,.06)}
+  .sel .ico{width:24px;height:24px;flex:0 0 24px;color:var(--ink2);display:grid;place-items:center}
+  .sel .txt{flex:1;min-width:0}
+  .sel .t{font-size:15px;font-weight:500;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sel .v{font-size:12.5px;color:var(--ink2);line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sel .chev{width:24px;height:24px;flex:0 0 24px;color:var(--ink2);display:grid;place-items:center;
+    transition:transform .18s cubic-bezier(.2,0,0,1)}
+  .sel[aria-expanded="true"] .chev{transform:rotate(180deg)}
+  /* 乙形态：值在右，主色 */
+  .sel.inline .v{display:none}
+  .sel.inline .rv{margin-left:auto;font-size:14px;color:var(--primary);max-width:46%;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sel.inline .chev{color:var(--primary)}
+  /* 开关行 */
+  .sw{display:flex;align-items:center;gap:12px;padding:12px 16px;cursor:pointer}
+  .sw:hover{background:rgba(103,80,164,.06)}
+  .sw .txt{flex:1;min-width:0}
+  .sw .t{font-size:15px;font-weight:500}
+  .sw .v{font-size:12.5px;color:var(--ink2);margin-top:2px}
+  .toggle{width:52px;height:32px;border-radius:999px;background:#7d7a85;position:relative;flex:0 0 52px;
+    transition:background .16s}
+  .toggle::after{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#fff;
+    top:4px;left:4px;transition:left .16s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+  .toggle.on{background:var(--primary)}
+  .toggle.on::after{left:24px}
+  /* 覆盖四行 */
+  .children{position:relative;margin:0 16px 6px;padding-left:12px}
+  .children::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:2px;border-radius:2px;
+    background:rgba(103,80,164,.22)}
+  .children .sel{min-height:48px;padding:8px 10px;border-radius:var(--r-item)}
+  .children .t{font-size:14px;font-weight:400}
+  .children .v{font-size:12px}
+  /* ── 菜单卡 ── */
+  .menu{position:absolute;z-index:12;min-width:200px;max-width:262px;background:var(--menu);
+    border-radius:var(--r-menu);box-shadow:0 3px 10px var(--shadow);border:1px solid var(--menu-line);
+    padding:8px 0;transform-origin:top right;animation:pop .17s cubic-bezier(.2,0,0,1)}
+  @keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+  .mi{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px;cursor:pointer;
+    font-size:14.5px;white-space:nowrap}
+  .mi>span:last-child{overflow:hidden;text-overflow:ellipsis}
+  .mi:hover,.mi:active{background:rgba(103,80,164,.08)}
+  .mi .mark{width:20px;height:20px;flex:0 0 20px;display:grid;place-items:center;color:var(--primary)}
+  .mi.on{color:var(--primary);font-weight:600}
+  /* 读数条：证明每次点击都改到了状态 */
+  .readout{margin-top:10px;padding:10px 12px;background:#fff;border:1px solid #e3e1e6;border-radius:10px;
+    font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;color:#3a3742;min-height:74px}
+  .readout b{color:var(--primary);font-weight:600}
+  footer{padding:6px 20px 34px;color:#6b6873;font-size:12px;max-width:1180px}
+</style>
+</head>
+<body>
+<header>
+  <h1>下拉菜单统一 · 两个方案各自可交互</h1>
+  <span class="tip">每个手机框都是活的：点行开菜单 / 点选项改值 / 点「按位置覆盖」展开收起 / 点空白处关闭。底部读数条会同步变。</span>
+</header>
+
+<main>
+  <section class="demo" id="demoA">
+    <h2>方案甲 · 统一形态</h2>
+    <p class="sub">图标 + 标题 + 当前值作副标题 + ▾；菜单贴锚行右端，选中项带对勾。</p>
+    <div class="chips">
+      <button class="chip" data-act="mark" aria-pressed="true">选中标记：对勾</button>
+      <button class="chip" data-act="override" aria-pressed="false">展开「按位置覆盖」</button>
+      <button class="chip" data-act="closeAll">关闭菜单</button>
+    </div>
+    <div class="phone"><div class="screen" data-screen></div></div>
+    <div class="readout" data-readout></div>
+  </section>
+
+  <section class="demo" id="demoB">
+    <h2>方案乙 · 现状（只把菜单统一）</h2>
+    <p class="sub">保留「标题在左、值在右」；菜单、箭头旋转、覆盖展开同样可点。</p>
+    <div class="chips">
+      <button class="chip" data-act="mark" aria-pressed="false">选中标记：单选圈</button>
+      <button class="chip" data-act="override" aria-pressed="false">展开「按位置覆盖」</button>
+      <button class="chip" data-act="closeAll">关闭菜单</button>
+    </div>
+    <div class="phone"><div class="screen" data-screen></div></div>
+    <div class="readout" data-readout></div>
+  </section>
+</main>
+
+<footer>
+  两个方案除了「行形态」与「选中标记」不同，其余（菜单宽度 200dp 起、item 48dp、贴右端、箭头旋转、覆盖默认收起）完全一致。
+</footer>
+
+<script>
+const GLASS = ['默认','毛玻璃','液态玻璃'];
+const PER_KEYS = ['工具栏','面板','滑块条','底栏'];
+
+const ICON = {
+  layers:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/></svg>',
+  chev:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+  check:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>',
+  radio:(on)=>`<span style="width:18px;height:18px;border-radius:50%;border:2px solid ${on?'#6750a4':'#79747e'};display:grid;place-items:center">${on?'<span style="width:9px;height:9px;border-radius:50%;background:#6750a4"></span>':''}</span>`,
+};
+
+class Demo {
+  constructor(root, variant){
+    this.root = root;
+    this.variant = variant;               // 'A' | 'B'
+    this.state = {
+      uniform: '默认',
+      override: false,                    // 数据上是否启用（乙的开关是真实开关）
+      per: {工具栏:'液态玻璃', 面板:'默认', 滑块条:'默认', 底栏:'默认'},
+      menu: null,                         // 'uniform' | 'per:工具栏' | ...
+      check: variant === 'A',             // 选中标记：甲=对勾，乙=单选圈
+      menuMotion: '标准 · 420ms',
+      decoder: '自动（硬解优先）',
+    };
+    this.screen = root.querySelector('[data-screen]');
+    this.readout = root.querySelector('[data-readout]');
+
+    this.screen.addEventListener('click', (e) => this.onClick(e));
+    root.querySelectorAll('.chip').forEach(btn => {
+      btn.addEventListener('click', () => this.onChip(btn));
+    });
+    this.render();
+  }
+
+  /* ── 点击派发 ── */
+  onClick(e){
+    const pick = e.target.closest('[data-pick]');
+    if (pick){
+      const {pick:rowId, value} = pick.dataset;
+      if (rowId === 'uniform') this.state.uniform = value;
+      else if (rowId === 'menuMotion') this.state.menuMotion = value;
+      else if (rowId === 'decoder') this.state.decoder = value;
+      else if (rowId.startsWith('per:')) this.state.per[rowId.slice(4)] = value;
+      this.state.menu = null;
+      this.render();
+      return;
+    }
+
+    const row = e.target.closest('[data-row]');
+    if (row){
+      const id = row.dataset.row;
+      if (id === 'override'){                 // 开关行：直接翻转
+        this.state.override = !this.state.override;
+        this.state.menu = null;
+      } else {
+        this.state.menu = (this.state.menu === id) ? null : id;
+      }
+      this.render();
+      return;
+    }
+    if (!e.target.closest('.menu')){          // 点空白关闭
+      if (this.state.menu){ this.state.menu = null; this.render(); }
+    }
+  }
+
+  onChip(btn){
+    const act = btn.dataset.act;
+    if (act === 'mark'){ this.state.check = !this.state.check; }
+    else if (act === 'override'){ this.state.override = !this.state.override; this.state.menu = null; }
+    else if (act === 'closeAll'){ this.state.menu = null; }
+    this.render();
+  }
+
+  /* ── 渲染 ── */
+  sel({id, title, value, icon, open}){
+    const inline = this.variant === 'B';
+    const expanded = open ? 'true' : 'false';
+    const iconHtml = inline
+      ? ''                                                   // 乙＝现状：没有图标槽
+      : (icon ? `<span class="ico">${ICON.layers}</span>` : '<span class="ico"></span>');
+    const valueHtml = inline ? `<span class="rv">${value}</span>` : `<div class="v">${value}</div>`;
+    return `<div class="sel ${inline?'inline':''}" data-row="${id}" aria-expanded="${expanded}">
+      ${iconHtml}
+      <div class="txt"><div class="t">${title}</div>${valueHtml}</div>
+      <span class="chev">${ICON.chev}</span>
+    </div>`;
+  }
+
+  switchRow(){
+    const on = this.state.override;
+    const hint = on ? '四处各自选择' : '四处跟随总档';
+    return `<div class="sw" data-row="override" role="switch" aria-checked="${on}">
+      <div class="txt"><div class="t">按位置覆盖</div><div class="v">${hint}</div></div>
+      <div class="toggle ${on?'on':''}"></div>
+    </div>`;
+  }
+
+  menu(){
+    const id = this.state.menu;
+    if (!id) return '';
+    let items = GLASS, selected = this.state.uniform;
+    if (id.startsWith('per:')){ const k = id.slice(4); selected = this.state.per[k]; }
+    if (id === 'menuMotion'){ items = ['标准 · 420ms','两段式 · 640ms','关闭（瞬开）']; selected = this.state.menuMotion; }
+    if (id === 'decoder'){ items = ['自动（硬解优先）','仅硬解','仅软解']; selected = this.state.decoder; }
+    const lis = items.map(v => {
+      const on = v === selected;
+      const mark = this.state.check ? (on ? ICON.check : '') : ICON.radio(on);
+      return `<div class="mi ${on?'on':''}" data-pick="${id}" data-value="${v}">
+        <span class="mark">${mark}</span><span>${v}</span></div>`;
+    }).join('');
+    return `<div class="menu" data-menu="${id}">${lis}</div>`;
+  }
+
+  card(inner){ return `<div class="card">${inner}</div>`; }
+
+  render(){
+    const s = this.state;
+    const m = (id) => s.menu === id;
+
+    const glassSeg =
+      `<div class="seg">${this.sel({id:'uniform', title:'四处统一', value:s.uniform, icon:true, open:m('uniform')})}</div>` +
+      `<div class="seg">${this.switchRow()}</div>` +
+      (s.override
+        ? `<div class="children">${PER_KEYS.map(k =>
+             this.sel({id:'per:'+k, title:k, value:s.per[k], open:m('per:'+k)})).join('')}</div>`
+        : '');
+
+    this.screen.innerHTML = `
+      <div class="statusbar"><span>07:38</span><span>5G · 92</span></div>
+      <div class="appbar"><div class="back">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg>
+      </div><div class="title">外观</div></div>
+      <div class="body">
+        <div class="gtitle">界面</div>
+        <p class="ghint">玻璃质感、按位置覆盖、内容编辑</p>
+        ${this.card(glassSeg)}
+        <div class="gtitle" style="margin-top:18px">菜单动效</div>
+        <p class="ghint">下拉菜单展开的效果与时长</p>
+        ${this.card(`<div class="seg">${this.sel({id:'menuMotion', title:'展开效果', value:s.menuMotion, open:m('menuMotion')})}</div>`)}
+        <div class="gtitle" style="margin-top:18px">播放</div>
+        <p class="ghint">解码方式、回到上次播放状态</p>
+        ${this.card(`<div class="seg">${this.sel({id:'decoder', title:'解码方式', value:s.decoder, open:m('decoder')})}</div>`)}
+      </div>`;
+
+    // 菜单：贴锚行的右端、向下 4dp；右缘与内容右边缘对齐
+    const menuHtml = this.menu();
+    if (menuHtml){
+      this.screen.insertAdjacentHTML('beforeend', menuHtml);
+      const anchor = this.screen.querySelector(`.sel[data-row="${this.state.menu}"]`);
+      const menu = this.screen.querySelector('.menu');
+      if (anchor && menu){
+        const sr = this.screen.getBoundingClientRect();
+        const ar = anchor.getBoundingClientRect();
+        menu.style.top = Math.round(ar.bottom - sr.top + this.screen.scrollTop + 4) + 'px';
+        menu.style.right = '16px';
+      }
+    }
+
+    this.root.querySelector('[data-act="mark"]').setAttribute('aria-pressed', String(s.check));
+    this.root.querySelector('[data-act="override"]').setAttribute('aria-pressed', String(s.override));
+
+    this.readout.innerHTML =
+      `总档 <b>${s.uniform}</b> · 覆盖 <b>${s.override ? '开' : '关'}</b> · 标记 <b>${s.check ? '对勾' : '单选圈'}</b><br>` +
+      `四处 ${PER_KEYS.map(k => `${k}=${s.per[k]}`).join(' / ')}<br>` +
+      `菜单 <b>${s.menu ?? '未打开'}</b> · 动效 ${s.menuMotion} · 解码 ${s.decoder}`;
+  }
+}
+
+new Demo(document.getElementById('demoA'), 'A');
+new Demo(document.getElementById('demoB'), 'B');
+</script>
+</body>
+</html>

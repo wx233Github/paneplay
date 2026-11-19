@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>观澜 · 设置页行语法统一（可交互）</title>
+<style>
+  :root{
+    --bg:#f7f2fa; --card:#ece6f0; --ink:#1d1b20; --ink2:#49454f;
+    --primary:#6750a4; --primary-weak:#e8def8; --menu:#fdf7ff;
+    --menu-line:rgba(29,27,32,.10); --shadow:rgba(29,27,32,.18);
+    --line:rgba(29,27,32,.08); --r-card:16px; --r-menu:16px; --r-item:10px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#f2f2f5;color:var(--ink);
+    font:400 14px/1.45 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+  header{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid #e3e1e6;
+    padding:9px 18px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  header h1{font-size:15px;margin:0 8px 0 0;font-weight:600}
+  header .tip{font-size:12px;color:#6b6873}
+  main{display:flex;gap:26px;padding:18px 20px 8px;align-items:flex-start;overflow-x:auto}
+  .demo{flex:0 0 auto;width:390px}
+  .demo>h2{font-size:13.5px;font-weight:600;margin:0 0 2px 2px}
+  .demo>p.sub{margin:0 0 9px 2px;font-size:12px;color:#6b6873;min-height:32px}
+  .phone{position:relative;width:390px;height:844px;border-radius:26px;background:var(--bg);
+    box-shadow:0 8px 26px rgba(0,0,0,.14);overflow:hidden}
+  .screen{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain}
+  .statusbar{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;
+    font-size:11px;color:#3a3742}
+  .appbar{height:56px;display:flex;align-items:center;gap:10px;padding:0 12px}
+  .appbar .back{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#3a3742}
+  .appbar .title{font-size:22px;font-weight:500}
+  .body{padding:0 16px 28px}
+  .gtitle{margin:14px 0 3px;font-size:15px;font-weight:600}
+  .ghint{margin:0 0 8px;font-size:12px;color:var(--ink2)}
+  .card{background:var(--card);border-radius:var(--r-card);overflow:hidden}
+  .seg+.seg{border-top:1px solid var(--line)}
+  /* ── 行：图标 + 标题 + 副标题 + 右件 ── */
+  .row{display:flex;align-items:center;gap:12px;padding:10px 16px;min-height:56px;cursor:pointer;
+    user-select:none;-webkit-tap-highlight-color:transparent}
+  .row:hover,.row:active{background:rgba(103,80,164,.06)}
+  .row .ico{width:24px;height:24px;flex:0 0 24px;color:var(--ink2);display:grid;place-items:center}
+  .row .txt{flex:1;min-width:0}
+  .row .t{font-size:15px;font-weight:500;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .v{font-size:12.5px;color:var(--ink2);line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .chev{width:24px;height:24px;flex:0 0 24px;color:var(--ink2);display:grid;place-items:center}
+  /* 开关 */
+  .toggle{width:52px;height:32px;border-radius:999px;background:#7d7a85;position:relative;flex:0 0 52px;
+    transition:background .16s}
+  .toggle::after{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#fff;
+    top:4px;left:4px;transition:left .16s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+  .toggle.on{background:var(--primary)}
+  .toggle.on::after{left:24px}
+  /* 分段（2–5 个短标签，就地切换） */
+  .segrow{padding:10px 16px 12px}
+  .segrow .t{font-size:15px;font-weight:500;margin-bottom:8px}
+  .segments{display:flex;gap:6px}
+  .segbtn{flex:1;height:36px;border-radius:999px;border:1px solid #cac4d0;background:transparent;
+    color:#49454f;font-size:13px;cursor:pointer;display:grid;place-items:center}
+  .segbtn[aria-pressed="true"]{background:var(--primary-weak);border-color:transparent;color:#3c2a63;font-weight:600}
+  /* 覆盖四行 */
+  .children{position:relative;margin:0 16px 6px;padding-left:12px}
+  .children::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:2px;border-radius:2px;
+    background:rgba(103,80,164,.22)}
+  .children .row{min-height:48px;padding:8px 10px;border-radius:var(--r-item)}
+  .children .t{font-size:14px;font-weight:400}
+  .children .v{font-size:12px}
+  /* 菜单 */
+  .menu{position:absolute;z-index:12;min-width:200px;max-width:268px;background:var(--menu);
+    border-radius:var(--r-menu);box-shadow:0 3px 10px var(--shadow);border:1px solid var(--menu-line);
+    padding:8px 0;animation:pop .17s cubic-bezier(.2,0,0,1)}
+  @keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.99)}to{opacity:1;transform:none}}
+  .mi{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px;cursor:pointer;
+    font-size:14.5px;white-space:nowrap}
+  .mi:hover,.mi:active{background:rgba(103,80,164,.08)}
+  .mi>span:last-child{overflow:hidden;text-overflow:ellipsis}
+  .mi .mark{width:20px;height:20px;flex:0 0 20px;display:grid;place-items:center}
+  .mi.on{color:var(--primary);font-weight:600}
+  /* 二级页占位（跳转行点开） */
+  .sheet{position:absolute;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column;
+    animation:slide .2s cubic-bezier(.2,0,0,1)}
+  @keyframes slide{from{transform:translateX(24px);opacity:.6}to{transform:none;opacity:1}}
+  .sheet .appbar .back{cursor:pointer}
+  .sheet .ph{flex:1;display:grid;place-items:center;color:#7a7682;font-size:13px;padding:0 32px;text-align:center}
+  footer{padding:6px 20px 30px;color:#6b6873;font-size:12px;max-width:1220px}
+  .spec{margin:10px 20px 26px;padding:16px 20px;background:#fff;border:1px solid #e3e1e6;border-radius:12px;
+    max-width:1220px}
+  .spec h3{margin:0 0 8px;font-size:14px}
+  table{border-collapse:collapse;width:100%;font-size:12.5px}
+  th,td{text-align:left;padding:6px 10px;border-bottom:1px solid #eeecf1;vertical-align:top}
+  th{color:#6b6873;font-weight:600;white-space:nowrap}
+  code{font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;background:#f4f2f7;border-radius:4px;padding:1px 4px}
+</style>
+</head>
+<body>
+<header>
+  <h1>设置页行语法统一 · 可交互</h1>
+  <span class="tip">两个框都是活的：点选择行弹菜单（单选圈）/ 点开关翻转 / 点跳转行进二级页 / 点分段切换 / 点空白关菜单。</span>
+</header>
+
+<main>
+  <section class="demo" id="demoA">
+    <h2>① 选择行（外观页 · 覆盖默认收起）</h2>
+    <p class="sub">图标 + 标题 + <b>当前值作副标题</b> + <b>›</b>；菜单里用单选圈。覆盖已启用也只占一行，点开才展开四行。</p>
+    <div class="phone"><div class="screen" data-screen></div></div>
+  </section>
+
+  <section class="demo" id="demoB">
+    <h2>② 同一套语法的另外四种行</h2>
+    <p class="sub">开关行（无右件箭头）/ 跳转行（› 进二级页）/ 分段行（2–5 个短标签就地切）/ 纯文本行。</p>
+    <div class="phone"><div class="screen" data-screen></div></div>
+  </section>
+</main>
+
+<section class="spec">
+  <h3>统一后的行语法（一行只说一件事）</h3>
+  <table>
+    <tr><th>行类型</th><th>左</th><th>中</th><th>右</th><th>用在哪</th></tr>
+    <tr><td>选择行</td><td>图标 24</td><td>标题 bodyLarge + <b>当前值</b> bodySmall</td><td><b>›</b></td>
+        <td>玻璃质感、四处细分、展开效果、解码方式、以及任何「从 N 个里选一个」</td></tr>
+    <tr><td>开关行</td><td>图标 24</td><td>标题 + 说明</td><td><code>Switch</code></td>
+        <td>按位置覆盖、莫奈取色、回到上次播放状态、手势开关、诊断开关</td></tr>
+    <tr><td>跳转行</td><td>图标 24</td><td>标题 + 说明</td><td><b>›</b></td>
+        <td>显示范围、管理文件夹、编辑工具栏、运行日志、关于</td></tr>
+    <tr><td>分段行</td><td>无</td><td>标题 + 2–5 枚等宽分段</td><td>无</td>
+        <td>屏幕方向、深浅色模式、色彩风格、色彩空间（≤5 个短标签且频繁切换）</td></tr>
+    <tr><td>说明行</td><td>无</td><td>正文一段（可带「示例」链接）</td><td>无</td>
+        <td>组底部的解释文字</td></tr>
+  </table>
+  <h3 style="margin-top:16px">四条硬规则</h3>
+  <table>
+    <tr><td>① 值不回右端</td><td>当前值一律做副标题；右端只留给「还有下一层」的 <b>›</b> 或开关 —— 这解决 320dp / 200% 字阶下「值把标题挤没」的老问题</td></tr>
+    <tr><td>② 一种箭头</td><td>只有 <b>›</b>（还有下一层）。不再出现 <code>▾</code>：我们的选择都是浮层菜单，不是就地展开，箭头不该转 180°</td></tr>
+    <tr><td>③ 菜单选中＝单选圈</td><td>统一 <code>RadioButton</code> + 选中项主色 SemiBold；菜单宽 200dp 起、item 48dp，贴锚行右端向下 4dp</td></tr>
+    <tr><td>④ 组内统一</td><td>同一张卡里「要么每行都有图标、要么都没有」；段内边距只有 <code>h16 / v12</code> 一套</td></tr>
+  </table>
+</section>
+
+<footer>次要决定：<b>图标</b>是否真加（要挑 20+ 枚，且在 320dp / 200% 字阶下每行少 36dp 给文字）；<b>分段的边界</b>是否就按「≤5 个短标签」；<b>覆盖摘要文案</b>。</footer>
+
+<script>
+const DATA = {
+  A: {
+    uniform: '默认',
+    override: true,            // 数据层：迁移后可能已启用
+    per: {工具栏:'液态玻璃', 面板:'默认', 滑块条:'默认', 底栏:'默认'},
+    menuMotion: '标准 · 420ms',
+    decoder: '自动（硬解优先）',
+  },
+  B: {
+    orientation: '跟随系统',
+    theme: '跟随',
+    monet: false,
+    style: '标准',
+    space: 'MD3 2021',
+    resume: true,
+    scale: '铺满（不裁剪）',
+  },
+};
+const GLASS = ['默认','毛玻璃','液态玻璃'];
+const PER = ['工具栏','面板','滑块条','底栏'];
+
+const ICON = {
+  layers:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/></svg>',
+  chev:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
+  radio:(on)=>`<span style="width:18px;height:18px;border-radius:50%;border:2px solid ${on?'#6750a4':'#79747e'};display:grid;place-items:center">${on?'<span style="width:9px;height:9px;border-radius:50%;background:#6750a4"></span>':''}</span>`,
+  sun:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg>',
+  folder:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>',
+  play:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M6 4l14 8-14 8V4Z"/></svg>',
+};
+
+class Demo {
+  constructor(root, key, build){
+    this.root = root; this.data = DATA[key]; this.menu = null; this.sheet = null;
+    this.screen = root.querySelector('[data-screen]');
+    this.build = build.bind(this);
+    this.screen.addEventListener('click', (e)=>this.onClick(e));
+    this.render();
+  }
+
+  onClick(e){
+    const pick = e.target.closest('[data-pick]');
+    if (pick){
+      this.set(pick.dataset.pick, pick.dataset.value);
+      this.menu = null; this.render(); return;
+    }
+    const seg = e.target.closest('[data-seg]');
+    if (seg){
+      this.data[seg.dataset.seg] = seg.dataset.value;
+      this.render(); return;
+    }
+    const toggle = e.target.closest('[data-toggle]');
+    if (toggle){
+      const k = toggle.dataset.toggle;
+      this.data[k] = !this.data[k];
+      this.menu = null; this.render(); return;
+    }
+    const nav = e.target.closest('[data-nav]');
+    if (nav){
+      this.sheet = nav.dataset.nav; this.menu = null; this.render(); return;
+    }
+    const back = e.target.closest('[data-back]');
+    if (back){ this.sheet = null; this.render(); return; }
+    const row = e.target.closest('[data-menu]');
+    if (row){
+      const id = row.dataset.menu;
+      this.menu = (this.menu === id) ? null : id;
+      this.render(); return;
+    }
+    if (!e.target.closest('.menu') && this.menu){ this.menu = null; this.render(); }
+  }
+
+  set(id, value){
+    if (id === 'uniform') this.data.uniform = value;
+    else if (id === 'menuMotion') this.data.menuMotion = value;
+    else if (id === 'decoder') this.data.decoder = value;
+    else if (id.startsWith('per:')) this.data.per[id.slice(4)] = value;
+  }
+
+  /* ── 行 ── */
+  selectRow({id, title, value, icon, noIcon}){
+    const iconHtml = noIcon ? '' : `<span class="ico">${icon || ICON.layers}</span>`;
+    return `<div class="row" data-menu="${id}">
+      ${iconHtml}
+      <div class="txt"><div class="t">${title}</div><div class="v">${value}</div></div>
+      <span class="chev">${ICON.chev}</span></div>`;
+  }
+  switchRow({id, title, hint, on, icon, noIcon}){
+    const iconHtml = noIcon ? '' : `<span class="ico">${icon || ICON.layers}</span>`;
+    return `<div class="row" data-toggle="${id}">
+      ${iconHtml}
+      <div class="txt"><div class="t">${title}</div><div class="v">${hint}</div></div>
+      <div class="toggle ${on?'on':''}"></div></div>`;
+  }
+  navRow({title, hint, target, icon, noIcon}){
+    const iconHtml = noIcon ? '' : `<span class="ico">${icon || ICON.folder}</span>`;
+    return `<div class="row" data-nav="${target}">
+      ${iconHtml}
+      <div class="txt"><div class="t">${title}</div><div class="v">${hint}</div></div>
+      <span class="chev">${ICON.chev}</span></div>`;
+  }
+  segmentRow({id, title, options, value, noIcon}){
+    const btns = options.map(o =>
+      `<button class="segbtn" data-seg="${id}" data-value="${o}" aria-pressed="${o===value}">${o}</button>`).join('');
+    return `<div class="segrow"><div class="t">${title}</div><div class="segments">${btns}</div></div>`;
+  }
+
+  menuHtml(){
+    if (!this.menu) return '';
+    const id = this.menu;
+    let items = GLASS, selected = this.data.uniform;
+    if (id.startsWith('per:')) selected = this.data.per[id.slice(4)];
+    if (id === 'menuMotion'){ items = ['标准 · 420ms','两段式 · 640ms','关闭（瞬开）']; selected = this.data.menuMotion; }
+    if (id === 'decoder'){ items = ['自动（硬解优先）','仅硬解','仅软解']; selected = this.data.decoder; }
+    const lis = items.map(v => {
+      const on = v === selected;
+      return `<div class="mi ${on?'on':''}" data-pick="${id}" data-value="${v}">
+        <span class="mark">${ICON.radio(on)}</span><span>${v}</span></div>`;
+    }).join('');
+    return `<div class="menu" data-for="${id}">${lis}</div>`;
+  }
+
+  render(){
+    const body = this.build();
+    this.screen.innerHTML = `
+      <div class="statusbar"><span>10:31</span><span>5G · 92</span></div>
+      <div class="appbar"><div class="back">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg>
+      </div><div class="title">${this.sheet ? this.sheet : '外观'}</div></div>
+      <div class="body">${body}</div>`;
+
+    const m = this.menuHtml();
+    if (m){
+      this.screen.insertAdjacentHTML('beforeend', m);
+      const anchor = this.screen.querySelector(`[data-menu="${this.menu}"]`);
+      const menu = this.screen.querySelector('.menu');
+      if (anchor && menu){
+        const sr = this.screen.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
+        menu.style.top = Math.round(ar.bottom - sr.top + this.screen.scrollTop + 4) + 'px';
+        menu.style.right = '16px';
+      }
+    }
+  }
+}
+
+/* ① 外观页 */
+new Demo(document.getElementById('demoA'), 'A', function(){
+  const d = this.data;
+  const perRows = PER.map(k => this.selectRow({id:'per:'+k, title:k, value:d.per[k], noIcon:true})).join('');
+  return `
+    <div class="gtitle">界面</div>
+    <p class="ghint">玻璃质感、按位置覆盖、内容编辑</p>
+    <div class="card">
+      <div class="seg">${this.selectRow({id:'uniform', title:'玻璃质感', value:d.uniform, icon:ICON.layers})}</div>
+      <div class="seg">${this.switchRow({id:'override', title:'按位置覆盖',
+          hint: d.override ? '已启用 · 2 处与总档不同' : '四处跟随总档', on:d.override, icon:ICON.layers})}</div>
+      ${d.override ? `<div class="children">${perRows}</div>` : ''}
+    </div>
+    <div class="gtitle">菜单动效</div>
+    <p class="ghint">下拉菜单展开的效果与时长</p>
+    <div class="card"><div class="seg">${this.selectRow({id:'menuMotion', title:'展开效果', value:d.menuMotion, icon:ICON.layers})}</div></div>
+    <div class="gtitle">播放</div>
+    <p class="ghint">解码方式、回到上次播放状态</p>
+    <div class="card"><div class="seg">${this.selectRow({id:'decoder', title:'解码方式', value:d.decoder, icon:ICON.play})}</div></div>`;
+});
+
+/* ② 其它四种行 */
+new Demo(document.getElementById('demoB'), 'B', function(){
+  const d = this.data;
+  if (this.sheet){
+    return `<div class="card"><div class="room"></div></div>
+      <div style="height:12px"></div>
+      <button class="segbtn" data-back="1" style="width:100%;height:44px">返回设置</button>
+      <p class="ghint" style="margin-top:14px">这里会打开「${this.sheet}」面板（原型里只放了一个占位说明，证明这一行是通到下一页的）。</p>`;
+  }
+  return `
+    <div class="gtitle">深浅色模式</div>
+    <p class="ghint">快速切换浅色和深色</p>
+    <div class="card">
+      <div class="seg">${this.segmentRow({id:'orientation', title:'屏幕方向', options:['跟随系统','竖屏','横屏'], value:d.orientation})}</div>
+      <div class="seg">${this.segmentRow({id:'theme', title:'主题模式', options:['跟随','浅色','深色'], value:d.theme})}</div>
+    </div>
+    <div class="gtitle">主题颜色</div>
+    <p class="ghint">调整动态取色、主题色和色彩规范</p>
+    <div class="card">
+      <div class="seg">${this.switchRow({id:'monet', title:'莫奈取色', hint:'取系统壁纸主色作为色调，自动跟随壁纸变化', on:d.monet, icon:ICON.sun})}</div>
+      <div class="seg">${this.segmentRow({id:'style', title:'色彩风格', options:['标准','鲜明','表现','还原','中性'], value:d.style})}</div>
+    </div>
+    <div class="gtitle">媒体库</div>
+    <p class="ghint">显示范围与目录</p>
+    <div class="card">
+      <div class="seg">${this.navRow({title:'显示范围', hint:'只显示指定目录里的视频', target:'显示范围', icon:ICON.folder})}</div>
+      <div class="seg">${this.navRow({title:'管理文件夹', hint:'排除不想在媒体库里看到的目录', target:'管理文件夹', icon:ICON.folder})}</div>
+    </div>
+    <div class="gtitle">播放</div>
+    <p class="ghint">回到上次播放状态</p>
+    <div class="card">
+      <div class="seg">${this.switchRow({id:'resume', title:'回到上次播放状态', hint:'重开会话时恢复到上次播放位置与独立态', on:d.resume, icon:ICON.play})}</div>
+    </div>`;
+});
+</script>
+</body>
+</html>
