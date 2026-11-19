@@ -1,5 +1,6 @@
 package com.guanlan.compare.feature.home
 
+import androidx.compose.ui.test.printToString
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -393,6 +394,11 @@ class HomeShellTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
+                        topBarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.DEFAULT,
+                        topBarTuning = com.guanlan.compare.ui.glass.TopBarGlassTuning.Default,
+                        onTopBarTuningChange = {},
+                        settingsSubPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState(),
+                        settingsSubPageOpen = false,
                         folderScope = null,
                         onDismissFolderScope = {},
                         sessions = sessions,
@@ -933,78 +939,47 @@ class HomeShellTest {
         )
     }
 
-    // ── 「隐藏文件/目录」的读数行 ───────────────────────────────────────────────
+    // ── 「隐藏文件/目录」开关与「所有文件访问」出口 ─────────────────────────────
 
-    private fun libraryWithHiddenFlag(
-        found: Int,
-        allFilesAccess: Boolean = true,
-    ) = LibraryUiState(
+    private fun libraryWithAllFilesAccess(granted: Boolean) = LibraryUiState(
         permissionGranted = true,
         videos = listOf(testLibraryVideo(1L, "春日影像.mp4")),
-        indexHidden = true,
-        hiddenVideosFound = found,
-        allFilesAccess = allFilesAccess,
+        allFilesAccess = granted,
     )
 
     /**
-     * 没拿到「所有文件访问」时必须给出口，而不是报「查到 0 条」。
+     * 未授予「所有文件访问」时，顶栏溢出菜单里必须有出口。
      *
-     * 这两态在旧实现在界面上**完全一样**（都是 0），用户两轮报「打开开关没作用」正是这个歧义：
-     * 没有权限时隐藏目录物理上不可见，报 0 是在陈述一个与开关无关的事实。
+     * 2026-11-17 用户要求删掉那条常驻的「查到 N 个隐藏视频」提示条；但隐藏目录里的视频没有这条
+     * 权限就物理上不可见，出口不能一起丢 —— 它迁到了溢出菜单。这条门锁的是「出口还在」。
      */
     @Test
-    fun hiddenIndexStatusOffersTheGrantWhenAllFilesAccessIsMissing() {
+    fun allFilesAccessIsOfferedFromTheOverflowMenuWhenMissing() {
         val requests = AtomicInteger()
         showHome(
-            library = libraryWithHiddenFlag(found = 0, allFilesAccess = false),
+            library = libraryWithAllFilesAccess(granted = false),
             callbacks = testLibraryCallbacks(onRequestAllFilesAccess = { requests.incrementAndGet() }),
         )
 
-        assertEquals(
-            "未授权时必须说清是缺权限，而不是报「查到 0 条」",
-            1,
-            visibleTextCount("隐藏文件/目录：需要「所有文件访问」权限才能看到隐藏目录里的视频"),
-        )
-        composeRule.onNodeWithText("去授权").performClick()
+        composeRule.onNodeWithContentDescription("更多").performClick()
         composeRule.waitForIdle()
-        assertEquals("「去授权」必须真的回调宿主去开系统设置页", 1, requests.get())
+        composeRule.onNodeWithText("授予「所有文件访问」…").performClick()
+        composeRule.waitForIdle()
+        assertEquals("菜单项必须真的回调宿主去开系统设置页", 1, requests.get())
     }
 
-    /**
-     * 开关打开时必须有读数行：**「查到 0 条」与「开关没接线」在界面上本来就长得一样**
-     * （用户两轮报「打开没作用、刷新也没作用」），把条数摆出来 `0` 才有确定含义。
-     */
+    /** 对照组：已授权时不得出现该项（否则是个点了没反应的菜单项）。 */
     @Test
-    fun hiddenIndexStatusLineReportsTheActualCount() {
-        showHome(library = libraryWithHiddenFlag(found = 3))
+    fun allFilesAccessEntryIsAbsentOnceGranted() {
+        showHome(library = libraryWithAllFilesAccess(granted = true))
 
-        assertEquals("开关打开且查到了，必须报出条数（用户据此知道开关真的生效了）", 1, visibleTextCount("隐藏文件/目录：查到 3 个隐藏视频"))
-    }
-
-    @Test
-    fun hiddenIndexStatusLineExplainsAnEmptyResult() {
-        showHome(library = libraryWithHiddenFlag(found = 0))
-
+        composeRule.onNodeWithContentDescription("更多").performClick()
+        composeRule.waitForIdle()
         assertEquals(
-            "查到 0 条时必须说明原因（`.nomedia` 目录系统不索引），" +
-                "否则与「开关坏掉」无法区分",
-            1,
-            visibleTextCount("隐藏文件/目录：本机没有查到隐藏目录中的视频（.nomedia 目录系统不索引）"),
+            "已授权时不得再给授权入口",
+            0,
+            composeRule.onAllNodesWithText("授予「所有文件访问」…").fetchSemanticsNodes().size,
         )
-    }
-
-    /** 对照组：开关关着时不得有这一行（默认态不该出现任何隐藏目录相关文案）。 */
-    @Test
-    fun hiddenIndexStatusLineIsAbsentWhileTheSwitchIsOff() {
-        showHome(
-            library = LibraryUiState(
-                permissionGranted = true,
-                videos = listOf(testLibraryVideo(1L, "春日影像.mp4")),
-            ),
-        )
-
-        assertEquals("开关关着时不得出现读数行", 0, visibleTextCount("隐藏文件/目录：查到 3 个隐藏视频"))
-        assertEquals("开关关着时也不得出现空结果说明", 0, visibleTextCount("隐藏文件/目录：本机没有查到隐藏目录中的视频（.nomedia 目录系统不索引）"))
     }
 
     /**
@@ -1298,4 +1273,5 @@ class HomeShellTest {
         assertEquals("顺序不影响结果", newest.uri, lastPlayedUri(listOf(older, middle, newest)))
         assertNull("没有记录时不给高亮", lastPlayedUri(emptyList()))
     }
+
 }

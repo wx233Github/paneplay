@@ -125,6 +125,11 @@ class HomeRenderTest {
                 VideoCompareTheme {
                     Box(Modifier.fillMaxSize()) {
                         HomeScreen(
+                            topBarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.DEFAULT,
+                            topBarTuning = com.guanlan.compare.ui.glass.TopBarGlassTuning.Default,
+                            onTopBarTuningChange = {},
+                            settingsSubPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState(),
+                        settingsSubPageOpen = false,
                             folderScope = folderScope,
                             onDismissFolderScope = {},
                             sessions = sessions,
@@ -208,18 +213,33 @@ class HomeRenderTest {
     }
 
     /**
-     * 设置页是**整窗页**：开着时它铺满窗口（底栏照常在上层，见上一张图）。
+     * 设置页是**内容区目的地**（`HomeDestination.SETTINGS`）：开着时铺满窗口，顶栏与底栏都在外壳里。
      *
-     * 这里拍不到「滑入中段」：宿主的前景位移由 `ValueAnimator` 驱动进度，Robolectric 的
-     * compose 时钟（`mainClock.advanceTimeBy`）推不动它 —— 拍到的永远是"已到位"。动效的两态
-     * 由 `PredictivePageBackHostRenderTest` 直接摆进度来量（`destinationPushesTheBackdropOutWithoutDimmingOrFading`
-     * / `backdropIsDimmedAndShiftedAtMidGesture`），不再靠截图。
+     * 这里拍不到「滑入中段」：位移由 `ValueAnimator` 驱动进度，Robolectric 的 compose 时钟
+     * （`mainClock.advanceTimeBy`）推不动它 —— 拍到的永远是"已到位"。层级页的动效两态由
+     * `PredictivePageBackHostRenderTest.backdropIsDimmedAndShiftedAtMidGesture` 直接摆进度来量；
+     * 设置与 tab 之间那段整屏横移没有像素门，只能真机核（判据：转场中底页与前景始终相邻、
+     * 中缝不露窗口白底），不再靠截图。
      */
     @Test
     fun homeSettingsPageCoversTheWholeWindow() {
         library = LibraryUiState(permissionGranted = true, videos = videos)
         show(settingsOpen = true)
         shoot("home-settings-open-390")
+    }
+
+    /**
+     * 最坏组合：320dp + 200% 字阶下的设置页。
+     *
+     * 核「设置并入内容区目的地」后三件事没坏：页内标题不被截成半行、分组行不横向溢出、
+     * 底栏仍是外壳的一部分（不盖住内容、也不被内容盖住）。
+     */
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
+    fun homeSettingsOpenAtNarrowAndLargeFont() {
+        library = LibraryUiState(permissionGranted = true, videos = videos)
+        show(settingsOpen = true, fontScale = 2f)
+        shoot("home-settings-open-320-font200")
     }
 
     /** 库页 ⋮ 菜单：共用件之后的观感（16dp 圆角 + 宽度随内容）。Popup 是独立窗口，单独拍。 */

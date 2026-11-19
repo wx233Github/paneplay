@@ -89,6 +89,11 @@ class UndoPlaceholderSessionRowTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
+                        topBarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.DEFAULT,
+                        topBarTuning = com.guanlan.compare.ui.glass.TopBarGlassTuning.Default,
+                        onTopBarTuningChange = {},
+                        settingsSubPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState(),
+                        settingsSubPageOpen = false,
                         folderScope = null,
                         onDismissFolderScope = {},
                         sessions = sessions,

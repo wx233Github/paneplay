@@ -35,13 +35,25 @@ class VolumeScannerTest {
         return target
     }
 
-    private fun scan(ignoreNoMedia: Boolean = false, indexHidden: Boolean = false) =
+    // 2026-11-17 语义反转：`indexHidden` 缺省 **true = 默认收录隐藏项**（界面上「隐藏文件/目录」
+    // 开关打开才传 false）。判据名里的「默认」跟着这条缺省值走。
+    private fun scan(ignoreNoMedia: Boolean = false, indexHidden: Boolean = true) =
         VolumeScanner.scanRoots(listOf(temp.root), ignoreNoMedia, indexHidden)
 
-    private fun names(ignoreNoMedia: Boolean = false, indexHidden: Boolean = false) =
+    private fun names(ignoreNoMedia: Boolean = false, indexHidden: Boolean = true) =
         scan(ignoreNoMedia, indexHidden).map { it.displayName }.toSet()
 
     // ── 可见集 ────────────────────────────────────────────────────────────────
+
+    @Test
+    fun mediaTrashDirectoryIsSkippedEvenWhenIndexingHidden() {
+        file("Movies/a.mp4")
+        file(".MediaTrash/gone.mp4")
+        file(".Trash/gone2.mp4")
+
+        assertEquals("回收站目录里的视频任何档位都不收录", setOf("a.mp4"), names(indexHidden = true))
+        assertEquals("回收站目录里的视频任何档位都不收录", setOf("a.mp4"), names(indexHidden = false))
+    }
 
     @Test
     fun collectsVideoFilesAndIgnoresOthers() {
@@ -53,12 +65,12 @@ class VolumeScannerTest {
     }
 
     @Test
-    fun dotDirectoriesAreSkippedWhileHiddenIndexingIsOff() {
+    fun dotDirectoriesAreCollectedByDefaultAndSkippedWhenHiding() {
         file("Movies/a.mp4")
         file(".hidden/secret.mp4")
 
-        assertFalse("默认关：点目录不得被下钻", "secret.mp4" in names(indexHidden = false))
-        assertTrue("开关打开后必须看到点目录里的视频", "secret.mp4" in names(indexHidden = true))
+        assertTrue("默认（包含隐藏项）必须看到点目录里的视频", "secret.mp4" in names(indexHidden = true))
+        assertFalse("打开「隐藏文件/目录」（indexHidden = false）后不得下钻点目录", "secret.mp4" in names(indexHidden = false))
     }
 
     /**
@@ -83,12 +95,42 @@ class VolumeScannerTest {
     }
 
     @Test
-    fun hiddenNamedFilesAreSkippedWhileHiddenIndexingIsOff() {
+    fun hiddenNamedFilesAreCollectedByDefaultAndSkippedWhenHiding() {
         file("Movies/.thumb.mp4")
         file("Movies/normal.mp4")
 
-        assertFalse("点开头的文件算隐藏项", ".thumb.mp4" in names(indexHidden = false))
-        assertTrue("开关打开后点开头的文件也要收", ".thumb.mp4" in names(indexHidden = true))
+        assertTrue("默认（包含隐藏项）点开头的文件也要收", ".thumb.mp4" in names(indexHidden = true))
+        assertFalse("打开「隐藏文件/目录」后点开头的文件算隐藏项", ".thumb.mp4" in names(indexHidden = false))
+    }
+
+    /**
+     * 回收站 / 写入中的残留（`.trashed-xxx.mp4` / `.pending-xxx.mp4`）无论隐藏开关如何都不该被收：
+     * 它们是「已删除 / 未写完」的文件，扩展名仍是 .mp4，混进库就会出现「删了还在」。
+     */
+    @Test
+    fun trashAndPendingArtifactsAreNeverCollected() {
+        file("Movies/.trashed-1797449761-Record_x.mp4")
+        file("Movies/.pending-1797449762-Record_y.mp4")
+        file("Movies/keep.mp4")
+
+        assertEquals(setOf("keep.mp4"), names(indexHidden = true))
+        assertEquals(setOf("keep.mp4"), names(indexHidden = false))
+    }
+
+    /**
+     * `.ts` 扩展名太泛：文本 / TypeScript 源码 / HLS 分片都可能叫 `.ts`。全盘扫描必须按文件头
+     * 确认是真 MPEG-TS 才收，否则列表里会冒出「后缀是 ts 但不是视频」的条目（用户 2026-11-19 报）。
+     */
+    @Test
+    fun fakeTsFilesAreSkippedButRealMpegTsIsCollected() {
+        // 真 MPEG-TS：固定 188 字节包，每包首字节 0x47
+        val real = file("Movies/real.ts")
+        real.writeBytes(ByteArray(188 * 4) { i -> if (i % 188 == 0) 0x47.toByte() else 0x00 })
+        // 假 .ts：普通文本（模拟 TypeScript 源码 / 缓存杂文件）
+        file("Movies/fake.ts").writeText("export const x = 1\n".repeat(20))
+        file("Movies/a.mp4")
+
+        assertEquals("伪装的 .ts 不得收录，真 MPEG-TS 要收", setOf("real.ts", "a.mp4"), names())
     }
 
     /** 系统目录即使有「所有文件访问」也读不到，进去只是白费时间（且会拖慢整个扫描）。 */
@@ -157,16 +199,16 @@ class VolumeScannerTest {
     @Test
     fun prunePolicyKeepsTheTwoSwitchAxesIndependent() {
         assertTrue(
-            "点开头目录算隐藏（indexHidden 默认关）",
+            "点开头目录算隐藏（indexHidden = false = 界面上的「隐藏文件/目录」打开）",
             AllFilesScanPolicy.shouldSkipDirectory(".hidden", false, ignoreNoMedia = false, indexHidden = false),
         )
         assertFalse(
-            "indexHidden 打开就不跳",
+            "indexHidden = true（缺省，包含隐藏项）就不跳",
             AllFilesScanPolicy.shouldSkipDirectory(".hidden", false, ignoreNoMedia = false, indexHidden = true),
         )
         assertFalse(
             "默认**不忽略** .nomedia：ignoreNoMedia 关时含 .nomedia 的目录照常下钻",
-            AllFilesScanPolicy.shouldSkipDirectory("Download", true, ignoreNoMedia = false, indexHidden = false),
+            AllFilesScanPolicy.shouldSkipDirectory("Download", true, ignoreNoMedia = false, indexHidden = true),
         )
         assertTrue(
             "ignoreNoMedia 打开才跳含 .nomedia 的目录",
@@ -178,7 +220,7 @@ class VolumeScannerTest {
         )
         assertFalse(
             "普通目录不跳",
-            AllFilesScanPolicy.shouldSkipDirectory("Movies", false, ignoreNoMedia = false, indexHidden = false),
+            AllFilesScanPolicy.shouldSkipDirectory("Movies", false, ignoreNoMedia = false, indexHidden = true),
         )
         assertTrue(
             "Android/data 按路径段判：只判名字会把整棵 Android 都跳掉，连 Android/media 也一起没了",

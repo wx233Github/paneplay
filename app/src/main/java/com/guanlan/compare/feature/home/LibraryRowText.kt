@@ -1,8 +1,18 @@
 package com.guanlan.compare.feature.home
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.guanlan.compare.media.library.DurationBackfill
 import com.guanlan.compare.media.library.LibraryFolderPath
 import com.guanlan.compare.media.library.LibraryVideo
 import com.guanlan.compare.ui.format.DisplayFormat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 列表行的副标题 = 按**用户开的显示项**拼出来的那串小字。
@@ -73,4 +83,25 @@ private fun extensionOf(displayName: String): String? {
     val dot = displayName.lastIndexOf('.')
     if (dot <= 0 || dot == displayName.lastIndex) return null
     return displayName.substring(dot + 1).uppercase()
+}
+
+/**
+ * 行的**有效时长**：MediaStore 有就用它，没有就补一次兜底读数（见 [DurationBackfill]）。
+ *
+ * 为什么放组合里：兜底只对「读不到」的那几行发生，正常视频一行分支都不多花；
+ * 读到的值写进 [remember] 的状态，角标与进度条同一次重组里一起出现。
+ */
+@Composable
+internal fun rememberEffectiveDurationMs(video: LibraryVideo): Long {
+    if (video.durationMs > 0L) return video.durationMs
+    val context = LocalContext.current
+    val key = video.uri.toString()
+    var value by remember(key) { mutableLongStateOf(DurationBackfill.peek(key)) }
+    LaunchedEffect(key) {
+        if (value <= 0L) {
+            val read = withContext(Dispatchers.IO) { DurationBackfill.read(context, video.uri) }
+            if (read > 0L) value = read
+        }
+    }
+    return value
 }

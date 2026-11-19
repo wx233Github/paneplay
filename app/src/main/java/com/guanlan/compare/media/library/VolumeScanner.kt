@@ -28,7 +28,8 @@ internal object AllFilesScanPolicy {
      * - `.nomedia` 目录由 [ignoreNoMedia] 决定，**默认不忽略**（对齐 only_player 的
      *   `shouldIgnoreNoMediaFiles = false`）。
      *
-     * 两者都默认关：默认既不索引点开头的目录，也不忽略 `.nomedia`。
+     * [indexHidden] **缺省 true = 默认收录**（2026-11-17 用户反转语义：界面开关叫「隐藏文件/目录」，
+     * 打开 = 隐藏 = 这里传 false）；`.nomedia` 一路缺省仍是不忽略。
      *
      * @param containsNoMedia 该目录里直接存在 `.nomedia` 文件
      */
@@ -38,6 +39,9 @@ internal object AllFilesScanPolicy {
         ignoreNoMedia: Boolean,
         indexHidden: Boolean,
     ): Boolean {
+        // 系统回收站目录（HyperOS/MIUI 的 `.MediaTrash`、部分 ROM 的 `.Trash`/`.recycle`）：
+        // 用户「删除」的视频被移到这里、文件仍在，扩展名仍是视频；任何档位都不该收录。
+        if (name == ".MediaTrash" || name == ".Trash" || name == ".recycle") return true
         if (!indexHidden && name.startsWith(".")) return true
         if (ignoreNoMedia && containsNoMedia) return true
         return false
@@ -83,7 +87,7 @@ object VolumeScanner {
     fun scanRoots(
         roots: List<File>,
         ignoreNoMedia: Boolean = false,
-        indexHidden: Boolean = false,
+        indexHidden: Boolean = true,
     ): List<LibraryVideo> {
         val result = ArrayList<LibraryVideo>()
         val seenPaths = HashSet<String>()
@@ -115,9 +119,17 @@ object VolumeScanner {
                         pending.addLast(child)
                     } else {
                         val name = child.name
+                        // Android 回收站 / 写入中的临时文件（`.trashed-xxx.mp4`、`.pending-xxx.mp4`）：
+                        // 它们是「已删除/未写完」的残留，扩展名仍是 .mp4，会被判成视频混进库。
+                        // 任何档位都跳过（与是否显示隐藏项无关），否则删掉的视频会一直留在列表里。
+                        if (name.startsWith(".trashed-") || name.startsWith(".pending-")) continue
                         // 文件名以 `.` 开头视为隐藏文件（AOSP `isFileHidden` 同款）
                         if (!indexHidden && name.startsWith(".")) continue
-                        if (VideoContainerMime.fromFileName(name) == null) continue
+                        val mime = VideoContainerMime.fromFileName(name) ?: continue
+                        // `.ts/.m2ts/.mts` 扩展名太泛（TypeScript 源码、文本、HLS 分片、App 缓存里的
+                        // 假 .ts 都可能叫这个名字）。全盘扫描时按文件头确认是不是真 MPEG-TS，
+                        // 不是就当普通文件跳过，避免把非视频收进库（用户 2026-11-19 报）。
+                        if (mime == VideoContainerMime.MPEG_TS && !MpegTsSniffer.looksLikeMpegTs(child)) continue
                         val path = child.absolutePath
                         if (!seenPaths.add(path)) continue
                         result += rowFor(child, path, root)
@@ -160,7 +172,7 @@ object VolumeScanner {
     fun scan(
         context: Context,
         ignoreNoMedia: Boolean = false,
-        indexHidden: Boolean = false,
+        indexHidden: Boolean = true,
     ): List<LibraryVideo> {
         val startedAt = System.currentTimeMillis()
         val roots = deviceRoots(context)

@@ -86,27 +86,26 @@ data class LibraryUiState(
     val scopeIncluded: Set<String> = emptySet(),
     /** 「管理文件夹」黑名单（含子孙）。排除优先于白名单。 */
     val scopeExcluded: Set<String> = emptySet(),
-    /** 「隐藏文件/目录」开关（缺省关）：只管 `.` 开头的目录与文件。开时宿主追加查隐藏行，见 `VideoLibraryQuery`。 */
-    val indexHidden: Boolean = false,
+    /**
+     * 是否**包含**隐藏项（`.` 开头的目录与文件）。**缺省 true = 默认显示**
+     * （2026-11-17 用户反转语义：界面开关叫「隐藏文件/目录」，打开 = 隐藏 = 这里为 false）。
+     *
+     * 界面上的 `Switch` 取反显示（`checked = !indexHidden`）；数据层保持正向含义，
+     * 使查询与扫描不必在两处做反义推理。
+     */
+    val indexHidden: Boolean = true,
     /**
      * 「忽略 .nomedia 目录」开关（**缺省关 = 不忽略**，对齐 only_player 的
      * `shouldIgnoreNoMediaFiles = false`）。
      *
-     * 与 [indexHidden] **彼此独立**：合成一条开关时用户没法「只忽略 .nomedia、但仍不索引点目录」。
+     * 与 [indexHidden] **彼此独立**：合成一条开关时用户没法「只忽略 .nomedia、但仍显示点目录」。
      */
     val ignoreNoMedia: Boolean = false,
     /**
-     * 本次查询里**来自隐藏分支**的条数（只在 [indexHidden] 为真时有意义）。
-     *
-     * 为什么要把这个数一路带到界面：开关打开后列表没变化是常见结果，而它与「开关根本没接线」
-     * 表现完全相同；把条数摆出来，`0` 才有确定含义（见 `HiddenIndexStatusLine`）。
-     */
-    val hiddenVideosFound: Int = 0,
-    /**
      * 是否已授予「所有文件访问」（`MANAGE_EXTERNAL_STORAGE`）。
      *
-     * 它是「隐藏文件/目录」能不能生效的**前提**：没有它时列表里不可能出现隐藏目录的视频，
-     * 界面必须据此给出「去授权」的出口，否则开关看起来永远是坏的（真机两轮报障就是这个歧义）。
+     * 它是隐藏目录里的视频能不能出现的前提：没有它时 MediaStore 看不到那些行、文件系统扫描也
+     * 没权限下钻。2026-11-17 起提示条已删，出口在顶栏溢出菜单（「授予「所有文件访问」…」）。
      */
     val allFilesAccess: Boolean = false,
 )

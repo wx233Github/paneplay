@@ -27,12 +27,26 @@ internal object ThumbnailProtocol {
      * 3 = `BitmapParams` 强制 ARGB_8888；4 = 候选点扩到 12 秒 + GPU 路径改「按间隔多帧采样」；
      * 5 = MMR 改「关键帧探测 + 精取」两阶段 + GPU 加速播放；
      * 6 = 回退版本 5 的 MMR 两阶段（真机证伪：SYNC 探测与 CLOSEST 精取取到不同的帧 → 交付暗帧）；
-     * 7 = MPEG-TS 直接跳过 MMR 探测（省约 2.2 秒必然白费的扫描）。
+     * 7 = MPEG-TS 直接跳过 MMR 探测（省约 2.2 秒必然白费的扫描）；
+     * 8 = 缩略图尺寸统一到 [TARGET_WIDTH]（原系统档请求 256、抓帧档 512 两套并存，
+     *     配 `ContentScale.Crop` 会裁出不同构图 —— 用户 2026-11-17 报「同视频不同分辨率
+     *     缩略图不一样，都不在一个画面上的」）；
+     * 9 = 新增 FFmpeg(MediaInfo) 抽帧档（解 10bit/TS/DV）、指纹退化到仍可缓存
+     *     （用户 2026-11-18 报「4K 10bit 仍无缩略图、同片不同分辨率不一致、还是无缓存」）。
      *
      * **改完必须递增**：曾两次出现「改了取帧逻辑但忘了加一」，用户机器上的旧黑图继续命中，
      * 表现就是「修了跟没修一样」。**新增候选点、改采样策略、改渲染方式都算**。
      */
-    const val CACHE_ALGORITHM_VERSION = 7
+    const val CACHE_ALGORITHM_VERSION = 10
+
+    /**
+     * 熔断窗口：同一 URI 连续失败够 [FAILURE_LIMIT] 次后，只在这么长时间内短路。
+     *
+     * 为什么不是永久熔断：一次偶发失败（`:thumb` 进程正忙、解码器被占）会把这条视频**永久**
+     * 钉在占位图上，只有重启应用才恢复 —— 2026-11-15 用户报「缩略图点了也没作用」的一半原因就在这。
+     * 窗口到期自动再试一次；与 `LibraryThumbnailCache` 那层的抓帧 TTL 共用这个时长。
+     */
+    const val FAILURE_WINDOW_MS = 60_000L
 
     /** 抓一帧的总等待上限。超过即判失败，由调用方回落占位图。 */
     const val GRAB_TIMEOUT_MS = 8_000L
@@ -179,21 +193,38 @@ internal fun rgbaBytesToArgb(
  */
 internal class ThumbnailFailureGuard(
     private val limit: Int = ThumbnailProtocol.FAILURE_LIMIT,
+    private val windowMs: Long = ThumbnailProtocol.FAILURE_WINDOW_MS,
+    /** 时钟。单测注入假时间，免得真等 60 秒。 */
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val failures = HashMap<String, Int>()
+    private val lastFailureAt = HashMap<String, Long>()
     private val lock = Any()
 
-    /** 是否还该为这个 URI 发起请求。 */
+    /** 是否还该为这个 URI 发起请求（窗口过期即视为可以再试）。 */
     fun shouldAttempt(uri: String): Boolean = synchronized(lock) {
-        (failures[uri] ?: 0) < limit
+        val count = failures[uri] ?: return@synchronized true
+        if (clock() - (lastFailureAt[uri] ?: 0L) >= windowMs) {
+            failures.remove(uri)
+            lastFailureAt.remove(uri)
+            true
+        } else {
+            count < limit
+        }
     }
 
     fun recordFailure(uri: String) {
-        synchronized(lock) { failures[uri] = (failures[uri] ?: 0) + 1 }
+        synchronized(lock) {
+            failures[uri] = (failures[uri] ?: 0) + 1
+            lastFailureAt[uri] = clock()
+        }
     }
 
     fun recordSuccess(uri: String) {
-        synchronized(lock) { failures.remove(uri) }
+        synchronized(lock) {
+            failures.remove(uri)
+            lastFailureAt.remove(uri)
+        }
     }
 
     /** 仅供诊断与测试。 */

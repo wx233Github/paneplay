@@ -68,6 +68,19 @@ data class LibraryFolder(
     val videoCount: Int,
     /** 组内最新一条的 `DATE_MODIFIED`，用于「日期」排序与行内展示 */
     val newestMs: Long,
+    /**
+     * 组内**合计**体积（`LibraryVideo.sizeBytes` 之和）。
+     *
+     * 2026-11-17 用户定：文件夹模式的排序按「合计值」比，不按组内某一条的代表值 ——
+     * 代表值（最大/最新那条）在界面上看不出来，用户点了「大小」却看到顺序与格子里的数字无关。
+     */
+    val totalSizeBytes: Long = 0L,
+    /**
+     * 组内**合计**时长（`LibraryVideo.durationMs` 之和）。
+     *
+     * 未知时长按 0 计入合计（不跳过）：跳过会让「合计」变成一个界面上无法解释的偏小值。
+     */
+    val totalDurationMs: Long = 0L,
 )
 
 /**

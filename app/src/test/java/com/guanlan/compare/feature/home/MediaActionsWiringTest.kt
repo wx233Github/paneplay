@@ -33,12 +33,27 @@ class MediaActionsWiringTest {
             "退出选择必须挂在顶栏 navigationIcon 上（用户 2026-10：把 ✕ 移到最左）",
             home.contains("navigationIcon = {"),
         )
-        val selectionStart = home.indexOf("HomeTopBarMode.SELECTION ->")
-        assertTrue("选择态分支必须存在", selectionStart > 0)
-        val exitAt = home.indexOf("Icons.Default.Close", selectionStart)
-        val moreAt = home.indexOf("Icons.Default.MoreVert", selectionStart)
-        assertTrue("选择态里必须有 ✕ 与 ⋮ 两个入口", exitAt > 0 && moreAt > 0)
-        assertTrue("✕ 必须排在 ⋮ 之前（最左 = 导航位）", exitAt < moreAt)
+        // 2026-11-15 起三种形态**共用同一台** `HomeTopBar`：✕ 在 `navigationIcon` 槽（天然最左），
+        // ⋮ 在 `actions` 槽。判据从「同一分支里的先后」升级成「各自在哪个槽里」——
+        // 槽位就是位置语义本身，比字符串先后更能钉住「最左 = 导航位」。
+        val navSlot = home.indexOf("navigationIcon = {")
+        assertTrue("顶栏必须有导航槽（✕ 排在这里 = 最左）", navSlot > 0)
+        val titleSlot = home.indexOf("title = {", navSlot)
+        val actionsSlot = home.indexOf("actions = {", titleSlot)
+        assertTrue("顶栏必须有标题槽与动作槽", titleSlot > navSlot && actionsSlot > titleSlot)
+        // 2026-11-16 起 ✕ 外面包了一层 `SelectionExitButton`（它自己展开/收起，时长与页头其余内容同源），
+        // 所以导航槽里认的是这个调用点，`Icons.Default.Close` 只出现在它的实现里。
+        val exitAt = home.indexOf("SelectionExitButton(", navSlot)
+        val moreAt = home.indexOf("Icons.Default.MoreVert", actionsSlot)
+        assertTrue("选择态里必须有 ✕ 与 ⋮ 两个入口", exitAt > navSlot && moreAt > actionsSlot)
+        assertTrue(
+            "✕ 必须挂在导航槽里（最左 = 导航位），不许退回动作区最右侧",
+            exitAt < titleSlot,
+        )
+        assertTrue(
+            "✕ 的画法收在帮助函数里（导航槽只调用它；另一处 Close 是搜索态动作区那个 ✕）",
+            home.indexOf("Icons.Default.Close", home.indexOf("private fun SelectionExitButton(")) > 0,
+        )
         assertTrue(
             "菜单里必须有「删除 N 个项目」（数量由选中数算，不写死）",
             home.contains("删除 \${selectedVideos.size} 个项目"),
@@ -169,39 +184,37 @@ class MediaActionsWiringTest {
     }
 
     @Test
-    fun newRowsAreRevealedAfterTheLayoutSettles() {
+    fun newRowsAreHighlightedAndOnlyAutoLocatedWhenAlreadyAtTop() {
         val effect = library
             .substringAfter("LaunchedEffect(addedUris)")
             .substringBefore("LibraryContentFrame")
-        // 新增行的下标必须从**真正画出来的那份列表**（`visible`：过范围白/黑名单 + 搜索之后）算，
-        // 拿 `state.videos` 算出来的 index 去滚会滚到不相干的位置。
+        // 新增行的下标必须从**真正画出来的那份列表**（`visible`：过范围白/黑名单 + 搜索之后）算。
         assertTrue(
             "第一条新增要按渲染列表的下标算",
             effect.contains("val firstNew = visible.indexOfFirst { it.uri.toString() in addedUris }"),
         )
-        // 判据的两半：本来就在顶部 → 一定对齐；否则只在新增行不在屏上时滚。
-        // 顶部这一半是用户 2026-11-02 15:53 报的「在顶部刷新，新视频不定位上去」：
-        // 新行插在最前面时 LazyColumn 会按 key 锚住旧首行，把它顶到屏外半行。
+        // 2026-11-19 用户定：后台自动新增**只在本来就在顶部**时对齐；停在中段不抢滚动位置，
+        // 改为顶部「N 个新视频」胶囊，点了才跳。
         assertTrue(
-            "判据必须是「本来在顶部 || 新增行不在屏上」",
-            effect.contains("wasAtTop || firstNew !in visibleIndexes()"),
+            "自动滚动只在「本来在顶部」时发生",
+            effect.contains("if (wasAtTop) {"),
         )
-        // 必须按**落位之后**的布局判：拿换数据之前那一帧去判，永远得出「它在屏上、不用滚」。
+        assertFalse(
+            "不得再按「新增行不在屏上」抢位置（那会把中段浏览的列表拽走）",
+            effect.contains("firstNew !in visibleIndexes()") || effect.contains("fun visibleIndexes("),
+        )
+        // 必须按**落位之后**的布局滚：拿换数据之前那一帧去滚会滚偏。
         assertTrue(
             "滚之前必须等新布局落位（withFrameNanos）",
             effect.contains("repeat(2) { withFrameNanos { } }") &&
                 effect.indexOf("repeat(2) { withFrameNanos { } }") <
-                effect.indexOf("wasAtTop || firstNew !in visibleIndexes()"),
+                effect.indexOf("if (wasAtTop) {"),
         )
-        // 「本来在顶部」不能现读 `layoutInfo`：本 effect 跑在新数据落位**之后**，那时按 key 锚定的结果是
-        // 「新增行露半截、首项 offset 为负」，现读会判成"不在顶部、且在屏上、不用滚" —— 真机两次录屏
-        // 都是这个形态（刷新后新行只露下半截）。所以「用户当时在不在顶部」只能记**手势滚动**留下的读数。
+        // 「本来在顶部」不能现读 `layoutInfo`（落位后被 key 锚定会读成"不在顶部"），只能记手势滚动读数。
         assertTrue(
             "「本来在顶部」必须取自手势滚动留下的记录，不许现读布局",
             effect.contains("val wasAtTop = if (gridShowing) gridAtTop else listAtTop"),
         )
-        // 记录位置的那两个收集器在**本 effect 之前**（`LaunchedEffect(addedUris)` 的切片里没有它们），
-        // 所以这两条判整份源码，不判切片。
         assertTrue(
             "两档列表都要记录用户自己滚到的位置（且只在手势滚动时更新）",
             library.contains("overviewListState.firstVisibleItemScrollOffset") &&
@@ -210,24 +223,33 @@ class MediaActionsWiringTest {
                 library.contains("gridAtTop = index == 0 && offset == 0"),
         )
         assertTrue(
-            "要滚到**第一条新增**的首行、不是永远滚到 0",
-            effect.contains("animateScrollToItem(firstNew, scrollOffset = 0)"),
+            "要滚到**第一条新增**的首行、不是永远滚到 0（列表档）",
+            effect.contains("overviewListState.animateScrollToItem(firstNew, scrollOffset = 0)"),
         )
-        // 网格档是另一个状态对象，两档都要接上，否则切到网格就不定位了
         assertTrue(
             "网格档也要定位",
-            effect.contains("overviewGridState.layoutInfo.visibleItemsInfo") &&
-                effect.contains("overviewGridState.animateScrollToItem(firstNew, scrollOffset = 0)"),
+            effect.contains("overviewGridState.animateScrollToItem(firstNew, scrollOffset = 0)"),
+        )
+        // 中段新增：顶部「N 个新视频」胶囊，点了才跳（与 3 秒行高亮解耦，不点不消失）
+        assertTrue(
+            "中段新增必须有可点的「N 个新视频」胶囊（独立于 3 秒高亮）",
+            library.contains("var pendingNewUris by remember") &&
+                library.contains("个新视频 · 点此查看") &&
+                library.contains("if (pendingNewUris.isNotEmpty() && !newChipAtTop &&") &&
+                library.contains("state.contentMode == LibraryContentMode.FLAT"),
         )
         assertTrue(
-            "列表档也要定位",
-            effect.contains("overviewListState.layoutInfo.visibleItemsInfo") &&
-                effect.contains("overviewListState.animateScrollToItem(firstNew, scrollOffset = 0)"),
+            "点胶囊要滚到第一条新增，并保持高亮（本地 jumpedNewUris，不再消费宿主高亮）",
+            library.contains("val firstNew = visible.indexOfFirst { it.uri.toString() in target }") &&
+                library.contains("pendingNewUris = emptySet()") &&
+                library.contains("jumpedNewUris = target") &&
+                library.contains("val effectiveNewUris = if (jumpedNewUris.isEmpty()) addedUris else addedUris + jumpedNewUris") &&
+                library.contains("newUris = effectiveNewUris"),
         )
-        // 空等帧不算判据：必须是「旧布局判在不在顶部、新布局判在不在屏上」两读
-        assertTrue(
-            "「在不在屏上」仍按**落位之后**的布局算",
-            effect.contains("fun visibleIndexes(): List<Int>"),
+        val chipClick = library.substringAfter("val target = pendingNewUris").substringBefore("val firstNew")
+        assertFalse(
+            "胶囊点击不得再消费宿主高亮（否则一按就灭）",
+            chipClick.contains("onNewRowsShown"),
         )
         assertTrue(
             "我们自己发起的定位滚动不算「用户滚动」（否则刚滚完就被当成用户动手、当场把着色消费掉）",

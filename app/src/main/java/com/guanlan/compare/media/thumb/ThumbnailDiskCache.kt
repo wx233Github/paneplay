@@ -24,8 +24,10 @@ import java.security.MessageDigest
  * URI 不变而内容已变，缩略图会一直是旧的。故键 = URI + 文件大小 + 最后修改时间。
  * 三者任一变化即视为不同条目，自然重抓。
  *
- * 取不到指纹（某些 `content://` provider 不返回 size）时**退化为「不缓存」**而不是「用不可靠的键
- * 缓存」—— 宁可重抓，也不要长期显示错图。
+ * 指纹取不到 size 时按「文件长度 → 最后修改时间 → 仅 URI」逐级退化，尽量仍能缓存。完全不缓存
+ * 是有代价的：疑难片（10bit / TS / 厂商 provider）冷启动会每次重抓、整体很慢，这正是 2026-11-18
+ * 用户报「缩略图还是无缓存」的根因。只在极端情况下退到「仅 URI」——此时同名换文件的旧图风险，
+ * 由缓存键里的算法版本 + 用户可在设置里「清除缓存」兜住，权衡后优于永不缓存。
  *
  * ## 淘汰
  *
@@ -53,11 +55,17 @@ internal object ThumbnailDiskCache {
             val index = cursor.getColumnIndex(OpenableColumns.SIZE)
             if (index >= 0 && cursor.moveToFirst() && !cursor.isNull(index)) cursor.getLong(index) else null
         }
-        val modified = runCatching {
+        val length = runCatching {
             context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
         }.getOrNull()
-        // SIZE 拿不到就无从判断内容是否变化 → 放弃缓存（见 KDoc）
-        if (size == null) null else "$size:$modified"
+        // 指纹优先用「大小」，退化到文件长度；两者都拿不到时退化为「仅 URI」（键里仍含算法版本与
+        // URI）。宁可极小概率显示旧图，也不要对疑难片（10bit / TS / 厂商 provider 不返回 SIZE）
+        // 永不缓存 —— 那正是用户 2026-11-18 报「缩略图还是无缓存」的根因。
+        when {
+            size != null -> "$size:$length"
+            length != null && length > 0 -> "len:$length"
+            else -> "uri"
+        }
     }.getOrNull()
 
     /** 缓存文件路径；[fingerprint] 为 null（无法判定内容）时返回 null，调用方应跳过缓存。 */

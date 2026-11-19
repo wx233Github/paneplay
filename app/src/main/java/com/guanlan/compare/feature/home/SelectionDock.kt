@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -66,7 +67,9 @@ internal fun SelectionDock(
             SelectionDockContent(selected = selected, onRemove = onRemove, onStart = onStart)
         }
     } else {
-        // MD3 档：不透明表面 + 胶囊形状（与 `GlassCapsuleBar` 同高，切档时高度不跳）
+        // MD3 档：不透明表面 + 胶囊形状。高度取 `BottomBarHeight`（= M3 真底栏 80dp）——
+        // 这条只在**停靠槽**用得到（悬浮槽的档位一定是玻璃），与悬浮胶囊的 64dp 不在同一个槽里，
+        // 所以不能改成 `CapsuleBarHeight`，否则停靠态选择栏会比底栏矮 16dp。
         Surface(
             // 导航栏 inset 必须**放在 height 之前**：放在后面会把 64dp 内容再压一次（文字被挤），
             // 放前面才是"整条抬到手势条之上"，与 M3 `NavigationBar` 的 windowInsets 行为一致。
@@ -93,13 +96,15 @@ internal fun SelectionDock(
  * 不给横滑就只能截断，而用户需要看得见自己选了什么才能撤掉某一个。
  */
 @Composable
-private fun RowScope.SelectionDockContent(
+internal fun RowScope.SelectionDockContent(
     selected: List<LibraryVideo>,
     onRemove: (LibraryVideo) -> Unit,
     onStart: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+        // `padding(end = 8.dp)` 在 **scroll 之外**：滚动视口紧贴「开始」按钮时，滚到一半的
+        // chip 会被按钮边缘直接切掉（390dp 出图上就是「文字贴着按钮」）。
+        modifier = Modifier.weight(1f).padding(end = 8.dp).horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -109,12 +114,29 @@ private fun RowScope.SelectionDockContent(
                 // 不用 FilterChip（全项目禁用），InputChip 才是「带移除的已输入项」那一档。
                 selected = true,
                 onClick = { onRemove(video) },
+                // 颜色**显式传、两态取同一组值**：`selected = true` 时 M3 取的是「选中」那一套
+                // token（容器 `secondaryContainer`、文字 `onSecondaryContainer`，带一点底色），
+                // 与底栏自身的容器色不在同一档 —— 底栏一出现，标题胶囊就带着自己的底色跳进来，
+                // 读起来就是「标题闪一下」。两态设成同值 ⇒ 首帧即终态，也不依赖 M3 之后是否
+                // 给颜色加过渡（当前版本 `SelectableChipColors` 不插值）。
+                // 别为去掉这层差异自绘 Surface 胶囊：InputChip 自带 `Role.Checkbox`，
+                // `HomeShellTest` 正是靠「有 Role」把选择栏胶囊与视频行区分开的。
+                colors = InputChipDefaults.inputChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    labelColor = MaterialTheme.colorScheme.onSurface,
+                    trailingIconColor = MaterialTheme.colorScheme.onSurface,
+                    selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+                    selectedTrailingIconColor = MaterialTheme.colorScheme.onSurface,
+                ),
                 label = {
                     Text(
                         video.displayName,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 132.dp),
+                        // 定宽（原来是 `widthIn(max = …)`）：上限档的宽度随文字长度变，
+                        // 同一排里加/删一项都会让左右邻居重排一次；定宽后宽度只由这个常量决定。
+                        modifier = Modifier.width(132.dp),
                     )
                 },
                 trailingIcon = {

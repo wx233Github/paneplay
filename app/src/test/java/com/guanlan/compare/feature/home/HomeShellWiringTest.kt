@@ -2,6 +2,7 @@ package com.guanlan.compare.feature.home
 
 import com.guanlan.compare.functionBody
 import com.guanlan.compare.stripComments
+import com.guanlan.compare.ui.theme.destinationSwitchDurationMs
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,13 +90,13 @@ class HomeShellWiringTest {
             "悬浮底栏不占布局位，内容必须补出它遮住的那一段（缺了最后一行永远点不到）：" +
                 "实测 `FloatingBarReserve` 出现 " +
                 Regex("FloatingBarReserve").findAll(home).count() + " 处",
-            home.contains("val contentBottomInset = if (floatingBar) FloatingBarReserve else 0.dp"),
+            home.contains("val contentBottomInset = if (dockBlocked) 0.dp else if (floatingBar) FloatingBarReserve else 0.dp"),
         )
         assertTrue(
-            "留白高度必须由胶囊高度算出（写死数字会在胶囊改高后错位）；" +
+            "留白高度必须由**胶囊高度**算出（写死数字会在胶囊改高后错位）；" +
                 "定义已移到共用件 ui/glass/GlassBar.kt（设置页也要用同一份）",
             File("src/main/java/com/guanlan/compare/ui/glass/GlassBar.kt").readText()
-                .contains("internal val FloatingBarReserve: Dp = BottomBarHeight + 32.dp"),
+                .contains("internal val FloatingBarReserve: Dp = CapsuleBarHeight + 32.dp"),
         )
         assertTrue(
             "两个 tab 都要拿到预留（漏一个，那个 tab 的最后一项就被底栏盖住点不到）",
@@ -114,7 +115,7 @@ class HomeShellWiringTest {
         assertTrue(
             "历史页的播放记录列表也要拿到预留（它同样从底栏底下穿过去，且左右间距与收藏页同源）；" +
                 "会话列表现在住在弹层里（弹层盖住底栏，不需要预留）",
-            home.contains("val pagePadding = libraryContentPadding(bottomInset)") &&
+            home.contains("val pagePadding = libraryContentPadding(bottomInset, topInset = 0.dp)") &&
                 home.contains("contentPadding = pagePadding,"),
         )
     }
@@ -125,7 +126,7 @@ class HomeShellWiringTest {
             "两个 tab 各自的 saveable 状态必须托管（分支销毁会连注册一起摘掉，切回来滚动位置归零）。" +
                 "⑩ 起 tab 内容是 Crossfade 的一层，托管键是**该层的参数**（tab）而不是 activeTab —— " +
                 "所以判「每层都按自己的键托管」，不写死变量名（写死会被正确重构挡红）",
-            home.contains("targetState = activeTab,") && home.contains("SaveableStateProvider(tab)"),
+            home.contains("state = pagerState,") && home.contains("SaveableStateProvider(tab)"),
         )
     }
 
@@ -183,26 +184,33 @@ class HomeShellWiringTest {
      */
     @Test
     fun selectionDockReplacesTheBottomBarAndSharesItsStyle() {
-        val calls = Regex("SelectionDock\\(").findAll(home).map { it.range.first }.toList()
-        assertTrue(
-            "选择栏必须在两个档位分支里各出现一次（MD3 在 Scaffold 的 bottomBar 槽、胶囊档在根 Box 浮层）" +
-                "—— 实测 ${calls.size} 处",
-            calls.size == 2,
+        // 两个档位两种做法（2026-11-15）：
+        // - MD3 停靠档：`NavigationBar` 与胶囊 `Surface` 是两种外壳，按 `if (selecting)` 直接换；
+        // - 胶囊档：外壳 `GlassCapsuleBar` 常驻，里面那行用 `AnimatedContent` 换（`SelectionDockContent`），
+        //   外壳不再销毁重建 → 投影与材质不参与动画。
+        assertEquals(
+            "MD3 停靠档靠 if (selecting) 换外壳，选择栏只应出现这一处",
+            1,
+            Regex("SelectionDock\\(").findAll(home).count(),
         )
-        calls.forEach { at ->
-            val callSite = home.substring(at, (at + 260).coerceAtMost(home.length))
-            assertTrue(
-                "选择栏必须与底栏共用同一个档位（两处档位不同，切进/切出选择态会看到两种材质闪一下）。" +
-                    "实测调用点：$callSite",
-                callSite.contains("style = bottomBarStyle"),
-            )
-        }
+        assertEquals(
+            "胶囊档的选择态内容必须画在同一个 `GlassCapsuleBar` 里（不是第二个外壳）",
+            1,
+            Regex("SelectionDockContent\\(").findAll(home).count(),
+        )
+        assertEquals(
+            "胶囊档换内容走 `targetState = selecting`",
+            1,
+            Regex("targetState = selecting,").findAll(home).count(),
+        )
+        assertEquals(
+            "MD3 档仍按 `if (selecting)` 直接换（不许交叉淡化：交叠两个外壳会让投影从 0 涨上来）",
+            1,
+            Regex("if \\(selecting\\) \\{").findAll(home).count(),
+        )
         assertTrue(
-            "选择态必须与底栏**互斥**（两套底栏同框会同时出现 tab 项与选择胶囊）。" +
-                "⑩ 起两处都是 `Crossfade(targetState = selecting)` 的 if/else 两分支 —— 互斥没变，" +
-                "变的是分支条件读**该层的参数** selectingNow（写死 `if (selecting) {` 会被正确重构挡红）",
-            Regex("targetState = selecting,").findAll(home).count() == 2 &&
-                Regex("if \\(selectingNow\\) \\{").findAll(home).count() == 2,
+            "选择栏与底栏必须共用同一个档位（两处档位不同，切进/切出会看到两种材质闪一下）",
+            home.split("style = bottomBarStyle,").size - 1 >= 2,
         )
     }
 
@@ -247,21 +255,6 @@ class HomeShellWiringTest {
             "历史播放的视频栏空表时必须自己画空态（两栏并列，什么都不画就是一片空白页）",
             File("src/main/java/com/guanlan/compare/feature/home/HistoryVideoList.kt").readText()
                 .contains("EmptyStateHint("),
-        )
-    }
-
-    /**
-     * 「隐藏文件/目录」读数行里的条数必须来自**本次查询结果**。
-     *
-     * 编译管不住的三态：写死 `0`／漏掉这行赋值（默认值本来就是 0）／数错集合。三种都会让读数行
-     * **永远**说「系统媒体库没有返回」—— 那等于把「开关坏了」伪装成「系统不支持」，
-     * 比没有读数行更糟（用户会据此直接放弃）。
-     */
-    @Test
-    fun hiddenIndexCountComesFromTheQueryResultNotAConstant() {
-        assertTrue(
-            "读数必须数隐藏分支的行（`fromHiddenDir` 由查询侧标记），不能写死或数全部视频",
-            main.contains("hiddenVideosFound = libraryVideos.count { it.fromHiddenDir }"),
         )
     }
 
@@ -316,11 +309,24 @@ class HomeShellWiringTest {
             functionBody(main, "onResume").contains("syncAllFilesAccess()") &&
                 main.contains("private fun syncAllFilesAccess()"),
         )
+        // 2026-11-17：常驻提示条已删（用户要求去掉「查到 N 个隐藏视频」），
+        // 「所有文件访问」的出口迁到顶栏溢出菜单。三条判据缺一不可：
+        // ① 菜单里真有这一项；② 它只在未授权时出现；③ 点击真的回调宿主。
         assertTrue(
-            "界面必须给出「去授权」出口（隐藏目录的前提权限，缺了它开关看起来永远是坏的）",
-            library.contains("onRequestAllFilesAccess") &&
-                library.contains("去授权") &&
-                main.contains("onRequestAllFilesAccess = ::requestAllFilesAccess"),
+            "未授权时顶栏溢出菜单必须给出授权入口（隐藏目录的前提权限，缺了它开关看起来永远是坏的）",
+            library.contains("授予「所有文件访问」…"),
+        )
+        assertTrue(
+            "入口必须挂在「未授权」分支上：已授权还显示，就是一个点了没反应的菜单项",
+            library.contains("if (!state.allFilesAccess) {"),
+        )
+        assertTrue(
+            "菜单项必须真的回调宿主（不是只有文案）",
+            library.contains("callbacks.onRequestAllFilesAccess()"),
+        )
+        assertTrue(
+            "宿主必须把回调接上（否则点了没反应）",
+            main.contains("onRequestAllFilesAccess = ::requestAllFilesAccess"),
         )
     }
 
@@ -520,11 +526,13 @@ class HomeShellWiringTest {
         val treeCode = stripComments(tree)
 
         assertTrue(
-            "tab 内容切换要带方向感：走 `AnimatedContent` + `rememberDestinationSlideSpec`\n" +
-                "（`Crossfade` 表达不了方向；方向由 tab 序号决定，与底栏选中块的滑入同源）",
-            code.contains("AnimatedContent(") && code.contains("rememberDestinationSlideSpec()") &&
-                motionCode.contains("internal val DestinationSlideSpec") &&
-                motionCode.contains("if (rememberReducedMotion()) snap() else DestinationSlideSpec"),
+            "tab 内容切换要带方向感：走 `HorizontalPager` + `destinationPagerSpec`\n" +
+                "（`Crossfade` 表达不了方向；方向由目的地序号决定，与底栏选中块的滑入同源。\n" +
+                "2026-11-17 用户定「底栏连按换成 pager」：固定时长的 AnimatedContent 在转场中途改目标时\n" +
+                "从当前进度起步、时长不变 → 剩余距离越短越快，读成「连按两次第二次更快」）",
+            code.contains("HorizontalPager(") && code.contains("destinationPagerSpec(") &&
+                motionCode.contains("internal fun destinationPagerSpec(") &&
+                motionCode.contains("if (reducedMotion) {"),
         )
         assertTrue(
             "同级内容切换的规格只能在 Motion.kt 里定义（运动唯一真源）",
@@ -535,9 +543,24 @@ class HomeShellWiringTest {
             "减动效必须瞬时 snap（不许 EnterTransition.None：零动画下过渡永不结束）",
             motionCode.contains("if (rememberReducedMotion()) snap() else ContentSwitchFadeSpec"),
         )
-        assertEquals("底栏三 tab 切换要包 Crossfade", 1, Regex("label = \"homeTabContent\"").findAll(code).count())
-        assertEquals("停靠底栏 ↔ 选择栏要包 Crossfade", 1, Regex("label = \"homeDockedBar\"").findAll(code).count())
-        assertEquals("悬浮底栏 ↔ 选择栏要包 Crossfade", 1, Regex("label = \"homeFloatingBar\"").findAll(code).count())
+        assertEquals(
+            "内容区只能有一台 pager（三 tab + 设置共用）",
+            1,
+            Regex("HorizontalPager\\(").findAll(code).count(),
+        )
+        // 底栏 ↔ 选择栏**不做交叠**：交叠的是两个不同的外壳，胶囊投影只能跟着 alpha 从 0 涨上来
+        // = 用户 2026-11-13 报的「四周阴影闪一下」。相邻两态同位同尺寸，直接换。
+        assertEquals("底栏换场不许再做 Crossfade", 0, Regex("label = \"homeDockedBar\"").findAll(code).count())
+        assertEquals("悬浮底栏换场不许再做 Crossfade", 0, Regex("label = \"homeFloatingBar\"").findAll(code).count())
+        // 2026-11-15 起反过来：外壳（`GlassCapsuleBar`）常驻，里面那行用 `AnimatedContent` 换 ——
+        // 外壳不再销毁重建，投影与材质不参与动画，所以可以给它一次短促的淡 + 上移。
+        assertTrue(
+            "悬浮底栏的导航行与选择行必须换在**同一个外壳**里（`barContentSwitch`），" +
+                "不许再按 `if (selecting)` 各建一个外壳（那样投影只能靠不做交叠藏）",
+            code.contains("label = \"barContentSwitch\"") &&
+                // 胶囊档只许有一个外壳：`GlassCapsuleBar(` 全文件一处，换的只是它里面的内容
+                Regex("GlassCapsuleBar\\(").findAll(code).count() == 1,
+        )
         assertEquals(
             "浏览模式三档切换要包 Crossfade",
             1,
@@ -546,16 +569,29 @@ class HomeShellWiringTest {
         // 顶栏三形态**不许**用 `Crossfade` 跨普通态切：普通态画在页面里、选择/搜索态画在 Scaffold 槽里，
         // 淡出那 180ms 里两层同时在场 → 页面被顶下去再弹回来（用户 2026-11-02 报「取消选中后标题下移又恢复」）。
         assertEquals("顶栏三形态不许再包 Crossfade（跨层切换必须瞬时）", 0, Regex("label = \"homeTopBar\"").findAll(code).count())
-        assertTrue(
-            "顶栏三形态改成直接 `when` 分派",
-            code.contains("when (topBarMode) {") &&
-                code.contains("HomeTopBarMode.NORMAL -> Unit"),
+        // 2026-11-15 起：三种形态在**同一条**带子里换内容 —— 根治用户报的「选中态太顶部、还是覆盖状态」。
+        // 判据从「不许跨层淡入淡出」升级成「只许有一条外壳」：外壳是一处声明 + 两处调用
+        // （tab 分支一条；全部会话页的带子槽复用同一件，标题/返回键是它自己的槽位参数）。
+        // 选择/搜索态若再叠一层，`modalTopBar` 那两条 assertFalse 会先红。
+        assertEquals(
+            "顶栏只许有一条外壳（`HomeTopBar`：一处声明 + tab 分支与全部会话页各一处调用）：" +
+                "多一条就是把选择/搜索态又叠在页面之上",
+            3,
+            Regex("HomeTopBar\\(").findAll(code).count(),
+        )
+        assertFalse(
+            "模态顶栏那层覆盖 AnimatedContent 必须已删除（它就是「覆盖状态」的成因）",
+            code.contains("label = \"modalTopBar\"") || code.contains("if (mode != HomeTopBarMode.NORMAL)"),
         )
         assertEquals(
-            "四处（顶栏 / 停靠底栏 / 悬浮底栏 / 浏览模式）共用同一枚减动效感知淡化规格；" +
+            "剩下的淡入淡出（浏览模式三档）仍走那枚减动效感知的共用规格；" +
                 "tab 走自己的整页横移规格、页面级目的地走宿主的整屏滑（见下一条门）",
-            // 顶栏那处已撤（跨层切换不许淡），剩三处：停靠底栏 / 悬浮底栏 / 浏览模式。
-            3,
+            // 停靠底栏换场 2026-11-14 退出 Crossfade（交叠两个外壳 → 投影从 0 涨上来 = 闪）。
+            // 2026-11-16 起共 2 处，全部只从这里取规格、不另抄时长：
+            // ①浏览模式三档（视频库）；②页头标题槽（普通/选择/搜索三态换内容）。
+            // 悬浮底栏内容槽改用 `rememberBarContentSwap()`：它要的是「先退后进」的串行两段，
+            // 不是这枚「同时进同时出」的 180ms 规格（见 `theBottomBarSwapsItsContentOneAfterTheOther`）。
+            2,
             // 按**调用**计数而不是按 `animationSpec = ` 前缀：这些规格必须在组合期取好
             // 再交给 `AnimatedContent` 的 `transitionSpec`（那个 lambda 不是 @Composable）。
             Regex("rememberContentSwitchSpec\\(\\)").findAll(code + lib).count(),
@@ -567,13 +603,58 @@ class HomeShellWiringTest {
     }
 
     /**
-     * 底栏 tab 切换 = **整页横移、两层都不淡化**（2026-10-31 定形态，2026-11-01 去掉旧页淡化）。
+     * 底栏「换内容」（tab 行 ↔ 选择行）必须**串行**：旧内容退完，新内容才进。
+     *
+     * 挡的是 2026-11-16 用户报的「选择态底栏出现的视频标题会闪一下」：进出同时跑时，
+     * 四个 tab 标签与视频 chip 挤在同一个 64dp 里同时在场、还各自反向移 4dp —— 画面就是叠字抖一下。
+     * 串行之后任何时刻只有一行字，代价只是总时长从 180ms 变成 160ms。
+     */
+    @Test
+    fun theBottomBarSwapsItsContentOneAfterTheOther() {
+        val code = stripComments(home)
+        val motionCode = stripComments(File("src/main/java/com/guanlan/compare/ui/theme/Motion.kt").readText())
+        assertTrue(
+            "两段各 80ms，且只在 Motion.kt 里定（运动唯一真源）",
+            motionCode.contains("internal const val BarContentSwapMs = 80"),
+        )
+        assertEquals(
+            "进场淡入与出场淡出必须**同时起跑**（纯交叉淡入淡出，任何 delay 都不许有）：\n" +
+                "任一 delay 都会让交接帧的**总不透明度**掉一截（旧行淡到一半、新行还没起），人眼即读成闪一下\n" +
+                "（用户 2026-11-18 第 5 次报）。交叠本身不会重演停靠档的投影闪（外壳/采样恒定）",
+            0,
+            Regex("delayMillis").findAll(motionCode).count(),
+        )
+        assertTrue(
+            "规格都从同一处取，不许在 HomeScreen 里另写 tween",
+            code.contains("val barSwap = rememberBarContentSwap()") &&
+                !code.contains("tween(BarContentSwapMs"),
+        )
+        assertTrue(
+            "换内容只做淡入淡出（同一 64dp 内凭空出现的新标题不做任何位移）",
+            code.contains("fadeIn(barSwap.inFade).togetherWith(fadeOut(barSwap.outFade))"),
+        )
+        assertFalse(
+            "🚫 换内容不要纵向位移：slideIn/OutVertically 会把刚出现的标题逐帧上移 3~4dp，读成抖一下",
+            code.contains("slideInVertically(barSwap.inSlide)") ||
+                code.contains("slideOutVertically(barSwap.outSlide)"),
+        )
+        assertFalse(
+            "🚫 别再用那枚「同时进同时出」的 180ms 共用规格：它就是叠字的来源",
+            code.contains("barContentFade") || code.contains("barContentSlide"),
+        )
+    }
+
+    /**
+     * 底栏 tab 切换 = **整页横移、两层都不淡化**（2026-10-31 定形态，2026-11-01 去掉旧页淡化；
+     * 2026-11-17 用户定「底栏连按换成 pager」—— 位移机制由 `AnimatedContent` 换成 `HorizontalPager`）。
      *
      * 为什么必须落成门：
      * ① 改前是「位移 1/14 屏宽（约 26px）+ 交叉淡化」——屏幕上几乎看不出在动，读成「瞬间换完」，
-     *   把时长从 180 调到 240 也读不出来（用户在稿页上连试三档都嫌快）。差别在**位移量**；
+     *   把时长从 180 调到 240 也读不出来（用户在稿页上试三档都嫌快）。差别在**位移量**；
      * ② 旧页「压暗」曾被写成 `fadeOut(targetAlpha = 0.55f)`，半透明旧页透出窗口底色，
-     *   真机上读成幽灵/发白。两处都只有"看着不对"，没有编译错也没有崩溃，故只能靠源码门守住。
+     *   真机上读成幽灵/发白。两处都只有"看着不对"，没有编译错也没有崩溃，故只能靠源码门守住；
+     * ③ pager 改造后新增一条：**不许把固定总时长的写法带回来**（`DestinationSlideDurationMs`
+     *   直接当总时长用，就又回到「连按两次第二次更快」）。
      */
     @Test
     fun tabSwitchingMovesWholePagesWithoutFading() {
@@ -586,20 +667,18 @@ class HomeShellWiringTest {
             File("src/main/java/com/guanlan/compare/navigation/PredictiveBackMotion.kt").readText(),
         )
         assertTrue(
-            "新页必须按**整屏宽度**进场（`shift * w`，不是 `shift * w / 14`）",
-            code.contains("slideInHorizontally(tabSlide) { w -> shift * w }"),
+            "位移必须由 pager 的整页滚动完成（`HorizontalPager` + `animateScrollBy` 连续滚动）：\n" +
+                "`animateScrollToPage` 在页距 ≥3 时内部「snap 到相邻页再短滑一格」（Foundation 的\n" +
+                "MaxPagesForAnimateScroll=3），两端 tab 互切时中间页从不滑过 —— 用户 2026-11-18 报\n" +
+                "「中途只出现目标附近一个 tab 的画面，不完整」；连续滚动没有页数上限。\n" +
+                "`AnimatedContent` 的固定时长是「连按两次第二次更快」的病根（用户 2026-11-17 定换 pager）",
+            code.contains("HorizontalPager(") &&
+                code.contains("pagerState.animateScrollBy(") &&
+                !code.contains("label = \"homeTabContent\""),
         )
         assertFalse(
             "位移回到 1/14 屏宽就又是「瞬间换完」",
             code.contains("shift * w / 14"),
-        )
-        assertTrue(
-            "旧页必须**整屏左推**（`-shift * w`）：两层同拍走整屏才读成「换了一页」",
-            code.contains("slideOutHorizontally(tabSlide) { w -> -shift * w }"),
-        )
-        assertFalse(
-            "旧页退回「只退 1/4 屏」就又是「换内容」而不是「换页」（用户 2026-11-01 改成整屏推出）",
-            code.contains("TabSwitchExitFraction"),
         )
         assertFalse(
             "旧页退场不许叠淡化：半透明旧页会透出窗口底色，真机上读成幽灵/发白",
@@ -610,16 +689,28 @@ class HomeShellWiringTest {
             code.contains("Modifier.fillMaxSize().clipToBounds()"),
         )
         assertTrue(
-            "时长与曲线只能在 Motion.kt 里定（运动唯一真源）：220ms + `cubic-bezier(.4,0,.2,1)`",
-            motionCode.contains("internal const val DestinationSlideDurationMs = 220") &&
-                motionCode.contains("CubicBezierEasing(0.4f, 0f, 0.2f, 1f)"),
+            "时长与曲线只能在 Motion.kt 里定（运动唯一真源）：`100×页距+100` + 标准曲线 `cubic-bezier(.4,0,.2,1)`。\n" +
+                "照抄 Only Player `RootNavigationState.animateTo`，不让跨页数线性变慢（用户 2026-11-17 报「边上 tab 很慢」）",
+            motionCode.contains("internal const val DestinationSlideBaseMs = 100") &&
+                motionCode.contains("CubicBezierEasing(0.4f, 0f, 0.2f, 1f)") &&
+                motionCode.contains("DestinationSlideBaseMs * pageDistance + DestinationSlideBaseMs"),
         )
         assertTrue(
-            "设置首页（宿主 Destination）必须和 tab 用同一套：同一个时长常量 + 同一条曲线的 Interpolator 版\n" +
-                "（两处各写一份数字就会漂移，这正是「tab 与设置不一样」的成因）",
-            hostCode.contains("DestinationSlideDurationMs.toLong()") &&
-                hostCode.contains("PredictiveBackMotion.destinationInterpolator()") &&
-                backMotionCode.contains("PathInterpolator(0.4f, 0f, 0.2f, 1f)"),
+            "页距必须 `coerceAtLeast(2)`（相邻页也按 2 页算，压平 1→2 突变），不是按剩余页数线性叠加：\n" +
+                "线性叠加会让视频↔设置跨 3 页变 1200ms，正是用户报的「两个边上 tab 很慢」",
+            motionCode.contains("abs(remainingPages).roundToInt().coerceAtLeast(2)"),
+        )
+        // 值门（能区分两态）：相邻/跨 2 页都 300ms、跨 3 页 400ms；旧的线性写法跨 3 页会是 1200ms。
+        assertEquals(300, destinationSwitchDurationMs(1f))
+        assertEquals(300, destinationSwitchDurationMs(2f))
+        assertEquals(400, destinationSwitchDurationMs(3f))
+        assertEquals(300, destinationSwitchDurationMs(0f))
+        assertTrue(
+            "设置与 tab 必须用**同一个**规格函数（不是两处各抄一份数字）：\n" +
+                "设置是内容区的一个目的地，进出场由 `destinationPagerSpec()` 一并提供",
+            code.contains("destinationPagerSpec(") &&
+                !hostCode.contains("destinationInterpolator") &&
+                !backMotionCode.contains("PathInterpolator(0.4f, 0f, 0.2f, 1f)"),
         )
         assertFalse(
             "压暗档已随淡化一起去掉，别留在 Motion.kt 里当摆设（留着就会被下一个人当规格用）",
@@ -627,7 +718,7 @@ class HomeShellWiringTest {
         )
         assertTrue(
             "减动效一律 snap（纪律同其它规格）",
-            motionCode.contains("if (rememberReducedMotion()) snap() else DestinationSlideSpec"),
+            motionCode.contains("if (reducedMotion) {") && motionCode.contains("snap()"),
         )
     }
 
@@ -818,9 +909,9 @@ class HomeShellWiringTest {
     fun theFloatingBarAlignsThroughTheCrossfadeNotItsInnerChild() {
         val code = stripComments(home)
         assertTrue(
-            "dockModifier 必须接在 Crossfade 上（紧跟 label = \"homeFloatingBar\"）",
-            code.contains("label = \"homeFloatingBar\",") &&
-                Regex("homeFloatingBar\",\\s*modifier = dockModifier,").containsMatchIn(code),
+            "dockModifier 必须接在包裹容器上（`Box(modifier = dockModifier)`）—— 挂到内部的\n" +
+                "SelectionDock/GlassCapsuleBar 会变成在包裹盒里对齐，被根 Box 顶到左上（真机截图：底栏压到顶栏上）",
+            code.contains("Box(modifier = dockModifier)"),
         )
     }
 
@@ -849,7 +940,10 @@ class HomeShellWiringTest {
         assertTrue(
             "整窗页（设置/全部会话/显示范围/收藏夹）的指针拦截必须收口在宿主里：\n" +
                 "页面空白处点下去会穿给同一父容器里下层的 tab 内容（点设置页空白就打开了下面的视频）",
-            host.contains("Modifier.fillMaxSize().blockPointerFallThrough()"),
+            // 宿主里那条链是多行的（`.fillMaxSize()` / `.onPlaced{}` / `.blockPointerFallThrough()` /
+            // `.graphicsLayer{}` 各占一行），所以判「宿主自己挂了拦截」而不是钉某一行的拼写
+            host.contains(".blockPointerFallThrough()") &&
+                Regex("Modifier\\s*\\n?\\s*\\.fillMaxSize\\(\\)").containsMatchIn(host),
         )
         val fav = stripComments(
             File("src/main/java/com/guanlan/compare/feature/home/FavoritesTab.kt").readText(),
@@ -911,19 +1005,22 @@ class HomeShellWiringTest {
             "设置页要作为**内容区的目的地**渲染（不是顶层覆盖层）：覆盖层要么盖住底栏、" +
                 "要么让出栏高后从缝里透出首页内容（真机图一）。实测 settingsContent 出现 " +
                 Regex("settingsContent").findAll(code).count() + " 处",
-            // 设置页**只许在根层整窗渲染一处**：内容区那份必须已经删掉
-            // （曾经两份并存：内容区那份硬出现、根层那份淡入 → 布局不同 → 切过去跳一下）
-            (code.split("settingsContent(").size - 1) == 1 &&
+            // 两处，且各有各的理由：① `HomeDestination.SETTINGS` 分支里那份是**真正的**设置页，
+            // 它现在与三个 tab 平级、走同一台 `AnimatedContent`；② 那份 0 尺寸的是空闲预热副本
+            // （组合一帧即撤，见 `settingsPrewarmed`）—— 它不许再有整窗尺寸，否则又成了「两份设置页」。
+            (code.split("settingsContent(").size - 1) == 2 &&
+                code.contains("HomeDestination.SETTINGS -> Surface(") &&
+                code.contains("Box(Modifier.size(0.dp)) { settingsContent(") &&
                 activity.contains("settingsContent = {"),
         )
         assertTrue(
-            "底栏第 4 项要按 settingsOpen 显示选中态（两档底栏各一处）",
-            Regex("selected = settingsOpen").findAll(code).count() == 2,
+            "底栏第 4 项要按**目的地**显示选中态（两档底栏各一处）：设置也是一个目的地，不是布尔开关叠出来的层",
+            Regex("selected = destination == HomeDestination.SETTINGS").findAll(code).count() == 2,
         )
         assertTrue(
-            "点设置项要能切换：开着就关（否则没有可见的退出方式，× 已撤）——两档底栏 + 药丸拖动三个出口",
-            Regex("onOpenSettings\\(\\)").findAll(code).count() >= 2 &&
-                Regex("if \\(settingsOpen\\) onCloseSettings\\(\\)").findAll(code).count() >= 3,
+            "点设置项就打开设置（已经在设置里则什么都不做）——两档底栏 + 药丸拖动三个出口走同一句",
+            Regex("if \\(!settingsOpen\\) openSettings\\(\\)").findAll(code).count() == 3 &&
+                code.contains("if (wasSettings) onCloseSettings()"),
         )
         assertTrue(
             "首页设置页不再有「关闭设置」的 ×（退出走底栏 tab 或系统返回）",
@@ -1279,9 +1376,14 @@ class HomeShellWiringTest {
         )
         val activity = stripComments(File("src/main/java/com/guanlan/compare/MainActivity.kt").readText())
         assertTrue(
-            "宿主必须按底栏档传真实的预留量（玻璃档 = FloatingBarReserve，停靠档 0）",
-            activity.contains("contentBottomInset = if (bottomBarStyle.isGlass)") &&
-                activity.contains("FloatingBarReserve"),
+            "宿主必须按底栏档传真实的预留量（玻璃档 = FloatingBarReserve，停靠档 = BottomBarHeight）",
+            activity.contains("} else if (bottomBarStyle.isGlass) {") &&
+                activity.contains("FloatingBarReserve") &&
+                activity.contains("com.guanlan.compare.ui.glass.BottomBarHeight"),
+        )
+        assertTrue(
+            "二级页把底栏藏起来时这份预留必须收成 0（否则子页滑到底还空一整条栏高）",
+            activity.contains("contentBottomInset = if (settingsSubPageOpen) {"),
         )
     }
 
@@ -1302,7 +1404,11 @@ class HomeShellWiringTest {
         assertTrue(
             "药丸必须由整条栏画（pillFraction/pillWidthFraction），且两处调用点都让位",
             src.contains("pillFraction = { (pillIndex.value + 0.5f) / pillCount }") &&
+                // 选择态隐去药丸走 alpha，宽度不许再按状态归零（归零 = 节点离场 = 闪一下）
                 src.contains("pillWidthFraction = 1f / pillCount") &&
+                src.contains("pillAlpha = pillAlpha") &&
+                src.contains("label = \"barPillAlpha\"") &&
+                // 3 个 tab 走一个 forEach 字面量 + 设置项一处 = 2 处，覆盖底栏四项
                 (src.split("showOwnPill = false,").size - 1) == 2,
         )
         assertTrue(
@@ -1317,6 +1423,16 @@ class HomeShellWiringTest {
         assertTrue(
             "药丸必须画在内容之下且不改布局（drawBehind）",
             bar.contains("BarPillIndicator(") && bar.contains("pillFraction: (() -> Float)? = null"),
+        )
+        val pill = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/glass/BarPill.kt").readText(),
+        )
+        assertTrue(
+            "药丸节点不许随状态进出组合：宽度归零只跳过绘制，显隐走 alpha（否则文字底下瞬现一块色块）",
+            pill.contains("alpha: Float = 1f") &&
+                pill.contains("if (paintAlpha <= 0f || widthFraction <= 0f) return@Canvas") &&
+                // 组合期的提前 return 只允许留「没有 fraction」这一种
+                !pill.contains("if (fraction == null || widthFraction <= 0f) return"),
         )
         assertTrue(
             "弹簧规格必须在 Motion.kt（规格唯一真源）",
@@ -1444,18 +1560,25 @@ class HomeShellWiringTest {
     }
 
     /**
-     * **页面级目的地（设置 / 全部会话）必须是根层整窗页**。
+     * **层级页（全部会话 / 收藏夹 / 显示范围）是根层整窗层；设置则是一个目的地**。
      *
-     * 判据三件：①两页都在根 Box 层的页面栈里（`name = \"settings\"` / `name = \"all-sessions\"`）；
-     * ②首页顶栏**不再让位**（让位会让内容区高度突变 → 进页面 UI 跳动）；
-     * ③停靠档底栏在页面打开时画在**根层、页面之上**（否则被整窗页盖住看不见）。
+     * 判据：①`all-sessions` 仍在根层的页面栈里（压层级页，返回 = 退回首页）；
+     * ②设置**不再是**宿主页（`name = "settings"` 必须消失）：它是与三个 tab 平级的目的地，
+     *   走内容区那台 `AnimatedContent`，返回 = 回原 tab（见 `settingsBackTab`）；
+     * ③首页顶栏**不再让位**（让位会让内容区高度突变 → 进页面 UI 跳动）；
+     * ④停靠档底栏恒在根层、只画一份。
      */
     @Test
     fun pageLevelDestinationsRenderFullWindowAtRoot() {
         val src = stripComments(home)
         assertTrue(
-            "两页都必须是整窗页（设置页 = name = \"settings\" 的宿主页；全部会话 = 容器里的整窗层）",
-            src.contains("name = \"settings\"") && src.contains("name = \"all-sessions\""),
+            "全部会话必须是根层整窗层（name = \"all-sessions\"）",
+            src.contains("name = \"all-sessions\""),
+        )
+        assertTrue(
+            "设置页必须是**目的地**而不是再压一层宿主页：既不许有 name = \"settings\" 的宿主，" +
+                "也不许出现在压层级页的列表里（那样它会盖住底栏、返回语义也变成「退回上一层」）",
+            !src.contains("name = \"settings\"") && src.contains("HomeDestination.SETTINGS -> Surface("),
         )
         assertTrue(
             "顶栏不许再为设置/全部会话让位（那是 UI 跳动的来源）",
@@ -1492,37 +1615,46 @@ class HomeShellWiringTest {
         )
     }
 
-    /** **解码方式改成下拉**：平时只显示当前值，点一下才弹选项（不再是分段选择器）。 */
+    /**
+     * **设置页的选择行只有一种形态**（用户 2026-11-12 拍板，原话：
+     * 「我要的是当前选中名称显示在功能下面，右边是向右箭头，打开还是时单选圈」）。
+     *
+     * 挡的是三件各自都编译得过的事：值被放回右端（320dp × 200% 下会把标题挤成省略号）、
+     * 右件退回 `▾`（有的转 180°、有的不转，看起来像坏了一半）、选中标记换成对勾（两套语义并存）。
+     */
     @Test
-    fun decoderModeIsADropdownNotASegmentedControl() {
+    fun theSettingsPagesShareOneSelectionRowGrammar() {
         val settings = stripComments(
             File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
         )
         assertTrue(
-            "解码方式必须走共用件（AppDropdownMenu + DropdownMenuItem）",
-            settings.contains("AppDropdownMenu(") && settings.contains("DropdownMenuItem("),
+            "选择行必须走共用件（否则锚点/圆角/进场动效又会有第二份实现）",
+            settings.contains("private fun <T> SettingsPickerRow(") &&
+                settings.contains("AppDropdownMenu(") &&
+                settings.contains("DropdownMenuItem("),
         )
         assertTrue(
-            "不许再用分段选择器渲染解码方式（所有选项摊在明面上 = 用户说的「展开」）",
-            !settings.contains("ChoiceBlock(mode.label, selected = mode == decoderMode"),
+            "当前值必须做副标题（值不回右端）",
+            settings.contains("subtitle = optionLabel(selected)"),
         )
         assertTrue(
-            "行内必须显示**当前值**（否则不知道现在用的是哪个）",
-            settings.contains("decoderMode.label"),
+            "右件只剩 › 一种（🚫 不许再出现 ▾ 图标）",
+            settings.contains("Icons.AutoMirrored.Filled.KeyboardArrowRight") &&
+                !settings.contains("Icons.Filled.ArrowDropDown("),
         )
         assertTrue(
-            "箭头必须是图标、不许再用字符（用户 2026-10-18：「不要用字符 ▾」）",
-            settings.contains("Icons.Filled.ArrowDropDown") && !settings.contains("\"▾\""),
+            "菜单里的选中一律单选圈",
+            settings.contains("RadioButton(selected = isSelected, onClick = null)"),
         )
         assertTrue(
-            "当前项要用单选圈表达（参考图 1262）",
-            settings.contains("RadioButton(selected = selected, onClick = null)"),
+            "解码方式仍必须显示当前值、且不许退回分段选择器",
+            settings.contains("options = DecoderMode.entries") &&
+                !settings.contains("ChoiceBlock(mode.label, selected = mode == decoderMode"),
         )
         assertTrue(
-            "菜单锚点必须**只包箭头**：`DropdownMenu` 锚的是父布局节点，放进整行 `fillMaxWidth` 的" +
-                "容器里会从**行的左边缘**弹出（用户 2026-10-18 报「出现位置不跟随点击位置」）",
+            "菜单锚点只包箭头：放进整行会从行的左边缘弹出（用户 2026-10-18 报障）",
             !settings.contains("Box(Modifier.fillMaxWidth())") &&
-                settings.indexOf("AppDropdownMenu(") > settings.indexOf("Icons.Filled.ArrowDropDown"),
+                settings.contains("Box {\n            SettingsRowChevron()"),
         )
     }
 
@@ -1789,19 +1921,30 @@ class HomeShellWiringTest {
     fun tabSwitchUnderAPageLevelDestinationDoesNotAnimate() {
         val src = stripComments(home)
         assertTrue(
-            "切 tab 时必须记下「从页面级目的地切回来」这件事（其余切换记为 null = 正常滑入）",
-            src.contains("tabSwitchGate.snapForTab = if (settingsOpen || showAllSessions) tab else null"),
+            "切 tab 时必须记下「从层级页（全部会话 / 收藏夹）切回来」这件事（其余切换记为 null = 正常滑入）",
+            src.contains(
+                "tabSwitchGate.snapForDestination =\n                if (wasOverlayOpen && tab != activeTab) " +
+                    "HomeDestination.of(tab) else null",
+            ) && src.contains("val wasOverlayOpen = showAllSessions || favoriteTrail.isNotEmpty()"),
         )
         assertTrue(
-            "该标记命中目标 tab 时 transitionSpec 必须走 snap（不是 EnterTransition.None：零动画下过渡永不结束）",
-            src.contains("val snapThisSwitch = tabSwitchGate.snapForTab == targetState") &&
-                src.contains("fadeIn(snap()) togetherWith fadeOut(snap())"),
+            "该标记命中目标目的地时 pager 必须**直接到位**（`scrollToPage`，不走动画）：\n" +
+                "关页面与切 tab 同帧发生时，内容若也在滑，两层同时半透明 → 底下的页透出来再变实",
+            src.contains("if (tabSwitchGate.snapForDestination == destination) {") &&
+                src.contains("pagerState.scrollToPage(targetPage)") &&
+                src.contains("pagerState.animateScrollBy("),
+        )
+        assertTrue(
+            "标记的类型必须是 `HomeDestination?`：设置也是目的地而它的 `tab` 是 null，" +
+                "用 `HomeTab?` 时「进设置」与「没有标记」都读成 null → null == null → 进出设置零动画" +
+                "（用户 2026-11-15 报「切到设置直接没有动画」）",
+            src.contains("var snapForDestination: HomeDestination? = null") &&
+                !src.contains("var snapForTab"),
         )
         assertTrue(
             "判据**不得消耗**标记：`AnimatedContent` 过渡期间每次重组都会重算 transitionSpec 并采用最后一次，" +
                 "「读一次即清」会让后续求值退回滑入（实测：第一次 true、之后两次 false，动画照旧）",
-            !src.contains("tabSwitchGate.snapForTab = null\n                            ") &&
-                src.contains("var snapForTab: HomeTab? = null"),
+            !src.contains("tabSwitchGate.snapForDestination = null"),
         )
         assertTrue(
             "也不能用 `LaunchedEffect(activeTab)` 复位：它比 transitionSpec 先组合、先执行，会提前清掉标记",
@@ -1821,14 +1964,25 @@ class HomeShellWiringTest {
     fun everyPageLevelDestinationSharesOneHostMotion() {
         val src = stripComments(home)
         assertTrue(
-            "设置首页必须走宿主（name = \"settings\"），与另外四个层级页共用同一套进出动效",
-            src.contains("name = \"settings\"") &&
-                Regex("name = \"settings\"").findAll(src).count() == 1,
+            "设置页与三个 tab **共用同一台内容区 `HorizontalPager`**（`HomeDestination.entries` 的页序）：" +
+                "它们是平级目的地，动效必须同源；设置再压一层宿主就又变成「独立界面」",
+            src.contains("HomeDestination.SETTINGS -> Surface(") &&
+                src.contains("HorizontalPager(") &&
+                src.contains("HomeDestination.entries[page]") &&
+                !src.contains("name = \"settings\""),
         )
         assertTrue(
-            "设置页是**底栏目的地**，不是压出来的层级页：必须声明 kind = PredictivePageKind.Destination" +
-                "（它要的是整屏滑 + 底页同拍整屏左推、两层都不淡化不压暗，且**不接管返回** —— 返回仍由系统缩回桌面）",
-            src.contains("kind = PredictivePageKind.Destination"),
+            "压层级页只剩三页（全部会话 / 收藏夹 / 显示范围），且都走同一台宿主（一套整屏滑共用）",
+            // 一处 `private class HomeOverlayLayer(` 声明 + 三个构造调用
+            Regex("HomeOverlayLayer\\(").findAll(src).count() == 4 &&
+                src.contains("name = \"all-sessions\"") &&
+                src.contains("PredictivePageBackHost("),
+        )
+        assertTrue(
+            "设置**不许**接管系统返回（与三个 tab 一致：停在设置首页按返回＝回桌面）。" +
+                "真机 2026-10-28 报过「设置首页无法直接返回桌面」",
+            !src.contains("BackHandler(enabled = settingsOpen)") &&
+                !src.contains("switchTab(settingsBackTab)"),
         )
         assertTrue(
             "浅位移那套（1/14 + 淡）只留给库页文件夹下钻；设置页不许再出现 `it / 14`",
@@ -1857,7 +2011,7 @@ class HomeShellWiringTest {
     @Test
     fun tabContentPagesPaintAnOpaqueBackground() {
         val src = stripComments(home)
-        val animated = src.substringAfter("label = \"homeTabContent\"")
+        val animated = src.substringAfter("HorizontalPager(")
         val wrap = animated.substringBefore("SaveableStateProvider")
         assertTrue(
             "tab 页面包装层必须铺不透明底（`Box(Modifier.fillMaxSize().background(colorScheme.background))`）",
@@ -1893,15 +2047,21 @@ class HomeShellWiringTest {
         )
         // 构建时刻：提交号随提交固定，只认它的话「未提交的两次出包」版本行完全相同 ——
         // 当初加内部版本号就是为了分清装的是哪个包（旧会话 session-ca92f34f 的起因），
-        // 所以必须另有一段由 `-PbuildStamp` 注入的构建时刻，并出现在版本行上。
+        // 所以必须另有一段构建时刻，并出现在版本行上。
         assertTrue(
-            "构建时刻必须由 `-PbuildStamp` 注入成 BuildConfig.BUILD_STAMP（默认空，免得日常构建让配置缓存失效）",
-            gradle.contains("providers.gradleProperty(\"buildStamp\")") &&
-                gradle.contains("buildConfigField(\"String\", \"BUILD_STAMP\""),
+            "构建时刻必须由**执行阶段**的 generateBuildStamp 写进字符串资源；" +
+                "🚫 不许放回 buildConfigField（配置缓存会把它冻在配置阶段，" +
+                "2026-11-16 实测 04:57 出的包写着 03:14）",
+            gradle.contains("tasks.register(\"generateBuildStamp\")") &&
+                gradle.contains("outputs.upToDateWhen { false }") &&
+                gradle.contains("providers.gradleProperty(\"buildStamp\")") &&
+                gradle.contains("LocalDateTime.now()") &&
+                gradle.contains("res.srcDir(File(layout.buildDirectory.get().asFile, \"generated/buildStampRes\"))") &&
+                !gradle.contains("buildConfigField(\"String\", \"BUILD_STAMP\""),
         )
         assertTrue(
-            "版本行必须把构建时刻拼上去（否则关于页仍看不出装的是哪一个包）",
-            settings.contains("BuildConfig.BUILD_STAMP") && settings.contains("stampSuffix"),
+            "版本行必须把构建时刻拼上去（读 R.string.build_stamp，否则关于页仍看不出装的是哪一个包）",
+            settings.contains("stringResource(R.string.build_stamp)") && settings.contains("stampSuffix"),
         )
     }
 
@@ -1963,8 +2123,8 @@ class HomeShellWiringTest {
         assertTrue(
             "设置页必须能用（那一行存在且有单选圈）",
             settings.contains("菜单动效") &&
-                settings.contains("MenuMotion.entries.forEach") &&
-                settings.contains("onMenuMotionChange(option)"),
+                settings.contains("com.guanlan.compare.ui.MenuMotion.entries") &&
+                settings.contains("onSelect = onMenuMotionChange"),
         )
         val motion = stripComments(
             File("src/main/java/com/guanlan/compare/ui/MenuMotion.kt").readText(),
@@ -2015,11 +2175,12 @@ class HomeShellWiringTest {
     fun tabTopBarSlidesWithItsPage() {
         val src = stripComments(home)
         assertTrue(
-            "普通态顶栏必须画在页面里（HomeTabTopBar），否则切 tab 时标题原地换字、与设置页不同形",
-            src.contains("private fun HomeTabTopBar(") &&
-                src.substringAfter("label = \"homeTabContent\"").contains("HomeTabTopBar("),
+            "顶栏必须画在页面里（随页整屏滑），且全文件只有这一条外壳 `HomeTopBar`：" +
+                "否则切目的地时标题原地换字、与设置页不同形",
+            src.contains("private fun HomeTopBar(") &&
+                src.substringAfter("HorizontalPager(").contains("HomeTopBar("),
         )
-        // 顶栏不再走 Scaffold 的 topBar 槽：槽是**占位**（把内容推下去），槽高一变就牵动内容区 ——
+        // 顶栏不走 Scaffold 的 topBar 槽：槽是**占位**（把内容推下去），槽高一变就牵动内容区 ——
         // 2026-11-03 逐帧实测，退出选择态那一帧整页下移 64dp（= 一个顶栏高）下一帧弹回，就是用户说的「闪一下」。
         assertTrue(
             "顶栏不许再走 Scaffold 的 topBar 槽（槽会占位，槽高一变就把内容区推动一下）",
@@ -2027,20 +2188,19 @@ class HomeShellWiringTest {
         )
         assertTrue(
             "页面顶栏必须**无条件**在页面里（按形态增删会让内容区高度变一次）",
-            src.substringAfter("label = \"homeTabContent\"").contains("HomeTabTopBar(") &&
+            src.substringAfter("HorizontalPager(").contains("HomeTopBar(") &&
                 !src.contains("if (topBarMode == HomeTopBarMode.NORMAL)"),
         )
         assertTrue(
-            "模态顶栏（选择/搜索）必须盖在内容层里，且在 tab 内容之后画（才能盖住页面顶栏）",
-            src.substringAfter("label = \"homeTabContent\"").contains("if (topBarMode != HomeTopBarMode.NORMAL)"),
+            "选择/搜索态**不许**再叠第二条顶栏：`modalTopBar` 那层覆盖 AnimatedContent 必须已删除" +
+                "（它就是用户说的「选中态还是覆盖状态」）",
+            !src.contains("if (mode != HomeTopBarMode.NORMAL)") &&
+                !src.contains("label = \"modalTopBar\""),
         )
         assertTrue(
-            "顶栏在内容层里时不得再吃一遍状态栏 inset（内容区已经被 Scaffold 的 insets 让过）",
-            Regex("windowInsets = WindowInsets\\(0, 0, 0, 0\\)").findAll(src).count() >= 3,
-        )
-        assertTrue(
-            "模态顶栏的画布必须不透明：否则会与下面那条页面顶栏的文字叠影",
-            src.contains(".background(MaterialTheme.colorScheme.background)"),
+            "带子槽里的顶栏不得再吃一遍状态栏 inset：两处调用（tab 分支、全部会话页带子）" +
+                "都画在已经让过状态栏的带子里，`windowInsets` 必须归零（漏一处就双重让位）",
+            Regex("windowInsets = WindowInsets\\(0, 0, 0, 0\\)").findAll(src).count() == 2,
         )
     }
 
@@ -2151,5 +2311,76 @@ class HomeShellWiringTest {
             library.contains("LinearProgressIndicator(") || history.contains("LinearProgressIndicator("),
         )
     }
-}
 
+    /**
+     * 底栏要跟「盖住它的那一页」**同一条进度**显隐（用户 2026-11-11 拍板：二级页不显示 dock）。
+     *
+     * 编译器管不到的三件：①底栏画在根层、页面画在它下面 —— 谁都没义务把它藏起来，于是二级页开着
+     * 底栏照样浮在上面；②显隐如果用布尔量 + 自己的 180ms 补间，页面还没退完底栏就先弹回来（错拍）；
+     * ③进度挪回 `SettingsScreen` 内部 remember，`HomeScreen` 就只能靠布尔量猜。
+     * 行为面（像素 + 触摸）由 `DockFollowsFullScreenPagesTest` 判，这里只钉接线。
+     */
+    /**
+     * 二级页把底栏藏起来之后，设置页不许再留一份底栏高度。
+     *
+     * 挡的是 2026-11-13 那一版：`dockBlocked` 已经把停靠槽与首页两处 inset 一起收了，
+     * 但设置页的 `contentBottomInset` 仍是宿主里写死的「玻璃档 96dp / 停靠档 80dp」，
+     * 于是子页滑到底还剩整条栏高的空白（真机录屏实测页尾空 92dp）。
+     */
+    @Test
+    fun theSettingsSubPageStopsReservingTheDockHeight() {
+        assertTrue(
+            "设置页的底部内边距要跟着 `settingsSubPageOpen` 一起收",
+            main.contains("contentBottomInset = if (settingsSubPageOpen) {"),
+        )
+    }
+
+    @Test
+    fun theDockHidesWithThePageThatCoversIt() {
+        val homeCode = stripComments(home)
+        val settingsCode = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
+        )
+        val mainCode = stripComments(main)
+
+        assertTrue("底栏必须读页面的离场进度（绘制期）", homeCode.contains("progressForSibling()"))
+        assertTrue(
+            "四个覆盖页 + 设置二级页都要参与；设置**首页**不参与（它是底栏目的地）",
+            homeCode.contains("settingsSubPageHost, sessionsHost, favoriteFolderHost, folderScopeHost"),
+        )
+        assertTrue("取最小进度：任一页就位就隐藏", homeCode.contains("minOf { it.progressForSibling() }"))
+        assertEquals(
+            "停靠档与胶囊档必须都套 DockLayer（漏一处就有一个档位不隐藏）",
+            2,
+            Regex("DockLayer\\(blocked = dockBlocked, progress = dockProgress\\)").findAll(homeCode).count(),
+        )
+        assertTrue("宿主必须把二级页状态传进首页", mainCode.contains("settingsSubPageHost = settingsSubPageHost"))
+        assertTrue("宿主必须把同一个状态传给设置页", mainCode.contains("subPageHost = settingsSubPageHost"))
+        assertTrue(
+            "设置页的 subPageHost 不可给默认值（漏传必须编译失败）",
+            settingsCode.contains("subPageHost: com.guanlan.compare.navigation.PredictivePageBackHostState,"),
+        )
+        assertFalse(
+            "设置页不许再自己 remember 这个状态（那样底栏读不到）",
+            settingsCode.contains("rememberPredictivePageBackHostState()"),
+        )
+    }
+
+    /**
+     * 外观页的**首组**不吃 `AppearanceGroupGap`（用户 2026-11-11 报障「标题下面空太大」）。
+     *
+     * 其它五个子页的首块是卡片（外层 8dp + 段内 12dp），外观页首块是组标题（没有卡片内边距）——
+     * 若再叠 20dp 组间距，首行墨迹就比别的子页低一段（出图实测 194px vs 178px）。
+     */
+    @Test
+    fun theAppearancePageStartsWithNoGroupGap() {
+        val settingsCode = stripComments(
+            File("src/main/java/com/guanlan/compare/ui/theme/SettingsDialog.kt").readText(),
+        )
+        assertTrue(
+            "首组要显式跳过组间距",
+            settingsCode.contains("padding(top = if (firstInPage) 0.dp else AppearanceGroupGap)"),
+        )
+        assertTrue("第一组调用点要传 firstInPage = true", settingsCode.contains("firstInPage = true"))
+    }
+}

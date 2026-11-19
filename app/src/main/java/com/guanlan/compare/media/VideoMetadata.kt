@@ -93,6 +93,20 @@ object VideoMetadataReader {
                     extractor.setDataSource(context, uri, null)
                 }
                 val formats = (0 until extractor.trackCount).map { extractor.getTrackFormat(it) }
+                // B0.5（2026-11-16 用户报「番剧字幕白字黑底、颜色被覆盖」）：逐轨打 mime 与
+                // 初始化数据（csd）长度，回答「这支文件有没有字幕轨、是不是 text/ssa」——
+                // 字幕取证必须落在对的文件上（4K 那支 tracks=2 本来就只有视频+音频）。
+                RuntimeLog.log(
+                    "meta:tracks seg=${uri.lastPathSegment} " +
+                        formats.indices.joinToString(" ") { i ->
+                            val f = formats[i]
+                            val csd = listOf("csd-0", "csd-1").sumOf { key ->
+                                runCatching { f.getByteBuffer(key)?.remaining() }.getOrNull() ?: 0
+                            }
+                            "[${i}] mime=${f.getString(MediaFormat.KEY_MIME)} csd=$csd"
+                        } +
+                        " source=$source",
+                )
                 val format = formats.firstOrNull {
                     it.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
                 }
@@ -100,8 +114,7 @@ object VideoMetadataReader {
                     // 有轨道但没有视频轨：纯音频，或容器里的编码系统识别不出来
                     RuntimeLog.log(
                         "meta:novideo seg=${uri.lastPathSegment} tracks=${formats.size} source=$source",
-                    )
-                    // 系统解析器认不出视频轨时，自己到 TS 的 PMT 里找杜比视界信令。
+                    )                    // 系统解析器认不出视频轨时，自己到 TS 的 PMT 里找杜比视界信令。
                     // 杜比视界在 TS 里只写在 PMT 描述符（0xB0 DOVI Video Stream Descriptor，
                     // 或 0x05 registration + "DOVI"），而 Android 的 MediaExtractor 与
                     // media3 的 TsExtractor 都不解析它们 —— 结果是 DV 被当成普通 HEVC：

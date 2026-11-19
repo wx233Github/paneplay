@@ -21,8 +21,10 @@ import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.media.thumb.ThumbnailDiskCache
 import com.guanlan.compare.media.thumb.ThumbnailFailureGuard
 import com.guanlan.compare.media.thumb.ThumbnailFrameSelection
+import com.guanlan.compare.media.thumb.ThumbnailFramePolicy
 import com.guanlan.compare.media.thumb.ThumbnailProtocol
 import com.guanlan.compare.media.thumb.ThumbnailService
+import io.github.anilbeesetti.nextlib.mediainfo.MediaInfoBuilder
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -33,8 +35,10 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * 1. 磁盘缓存（[ThumbnailDiskCache]）：跨进程重启复用，命中即返回 —— 解决「每次进 app 都重新加载」；
  * 2. [readWithRetriever]：系统 `MediaMetadataRetriever`，快、覆盖大多数容器；
- * 3. [readWithThumbnailProcess]：把抓帧交给 `:thumb` 独立进程（`ThumbnailService`）——
- *    MPEG-TS / 杜比视界这类 `MediaMetadataRetriever` 读不出视频轨的容器走这条。
+ * 3. [readWithMediaInfo]：nextlib FFmpeg 软解（`MediaInfo`），能解 10bit HEVC/AV1、MPEG-TS、
+ *    杜比视界这类 `MediaMetadataRetriever` 读不出视频轨的容器 —— 跑在**主进程**，比 `:thumb`
+ *    快且稳，还天然按「时长 × 比例」取帧（与分辨率无关）；
+ * 4. [readWithThumbnailProcess]：最后的兜底，把抓帧交给 `:thumb` 独立进程（`ThumbnailService`）。
  *
  * ## 取帧时间点不再固定在 0ms
  *
@@ -101,27 +105,30 @@ object VideoThumbnailReader {
         // 必须**显式拆开**写成两条语句，不能用 `?:` 串联后再埋点：`?:` 的右操作数只会在左
         // 为 null 时求值，那样这条边界埋点就跑到「抓帧之后」了，语义完全颠倒（它要证明的是
         // 「MMR 完整返回了」）。
-        val viaRetriever = when {
-            // MPEG-TS：系统解析器**必然**读不出元数据，而那次尝试实测要花约 2.2 秒扫描
-            // （真机读数 2026-09-24，见 [VideoContainerMime.isMpegTs]）。直接走 `:thumb`，
-            // 省掉这段必然白费的开销 —— 实测 TS 总耗时 6.9s → 约 4.7s。
+        // **首选档：FFmpeg(MediaInfo)**，对齐 Only Player 的读取顺序
+        // （磁盘 → 内嵌/系统封面 → MediaInfo(FFmpeg) → MMR 兜底）。10bit HEVC/AV1、MPEG-TS 用它按
+        // 「时长 × 比例」直接软解取帧，**不必先付 MMR 约 2.5s 的元数据探测开销**（用户 2026-11-18 报
+        // 「4K10bit 缩略图比 Only Player 慢太多」）。取不到时再退回 MMR。
+        val viaMediaInfo = readWithMediaInfo(context, uri)
+        val viaRetriever = if (viaMediaInfo == null) when {
+            // MPEG-TS：MMR 必然读不出元数据（实测约 2.2 秒白费），已知不可用容器也别重试。
+            // 走到这里说明 MediaInfo 也没取到，只能交给 :thumb 自然播放兜底。
             VideoContainerMime.isMpegTs(uri.lastPathSegment) -> {
                 CrashBreadcrumb.mark("thumb:mmr skipped (mpeg-ts) seg=${uri.lastPathSegment}")
                 null
             }
-            // 其余容器：之前已确认过 MMR 读不出元数据 → 别再花那 ~2.5 秒重试
             mmrUnusableUris.contains(uri.toString()) -> {
                 CrashBreadcrumb.mark("thumb:mmr skipped (known no-metadata) seg=${uri.lastPathSegment}")
                 null
             }
             else -> readWithRetriever(context, uri)
-        }
+        } else null
         // 边界埋点：这一行证明 `readWithRetriever` **完整返回了**。若某次报告的最后一行是
         // `thumb:mmr size=null x null` 而没有本行，说明崩在它内部（含 `use{}` 的 close）。
         CrashBreadcrumb.mark(
             "thumb:retriever returned ${viaRetriever != null} seg=${uri.lastPathSegment}",
         )
-        val bitmap = viaRetriever ?: readWithThumbnailProcess(context, uri)
+        val bitmap = viaMediaInfo ?: viaRetriever ?: readWithThumbnailProcess(context, uri)
         if (bitmap != null && fingerprint != null) {
             // MMR 路径出的图也落盘：它同样值得跨启动复用
             runCatching {
@@ -155,7 +162,19 @@ object VideoThumbnailReader {
                 mmrUnusableUris.add(uri.toString())
                 null
             } else {
-                retrieveBrightestFrame(retriever, width, height)
+                // 取「时长 × 50%」处那一帧（与分辨率无关，同片各分辨率出图一致）打头，
+                // 后接兜底扫描点做避黑自愈；时长未知时策略内部只给候选点扫描。
+                // 策略已写死（不再读设置），见 ThumbnailFramePolicy。
+                val durationMs = retriever
+                    .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull() ?: -1L
+                val policy = ThumbnailFramePolicy
+                retrieveBrightestFrame(
+                    retriever,
+                    width,
+                    height,
+                    policy.targetTimestampsMs(durationMs),
+                )
             }
         }
     }.getOrNull()
@@ -176,6 +195,8 @@ object VideoThumbnailReader {
         retriever: MediaMetadataRetriever,
         width: Int,
         height: Int,
+        /** 依次尝试的目标时间戳（ms）；由 [ThumbnailFramePolicy.targetTimestampsMs] 给出。 */
+        targetTimestampsMs: List<Long>,
     ): Bitmap? {
         val scale = minOf(1f, ThumbnailProtocol.TARGET_WIDTH.toFloat() / width)
         val outWidth = (width * scale).toInt().coerceAtLeast(1)
@@ -185,7 +206,7 @@ object VideoThumbnailReader {
         val frames = ArrayList<Bitmap>(8)
         val luminances = ArrayList<Int>(8)
         try {
-            for (timestampMs in listOf(0L) + ThumbnailFrameSelection.candidateTimestampsMs()) {
+            for (timestampMs in targetTimestampsMs) {
                 val frame = runCatching {
                     scaledFrame(
                         retriever,
@@ -261,6 +282,79 @@ object VideoThumbnailReader {
         getPixels(pixels, 0, width, 0, 0, width, height)
         pixels
     }.getOrDefault(IntArray(0))
+
+    /**
+     * FFmpeg(MediaInfo) 档：nextlib 的 FFmpeg 软解，读容器元数据 + 按任意时间戳取帧。
+     *
+     * 为什么需要（2026-11-18 用户报「4K 10bit 缩略图不显示、同片不同分辨率不一致、没有缓存」）：
+     * `MediaMetadataRetriever` 对 10bit HEVC/AV1、MPEG-TS、杜比视界**读不出视频轨元数据**
+     * （宽高为 null），只能退回 `:thumb` 进程「自然播放 + 墙钟采样」兜底 —— 那套在 4K10bit 上
+     * 解码慢、6s 预算内越不过片头黑场，且不同分辨率解码速度不同 → 选中帧不同。FFmpeg 软解不受
+     * 硬件/分辨率限制，直接按「时长 × 比例」取帧，与分辨率无关，兑现「同片各分辨率缩略图一致」。
+     * 与 Only Player 的缩略图解码链（nextlib FFmpeg）同源。
+     *
+     * 只在前两级（磁盘缓存 / MMR）拿不到时才调用，正常视频不走这里，不拖慢列表。
+     */
+    private fun readWithMediaInfo(context: Context, uri: Uri): Bitmap? = runCatching {
+        val info = MediaInfoBuilder().from(context = context, uri = uri).build()
+            ?: return@runCatching null
+        try {
+            val durationMs = info.duration
+            val policy = ThumbnailFramePolicy
+            val timestamps = policy.targetTimestampsMs(durationMs)
+            val frames = ArrayList<Bitmap>(timestamps.size)
+            val luminances = ArrayList<Int>(timestamps.size)
+            try {
+                for (timestampMs in timestamps) {
+                    val raw = runCatching { info.getFrameAt(timestampMs * 1_000L) }.getOrNull() ?: continue
+                    val scaled = scaleForThumbnail(raw)
+                    if (scaled !== raw) runCatching { raw.recycle() }
+                    frames.add(scaled)
+                    luminances.add(ThumbnailFrameSelection.averageLuminance(scaled.toPixels()))
+                    // 短路：首个够亮的候选即收手（正常视频只解一帧）
+                    if (luminances.last() >= ThumbnailFrameSelection.BLACK_LUMINANCE_THRESHOLD) break
+                }
+            } catch (t: Throwable) {
+                CrashBreadcrumb.mark("thumb:mediainfo frames failed ${t.javaClass.simpleName}")
+            }
+            val index = ThumbnailFrameSelection.selectFrameIndex(luminances)
+            if (index < 0) {
+                CrashBreadcrumb.mark("thumb:mediainfo no frame seg=${uri.lastPathSegment}")
+                return@runCatching null
+            }
+            CrashBreadcrumb.mark(
+                "thumb:mediainfo picked=$index/${luminances.size} " +
+                    "t=${timestamps[index]}ms lum=${luminances[index]} seg=${uri.lastPathSegment}",
+            )
+            val chosen = frames[index]
+            frames.forEachIndexed { i, b -> if (i != index) runCatching { b.recycle() } }
+            chosen
+        } finally {
+            runCatching { info.release() }
+        }
+    }.getOrNull()
+
+    /** 把 FFmpeg 取出的整帧缩到 [ThumbnailProtocol.TARGET_WIDTH]（只缩不放，与 MMR 档口径一致）。 */
+    private fun scaleForThumbnail(src: Bitmap): Bitmap {
+        // HARDWARE 位图不能 getPixels()/compress()，必须先落到 ARGB_8888 软件位图。FFmpeg 抽帧在 10bit
+        // 片会直接给 HARDWARE 帧，此时 `toPixels()` 抛异常、亮度按 0 计 → 整片被判黑（用户 2026-11-18 报
+        // 「4K 10bit 缩略图是黑的、1080/2k 正常」）。这是除了时间戳单位之外的第二个黑图成因。
+        val soft = if (src.config == Bitmap.Config.HARDWARE) {
+            runCatching { src.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return src
+        } else {
+            src
+        }
+        val w = soft.width
+        val h = soft.height
+        if (w <= 0 || h <= 0) return soft
+        if (w <= ThumbnailProtocol.TARGET_WIDTH) return soft
+        val scale = ThumbnailProtocol.TARGET_WIDTH.toFloat() / w
+        val outW = (w * scale).toInt().coerceAtLeast(1)
+        val outH = (h * scale).toInt().coerceAtLeast(1)
+        val scaled = runCatching { Bitmap.createScaledBitmap(soft, outW, outH, true) }.getOrDefault(soft)
+        if (soft !== src && scaled !== soft) runCatching { soft.recycle() }
+        return scaled
+    }
 
     /**
      * 绑定 `:thumb` 进程抓帧，回传 JPEG 文件路径，主进程解码。

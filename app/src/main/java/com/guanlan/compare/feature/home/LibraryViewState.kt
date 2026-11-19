@@ -33,17 +33,16 @@ enum class LibraryViewMode(val label: String) {
 }
 
 /**
- * 视频库的内容组织方式（**浏览模式**）。缺省**平铺**（进首页即可看到全部视频）。
+ * 视频库的内容组织方式（**浏览模式**）。缺省**视频**（进首页即可看到全部视频）。
  *
  * 与 [LibraryViewMode] **正交**：一个是「怎么分组」，一个是「排成列表还是网格」，
  * 文件夹内部照样能切列表/网格，故不合并成一个枚举（合并会让两态互相覆盖）。
  *
- * 标签刻意**不叫「视频」**（参考实现那三档是树形目录/文件夹/视频）：底栏那个 tab 已经叫「视频」，
- * 同一个屏幕里出现两个「视频」会让人分不清点哪个 —— 本仓在历史页已按同一理由把胶囊标签从
- * 「视频」改成「播放记录」。
+ * 三档沿用参考实现（Only Player）的命名：**视频 / 文件夹 / 树形目录**（用户 2026-11-17 要求对齐；
+ * 此前为避开与底栏「视频」tab 重名而叫「平铺」，现按用户口径改回「视频」）。
  */
 enum class LibraryContentMode(val label: String) {
-    FLAT("平铺"),
+    FLAT("视频"),
     FOLDER("文件夹"),
     FOLDER_TREE("树形目录"),
     ;
@@ -202,12 +201,19 @@ class LibraryUiPreferences(private val preferences: SharedPreferences) {
     }
 
     /**
-     * 「隐藏文件/目录」开关（`.` 开头的目录与文件）。**缺省关**（用户 2026-10-05 拍板）。
+     * 是否**索引隐藏项**（`.` 开头的目录与文件）。**缺省 true = 默认显示**。
      *
-     * 关掉时列表只剩系统媒体库视图里的可见项，零额外查询开销；打开后追加查
+     * 2026-11-17 用户反转了这条语义：界面上的开关现在叫「隐藏文件/目录」，**打开 = 隐藏**
+     * （`checked = !indexHidden`）。数据层保留「是否索引」这一正向含义，界面层负责取反 ——
+     * 查询与扫描全程按「要不要包含」判，不必在每一处都做一次反义推理。
+     *
+     * 为 false 时列表只剩系统媒体库视图里的可见项，零额外查询开销；为 true 时追加查
      * `MediaStore.Files` 的隐藏行，并让文件系统扫描下钻点目录（见 `VideoLibraryQuery`）。
+     *
+     * 键名带 `_v2`：旧键存的是**反义**（true = 显示隐藏），直接复用会让「之前打开过显示隐藏的用户」
+     * 在新语义下变成「打开 = 隐藏」，与本次反转相悖。换键 = 所有用户统一落到新缺省。
      */
-    fun indexHidden(): Boolean = preferences.getBoolean(KEY_INDEX_HIDDEN, false)
+    fun indexHidden(): Boolean = preferences.getBoolean(KEY_INDEX_HIDDEN, true)
 
     fun setIndexHidden(value: Boolean) {
         preferences.edit().putBoolean(KEY_INDEX_HIDDEN, value).apply()
@@ -245,7 +251,12 @@ class LibraryUiPreferences(private val preferences: SharedPreferences) {
         const val KEY_SCOPE_INCLUDED = "library_scope_included"
         const val KEY_SCOPE_EXCLUDED = "library_scope_excluded"
 
-        const val KEY_INDEX_HIDDEN = "library_index_hidden"
+        /**
+         * 2026-11-17 语义反转（显式显示隐藏 → 默认显示、开关表示隐藏）后**换键**：
+         * 旧键 `library_index_hidden` 存的是反义值，复用会让老存档的表现与开关标签相反。
+         * 换键的代价是「老用户的选择回到新缺省」，这正是这次语义变更想要的结果。
+         */
+        const val KEY_INDEX_HIDDEN = "library_index_hidden_v2"
 
         /**
          * 2026-10-07 由单一键 `library_include_hidden` 拆成隐藏目录两条。

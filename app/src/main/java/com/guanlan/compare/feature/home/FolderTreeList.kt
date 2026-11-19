@@ -55,6 +55,15 @@ internal fun FolderTreeList(
     onToggleSelect: (LibraryVideo) -> Unit,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
+    /**
+     * 顶部让位量，见 `libraryContentPadding`。
+     *
+     * **三档口径一致**：列表、文件夹总览、树形都由调用方传同一个数（玻璃顶栏让位 + 顶部
+     * 覆盖式提示条高度）。故意不给默认值 —— 漏传就该编译失败，不许再静默让第二遍。
+     */
+    topInset: Dp,
+    /** 这一帧是折叠帧（整棵子树同时消失）：不挂 `Modifier.animateItem()`，否则逐行位移会把按锚点做的定位拉回去。 */
+    collapsingFrame: Boolean = false,
     /** 本次重查里**新增**的视频 URI（与列表/网格同一份，见 `VideoLibraryTab`）。 */
     newUris: Set<String>,
     /** 新增行高亮的进度（1 → 0）；在**绘制期**读。 */
@@ -65,13 +74,16 @@ internal fun FolderTreeList(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxWidth(),
-        contentPadding = libraryContentPadding(bottomInset),
+        contentPadding = libraryContentPadding(bottomInset, topInset = topInset),
     ) {
         items(rows.size, key = { index -> treeRowKey(rows[index]) }) { index ->
             // 展开/折叠是**有意的增删**，让位动画正是要看的东西 —— 与「拖拽重排只在拖动期间挂
             // animateItem」那条规则不冲突：那条挡的是"常驻导致首次测量/增删时多跑位移动画"，
             // 而这里增删本身就是被表达的对象。减动效时**整条不挂**（不许用空 spec 糊过去）。
-            val itemModifier = if (reducedMotion) Modifier else Modifier.animateItem()
+            val animatedModifier = if (reducedMotion) Modifier else Modifier.animateItem()
+            // 折叠那一帧例外：子树整体消失，逐行位移动画与「折叠前算好的锚点」争夺滚动位置，
+            // 观感是先跳一下再慢慢挪回去 —— 这一帧只认锚点，不挂动画。
+            val itemModifier = if (collapsingFrame) Modifier else animatedModifier
             when (val row = rows[index]) {
                 is TreeRow.Folder -> Box(itemModifier) {
                 TreeFolderRow(
@@ -105,6 +117,76 @@ internal fun FolderTreeList(
 private fun treeRowKey(row: TreeRow): String = when (row) {
     is TreeRow.Folder -> "dir:${row.node.path}"
     is TreeRow.Video -> "vid:${row.video.uri}"
+}
+
+/**
+ * 折叠/展开后的滚动锚点：`(新索引, 新偏移)`；`null` = 没有可用锚点（不该定位）。
+ *
+ * 为什么需要它：`rows` 一变，`LazyColumn` 只能按**索引**补偿滚动位置。折叠会把整棵子树
+ * 从列表里删掉，原先在视口顶部的第 5 行变成第 1 行，列表于是整体上移 —— 箭头像是被
+ * 「往下推」了。这里改成按 **key** 把「视口顶部那一行」的物理位置钉住。
+ *
+ * 锚点取**视口内第一个在新列表里仍然存在的行**（`visibleIndexes` 按索引升序，即自上而下）：
+ * 折叠掉的几行根本没有新位置，`first { }` 在这种输入上会抛 `NoSuchElementException`，
+ * 而「锚到一个并不在视口里的行」等于没锚。
+ *
+ * @param oldRows 变更前的可见行（`LibraryFolderTree.visibleRows` 的结果）
+ * @param newRows 变更后的可见行
+ * @param visibleIndexes 变更前视口内各行的索引（`LazyListState.layoutInfo.visibleItemsInfo.map { it.index }`）
+ * @param firstVisibleIndex 变更前的 `LazyListState.firstVisibleItemIndex`
+ * @param firstVisibleScrollOffset 变更前的 `LazyListState.firstVisibleItemScrollOffset`
+ */
+internal fun treeScrollAnchor(
+    oldRows: List<TreeRow>,
+    newRows: List<TreeRow>,
+    visibleIndexes: List<Int>,
+    firstVisibleIndex: Int,
+    firstVisibleScrollOffset: Int,
+): Pair<Int, Int>? {
+    if (newRows.isEmpty()) return null
+    val newIndexByKey = HashMap<String, Int>(newRows.size)
+    newRows.forEachIndexed { index, row -> newIndexByKey[treeRowKey(row)] = index }
+    val anchorOldIndex = visibleIndexes.firstOrNull { index ->
+        oldRows.getOrNull(index)?.let { treeRowKey(it) in newIndexByKey } == true
+    } ?: return null
+    val newIndex = newIndexByKey.getValue(treeRowKey(oldRows[anchorOldIndex]))
+    // 锚点换了行 → 原偏移不再与它同参照，归零；同一行则原样保留（行高没变的常态）。
+    val offset = if (anchorOldIndex == firstVisibleIndex) firstVisibleScrollOffset else 0
+    return newIndex to offset
+}
+
+/**
+ * 「锚定被点击的目录行」的滚动锚点：`(新索引, 新偏移)`；`null` = 该目录不在视口里（退回 [treeScrollAnchor]）。
+ *
+ * 为什么不用 [treeScrollAnchor]：它锚的是「视口顶部仍在的那一行」。当被点目录的子目录正好占住视口
+ * 顶部时（折叠/展开时顶部那一行是它的子孙），`treeScrollAnchor` 会锚到一个更靠下的存活行、并把偏移
+ * 归零 —— 于是整表跳到那一行贴顶，用户看到的就是「打开/收起时位置偏了一下」。
+ * 这里改成锚**被点的那一行目录**本身：它在新旧 rows 里的 key 不变、索引也不变（子树增删都在它下面），
+ * 于是把它按「当前视口内所在像素位置」重新钉住，位置完全不动。
+ *
+ * `LazyListItemInfo.offset` 是该行顶部相对视口起点（可正可负）的像素；`requestScrollToItem` 的
+ * `scrollOffset` 语义是「行顶部在视口起点上方多少像素」= `-offset`。首行时 `offset` 为负、
+ * `scrollOffset = firstVisibleItemScrollOffset` 与该换算一致。
+ */
+internal fun treeFolderAnchor(
+    oldRows: List<TreeRow>,
+    newRows: List<TreeRow>,
+    folderPath: String,
+    /**
+     * 变更前该目录行在视口内的顶部像素偏移（`LazyListItemInfo.offset`，可为负）；不在视口内返回 null。
+     *
+     * 用回调而非 `List<LazyListItemInfo>`：真实调用方从 `layoutInfo.visibleItemsInfo` 里查，
+     * 单测直接给纯整数，不必构造 Compose 内部的 `LazyListItemInfo`。
+     */
+    visibleOffsetOf: (oldIndex: Int) -> Int?,
+): Pair<Int, Int>? {
+    val folderKey = "dir:$folderPath"
+    val oldIndex = oldRows.indexOfFirst { treeRowKey(it) == folderKey }
+    if (oldIndex < 0) return null
+    val newIndex = newRows.indexOfFirst { treeRowKey(it) == folderKey }
+    if (newIndex < 0) return null
+    val offset = visibleOffsetOf(oldIndex) ?: return null
+    return newIndex to -offset
 }
 
 /** 一行文件夹：缩进 + 展开箭头 + 目录图标 + 名称 + 含子孙的条数。 */

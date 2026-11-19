@@ -83,6 +83,11 @@ class LibraryBackNavigationTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
+                        topBarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.DEFAULT,
+                        topBarTuning = com.guanlan.compare.ui.glass.TopBarGlassTuning.Default,
+                        onTopBarTuningChange = {},
+                        settingsSubPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState(),
+                        settingsSubPageOpen = false,
                         folderScope = null,
                         onDismissFolderScope = {},
                         sessions = listOf(
@@ -234,13 +239,15 @@ class LibraryBackNavigationTest {
 
 
     /**
-     * 收藏夹**切底栏再切回来还在那一层**（真机 2026-10-31 报「子目录时切到底栏其他项再切回收藏变空白」）。
+     * 收藏夹进到夹里时**没有底栏**，按返回回到根级后底栏回来、列表不空白。
      *
-     * 为什么必须行为判：缺陷形态是「层级存了、那一层却画成透明」——源码上看不出，只有真点一遍
-     * 才能发现画面是白的。断言三条：切回来仍有顶栏标题、仍有「返回上一级」、夹内那条视频还在。
+     * 判据来源：①用户 2026-11-11 拍板「二级页不显示 dock」（夹内页属于四类二级页之一）；
+     * ②真机 2026-10-31 报「子目录时切到底栏其他项再切回收藏变空白」—— 层级存了、那一层却
+     * 画成透明，源码上看不出，只有真点一遍才暴露。底栏隐掉之后「切底栏再切回」这条通路不存在了，
+     * 等价通路变成「按返回离场再回来」（同一份层级状态）。
      */
     @Test
-    fun favoritesFolderSurvivesATabRoundTrip() {
+    fun favoritesFolderHidesTheDockAndSurvivesTheWayBack() {
         showHome(
             favorites = listOf(
                 testFavoriteItem(id = 1, title = "动画", kind = FavoriteKind.FOLDER),
@@ -261,17 +268,21 @@ class LibraryBackNavigationTest {
             1,
             composeRule.onAllNodesWithContentDescription("返回").fetchSemanticsNodes().size,
         )
+        assertEquals(
+            "夹内是二级页：底栏必须隐藏（否则它盖在内容上、还吃掉那一条的点击）",
+            0,
+            composeRule.onAllNodesWithText("历史").fetchSemanticsNodes().size,
+        )
 
-        composeRule.onNodeWithText("视频").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("收藏").performClick()
+        pressSystemBack()
         composeRule.waitForIdle()
 
         assertEquals(
-            "切底栏项=离开这一页（与设置页/全部会话一致），回到收藏根级",
+            "返回后回到收藏根级",
             0,
             composeRule.onAllNodesWithContentDescription("返回").fetchSemanticsNodes().size,
         )
+        assertEquals("回到根级底栏要回来", 1, composeRule.onAllNodesWithText("历史").fetchSemanticsNodes().size)
         assertEquals(
             "根级必须真的画出列表 —— 不能是「有标题、内容一片空白」（真机 2026-10-31 报障）",
             1,

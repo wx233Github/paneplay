@@ -24,6 +24,73 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class VideoLibraryQueryTest {
 
+    /**
+     * 回收站/写入中的行必须被查询层过滤掉：`.trashed-` 由文件系统扫描层跳过，而 MediaStore 里的
+     * IS_TRASHED / IS_PENDING 行需要 selection 显式排除，否则「删掉的视频还会留在库里」。
+     */
+    @Test
+    fun visibleAndHiddenQueriesExcludeTrashedAndPendingRows() {
+        val src = stripComments(
+            File("src/main/java/com/guanlan/compare/media/library/VideoLibraryQuery.kt").readText(),
+        )
+        assertTrue("可见集必须走 trashAndPendingSelection()", src.contains("selection = trashAndPendingSelection()"))
+        val occurrences = src.split("trashAndPendingSelection()").size - 1
+        assertTrue("可见集与隐藏集都要拼它（至少两处调用）", occurrences >= 2)
+        assertTrue("R 起过滤 IS_TRASHED", src.contains("MediaStore.MediaColumns.IS_TRASHED"))
+        assertTrue("过滤 IS_PENDING", src.contains("MediaStore.MediaColumns.IS_PENDING"))
+    }
+
+    /** 回收站残留判定：`.trashed-`/`.pending-` 文件名，或位于 `.MediaTrash` 等目录。 */
+    @Test
+    fun trashArtifactsAreRecognised() {
+        assertTrue(
+            VideoLibraryQuery.isTrashArtifact(
+                video(1L, "a.mp4", filePath = "/storage/emulated/0/Download/.trashed-17-a.mp4"),
+            ),
+        )
+        assertTrue(
+            VideoLibraryQuery.isTrashArtifact(
+                video(2L, "b.mp4", filePath = "/storage/emulated/0/.MediaTrash/b.mp4"),
+            ),
+        )
+        assertTrue(
+            VideoLibraryQuery.isTrashArtifact(
+                video(3L, ".pending-9-c.mp4", filePath = null),
+            ),
+        )
+        assertFalse(
+            VideoLibraryQuery.isTrashArtifact(
+                video(4L, "d.mp4", filePath = "/storage/emulated/0/Movies/d.mp4"),
+            ),
+        )
+    }
+
+    /** 查询层必须按「回收站判定 + 文件是否还在」清理陈旧行；存在性校验要挂在权限之下。 */
+    @Test
+    fun queryPrunesTrashAndGoneFilesBehindPermissionGate() {
+        val src = stripComments(
+            File("src/main/java/com/guanlan/compare/media/library/VideoLibraryQuery.kt").readText(),
+        )
+        assertTrue("必须按形态剔除回收站残留", src.contains("isTrashArtifact("))
+        assertTrue("必须校验文件仍在", src.contains("File(it).exists()"))
+        assertTrue(
+            "存在性校验必须挂在 AllFilesAccess 之下，否则无权限时会把整库误清空",
+            src.contains("AllFilesAccess.isGranted(context)"),
+        )
+    }
+
+    @Test
+    fun filesystemScanIsOptionalForFastRefresh() {
+        val src = stripComments(
+            File("src/main/java/com/guanlan/compare/media/library/VideoLibraryQuery.kt").readText(),
+        )
+        assertTrue("query 必须可关闭文件系统扫描（自动刷新快路径）", src.contains("includeFilesystemScan: Boolean = true"))
+        assertTrue(
+            "扫描要同时受开关与权限双重门控",
+            src.contains("includeFilesystemScan && AllFilesAccess.isGranted(context)"),
+        )
+    }
+
     // ── 排序 ────────────────────────────────────────────────────────────────
 
     @Test
@@ -155,19 +222,74 @@ class VideoLibraryQueryTest {
     // ── 文件夹归组与路径派生 ────────────────────────────────────────────────
 
     @Test
-    fun groupByFolderAggregatesCountAndNewestTimestamp() {
+    fun groupByFolderAggregatesCountNewestSizeAndDuration() {
         val videos = listOf(
-            video(id = 1, name = "a.mp4", folderPath = "Movies/sub", dateMs = 10L),
-            video(id = 2, name = "b.mp4", folderPath = "Movies/sub", dateMs = 30L),
-            video(id = 3, name = "c.mp4", folderPath = "Movies", dateMs = 20L),
+            video(id = 1, name = "a.mp4", folderPath = "Movies/sub", dateMs = 10L, size = 100L, duration = 1_000L),
+            video(id = 2, name = "b.mp4", folderPath = "Movies/sub", dateMs = 30L, size = 200L, duration = 2_000L),
+            video(id = 3, name = "c.mp4", folderPath = "Movies", dateMs = 20L, size = 400L, duration = 3_000L),
         )
 
-        val folders = VideoLibraryQuery.groupByFolder(videos)
+        // 按名字排，才能稳定地逐项比对（默认档是日期降序，见下一条门）
+        val folders = VideoLibraryQuery.groupByFolder(videos, VideoSort(VideoSortField.NAME, ascending = true))
 
-        // 文件夹名升序：Movies < sub（按 code point）
         assertEquals(listOf("Movies", "sub"), folders.map { it.name })
         assertEquals(listOf(1, 2), folders.map { it.videoCount })
         assertEquals(listOf(20L, 30L), folders.map { it.newestMs })
+        // 合计值：大小与时长都按组内求和（用户 2026-11-17 定「取合计值」）
+        assertEquals(listOf(400L, 300L), folders.map { it.totalSizeBytes })
+        assertEquals(listOf(3_000L, 3_000L), folders.map { it.totalDurationMs })
+    }
+
+    /**
+     * 文件夹总览必须**跟随用户选的排序档**。
+     *
+     * 真机报障（2026-11-17）：「文件夹模式的排序没效果」。根因是这里原先写死按名字升序，
+     * 把用户选的档整层覆盖 —— 这条门逐档断言，任一只剩「按名字」就会红。
+     */
+    @Test
+    fun groupByFolderFollowsTheChosenSortFieldAndDirection() {
+        val videos = listOf(
+            video(id = 1, name = "a.mp4", folderPath = "Small", dateMs = 10L, size = 100L, duration = 1_000L),
+            video(id = 2, name = "b.mp4", folderPath = "Big", dateMs = 90L, size = 900L, duration = 9_000L),
+            video(id = 3, name = "c.mp4", folderPath = "Mid", dateMs = 50L, size = 500L, duration = 5_000L),
+        )
+
+        fun order(field: VideoSortField, ascending: Boolean) =
+            VideoLibraryQuery.groupByFolder(videos, VideoSort(field, ascending)).map { it.name }
+
+        assertEquals("日期升序", listOf("Small", "Mid", "Big"), order(VideoSortField.DATE, ascending = true))
+        assertEquals("日期降序", listOf("Big", "Mid", "Small"), order(VideoSortField.DATE, ascending = false))
+        assertEquals("大小升序", listOf("Small", "Mid", "Big"), order(VideoSortField.SIZE, ascending = true))
+        assertEquals("大小降序", listOf("Big", "Mid", "Small"), order(VideoSortField.SIZE, ascending = false))
+        assertEquals("时长升序", listOf("Small", "Mid", "Big"), order(VideoSortField.DURATION, ascending = true))
+        assertEquals("时长降序", listOf("Big", "Mid", "Small"), order(VideoSortField.DURATION, ascending = false))
+        assertEquals("名字升序", listOf("Big", "Mid", "Small"), order(VideoSortField.NAME, ascending = true))
+        assertEquals("名字降序", listOf("Small", "Mid", "Big"), order(VideoSortField.NAME, ascending = false))
+        // 「位置」档对文件夹这一层没有意义，退化成名字序（不是原样不动）
+        assertEquals("位置档退化成名字升序", listOf("Big", "Mid", "Small"), order(VideoSortField.FOLDER, ascending = true))
+    }
+
+    /**
+     * 同值时必须用名字兜底：没有兜底键时，两个同大小/同日期的文件夹每次刷新都可能换位置
+     * （`groupBy` 的 Map 迭代顺序不保证稳定）。用户 2026-11-17 明确同意这条口径。
+     */
+    @Test
+    fun groupByFolderBreaksTiesByName() {
+        val videos = listOf(
+            video(id = 1, name = "a.mp4", folderPath = "Zeta", dateMs = 10L, size = 100L),
+            video(id = 2, name = "b.mp4", folderPath = "Alpha", dateMs = 10L, size = 100L),
+        )
+
+        assertEquals(
+            "大小相同时按名字升序兜底",
+            listOf("Alpha", "Zeta"),
+            VideoLibraryQuery.groupByFolder(videos, VideoSort(VideoSortField.SIZE, ascending = false)).map { it.name },
+        )
+        assertEquals(
+            "名字档本身是降序，故方向跟着走（兜底只在主键相等时才生效）",
+            listOf("Zeta", "Alpha"),
+            VideoLibraryQuery.groupByFolder(videos, VideoSort(VideoSortField.NAME, ascending = false)).map { it.name },
+        )
     }
 
     @Test
@@ -206,6 +328,40 @@ class VideoLibraryQueryTest {
         // 目录里含点号但段首不是点 → 不是隐藏（否则 "My.Movies" 会被整组误判）
         assertFalse(LibraryFolderPath.isHidden("My.Movies", "clip.mp4"))
         assertFalse(LibraryFolderPath.isHidden("Movies", "clip.mp4"))
+    }
+
+    /**
+     * `.ts` 家族必须按容器内容复核：伪装成 `.ts` 的文本被剔，真 TS 保留，非 TS 不看内容，无路径不可校验则保留。
+     */
+    @Test
+    fun tsFamilyIsVerifiedByContainerNotByExtension() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "tsverify-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val realTs = File(dir, "real.ts").apply {
+                val bytes = ByteArray(188 * 6)
+                for (i in 0 until 6) bytes[i * 188] = 0x47
+                writeBytes(bytes)
+            }
+            val fakeTs = File(dir, "vite.config.ts").apply { writeText("export default {}\n".repeat(20)) }
+            assertTrue(
+                "真 TS（包边界 0x47）应保留",
+                VideoLibraryQuery.looksLikeRealVideoContainer(video(1L, "real.ts", filePath = realTs.absolutePath)),
+            )
+            assertFalse(
+                "文本伪装 .ts 应被剔",
+                VideoLibraryQuery.looksLikeRealVideoContainer(video(2L, "vite.config.ts", filePath = fakeTs.absolutePath)),
+            )
+            assertTrue(
+                "非 TS 不看内容直接保留",
+                VideoLibraryQuery.looksLikeRealVideoContainer(video(3L, "a.mp4", filePath = "/nonexistent/a.mp4")),
+            )
+            assertTrue(
+                "无绝对路径无法校验 → 保留",
+                VideoLibraryQuery.looksLikeRealVideoContainer(video(4L, "x.ts", filePath = null)),
+            )
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     // ── 装置 ────────────────────────────────────────────────────────────────
@@ -304,6 +460,45 @@ class VideoLibraryQueryTest {
                 "可能取不到（判出空串 → 整批静默丢掉，真机就是「打开开关没作用」），" +
                 "而 selection 里的 `media_type=0` 本身已是扫描器打上的隐藏标记",
             source.contains("!LibraryFolderPath.isHidden("),
+        )
+    }
+
+    @Test
+    fun incrementalMergeReplacesChangedRowsAndDropsDeleted() {
+        val previous = listOf(
+            video(id = 1, name = "a.mp4", dateMs = 10, filePath = "/v/a.mp4"),
+            video(id = 2, name = "b.mp4", dateMs = 20, filePath = "/v/b.mp4"),
+            video(id = 3, name = "c.mp4", dateMs = 30, filePath = "/v/c.mp4"),
+        )
+        // 2 被改名/改写；3 被删除（不在 currentRows）；4 是新增
+        val current = listOf(
+            video(id = 2, name = "b-renamed.mp4", dateMs = 25, filePath = "/v/b.mp4"),
+            video(id = 4, name = "d.mp4", dateMs = 40, filePath = "/v/d.mp4"),
+        )
+        val merged = VideoLibraryQuery.applyChangedRows(previous, setOf(2L, 3L, 4L), current)
+        assertEquals(
+            "变更行替换、删除行移除、新增行加入",
+            listOf(1L, 2L, 4L),
+            merged.map { it.id }.sorted(),
+        )
+        assertEquals("b-renamed.mp4", merged.first { it.id == 2L }.displayName)
+        assertTrue("id=3 已删除必须消失", merged.none { it.id == 3L })
+    }
+
+    @Test
+    fun incrementalMergeDropsScannedTwinWhenStoreRowArrives() {
+        // y.mp4 之前只有文件系统扫描行（合成 id），现在 MediaStore 收录了同路径（新 id 31）→ 旧扫描行让位
+        val previous = listOf(
+            video(id = 7, name = "x.mp4", filePath = "/v/x.mp4"),
+            video(id = 9_000_000_00031L, name = "y.mp4", filePath = "/v/y.mp4"),
+        )
+        val current = listOf(video(id = 31, name = "y.mp4", filePath = "/v/y.mp4"))
+        val merged = VideoLibraryQuery.applyChangedRows(previous, setOf(31L), current)
+        assertEquals(listOf(7L, 31L), merged.map { it.id }.sorted())
+        assertEquals(
+            "同一路径只能留一行（MediaStore 行让扫描行让位）",
+            1,
+            merged.count { it.filePath == "/v/y.mp4" },
         )
     }
 }

@@ -44,8 +44,9 @@ class LibraryUiPreferencesTest {
         assertEquals(LibraryViewMode.LIST, sut.viewMode())
         assertEquals(LibraryContentMode.FLAT, sut.contentMode())
         assertEquals(VideoSort.DEFAULT, sut.sort())
-        // 「隐藏文件/目录」缺省关（用户 2026-10-05 拍板）
-        assertFalse(sut.indexHidden())
+        // 「隐藏文件/目录」缺省 = **显示隐藏项**（用户 2026-11-17 反转语义：
+        // 界面开关叫「隐藏文件/目录」，打开才是隐藏，故数据层缺省为 true = 包含）
+        assertTrue(sut.indexHidden())
         // 「忽略 .nomedia」缺省关 —— 注意它的含义是**默认不忽略**（对齐 only_player）
         assertFalse(sut.ignoreNoMedia())
     }
@@ -55,7 +56,8 @@ class LibraryUiPreferencesTest {
         sut.setViewMode(LibraryViewMode.GRID)
         sut.setContentMode(LibraryContentMode.FOLDER)
         sut.setSort(VideoSort(VideoSortField.NAME, ascending = true))
-        sut.setIndexHidden(true)
+        // 往**非缺省**方向写一次，才能证明往返真的走了读写而不是「读到的正好是缺省」
+        sut.setIndexHidden(false)
         sut.setIgnoreNoMedia(true)
 
         val reloaded = LibraryUiPreferences(preferences)
@@ -63,7 +65,7 @@ class LibraryUiPreferencesTest {
         assertEquals(LibraryViewMode.GRID, reloaded.viewMode())
         assertEquals(LibraryContentMode.FOLDER, reloaded.contentMode())
         assertEquals(VideoSort(VideoSortField.NAME, ascending = true), reloaded.sort())
-        assertTrue(reloaded.indexHidden())
+        assertFalse(reloaded.indexHidden())
         assertTrue(reloaded.ignoreNoMedia())
     }
 
@@ -88,12 +90,13 @@ class LibraryUiPreferencesTest {
         assertEquals("library_sort_ascending", LibraryUiPreferences.KEY_SORT_ASCENDING)
         assertEquals("library_folder_view_mode", LibraryUiPreferences.KEY_FOLDER_VIEW_MODE)
         assertEquals("library_display_fields", LibraryUiPreferences.KEY_DISPLAY_FIELDS)
-        assertEquals("library_index_hidden", LibraryUiPreferences.KEY_INDEX_HIDDEN)
+        // 2026-11-17 语义反转时**有意换键**：旧键存的是反义值，复用会让老存档的表现与开关标签相反
+        assertEquals("library_index_hidden_v2", LibraryUiPreferences.KEY_INDEX_HIDDEN)
         assertEquals("library_ignore_nomedia", LibraryUiPreferences.KEY_IGNORE_NOMEDIA)
     }
 
     /**
-     * 两个开关是**彼此独立**的轴：合成一条时用户没法表达「只忽略 .nomedia、但仍不索引点目录」。
+     * 两个开关是**彼此独立**的轴：合成一条时用户没法表达「只忽略 .nomedia、但仍显示点目录」。
      *
      * 这条同时挡「把 `ignoreNoMedia` 写成 `indexHidden` 的别名」这种回退 —— 那种写法编译通过、
      * 界面上两个开关还会联动，只有这条门能判出来。
@@ -102,11 +105,11 @@ class LibraryUiPreferencesTest {
     fun theTwoHiddenFolderSwitchesAreIndependentAxes() {
         sut.setIgnoreNoMedia(true)
         assertTrue("只开「忽略 .nomedia」后它自己为真", sut.ignoreNoMedia())
-        assertFalse("它不得顺手把「隐藏文件/目录」也打开（两个轴独立）", sut.indexHidden())
+        assertTrue("它不得顺手改「隐藏文件/目录」（两个轴独立，缺省仍是包含隐藏项）", sut.indexHidden())
 
-        sut.setIndexHidden(true)
+        sut.setIndexHidden(false)
         sut.setIgnoreNoMedia(false)
-        assertTrue("关掉 .nomedia 那个不得影响点目录这个", sut.indexHidden())
+        assertFalse("关掉 .nomedia 那个不得影响点目录这个", sut.indexHidden())
         assertFalse(sut.ignoreNoMedia())
     }
 

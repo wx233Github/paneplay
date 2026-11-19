@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +45,7 @@ import com.guanlan.compare.media.library.LibraryThumbnailCache
 import com.guanlan.compare.media.library.loadVideoThumbnail
 import com.guanlan.compare.session.RecentVideo
 import com.guanlan.compare.session.SessionPresentation
+import com.guanlan.compare.session.favoriteKeyOf
 import com.guanlan.compare.ui.format.DisplayFormat
 import com.guanlan.compare.ui.AppDropdownMenu
 
@@ -60,6 +63,10 @@ internal fun HistoryVideoList(
     library: List<LibraryVideo>,
     onOpen: (RecentVideo) -> Unit,
     onRemove: (RecentVideo) -> Unit,
+    /** 已收藏视频的收藏身份集合（`favoriteKeyOf`）：把 ⋮ 里的「收藏」显示成「已收藏」。 */
+    favoriteKeys: Set<String>,
+    /** ⋮ 里点「收藏」：把该行的库视频加入收藏（宿主写盘）。 */
+    onFavorite: (LibraryVideo) -> Unit,
     /** 由 `HistoryTab` 持有：段切换器要靠它判「正在滑动」从而收起。 */
     listState: LazyListState,
     contentPadding: PaddingValues,
@@ -85,6 +92,8 @@ internal fun HistoryVideoList(
                 nowMs = nowMs,
                 onClick = { onOpen(video) },
                 onRemove = { onRemove(video) },
+                isFavorite = libraryByUri[video.uri]?.let { favoriteKeyOf(it) in favoriteKeys } ?: false,
+                onFavorite = libraryByUri[video.uri]?.let { lv -> { onFavorite(lv) } },
             )
         }
     }
@@ -151,6 +160,8 @@ private fun HistoryRow(
     nowMs: Long,
     onClick: () -> Unit,
     onRemove: () -> Unit,
+    isFavorite: Boolean,
+    onFavorite: (() -> Unit)?,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     // 与视频库**同一尺寸**（用户要求）：历史行的缩略图原来写死 72×40，比库页小一圈
@@ -211,6 +222,28 @@ private fun HistoryRow(
                 )
             }
             AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                // 收藏一条（用户 2026-11-17 要求）：已收藏则置灰显示「已收藏」，不能重复点。
+                if (onFavorite != null) {
+                    DropdownMenuItem(
+                        text = { Text(if (isFavorite) "已收藏" else "收藏") },
+                        leadingIcon = {
+                            Icon(
+                                if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                                contentDescription = null,
+                                tint = if (isFavorite) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        },
+                        enabled = !isFavorite,
+                        onClick = {
+                            menuExpanded = false
+                            onFavorite()
+                        },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("从历史中移除") },
                     onClick = {

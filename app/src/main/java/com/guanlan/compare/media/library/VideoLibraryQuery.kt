@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.media.VideoContainerMime
+import java.io.File
 
 /**
  * 视频库的排序**字段**。方向是独立的一维（[VideoSort.ascending]），两者组合成 [VideoSort]。
@@ -158,15 +159,17 @@ object VideoLibraryQuery {
      *
      * @param ignoreNoMedia 「忽略 .nomedia 目录」开关，**默认关 = 不忽略**（对齐 only_player 的
      *   `shouldIgnoreNoMediaFiles = false`）。
-     * @param indexHidden 「隐藏文件/目录」开关，**默认关**；只管 `.` 开头的目录与文件。
-     *   两者彼此独立，不共用一条开关（合成一条时用户没法「只忽略 .nomedia 但仍不索引点目录」）。
+     * @param indexHidden 是否**包含**隐藏项（`.` 开头的目录与文件），**默认 true = 默认显示**
+     *   （2026-11-17 用户反转语义：界面开关现在叫「隐藏文件/目录」，打开 = 隐藏 = 这里传 false）。
+     *   两者彼此独立，不共用一条开关（合成一条时用户没法「只忽略 .nomedia 但仍索引点目录」）。
      * @return 未排序的原始结果。**权限不足或查询失败时返回空表**，由调用方按
      *   [hasReadPermission] 区分「没授权」与「真的没有视频」，不要用空表反推权限态。
      */
     fun query(
         context: Context,
         ignoreNoMedia: Boolean = false,
-        indexHidden: Boolean = false,
+        indexHidden: Boolean = true,
+        includeFilesystemScan: Boolean = true,
     ): List<LibraryVideo> {
         if (!hasReadPermission(context)) return emptyList()
 
@@ -195,7 +198,7 @@ object VideoLibraryQuery {
         // 第二条取数路径：文件系统扫描。只有拿到「所有文件访问」才有效 —— 没这条权限时遍历卷根
         // 只会得到空目录，那时**不要把空结果当成「设备上没有视频」**（授权引导在库页那枚提示条上）。
         // 它补的是 MediaStore 结构上看不到的那些：隐藏目录里的、以及系统还没索引的（参考实现同款做法）。
-        val scanned = if (AllFilesAccess.isGranted(context)) {
+        val scanned = if (includeFilesystemScan && AllFilesAccess.isGranted(context)) {
             runCatching { VolumeScanner.scan(context, ignoreNoMedia, indexHidden) }
                 .onFailure { RuntimeLog.log("lib:scan-fail ex=${it.javaClass.simpleName} msg=${it.message}") }
                 .getOrDefault(emptyList())
@@ -204,12 +207,132 @@ object VideoLibraryQuery {
         }
         val combined = mergeFilesystem(merged, scanned)
 
+        // 第三道清理：回收站残留 / 被外部删除后 MediaStore 尚未重扫的陈旧行。
+        // 只有「所有文件访问」在手时才用 File.exists 校验（无该权限时裸 File.exists 会一律 false，
+        // 会把整库误清空，故必须按权限降级）。
+        val trashFree = combined.filterNot { isTrashArtifact(it) }
+        val live = if (AllFilesAccess.isGranted(context)) {
+            trashFree.filter { row -> row.filePath?.let { File(it).exists() } ?: true }
+        } else {
+            trashFree
+        }
+        // 第四道：TS 家族按容器内容复核（扩展名不可信）。只有拿到「所有文件访问」才能读文件头，
+        // 否则保留（读不到不代表不是视频，不能误删真 TS）。
+        val verified = if (AllFilesAccess.isGranted(context)) {
+            live.filter { looksLikeRealVideoContainer(it) }
+        } else {
+            live
+        }
         RuntimeLog.log(
             "lib:query visible=${visible.size} hidden=${hidden.size} scanned=${scanned.size} " +
-                "merged=${combined.size} ignoreNoMedia=$ignoreNoMedia indexHidden=$indexHidden " +
+                "merged=${combined.size} live=${verified.size} dropped=${combined.size - verified.size} " +
+                "tsDropped=${live.size - verified.size} " +
+                "ignoreNoMedia=$ignoreNoMedia indexHidden=$indexHidden " +
                 "allFiles=${AllFilesAccess.isGranted(context)} cost=${System.currentTimeMillis() - startedAt}ms",
         )
-        return combined
+        return verified
+    }
+
+    /**
+     * 只重查**指定的若干个视频 ID**（增量刷新用）。
+     *
+     * 外部增删/改名时，ContentObserver 给的是变更行 URI，取 `_ID` 后只查这几行，
+     * 不再整表重查（对齐 only_player 的 `syncMediaStoreItem(id)`）。某个 ID 查不到 = 该行已被删除。
+     *
+     * 与 [query] 共用同一套过滤：回收站/写入中剔除、隐藏项容器后缀判定、文件存在性校验。
+     * @return 这些 ID 中**当前仍存在且合格**的行（删掉的不会出现在结果里）。
+     */
+    fun queryByIds(
+        context: Context,
+        ids: Collection<Long>,
+        indexHidden: Boolean = true,
+    ): List<LibraryVideo> {
+        if (ids.isEmpty() || !hasReadPermission(context)) return emptyList()
+        val idList = ids.distinct().filter { it > 0L }
+        if (idList.isEmpty()) return emptyList()
+        val placeholders = idList.joinToString(separator = ",") { "?" }
+        val args = idList.map { it.toString() }.toTypedArray()
+
+        val visible = runCatching {
+            readVideos(
+                context = context,
+                collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                selection = "(${trashAndPendingSelection()}) AND ${MediaStore.MediaColumns._ID} IN ($placeholders)",
+                selectionArgs = args,
+                requireHidden = false,
+            )
+        }.getOrDefault(emptyList())
+
+        val hidden = if (indexHidden) {
+            runCatching {
+                readVideos(
+                    context = context,
+                    collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                    selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE}=? AND (" +
+                        "${MediaStore.MediaColumns.MIME_TYPE} LIKE ? OR " +
+                        "${MediaStore.MediaColumns.MIME_TYPE} IS NULL) AND " +
+                        trashAndPendingSelection() + " AND " +
+                        "${MediaStore.MediaColumns._ID} IN ($placeholders)",
+                    selectionArgs = arrayOf(
+                        MediaStore.Files.FileColumns.MEDIA_TYPE_NONE.toString(),
+                        "video/%",
+                    ) + args,
+                    requireHidden = true,
+                ).filter { VideoContainerMime.fromFileName(it.displayName) != null }
+            }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+
+        val merged = if (hidden.isEmpty()) {
+            visible
+        } else {
+            val visibleIds = visible.mapTo(HashSet()) { it.id }
+            visible + hidden.filterNot { it.id in visibleIds }
+        }
+        val trashFree = merged.filterNot { isTrashArtifact(it) }
+        val live = if (AllFilesAccess.isGranted(context)) {
+            trashFree.filter { row -> row.filePath?.let { File(it).exists() } ?: true }
+        } else {
+            trashFree
+        }
+        // 与 query() 同一道 TS 家族内容复核（增量刷新也必须剔掉伪装 .ts）。
+        val verified = if (AllFilesAccess.isGranted(context)) {
+            live.filter { looksLikeRealVideoContainer(it) }
+        } else {
+            live
+        }
+        RuntimeLog.log("lib:queryByIds ids=${idList.size} visible=${visible.size} hidden=${hidden.size} live=${verified.size}")
+        return verified
+    }
+
+    /**
+     * 是否回收站/写入残留：文件名以 `.trashed-`/`.pending-` 开头，或位于 `.MediaTrash`/`.Trash`/`.recycle` 目录。
+     * 这类文件扩展名仍是视频、文件也还在，靠 [File.exists] 判不出来，必须按形态判掉。
+     */
+    internal fun isTrashArtifact(video: LibraryVideo): Boolean {
+        val path = video.filePath
+        val name = path?.substringAfterLast('/') ?: video.displayName
+        if (name.startsWith(".trashed-") || name.startsWith(".pending-")) return true
+        if (path != null) {
+            for (marker in listOf("/.MediaTrash/", "/.Trash/", "/.recycle/")) {
+                if (path.contains(marker)) return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * `.ts/.m2ts/.mts` 只看扩展名会把 TypeScript 源码/文本误当视频（用户 2026-11-19 再报「还是能扫描到 ts」）。
+     * MediaStore 隐藏项那一路（`Files` + `media_type=0`）也按扩展名收录，文件系统扫描同理，故在这里统一按
+     * **容器内容**复核：TS 家族必须前几个包边界都是 0x47 才保留。
+     * 无绝对路径、或读不到文件（权限不足）时无法校验，此时**宁可保留**，不能因为读不到就把真 TS 也删了。
+     */
+    internal fun looksLikeRealVideoContainer(video: LibraryVideo): Boolean {
+        val mime = VideoContainerMime.fromFileName(video.displayName) ?: return true
+        if (mime != VideoContainerMime.MPEG_TS) return true
+        val path = video.filePath ?: return true
+        return MpegTsSniffer.looksLikeMpegTs(File(path))
     }
 
     /**
@@ -231,6 +354,43 @@ object VideoLibraryQuery {
             (path != null && path in knownPaths) || nameKey(row) in knownNames
         }
         return mediaStoreRows + extra
+    }
+
+    /**
+     * 增量合并：把一次「按 ID 重查」的结果并进上一次的列表（纯函数，门可直接判）。
+     *
+     * - [changedIds] 对应的旧行先移除（它们要么被改写、要么已删除）；
+     * - 保留行里若有与 [currentRows]**同路径**的（之前来自文件系统扫描、现在被 MediaStore 收录），
+     *   让位给新行，避免同一文件出现两行；
+     * - 按 id、路径去重，[currentRows] 内部重复也只留第一条。
+     *
+     * 顺序不作保证（保留行在前、变更行在后）；列表页展示前会再 [sort]。
+     */
+    fun applyChangedRows(
+        previous: List<LibraryVideo>,
+        changedIds: Set<Long>,
+        currentRows: List<LibraryVideo>,
+    ): List<LibraryVideo> {
+        if (changedIds.isEmpty()) return previous
+        val foundPaths = currentRows.mapNotNullTo(HashSet()) { it.filePath }
+        val seenIds = HashSet<Long>(previous.size + currentRows.size)
+        val seenPaths = HashSet<String>()
+        val out = ArrayList<LibraryVideo>(previous.size + currentRows.size)
+        for (row in previous) {
+            if (row.id in changedIds) continue
+            val path = row.filePath
+            if (path != null && path in foundPaths) continue
+            if (!seenIds.add(row.id)) continue
+            if (path != null && !seenPaths.add(path)) continue
+            out += row
+        }
+        for (row in currentRows) {
+            if (!seenIds.add(row.id)) continue
+            val path = row.filePath
+            if (path != null && !seenPaths.add(path)) continue
+            out += row
+        }
+        return out
     }
 
     /** `_data` 缺失时的兜底去重键：同名同体积。 */
@@ -372,28 +532,88 @@ object VideoLibraryQuery {
         }
     }
 
-    /** 按文件夹聚合，文件夹名升序。纯函数。 */
-    fun groupByFolder(videos: List<LibraryVideo>): List<LibraryFolder> =
-        videos.groupBy { it.folderPath }
+    /**
+     * 按文件夹聚合，**按 [sort] 档排序**。纯函数。
+     *
+     * 2026-11-17 用户报「文件夹模式的排序没效果」，根因是这里原先**写死**按名字升序：
+     * 用户选的档位在文件夹总览这一层被整层覆盖（文件夹内部那一层用的是已排好的 `sorted`，一直是对的）。
+     *
+     * 排序取**合计值**（用户 2026-11-17 定）：`totalSizeBytes` / `totalDurationMs`。
+     * 用组内代表值（最新那条、最大那条）排序的话，格子里的数字与顺序对不上，用户无法验证。
+     *
+     * 同值一律用**名字**兜底（用户明确同意）：文件夹不像视频有 `id` 可以补全序，
+     * 而 `groupBy` 的 Map 迭代顺序在不同 JVM/不同输入顺序下并不稳定 —— 没有兜底键时
+     * 「两个 100MB 的文件夹」每次刷新都可能换位置。
+     */
+    fun groupByFolder(videos: List<LibraryVideo>, sort: VideoSort = VideoSort.DEFAULT): List<LibraryFolder> {
+        val folders = videos.groupBy { it.folderPath }
             .map { (path, group) ->
                 LibraryFolder(
                     path = path,
                     name = LibraryFolderPath.nameOf(path),
                     videoCount = group.size,
                     newestMs = group.maxOf { it.dateModifiedMs },
+                    totalSizeBytes = group.sumOf { it.sizeBytes },
+                    totalDurationMs = group.sumOf { it.durationMs },
                 )
             }
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        // 显式标类型：`compareBy(comparator) { … }` 的 `T` 无处推断（没有声明类型时编译器报
+        // 「Cannot infer type for type parameter 'T'」）。
+        val byName: Comparator<LibraryFolder> = compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+        // 主键按档位取，方向由 `ascending` 定；`descending = !ascending` 与 [sort] 里视频那条同构。
+        val primary: Comparator<LibraryFolder> = when (sort.field) {
+            VideoSortField.DATE -> if (sort.ascending) {
+                compareBy { it.newestMs }
+            } else {
+                compareByDescending { it.newestMs }
+            }
+
+            // 名字档的方向也要跟 `ascending` 走（其余档位靠 compareBy/compareByDescending 表达方向，
+            // 名字这条是现成 comparator，方向得自己翻）。
+            VideoSortField.NAME -> if (sort.ascending) byName else byName.reversed()
+
+            VideoSortField.DURATION -> if (sort.ascending) {
+                compareBy { it.totalDurationMs }
+            } else {
+                compareByDescending { it.totalDurationMs }
+            }
+
+            VideoSortField.SIZE -> if (sort.ascending) {
+                compareBy { it.totalSizeBytes }
+            } else {
+                compareByDescending { it.totalSizeBytes }
+            }
+
+            // 「位置」档对文件夹这一层没有意义（每个文件夹自己就是一个位置）：退化成名字序，
+            // 与「按位置排视频」时组内文件名的相对顺序在观感上一致。
+            VideoSortField.FOLDER -> if (sort.ascending) byName else byName.reversed()
+        }
+        return folders.sortedWith(if (sort.field == VideoSortField.NAME) primary else primary.then(byName))
+    }
 
     // ── 以下碰 ContentResolver ────────────────────────────────────────────────
 
     private fun queryVisible(context: Context): List<LibraryVideo> = readVideos(
         context = context,
         collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-        selection = null,
+        selection = trashAndPendingSelection(),
         selectionArgs = null,
         requireHidden = false,
     )
+
+    /**
+     * Android 回收站（IS_TRASHED）与写入中（IS_PENDING）的行不算「库里的视频」：
+     * 用户删除后到系统彻底清理之间，这些行仍留在 MediaStore，不过滤就会一直显示（用户报
+     * 「树形目录不会清理不存在的视频」）。minSdk 29：IS_PENDING 自 Q 起有，IS_TRASHED 自 R 起有。
+     */
+    private fun trashAndPendingSelection(): String {
+        val parts = ArrayList<String>(2)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            parts += "${MediaStore.MediaColumns.IS_TRASHED}=0"
+        }
+        parts += "${MediaStore.MediaColumns.IS_PENDING}=0"
+        return parts.joinToString(" AND ")
+    }
 
     private fun queryHidden(context: Context): List<LibraryVideo> {
         val rows = readVideos(
@@ -406,7 +626,8 @@ object VideoLibraryQuery {
             // 放宽到 NULL 之后再在 Kotlin 侧按**容器后缀**过滤，避免把非视频的隐藏文件也收进来。
             selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE}=? AND (" +
                 "${MediaStore.MediaColumns.MIME_TYPE} LIKE ? OR " +
-                "${MediaStore.MediaColumns.MIME_TYPE} IS NULL)",
+                "${MediaStore.MediaColumns.MIME_TYPE} IS NULL) AND " +
+                trashAndPendingSelection(),
             selectionArgs = arrayOf(
                 MediaStore.Files.FileColumns.MEDIA_TYPE_NONE.toString(),
                 "video/%",

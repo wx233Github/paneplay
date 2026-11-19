@@ -13,6 +13,7 @@ import com.guanlan.compare.ui.theme.rememberReducedMotion
 import com.guanlan.compare.ui.theme.newRowFlash
 import com.guanlan.compare.ui.theme.rememberSkeletonHandoffFadeSpec
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -58,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -83,8 +85,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -96,6 +100,7 @@ import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.media.library.LibraryVideo
 import com.guanlan.compare.navigation.PredictiveBackMotion
 import com.guanlan.compare.media.library.VideoLibraryQuery
+import com.guanlan.compare.media.library.VideoSort
 import com.guanlan.compare.media.library.loadLibraryThumbnail
 import com.guanlan.compare.media.library.loadLibraryFrameRate
 import com.guanlan.compare.ui.format.DisplayFormat
@@ -157,14 +162,18 @@ internal fun LibraryTopBarActions(
                 onClick = { overflowOpen = false; callbacks.onImport() },
             )
             // 两个开关**彼此独立**（2026-10-07 拆开）：合成一条时用户没法表达
-            //「只忽略 .nomedia、但仍不索引点目录」这一档。
+            //「只忽略 .nomedia、但仍隐藏点目录」这一档。
             // Switch 走 trailingIcon 的 M3 标准写法：onCheckedChange = null 让整行统一处理点击，
             // 否则开关本体与行会各接一份回调，点边缘与点开关行为不一致。
+            //
+            // 2026-11-17 用户反转语义：**默认显示**隐藏项，开关打开表示「隐藏」。
+            // 数据层的 `indexHidden` 仍保持正向含义（是否**包含**隐藏项），只在显示这一侧取反：
+            // `checked = !state.indexHidden`；点击一律翻转 `indexHidden`（两个方向都是翻转）。
             DropdownMenuItem(
                 text = { Text("隐藏文件/目录") },
                 onClick = { callbacks.onIndexHiddenChange(!state.indexHidden) },
                 trailingIcon = {
-                    Switch(checked = state.indexHidden, onCheckedChange = null)
+                    Switch(checked = !state.indexHidden, onCheckedChange = null)
                 },
             )
             DropdownMenuItem(
@@ -174,6 +183,18 @@ internal fun LibraryTopBarActions(
                     Switch(checked = state.ignoreNoMedia, onCheckedChange = null)
                 },
             )
+            // 「所有文件访问」的出口（2026-11-17 从已删的「查到 N 个隐藏视频」提示条迁到这里）。
+            //
+            // 它原来的位置是一条常驻提示条：没授权时永远显示「需要「所有文件访问」权限 + 去授权」。
+            // 用户要求去掉那条提示，但**权限引导本身不能丢** —— 隐藏目录里的视频只有拿到这条权限才
+            // 能被文件系统扫描看见（MediaStore 侧看不到），没有出口时开关看起来永远是坏的。
+            // 没有这条权限时才出现：已授权时它是一个点了没反应的菜单项。
+            if (!state.allFilesAccess) {
+                DropdownMenuItem(
+                    text = { Text("授予「所有文件访问」…") },
+                    onClick = { overflowOpen = false; callbacks.onRequestAllFilesAccess() },
+                )
+            }
         }
     }
 }
@@ -219,6 +240,13 @@ internal fun VideoLibraryTab(
      * 「子文件夹里播放完返回，退到顶级文件夹」（日志读数：清除时 mode 仍是 FOLDER）。
      */
     pageActive: Boolean = true,
+    /**
+     * 内容是否已滚离顶部（用真实滚动状态 canScrollBackward 实测），供宿主顶栏玻璃按实际位置显隐。
+     *
+     * 为什么单独上报：宿主里的像素累计只在**手指拖动**（NestedScroll onPreScroll）时更新，惯性甩动、
+     * 程序化滚动（自动定位）都不经过它，累计值会与实际滚动位置脱节 —— 快速上滑后带子偶尔闪没。
+     */
+    onScrolledFromTop: (Boolean) -> Unit = {},
 ) {
     var openedFolderPath by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -278,6 +306,15 @@ internal fun VideoLibraryTab(
     val overviewGridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
     val folderOverviewListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val folderOverviewGridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+
+    // 把「内容是否已滚离顶部」上报宿主：四台滚动容器任一能向后滚即算滚离。
+    // 用真实滚动状态而不是像素累计，惯性甩动/程序化滚动都能覆盖（修「快速上滑偶尔模糊消失」）。
+    LaunchedEffect(overviewListState, overviewGridState, folderOverviewListState, folderOverviewGridState) {
+        snapshotFlow {
+            overviewListState.canScrollBackward || overviewGridState.canScrollBackward ||
+                folderOverviewListState.canScrollBackward || folderOverviewGridState.canScrollBackward
+        }.distinctUntilChanged().collect { onScrolledFromTop(it) }
+    }
     // 文件夹**内容**按下钻路径分别托管（进 A 滚到中间 → 回总览 → 再进 A，位置还在）。
     // 托管器必须住在本页：放进 `FolderContent` 就是每次重建，等于没托管。
     val folderContentStates = rememberSaveableStateHolder()
@@ -438,6 +475,20 @@ internal fun VideoLibraryTab(
     var gridAtTop by remember { mutableStateOf(true) }
     // 我们自己发起的定位滚动不是"用户滚动"：期间既不改上面两个标记，也不消费高亮。
     var autoScrolling by remember { mutableStateOf(false) }
+    // 中段新增的「N 个新视频」胶囊专用：与行高亮（3 秒自动收起）解耦，独立保存待跳集合，
+    // 用户不点就不会自己消失。只有新的 addedUris 到来时覆盖。
+    var pendingNewUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 点胶囊跳过去之后，新增行仍需**保持高亮**（用户 2026-11-19 报「点胶囊把高亮取消掉了」）。
+    // 宿主在「按下」时就清掉 `state.addedUris`（触碰即消费的既有策略），胶囊点击本身也是一次按下；
+    // 故另存一份「刚跳过去的那批 URI」，与 `state.addedUris` 并集参与行着色，用户再滚动/按下或 3 秒后清掉。
+    var jumpedNewUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val newChipScope = rememberCoroutineScope()
+    LaunchedEffect(addedUris) {
+        if (addedUris.isNotEmpty()) {
+            pendingNewUris = addedUris
+            jumpedNewUris = emptySet()
+        }
+    }
     val currentAddedUris = rememberUpdatedState(addedUris)
     LaunchedEffect(overviewListState, overviewGridState) {
         launch {
@@ -450,6 +501,7 @@ internal fun VideoLibraryTab(
             }.collect { (scrolling, index, offset) ->
                 if (!scrolling || autoScrolling) return@collect
                 listAtTop = index == 0 && offset == 0
+                if (jumpedNewUris.isNotEmpty()) jumpedNewUris = emptySet()
                 if (currentAddedUris.value.isNotEmpty()) callbacks.onNewRowsShown()
             }
         }
@@ -463,6 +515,7 @@ internal fun VideoLibraryTab(
             }.collect { (scrolling, index, offset) ->
                 if (!scrolling || autoScrolling) return@collect
                 gridAtTop = index == 0 && offset == 0
+                if (jumpedNewUris.isNotEmpty()) jumpedNewUris = emptySet()
                 if (currentAddedUris.value.isNotEmpty()) callbacks.onNewRowsShown()
             }
         }
@@ -485,13 +538,11 @@ internal fun VideoLibraryTab(
         // 「刷新后新行只露下半截，得手动划上去」（15:53 / 20:24 两次录屏同一个形态）。
         val gridShowing = state.viewMode == LibraryViewMode.GRID
         val wasAtTop = if (gridShowing) gridAtTop else listAtTop
-        fun visibleIndexes(): List<Int> = if (gridShowing) {
-            overviewGridState.layoutInfo.visibleItemsInfo.map { it.index }
-        } else {
-            overviewListState.layoutInfo.visibleItemsInfo.map { it.index }
-        }
         repeat(2) { withFrameNanos { } }
-        if (wasAtTop || firstNew !in visibleIndexes()) {
+        // 自动滚动只在「用户本来就在顶部」时发生：此时新增行插在列表最前，对齐到它不打断浏览。
+        // 停在中段时**不抢位置** —— 后台同步进来的新视频会把用户的列表猛地拽走（用户 2026-11-19 问）。
+        // 中段新增改为顶部「N 个新视频」胶囊，点了才跳（见下方 pendingNewUris）。
+        if (wasAtTop) {
             autoScrolling = true
             try {
                 if (gridShowing) {
@@ -517,12 +568,16 @@ internal fun VideoLibraryTab(
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (event.type == PointerEventType.Press && currentAddedUris.value.isNotEmpty()) {
-                    callbacks.onNewRowsShown()
+                if (event.type == PointerEventType.Press) {
+                    if (currentAddedUris.value.isNotEmpty()) callbacks.onNewRowsShown()
+                    if (jumpedNewUris.isNotEmpty()) jumpedNewUris = emptySet()
                 }
             }
         }
     }
+
+    // 行着色用的「新增集合」：宿主信号（state.addedUris）＋ 胶囊跳转后保留的那批（jumpedNewUris）。
+    val effectiveNewUris = if (jumpedNewUris.isEmpty()) addedUris else addedUris + jumpedNewUris
 
     // 下拉刷新（用户 2026-11-02 拍板：去掉 ⋮ 里的「刷新」，改成在顶部往下拉、松手才刷、反向退回则取消）。
     // `gestureRefresh` 区分「用户手势触发的刷新」与「进入页面/授权回来时的自动重查」：
@@ -541,10 +596,34 @@ internal fun VideoLibraryTab(
             },
             modifier = Modifier.fillMaxSize(),
             state = pullState,
+            // 下拉刷新指示器默认贴在整页最顶（屏幕顶），会被 64dp 玻璃顶栏盖住 → 「刷新动画看不见」。
+            // 顶栏是覆盖层、不占布局高度，故把指示器整体下移一个顶栏高（含状态栏），落到带子下沿之下。
+            // 用 `Indicator`（不是 `IndicatorBox`）：`IndicatorBox` 需要自备 content，静止时仍会画出
+            // 一圈带投影的空容器（真机 2026-11-19 报「下拉刷新显示有问题」，列表中间悬着一个圆环）；
+            // `Indicator` 才是 PullToRefreshBox 的默认指示器，静止时隐藏、下拉时随距离滑出。
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = gestureRefresh && state.refreshing,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = LocalTopBarInset.current),
+                )
+            },
         ) {
-        // 顶部让出「部分授权」提示条的位置：列表/网格/文件夹总览都要能被它顶下去，
-        // 故三者一律挂在同一个 Column 里并各占 `weight(1f)` 拿剩余高度。
-        Column(
+        // 顶部提示条改成**覆盖层**：列表占满整页、从它和玻璃顶栏底下穿过去 —— 提示条把列表
+        // 顶下去时，列表的首行永远滚不到玻璃带下方，顶栏看起来像「模糊没生效」。
+        // 首行改由 `contentPadding.top` 让开这一条带（覆盖层高度自己不改布局）。
+        // 2026-11-17：隐藏项默认显示，「查到 N 个隐藏视频」那条读数已删（用户要求去掉）；
+        // 顶部提示条只剩「部分授权」这一条，「所有文件访问」的出口移到顶栏溢出菜单。
+        val hasTopBanner = state.partialAccess
+        val density = LocalDensity.current
+        // 提示条高度取实测值：文案会换行、字阶会放大，写死常量迟早对不上；
+        // 提示条不在场时不必清零，`hasTopBanner` 为假就不参与计算。
+        var bannerHeightPx by remember { mutableStateOf(0) }
+        val contentTopInset = LocalTopBarInset.current +
+            with(density) { if (hasTopBanner) bannerHeightPx.toDp() else 0.dp }
+        Box(
             Modifier
                 .fillMaxSize()
                 .then(dismissHighlightOnPress)
@@ -552,19 +631,6 @@ internal fun VideoLibraryTab(
                 // 刷新后的反馈走**行级高亮**（`newRowFlash`），不再动这一层 —— 整层淡就是用户报的「闪」。
                 .graphicsLayer { alpha = handoffAlpha.value },
         ) {
-            if (state.partialAccess) {
-                PartialAccessBanner(onRequestFull = callbacks.onRequestPermission)
-            }
-            // 开关打开时给一行读数：没有它，「查到 0 条」与「开关没接线」在界面上一模一样
-            if (state.indexHidden) {
-                HiddenIndexStatusLine(
-                    found = state.hiddenVideosFound,
-                    // 没拿到「所有文件访问」时隐藏目录**根本不可见**（MediaStore 侧看不到，扫描侧没权限），
-                    // 此时读数必然是 0，必须把「去授权」这个出口给出来，否则开关看起来永远是坏的
-                    needsAllFilesAccess = !state.allFilesAccess,
-                    onRequestAllFilesAccess = callbacks.onRequestAllFilesAccess,
-                )
-            }
             Crossfade(
                 targetState = state.contentMode,
                 animationSpec = rememberContentSwitchSpec(),
@@ -583,9 +649,10 @@ internal fun VideoLibraryTab(
                     listState = overviewListState,
                     gridState = overviewGridState,
                     bottomInset = bottomInset,
-                    modifier = Modifier.weight(1f),
+                    topInset = contentTopInset,
+                    modifier = Modifier.fillMaxSize(),
                 lastPlayedUri = lastPlayedUri,
-                    newUris = state.addedUris,
+                    newUris = effectiveNewUris,
                     newRowFlashAlpha = { NewRowFlashHoldProgress },
                 )
 
@@ -596,7 +663,7 @@ internal fun VideoLibraryTab(
                     // 总览才回来」（设置页二级页「首页层必须无条件渲染」是同一个坑）。
                     // 位移用 `graphicsLayer` 里的 `size.width`（图层自身宽度），不另存 paneSize：
                     // 存副本会在漏报/晚报时算成 0，这是本项目已经踩过一次的坑。
-                    Box(Modifier.weight(1f)) {
+                    Box(Modifier.fillMaxSize()) {
                         // 推入式（2026-10 用户反馈"不丝滑"后改）：**旧层不动**，只按进度压一层暗化。
                         // 旧做法是旧层也按视差位移 —— 两层都在动会让眼睛找不到"谁在动"，读起来像抖。
                         Box(Modifier.fillMaxSize()) {
@@ -612,6 +679,8 @@ internal fun VideoLibraryTab(
                                 listState = folderOverviewListState,
                                 gridState = folderOverviewGridState,
                                 bottomInset = bottomInset,
+                                topInset = contentTopInset,
+                                sort = state.sort,
                                 modifier = Modifier.fillMaxSize(),
                             )
                             // 暗化：新层压上来时旧层变暗，层次就出来了（旧层自己不动）
@@ -658,7 +727,7 @@ internal fun VideoLibraryTab(
                                     modifier = Modifier.fillMaxSize(),
                                     bottomInset = bottomInset,
                                     lastPlayedUri = lastPlayedUri,
-                                    newUris = state.addedUris,
+                                    newUris = effectiveNewUris,
                                     newRowFlashAlpha = { NewRowFlashHoldProgress },
                                 )
                             }
@@ -676,6 +745,9 @@ internal fun VideoLibraryTab(
                     val treeOpenableVideos = remember(rows) {
                         rows.mapNotNull { (it as? TreeRow.Video)?.video }
                     }
+                    // 最近一次点的是折叠还是展开：折叠会把整棵子树从 `rows` 里删掉，
+                    // 那一帧不能挂逐行位移动画（会和下面的锚点定位互相拉扯）。
+                    var collapsingFrame by remember { mutableStateOf(false) }
                     FolderTreeList(
                         rows = rows,
                         listState = overviewListState,
@@ -685,22 +757,117 @@ internal fun VideoLibraryTab(
                         onToggleFolder = { path ->
                             // 折叠时把子孙的展开态一并丢掉：留着的话再次展开父目录，
                             // 深处的子目录会「自己又开着」，看起来像状态错乱。
-                            val next = if (path in expandedTreePaths) {
+                            val collapsing = path in expandedTreePaths
+                            val next = if (collapsing) {
                                 expandedTreePaths.filterNot { it == path || it.startsWith("$path/") }.toSet()
                             } else {
                                 expandedTreePaths + path
                             }
+                            // 子树增删后 LazyColumn 只能按索引补偿 —— 视觉上整个列表上移。
+                            // 先按**新 rows**（纯函数，不改状态）取一个视口内的存活锚点，
+                            // 再改展开态，最后请求定位：`requestScrollToItem` 不挂起，
+                            // 与 rows 的更新落在同一帧、下一测量生效，不会先闪一帧旧位置。
+                            val nextRows = LibraryFolderTree.visibleRows(tree, next)
+                            // 先锚被点的目录行（位置完全不动）；它不在视口里时退回「锚顶部存活行」。
+                            val anchor = treeFolderAnchor(
+                                oldRows = rows,
+                                newRows = nextRows,
+                                folderPath = path,
+                                visibleOffsetOf = { oldIndex ->
+                                    overviewListState.layoutInfo.visibleItemsInfo
+                                        .firstOrNull { it.index == oldIndex }?.offset
+                                },
+                            ) ?: treeScrollAnchor(
+                                oldRows = rows,
+                                newRows = nextRows,
+                                visibleIndexes = overviewListState.layoutInfo.visibleItemsInfo.map { it.index },
+                                firstVisibleIndex = overviewListState.firstVisibleItemIndex,
+                                firstVisibleScrollOffset = overviewListState.firstVisibleItemScrollOffset,
+                            )
+                            collapsingFrame = collapsing
                             expandedTreeCsv = next.sorted().joinToString("\n")
+                            anchor?.let { (index, offset) ->
+                                overviewListState.requestScrollToItem(index, offset)
+                            }
                         },
                         onOpenVideo = { video -> callbacks.onOpenVideo(video, treeOpenableVideos) },
                         onToggleSelect = onToggleSelect,
                         bottomInset = bottomInset,
-                        modifier = Modifier.weight(1f),
-                        newUris = state.addedUris,
+                        topInset = contentTopInset,
+                        collapsingFrame = collapsingFrame,
+                        modifier = Modifier.fillMaxSize(),
+                        newUris = effectiveNewUris,
                         newRowFlashAlpha = { NewRowFlashHoldProgress },
                     )
                 }
             }            }
+            // 提示条叠在列表之上（同层 Box 的后一个子级画在上面）：自带不透明底 ——
+            // 两条 Surface 自身的 `vertical = 6.dp` 是透明的，少了底，滚过的行会从那两道缝里透出来。
+            // 覆盖层高度只喂给 `contentPadding.top`，不参与布局，列表才能滚到玻璃顶栏底下。
+            if (hasTopBanner) {
+                Column(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(top = LocalTopBarInset.current)
+                        .background(MaterialTheme.colorScheme.background)
+                        // 实测高度不含上面那层 top padding（onSizeChanged 在链内层），
+                        // 故它加 `LocalTopBarInset` 正好是覆盖层占掉的整条带。
+                        .onSizeChanged { bannerHeightPx = it.height },
+                ) {
+                    if (state.partialAccess) {
+                        PartialAccessBanner(onRequestFull = callbacks.onRequestPermission)
+                    }
+                }
+            }
+            // 中段新增：只在「不在顶部 + 平铺模式 + 未下钻文件夹」时出现，点它才滚到新增行。
+            // 后台同步进新视频不再抢滚动位置（用户 2026-11-19 定：只高亮 + 顶部胶囊，点了才跳）。
+            val newChipAtTop = if (state.viewMode == LibraryViewMode.GRID) gridAtTop else listAtTop
+            if (pendingNewUris.isNotEmpty() && !newChipAtTop &&
+                state.contentMode == LibraryContentMode.FLAT && openedFolderPath == null
+            ) {
+                Surface(
+                    onClick = {
+                        val target = pendingNewUris
+                        pendingNewUris = emptySet()
+                        // 不再消费宿主高亮：改为本地保留这批 URI，跳过去后仍保持着色（用户 2026-11-19）。
+                        jumpedNewUris = target
+                        newChipScope.launch {
+                            delay(NewRowHighlightTimeoutMs)
+                            if (jumpedNewUris == target) jumpedNewUris = emptySet()
+                        }
+                        val firstNew = visible.indexOfFirst { it.uri.toString() in target }
+                        if (firstNew >= 0) {
+                            val gridShowing = state.viewMode == LibraryViewMode.GRID
+                            newChipScope.launch {
+                                autoScrolling = true
+                                try {
+                                    if (gridShowing) {
+                                        overviewGridState.animateScrollToItem(firstNew, scrollOffset = 0)
+                                    } else {
+                                        overviewListState.animateScrollToItem(firstNew, scrollOffset = 0)
+                                    }
+                                } finally {
+                                    autoScrolling = false
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = LocalTopBarInset.current + 12.dp),
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    tonalElevation = 3.dp,
+                ) {
+                    Text(
+                        text = "${pendingNewUris.size} 个新视频 · 点此查看",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
         }
         }
     }
@@ -755,6 +922,8 @@ private fun VideoGridOrList(
     gridState: LazyGridState,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
+    /** 见 [libraryContentPadding]：调用方有顶部固定块时传 `0.dp`。 */
+    topInset: Dp = LocalTopBarInset.current,
     lastPlayedUri: String?,
     /** 本次重查里**新增**的视频 URI：行级高亮只标这些（空集 = 一个都不标）。 */
     newUris: Set<String>,
@@ -776,7 +945,7 @@ private fun VideoGridOrList(
         LibraryViewMode.LIST -> LazyColumn(
             state = listState,
             modifier = modifier.fillMaxSize(),
-            contentPadding = libraryContentPadding(bottomInset),
+            contentPadding = libraryContentPadding(bottomInset, topInset),
         ) {
             // 用 count 版 items（成员函数）而不是 `lazy.items(list)` 扩展：
             // 同一文件里 list 与 grid 的 `items` 扩展同名，各导一次会读成歧义。
@@ -803,7 +972,7 @@ private fun VideoGridOrList(
             // （与 `ToolbarEditorDialog` 的网格同一取舍）。
             columns = GridCells.Adaptive(150.dp),
             modifier = modifier.fillMaxSize(),
-            contentPadding = libraryContentPadding(bottomInset),
+            contentPadding = libraryContentPadding(bottomInset, topInset),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -931,10 +1100,12 @@ private fun FolderContent(
         //（真机报障第 8 条）。用已排序的 `sorted`：文件夹内容也要跟随用户选的排序。
         val folderVideos = sorted.filter { it.folderPath == folderPath }
         Column(modifier) {
+            // 面包屑是**固定头部**：它自己让出页头高度，下面的列表不再让第二次
             FolderBreadcrumb(
                 folderPath = folderPath,
                 videoCount = folderVideos.size,
                 onBack = onBack,
+                modifier = Modifier.padding(top = LocalTopBarInset.current),
             )
             VideoGridOrList(
                 videos = folderVideos,
@@ -948,6 +1119,8 @@ private fun FolderContent(
                 listState = listState,
                 gridState = gridState,
                 bottomInset = bottomInset,
+                // 让位已由面包屑那条负责（两层都让就是多空一整条）
+                topInset = 0.dp,
                 modifier = Modifier.weight(1f),
                 lastPlayedUri = lastPlayedUri,
                 newUris = newUris,
@@ -970,13 +1143,30 @@ private fun FolderOverview(
     gridState: LazyGridState,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
+    /**
+     * 顶部让位量，见 [libraryContentPadding]。
+     *
+     * **三档口径一致**：列表、文件夹总览、树形都由调用方传同一个 `contentTopInset`
+     * （玻璃顶栏让位 + 顶部覆盖式提示条高度）。故意不给默认值 —— 漏传就该编译失败，
+     * 不许再静默拿 [LocalTopBarInset] 让第二遍（用户 2026-11-12 报的「大段空白」）。
+     */
+    topInset: Dp,
+    /**
+     * 文件夹的排序档。
+     *
+     * 必须与视频那套用**同一个** [VideoSort]（顶栏「显示方式」里只有一个排序入口），
+     * 且必须进 `remember` 的 key：漏 key 时排序档变了不会重算，界面纹丝不动 ——
+     * 这正是用户 2026-11-17 报的「文件夹模式的排序没效果」的一半成因（另一半是
+     * [VideoLibraryQuery.groupByFolder] 里写死按名字排）。
+     */
+    sort: VideoSort,
 ) {
-    val folders = remember(videos) { VideoLibraryQuery.groupByFolder(videos) }
+    val folders = remember(videos, sort) { VideoLibraryQuery.groupByFolder(videos, sort) }
     when (viewMode) {
         LibraryViewMode.LIST -> LazyColumn(
             state = listState,
             modifier = modifier.fillMaxSize(),
-            contentPadding = libraryContentPadding(bottomInset),
+            contentPadding = libraryContentPadding(bottomInset, topInset = topInset),
         ) {
             items(folders.size, key = { folders[it].path }) { index ->
                 val folder = folders[index]
@@ -994,7 +1184,7 @@ private fun FolderOverview(
             state = gridState,
             columns = GridCells.Adaptive(150.dp),
             modifier = modifier.fillMaxSize(),
-            contentPadding = libraryContentPadding(bottomInset),
+            contentPadding = libraryContentPadding(bottomInset, topInset = topInset),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1012,9 +1202,10 @@ private fun FolderBreadcrumb(
     folderPath: String,
     videoCount: Int,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             // **整行可点 = 返回上一级**（用户 2026-10 要求）：只让 ← 响应的话，
             // 名字那一段（视觉上属于同一个按钮）点了没反应，还容易把点击漏给下层。
@@ -1112,7 +1303,8 @@ internal fun LibraryVideoRow(
                 // 强调只用颜色（字重唯一真源在 Type.kt，不就地写字重）
                 color = if (highlighted) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                // 列表标题最多两行（用户 2026-11-17 要求）：长片名不再一行就被省略号截掉。
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             libraryRowSubtitle(video, fields, frameRate)?.let { subtitle ->
@@ -1128,7 +1320,7 @@ internal fun LibraryVideoRow(
     }
 }
 
-/** 网格格：缩略图 + 名称两行（副标题不进格，150dp 宽度下会挤成省略号）。 */
+/** 网格格：缩略图 + 名称两行 + 副标题（同列表行口径；用户 2026-11-17 要求格子里也显示内容信息）。 */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 private fun LibraryVideoTile(
@@ -1142,14 +1334,21 @@ private fun LibraryVideoTile(
     flash: (() -> Float)?,
 ) {
     val thumbnailSize = rememberThumbnailSize()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .then(if (flash != null) Modifier.newRowFlash(MaterialTheme.colorScheme.primary, flash) else Modifier)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    // 圆角 + 底色 + 涟漪只挂在**背景层**：`clip(shapes.medium)` 若套在整列上会把标题、副标题
+    // 这些文字按圆角矩形切（末行/副标题贴底时被下方两角切掉，用户 2026-11-18 报「圆角应用到了
+    // 标题、副标题」）。背景层铺满整格承载点击与涟漪，文字画在其上、不被裁切。
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(MaterialTheme.shapes.medium)
+                .then(if (flash != null) Modifier.newRowFlash(MaterialTheme.colorScheme.primary, flash) else Modifier)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
         if (LibraryDisplayField.THUMBNAIL in fields) {
             LibraryVideoThumbnail(
                 video = video,
@@ -1166,6 +1365,17 @@ private fun LibraryVideoTile(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        // 网格格补副标题（体积/时长/日期/分辨率等，与列表行同一份口径 `libraryRowSubtitle`）。
+        libraryRowSubtitle(video, fields)?.let { subtitle ->
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        }
     }
 }
 
@@ -1250,6 +1460,11 @@ internal fun LibraryVideoThumbnail(
 ) {
     val context = LocalContext.current
     val cacheKey = video.uri.toString()
+    // 时长：MediaStore 没写这一列时补一次兜底读数（用户 2026-11-14 报「有两条录屏没有时长」）
+    val durationMs = rememberEffectiveDurationMs(video)
+    // 读不到就画占位，**不再给「重试」入口**（用户 2026-11-15 拍板）：出不出图是读取链路的事，
+    // 现在那条链路自己会逐档降级（系统缩略图 → 内嵌封面 → 跨进程抓帧），让用户点一个图标去
+    // 重跑一条已经跑到底的链路没有意义 —— 上一版那个刷新图标按了也确实没反应。
     val bitmap by produceState<android.graphics.Bitmap?>(
         initialValue = LibraryThumbnailCache.get(cacheKey),
         cacheKey,
@@ -1284,18 +1499,21 @@ internal fun LibraryVideoThumbnail(
                 contentScale = ContentScale.Crop,
             )
         } else {
+            // 左上这一角是「占位」的位置（时长角标在右下、进度条贴底）。
+            // 占位只有一种外观（影片图标）：读不到图时它就是那颗图标，不再区分「加载中 / 读完了没图」——
+            // 那个区分当初是靠一颗刷新图标表达的，而那颗图标按下去并没有用。
             Icon(
                 Icons.Default.Movie,
                 null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 // 占位图标贴**左上**：时长角标自 2026-11-07 起挪到右下（与播放列表同一口径），
                 // 左下又要让给贴底的播放进度条，只剩左上这一角是空的。
                 // 有真实缩略图时这个图标根本不画，故只影响占位态。
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 6.dp).size(20.dp),
             )
         }
         if (showDuration) {
-            DisplayFormat.duration(video.durationMs)?.let { label ->
+            DisplayFormat.duration(durationMs)?.let { label ->
                 Text(
                     label,
                     style = MaterialTheme.typography.labelSmall,
@@ -1313,7 +1531,7 @@ internal fun LibraryVideoThumbnail(
         }
         // 播放进度条贴底：轨道铺满、进度按比例从左往右填。
         // 画在选中蒙版**之前**，蒙版盖住整格时进度条一并被盖住（选中态下读数不重要）。
-        thumbnailProgressFraction(progressMs, video.durationMs)?.let { watched ->
+        thumbnailProgressFraction(progressMs, durationMs)?.let { watched ->
             ThumbnailProgressBar(watched, Modifier.align(Alignment.BottomStart))
         }
         if (selected) {
@@ -1368,50 +1586,6 @@ private fun LibraryNotice(
 }
 
 /**
- * 「隐藏文件/目录」开关打开时的一行读数。
- *
- * 为什么必须有它：这个开关打开后**列表毫无变化**是常见且合法的结果（系统媒体库不含隐藏目录里的
- * 视频），而「这台设备确实没有隐藏视频」与「开关坏了/查询被丢空了」在界面上长得一模一样 ——
- * 用户连着两轮报「打开没作用、刷新也没作用」，正是因为这两种状态都表现为「什么都没发生」。
- * 把查询到的条数摆出来，`0` 就不再是歧义：`.nomedia` 目录系统压根不扫描，永远不会有结果。
- */
-@Composable
-private fun HiddenIndexStatusLine(
-    found: Int,
-    needsAllFilesAccess: Boolean,
-    onRequestAllFilesAccess: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        // 横向留白与列表内容同一条竖线（16dp）：提示条浮在列表上方，若自己另取一档，
-        // 开关一开就会看到「提示条的字比列表的字缩进 8dp」。
-        modifier = modifier.fillMaxWidth().padding(horizontal = LibraryContentHorizontalPadding, vertical = 6.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Row(
-            Modifier.padding(end = 4.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = when {
-                    needsAllFilesAccess -> "隐藏文件/目录：需要「所有文件访问」权限才能看到隐藏目录里的视频"
-                    found > 0 -> "隐藏文件/目录：查到 $found 个隐藏视频"
-                    else -> "隐藏文件/目录：本机没有查到隐藏目录中的视频（.nomedia 目录系统不索引）"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            // 行内控件不随值出现/消失（规则）：这条提示条本身只在开关打开时整条进出，与数值无关
-            if (needsAllFilesAccess) {
-                TextButton(onClick = onRequestAllFilesAccess) { Text("去授权") }
-            }
-        }
-    }
-}
-
-/**
  * 「部分授权」提示条（Android 14+ 用户只选了部分视频）。
  *
  * 为什么不是 [LibraryNotice] 那种整屏版式：列表**本来就有内容**（被选中的那些视频），
@@ -1453,12 +1627,30 @@ private fun PartialAccessBanner(
  * 底栏底下只有页面背景，玻璃就是不透明浅色板；落在 contentPadding 上，内容能从底栏底下穿过，
  * 最后一项也仍能滚到它上方点得到。
  */
-internal fun libraryContentPadding(bottomInset: Dp): PaddingValues = PaddingValues(
+@Composable
+internal fun libraryContentPadding(
+    bottomInset: Dp,
+    /**
+     * 顶部让位量。有**顶部固定块**（授权横幅 / 隐藏目录读数）的页面传 `0.dp`：那块自己已经让过位，
+     * 再让一次就是「页头下 64dp 空 + 横幅 + 列表再空 64dp」—— 用户 2026-11-12 报的「一大段间距」。
+     */
+    topInset: Dp = LocalTopBarInset.current,
+): PaddingValues = PaddingValues(
     start = LibraryContentHorizontalPadding,
-    top = 8.dp,
+    // 顶栏是叠在内容之上的（玻璃条要有东西可采样），所以页头高度要从顶部内边距让出来。
+    // 走 CompositionLocal 而不是逐层加形参：这条 padding 有 9 个调用点、散在 5 个内部
+    // composable 里，逐层透传会多出十几个纯转手的形参（漏一个的表现是「那一页内容藏进页头」）。
+    top = 8.dp + topInset,
     end = LibraryContentHorizontalPadding,
     bottom = 8.dp + bottomInset,
 )
+
+/**
+ * 顶栏叠层的高度（内容顶部让位用）。默认 0 = 没有叠层（范围页、独立页自用）。
+ *
+ * 由 `HomeScreen` 在 tab 内容外提供；播放页不读它（那里的顶栏本来就是浮在视频上）。
+ */
+internal val LocalTopBarInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 /**
  * 列表页的左右留白（四个列表页 + 范围页头部**共用同一条竖线**）。

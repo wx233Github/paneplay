@@ -224,9 +224,18 @@ class ThumbnailCpuPathForbiddenTest {
     @Test
     fun frameTimeIsNotHardcodedToZero() {
         val code = stripCommentsAndBlocks(read("media/VideoThumbnailReader.kt"))
+        val policy = stripCommentsAndBlocks(read("media/thumb/ThumbnailFramePolicy.kt"))
         assertTrue(
-            "必须用候选时间点列表，而不是写死 0L",
-            code.contains("ThumbnailFrameSelection.candidateTimestampsMs()"),
+            "取帧时间点必须来自策略（时长×比例的目标时间戳），而不是写死 0L",
+            code.contains("policy.targetTimestampsMs("),
+        )
+        assertFalse(
+            "VideoThumbnailReader 不得再写死 listOf(0L) 作为取帧时间点",
+            code.contains("listOf(0L)"),
+        )
+        assertTrue(
+            "时长未知时要退回候选时间点扫描（候选表由策略提供）",
+            policy.contains("ThumbnailFrameSelection.candidateTimestampsMs()"),
         )
         assertTrue(
             "必须按亮度选帧（黑首帧才有人救）",

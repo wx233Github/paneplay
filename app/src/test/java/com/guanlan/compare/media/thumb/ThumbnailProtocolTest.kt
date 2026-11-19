@@ -141,6 +141,28 @@ class ThumbnailProtocolTest {
         assertEquals(0, guard.failureCount(uri))
     }
 
+    /**
+     * 熔断只关一个窗口，不是永久：窗口过了必须自动再试。
+     *
+     * 为什么必须是门：一次偶发失败（`:thumb` 进程忙）会把这条视频永久钉在占位图上，用户看不到
+     * 「过一会儿自己好了」这条出路 —— 2026-11-15 报的「缩略图点了也不出来」一半原因就是永久熔断。
+     * 时钟注入，不真等 60 秒。
+     */
+    @Test
+    fun guardReopensAfterItsWindow() {
+        var now = 1_000L
+        val guard = ThumbnailFailureGuard(clock = { now })
+        val uri = "content://video/retry"
+        repeat(ThumbnailProtocol.FAILURE_LIMIT) { guard.recordFailure(uri) }
+        assertFalse("窗口内必须继续短路", guard.shouldAttempt(uri))
+        now += ThumbnailProtocol.FAILURE_WINDOW_MS - 1
+        assertFalse("差 1ms 仍算窗口内", guard.shouldAttempt(uri))
+        now += 1
+        assertTrue("窗口到期必须放行一次", guard.shouldAttempt(uri))
+        assertEquals("放行时顺手清掉失败记录，不然后半段又把记录累回去", 0, guard.failureCount(uri))
+        assertTrue("其它 URI 不受影响", guard.shouldAttempt("content://video/other"))
+    }
+
     /** 熔断按 URI 独立：一条坏流不能把首页其它缩略图一起挡掉。 */
     @Test
     fun guardIsPerUri() {

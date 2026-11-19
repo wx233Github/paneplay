@@ -19,6 +19,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import android.provider.MediaStore
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,7 +46,15 @@ import com.guanlan.compare.feature.compare.PanelMessageSection
 import com.guanlan.compare.feature.compare.PerVideoControls
 import com.guanlan.compare.feature.compare.CompareVideo
 import com.guanlan.compare.feature.compare.ComparisonDisplayMode
+import com.guanlan.compare.feature.compare.GlassLevel
+import com.guanlan.compare.feature.compare.migrateTopBarBlur
+import com.guanlan.compare.feature.compare.migrateGlassLevel
 import com.guanlan.compare.feature.compare.PanelGlassMode
+import com.guanlan.compare.feature.compare.toBottomBarStyle
+import com.guanlan.compare.feature.compare.toGlassLevel
+import com.guanlan.compare.feature.compare.toPanelGlassMode
+import com.guanlan.compare.feature.compare.toSliderGlassMode
+import com.guanlan.compare.feature.compare.toToolbarGlassMode
 import com.guanlan.compare.feature.compare.SliderGlassMode
 import com.guanlan.compare.feature.compare.ToolbarGlassMode
 import com.guanlan.compare.feature.compare.InspectionMode
@@ -87,6 +96,7 @@ import com.guanlan.compare.media.library.VideoSort
 import com.guanlan.compare.media.library.restoreVideoRows
 import com.guanlan.compare.media.library.withoutUris
 import com.guanlan.compare.ui.glass.BottomBarStyle
+import com.guanlan.compare.ui.glass.TopBarGlassTuning
 import com.guanlan.compare.analysis.FramePair
 import com.guanlan.compare.analysis.FramePairExtractor
 import com.guanlan.compare.analysis.SeekPreviewExtractor
@@ -290,6 +300,39 @@ private const val VIDEO_FILTER_KEY = "video_filter"
          * 另两档是**悬浮胶囊**玻璃，档位混用会让「默认档零开销」这条失效。
          */
         const val BOTTOM_BAR_STYLE_KEY = "bottom_bar_style"
+        /**
+         * 玻璃质感的**总档**（`GlassLevel`，按枚举 `name` 存）。**缺省 = 按四个旧键迁移**。
+         *
+         * 收口动机（用户 2026-11-11）：同一个「毛玻璃」原本要在四处各选一次。总档负责「一起改」，
+         * 逐处差异交给 [GLASS_OVERRIDE_KEY]。迁移规则见 `migrateGlassLevel`：四个旧键同级 → 总档取该级、
+         * 覆盖关；不同级 → 总档取底栏那一级、覆盖开，四处旧值原样保留。
+         */
+        const val GLASS_LEVEL_KEY = "glass_level"
+        /** 「按位置覆盖」开关：为真时四处各自生效，总档只作为选择起点。缺省 = 迁移结果。 */
+        const val GLASS_OVERRIDE_KEY = "glass_override"
+
+        /**
+         * 顶栏模糊开关（默认关）。2026-11-15 起顶栏只有一个布尔：开 = 采样模糊 + 软边，关 = 不透明底。
+         *
+         * 旧键 [TOP_BAR_GLASS_ENABLED_KEY] / [TOP_BAR_GLASS_LEVEL_KEY] 只用于一次性迁移
+         * （见 `migrateTopBarBlur`），`top_bar_edge` 不再读取。
+         */
+        const val TOP_BAR_BLUR_KEY = "top_bar_blur"
+        /** 顶栏玻璃九维参数（调参面板拖动即写）。缺失 = 用 `TopBarGlassTuning.Default`。 */
+        const val TOP_BAR_TUNING_BLUR_KEY = "top_bar_tuning_blur"
+        const val TOP_BAR_TUNING_VEIL_KEY = "top_bar_tuning_veil"
+        const val TOP_BAR_TUNING_BRIGHTNESS_KEY = "top_bar_tuning_brightness"
+        const val TOP_BAR_TUNING_CONTRAST_KEY = "top_bar_tuning_contrast"
+        const val TOP_BAR_TUNING_SATURATION_KEY = "top_bar_tuning_saturation"
+        const val TOP_BAR_TUNING_LENS_BAND_KEY = "top_bar_tuning_lens_band"
+        const val TOP_BAR_TUNING_LENS_AMOUNT_KEY = "top_bar_tuning_lens_amount"
+        const val TOP_BAR_TUNING_RIM_KEY = "top_bar_tuning_rim"
+        const val TOP_BAR_TUNING_INNER_SHADOW_KEY = "top_bar_tuning_inner_shadow"
+        const val TOP_BAR_TUNING_FADE_KEY = "top_bar_tuning_fade"
+        /** 旧键（迁移用）：顶栏玻璃开关。 */
+        const val TOP_BAR_GLASS_ENABLED_KEY = "top_bar_glass_enabled"
+        /** 旧键（迁移用）：顶栏档位，空串 = 跟随「玻璃质感」总档。 */
+        const val TOP_BAR_GLASS_LEVEL_KEY = "top_bar_glass_level"
 
         /** 播放页周期性回写进度的间隔。30 秒 = 「后台被回收最多丢半分钟」与写盘次数的折中。 */
         internal const val PROGRESS_SAVE_INTERVAL_MS = 30_000L
@@ -1425,6 +1468,35 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     /** 首页底栏观感。缺省 `MD3`（标准 `NavigationBar`，不挂录制层、零额外开销）。 */
     private var bottomBarStyle by mutableStateOf(BottomBarStyle.DEFAULT)
 
+    /** 玻璃质感总档（设置 → 外观 → 界面）。改它 = 四处一起改（见 [applyGlassLevel]）。 */
+    private var glassLevel by mutableStateOf(GlassLevel.DEFAULT)
+
+    /** 「按位置覆盖」：为真时四处可以各自不同，总档不再强制四处一致。缺省 = 迁移结果。 */
+    private var glassOverrideEnabled by mutableStateOf(false)
+
+    /**
+     * 顶栏模糊开关（设置 → 外观）。关 = 顶栏不透明底，不挂采样层（零额外开销）。
+     *
+     * 2026-11-15 用户拍板：顶栏从「玻璃质感」总档里退出来，也不再区分毛玻璃/液态、不再单列边界档 ——
+     * 顶栏贴着列表，需要的只是「看得出下面还在滚」，不需要一套可调材质。于是三档收敛成一个布尔：
+     * 开 = 8dp 采样模糊 + 顶部 16dp 渐隐软边；关 = 不透明底。
+     * 老存档的三个旧键（开关/档位/边界）只用于一次性迁移，见 [migrateTopBarBlur]。
+     */
+    private var topBarBlur by mutableStateOf(false)
+
+    /**
+     * 顶栏玻璃的四个可调参数（模糊 / 白纱 / 饱和度 / 底边渐隐）。
+     *
+     * 2026-11-16 起从逐档常量改成运行时状态：观感差距（与 InstallerX-Revived 的截图比）只能靠
+     * 真机实时拖出来，靠改代码重装对不出来。改它 = 长按首页页头标题开面板，见 `TopBarGlassTuning`。
+     * 与 [topBarBlur] 分工：[topBarBlur] 管开不开（关 = 不挂采样层、零开销），这里管开的时候长什么样。
+     */
+    private var topBarTuning by mutableStateOf(TopBarGlassTuning.Default)
+
+    /** 顶栏最终档位：开 = 毛玻璃参数（8dp 模糊、无折射），关 = 默认档（不采样、不绘制）。 */
+    private val topBarGlassMode: ToolbarGlassMode
+        get() = if (topBarBlur) ToolbarGlassMode.FROSTED else ToolbarGlassMode.DEFAULT
+
     /**
      * 视频库是否已拿到读视频权限。
      *
@@ -1643,6 +1715,24 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     // 设置页改成内容目的地后，这两个进度仍被**页面级**的预测返回逻辑读写
     //（关页补间/代际号那套把设置也当作一个可退出的页面），所以不能删。
     private var settingsOpen by mutableStateOf(false)
+
+    /**
+     * 设置**二级页**的预测返回宿主状态：由这里创建、传给 `SettingsScreen` 与 `HomeScreen` 两处。
+     *
+     * 为什么提升到宿主：`HomeScreen` 的底栏要跟二级页**同进度**淡出，而底栏画在它的根层；
+     * 状态留在 `SettingsScreen` 内部时，底栏只能用布尔量猜时机（页面还没退完、底栏先弹回来）。
+     */
+    private val settingsSubPageHost =
+        com.guanlan.compare.navigation.PredictivePageBackHostState()
+
+    /**
+     * 设置**二级页**是否开着（某一组已展开）。与 [settingsSubPageHost] 同源，由 `SettingsScreen` 上报。
+     *
+     * 只给底栏做**命中门**：画的那部分读页面进度，不读它；但 `graphicsLayer` 的 alpha
+     * 只管画不管命中，进度归零后节点必须真的离开组合，否则底栏那一条会变成
+     * 「看不见却能点」的死区。布尔量要跨重组，所以落在宿主。
+     */
+    private var settingsSubPageOpen by mutableStateOf(false)
 
     /**
      * 设置页预测返回的两个进度量（与页面级 `predictiveProgress`/`predictiveFling` 同源，
@@ -1978,6 +2068,63 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         getPreferences(MODE_PRIVATE).edit().putString(BOTTOM_BAR_STYLE_KEY, style.name).apply()
     }
 
+    /** 顶栏模糊：状态 + 持久化（顶栏已退出「玻璃质感」总档，只剩这一个布尔）。 */
+    internal fun persistTopBarBlur(enabled: Boolean) {
+        topBarBlur = enabled
+        getPreferences(MODE_PRIVATE).edit().putBoolean(TOP_BAR_BLUR_KEY, enabled).apply()
+    }
+
+    /**
+     * 顶栏玻璃的九维参数：状态 + 持久化。
+     *
+     * 为什么落盘：调参要跨重启连续对（关一次 App 就回默认值，等于每次从零开始）。
+     * 每个维度各自存一个键，不打包成字符串：将来只改其中一个的语义时不必写迁移。
+     */
+    internal fun persistTopBarTuning(tuning: TopBarGlassTuning) {
+        topBarTuning = tuning
+        getPreferences(MODE_PRIVATE).edit()
+            .putFloat(TOP_BAR_TUNING_BLUR_KEY, tuning.blurDp)
+            .putFloat(TOP_BAR_TUNING_VEIL_KEY, tuning.veilAlpha)
+            .putFloat(TOP_BAR_TUNING_BRIGHTNESS_KEY, tuning.brightness)
+            .putFloat(TOP_BAR_TUNING_CONTRAST_KEY, tuning.contrast)
+            .putFloat(TOP_BAR_TUNING_SATURATION_KEY, tuning.saturation)
+            .putFloat(TOP_BAR_TUNING_LENS_BAND_KEY, tuning.lensBandDp)
+            .putFloat(TOP_BAR_TUNING_LENS_AMOUNT_KEY, tuning.lensAmountDp)
+            .putFloat(TOP_BAR_TUNING_RIM_KEY, tuning.rimAlpha)
+            .putFloat(TOP_BAR_TUNING_INNER_SHADOW_KEY, tuning.innerShadowAlpha)
+            .putFloat(TOP_BAR_TUNING_FADE_KEY, tuning.fadeFraction)
+            .apply()
+    }
+
+    /**
+     * 玻璃质感总档：状态 + 四处一起写 + 五个键一起落盘。
+     *
+     * 一条约束：改总档必须把四个旧键**一起**写掉。只写 `glass_level` 会让「覆盖开着」的旧状态
+     * 在下一次读档时把总档推回底栏那一级，用户会看到「改了总档，重启后没变」。
+     *
+     * 顶栏**不在这四处里**：它 2026-11-15 起彻底退出总档，只剩「顶栏模糊」一个布尔开关。
+     */
+    private fun applyGlassLevel(level: GlassLevel) {
+        glassLevel = level
+        toolbarGlassMode = level.toToolbarGlassMode()
+        panelGlassMode = level.toPanelGlassMode()
+        sliderGlassMode = level.toSliderGlassMode()
+        bottomBarStyle = level.toBottomBarStyle()
+        getPreferences(MODE_PRIVATE).edit()
+            .putString(GLASS_LEVEL_KEY, level.name)
+            .putString(TOOLBAR_GLASS_MODE_KEY, toolbarGlassMode.name)
+            .putString(PANEL_GLASS_KEY, panelGlassMode.name)
+            .putString(SLIDER_GLASS_KEY, sliderGlassMode.name)
+            .putString(BOTTOM_BAR_STYLE_KEY, bottomBarStyle.name)
+            .apply()
+    }
+
+    /** 「按位置覆盖」：只落开关本身，四处档位保持当前值。 */
+    private fun persistGlassOverrideEnabled(enabled: Boolean) {
+        glassOverrideEnabled = enabled
+        getPreferences(MODE_PRIVATE).edit().putBoolean(GLASS_OVERRIDE_KEY, enabled).apply()
+    }
+
     /** 视频库：列表 / 网格。 */
     private fun persistLibraryViewMode(mode: LibraryViewMode) {
         libraryViewMode = mode
@@ -2058,7 +2205,48 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      * [showIndicator] = false 用于**后台对账**（删除成功后）：内容已经落地、行也早摘掉了，
      * 再亮一次转圈/骨架只会让"已经删完了"看起来还没完。
      */
-    private fun refreshLibrary(showIndicator: Boolean = true) {
+    // 媒体库内容变更（新增 / 删除 / 改名视频）自动刷新：Only Player 有、我们此前没有
+    // （用户 2026-11-18 报「Only Player 似乎有对新视频的自动更新机制」）。监听外部卷 MediaStore，
+    // 收到变更后 250ms 去抖再重查，避免批量写入时反复触发。**自动刷新走 MediaStore 快路径**
+    //（跳过几万次 stat 的文件系统全量扫描），否则「别的 App 增删视频」要等好几秒才反应——
+    // 用户 2026-11-19 报「比 Only Player 慢很多」。文件存在性校验仍照常做（几百次 stat，快）。
+    private val libraryObserverHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** 一批变更里待重查的视频 `_ID`。ContentObserver 回调与下面的 drain 都在主线程，故无需加锁。 */
+    private val pendingChangedIds = HashSet<Long>()
+
+    /** 收到无法解析成具体视频 ID 的变更（或 uri 为空）时置位，下一拍退化成一次全量（快路径）刷新。 */
+    private var pendingFullRefresh = false
+
+    private val libraryObserverRefresh = Runnable {
+        val ids = pendingChangedIds.toSet()
+        pendingChangedIds.clear()
+        val full = pendingFullRefresh
+        pendingFullRefresh = false
+        if (!libraryPermissionGranted) return@Runnable
+        // uri 解析不出 ID 说明是一条「说不清改了哪条」的通知，只能整表重查；其余按 ID 增量重查
+        //（对齐 only_player 的 `syncMediaStoreItem(id)`，只查变更的那几行，不再全量）。
+        if (full || ids.isEmpty()) {
+            refreshLibrary(showIndicator = false, deepScan = false)
+        } else {
+            refreshLibraryIncremental(ids)
+        }
+    }
+    private val libraryContentObserver = object :
+        android.database.ContentObserver(libraryObserverHandler) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            val id = uri?.lastPathSegment?.toLongOrNull()
+            if (uri == null || id == null) {
+                pendingFullRefresh = true
+            } else {
+                pendingChangedIds.add(id)
+            }
+            libraryObserverHandler.removeCallbacks(libraryObserverRefresh)
+            libraryObserverHandler.postDelayed(libraryObserverRefresh, 250L)
+        }
+    }
+
+    private fun refreshLibrary(showIndicator: Boolean = true, deepScan: Boolean = true) {
         val state = VideoLibraryQuery.accessState(this)
         libraryPermissionGranted = state != VideoLibraryQuery.MediaAccess.NONE
         libraryPartialAccess = state == VideoLibraryQuery.MediaAccess.PARTIAL
@@ -2084,7 +2272,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         val refreshStartedAt = SystemClock.elapsedRealtime()
         lifecycleScope.launch {
             val rows = withContext(Dispatchers.IO) {
-                VideoLibraryQuery.query(this@MainActivity, ignoreNoMedia, indexHidden)
+                VideoLibraryQuery.query(this@MainActivity, ignoreNoMedia, indexHidden, includeFilesystemScan = deepScan)
             }
             // 代际与**两个开关**都要核对：期间可能又刷新了，或用户翻了任一开关
             if (generation != libraryQueryGeneration ||
@@ -2124,6 +2312,43 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             if (generation == libraryQueryGeneration) libraryRefreshing = false
             // 落盘交给 IO：几万条时这不是一帧能干完的活（它是下次冷启动的播种源）
             withContext(Dispatchers.IO) { libraryVideoCache.save(rows) }
+        }
+    }
+
+    /**
+     * 增量刷新：只重查变更的这几个视频 `_ID`，再并进当前列表（对齐 only_player 的 `syncMediaStoreItem`）。
+     *
+     * 与全量 [refreshLibrary] 共用同一把代际号和内容比较/新增高亮；不做骨架与转圈（自动刷新静默进行）。
+     * 尚未完成首次加载时没有可靠基线，退化成一次全量快路径刷新。
+     */
+    private fun refreshLibraryIncremental(changedIds: Collection<Long>) {
+        if (changedIds.isEmpty()) return
+        if (!libraryLoaded) {
+            refreshLibrary(showIndicator = false, deepScan = false)
+            return
+        }
+        // 与全量刷新同一把代际号：让在途的全量查询作废（否则它稍后回来会用旧结果覆盖这次增量）。
+        // 增量不管理转圈，若刚作废的是一次手动刷新的转圈，这里顺手关掉，免得它卡住。
+        val generation = ++libraryQueryGeneration
+        libraryRefreshing = false
+        val indexHidden = libraryIndexHidden
+        lifecycleScope.launch {
+            val rows = withContext(Dispatchers.IO) {
+                VideoLibraryQuery.queryByIds(this@MainActivity, changedIds, indexHidden)
+            }
+            if (generation != libraryQueryGeneration || indexHidden != libraryIndexHidden) return@launch
+            val previous = libraryVideos
+            val updated = VideoLibraryQuery.applyChangedRows(previous, changedIds.toHashSet(), rows)
+            if (VideoLibraryQuery.sameContent(updated, previous)) return@launch
+            val added = VideoLibraryQuery.addedUris(previous, updated)
+            com.guanlan.compare.diagnostics.RuntimeLog.log(
+                "lib:refreshIncremental ids=${changedIds.size} found=${rows.size} " +
+                    "prev=${previous.size} now=${updated.size} added=${added.size}",
+            )
+            libraryVideos = updated
+            if (added.isNotEmpty()) libraryAddedUris = added
+            libraryContentRevision++
+            withContext(Dispatchers.IO) { libraryVideoCache.save(updated) }
         }
     }
 
@@ -2941,6 +3166,14 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         com.guanlan.compare.diagnostics.RuntimeLog.init(applicationContext)
         // 面包屑：不受日志开关控制、同步落盘、启动不清空（崩溃后重启仍读得到「上次崩在哪」）
         com.guanlan.compare.diagnostics.CrashBreadcrumb.init(applicationContext)
+        // 媒体库自动更新：监听外部卷 MediaStore，新增/删除/改名视频时去抖重查（用户 2026-11-18 要）。
+        runCatching {
+            contentResolver.registerContentObserver(
+                MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                true,
+                libraryContentObserver,
+            )
+        }
         com.guanlan.compare.diagnostics.FrameJankSampler.start { currentRefreshRateHz() }
         com.guanlan.compare.diagnostics.MainThreadSampler.start()
         sessionStore = ComparisonSessionStore(this)
@@ -2964,6 +3197,74 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         // 首页底栏观感：缺省 MD3（标准 NavigationBar）；老存档没有这个键，静默回落默认档
         bottomBarStyle = BottomBarStyle.fromStoredValue(
             getPreferences(MODE_PRIVATE).getString(BOTTOM_BAR_STYLE_KEY, null),
+        )
+        // 玻璃质感总档：有 `glass_level` 就按它读；没有（第一次升级到这个版本）就按四处旧值迁移。
+        // 四个旧键同级 → 总档 = 该级、覆盖关；不同级 → 总档 = 底栏那一级、覆盖开（一处也不丢）。
+        val prefs = getPreferences(MODE_PRIVATE)
+        with(
+            migrateGlassLevel(
+                toolbar = toolbarGlassMode,
+                panel = panelGlassMode,
+                slider = sliderGlassMode,
+                bar = bottomBarStyle,
+                storedLevel = prefs.getString(GLASS_LEVEL_KEY, null),
+                storedOverride = prefs.getBoolean(GLASS_OVERRIDE_KEY, false),
+            ),
+        ) {
+            glassLevel = level
+            glassOverrideEnabled = overrideEnabled
+        }
+        // 顶栏模糊：缺省关。老存档只有「开关 + 档位 + 边界」三键，按合成出来的旧档位迁移
+        // （毛玻璃/液态 = 开，默认档/没设过 = 关）；新键一旦写过就以它为准。
+        topBarBlur = if (prefs.contains(TOP_BAR_BLUR_KEY)) {
+            prefs.getBoolean(TOP_BAR_BLUR_KEY, false)
+        } else {
+            migrateTopBarBlur(
+                enabled = prefs.getBoolean(TOP_BAR_GLASS_ENABLED_KEY, true),
+                level = prefs.getString(TOP_BAR_GLASS_LEVEL_KEY, null)
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { GlassLevel.fromStoredValue(it) },
+                total = glassLevel,
+            )
+        }
+        // 顶栏玻璃九维参数：缺哪个就用 Default 里那个（Default 就是定稿值）
+        topBarTuning = TopBarGlassTuning(
+            // 模糊默认 2026-11-18 由 5dp 调到 20dp（用户报带子下文字糊不动）。老存档若正好是
+            // 旧默认 5dp 则迁到新默认，用户手工调过的其它值保留。
+            blurDp = prefs.getFloat(TOP_BAR_TUNING_BLUR_KEY, TopBarGlassTuning.Default.blurDp)
+                .let { if (it < 12f) TopBarGlassTuning.Default.blurDp else it },
+            veilAlpha = prefs.getFloat(TOP_BAR_TUNING_VEIL_KEY, TopBarGlassTuning.Default.veilAlpha),
+            brightness = prefs.getFloat(
+                TOP_BAR_TUNING_BRIGHTNESS_KEY,
+                TopBarGlassTuning.Default.brightness,
+            ),
+            contrast = prefs.getFloat(
+                TOP_BAR_TUNING_CONTRAST_KEY,
+                TopBarGlassTuning.Default.contrast,
+            ),
+            saturation = prefs.getFloat(
+                TOP_BAR_TUNING_SATURATION_KEY,
+                TopBarGlassTuning.Default.saturation,
+            ),
+            // 旧默认折射 8/20dp 已废：带子贴屏幕顶，折射只在下沿可见，看着像「上下画反」（用户 2026-11-17 报）。
+            // 老存档若正好是这对旧默认值，迁到 0；用户手工调过的其它值保留。
+            lensBandDp = prefs.getFloat(
+                TOP_BAR_TUNING_LENS_BAND_KEY,
+                TopBarGlassTuning.Default.lensBandDp,
+            ).let { if (it == 8f) 0f else it },
+            lensAmountDp = prefs.getFloat(
+                TOP_BAR_TUNING_LENS_AMOUNT_KEY,
+                TopBarGlassTuning.Default.lensAmountDp,
+            ).let { if (it == 20f) 0f else it },
+            rimAlpha = prefs.getFloat(TOP_BAR_TUNING_RIM_KEY, TopBarGlassTuning.Default.rimAlpha),
+            innerShadowAlpha = prefs.getFloat(
+                TOP_BAR_TUNING_INNER_SHADOW_KEY,
+                TopBarGlassTuning.Default.innerShadowAlpha,
+            ),
+            fadeFraction = prefs.getFloat(
+                TOP_BAR_TUNING_FADE_KEY,
+                TopBarGlassTuning.Default.fadeFraction,
+            ),
         )
         // 视频库 4 个设置：住 activity 同一份 prefs（键见 LibraryUiPreferences）。
         // 这里只把**设置**读回来，保证首帧顶栏档位就是存档值；列表查询交给 onResume 的
@@ -3420,6 +3721,8 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                     },
                     onOpenSettings = ::openSettings,
                     settingsOpen = settingsOpen,
+                    settingsSubPageHost = settingsSubPageHost,
+                    settingsSubPageOpen = settingsSubPageOpen,
                     onCloseSettings = ::closeSettings,
                     // 范围页作为「设置页之上的一层」交给首页的容器渲染：
                     // 底页（设置页）、压暗、离场变换、底栏采样因此都在同一个宿主里。
@@ -3479,7 +3782,15 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                                             snackbarBottomOffset = com.guanlan.compare.ui.glass.bottomTipOffset(),
                                             // 悬浮档底栏不占布局位：设置页滚动内容也要留出它（滑到底不被胶囊压住）
                                             // 设置页是根层整窗页、底栏画在它**之上**：停靠档也要留出底栏高度
-                                            contentBottomInset = if (bottomBarStyle.isGlass) com.guanlan.compare.ui.glass.FloatingBarReserve else com.guanlan.compare.ui.glass.BottomBarHeight,
+                                            // 二级页把底栏藏起来时不再留这份高度：留着就是用户报的
+                                            // 「设置子页底部还有一大段空白」（2026-11-13，录屏实测页尾空 92dp）。
+                                            contentBottomInset = if (settingsSubPageOpen) {
+                                                0.dp
+                                            } else if (bottomBarStyle.isGlass) {
+                                                com.guanlan.compare.ui.glass.FloatingBarReserve
+                                            } else {
+                                                com.guanlan.compare.ui.glass.BottomBarHeight
+                                            },
                                             onOpenToolbarEditor = { toolbarEditorOpen = true },
                                             // 34：媒体库组里的两个入口（弹窗本体就在上面）
                                             onOpenScope = { folderScopeSheet = FolderScopeKind.INCLUDED },
@@ -3503,6 +3814,8 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                                             onOpenNotificationSettings = ::openNotificationSettings,
                                             predictiveBackEnabled = predictiveBackEnabled,
                                             onPredictiveBackEnabledChange = ::persistPredictiveBack,
+                                            subPageHost = settingsSubPageHost,
+                                            onSubPageOpenChange = { settingsSubPageOpen = it },
                                             themeMode = themeMode,
                                             onThemeModeChange = { mode ->
                                                 themeMode = mode
@@ -3524,6 +3837,15 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                                             onSliderGlassModeChange = ::persistSliderGlassMode,
                                             bottomBarStyle = bottomBarStyle,
                                             onBottomBarStyleChange = ::persistBottomBarStyle,
+                                            glassLevel = glassLevel,
+                                            onGlassLevelChange = ::applyGlassLevel,
+                                            topBarBlur = topBarBlur,
+                                            // 设置页页头与首页/全部会话共用同一条玻璃带子：档位与九维必须同源
+                                            topBarGlassMode = topBarGlassMode,
+                                            topBarTuning = topBarTuning,
+                                            onTopBarBlurChange = ::persistTopBarBlur,
+                                            glassOverrideEnabled = glassOverrideEnabled,
+                                            onGlassOverrideEnabledChange = ::persistGlassOverrideEnabled,
                                             gestureSettings = gestureSettings,
                                             onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
                                             dynamicColor = dynamicColor,
@@ -3575,9 +3897,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                             .associate { it.uri to it.positionMs },
                         indexHidden = libraryIndexHidden,
                         ignoreNoMedia = libraryIgnoreNoMedia,
-                        // 隐藏分支的条数（只在开关打开时非零）：界面据此把「查到 0 条」与
-                        // 「开关没接线」区分开，否则两者都表现为「打开没作用」
-                        hiddenVideosFound = libraryVideos.count { it.fromHiddenDir },
                     ),
                     libraryCallbacks = libraryCallbacks,
                     bottomBarStyle = bottomBarStyle,
@@ -3624,7 +3943,24 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                     // 「已删除 N 个视频 · 撤销」：撤销窗口开着时给出这条提示，宿主置空即收起
                     videoDeleteNotice = videoDeleteNotice,
                     onUndoVideoDelete = ::undoStagedVideoDeletion,
+                    // 顶栏玻璃：开关（开不开）与四参数（开的时候什么样）分开传
+                    topBarGlassMode = topBarGlassMode,
+                    topBarTuning = topBarTuning,
+                    onTopBarTuningChange = ::persistTopBarTuning,
                 )
+                // 「编辑工具栏」的弹窗本体。2026-10-08 把设置改成首页内容区的目的地时，
+                // 这里连同 ToolbarEditorDialog(...) 的渲染块一起被删掉，只剩回调把
+                // toolbarEditorOpen 置 true —— 于是点那一行什么都不会发生（用户 2026-11-12 报「没反应」）。
+                if (toolbarEditorOpen) {
+                    com.guanlan.compare.feature.compare.ToolbarEditorDialog(
+                        initial = toolbarConfig,
+                        onConfirm = { config ->
+                            toolbarConfig = config
+                            toolbarEditorOpen = false
+                        },
+                        onDismiss = { toolbarEditorOpen = false },
+                    )
+                }
                 }
                 // 底层暗化 scrim（参考图：露出的前页较暗）：盖在项目库上、对比页下，
                 // 随手势加深；每帧重算 alpha 但只重绘这一层 Box，不重组页面
@@ -4276,6 +4612,8 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         players.forEach(ExoPlayer::release)
         // 播放页那只私有播放器不在 `players` 里，必须单独释放（否则 Activity 销毁后解码器仍在）
         teardownPlayerInstance()
+        runCatching { contentResolver.unregisterContentObserver(libraryContentObserver) }
+        libraryObserverHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 

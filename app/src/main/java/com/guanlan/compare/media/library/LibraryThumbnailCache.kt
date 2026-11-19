@@ -8,8 +8,15 @@ import android.net.Uri
 import android.util.LruCache
 import android.util.Size
 import com.guanlan.compare.media.VideoThumbnailReader
+import com.guanlan.compare.media.thumb.ThumbnailDiskCache
+import com.guanlan.compare.media.thumb.ThumbnailFrameSelection
+import com.guanlan.compare.media.thumb.ThumbnailProtocol
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+import java.io.File
 
 /**
  * 视频库列表的缩略图缓存（进程级）。
@@ -34,28 +41,55 @@ internal object LibraryThumbnailCache : LruCache<String, Bitmap>(64) {
 }
 
 /**
- * 读一条设备视频的缩略图。链路：内存缓存 → 系统媒体库 `loadThumbnail` → **内嵌封面** → null。
- * **失败一律返回 null**，调用方画占位（不崩、不拖慢列表）。
+ * 抓帧档（`VideoThumbnailReader`，跨进程）在**全进程内串行**。
  *
- * 键用 URI 字符串而不是 `LibraryVideo.id`：列表项同时来自 `MediaStore.Video` 与
- * `MediaStore.Files` 两张表，URI 才带得出来源集合（可见行与隐藏行同 id 时 id 会撞）。
+ * 抓帧要起解码器 + GL 上下文（还有 :thumb 进程一次往返，超时 [ThumbnailProtocol.GRAB_TIMEOUT_MS] = 8s），
+ * 比前两档贵两个数量级。几百行的列表若并发抓帧，几个解码器同时抢显存会把列表本身拖慢，
+ * 所以一次只放一路：拿不到规格的行就继续显示占位，轮到它时出图。
+ */
+private val grabGate = Semaphore(1)
+
+/**
+ * 抓帧失败的**过期时间**：失败过的 URI 在这段时间内不再重试。
  *
- * ## 为什么补「内嵌封面」这一档
- * `loadThumbnail` 只认**能提供缩略图的 content URI**。文件系统那一路（`VolumeScanner` 产出的行，
- * 以及 `.nomedia`/点开头目录里的行）用的是 `Uri.fromFile`，对它必然失败 —— 那些行原先**永远是占位图**。
- * 带内嵌封面的容器（内嵌 poster 的 mp4/mkv）在这一档能直接拿到一张高质量图。
+ * 为什么需要：`loadThumbnail` / 内嵌封面失败的片子（录屏类最常见）会在每次滚动经过视口时
+ * 再付一次 8 秒超时的代价。用户 2026-11-15 报「刷新点了没用」，那次把「失败即用不再试」
+ * 做成了永久熔断 —— 切到历史页抓过一次后回视频库就出图了，正是这个坑的旁证。
  *
- * ## 顺序为什么是「系统缩略图在前、内嵌封面在后」
- * **顺序：内嵌封面优先，系统缩略图兜底**（2026-10-14 用户拍板「甲」）。
+ * 到期后允许再试一次：文件可能刚被别的 App 写完、或 :thumb 进程刚被回收。
+ */
+private const val GRAB_FAILURE_TTL_MS = ThumbnailProtocol.FAILURE_WINDOW_MS
+
+private val grabFailedAt = ConcurrentHashMap<String, Long>()
+
+private fun grabAllowed(key: String): Boolean {
+    val at = grabFailedAt[key] ?: return true
+    if (System.currentTimeMillis() - at < GRAB_FAILURE_TTL_MS) return false
+    grabFailedAt.remove(key)
+    return true
+}
+
+/**
+ * 读一条设备视频的缩略图。链路：内存缓存 → **内嵌封面** → 系统媒体库 `loadThumbnail`
+ * → 跨进程抓帧 → null。**失败一律返回 null**，调用方画占位（不崩、不拖慢列表）。
  *
- * 为什么改：系统缩略图（`loadThumbnail`，一次 binder 调用）对视频给的是**某一帧**，
- * 而内嵌封面是作者给的"这张视频长这样" —— 带封面的片子应当显示封面（第 36 条真机验证：
- * `testdata/cover-art-sample.mp4`，封面为纯品红）。
+ * ## 为什么要四档（用户 2026-11-15：「刷新图标按了没用，切到历史页缩略图就出来了」）
+ * 前两档都不认「录屏这类既没有内嵌封面、系统媒体库又给不出缩略图」的文件 —— 那一类行原先
+ * 永远是占位图，而历史页能出图是因为它多走了一档抓帧。现在把抓帧并进本函数：**同一个入口、
+ * 逐档降级**，列表与历史页不再各走一套链路（两条路不一致就是当初"点刷新没反应"的根因）。
  *
- * 代价与挡法：内嵌封面要新建 `MediaMetadataRetriever`、打开文件、解析容器头，**比 binder 调用贵** ✗。
- * 挡法有三层：①结果进 `LibraryThumbnailCache`（同一 URI 只付一次）；②整个读取在 `Dispatchers.IO`；
- * ③列表是 `LazyColumn`，只对**可见行**取图。若真机上快速滑动仍见卡顿，下一步是加"**廉价探测**"：
- * 只对 MP4 家族扫容器头里有没有 `covr` 原子，有才走 MMR（纯函数可门）。
+ * 抓帧档的代价由三层挡着：①结果进 [LibraryThumbnailCache]（同一 URI 只付一次）；
+ * ②[grabGate] 全进程串行，一次只抓一路；③[grabFailedAt] 失败后 60s 内不再试。
+ * 加上列表本身是 `LazyColumn`（只对可见行取图），滚动时不会堆起一串抓帧。
+ *
+ * ## 其它既有约定（别丢）
+ * 键用 URI 字符串而不是 `LibraryVideo.id`：列表项同时来自 `MediaStore.Video` 与 `MediaStore.Files`
+ * 两张表，URI 才带得出来源集合（可见行与隐藏行同 id 时 id 会撞）。
+ *
+ * 内嵌封面这一档专治「`loadThumbnail` 只认能提供缩略图的 content URI」：文件系统那一路
+ * （`VolumeScanner` 产出的行、`.nomedia`/点开头目录里的行）用 `Uri.fromFile`，对它必然失败。
+ * 顺序是**内嵌封面优先、系统缩略图兜底**（2026-10-14 用户拍板「甲」）：
+ * `loadThumbnail` 给的是某一帧，内嵌封面是作者给的「这张视频长这样」。
  *
  * @param filePath 该行在文件系统上的绝对路径（`LibraryVideo.filePath`）。为 null 时按 URI 取；
  *   content URI 与 `file:` URI 都能读。
@@ -64,34 +98,136 @@ internal suspend fun loadLibraryThumbnail(
     context: Context,
     uri: Uri,
     filePath: String? = null,
+    /**
+     * 前两档的实现。默认是真读（系统缩略图 / 内嵌封面）；只有单测会传假实现 —— 它们是
+     * "第几档先试、失败了降哪一档"这条**顺序**的唯一被测对象，真实现要么要系统媒体库、
+     * 要么要解码器，都不适合在 JVM 里造。
+     */
+    artworkTier: suspend () -> Bitmap? = { readEmbeddedArtwork(context, uri, filePath) },
+    systemTier: suspend () -> Bitmap? = { systemThumbnail(context, uri) },
+    /** 第三档（跨进程抓帧）。同上，单测替换。 */
+    grabTier: suspend () -> Bitmap? = { runCatching { VideoThumbnailReader.read(context, uri) }.getOrNull() },
 ): Bitmap? =
     withContext(Dispatchers.IO) {
         val key = uri.toString()
         LibraryThumbnailCache.get(key)?.let { return@withContext it }
-        val system = runCatching {
-            context.contentResolver.loadThumbnail(uri, Size(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT), null)
-        }.getOrNull()
+        // 全档磁盘缓存：便宜档（内嵌封面 / 系统缩略图）以前只进内存、冷启动全丢。先查盘，让任何
+        // 档拿到的图都能跨启动复用。指纹取不到（provider 不返回 size）= 内容可能变过，跳过缓存
+        // （宁可每次重读，也不能用不可靠的键长期显示错图）。
+        val fingerprint = runCatching { ThumbnailDiskCache.fingerprint(context, uri) }.getOrNull()
+        if (fingerprint != null) {
+            ThumbnailDiskCache.read(context, uri, fingerprint)?.let {
+                LibraryThumbnailCache.put(key, it)
+                return@withContext it
+            }
+        }
+        // 纯黑帧先留着当兜底、但**不算成功**：继续往下一档走，抓帧那一档会去挑更亮的帧。
+        // 2026-11-16 用户报「缩略图以前纯黑的会被跳过，现在又出黑图了」—— 跳过逻辑一直只在
+        // 抓帧档里（ThumbnailFrameSelection），而前两档（内嵌封面 / 系统 loadThumbnail）拿到
+        // 黑帧就直接进缓存了，抓帧根本没轮到。
+        var blackFallback: Bitmap? = null
+        suspend fun keep(b: Bitmap?): Bitmap? {
+            if (b == null) return null
+            if (!isNearlyBlack(b)) return b
+            if (blackFallback == null) blackFallback = b
+            return null
+        }
         // 封面优先（用户拍板「甲」）：带 cover art 的片子显示封面，没有才退回系统缩略图
-        val bitmap = readEmbeddedArtwork(context, uri, filePath) ?: system
-        bitmap?.also { LibraryThumbnailCache.put(key, it) }
+        val cheap = keep(artworkTier()) ?: keep(systemTier())
+        if (cheap != null) {
+            LibraryThumbnailCache.put(key, cheap)
+            if (fingerprint != null) persistCheapBitmap(context, uri, fingerprint, cheap)
+            return@withContext cheap
+        }
+        val grabbed = if (!grabAllowed(key)) {
+            null
+        } else {
+            grabGate.withPermit {
+                // 双检：排队期间同一 URI 可能已经被别的行填好缓存
+                LibraryThumbnailCache.get(key) ?: run {
+                    val g = grabTier()
+                    if (g != null && isNearlyBlack(g)) {
+                        if (blackFallback == null) blackFallback = g
+                        null
+                    } else {
+                        g
+                    }
+                }
+            }
+        }
+        if (grabbed == null) {
+            grabFailedAt[key] = System.currentTimeMillis()
+        } else {
+            grabFailedAt.remove(key)
+        }
+        // 全档都只有黑帧时，给黑图而不是空占位：黑图至少告诉你「这行有片子、只是画面黑」，
+        // 空占位与「读不到」长得一模一样。缓存它 —— 再跑一遍链路拿到的还是同一张黑图，
+        // 只会白白再付一次 8 秒超时。
+        val result = grabbed ?: blackFallback
+        if (result != null) LibraryThumbnailCache.put(key, result)
+        result
     }
 
-/**
- * 一条视频的缩略图，**两条路兜底**：先 [loadLibraryThumbnail]（系统缩略图 / 内嵌封面），
- * 取不到再退回跨进程抓帧（`VideoThumbnailReader`）。
- *
- * 为什么必须两条路：本页与会话里可能混着两种 URI —— 从视频库点开的（MediaStore，
- * `loadThumbnail` 一次 binder 调用就够）和从「导入…」（SAF）进来的（系统媒体库不认识它）。
- * 只留一条路的话，总有一类永远显示占位图标。抓帧那一档的结果同样进 [LibraryThumbnailCache]，
- * 同一 URI 只付一次代价。
- *
- * 所有读取都在 `Dispatchers.IO`：列表滚动时只在可见行上跑。
- */
-internal suspend fun loadVideoThumbnail(context: Context, uri: Uri): Bitmap? {
-    loadLibraryThumbnail(context, uri)?.let { return it }
-    return withContext(Dispatchers.IO) { VideoThumbnailReader.read(context, uri) }
-        ?.also { LibraryThumbnailCache.put(uri.toString(), it) }
+/** 便宜档出图后落盘（跨启动复用）。失败静默 —— 缓存是尽力而为，不能因为它影响出图。 */
+private fun persistCheapBitmap(context: Context, uri: Uri, fingerprint: String, bitmap: Bitmap) {
+    runCatching {
+        val tmp = File.createTempFile("thumb-cheap", ".jpg", context.cacheDir)
+        tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, ThumbnailProtocol.JPEG_QUALITY, it) }
+        ThumbnailDiskCache.store(context, uri, fingerprint, tmp)
+        tmp.delete()
+    }
 }
+
+/** 第 2 档：系统媒体库缩略图（`binder` 一次调用）。失败一律返回 null。 */
+private fun systemThumbnail(context: Context, uri: Uri): Bitmap? = runCatching {
+    context.contentResolver.loadThumbnail(uri, Size(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT), null)
+}.getOrNull()
+
+/**
+ * 判一帧是不是「接近全黑」。
+ *
+ * 阈值与 [com.guanlan.compare.media.thumb.ThumbnailFrameSelection.BLACK_LUMINANCE_THRESHOLD] 同一份语义：
+ * 只把「接近全黑」当无效，夜间/暗调画面不会被误判。
+ *
+ * 按最多 8×8 的格点采样再算平均：几百行的列表若每行读全幅像素，光这一项就能吃掉几毫秒 × 行数。
+ * 全黑场在任何格点上都是全黑，判据不受影响。
+ */
+private fun isNearlyBlack(bitmap: Bitmap): Boolean {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0) return false
+    val stepX = (w / 8).coerceAtLeast(1)
+    val stepY = (h / 8).coerceAtLeast(1)
+    val pixels = IntArray(64)
+    var n = 0
+    var y = 0
+    while (y < h && n < pixels.size) {
+        var x = 0
+        while (x < w && n < pixels.size) {
+            pixels[n++] = bitmap.getPixel(x, y)
+            x += stepX
+        }
+        y += stepY
+    }
+    if (n == 0) return false
+    return ThumbnailFrameSelection.averageLuminance(pixels.copyOf(n)) <
+        ThumbnailFrameSelection.BLACK_LUMINANCE_THRESHOLD
+}
+
+/** 单测用：清掉「失败后 60s 内不再试」的记忆，免得同一进程里的用例互相影响。 */
+internal fun clearGrabFailuresForTest() {
+    grabFailedAt.clear()
+}
+
+/**
+ * 一条视频的缩略图（历史页等入口用）。
+ *
+ * 2026-11-15 起它只是 [loadLibraryThumbnail] 的别名：抓帧那一档已经并进那条链路里
+ * （列表与历史页各走一套，正是当初「列表点刷新没反应、切到历史页却有图」的根因）。
+ * 保留这个名字是因为调用点还有几处，且语义确实是"给我这条视频的图"。
+ */
+internal suspend fun loadVideoThumbnail(context: Context, uri: Uri): Bitmap? =
+    loadLibraryThumbnail(context, uri)
 
 /**
  * 取容器内嵌封面（poster/cover）。失败一律返回 null。
@@ -137,8 +273,12 @@ internal fun embeddedArtworkSampleSize(
 }
 
 /**
- * 请求尺寸。列表行缩略图最大约 108×62dp，xhdpi 下约 216×124px；
- * 取 256 的方形上界即可（`loadThumbnail` 会按短边等比缩，不会拉变形）。
+ * 请求尺寸。**三档统一到 [ThumbnailProtocol.TARGET_WIDTH]**。
+ *
+ * 2026-11-17 用户报「同视频不同分辨率缩略图不一样，都不在一个画面上的」：原先系统档请求 256、
+ * 内嵌封面按 `embeddedArtworkSampleSize` 抽到 ≥256 不封顶、抓帧档按 512 缩放 —— 三套尺寸配
+ * `ContentScale.Crop`，同一支片子在不同入口会裁出不同构图。尺寸只留这一处真源；
+ * 改它必须连带递增 [ThumbnailProtocol.CACHE_ALGORITHM_VERSION]，否则旧尺寸的图继续命中。
  */
-private const val THUMBNAIL_WIDTH = 256
-private const val THUMBNAIL_HEIGHT = 256
+private const val THUMBNAIL_WIDTH = ThumbnailProtocol.TARGET_WIDTH
+private const val THUMBNAIL_HEIGHT = ThumbnailProtocol.TARGET_WIDTH

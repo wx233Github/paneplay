@@ -106,6 +106,7 @@ internal fun FavoritesTab(
     videos: List<LibraryVideo>,
     callbacks: FavoriteCallbacks,
     bottomInset: Dp,
+
     /** 顶栏搜索框的词（宿主持有，切 tab 时会被清空）。 */
     searchQuery: String,
     /** 「新建收藏夹」对话框的开合：**由宿主持有**，因为入口在顶栏 ＋（不在列表里）。 */
