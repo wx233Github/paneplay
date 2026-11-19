@@ -3,6 +3,9 @@ package com.guanlan.compare.feature.player
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import android.os.Bundle
 import androidx.media3.common.Player
@@ -41,15 +44,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val exo = buildExoPlayer(this, decoderModeProvider())
-        // 音频焦点交给系统（切走/来电时自动让路）。工作区那几路**不设**：它们的音量由
-        // `PlaybackCoordinator.applyAudioSelection` 统一管，抢焦点会让多路各自被暂停。
-        exo.setAudioAttributes(AudioAttributes.DEFAULT, /* handleAudioFocus= */ true)
-        // 息屏继续解码：不给唤醒锁时 CPU 进休眠会掐断后台播放（这也是 media3-session 清单里
-        // 那条 WAKE_LOCK 的用途 —— 声明了就要真的用上，否则它只是个多余的能力声明）。
-        exo.setWakeMode(C.WAKE_MODE_LOCAL)
-        // 耳机拔出/蓝牙断开即暂停：这也是「让路」的一部分 —— 设备切换时不该继续大声外放
-        exo.setHandleAudioBecomingNoisy(true)
+        val exo = createPlayer(decoderModeProvider())
         player = exo
         session = MediaSession.Builder(this, exo)
             .setCallback(filterCallback)
@@ -58,6 +53,104 @@ class PlaybackService : MediaSessionService() {
             // 系统通知里的点击目标失效（API 31+ 还强制要求显式 mutability）。
             .setSessionActivity(openAppIntent())
             .build()
+    }
+
+    /**
+     * 按给定解码档位新建一台播放器，并把它配置成「后台播放」需要的样子。
+     *
+     * 抽出来是因为**失败重试要重建一台**（见 [retryWithSoftwareDecoder]），两处配置必须逐字一致：
+     * 少配一条（音频焦点/唤醒锁/噪声处理）会让重试后的播放行为与正常播放不一样。
+     */
+    private fun createPlayer(mode: DecoderMode): ExoPlayer {
+        val exo = buildExoPlayer(this, mode, diagnosticsTag = "single")
+        // 音频焦点交给系统（切走/来电时自动让路）。工作区那几路**不设**：它们的音量由
+        // `PlaybackCoordinator.applyAudioSelection` 统一管，抢焦点会让多路各自被暂停。
+        exo.setAudioAttributes(AudioAttributes.DEFAULT, /* handleAudioFocus= */ true)
+        // 息屏继续解码：不给唤醒锁时 CPU 进休眠会掐断后台播放（这也是 media3-session 清单里
+        // 那条 WAKE_LOCK 的用途 —— 声明了就要真的用上，否则它只是个多余的能力声明）。
+        exo.setWakeMode(C.WAKE_MODE_LOCAL)
+        // 耳机拔出/蓝牙断开即暂停：这也是「让路」的一部分 —— 设备切换时不该继续大声外放
+        exo.setHandleAudioBecomingNoisy(true)
+        exo.addListener(hardwareFailureListener)
+        return exo
+    }
+
+    /**
+     * 硬解失败后自动换软解重播的监听器。
+     *
+     * ## 为什么必须在服务侧做
+     * 界面拿到的是 `MediaController`，没有 `setRenderersFactory` 这类 API —— 只有持有真播放器
+     * 的地方能重建它。界面侧那条 `onPlayerError` 只打日志（`player:single error=…`），拿不到
+     * 「换一台再试」的能力。
+     *
+     * ## 判据与上限
+     * 只认 [isHardwareVideoDecoderError]（渲染器级 + 视频轨 + 解码失败/初始化失败），
+     * 且同一支媒体只重试**一次**（`softwareRetriedFor`）—— 软解也解不动的文件不能无限重建，
+     * 那会变成「播放器反复自杀」。
+     */
+    private val hardwareFailureListener = object : Player.Listener {
+        override fun onPlayerError(error: PlaybackException) {
+            // 不能在播放器**自己的回调里**释放它（media3 明确要求 listener 回调期间不得 release
+            // 该实例，否则可能落到已释放的内部状态上）。重试是「换一台播放器」，含释放旧的一台，
+            // 故投递到下一轮主线程消息再执行。
+            mainHandler.post { retryWithSoftwareDecoder(error) }
+        }
+    }
+
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** 已经因为硬解失败而换过软解的媒体项（按 mediaId 记账，同一支只重试一次）。 */
+    private val softwareRetriedFor = mutableSetOf<String>()
+
+    /**
+     * 判断这条错误是不是「硬解不支持这个文件」。
+     *
+     * 2026-11-17 的 4K 黑屏日志是典型样本：`MediaCodecVideoRenderer error … format_supported=NO_EXCEEDS_CAPABILITIES`
+     * → `ERROR_CODE_DECODING_FAILED`。这类错误的共同点是**渲染器级**（`type == TYPE_RENDERER`）
+     * 且作用在视频轨上；把它与「文件损坏」「网络/IO 错误」区分开，否则会对不可恢复的错误反复重试。
+     */
+    private fun isHardwareVideoDecoderError(error: PlaybackException): Boolean {
+        if (error.errorCode != PlaybackException.ERROR_CODE_DECODING_FAILED &&
+            error.errorCode != PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+        ) {
+            return false
+        }
+        val cause = error.cause
+        if (cause !is ExoPlaybackException) return false
+        if (cause.type != ExoPlaybackException.TYPE_RENDERER) return false
+        val mime = cause.rendererFormat?.sampleMimeType ?: return false
+        return mime.startsWith("video/")
+    }
+
+    /**
+     * 用「仅软解」档重建播放器并让会话接管它。
+     *
+     * 顺序不能颠倒：先把媒体项与位置搬到新播放器，再 `session.setPlayer`，最后释放旧的 ——
+     * 反序会让会话短暂指向一台已释放的播放器（通知/锁屏控件会拿到空状态）。
+     */
+    private fun retryWithSoftwareDecoder(error: PlaybackException) {
+        if (!isHardwareVideoDecoderError(error)) return
+        val old = player ?: return
+        val mediaId = old.currentMediaItem?.mediaId.orEmpty()
+        if (!softwareRetriedFor.add(mediaId)) return
+        RuntimeLog.log("dec:retry-software mediaId=$mediaId error=${error.errorCodeName}")
+
+        val replacement = createPlayer(DecoderMode.SOFTWARE)
+        val position = old.currentPosition
+        val playWhenReady = old.playWhenReady
+        // 把整条媒体项列表搬过去（单视频页通常只有一项，但按列表搬不会在将来出错）
+        val items = ArrayList<MediaItem>()
+        repeat(old.mediaItemCount) { items += old.getMediaItemAt(it) }
+        replacement.setMediaItems(items, old.currentMediaItemIndex, position)
+        replacement.playWhenReady = playWhenReady
+        replacement.prepare()
+
+        player = replacement
+        session?.setPlayer(replacement)
+        // 滤镜是「播放中即时生效」的状态，换播放器后要重新挂一次，否则重试成功但滤镜丢了
+        lastFilterSettings?.let { replacement.setVideoEffects(VideoFilterEffects.build(it)) }
+        old.removeListener(hardwareFailureListener)
+        old.release()
     }
 
     /**
@@ -115,6 +208,14 @@ class PlaybackService : MediaSessionService() {
     private var filterAttached = false
 
     /**
+     * 上一次**真正挂上**的滤镜参数。
+     *
+     * 换播放器重试（[retryWithSoftwareDecoder]）后要按它重新挂一次 —— 只记一个 `filterAttached`
+     * 布尔不够：重建出来的播放器上没有任何效果链，不补这一步就会出现「软解成功但滤镜没了」。
+     */
+    private var lastFilterSettings: VideoFilterSettings? = null
+
+    /**
      * 按 [filterEffectsAllowed] 决定挂/摘。
      *
      * 范围由**宿主**随命令带过来（它开播前就读到了 `dynamicRange`），服务侧再用**当前**视频轨的
@@ -126,6 +227,7 @@ class PlaybackService : MediaSessionService() {
         if (!allowed && !filterAttached) return
         exo.setVideoEffects(if (allowed) VideoFilterEffects.build(settings) else emptyList())
         filterAttached = allowed
+        lastFilterSettings = if (allowed) settings else null
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session

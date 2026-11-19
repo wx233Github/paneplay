@@ -6,6 +6,10 @@ activityCompose = "1.10.0"
 coreKtx = "1.15.0"
 lifecycle = "2.8.7"
 media3 = "1.11.1"
+# FFmpeg 扩展渲染器（软解兜底 + ASS 字幕真渲染）：版本号 = media3 版本 + 库自身修订号。
+# 必须与 media3 严格对齐 —— 它 extends media3 的 DefaultRenderersFactory / DecoderVideoRenderer，
+# 跨版本会在运行期 NoSuchMethodError。
+nextlib = "1.11.1-0.18.0"
 junit = "4.13.2"
 roborazzi = "1.72.0"
 materialKolor = "5.0.1"
@@ -32,6 +36,13 @@ media3-session = { module = "androidx.media3:media3-session", version.ref = "med
 media3-inspector-frame = { module = "androidx.media3:media3-inspector-frame", version.ref = "media3" }
 media3-inspector = { module = "androidx.media3:media3-inspector", version.ref = "media3" }
 media3-effect = { module = "androidx.media3:media3-effect", version.ref = "media3" }
+# FFmpeg 扩展渲染器：硬解拒绝（NO_EXCEEDS_CAPABILITIES，如 10bit H.264 High10）时的软解兜底，
+# 同时带来 libass 渲染的内嵌 ASS 字幕。arm64 单 ABI 约 +10.2 MB native。
+nextlib-media3ext = { module = "io.github.anilbeesetti:nextlib-media3ext", version.ref = "nextlib" }
+# FFmpeg(MediaInfo) 抽帧：读容器元数据 + 按任意时间戳取帧，**自带 FFmpeg 软解**，能解 10bit
+# HEVC/AV1 Main10、MPEG-TS、杜比视界这类 MediaMetadataRetriever 解不出的流。同一 nextlib 版本，
+# 故意只引 mediainfo（不含 media3ext 的渲染器），供缩略图读取层使用。
+nextlib-mediainfo = { module = "io.github.anilbeesetti:nextlib-mediainfo", version.ref = "nextlib" }
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-test-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestJunit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }

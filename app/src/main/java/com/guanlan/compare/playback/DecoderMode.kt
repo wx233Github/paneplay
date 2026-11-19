@@ -101,8 +101,18 @@ fun videoRenderersFactory(
     } else {
         baseSelector
     }
-    return DefaultRenderersFactory(context)
+    // 用本项目的工厂而不是裸 DefaultRenderersFactory：它在原生渲染器之外追加一个 FFmpeg 视频渲染器，
+    // 专门接住「硬解报 FORMAT_EXCEEDS_CAPABILITIES」的文件（10bit H.264 High 10 这类平台没有系统软解器的）。
+    // 「仅硬解」档不挂（allowFfmpegVideo = mode.allowsSoftware），语义与下面的 setEnableDecoderFallback 一致。
+    return FfmpegVideoRenderersFactory(context, allowFfmpegVideo = mode.allowsSoftware)
         .setMediaCodecSelector(selector)
+        // 解码器 init 失败时允许换下一个（media3 默认关闭）。
+        //
+        // 为什么必须显式开：上面枚举的 KDoc 一直写着「自动档 = 硬解优先、软解兜底」，但
+        // 「候选列表里有软解」≠「硬解 init 失败会自动降级」—— 后者由这个开关控制，关着时
+        // 硬解在 `MediaCodec.init` 抛错就直接黑屏（2026-11-16 用户报 4K H.264 黑屏的候选之一）。
+        // 「仅硬解」档保持关闭：那一档的语义就是「硬解不行就别播」，开兜底会让它退化成「自动」。
+        .setEnableDecoderFallback(mode.allowsSoftware)
         // 纠偏改速**不使用** AudioOutput（AudioTrack）原生变速，走应用层处理。
         //
         // 历史：2026-09-12 曾把它打开（当时的 API 名是 setEnableAudioTrackPlaybackParams），

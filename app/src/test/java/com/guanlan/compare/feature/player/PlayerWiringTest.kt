@@ -531,10 +531,15 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
         val service = File("src/main/java/com/guanlan/compare/feature/player/PlaybackService.kt").readText()
         val manifest = stripXmlComments(File("src/main/AndroidManifest.xml").readText())
 
+        // 2026-11-16：调用点加了 `diagnosticsTag = "single"`（单播路径的解码读数也走同一份
+        // AnalyticsListener），所以判据放宽成「头两个实参必须还是共用工厂」的正则，允许后续具名参数。
+        // 2026-11-17：硬解失败后要换软解重播，播放器改由 `createPlayer(mode)` 统一建（两处配置必须
+        // 逐字一致），故判据改成「建播放器的那一处仍走共用工厂」+「首次创建用界面下发的档位」。
         assertTrue(
             "服务必须用共用的 `buildExoPlayer`：自己 new 一个 Builder 就是第二条配置来源 ——" +
                 "工作区那条路的 OOM 修好了，它这条还挂着老参数（「只修一处」的典型）",
-            service.contains("buildExoPlayer(this, decoderModeProvider())"),
+            Regex("""buildExoPlayer\(this,\s*mode,\s*diagnosticsTag""").containsMatchIn(service) &&
+                service.contains("createPlayer(decoderModeProvider())"),
         )
         assertFalse(
             "服务里不得出现裸 `ExoPlayer.Builder(`",

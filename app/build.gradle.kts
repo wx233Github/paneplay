@@ -1,3 +1,5 @@
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -34,16 +36,21 @@ android {
         }.standardOutput.asText.map { it.trim() }.getOrElse("")
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         buildConfigField("String", "GIT_TIME", "\"$gitTime\"")
-        // 构建时刻：**只在显式传入时才有值**（`-PbuildStamp="$(date +'%m-%d %H:%M')"`）。
+        // 构建时刻：显式传入优先（`-PbuildStamp="$(date +'%m-%d %H:%M')"`），否则取构建此刻。
         // 为什么要它：上面两个字段随提交固定，未提交的重复出包看起来完全一样 ——
         // 当初加内部版本号就是为了「分清装的是哪个包」（旧会话 session-ca92f34f 起因），
         // 只认提交号等于把这个目的丢了。
-        // 为什么默认空：写死的时刻会让 Gradle 配置缓存每次失效（构建慢几十秒）。
-        // 交付包本来就整包重建，多这一次失效无所谓；日常构建不传 ⇒ 缓存照旧命中。
-        val buildStamp = providers.gradleProperty("buildStamp").getOrElse("")
-        buildConfigField("String", "BUILD_STAMP", "\"$buildStamp\"")
+        // 构建时刻**不放在 BuildConfig**：配置缓存会把配置阶段算出来的值冻住，同一个会话里
+        // 后续构建仍显示第一次算的时刻（实测 04:57 出的包写着 03:14）。改为每次构建由
+        // `generateBuildStamp` 现写一份资源字符串（见文件末尾），执行阶段跑、强制非最新。
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    sourceSets.getByName("main") {
+        // 构建时刻的生成目录（`generateBuildStamp` 每次构建重写，见文件末尾）
+        // AGP 不接受 Provider，只能给静态路径（任务依赖由末尾的 preBuild dependsOn 提供）
+        res.srcDir(File(layout.buildDirectory.get().asFile, "generated/buildStampRes"))
     }
 
     splits {
@@ -135,6 +142,14 @@ dependencies {
     implementation(libs.media3.inspector)
     // 单视频播放页的滤镜走官方 Effect/VideoGraph 管线（零 native、不引 FFmpeg）
     implementation(libs.media3.effect)
+    // FFmpeg 扩展渲染器：硬解拒绝时的软解兜底（10bit H.264 High10 这类 NO_EXCEEDS_CAPABILITIES），
+    // 附带 libass 渲染的内嵌 ASS 字幕。只覆写 buildVideoRenderers，字幕渲染器仍用 media3 原生那条。
+    // 许可 GPL-3.0（上游 pom 声明），交付说明需注明；arm64 单 ABI 约 +10.2 MB native。
+    implementation(libs.nextlib.media3ext)
+    // 缩略图读取：FFmpeg(MediaInfo) 软解抽帧，解决 4K 10bit / MPEG-TS / 杜比视界这类
+    // MediaMetadataRetriever 读不出视频轨的容器（之前只能落 :thumb 自然播放采样，易超时无图）。
+    // 与 media3ext 同版本（1.11.1-0.18.0）。许可同样 GPL-3.0，交付说明一并注明。
+    implementation(libs.nextlib.mediainfo)
 
     testImplementation(libs.junit)
     testImplementation(libs.androidx.test.junit)
@@ -147,3 +162,34 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+
+/**
+ * 构建时刻：每次构建现写一份字符串资源。
+ *
+ * 为什么不放 `buildConfigField`：配置缓存会把配置阶段算出的值冻住 —— 同一会话里第二次构建
+ * 仍显示第一次的时刻（2026-11-16 实测：04:57 出的包写着 03:14），版本行就失去「分清哪个包」的意义。
+ * 资源文件在执行阶段由这里写，`upToDateWhen { false }` 保证每次构建都重算；
+ * 代价是资源合并每次都要跑（几十秒量级），与整包重建相比可忽略。
+ */
+val generateBuildStamp = tasks.register("generateBuildStamp") {
+    val outDir = layout.buildDirectory.dir("generated/buildStampRes")
+    val override = providers.gradleProperty("buildStamp")
+    outputs.dir(outDir)
+    outputs.upToDateWhen { false }
+    doLast {
+        val stamp = override.orNull
+            ?: LocalDateTime.now().format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
+        val file = outDir.get().file("values/build_stamp.xml").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            """<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="build_stamp" translatable="false">$stamp</string>
+</resources>
+""",
+        )
+    }
+}
+
+tasks.named("preBuild") { dependsOn(generateBuildStamp) }

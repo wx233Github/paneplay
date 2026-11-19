@@ -17,6 +17,7 @@ import com.guanlan.compare.feature.player.PlayerQueueOrigin
 import com.guanlan.compare.feature.player.playerQueueOf
 import com.guanlan.compare.feature.player.playerQueueReusable
 import com.guanlan.compare.media.library.LibraryVideo
+import com.guanlan.compare.playback.logTracks
 import com.guanlan.compare.feature.player.PlaybackService
 import com.guanlan.compare.media.VideoMetadataReader
 import com.guanlan.compare.session.RecentVideo
@@ -110,7 +111,7 @@ internal fun MainActivity.startPlayerProgressSaver() {
                 sampleLivePlaybackProgress()
             }
         }
-        RuntimeLog.log("prog:saver start build=${BuildConfig.BUILD_STAMP} uri=${playerRequest?.uri}")
+        RuntimeLog.log("prog:saver start build=${getString(R.string.build_stamp)} uri=${playerRequest?.uri}")
     }
 
 internal fun MainActivity.stopPlayerProgressSaver() {
@@ -144,7 +145,13 @@ internal fun MainActivity.sampleLivePlaybackProgress() {
     val positionMs = runCatching { controller.currentPosition }.getOrNull() ?: return
     val durationMs = runCatching { controller.duration }.getOrNull() ?: 0L
     if (tick % 10 == 0) {
-        RuntimeLog.log("prog:sample pos=$positionMs dur=$durationMs uri=${request.uri}")
+        // 黑屏取证三件套（2026-11-16）：`state` 区分「解码器拒绝(IDLE+error)」「数据读不出来(BUFFERING)」
+        // 「解码中但没出帧(READY)」；`buf` 与 `pos` 一起看是不是卡在同一处。采样本来就每秒跑，零新增成本。
+        RuntimeLog.log(
+            "prog:sample pos=$positionMs dur=$durationMs state=${playbackStateName(controller)} " +
+                "pwr=${runCatching { controller.playWhenReady }.getOrNull()} " +
+                "buf=${runCatching { controller.bufferedPosition }.getOrNull()} uri=${request.uri}",
+        )
     }
     recordLiveProgress(request.uri.toString(), positionMs, durationMs, source = "sample")
 }
@@ -380,6 +387,19 @@ internal fun MainActivity.showResumeNotice(positionMs: Long) {
     playerResumeNotice = "从 $text 继续"
 }
 
+/** 播放状态的可读名（日志用）。 */
+private fun stateName(state: Int): String = when (state) {
+    Player.STATE_IDLE -> "IDLE"
+    Player.STATE_BUFFERING -> "BUFFERING"
+    Player.STATE_READY -> "READY"
+    Player.STATE_ENDED -> "ENDED"
+    else -> "UNKNOWN($state)"
+}
+
+/** 从控制器读状态名：`MediaController` 的读也可能抛（远端已断开），一律当未知。 */
+private fun playbackStateName(player: Player): String =
+    runCatching { stateName(player.playbackState) }.getOrDefault("UNKNOWN")
+
 internal fun MainActivity.syncPlayerQueue(player: Player) {
         val items = buildList {
             for (index in 0 until player.mediaItemCount) {
@@ -410,7 +430,22 @@ internal fun MainActivity.playerQueueListener(player: Player): Player.Listener {
                 host.syncPlayerQueue(player)
             }
 
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                // 轨道表与「本机能不能解这条流」的支持度（`FORMAT_HANDLED` / `FORMAT_UNSUPPORTED_*`）：
+                // 视频轨被禁用时这里会写明，比黑屏本身有用得多。
+                logTracks("single", tracks)
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                // 单播这条路径以前**没有任何错误出口**（多路与 :thumb 都有）：解码器拒绝、
+                // 数据源读不动都只表现为黑屏，日志里也查不到。2026-11-16 用户报 4K 黑屏时补上。
+                RuntimeLog.log("player:single error=${error.errorCodeName} ${error.message}")
+                host.crashReporter.record("player:single error=${error.errorCodeName} ${error.message}")
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
+                // 每个状态**变化**打一行：黑屏时这一行是判「有没有走到 READY」的唯一依据
+                RuntimeLog.log("prog:state ${stateName(playbackState)} uri=${host.playerRequest?.uri}")
                 // 播到尾：把这一支记满（内存表 + 落盘）。播完会自动换下一支，
                 // 换片那条路径只知道「上一支最后采到的位置」，缺这个分支就会差最后这一拍。
                 if (playbackState != Player.STATE_ENDED) return

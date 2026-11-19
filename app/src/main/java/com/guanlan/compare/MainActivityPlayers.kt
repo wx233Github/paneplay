@@ -12,6 +12,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import com.guanlan.compare.diagnostics.RuntimeLog
@@ -19,6 +20,7 @@ import com.guanlan.compare.media.TsDolbyVisionProbe
 import com.guanlan.compare.media.VideoContainerMime
 import com.guanlan.compare.media.VideoMetadataReader
 import com.guanlan.compare.media.ts.DolbyVisionExtractorsFactory
+import com.guanlan.compare.media.ts.DolbyVisionSubtitleExtractorsFactory
 import com.guanlan.compare.playback.DecoderInfo
 import com.guanlan.compare.playback.DecoderMode
 import com.guanlan.compare.playback.Media3PlayerController
@@ -26,6 +28,7 @@ import com.guanlan.compare.playback.PlaybackCoordinator
 import com.guanlan.compare.playback.PlaybackPerformanceTracker
 import com.guanlan.compare.playback.PlaybackTelemetry
 import com.guanlan.compare.playback.VideoDynamicRange
+import com.guanlan.compare.playback.attachDecoderDiagnostics
 import com.guanlan.compare.playback.videoRenderersFactory
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -68,6 +71,18 @@ private const val STALL_THRESHOLD_MS = 1_500L
  * 代价：算时长期间要缓冲这么多字节，4 路同时 prepare 的峰值约为 4 × 该窗口。
  */
 private const val TS_TIMESTAMP_SEARCH_BYTES = 6851 * 188
+
+/**
+ * nextlib FFmpeg native 库是否可用（装载失败、ABI 被裁剪、包被裁剪时为 false）。
+ *
+ * 播放的「视频软解兜底」与「libass 字幕」都依赖它；不可用时两条路都必须退回 media3 原生实现，
+ * 否则要么拿原始 ASS 喂给原生渲染器解析失败，要么视频渲染器构造直接抛异常。用 `runCatching`
+ * 兜住 native 装载期的 `UnsatisfiedLinkError`（它是 `Error`，不继承 `Exception`）。
+ */
+private fun ffmpegLibraryAvailable(): Boolean =
+    runCatching { io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegLibrary.isAvailable() }
+        .getOrDefault(false)
+
 
 /**
  * 该路是否被判定为杜比视界。判定来自两处：系统元数据解析（MP4 的 dvcC/dvvC 配置盒），
@@ -127,6 +142,7 @@ internal fun buildExoPlayer(
     context: android.content.Context,
     decoderMode: DecoderMode,
     dolbyVisionHint: Boolean = false,
+    diagnosticsTag: String = "ws",
 ): ExoPlayer {
     // 缓冲：min 10s / max 10s，**不按分辨率或长按态分档**。
     //
@@ -162,12 +178,22 @@ internal fun buildExoPlayer(
     //
     // 参数是 TS 时长扫描窗口（同 setTsExtractorTimestampSearchBytes）：默认 110 KB 对 4K 大文件
     // 不够，PCR 扫不到时时长就是未知、进度条拖不动，见 TS_TIMESTAMP_SEARCH_BYTES。
-    val extractorsFactory = DolbyVisionExtractorsFactory(TS_TIMESTAMP_SEARCH_BYTES)
+    //
+    // 字幕/ASS：官方 DefaultExtractorsFactory 默认把 ASS 转码成纯文本 Cue，libass 就拿不到原始
+    // 样本；而 FfmpegTextRenderer（见 FfmpegVideoRenderersFactory）需要原始 ASS。所以在 native
+    // FFmpeg 可用时，换成 DolbyVisionSubtitleExtractorsFactory —— 它同时保留 MKV 内嵌字体、
+    // 输出原始 ASS，并把 TS 仍走「杜比视界感知」。native 不可用时（此时字幕渲染器也回退原生
+    // TextRenderer）沿用 DolbyVisionExtractorsFactory，用转码后的 Cue，行为与改造前一致。
+    val extractorsFactory: ExtractorsFactory = if (ffmpegLibraryAvailable()) {
+        DolbyVisionSubtitleExtractorsFactory(TS_TIMESTAMP_SEARCH_BYTES)
+    } else {
+        DolbyVisionExtractorsFactory(TS_TIMESTAMP_SEARCH_BYTES)
+    }
     // 判定为杜比视界的那一路额外把 DV 解码器排在 HEVC 之前（见 videoRenderersFactory 的 KDoc）：
     // 正常路径下 Format 已是 video/dolby-vision、媒体解复用器自己就选对，这层只是兜底。
     val mediaSourceFactory = ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
         .setContinueLoadingCheckIntervalBytes(32 * 1024)
-    return ExoPlayer.Builder(context)
+    val player = ExoPlayer.Builder(context)
         // 关闭「显示器帧率跟随视频帧率」：media3 自 1.3 起默认开启帧率匹配，播放期会经
         // Surface.setFrameRate(fps×速度, FIXED_SOURCE) 把整屏刷新率钉到视频帧率。本项目
         // 4 路源帧率各异（24/25/27/30fps）、各自独立下发，最后一个写入者胜出 → 整个 App
@@ -178,6 +204,9 @@ internal fun buildExoPlayer(
         .setMediaSourceFactory(mediaSourceFactory)
         .setRenderersFactory(videoRenderersFactory(context, decoderMode, dolbyVisionHint))
         .build()
+    // 解码链路读数：黑屏时靠这几行区分「解码器拒绝」/「没出帧」/「数据读不出来」（见 DecoderDiagnostics）
+    player.attachDecoderDiagnostics(diagnosticsTag)
+    return player
 }
 
 /** 工作区各路的构造入口（薄委托，保持既有调用点不变）。 */

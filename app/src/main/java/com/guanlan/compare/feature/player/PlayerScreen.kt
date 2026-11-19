@@ -506,6 +506,26 @@ internal fun PlayerScreen(
                                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                                 useController = false
                                 setEnableComposeSurfaceSyncWorkaround(true)
+                                // 字幕：接管内嵌/系统样式，消掉「白字 + 不透明黑底」（2026-11-16）。
+                                //
+                                // 根因：media3 的 `CaptionStyleCompat.DEFAULT` 背景取自系统无障碍字幕设置，
+                                // 那个默认值是不透明黑，于是任何内嵌字幕都套着一块黑板；用户对照的
+                                // Only Player 用 libass 自渲染，所以是「黄白字 + 描边 + 透明底」。
+                                // 这一步只能修掉黑底与颜色被覆盖；还原 ASS 的定位/字号/动画要 libass（另项）。
+                                subtitleView?.apply {
+                                    setStyle(
+                                        androidx.media3.ui.CaptionStyleCompat(
+                                            android.graphics.Color.WHITE,
+                                            android.graphics.Color.TRANSPARENT,
+                                            android.graphics.Color.TRANSPARENT,
+                                            androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                                            android.graphics.Color.BLACK,
+                                            null,
+                                        ),
+                                    )
+                                    setApplyEmbeddedStyles(true)
+                                    setApplyEmbeddedFontSizes(true)
+                                }
                             }
                     },
                     onRelease = { view ->
@@ -779,6 +799,9 @@ private fun PlayerControlsTopBar(
     Row(
         Modifier
             .fillMaxWidth()
+            // 播放页顶栏**不画玻璃**（2026-11-17 用户定：「播放界面不要用顶栏模糊效果」）。
+            // 与参考实现一致：控件是直接压在画面上的，靠下方整屏遮罩（[PlayerControlsScrimAlpha]）
+            // 保证白字可读；加一层模糊等于给画面顶部盖一条雾带，反而抢走视频本身。
             // 系统栏 / 挖孔 inset：沉浸时一般为 0（进页即隐藏），但用户上滑唤出系统栏、
             // 或横屏有刘海的那一刻，按钮不该被盖住、片名不该钻到挖孔里
             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
