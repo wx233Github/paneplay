@@ -2047,6 +2047,13 @@ private fun SessionListSheet(
         // 采样层挂在列表上、带子画在它上面：列表从玻璃底下穿过去才有东西可糊。
         // 少了这一层，带子采样到的是一片空白 —— 用户报的「这页顶栏没有模糊」就是这个形态。
         val bandBackdrop = rememberTopBarBackdrop(topBarGlassMode)
+        // 滚动门控：静止在顶部时不画玻璃带，滚下去才淡入。此前这一页未传 surfaceAlpha、
+        // 默认常显，等于每帧都做一次离屏 + 模糊；这里与首页/设置补成同一套「乙 滚动感知」。
+        val sessionListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+        val sessionTopBarAlpha by animateFloatAsState(
+            targetValue = if (sessionListState.canScrollBackward) 1f else 0f,
+            animationSpec = tween(TopBarContentFadeMs),
+        )
         Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier
@@ -2063,7 +2070,7 @@ private fun SessionListSheet(
                         pendingSessionDeleteIds = pendingSessionDeleteIds,
                         onUndoSessionDelete = onUndoSessionDelete,
                         onRenameSession = onRenameSession,
-                        listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
+                        listState = sessionListState,
                         contentPadding = libraryContentPadding(bottomInset),
                     )
                 }
@@ -2073,6 +2080,7 @@ private fun SessionListSheet(
                 backdrop = bandBackdrop,
                 tuning = topBarTuning,
                 statusBarInset = statusBarInset,
+                surfaceAlpha = sessionTopBarAlpha,
             ) { barModifier ->
                 HomeTopBar(
                     modifier = barModifier,
