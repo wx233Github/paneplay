@@ -72,11 +72,22 @@ class VideoLibraryQueryTest {
             File("src/main/java/com/guanlan/compare/media/library/VideoLibraryQuery.kt").readText(),
         )
         assertTrue("必须按形态剔除回收站残留", src.contains("isTrashArtifact("))
-        assertTrue("必须校验文件仍在", src.contains("File(it).exists()"))
+        assertTrue("必须只剔「确认已删」（父目录可读但文件不在）", src.contains("isConfirmedGoneByFile("))
         assertTrue(
             "存在性校验必须挂在 AllFilesAccess 之下，否则无权限时会把整库误清空",
             src.contains("AllFilesAccess.isGranted(context)"),
         )
+    }
+
+    /** 增量查询必须分片 + 失败返回 null（区分「已删除」与「读不到」）。 */
+    @Test
+    fun queryByIdsChunksAndSignalsFailureWithNull() {
+        val src = stripComments(
+            File("src/main/java/com/guanlan/compare/media/library/VideoLibraryQuery.kt").readText(),
+        )
+        assertTrue("queryByIds 必须按 IDS_PER_QUERY 分批，避免 SQLite 变量上限", src.contains("idList.chunked(IDS_PER_QUERY)"))
+        assertTrue("查询失败必须返回 null，不能当空结果", src.contains("getOrElse { return null }"))
+        assertTrue("IDS_PER_QUERY 必须定义且合理", src.contains("IDS_PER_QUERY = 500"))
     }
 
     @Test

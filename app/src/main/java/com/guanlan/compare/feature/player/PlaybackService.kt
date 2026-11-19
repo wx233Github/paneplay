@@ -135,7 +135,14 @@ class PlaybackService : MediaSessionService() {
         if (!softwareRetriedFor.add(mediaId)) return
         RuntimeLog.log("dec:retry-software mediaId=$mediaId error=${error.errorCodeName}")
 
-        val replacement = createPlayer(DecoderMode.SOFTWARE)
+        val replacement = try {
+            createPlayer(DecoderMode.SOFTWARE)
+        } catch (t: Throwable) {
+            // 软解档重建若抛异常（如解组件分配失败），不能让它从 mainHandler 的 Runnable 里炸到主线程。
+            // 保持原播放器不动、记录日志；softwareRetriedFor 已记过该 mediaId，不会陷入重试风暴（评审 P3-7）。
+            RuntimeLog.log("dec:retry-software createPlayer failed: ${t.javaClass.simpleName} ${t.message}")
+            return
+        }
         val position = old.currentPosition
         val playWhenReady = old.playWhenReady
         // 把整条媒体项列表搬过去（单视频页通常只有一项，但按列表搬不会在将来出错）

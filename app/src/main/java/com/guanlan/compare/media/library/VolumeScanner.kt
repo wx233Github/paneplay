@@ -129,7 +129,7 @@ object VolumeScanner {
                         // `.ts/.m2ts/.mts` 扩展名太泛（TypeScript 源码、文本、HLS 分片、App 缓存里的
                         // 假 .ts 都可能叫这个名字）。全盘扫描时按文件头确认是不是真 MPEG-TS，
                         // 不是就当普通文件跳过，避免把非视频收进库（用户 2026-11-19 报）。
-                        if (mime == VideoContainerMime.MPEG_TS && !MpegTsSniffer.looksLikeMpegTs(child)) continue
+                        if (mime == VideoContainerMime.MPEG_TS && MpegTsSniffer.sniff(child) == MpegTsSniffer.Verdict.NOT_TS) continue
                         val path = child.absolutePath
                         if (!seenPaths.add(path)) continue
                         result += rowFor(child, path, root)

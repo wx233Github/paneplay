@@ -7,6 +7,8 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -58,16 +60,18 @@ class AppDropdownMenuPixelTest {
             }
         }
         composeRule.waitForIdle()
+        // 留一张图给人看（Recording 关掉时 captureRoboImage 是空操作，不影响判定）。
         composeRule.onRoot().captureRoboImage("build/roborazzi/menu-edge-margin.png")
 
-        val image = java.io.File("build/roborazzi/menu-edge-margin.png").let {
-            javax.imageio.ImageIO.read(it)
-        }
+        // 像素必须**进程内**从渲染结果读：captureRoboImage 在 Recording 关闭时是空操作，
+        // 再去 ImageIO.read 那个文件只会拿到旧图或直接抛「Can't read input file」
+        // （见 PredictivePageBackHostRenderTest / PaletteDotRowTest 的同款注释）。
+        val image = composeRule.onRoot().captureToImage().asAndroidBitmap()
         val w = image.width
         var right = -1
         for (y in 0 until image.height) {
             for (x in w - 1 downTo 0) {
-                val rgb = image.getRGB(x, y)
+                val rgb = image.getPixel(x, y)
                 val r = (rgb shr 16) and 0xFF
                 val g = (rgb shr 8) and 0xFF
                 val b = rgb and 0xFF

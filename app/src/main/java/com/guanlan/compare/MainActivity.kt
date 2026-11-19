@@ -2074,6 +2074,9 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         getPreferences(MODE_PRIVATE).edit().putBoolean(TOP_BAR_BLUR_KEY, enabled).apply()
     }
 
+    /** 顶栏调参落盘的去抖任务（拖动时频繁触发 persistTopBarTuning，合并成一次写，评审 P3-6）。 */
+    private var topBarTuningPersistJob: Job? = null
+
     /**
      * 顶栏玻璃的九维参数：状态 + 持久化。
      *
@@ -2082,7 +2085,12 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      */
     internal fun persistTopBarTuning(tuning: TopBarGlassTuning) {
         topBarTuning = tuning
-        getPreferences(MODE_PRIVATE).edit()
+        // 拖动滑块时每一帧都会回调这里。同步写 SharedPreferences 是 IPC 级成本，逐帧写会拖慢拖动（评审 P3-6）。
+        // 状态立即更新（保证实时预览），落盘去抖 250ms、松手后只写一次。
+        topBarTuningPersistJob?.cancel()
+        topBarTuningPersistJob = lifecycleScope.launch {
+            delay(250)
+            getPreferences(MODE_PRIVATE).edit()
             .putFloat(TOP_BAR_TUNING_BLUR_KEY, tuning.blurDp)
             .putFloat(TOP_BAR_TUNING_VEIL_KEY, tuning.veilAlpha)
             .putFloat(TOP_BAR_TUNING_BRIGHTNESS_KEY, tuning.brightness)
@@ -2094,6 +2102,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             .putFloat(TOP_BAR_TUNING_INNER_SHADOW_KEY, tuning.innerShadowAlpha)
             .putFloat(TOP_BAR_TUNING_FADE_KEY, tuning.fadeFraction)
             .apply()
+        }
     }
 
     /**
@@ -2337,6 +2346,11 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 VideoLibraryQuery.queryByIds(this@MainActivity, changedIds, indexHidden)
             }
             if (generation != libraryQueryGeneration || indexHidden != libraryIndexHidden) return@launch
+            if (rows == null) {
+                // 查询失败 ≠ 这些行被删。放弃本次增量、保留旧列表，等下一次观察者/手动刷新纠正（评审 P2-4）。
+                com.guanlan.compare.diagnostics.RuntimeLog.log("lib:refreshIncremental query-failed ids=${changedIds.size}")
+                return@launch
+            }
             val previous = libraryVideos
             val updated = VideoLibraryQuery.applyChangedRows(previous, changedIds.toHashSet(), rows)
             if (VideoLibraryQuery.sameContent(updated, previous)) return@launch

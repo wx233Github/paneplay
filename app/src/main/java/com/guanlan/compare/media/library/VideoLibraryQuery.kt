@@ -100,6 +100,9 @@ data class VideoSort(val field: VideoSortField, val ascending: Boolean) {
  */
 object VideoLibraryQuery {
 
+    /** 单个 `IN (...)` 查询的最大 ID 数：远低于 SQLite 变量上限 999，分批避免爆参数（评审 P1-2）。 */
+    private const val IDS_PER_QUERY = 500
+
     /** 当前版本需要申请的读视频权限：33+ 用 `READ_MEDIA_VIDEO`，29~32 用 `READ_EXTERNAL_STORAGE` */
     /**
      * 权限态**三态**。
@@ -212,7 +215,9 @@ object VideoLibraryQuery {
         // 会把整库误清空，故必须按权限降级）。
         val trashFree = combined.filterNot { isTrashArtifact(it) }
         val live = if (AllFilesAccess.isGranted(context)) {
-            trashFree.filter { row -> row.filePath?.let { File(it).exists() } ?: true }
+            // 只剔「确认已删」的行（父目录可读但文件没了）。父目录都读不到时（外接盘卸载、
+            // SAF/代理 provider）无法判定，保留 —— 否则会把整类来源误清空（评审 P2-5）。
+            trashFree.filterNot { isConfirmedGoneByFile(it) }
         } else {
             trashFree
         }
@@ -246,42 +251,50 @@ object VideoLibraryQuery {
         context: Context,
         ids: Collection<Long>,
         indexHidden: Boolean = true,
-    ): List<LibraryVideo> {
+    ): List<LibraryVideo>? {
         if (ids.isEmpty() || !hasReadPermission(context)) return emptyList()
         val idList = ids.distinct().filter { it > 0L }
         if (idList.isEmpty()) return emptyList()
-        val placeholders = idList.joinToString(separator = ",") { "?" }
-        val args = idList.map { it.toString() }.toTypedArray()
 
-        val visible = runCatching {
-            readVideos(
-                context = context,
-                collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                selection = "(${trashAndPendingSelection()}) AND ${MediaStore.MediaColumns._ID} IN ($placeholders)",
-                selectionArgs = args,
-                requireHidden = false,
-            )
-        }.getOrDefault(emptyList())
+        val visible = ArrayList<LibraryVideo>(idList.size)
+        val hidden = ArrayList<LibraryVideo>()
+        // 分片：单个 IN 子句的占位符数量受 SQLite 变量上限（传统 999）约束。一次性拷入很多视频时
+        // ContentObserver 会带回成百上千个 ID，不分片会直接抛 SQLiteException —— 而异常若被当成
+        // 「空结果」，调用方会把这几百行当成「已删除」从列表里抹掉（评审 P1-2）。故按 IDS_PER_QUERY 分批。
+        for (chunk in idList.chunked(IDS_PER_QUERY)) {
+            val placeholders = chunk.joinToString(separator = ",") { "?" }
+            val args = chunk.map { it.toString() }.toTypedArray()
 
-        val hidden = if (indexHidden) {
-            runCatching {
+            val chunkVisible = runCatching {
                 readVideos(
                     context = context,
-                    collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
-                    selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE}=? AND (" +
-                        "${MediaStore.MediaColumns.MIME_TYPE} LIKE ? OR " +
-                        "${MediaStore.MediaColumns.MIME_TYPE} IS NULL) AND " +
-                        trashAndPendingSelection() + " AND " +
-                        "${MediaStore.MediaColumns._ID} IN ($placeholders)",
-                    selectionArgs = arrayOf(
-                        MediaStore.Files.FileColumns.MEDIA_TYPE_NONE.toString(),
-                        "video/%",
-                    ) + args,
-                    requireHidden = true,
-                ).filter { VideoContainerMime.fromFileName(it.displayName) != null }
-            }.getOrDefault(emptyList())
-        } else {
-            emptyList()
+                    collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    selection = "(${trashAndPendingSelection()}) AND ${MediaStore.MediaColumns._ID} IN ($placeholders)",
+                    selectionArgs = args,
+                    requireHidden = false,
+                )
+            }.getOrElse { return null } // 查询失败 ≠ 这些行被删；交给调用方放弃本次增量
+            visible += chunkVisible
+
+            if (indexHidden) {
+                val chunkHidden = runCatching {
+                    readVideos(
+                        context = context,
+                        collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                        selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE}=? AND (" +
+                            "${MediaStore.MediaColumns.MIME_TYPE} LIKE ? OR " +
+                            "${MediaStore.MediaColumns.MIME_TYPE} IS NULL) AND " +
+                            trashAndPendingSelection() + " AND " +
+                            "${MediaStore.MediaColumns._ID} IN ($placeholders)",
+                        selectionArgs = arrayOf(
+                            MediaStore.Files.FileColumns.MEDIA_TYPE_NONE.toString(),
+                            "video/%",
+                        ) + args,
+                        requireHidden = true,
+                    ).filter { VideoContainerMime.fromFileName(it.displayName) != null }
+                }.getOrElse { return null }
+                hidden += chunkHidden
+            }
         }
 
         val merged = if (hidden.isEmpty()) {
@@ -292,7 +305,7 @@ object VideoLibraryQuery {
         }
         val trashFree = merged.filterNot { isTrashArtifact(it) }
         val live = if (AllFilesAccess.isGranted(context)) {
-            trashFree.filter { row -> row.filePath?.let { File(it).exists() } ?: true }
+            trashFree.filterNot { isConfirmedGoneByFile(it) }
         } else {
             trashFree
         }
@@ -304,6 +317,19 @@ object VideoLibraryQuery {
         }
         RuntimeLog.log("lib:queryByIds ids=${idList.size} visible=${visible.size} hidden=${hidden.size} live=${verified.size}")
         return verified
+    }
+
+    /**
+     * 文件是否**确实已被删除**（而不是「读不到」）。
+     * 只有父目录存在且可读、而文件本身不存在时才算已删；外接盘卸载 / SAF / 代理 provider
+     * 这类父目录都不可见的情况一律判定「未删」保留，否则有 AllFilesAccess 时会把整类来源误清空（评审 P2-5）。
+     */
+    private fun isConfirmedGoneByFile(video: LibraryVideo): Boolean {
+        val path = video.filePath ?: return false
+        val file = File(path)
+        if (file.exists()) return false
+        val parent = file.parentFile ?: return false
+        return parent.exists() && parent.canRead()
     }
 
     /**
@@ -332,7 +358,8 @@ object VideoLibraryQuery {
         val mime = VideoContainerMime.fromFileName(video.displayName) ?: return true
         if (mime != VideoContainerMime.MPEG_TS) return true
         val path = video.filePath ?: return true
-        return MpegTsSniffer.looksLikeMpegTs(File(path))
+        // 只有「确认不是 TS」才剔；读不到（UNREADABLE）时保留，避免把真 .ts 因 IO/权限失败删掉（评审 P2-3）。
+        return MpegTsSniffer.sniff(File(path)) != MpegTsSniffer.Verdict.NOT_TS
     }
 
     /**
