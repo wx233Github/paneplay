@@ -1,5 +1,6 @@
 package com.guanlan.compare.feature.home
 
+import com.guanlan.compare.ui.glass.TopBarGlassLayer
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -997,55 +998,12 @@ fun HomeScreen(
                                                 // 的离屏缓冲里只有 `drawWithContent` 自己那个矩形，`drawContent()` 里并没有玻璃。
                                                 // 于是「底边渐隐」从来没生效过，滑块拖了也没反应（用户 2026-11-15「下分割线怎么调都在」）。
                                                 // 现在玻璃是**子节点**：离屏层里先画出真正的玻璃，再乘渐变，软边才成立。
-                                                Box(
-                                                    Modifier
-                                                        .matchParentSize()
-                                                        .graphicsLayer {
-                                                            alpha = topBarSurfaceAlpha
-                                                            compositingStrategy = CompositingStrategy.Offscreen
-                                                        }
-                                                        .drawWithContent {
-                                                            drawContent()
-                                                            drawRect(
-                                                                brush = Brush.verticalGradient(
-                                                                    0f to Color.Black,
-                                                                    1f - topBarTuning.fadeFraction to Color.Black,
-                                                                    1f to Color.Transparent,
-                                                                ),
-                                                                blendMode = BlendMode.DstIn,
-                                                            )
-                                                        },
-                                                ) {
-                                                    Box(
-                                                        Modifier
-                                                            .matchParentSize()
-                                                            .then(
-                                                                if (topBarBackdrop != null) {
-                                                                    Modifier.glassSurface(
-                                                                        // 九个维度全来自运行时状态（长按标题可调），
-                                                                        // 不再是逐档常量：顶栏的观感只能对着真机截图调。
-                                                                        spec = topBarTuning.spec,
-                                                                        backdrop = topBarBackdrop,
-                                                                        shape = RoundedCornerShape(0.dp),
-                                                                        surfaceColor = MaterialTheme.colorScheme.background,
-                                                                        // 见 `GlassSurface.kt` 的 `saturation`：`vibrancy()` 是提饱和，
-                                                                        // 而顶栏要的是近灰的雾面（InstallerX 观感 = 饱和度 0）。
-                                                                        saturation = topBarTuning.saturation,
-                                                                        brightness = topBarTuning.brightness,
-                                                                        contrast = topBarTuning.contrast,
-                                                                        lensAmount = topBarTuning.lensAmountDp.dp,
-                                                                        rimAlpha = topBarTuning.rimAlpha,
-                                                                        innerShadowAlpha = topBarTuning.innerShadowAlpha,
-                                                                        // 通栏页头不画投影：投影在页头下沿会形成一道硬边，看着就是
-                                                                        // 一条「分隔线」—— 用户在 2026-11-12 选的是 B（不加线也不加影）。
-                                                                        drawShadow = false,
-                                                                    )
-                                                                } else {
-                                                                    Modifier.background(MaterialTheme.colorScheme.background)
-                                                                },
-                                                            ),
+                                                TopBarGlassLayer(
+                                                        backdrop = topBarBackdrop,
+                                                        tuning = topBarTuning,
+                                                        surfaceAlpha = topBarSurfaceAlpha,
+                                                        modifier = Modifier.matchParentSize(),
                                                     )
-                                                }
                                                 HomeTopBar(
                                                     // 压到状态栏下面：整条带子含了状态栏那一截，
                                                     // 这里再让一次会多出一条空白（页面内容整体下移一个状态栏高）。

@@ -27,6 +27,7 @@ class TopBarGlassWiringTest {
     private val host = File(src, "MainActivity.kt").readText()
     private val settings = File(src, "ui/theme/SettingsDialog.kt").readText()
     private val tuning = File(src, "ui/glass/TopBarGlassTuning.kt").readText()
+    private val shared = File(src, "ui/glass/PageTopBarBand.kt").readText()
 
     /**
      * 顶栏模糊必须强到能把滚到带子下的文字糊掉。
@@ -59,7 +60,8 @@ class TopBarGlassWiringTest {
             "顶栏柱体要真的画玻璃（默认档保持不透明外壳）",
             // 2026-11-16 起 spec 不再来自档位常量（`topBarGlassMode.topBarSpec`），
             // 而是来自运行时四参数（真机可调，见 `TopBarGlassTuning`）。
-            code.contains("Modifier.glassSurface(") && code.contains("spec = topBarTuning.spec,"),
+            code.contains("TopBarGlassLayer(") &&
+                shared.contains("Modifier.glassSurface(") && shared.contains("spec = tuning.spec,"),
         )
         assertTrue(
             "页面顶部要让出页头高度，否则内容永远在玻璃条下面、看不出模糊",
@@ -113,7 +115,7 @@ class TopBarGlassWiringTest {
         val home = this.home
         assertTrue(
             "通栏页头必须传 `drawShadow = false`（否则下沿那道硬边就是分隔线）",
-            home.contains("drawShadow = false,"),
+            shared.contains("drawShadow = false,"),
         )
         assertTrue(
             "模态顶栏那层不许再刷 `.background(MaterialTheme.colorScheme.background)`",
@@ -139,7 +141,7 @@ class TopBarGlassWiringTest {
         )
         assertTrue(
             "透明度挂在页头外壳上（2026-11-16 起与离屏层同一个 graphicsLayer 块）",
-            code.contains("alpha = topBarSurfaceAlpha"),
+            code.contains("surfaceAlpha = topBarSurfaceAlpha") && shared.contains("alpha = surfaceAlpha"),
         )
         // 只查页头这一支：其它地方的列表分隔线与此无关（不切片会误伤整页）
         val barBody = code.substringAfter("private fun HomeTopBar(").substringBefore("private fun ")
@@ -296,11 +298,11 @@ class TopBarGlassWiringTest {
      */
     @Test
     fun theTopBarSoftEdgeIsAlwaysOn() {
-        val code = stripComments(home)
+        val code = stripComments(shared)
         assertTrue(
             "软边要用 DstIn 竖向渐变把底板下沿吃掉",
             // 渐隐比例 2026-11-16 起是四参数之一（真机可调），不再是常量。
-            code.contains("BlendMode.DstIn") && code.contains("topBarTuning.fadeFraction"),
+            code.contains("BlendMode.DstIn") && code.contains("tuning.fadeFraction"),
         )
         assertTrue(
             "渐变要离屏合成（`graphicsLayer` 里设 Offscreen），否则 DstIn 会吃到底下的页面",
@@ -324,31 +326,32 @@ class TopBarGlassWiringTest {
     @Test
     fun theTopBarGlassNumbersComeFromTheTuningState() {
         val code = stripComments(home)
+        val glass = stripComments(shared)
         assertTrue(
             "底板参数必须来自运行时四参数",
-            code.contains("spec = topBarTuning.spec,"),
+            glass.contains("spec = tuning.spec,"),
         )
         assertTrue(
             "饱和度也要跟着走（否则一直是 vibrancy 的提饱和）",
-            code.contains("saturation = topBarTuning.saturation,"),
+            glass.contains("saturation = tuning.saturation,"),
         )
         assertFalse(
             "🚫 别再读档位常量里的 spec：面板拖了不会生效",
-            code.contains("topBarGlassMode.topBarSpec"),
+            glass.contains("topBarGlassMode.topBarSpec"),
         )
         assertTrue(
             "亮度/对比也要跟着走：三个一起走库的 colorControls，缺一个就退回 vibrancy 的提饱和",
-            code.contains("brightness = topBarTuning.brightness,") &&
-                code.contains("contrast = topBarTuning.contrast,"),
+            glass.contains("brightness = tuning.brightness,") &&
+                glass.contains("contrast = tuning.contrast,"),
         )
         assertTrue(
             "折射强度单独传（GlassSpec.amount 是 band×2 的库约定，顶栏要能只调强度）",
-            code.contains("lensAmount = topBarTuning.lensAmountDp.dp,"),
+            glass.contains("lensAmount = tuning.lensAmountDp.dp,"),
         )
         assertTrue(
             "内高光与内暗边走 drawBackdrop 的具名参数：直边顶栏只有这两条线能读成玻璃",
-            code.contains("rimAlpha = topBarTuning.rimAlpha,") &&
-                code.contains("innerShadowAlpha = topBarTuning.innerShadowAlpha,"),
+            glass.contains("rimAlpha = tuning.rimAlpha,") &&
+                glass.contains("innerShadowAlpha = tuning.innerShadowAlpha,"),
         )
         val sheet = File(src, "feature/home/TopBarGlassTuningSheet.kt").readText()
         for (label in listOf(
@@ -445,7 +448,7 @@ class TopBarGlassWiringTest {
      */
     @Test
     fun theSoftEdgeMasksTheGlassItself() {
-        val code = stripComments(home)
+        val code = stripComments(shared)
         assertEquals(
             "离屏层只该有一处，且必须与软边遮罩同一个修饰符链",
             1,
@@ -454,11 +457,11 @@ class TopBarGlassWiringTest {
         assertTrue(
             "离屏层与 alpha 挂在**外层** Box 上",
             Regex(
-                "graphicsLayer \\{\\s*alpha = topBarSurfaceAlpha\\s*" +
+                "graphicsLayer \\{\\s*alpha = surfaceAlpha\\s*" +
                     "compositingStrategy = CompositingStrategy\\.Offscreen",
             ).containsMatchIn(code),
         )
-        val maskAt = code.indexOf("blendMode = BlendMode.DstIn")
+        val maskAt = code.indexOf("BlendMode.DstIn")
         val glassAt = code.indexOf("Modifier.glassSurface(")
         assertTrue("软边与玻璃都得在（否则这条门自己失效了）", maskAt > 0 && glassAt > 0)
         assertTrue(

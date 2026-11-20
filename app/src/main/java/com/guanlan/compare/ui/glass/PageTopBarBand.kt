@@ -52,6 +52,57 @@ import com.kyant.backdrop.backdrops.LayerBackdrop
  * @param bar 页头内容。传入的 `Modifier` 已带状态栏上内边距，直接交给 `TopAppBar(modifier = …)`。
  */
 @Composable
+internal fun TopBarGlassLayer(
+    backdrop: LayerBackdrop?,
+    tuning: TopBarGlassTuning,
+    surfaceAlpha: Float,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .graphicsLayer {
+                alpha = surfaceAlpha
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.Black,
+                        (1f - tuning.fadeFraction).coerceIn(0f, 1f) to Color.Black,
+                        1f to Color.Transparent,
+                    ),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                )
+            },
+    ) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .then(
+                    if (backdrop != null) {
+                        Modifier.glassSurface(
+                            spec = tuning.spec,
+                            backdrop = backdrop,
+                            shape = RoundedCornerShape(0.dp),
+                            surfaceColor = MaterialTheme.colorScheme.background,
+                            drawShadow = false,
+                            saturation = tuning.saturation,
+                            brightness = tuning.brightness,
+                            contrast = tuning.contrast,
+                            lensAmount = tuning.lensAmountDp.dp,
+                            rimAlpha = tuning.rimAlpha,
+                            innerShadowAlpha = tuning.innerShadowAlpha,
+                        )
+                    } else {
+                        Modifier.background(MaterialTheme.colorScheme.background)
+                    },
+                ),
+        )
+    }
+}
+
+@Composable
 internal fun PageTopBarBand(
     mode: ToolbarGlassMode,
     backdrop: LayerBackdrop?,
@@ -72,52 +123,7 @@ internal fun PageTopBarBand(
         // 以前玻璃是**兄弟节点**、遮罩 Box 是空的 —— DstIn 拿渐变乘一张空图，渐变永不生效，
         // 底边折射满强度，于是页看起来「折射跑到下顶点」（用户 2026-11-18 报：全部会话/设置子页
         // 折射在下顶点，与视频库相反）。子节点化后上下观感与视频库一致。
-        Box(
-            Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    alpha = surfaceAlpha
-                    compositingStrategy = CompositingStrategy.Offscreen
-                }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to Color.Black,
-                            (1f - tuning.fadeFraction).coerceIn(0f, 1f) to Color.Black,
-                            1f to Color.Transparent,
-                        ),
-                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-                    )
-                },
-        ) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .then(
-                        if (backdrop != null) {
-                            Modifier.glassSurface(
-                                spec = tuning.spec,
-                                backdrop = backdrop,
-                                shape = RoundedCornerShape(0.dp),
-                                surfaceColor = MaterialTheme.colorScheme.background,
-                                drawShadow = false,
-                                saturation = tuning.saturation,
-                                brightness = tuning.brightness,
-                                contrast = tuning.contrast,
-                                // 无条件传：与首页 `HomeScreen` 同一口径（0.dp 时库内早退不画折射）。
-                                // 以前按 `>0f` 才传，和首页不一致，调参时两处表现不同。
-                                lensAmount = tuning.lensAmountDp.dp,
-                                rimAlpha = tuning.rimAlpha,
-                                innerShadowAlpha = tuning.innerShadowAlpha,
-                            )
-                        } else {
-                            // 模糊关闭时必须是不透明底色：半透明会让列表文字从标题下面透出来打架
-                            Modifier.background(MaterialTheme.colorScheme.background)
-                        },
-                    ),
-            )
-        }
+        TopBarGlassLayer(backdrop, tuning, surfaceAlpha, Modifier.matchParentSize())
         bar(Modifier.padding(top = statusBarInset))
     }
 }
