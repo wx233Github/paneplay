@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.Environment
 import android.os.storage.StorageManager
 import android.util.Log
-import com.guanlan.compare.media.VideoContainerMime
 import com.guanlan.compare.diagnostics.RuntimeLog
 import java.io.File
 import kotlin.math.abs
@@ -119,17 +118,11 @@ object VolumeScanner {
                         pending.addLast(child)
                     } else {
                         val name = child.name
-                        // Android 回收站 / 写入中的临时文件（`.trashed-xxx.mp4`、`.pending-xxx.mp4`）：
-                        // 它们是「已删除/未写完」的残留，扩展名仍是 .mp4，会被判成视频混进库。
-                        // 任何档位都跳过（与是否显示隐藏项无关），否则删掉的视频会一直留在列表里。
-                        if (name.startsWith(".trashed-") || name.startsWith(".pending-")) continue
                         // 文件名以 `.` 开头视为隐藏文件（AOSP `isFileHidden` 同款）
                         if (!indexHidden && name.startsWith(".")) continue
-                        val mime = VideoContainerMime.fromFileName(name) ?: continue
-                        // `.ts/.m2ts/.mts` 扩展名太泛（TypeScript 源码、文本、HLS 分片、App 缓存里的
-                        // 假 .ts 都可能叫这个名字）。全盘扫描时按文件头确认是不是真 MPEG-TS，
-                        // 不是就当普通文件跳过，避免把非视频收进库（用户 2026-11-19 报）。
-                        if (mime == VideoContainerMime.MPEG_TS && MpegTsSniffer.sniff(child) == MpegTsSniffer.Verdict.NOT_TS) continue
+                        // 视频准入（回收站残留 / 已知容器 / `.ts` 家族内容复核）统一在 VideoAdmission 判定，
+                        // 规则只此一处（评审候选 8）。
+                        if (!VideoAdmission.admits(name, child.absolutePath)) continue
                         val path = child.absolutePath
                         if (!seenPaths.add(path)) continue
                         result += rowFor(child, path, root)

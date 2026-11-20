@@ -336,17 +336,8 @@ object VideoLibraryQuery {
      * 是否回收站/写入残留：文件名以 `.trashed-`/`.pending-` 开头，或位于 `.MediaTrash`/`.Trash`/`.recycle` 目录。
      * 这类文件扩展名仍是视频、文件也还在，靠 [File.exists] 判不出来，必须按形态判掉。
      */
-    internal fun isTrashArtifact(video: LibraryVideo): Boolean {
-        val path = video.filePath
-        val name = path?.substringAfterLast('/') ?: video.displayName
-        if (name.startsWith(".trashed-") || name.startsWith(".pending-")) return true
-        if (path != null) {
-            for (marker in listOf("/.MediaTrash/", "/.Trash/", "/.recycle/")) {
-                if (path.contains(marker)) return true
-            }
-        }
-        return false
-    }
+    internal fun isTrashArtifact(video: LibraryVideo): Boolean =
+        VideoAdmission.isTrashArtifact(video.displayName, video.filePath)
 
     /**
      * `.ts/.m2ts/.mts` 只看扩展名会把 TypeScript 源码/文本误当视频（用户 2026-11-19 再报「还是能扫描到 ts」）。
@@ -354,13 +345,8 @@ object VideoLibraryQuery {
      * **容器内容**复核：TS 家族必须前几个包边界都是 0x47 才保留。
      * 无绝对路径、或读不到文件（权限不足）时无法校验，此时**宁可保留**，不能因为读不到就把真 TS 也删了。
      */
-    internal fun looksLikeRealVideoContainer(video: LibraryVideo): Boolean {
-        val mime = VideoContainerMime.fromFileName(video.displayName) ?: return true
-        if (mime != VideoContainerMime.MPEG_TS) return true
-        val path = video.filePath ?: return true
-        // 只有「确认不是 TS」才剔；读不到（UNREADABLE）时保留，避免把真 .ts 因 IO/权限失败删掉（评审 P2-3）。
-        return MpegTsSniffer.sniff(File(path)) != MpegTsSniffer.Verdict.NOT_TS
-    }
+    internal fun looksLikeRealVideoContainer(video: LibraryVideo): Boolean =
+        VideoAdmission.isRealContainer(video.displayName, video.filePath)
 
     /**
      * MediaStore 行与文件系统行合流（纯函数，门直接判）。
