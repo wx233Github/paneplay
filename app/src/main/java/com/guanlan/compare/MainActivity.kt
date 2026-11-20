@@ -1,5 +1,6 @@
 package com.guanlan.compare
 
+import com.guanlan.compare.ui.theme.SettingsScreenArgs
 import android.content.Intent
 import android.os.Environment
 import java.io.File
@@ -3773,7 +3774,7 @@ class MainActivity : ComponentActivity() {
                                 themeReveal = com.guanlan.compare.ui.theme.ThemeRevealRequest(origin)
                             },
                         ) {
-                    SettingsScreen(
+                    SettingsScreen(SettingsScreenArgs(
                                             // 用**首页那一个**宿主 state：设置页不再自建（否则两页提示差一个底栏）
                                             snackbarHostState = homeSnackbarHostState,
                                             // 与首页同一个判据函数：两处提示高度必须一致
@@ -3860,7 +3861,7 @@ class MainActivity : ComponentActivity() {
                                             crashReportTargetPath = crashReportTargetPath(),
                                             exportFeedback = exportFeedback,
                                             onDismissExportFeedback = { exportFeedback = null },
-                                        )
+                                        ))
                         }
                         }
                     },
