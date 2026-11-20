@@ -650,7 +650,7 @@ fun CompareScreen(
         }
     }
     val controlPanelContent: @Composable (Modifier) -> Unit = { modifier ->
-        ControlDrawerPanel(
+        ControlDrawerPanel(ControlDrawerPanelArgs(
             modifier = modifier,
             videos = videos,
             onRoleChange = onRoleChange,
@@ -706,7 +706,7 @@ fun CompareScreen(
             onPerformanceOverlayEnabledChange = onPerformanceOverlayEnabledChange,
             isFrameOperationRunning = isFrameOperationRunning,
             activeOperationMessage = activeOperationMessage,
-        )
+        ))
     }
     val controlDrawerContent: @Composable () -> Unit = {
         // 面板滚动改由 ControlDrawerPanel 内部 LazyColumn 承担（惰性组合+绘制）
