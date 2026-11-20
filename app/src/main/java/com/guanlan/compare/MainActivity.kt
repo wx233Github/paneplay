@@ -112,6 +112,7 @@ import com.guanlan.compare.playback.BrightnessFollowSystem
 import com.guanlan.compare.playback.GestureSettings
 import com.guanlan.compare.playback.Media3PlayerController
 import com.guanlan.compare.playback.DecoderMode
+import com.guanlan.compare.settings.SettingsPreferences
 import com.guanlan.compare.playback.PlaybackCoordinator
 import com.guanlan.compare.playback.FrameStepPolicy
 import com.guanlan.compare.playback.StepMode
@@ -253,17 +254,10 @@ class MainActivity : ComponentActivity() {
          */
         const val SEEK_RESUME_TIMEOUT_MS = 1_500L
         const val TELEMETRY_UPDATE_INTERVAL_MS = 500L
-        const val RESUME_LAST_STATE_KEY = "resume_last_state"
-        const val PREDICTIVE_BACK_KEY = "predictive_back"
 
-/** 滤镜参数（`亮度|对比|饱和|色相` 的串，见 `VideoFilterSettings.encode`）。 */
-private const val VIDEO_FILTER_KEY = "video_filter"
 
         /** 色调三键：固定色调名 / 自定义色（`0xRRGGBB`，缺省 = -1 表示未选）/ 色板（逗号分隔的 hex）。
          * 旧的 `app_palette` 键不再读取（旧存档静默回落默认色）。 */
-        const val TONE_SEED_KEY = "tone_seed"
-        const val TONE_CUSTOM_KEY = "tone_custom"
-        const val TONE_PALETTE_KEY = "tone_palette"
         /**
          * 取色三键（按枚举 `name` 存，缺省 = 各自枚举的 DEFAULT）。
          *
@@ -272,9 +266,6 @@ private const val VIDEO_FILTER_KEY = "video_filter"
          * 莫奈开启时色调置灰但**保留其存档值**——关掉莫奈要能回到用户上次选的色，
          * 不要因为置灰就把色调键清空。
          */
-        const val DYNAMIC_COLOR_KEY = "dynamic_color"
-        const val COLOR_STYLE_KEY = "color_style"
-        const val COLOR_SPEC_VERSION_KEY = "color_spec_version"
         /**
          * 工具栏观感档位（`DEFAULT`/`FROSTED`/`LIQUID`，按枚举 `name` 存）。**缺省 = `DEFAULT`**。
          *
@@ -349,6 +340,9 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     internal val players = mutableListOf<ExoPlayer>()
     internal lateinit var coordinator: PlaybackCoordinator
     private lateinit var sessionStore: ComparisonSessionStore
+
+    /** 应用级设置偏好深模块（候选 3）：键名 / 缺省 / 编码形态都收在它里面。 */
+    private val settingsPrefs by lazy { SettingsPreferences(getPreferences(MODE_PRIVATE)) }
 
     /**
      * 最近播放视频的持久化（独立 prefs 文件 `recent_videos`）。
@@ -1242,7 +1236,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
 
     /** 方向偏好统一写入：状态 + 实际方向 + SharedPreferences（设置页三选项与工具条快切共用） */
     private fun persistHoldSpeed() {
-        getPreferences(MODE_PRIVATE).edit().putFloat("hold_speed", holdSpeed).apply()
+        settingsPrefs.setHoldSpeed(holdSpeed)
     }
 
     /** 音量偏好节流落盘：手势拖动期间每帧回调，不能每帧全量写盘。 */
@@ -2015,36 +2009,29 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     internal var resumeStoredDetached: List<String>? = null
     private fun persistResumeLastState(value: Boolean) {
         resumeLastState = value
-        getPreferences(MODE_PRIVATE).edit().putBoolean(RESUME_LAST_STATE_KEY, value).apply()
+        settingsPrefs.setResumeLastState(value)
     }
     private fun persistPredictiveBack(value: Boolean) {
         predictiveBackEnabled = value
         setPredictiveProgress(0f)
-        getPreferences(MODE_PRIVATE).edit().putBoolean(PREDICTIVE_BACK_KEY, value).apply()
+        settingsPrefs.setPredictiveBack(value)
     }
 
     /** 选固定色调：同时清掉自定义色（两者互斥，不能即选固定色又让自定义色生效）。 */
     private fun persistToneSeed(seed: ToneSeed) {
         toneSeed = seed
         customSeed = null
-        getPreferences(MODE_PRIVATE).edit()
-            .putString(TONE_SEED_KEY, seed.name)
-            .remove(TONE_CUSTOM_KEY)
-            .apply()
+        settingsPrefs.setToneSeed(seed)
     }
 
     private fun persistCustomSeed(argb: Int?) {
         customSeed = argb
-        getPreferences(MODE_PRIVATE).edit().apply {
-            if (argb == null) remove(TONE_CUSTOM_KEY) else putInt(TONE_CUSTOM_KEY, argb)
-        }.apply()
+        settingsPrefs.setCustomSeed(argb)
     }
 
     private fun persistTonePalette(colors: List<Int>) {
         tonePalette = colors
-        getPreferences(MODE_PRIVATE).edit()
-            .putString(TONE_PALETTE_KEY, colors.joinToString(",") { Integer.toHexString(it) })
-            .apply()
+        settingsPrefs.setTonePalette(colors)
     }
 
     /** 工具栏观感档位：状态 + 持久化（与色调三键同一处 `getPreferences(MODE_PRIVATE)`，按枚举 name 存）。 */
@@ -2152,7 +2139,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
      */
     private fun persistVideoFilterSettings(settings: VideoFilterSettings) {
         videoFilterSettings = settings
-        getPreferences(MODE_PRIVATE).edit().putString(VIDEO_FILTER_KEY, settings.encode()).apply()
+        settingsPrefs.setVideoFilter(settings)
         (playerInstance as? androidx.media3.session.MediaController)?.sendCustomCommand(
             PlaybackService.filterCommand(),
             PlaybackService.filterArgs(settings, playerMetadata?.dynamicRange),
@@ -2608,19 +2595,19 @@ private const val VIDEO_FILTER_KEY = "video_filter"
     /** 莫奈取色开关：单独一个布尔键（缺省 false）。 */
     private fun persistDynamicColor(enabled: Boolean) {
         dynamicColor = enabled
-        getPreferences(MODE_PRIVATE).edit().putBoolean(DYNAMIC_COLOR_KEY, enabled).apply()
+        settingsPrefs.setDynamicColor(enabled)
     }
 
     /** 色彩风格：按枚举 `name` 存（改枚举常量名会让老存档回落默认，与 ThemeMode 同一约定）。 */
     private fun persistColorStyle(style: ColorStyle) {
         colorStyle = style
-        getPreferences(MODE_PRIVATE).edit().putString(COLOR_STYLE_KEY, style.name).apply()
+        settingsPrefs.setColorStyle(style)
     }
 
     /** 色彩空间：按枚举 `name` 存。 */
     private fun persistColorSpecVersion(version: ColorSpecVersion) {
         colorSpecVersion = version
-        getPreferences(MODE_PRIVATE).edit().putString(COLOR_SPEC_VERSION_KEY, version.name).apply()
+        settingsPrefs.setColorSpecVersion(version)
     }
 
     /**
@@ -3196,10 +3183,9 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         recentVideoStore = RecentVideoStore(this)
         favoriteStore = FavoriteStore(this)
         themeMode = ThemeMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString("theme_mode", null))
-        toneSeed = ToneSeed.fromStoredValue(getPreferences(MODE_PRIVATE).getString(TONE_SEED_KEY, null))
-        customSeed = getPreferences(MODE_PRIVATE).getInt(TONE_CUSTOM_KEY, -1).takeIf { it >= 0 }
-        tonePalette = getPreferences(MODE_PRIVATE).getString(TONE_PALETTE_KEY, null)
-            ?.split(',')?.mapNotNull { it.toIntOrNull(16) } ?: emptyList()
+        toneSeed = settingsPrefs.toneSeed()
+        customSeed = settingsPrefs.customSeed()
+        tonePalette = settingsPrefs.tonePalette()
         // 缺省 = DEFAULT（不透明外壳）；老存档的旧布尔键 `liquid_glass` 不再读取，静默回落默认档
         toolbarGlassMode = ToolbarGlassMode.fromStoredValue(
             getPreferences(MODE_PRIVATE).getString(TOOLBAR_GLASS_MODE_KEY, null),
@@ -3313,11 +3299,9 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         }
         // 只有一条都没播到种时才亮骨架（首次安装，或缓存被清）
         libraryLoading = libraryPermissionGranted && libraryVideos.isEmpty()
-        dynamicColor = getPreferences(MODE_PRIVATE).getBoolean(DYNAMIC_COLOR_KEY, false)
-        colorStyle = ColorStyle.fromStoredValue(getPreferences(MODE_PRIVATE).getString(COLOR_STYLE_KEY, null))
-        colorSpecVersion = ColorSpecVersion.fromStoredValue(
-            getPreferences(MODE_PRIVATE).getString(COLOR_SPEC_VERSION_KEY, null),
-        )
+        dynamicColor = settingsPrefs.dynamicColor()
+        colorStyle = settingsPrefs.colorStyle()
+        colorSpecVersion = settingsPrefs.colorSpecVersion()
         decoderMode = DecoderMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString(DecoderMode.PREF_KEY, null))
         menuMotion = com.guanlan.compare.ui.MenuMotion.fromStored(
             getPreferences(MODE_PRIVATE).getString(com.guanlan.compare.ui.MenuMotion.PREF_KEY, null),
@@ -3332,11 +3316,9 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             GestureSettings.PREF_KEY_LAST_BRIGHTNESS,
             com.guanlan.compare.playback.BrightnessFollowSystem,
         )
-        resumeLastState = getPreferences(MODE_PRIVATE).getBoolean(RESUME_LAST_STATE_KEY, false)
-        predictiveBackEnabled = getPreferences(MODE_PRIVATE).getBoolean(PREDICTIVE_BACK_KEY, false)
-        videoFilterSettings = VideoFilterSettings.decode(
-            getPreferences(MODE_PRIVATE).getString(VIDEO_FILTER_KEY, null),
-        )
+        resumeLastState = settingsPrefs.resumeLastState()
+        predictiveBackEnabled = settingsPrefs.predictiveBack()
+        videoFilterSettings = settingsPrefs.videoFilter()
         // 方向偏好（设置页三选项 + 工具条快切共用）：跟随设备/锁定竖/锁定横
         getPreferences(MODE_PRIVATE).getInt("screen_orientation", android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
             .takeIf { it != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
@@ -3344,7 +3326,7 @@ private const val VIDEO_FILTER_KEY = "video_filter"
                 screenOrientationPref = it
                 requestedOrientation = it
             }
-        holdSpeed = getPreferences(MODE_PRIVATE).getFloat("hold_speed", DEFAULT_HOLD_SPEED)
+        holdSpeed = settingsPrefs.holdSpeed()
         crashReportAvailable = crashReporter.hasExportableReport()
         repeat(4) {
             players += createExoPlayer()
