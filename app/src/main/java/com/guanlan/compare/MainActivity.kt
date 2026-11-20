@@ -2211,41 +2211,9 @@ class MainActivity : ComponentActivity() {
     // 收到变更后 250ms 去抖再重查，避免批量写入时反复触发。**自动刷新走 MediaStore 快路径**
     //（跳过几万次 stat 的文件系统全量扫描），否则「别的 App 增删视频」要等好几秒才反应——
     // 用户 2026-11-19 报「比 Only Player 慢很多」。文件存在性校验仍照常做（几百次 stat，快）。
-    private val libraryObserverHandler = android.os.Handler(android.os.Looper.getMainLooper())
-
-    /** 一批变更里待重查的视频 `_ID`。ContentObserver 回调与下面的 drain 都在主线程，故无需加锁。 */
-    private val pendingChangedIds = HashSet<Long>()
-
-    /** 收到无法解析成具体视频 ID 的变更（或 uri 为空）时置位，下一拍退化成一次全量（快路径）刷新。 */
-    private var pendingFullRefresh = false
-
-    private val libraryObserverRefresh = Runnable {
-        val ids = pendingChangedIds.toSet()
-        pendingChangedIds.clear()
-        val full = pendingFullRefresh
-        pendingFullRefresh = false
-        if (!libraryPermissionGranted) return@Runnable
-        // uri 解析不出 ID 说明是一条「说不清改了哪条」的通知，只能整表重查；其余按 ID 增量重查
-        //（对齐 only_player 的 `syncMediaStoreItem(id)`，只查变更的那几行，不再全量）。
-        // 分流规则收在 LibraryRefreshPlan（评审候选 9）。
-        when (val plan = planLibraryRefresh(full, ids)) {
-            LibraryRefreshPlan.Full -> refreshLibrary(showIndicator = false, deepScan = false)
-            is LibraryRefreshPlan.Incremental -> refreshLibraryIncremental(plan.ids)
-        }
-    }
-    private val libraryContentObserver = object :
-        android.database.ContentObserver(libraryObserverHandler) {
-        override fun onChange(selfChange: Boolean, uri: Uri?) {
-            val id = uri?.lastPathSegment?.toLongOrNull()
-            if (uri == null || id == null) {
-                pendingFullRefresh = true
-            } else {
-                pendingChangedIds.add(id)
-            }
-            libraryObserverHandler.removeCallbacks(libraryObserverRefresh)
-            libraryObserverHandler.postDelayed(libraryObserverRefresh, 250L)
-        }
-    }
+    // 媒体库内容变更自动刷新的监听器（提取为 MediaStoreChangeWatcher：监视 → 去抖 → 批量回调）。
+    // 自动刷新走 MediaStore 快路径（deepScan=false），文件存在性校验仍照常做。
+    private var mediaWatcher: com.guanlan.compare.media.library.MediaStoreChangeWatcher? = null
 
     private fun refreshLibrary(showIndicator: Boolean = true, deepScan: Boolean = true) {
         val state = VideoLibraryQuery.accessState(this)
@@ -3171,13 +3139,20 @@ class MainActivity : ComponentActivity() {
         com.guanlan.compare.diagnostics.RuntimeLog.init(applicationContext)
         // 面包屑：不受日志开关控制、同步落盘、启动不清空（崩溃后重启仍读得到「上次崩在哪」）
         com.guanlan.compare.diagnostics.CrashBreadcrumb.init(applicationContext)
-        // 媒体库自动更新：监听外部卷 MediaStore，新增/删除/改名视频时去抖重查（用户 2026-11-18 要）。
+        // 媒体库自动更新：监听外部卷 MediaStore，新增/删除/改名视频时去抖后按 ID 增量重查
+        //（用户 2026-11-18 要自动更新、2026-11-19 要更快）。监听 + 去抖细节见 MediaStoreChangeWatcher。
         runCatching {
-            contentResolver.registerContentObserver(
-                MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
-                true,
-                libraryContentObserver,
-            )
+            mediaWatcher = com.guanlan.compare.media.library.MediaStoreChangeWatcher(
+                contentResolver = contentResolver,
+                onBatch = { ids, full ->
+                    if (libraryPermissionGranted) {
+                        when (val plan = planLibraryRefresh(full, ids)) {
+                            LibraryRefreshPlan.Full -> refreshLibrary(showIndicator = false, deepScan = false)
+                            is LibraryRefreshPlan.Incremental -> refreshLibraryIncremental(plan.ids)
+                        }
+                    }
+                },
+            ).also { it.start() }
         }
         com.guanlan.compare.diagnostics.FrameJankSampler.start { currentRefreshRateHz() }
         com.guanlan.compare.diagnostics.MainThreadSampler.start()
@@ -4612,8 +4587,8 @@ class MainActivity : ComponentActivity() {
         players.forEach(ExoPlayer::release)
         // 播放页那只私有播放器不在 `players` 里，必须单独释放（否则 Activity 销毁后解码器仍在）
         teardownPlayerInstance()
-        runCatching { contentResolver.unregisterContentObserver(libraryContentObserver) }
-        libraryObserverHandler.removeCallbacksAndMessages(null)
+        mediaWatcher?.stop()
+        mediaWatcher = null
         super.onDestroy()
     }
 
