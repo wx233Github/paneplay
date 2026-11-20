@@ -21,15 +21,10 @@ import java.io.File
 /**
  * 视频库列表的缩略图缓存（进程级）。
  *
- * ## 为什么不复用首页那份 [com.guanlan.compare.feature.home.ThumbnailCache]
- * 两者取图的**代价差两个数量级**：
- * - 首页会话行那份走跨进程 `ThumbnailService` 抓帧（GL + 解码器 + 磁盘缓存，为 SAF URI 兜底）；
- * - 视频库的行数可能是几百条，必须走系统媒体库的 `ContentResolver.loadThumbnail`（系统侧已缓存缩略图，
- *   一次 binder 调用，API 29+ 可用 = 本项目 minSdk 29 全覆盖）。
- *
- * 共用一个 LruCache 会互相挤掉（首页 20 条会话 vs 视频库几百条），且无法分辨是哪一类在涨。
- * 分家的代价是**内存归因必须求和**：`MainActivityExport.memoryAttributionLine` 的 `thumb=` 读数
- * 已把两者相加，新增第三类位图缓存时必须一并计入，否则归因失真。
+ * ## 唯一一份缩略图缓存
+ * 2026-11-20 之前首页会话行另有 `feature.home.ThumbnailCache`、走跨进程 `ThumbnailService` 抓帧；
+ * 自 2026-11-17 起首页也改为走 [loadLibraryThumbnail] 的同一链路，两份缓存内容重复、纯属冗余，
+ * 故合并为本 object 一份（内存归因 `MainActivityExport` 只读它）。新增任何位图缓存都须计入归因。
  */
 internal object LibraryThumbnailCache : LruCache<String, Bitmap>(64) {
     /** 当前占用（字节）。逐键取值相加，与首页那份同法。 */

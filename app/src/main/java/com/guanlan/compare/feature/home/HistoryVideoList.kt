@@ -268,13 +268,13 @@ private fun HistoryVideoThumbnail(video: RecentVideo, modifier: Modifier = Modif
     val context = LocalContext.current
     val key = video.uri
     val bitmap by produceState<android.graphics.Bitmap?>(
-        initialValue = LibraryThumbnailCache.get(key) ?: ThumbnailCache.get(key),
+        initialValue = LibraryThumbnailCache.get(key),
         key,
     ) {
         if (value == null) {
-            // 两条路（系统缩略图/内嵌封面 → 跨进程抓帧）收在 `loadVideoThumbnail` 一处
+            // 两条路（系统缩略图/内嵌封面 → 跨进程抓帧）收在 `loadVideoThumbnail` 一处；
+            // 它内部已写 `LibraryThumbnailCache`，这里不再另存第二份。
             value = loadVideoThumbnail(context, Uri.parse(key))
-                ?.also { ThumbnailCache.put(key, it) }
         }
     }
     val frame = bitmap

@@ -167,12 +167,13 @@ class HomeShellWiringTest {
     }
 
     @Test
-    fun thumbnailAttributionSumsBothCaches() {
+    fun thumbnailAttributionUsesUnifiedCache() {
         assertTrue(
-            "内存归因必须把两类缩略图缓存求和：只报一类会让另一类的增长在 `thumb=` 读数里完全隐形。" +
+            "缩略图缓存已统一为 LibraryThumbnailCache 一份，内存归因只报它；旧的 " +
+                "feature.home.ThumbnailCache 已删除，不得再出现。" +
                 "实测：$export",
-            export.contains("feature.home.ThumbnailCache.byteCount()") &&
-                export.contains("media.library.LibraryThumbnailCache.byteCount()"),
+            export.contains("media.library.LibraryThumbnailCache.byteCount()") &&
+                !export.contains("feature.home.ThumbnailCache.byteCount()"),
         )
     }
 

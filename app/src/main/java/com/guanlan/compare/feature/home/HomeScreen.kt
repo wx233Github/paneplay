@@ -142,6 +142,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.guanlan.compare.feature.compare.UndoPlaceholderSlot
+import com.guanlan.compare.media.library.LibraryThumbnailCache
 import com.guanlan.compare.media.library.loadLibraryThumbnail
 import com.guanlan.compare.media.library.LibraryVideo
 import com.guanlan.compare.media.library.VideoDeleteNotice
@@ -2205,31 +2206,13 @@ private fun ProjectRow(
     }
 }
 
-/** 进程级缩略图缓存：返回首页不重读 MediaStore（键 = 首个视频 URI，换源自动换键） */
-/**
- * 首页缩略图缓存。提成具名 object 是为了让诊断心跳能读到它的占用
- * （原来是个文件私有 val，内存归因读数看不到它，只能靠猜）。
- *
- * 视频库那份缩略图缓存是**另一个** object（`LibraryThumbnailCache`，走系统 `loadThumbnail`），
- * 内存归因要把两者求和（见 `MainActivityExport.memoryAttributionLine`）。
- */
-internal object ThumbnailCache : android.util.LruCache<String, android.graphics.Bitmap>(64) {
-    fun byteCount(): Long {
-        var total = 0L
-        for (key in snapshot().keys) total += get(key)?.allocationByteCount?.toLong() ?: 0L
-        return total
-    }
-}
-
-private val thumbnailCache = ThumbnailCache
-
 @Composable
 private fun ProjectThumbnail(session: ComparisonSession, modifier: Modifier? = null) {
     val context = LocalContext.current
     val cacheKey = session.videoUris.firstOrNull().orEmpty()
     // 读不到就画占位，不给「重试」入口（用户 2026-11-15 拍板，理由同视频库那处）。
     val thumbnail by produceState<android.graphics.Bitmap?>(
-        initialValue = thumbnailCache.get(cacheKey),
+        initialValue = LibraryThumbnailCache.get(cacheKey),
         session.id,
     ) {
         if (value == null && cacheKey.isNotEmpty()) {
@@ -2237,9 +2220,10 @@ private fun ProjectThumbnail(session: ComparisonSession, modifier: Modifier? = n
             // 走的是 `loadLibraryThumbnail` 的三档链 —— 同一支片子在这里是「抓帧档的 512 宽某一亮帧」，
             // 在视频库是「系统档的 256 宽近首帧」，于是用户看到「同视频不同分辨率缩略图不一样，
             // 都不在一个画面上的」。取帧时刻、尺寸、缓存三件事只能有一个归属，就是那条链。
+            // `loadLibraryThumbnail` 内部已把结果写进 `LibraryThumbnailCache`，这里不再重复塞第二份缓存。
             value = withContext(Dispatchers.IO) {
                 loadLibraryThumbnail(context, Uri.parse(cacheKey))
-            }?.also { thumbnailCache.put(cacheKey, it) }
+            }
         }
     }
     val colors = if (session.videoUris.size > 2) {
