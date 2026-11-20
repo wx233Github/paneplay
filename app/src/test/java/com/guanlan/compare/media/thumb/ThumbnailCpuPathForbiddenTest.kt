@@ -193,22 +193,28 @@ class ThumbnailCpuPathForbiddenTest {
      */
     @Test
     fun readerConsultsDiskCacheBeforeGrabbing() {
-        val code = stripCommentsAndBlocks(read("media/VideoThumbnailReader.kt"))
+        // 候选 1 后，磁盘缓存统一由 LibraryThumbnailCache 负责；断言从「读取器内部」改到
+        // 「模块入口」。判据仍旧是：读取路径上必须查盘、且查盘排在昂贵抓帧之前。
+        val facade = stripCommentsAndBlocks(read("media/library/LibraryThumbnailCache.kt"))
         assertTrue(
-            "VideoThumbnailReader 必须先查磁盘缓存（否则每次冷启动都重抓）",
-            code.contains("ThumbnailDiskCache.read("),
+            "缩略图模块入口必须先查磁盘缓存（否则每次冷启动都重抓）",
+            facade.contains("ThumbnailDiskCache.read("),
         )
         assertTrue(
             "抓到图后要落盘，供下次启动复用",
-            code.contains("ThumbnailDiskCache.store("),
+            facade.contains("ThumbnailDiskCache.store("),
         )
         // 顺序：缓存查询必须在取帧之前，否则缓存毫无加速意义
-        val cacheAt = code.indexOf("ThumbnailDiskCache.read(")
-        val mmrAt = code.indexOf("readWithRetriever(")
+        val cacheAt = facade.indexOf("ThumbnailDiskCache.read(")
+        val grabAt = facade.indexOf("grabGate.withPermit")
         assertTrue(
-            "缓存查询必须排在取帧之前（先查缓存再解码），实际 cacheAt=$cacheAt mmrAt=$mmrAt",
-            cacheAt in 0 until mmrAt,
+            "缓存查询必须排在昂贵抓帧之前（先查缓存再解码），实际 cacheAt=$cacheAt grabAt=$grabAt",
+            cacheAt in 0 until grabAt,
         )
+        // 读取器不再各查一遍盘（否则就是重复的两套缓存/熔断）。
+        val reader = stripCommentsAndBlocks(read("media/VideoThumbnailReader.kt"))
+        assertFalse("读取器不应再自带磁盘缓存查询", reader.contains("ThumbnailDiskCache.read("))
+        assertFalse("读取器不应再自带磁盘缓存写入", reader.contains("ThumbnailDiskCache.store("))
     }
 
     /**

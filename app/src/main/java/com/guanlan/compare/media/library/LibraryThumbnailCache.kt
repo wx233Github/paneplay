@@ -9,13 +9,13 @@ import android.util.LruCache
 import android.util.Size
 import com.guanlan.compare.media.VideoThumbnailReader
 import com.guanlan.compare.media.thumb.ThumbnailDiskCache
+import com.guanlan.compare.media.thumb.ThumbnailFailureGuard
 import com.guanlan.compare.media.thumb.ThumbnailFrameSelection
 import com.guanlan.compare.media.thumb.ThumbnailProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 import java.io.File
 
 /**
@@ -45,24 +45,22 @@ internal object LibraryThumbnailCache : LruCache<String, Bitmap>(64) {
 private val grabGate = Semaphore(1)
 
 /**
- * 抓帧失败的**过期时间**：失败过的 URI 在这段时间内不再重试。
+ * 抓帧失败的**熔断**：同一 URI 在 [ThumbnailProtocol.FAILURE_WINDOW_MS] 内失败一次就不再重试。
  *
  * 为什么需要：`loadThumbnail` / 内嵌封面失败的片子（录屏类最常见）会在每次滚动经过视口时
  * 再付一次 8 秒超时的代价。用户 2026-11-15 报「刷新点了没用」，那次把「失败即用不再试」
- * 做成了永久熔断 —— 切到历史页抓过一次后回视频库就出图了，正是这个坑的旁证。
+ * 做成了永久熔断 —— 切到历史页抓过一次后回视频库就出图了，正是这个坑的旁证。到期后允许再试：
+ * 文件可能刚被别的 App 写完、或 :thumb 进程刚被回收。
  *
- * 到期后允许再试一次：文件可能刚被别的 App 写完、或 :thumb 进程刚被回收。
+ * 候选 1 起这里是**唯一**一套熔断：原先本文件一张 `grabFailedAt` 表、
+ * [com.guanlan.compare.media.VideoThumbnailReader] 内层另有一个 [ThumbnailFailureGuard]，
+ * 两套都以 URI 为键、语义重叠。现在合并成这一个 `grabGuard`（`limit = 1` 与旧 TTL 行为等价），
+ * 读取器不再自带熔断。
  */
-private const val GRAB_FAILURE_TTL_MS = ThumbnailProtocol.FAILURE_WINDOW_MS
-
-private val grabFailedAt = ConcurrentHashMap<String, Long>()
-
-private fun grabAllowed(key: String): Boolean {
-    val at = grabFailedAt[key] ?: return true
-    if (System.currentTimeMillis() - at < GRAB_FAILURE_TTL_MS) return false
-    grabFailedAt.remove(key)
-    return true
-}
+private val grabGuard = ThumbnailFailureGuard(
+    limit = 1,
+    windowMs = ThumbnailProtocol.FAILURE_WINDOW_MS,
+)
 
 /**
  * 读一条设备视频的缩略图。链路：内存缓存 → **内嵌封面** → 系统媒体库 `loadThumbnail`
@@ -134,7 +132,7 @@ internal suspend fun loadLibraryThumbnail(
             if (fingerprint != null) persistCheapBitmap(context, uri, fingerprint, cheap)
             return@withContext cheap
         }
-        val grabbed = if (!grabAllowed(key)) {
+        val grabbed = if (!grabGuard.shouldAttempt(key)) {
             null
         } else {
             grabGate.withPermit {
@@ -150,16 +148,17 @@ internal suspend fun loadLibraryThumbnail(
                 }
             }
         }
-        if (grabbed == null) {
-            grabFailedAt[key] = System.currentTimeMillis()
-        } else {
-            grabFailedAt.remove(key)
-        }
+        if (grabbed == null) grabGuard.recordFailure(key) else grabGuard.recordSuccess(key)
         // 全档都只有黑帧时，给黑图而不是空占位：黑图至少告诉你「这行有片子、只是画面黑」，
         // 空占位与「读不到」长得一模一样。缓存它 —— 再跑一遍链路拿到的还是同一张黑图，
         // 只会白白再付一次 8 秒超时。
         val result = grabbed ?: blackFallback
-        if (result != null) LibraryThumbnailCache.put(key, result)
+        if (result != null) {
+            LibraryThumbnailCache.put(key, result)
+            // 抓帧/黑图兜底也落盘：跨启动复用。候选 1 把「落盘」统一收到本模块，读取器不再写盘
+            // （原先 MediaInfo/MMR 出的图由 VideoThumbnailReader 自己写，导致两处写盘）。
+            if (fingerprint != null) persistCheapBitmap(context, uri, fingerprint, result)
+        }
         result
     }
 
@@ -211,7 +210,7 @@ private fun isNearlyBlack(bitmap: Bitmap): Boolean {
 
 /** 单测用：清掉「失败后 60s 内不再试」的记忆，免得同一进程里的用例互相影响。 */
 internal fun clearGrabFailuresForTest() {
-    grabFailedAt.clear()
+    grabGuard.clear()
 }
 
 /**

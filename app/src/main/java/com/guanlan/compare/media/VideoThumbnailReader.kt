@@ -18,8 +18,6 @@ import android.os.Messenger
 import android.os.SystemClock
 import com.guanlan.compare.diagnostics.CrashBreadcrumb
 import com.guanlan.compare.diagnostics.RuntimeLog
-import com.guanlan.compare.media.thumb.ThumbnailDiskCache
-import com.guanlan.compare.media.thumb.ThumbnailFailureGuard
 import com.guanlan.compare.media.thumb.ThumbnailFrameSelection
 import com.guanlan.compare.media.thumb.ThumbnailFramePolicy
 import com.guanlan.compare.media.thumb.ThumbnailProtocol
@@ -31,9 +29,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * 项目库缩略图，**三级路径**（按开销从低到高）：
+ * 项目库缩略图的**昂贵解码层**（内存缓存、磁盘缓存与失败熔断统一由
+ * [com.guanlan.compare.media.library.LibraryThumbnailCache] 负责；本对象只负责「把一条视频解出一张图」）：
  *
- * 1. 磁盘缓存（[ThumbnailDiskCache]）：跨进程重启复用，命中即返回 —— 解决「每次进 app 都重新加载」；
+ * （磁盘缓存由调用方命中即返回，跨启动复用；本对象不再各查一遍盘）
  * 2. [readWithRetriever]：系统 `MediaMetadataRetriever`，快、覆盖大多数容器；
  * 3. [readWithMediaInfo]：nextlib FFmpeg 软解（`MediaInfo`），能解 10bit HEVC/AV1、MPEG-TS、
  *    杜比视界这类 `MediaMetadataRetriever` 读不出视频轨的容器 —— 跑在**主进程**，比 `:thumb`
@@ -54,9 +53,6 @@ import java.util.concurrent.atomic.AtomicReference
  * native SIGSEGV 绕过 Java 的所有兜底，唯一可行的隔离手段是**让崩溃只带走一个可牺牲的进程**。
  */
 object VideoThumbnailReader {
-
-    /** 同一 URI 的失败熔断，见 [ThumbnailFailureGuard]。 */
-    private val failureGuard = ThumbnailFailureGuard()
 
     /**
      * 回包专用 Looper，**进程内共享**（不再每次调用新建一条线程）。
@@ -93,15 +89,8 @@ object VideoThumbnailReader {
 
     fun read(context: Context, uri: Uri): Bitmap? {
         CrashBreadcrumb.mark("thumb:read seg=${uri.lastPathSegment}")
-        // 指纹取不到（provider 不返回 size）就没法判断内容是否变过，此时**跳过缓存**：
-        // 用不可靠的键缓存会长期显示错图，比每次重抓更糟。
-        val fingerprint = ThumbnailDiskCache.fingerprint(context, uri)
-        if (fingerprint != null) {
-            ThumbnailDiskCache.read(context, uri, fingerprint)?.let {
-                CrashBreadcrumb.mark("thumb:ok(disk) seg=${uri.lastPathSegment}")
-                return it
-            }
-        }
+        // 内存/磁盘缓存与失败熔断统一由 LibraryThumbnailCache 负责（候选 1）：读取器只做「昂贵解码」，
+        // 不再各查一遍盘、也不自带熔断 —— 否则同一个 URI 会被两套缓存/两套熔断各管一次。
         // 必须**显式拆开**写成两条语句，不能用 `?:` 串联后再埋点：`?:` 的右操作数只会在左
         // 为 null 时求值，那样这条边界埋点就跑到「抓帧之后」了，语义完全颠倒（它要证明的是
         // 「MMR 完整返回了」）。
@@ -129,15 +118,6 @@ object VideoThumbnailReader {
             "thumb:retriever returned ${viaRetriever != null} seg=${uri.lastPathSegment}",
         )
         val bitmap = viaMediaInfo ?: viaRetriever ?: readWithThumbnailProcess(context, uri)
-        if (bitmap != null && fingerprint != null) {
-            // MMR 路径出的图也落盘：它同样值得跨启动复用
-            runCatching {
-                val tmp = File.createTempFile("thumb", ".jpg", context.cacheDir)
-                tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, ThumbnailProtocol.JPEG_QUALITY, it) }
-                ThumbnailDiskCache.store(context, uri, fingerprint, tmp)
-                tmp.delete()
-            }
-        }
         CrashBreadcrumb.mark(
             "thumb:read done result=${if (bitmap != null) "ok" else "null"} seg=${uri.lastPathSegment}",
         )
@@ -364,10 +344,6 @@ object VideoThumbnailReader {
      */
     private fun readWithThumbnailProcess(context: Context, uri: Uri): Bitmap? {
         val key = uri.toString()
-        if (!failureGuard.shouldAttempt(key)) {
-            CrashBreadcrumb.mark("thumb:skip (circuit open) seg=${uri.lastPathSegment}")
-            return null
-        }
         val startedAtMs = SystemClock.elapsedRealtime()
         val result = runCatching { bindAndGrab(context, uri, key) }.getOrElse { t ->
             CrashBreadcrumb.mark("thumb:client threw ${t.javaClass.simpleName}")
@@ -377,7 +353,6 @@ object VideoThumbnailReader {
         lastDiagnostic = "thumb:${if (result != null) "ok" else "null"} " +
             "seg=${uri.lastPathSegment} elapsed=${elapsed}ms via=:thumb"
         RuntimeLog.log(lastDiagnostic)
-        if (result != null) failureGuard.recordSuccess(key) else failureGuard.recordFailure(key)
         return result
     }
 

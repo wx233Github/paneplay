@@ -229,4 +229,12 @@ internal class ThumbnailFailureGuard(
 
     /** 仅供诊断与测试。 */
     fun failureCount(uri: String): Int = synchronized(lock) { failures[uri] ?: 0 }
+
+    /** 单测用：清空全部熔断记忆，免得同一进程里的用例互相影响。 */
+    fun clear() {
+        synchronized(lock) {
+            failures.clear()
+            lastFailureAt.clear()
+        }
+    }
 }
