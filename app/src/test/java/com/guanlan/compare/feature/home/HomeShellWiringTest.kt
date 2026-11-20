@@ -1730,7 +1730,7 @@ class HomeShellWiringTest {
         assertTrue(
             "待播的新增只能被「真有新增」的重查覆盖：按每次查询覆盖时，紧跟其后的空重查会在列表页" +
                 "第一次组合之前把它抹掉，冷启动于是永远不亮（真机 2026-11-02 两次报障）",
-            refresh.contains("if (added.isNotEmpty()) libraryAddedUris = added"),
+            refresh.contains("if (diff.added.isNotEmpty()) libraryAddedUris = diff.added"),
         )
         assertTrue(
             "清空待播集合只能由界面消费触发",
@@ -1747,16 +1747,16 @@ class HomeShellWiringTest {
         )
         assertTrue(
             "版本号只在内容**真的变了**时 +1（无条件 +1 = 内容没变也亮一次）",
-            refresh.contains("if (changed) libraryContentRevision++"),
+            refresh.contains("if (diff.changed) libraryContentRevision++"),
         )
         assertTrue(
             "新增 URI 必须由宿主算好下发（界面拿不到「上一次的列表」，两处各算必然漂）",
-            refresh.contains("val added = VideoLibraryQuery.addedUris(previous, rows)") &&
-                refresh.contains("libraryAddedUris = added"),
+            refresh.contains("val diff = diffLibraryRows(previous, rows)") &&
+                refresh.contains("libraryAddedUris = diff.added"),
         )
         assertTrue(
             "新增 URI 必须**早于**版本号自增（版本号是界面的触发键，自增那一刻就该读到这份集合）",
-            refresh.indexOf("libraryAddedUris = added") < refresh.indexOf("if (changed) libraryContentRevision++"),
+            refresh.indexOf("libraryAddedUris = diff.added") < refresh.indexOf("if (diff.changed) libraryContentRevision++"),
         )
     }
 

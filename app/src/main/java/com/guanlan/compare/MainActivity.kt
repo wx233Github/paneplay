@@ -86,6 +86,7 @@ import com.guanlan.compare.feature.home.LibraryUiPreferences
 import com.guanlan.compare.feature.home.LibraryUiState
 import com.guanlan.compare.feature.home.LibraryViewMode
 import com.guanlan.compare.media.library.AllFilesAccess
+import com.guanlan.compare.media.library.LibraryRefreshPlan
 import com.guanlan.compare.media.library.LibraryVideo
 import com.guanlan.compare.media.library.LibraryVideoCache
 import com.guanlan.compare.media.library.VideoDeleteNotice
@@ -93,6 +94,8 @@ import com.guanlan.compare.media.library.VideoFileEditor
 import com.guanlan.compare.media.library.VideoLibraryQuery
 import com.guanlan.compare.media.library.VideoNameRules
 import com.guanlan.compare.media.library.VideoSort
+import com.guanlan.compare.media.library.diffLibraryRows
+import com.guanlan.compare.media.library.planLibraryRefresh
 import com.guanlan.compare.media.library.restoreVideoRows
 import com.guanlan.compare.media.library.withoutUris
 import com.guanlan.compare.ui.glass.BottomBarStyle
@@ -2235,10 +2238,10 @@ private const val VIDEO_FILTER_KEY = "video_filter"
         if (!libraryPermissionGranted) return@Runnable
         // uri 解析不出 ID 说明是一条「说不清改了哪条」的通知，只能整表重查；其余按 ID 增量重查
         //（对齐 only_player 的 `syncMediaStoreItem(id)`，只查变更的那几行，不再全量）。
-        if (full || ids.isEmpty()) {
-            refreshLibrary(showIndicator = false, deepScan = false)
-        } else {
-            refreshLibraryIncremental(ids)
+        // 分流规则收在 LibraryRefreshPlan（评审候选 9）。
+        when (val plan = planLibraryRefresh(full, ids)) {
+            LibraryRefreshPlan.Full -> refreshLibrary(showIndicator = false, deepScan = false)
+            is LibraryRefreshPlan.Incremental -> refreshLibraryIncremental(plan.ids)
         }
     }
     private val libraryContentObserver = object :
@@ -2295,12 +2298,11 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             // 「MediaStore + 文件系统扫描」合流的顺序不保证跨进程稳定 —— 用 `rows != libraryVideos`
             // 时每次冷启动都会因顺序抖动被判成「变了」，于是每次启动都亮一遍（真机 2026-10-26 报障）。
             val previous = libraryVideos
-            val changed = !VideoLibraryQuery.sameContent(rows, previous)
-            val added = VideoLibraryQuery.addedUris(previous, rows)
+            val diff = diffLibraryRows(previous, rows)
             com.guanlan.compare.diagnostics.RuntimeLog.log(
-                "lib:refresh changed=$changed prev=${previous.size} rows=${rows.size} " +
+                "lib:refresh changed=${diff.changed} prev=${previous.size} rows=${rows.size} " +
                     "sameSet=${rows.mapTo(HashSet()) { it.id } == previous.mapTo(HashSet()) { it.id }} " +
-                    "added=${added.size}",
+                    "added=${diff.added.size}",
             )
             libraryVideos = rows
             libraryLoaded = true
@@ -2309,8 +2311,8 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             // 只在**真有新增**时覆盖：没有新增的重查**不清空**待播集合。
             // 按"每次查询覆盖"下发时，一次紧接着的空重查会在列表页第一次组合之前把它抹掉，
             // 冷启动于是永远不亮（真机 2026-11-02 报障，二次修复仍未解决）。
-            if (added.isNotEmpty()) libraryAddedUris = added
-            if (changed) libraryContentRevision++
+            if (diff.added.isNotEmpty()) libraryAddedUris = diff.added
+            if (diff.changed) libraryContentRevision++
             // 指示器**最短可见**：内容已经落地，这里只让转圈多留一会儿，不拖慢列表。
             // 延迟后必须复核代际 —— 期间又发起一次刷新的话，转圈归新的那次管，不能被这里关掉。
             val holdMs = refreshIndicatorRemainingMs(
@@ -2353,14 +2355,14 @@ private const val VIDEO_FILTER_KEY = "video_filter"
             }
             val previous = libraryVideos
             val updated = VideoLibraryQuery.applyChangedRows(previous, changedIds.toHashSet(), rows)
-            if (VideoLibraryQuery.sameContent(updated, previous)) return@launch
-            val added = VideoLibraryQuery.addedUris(previous, updated)
+            val diff = diffLibraryRows(previous, updated)
+            if (!diff.changed) return@launch
             com.guanlan.compare.diagnostics.RuntimeLog.log(
                 "lib:refreshIncremental ids=${changedIds.size} found=${rows.size} " +
-                    "prev=${previous.size} now=${updated.size} added=${added.size}",
+                    "prev=${previous.size} now=${updated.size} added=${diff.added.size}",
             )
             libraryVideos = updated
-            if (added.isNotEmpty()) libraryAddedUris = added
+            if (diff.added.isNotEmpty()) libraryAddedUris = diff.added
             libraryContentRevision++
             withContext(Dispatchers.IO) { libraryVideoCache.save(updated) }
         }
