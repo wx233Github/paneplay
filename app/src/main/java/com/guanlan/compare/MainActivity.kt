@@ -42,6 +42,7 @@ import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.exoplayer.ExoPlayer
 import com.guanlan.compare.feature.compare.CompareScreen
+import com.guanlan.compare.feature.compare.CompareScreenArgs
 import com.guanlan.compare.feature.compare.ToolbarConfig
 import com.guanlan.compare.feature.compare.PanelMessageSection
 import com.guanlan.compare.feature.compare.PerVideoControls
@@ -4095,7 +4096,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 if (selectedUris.size >= 2 && appDestination.isCompareWorkbench) {
-                    CompareScreen(
+                    CompareScreen(CompareScreenArgs(
                         destination = appDestination,
                         predictiveBackProgress = predictiveProgress,
                         predictiveFling = predictiveFling,
@@ -4558,7 +4559,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onSeekMarker = ::moveInspectionPosition,
-                      )
+                      ))
                 }
                 // 设置页是**首页内容区的目的地**（不是 Activity 级覆盖层）：
                 // 它连同「按下返回回桌面」的语义一起收在 HomeScreen 的容器里，
