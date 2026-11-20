@@ -159,6 +159,7 @@ import com.guanlan.compare.playback.VideoPlaybackDecision
 import com.guanlan.compare.playback.VideoPlaybackDecisionPolicy
 import com.guanlan.compare.session.SessionPresentation
 import com.guanlan.compare.session.SessionUriAccess
+import com.guanlan.compare.session.SessionSlotBuilder
 import com.guanlan.compare.session.VideoDisplayOrder
 import com.guanlan.compare.session.VideoSlotPolicy
 import com.guanlan.compare.feedback.OperationFeedback
@@ -5856,6 +5857,16 @@ class MainActivity : ComponentActivity() {
             selectedUris.getOrNull(referenceSource.substringAfterLast('-').toIntOrNull() ?: 0)
                 ?.let(::displayNameFor),
         )
+        val slots = SessionSlotBuilder.build(
+            videoCount = selectedUris.size,
+            playbackSpeed = playbackSpeed,
+            offsetsBySlot = offsetsMs,
+            volumesBySlot = sourceVolumes,
+            mutedBySlot = sourceMutedSources,
+            names = videoNames,
+            displayOrder = displayOrder,
+            removed = removedSlots.value,
+        )
         sessionStore.save(
             ComparisonSession(
                 // 用稳定 id（不随路数变化）：否则补路会 upsert 出第二条会话
@@ -5867,7 +5878,7 @@ class MainActivity : ComponentActivity() {
                 // 保留位置槽（codec 按索引读写，删掉会让老存档整体错位）：
                 // 单路出声当前无入口，恒为「全部出声」，语义与未实现该功能一致
                 audioSource = "all",
-                offsetsMs = selectedUris.indices.map { offsetsMs["video-$it"] ?: 0L },
+                offsetsMs = slots.offsetsMs,
                 stepMs = stepMs,
                 stepFrames = stepFrames,
                 frameStepMode = stepMode == StepMode.FRAME,
@@ -5890,10 +5901,10 @@ class MainActivity : ComponentActivity() {
                 loops = loopRanges,
                 muted = isMuted,
                 displayMode = displayMode.name,
-                sourceVolumes = selectedUris.indices.map { sourceVolumes["video-$it"] ?: 100 },
-                perSourceMuted = selectedUris.indices.map { sourceMutedSources["video-$it"] ?: false },
+                sourceVolumes = slots.sourceVolumes,
+                perSourceMuted = slots.perSourceMuted,
                 // 每路独立速度不跨会话保留：全部按全局速度写入（字段保留兼容）
-                sourceSpeeds = selectedUris.indices.map { playbackSpeed },
+                sourceSpeeds = slots.sourceSpeeds,
                 videoOverlayEnabled = isVideoOverlayEnabled,
                 // 回到上次播放状态：存每路当前位/独立路/播停态。恢复定位完成前用暂存值，不覆写磁盘
                 lastPositions = resumeStoredPositions
@@ -5906,10 +5917,10 @@ class MainActivity : ComponentActivity() {
                 toolbarConfig = toolbarConfig.serialize(),
                 // 「视频排序」两字段（codec 末尾追加槽，老存档缺槽回落空表=自然顺序/未命名）。
                 // 名称按**身份**写、长度为路数（含空串占位），不能只写非空的——那会让后面的名字错位。
-                videoNames = selectedUris.indices.map { videoNames.getOrElse(it) { "" } },
-                displayOrder = VideoDisplayOrder.normalize(displayOrder, selectedUris.size),
+                videoNames = slots.videoNames,
+                displayOrder = slots.displayOrder,
                 // 已删除的槽位（排序后写，便于比对）；隐藏不入档（临时态）
-                removedSlots = removedSlots.value.sorted(),
+                removedSlots = slots.removedSlots,
             ),
         )
         sessionRevision++
