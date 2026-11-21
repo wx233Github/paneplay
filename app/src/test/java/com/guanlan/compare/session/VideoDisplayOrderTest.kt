@@ -144,4 +144,29 @@ class VideoDisplayOrderTest {
         // 反向：身份 0 的显示位置变成第 2 格
         assertEquals(2, VideoDisplayOrder.positionOf(after, 0))
     }
+
+    /** 列表行 / 画面路的装配口径：按显示序，再剔除删除与隐藏。 */
+    @Test
+    fun orderedIdentitiesFollowsDisplayOrderAndSlotPolicy() {
+        val count = 4
+        val order = listOf(3, 1, 0, 2) // 自定义显示序
+        val removed = setOf(1)
+        val hidden = setOf(0)
+
+        // 列表行：含隐藏(0)、不含删除(1)，且保持显示序 → [3,0,2]
+        assertEquals(
+            listOf(3, 0, 2),
+            VideoDisplayOrder.orderedIdentities(order, removed, hidden, count, includeHidden = true),
+        )
+        // 画面路：不含隐藏(0)也不含删除(1) → [3,2]
+        assertEquals(
+            listOf(3, 2),
+            VideoDisplayOrder.orderedIdentities(order, removed, hidden, count, includeHidden = false),
+        )
+        // 空表=自然顺序，同样按策略剔除
+        assertEquals(
+            listOf(2, 3),
+            VideoDisplayOrder.orderedIdentities(emptyList(), removed, hidden, count, includeHidden = false),
+        )
+    }
 }

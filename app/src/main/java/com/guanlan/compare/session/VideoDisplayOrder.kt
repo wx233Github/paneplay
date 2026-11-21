@@ -44,6 +44,28 @@ object VideoDisplayOrder {
         if (isValid(order, count)) order else natural(count)
 
     /**
+     * 按**显示序**取身份列表，并按槽位策略剔除已删除 / 隐藏的路。
+     *
+     * 这是「列表行集合」与「画面路集合」的**唯一**装配口径：先 [normalize] 成合法排列，
+     * 再按需剔除。`includeHidden=true` 得「视频列表」的行（含隐藏、不含删除）；
+     * `false` 得画面路（不含隐藏、不含删除）。调用方不得自行 filter，避免两套判据漂移。
+     */
+    fun orderedIdentities(
+        order: List<Int>,
+        removed: Set<Int>,
+        hidden: Set<Int>,
+        count: Int,
+        includeHidden: Boolean,
+    ): List<Int> {
+        val normalized = normalize(order, count)
+        return if (includeHidden) {
+            normalized.filter { it !in removed }
+        } else {
+            normalized.filter { it !in removed && it !in hidden }
+        }
+    }
+
+    /**
      * 把 [from] 位置的元素移到 [to] 位置（其余元素相对次序不变）。
      *
      * 语义是「插入到 to 位置」而不是「与 to 交换」：拖拽排序时用户看到的是让位动画，

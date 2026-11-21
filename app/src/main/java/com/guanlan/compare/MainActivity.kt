@@ -737,16 +737,14 @@ class MainActivity : ComponentActivity() {
      *
      * 一律经 `VideoSlotPolicy` 导出（禁止各处自行 filter），避免「列表行/画面路」两套判据漂移。
      */
-    private fun displayOrderIdentities(includeHidden: Boolean): List<Int> {
-        val order = VideoDisplayOrder.normalize(displayOrder, selectedUris.size)
-        val removed = removedSlots.value
-        return if (includeHidden) {
-            order.filter { it !in removed }
-        } else {
-            val hidden = hiddenSlots.value
-            order.filter { it !in removed && it !in hidden }
-        }
-    }
+    private fun displayOrderIdentities(includeHidden: Boolean): List<Int> =
+        VideoDisplayOrder.orderedIdentities(
+            order = displayOrder,
+            removed = removedSlots.value,
+            hidden = hiddenSlots.value,
+            count = selectedUris.size,
+            includeHidden = includeHidden,
+        )
 
     /** 组装单个 `CompareVideo`；[hidden] 供列表行标记（画面路恒 false）。 */
     private fun compareVideoFor(identity: Int, hidden: Boolean): CompareVideo? {
