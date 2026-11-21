@@ -340,7 +340,10 @@ class MainActivity : ComponentActivity() {
         const val RESUME_MIN_POSITION_MS = 3_000L
     }
 
-    internal val players = mutableListOf<ExoPlayer>()
+    /** 播放器池的持有者（候选 2：从散落字段收进 PlayerRoster；后续 coordinator/回调继续往这里聚）。 */
+    internal val playerRoster = com.guanlan.compare.playback.PlayerRoster()
+    /** 兼容既有调用：读写的仍是 PlayerRoster 持有的同一份池（下标 == 身份号）。 */
+    internal val players: MutableList<ExoPlayer> get() = playerRoster.players
     internal lateinit var coordinator: PlaybackCoordinator
     private lateinit var sessionStore: ComparisonSessionStore
 
@@ -4590,7 +4593,7 @@ class MainActivity : ComponentActivity() {
         seekPreviewSession?.close()
         seekPreviewSession = null
         seekPreviewSessionKey = null
-        players.forEach(ExoPlayer::release)
+        playerRoster.releaseAll()
         // 播放页那只私有播放器不在 `players` 里，必须单独释放（否则 Activity 销毁后解码器仍在）
         teardownPlayerInstance()
         mediaWatcher?.stop()
