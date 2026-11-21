@@ -43,6 +43,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.exoplayer.ExoPlayer
 import com.guanlan.compare.feature.compare.CompareScreen
 import com.guanlan.compare.feature.compare.CompareScreenArgs
+import com.guanlan.compare.feature.compare.ReplaceSourceSheet
 import com.guanlan.compare.feature.compare.ToolbarConfig
 import com.guanlan.compare.feature.compare.PanelMessageSection
 import com.guanlan.compare.feature.compare.PerVideoControls
@@ -2803,6 +2804,11 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
     // 上游没有写入者、下游读到的也是 null。存档里的 `roi` 位置槽不受影响——那由
     // `ComparisonSessionCodec` 按索引原样读写（见 `saveSession`），与本运行时映射无关。
     private var pendingReplaceIndex = -1
+    /**
+     * 「更换该路视频」当前要改的槽位；非 null 时弹出视频库选择面板。
+     * 选择器不再点一下就直接开系统文件管理器，而是先给一个小型视频库列表，列表顶部再给文件管理器入口。
+     */
+    private var replacePickerIndex by mutableStateOf<Int?>(null)
     private val singleVideoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val idx = pendingReplaceIndex
         pendingReplaceIndex = -1
@@ -4221,10 +4227,8 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
                          onReloadSource = ::reloadSource,
                          onReplaceSource = { id ->
                              val idx = id.substringAfterLast('-').toIntOrNull() ?: -1
-                             if (idx in selectedUris.indices) {
-                                 pendingReplaceIndex = idx
-                                 singleVideoPicker.launch(arrayOf("video/*"))
-                             }
+                             // 先弹视频库选择面板（里面有「从文件管理器选择」入口），不直接开系统选择器
+                             if (idx in selectedUris.indices) replacePickerIndex = idx
                          },
                          controls = PerVideoControls(
                             // 工作区的逐路控件恒可用；检查页那边才用 enabled=false 关掉。
@@ -4535,6 +4539,23 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
                         },
                         onSeekMarker = ::moveInspectionPosition,
                       ))
+                    // 更换某一路视频：先从视频库选择面板挑（顶部带文件管理器入口）
+                    replacePickerIndex?.let { replaceIdx ->
+                        ReplaceSourceSheet(
+                            videos = libraryVideos,
+                            currentUri = selectedUris.getOrNull(replaceIdx),
+                            onDismiss = { replacePickerIndex = null },
+                            onPick = { video ->
+                                replaceSingleVideo(replaceIdx, video.uri)
+                                replacePickerIndex = null
+                            },
+                            onOpenFileManager = {
+                                replacePickerIndex = null
+                                pendingReplaceIndex = replaceIdx
+                                singleVideoPicker.launch(arrayOf("video/*"))
+                            },
+                        )
+                    }
                 }
                 // 设置页是**首页内容区的目的地**（不是 Activity 级覆盖层）：
                 // 它连同「按下返回回桌面」的语义一起收在 HomeScreen 的容器里，
