@@ -1,6 +1,10 @@
 package com.guanlan.compare.feature.compare
 
 import com.guanlan.compare.ui.glass.BottomBarStyle
+import com.guanlan.compare.ui.glass.GlassLevel
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
+import com.guanlan.compare.ui.glass.PanelGlassMode
+import com.guanlan.compare.ui.glass.SliderGlassMode
 
 /**
  * 玻璃质感的**总档**：一处选择、四处生效（工具栏 / 面板 / 滑块条 / 底栏）。
@@ -13,26 +17,6 @@ import com.guanlan.compare.ui.glass.BottomBarStyle
  * `PanelGlassMode` / `SliderGlassMode` 各自只有名字不同，映射见本文件的扩展函数）；
  * 新增一档时先在这里加一项，再补四条映射，编译器会把漏掉的 `when` 分支指出来。
  */
-enum class GlassLevel(val label: String) {
-    /** 默认：不挂玻璃（工具栏/滑块条/底栏走 M3 实心，面板连采样层都不挂）。 */
-    DEFAULT("默认"),
-
-    /** 毛玻璃：只模糊、不折射。 */
-    FROSTED("毛玻璃"),
-
-    /** 液态玻璃：边缘真折射 + 轻模糊 + 高光。 */
-    LIQUID("液态玻璃"),
-    ;
-
-    companion object {
-        /**
-         * 存档读回：未知 / 缺失一律回落 [DEFAULT]（旧存档没有 `glass_level` 这个键，
-         * 由宿主按四个旧键迁移，见 `MainActivity`）。
-         */
-        fun fromStoredValue(raw: String?): GlassLevel = entries.firstOrNull { it.name == raw } ?: DEFAULT
-    }
-}
-
 /** 总档 → 底栏观感。默认档对应 `MD3`（标准 `NavigationBar`），另两档是悬浮胶囊玻璃。 */
 internal fun GlassLevel.toBottomBarStyle(): BottomBarStyle = when (this) {
     GlassLevel.DEFAULT -> BottomBarStyle.MD3

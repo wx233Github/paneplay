@@ -17,6 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
 
 /**
  * 项目库设置入口门（真点击，不是源码扫描）。
@@ -39,7 +40,7 @@ class HomeSettingsEntryTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
-                        topBarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.DEFAULT,
+                        topBarGlassMode = com.guanlan.compare.ui.glass.ToolbarGlassMode.DEFAULT,
                         topBarTuning = com.guanlan.compare.ui.glass.TopBarGlassTuning.Default,
                         onTopBarTuningChange = {},
                         settingsSubPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState(),

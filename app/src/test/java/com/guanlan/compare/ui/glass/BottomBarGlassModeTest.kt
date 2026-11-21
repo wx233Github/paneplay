@@ -14,7 +14,7 @@ import kotlin.math.abs
 /**
  * 底栏（胶囊玻璃档）参数与接线门。纯逻辑，无需设备与渲染。
  *
- * 判据全部照 [com.guanlan.compare.feature.compare.SliderGlassModeTest] 的四条（那是同一个"固定高度元素
+ * 判据全部照 [com.guanlan.compare.ui.glass.SliderGlassModeTest] 的四条（那是同一个"固定高度元素
  * 分两档"的问题）：逐档取参 / 折射带严格小于半高且按高度定比例 / 两档表面色差 ≥20 个百分点 /
  * 两档模糊差 ≥2.5×。为什么必须逐条守：**两档取值相同 ⇒ 用户报「选了液态玻璃没效果」**，
  * 而这类缺陷编译得过、离线出图也看不出来（面板档已真实发生过一次）。

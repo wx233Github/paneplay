@@ -36,6 +36,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
+import com.guanlan.compare.ui.glass.PanelGlassMode
+import com.guanlan.compare.ui.glass.SliderGlassMode
+import com.guanlan.compare.ui.glass.GlassLevel
 
 /**
  * 设置弹窗的离线出图（给人看）+ 导航门（给机器判）。
@@ -97,11 +101,11 @@ class SettingsDialogLayoutTest {
                         subPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState(),
                         onSubPageOpenChange = {},
                         snackbarHostState = tipState,
-                        sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
+                        sliderGlassMode = com.guanlan.compare.ui.glass.SliderGlassMode.DEFAULT,
                         onSliderGlassModeChange = {},
                         bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
                         onBottomBarStyleChange = {},
-                        glassLevel = com.guanlan.compare.feature.compare.GlassLevel.DEFAULT,
+                        glassLevel = com.guanlan.compare.ui.glass.GlassLevel.DEFAULT,
                         onGlassLevelChange = {},
                         glassOverrideEnabled = glassOverride,
                         onGlassOverrideEnabledChange = {},
@@ -117,9 +121,9 @@ class SettingsDialogLayoutTest {
                         onColorStyleChange = {},
                         colorSpecVersion = ColorSpecVersion.DEFAULT,
                         onColorSpecVersionChange = {},
-                        toolbarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.LIQUID,
+                        toolbarGlassMode = com.guanlan.compare.ui.glass.ToolbarGlassMode.LIQUID,
                         onToolbarGlassModeChange = {},
-                        panelGlassMode = com.guanlan.compare.feature.compare.PanelGlassMode.OFF,
+                        panelGlassMode = com.guanlan.compare.ui.glass.PanelGlassMode.OFF,
                         onPanelGlassModeChange = {},
                         decoderMode = DecoderMode.HARDWARE,
                         onDecoderModeChange = {},
@@ -600,11 +604,11 @@ class SettingsSegmentGeometryTest {
                         subPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState(),
                         onSubPageOpenChange = {},
                         snackbarHostState = remember { SnackbarHostState() },
-                        sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
+                        sliderGlassMode = com.guanlan.compare.ui.glass.SliderGlassMode.DEFAULT,
                         onSliderGlassModeChange = {},
                         bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
                         onBottomBarStyleChange = {},
-                        glassLevel = com.guanlan.compare.feature.compare.GlassLevel.DEFAULT,
+                        glassLevel = com.guanlan.compare.ui.glass.GlassLevel.DEFAULT,
                         onGlassLevelChange = {},
                         glassOverrideEnabled = false,
                         onGlassOverrideEnabledChange = {},
@@ -620,9 +624,9 @@ class SettingsSegmentGeometryTest {
                         onColorStyleChange = {},
                         colorSpecVersion = ColorSpecVersion.DEFAULT,
                         onColorSpecVersionChange = {},
-                        toolbarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.LIQUID,
+                        toolbarGlassMode = com.guanlan.compare.ui.glass.ToolbarGlassMode.LIQUID,
                         onToolbarGlassModeChange = {},
-                        panelGlassMode = com.guanlan.compare.feature.compare.PanelGlassMode.OFF,
+                        panelGlassMode = com.guanlan.compare.ui.glass.PanelGlassMode.OFF,
                         onPanelGlassModeChange = {},
                         decoderMode = DecoderMode.HARDWARE,
                         onDecoderModeChange = {},
@@ -798,11 +802,11 @@ class SettingsDialogNarrowLayoutTest {
                             subPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState(),
                         onSubPageOpenChange = {},
                             snackbarHostState = remember { SnackbarHostState() },
-                            sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
+                            sliderGlassMode = com.guanlan.compare.ui.glass.SliderGlassMode.DEFAULT,
                             onSliderGlassModeChange = {},
                             bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
                             onBottomBarStyleChange = {},
-                            glassLevel = com.guanlan.compare.feature.compare.GlassLevel.DEFAULT,
+                            glassLevel = com.guanlan.compare.ui.glass.GlassLevel.DEFAULT,
                             onGlassLevelChange = {},
                             glassOverrideEnabled = glassOverride,
                             onGlassOverrideEnabledChange = {},
@@ -818,9 +822,9 @@ class SettingsDialogNarrowLayoutTest {
                             onColorStyleChange = {},
                             colorSpecVersion = ColorSpecVersion.DEFAULT,
                             onColorSpecVersionChange = {},
-                            toolbarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.LIQUID,
+                            toolbarGlassMode = com.guanlan.compare.ui.glass.ToolbarGlassMode.LIQUID,
                             onToolbarGlassModeChange = {},
-                            panelGlassMode = com.guanlan.compare.feature.compare.PanelGlassMode.OFF,
+                            panelGlassMode = com.guanlan.compare.ui.glass.PanelGlassMode.OFF,
                             onPanelGlassModeChange = {},
                             decoderMode = DecoderMode.HARDWARE,
                             onDecoderModeChange = {},
@@ -995,10 +999,10 @@ class SettingsDialogNarrowLayoutTest {
         // （2026-09-26 实测踩到）。三行用同一个 `AdaptiveChoiceRow` ⇒ 同一字阶下都走滚动分支，
         // 故逐节点 `performScrollTo` 对四者都成立（2026-10-05 加底栏观感那一行后由三者变四者）。
         listOf(
-            com.guanlan.compare.feature.compare.ToolbarGlassMode.entries.map { it.label },
-            com.guanlan.compare.feature.compare.PanelGlassMode.entries.map { it.label },
+            com.guanlan.compare.ui.glass.ToolbarGlassMode.entries.map { it.label },
+            com.guanlan.compare.ui.glass.PanelGlassMode.entries.map { it.label },
             // 2026-10-05 新增：音量条/亮度条共用一档（通知那档同日已撤）
-            com.guanlan.compare.feature.compare.SliderGlassMode.entries.map { it.label },
+            com.guanlan.compare.ui.glass.SliderGlassMode.entries.map { it.label },
             // 2026-10-05 新增：首页底栏观感（MD3 / 毛玻璃胶囊 / 液态玻璃胶囊）
             com.guanlan.compare.ui.glass.BottomBarStyle.entries.map { it.label },
         ).forEach { labels ->

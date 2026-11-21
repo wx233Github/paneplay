@@ -5,6 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
+import com.guanlan.compare.ui.glass.PanelGlassMode
+import com.guanlan.compare.ui.glass.SliderGlassMode
+import com.guanlan.compare.ui.glass.GlassLevel
 
 /**
  * 总档 ↔ 四处档位的映射必须**四路都通**（新增一档时漏一条映射，这里会红）。

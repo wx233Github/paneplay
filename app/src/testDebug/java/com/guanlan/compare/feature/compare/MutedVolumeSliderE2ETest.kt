@@ -33,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.guanlan.compare.ui.glass.SliderGlassMode
 
 /**
  * 工具栏音量滑杆**在静音态必须仍可拖动**（真实触摸，走 `WorkspaceToolbar` 的音量弹层）。

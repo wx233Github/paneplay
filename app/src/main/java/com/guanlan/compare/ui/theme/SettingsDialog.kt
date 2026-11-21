@@ -1,7 +1,7 @@
 package com.guanlan.compare.ui.theme
 
-import com.guanlan.compare.feature.compare.GlassLevel
-import com.guanlan.compare.feature.compare.ToolbarGlassMode
+import com.guanlan.compare.ui.glass.GlassLevel
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
 import com.guanlan.compare.feature.compare.toBottomBarStyle
 import com.guanlan.compare.feature.compare.toGlassLevel
 import com.guanlan.compare.feature.compare.toPanelGlassMode
@@ -119,6 +119,8 @@ import com.guanlan.compare.feature.compare.rememberTopBarBackdrop
 import com.guanlan.compare.feature.compare.topBarGlassRecorder
 import com.guanlan.compare.ui.glass.PageTopBarBand
 import com.guanlan.compare.ui.glass.TopBarGlassTuning
+import com.guanlan.compare.ui.glass.PanelGlassMode
+import com.guanlan.compare.ui.glass.SliderGlassMode
 
 /**
  * 设置弹窗是否打开（全局可见的最小状态）。
@@ -250,14 +252,14 @@ fun SettingsScreen(
     screenOrientation: Int,
     onScreenOrientationChange: (Int) -> Unit,
     /** 工具栏液态玻璃开关（外观页）。不可给默认值：漏传必须编译失败 */
-    toolbarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode,
-    onToolbarGlassModeChange: (com.guanlan.compare.feature.compare.ToolbarGlassMode) -> Unit,
+    toolbarGlassMode: com.guanlan.compare.ui.glass.ToolbarGlassMode,
+    onToolbarGlassModeChange: (com.guanlan.compare.ui.glass.ToolbarGlassMode) -> Unit,
     /** 控制面板玻璃（外观页，**独立于工具栏档位**）。不可给默认值：漏传必须编译失败 */
-    panelGlassMode: com.guanlan.compare.feature.compare.PanelGlassMode,
-    onPanelGlassModeChange: (com.guanlan.compare.feature.compare.PanelGlassMode) -> Unit,
+    panelGlassMode: com.guanlan.compare.ui.glass.PanelGlassMode,
+    onPanelGlassModeChange: (com.guanlan.compare.ui.glass.PanelGlassMode) -> Unit,
     /** 滑块条（音量条/亮度条）观感（外观页，音量与亮度共用一个键）。不可给默认值：漏传必须编译失败 */
-    sliderGlassMode: com.guanlan.compare.feature.compare.SliderGlassMode,
-    onSliderGlassModeChange: (com.guanlan.compare.feature.compare.SliderGlassMode) -> Unit,
+    sliderGlassMode: com.guanlan.compare.ui.glass.SliderGlassMode,
+    onSliderGlassModeChange: (com.guanlan.compare.ui.glass.SliderGlassMode) -> Unit,
     /** 首页底栏观感（MD3 或两档胶囊玻璃）。不可给默认值：漏传必须编译失败 */
     bottomBarStyle: com.guanlan.compare.ui.glass.BottomBarStyle,
     onBottomBarStyleChange: (com.guanlan.compare.ui.glass.BottomBarStyle) -> Unit,
@@ -281,8 +283,8 @@ fun SettingsScreen(
      * 所以档位与九维参数必须由宿主下发：这里自己算一份就会出现「两页顶栏两种糊法」。
      * 有默认值只为不打断既有测试调用点；生产调用点 `MainActivity` 必须显式传。
      */
-    topBarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode =
-        com.guanlan.compare.feature.compare.ToolbarGlassMode.DEFAULT,
+    topBarGlassMode: com.guanlan.compare.ui.glass.ToolbarGlassMode =
+        com.guanlan.compare.ui.glass.ToolbarGlassMode.DEFAULT,
     topBarTuning: com.guanlan.compare.ui.glass.TopBarGlassTuning =
         com.guanlan.compare.ui.glass.TopBarGlassTuning.Default,
     /** 视频表面手势开关（全局偏好，与解码方式同库）；不可给默认值：漏传必须编译失败 */
@@ -487,8 +489,8 @@ private fun SettingsLayer(
     /** 悬浮底栏的内容底部预留（见 [SettingsScreen] 的同名参数说明）。 */
     contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     /** 顶栏玻璃档与九维参数：与首页 / 全部会话同源，见 [SettingsScreen] 的同名参数。 */
-    topBarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode =
-        com.guanlan.compare.feature.compare.ToolbarGlassMode.DEFAULT,
+    topBarGlassMode: com.guanlan.compare.ui.glass.ToolbarGlassMode =
+        com.guanlan.compare.ui.glass.ToolbarGlassMode.DEFAULT,
     topBarTuning: com.guanlan.compare.ui.glass.TopBarGlassTuning =
         com.guanlan.compare.ui.glass.TopBarGlassTuning.Default,
     content: @Composable () -> Unit,
@@ -646,13 +648,13 @@ private fun SettingsSubPage(
     onTonePaletteChange: (List<Int>) -> Unit,
     screenOrientation: Int,
     onScreenOrientationChange: (Int) -> Unit,
-    toolbarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode,
-    onToolbarGlassModeChange: (com.guanlan.compare.feature.compare.ToolbarGlassMode) -> Unit,
+    toolbarGlassMode: com.guanlan.compare.ui.glass.ToolbarGlassMode,
+    onToolbarGlassModeChange: (com.guanlan.compare.ui.glass.ToolbarGlassMode) -> Unit,
     /** 控制面板玻璃（外观页，**独立于工具栏档位**）。不可给默认值：漏传必须编译失败 */
-    panelGlassMode: com.guanlan.compare.feature.compare.PanelGlassMode,
-    onPanelGlassModeChange: (com.guanlan.compare.feature.compare.PanelGlassMode) -> Unit,
-    sliderGlassMode: com.guanlan.compare.feature.compare.SliderGlassMode,
-    onSliderGlassModeChange: (com.guanlan.compare.feature.compare.SliderGlassMode) -> Unit,
+    panelGlassMode: com.guanlan.compare.ui.glass.PanelGlassMode,
+    onPanelGlassModeChange: (com.guanlan.compare.ui.glass.PanelGlassMode) -> Unit,
+    sliderGlassMode: com.guanlan.compare.ui.glass.SliderGlassMode,
+    onSliderGlassModeChange: (com.guanlan.compare.ui.glass.SliderGlassMode) -> Unit,
     /** 首页底栏观感（MD3 或两档胶囊玻璃）。不可给默认值：漏传必须编译失败 */
     bottomBarStyle: com.guanlan.compare.ui.glass.BottomBarStyle,
     onBottomBarStyleChange: (com.guanlan.compare.ui.glass.BottomBarStyle) -> Unit,
@@ -871,13 +873,13 @@ private fun AppearanceSection(
     onTonePaletteChange: (List<Int>) -> Unit,
     screenOrientation: Int,
     onScreenOrientationChange: (Int) -> Unit,
-    toolbarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode,
-    onToolbarGlassModeChange: (com.guanlan.compare.feature.compare.ToolbarGlassMode) -> Unit,
+    toolbarGlassMode: com.guanlan.compare.ui.glass.ToolbarGlassMode,
+    onToolbarGlassModeChange: (com.guanlan.compare.ui.glass.ToolbarGlassMode) -> Unit,
     /** 控制面板玻璃（外观页，**独立于工具栏档位**）。不可给默认值：漏传必须编译失败 */
-    panelGlassMode: com.guanlan.compare.feature.compare.PanelGlassMode,
-    onPanelGlassModeChange: (com.guanlan.compare.feature.compare.PanelGlassMode) -> Unit,
-    sliderGlassMode: com.guanlan.compare.feature.compare.SliderGlassMode,
-    onSliderGlassModeChange: (com.guanlan.compare.feature.compare.SliderGlassMode) -> Unit,
+    panelGlassMode: com.guanlan.compare.ui.glass.PanelGlassMode,
+    onPanelGlassModeChange: (com.guanlan.compare.ui.glass.PanelGlassMode) -> Unit,
+    sliderGlassMode: com.guanlan.compare.ui.glass.SliderGlassMode,
+    onSliderGlassModeChange: (com.guanlan.compare.ui.glass.SliderGlassMode) -> Unit,
     /** 首页底栏观感（MD3 或两档胶囊玻璃）。不可给默认值：漏传必须编译失败 */
     bottomBarStyle: com.guanlan.compare.ui.glass.BottomBarStyle,
     onBottomBarStyleChange: (com.guanlan.compare.ui.glass.BottomBarStyle) -> Unit,
@@ -1774,12 +1776,12 @@ class SettingsScreenArgs(
     val onTonePaletteChange: (List<Int>) -> Unit,
     val screenOrientation: Int,
     val onScreenOrientationChange: (Int) -> Unit,
-    val toolbarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode,
-    val onToolbarGlassModeChange: (com.guanlan.compare.feature.compare.ToolbarGlassMode) -> Unit,
-    val panelGlassMode: com.guanlan.compare.feature.compare.PanelGlassMode,
-    val onPanelGlassModeChange: (com.guanlan.compare.feature.compare.PanelGlassMode) -> Unit,
-    val sliderGlassMode: com.guanlan.compare.feature.compare.SliderGlassMode,
-    val onSliderGlassModeChange: (com.guanlan.compare.feature.compare.SliderGlassMode) -> Unit,
+    val toolbarGlassMode: com.guanlan.compare.ui.glass.ToolbarGlassMode,
+    val onToolbarGlassModeChange: (com.guanlan.compare.ui.glass.ToolbarGlassMode) -> Unit,
+    val panelGlassMode: com.guanlan.compare.ui.glass.PanelGlassMode,
+    val onPanelGlassModeChange: (com.guanlan.compare.ui.glass.PanelGlassMode) -> Unit,
+    val sliderGlassMode: com.guanlan.compare.ui.glass.SliderGlassMode,
+    val onSliderGlassModeChange: (com.guanlan.compare.ui.glass.SliderGlassMode) -> Unit,
     val bottomBarStyle: com.guanlan.compare.ui.glass.BottomBarStyle,
     val onBottomBarStyleChange: (com.guanlan.compare.ui.glass.BottomBarStyle) -> Unit,
     val glassLevel: GlassLevel,
@@ -1788,7 +1790,7 @@ class SettingsScreenArgs(
     val onGlassOverrideEnabledChange: (Boolean) -> Unit,
     val topBarBlur: Boolean,
     val onTopBarBlurChange: (Boolean) -> Unit,
-    val topBarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.DEFAULT,
+    val topBarGlassMode: com.guanlan.compare.ui.glass.ToolbarGlassMode = com.guanlan.compare.ui.glass.ToolbarGlassMode.DEFAULT,
     val topBarTuning: com.guanlan.compare.ui.glass.TopBarGlassTuning = com.guanlan.compare.ui.glass.TopBarGlassTuning.Default,
     val gestureSettings: com.guanlan.compare.playback.GestureSettings,
     val onGestureSettingsChange: (com.guanlan.compare.playback.GestureSettings) -> Unit,

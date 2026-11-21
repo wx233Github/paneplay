@@ -21,6 +21,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
+import com.guanlan.compare.ui.glass.PanelGlassMode
+import com.guanlan.compare.ui.glass.SliderGlassMode
+import com.guanlan.compare.ui.glass.GlassLevel
 
 /**
  * 主题揭示动画的**端到端门**：真实点击「深浅色模式」胶囊，断言揭示触发被调到、
@@ -65,11 +69,11 @@ class ThemeRevealE2ETest {
                             subPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState(),
                         onSubPageOpenChange = {},
                             snackbarHostState = remember { SnackbarHostState() },
-                            sliderGlassMode = com.guanlan.compare.feature.compare.SliderGlassMode.DEFAULT,
+                            sliderGlassMode = com.guanlan.compare.ui.glass.SliderGlassMode.DEFAULT,
                             onSliderGlassModeChange = {},
                             bottomBarStyle = com.guanlan.compare.ui.glass.BottomBarStyle.MD3,
                             onBottomBarStyleChange = {},
-                            glassLevel = com.guanlan.compare.feature.compare.GlassLevel.DEFAULT,
+                            glassLevel = com.guanlan.compare.ui.glass.GlassLevel.DEFAULT,
                             onGlassLevelChange = {},
                             glassOverrideEnabled = false,
                             onGlassOverrideEnabledChange = {},
@@ -85,9 +89,9 @@ class ThemeRevealE2ETest {
                             onColorStyleChange = {},
                             colorSpecVersion = ColorSpecVersion.DEFAULT,
                             onColorSpecVersionChange = {},
-                            toolbarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.LIQUID,
+                            toolbarGlassMode = com.guanlan.compare.ui.glass.ToolbarGlassMode.LIQUID,
                             onToolbarGlassModeChange = {},
-                            panelGlassMode = com.guanlan.compare.feature.compare.PanelGlassMode.OFF,
+                            panelGlassMode = com.guanlan.compare.ui.glass.PanelGlassMode.OFF,
                             onPanelGlassModeChange = {},
                             decoderMode = DecoderMode.HARDWARE,
                             onDecoderModeChange = {},

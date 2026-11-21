@@ -7,6 +7,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
 
 /**
  * 顶栏玻璃（第五处位置）与「编辑工具栏」的接线门。

@@ -6,6 +6,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import com.guanlan.compare.ui.glass.SliderGlassMode
 
 /**
  * 滑块条（音量条 / 亮度条）各档参数的门（纯逻辑，无需设备/渲染）。

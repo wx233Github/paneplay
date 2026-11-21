@@ -6,6 +6,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
 
 /**
  * 取色三项（莫奈取色 / 色彩风格 / 色彩空间）的机器判据。
@@ -316,7 +317,7 @@ class ColorStyleTest {
     fun labelsDoNotCollideWithOtherAppearanceOptions() {
         val appearanceLabels = ColorStyle.entries.map { it.label } +
             ColorSpecVersion.entries.map { it.label } +
-            com.guanlan.compare.feature.compare.ToolbarGlassMode.entries.map { it.label }
+            com.guanlan.compare.ui.glass.ToolbarGlassMode.entries.map { it.label }
         assertEquals(
             "外观页的选项标签不得重复，实际 $appearanceLabels",
             appearanceLabels.size,

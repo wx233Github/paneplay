@@ -46,6 +46,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
 
 /**
  * 工具条胶囊化后的离线出图（本机无设备时的视觉通道）。

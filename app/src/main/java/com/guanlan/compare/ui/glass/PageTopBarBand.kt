@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.guanlan.compare.feature.compare.ToolbarGlassMode
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
 import com.guanlan.compare.feature.compare.TopBarGlassHeight
 import com.kyant.backdrop.backdrops.LayerBackdrop
 

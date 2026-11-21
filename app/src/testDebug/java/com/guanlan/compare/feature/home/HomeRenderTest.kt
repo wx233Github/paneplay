@@ -37,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
 
 /**
  * 首页外壳与新视频库的**离线出图**（给人看、无断言）。
@@ -125,7 +126,7 @@ class HomeRenderTest {
                 VideoCompareTheme {
                     Box(Modifier.fillMaxSize()) {
                         HomeScreen(
-                            topBarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.DEFAULT,
+                            topBarGlassMode = com.guanlan.compare.ui.glass.ToolbarGlassMode.DEFAULT,
                             topBarTuning = com.guanlan.compare.ui.glass.TopBarGlassTuning.Default,
                             onTopBarTuningChange = {},
                             settingsSubPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState(),

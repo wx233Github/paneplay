@@ -33,6 +33,9 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.isRenderEffectSupported
 import com.kyant.backdrop.isRuntimeShaderSupported
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
+import com.guanlan.compare.ui.glass.PanelGlassMode
+import com.guanlan.compare.ui.glass.SliderGlassMode
 
 /**
  * 液态玻璃工具栏（`io.github.kyant0:backdrop`）。
@@ -186,30 +189,6 @@ internal val PanelGlassMode.refractionAmount: Dp
  * **为什么要有「毛玻璃」这一档**：真机反馈「这不是毛玻璃吗，哪里有液态玻璃效果」——
  * 说明单纯「模糊」也是一种独立观感，混在「玻璃开/关」两态里无法表达。
  */
-enum class ToolbarGlassMode(
-    /** 设置页显示名。 */
-    val label: String,
-) {
-    /** 不透明外壳（现状）。**不挂录制层**，零额外开销。 */
-    DEFAULT("默认"),
-
-    /** 毛玻璃：只模糊、**不折射**（`lens` 不参与）。 */
-    FROSTED("毛玻璃"),
-
-    /** 液态玻璃：边缘真折射 + 高光。 */
-    LIQUID("液态玻璃"),
-    ;
-
-    /** 该档是否需要「采样 + 绘制玻璃」。默认档为 false ⇒ 连录制层都不挂。 */
-    val isGlass: Boolean get() = this != DEFAULT
-
-    companion object {
-        /** 存档读回：未知/缺失一律回落默认档（旧存档没有这个键，或存的是旧布尔键）。 */
-        fun fromStoredValue(value: String?): ToolbarGlassMode =
-            entries.firstOrNull { it.name == value } ?: DEFAULT
-    }
-}
-
 /**
  * 各档的模糊半径（dp）。
  *
@@ -264,31 +243,6 @@ internal val ToolbarGlassMode.refractionAmount: Dp
  * 面板与工具栏是两处独立外观，用户要分别调（「面板不要跟随工具栏，改成独立设置」）。
  * 改回「跟随」前先想清楚：面板面积是胶囊的 8 倍以上，两处的最优档位本来就未必相同。
  */
-enum class PanelGlassMode(val label: String) {
-    /** 默认：不挂录制层、不画玻璃，零开销。**缺省值**（档名与工具栏统一，用户 2026-09-26 要求）。 */
-    OFF("默认"),
-
-    /** 毛玻璃：只模糊、**不折射**（同工具栏 `FROSTED` 语义）。 */
-    FROSTED("毛玻璃"),
-
-    /** 液态玻璃：边缘真折射 + 轻模糊 + 高光（同工具栏 `LIQUID` 语义）。 */
-    LIQUID("液态玻璃"),
-    ;
-
-    /** 该档是否需要「采样 + 绘制玻璃」。默认档为 false ⇒ 连录制层都不挂。 */
-    val isGlass: Boolean get() = this != OFF
-
-    companion object {
-        /** 存档读回：未知/缺失一律回落 [OFF]（旧存档没有这个键）。
-         *
-         * 旧值 `FOLLOW_TOOLBAR`（2026-09-26 当天曾发布过）不再认识 ⇒ 静默回落 `OFF`，
-         * 不迁移到具体档位：迁移就等于帮用户做了「面板用哪个档」的选择。
-         */
-        fun fromStoredValue(value: String?): PanelGlassMode =
-            entries.firstOrNull { it.name == value } ?: OFF
-    }
-}
-
 /**
  * 滑块条外壳高度（dp）：`PopoverSliderBar` 的行高，**玻璃几何的真源**。
  *
@@ -312,27 +266,6 @@ internal val SliderRefractionBand = 10.dp
  * 三个落点全部走共用件 `PopoverSliderBar`（工具栏全局音量、工具栏屏幕亮度、逐路/裁剪档内嵌音量），
  * 故只有一套参数。
  */
-enum class SliderGlassMode(val label: String) {
-    /** 近实色底（现状 alpha 0.88）。**不挂录制层**，零额外开销。 */
-    DEFAULT("默认"),
-
-    /** 毛玻璃：只模糊、**不折射**。 */
-    FROSTED("毛玻璃"),
-
-    /** 液态玻璃：四边真折射 + 轻模糊 + 高光（滑块条四周都是视频，四条边都能折射）。 */
-    LIQUID("液态玻璃"),
-    ;
-
-    /** 该档是否需要「采样 + 绘制玻璃」。默认档为 false ⇒ 连录制层都不挂。 */
-    val isGlass: Boolean get() = this != DEFAULT
-
-    companion object {
-        /** 存档读回：未知/缺失一律回落默认档（旧存档没有这个键）。 */
-        fun fromStoredValue(value: String?): SliderGlassMode =
-            entries.firstOrNull { it.name == value } ?: DEFAULT
-    }
-}
-
 /** 滑块条各档取值（元素 = [SliderShellHeight] 高的横条）。 */
 internal val SliderGlassMode.spec: GlassSpec
     get() = when (this) {

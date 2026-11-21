@@ -36,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
 
 /**
  * 液态玻璃工具栏的离线门。**必须能区分「玻璃生效」与「回落成不透明外壳」两态**。

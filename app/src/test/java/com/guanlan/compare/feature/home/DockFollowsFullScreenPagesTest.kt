@@ -31,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
 
 /**
  * 底栏必须跟「盖住它的那一页」同进度显隐（用户 2026-11-11 拍板：二级页不显示 dock）。
@@ -125,7 +126,7 @@ class DockFollowsFullScreenPagesTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
-                        topBarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.DEFAULT,
+                        topBarGlassMode = com.guanlan.compare.ui.glass.ToolbarGlassMode.DEFAULT,
                         topBarTuning = com.guanlan.compare.ui.glass.TopBarGlassTuning.Default,
                         onTopBarTuningChange = {},
                         settingsSubPageHost = host,

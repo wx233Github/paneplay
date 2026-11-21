@@ -33,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
 
 /**
  * 项目库会话行接入行内撤销占位条的**行为门**：装真 `HomeScreen`，量用户能看到 / 能点的东西。
@@ -89,7 +90,7 @@ class UndoPlaceholderSessionRowTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
-                        topBarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.DEFAULT,
+                        topBarGlassMode = com.guanlan.compare.ui.glass.ToolbarGlassMode.DEFAULT,
                         topBarTuning = com.guanlan.compare.ui.glass.TopBarGlassTuning.Default,
                         onTopBarTuningChange = {},
                         settingsSubPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState(),

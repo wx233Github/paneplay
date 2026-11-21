@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.guanlan.compare.ui.glass.PanelGlassMode
 
 /**
  * 面板玻璃**各档参数**的门（纯逻辑，无需设备/渲染）。

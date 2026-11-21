@@ -27,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
 
 /**
  * 视频库页的**系统返回**行为门（真机报障：「在文件夹里用系统返回手势，直接回桌面了」）。
@@ -83,7 +84,7 @@ class LibraryBackNavigationTest {
             VideoCompareTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
-                        topBarGlassMode = com.guanlan.compare.feature.compare.ToolbarGlassMode.DEFAULT,
+                        topBarGlassMode = com.guanlan.compare.ui.glass.ToolbarGlassMode.DEFAULT,
                         topBarTuning = com.guanlan.compare.ui.glass.TopBarGlassTuning.Default,
                         onTopBarTuningChange = {},
                         settingsSubPageHost = com.guanlan.compare.navigation.rememberPredictivePageBackHostState(),

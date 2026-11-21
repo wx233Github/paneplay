@@ -10,6 +10,7 @@ import com.guanlan.compare.ui.theme.PanelTextHaloAlpha
 import com.guanlan.compare.ui.theme.colorSchemeFor
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.guanlan.compare.ui.glass.PanelGlassMode
 
 /**
  * 玻璃面板上「卡片半透明」的可读性门（**纯数学，不看图**）。

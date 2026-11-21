@@ -230,6 +230,9 @@ import com.guanlan.compare.ui.gesture.VideoZoomPolicy
 import com.guanlan.compare.ui.glass.paneGlassRecorder
 import kotlinx.coroutines.delay
 import com.guanlan.compare.ui.AppDropdownMenu
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
+import com.guanlan.compare.ui.glass.PanelGlassMode
+import com.guanlan.compare.ui.glass.SliderGlassMode
 
 /**
  * 性能条上提量：视频标识条自带 bottom padding 10dp，性能条 Row 自带 vertical 5dp，

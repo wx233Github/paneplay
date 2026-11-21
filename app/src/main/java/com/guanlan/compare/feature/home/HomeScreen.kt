@@ -158,7 +158,7 @@ import com.guanlan.compare.ui.glass.BottomBarStyle
 import com.guanlan.compare.ui.glass.GlassCapsuleBar
 import com.guanlan.compare.ui.glass.barGlassRecorder
 import com.guanlan.compare.ui.glass.rememberBarBackdrop
-import com.guanlan.compare.feature.compare.ToolbarGlassMode
+import com.guanlan.compare.ui.glass.ToolbarGlassMode
 import com.guanlan.compare.feature.compare.TopBarGlassHeight
 import com.guanlan.compare.feature.compare.rememberTopBarBackdrop
 import com.guanlan.compare.feature.compare.topBarGlassRecorder
@@ -246,7 +246,7 @@ fun HomeScreen(
      * 默认档 = 不挂采样层、不透明外壳（零开销）；`FROSTED` = 采样模糊 + 固定软边，
      * 内容顶部让出 [TopBarGlassHeight] 从它下面穿过去。不可给默认值：漏传必须编译失败。
      */
-    topBarGlassMode: com.guanlan.compare.feature.compare.ToolbarGlassMode,
+    topBarGlassMode: com.guanlan.compare.ui.glass.ToolbarGlassMode,
     /**
      * 顶栏玻璃的四个可调参数（模糊/白纱/饱和度/底边渐隐）。
      *
