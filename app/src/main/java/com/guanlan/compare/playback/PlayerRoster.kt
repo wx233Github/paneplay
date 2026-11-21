@@ -34,4 +34,29 @@ internal class PlayerRoster {
         _players.forEach { runCatching { it.release() } }
         _players.clear()
     }
+
+    /**
+     * 按目标槽数重建播放器池（只负责池内实例的形状）：
+     * 新建/替换已释放槽/对缺媒体的槽挂载。纯决策交给 [PlayerRosterPlan]。
+     *
+     * 协调器重建、监听器挂载、会话落盘等**运行时收尾**仍由调用方在本方法返回后完成 ——
+     * 这里只把「池怎么长」这一段从 `MainActivity` 收进来。
+     */
+    fun rebuildForSlots(
+        targetSize: Int,
+        createPlayer: (index: Int) -> ExoPlayer,
+        attachMedia: (index: Int, player: ExoPlayer) -> Unit,
+    ) {
+        val plan = PlayerRosterPlan.plan(
+            currentSize = _players.size,
+            targetSize = targetSize,
+            releasedIndices = com.guanlan.compare.releasedPlayerSlots(_players),
+            mediaItemCounts = _players.map { it.mediaItemCount },
+        )
+        repeat(plan.createCount) { _players += createPlayer(_players.size) }
+        plan.replaceIndices.forEach { index -> _players[index] = createPlayer(index) }
+        plan.attachIndices.forEach { index ->
+            _players.getOrNull(index)?.let { player -> attachMedia(index, player) }
+        }
+    }
 }
