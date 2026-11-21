@@ -1,6 +1,7 @@
 package com.guanlan.compare.playback
 
 import androidx.media3.exoplayer.ExoPlayer
+import com.guanlan.compare.diagnostics.RuntimeLog
 
 /**
  * 播放器池重建时需要的宿主能力（由 `MainActivity` 实现）。
@@ -37,7 +38,7 @@ internal class PlayerRoster {
      * 播放器池。对调用方保持 `MutableList` 语义（下标 == 视频身份号，中间槽不能摘除），
      * 但真正的持有者是本类 —— 后续把创建/替换/释放收敛到方法时，调用方无需再改。
      */
-    val players: MutableList<ExoPlayer> get() = _players
+    val players: List<ExoPlayer> get() = _players
 
     /**
      * 与播放器池同寿命的同步协调器。池变化（新增/释放槽）后由调用方重建并写回这里；
@@ -46,13 +47,28 @@ internal class PlayerRoster {
      */
     lateinit var coordinator: PlaybackCoordinator
 
-    /** 由宿主在初始化时注入，提供造播放器/挂媒体/重建收尾的能力。 */
+    /**
+     * 由宿主在初始化时注入（`MainActivity.onCreate` 里 `playerRoster.host = this`）。
+     * 必须在任何 [rebuildForSlots] 之前完成注入，否则会抛 `UninitializedPropertyAccessException`。
+     */
     lateinit var host: PlayerRosterHost
 
     /** 整池释放并清空（Activity 销毁时调用；单个槽的释放走各自的 reattach/replace 流程）。 */
     fun releaseAll() {
-        _players.forEach { runCatching { it.release() } }
+        _players.forEach { player ->
+            runCatching { player.release() }
+                .onFailure { RuntimeLog.log("roster:release ${it.javaClass.simpleName}") }
+        }
         _players.clear()
+    }
+
+    /**
+     * 整池重建：先释放现有全部实例，再按 [initialCount] 新建。供「切换解码模式 / 替换单路」这类
+     * 需要彻底重来的流程使用（比 [rebuildForSlots] 更彻底，不保留任何旧实例）。
+     */
+    fun rebuildAll(initialCount: Int, createPlayer: (index: Int) -> ExoPlayer) {
+        releaseAll()
+        repeat(initialCount) { _players += createPlayer(_players.size) }
     }
 
     /**

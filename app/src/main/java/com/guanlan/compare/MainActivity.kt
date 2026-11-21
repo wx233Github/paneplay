@@ -342,8 +342,8 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
 
     /** 播放器池的持有者（候选 2：从散落字段收进 PlayerRoster；后续 coordinator/回调继续往这里聚）。 */
     internal val playerRoster = com.guanlan.compare.playback.PlayerRoster()
-    /** 兼容既有调用：读写的仍是 PlayerRoster 持有的同一份池（下标 == 身份号）。 */
-    internal val players: MutableList<ExoPlayer> get() = playerRoster.players
+    /** 兼容既有调用：只读视图，读取的仍是 PlayerRoster 持有的同一份池（下标 == 身份号）；写入口只剩 PlayerRoster。 */
+    internal val players: List<ExoPlayer> get() = playerRoster.players
     /** 同步协调器由 PlayerRoster 持有；此处只做转发（初始化时机与原先一致）。 */
     internal val coordinator: PlaybackCoordinator get() = playerRoster.coordinator
     private lateinit var sessionStore: ComparisonSessionStore
@@ -3305,9 +3305,7 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
             }
         holdSpeed = settingsPrefs.holdSpeed()
         crashReportAvailable = crashReporter.hasExportableReport()
-        repeat(4) {
-            players += createExoPlayer()
-        }
+        playerRoster.rebuildAll(4) { createExoPlayer() }
         playerRoster.coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
             Media3PlayerController("video-$index", player)
         }) { message ->

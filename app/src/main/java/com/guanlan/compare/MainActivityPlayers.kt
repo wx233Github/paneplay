@@ -237,9 +237,7 @@ internal fun MainActivity.rebuildAllPlayers(
         .associateWith { coordinator.sourcePositionMs(it) }
     coordinator.pauseAll()
     seekPreviewCache.clearAndRecycle()
-    players.forEach { runCatching { it.release() }.onFailure { crashReporter.record("decoder:release ${it.javaClass.simpleName}") } }
-    players.clear()
-    repeat(4) { index -> players += createExoPlayer(dolbyVisionHintFor(index)) }
+    playerRoster.rebuildAll(4) { index -> createExoPlayer(dolbyVisionHintFor(index)) }
     playerRoster.coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
         Media3PlayerController("video-$index", player)
     }) { message ->
@@ -336,9 +334,7 @@ internal fun MainActivity.replaceSingleVideo(index: Int, newUri: Uri) {
         selectedUris[index] = newUri
         coordinator.pauseAll()
         seekPreviewCache.clearAndRecycle()
-        players.forEach { runCatching { it.release() }.onFailure { crashReporter.record("replace:release ${it.javaClass.simpleName}") } }
-        players.clear()
-        repeat(4) { index -> players += createExoPlayer(dolbyVisionHintFor(index)) }
+        playerRoster.rebuildAll(4) { index -> createExoPlayer(dolbyVisionHintFor(index)) }
         playerRoster.coordinator = PlaybackCoordinator(players.mapIndexed { i, player ->
             Media3PlayerController("video-$i", player)
         }) { message ->

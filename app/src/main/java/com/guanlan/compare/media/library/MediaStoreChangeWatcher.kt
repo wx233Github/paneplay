@@ -56,6 +56,7 @@ internal class MediaStoreChangeWatcher(
     /** 停止监听并清掉待触发的去抖回调（`onDestroy` 调用，避免泄漏 Activity）。 */
     fun stop() {
         runCatching { contentResolver.unregisterContentObserver(this) }
+        // 本类持有私有的 handler，清掉它的全部待办即取消未执行的去抖批次；不影响其它组件的消息。
         handler.removeCallbacksAndMessages(null)
     }
 }

@@ -1749,6 +1749,8 @@ private fun SettingLabel(text: String, modifier: Modifier = Modifier) {
 
 
 /** 设置页宿主契约的一次性打包（候选 3：把 61 个形参从宿主边界收成一个对象）。 */
+// 参数契约对象以 @Immutable 声明：内容只在构造时定型，供 Compose 编译器按其 equals 判跳过。
+@androidx.compose.runtime.Immutable
 class SettingsScreenArgs(
     val overlayVisible: Boolean,
     val menuMotion: com.guanlan.compare.ui.MenuMotion = com.guanlan.compare.ui.MenuMotion.DEFAULT,

@@ -15,7 +15,7 @@ import java.io.File
  * 属扫描器的目录级开关，由调用方先行处理。
  */
 internal object VideoAdmission {
-    private val TRASH_DIR_MARKERS = listOf("/.MediaTrash/", "/.Trash/", "/.recycle/")
+    private val TRASH_DIR_MARKERS = listOf("/.mediatrash/", "/.trash/", "/.recycle/")
 
     /**
      * 回收站 / 写入残留：文件名以 `.trashed-` / `.pending-` 开头，或位于回收站目录。
@@ -25,7 +25,8 @@ internal object VideoAdmission {
         val effective = filePath?.substringAfterLast('/') ?: name
         if (effective.startsWith(".trashed-") || effective.startsWith(".pending-")) return true
         if (filePath != null) {
-            for (marker in TRASH_DIR_MARKERS) if (filePath.contains(marker)) return true
+            val lowerPath = filePath.lowercase()
+            for (marker in TRASH_DIR_MARKERS) if (lowerPath.contains(marker)) return true
         }
         return false
     }

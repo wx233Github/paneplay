@@ -4651,6 +4651,8 @@ internal fun GestureFlashRecycler(
  * [CompareScreen] 的参数契约：把 129 个平铺参数收成一个对象，调用点只传一个 [CompareScreenArgs]。
  * 逐项含义见 [CompareScreen] 原签名注释；本类只承载参数，不做逻辑。
  */
+// 参数契约对象以 @Immutable 声明：内容只在构造时定型，供 Compose 编译器按其 equals 判跳过。
+@androidx.compose.runtime.Immutable
 class CompareScreenArgs(
     val destination: AppDestination,
     val predictiveBackProgress: androidx.compose.runtime.State<Float> = androidx.compose.runtime.mutableStateOf(0f),

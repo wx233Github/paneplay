@@ -1551,6 +1551,8 @@ private fun formatTime(value: Long): String {
  * [ControlDrawerPanel] 的参数契约：把 56 个平铺参数收成一个对象。
  * 这些参数几乎全部由 [CompareScreen] 原样透传；收成对象后，面板与工作区之间只有一份显式契约。
  */
+// 参数契约对象以 @Immutable 声明：内容只在构造时定型，供 Compose 编译器按其 equals 判跳过。
+@androidx.compose.runtime.Immutable
 internal class ControlDrawerPanelArgs(
     val videos: List<CompareVideo>,
     val orderListVideos: List<CompareVideo> = videos,
