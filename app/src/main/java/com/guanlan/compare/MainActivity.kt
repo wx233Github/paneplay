@@ -1168,27 +1168,32 @@ class MainActivity : ComponentActivity() {
      * 已存在的播放器实例**不重建**——它们的表面全程不搬迁。
      */
     private fun rebuildPlayersForSlots() {
-        while (players.size < selectedUris.size) {
-            val index = players.size
-            players += createExoPlayer(dolbyVisionHintFor(index))
+        // 三段下标算术（新建几个 / 替换哪些已释放槽 / 哪些槽待挂媒体）收进可单测的纯决策。
+        val plan = com.guanlan.compare.playback.PlayerRosterPlan.plan(
+            currentSize = players.size,
+            targetSize = selectedUris.size,
+            releasedIndices = releasedPlayerSlots(players),
+            mediaItemCounts = players.map { it.mediaItemCount },
+        )
+        repeat(plan.createCount) {
+            players += createExoPlayer(dolbyVisionHintFor(players.size))
         }
         // 删除过的槽会被 `VideoSlotPolicy.availableSlots` 优先复用；删除真正落地时该实例
         // 已被 `release()`，但仍占着数组下标（下标 = 身份号，全仓依赖该对齐，不能摘除）。
         // 已释放的 ExoPlayer **不是**空壳：`release()` 不清 timeline，`mediaItemCount`
         // 仍是旧值 → 下面的挂载判据恒 false → 静默跳过 → 新路永不加载（画面空白）。
         // 故复用槽位前必须先换掉已释放的实例。
-        releasedPlayerSlots(players).forEach { index ->
+        plan.replaceIndices.forEach { index ->
             players[index] = createExoPlayer(dolbyVisionHintFor(index))
         }
         // 新槽需要挂上媒体项才能播；已就绪的槽不重新 prepare（避免无谓的重新加载）
-        players.forEachIndexed { index, player ->
-            if (player.mediaItemCount == 0) {
-                val uri = selectedUris.getOrNull(index) ?: return@forEachIndexed
-                runCatching {
-                    player.setMediaItem(mediaItemFor(uri), logicalPositionMs.coerceAtLeast(0L))
-                    player.prepare()
-                }.onFailure { crashReporter.record("slot:prepare-$index ${it.javaClass.simpleName}") }
-            }
+        plan.attachIndices.forEach { index ->
+            val player = players.getOrNull(index) ?: return@forEach
+            val uri = selectedUris.getOrNull(index) ?: return@forEach
+            runCatching {
+                player.setMediaItem(mediaItemFor(uri), logicalPositionMs.coerceAtLeast(0L))
+                player.prepare()
+            }.onFailure { crashReporter.record("slot:prepare-$index ${it.javaClass.simpleName}") }
         }
         coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
             Media3PlayerController("video-$index", player)
