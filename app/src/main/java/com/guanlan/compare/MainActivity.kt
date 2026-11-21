@@ -175,7 +175,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collect
 
 @OptIn(ExperimentalMaterial3Api::class)
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRosterHost {
     override fun onResume() {
         super.onResume()
         applyRequestedMaxRefreshRate()
@@ -1171,27 +1171,31 @@ class MainActivity : ComponentActivity() {
      * 定型，故新增或释放槽位后必须重建 coordinator（与 `replaceSingleVideo` 同一套路）。
      * 已存在的播放器实例**不重建**——它们的表面全程不搬迁。
      */
+    /** 池形状变化后由 PlayerRoster 驱动整段重建；本类只实现三个宿主钩子（见 PlayerRosterHost）。 */
     private fun rebuildPlayersForSlots() {
-        // 池的形状（新建槽 / 替换已释放槽 / 给缺媒体的槽挂载）收进 PlayerRoster 统一处理；
-        // 协调器与监听器、会话落盘仍在池就绪后由本类收尾。
-        playerRoster.rebuildForSlots(
-            targetSize = selectedUris.size,
-            createPlayer = { index -> createExoPlayer(dolbyVisionHintFor(index)) },
-            attachMedia = { index, player ->
-                selectedUris.getOrNull(index)?.let { uri ->
-                    runCatching {
-                        player.setMediaItem(mediaItemFor(uri), logicalPositionMs.coerceAtLeast(0L))
-                        player.prepare()
-                    }.onFailure { crashReporter.record("slot:prepare-$index ${it.javaClass.simpleName}") }
-                }
-            },
-        )
+        playerRoster.rebuildForSlots(selectedUris.size)
+    }
+
+    // ---- PlayerRosterHost：把重建所需的宿主能力注入 PlayerRoster ----
+
+    override fun createPlayer(index: Int): ExoPlayer = createExoPlayer(dolbyVisionHintFor(index))
+
+    override fun attachMedia(index: Int, player: ExoPlayer) {
+        selectedUris.getOrNull(index)?.let { uri ->
+            runCatching {
+                player.setMediaItem(mediaItemFor(uri), logicalPositionMs.coerceAtLeast(0L))
+                player.prepare()
+            }.onFailure { crashReporter.record("slot:prepare-$index ${it.javaClass.simpleName}") }
+        }
+    }
+
+    override fun onRosterRebuilt() {
         playerRoster.coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
             Media3PlayerController("video-$index", player)
         }) { message ->
             RuntimeLog.log("coord: $message")
         }
-        attachPlayerListeners()
+        this.attachPlayerListeners()
         applyActiveSources()
         saveSession()
     }
@@ -3099,6 +3103,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        playerRoster.host = this
         // 导航栏完全透明：auto 模式浅色主题会给手势条区垫白色 scrim，形成底部白边
         // 关闭系统导航栏对比度强制：手势模式下系统会在透明导航栏上自动垫一层对比层
         // （深色内容垫浅、浅色内容垫深），导致手势条区始终有一条亮/白横带

@@ -3,6 +3,23 @@ package com.guanlan.compare.playback
 import androidx.media3.exoplayer.ExoPlayer
 
 /**
+ * 播放器池重建时需要的宿主能力（由 `MainActivity` 实现）。
+ *
+ * 把「造播放器 / 挂媒体 / 重建协调器与监听器」这些依赖宿主状态的步骤以接口注入，
+ * 使 [PlayerRoster] 能独立驱动整个重建流程，而不必反向引用 `MainActivity` 的具体字段。
+ */
+interface PlayerRosterHost {
+    /** 造一个播放器（下标即身份号，供杜比视界信令判定等用）。 */
+    fun createPlayer(index: Int): ExoPlayer
+
+    /** 给某个槽的播放器挂上当前媒体并 prepare（缺媒体时由实现自行跳过）。 */
+    fun attachMedia(index: Int, player: ExoPlayer)
+
+    /** 池形状已就绪：重建协调器映射、挂监听器、应用激活源、落盘会话。 */
+    fun onRosterRebuilt()
+}
+
+/**
  * 工作区播放器池的**持有者**。
  *
  * 目标是让「播放器池」从 `MainActivity` 的散落字段收进一个类：后续 `PlaybackCoordinator`
@@ -29,6 +46,9 @@ internal class PlayerRoster {
      */
     lateinit var coordinator: PlaybackCoordinator
 
+    /** 由宿主在初始化时注入，提供造播放器/挂媒体/重建收尾的能力。 */
+    lateinit var host: PlayerRosterHost
+
     /** 整池释放并清空（Activity 销毁时调用；单个槽的释放走各自的 reattach/replace 流程）。 */
     fun releaseAll() {
         _players.forEach { runCatching { it.release() } }
@@ -36,27 +56,22 @@ internal class PlayerRoster {
     }
 
     /**
-     * 按目标槽数重建播放器池（只负责池内实例的形状）：
-     * 新建/替换已释放槽/对缺媒体的槽挂载。纯决策交给 [PlayerRosterPlan]。
-     *
-     * 协调器重建、监听器挂载、会话落盘等**运行时收尾**仍由调用方在本方法返回后完成 ——
-     * 这里只把「池怎么长」这一段从 `MainActivity` 收进来。
+     * 按目标槽数重建播放器池并驱动收尾：新建槽 / 替换已释放槽 / 给缺媒体的槽挂载，
+     * 纯决策交给 [PlayerRosterPlan]；随后由 [PlayerRosterHost.onRosterRebuilt] 重建协调器、
+     * 挂监听器、应用激活源、落盘。整个「池怎么长 + 收尾」都收在本类，宿主只提供三个钩子。
      */
-    fun rebuildForSlots(
-        targetSize: Int,
-        createPlayer: (index: Int) -> ExoPlayer,
-        attachMedia: (index: Int, player: ExoPlayer) -> Unit,
-    ) {
+    fun rebuildForSlots(targetSize: Int) {
         val plan = PlayerRosterPlan.plan(
             currentSize = _players.size,
             targetSize = targetSize,
             releasedIndices = com.guanlan.compare.releasedPlayerSlots(_players),
             mediaItemCounts = _players.map { it.mediaItemCount },
         )
-        repeat(plan.createCount) { _players += createPlayer(_players.size) }
-        plan.replaceIndices.forEach { index -> _players[index] = createPlayer(index) }
+        repeat(plan.createCount) { _players += host.createPlayer(_players.size) }
+        plan.replaceIndices.forEach { index -> _players[index] = host.createPlayer(index) }
         plan.attachIndices.forEach { index ->
-            _players.getOrNull(index)?.let { player -> attachMedia(index, player) }
+            _players.getOrNull(index)?.let { player -> host.attachMedia(index, player) }
         }
+        host.onRosterRebuilt()
     }
 }
