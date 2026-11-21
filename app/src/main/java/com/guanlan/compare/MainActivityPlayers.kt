@@ -240,7 +240,7 @@ internal fun MainActivity.rebuildAllPlayers(
     players.forEach { runCatching { it.release() }.onFailure { crashReporter.record("decoder:release ${it.javaClass.simpleName}") } }
     players.clear()
     repeat(4) { index -> players += createExoPlayer(dolbyVisionHintFor(index)) }
-    coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
+    playerRoster.coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
         Media3PlayerController("video-$index", player)
     }) { message ->
         RuntimeLog.log("coord: $message")
@@ -339,7 +339,7 @@ internal fun MainActivity.replaceSingleVideo(index: Int, newUri: Uri) {
         players.forEach { runCatching { it.release() }.onFailure { crashReporter.record("replace:release ${it.javaClass.simpleName}") } }
         players.clear()
         repeat(4) { index -> players += createExoPlayer(dolbyVisionHintFor(index)) }
-        coordinator = PlaybackCoordinator(players.mapIndexed { i, player ->
+        playerRoster.coordinator = PlaybackCoordinator(players.mapIndexed { i, player ->
             Media3PlayerController("video-$i", player)
         }) { message ->
             RuntimeLog.log("coord: $message")

@@ -344,7 +344,8 @@ class MainActivity : ComponentActivity() {
     internal val playerRoster = com.guanlan.compare.playback.PlayerRoster()
     /** 兼容既有调用：读写的仍是 PlayerRoster 持有的同一份池（下标 == 身份号）。 */
     internal val players: MutableList<ExoPlayer> get() = playerRoster.players
-    internal lateinit var coordinator: PlaybackCoordinator
+    /** 同步协调器由 PlayerRoster 持有；此处只做转发（初始化时机与原先一致）。 */
+    internal val coordinator: PlaybackCoordinator get() = playerRoster.coordinator
     private lateinit var sessionStore: ComparisonSessionStore
 
     /** 应用级设置偏好深模块（候选 3）：键名 / 缺省 / 编码形态都收在它里面。 */
@@ -1198,7 +1199,7 @@ class MainActivity : ComponentActivity() {
                 player.prepare()
             }.onFailure { crashReporter.record("slot:prepare-$index ${it.javaClass.simpleName}") }
         }
-        coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
+        playerRoster.coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
             Media3PlayerController("video-$index", player)
         }) { message ->
             RuntimeLog.log("coord: $message")
@@ -3315,7 +3316,7 @@ class MainActivity : ComponentActivity() {
         repeat(4) {
             players += createExoPlayer()
         }
-        coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
+        playerRoster.coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
             Media3PlayerController("video-$index", player)
         }) { message ->
             RuntimeLog.log("coord: $message")
