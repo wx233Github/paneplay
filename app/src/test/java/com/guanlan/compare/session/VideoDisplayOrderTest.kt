@@ -169,4 +169,25 @@ class VideoDisplayOrderTest {
             VideoDisplayOrder.orderedIdentities(emptyList(), removed, hidden, count, includeHidden = false),
         )
     }
+
+    /** 画面路配对：剔除删除/隐藏/暂存删除后，格子编号是连续位置（第几格=视频几）。 */
+    @Test
+    fun numberedVisibleSlotsSkipsRemovedHiddenAndPendingAndRenumbersContiguously() {
+        val count = 5
+        val order = listOf(4, 2, 0, 3, 1)
+        val removed = setOf(2)
+        val hidden = setOf(0)
+        val pending = setOf(3)
+
+        // 剔除 2/0/3 后剩 4、1（保持显示序），编号从 1 起连续
+        assertEquals(
+            listOf(0 to 4, 1 to 1),
+            VideoDisplayOrder.numberedVisibleSlots(order, removed, hidden, pending, count),
+        )
+        // 空表=自然顺序 0..4，同样剔除后剩 1、4
+        assertEquals(
+            listOf(0 to 1, 1 to 4),
+            VideoDisplayOrder.numberedVisibleSlots(emptyList(), removed, hidden, pending, count),
+        )
+    }
 }

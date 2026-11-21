@@ -4110,14 +4110,16 @@ class MainActivity : ComponentActivity() {
                         // 编号只数**画面路**（隐藏与已删除的不占号）：先滤掉停用槽再写
                         // displayNumber。若把隐藏路也算进编号，恢复后会跳号。
                         videos = VideoDisplayOrder
-                            .normalize(displayOrder, selectedUris.size)
-                            .filter {
-                                it !in removedSlots.value && it !in hiddenSlots.value &&
-                                    it !in pendingVideoDeletes
-                            }
-                            .mapIndexedNotNull { slot, identity ->
-                                val uri = selectedUris.getOrNull(identity) ?: return@mapIndexedNotNull null
-                                val player = players.getOrNull(identity) ?: return@mapIndexedNotNull null
+                            .numberedVisibleSlots(
+                                order = displayOrder,
+                                removed = removedSlots.value,
+                                hidden = hiddenSlots.value,
+                                pendingDelete = pendingVideoDeletes,
+                                count = selectedUris.size,
+                            )
+                            .mapNotNull { (slot, identity) ->
+                                val uri = selectedUris.getOrNull(identity) ?: return@mapNotNull null
+                                val player = players.getOrNull(identity) ?: return@mapNotNull null
                                 val sourceId = "video-$identity"
                                 CompareVideo(
                                     sourceId, uri, player, sourceId == referenceSource,

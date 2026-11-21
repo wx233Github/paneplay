@@ -110,9 +110,13 @@ class ActiveSourceSetTest {
         )
         assertTrue(
             "「当帧少一路」必须在**画面路数**与**画面装配**上同时生效：`activeVideoCount` 的 removed 要并入" +
-                "pendingVideoDeletes，`videos` 的过滤条件也要排除它——只改一处，路数与画面格子就对不上",
+                "pendingVideoDeletes，`videos` 的装配也要排除它——只改一处，路数与画面格子就对不上。" +
+                "画面路装配现统一在 VideoDisplayOrder.numberedVisibleSlots 里剔除 pendingDelete。",
             Regex("""removed = removedSlots\.value \+ pendingVideoDeletes""").containsMatchIn(src) &&
-                Regex("""it !in pendingVideoDeletes""").containsMatchIn(src),
+                Regex("""pendingDelete = pendingVideoDeletes""").containsMatchIn(src) &&
+                Regex("""it !in pendingDelete""").containsMatchIn(
+                    File("src/main/java/com/guanlan/compare/session/VideoDisplayOrder.kt").readText(),
+                ),
         )
         assertTrue(
             "禁止第二份「再减掉暂存数」的有效路数（如 `activeVideoCount - pendingVideoDeletes.size`）：" +

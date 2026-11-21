@@ -66,6 +66,26 @@ object VideoDisplayOrder {
     }
 
     /**
+     * 画面路的「(格子序号, 身份序号)」配对，供渲染层按 `slot+1` 编号。
+     *
+     * 与 [orderedIdentities] 的区别：这里剔除的是 **removed + hidden + pendingDelete**（撤销窗口内
+     * 暂存删除的路也先不画），且编号是**剔除后的连续位置**（第几个可见格子就是视频几），
+     * 不是原始身份序号。动作与原先散在 MainActivity 里的 `normalize→filter→mapIndexed` 完全一致，
+     * 收进来是为了让「编号口径」只有一处实现、可单测。
+     */
+    fun numberedVisibleSlots(
+        order: List<Int>,
+        removed: Set<Int>,
+        hidden: Set<Int>,
+        pendingDelete: Set<Int>,
+        count: Int,
+    ): List<Pair<Int, Int>> =
+        normalize(order, count)
+            .filter { it !in removed && it !in hidden && it !in pendingDelete }
+            .withIndex()
+            .map { (slot, identity) -> slot to identity }
+
+    /**
      * 把 [from] 位置的元素移到 [to] 位置（其余元素相对次序不变）。
      *
      * 语义是「插入到 to 位置」而不是「与 to 交换」：拖拽排序时用户看到的是让位动画，
