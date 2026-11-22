@@ -101,6 +101,12 @@ internal fun BottomPanel(
      * 做「搜索框随滚动收拢」这类动画。
      */
     contentScrollState: androidx.compose.foundation.ScrollState? = null,
+    /**
+     * 内容是否由外壳包一层 `verticalScroll`。传 `false` = 内容自己滚（如 `LazyColumn`），
+     * 外壳只做裁剪、不再套滚动容器 —— 否则 `LazyColumn` 嵌在 `verticalScroll` 里会抛
+     * 「infinite maximum height」且不虚拟化（长列表必卡）。
+     */
+    scrollable: Boolean = true,
     modifier: Modifier = Modifier,
     fixedHeight: Dp? = null,
     /**
@@ -229,6 +235,7 @@ internal fun BottomPanel(
                     //（用户报障）。渐隐到卡片底色，判据是 `canScrollForward`（滚到底自动消失）。
                     // 画在**滚动之外**这一层：叠加矩形不随内容滚动，始终贴视口下沿。
                     header?.invoke()
+                    if (scrollable) {
                     val internalScrollState = rememberScrollState()
                     val scrollState = contentScrollState ?: internalScrollState
                     val panelColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -271,6 +278,10 @@ internal fun BottomPanel(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         content = content,
                     )
+                    } else {
+                        // 内容自带滚动（LazyColumn）：直接铺在外层 Column 里，靠它自己的 weight 占高。
+                        content()
+                    }
                     // 底部固定动作条：放在滚动区之外，滚动列表时按钮常驻可见。
                     footer?.invoke()
                 }

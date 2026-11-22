@@ -27,6 +27,9 @@ class ReplaceSourcePickerWiringTest {
     private val tierEnum by lazy {
         stripComments(File("src/main/java/com/guanlan/compare/settings/ReplaceSourceTier.kt").readText())
     }
+    private val bottomPanel by lazy {
+        stripComments(File("src/main/java/com/guanlan/compare/ui/glass/BottomPanel.kt").readText())
+    }
 
     @Test
     fun replaceEntryOpensLibrarySheetInsteadOfSystemPickerDirectly() {
@@ -104,5 +107,23 @@ class ReplaceSourcePickerWiringTest {
             "宿主传路号与收藏键",
             mainActivity.contains("slotNumber = replaceIdx + 1") && mainActivity.contains("favoriteKeys = homeFavorites"),
         )
+    }
+
+    /**
+     * 性能/滚动回归门（用户 2026-11-22 报「打开更换视频、切筛选/排序都很慢」）：
+     * 列表必须虚拟化（LazyColumn），不能再 `forEach` 同步组合全部行；外壳须 `scrollable = false`
+     * 让 LazyColumn 以 weight 占高（否则 footer 被顶出、行高受限）；搜索框须是列表第一项（随列表
+     * 上滑滚出顶部＝收拢到顶栏）、筛选/排序须 stickyHeader 常驻。
+     */
+    @Test
+    fun panelListIsVirtualizedAndSearchCollapsesIntoTopBar() {
+        assertTrue("列表用 LazyColumn 虚拟化", sheet.contains("LazyColumn("))
+        assertTrue("行用 items(...) 惰性生成", sheet.contains("items(visible"))
+        assertTrue("不再同步组合全部行", !sheet.contains(".forEach { video ->"))
+        assertTrue("搜索框是列表首项（滚动收拢到顶栏）", sheet.contains("item(key = \"search\")"))
+        assertTrue("筛选/排序为粘性表头", sheet.contains("stickyHeader("))
+        assertTrue("外壳不自带纵向滚动，交给 LazyColumn", sheet.contains("scrollable = false"))
+        assertTrue("面板内容不再包 verticalScroll", !sheet.contains("verticalScroll("))
+        assertTrue("BottomPanel 按 scrollable 分支决定是否套滚动容器", bottomPanel.contains("if (scrollable) {"))
     }
 }

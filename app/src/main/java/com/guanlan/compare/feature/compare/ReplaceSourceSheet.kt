@@ -1,8 +1,6 @@
 package com.guanlan.compare.feature.compare
 
 import android.net.Uri
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -10,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,7 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,12 +71,11 @@ import com.guanlan.compare.ui.glass.BottomPanel
  * 交互（方案 C，用户 2026-11-22 选定）：**点一行只是选中（高亮）**，底部常驻动作条再执行
  * 「＋ 添加到空槽 / 替换到第 N 路」；行尾不再挂「＋」占列表文字宽度。
  *
- * 顶部：标题栏（左对齐标题 + 文件夹图标）→ 可收拢的搜索框 → 一行「筛选 | 排序」。
- * 搜索框随列表上滑收拢（[contentScrollState] 驱动），列表下方才是视频。
- *
- * 复用 [BottomPanel]（本仓统一浮起面板外壳）；列表用 `forEach` 铺，不嵌 `LazyColumn`
- *（外壳已有 `verticalScroll`）。
+ * 性能与滚动：列表用 **LazyColumn**（虚拟化，几百条也只组合可见行），故外壳 `scrollable = false`
+ * 让内容自己滚；搜索框是列表第一项、随列表上滑滚出顶部（「收拢到顶栏」），筛选/排序行 `stickyHeader`
+ * 常驻。之前每一行都同步组合、一次进面板把所有缩略图都排队加载，导致打开与切筛选/排序都卡。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ReplaceSourceSheet(
     videos: List<LibraryVideo>,
@@ -105,11 +105,6 @@ internal fun ReplaceSourceSheet(
     var sortMenuOpen by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<LibraryVideo?>(null) }
 
-    // 搜索框随列表滚动收拢：查询为空且列表已上滑时收起，滚回顶部又展开（带淡入淡出）。
-    val listScroll = rememberScrollState()
-    val collapseTarget = if (query.isBlank() && listScroll.value > 24) 1f else 0f
-    val collapsed by animateFloatAsState(targetValue = collapseTarget, animationSpec = tween(220), label = "replaceSearchCollapse")
-
     val visible = remember(videos, query, sort, reversed, filter, medium, favoriteKeys) {
         videos
             .asSequence()
@@ -125,104 +120,20 @@ internal fun ReplaceSourceSheet(
             .toList()
     }
 
+    val listState = rememberLazyListState()
+
     BottomPanel(
         title = "更换视频",
         onDismiss = onDismiss,
         titleAlignStart = true,
         maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.72f,
-        contentScrollState = listScroll,
+        scrollable = false,
         titleAction = {
             IconButton(onClick = onOpenFileManager) {
                 Icon(Icons.Default.FolderOpen, contentDescription = "从文件管理器选择")
             }
         },
-        header = {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                // 可收拢的搜索框：高度与透明度随滚动收敛到 0。
-                val searchHeight = 48.dp * (1f - collapsed)
-                if (searchHeight > 1.dp) {
-                    Box(Modifier.fillMaxWidth().height(searchHeight)) {
-                        TextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            singleLine = true,
-                            placeholder = { Text("搜索视频名称…", style = MaterialTheme.typography.bodySmall) },
-                            leadingIcon = { Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                            textStyle = MaterialTheme.typography.bodyMedium,
-                            shape = RoundedCornerShape(22.dp),
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                            ),
-                            modifier = Modifier.fillMaxWidth().height(searchHeight).alpha(1f - collapsed),
-                        )
-                    }
-                }
-                // 一行：左筛选（中等档起，横向可滚动），右排序（点已选项可切换 A-Z / 升-降）。
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (medium) {
-                        Row(
-                            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ReplaceFilter.entries.forEach { f ->
-                                FilterChip(
-                                    selected = filter == f,
-                                    onClick = { filter = f },
-                                    label = { Text(f.label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
-                                )
-                            }
-                        }
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    Box(Modifier.widthIn(min = 108.dp)) {
-                        FilterChip(
-                            selected = false,
-                            onClick = { sortMenuOpen = true },
-                            label = {
-                                Text(
-                                    "${sort.label} ${directionLabel(sort, reversed)}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            },
-                            leadingIcon = { Icon(Icons.Default.Sort, null) },
-                            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
-                        )
-                        AppDropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                            ReplaceSort.entries.forEach { s ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            if (s == sort && !reversed) "${s.label}（升序 ${directionLabel(s, false)}）"
-                                            else if (s == sort && reversed) "${s.label}（降序 ${directionLabel(s, true)}）"
-                                            else s.label,
-                                        )
-                                    },
-                                    onClick = {
-                                        if (s == sort) reversed = !reversed else { sort = s; reversed = false }
-                                        sortMenuOpen = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        // 方案 C：底部常驻动作条；未选中时按钮置灰。
+        // 方案 C：底部常驻动作条；未选中时按钮置灰，选中后亮起（用户报「选中了却没出现」）。
         footer = {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -243,37 +154,129 @@ internal fun ReplaceSourceSheet(
             }
         },
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+            contentPadding = PaddingValues(bottom = 20.dp),
         ) {
+            // 搜索框作为列表首项：随列表上滑自然滚出顶部（收拢到顶栏），滚回来再出现。
+            item(key = "search") {
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = { Text("搜索视频名称…", style = MaterialTheme.typography.bodySmall) },
+                    leadingIcon = { Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    shape = RoundedCornerShape(22.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).height(48.dp),
+                )
+            }
+            // 筛选 + 排序：粘性表头，列表滚动时钉在顶部。
+            stickyHeader(key = "filters") {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (medium) {
+                            Row(
+                                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ReplaceFilter.entries.forEach { f ->
+                                    FilterChip(
+                                        selected = filter == f,
+                                        onClick = { filter = f },
+                                        label = { Text(f.label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                                    )
+                                }
+                            }
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                        Box(Modifier.widthIn(min = 108.dp)) {
+                            FilterChip(
+                                selected = false,
+                                onClick = { sortMenuOpen = true },
+                                label = {
+                                    Text(
+                                        "${sort.label} ${directionLabel(sort, reversed)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                },
+                                leadingIcon = { Icon(Icons.Default.Sort, null) },
+                                trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
+                            )
+                            AppDropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                                ReplaceSort.entries.forEach { s ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                if (s == sort && !reversed) "${s.label}（升序 ${directionLabel(s, false)}）"
+                                                else if (s == sort && reversed) "${s.label}（降序 ${directionLabel(s, true)}）"
+                                                else s.label,
+                                            )
+                                        },
+                                        onClick = {
+                                            if (s == sort) reversed = !reversed else { sort = s; reversed = false }
+                                            sortMenuOpen = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (videos.isEmpty()) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 12.dp)) {
-                    Text(
-                        "视频库为空。可点上面的「从文件管理器选择」直接挑一个视频。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (medium) {
-                        TextButton(onClick = onRefreshLibrary) { Text("刷新媒体库") }
+                item(key = "empty") {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            "视频库为空。可点上面的「从文件管理器选择」直接挑一个视频。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (medium) {
+                            TextButton(onClick = onRefreshLibrary) { Text("刷新媒体库") }
+                        }
                     }
                 }
             } else {
-                Text(
-                    "从视频库选择",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp),
-                )
-                if (visible.isEmpty()) {
+                item(key = "listtitle") {
                     Text(
-                        "没有匹配的视频。",
-                        style = MaterialTheme.typography.bodyMedium,
+                        "从视频库选择",
+                        style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 2.dp),
                     )
+                }
+                if (visible.isEmpty()) {
+                    item(key = "nomatch") {
+                        Text(
+                            "没有匹配的视频。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                        )
+                    }
                 } else {
-                    visible.forEach { video ->
+                    items(visible, key = { it.uri.toString() }) { video ->
                         ReplaceVideoRow(
                             video = video,
                             currentUri = currentUri,
@@ -282,6 +285,7 @@ internal fun ReplaceSourceSheet(
                             selected = selected?.uri == video.uri,
                             onLongPress = if (advanced) ({ v: LibraryVideo -> preview = v }) else null,
                             onSelect = { selected = it },
+                            modifier = Modifier.padding(horizontal = 12.dp),
                         )
                     }
                 }
@@ -324,11 +328,12 @@ private fun ReplaceVideoRow(
     selected: Boolean,
     onLongPress: ((LibraryVideo) -> Unit)?,
     onSelect: (LibraryVideo) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val isCurrent = currentUri != null && video.uri == currentUri
     val occupiedSlot = occupied[video.uri]
     val selectable = !isCurrent && occupiedSlot == null
-    val rowModifier = Modifier
+    val rowModifier = modifier
         .fillMaxWidth()
         .then(
             if (onLongPress != null) {
