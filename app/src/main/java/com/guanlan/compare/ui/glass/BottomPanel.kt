@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -77,6 +78,17 @@ internal fun BottomPanel(
     /** 面板标题；传 null 表示不要标题（如「视频信息」：那行文件名本身就是标题）。 */
     title: String?,
     onDismiss: () -> Unit,
+    /**
+     * 标题栏右侧插槽（可选）：放「从文件管理器选择」这类入口图标。
+     * 不影响其他面板（默认为 null，标题仍占满整行居中）。
+     */
+    titleAction: (@Composable () -> Unit)? = null,
+    /**
+     * 底部固定动作条（可选）：贴在卡片下沿、**不随内容滚动**。
+     * 用于「选中某行后才出现」的操作按钮（如更换视频面板的「替换 / 加到空槽」）。
+     * 不动滚动区高度：由外壳按内容 + 动作条一起撑高（自适应档）。
+     */
+    footer: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     fixedHeight: Dp? = null,
     /**
@@ -182,16 +194,24 @@ internal fun BottomPanel(
                     // 这里曾经有一个 32×4dp 的"拖拽把手"（底部弹层时代的遗留 ✗）：
                     // 它不接拖动、却暗示"可以往下拉关"，而本面板是**居中浮起卡片**、关闭方式是
                     // 点外面/返回键 —— 用户问「这个横条是干什么的」，答案就是"没用"，故删除。
-                    if (title != null) {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleMedium,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            modifier = Modifier
+                    if (title != null || titleAction != null) {
+                        Row(
+                            Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 8.dp),
-                        )
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                title.orEmpty(),
+                                style = MaterialTheme.typography.titleMedium,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(vertical = 2.dp),
+                            )
+                            titleAction?.invoke()
+                        }
                     }
                     // 内容超出上限时**底部渐隐**：面板能滚、却"看不出还有内容、也看不出能滑"
                     //（用户报障）。渐隐到卡片底色，判据是 `canScrollForward`（滚到底自动消失）。
@@ -237,6 +257,8 @@ internal fun BottomPanel(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         content = content,
                     )
+                    // 底部固定动作条：放在滚动区之外，滚动列表时按钮常驻可见。
+                    footer?.invoke()
                 }
             }
         }

@@ -94,6 +94,14 @@ internal class SettingsPreferences(private val prefs: SharedPreferences) {
     fun setHoldSpeed(value: Float) =
         prefs.edit().putFloat(K_HOLD_SPEED, value).apply()
 
+    // ---- 「更换视频」面板的功能档位 ----
+
+    fun replaceSourceTier(): ReplaceSourceTier =
+        ReplaceSourceTier.fromStoredValue(prefs.getString(K_REPLACE_SOURCE_TIER, null))
+
+    fun setReplaceSourceTier(tier: ReplaceSourceTier) =
+        prefs.edit().putString(K_REPLACE_SOURCE_TIER, tier.name).apply()
+
     private companion object {
         const val K_RESUME_LAST_STATE = "resume_last_state"
         const val K_PREDICTIVE_BACK = "predictive_back"
@@ -105,6 +113,7 @@ internal class SettingsPreferences(private val prefs: SharedPreferences) {
         const val K_COLOR_SPEC_VERSION = "color_spec_version"
         const val K_VIDEO_FILTER = "video_filter"
         const val K_HOLD_SPEED = "hold_speed"
+        const val K_REPLACE_SOURCE_TIER = "replace_source_tier"
 
         /** 与 `MainActivity.DEFAULT_HOLD_SPEED` 同值（2.0×）；两处都是常量，不会漂移。 */
         const val DEFAULT_HOLD_SPEED = 2.0f

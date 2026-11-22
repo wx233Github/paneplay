@@ -115,6 +115,7 @@ import com.guanlan.compare.playback.BrightnessFollowSystem
 import com.guanlan.compare.playback.GestureSettings
 import com.guanlan.compare.playback.Media3PlayerController
 import com.guanlan.compare.playback.DecoderMode
+import com.guanlan.compare.settings.ReplaceSourceTier
 import com.guanlan.compare.settings.SettingsPreferences
 import com.guanlan.compare.playback.PlaybackCoordinator
 import com.guanlan.compare.playback.FrameStepPolicy
@@ -975,6 +976,20 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
         }
         pendingAddSlots = slots
         addVideoPicker.launch(arrayOf("video/*"))
+    }
+
+    /**
+     * 更换视频面板里行尾「＋」：把**单个**视频加到第一个空槽（更进一步档）。
+     * 复用 [applyAddedVideos] 的落槽/读元数据/重建播放器逻辑，只是不走系统选择器。
+     */
+    internal fun addVideoToEmptySlot(uri: Uri) {
+        val slots = VideoSlotPolicy.availableSlots(removedSlots.value, selectedUris.size)
+        if (slots.isEmpty()) {
+            setPanelMessage("已达 ${VideoSlotPolicy.MAX_SLOTS} 路上限", section = PanelMessageSection.VIDEO_LIST)
+            return
+        }
+        pendingAddSlots = listOf(slots.first())
+        applyAddedVideos(listOf(uri))
     }
 
     /** 把选中的 URI 填入 [pendingAddSlots]；超出部分丢弃并提示。 */
@@ -2809,6 +2824,8 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
      * 选择器不再点一下就直接开系统文件管理器，而是先给一个小型视频库列表，列表顶部再给文件管理器入口。
      */
     private var replacePickerIndex by mutableStateOf<Int?>(null)
+    /** 「更换视频」面板功能档位；onCreate 时从偏好同步（默认 BASIC＝前三个）。 */
+    private var replaceSourceTierState by mutableStateOf(ReplaceSourceTier.BASIC)
     private val singleVideoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val idx = pendingReplaceIndex
         pendingReplaceIndex = -1
@@ -3169,6 +3186,7 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
         toneSeed = settingsPrefs.toneSeed()
         customSeed = settingsPrefs.customSeed()
         tonePalette = settingsPrefs.tonePalette()
+        replaceSourceTierState = settingsPrefs.replaceSourceTier()
         // 缺省 = DEFAULT（不透明外壳）；老存档的旧布尔键 `liquid_glass` 不再读取，静默回落默认档
         toolbarGlassMode = ToolbarGlassMode.fromStoredValue(
             getPreferences(MODE_PRIVATE).getString(TOOLBAR_GLASS_MODE_KEY, null),
@@ -3774,6 +3792,11 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
                                             // 34：媒体库组里的两个入口（弹窗本体就在上面）
                                             onOpenScope = { folderScopeSheet = FolderScopeKind.INCLUDED },
                                             onManageFolders = { folderScopeSheet = FolderScopeKind.EXCLUDED },
+                                            replaceSourceTier = replaceSourceTierState,
+                                            onReplaceSourceTierChange = { next ->
+                                                replaceSourceTierState = next
+                                                settingsPrefs.setReplaceSourceTier(next)
+                                            },
                                             // 覆盖层淡出期间 composable 仍活着：返回处理器必须同步让位，
                                             // 否则它会吃掉页面级返回（只把子页置空，用户看不到任何变化）
                                             overlayVisible = settingsOpen,
@@ -4544,6 +4567,25 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
                         ReplaceSourceSheet(
                             videos = libraryVideos,
                             currentUri = selectedUris.getOrNull(replaceIdx),
+                            tier = replaceSourceTierState,
+                            occupied = selectedUris.mapIndexedNotNull { i, u ->
+                                if (i != replaceIdx) u to (i + 1) else null
+                            }.toMap(),
+                            slotNumber = replaceIdx + 1,
+                            favoriteKeys = homeFavorites
+                                .filter { it.kind == com.guanlan.compare.session.FavoriteKind.VIDEO }
+                                .map { it.targetKey }
+                                .toSet(),
+                            onRefreshLibrary = { refreshLibrary(showIndicator = true) },
+                            onAddToEmptySlot = if (
+                                replaceSourceTierState == ReplaceSourceTier.ADVANCED &&
+                                VideoSlotPolicy.availableSlots(removedSlots.value, selectedUris.size).isNotEmpty()
+                            ) {
+                                { lv: LibraryVideo ->
+                                    addVideoToEmptySlot(lv.uri)
+                                    replacePickerIndex = null
+                                }
+                            } else null,
                             onDismiss = { replacePickerIndex = null },
                             onPick = { video ->
                                 replaceSingleVideo(replaceIdx, video.uri)

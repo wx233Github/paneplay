@@ -113,6 +113,7 @@ import com.guanlan.compare.playback.DecoderMode
 import androidx.compose.material3.RadioButton
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.guanlan.compare.settings.ReplaceSourceTier
 import com.guanlan.compare.ui.AppDropdownMenu
 import com.guanlan.compare.feature.compare.TopBarGlassHeight
 import com.guanlan.compare.feature.compare.rememberTopBarBackdrop
@@ -218,6 +219,12 @@ fun SettingsScreen(
      */
     onOpenScope: () -> Unit,
     onManageFolders: () -> Unit,
+    /**
+     * 「更换视频」面板功能档位（用户 2026-11-22：设置里可选、默认前三个）。
+     * 有默认值只为不打断既有测试出图调用点；生产调用点 `MainActivity` 必须显式传（接线门见 ReplaceSourcePickerWiringTest）。
+     */
+    replaceSourceTier: ReplaceSourceTier = ReplaceSourceTier.BASIC,
+    onReplaceSourceTierChange: (ReplaceSourceTier) -> Unit = {},
     decoderMode: DecoderMode,
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
@@ -394,6 +401,8 @@ fun SettingsScreen(
                         onOpenToolbarEditor = onOpenToolbarEditor,
                         onOpenScope = onOpenScope,
                         onManageFolders = onManageFolders,
+                        replaceSourceTier = replaceSourceTier,
+                        onReplaceSourceTierChange = onReplaceSourceTierChange,
                         decoderMode = decoderMode,
                         onDecoderModeChange = onDecoderModeChange,
                         resumeLastState = resumeLastState,
@@ -628,6 +637,8 @@ private fun SettingsSubPage(
     onOpenToolbarEditor: () -> Unit,
     onOpenScope: () -> Unit,
     onManageFolders: () -> Unit,
+    replaceSourceTier: ReplaceSourceTier,
+    onReplaceSourceTierChange: (ReplaceSourceTier) -> Unit,
     decoderMode: DecoderMode,
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
@@ -701,6 +712,8 @@ private fun SettingsSubPage(
             SettingsGroup.LIBRARY -> LibrarySection(
                 onOpenScope = onOpenScope,
                 onManageFolders = onManageFolders,
+                replaceSourceTier = replaceSourceTier,
+                onReplaceSourceTierChange = onReplaceSourceTierChange,
             )
             SettingsGroup.APPEARANCE -> AppearanceSection(
                 menuMotion = menuMotion,
@@ -801,15 +814,32 @@ private fun SettingsSegmentColumn(content: @Composable () -> Unit) {
  * 搬过来的原因：它们原先藏在库页顶栏的 ⋮ 里，属于**全库范围**的设置，放在设置页才找得到。
  */
 @Composable
-private fun LibrarySection(onOpenScope: () -> Unit, onManageFolders: () -> Unit) {
+private fun LibrarySection(
+    onOpenScope: () -> Unit,
+    onManageFolders: () -> Unit,
+    replaceSourceTier: ReplaceSourceTier,
+    onReplaceSourceTierChange: (ReplaceSourceTier) -> Unit,
+) {
     // 缩略图取帧策略已写死为「时长 50% 处 + 避黑自愈」（见 ThumbnailFramePolicy），
     // 不再暴露设置界面（用户 2026-11-18 定案：去掉三选一与帧位置滑块）。
     SettingsSegmentColumn {
-        SettingsSegment(index = 0, count = 2) {
+        SettingsSegment(index = 0, count = 3) {
             SettingsLinkRow(Icons.Outlined.FolderOpen, "显示范围", "只显示指定目录里的视频", onOpenScope)
         }
-        SettingsSegment(index = 1, count = 2) {
+        SettingsSegment(index = 1, count = 3) {
             SettingsLinkRow(Icons.Outlined.CreateNewFolder, "管理文件夹", "排除不想在媒体库里看到的目录", onManageFolders)
+        }
+        // 「更换视频」面板的功能档位（用户 2026-11-22：做成设置项、下拉选择、默认前三个）。
+        // 选择行副标题显示当前档位；点开浮层用单选圈，与解码方式/显示方式同一套语法。
+        SettingsSegment(index = 2, count = 3) {
+            SettingsPickerRow(
+                icon = Icons.Outlined.SwapHoriz,
+                title = "更换视频面板",
+                options = ReplaceSourceTier.entries,
+                selected = replaceSourceTier,
+                optionLabel = { it.label },
+                onSelect = onReplaceSourceTierChange,
+            )
         }
     }
 }
@@ -1758,6 +1788,8 @@ class SettingsScreenArgs(
     val onOpenToolbarEditor: () -> Unit,
     val onOpenScope: () -> Unit,
     val onManageFolders: () -> Unit,
+    val replaceSourceTier: ReplaceSourceTier,
+    val onReplaceSourceTierChange: (ReplaceSourceTier) -> Unit,
     val decoderMode: DecoderMode,
     val onDecoderModeChange: (DecoderMode) -> Unit,
     val resumeLastState: Boolean,
@@ -1825,6 +1857,8 @@ fun SettingsScreen(args: SettingsScreenArgs) {
         onOpenToolbarEditor = args.onOpenToolbarEditor,
         onOpenScope = args.onOpenScope,
         onManageFolders = args.onManageFolders,
+        replaceSourceTier = args.replaceSourceTier,
+        onReplaceSourceTierChange = args.onReplaceSourceTierChange,
         decoderMode = args.decoderMode,
         onDecoderModeChange = args.onDecoderModeChange,
         resumeLastState = args.resumeLastState,
