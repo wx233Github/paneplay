@@ -89,6 +89,18 @@ internal fun BottomPanel(
      * 不动滚动区高度：由外壳按内容 + 动作条一起撑高（自适应档）。
      */
     footer: (@Composable () -> Unit)? = null,
+    /**
+     * 标题下的**固定头**（可选）：放在滚动区之外、不随内容滚动。
+     * 用于「搜索 + 筛选 + 排序」这类要始终钉在列表上方的控件（可配合 [contentScrollState] 做收拢动画）。
+     */
+    header: (@Composable () -> Unit)? = null,
+    /** 标题是否左对齐（默认居中；传 true = 靠左，与「更换视频」面板一致）。 */
+    titleAlignStart: Boolean = false,
+    /**
+     * 外部传入的内容 `ScrollState`（可选）：传了就用它驱动内容滚动，调用方可读 `value`
+     * 做「搜索框随滚动收拢」这类动画。
+     */
+    contentScrollState: androidx.compose.foundation.ScrollState? = null,
     modifier: Modifier = Modifier,
     fixedHeight: Dp? = null,
     /**
@@ -204,7 +216,7 @@ internal fun BottomPanel(
                             Text(
                                 title.orEmpty(),
                                 style = MaterialTheme.typography.titleMedium,
-                                textAlign = TextAlign.Center,
+                                textAlign = if (titleAlignStart) TextAlign.Start else TextAlign.Center,
                                 maxLines = 2,
                                 modifier = Modifier
                                     .weight(1f)
@@ -216,7 +228,9 @@ internal fun BottomPanel(
                     // 内容超出上限时**底部渐隐**：面板能滚、却"看不出还有内容、也看不出能滑"
                     //（用户报障）。渐隐到卡片底色，判据是 `canScrollForward`（滚到底自动消失）。
                     // 画在**滚动之外**这一层：叠加矩形不随内容滚动，始终贴视口下沿。
-                    val scrollState = rememberScrollState()
+                    header?.invoke()
+                    val internalScrollState = rememberScrollState()
+                    val scrollState = contentScrollState ?: internalScrollState
                     val panelColor = MaterialTheme.colorScheme.surfaceContainerLow
                     Column(
                         Modifier

@@ -1,11 +1,12 @@
 package com.guanlan.compare.feature.compare
 
 import android.net.Uri
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -44,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,20 +67,21 @@ import com.guanlan.compare.ui.glass.BottomPanel
  * - 中等：再加 分辨率/帧率、快捷筛选（全部/收藏）、空库「刷新媒体库」；
  * - 更进一步：再加 长按预览首帧、底部动作条「添加到空槽」。
  *
- * 交互：**点一行只是选中（高亮）**，底部浮出「＋ 添加到空槽 / 替换到第 N 路」两个按钮再执行；
- * 不再在每行行尾挂「＋」——那会挤掉列表文字宽度（用户 2026-11-22 要求，方案 C）。
+ * 交互（方案 C，用户 2026-11-22 选定）：**点一行只是选中（高亮）**，底部常驻动作条再执行
+ * 「＋ 添加到空槽 / 替换到第 N 路」；行尾不再挂「＋」占列表文字宽度。
  *
- * 顶部只占两段（标题栏图标 + 搜索行），筛选与排序并成一行，把空间让给视频列表。
+ * 顶部：标题栏（左对齐标题 + 文件夹图标）→ 可收拢的搜索框 → 一行「筛选 | 排序」。
+ * 搜索框随列表上滑收拢（[contentScrollState] 驱动），列表下方才是视频。
  *
- * 复用 [BottomPanel]（本仓统一的浮起面板外壳），面板内容由外壳内部滚动，故这里直接用
- * `forEach` 铺列表，不再嵌 `LazyColumn`（嵌套可滚动容器会和外壳的 `verticalScroll` 打架）。
+ * 复用 [BottomPanel]（本仓统一浮起面板外壳）；列表用 `forEach` 铺，不嵌 `LazyColumn`
+ *（外壳已有 `verticalScroll`）。
  */
 @Composable
 internal fun ReplaceSourceSheet(
     videos: List<LibraryVideo>,
     currentUri: Uri?,
     tier: ReplaceSourceTier,
-    /** 本对比里**其他路**已占用的 URI → 1 起的路号（用于标「已用于第 N 路」并压暗）。 */
+    /** 本对比里**其他路**已占用的 URI → 1 起的路号（标「已用于第 N 路」并压暗）。 */
     occupied: Map<Uri, Int>,
     onDismiss: () -> Unit,
     onPick: (LibraryVideo) -> Unit,
@@ -101,7 +105,11 @@ internal fun ReplaceSourceSheet(
     var sortMenuOpen by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<LibraryVideo?>(null) }
 
-    // 基础档就有的搜索 + 排序；中等档再加「全部 / 收藏」筛选。
+    // 搜索框随列表滚动收拢：查询为空且列表已上滑时收起，滚回顶部又展开（带淡入淡出）。
+    val listScroll = rememberScrollState()
+    val collapseTarget = if (query.isBlank() && listScroll.value > 24) 1f else 0f
+    val collapsed by animateFloatAsState(targetValue = collapseTarget, animationSpec = tween(220), label = "replaceSearchCollapse")
+
     val visible = remember(videos, query, sort, reversed, filter, medium, favoriteKeys) {
         videos
             .asSequence()
@@ -120,30 +128,118 @@ internal fun ReplaceSourceSheet(
     BottomPanel(
         title = "更换视频",
         onDismiss = onDismiss,
+        titleAlignStart = true,
         maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.72f,
+        contentScrollState = listScroll,
         titleAction = {
             IconButton(onClick = onOpenFileManager) {
                 Icon(Icons.Default.FolderOpen, contentDescription = "从文件管理器选择")
             }
         },
-        // 方案 C：选中某行后，底部常驻动作条（不随列表滚动）。
-        footer = {
-            selected?.let { sel ->
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (onAddToEmptySlot != null) {
-                        FilledTonalButton(
-                            onClick = { onAddToEmptySlot(sel) },
-                            modifier = Modifier.weight(1f),
-                        ) { Text("＋ 添加到空槽") }
+        header = {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // 可收拢的搜索框：高度与透明度随滚动收敛到 0。
+                val searchHeight = 48.dp * (1f - collapsed)
+                if (searchHeight > 1.dp) {
+                    Box(Modifier.fillMaxWidth().height(searchHeight)) {
+                        TextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            placeholder = { Text("搜索视频名称…", style = MaterialTheme.typography.bodySmall) },
+                            leadingIcon = { Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            shape = RoundedCornerShape(22.dp),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                            ),
+                            modifier = Modifier.fillMaxWidth().height(searchHeight).alpha(1f - collapsed),
+                        )
                     }
-                    Button(
-                        onClick = { onPick(sel) },
-                        modifier = Modifier.weight(1f),
-                    ) { Text(slotNumber?.let { "替换到第 $it 路" } ?: "替换到此路") }
                 }
+                // 一行：左筛选（中等档起，横向可滚动），右排序（点已选项可切换 A-Z / 升-降）。
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (medium) {
+                        Row(
+                            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ReplaceFilter.entries.forEach { f ->
+                                FilterChip(
+                                    selected = filter == f,
+                                    onClick = { filter = f },
+                                    label = { Text(f.label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                                )
+                            }
+                        }
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    Box(Modifier.widthIn(min = 108.dp)) {
+                        FilterChip(
+                            selected = false,
+                            onClick = { sortMenuOpen = true },
+                            label = {
+                                Text(
+                                    "${sort.label} ${directionLabel(sort, reversed)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Default.Sort, null) },
+                            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
+                        )
+                        AppDropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                            ReplaceSort.entries.forEach { s ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (s == sort && !reversed) "${s.label}（升序 ${directionLabel(s, false)}）"
+                                            else if (s == sort && reversed) "${s.label}（降序 ${directionLabel(s, true)}）"
+                                            else s.label,
+                                        )
+                                    },
+                                    onClick = {
+                                        if (s == sort) reversed = !reversed else { sort = s; reversed = false }
+                                        sortMenuOpen = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        // 方案 C：底部常驻动作条；未选中时按钮置灰。
+        footer = {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (onAddToEmptySlot != null) {
+                    FilledTonalButton(
+                        enabled = selected != null,
+                        onClick = { selected?.let { onAddToEmptySlot(it) } },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("＋ 添加到空槽") }
+                }
+                Button(
+                    enabled = selected != null,
+                    onClick = { selected?.let { onPick(it) } },
+                    modifier = Modifier.weight(1f),
+                ) { Text(slotNumber?.let { "替换到第 $it 路" } ?: "替换到此路") }
             }
         },
     ) {
@@ -151,78 +247,6 @@ internal fun ReplaceSourceSheet(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            // ① 搜索（基础档起）；文件管理器入口已收进标题栏右侧图标
-            TextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text("搜索视频名称…", style = MaterialTheme.typography.bodySmall) },
-                leadingIcon = { Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                textStyle = MaterialTheme.typography.bodyMedium,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            // ② 一行搞定：左边筛选（中等档起，横向可滚动），右边排序下拉 + 方向切换（基础档起）。
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (medium) {
-                    Row(
-                        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ReplaceFilter.entries.forEach { f ->
-                            FilterChip(
-                                selected = filter == f,
-                                onClick = { filter = f },
-                                label = { Text(f.label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
-                            )
-                        }
-                    }
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
-                Box(Modifier.widthIn(min = 112.dp)) {
-                    FilterChip(
-                        selected = false,
-                        onClick = { sortMenuOpen = true },
-                        label = { Text(sort.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) },
-                        leadingIcon = { Icon(Icons.Default.Sort, null) },
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
-                    )
-                    AppDropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                        ReplaceSort.entries.forEach { s ->
-                            DropdownMenuItem(
-                                text = { Text(s.label) },
-                                onClick = { sort = s; sortMenuOpen = false },
-                            )
-                        }
-                    }
-                }
-                FilterChip(
-                    selected = reversed,
-                    onClick = { reversed = !reversed },
-                    label = {
-                        Text(
-                            directionLabel(sort, reversed),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    },
-                    modifier = Modifier.widthIn(min = 60.dp),
-                )
-            }
-
             if (videos.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 12.dp)) {
                     Text(
@@ -337,7 +361,6 @@ private fun ReplaceVideoRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            // 两行副标题：第一行 文件夹·时长·体积；第二行（中等档）分辨率·帧率，避免被省略号截掉。
             val line1 = buildList {
                 folderLabel(video.folderPath)?.let { add(it) }
                 DisplayFormat.duration(video.durationMs)?.let { add(it) }
@@ -412,7 +435,7 @@ private fun replaceComparator(sort: ReplaceSort, reversed: Boolean): Comparator<
     return if (reversed) base.reversed() else base
 }
 
-/** 方向按钮文案：名称显示 A→Z / Z→A，其余显示 ↓/↑（默认降序）。 */
+/** 方向文案：名称显示 A→Z / Z→A，其余显示 ↓/↑（默认降序）。 */
 private fun directionLabel(sort: ReplaceSort, reversed: Boolean): String = when (sort) {
     ReplaceSort.NAME -> if (reversed) "Z→A" else "A→Z"
     else -> if (reversed) "↑" else "↓"
