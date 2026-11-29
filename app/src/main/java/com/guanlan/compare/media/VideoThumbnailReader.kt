@@ -87,7 +87,7 @@ object VideoThumbnailReader {
     private val mmrUnusableUris: MutableSet<String> =
         java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
-    fun read(context: Context, uri: Uri): Bitmap? {
+    fun read(context: Context, uri: Uri, filePath: String? = null): Bitmap? {
         CrashBreadcrumb.mark("thumb:read seg=${uri.lastPathSegment}")
         // 内存/磁盘缓存与失败熔断统一由 LibraryThumbnailCache 负责（候选 1）：读取器只做「昂贵解码」，
         // 不再各查一遍盘、也不自带熔断 —— 否则同一个 URI 会被两套缓存/两套熔断各管一次。
@@ -98,7 +98,7 @@ object VideoThumbnailReader {
         // （磁盘 → 内嵌/系统封面 → MediaInfo(FFmpeg) → MMR 兜底）。10bit HEVC/AV1、MPEG-TS 用它按
         // 「时长 × 比例」直接软解取帧，**不必先付 MMR 约 2.5s 的元数据探测开销**（用户 2026-11-18 报
         // 「4K10bit 缩略图比 Only Player 慢太多」）。取不到时再退回 MMR。
-        val viaMediaInfo = readWithMediaInfo(context, uri)
+        val viaMediaInfo = readWithMediaInfo(context, uri, filePath)
         val viaRetriever = if (viaMediaInfo == null) when {
             // MPEG-TS：MMR 必然读不出元数据（实测约 2.2 秒白费），已知不可用容器也别重试。
             // 走到这里说明 MediaInfo 也没取到，只能交给 :thumb 自然播放兜底。
@@ -275,9 +275,14 @@ object VideoThumbnailReader {
      *
      * 只在前两级（磁盘缓存 / MMR）拿不到时才调用，正常视频不走这里，不拖慢列表。
      */
-    private fun readWithMediaInfo(context: Context, uri: Uri): Bitmap? = runCatching {
-        val info = MediaInfoBuilder().from(context = context, uri = uri).build()
-            ?: return@runCatching null
+    private fun readWithMediaInfo(context: Context, uri: Uri, filePath: String? = null): Bitmap? = runCatching {
+        // 隐藏目录 content Uri 常被 MMR/系统缩略图拒绝，但文件路径仍可读：优先 filePath 让 FFmpeg
+        // 直接打开文件，隐藏片才能与普通片拿到同样的封面与角标（用户 2026-11-23）。
+        val info = if (!filePath.isNullOrBlank()) {
+            runCatching { MediaInfoBuilder().from(context = context, uri = Uri.fromFile(java.io.File(filePath))).build() }.getOrNull()
+        } else {
+            MediaInfoBuilder().from(context = context, uri = uri).build()
+        } ?: return@runCatching null
         try {
             val durationMs = info.duration
             val policy = ThumbnailFramePolicy

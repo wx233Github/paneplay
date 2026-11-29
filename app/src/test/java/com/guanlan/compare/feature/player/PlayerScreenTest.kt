@@ -536,16 +536,22 @@ class PlayerScreenTest {
         revealControls()
         composeRule.onNodeWithContentDescription("播放列表").performClick()
         composeRule.waitForIdle()
-        // 搜索默认折叠（一屏只有五行，搜索框就吃掉近一行）
+        // 搜索框默认收起（用户 2026-11-23 定：由顶栏放大镜开合，不随列表滚动消失）
         assertEquals(
-            "搜索框默认不许展开",
+            "搜索框默认收起",
             0,
             composeRule.onAllNodesWithTag("播放列表搜索框", useUnmergedTree = true)
                 .fetchSemanticsNodes().size,
         )
-
         composeRule.onNodeWithContentDescription("搜索播放列表").performClick()
         composeRule.waitForIdle()
+        assertEquals(
+            "点顶栏搜索后展开",
+            1,
+            composeRule.onAllNodesWithTag("播放列表搜索框", useUnmergedTree = true)
+                .fetchSemanticsNodes().size,
+        )
+
         composeRule.onNodeWithTag("播放列表搜索框").performTextInput("第 5")
         composeRule.waitForIdle()
 

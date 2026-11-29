@@ -36,6 +36,15 @@ val AppTypography = Typography(
 )
 
 /**
+ * 列表行标题：16sp / Medium —— 对齐 Only Player（miuix `BasicComponent` 标题 = headline1
+ * 16sp + Medium）。全项目「列表行标题」只用这一处定义，禁止就地 copy(fontWeight)。
+ */
+val ListRowTitleTextStyle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
+
+/** 列表行副标题：14sp / Normal —— 对齐 Only Player（miuix summary = body2 14sp 常规）。 */
+val ListRowSubtitleTextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal)
+
+/**
  * 面板玻璃档下、卡上文字的**光晕（halo）**。见 [withTextHalo]。
  *
  * ## 为什么用光晕而不是加实卡面

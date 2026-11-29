@@ -1351,7 +1351,28 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
     private fun setOrientationPref(orientation: Int) {
         screenOrientationPref = orientation
         applyOrientation()
-        getPreferences(MODE_PRIVATE).edit().putInt("screen_orientation", orientation).apply()
+        // 「记住旋转方向」关闭时只临时生效、不落盘，重启回默认（用户 2026-11-22）。
+        if (rememberOrientation) {
+            getPreferences(MODE_PRIVATE).edit().putInt("screen_orientation", orientation).apply()
+        }
+    }
+
+    /** 当前视频记住的方向（按 URI）；未记过或找不到当前视频时返回 UNSPECIFIED。 */
+    private fun rememberedPlayerOrientation(): Int {
+        val uri = playerRequest?.uri?.toString()
+            ?: return android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        return getPreferences(MODE_PRIVATE)
+            .getInt("screen_orientation_uri_$uri", android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
+    }
+
+    /** 当前会话记住的方向（按会话 id）；未记过时返回 UNSPECIFIED。 */
+    private fun rememberedSessionOrientation(): Int {
+        if (currentSessionId.isBlank()) return android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        return getPreferences(MODE_PRIVATE)
+            .getInt(
+                "screen_orientation_session_$currentSessionId",
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            )
     }
 
     /**
@@ -1379,15 +1400,34 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
         val desired = when {
             isPhone && forDestination == AppDestination.PROJECTS ->
                 android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            // 单视频播放页按**视频比例**自适应（用户口径「根据视频比例自适应竖屏横屏播放视频」）。
-            // 读不到元数据时按横屏：主流视频是横的，退到竖屏会把横屏视频挤成一条窄带。
-            forDestination == AppDestination.PLAYER ->
-                if (playerVideoIsPortrait == true) {
+            // 单视频播放页按**视频比例**自适应；「记住旋转方向」开启时优先用**这一支视频**记下的方向。
+            forDestination == AppDestination.PLAYER -> when {
+                // 2026-11-24：单视频播放不再看全局 screenOrientationPref（那是旧的全局单偏好，
+                // 会压过「这一支视频」记住的方向与视频比例，导致锁竖/串台）。只在记住开关开启时用本视频记忆。
+                rememberOrientation && rememberedPlayerOrientation() !=
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED ->
+                    rememberedPlayerOrientation()
+                playerVideoIsPortrait == true ->
                     android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                } else {
+                else ->
                     android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                }
+            }
+            // 对比工作区按**会话**记忆方向（用户 2026-11-23：旋转按单个视频 / 会话记忆）。
+            forDestination == AppDestination.COMPARE || forDestination == AppDestination.INSPECT -> when {
+                // 同上：会话方向只按「本会话」记忆，不读全局偏好。
+                rememberOrientation && rememberedSessionOrientation() !=
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED ->
+                    rememberedSessionOrientation()
+                else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
             else -> screenOrientationPref
+        }
+        if (com.guanlan.compare.BuildConfig.DEBUG) {
+            com.guanlan.compare.diagnostics.RuntimeLog.log(
+                "orient:apply dest=$forDestination isPhone=$isPhone desired=$desired pref=$screenOrientationPref " +
+                    "remember=$rememberOrientation playerUriMem=${if (forDestination == AppDestination.PLAYER) rememberedPlayerOrientation() else 0} " +
+                    "sessMem=${rememberedSessionOrientation()} portrait=$playerVideoIsPortrait current=$requestedOrientation",
+            )
         }
         if (requestedOrientation != desired) requestedOrientation = desired
     }
@@ -1410,6 +1450,49 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
         }
     }
 
+    /** 仅在单播页实际播放时隐藏系统栏。 */
+    internal fun updatePlayerSystemBars() {
+        if (appDestination == AppDestination.PLAYER && !isInPictureInPictureMode) {
+            setSystemBarsHidden(!playerControlsVisible)
+        }
+    }
+
+    /**
+     * 把窗口刷新率钉到设备支持的最高档（或还原）。用于绕开「视频表面帧率把整窗合成刷新匹配到 60Hz」——
+     * 播放页里那条 58.8fps 视频会把 120Hz 面板拉到 60Hz，导致播放列表面板滑动发顿（日志 0427 已证）。
+     * 这是一个可关闭的实验开关式策略：进入播放页置高、离开还原。需真机验证并留意功耗。
+     */
+    internal fun applyHighRefreshRate(enabled: Boolean) {
+        runCatching {
+            val lp = window.attributes
+            if (enabled) {
+                if (!refreshRateSaved) {
+                    savedPreferredModeId = lp.preferredDisplayModeId
+                    savedPreferredRefreshRate = lp.preferredRefreshRate
+                    refreshRateSaved = true
+                }
+                val dm = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    display
+                } else {
+                    @Suppress("DEPRECATION")
+                    windowManager.defaultDisplay
+                }
+                val maxMode = dm?.supportedModes?.maxByOrNull { it.refreshRate }
+                if (maxMode != null) {
+                    lp.preferredDisplayModeId = maxMode.modeId
+                    lp.preferredRefreshRate = maxMode.refreshRate
+                    window.attributes = lp
+                }
+            } else if (refreshRateSaved) {
+                // 还原进播放页前的偏好，而不是塞 0（0 不是「无偏好」的合法表达）。
+                lp.preferredDisplayModeId = savedPreferredModeId
+                lp.preferredRefreshRate = savedPreferredRefreshRate
+                window.attributes = lp
+                refreshRateSaved = false
+            }
+        }
+    }
+
     /** 本设备是否支持画中画。API 26+ 才有 PiP，本项目 minSdk 29，故只看系统特性。 */
     internal val pipSupported: Boolean by lazy {
         packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
@@ -1417,6 +1500,17 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
 
     /** 进/出 PiP 的状态（播放页据此收掉控件与手势）。 */
     internal var playerInPip by mutableStateOf(false)
+
+                    /** 播放页控件当前是否可见（由 PlayerScreen 上报）：系统栏随它联动显示/沉浸。 */
+    internal var playerControlsVisible by mutableStateOf(false)
+
+    /** 进播放页起点（elapsedRealtime），用于「open→首帧」耗时日志；0 = 未计时。 */
+    internal var playerOpenStartMs: Long = 0L
+
+    /** 进播放页前的刷新率偏好，离开时原样还原（评审 2026-11-29：不用 0 当「无偏好」）。 */
+    private var savedPreferredModeId = -1
+    private var savedPreferredRefreshRate = -1f
+    private var refreshRateSaved = false
 
     /** 画面在窗口里的矩形（播放页上报）。PiP 的 `setSourceRectHint` 用它，进小窗的转场才从画面处开始。 */
     internal var playerVideoBounds by mutableStateOf<android.graphics.Rect?>(null)
@@ -1443,7 +1537,7 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
         RuntimeLog.log("pip:mode inPip=$isInPictureInPictureMode")
         playerInPip = isInPictureInPictureMode
         // 进 PiP 时把在途的手势预览收干净：预览弹窗是窗口级 Popup，会跟着进小窗盖住画面
-        if (isInPictureInPictureMode) cancelPlayerSeek()
+        if (isInPictureInPictureMode) cancelPlayerSeek() else updatePlayerSystemBars()
     }
     internal var sourceRoles by mutableStateOf(SourceRolePolicy.defaults(0))
     internal var statusMessage by mutableStateOf<String?>(null)
@@ -1763,7 +1857,9 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
     internal var restorePositionJob: Job? = null
     private var isRestoringSession = false
     /** 设置→回到上次播放状态开关 */
-    private var resumeLastState by mutableStateOf(false)
+    internal var resumeLastState by mutableStateOf(false)
+    /** 设置→记住旋转方向开关（用户 2026-11-22）：关则改方向不落盘、重启按默认 */
+    private var rememberOrientation by mutableStateOf(true)
     /** 设置→返回预测开关（默认关闭） */
     private var predictiveBackEnabled by mutableStateOf(false)
 
@@ -2246,7 +2342,7 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
         // **必须离开主线程**：接入文件系统扫描之后，一次全量遍历是「几万次 stat」级别的活儿
         //（参考实现同款做法），在点击回调里同步跑就是 ANR。扫描本身权限门控，没授权时它不跑。
         val generation = ++libraryQueryGeneration
-        val indexHidden = libraryIndexHidden
+        val indexHidden = true // 恒含隐藏项（显示层按开关即时过滤，见 VideoLibraryTab scoped，用户 2026-11-25）
         val ignoreNoMedia = libraryIgnoreNoMedia
         // 骨架只属于**首次加载**：缓存播种已经把列表画出来了、或删空后剩下的空态，再闪骨架都是倒退
         if (libraryVideos.isEmpty() && !libraryLoaded) libraryLoading = true
@@ -2256,11 +2352,22 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
         val refreshStartedAt = SystemClock.elapsedRealtime()
         lifecycleScope.launch {
             val rows = withContext(Dispatchers.IO) {
-                VideoLibraryQuery.query(this@MainActivity, ignoreNoMedia, indexHidden, includeFilesystemScan = deepScan)
+                // 深扫（VolumeScanner 全盘遍历，日志里可达 9s）降到后台线程优先级：它和首屏滑动抢 CPU 是「刚开始滑动卡」的主因。
+                // 快查（deepScan=false）保持默认优先级，不拖慢首屏。
+                if (deepScan) {
+                    val oldPriority = android.os.Process.getThreadPriority(android.os.Process.myTid())
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                    try {
+                        VideoLibraryQuery.query(this@MainActivity, ignoreNoMedia, indexHidden, includeFilesystemScan = deepScan)
+                    } finally {
+                        android.os.Process.setThreadPriority(oldPriority)
+                    }
+                } else {
+                    VideoLibraryQuery.query(this@MainActivity, ignoreNoMedia, indexHidden, includeFilesystemScan = deepScan)
+                }
             }
             // 代际与**两个开关**都要核对：期间可能又刷新了，或用户翻了任一开关
             if (generation != libraryQueryGeneration ||
-                indexHidden != libraryIndexHidden ||
                 ignoreNoMedia != libraryIgnoreNoMedia
             ) {
                 return@launch
@@ -2299,6 +2406,19 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
     }
 
     /**
+     * 冷启动首次拉库：先做一次「快查」（deepScan=false，只走 MediaStore、跳过 VolumeScanner 全盘扫描）
+     * 把列表先画出来，再在后台补一次完整查询（隐藏目录 + 文件系统扫描）覆盖。
+     * 直接冷启动跑完整深扫约 5s（11-28 日志 lib:scan 4849ms），期间列表空着 → 观感「启动卡」。
+     */
+    private fun refreshLibraryInitial() {
+        refreshLibrary(showIndicator = false, deepScan = false)
+        lifecycleScope.launch {
+            kotlinx.coroutines.delay(2500)
+            refreshLibrary(showIndicator = false, deepScan = true)
+        }
+    }
+
+    /**
      * 增量刷新：只重查变更的这几个视频 `_ID`，再并进当前列表（对齐 only_player 的 `syncMediaStoreItem`）。
      *
      * 与全量 [refreshLibrary] 共用同一把代际号和内容比较/新增高亮；不做骨架与转圈（自动刷新静默进行）。
@@ -2314,7 +2434,7 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
         // 增量不管理转圈，若刚作废的是一次手动刷新的转圈，这里顺手关掉，免得它卡住。
         val generation = ++libraryQueryGeneration
         libraryRefreshing = false
-        val indexHidden = libraryIndexHidden
+        val indexHidden = true // 恒含隐藏项（显示层按开关即时过滤，见 VideoLibraryTab scoped，用户 2026-11-25）
         lifecycleScope.launch {
             val rows = withContext(Dispatchers.IO) {
                 VideoLibraryQuery.queryByIds(this@MainActivity, changedIds, indexHidden)
@@ -2453,7 +2573,7 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
                 return
             }
         }
-        if (libraryPermissionGranted && !libraryLoaded) refreshLibrary()
+        if (libraryPermissionGranted && !libraryLoaded) refreshLibraryInitial()
     }
 
     /**
@@ -2550,10 +2670,7 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
             onDisplayFieldsChange = ::persistLibraryDisplayFields,
             onScopeIncludedChange = ::persistLibraryScopeIncluded,
             onScopeExcludedChange = ::persistLibraryScopeExcluded,
-            onIndexHiddenChange = { value ->
-                persistLibraryIndexHidden(value)
-                refreshLibrary()
-            },
+            onIndexHiddenChange = { value -> persistLibraryIndexHidden(value) },
             onIgnoreNoMediaChange = { value ->
                 persistLibraryIgnoreNoMedia(value)
                 refreshLibrary()
@@ -2825,7 +2942,8 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
      */
     private var replacePickerIndex by mutableStateOf<Int?>(null)
     /** 「更换视频」面板功能档位；onCreate 时从偏好同步（默认 BASIC＝前三个）。 */
-    private var replaceSourceTierState by mutableStateOf(ReplaceSourceTier.BASIC)
+    // 评审 2026-11-29：刻意固定为 ADVANCED（更换面板默认展示高级档），不再从偏好同步、不提供设置项切换。
+    private var replaceSourceTierState by mutableStateOf(ReplaceSourceTier.ADVANCED)
     private val singleVideoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val idx = pendingReplaceIndex
         pendingReplaceIndex = -1
@@ -3186,7 +3304,6 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
         toneSeed = settingsPrefs.toneSeed()
         customSeed = settingsPrefs.customSeed()
         tonePalette = settingsPrefs.tonePalette()
-        replaceSourceTierState = settingsPrefs.replaceSourceTier()
         // 缺省 = DEFAULT（不透明外壳）；老存档的旧布尔键 `liquid_glass` 不再读取，静默回落默认档
         toolbarGlassMode = ToolbarGlassMode.fromStoredValue(
             getPreferences(MODE_PRIVATE).getString(TOOLBAR_GLASS_MODE_KEY, null),
@@ -3318,15 +3435,20 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
             com.guanlan.compare.playback.BrightnessFollowSystem,
         )
         resumeLastState = settingsPrefs.resumeLastState()
+        com.guanlan.compare.settings.AutoPlayPreference.bind(settingsPrefs)
+        rememberOrientation = settingsPrefs.rememberOrientation()
         predictiveBackEnabled = settingsPrefs.predictiveBack()
         videoFilterSettings = settingsPrefs.videoFilter()
-        // 方向偏好（设置页三选项 + 工具条快切共用）：跟随设备/锁定竖/锁定横
-        getPreferences(MODE_PRIVATE).getInt("screen_orientation", android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
-            .takeIf { it != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-            ?.let {
-                screenOrientationPref = it
-                requestedOrientation = it
-            }
+        // 方向偏好（设置页三选项 + 工具条快切共用）：跟随设备/锁定竖/锁定横。
+        // 仅当「记住旋转方向」开启时才沿用上次落盘的方向（用户 2026-11-22）。
+        if (rememberOrientation) {
+            getPreferences(MODE_PRIVATE).getInt("screen_orientation", android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
+                .takeIf { it != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+                ?.let {
+                    screenOrientationPref = it
+                    requestedOrientation = it
+                }
+        }
         holdSpeed = settingsPrefs.holdSpeed()
         crashReportAvailable = crashReporter.hasExportableReport()
         playerRoster.rebuildAll(4) { createExoPlayer() }
@@ -3792,11 +3914,6 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
                                             // 34：媒体库组里的两个入口（弹窗本体就在上面）
                                             onOpenScope = { folderScopeSheet = FolderScopeKind.INCLUDED },
                                             onManageFolders = { folderScopeSheet = FolderScopeKind.EXCLUDED },
-                                            replaceSourceTier = replaceSourceTierState,
-                                            onReplaceSourceTierChange = { next ->
-                                                replaceSourceTierState = next
-                                                settingsPrefs.setReplaceSourceTier(next)
-                                            },
                                             // 覆盖层淡出期间 composable 仍活着：返回处理器必须同步让位，
                                             // 否则它会吃掉页面级返回（只把子页置空，用户看不到任何变化）
                                             overlayVisible = settingsOpen,
@@ -3812,6 +3929,11 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
                                             onDecoderModeChange = ::applyDecoderMode,
                                             resumeLastState = resumeLastState,
                                             onResumeLastStateChange = ::persistResumeLastState,
+                                            rememberOrientation = rememberOrientation,
+                                            onRememberOrientationChange = { next ->
+                                                rememberOrientation = next
+                                                settingsPrefs.setRememberOrientation(next)
+                                            },
                                             notificationsGranted = notificationsGranted,
                                             onOpenNotificationSettings = ::openNotificationSettings,
                                             predictiveBackEnabled = predictiveBackEnabled,
@@ -3978,8 +4100,52 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
                         }.background(androidx.compose.ui.graphics.Color.Black),
                     )
                 }
+                // 刷新率策略：播放页把窗口钉到最高刷新，绕开视频表面的帧率匹配（面板滑动更顺）。
+                androidx.compose.runtime.LaunchedEffect(appDestination) {
+                    applyHighRefreshRate(appDestination == AppDestination.PLAYER)
+                }
                 // 单视频播放页：盖在常驻首页之上（与工作区同级；两者目的地互斥，不会同时组合）
-                if (appDestination == AppDestination.PLAYER) {
+                val playerTransitionState = androidx.compose.runtime.remember {
+                    androidx.compose.animation.core.MutableTransitionState(false)
+                }
+                playerTransitionState.targetState = appDestination == AppDestination.PLAYER
+                // 进出场缩放到 0.94/0.96 会留出约 6% 边，露出下方亮色视频库 → 「边缘漏光」。
+                // 垫一层不缩放、不淡出的全屏黑底：只要进场或退场动画还在（currentState 或 targetState 为真）就存在，
+                // 让缩放内容始终落在黑底上，边就是黑的而不是漏出库的亮色。
+                if (playerTransitionState.currentState || playerTransitionState.targetState) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(androidx.compose.ui.graphics.Color.Black),
+                    )
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visibleState = playerTransitionState,
+                    enter = androidx.compose.animation.fadeIn(
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = 300,
+                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                        ),
+                    ) + androidx.compose.animation.scaleIn(
+                        initialScale = 0.94f,
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = 300,
+                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                        ),
+                    ),
+                    exit = androidx.compose.animation.fadeOut(
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = 260,
+                            easing = androidx.compose.animation.core.FastOutLinearInEasing,
+                        ),
+                    ) + androidx.compose.animation.scaleOut(
+                        targetScale = 0.96f,
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = 260,
+                            easing = androidx.compose.animation.core.FastOutLinearInEasing,
+                        ),
+                    ),
+                ) {
                     // 当前这一支在冻结队列里的下标（-1 = 不在队列里，两枚按钮都置灰）
                     val playerQueueIndex = playerQueue.indexOfFirst { it.uri == playerRequest?.uri }
                     // 播放列表第二行的「已看 x%」：与视频库「播放进度」显示项同一份数据
@@ -4003,6 +4169,10 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
                         holdSpeed = holdSpeed,
                         filterSettings = videoFilterSettings,
                         onFilterSettingsChange = ::persistVideoFilterSettings,
+                        onControlsVisibleChange = { v ->
+                            playerControlsVisible = v
+                            updatePlayerSystemBars()
+                        },
                         // 进度条预览/提交复用工作区那条 seek 预览链路（同一个 worker 与缓存）
                         seekTargets = PlayerSeekTargets(
                             onPreview = ::previewPlayerSeek,
@@ -4046,11 +4216,29 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
                         onRotate = {
                             val landscapeNow = resources.configuration.orientation ==
                                 android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                            requestedOrientation = if (landscapeNow) {
+                            val target = if (landscapeNow) {
                                 android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                             } else {
                                 android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                             }
+                            // 「记住旋转方向」开启时，把方向记到**这一支视频（URI）**上（下次打开同一支沿用）；
+                            // 关闭时只对当次生效。不写全局偏好，避免串到对比页（用户 2026-11-23）。
+                            if (rememberOrientation) {
+                                playerRequest?.uri?.toString()?.let { uri ->
+                                    getPreferences(MODE_PRIVATE).edit()
+                                        .putInt("screen_orientation_uri_$uri", target).apply()
+                                }
+                            }
+                            // 无论是否记住，都必须立即把当前窗口转到目标方向。
+                            // 不能只在 else 分支设：setOrientationPref 内部调的 applyOrientation 在播放页
+                            // 会按视频比例把 requestedOrientation 改回横屏，导致「记住旋转方向」一开、旋转键就失效
+                            // （用户 2026-11-23 报）。放在这里兜底，最后一次写入以 target 为准。
+                            if (com.guanlan.compare.BuildConfig.DEBUG) {
+                                com.guanlan.compare.diagnostics.RuntimeLog.log(
+                                    "orient:rotate uri=${playerRequest?.uri} target=$target remember=$rememberOrientation",
+                                )
+                            }
+                            requestedOrientation = target
                         },
                         // 上一支/下一支：作用在播放器队列上（`seekToPreviousMediaItem`），
                         // 可用性由同一份下标算出 —— 与播放列表页看到的是同一个队列
@@ -4095,6 +4283,8 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
                             null
                         },
                         onBack = ::closeSingleVideo,
+                        roundedCornersEnabled = playerMetadata?.dynamicRange
+                            ?.let { it == com.guanlan.compare.playback.VideoDynamicRange.SDR } ?: true,
                     )
                 }
                 if (selectedUris.size >= 2 && appDestination.isCompareWorkbench) {
@@ -4238,12 +4428,20 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
                         referenceFrameRate = referenceFrameRate(),
                         onStepModeChange = { mode -> stepMode = mode; saveSession() },
                          onToggleScreenOrientation = {
-                             // 直切=临时动作：只改运行态不写偏好，重启/重开回到设置页所选
+                             // 记住开 → 记到**当前会话**上并立即生效；关 → 只对当次生效（用户 2026-11-23）。
                              val landscapeNow = resources.configuration.orientation ==
                                  android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                             requestedOrientation =
+                             val target =
                                  if (landscapeNow) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                                  else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                             if (rememberOrientation && currentSessionId.isNotBlank()) {
+                                 getPreferences(MODE_PRIVATE).edit()
+                                     .putInt("screen_orientation_session_$currentSessionId", target).apply()
+                                  com.guanlan.compare.diagnostics.RuntimeLog.log(
+                                      "orient:toggleSession id=$currentSessionId target=$target remember=$rememberOrientation",
+                                  )
+                             }
+                             requestedOrientation = target
                          },
                          resizeMode = videoResizeMode,
                          onResizeModeChange = { videoResizeMode = it },
@@ -4566,6 +4764,7 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
                     replacePickerIndex?.let { replaceIdx ->
                         ReplaceSourceSheet(
                             videos = libraryVideos,
+                            includeHidden = libraryIndexHidden,
                             currentUri = selectedUris.getOrNull(replaceIdx),
                             tier = replaceSourceTierState,
                             occupied = selectedUris.mapIndexedNotNull { i, u ->
@@ -4820,7 +5019,11 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
             uris.getOrNull(referenceSource.substringAfterLast('-').toIntOrNull() ?: 0)?.let(::displayNameFor),
         )
         // 新会话（含恢复）在此刻定型 id；此后增删路数不再改它（见字段 KDoc）
-        currentSessionId = uris.joinToString("|") { it.toString() }
+        // 恢复既有会话时必须沿用**它自己的 id**，否则换一路视频后 id 变成新的 URI 组合 →
+        // `saveSession` 会 upsert 出一条新会话（用户 2026-11-22 报「对比会话更换视频会创建新会话」）。
+        if (!isRestoringSession) {
+            currentSessionId = uris.joinToString("|") { it.toString() }
+        }
         inspectionSession = InspectionSessionState(referenceSource = referenceSource, analysisTargetSource = null)
         sourceVolumes.clear()
         sourceMutedSources.clear()
@@ -5750,6 +5953,8 @@ class MainActivity : ComponentActivity(), com.guanlan.compare.playback.PlayerRos
         val uris = session.videoUris.map(Uri::parse)
         if (!VideoSelection.canStartComparison(uris.size)) return
         isRestoringSession = true
+        // 恢复后沿用原会话 id（见 loadVideos 里同名注释）：换视频只更新这条会话，不新建。
+        currentSessionId = session.id.ifEmpty { uris.joinToString("|") { it.toString() } }
         lifecycleScope.launch {
             try {
             // 访问性检查涉及打开内容流，放 IO 线程避免主线程卡顿（ANR 风险）

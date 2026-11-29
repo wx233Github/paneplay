@@ -55,7 +55,7 @@ class TopBarGlassWiringTest {
         val code = stripComments(home)
         assertTrue(
             "内容要挂录制层，否则玻璃条没有可采样的来源",
-            code.contains("topBarGlassRecorder(topBarGlassMode, topBarBackdrop)"),
+            code.contains("topBarGlassRecorder(barGlassMode, topBarBackdrop)"),
         )
         assertTrue(
             "顶栏柱体要真的画玻璃（默认档保持不透明外壳）",
@@ -68,7 +68,8 @@ class TopBarGlassWiringTest {
             "页面顶部要让出页头高度，否则内容永远在玻璃条下面、看不出模糊",
             // 2026-11-15 起页头是**无条件**的一条带子（三种形态共用它），故不再按 `showTabTopBar` 分叉；
             // 设置也不再是「盖在首页之上的另一页」，走的是自己的整窗目的地，不需要这条条件。
-            // 2026-11-16 起这条高度**含状态栏**：整页画到屏幕顶，玻璃通栏（见下一条门）。
+            // 2026-11-23 起列表让位冻结为 TopBarGlassHeight（用户选 A）：从全屏播放返回时状态栏 inset
+            // 会动画重算（104dp→64dp），跟着走会让列表先下移再回弹，故固定 64dp。
             code.contains("LocalTopBarInset provides (TopBarGlassHeight + statusBarInset)"),
         )
         assertTrue(
@@ -134,8 +135,10 @@ class TopBarGlassWiringTest {
         val code = stripComments(home)
         assertTrue("滚动信号要在外壳一处收（不给四个 tab 各加一次上报）", code.contains(".nestedScroll(topBarScrollConnection)"))
         assertTrue(
-            "视频库用实测 canScrollBackward（滚离顶部）驱动带子、其它 tab 仍按像素累计；静止透明、滚离才淡入",
-            code.contains("targetValue = if (bandScrolled || topBarMode != HomeTopBarMode.NORMAL) 1f else 0f") &&
+            "视频库用实测 canScrollBackward（滚离顶部）驱动带子、其它 tab 仍按像素累计；静止透明、滚离才淡入；" +
+                "关闭模糊（默认档）时带子常显不透明，历史播放(RECENT)用默认档不采样玻璃",
+            code.contains("if (!barGlassMode.isGlass)") &&
+                code.contains("} else if (bandScrolled || topBarMode != HomeTopBarMode.NORMAL) {") &&
                 code.contains("val bandScrolled = if (tab == HomeTab.VIDEOS)") &&
                 code.contains("tabScrolledFromTop[tab] ?: false") &&
                 code.contains("topBarScrollPx > 8f"),
@@ -517,14 +520,17 @@ class TopBarGlassWiringTest {
      *
      * 用户 2026-11-16：「全部会话页和设置二级页顶栏没有模糊」。根因是那两页各自用一条 M3
      * `TopAppBar` 并且不在采样层之上 —— 没有东西被糊住，看起来就是「没有模糊」。
+     * 用户 2026-11-23 确认：全部会话独立页顶栏需要模糊（它前一层的历史播放页不需要）。
      * 这里锁两件事：页面内容挂了采样层（`topBarGlassRecorder`）、页头换成了共用带子。
      */
     @Test
     fun theFullWindowPagesPaintTheirBandOnRealGlass() {
         val home = stripComments(File("src/main/java/com/guanlan/compare/feature/home/HomeScreen.kt").readText())
         assertTrue(
-            "整窗页要把采样层挂在自己的内容上，否则带子采样到空白",
-            home.contains(".topBarGlassRecorder(topBarGlassMode, bandBackdrop)"),
+            "「全部会话」页内容必须挂采样层、带子接真玻璃 backdrop（否则采样到空白＝看起来没模糊）",
+            Regex("SessionListSheet[\\s\\S]*?rememberTopBarBackdrop\\(").containsMatchIn(home) &&
+                Regex("SessionListSheet[\\s\\S]*?topBarGlassRecorder\\(").containsMatchIn(home) &&
+                Regex("SessionListSheet[\\s\\S]*?backdrop = bandBackdrop").containsMatchIn(home),
         )
         assertTrue(
             "页头必须走共用带子，而不是再自己拼一条 TopAppBar",

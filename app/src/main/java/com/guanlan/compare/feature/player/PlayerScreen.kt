@@ -216,10 +216,14 @@ internal fun PlayerScreen(
     resumeNotice: String?,
     onResumeNoticeShown: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 进出场过渡时对整页做圆角裁剪（仅 SDR/TextureView 路径生效；SurfaceView 挖孔层裁不到）。 */
+    roundedCornersEnabled: Boolean = false,
     /** 是否处在系统托管的画中画窗口里（进 PiP 后收掉控件与手势） */
     inPictureInPicture: Boolean = false,
     /** 画中画的两个动作；null = 本设备不支持（不画按钮） */
     pipTargets: PlayerPipTargets? = null,
+    /** 控件显隐变化回调：宿主据此同步系统状态栏（控件显示=状态栏显示，隐藏=沉浸）。 */
+    onControlsVisibleChange: (Boolean) -> Unit = {},
     /**
      * 滤镜参数（宿主持有并已挂到播放器上）。本页只负责**改**它 —— 挂效果链是宿主的事
      * （`ExoPlayer.setVideoEffects` 只能在持有播放器的那一层调）。
@@ -233,7 +237,12 @@ internal fun PlayerScreen(
     // 点一下才叫出来。与参考实现 marlboro-advance/mpvEx 同形 —— 它的
     // `PlayerViewModel._controlsShown = MutableStateFlow(false)`，单击在
     // `GestureHandler.kt` 里 `if (controlsShown) hideControls() else showControls()`（同样是切换）。
-    var controlsVisible by remember { mutableStateOf(false) }
+    // 进入时是否已「显示控件」：
+    // - 自动播放开 → 沉浸隐藏（播放开始后由 LaunchedEffect(playing) 显示、3 秒后收起）；
+    // - 自动播放关 → 进入即暂停，用户需要看到控件去点播放，故初始就显示。
+    var controlsVisible by remember {
+        mutableStateOf(!com.guanlan.compare.settings.AutoPlayPreference.onOpen)
+    }
     var filterSheetOpen by remember { mutableStateOf(false) }
     // 浮动卡片当前停在哪一页（null = 关闭）与它里面的「视频信息」：两级，各自独立开关
     // （关掉卡片再开面板，免得两级叠在一起）
@@ -395,6 +404,15 @@ internal fun PlayerScreen(
         }
     }
 
+    // 开始播放时自动显示控件（与对比播放界面一致），随后由上一条 3 秒计时自动收起。
+    // 初始（尚未播放）仍保持沉浸隐藏，满足「进入即沉浸、点一下才叫出」的既有语义。
+    LaunchedEffect(playing) {
+        if (playing) controlsVisible = true
+    }
+
+    // 控件显隐联动系统状态栏：控件显示时露出状态栏，隐藏时进入沉浸。
+    LaunchedEffect(controlsVisible) { onControlsVisibleChange(controlsVisible) }
+
     // 拖到一半离场（返回/换片）：把预览收掉。不收的话弹窗与「正在预览」的状态会留给下一页
     // （`appDestination` 变了而这条链路停在拖动中）。
     DisposableEffect(Unit) {
@@ -474,10 +492,44 @@ internal fun PlayerScreen(
         onTap = { controlsVisible = !controlsVisible },
     )
 
+    // 进出场圆角：进场从 22dp 收到 0（露出满屏），退场（metadata 置空那一刻）从 0 涨回 22dp。
+    // 只对 SDR(TextureView) 生效；页面静止时圆角为 0，满屏不留缝。
+    val playerCornerDp = remember {
+        androidx.compose.animation.core.Animatable(if (roundedCornersEnabled) 22f else 0f)
+    }
+    // 评审 2026-11-29：进场首帧 metadata 尚为 null，若退场分支只判 `metadata == null` 会与进场
+    // 的 animateTo(0) 抢同一个 Animatable，圆角可能卡在 22dp。改为记录「曾经有过 metadata」，
+    // 只有真正退场（曾经有、现在又为 null）才涨回 22dp。
+    var cornerHadMetadata by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (roundedCornersEnabled) {
+            playerCornerDp.animateTo(
+                0f,
+                androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            )
+        }
+    }
+    LaunchedEffect(metadata) {
+        if (metadata != null) {
+            cornerHadMetadata = true
+        } else if (roundedCornersEnabled && cornerHadMetadata) {
+            playerCornerDp.animateTo(
+                22f,
+                androidx.compose.animation.core.tween(320, easing = androidx.compose.animation.core.FastOutLinearInEasing),
+            )
+        }
+    }
     Box(
         modifier
             .fillMaxSize()
             .onGloballyPositioned { rootOrigin = it.boundsInWindow().topLeft }
+            // 评审 2026-11-29：圆角值改在 graphicsLayer 绘制期读取，避免组合期读 Animatable.value
+            // 导致进出场每帧重组整个播放页（手势层/面板/播放列表都是重内容）。
+            .graphicsLayer {
+                val v = playerCornerDp.value
+                shape = RoundedCornerShape(v.dp)
+                clip = v > 0.5f
+            }
             .background(Color.Black, RectangleShape),
     ) {
         val activePlayer = player
@@ -502,6 +554,7 @@ internal fun PlayerScreen(
                             .let { it as PlayerView }
                             .apply {
                                 setPlayer(activePlayer)
+                                setShutterBackgroundColor(android.graphics.Color.BLACK)
                                 // 「适配」：整帧可见（可含黑边）。这一页的用途就是看清这一支，不做裁剪
                                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                                 useController = false
@@ -546,6 +599,7 @@ internal fun PlayerScreen(
                 )
             }
         }
+
 
         // PiP 里不接手势：窗口只有巴掌大，且窗口级拖动/缩放会与内容手势抢同一批位移
         if (PlayerPipPolicy.acceptsGestures(inPictureInPicture)) {

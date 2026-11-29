@@ -666,6 +666,7 @@ object VideoLibraryQuery {
             add(MediaStore.MediaColumns.DURATION)
             add(MediaStore.MediaColumns.SIZE)
             add(MediaStore.MediaColumns.DATE_MODIFIED)
+            add(MediaStore.MediaColumns.DATE_ADDED)
             add(MediaStore.MediaColumns.RELATIVE_PATH)
             add(MediaStore.MediaColumns.DATA)
             add(MediaStore.MediaColumns.WIDTH)
@@ -684,6 +685,7 @@ object VideoLibraryQuery {
             val durationIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DURATION)
             val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
             val dateIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+            val dateAddedIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
             val relativeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
             val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
             val widthIdx = cursor.getColumnIndex(MediaStore.MediaColumns.WIDTH)
@@ -720,14 +722,34 @@ object VideoLibraryQuery {
                 // 隐藏行是 `…/file/<id>`（它不在 video 视图里，拼成 video 集合会查不到行）。
                 // 缩略图与播放都吃这个 URI。
                 val uri = ContentUris.withAppendedId(collection, id)
+                // 隐藏行（MediaStore.Files，media_type=NONE）常常没有 DURATION / DATE_MODIFIED / SIZE
+                // 这几列值；不补的话列表行只剩「体积」一项（用户 2026-11-22 报「隐藏文件夹的视频只能
+                // 显示体积」）。这里用文件系统兜底：日期取 lastModified、体积取 length；时长仍留 0，
+                // 由列表层的 DurationBackfill 懒读（MMR）。
+                val backingFile = dataPath?.let { File(it) }
+                val rawDateMs = (if (dateIdx >= 0) cursor.getLong(dateIdx) else 0L) * 1_000L
+                val rawDateAddedMs = (if (dateAddedIdx >= 0) cursor.getLong(dateAddedIdx) else 0L) * 1_000L
+                val rawSize = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
+                val resolvedDateMs = rawDateMs.takeIf { it > 0L }
+                    ?: rawDateAddedMs.takeIf { it > 0L }
+                    ?: backingFile?.lastModified()?.takeIf { it > 0L } ?: 0L
+                // 诊断（用户 2026-11-23「隐藏文件夹视频还是只显示体积」）：隐藏行若日期仍为 0，
+                // 打一条原始列值，判断是 provider 全不给、还是仅 DATE_MODIFIED 缺失。
+                if (requireHidden && resolvedDateMs <= 0L) {
+                    com.guanlan.compare.diagnostics.RuntimeLog.log(
+                        "lib:hidden-nodate id=$id name=$displayName data=${dataPath != null} " +
+                            "mod=${rawDateMs / 1_000L} added=${rawDateAddedMs / 1_000L} " +
+                            "fileMod=${backingFile?.lastModified() ?: -1L}",
+                    )
+                }
                 result += LibraryVideo(
                     id = id,
                     uri = uri,
                     displayName = displayName,
-                    // DATE_MODIFIED 是**秒**（MediaStore 约定），统一换成毫秒再往上走
-                    dateModifiedMs = (if (dateIdx >= 0) cursor.getLong(dateIdx) else 0L) * 1_000L,
+                    dateModifiedMs = resolvedDateMs,
                     durationMs = if (durationIdx >= 0) cursor.getLong(durationIdx) else 0L,
-                    sizeBytes = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L,
+                    sizeBytes = rawSize.takeIf { it > 0L }
+                        ?: backingFile?.length()?.takeIf { it > 0L } ?: 0L,
                     folderPath = folderPath,
                     filePath = dataPath,
                     width = if (widthIdx >= 0) cursor.getInt(widthIdx) else 0,

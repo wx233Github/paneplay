@@ -83,6 +83,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -108,6 +110,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import com.guanlan.compare.ui.AppDropdownMenu
 import kotlinx.coroutines.delay
+import com.guanlan.compare.ui.theme.ListRowTitleTextStyle
+import com.guanlan.compare.ui.theme.ListRowSubtitleTextStyle
 
 /**
  * 视频库顶栏动作（列表/网格、平铺/文件夹、排序、溢出菜单）。
@@ -306,6 +310,55 @@ internal fun VideoLibraryTab(
     val overviewGridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
     val folderOverviewListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val folderOverviewGridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    // 打开视频前记下的滚动位置（竖屏）：从播放页返回时原样还原，避免「点开的那支跑到别处」
+    // （竖横列数不同 + 状态栏 inset 64↔104 变，按 index 重锚会落到不同行）。
+    var preOpenListIndex by rememberSaveable { mutableStateOf(-1) }
+    var preOpenListOffset by rememberSaveable { mutableStateOf(0) }
+    var preOpenGridIndex by rememberSaveable { mutableStateOf(-1) }
+    var preOpenGridOffset by rememberSaveable { mutableStateOf(0) }
+    val capturePreOpenScroll: () -> Unit = {
+        preOpenListIndex = overviewListState.firstVisibleItemIndex
+        preOpenListOffset = overviewListState.firstVisibleItemScrollOffset
+        preOpenGridIndex = overviewGridState.firstVisibleItemIndex
+        preOpenGridOffset = overviewGridState.firstVisibleItemScrollOffset
+    }
+    // 旋转（如从全屏播放返回）会让整窗按新宽度重排，像素级滚动偏移随之改变，列表看起来「跳位置」。
+    // 数据没有重查，这里把首个可见项钉回索引顶部，返回时位置稳定（用户 2026-11-23）。
+    val libraryOrientation = LocalConfiguration.current.orientation
+    var lastLibraryOrientation by remember { mutableStateOf(libraryOrientation) }
+    LaunchedEffect(libraryOrientation) {
+        if (libraryOrientation != lastLibraryOrientation) {
+            lastLibraryOrientation = libraryOrientation
+            // 转屏只重排布局，不应重置滚动：**先**取转屏前首可见项（此刻布局还没按新宽度重排），
+            // 等两帧让新布局落定后再按 index + 像素偏移锚回，否则 scrollToItem 会被同帧重排覆盖
+            //（用户 2026-11-23 报横屏返回视频库位置仍变）。
+            val listIndex = overviewListState.firstVisibleItemIndex
+            val listOffset = overviewListState.firstVisibleItemScrollOffset
+            val gridIndex = overviewGridState.firstVisibleItemIndex
+            val gridOffset = overviewGridState.firstVisibleItemScrollOffset
+            val folderListIndex = folderOverviewListState.firstVisibleItemIndex
+            val folderListOffset = folderOverviewListState.firstVisibleItemScrollOffset
+            val folderGridIndex = folderOverviewGridState.firstVisibleItemIndex
+            val folderGridOffset = folderOverviewGridState.firstVisibleItemScrollOffset
+            if (com.guanlan.compare.BuildConfig.DEBUG) {
+                com.guanlan.compare.diagnostics.RuntimeLog.log(
+                    "lib:anchor list=$listIndex/$listOffset grid=$gridIndex/$gridOffset " +
+                        "folderList=$folderListIndex/$folderListOffset folderGrid=$folderGridIndex/$folderGridOffset",
+                )
+            }
+            // 从播放页返回（转屏回竖屏）时，把「点开前」的滚动位置原样还原：
+            // 竖横列数不同会让同一 index 落到不同行、状态栏 inset 还会 64↔104 变，必须按点开前的
+            // 首可见项 index + 像素偏移回填，才能让「点开的那支」回到原来的位置（用户 2026-11-26）。
+            if (libraryOrientation == android.content.res.Configuration.ORIENTATION_PORTRAIT &&
+                preOpenGridIndex >= 0
+            ) {
+                androidx.compose.runtime.withFrameNanos {}
+                androidx.compose.runtime.withFrameNanos {}
+                runCatching { overviewGridState.scrollToItem(preOpenGridIndex, preOpenGridOffset) }
+                runCatching { overviewListState.scrollToItem(preOpenListIndex, preOpenListOffset) }
+            }
+        }
+    }
 
     // 把「内容是否已滚离顶部」上报宿主：四台滚动容器任一能向后滚即算滚离。
     // 用真实滚动状态而不是像素累计，惯性甩动/程序化滚动都能覆盖（修「快速上滑偶尔模糊消失」）。
@@ -412,8 +465,12 @@ internal fun VideoLibraryTab(
     // 都从这一份派生，过滤只写一处才不会出现「列表过滤了、文件夹格子里的条数没过滤」。
     // 放在 UI 层而不是宿主：`state.videos` 保持**全量**，勾选面板才拿得到被排除的目录
     // （拿过滤后的列表会让面板形成死角：排除掉的目录看不见、也就点不回来）。
-    val scoped = remember(state.videos, state.scopeIncluded, state.scopeExcluded) {
+    val base = remember(state.videos, state.scopeIncluded, state.scopeExcluded) {
         LibraryScope.filter(state.videos, state.scopeIncluded, state.scopeExcluded)
+    }
+    // 隐藏文件/目录开关走「显示层即时过滤」：查询恒含隐藏项，切开关只切这里、不再重查库（用户 2026-11-25）。
+    val scoped = remember(base, state.indexHidden) {
+        if (state.indexHidden) base else base.filter { !it.fromHiddenDir }
     }
     val sorted = remember(scoped, state.sort) { VideoLibraryQuery.sort(scoped, state.sort) }
     // 搜索排在**排序之后、分组之前**：先筛命中项再分组，文件夹模式下每个格子里的条数才与
@@ -623,6 +680,19 @@ internal fun VideoLibraryTab(
         var bannerHeightPx by remember { mutableStateOf(0) }
         val contentTopInset = LocalTopBarInset.current +
             with(density) { if (hasTopBanner) bannerHeightPx.toDp() else 0.dp }
+        // 诊断（用户 2026-11-23）：横屏播放返回后列表下移，静态判断不出是「顶部内边距变了」还是
+        // 「列表滚动位置还原错位」。进入本页时把当前 inset 与首项索引/偏移打一条，真机抓
+        // `adb logcat -s RuntimeLog` 里的 `lib:inset` 即可对比横竖屏两次进入的差值。
+        val topInsetDp = LocalTopBarInset.current
+        LaunchedEffect(topInsetDp) {
+            if (com.guanlan.compare.BuildConfig.DEBUG) {
+                RuntimeLog.log(
+                    "lib:inset top=${topInsetDp.value} mode=${state.contentMode} " +
+                        "first=${overviewListState.firstVisibleItemIndex} " +
+                        "off=${overviewListState.firstVisibleItemScrollOffset}",
+                )
+            }
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -644,7 +714,7 @@ internal fun VideoLibraryTab(
                     selectedUris = selectedUris,
                     fields = state.displayFields,
                     recentPositions = state.recentPositions,
-                    onOpenVideo = { video -> callbacks.onOpenVideo(video, visible) },
+                    onOpenVideo = { video -> capturePreOpenScroll(); callbacks.onOpenVideo(video, visible) },
                     onToggleSelect = onToggleSelect,
                     listState = overviewListState,
                     gridState = overviewGridState,
@@ -862,7 +932,7 @@ internal fun VideoLibraryTab(
                 ) {
                     Text(
                         text = "${pendingNewUris.size} 个新视频 · 点此查看",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = ListRowTitleTextStyle,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
@@ -982,6 +1052,7 @@ private fun VideoGridOrList(
                     LibraryVideoTile(
                         video = video,
                         selected = video.uri.toString() in selectedUris,
+                        highlighted = video.uri.toString() == lastPlayedUri,
                         fields = fields,
                         progressMs = recentPositions[video.uri.toString()],
                         flash = if (video.uri.toString() in newUris) newRowFlashAlpha else null,
@@ -1216,14 +1287,14 @@ private fun FolderBreadcrumb(
         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回文件夹列表", modifier = Modifier.padding(start = 12.dp, end = 4.dp))
         Text(
             LibraryFolderPath.nameOf(folderPath),
-            style = MaterialTheme.typography.titleSmall,
+            style = ListRowTitleTextStyle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         Text(
             "$videoCount 个视频",
-            style = MaterialTheme.typography.labelSmall,
+            style = ListRowSubtitleTextStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -1299,7 +1370,7 @@ internal fun LibraryVideoRow(
         Column(Modifier.weight(1f)) {
             Text(
                 video.displayName,
-                style = MaterialTheme.typography.titleSmall,
+                style = ListRowTitleTextStyle,
                 // 强调只用颜色（字重唯一真源在 Type.kt，不就地写字重）
                 color = if (highlighted) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurface,
@@ -1307,10 +1378,10 @@ internal fun LibraryVideoRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            libraryRowSubtitle(video, fields, frameRate)?.let { subtitle ->
+            libraryRowSubtitle(video, fields, frameRate, resolution = rememberEffectiveResolution(video))?.let { subtitle ->
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = ListRowSubtitleTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1326,6 +1397,8 @@ internal fun LibraryVideoRow(
 private fun LibraryVideoTile(
     video: LibraryVideo,
     selected: Boolean,
+    /** 「最近播放」高亮：与列表行同一着色口径（primary 色标题）。 */
+    highlighted: Boolean = false,
     fields: Set<LibraryDisplayField>,
     progressMs: Long? = null,
     onClick: () -> Unit,
@@ -1361,15 +1434,17 @@ private fun LibraryVideoTile(
         }
         Text(
             video.displayName,
-            style = MaterialTheme.typography.labelLarge,
+            style = ListRowTitleTextStyle,
+            color = if (highlighted) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         // 网格格补副标题（体积/时长/日期/分辨率等，与列表行同一份口径 `libraryRowSubtitle`）。
-        libraryRowSubtitle(video, fields)?.let { subtitle ->
+        libraryRowSubtitle(video, fields, resolution = rememberEffectiveResolution(video))?.let { subtitle ->
             Text(
                 subtitle,
-                style = MaterialTheme.typography.labelSmall,
+                style = ListRowSubtitleTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1393,7 +1468,7 @@ private fun LibraryFolderRow(folder: LibraryFolder, highlighted: Boolean = false
         Icon(Icons.Default.Folder, null, tint = MaterialTheme.colorScheme.primary)
         Text(
             folder.name,
-            style = MaterialTheme.typography.titleSmall,
+            style = ListRowTitleTextStyle,
             // 强调只用颜色（字重唯一真源在 Type.kt）
             color = if (highlighted) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurface,
@@ -1403,7 +1478,7 @@ private fun LibraryFolderRow(folder: LibraryFolder, highlighted: Boolean = false
         )
         Text(
             "${folder.videoCount} 个视频",
-            style = MaterialTheme.typography.labelSmall,
+            style = ListRowSubtitleTextStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -1425,13 +1500,13 @@ private fun LibraryFolderTile(folder: LibraryFolder, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(
                 folder.name,
-                style = MaterialTheme.typography.titleSmall,
+                style = ListRowTitleTextStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 "${folder.videoCount} 个视频",
-                style = MaterialTheme.typography.labelSmall,
+                style = ListRowSubtitleTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

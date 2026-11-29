@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LinearScale
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.ViewDay
@@ -113,7 +114,6 @@ import com.guanlan.compare.playback.DecoderMode
 import androidx.compose.material3.RadioButton
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import com.guanlan.compare.settings.ReplaceSourceTier
 import com.guanlan.compare.ui.AppDropdownMenu
 import com.guanlan.compare.feature.compare.TopBarGlassHeight
 import com.guanlan.compare.feature.compare.rememberTopBarBackdrop
@@ -122,6 +122,9 @@ import com.guanlan.compare.ui.glass.PageTopBarBand
 import com.guanlan.compare.ui.glass.TopBarGlassTuning
 import com.guanlan.compare.ui.glass.PanelGlassMode
 import com.guanlan.compare.ui.glass.SliderGlassMode
+
+/** 「记住旋转方向」等开关的空回调占位（用顶层常量而非内联 `{}`，避免源码级门解析播放段体时被花括号扰乱）。 */
+private val noopBooleanChange: (Boolean) -> Unit = {}
 
 /**
  * 设置弹窗是否打开（全局可见的最小状态）。
@@ -166,7 +169,7 @@ fun buildVariantLabel(): String {
 
 /** 设置分组：首页一张导航卡 = 一个二级页。顺序即首页顺序。 */
 enum class SettingsGroup(val title: String, val summary: String, val icon: ImageVector) {
-    PLAYBACK("播放", "解码方式、回到上次播放状态", Icons.Default.PlayArrow),
+    PLAYBACK("播放", "解码方式、继续播放", Icons.Default.PlayArrow),
     // 34：把原来藏在库页 ⋮ 里的两个入口搬进设置页（参考实现也是把「扫描目录/管理文件夹」放设置里）
     LIBRARY("媒体库", "显示范围、管理文件夹", Icons.Default.VideoLibrary),
     // 副标题必须与段内**实际顺序与用词**一致：原先写「主题模式、配色方案、屏幕方向」，
@@ -223,12 +226,13 @@ fun SettingsScreen(
      * 「更换视频」面板功能档位（用户 2026-11-22：设置里可选、默认前三个）。
      * 有默认值只为不打断既有测试出图调用点；生产调用点 `MainActivity` 必须显式传（接线门见 ReplaceSourcePickerWiringTest）。
      */
-    replaceSourceTier: ReplaceSourceTier = ReplaceSourceTier.BASIC,
-    onReplaceSourceTierChange: (ReplaceSourceTier) -> Unit = {},
     decoderMode: DecoderMode,
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
     onResumeLastStateChange: (Boolean) -> Unit,
+    /** 记住旋转方向开关（用户 2026-11-22）。带默认值只为不打断既有测试出图调用点，生产调用点显式传。 */
+    rememberOrientation: Boolean = true,
+    onRememberOrientationChange: (Boolean) -> Unit = noopBooleanChange,
     /** 后台播放通知权限是否已开启（Android 13+ 才有这条运行时权限）。不可给默认值：漏传必须编译失败 */
     notificationsGranted: Boolean,
     /** 打开系统设置的本应用通知页。不可给默认值：漏传必须编译失败 */
@@ -401,12 +405,12 @@ fun SettingsScreen(
                         onOpenToolbarEditor = onOpenToolbarEditor,
                         onOpenScope = onOpenScope,
                         onManageFolders = onManageFolders,
-                        replaceSourceTier = replaceSourceTier,
-                        onReplaceSourceTierChange = onReplaceSourceTierChange,
                         decoderMode = decoderMode,
                         onDecoderModeChange = onDecoderModeChange,
                         resumeLastState = resumeLastState,
                         onResumeLastStateChange = onResumeLastStateChange,
+                        rememberOrientation = rememberOrientation,
+                        onRememberOrientationChange = onRememberOrientationChange,
                         notificationsGranted = notificationsGranted,
                         onOpenNotificationSettings = onOpenNotificationSettings,
                         predictiveBackEnabled = predictiveBackEnabled,
@@ -513,7 +517,7 @@ private fun SettingsLayer(
     // 用户 2026-11-17 报的「设置子页顶栏没有模糊 / 顶部一条主色泛光」根因都在这里。
     var topBarScrollPx by remember { mutableStateOf(0f) }
     val topBarSurfaceAlpha by animateFloatAsState(
-        targetValue = if (topBarScrollPx > 8f) 1f else 0f,
+        targetValue = 1f, // 恒不透明：设置页内容会快速穿过带子，滚动淡入的空窗会让标题透出（用户 2026-11-24 报，模糊档同样存在）
         animationSpec = tween(180),
         label = "settingsTopBarSurfaceAlpha",
     )
@@ -612,10 +616,10 @@ private fun SettingsHome(onOpen: (SettingsGroup) -> Unit) {
                         )
                         Spacer(Modifier.width(20.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(group.title, style = MaterialTheme.typography.bodyLarge)
+                            Text(group.title, style = ListRowTitleTextStyle)
                             Text(
                                 group.summary,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = ListRowSubtitleTextStyle,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -637,12 +641,13 @@ private fun SettingsSubPage(
     onOpenToolbarEditor: () -> Unit,
     onOpenScope: () -> Unit,
     onManageFolders: () -> Unit,
-    replaceSourceTier: ReplaceSourceTier,
-    onReplaceSourceTierChange: (ReplaceSourceTier) -> Unit,
     decoderMode: DecoderMode,
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
     onResumeLastStateChange: (Boolean) -> Unit,
+    /** 记住旋转方向开关（用户 2026-11-22）。带默认值只为不打断既有测试出图调用点，生产调用点显式传。 */
+    rememberOrientation: Boolean = true,
+    onRememberOrientationChange: (Boolean) -> Unit = noopBooleanChange,
     /** 后台播放通知权限是否已开启（Android 13+ 才有这条运行时权限）。不可给默认值：漏传必须编译失败 */
     notificationsGranted: Boolean,
     /** 打开系统设置的本应用通知页。不可给默认值：漏传必须编译失败 */
@@ -707,13 +712,12 @@ private fun SettingsSubPage(
             SettingsGroup.PLAYBACK -> PlaybackSection(
                 decoderMode, onDecoderModeChange,
                 resumeLastState, onResumeLastStateChange,
+                rememberOrientation, onRememberOrientationChange,
                 notificationsGranted, onOpenNotificationSettings,
             )
             SettingsGroup.LIBRARY -> LibrarySection(
                 onOpenScope = onOpenScope,
                 onManageFolders = onManageFolders,
-                replaceSourceTier = replaceSourceTier,
-                onReplaceSourceTierChange = onReplaceSourceTierChange,
             )
             SettingsGroup.APPEARANCE -> AppearanceSection(
                 menuMotion = menuMotion,
@@ -817,29 +821,15 @@ private fun SettingsSegmentColumn(content: @Composable () -> Unit) {
 private fun LibrarySection(
     onOpenScope: () -> Unit,
     onManageFolders: () -> Unit,
-    replaceSourceTier: ReplaceSourceTier,
-    onReplaceSourceTierChange: (ReplaceSourceTier) -> Unit,
 ) {
     // 缩略图取帧策略已写死为「时长 50% 处 + 避黑自愈」（见 ThumbnailFramePolicy），
     // 不再暴露设置界面（用户 2026-11-18 定案：去掉三选一与帧位置滑块）。
     SettingsSegmentColumn {
-        SettingsSegment(index = 0, count = 3) {
+        SettingsSegment(index = 0, count = 2) {
             SettingsLinkRow(Icons.Outlined.FolderOpen, "显示范围", "只显示指定目录里的视频", onOpenScope)
         }
-        SettingsSegment(index = 1, count = 3) {
+        SettingsSegment(index = 1, count = 2) {
             SettingsLinkRow(Icons.Outlined.CreateNewFolder, "管理文件夹", "排除不想在媒体库里看到的目录", onManageFolders)
-        }
-        // 「更换视频」面板的功能档位（用户 2026-11-22：做成设置项、下拉选择、默认前三个）。
-        // 选择行副标题显示当前档位；点开浮层用单选圈，与解码方式/显示方式同一套语法。
-        SettingsSegment(index = 2, count = 3) {
-            SettingsPickerRow(
-                icon = Icons.Outlined.SwapHoriz,
-                title = "更换视频面板",
-                options = ReplaceSourceTier.entries,
-                selected = replaceSourceTier,
-                optionLabel = { it.label },
-                onSelect = onReplaceSourceTierChange,
-            )
         }
     }
 }
@@ -850,6 +840,9 @@ private fun PlaybackSection(
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
     onResumeLastStateChange: (Boolean) -> Unit,
+    /** 记住旋转方向开关（用户 2026-11-22）。带默认值只为不打断既有测试出图调用点，生产调用点显式传。 */
+    rememberOrientation: Boolean = true,
+    onRememberOrientationChange: (Boolean) -> Unit = noopBooleanChange,
     /** 后台播放通知权限是否已开启（Android 13+ 才有这条运行时权限）。不可给默认值：漏传必须编译失败 */
     notificationsGranted: Boolean,
     /** 打开系统设置的本应用通知页。不可给默认值：漏传必须编译失败 */
@@ -857,7 +850,7 @@ private fun PlaybackSection(
 ) {
     // 每项各自一段：段与段之间只有 3dp，等同参考图里「一条列表被细缝分成若干段」
     SettingsSegmentColumn {
-        SettingsSegment(index = 0, count = 3) {
+        SettingsSegment(index = 0, count = 5) {
             // 选择行（统一语法）：副标题是当前值，右件 ›，点开浮层菜单用单选圈
             SettingsPickerRow(
                 icon = Icons.Outlined.Memory,
@@ -868,11 +861,14 @@ private fun PlaybackSection(
                 onSelect = onDecoderModeChange,
             )
         }
-        SettingsSegment(index = 1, count = 3) {
-            SettingsSwitchRow(Icons.Outlined.History, "回到上次播放状态", "重开会话时恢复到上次播放位置与独立态", resumeLastState, onResumeLastStateChange)
+        SettingsSegment(index = 1, count = 5) {
+            SettingsSwitchRow(Icons.Outlined.History, "继续播放", "重开会话时从上次播放位置继续", resumeLastState, onResumeLastStateChange)
         }
-        SettingsSegment(index = 2, count = 3) {
-            // 与同组另两行同一套骨架：图标 + 标题 + 副标题（这里是当前状态）+ 行尾动作。
+        SettingsSegment(index = 2, count = 5) {
+            SettingsSwitchRow(Icons.Outlined.ScreenRotation, "记住旋转方向", "开启后记住你手动选的屏幕方向", rememberOrientation, onRememberOrientationChange)
+        }
+        SettingsSegment(index = 3, count = 5) {
+            // 与同组另几行同一套骨架：图标 + 标题 + 副标题（这里是当前状态）+ 行尾动作。
             // 行内控件不随值出现/消失（docs/rules-ui.md）：不可用只能用 `enabled = false` 表达，
             // 🚫 不得写成 `if (!notificationsGranted) { TextButton(...) }`。
             SettingsRow(
@@ -885,6 +881,15 @@ private fun PlaybackSection(
                     Text("去开启")
                 }
             }
+        }
+        SettingsSegment(index = 4, count = 5) {
+            SettingsSwitchRow(
+                Icons.Default.PlayArrow,
+                "自动播放",
+                "视频自动开始播放",
+                com.guanlan.compare.settings.AutoPlayPreference.onOpen,
+                { com.guanlan.compare.settings.AutoPlayPreference.onOpen = it },
+            )
         }
     }
 }
@@ -1671,15 +1676,15 @@ private fun SettingsRow(
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = ListRowTitleTextStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = ListRowSubtitleTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -1788,12 +1793,12 @@ class SettingsScreenArgs(
     val onOpenToolbarEditor: () -> Unit,
     val onOpenScope: () -> Unit,
     val onManageFolders: () -> Unit,
-    val replaceSourceTier: ReplaceSourceTier,
-    val onReplaceSourceTierChange: (ReplaceSourceTier) -> Unit,
     val decoderMode: DecoderMode,
     val onDecoderModeChange: (DecoderMode) -> Unit,
     val resumeLastState: Boolean,
     val onResumeLastStateChange: (Boolean) -> Unit,
+    val rememberOrientation: Boolean = true,
+    val onRememberOrientationChange: (Boolean) -> Unit = {},
     val notificationsGranted: Boolean,
     val onOpenNotificationSettings: () -> Unit,
     val predictiveBackEnabled: Boolean,
@@ -1857,12 +1862,12 @@ fun SettingsScreen(args: SettingsScreenArgs) {
         onOpenToolbarEditor = args.onOpenToolbarEditor,
         onOpenScope = args.onOpenScope,
         onManageFolders = args.onManageFolders,
-        replaceSourceTier = args.replaceSourceTier,
-        onReplaceSourceTierChange = args.onReplaceSourceTierChange,
         decoderMode = args.decoderMode,
         onDecoderModeChange = args.onDecoderModeChange,
         resumeLastState = args.resumeLastState,
         onResumeLastStateChange = args.onResumeLastStateChange,
+        rememberOrientation = args.rememberOrientation,
+        onRememberOrientationChange = args.onRememberOrientationChange,
         notificationsGranted = args.notificationsGranted,
         onOpenNotificationSettings = args.onOpenNotificationSettings,
         predictiveBackEnabled = args.predictiveBackEnabled,

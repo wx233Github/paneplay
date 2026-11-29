@@ -222,13 +222,13 @@ internal fun MainActivity.openSingleVideo(
         playerMetadata = null
         playerVideoIsPortrait = null
         appDestination = AppDestination.PLAYER
-        setSystemBarsHidden(true)
+        updatePlayerSystemBars()
         // 这里**不**请求转向：此刻还不知道视频是竖是横，先按横屏请求再改成竖屏会转两次
         // （用户看到「先横过去再竖回来」）。转向只在下面元数据到手后请求一次。
         val uri = request.uri
-        // 扩展函数里没有 `this@MainActivity` 这种类标签，而 `launch` 的 lambda 里 `this` 是 CoroutineScope ——
-        // 先捕获接收者，后面的 Context 用法就没有歧义
         val activity = this
+        playerOpenStartMs = android.os.SystemClock.elapsedRealtime()
+        RuntimeLog.log("player:open-start uri=$uri")
         lifecycleScope.launch {
             val metadata = withContext(Dispatchers.IO) { VideoMetadataReader.read(activity, uri) }
             // 代际核对：读元数据期间用户可能已经返回，或已经点了另一支
@@ -285,10 +285,11 @@ internal fun MainActivity.connectPlayerController(uri: android.net.Uri, title: S
                     startPositionMs,
                 )
                 controller.prepare()
-                controller.play()
+                if (com.guanlan.compare.settings.AutoPlayPreference.onOpen) controller.play()
                 showResumeNotice(startPositionMs)
                 playerInstance = controller
                 controller.addListener(playerQueueListener(controller))
+                updatePlayerSystemBars()
                 // 滤镜同步：效果链只能挂在**服务里**的 ExoPlayer 上（界面拿到的是 MediaController，
                 // 而 `setVideoEffects` 是 ExoPlayer 独有的 API），所以这里只把参数发过去。
                 controller.sendCustomCommand(
@@ -353,7 +354,9 @@ internal fun MainActivity.playerMediaItem(
  * 判据是 [playerResumeEnabled]，由 `openSingleVideo` 按来源落定。
  */
 internal fun MainActivity.resumePositionFor(uri: android.net.Uri): Long {
-    if (!playerResumeEnabled) return 0L
+    // 「继续播放」开关（resumeLastState）关闭时，视频库/播放列表/会话一律不续播；开启才按上次位置续播。
+    // 这样「继续播放」对视频库与对比会话两条播放途径统一生效（用户 2026-11-24 报：关了视频库仍续播）。
+    if (!playerResumeEnabled || !resumeLastState) return 0L
     val key = uri.toString()
     val durationMs = playerQueue.firstOrNull { it.uri == uri }?.durationMs ?: 0L
     val progressMs = mergedProgressMs(
@@ -426,6 +429,21 @@ internal fun MainActivity.syncPlayerQueue(player: Player) {
 internal fun MainActivity.playerQueueListener(player: Player): Player.Listener {
         val host = this
         return object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (host.playerInstance === player) host.updatePlayerSystemBars()
+            }
+
+            override fun onRenderedFirstFrame() {
+                // 进播放页到首帧的耗时（用户 2026-11-29 要对比预热/并行前后）
+                if (host.playerOpenStartMs > 0L) {
+                    RuntimeLog.log(
+                        "player:firstframe dt=${android.os.SystemClock.elapsedRealtime() - host.playerOpenStartMs}ms " +
+                            "uri=${host.playerRequest?.uri}",
+                    )
+                    host.playerOpenStartMs = 0L
+                }
+            }
+
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                 host.syncPlayerQueue(player)
             }

@@ -4,12 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.guanlan.compare.media.library.DurationBackfill
 import com.guanlan.compare.media.library.LibraryFolderPath
 import com.guanlan.compare.media.library.LibraryVideo
+import com.guanlan.compare.media.library.ResolutionBackfill
 import com.guanlan.compare.ui.format.DisplayFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,6 +39,7 @@ internal fun libraryRowSubtitle(
     video: LibraryVideo,
     fields: Set<LibraryDisplayField>,
     frameRate: Float? = null,
+    resolution: Pair<Int, Int>? = null,
 ): String? {
     val parts = buildList {
         if (LibraryDisplayField.SIZE in fields) DisplayFormat.size(video.sizeBytes)?.let(::add)
@@ -44,8 +47,10 @@ internal fun libraryRowSubtitle(
         // 帧率紧跟日期：用户给的示例就是「292.3MB · 2026/9/25 · 24fps」
         if (LibraryDisplayField.FRAME_RATE in fields) frameRateText(frameRate)?.let(::add)
         if (LibraryDisplayField.EXTENSION in fields) extensionOf(video.displayName)?.let(::add)
-        if (LibraryDisplayField.RESOLUTION in fields && video.width > 0 && video.height > 0) {
-            add("${video.width}×${video.height}")
+        if (LibraryDisplayField.RESOLUTION in fields) {
+            val w = resolution?.first ?: video.width
+            val h = resolution?.second ?: video.height
+            if (w > 0 && h > 0) add("${w}×${h}")
         }
         if (LibraryDisplayField.PATH in fields) {
             add(video.folderPath.ifEmpty { LibraryFolderPath.ROOT_NAME })
@@ -99,8 +104,28 @@ internal fun rememberEffectiveDurationMs(video: LibraryVideo): Long {
     var value by remember(key) { mutableLongStateOf(DurationBackfill.peek(key)) }
     LaunchedEffect(key) {
         if (value <= 0L) {
-            val read = withContext(Dispatchers.IO) { DurationBackfill.read(context, video.uri) }
+            val read = withContext(Dispatchers.IO) { DurationBackfill.read(context, video.uri, video.filePath) }
             if (read > 0L) value = read
+        }
+    }
+    return value
+}
+
+
+/**
+ * 分辨率兜底：隐藏目录行（MediaStore.Files）常缺 WIDTH/HEIGHT 列，副标题就只剩体积。
+ * 这里用 [ResolutionBackfill] 按 filePath 直读一次，与媒体信息页口径一致（用户 2026-11-23 要求隐藏目录与普通目录一致）。
+ */
+@Composable
+internal fun rememberEffectiveResolution(video: LibraryVideo): Pair<Int, Int>? {
+    if (video.width > 0 && video.height > 0) return video.width to video.height
+    val context = LocalContext.current
+    val key = video.uri.toString()
+    var value by remember(key) { mutableStateOf(ResolutionBackfill.peek(key)) }
+    LaunchedEffect(key) {
+        if (value == null) {
+            val read = withContext(Dispatchers.IO) { ResolutionBackfill.read(context, video.uri, video.filePath) }
+            if (read != null) value = read
         }
     }
     return value

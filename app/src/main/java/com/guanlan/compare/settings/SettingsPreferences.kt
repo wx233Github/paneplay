@@ -31,6 +31,25 @@ internal class SettingsPreferences(private val prefs: SharedPreferences) {
     fun setResumeLastState(value: Boolean) =
         prefs.edit().putBoolean(K_RESUME_LAST_STATE, value).apply()
 
+    /**
+     * 是否记住用户手动选择的屏幕方向（用户 2026-11-22 要求做成可关开关）。
+     * 关闭时：改方向只临时生效、不落盘，重启按默认（跟随设备）。
+     */
+    fun rememberOrientation(): Boolean = prefs.getBoolean(K_REMEMBER_ORIENTATION, true)
+
+    fun setRememberOrientation(value: Boolean) =
+        prefs.edit().putBoolean(K_REMEMBER_ORIENTATION, value).apply()
+
+    /**
+     * 打开视频/会话时是否自动开始播放（用户 2026-11-25 要求做成可关开关）。
+     * 关闭后：视频库单播进入播放页、对比会话进入工作区都默认停在第 0 帧，需手动点播放。
+     * 缺省 true ＝ 保持原有「打开即播放」行为。
+     */
+    fun autoPlayOnOpen(): Boolean = prefs.getBoolean(K_AUTO_PLAY_ON_OPEN, true)
+
+    fun setAutoPlayOnOpen(value: Boolean) =
+        prefs.edit().putBoolean(K_AUTO_PLAY_ON_OPEN, value).apply()
+
     fun predictiveBack(): Boolean = prefs.getBoolean(K_PREDICTIVE_BACK, false)
 
     fun setPredictiveBack(value: Boolean) =
@@ -104,6 +123,8 @@ internal class SettingsPreferences(private val prefs: SharedPreferences) {
 
     private companion object {
         const val K_RESUME_LAST_STATE = "resume_last_state"
+        const val K_REMEMBER_ORIENTATION = "remember_orientation"
+        const val K_AUTO_PLAY_ON_OPEN = "auto_play_on_open"
         const val K_PREDICTIVE_BACK = "predictive_back"
         const val K_TONE_SEED = "tone_seed"
         const val K_TONE_CUSTOM = "tone_custom"
@@ -119,3 +140,35 @@ internal class SettingsPreferences(private val prefs: SharedPreferences) {
         const val DEFAULT_HOLD_SPEED = 2.0f
     }
 }
+
+/**
+ * 「打开即自动播放」的全局可观察偏好。
+ *
+ * 为什么做成全局单例而不是逐层传参：这个开关要同时影响两条起播途径
+ * （视频库单播 / 对比会话工作区），而 `SettingsScreen` 到 `PlaybackSection` 中间隔着
+ * 三层参数表（`SettingsScreenArgs` → `SettingsScreen` → `SettingsSubPage`）。只为多加一个
+ * 布尔开关就加宽这三级签名，收益不抵成本（同 `MenuMotionState` 的取舍）。
+ *
+ * 宿主 `MainActivity` 启动时调 [bind] 从 `SettingsPreferences` 播种；设置页开关直接写
+ * [onOpen]（setter 内落盘）；起播点读 [onOpen]。
+ */
+internal object AutoPlayPreference {
+    private var prefs: SettingsPreferences? = null
+    private val state = androidx.compose.runtime.mutableStateOf(true)
+
+    /** 打开视频/会话是否自动开始播放。 */
+    var onOpen: Boolean
+        get() = state.value
+        set(value) {
+            state.value = value
+            prefs?.setAutoPlayOnOpen(value)
+        }
+
+    /** 宿主启动时绑定持久化存储并播种当前值。 */
+    fun bind(settingsPreferences: SettingsPreferences) {
+        prefs = settingsPreferences
+        state.value = settingsPreferences.autoPlayOnOpen()
+    }
+}
+
+

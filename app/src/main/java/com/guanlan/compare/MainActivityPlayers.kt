@@ -420,7 +420,8 @@ internal fun MainActivity.attachPlayerListeners() {
                 }
                 if (playbackState == Player.STATE_READY && userWantsPlaying) {
                     setDegraded(sourceId, false)
-                    if (!playCommandIssued && allActiveSourcesReady()) {
+                    if (!playCommandIssued && allActiveSourcesReady() &&
+                        com.guanlan.compare.settings.AutoPlayPreference.onOpen) {
                         playCommandIssued = true
                         coordinator.playAt(logicalPositionMs, SystemClock.elapsedRealtime())
                     } else if (

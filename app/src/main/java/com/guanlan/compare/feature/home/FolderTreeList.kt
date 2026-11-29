@@ -19,6 +19,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.guanlan.compare.ui.theme.ListRowSubtitleTextStyle
+import com.guanlan.compare.ui.theme.ListRowTitleTextStyle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -238,14 +240,14 @@ internal fun TreeFolderRow(
         Column(Modifier.weight(1f)) {
             Text(
                 node.name,
-                style = MaterialTheme.typography.titleSmall,
+                style = com.guanlan.compare.ui.theme.ListRowTitleTextStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (subtitle != null) {
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = com.guanlan.compare.ui.theme.ListRowSubtitleTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -255,7 +257,7 @@ internal fun TreeFolderRow(
         if (trailing == null) {
             Text(
                 "${node.totalCount} 个视频",
-                style = MaterialTheme.typography.labelSmall,
+                style = com.guanlan.compare.ui.theme.ListRowSubtitleTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {

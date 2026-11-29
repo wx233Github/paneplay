@@ -185,12 +185,16 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
         )
     }
 
-    /** 沉浸全屏：进页隐藏系统栏、退页恢复；全仓此前没有任何一处真正隐藏系统栏。 */
+    /** 沉浸全屏由当前控制器的实际播放状态驱动。 */
     @Test
     fun immersiveFullScreenHidesAndRestoresSystemBars() {
         assertTrue(
-            "进播放页必须隐藏系统栏（骨架的「全屏」就是靠它）",
-            functionBody(main, "openSingleVideo").contains("setSystemBarsHidden(true)"),
+            "进页、连接控制器和当前控制器的播放状态变化都更新系统栏，转屏不接管",
+            functionBody(main, "openSingleVideo").contains("updatePlayerSystemBars()") &&
+                functionBody(main, "connectPlayerController").contains("updatePlayerSystemBars()") &&
+                functionBody(main, "onIsPlayingChanged").contains("if (host.playerInstance === player) host.updatePlayerSystemBars()") &&
+                functionBody(main, "updatePlayerSystemBars").contains("setSystemBarsHidden(!playerControlsVisible)") &&
+                !functionBody(main, "onConfigurationChanged").contains("updatePlayerSystemBars"),
         )
         val impl = functionBody(main, "setSystemBarsHidden")
         assertTrue("必须真的 hide 系统栏，不是只调图标明暗", impl.contains("controller.hide("))
@@ -742,9 +746,11 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
     fun theCornerControlOutletsAreWiredToTheHost() {
         val host = stripComments(main)
         assertTrue(
-            "旋转要真的改屏幕方向（照参考实现的 rotate()）",
-            host.contains("requestedOrientation = if (landscapeNow)") &&
-                host.contains("SCREEN_ORIENTATION_SENSOR_PORTRAIT"),
+            "旋转要真的改屏幕方向（照参考实现的 rotate()；记住旋转方向开启时写偏好、关闭时直切）",
+            host.contains("val target = if (landscapeNow)") &&
+                host.contains("SCREEN_ORIENTATION_SENSOR_PORTRAIT") &&
+                host.contains("screen_orientation_uri_") &&
+                host.contains("requestedOrientation = target"),
         )
         assertTrue(
             "播放列表要拿冻结的队列当数据源、点行走播放器的队列（控制器还没连上时才退化成重新打开）",
@@ -835,8 +841,8 @@ private val main = File("src/main/java/com/guanlan/compare/MainActivity.kt").rea
             panel.contains("key = { it.value.uri.toString() }"),
         )
         assertTrue(
-            "行要带动画：删掉的行为整列滑过去并把被删行淡出收拢",
-            panel.contains(".animateItem()"),
+            "行要带动画：删掉的行为整列滑过去并把被删行淡出收拢（fadeIn 关闭以免每次滚入都淡入卡顿，位置动画保留）",
+            panel.contains(".animateItem("),
         )
         assertFalse(
             "滚动定位不能拿 items.size 当 key —— 删一行就会把列表拉回当前项",

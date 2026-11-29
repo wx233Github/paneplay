@@ -99,7 +99,7 @@ internal suspend fun loadLibraryThumbnail(
     artworkTier: suspend () -> Bitmap? = { readEmbeddedArtwork(context, uri, filePath) },
     systemTier: suspend () -> Bitmap? = { systemThumbnail(context, uri) },
     /** 第三档（跨进程抓帧）。同上，单测替换。 */
-    grabTier: suspend () -> Bitmap? = { runCatching { VideoThumbnailReader.read(context, uri) }.getOrNull() },
+    grabTier: suspend () -> Bitmap? = { runCatching { VideoThumbnailReader.read(context, uri, filePath) }.getOrNull() },
 ): Bitmap? =
     withContext(Dispatchers.IO) {
         val key = uri.toString()

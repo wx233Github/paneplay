@@ -59,26 +59,16 @@ class ReplaceSourcePickerWiringTest {
      * 设置里用下拉选择、默认最基础档、宿主持久化并把档位传进面板、面板按档位长出对应功能。
      */
     @Test
-    fun tierSettingDrivesPanelFeatures() {
-        assertTrue(
-            "设置页应有「更换视频面板」选择行，选项来自 ReplaceSourceTier.entries",
-            settingsDialog.contains("更换视频面板") && settingsDialog.contains("ReplaceSourceTier.entries"),
-        )
-        assertTrue(
-            "默认档必须是 BASIC（前三个）",
-            tierEnum.contains("?: BASIC"),
-        )
-        assertTrue(
-            "宿主应把档位持久化",
-            mainActivity.contains("settingsPrefs.setReplaceSourceTier("),
-        )
-        assertTrue(
-            "宿主应把档位传给面板",
-            mainActivity.contains("tier = replaceSourceTierState"),
-        )
-        assertTrue("基础档：文件名清洗", sheet.contains("cleanDisplayName("))
-        assertTrue("基础档：已占用标注", sheet.contains("已用于第"))
-        assertTrue("中等档：分辨率", sheet.contains("resolutionLabel("))
+    fun tierIsFixedToAdvancedWithoutSetting() {
+        // 用户 2026-11-22：移除媒体库里的「更换视频面板」设置项，默认固定为「更进一步」。
+        assertTrue("设置页不再出现「更换视频面板」选择行", !settingsDialog.contains("更换视频面板"))
+        assertTrue("宿主固定为 ADVANCED", mainActivity.contains("mutableStateOf(ReplaceSourceTier.ADVANCED)"))
+        assertTrue("档位枚举仍有 ADVANCED", tierEnum.contains("ADVANCED"))
+        assertTrue("宿主把档位传给面板", mainActivity.contains("tier = replaceSourceTierState"))
+        assertTrue("文件名清洗", sheet.contains("cleanDisplayName("))
+        assertTrue("已占用标注", sheet.contains("已用于第"))
+        assertTrue("分辨率（中等档起）", sheet.contains("resolutionLabel("))
+        assertTrue("更进一步档：行尾＋加空槽", sheet.contains("onAddToEmptySlot"))
         assertTrue("排序为下拉而非整行 chip", sheet.contains("AppDropdownMenu(") && sheet.contains("Icons.Default.Sort"))
         assertTrue("筛选 chip 横向可滚动，避免挤压排序", sheet.contains("horizontalScroll(rememberScrollState())"))
         assertTrue("更进一步档：行尾＋添加到空槽", sheet.contains("添加到空槽") && sheet.contains("onAddToEmptySlot"))
@@ -95,12 +85,13 @@ class ReplaceSourcePickerWiringTest {
         assertTrue("收藏筛选按 favoriteKeyOf 判定", sheet.contains("favoriteKeyOf("))
         assertTrue("排序有方向切换", sheet.contains("directionLabel(") && sheet.contains("A→Z"))
         assertTrue(
-            "点行只是选中（selected 状态 + onSelect）",
-            sheet.contains("var selected by remember") && sheet.contains("onSelect = { selected = it }"),
+            "点行只是选中，且再点同一行可取消选中（selected 状态 + onSelect toggle）",
+            sheet.contains("var selected by remember") &&
+                sheet.contains("onSelect = { v -> selected = if (selected?.uri == v.uri) null else v }"),
         )
         assertTrue(
-            "底部固定动作条：footer + 两个按钮",
-            sheet.contains("footer = {") && sheet.contains("FilledTonalButton(") && sheet.contains("替换到第"),
+            "底部动作条只在选中时浮出（footer = footerAction）+ 两个按钮",
+            sheet.contains("footer = footerAction") && sheet.contains("FilledTonalButton(") && sheet.contains("替换到第"),
         )
         assertTrue("行尾不再挂蓝色＋图标", !sheet.contains("Icons.Default.Add"))
         assertTrue(
@@ -120,8 +111,15 @@ class ReplaceSourcePickerWiringTest {
         assertTrue("列表用 LazyColumn 虚拟化", sheet.contains("LazyColumn("))
         assertTrue("行用 items(...) 惰性生成", sheet.contains("items(visible"))
         assertTrue("不再同步组合全部行", !sheet.contains(".forEach { video ->"))
-        assertTrue("搜索框是列表首项（滚动收拢到顶栏）", sheet.contains("item(key = \"search\")"))
-        assertTrue("筛选/排序为粘性表头", sheet.contains("stickyHeader("))
+        assertTrue("搜索框在固定头部（不随列表滚走，点按不再先回顶部）", sheet.contains("header = {") && sheet.contains("TextField("))
+        assertTrue(
+            "搜索栏按滚动跟手收拢（FolkPatch 式：NestedScrollConnection + 比例裁剪，不是一滑就没）",
+            sheet.contains("nestedScroll(searchScrollConnection)") &&
+                sheet.contains("collapseWithSearchFraction(") &&
+                sheet.contains("searchExpandedFraction") &&
+                sheet.contains("PanelSearchScroll("),
+        )
+        assertTrue("筛选/排序同在固定头部", sheet.contains("FilterChip("))
         assertTrue("外壳不自带纵向滚动，交给 LazyColumn", sheet.contains("scrollable = false"))
         assertTrue("面板内容不再包 verticalScroll", !sheet.contains("verticalScroll("))
         assertTrue("BottomPanel 按 scrollable 分支决定是否套滚动容器", bottomPanel.contains("if (scrollable) {"))

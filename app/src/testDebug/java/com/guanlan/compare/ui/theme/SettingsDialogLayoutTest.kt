@@ -481,7 +481,7 @@ class SettingsDialogLayoutTest {
     fun everyGroupOpensItsOwnContent() {
         setSettings()
         val probe = mapOf(
-            SettingsGroup.PLAYBACK to "回到上次播放状态",
+            SettingsGroup.PLAYBACK to "继续播放",
             // 34：媒体库组（显示范围 / 管理文件夹从库页 ⋮ 搬进来）
             SettingsGroup.LIBRARY to "显示范围",
             SettingsGroup.APPEARANCE to "屏幕方向",

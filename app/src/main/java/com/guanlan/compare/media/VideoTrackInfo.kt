@@ -53,17 +53,59 @@ internal object VideoTrackInfoReader {
             // `MediaExtractorCompat` **不实现** `AutoCloseable`（javap 核对过），`use {}` 编译不过，
             // 只能 try/finally 显式 release —— 漏掉它就是一个每次都泄漏一个 extractor 的面板。
             val extractor = MediaExtractorCompat(context)
+            var openPfd: android.os.ParcelFileDescriptor? = null
             try {
                 // 文件系统那一路的行是 `file:` URI（甚至只有 filePath），MediaExtractorCompat
                 // 对它们要拿路径；content URI 走 (context, uri) 那个重载。
-                val direct = filePath?.takeIf { it.isNotBlank() }
-                if (direct != null) {
-                    extractor.setDataSource(direct)
-                } else if (uri.scheme == "file") {
-                    // `file:` URI 而没有可用路径 = 没法读；直接回 null（finally 仍会 release）
-                    val path = uri.path
-                    if (path.isNullOrBlank()) return@runCatching null
-                    extractor.setDataSource(path)
+                // filePath 优先；否则当 uri 是「裸路径里含 # / ? 被 Uri.parse 拆成 fragment/query」时
+                // （文件名含 # 的本地文件，如 Telegram 下载），用 uri.toString() 还原成完整文件路径再读，
+                // 否则 setDataSource 会拿到带 fragment 的 uri 抛 FileDataSourceException（用户 2026-11-25 报）。
+                // 裸路径被 Uri.parse 拆出 fragment/query 时，**优先**用原始字符串还原完整路径；
+                // 传进来的 filePath 往往是同一 uri 被截断后的 path（非空、但少了 # 之后的部分），不能先信它。
+                // 本地文件必须走 `Uri.fromFile(File(path))` → FileDataSource，而**不能**把路径字符串
+                // 直接喂给 setDataSource(String)：那样 Media3 会把字符串再当成 URI 解析一次，文件名里的
+                // `#` 被当作 fragment，抛 FileDataSourceException「uri has query and/or fragment」
+                // （用户 2026-11-25 报「读不到媒体信息」，文件名含 `#`）。fromFile 会把 `#` 正确转义。
+                // 重建被 Uri.parse 拆开的完整路径：把 fragment/query 原样拼回（`path?query#fragment`）。
+                // 传进来的 filePath 往往是同一 uri 被 § 截断后的 path（非空但少了 fragment），不能先信它。
+                // 只要有 fragment/query 就按「裸路径被 Uri.parse 拆开」还原，不再要求 scheme 为 file：
+                // content:// 行的 path 不是 /storage 且无 fragment，不受影响；而 scheme 非 file 又带
+                // fragment 的路径若不还原，会走到下面 else 分支 setDataSource(context, uri) 抛
+                // FileDataSourceException（用户 2026-11-26 日志 path=/storage/…存在感 零 fragment=2.mp4）。
+                val reconstructed = if ((uri.scheme == null || uri.scheme == "file") &&
+                    (uri.fragment != null || uri.query != null)
+                ) {
+                    buildString {
+                        append(uri.path.orEmpty())
+                        if (uri.query != null) { append('?'); append(uri.query) }
+                        if (uri.fragment != null) { append('#'); append(uri.fragment) }
+                    }
+                } else null
+                // 不要用 File.exists() 过滤：scoped storage 下对可读文件 File.exists() 也可能返回 false，
+                // 会把已还原好的路径误判成不存在而退回带 fragment 的 uri，再次抛 FileDataSourceException。
+                val localPath: String? = when {
+                    !reconstructed.isNullOrBlank() -> reconstructed
+                    !filePath.isNullOrBlank() -> filePath
+                    uri.scheme == "file" && !uri.path.isNullOrBlank() -> uri.path
+                    else -> null
+                }
+                if (com.guanlan.compare.BuildConfig.DEBUG) {
+                    RuntimeLog.log(
+                        "vinfo:path scheme=${uri.scheme} path=${uri.path} frag=${uri.fragment} " +
+                            "q=${uri.query} filePath=$filePath localPath=$localPath",
+                    )
+                }
+                if (localPath != null) {
+                    // 用文件描述符而非 Uri：MediaExtractorCompat 对 file Uri 会把已解码的 path（仍含 '#'）
+                    // 再当字符串/URI 解析一次，文件名里的 '#' 又被拆成 fragment（用户 2026-11-26 日志
+                    // localPath 正确但 setDataSource 仍抛 uri has query and/or fragment）。fd 由内核
+                    // 直接 open()，'#' 不再参与任何 URI 解析。
+                    // 评审 2026-11-29：不能在 setDataSource 后立刻关 fd —— getTrackFormat 在其后才读，
+                    // 故 pfd 持有到外层 finally（extractor.release 之后）再关。
+                    openPfd = android.os.ParcelFileDescriptor.open(
+                        java.io.File(localPath), android.os.ParcelFileDescriptor.MODE_READ_ONLY,
+                    )
+                    extractor.setDataSource(openPfd!!.fileDescriptor)
                 } else {
                     extractor.setDataSource(context, uri, emptyMap())
                 }
@@ -96,6 +138,7 @@ internal object VideoTrackInfoReader {
                 info.takeIf { it.videoMime != null }
             } finally {
                 extractor.release()
+                runCatching { openPfd?.close() }
             }
         }.onFailure {
             RuntimeLog.log("vinfo:read-fail ex=${it.javaClass.simpleName} msg=${it.message}")

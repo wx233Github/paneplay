@@ -37,6 +37,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.guanlan.compare.ui.theme.ListRowSubtitleTextStyle
+import com.guanlan.compare.ui.theme.ListRowTitleTextStyle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.snapshotFlow
@@ -342,7 +344,7 @@ private fun FavoriteRow(
         Column(Modifier.weight(1f)) {
             Text(
                 text = item.title,
-                style = MaterialTheme.typography.titleSmall,
+                style = com.guanlan.compare.ui.theme.ListRowTitleTextStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -353,7 +355,7 @@ private fun FavoriteRow(
             }
             if (subtitle != null) Text(
                 text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
+                style = com.guanlan.compare.ui.theme.ListRowSubtitleTextStyle,
                 // 失联不再用 error 红：那颜色在本页只该用来报警，而「文件被删了」是既成事实、
                 // 不是要让用户操作的错误；红字在整列里也最抢眼，把正常的收藏压在后面
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -531,14 +533,14 @@ private fun RelocateDialog(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 video.displayName,
-                                style = MaterialTheme.typography.titleSmall,
+                                style = com.guanlan.compare.ui.theme.ListRowTitleTextStyle,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             DisplayFormat.subtitle(video.sizeBytes, video.dateModifiedMs)?.let { line ->
                                 Text(
                                     line,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = com.guanlan.compare.ui.theme.ListRowSubtitleTextStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }

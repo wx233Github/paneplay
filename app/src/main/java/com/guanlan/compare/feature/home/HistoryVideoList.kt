@@ -48,6 +48,8 @@ import com.guanlan.compare.session.SessionPresentation
 import com.guanlan.compare.session.favoriteKeyOf
 import com.guanlan.compare.ui.format.DisplayFormat
 import com.guanlan.compare.ui.AppDropdownMenu
+import com.guanlan.compare.ui.theme.ListRowTitleTextStyle
+import com.guanlan.compare.ui.theme.ListRowSubtitleTextStyle
 
 /**
  * 历史播放页的「视频」子列表。
@@ -199,14 +201,14 @@ private fun HistoryRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 video.displayName,
-                style = MaterialTheme.typography.titleSmall,
+                style = ListRowTitleTextStyle,
                 // 不写 fontWeight：字重唯一真源是 Type.kt，要强调就换颜色（rules-ui）
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 historySubtitle(video, libraryVideo, nowMs),
-                style = MaterialTheme.typography.labelSmall,
+                style = ListRowSubtitleTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

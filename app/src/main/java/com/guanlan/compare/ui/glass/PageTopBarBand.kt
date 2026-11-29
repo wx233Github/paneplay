@@ -66,14 +66,19 @@ internal fun TopBarGlassLayer(
             }
             .drawWithContent {
                 drawContent()
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0f to Color.Black,
-                        (1f - tuning.fadeFraction).coerceIn(0f, 1f) to Color.Black,
-                        1f to Color.Transparent,
-                    ),
-                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-                )
+                // 软边渐隐只在玻璃档画：默认档（关模糊）没有 backdrop，若也套这层竖向渐隐，
+                // 带子下缘会透出下方内容，看着像「关了模糊仍有一条半透明/发虚的过渡带」（用户 2026-11-23 报）。
+                // 默认档保持整条不透明实色。
+                if (backdrop != null) {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color.Black,
+                            (1f - tuning.fadeFraction).coerceIn(0f, 1f) to Color.Black,
+                            1f to Color.Transparent,
+                        ),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                    )
+                }
             },
     ) {
         Box(

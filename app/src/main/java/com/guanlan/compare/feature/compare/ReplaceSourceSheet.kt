@@ -1,9 +1,12 @@
 package com.guanlan.compare.feature.compare
 
 import android.net.Uri
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -41,10 +45,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -55,6 +67,10 @@ import androidx.compose.ui.unit.dp
 import com.guanlan.compare.feature.home.LibraryVideoThumbnail
 import com.guanlan.compare.media.library.LibraryVideo
 import com.guanlan.compare.session.favoriteKeyOf
+import com.guanlan.compare.ui.components.ClearPanelSearchButton
+import com.guanlan.compare.ui.components.PanelSearchScroll
+import com.guanlan.compare.ui.components.collapseWithSearchFraction
+import androidx.compose.runtime.withFrameNanos
 import com.guanlan.compare.settings.ReplaceSourceTier
 import com.guanlan.compare.ui.AppDropdownMenu
 import com.guanlan.compare.ui.format.DisplayFormat
@@ -79,6 +95,7 @@ import com.guanlan.compare.ui.glass.BottomPanel
 @Composable
 internal fun ReplaceSourceSheet(
     videos: List<LibraryVideo>,
+    includeHidden: Boolean,
     currentUri: Uri?,
     tier: ReplaceSourceTier,
     /** 本对比里**其他路**已占用的 URI → 1 起的路号（标「已用于第 N 路」并压暗）。 */
@@ -105,10 +122,10 @@ internal fun ReplaceSourceSheet(
     var sortMenuOpen by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<LibraryVideo?>(null) }
 
-    val visible = remember(videos, query, sort, reversed, filter, medium, favoriteKeys) {
+    val visible = remember(videos, includeHidden, query, sort, reversed, filter, medium, favoriteKeys) {
         videos
             .asSequence()
-            .filter { matchesReplaceQuery(it, query) }
+            .filter { (includeHidden || !it.fromHiddenDir) && matchesReplaceQuery(it, query) }
             .let { seq ->
                 when {
                     medium && filter == ReplaceFilter.FAVORITE ->
@@ -122,69 +139,110 @@ internal fun ReplaceSourceSheet(
 
     val listState = rememberLazyListState()
 
-    BottomPanel(
-        title = "更换视频",
-        onDismiss = onDismiss,
-        titleAlignStart = true,
-        maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.72f,
-        scrollable = false,
-        titleAction = {
-            IconButton(onClick = onOpenFileManager) {
-                Icon(Icons.Default.FolderOpen, contentDescription = "从文件管理器选择")
-            }
-        },
-        // 方案 C：底部常驻动作条；未选中时按钮置灰，选中后亮起（用户报「选中了却没出现」）。
-        footer = {
+    val searchHeight = with(LocalDensity.current) { 56.dp.toPx() }
+    val searchScope = rememberCoroutineScope()
+    val searchScrollConnection = remember(searchHeight) { PanelSearchScroll(true, searchHeight, searchScope) }
+    val searchExpandedFraction = searchScrollConnection.fraction
+    val searchFocusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    var searchOpenTick by remember { mutableStateOf(0) }
+    LaunchedEffect(searchExpandedFraction == 0f) {
+        if (searchExpandedFraction == 0f) {
+            focusManager.clearFocus()
+            keyboard?.hide()
+        }
+    }
+    LaunchedEffect(searchOpenTick) {
+        if (searchOpenTick == 0) return@LaunchedEffect
+        searchScrollConnection.setOpen(true)
+        withFrameNanos { }
+        if (searchScrollConnection.fraction == 1f && searchFocusRequester.requestFocus()) keyboard?.show()
+    }
+
+    // 方案 C：动作条**只在选中某行时浮出**（用户 2026-11-22：不要常驻），取消选中即收起。
+    val selectedNow = selected
+    val footerAction: (@Composable () -> Unit)? = if (selectedNow == null) null else {
+        {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (onAddToEmptySlot != null) {
                     FilledTonalButton(
-                        enabled = selected != null,
-                        onClick = { selected?.let { onAddToEmptySlot(it) } },
+                        onClick = { onAddToEmptySlot(selectedNow) },
                         modifier = Modifier.weight(1f),
                     ) { Text("＋ 添加到空槽") }
                 }
                 Button(
-                    enabled = selected != null,
-                    onClick = { selected?.let { onPick(it) } },
+                    onClick = { onPick(selectedNow) },
                     modifier = Modifier.weight(1f),
                 ) { Text(slotNumber?.let { "替换到第 $it 路" } ?: "替换到此路") }
             }
-        },
-    ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-            contentPadding = PaddingValues(bottom = 20.dp),
-        ) {
-            // 搜索框作为列表首项：随列表上滑自然滚出顶部（收拢到顶栏），滚回来再出现。
-            item(key = "search") {
-                TextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    placeholder = { Text("搜索视频名称…", style = MaterialTheme.typography.bodySmall) },
-                    leadingIcon = { Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    shape = RoundedCornerShape(22.dp),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                    ),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).height(48.dp),
-                )
+        }
+    }
+
+    BottomPanel(
+        title = "更换视频",
+        onDismiss = onDismiss,
+        titleAlignStart = true,
+        titleVerticalPadding = 0.dp,
+        maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.72f,
+        scrollable = false,
+        // 方案 A（用户 2026-11-23）：改用同窗口浮层，修复 Dialog 窗口里搜索框弹不出输入法。
+        sameWindow = true,
+        titleAction = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // FolkPatch 式：搜索框收拢后，标题栏留一个放大镜按钮把它展开。
+                if (searchExpandedFraction < 0.5f) {
+                    IconButton(onClick = {
+                        if (com.guanlan.compare.BuildConfig.DEBUG) com.guanlan.compare.diagnostics.RuntimeLog.log("search:tap panel=replace fracBefore=$searchExpandedFraction")
+                        searchOpenTick++
+                    }) {
+                        Icon(Icons.Default.Search, contentDescription = "展开搜索")
+                    }
+                }
+                IconButton(onClick = onOpenFileManager) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = "从文件管理器选择")
+                }
             }
-            // 筛选 + 排序：粘性表头，列表滚动时钉在顶部。
-            stickyHeader(key = "filters") {
+        },
+        header = {
                 Column(
                     Modifier.fillMaxWidth()
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp)
+                        .padding(
+                            top = 0.dp,
+                            bottom = 6.dp * searchExpandedFraction,
+                        ),
                 ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .collapseWithSearchFraction(searchExpandedFraction)
+                            .height(56.dp),
+                    ) {
+                        TextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            placeholder = { Text("搜索视频名称…", style = MaterialTheme.typography.bodySmall) },
+                            leadingIcon = { Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                            trailingIcon = { ClearPanelSearchButton(query) { query = "" } },
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            shape = RoundedCornerShape(22.dp),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                            ),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .focusRequester(searchFocusRequester),
+                        )
+                    }
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -242,7 +300,17 @@ internal fun ReplaceSourceSheet(
                         }
                     }
                 }
-            }
+        },
+        footer = footerAction,
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).nestedScroll(searchScrollConnection),
+            contentPadding = PaddingValues(bottom = 20.dp),
+        ) {
+            // 搜索 + 筛选 + 排序：整体粘性表头，贴着标题栏常驻；搜索框随列表上滑**收拢变矮**
+            // （48→34dp，不再整块消失——用户 2026-11-22 报「收拢还是消失了」），滚回顶部再展开。
+
 
             if (videos.isEmpty()) {
                 item(key = "empty") {
@@ -284,7 +352,7 @@ internal fun ReplaceSourceSheet(
                             medium = medium,
                             selected = selected?.uri == video.uri,
                             onLongPress = if (advanced) ({ v: LibraryVideo -> preview = v }) else null,
-                            onSelect = { selected = it },
+                            onSelect = { v -> selected = if (selected?.uri == v.uri) null else v },
                             modifier = Modifier.padding(horizontal = 12.dp),
                         )
                     }
@@ -366,36 +434,24 @@ private fun ReplaceVideoRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val line1 = buildList {
+            // 副标题合并为一行：文件夹 · 体积 · 分辨率 · 帧率。此前 medium 档把分辨率/帧率另起一行，
+            // 用户 2026-11-24 反馈「能一行显示的却强制两行」，故合并。
+            val subtitle = buildList {
                 folderLabel(video.folderPath)?.let { add(it) }
-                DisplayFormat.duration(video.durationMs)?.let { add(it) }
+                // 时长已画在缩略图右下角的时间角标上，副标题不再重复一遍（用户 2026-11-22 报「角标有时间、标题也有」）。
                 DisplayFormat.size(video.sizeBytes)?.let { add(it) }
+                resolutionLabel(video)?.let { add(it) }
+                video.frameRate?.let { add("${it.toInt()}fps") }
             }.joinToString(" · ")
-            if (line1.isNotEmpty()) {
+            if (subtitle.isNotEmpty()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    line1,
+                    subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            if (medium) {
-                val line2 = buildList {
-                    resolutionLabel(video)?.let { add(it) }
-                    video.frameRate?.let { add("${it.toInt()}fps") }
-                }.joinToString(" · ")
-                if (line2.isNotEmpty()) {
-                    Spacer(Modifier.height(1.dp))
-                    Text(
-                        line2,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
         }
         when {
@@ -462,6 +518,7 @@ private fun matchesReplaceQuery(video: LibraryVideo, query: String): Boolean {
  * 文件名清洗：去掉扩展名，再把 `Record_2026-11-17-15-34-07_xxx` 一类录屏名收成「录屏 11-17 15:34」，
  * 其余仅去掉开头的 `Record_`，让列表一眼能分辨（用户 2026-11-22 反馈多条撞脸）。
  */
+/** FolkPatch `collapseWithTopAppBar` 的同款：按展开比例裁剪高度，并从底部对齐（收拢时向上消失）。 */
 internal fun cleanDisplayName(raw: String): String {
     val noExt = raw.substringBeforeLast('.', raw)
     val record = Regex("^Record_(\\d{4})-(\\d{2})-(\\d{2})-(\\d{2})-(\\d{2})-\\d{2}.*$")

@@ -243,6 +243,7 @@ private fun InfoBody(
     Column(
         Modifier
             .fillMaxWidth()
+            .padding(top = 8.dp)
             .padding(horizontal = 20.dp)
             .padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),

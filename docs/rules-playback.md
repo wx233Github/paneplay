@@ -45,6 +45,8 @@
 - **独立路并入全局 seek 对齐链路**：`queueDetachedPositions` 登记 + `dispatchDetachedSeek` 与同步路同拍派发（`seekTo` 内、`updateSeekProgress` 每拍补派未就绪的），复用同样的 `pause()+seekTo` 定位语义；独立路不参与 `updateSeekProgress` 的 settle 判定。禁止**不要在这里补 `pause()`**——恢复时全路本就是暂停态，而 `pause()` 会清 `inFlightSeek/queuedSeek` 把即将派发的 seek 作废。
 - **音频**：恒为全音频（每路启音轨）+ 每路独立音量，`player.volume = 主音量 × 该路音量`。`PlaybackCoordinator.applyAudioSelection` 是多路音频写入的**唯一出口**（按路记录已下发的音轨开关与目标音量、值未变即跳过）。唯一绕过去重的直写入口 `setAudioRenderingDisabledForSync` **自己负责** `appliedAudioRendering.clear()`（本地图未清则之后 `applyAudioSelection` 会误判「值未变」而不恢复音轨）。**单路出声已整体删除**，`ComparisonSession.audioSource` 的位置槽保留（第 5 位）恒写 `"all"`。**纠偏改速的三项配套不得删**：`setEnableAudioOutputPlaybackParameters(false)`、双阈值滞回、改速最小驻留 700ms。该开关**恒为 `false` 不得开启**：2026-09-21 真机实测开启后两路在固定时间段同时爆音（改速排空音频处理器链所致）；旧 API 名 `setEnableAudioTrackPlaybackParams` 已废弃、只是转发到新名，不得再用。
 
+- **「打开即自动播放」是全局开关（`AutoPlayPreference.onOpen`），覆盖两条起播途径、机制各在一处**：①**视频库单播**＝点视频库单个视频进 PLAYER 页，`MainActivityPlayer.openPlayer` 内 `controller.prepare()` 后 `if (AutoPlayPreference.onOpen) controller.play()`；②**对比会话工作区**＝就绪汇聚回调里 `if (!playCommandIssued && allActiveSourcesReady() && AutoPlayPreference.onOpen) { playCommandIssued = true; coordinator.playAt(...) }`。关闭时两者都停在第 0 帧等用户手动点；手动 `togglePlayback` 走独立路径不受开关影响。持久化键 `auto_play_on_open`（缺省 true＝保持原「打开即播放」）。**排查「关了还自动播」必须先分清是单播还是会话——两条门控不在同一处**。
+
 ## 检查页与证据
 
 - **ROI 已从代码彻底移除**（2026-10-01）：检查页的 ROI 行、框选入口与清除按钮已随页面收窄移除，「放大看局部」由双指缩放承担；框选实现（`VideoPane` 的拖动分支、共用表面的描边与坐标换算、页面的 roi 参数）与导出侧的 ROI 放大区/标签已整条删除，老存档里存过的框也不再恢复（恢复了就是给旧会话画一个清不掉的框 + 「ROI 局部放大」条）。会话 codec 的 `roi` 位置槽保留（追加式演进、不删位置槽），读出即忽略、不再写入。`analysis/RegionOfInterest.kt` 保留：它现在只服务**裁剪模式**的切片几何（消费者为 `CompareScreen` 的 `cropRegion`/`applyCropMatrix` 与 `CroppedVideoPane`），与框选无关。

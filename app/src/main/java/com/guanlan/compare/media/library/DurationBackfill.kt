@@ -32,13 +32,14 @@ internal object DurationBackfill {
      *
      * @return 毫秒；读不到返回 0
      */
-    fun read(context: Context, uri: Uri): Long {
+    fun read(context: Context, uri: Uri, filePath: String? = null): Long {
         val key = uri.toString()
         cache[key]?.let { return it }
         if (!attempts.add(key)) return 0L
         val value = runCatching {
             MediaMetadataRetriever().use { retriever ->
-                retriever.setDataSource(context, uri)
+                val direct = filePath?.takeIf { it.isNotBlank() }
+                if (direct != null) retriever.setDataSource(direct) else retriever.setDataSource(context, uri)
                 retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                     ?.toLongOrNull() ?: 0L
             }

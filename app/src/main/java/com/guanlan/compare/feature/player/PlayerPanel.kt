@@ -1,5 +1,11 @@
 package com.guanlan.compare.feature.player
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.activity.compose.BackHandler
@@ -9,6 +15,7 @@ import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -39,7 +46,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -77,7 +88,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -103,6 +116,9 @@ import com.guanlan.compare.media.library.LibraryThumbnailCache
 import com.guanlan.compare.media.library.loadVideoThumbnail
 import com.guanlan.compare.diagnostics.RuntimeLog
 import com.guanlan.compare.ui.theme.Scrim
+import com.guanlan.compare.ui.components.ClearPanelSearchButton
+import com.guanlan.compare.ui.components.PanelSearchScroll
+import com.guanlan.compare.ui.components.collapseWithSearchFraction
 import kotlin.math.abs
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -245,7 +261,9 @@ internal fun PlayerPanel(
     val shown = route ?: lastRoute
     // 搜索默认折叠：卡片竖屏只有 45% 高（一屏 5 行），搜索框一行就要吃掉将近一整行的高度。
     // 折叠时只留标题栏右侧一枚放大镜（用户 2026-11-07 定案）
+    // 默认收起（用户 2026-11-23）：搜索框由顶栏放大镜开合，不当作列表顶部内容随滚动消失。
     var searchOpen by remember { mutableStateOf(false) }
+    var searchTick by remember { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
     // 靶心键每按一次加一：滚动状态在播放列表页里，动作得从标题栏传进去
     var locateTick by remember { mutableStateOf(0) }
@@ -283,9 +301,12 @@ internal fun PlayerPanel(
             {
                 IconButton(
                     onClick = {
-                        searchOpen = !searchOpen
-                        // 收起时顺手清空：下次展开看到的是全量，而不是上一次的过滤结果
-                        if (!searchOpen) query = ""
+                        // 放大镜是**开合开关**：展开态点它=收起（同时收键盘），收起态点它=展开并聚焦。
+                        // 之前的实现只会 `searchOpen = true`，导致点图标无法收拢（用户 2026-11-25 报）。
+                        val open = !searchOpen
+                        if (com.guanlan.compare.BuildConfig.DEBUG) com.guanlan.compare.diagnostics.RuntimeLog.log("search:tap panel=player searchOpen=$searchOpen -> $open")
+                        searchOpen = open
+                        if (open) searchTick++
                     },
                     modifier = Modifier.size(PlayerPanelHeaderActionSize),
                 ) {
@@ -331,6 +352,8 @@ internal fun PlayerPanel(
                     query = query,
                     onQueryChange = { query = it },
                     locateTick = locateTick,
+                    searchTick = searchTick,
+                    onSearchCollapsed = { searchOpen = false },
                 )
                 PlayerPanelRoute.PlaybackSpeed -> PlayerSpeedContent(speed, onSpeedChange)
             }
@@ -379,7 +402,7 @@ private fun PlayerPanelCard(
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                 .padding(PlayerPanelMargin),
         ) {
             val landscape = maxWidth > maxHeight
@@ -399,6 +422,13 @@ private fun PlayerPanelCard(
                 rowHeightDp = rowHeightDp.value,
                 landscape = landscape,
             )
+            val imeDensity = androidx.compose.ui.platform.LocalDensity.current
+            val imeBottomDp = with(imeDensity) { WindowInsets.ime.getBottom(imeDensity).toDp() }
+            val animatedImeBottom by androidx.compose.animation.core.animateDpAsState(
+                targetValue = imeBottomDp,
+                animationSpec = androidx.compose.animation.core.tween(220),
+                label = "playerPanelIme",
+            )
             AnimatedVisibility(
                 visible = visible,
                 // B 方案：从下方 32dp 弹上来（弹簧带约 3dp 过冲），退场 240ms 加速离场。
@@ -417,6 +447,7 @@ private fun PlayerPanelCard(
                 ) + fadeOut(animationSpec = tween(PlayerPanelExitMs)),
                 modifier = Modifier
                     .align(if (landscape) Alignment.CenterEnd else Alignment.BottomCenter)
+                    .padding(bottom = animatedImeBottom)
                     .then(
                         if (landscape) {
                             Modifier
@@ -746,7 +777,12 @@ private fun PlayerPlaylistContent(
     query: String,
     onQueryChange: (String) -> Unit,
     locateTick: Int,
+    searchTick: Int,
+    onSearchCollapsed: () -> Unit = {},
 ) {
+    val searchFocusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     if (playlist.items.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
@@ -757,27 +793,39 @@ private fun PlayerPlaylistContent(
         }
         return
     }
-    // 取证用（用户 2026-11-08「播完还是显示未看」）：每行把「时长 / 进度 / 是否当前」打进运行日志，
-    // 面板打开与任一进度变化各打一轮 —— 判「是没记上」还是「记上了但没显示」。
-    val progressSignature = playlist.items.map { it.progressMs }
-    LaunchedEffect(playlist.items.size, progressSignature) {
-        playlist.items.forEachIndexed { index, item ->
-            RuntimeLog.log(
-                "prog:row i=$index dur=${item.durationMs} progress=${item.progressMs} " +
-                    "cur=${item.isCurrent} uri=${item.uri}",
-            )
-        }
-    }
+    // 整表 prog:row 日志已移除：它对全部行 forEachIndexed 打成百上千行，连同磁盘写入在播放列表面板造成可见卡顿
+    //（用户 2026-11-24 报卡顿；日志显示一次触发即打 215 行）。保留下方只打当前行 idx 的 prog:shown。
     // 取证（用户 2026-11-09「还是闪」）：上面那轮 `prog:row` 打的是队列里的记录值，
     // 判不出「当前行实际渲染成了什么」。这里把当前行真正用的文本也打一条，
     // 录屏里那一帧 `0:00/0:23` 才能与日志逐条对上。
     val shownIndex = playlist.items.indexOfFirst { it.isCurrent }
-    val shownText = playlist.items.getOrNull(shownIndex)
-        ?.let { playlistMetaText(item = it, currentPositionMs = currentPositionMs) }
-    LaunchedEffect(shownIndex, shownText) {
-        RuntimeLog.log("prog:shown idx=$shownIndex pos=$currentPositionMs text=$shownText")
+    // 只在「当前行」切换时打一条；不再随每 500ms 进度变化重复拼文本+写盘，减少播放列表重组（用户 2026-11-23 报卡顿）。
+    LaunchedEffect(shownIndex) {
+        if (com.guanlan.compare.BuildConfig.DEBUG && shownIndex >= 0) RuntimeLog.log("prog:shown idx=$shownIndex")
     }
     val listState = rememberLazyListState()
+    val searchHeight = with(LocalDensity.current) { 56.dp.toPx() }
+    val searchScope = rememberCoroutineScope()
+    val searchScrollConnection = remember(searchHeight) { PanelSearchScroll(false, searchHeight, searchScope) }
+    val searchFraction = searchScrollConnection.fraction
+    LaunchedEffect(searchOpen, searchTick) {
+        searchScrollConnection.setOpen(searchOpen)
+        if (searchOpen) {
+            withFrameNanos { }
+            if (searchScrollConnection.fraction == 1f && searchFocusRequester.requestFocus()) keyboard?.show()
+        }
+    }
+    var wasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(searchFraction > 0f) {
+        if (searchFraction > 0f) {
+            wasVisible = true
+        } else if (wasVisible) {
+            wasVisible = false
+            focusManager.clearFocus()
+            keyboard?.hide()
+            if (searchOpen) onSearchCollapsed()
+        }
+    }
     // 过滤只影响「看哪几行」，动作仍然拿**原始下标**：onSelect/onRemove/onMove 都落在播放器队列上
     val rows = remember(playlist.items, query) {
         if (query.isBlank()) {
@@ -804,27 +852,39 @@ private fun PlayerPlaylistContent(
     var dragOffset by remember { mutableStateOf(0f) }
     // 当前项竖条的颜色先取出来：`drawBehind` 的 lambda 是 DrawScope，不在组合作用域里
     val currentMarkerColor = MaterialTheme.colorScheme.primary
+    val density = LocalDensity.current
+    val rowHeightPx = with(density) { 56.dp.toPx() }
+    // 实测每行高度（拖拽落点按真实行高算，行高不一致时不至于错位）；仅布局期写、组合期不读。
     val rowHeights = remember { mutableStateMapOf<Int, Float>() }
     Column(Modifier.fillMaxSize()) {
-        if (searchOpen) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                placeholder = { Text("搜索片名", style = MaterialTheme.typography.bodyMedium) },
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Outlined.Close, contentDescription = "清空搜索", modifier = Modifier.size(18.dp))
-                        }
-                    }
-                },
-                modifier = Modifier
+        if (searchOpen || searchFraction > 0.001f) {
+            Box(
+                Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 6.dp)
-                    .testTag("播放列表搜索框"),
-            )
+                    .collapseWithSearchFraction(searchFraction)
+                    .height(56.dp),
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    shape = RoundedCornerShape(22.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                    ),
+                    placeholder = { Text("搜索片名", style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = { ClearPanelSearchButton(query) { onQueryChange("") } },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 2.dp)
+                        .focusRequester(searchFocusRequester)
+                        .testTag("播放列表搜索框"),
+                )
+            }
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             if (rows.isEmpty()) {
@@ -838,7 +898,7 @@ private fun PlayerPlaylistContent(
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize().testTag("playlist_list"),
+                    modifier = Modifier.fillMaxSize().nestedScroll(searchScrollConnection).testTag("playlist_list"),
                     // 右侧留出滚动条那 4dp + 4dp 空隙，行才不会压在条上
                     contentPadding = PaddingValues(start = 8.dp, end = 12.dp, top = 2.dp, bottom = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(PlaylistRowSpacing),
@@ -851,15 +911,16 @@ private fun PlayerPlaylistContent(
                         val dragging = draggingIndex == index
                         Box(
                             Modifier
-                                // 删除/重排时让整列自己滑过去、被删的那行淡出收拢，而不是瞬间塌掉
-                                .animateItem()
+                                // 删除/重排时让整列自己滑过去、被删的那行淡出收拢，而不是瞬间塌掉。
+                                // 关掉「行进入视口就淡入」：滚动时每滚进一行都播一次 fadeIn，是滑动卡顿的主因；
+                                // 保留 fadeOut（删行淡出）与 placement（重排让位）。
+                                .animateItem(fadeInSpec = null)
                                 .fillMaxWidth()
-                                // 被抬起的那一行浮在其它行之上，否则它会被下一行盖住半边
-                                .zIndex(if (dragging) 1f else 0f)
-                                .graphicsLayer { translationY = if (dragging) dragOffset else 0f }
                                 .onGloballyPositioned { coordinates ->
                                     rowHeights[index] = coordinates.size.height.toFloat()
                                 }
+                                // 只有被抬起的那一行才加渲染层/置顶，其余行走默认绘制（用户反馈播放列表滑动卡顿）
+                                .then(if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset } else Modifier)
                                 .clip(MaterialTheme.shapes.medium)
                                 .background(
                                     if (dragging) {
@@ -900,7 +961,7 @@ private fun PlayerPlaylistContent(
                                             draggingIndex = null
                                             dragOffset = 0f
                                             if (from != null) {
-                                                val heights = playlist.items.indices.map { rowHeights[it] ?: 0f }
+                                                val heights = playlist.items.indices.map { rowHeights[it] ?: rowHeightPx }
                                                 val target = playlistDropIndex(from, offset, heights)
                                                 if (target != from) playlist.onMove(from, target)
                                             }
@@ -987,29 +1048,33 @@ private fun PlayerPlaylistContent(
  */
 @Composable
 private fun PlaylistScrollRail(state: LazyListState, itemCount: Int, modifier: Modifier = Modifier) {
-    val information = state.layoutInfo
-    val visible = information.visibleItemsInfo.size
-    if (visible == 0 || itemCount <= visible) return
+    // 只在绘制期读滚动状态：组合期读 state.layoutInfo / firstVisibleItemIndex 会让滚动条随每一帧
+    // 滚动重组（播放列表滑动卡顿的每帧来源之一）。drawBehind 里的快照读只触发 invalidateDraw。
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+    val thumbColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
     BoxWithConstraints(modifier) {
-        val track = maxHeight
-        val thumb = (track * (visible.toFloat() / itemCount.toFloat())).coerceAtLeast(PlaylistScrollRailMinThumb)
-        val maxFirst = (itemCount - visible).coerceAtLeast(1).toFloat()
-        // `firstVisibleItemIndex` 在 `LazyListState` 上（`LazyListLayoutInfo` 只给可见项的下标偏移）
-        val progress = (state.firstVisibleItemIndex.toFloat() / maxFirst).coerceIn(0f, 1f)
         Box(
             Modifier
                 .fillMaxHeight()
                 .width(PlaylistScrollRailWidth)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
-        )
-        Box(
-            Modifier
-                .offset(y = (track - thumb) * progress)
-                .height(thumb)
-                .width(PlaylistScrollRailWidth)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)),
+                .drawBehind {
+                    val info = state.layoutInfo
+                    val visible = info.visibleItemsInfo.size
+                    if (visible == 0 || itemCount <= visible) return@drawBehind
+                    val trackPx = size.height
+                    val thumbPx = (trackPx * (visible.toFloat() / itemCount.toFloat()))
+                        .coerceAtLeast(PlaylistScrollRailMinThumb.toPx())
+                    val maxFirst = (itemCount - visible).coerceAtLeast(1).toFloat()
+                    val progress = (state.firstVisibleItemIndex.toFloat() / maxFirst).coerceIn(0f, 1f)
+                    val radius = androidx.compose.ui.geometry.CornerRadius(size.width / 2f)
+                    drawRoundRect(color = trackColor, size = size, cornerRadius = radius)
+                    drawRoundRect(
+                        color = thumbColor,
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, (trackPx - thumbPx) * progress),
+                        size = androidx.compose.ui.geometry.Size(size.width, thumbPx),
+                        cornerRadius = radius,
+                    )
+                },
         )
     }
 }

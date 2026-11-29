@@ -255,8 +255,15 @@ fun VideoCompareTheme(
         label = "colorScheme",
     )
 
+    // 主色调对底层背景着色（用户 2026-11-22 要求「明显一点」）：把 primary 以低比例混进
+    // background / surface，让整屏底色带上一点主色倾向。比例压得很低（5% / 4%），正文与对比度
+    // 不受影响（文字色不动），仍由 ThemeContrastTest / ThemeSurfaceVariantTest 兜底。
+    val tinted = colors.copy(
+        background = androidx.compose.ui.graphics.lerp(colors.background, colors.primary, 0.05f),
+        surface = androidx.compose.ui.graphics.lerp(colors.surface, colors.primary, 0.04f),
+    )
     MaterialTheme(
-        colorScheme = colors,
+        colorScheme = tinted,
         typography = AppTypography,
         shapes = AppShapes,
         content = content,

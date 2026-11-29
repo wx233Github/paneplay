@@ -33,7 +33,7 @@
 ## 沉浸、转向与表面
 
 - **系统栏藏起来后 `WindowInsets.systemBars` 的 bottom 恒为 0**，故底栏底部必须叠一层 `systemBars ∪ systemBarsIgnoringVisibility ∪ systemGestures ∪ displayCutout` 的 `only(WindowInsetsSides.Bottom)`（union 取各边最大、不叠高），横向仍只用 `systemBars ∪ displayCutout` 的 `only(Horizontal)`；否则全面屏手势条直接压在第二排按钮上（用户 2026-11-05 报「底部控件没有给出手机全面屏手势的间距」）。🚫 不要用 `navigationBarsPadding()` 顶替（同为零），也不要把 `systemGestures` 用到左右（会把整排内容横向挤进来）。
-- 进播放页 `setSystemBarsHidden(true)`、退出 `false`（`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`）。全仓**只有播放页**调它：对比页的「全屏播放」是铺满窗口的 `Dialog`，不隐藏系统栏，不算沉浸。
+- 单视频播放页仅在播放器实际播放（`Player.isPlaying`）时隐藏系统栏（`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`）；暂停、尚未开始、缓冲、播完或退出时恢复。系统栏不按方向分流。对比页的「全屏播放」不隐藏系统栏。
 - 转向按**视频比例**：竖屏视频 `ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT`、否则 `ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE`；**元数据未到手时一律不请求转向**（否则先按横屏请求、再改竖屏 = 用户看到转两次）。
 - 读不到比例时按横屏回落（主流视频是横的）。manifest 的 `configChanges` 含 `orientation|screenSize|screenLayout|smallestScreenSize`，故转向不重建 Activity。
 

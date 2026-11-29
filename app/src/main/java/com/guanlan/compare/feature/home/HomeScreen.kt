@@ -88,6 +88,8 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import com.guanlan.compare.ui.theme.ListRowSubtitleTextStyle
+import com.guanlan.compare.ui.theme.ListRowTitleTextStyle
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -863,7 +865,7 @@ fun HomeScreen(
                                             .background(MaterialTheme.colorScheme.background),
                                     ) {
                                         // 页头带子要盖到屏幕顶（玻璃通栏），状态栏那一截高度只有这里拿得到
-                                        val statusBarInset = insets.calculateTopPadding()
+                                        val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                                         // 「乙 滚动感知」：静止在顶部时页头没有带子，内容滚到它下面才淡入。
                                         // 滚动深度按 tab 记在 pager 外的稳定 map 里（tabTopBarScrollPx）：
                                         // 列表状态是 rememberSaveable，切回会还原滚动位置，深度也必须一起还原，
@@ -876,10 +878,18 @@ fun HomeScreen(
                                         } else {
                                             topBarScrollPx > 8f
                                         }
+                                        val barGlassMode =
+                                            if (tab == HomeTab.RECENT) ToolbarGlassMode.DEFAULT else topBarGlassMode
                                         val topBarSurfaceAlpha by animateFloatAsState(
                                             // 模态条（选择/搜索）画在同一条玻璃带上：模态期间
                                             // 带子必须常显，否则字浮在原始内容上、退出时又突然出现一次带子。
-                                            targetValue = if (bandScrolled || topBarMode != HomeTopBarMode.NORMAL) 1f else 0f,
+                                            targetValue = if (!barGlassMode.isGlass) {
+                                                1f
+                                            } else if (bandScrolled || topBarMode != HomeTopBarMode.NORMAL) {
+                                                1f
+                                            } else {
+                                                0f
+                                            },
                                             animationSpec = tween(TopBarContentFadeMs),
                                             label = "topBarSurfaceAlpha",
                                         )
@@ -893,7 +903,7 @@ fun HomeScreen(
                                                 }
                                             }
                                         }
-                                        val topBarBackdrop = rememberTopBarBackdrop(topBarGlassMode)
+                                        val topBarBackdrop = rememberTopBarBackdrop(barGlassMode)
                                         // 顶栏带子里换内容（标题 / 动作组）的规格：与「内容换场」共用同一组时长，
                                         // 不另抄一份；减动效时它们本身是 snap。
                                         val titleSwitchSpec = rememberContentSwitchSpec()
@@ -903,7 +913,7 @@ fun HomeScreen(
                                                 Modifier
                                                     .fillMaxSize()
                                                     .nestedScroll(topBarScrollConnection)
-                                                    .topBarGlassRecorder(topBarGlassMode, topBarBackdrop)
+                                                    .topBarGlassRecorder(barGlassMode, topBarBackdrop)
                                                     // 被采样的内容层必须自己不透明，模糊后的层才能压住下面的原文字。
                                                     // 页面底色原先画在外层 Column（录制层之外、不被采样），本层只剩透明底 +
                                                     // 缩略图/文字，模糊结果大半透明盖不住清晰文字 —— 用户报的
@@ -916,6 +926,8 @@ fun HomeScreen(
                                                     // 含状态栏：整窗画之后第一行要从玻璃带**下沿**开始，
                                                     // 不能钻到状态栏底下（那里现在压着玻璃）。
                                                     CompositionLocalProvider(
+                                                        // 冻结列表顶部让位为最终值（用户 2026-11-23 选 A）：从全屏播放返回时状态栏 inset 会动画重算
+                                                        // （实测 104dp→64dp），若直接跟着走列表会先下移再回弹；这里固定 64dp 不再随其跳变。
                                                         LocalTopBarInset provides (TopBarGlassHeight + statusBarInset),
                                                     ) {
                                                         when (tab) {
@@ -1758,7 +1770,7 @@ private fun RowScope.CapsuleBarItem(
         Spacer(Modifier.width(6.dp))
         Text(
             label,
-            style = MaterialTheme.typography.labelLarge,
+            style = com.guanlan.compare.ui.theme.ListRowTitleTextStyle,
             color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1868,7 +1880,7 @@ private fun SessionsStrip(
         ) {
             Text(
                 "对比会话",
-                style = MaterialTheme.typography.labelLarge,
+                style = com.guanlan.compare.ui.theme.ListRowTitleTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
@@ -1887,7 +1899,7 @@ private fun SessionsStrip(
         }
         Text(
             "播放记录",
-            style = MaterialTheme.typography.labelLarge,
+            style = com.guanlan.compare.ui.theme.ListRowTitleTextStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp),
         )
@@ -1921,14 +1933,14 @@ private fun SessionCard(session: ComparisonSession, onClick: () -> Unit) {
         )
             Text(
                 session.name,
-                style = MaterialTheme.typography.labelLarge,
+                style = com.guanlan.compare.ui.theme.ListRowTitleTextStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 // 时间口径与播放记录**同一套**（用户要求）：上来就写年月日读不出「多久以前」
                 "${session.activeVideoCount} 路 · ${relativePlayedAt(System.currentTimeMillis(), session.updatedAtMs)}",
-                style = MaterialTheme.typography.labelSmall,
+                style = com.guanlan.compare.ui.theme.ListRowSubtitleTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1957,7 +1969,7 @@ private fun SessionList(
         )
         return
     }
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
         items(sortedSessions.size, key = { sortedSessions[it].id }) { index ->
             val session = sortedSessions[index]
             Box(Modifier.animateItem()) {
@@ -2005,21 +2017,28 @@ private fun SessionListSheet(
     ) {
         // 采样层挂在列表上、带子画在它上面：列表从玻璃底下穿过去才有东西可糊。
         // 少了这一层，带子采样到的是一片空白 —— 用户报的「这页顶栏没有模糊」就是这个形态。
+        // （用户 2026-11-23：全部会话独立页顶栏需要模糊；它前一层的历史播放页不需要模糊，故只改本页。）
         val bandBackdrop = rememberTopBarBackdrop(topBarGlassMode)
         // 滚动门控：静止在顶部时不画玻璃带，滚下去才淡入。此前这一页未传 surfaceAlpha、
         // 默认常显，等于每帧都做一次离屏 + 模糊；这里与首页/设置补成同一套「乙 滚动感知」。
         val sessionListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
         val sessionTopBarAlpha by animateFloatAsState(
-            targetValue = if (sessionListState.canScrollBackward) 1f else 0f,
+            targetValue = if (!topBarGlassMode.isGlass) 1f else if (sessionListState.canScrollBackward) 1f else 0f,
             animationSpec = tween(TopBarContentFadeMs),
         )
         Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .topBarGlassRecorder(topBarGlassMode, bandBackdrop),
+                    // 录制层必须自带不透明底：玻璃采样的是「录制层里已画出的像素」，此处原先漏了背景，
+                    // 采样到的是透明空白 → 全部会话看着「没糊」（而历史播放页在首页录制层内、有底色，看着是糊的）。
+                    // 与首页那条带子 `HomeScreen` 的 `...topBarGlassRecorder(...).background(background)` 对齐。
+                    .topBarGlassRecorder(topBarGlassMode, bandBackdrop)
+                    .background(MaterialTheme.colorScheme.background),
             ) {
                 CompositionLocalProvider(
+                    // 冻结列表顶部让位为最终值（用户 2026-11-23 选 A）：从全屏播放返回时状态栏 inset 会动画重算
+                    // （实测 104dp→64dp），若直接跟着走列表会先下移再回弹；这里固定 64dp 不再随其跳变。
                     LocalTopBarInset provides (TopBarGlassHeight + statusBarInset),
                 ) {
                     SessionList(
@@ -2106,7 +2125,7 @@ private fun ProjectRow(
                     Text(
                         session.name,
                         // 行内强调位用 titleSmall（14sp/Medium），不给正文打 Bold
-                        style = MaterialTheme.typography.titleSmall,
+                        style = com.guanlan.compare.ui.theme.ListRowTitleTextStyle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -2115,7 +2134,7 @@ private fun ProjectRow(
                         // 直接显示 videoUris.size 会让删掉一路后项目页路数不变（用户报障）。
                         // 隐藏是临时态、不入档，故不计入。
                         "${session.activeVideoCount} 路 · ${session.markers.size} 个标记 · ${relativePlayedAt(System.currentTimeMillis(), session.updatedAtMs)}",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = com.guanlan.compare.ui.theme.ListRowSubtitleTextStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
