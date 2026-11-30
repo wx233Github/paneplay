@@ -74,20 +74,16 @@ jobs:
       - name: 装 SDK
         run: sdkmanager --install "$SDK_PLATFORM" "$SDK_BUILD_TOOLS"
 
-      # 缺 secret 就直接红：静默回退到 runner 的随机 debug key 会产出与本地包签名不同的 APK，
-      # 两边无法互相覆盖安装（这是已经踩过一次的坑）。
+      # 解密仓库里那份加密的签名材料（口令只有一个，clone 到新环境也能还原）。
+      # 缺 secret 直接红：静默回退到 runner 的随机 debug key 会产出与本机签名不同的 APK，两边无法互相覆盖安装。
       - name: 还原签名材料
         env:
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-          SIGNING_PASS: ${{ secrets.SIGNING_PASS }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: |
           set -euo pipefail
-          [ -n "$SIGNING_KEY" ] || { echo "缺少 secrets.SIGNING_KEY"; exit 1; }
-          mkdir -p keystore
-          printf '%s' "$SIGNING_KEY" | base64 -d > keystore/paneplay.jks
-          printf 'storeFile=keystore/paneplay.jks\nstorePassword=%s\nkeyAlias=paneplay\nkeyPassword=%s\n' \
-            "$SIGNING_PASS" "$SIGNING_PASS" > keystore.properties
-          keytool -list -v -keystore keystore/paneplay.jks -storepass "$SIGNING_PASS" | grep -E 'SHA256:'
+          [ -n "$KEYSTORE_PASS" ] || { echo "缺少 secrets.KEYSTORE_PASS"; exit 1; }
+          bash tools/unseal-keystore.sh
+          keytool -list -v -keystore keystore/paneplay.jks -storepass "$KEYSTORE_PASS" | grep -E 'SHA256:'
 
       - name: 出包
         id: build

@@ -23,5 +23,5 @@ ui-preview/
 .stitch/
 
 # 签名材料（本地与 CI 各自还原，不入库）
-keystore/
+keystore/*.jks
 keystore.properties
