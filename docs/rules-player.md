@@ -78,7 +78,7 @@
 ## 滤镜（单视频播放页）
 
 - **效果链只能挂在服务里**：播放页拿到的是 `MediaController`（`Player` 接口），而 `setVideoEffects` 是 **`ExoPlayer` 独有**的 API —— 界面侧没有可调用的对象。故界面只负责发参数，由 `PlaybackService` 把 `VideoFilterEffects.build(settings)` 挂到真播放器上。
-- **参数通路走自定义 `SessionCommand`**（动作名 `com.guanlan.compare.action.SET_VIDEO_FILTER`，**必须带包名**：裸名会与其它应用撞名，而撞名时系统只静默不投递）。选它而不是像 `decoderMode` 那样用静态字段，是因为滤镜要**播放中即时生效** —— 静态字段没有「变了」这个事件。自定义命令必须经 `onConnect` 的 `setAvailableSessionCommands` 声明（在 `DEFAULT_SESSION_COMMANDS` **之上**追加，整份替换会把默认会话命令砍掉）。
+- **参数通路走自定义 `SessionCommand`**（动作名 `com.paneplay.action.SET_VIDEO_FILTER`，**必须带包名**：裸名会与其它应用撞名，而撞名时系统只静默不投递）。选它而不是像 `decoderMode` 那样用静态字段，是因为滤镜要**播放中即时生效** —— 静态字段没有「变了」这个事件。自定义命令必须经 `onConnect` 的 `setAvailableSessionCommands` 声明（在 `DEFAULT_SESSION_COMMANDS` **之上**追加，整份替换会把默认会话命令砍掉）。
 - **`Brightness` / `Contrast` / `HslAdjustment.adjustSaturation` 收的都是增量，0 = 不变**（`isNoOp` 判据是「矩阵 == 单位阵」或 `x == 0`）。把倍率直传给 `Contrast` 会「对比拉到爆」且一路静默；直传给 `Brightness` 则在 >1 时 **`IllegalArgumentException: brightness value outside of range from -1f to 1f`**（用户一拖亮度滑杆就崩）。换算集中在 `VideoFilterEffects` 一处，全部传 `倍率 - 1`。门：`VideoFilterTest`（行为 + 源码判据）。
 - **非 SDR（HDR/DV）绝不能挂效果链**（真机实测：DV 接进 GL 合成后**颜色不对、甚至播不了**）。判定只有一处：`filterEffectsAllowed(settings, dynamicRange, videoFormat)` —— ①恒等不挂；②`dynamicRange` 非 SDR 不挂（`null`/`UNKNOWN` = 没读出来，放行，由第③层兜）；③服务侧按**当前**视频轨的 `ColorInfo.isTransferHdr` 复判（宿主那份范围可能没读到）。UI 置灰与命令行判定共用 `VideoDynamicRange?.allowsFilterEffects()`，**不许各写一份**。
 - **空表也会碰渲染路径**：`ExoPlayerImpl.setVideoEffects` 没有空表短路（直接 `sendRendererMessage`），`MediaCodecVideoRenderer.setVideoEffects` 也没有 `isEmpty` 早退 —— 所以服务侧「**没挂过就一个 API 都别调**」（`if (!allowed && !filterAttached) return`），「摘掉效果」只在确实挂过时才发空表。宿主发命令时必须把 `dynamicRange` 一起带过去（发命令时还没 `prepare`，服务侧拿不到 `videoFormat`）。
