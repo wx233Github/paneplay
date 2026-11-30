@@ -1,0 +1,112 @@
+name: CI
+
+# 两个 job：push 到 main 跑门；手动 dispatch 出包。
+# 本机只有 2 核 1.9G（见 docs/rules-build.md），全量出包在这里跑，省掉 OOM 赌博。
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: 构建变体（perf = 日常装、能追栈；release = R8 混淆瘦身）
+        type: choice
+        options: [perf, release]
+        default: perf
+      universal:
+        description: 出通用包（含全部 ABI，体积约 +38MB）
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event.inputs.variant || 'test' }}
+  cancel-in-progress: true
+
+env:
+  # 仓里是 768m（本机内存上限逼的），CI 机器不用那么抠。
+  # 用命令行 -D 覆盖：实测会以该值重启 daemon（本机验过）。
+  GRADLE_JVMARGS: -Xmx3g -Dfile.encoding=UTF-8
+  SDK_PLATFORM: platforms;android-37.0
+  SDK_BUILD_TOOLS: build-tools;36.0.0
+
+jobs:
+  test:
+    name: 单测 + 文档一致性
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+      - name: 装 SDK
+        run: sdkmanager --install "$SDK_PLATFORM" "$SDK_BUILD_TOOLS"
+      - name: 文档与代码一致性门（秒级，先跑）
+        run: bash tools/agents_doc_check.sh
+      - name: 全量单测
+        run: ./gradlew testDebugUnitTest -Dorg.gradle.jvmargs="$GRADLE_JVMARGS"
+      - name: 失败时上传测试报告
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: app/build/test-results
+          retention-days: 7
+
+  apk:
+    name: 出包
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+      - name: 装 SDK
+        run: sdkmanager --install "$SDK_PLATFORM" "$SDK_BUILD_TOOLS"
+
+      - name: 出包
+        id: build
+        env:
+          VARIANT: ${{ github.event.inputs.variant }}
+          UNIVERSAL: ${{ github.event.inputs.universal }}
+        run: |
+          set -euo pipefail
+          # 不传 targetAbi ⇒ 全 ABI + 通用包（见 app/build.gradle.kts 的 splits.abi）
+          ABI_ARG="-PtargetAbi=arm64-v8a"
+          if [ "$UNIVERSAL" = "true" ]; then ABI_ARG=""; fi
+          STAMP=$(date -u +'%m-%d %H:%M')
+          ./gradlew "assemble${VARIANT^}" $ABI_ARG -PbuildStamp="$STAMP" \
+            -Dorg.gradle.jvmargs="$GRADLE_JVMARGS"
+          # 不猜文件名，直接看产物
+          mapfile -t APKS < <(ls app/build/outputs/apk/"$VARIANT"/*.apk)
+          if [ "${#APKS[@]}" -ne 1 ]; then
+            echo "期望 1 个 APK，实际 ${#APKS[@]} 个：${APKS[*]}"; exit 1
+          fi
+          echo "apk=${APKS[0]}" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "${APKS[0]}")" >> "$GITHUB_OUTPUT"
+          echo "stamp=$STAMP" >> "$GITHUB_OUTPUT"
+
+      # 挂 Release 而不是 artifact：artifacts 存储只有 500MB、且要在网页解开 zip；
+      # Release 资产手机上点链接就能装。每次单独一个 tag，不覆盖历史包。
+      - name: 发布到 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APK: ${{ steps.build.outputs.apk }}
+          NAME: ${{ steps.build.outputs.name }}
+          STAMP: ${{ steps.build.outputs.stamp }}
+        run: |
+          set -euo pipefail
+          TAG="ci-$(date -u +%Y%m%d-%H%M)-$(basename "$NAME" .apk)-r${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" "$APK" \
+            --title "$TAG" \
+            --notes "构建时刻 UTC $STAMP · 提交 ${GITHUB_SHA:0:7} · $(basename "$NAME" .apk)（debug 证书签名，自用）"
