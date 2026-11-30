@@ -44,7 +44,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - uses: android-actions/setup-android@v3
+      # @v3 的默认 packages 里带 `tools`，该包已从 SDK 渠道下线（sdkmanager tools 直接 exit 1），v4 已改成只剩 platform-tools
+      - uses: android-actions/setup-android@v4
       - name: 装 SDK
         run: sdkmanager --install "$SDK_PLATFORM" "$SDK_BUILD_TOOLS"
       - name: 文档与代码一致性门（秒级，先跑）
@@ -70,7 +71,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - name: 装 SDK
         run: sdkmanager --install "$SDK_PLATFORM" "$SDK_BUILD_TOOLS"
 
