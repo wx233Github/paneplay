@@ -1,3 +1,4 @@
+import java.util.Properties
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -73,12 +74,30 @@ android {
         }
     }
 
+    // 签名材料：本地读根目录 keystore.properties（.gitignore 掉），CI 由 workflow 从 Secret 还原同名文件。
+    // 找不到就回退到机器自带的 debug key——那样本机与 CI 出的包签名不同、互不覆盖安装，
+    // 所以**要分发或要互装的包必须带这份文件**。
+    val signPropsFile = rootProject.file("keystore.properties")
+    val hasSigning = signPropsFile.exists()
+    if (hasSigning) {
+        val props = Properties().apply { signPropsFile.inputStream().use { load(it) } }
+        signingConfigs {
+            create("paneplay") {
+                storeFile = rootProject.file(props.getProperty("storeFile"))
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
+            }
+        }
+    }
+    val signing = if (hasSigning) signingConfigs.getByName("paneplay") else signingConfigs.getByName("debug")
+
     buildTypes {
         release {
             // Generate a locally installable, size-optimized preview build.
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signing
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -87,7 +106,7 @@ android {
         create("quick") {
             // Fast local/device iteration: keep debug symbols and skip R8/resource shrinking.
             initWith(getByName("debug"))
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signing
             matchingFallbacks += listOf("debug")
         }
         create("perf") {
@@ -98,7 +117,7 @@ android {
             initWith(getByName("release"))
             isMinifyEnabled = false
             isShrinkResources = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signing
             matchingFallbacks += listOf("release")
         }
     }

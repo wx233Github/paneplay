@@ -21,3 +21,7 @@ ui-preview/
 
 # Stitch 设计稿与生成产物（本地素材，不入库）
 .stitch/
+
+# 签名材料（本地与 CI 各自还原，不入库）
+keystore/
+keystore.properties
