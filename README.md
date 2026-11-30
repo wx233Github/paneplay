@@ -1,82 +1,59 @@
 # 观澜 VideoCompare
 
-Android 端的**多路视频同框同步观察**工具：把参考（REF）、超分、补帧（CMP）等多路视频放进同一逻辑时间轴并排播放，用真实播放表现判断画质与运动伪影。
+把参考片、超分片、补帧片放在**同一时刻**并排播放，用眼睛判断效果好坏。
 
-包名 `com.guanlan.compare` · 版本 `0.1.0` · minSdk 29（Android 10 起）· 自用工具，不上架商店。
+这是给自己用的 Android 工具：超分和补帧算法的效果，跑分答不了「人眼看不看得出来」。真要看的是细节变锐还是变糊、快速运动有没有拖影和振铃、帧率是不是真的上去了。要判断这些，只能把片子对齐、同框、逐帧看。
 
-## 做什么
+## 主要能力
 
-- 多路同框同步播放，拖进度、变速、逐帧对齐都以**同一逻辑时间轴**为准。
-- 暂停帧检查：并排对比、差异图、热力图，用来定位某一帧的具体差异。
-- 观察证据导出：把结论连同时间点、帧、参数一起留存，不靠记忆复述。
-- 视频库：本地扫描（含隐藏目录）、缩略图、多选导入、收藏与历史。
+**多路同框**　最多 4 路并排，常见用法是 2 路（参考 + 一路待评）。每路的角色点标签改：参考、超分、补帧、独立，不按路数固定分配。
 
-## 明确不做
+**同一时间轴**　拖进度、变速、逐帧步进，各路始终停在同一个时刻。某一路卡住或解码失败会被降级单独处理，不拖累其它路继续播。
 
-整段 PSNR/SSIM、质量曲线、VMAF、网络视频、服务器侧分析、HTML/PDF 报告、自动异常判定。这个工具的判断来自人眼看真实播放，不来自跑分。
+**像素检视**　暂停到某一帧后进入，五种看法：并排、闪烁、叠加、差异图、热力图。闪烁的间隔可调，两帧尺寸不一致时按各自画幅摆放、逐像素对齐。
 
-## 安装
+**播放遥测**　实际帧率、掉帧跳帧、缓冲、漂移与纠偏状态。看的是真实播放表现，不是理论值。
 
-到 [Releases](../../releases) 下载最新一轮的 `app-arm64-v8a-perf.apk`，手机浏览器点开即可安装（仓库私有，需要已登录 GitHub）。
+**视频信息**　编解码器、分辨率、帧率、色彩标记（HDR10 / HLG / 杜比视界）。
 
-包用 **debug 证书**签名，只够自用：换签名要卸载重装，也无法通过应用商店分发。
+**保存观察证据**　把当前帧、差异图和结论导出成一张复合 PNG，图头写清有没有被重采样——这是以后回看时判断「这张图能不能当像素证据」的唯一依据。
+
+**视频库**　扫描本机视频（含隐藏文件与目录）、缩略图、多选导入、收藏夹。
+
+**会话**　导入哪些片子、各自的偏移、角色、速度、标记都存本地，不复制原视频。文件挪了位置可以重新定位。
+
+**播放页手势**　长按快进、上下滑动调亮度和音量、双击、双指缩放。
+
+## 不做什么
+
+整段 PSNR/SSIM、质量曲线、VMAF、网络视频、服务器侧分析、HTML/PDF 报告、自动异常判定。判断权留给人眼。
+
+## 现在什么状态
+
+版本 `0.1.0`，自用工具，不上架商店，包用 debug 证书签名。已知限制两条：杜比视界视频的缩略图抓帧受限；部分 MPEG-TS 流的轨道信息读不全。
+
+不声明 `INTERNET` 权限——不联网、不上传、没有分析后端。想让它看见隐藏目录里的视频，需要手动在系统设置里给「所有文件访问」权限。
+
+## 装
+
+到 [Releases](../../releases) 下载 `app-arm64-v8a-perf.apk`，手机上点开安装（仓库私有，需已登录 GitHub）。
 
 ## 构建
 
-需要一个 Android SDK（`local.properties` 或 `ANDROID_HOME` 指向它）和 JDK 17。
+需要 JDK 17 和 Android SDK。
 
 ```bash
-# 日常：非 debuggable（AOT + baseline profile）+ 不混淆，性能和栈都可信
-./gradlew assemblePerf -PtargetAbi=arm64-v8a
-
-# 仅在需要 debuggable 时用（JDWP / adb run-as）；性能读数失真，不能据此判卡顿
-./gradlew assembleQuick -PtargetAbi=arm64-v8a
-
-# 分发：R8 混淆 + 资源收缩，体积小，但崩溃栈要配合 mapping.txt 才读得懂
-./gradlew assembleRelease -PtargetAbi=arm64-v8a
-
-# 单元测试（全量）
-./gradlew testDebugUnitTest
+./gradlew assemblePerf -PtargetAbi=arm64-v8a    # 日常装机：非 debuggable、不混淆，性能与栈都可信
+./gradlew assembleRelease -PtargetAbi=arm64-v8a # 分包分发：R8 混淆瘦身
+./gradlew testDebugUnitTest                     # 单元测试
 ```
 
-产物在 `app/build/outputs/apk/{perf,quick,release}/`。`targetAbi` 可换成 `armeabi-v7a`/`x86`/`x86_64`；不传则同时出全部 ABI 的包加一个通用包。
+产物在 `app/build/outputs/apk/{perf,release}/`。不传 `targetAbi` 会出全部 ABI 加一个通用包。
 
-| 变体 | debuggable | R8 | 用途 |
-|---|---|---|---|
-| `perf` | 否 | 关 | **日常装机**、性能验证、看崩溃栈 |
-| `release` | 否 | 开 | 分发 |
-| `quick` | 是 | 关 | 需要挂调试器时 |
+`.github/workflows/ci.yml`：push 到 main 跑文档门与全量单测；手动 dispatch 出包并挂到 Releases。
 
-## 持续集成
+## 其他
 
-`.github/workflows/ci.yml` 两个 job：
+依赖 Media3 ExoPlayer（每路一个播放器）、Compose Material 3、FFmpeg 扩展渲染器（硬解拒绝时软解兜底、ASS 字幕）、MediaInfo（读容器与抽帧），版本见 `gradle/libs.versions.toml`。其中 `nextlib-media3ext`、`nextlib-mediainfo` 是 GPL-3.0，随 APK 一同分发。
 
-- **push 到 main** → 跑文档与代码一致性检查（`tools/agents_doc_check.sh`）＋ 全量单元测试。
-- **手动 dispatch** → 出包并挂到 Releases（可选 `perf`/`release`、单 ABI/通用包），产物带构建时刻与提交号。
-
-## 权限与隐私
-
-不声明 `INTERNET`：这个应用不联网、不上传、没有分析后端。除媒体读取与后台播放所需之外，唯一的宽权限是 `MANAGE_EXTERNAL_STORAGE`——隐藏目录里的视频在 MediaStore 查询里看不到，只能直接遍历文件系统（`media/library/AllFilesAccess.kt`），入口在系统设置的「所有文件访问」页。
-
-## 依赖与许可
-
-Kotlin + Jetpack Compose（Material 3）· Media3 ExoPlayer（每路一个播放器）· FFmpeg 扩展渲染器（硬解拒绝时的软解兜底、ASS 字幕）· MediaInfo（读取容器与抽帧）。版本唯一真源是 `gradle/libs.versions.toml`。
-
-本仓库目前没有 LICENSE 文件。注意 `nextlib-media3ext` 与 `nextlib-mediainfo` 是 **GPL-3.0**，随 APK 一起分发，对外发之前需要把许可义务想清楚。
-
-## 已知限制
-
-- 杜比视界视频的缩略图抓帧受限。
-- 部分 MPEG-TS 流（PMT 中没有 `0xB0` 描述符）读取不完整。
-
-## 文档
-
-| 文件 | 内容 |
-|---|---|
-| `AGENTS.md` | 协作规格：约束、禁令、构建与验证要求 |
-| `docs/rules-playback.md` | 播放与同步、检查页与证据、缓冲与性能 |
-| `docs/rules-player.md` | 播放器页、手势、画中画与后台播放 |
-| `docs/rules-ui.md` | 页面结构、设计方向、尺寸与字体、组件约束 |
-| `docs/rules-build.md` | 构建变体与环境约束、出包与交付判据 |
-| `docs/rules-diagnostics.md` | 日志、崩溃报告、取证流程 |
-| `docs/design-log.md` · `docs/perf-history.md` | 设计取舍的历史、性能调查记录 |
+开发者约束与验证要求见 `AGENTS.md` 与 `docs/rules-*.md`。
