@@ -82,7 +82,7 @@ Android 端**多路视频同框同步观察**工具「PanePlay」：把参考（
 
 产物在 `app/build/outputs/apk/{perf,quick,release}/`，文件名 `app-arm64-v8a-<变体>.apk`。`targetAbi` 可换 `armeabi-v7a`/`x86`/`x86_64`；不传则全部 ABI + 通用包，仅用于最终分发。
 
-> **明细已下沉** → `docs/rules-build.md`（构建变体表与四条判据 · 环境与前置约束：SDK、内存与并发、真机交付回路）。**构建、出包、真机交付前必读**。
+> **明细已下沉** → `docs/rules-build.md`（构建变体表与四条判据 · 签名与密钥 · 环境与前置约束：SDK、内存与并发、真机交付回路）。**构建、出包、真机交付前必读**。
 
 ## 6. 测试与验证
 

@@ -88,3 +88,10 @@ Rotation
 mergeDexPerf
 MemoryMax	# systemd-run 的 cgroup 内存上限属性名（交付构建隔离）
 mergeExtDexPerf	# AGP 的 D8 合并任务名（交付构建报错时用它定位）
+
+# —— 签名材料（keystore.properties 的键名与 CI Secret 名，不在 app/src 里）——
+storeFile
+storePassword
+keyAlias
+keyPassword
+KEYSTORE_PASS

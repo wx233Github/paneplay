@@ -17,6 +17,16 @@
 - **交付轮**必须 `--rerun-tasks` 全量重建，再按上一条验证产物真含新代码（增量缓存可能跳过重编译产出旧包）。**中间轮次出包用增量即可**（只为自检/取证，不交用户），只有「要给用户装的那一轮」才全量。
 - **验证按交付节点集中执行**（全局 §6）：改源码门时只跑该门（`--tests "*Wiring*"` 实测 3s），全量单测（实测 ~1 分钟，13 个 Robolectric 类占大头）与多档出图只在收尾轮做；反向实验**合并成一次调用**（多道门用多个 `--tests` 一并跑），禁止一道门一次 gradle。
 
+### 签名与密钥
+
+- **三个变体共用一把钥匙**：`app/build.gradle.kts` 读仓库根 `keystore.properties`（`storeFile`/`storePassword`/`keyAlias`/`keyPassword`），`perf`/`quick`/`release` 均签它；文件不存在时静默回退到机器自带的 debug key。
+- **回退 debug key 的后果**：本机包与 CI 包变成两个不同签名 → **互不能覆盖安装，只能卸载重装（丟会话与设置）**。已踩过一次，故 CI 缺 secret 必须硬失败，不得静默回退。
+- **明文钥匙不入库**：`keystore/*.jks` 与 `keystore.properties` 在 `.gitignore`；仓库里只放 `keystore/paneplay.jks.enc`（AES-256-CBC、pbkdf2 20 万轮）。🚫 不得提交明文 jks 或将口令写进任何入库文件。
+- **新环境（或 CI）还原**：`KEYSTORE_PASS=<口令> bash tools/unseal-keystore.sh` → 解出 `keystore/paneplay.jks` 与 `keystore.properties`。CI 跑同一脚本，口令来自 Secret `KEYSTORE_PASS`。
+- **口令保管**：GitHub Secret 不可读回，**不能当备份**；口令只存密码库。忘记口令不必轮换钥匙（明文钥匙与脚本可重新加密）。
+- **指纹**：`apksigner verify --print-certs <apk>` 或 `keytool -list -v -keystore keystore/paneplay.jks`，当前 SHA-256 `AD:D8:58:41:14:D7:1D:EA:F7:43:73:2A:87:25:24:99:BC:34:92:91:11:5A:2B:B3:82:2D:D2:43:A2:84:ED:F5`。CI 出包后对一下这串，确认两边同钥匙。
+- **轮换钥匙等于换应用身份**：已装包必须卸载重装，旧数据不迁移。非必要不换。
+
 ### 环境与前置约束
 
 - **无 Lint / 格式检查命令**：本仓未接 ktlint/detekt/spotless，唯一自动检查是 `tools/agents_doc_check.sh`（文档-代码一致性）。
