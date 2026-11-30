@@ -13,11 +13,11 @@ val targetAbi = providers.gradleProperty("targetAbi").orNull
 val selectedAbis = targetAbi?.let { listOf(it) } ?: allAbis
 
 android {
-    namespace = "com.guanlan.compare"
+    namespace = "com.paneplay"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.guanlan.compare"
+        applicationId = "com.paneplay"
         minSdk = 29
         targetSdk = 35
         versionCode = 1

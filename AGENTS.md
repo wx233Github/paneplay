@@ -9,7 +9,7 @@
 
 **项目用途**
 
-Android 端**多路视频同框同步观察**工具「观澜」：把参考（REF）、超分、补帧（CMP）等多路视频放在同一逻辑时间轴并排播放，用真实播放表现做主观画质与运动伪影判断。**明确不做**：整段 PSNR/SSIM、质量曲线、VMAF、网络视频、服务器分析、HTML/PDF 报告、自动异常判定。
+Android 端**多路视频同框同步观察**工具「PanePlay」：把参考（REF）、超分、补帧（CMP）等多路视频放在同一逻辑时间轴并排播放，用真实播放表现做主观画质与运动伪影判断。**明确不做**：整段 PSNR/SSIM、质量曲线、VMAF、网络视频、服务器分析、HTML/PDF 报告、自动异常判定。
 
 **技术栈**
 
@@ -30,7 +30,7 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 | `media/` `selection/` `navigation/` `ui/` | 容器 MIME/元数据/缩略图、多选导入、导航、主题与共用 UI 原语 |
 | `diagnostics/` `export/` `feedback/` | 崩溃报告、观察证据导出、UI 反馈 |
 
-完整包清单见 `app/src/main/java/com/guanlan/compare/`；测试在 `app/src/test`、`app/src/testDebug`。
+完整包清单见 `app/src/main/java/com/paneplay/`；测试在 `app/src/test`、`app/src/testDebug`。
 
 ## 3. 开发约束
 
@@ -105,7 +105,7 @@ Android 端**多路视频同框同步观察**工具「观澜」：把参考（RE
 - **Compose Material 3**：版本见 §1 表格与 `gradle/libs.versions.toml`，不重复。
 - **Media3**（`media3-exoplayer` / `media3-ui` / `media3-session` / `media3-inspector-frame`）：软硬解机制与 `DecoderMode` 见 §3「播放与同步 → 解码方式」。
 - **测试依赖**：JUnit + Robolectric + Roborazzi + `androidx.compose.ui:ui-test-junit4`（详见 §6）。
-- **权限与服务**：manifest 声明 7 条 `uses-permission`（`READ_MEDIA_VIDEO`、`READ_MEDIA_VISUAL_USER_SELECTED`、`READ_EXTERNAL_STORAGE`（`maxSdkVersion=32`）、`MANAGE_EXTERNAL_STORAGE`、`POST_NOTIFICATIONS`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`），另把 `ACCESS_NETWORK_STATE` 以 `tools:node="remove"` 显式移除；`WAKE_LOCK` **不由本文件声明、而是 media3-session 合并带入**（后台播放 `setWakeMode(C.WAKE_MODE_LOCAL)` 需要它，刻意保留）—— 故 APK 的合并清单为 9 条 = 这 7 条 + media3-session 的 `WAKE_LOCK` + androidx 自动生成的 `com.guanlan.compare.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`（自授权、无新增能力，源码里 0 处声明）；服务两个 —— `PlaybackService`（`foregroundServiceType="mediaPlayback"`、`exported=false`）与 `ThumbnailService`（`process=":thumb"`）。**无 INTERNET 权限**：不联网、不上传、无分析后端（见 §1「明确不做」）仍成立。
+- **权限与服务**：manifest 声明 7 条 `uses-permission`（`READ_MEDIA_VIDEO`、`READ_MEDIA_VISUAL_USER_SELECTED`、`READ_EXTERNAL_STORAGE`（`maxSdkVersion=32`）、`MANAGE_EXTERNAL_STORAGE`、`POST_NOTIFICATIONS`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`），另把 `ACCESS_NETWORK_STATE` 以 `tools:node="remove"` 显式移除；`WAKE_LOCK` **不由本文件声明、而是 media3-session 合并带入**（后台播放 `setWakeMode(C.WAKE_MODE_LOCAL)` 需要它，刻意保留）—— 故 APK 的合并清单为 9 条 = 这 7 条 + media3-session 的 `WAKE_LOCK` + androidx 自动生成的 `com.paneplay.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`（自授权、无新增能力，源码里 0 处声明）；服务两个 —— `PlaybackService`（`foregroundServiceType="mediaPlayback"`、`exported=false`）与 `ThumbnailService`（`process=":thumb"`）。**无 INTERNET 权限**：不联网、不上传、无分析后端（见 §1「明确不做」）仍成立。
 - **文档来源**：Android 官方 Compose Material 3 文档为基线；产品语义档案在 MindOS `🚀 项目/产品/VideoCompare/`。
 
 ## 8. 项目特有工作流

@@ -79,7 +79,7 @@ while IFS='|' read -r label docpat file codepat; do
     [ -z "${label// }" ] && continue
     case "$label" in \#*) continue ;; esac
     grep -qE "$docpat" "${DOCS[@]}" || bad "常量[$label]：文档里找不到「$docpat」"
-    grep -qE "$codepat" "app/src/main/java/com/guanlan/compare/$file" \
+    grep -qE "$codepat" "app/src/main/java/com/paneplay/$file" \
         || bad "常量[$label]：$file 里找不到「$codepat」"
     ok
 done <<'TABLE'
