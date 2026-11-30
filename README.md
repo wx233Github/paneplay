@@ -40,6 +40,8 @@ Android 端的**多路视频同框同步观察**工具，用真实播放表现�
 
 产物在 `app/build/outputs/apk/{perf,release}/`。不传 `targetAbi` 会出全部 ABI 加一个通用包。
 
+**签名**：需要在仓库根目录放一份 `keystore.properties`（`storeFile` / `storePassword` / `keyAlias` / `keyPassword`），三个变体都签它。没有这份文件时会回退到机器自带的 debug key——那样本地包和 CI 出的包签名不同、互不覆盖安装。CI 从仓库 Secret 还原这份材料。
+
 CI 见 `.github/workflows/ci.yml`：push 到 main 跑文档一致性与全量单测；手动 dispatch 出包并挂到 Releases。
 
 ## ⚠️ 已知限制
