@@ -1,4 +1,7 @@
-# 🎬 观澜 VideoCompare
+# 🎬 PanePlay
+
+[![CI](https://github.com/wx233Github/paneplay/actions/workflows/ci.yml/badge.svg)](https://github.com/wx233Github/paneplay/actions/workflows/ci.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 
 Android 端的**多路视频同框同步观察**工具，用真实播放表现判断超分、补帧的效果。
 
@@ -15,7 +18,7 @@ Android 端的**多路视频同框同步观察**工具，用真实播放表现�
 - 观察证据导出成复合 PNG，图头标注是否被重采样
 - 播放遥测：实际帧率、掉帧跳帧、缓冲、漂移与纠偏状态
 - 视频库扫描本机（含隐藏目录）、缩略图、多选导入、收藏夹
-- 会话本地保存：偏移、角色、速度、标记，不复制原文件，文件移位可重新定位
+- 会话持久化：偏移、角色、速度、标记，不复制原文件，文件移位可重新定位
 - 播放页手势：长按快进、上下滑动调亮度与音量、双击、双指缩放
 - 不声明 `INTERNET` 权限，不联网、不上传
 
@@ -23,9 +26,7 @@ Android 端的**多路视频同框同步观察**工具，用真实播放表现�
 
 ## 📥 下载
 
-到 [Releases](../../releases) 下 `app-arm64-v8a-perf.apk`，点开安装。仓库私有，手机浏览器需先登录 GitHub。
-
-包用 debug 证书签名，只够自用；换签名要卸载重装。
+到 [Releases](../../releases) 下 `app-arm64-v8a-perf.apk`，点开安装。包用 debug 证书签名，换签名要卸载重装。
 
 ## 🔨 构建
 
@@ -34,7 +35,7 @@ Android 端的**多路视频同框同步观察**工具，用真实播放表现�
 ```bash
 ./gradlew assemblePerf -PtargetAbi=arm64-v8a    # 日常装机：非 debuggable、不混淆，性能读数与崩溃栈都可用
 ./gradlew assembleRelease -PtargetAbi=arm64-v8a # 分发：R8 混淆瘦身，栈要配 mapping.txt 才读得懂
-./gradlew testDebugUnitTest                     # 单元测试
+./gradlew testDebugUnitTest                     # 单元测试（1582 项）
 ```
 
 产物在 `app/build/outputs/apk/{perf,release}/`。不传 `targetAbi` 会出全部 ABI 加一个通用包。
