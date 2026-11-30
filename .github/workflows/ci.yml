@@ -1,7 +1,6 @@
 name: CI
 
 # 两个 job：push 到 main 跑门；手动 dispatch 出包。
-# 本机只有 2 核 1.9G（见 docs/rules-build.md），全量出包在这里跑，省掉 OOM 赌博。
 
 on:
   push:
