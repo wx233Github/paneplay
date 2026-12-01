@@ -26,7 +26,7 @@ Android 端的**多路视频同框同步观察**工具，用真实播放表现�
 
 ## 📥 下载
 
-到 [Releases](../../releases) 下 `app-arm64-v8a-perf.apk`，点开安装。包用 debug 证书签名，换签名要卸载重装。
+到 [Releases](../../releases) 下 `app-arm64-v8a-perf.apk`，点开安装。包用 debug 证书签名，换签名要卸载重装。每次出包一个 Release，只保留最近 3 个，更早的连同 tag 自动删掉。
 
 ## 🔨 构建
 
