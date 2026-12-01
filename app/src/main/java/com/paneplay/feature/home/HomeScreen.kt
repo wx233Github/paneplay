@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Compare
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
@@ -1837,6 +1838,7 @@ private fun HistoryTab(
                 sessions = sessions,
                 onRestore = onRestoreRecentSession,
                 onOpenAll = onOpenAll,
+                onGoToLibrary = onGoToLibrary,
             )
             HistoryVideoList(
                 videos = recentVideos,
@@ -1873,6 +1875,8 @@ private fun SessionsStrip(
     sessions: List<ComparisonSession>,
     onRestore: (ComparisonSession) -> Unit,
     onOpenAll: () -> Unit,
+    /** 空态的「去视频库挑两路」：切到「视频」tab（宿主提供）。 */
+    onGoToLibrary: () -> Unit,
 ) {
     // 空表**不提前返回**：没有「全部」入口的话，会话空态提示就永远到不了
     //（门 emptySessionSectionDrawsItsOwnHint 走的就是「点全部 → 看到还没有对比会话」这条路）。
@@ -1894,13 +1898,26 @@ private fun SessionsStrip(
             //（真机图）；文字链接永远可见，空表时也在（会话空态才有入口可到）。
             TextButton(onClick = onOpenAll) { Text("全部") }
         }
-        androidx.compose.foundation.lazy.LazyRow(
-            contentPadding = PaddingValues(horizontal = LibraryContentHorizontalPadding),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(sessions.size.coerceAtMost(MaxStripSessions)) { index ->
-                val session = sessions[index]
-                SessionCard(session = session, onClick = { onRestore(session) })
+        // 空表时这一段原来是**什么都不画**：只剩「对比会话 / 全部」两个标题，下面直接接
+        // 「播放记录」，读起来像漏了一块内容（用户 2026-12-01 报）。给一个紧凑空态。
+        if (sessions.isEmpty()) {
+            EmptyStateHint(
+                title = "还没有对比会话",
+                subtitle = "在「视频」里长按选中 2~4 路，点开始就建立一次对比",
+                icon = Icons.Outlined.Compare,
+                actionLabel = "去视频库挑两路",
+                onAction = onGoToLibrary,
+                compact = true,
+            )
+        } else {
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = LibraryContentHorizontalPadding),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(sessions.size.coerceAtMost(MaxStripSessions)) { index ->
+                    val session = sessions[index]
+                    SessionCard(session = session, onClick = { onRestore(session) })
+                }
             }
         }
         Text(

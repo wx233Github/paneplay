@@ -921,7 +921,9 @@ class HomeShellTest {
         composeRule.onNodeWithText("全部").performClick()
         composeRule.waitForIdle()
 
-        assertEquals("会话栏空表也要有空态", 1, visibleTextCount("还没有对比会话"))
+        // 2 处：历史页「对比会话」横条下的紧凑空态 + 这一页自己的空态（覆盖页开着时底页仍在组合里）。
+        // 旧断言是 1：那时横条空表什么都不画，只有这一页有空态。
+        assertEquals("会话栏空表也要有空态（横条与全部会话页各一处）", 2, visibleTextCount("还没有对比会话"))
     }
 
     @Test
