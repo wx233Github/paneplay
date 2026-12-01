@@ -63,7 +63,7 @@
 
 - **C1 仪器化**：`HomeScreen.kt` 的 `switchTab` 记 `nanoTime`，在目标页首次布局（`Modifier.onGloballyPositioned` 一次）打 `glass:tab=… switchMs=…`；同时把「首次组合成本」与「中断」分开：日志带上 `retargeted=`（`destination` 是否在动画中变化）。
 - **C2 若为首次组合成本**：预热目标页（复用 `HomeScreen.kt:718-723` 设置页那套 `Box(size(0.dp))` + `SideEffect` 手法），让两次一样快。
-- **C3 若为中断跳变**：按既定修法换**连续索引 + `Animatable`**（`pageIndex.animateTo(target.ordinal)`，绘制在 `(i - index) * width`，只画相邻两页），`snapForDestination` 降级为「只决定是否 snap」。代价清单：`SaveableStateHolder` 逐页、`clipToBounds` 两层不透明底、减动效 `snap()`、`HomeShellWiringTest` 里 `label = "homeTabContent"` 一类的断言要重写。
+- **C3 若为中断跳变**：按既定修法换**连续索引 + `Animatable`**（`pageIndex.animateTo(target.ordinal)`，绘制在 `(i - index) * width`，只画相邻两页），`snapForDestination` 降级为「只决定是否 snap」。代价清单：`SaveableStateHolder` 逐页、`clipToBounds` 两层不透明底、减动效 `snap()`、`HomeShellWiringMotionTest` 里 `label = "homeTabContent"` 一类的断言要重写。
 - **区分设计路径**：`switchTab` 里 `wasOverlayOpen`（从「全部会话/收藏路径」回来）本来就是 `snap`，用户报的「第二次更快」若落在这条路上属设计行为，C1 的日志要能区分。
 
 ## D. 选择态底栏闪：先摘掉 chip 的选中色动画

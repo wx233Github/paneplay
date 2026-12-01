@@ -17,10 +17,10 @@
 
 | 类型 | 判据 | 数量 | 代表 |
 |---|---|---|---|
-| 重扫描门 | 读源码次数 ≥ 3，断言基本都落在源码字符串上 | 15 | `HomeShellWiringTest`(80 次/83 用例)、`PlayerWiringTest`(23/31)、`SettingsOverlayWiringTest`(22/20) |
+| 重扫描门 | 读源码次数 ≥ 3，断言基本都落在源码字符串上 | 15 | 原「首页接线条」(80 次/83 用例，已拆)、`PlayerWiringTest`(23/31)、`SettingsOverlayWiringTest`(22/20) |
 | 轻扫描门 | 逻辑测试为主，只带一条「接线还在吗」的断言 | 33 | `LibraryUiPreferencesTest`(1 次/9 用例)、`VideoLibraryQueryTest`(5/26) |
 
-结论先给：**该砍的不是数量，是重扫描门的集中度**——`HomeShellWiringTest` 一个文件 83 个用例、80 次读源码，是维护成本的最大单点；其余轻扫描门成本极低，删了反而丢保险。
+结论先给：**该砍的不是数量，是重扫描门的集中度**——原「首页接线条」 一个文件 83 个用例、80 次读源码，是维护成本的最大单点；其余轻扫描门成本极低，删了反而丢保险。
 
 ## 二、按档位分类
 
@@ -28,7 +28,7 @@
 
 | 门 | 用例 | 守什么 |
 |---|---|---|
-| `HomeShellWiringTest` | 83 | 页面过渡、返回互斥、构建时刻来源、会话删除口径等十余条契约 |
+| `HomeShellWiringSupport` | 83 | 页面过渡、返回互斥、构建时刻来源、会话删除口径等十余条契约 |
 | `PlayerWiringTest` | 31 | 效果链必须挂在服务里的播放器、命令名带包名 |
 | `SettingsOverlayWiringTest` | 20 | 进入动画起点只允许一处实现、`appDestination` 与动画同拍 |
 | `ThumbnailCpuPathForbiddenTest` | 20 | 禁止 `ImageReader`（厂商 10bit 缓冲 CPU 映射不可访问） |
@@ -98,11 +98,19 @@
 | 人工核是否空转 | 3 个（已核，均不空转） | `MmrFrameRequiresMetadataTest`、`DurationBackfillTest`、`VideoInfoDetailTest` |
 | **本次删除** | **0 个** | 没有一个能证明「已被别的门完全覆盖」——删任何一枚都是净损失 |
 
-## 四、重扫描门的收敛（后续单独做）
+## 四、重扫描门的收敛（已完成，2026-12-01）
 
-`HomeShellWiringTest` 83 个用例混了十几条互不相关的契约（页面过渡、返回互斥、构建时刻、会话删除、空态计数、导航收敛…）。它的问题是**改任何相邻代码都要动这一个巨型文件**，而不是用例过多。
+原单文件 83 个用例 / 80 次读源码，已按主题拆成 5 个类，判据一条未改：
 
-建议按主题拆成 4~5 个文件（过渡与返回、设置与覆盖页、构建与版本、会话与删除、库与列表），判据一条不动。拆之前先确认：拆完后每个文件的读源码次数 ≤ 10，否则只是把巨型文件复制了一份。
+| 新类 | 用例 | 覆盖 |
+|---|---|---|
+| `HomeShellWiringBarTest` | 20 | 底栏档位、预留、胶囊、提示条抬升与换场 |
+| `HomeShellWiringMotionTest` | 20 | tab 横移、淡切、顶栏随页滑、层级页进场 |
+| `HomeShellWiringLibraryTest` | 14 | 持久化、查询、缩略图、行点击判定、刷新与高亮 |
+| `HomeShellWiringSettingsTest` | 17 | 设置页、面板、菜单、关于与版本行 |
+| `HomeShellWiringSessionsTest` | 12 | 会话、历史、收藏与文件夹下钻 |
+
+7 个被扫源文件读一次即缓存，放在公共底座 `HomeShellWiringSupport`（`protected val`）。验证：拆分前后用例数 83 = 83，全部分主题类跑绿；文档里 13 处 `旧类名.方法` 引用同步改成新类名。
 
 ## 五、不做的
 
