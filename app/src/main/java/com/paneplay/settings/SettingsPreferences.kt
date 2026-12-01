@@ -35,7 +35,8 @@ internal class SettingsPreferences(private val prefs: SharedPreferences) {
      * 是否记住用户手动选择的屏幕方向（用户 2026-11-22 要求做成可关开关）。
      * 关闭时：改方向只临时生效、不落盘，重启按默认（跟随设备）。
      */
-    fun rememberOrientation(): Boolean = prefs.getBoolean(K_REMEMBER_ORIENTATION, true)
+    // 默认关（用户 2026-12-01）：方向不落盘，重开按默认；显式开关后仍按上次存的走。
+    fun rememberOrientation(): Boolean = prefs.getBoolean(K_REMEMBER_ORIENTATION, false)
 
     fun setRememberOrientation(value: Boolean) =
         prefs.edit().putBoolean(K_REMEMBER_ORIENTATION, value).apply()

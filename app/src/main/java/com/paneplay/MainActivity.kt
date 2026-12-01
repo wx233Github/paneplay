@@ -1858,8 +1858,8 @@ class MainActivity : ComponentActivity(), com.paneplay.playback.PlayerRosterHost
     private var isRestoringSession = false
     /** 设置→回到上次播放状态开关 */
     internal var resumeLastState by mutableStateOf(false)
-    /** 设置→记住旋转方向开关（用户 2026-11-22）：关则改方向不落盘、重启按默认 */
-    private var rememberOrientation by mutableStateOf(true)
+    /** 设置→记住旋转方向开关（用户 2026-11-22；2026-12-01 起默认关）：关则改方向不落盘、重启按默认 */
+    private var rememberOrientation by mutableStateOf(false)
     /** 设置→返回预测开关（默认关闭） */
     private var predictiveBackEnabled by mutableStateOf(false)
 
