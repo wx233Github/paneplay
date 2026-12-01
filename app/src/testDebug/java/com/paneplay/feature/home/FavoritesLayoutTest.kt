@@ -98,6 +98,7 @@ class FavoritesLayoutTest {
                         levelId = null,
                         onOpenFolder = {},
                         onJumpToLevel = {},
+                        onGoToLibrary = {},
                     )
                 }
             }

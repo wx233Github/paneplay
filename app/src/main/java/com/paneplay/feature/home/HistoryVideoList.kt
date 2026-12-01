@@ -5,6 +5,7 @@ import android.provider.MediaStore
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.setValue
@@ -72,12 +73,17 @@ internal fun HistoryVideoList(
     /** 由 `HistoryTab` 持有：段切换器要靠它判「正在滑动」从而收起。 */
     listState: LazyListState,
     contentPadding: PaddingValues,
+    /** 空态的「去视频库看看」：切到「视频」tab（由宿主提供）。 */
+    onGoToLibrary: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (videos.isEmpty()) {
         EmptyStateHint(
             title = "还没有播放记录",
             subtitle = "在「视频」里点一支视频，这里就会记下它",
+            icon = Icons.Outlined.History,
+            actionLabel = "去视频库看看",
+            onAction = onGoToLibrary,
             modifier = modifier,
         )
         return

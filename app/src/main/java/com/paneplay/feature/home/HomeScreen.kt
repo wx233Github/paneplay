@@ -688,6 +688,7 @@ fun HomeScreen(
                                     if (target == null) emptyList() else favoriteTrail.dropLast(1)
                             },
                             onCloseAnimated = closeAnimated,
+                            onGoToLibrary = { switchTab(HomeTab.VIDEOS) },
                         )
                     },
                 ),
@@ -962,6 +963,7 @@ fun HomeScreen(
                                                                 onOpenAll = { showAllSessions = true },
                                                                 favorites = favorites,
                                                                 onFavoriteVideos = onFavoriteVideos,
+                                                                onGoToLibrary = { switchTab(HomeTab.VIDEOS) },
                                                             )
 
                                                             HomeTab.FAVORITES -> FavoritesTab(
@@ -977,6 +979,7 @@ fun HomeScreen(
                                                                 // 点开收藏夹 = 把这一层压进页面栈（整页滑入，与设置二级页同款）
                                                                 onOpenFolder = { id -> favoriteTrail = listOf(id) },
                                                                 onJumpToLevel = {},
+                                                                onGoToLibrary = { switchTab(HomeTab.VIDEOS) },
                                                             )
                                                         }
                                                     }
@@ -1810,6 +1813,8 @@ private fun HistoryTab(
     favorites: List<FavoriteItem>,
     /** ⋮ 里点「收藏」：走宿主既有的加收藏入口（写盘 + 刷新）。 */
     onFavoriteVideos: (List<LibraryVideo>) -> Unit,
+    /** 空态的「去视频库看看」：切到「视频」tab（宿主提供）。 */
+    onGoToLibrary: () -> Unit,
 ) {
     // **F 方案**（2026-10 用户拍板）：顶部一排横向会话卡 + 下面播放记录长列表。
     // 会话是进入对比流程的**唯一入口**，所以它常驻第一屏、不随列表滚走。
@@ -1846,6 +1851,7 @@ private fun HistoryTab(
                 onFavorite = { lv -> onFavoriteVideos(listOf(lv)) },
                 listState = videoListState,
                 contentPadding = pagePadding,
+                onGoToLibrary = onGoToLibrary,
             )
         }
     }

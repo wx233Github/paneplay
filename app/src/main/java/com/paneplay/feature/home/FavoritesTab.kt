@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
@@ -120,6 +121,8 @@ internal fun FavoritesTab(
     onOpenFolder: (Long) -> Unit,
     /** 面包屑「返回上一级」：null = 回根级（宿主播退场）。 */
     onJumpToLevel: (Long?) -> Unit,
+    /** 根级空态的「去视频库挑一支」：切到「视频」tab（由宿主提供）。 */
+    onGoToLibrary: () -> Unit,
 ) {
     val byKey = remember(videos) { videos.associateBy { favoriteKeyOf(it) } }
 
@@ -165,6 +168,7 @@ internal fun FavoritesTab(
             canRelocate = { item -> candidatesOf(item).isNotEmpty() },
             createdToken = createdToken,
             createdFolderId = createdFolderId,
+            onGoToLibrary = onGoToLibrary,
         )
     }
 
@@ -240,6 +244,8 @@ internal fun FavoritesFolderPage(
     onJumpToLevel: (Long?) -> Unit,
     /** 顶栏 ← 与手势返回共用：宿主的退场动画（整页右滑 + 底页补位） */
     onCloseAnimated: () -> Unit,
+    /** 只透传给内层根级空态用；本页 levelId 永不为 null，实际不会画那个按钮。 */
+    onGoToLibrary: () -> Unit,
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
@@ -269,6 +275,7 @@ internal fun FavoritesFolderPage(
                 levelId = levelId,
                 onOpenFolder = onOpenFolder,
                 onJumpToLevel = onJumpToLevel,
+                onGoToLibrary = onGoToLibrary,
             )
         }
     }
@@ -581,6 +588,8 @@ private fun FavoriteLevel(
     createdToken: Int = 0,
     /** 刚新建的那个夹子的 id：按它在当前层的**真实下标**定位，不假定「新夹在第一条」。 */
     createdFolderId: Long? = null,
+    /** 根级空态的「去视频库挑一支」。 */
+    onGoToLibrary: () -> Unit,
 ) {
     val allRows = FavoriteLibrary.children(items, levelId)
     // 搜索只过当前这一层：跨层搜要么得画路径，要么点进去落到别的层，两种都难解释
@@ -671,6 +680,10 @@ private fun FavoriteLevel(
                             } else {
                                 "用行尾「移动到…」把收藏放进来"
                             },
+                            // 图标与动作只给根级空态：夹内空态的下一步是「移动到…」（行内动作），不在这一页
+                            icon = if (levelId == null) Icons.Outlined.StarBorder else null,
+                            actionLabel = if (levelId == null) "去视频库挑一支" else null,
+                            onAction = if (levelId == null) onGoToLibrary else null,
                         )
                     }
                 }
