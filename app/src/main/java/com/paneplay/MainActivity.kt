@@ -454,6 +454,9 @@ class MainActivity : ComponentActivity(), com.paneplay.playback.PlayerRosterHost
      * 用 `Set<String>`：会话 id 唯一，天然去重；窗口内撤销＝把这个 id 摘掉（数据从未改动）。
      */
     private var pendingSessionDeletes by mutableStateOf<Set<String>>(emptySet())
+    /** 「已删除 N 个会话 · 撤销」的载荷（与视频删除同一范式）：窗口开着时非空。 */
+    private var sessionDeleteNotice by mutableStateOf<com.paneplay.session.SessionDeleteNotice?>(null)
+    private var sessionDeleteNoticeToken by mutableStateOf(0L)
     /**
      * 整卡「清除全部预设并退出循环」的撤销暂存：[loopRanges] 的**整体快照**（null = 无暂存）。
      *
@@ -716,17 +719,28 @@ class MainActivity : ComponentActivity(), com.paneplay.playback.PlayerRosterHost
     private fun requestSessionDelete(session: ComparisonSession) {
         if (session.id in pendingSessionDeletes) return
         pendingSessionDeletes = pendingSessionDeletes + session.id
+        // 行在**这一拍**就从列表消失（宿主传给首页的 sessions 已滤掉待删项），
+        // 反悔入口是底部那条提示 —— 与视频删除同一套（用户 2026-12-01 选「方向二」）。
+        sessionDeleteNoticeToken++
+        sessionDeleteNotice = com.paneplay.session.SessionDeleteNotice(
+            count = pendingSessionDeletes.size,
+            token = sessionDeleteNoticeToken,
+        )
     }
 
-    /** 行内矮条「撤销」：仅摘掉暂存（磁盘与 [sessionRevision] 从未改动）。 */
-    private fun undoSessionDelete(session: ComparisonSession) {
-        pendingSessionDeletes = pendingSessionDeletes - session.id
+    /** 底部提示上的「撤销」：整批摘回（磁盘与 [sessionRevision] 从未改动）。 */
+    private fun undoSessionDeletes() {
+        pendingSessionDeletes = emptySet()
+        sessionDeleteNotice = null
     }
 
-    /** 3.5 秒窗口走满：此处才是真删（原 `onDeleteSession` 实现体），并让首页重读一次列表。 */
-    private fun commitSessionDelete(sessionId: String) {
-        pendingSessionDeletes = pendingSessionDeletes - sessionId
-        sessionStore.delete(sessionId)
+    /** 3.5 秒窗口走满：整批真删（一次 `sessionRevision++`，首页只重读一次列表）。 */
+    private fun commitSessionDeletes() {
+        val ids = pendingSessionDeletes
+        pendingSessionDeletes = emptySet()
+        sessionDeleteNotice = null
+        if (ids.isEmpty()) return
+        ids.forEach { sessionStore.delete(it) }
         sessionRevision++
     }
 
@@ -3600,13 +3614,12 @@ class MainActivity : ComponentActivity(), com.paneplay.playback.PlayerRosterHost
                 // 项目库会话行同范式：键取**会话 id**（id 本身就是唯一值，不像循环/标记那样按内容
                 // 相等会撞键，故不需要 identityHashCode）。窗口内 sessionStore / sessionRevision
                 // 全程不动，所以行留在原位、行数不变；撤销＝从暂存里摘掉该 id → 键变化 → 协程取消。
-                pendingSessionDeletes.forEach { sessionId ->
-                    androidx.compose.runtime.key(sessionId) {
-                        androidx.compose.runtime.LaunchedEffect(sessionId) {
-                            delay(UndoPlaceholderWindowMs)
-                            commitSessionDelete(sessionId)
-                        }
-                    }
+                // 会话删除：**一批一个窗口**（键取「有无暂存」）。连续删多个时窗口从第一次开始算、
+                // 到点整批落地，提示里的计数随之增长 —— 用户 2026-12-01 选的「方向二」。
+                androidx.compose.runtime.LaunchedEffect(pendingSessionDeletes.isNotEmpty()) {
+                    if (pendingSessionDeletes.isEmpty()) return@LaunchedEffect
+                    delay(UndoPlaceholderWindowMs)
+                    commitSessionDeletes()
                 }
                 // 整卡清除循环预设：同一时刻至多一份快照，一条协程够用。键取「有无暂存」的布尔量
                 // ——快照内容可能相等（清空 → 撤销 → 再清空），拿列表当键会漏掉重启。
@@ -3827,13 +3840,15 @@ class MainActivity : ComponentActivity(), com.paneplay.playback.PlayerRosterHost
                     ),
                 ) {
                 HomeScreen(
-                    sessions = homeSessions,
+                    // 待删的会话在宿主的暂存里，从列表输入处就滤掉：行**立即**消失，
+                    // 与视频删除一致（此前是行原地塌成占位矮条，行数不变）。
+                    sessions = homeSessions.filterNot { it.id in pendingSessionDeletes },
                     onRestoreRecentSession = { session ->
                         if (SessionRestorePolicy.restoreAfterUserSelection()) restoreSession(session)
                     },
                     onRequestSessionDelete = ::requestSessionDelete,
-                    pendingSessionDeleteIds = pendingSessionDeletes,
-                    onUndoSessionDelete = ::undoSessionDelete,
+                    sessionDeleteNotice = sessionDeleteNotice,
+                    onUndoSessionDeletes = ::undoSessionDeletes,
                     onRenameSession = { session, name ->
                         sessionStore.rename(session.id, name)
                         sessionRevision++

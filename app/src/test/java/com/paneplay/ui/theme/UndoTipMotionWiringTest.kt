@@ -426,66 +426,66 @@ class UndoTipMotionWiringTest {
      * 两种写法都编译得过：一种只暂存、一种当帧真删；只有调用链的源码判定拦得住。
      */
     @Test
-    fun sessionRowStagesDeleteInPlaceWithoutDialog() {
+    fun sessionDeleteRemovesTheRowAndUndoesFromTheBottomNotice() {
         val home = stripLineComments(homeScreen)
         val hostCode = stripLineComments(mainActivity)
         assertTrue(
-            "「删除会话？」确认弹窗与 `deleteVisible` 状态必须整块删除（不留悬空引用）：" +
-                "弹窗那条路径是当帧真删、没有撤销窗口，与行内矮条并存时用户点哪条都只算一次",
+            "「删除会话？」确认弹窗与 `deleteVisible` 状态必须整块删除（不留悬空引用）",
             !home.contains("deleteVisible") && !home.contains("删除会话？"),
         )
         val rowCode = functionBody(home, "ProjectRow")
         assertTrue(
-            "会话行必须走行内占位槽位、文案「已删除会话」",
-            rowCode.contains("UndoPlaceholderSlot(") && rowCode.contains("\"已删除会话\""),
-        )
-        assertTrue(
-            "占位期整行不可点：`interactable` 必须接到行根的 `clickable(enabled = ...)` 上" +
-                "（打开会话关掉）。实测行体：$rowCode",
-            Regex("clickable\\(\\s*enabled = interactable,").containsMatchIn(rowCode),
-        )
-        assertTrue(
-            "占位期的行尾 ⋮ 也必须一起置灰（改名/删除不能对一条等着落地的行生效）：" +
-                "`IconButton(enabled = interactable, …)`。实测行体：$rowCode",
-            Regex("IconButton\\(\\s*enabled = interactable,").containsMatchIn(rowCode),
+            "会话行不再原地塌成占位矮条（用户 2026-12-01 选「方向二」：与视频删除同一套，行立即消失）：" +
+                "行体里不该再有 UndoPlaceholderSlot 或「已删除会话」",
+            !rowCode.contains("UndoPlaceholderSlot(") && !rowCode.contains("已删除会话"),
         )
         assertTrue(
             "行内不得再有长按动作（用户 2026-10-31 拍板「按长不保留」，行尾 ⋮ 是唯一菜单入口）",
             !rowCode.contains("onLongClick") && !rowCode.contains("combinedClickable("),
         )
         assertTrue(
-            "行菜单里的「删除」只能请求宿主（`onRequestDelete()`），不得再有确认弹窗那一步",
+            "行菜单里的「删除」只能请求宿主（`onRequestDelete()`）",
             rowCode.contains("onRequestDelete()"),
         )
         assertTrue(
-            "首页必须拿到暂存态与撤销回调（否则行内矮条既不知道谁在占位、也撤不回来）",
-            hostCode.contains("pendingSessionDeleteIds = pendingSessionDeletes") &&
-                hostCode.contains("onRequestSessionDelete = ::requestSessionDelete") &&
-                hostCode.contains("onUndoSessionDelete = ::undoSessionDelete"),
+            "待删项必须在**列表输入处**就滤掉（行立即消失）；只靠渲染层隐藏会让行数不变、空态不出现。" +
+                "实测宿主：$hostCode",
+            hostCode.contains("sessions = homeSessions.filterNot { it.id in pendingSessionDeletes }"),
+        )
+        assertTrue(
+            "首页必须拿到批次提示与整批撤销回调",
+            hostCode.contains("sessionDeleteNotice = sessionDeleteNotice") &&
+                hostCode.contains("onUndoSessionDeletes = ::undoSessionDeletes"),
+        )
+        assertTrue(
+            "底部提示必须是「已删除 N 个会话 · 撤销」（与视频那条同一句式）",
+            home.contains("已删除 ") && home.contains("个会话") &&
+                home.contains("showActionReplacing(") && home.contains("actionLabel = \"撤销\""),
         )
         val request = functionBody(hostCode, "requestSessionDelete")
-        val undo = functionBody(hostCode, "undoSessionDelete")
-        val commit = functionBody(hostCode, "commitSessionDelete")
+        val undo = functionBody(hostCode, "undoSessionDeletes")
+        val commit = functionBody(hostCode, "commitSessionDeletes")
         assertTrue(
-            "点删除只准进暂存：`sessionStore` 与 `sessionRevision` 在当帧段都必须原样不动" +
-                "（否则行当帧从列表消失、矮条没有承载位）。实测：$request",
+            "点删除只准进暂存并起提示：`sessionStore` 与 `sessionRevision` 在当帧段都必须原样不动。" +
+                "实测：$request",
             request.contains("pendingSessionDeletes + session.id") &&
+                request.contains("SessionDeleteNotice(") &&
                 !request.contains("sessionStore.delete") && !request.contains("sessionRevision"),
         )
         assertTrue(
-            "撤销＝只摘暂存（磁盘与 sessionRevision 从未改动）。实测：$undo",
-            undo.contains("pendingSessionDeletes - session.id") &&
+            "撤销＝整批摘回（磁盘与 sessionRevision 从未改动）。实测：$undo",
+            undo.contains("pendingSessionDeletes = emptySet()") && undo.contains("sessionDeleteNotice = null") &&
                 !undo.contains("sessionStore.delete") && !undo.contains("sessionRevision"),
         )
         assertTrue(
-            "3.5 秒窗口走满才落地：`sessionStore.delete(...)` 与 `sessionRevision++` 各一次、都在 commit 段。" +
+            "窗口走满才整批落地：`sessionStore.delete(...)` 与 `sessionRevision++` 各一次、都在 commit 段。" +
                 "实测：$commit",
-            commit.contains("sessionStore.delete(sessionId)") && commit.contains("sessionRevision++"),
+            commit.contains("sessionStore.delete(it)") && commit.contains("sessionRevision++"),
         )
         assertTrue(
-            "会话行的窗口计时必须走常驻范式（按会话 id 键 + commitSessionDelete），否则窗口走满也不会落地",
-            hostCode.contains("pendingSessionDeletes.forEach { sessionId ->") &&
-                hostCode.contains("commitSessionDelete(sessionId)"),
+            "计时必须**一批一个窗口**（键取「有无暂存」），否则连删多个时每条各自计时、提示计数对不上",
+            hostCode.contains("LaunchedEffect(pendingSessionDeletes.isNotEmpty())") &&
+                hostCode.contains("commitSessionDeletes()"),
         )
     }
 

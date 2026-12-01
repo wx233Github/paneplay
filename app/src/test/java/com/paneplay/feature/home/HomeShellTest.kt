@@ -41,6 +41,10 @@ import com.paneplay.session.ComparisonSession
 import com.paneplay.session.FavoriteItem
 import com.paneplay.session.FavoriteKind
 import com.paneplay.session.RecentVideo
+import com.paneplay.session.SessionDeleteNotice
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.paneplay.ui.glass.BottomBarStyle
 import com.paneplay.feature.home.lastPlayedUri
 import com.paneplay.ui.theme.PanePlayTheme
@@ -383,6 +387,13 @@ class HomeShellTest {
         recentVideos: List<RecentVideo> = emptyList(),
         onRemoveRecentVideo: (RecentVideo) -> Unit = {},
         sessions: List<ComparisonSession> = listOf(session("one", "会话一", 2L)),
+        /** 会话列表改由状态驱动（删除/撤销要真的让行消失又回来）。 */
+        sessionsProvider: (() -> List<ComparisonSession>)? = null,
+        sessionDeleteNotice: SessionDeleteNotice? = null,
+        /** 同样要能被状态驱动：提示出现/收起都要真的走组合。 */
+        sessionDeleteNoticeProvider: (() -> SessionDeleteNotice?)? = null,
+        onRequestSessionDelete: (ComparisonSession) -> Unit = {},
+        onUndoSessionDeletes: () -> Unit = {},
         favorites: List<FavoriteItem> = emptyList(),
         favoriteCallbacks: FavoriteCallbacks = testFavoriteCallbacks(),
         onFavoriteVideos: (List<LibraryVideo>) -> Unit = {},
@@ -402,11 +413,11 @@ class HomeShellTest {
                         settingsSubPageOpen = false,
                         folderScope = null,
                         onDismissFolderScope = {},
-                        sessions = sessions,
+                        sessions = sessionsProvider?.invoke() ?: sessions,
                         onRestoreRecentSession = {},
-                        onRequestSessionDelete = {},
-                        pendingSessionDeleteIds = emptySet(),
-                        onUndoSessionDelete = {},
+                        onRequestSessionDelete = onRequestSessionDelete,
+                        sessionDeleteNotice = sessionDeleteNoticeProvider?.invoke() ?: sessionDeleteNotice,
+                        onUndoSessionDeletes = onUndoSessionDeletes,
                         onRenameSession = { _, _ -> },
                         statusMessage = null,
                         onDismissStatus = {},
@@ -924,6 +935,48 @@ class HomeShellTest {
         // 2 处：历史页「对比会话」横条下的紧凑空态 + 这一页自己的空态（覆盖页开着时底页仍在组合里）。
         // 旧断言是 1：那时横条空表什么都不画，只有这一页有空态。
         assertEquals("会话栏空表也要有空态（横条与全部会话页各一处）", 2, visibleTextCount("还没有对比会话"))
+    }
+
+    /**
+     * 会话删除 = 乐观移除 + 底部撤销（用户 2026-12-01 选「方向二」，与视频删除同一套）。
+     *
+     * 判据两态可分（旧实现＝行原地塌成矮条、行数不变、没有底部提示）：
+     * 删除后同一文本节点必须为 0、提示必须出现；点「撤销」后行按原样回来。
+     */
+    @Test
+    fun deletingASessionRemovesTheRowAndTheBottomNoticeUndoesIt() {
+        val only = session("one", "会话一", 2L)
+        var list by mutableStateOf(listOf(only))
+        var notice by mutableStateOf<SessionDeleteNotice?>(null)
+        showHome(
+            sessionsProvider = { list },
+            sessionDeleteNoticeProvider = { notice },
+            onRequestSessionDelete = { target ->
+                list = list.filterNot { it.id == target.id }
+                notice = SessionDeleteNotice(count = 1, token = 1L)
+            },
+            onUndoSessionDeletes = {
+                list = listOf(only)
+                notice = null
+            },
+        )
+
+        clickTab("历史")
+        composeRule.onNodeWithText("全部").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("更多操作").performClick()
+        composeRule.onNodeWithText("删除").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("行必须在这一拍就从列表消失", 0, visibleTextCount("会话一"))
+        assertEquals("底部必须挂「已删除 1 个会话」提示", 1, visibleTextCount("已删除 1 个会话"))
+
+        composeRule.onNodeWithText("撤销").performClick()
+        composeRule.waitForIdle()
+
+        // 2 处：历史页横条上的会话卡 + 全部会话页的行（覆盖页开着时底页仍在组合里）
+        assertEquals("撤销后行按原样回来（横条与全部会话页各一处）", 2, visibleTextCount("会话一"))
+        assertEquals("提示要收起", 0, visibleTextCount("已删除 1 个会话"))
     }
 
     @Test

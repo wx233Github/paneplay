@@ -150,6 +150,7 @@ import com.paneplay.media.library.LibraryThumbnailCache
 import com.paneplay.media.library.loadLibraryThumbnail
 import com.paneplay.media.library.LibraryVideo
 import com.paneplay.media.library.VideoDeleteNotice
+import com.paneplay.session.SessionDeleteNotice
 import com.paneplay.selection.VideoSelection
 import com.paneplay.session.ComparisonSession
 import com.paneplay.session.FavoriteKind
@@ -210,10 +211,16 @@ fun HomeScreen(
      * 本页不再有确认弹窗——撤销入口就是那一行原位收成的矮条。
      */
     onRequestSessionDelete: (ComparisonSession) -> Unit,
-    /** 该行已进入撤销占位、尚未落地（宿主暂存态的原样）；窗口内行**留在原位**且不可点 */
-    pendingSessionDeleteIds: Set<String>,
-    /** 行内矮条「撤销」：恢复到原样，不触发删除落地 */
-    onUndoSessionDelete: (ComparisonSession) -> Unit,
+    /**
+     * 「已删除 N 个会话 · 撤销」这条提示的载荷：**撤销窗口开着**时非空，窗口走满（或用户撤销）
+     * 宿主把它置空 —— 本页按 `token` 重启效果器，提示随之收起。
+     *
+     * 会话删除与视频删除同一套口径（用户 2026-12-01 选「方向二」）：行在点删除那一刻就从列表消失，
+     * 底部提示是唯一的反悔入口。此前是行原地塌成 32dp 矮条，两条删除语义并存。
+     */
+    sessionDeleteNotice: SessionDeleteNotice?,
+    /** 提示上的「撤销」：窗口内不碰磁盘，宿主把整批待删会话撤回（按原位插回）。 */
+    onUndoSessionDeletes: () -> Unit,
     onRenameSession: (ComparisonSession, String) -> Unit,
     statusMessage: String?,
     onDismissStatus: () -> Unit,
@@ -530,6 +537,17 @@ fun HomeScreen(
 
     // 「已删除 N 个视频 · 撤销」：撤销窗口开着就一直挂着（Indefinite），宿主置空时本效果器被
     // 重启 → `showActionReplacing` 的协程被取消，提示自己收起。撤不撤销由宿主决定，这里只报意图。
+    // 「已删除 N 个会话 · 撤销」：与视频那条同一范式（Indefinite，宿主置空时效果器被重启 → 收起）。
+    // 会话删除与视频删除在应用里是**同一种**动作，撤销入口也该长在同一处。
+    LaunchedEffect(sessionDeleteNotice?.token) {
+        val notice = sessionDeleteNotice ?: return@LaunchedEffect
+        val result = snackbarHostState.showActionReplacing(
+            message = "已删除 ${notice.count} 个会话",
+            actionLabel = "撤销",
+        )
+        if (result == SnackbarResult.ActionPerformed) onUndoSessionDeletes()
+    }
+
     LaunchedEffect(videoDeleteNotice?.token) {
         val notice = videoDeleteNotice ?: return@LaunchedEffect
         val result = snackbarHostState.showActionReplacing(
@@ -651,8 +669,8 @@ fun HomeScreen(
                                 onRestoreRecentSession(session)
                             },
                             onRequestSessionDelete = onRequestSessionDelete,
-                            pendingSessionDeleteIds = pendingSessionDeleteIds,
-                            onUndoSessionDelete = onUndoSessionDelete,
+                            sessionDeleteNotice = sessionDeleteNotice,
+                            onUndoSessionDeletes = onUndoSessionDeletes,
                             onRenameSession = onRenameSession,
                             onCloseAnimated = closeAnimated,
                             bottomInset = pageBottomInset,
@@ -957,8 +975,8 @@ fun HomeScreen(
                                                                 sessions = sessions,
                                                                 onRestoreRecentSession = onRestoreRecentSession,
                                                                 onRequestSessionDelete = onRequestSessionDelete,
-                                                                pendingSessionDeleteIds = pendingSessionDeleteIds,
-                                                                onUndoSessionDelete = onUndoSessionDelete,
+                                                                sessionDeleteNotice = sessionDeleteNotice,
+                                                                onUndoSessionDeletes = onUndoSessionDeletes,
                                                                 onRenameSession = onRenameSession,
                                                                 bottomInset = contentBottomInset,
                                                                 onOpenAll = { showAllSessions = true },
@@ -1802,8 +1820,8 @@ private fun HistoryTab(
     sessions: List<ComparisonSession>,
     onRestoreRecentSession: (ComparisonSession) -> Unit,
     onRequestSessionDelete: (ComparisonSession) -> Unit,
-    pendingSessionDeleteIds: Set<String>,
-    onUndoSessionDelete: (ComparisonSession) -> Unit,
+    sessionDeleteNotice: SessionDeleteNotice?,
+    onUndoSessionDeletes: () -> Unit,
     onRenameSession: (ComparisonSession, String) -> Unit,
     // 原先这里收 `style`/`backdrop` 让段切换器也做玻璃 —— **已撤**：它在录制层子树内部
     // 采样同一个 backdrop，违反「两件套不能互为父子」（真机 AGSL 崩）。段切换器改走普通 M3 表面。
@@ -1977,8 +1995,6 @@ private fun SessionList(
     sessions: List<ComparisonSession>,
     onRestoreRecentSession: (ComparisonSession) -> Unit,
     onRequestSessionDelete: (ComparisonSession) -> Unit,
-    pendingSessionDeleteIds: Set<String>,
-    onUndoSessionDelete: (ComparisonSession) -> Unit,
     onRenameSession: (ComparisonSession, String) -> Unit,
     /** 与视频那条同一理由：段切换器要靠它判「正在滑动」。 */
     listState: LazyListState,
@@ -1995,15 +2011,13 @@ private fun SessionList(
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
         items(sortedSessions.size, key = { sortedSessions[it].id }) { index ->
             val session = sortedSessions[index]
+            // 行在点「删除」那一刻就从列表消失（宿主已把它从传入的 sessions 里滤掉），
+            // 反悔入口在底部那条「已删除 N 个会话 · 撤销」上 —— 与视频删除同一套。
             Box(Modifier.animateItem()) {
                 ProjectRow(
                     session,
-                    // 占位期行数、行序、行高都不变：列表数据从未改动（落地要等窗口走满），
-                    // 变的只是这一行的渲染形态——原行淡出、矮条叠在同一槽位里。
-                    pendingDelete = session.id in pendingSessionDeleteIds,
                     onOpen = { onRestoreRecentSession(session) },
                     onRequestDelete = { onRequestSessionDelete(session) },
-                    onUndoDelete = { onUndoSessionDelete(session) },
                     onRename = { name -> onRenameSession(session, name) },
                 )
             }
@@ -2018,8 +2032,8 @@ private fun SessionListSheet(
     sessions: List<ComparisonSession>,
     onRestoreRecentSession: (ComparisonSession) -> Unit,
     onRequestSessionDelete: (ComparisonSession) -> Unit,
-    pendingSessionDeleteIds: Set<String>,
-    onUndoSessionDelete: (ComparisonSession) -> Unit,
+    sessionDeleteNotice: SessionDeleteNotice?,
+    onUndoSessionDeletes: () -> Unit,
     onRenameSession: (ComparisonSession, String) -> Unit,
     /** 顶栏 ←：宿主播完滑出再关（直接置空会丢掉离场动画）。 */
     onCloseAnimated: () -> Unit,
@@ -2068,8 +2082,6 @@ private fun SessionListSheet(
                         sessions = sessions,
                         onRestoreRecentSession = onRestoreRecentSession,
                         onRequestSessionDelete = onRequestSessionDelete,
-                        pendingSessionDeleteIds = pendingSessionDeleteIds,
-                        onUndoSessionDelete = onUndoSessionDelete,
                         onRenameSession = onRenameSession,
                         listState = sessionListState,
                         contentPadding = libraryContentPadding(bottomInset),
@@ -2109,30 +2121,17 @@ private fun SessionListSheet(
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 private fun ProjectRow(
     session: ComparisonSession,
-    /** 已进入撤销占位：本行收成矮条，且整行不可点（打开 / ⋮ 菜单 / 改名一并关掉） */
-    pendingDelete: Boolean,
     onOpen: () -> Unit,
     onRequestDelete: () -> Unit,
-    onUndoDelete: () -> Unit,
     onRename: (String) -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     var renameVisible by remember { mutableStateOf(false) }
     var name by remember(session.id, session.name) { mutableStateOf(session.name) }
-    // 行内撤销占位槽位：高度恒 48dp，删除时原行只原地平移+淡出、矮条叠进同一槽位，上下行逐像素不动。
-    // 删除**不再有确认弹窗**（`deleteVisible` 已删）：点「删除」只请求，撤销入口就是这一行原位收成的矮条。
-    UndoPlaceholderSlot(
-        deleted = pendingDelete,
-        placeholderText = "已删除会话",
-        onUndo = onUndoDelete,
-    ) { interactable ->
-        Column(
+    Column(
             // 长按不再兼开菜单（用户 2026-10-31：按长不保留）——行尾 ⋮ 是唯一入口，
             // 与视频库/历史/收藏三页同一个手势，整行点击仍然直接打开会话
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(
-                enabled = interactable,
-                onClick = onOpen,
-            ),
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onOpen),
         ) {
             Row(
                 // 横向留白**只由滚动区的 libraryContentPadding(16dp) 提供**：行内再加一层就会
@@ -2166,8 +2165,7 @@ private fun ProjectRow(
                 // 行尾 ⋮：原来这里是一枚纯装饰的 ▶（点了没反应，重命名/删除只能靠长按开弹层）。
                 // 现在与其它三个列表页同一入口：点开共用下拉菜单，整行点击仍是打开会话。
                 Box {
-                    // 占位期（等撤销窗口走满）连 ⋮ 一起置灰：改名/删除不能对一条等着落地的行生效
-                    IconButton(enabled = interactable, onClick = { menuExpanded = true }) {
+                    IconButton(onClick = { menuExpanded = true }) {
                         Icon(
                             Icons.Default.MoreVert,
                             "更多操作",
@@ -2193,7 +2191,6 @@ private fun ProjectRow(
                 }
             }
         }
-    }
     if (renameVisible) {
         AlertDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
