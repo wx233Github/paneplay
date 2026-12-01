@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -37,7 +37,7 @@ class HomeSettingsEntryTest {
     fun bottomBarSettingsItemOpensSettings() {
         var opened = false
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
                         topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,

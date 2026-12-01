@@ -132,7 +132,7 @@ import com.paneplay.playback.SourceRole
 import com.paneplay.playback.SourceRolePolicy
 import com.paneplay.selection.VideoSelection
 import com.paneplay.ui.theme.SettingsScreen
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import com.paneplay.ui.theme.ToneSeed
 import com.paneplay.ui.theme.ThemeMode
 import com.paneplay.ui.theme.resolveDark
@@ -3538,7 +3538,7 @@ class MainActivity : ComponentActivity(), com.paneplay.playback.PlayerRosterHost
                     isAppearanceLightNavigationBars = !barsDark
                 }
             }
-            VideoCompareTheme(
+            PanePlayTheme(
                 themeMode = themeMode,
                 toneSeed = toneSeed,
                 customSeed = customSeed,

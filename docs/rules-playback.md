@@ -1,4 +1,4 @@
-# 实现契约（VideoCompare）
+# 实现契约（PanePlay）
 
 > 本文件是 `AGENTS.md` 的下沉明细，**改 `playback/`、`analysis/`、`session/`、表面生命周期或任何 seek/同步行为前必读**。
 > 常驻索引在 `AGENTS.md` §3；「同一事实只在一处写」（`AGENTS.md` §8）——改动只改一处。

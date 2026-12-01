@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "VideoCompare"
+rootProject.name = "PanePlay"
 include(":app")
 
 // 构建缓存的清理策略：`org.gradle.caching=true` 会把每个任务输出按输入哈希存进

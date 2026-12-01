@@ -1,4 +1,4 @@
-# 单视频播放页契约（VideoCompare）
+# 单视频播放页契约（PanePlay）
 
 > `AGENTS.md` 的下沉明细，**改 `feature/player/` `MainActivityPlayer.kt`、播放页手势、PiP、后台播放前必读**。
 > 与 `docs/rules-playback.md` 的分工：那边管**多路同步核心**（协调器、纠偏、表面注册表、缓冲、检查页），

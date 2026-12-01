@@ -24,7 +24,7 @@ import com.paneplay.media.VideoMetadata
 import com.paneplay.playback.SourceRole
 import com.paneplay.playback.StepMode
 import com.paneplay.session.LoopRange
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
@@ -114,7 +114,7 @@ class UndoPlaceholderLoopClearCardTest {
         pendingClearState = pendingClearCount
         val list = videos(3)
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 containerArgb = MaterialTheme.colorScheme.primaryContainer.toArgb()
                 progressArgb = MaterialTheme.colorScheme.primary.toArgb()
                 Box(Modifier.fillMaxSize()) {

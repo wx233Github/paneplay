@@ -61,7 +61,7 @@ enum class ColorStyle(
  * 从 `#E9DDFF`（2021）变为 `#BBA2FD`（2025）。这是三项新功能里效果最扎实的一项。
  *
  * 该参数**同时作用于色彩风格的生成**（`style` 与 `specVersion` 是生成函数的两个入参），
- * 即用户确认的 `3-b`。莫奈取色开启时它**仍然生效**（见 `VideoCompareTheme`）。
+ * 即用户确认的 `3-b`。莫奈取色开启时它**仍然生效**（见 `PanePlayTheme`）。
  */
 enum class ColorSpecVersion(
     val label: String,

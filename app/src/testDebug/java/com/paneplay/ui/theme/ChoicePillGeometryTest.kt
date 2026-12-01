@@ -39,7 +39,7 @@ class ChoicePillGeometryTest {
     @Test
     fun distribute_makesItemsEqualWidthAndFillsRow() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxWidth().padding(16.dp)) {
                     ChoicePillGroup(Modifier.fillMaxWidth()) {
                         options.forEach { ChoicePill(it, selected = it == options.first(), onClick = {}) }
@@ -61,7 +61,7 @@ class ChoicePillGeometryTest {
     @Test
     fun noDistribute_keepsItemsAtMinWidth() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxWidth().padding(16.dp)) {
                     ChoicePillGroup(Modifier.fillMaxWidth(), distribute = false, itemMinWidth = 76.dp) {
                         options.forEach { ChoicePill(it, selected = false, onClick = {}) }
@@ -77,7 +77,7 @@ class ChoicePillGeometryTest {
     @Test
     fun selectedPillIsVisuallyDistinct() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxWidth().padding(16.dp)) {
                     ChoicePillGroup(Modifier.fillMaxWidth()) {
                         options.forEach { ChoicePill(it, selected = it == "同画布", onClick = {}) }

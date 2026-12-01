@@ -23,7 +23,7 @@ import androidx.compose.ui.test.up
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.unit.dp
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -59,7 +59,7 @@ class MutedVolumeSliderE2ETest {
         muteChanges: MutableList<Boolean>,
     ) {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 // 弹层本体已改**页内承载**（`Popup` 是独立窗口，玻璃采不到视频区录制层），
                 // 承载点在 CompareScreen 页面层。这里复刻那套宿主逻辑（开合状态 + 位置提供器），
                 // 让本门继续验「点键 → 拖真实滑杆」这条端到端链路，而不是退化成组件级单测。

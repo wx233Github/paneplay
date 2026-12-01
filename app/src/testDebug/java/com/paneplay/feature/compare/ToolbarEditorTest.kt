@@ -22,7 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -53,7 +53,7 @@ class ToolbarEditorTest {
 
     private fun render() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 CompositionLocalProvider(
                     LocalDensity provides Density(
                         androidx.compose.ui.platform.LocalDensity.current.density,

@@ -27,7 +27,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -75,7 +75,7 @@ class PlayerScreenTest {
         resumeNotice: String? = null,
     ) {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     PlayerScreen(
                         title = title,

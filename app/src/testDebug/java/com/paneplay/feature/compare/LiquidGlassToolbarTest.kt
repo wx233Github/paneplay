@@ -23,7 +23,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import com.paneplay.ui.theme.scrollFadeMask
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -201,7 +201,7 @@ class LiquidGlassToolbarTest {
      */
     @Test
     fun glassIsTranslucentAndDiffersFromOpaque() {
-        composeRule.setContent { VideoCompareTheme { glassScene() } }
+        composeRule.setContent { PanePlayTheme { glassScene() } }
         val image = renderRoot()
 
         val density = composeRule.density.density
@@ -250,7 +250,7 @@ class LiquidGlassToolbarTest {
      */
     @Test
     fun disabledLayerAttachesNothing() {
-        composeRule.setContent { VideoCompareTheme { backdropOnlyScene() } }
+        composeRule.setContent { PanePlayTheme { backdropOnlyScene() } }
         composeRule.waitForIdle()
         val backdrop = capturedBackdrop
         assertTrue("组合期应捕获到 backdrop 实例", backdrop != null)
@@ -340,7 +340,7 @@ class LiquidGlassToolbarTest {
      */
     @Test
     fun surfaceAlphaStaysTranslucent() {
-        composeRule.setContent { VideoCompareTheme { glassScene() } }
+        composeRule.setContent { PanePlayTheme { glassScene() } }
         val image = renderRoot()
         val density = composeRule.density.density
         val yCenter = ((capsuleTopDp + capsuleHeightDp / 2f) * density).toInt()
@@ -385,7 +385,7 @@ class LiquidGlassToolbarTest {
      */
     @Test
     fun scrollFadeErasesToUnderlay() {
-        composeRule.setContent { VideoCompareTheme { fadeScene() } }
+        composeRule.setContent { PanePlayTheme { fadeScene() } }
         val image = renderRoot()
         val density = composeRule.density.density
         val y = ((fadeTopDp + fadeHeightDp / 2f) * density).toInt()

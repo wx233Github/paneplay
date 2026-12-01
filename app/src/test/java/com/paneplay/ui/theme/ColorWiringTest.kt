@@ -8,14 +8,14 @@ import org.junit.Test
 /**
  * 取色三项的**接线门**（源码级）。
  *
- * 为什么必须有这一道：`VideoCompareTheme` 的三个取色参数都**带默认值**
+ * 为什么必须有这一道：`PanePlayTheme` 的三个取色参数都**带默认值**
  * （`ColorStyle.DEFAULT` / `ColorSpecVersion.DEFAULT` / `dynamicColor = false`），
  * 这是必要的（几十处测试与出图都只传 `toneSeed`）。但默认值的代价是
  * **漏传不会编译失败**——`MainActivity` 忘了把 `colorStyle` 传进去，界面照样渲染、单测照样绿，
  * 只有真机点「色彩风格」时发现「点了没反应」。
  *
  * 危害链：`SettingsScreen` 的 `onColorStyleChange` 一路回调到 MainActivity 改了状态，
- * 但 `setContent` 里的 `VideoCompareTheme` 没接这个状态 → 状态变了、界面不变。
+ * 但 `setContent` 里的 `PanePlayTheme` 没接这个状态 → 状态变了、界面不变。
  * 这正是「手势开关点不动」同一类缺陷（见 `GestureSettingsWiringTest` 的类注释）。
  */
 class ColorWiringTest {
@@ -46,16 +46,16 @@ class ColorWiringTest {
     }
 
     /**
-     * ① `MainActivity` 的 `setContent` 里，`VideoCompareTheme` 必须把三个取色参数
+     * ① `MainActivity` 的 `setContent` 里，`PanePlayTheme` 必须把三个取色参数
      * **全部显式传入**——漏一个就是「设置页改了但界面不变」。
      */
     @Test
     fun themeCallPassesAllThreeColorParams() {
         val src = stripWholeLineComments(read("src/main/java/com/paneplay/MainActivity.kt"))
-        val block = callBlock(src, "VideoCompareTheme(")
+        val block = callBlock(src, "PanePlayTheme(")
         listOf("colorStyle", "colorSpecVersion", "dynamicColor").forEach { param ->
             assertTrue(
-                "VideoCompareTheme 调用必须显式传 $param —— 它有默认值，漏传不会编译失败，" +
+                "PanePlayTheme 调用必须显式传 $param —— 它有默认值，漏传不会编译失败，" +
                     "表现为「设置页改了但界面不变」。实参块：$block",
                 Regex("\\b$param\\s*=").containsMatchIn(block),
             )
@@ -110,14 +110,14 @@ class ColorWiringTest {
     /**
      * ④ 莫奈取色必须**真的走到取色函数**，而不是只把开关状态存下来。
      *
-     * 判据落在 `VideoCompareTheme` 里出现 `rememberMonetSeedColor` 且有 `LocalContext`
+     * 判据落在 `PanePlayTheme` 里出现 `rememberMonetSeedColor` 且有 `LocalContext`
      * ——只存布尔不取壁纸色，「莫奈取色」就成了没有效果的开关。
      */
     @Test
     fun themeActuallyReadsMonetSeed() {
         val src = stripWholeLineComments(read("src/main/java/com/paneplay/ui/theme/Theme.kt"))
         assertTrue(
-            "VideoCompareTheme 必须调用 rememberMonetSeedColor 真正取壁纸色",
+            "PanePlayTheme 必须调用 rememberMonetSeedColor 真正取壁纸色",
             src.contains("rememberMonetSeedColor("),
         )
         assertTrue("取壁纸色需要 Context，必须读 LocalContext", src.contains("LocalContext.current"))
@@ -245,7 +245,7 @@ class ColorWiringTest {
     fun themeAnimatesColorSchemeTransition() {
         val theme = stripWholeLineComments(read("src/main/java/com/paneplay/ui/theme/Theme.kt"))
         assertTrue(
-            "VideoCompareTheme 必须调用 animateColorScheme 做颜色过渡（否则换色瞬间跳变）",
+            "PanePlayTheme 必须调用 animateColorScheme 做颜色过渡（否则换色瞬间跳变）",
             theme.contains("animateColorScheme("),
         )
         assertTrue(

@@ -14,7 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.paneplay.media.VideoMetadata
 import com.paneplay.playback.GestureSettings
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -42,7 +42,7 @@ class PlayerMoreMenuTest {
 
     private fun show(metadata: VideoMetadata?) {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     PlayerScreen(
                         title = "sample-hevc.mkv",

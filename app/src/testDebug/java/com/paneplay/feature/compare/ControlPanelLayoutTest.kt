@@ -29,7 +29,7 @@ import com.paneplay.playback.SourceRole
 import com.paneplay.playback.StepMode
 import com.paneplay.session.LoopRange
 import com.paneplay.session.VideoDisplayOrder
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -300,7 +300,7 @@ class ControlPanelLayoutTest {
                 androidx.compose.ui.platform.LocalDensity provides
                     androidx.compose.ui.unit.Density(1f, fontScale),
             ) {
-                VideoCompareTheme {
+                PanePlayTheme {
                     Box(Modifier.fillMaxSize()) {
                         ControlDrawerPanelUnderTest(panelMessage, panelMessageAction, panelMessageSection)
                     }
@@ -318,7 +318,7 @@ class ControlPanelLayoutTest {
      */
     private fun renderPanelAtWidth(width: Dp?) {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 val inner: @androidx.compose.runtime.Composable () -> Unit = {
                     ControlDrawerPanelUnderTest()
                 }
@@ -340,7 +340,7 @@ class ControlPanelLayoutTest {
         val order = androidx.compose.runtime.mutableStateOf(listOf(0, 1, 2, 3))
         val all = videos(4)
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     ControlDrawerPanelReorderable(
                         videos = order.value.map { all[it] },
@@ -389,7 +389,7 @@ class ControlPanelLayoutTest {
         val order = androidx.compose.runtime.mutableStateOf(listOf(0, 1, 2, 3))
         val all = videos(4)
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     ControlDrawerPanelReorderable(
                         videos = order.value.map { all[it] },
@@ -480,7 +480,7 @@ class ControlPanelLayoutTest {
     fun referenceRowOpensMenuAndSwitchesAnchor() {
         var picked: Pair<String, SourceRole>? = null
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     ControlDrawerPanelUnderTest(onRoleChange = { id, role -> picked = id to role })
                 }
@@ -536,7 +536,7 @@ class ControlPanelLayoutTest {
         val all = videos(4)
         val listed = all.mapIndexed { i, v -> if (i == 1) v.copy(hidden = true) else v }
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     ControlDrawerPanel(
                         onRoleChange = { _, _ -> },
@@ -639,7 +639,7 @@ class ControlPanelLayoutTest {
         // 身份 1 处于隐藏态：它不在画面集合里，但要在列表集合里
         val listed = all.mapIndexed { i, v -> if (i == 1) v.copy(hidden = true) else v }
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     ControlDrawerPanelUnderTestFor(
                         videos = listed.filterNot { it.hidden },
@@ -671,7 +671,7 @@ class ControlPanelLayoutTest {
     fun addIconVisibilityFollowsSlotCount() {
         val full = videos(4)
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     ControlDrawerPanelUnderTestFor(videos = full, orderListVideos = full, canAddVideo = false)
                 }
@@ -689,7 +689,7 @@ class ControlPanelLayoutTest {
     fun addIconAppearsWhenSlotAvailable() {
         val three = videos(4).drop(1) // 身份 1、2、3（模拟删掉了第 1 路）
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     ControlDrawerPanelUnderTestFor(
                         videos = three,
@@ -719,7 +719,7 @@ class ControlPanelLayoutTest {
     fun videoOrderRowsFollowListOrderAndShowFileName() {
         val reordered = videos(4).reversed() // 身份 3,2,1,0 顺序装配
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     ControlDrawerPanelUnderTestFor(videos = reordered)
                 }

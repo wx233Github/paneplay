@@ -22,7 +22,7 @@ import androidx.media3.common.util.UnstableApi
 import com.paneplay.media.VideoMetadata
 import com.paneplay.playback.SourceRole
 import com.paneplay.playback.StepMode
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
@@ -112,7 +112,7 @@ class UndoPlaceholderVideoRowTest {
         pendingState = pending
         val list = videos(3)
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     ControlDrawerPanel(
                         onRoleChange = { _, _ -> },

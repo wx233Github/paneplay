@@ -18,7 +18,7 @@ import com.paneplay.session.FavoriteItem
 import com.paneplay.session.FavoriteKind
 import com.paneplay.session.ComparisonSession
 import com.paneplay.ui.glass.BottomBarStyle
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -81,7 +81,7 @@ class LibraryBackNavigationTest {
         favorites: List<FavoriteItem> = emptyList(),
     ) {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
                         topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,

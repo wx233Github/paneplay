@@ -54,7 +54,7 @@ enum class ToneSeed(val label: String, val hex: Long) {
  * 奶油档与 AMOLED 档的明暗**只由档位决定**（奶油=浅色、AMOLED=深色），与 `SYSTEM` 跟随系统
  * 区分开——这是 [ThemeMode.resolveDark] 的既有语义，这里照用不另判。
  *
- * 纯函数、不做动画：配色过渡交给 `VideoCompareTheme`，这里保持能被普通 JVM 单测直接断言
+ * 纯函数、不做动画：配色过渡交给 `PanePlayTheme`，这里保持能被普通 JVM 单测直接断言
  * （`ThemeSurfaceVariantTest` 就是这么测的）。
  */
 fun colorSchemeFor(

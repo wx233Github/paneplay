@@ -94,7 +94,7 @@ class ThemeRevealHostE2ETest {
         var themeMode by remember { mutableStateOf(ThemeMode.LIGHT) }
         var themeReveal by remember { mutableStateOf<ThemeRevealRequest?>(null) }
 
-        VideoCompareTheme(themeMode = themeMode, toneSeed = ToneSeed.PURPLE) {
+        PanePlayTheme(themeMode = themeMode, toneSeed = ToneSeed.PURPLE) {
             Box(Modifier.fillMaxSize()) {
                 AnimatedVisibility(
                     visible = true,

@@ -16,7 +16,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
@@ -77,7 +77,7 @@ class UndoPlaceholderClipTest {
      */
     private fun renderBar() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 val container = MaterialTheme.colorScheme.primaryContainer
                 containerArgb = container.toArgb()
                 progressArgb = MaterialTheme.colorScheme.primary.toArgb()

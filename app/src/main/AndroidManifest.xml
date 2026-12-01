@@ -64,7 +64,7 @@
         android:largeHeap="true"
         android:enableOnBackInvokedCallback="true"
         android:supportsRtl="true"
-        android:theme="@style/Theme.VideoCompare">
+        android:theme="@style/Theme.PanePlay">
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

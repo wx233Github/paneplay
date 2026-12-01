@@ -64,7 +64,7 @@ class PaletteDotRowTest {
                 androidx.compose.ui.platform.LocalDensity provides
                     androidx.compose.ui.unit.Density(base.density, fontScale),
             ) {
-                VideoCompareTheme(toneSeed = selected) {
+                PanePlayTheme(toneSeed = selected) {
                     Box(Modifier.width(320.dp).fillMaxSize().padding(horizontal = 18.dp)) {
                         ToneDotGrid(selected = selected, isDark = false, onSelect = {})
                     }

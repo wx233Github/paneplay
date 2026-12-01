@@ -13,7 +13,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import com.paneplay.playback.GestureSettings
 import com.paneplay.ui.gesture.VideoZoomPolicy
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -58,7 +58,7 @@ class PlayerGestureE2ETest {
     ) {
         zoom = PlayerZoomState(initialZoomScale)
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     PlayerGestureLayer(
                         gestures = gestures,

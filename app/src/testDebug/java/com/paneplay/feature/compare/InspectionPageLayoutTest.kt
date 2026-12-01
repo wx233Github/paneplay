@@ -46,7 +46,7 @@ import com.paneplay.analysis.FramePair
 import com.paneplay.media.VideoMetadata
 import com.paneplay.playback.SourceRole
 import com.paneplay.session.ObservationMarker
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import java.lang.reflect.Proxy
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -174,7 +174,7 @@ class InspectionPageLayoutTest {
         val target = allVideos[1].id
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(2f, fontScale)) {
-                VideoCompareTheme {
+                PanePlayTheme {
                     Box(Modifier.fillMaxSize()) {
                         InspectionPage(
                             modifier = Modifier.fillMaxSize(),
@@ -366,7 +366,7 @@ class InspectionPageLayoutTest {
     @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
     fun clampedSideBySideShrinksWholeLayerInsteadOfReshapingFrames() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 FrameInspectionImage(
                     reference = letterboxedFrame(80),
                     target = Bitmap.createScaledBitmap(frame(140), 720, 1280, true),
@@ -423,7 +423,7 @@ class InspectionPageLayoutTest {
     @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
     fun clampedStackedPairShrinksBothFramesTogether() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 FrameInspectionImage(
                     reference = Bitmap.createScaledBitmap(frame(80), 720, 1280, true),
                     target = Bitmap.createScaledBitmap(frame(140), 720, 1280, true),

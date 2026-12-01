@@ -43,7 +43,7 @@ import com.paneplay.session.FavoriteKind
 import com.paneplay.session.RecentVideo
 import com.paneplay.ui.glass.BottomBarStyle
 import com.paneplay.feature.home.lastPlayedUri
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -272,7 +272,7 @@ class HomeShellTest {
     @Test
     fun videoInfoSheetLoadedStateDrawsEveryTrackRow() {
         composeRule.setContent {
-            com.paneplay.ui.theme.VideoCompareTheme {
+            com.paneplay.ui.theme.PanePlayTheme {
                 VideoInfoSheetContent(
                     // 体积/时长必须给：否则平均码率算不出来、那一行本来就不画，下面的断言恒真
                     video = testLibraryVideo(
@@ -328,7 +328,7 @@ class HomeShellTest {
     @Test
     fun videoInfoSheetFailedStateSaysSoInsteadOfDrawsBlank() {
         composeRule.setContent {
-            com.paneplay.ui.theme.VideoCompareTheme {
+            com.paneplay.ui.theme.PanePlayTheme {
                 VideoInfoSheetContent(
                     video = testLibraryVideo(1, "a.mp4"),
                     state = VideoInfoState.Failed,
@@ -392,7 +392,7 @@ class HomeShellTest {
                 androidx.compose.runtime.mutableStateOf(library.refreshing)
             }
             libraryRefreshToggle = refreshing
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
                         topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,

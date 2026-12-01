@@ -89,7 +89,7 @@ class SettingsDialogLayoutTest {
     ) {
         composeRule.setContent {
             val mode = modeOverride ?: if (dark) ThemeMode.DARK else ThemeMode.LIGHT
-            VideoCompareTheme(themeMode = mode, toneSeed = palette) {
+            PanePlayTheme(themeMode = mode, toneSeed = palette) {
                 Box(Modifier.fillMaxSize()) {
                     // 提示宿主在**页面之上**（生产里由首页的 Scaffold 承担）：设置页自己不再开宿主 ——
                     // 开了就是第二个宿主，同一个抬高量会落在另一个父容器上（两页差一个底栏，用户报障）。
@@ -596,7 +596,7 @@ class SettingsSegmentGeometryTest {
 
     private fun renderHome(): Bitmap {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     SettingsScreen(
                         topBarBlur = false,
@@ -794,7 +794,7 @@ class SettingsDialogNarrowLayoutTest {
                 androidx.compose.ui.platform.LocalDensity provides
                     androidx.compose.ui.unit.Density(1f, fontScale),
             ) {
-                VideoCompareTheme {
+                PanePlayTheme {
                     Box(Modifier.fillMaxSize()) {
                         SettingsScreen(
                             topBarBlur = false,

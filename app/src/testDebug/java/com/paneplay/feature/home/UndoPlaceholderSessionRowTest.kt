@@ -24,7 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.paneplay.session.ComparisonSession
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -87,7 +87,7 @@ class UndoPlaceholderSessionRowTest {
     private fun showHome(pending: Set<String>) {
         pendingState = pending
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
                         topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,

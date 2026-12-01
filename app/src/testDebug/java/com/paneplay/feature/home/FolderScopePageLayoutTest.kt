@@ -16,7 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.paneplay.media.library.LibraryVideo
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -74,7 +74,7 @@ class FolderScopePageLayoutTest {
         onHint: (String) -> Unit = {},
     ) {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 FolderScopePage(
                     kind = FolderScopeKind.INCLUDED,
                     videos = data,

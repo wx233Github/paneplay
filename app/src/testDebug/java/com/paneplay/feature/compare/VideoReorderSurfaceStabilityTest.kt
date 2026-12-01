@@ -13,7 +13,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.paneplay.playback.GestureSettings
 import com.paneplay.playback.SourceRole
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -94,7 +94,7 @@ class VideoReorderSurfaceStabilityTest {
 
     @Composable
     private fun Surface(order: List<Int>) {
-        VideoCompareTheme {
+        PanePlayTheme {
             Box(Modifier.fillMaxSize()) {
                 SharedComparisonSurface(
                     videos = videos(order),

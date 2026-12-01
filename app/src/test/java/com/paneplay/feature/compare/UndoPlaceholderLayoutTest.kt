@@ -15,7 +15,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -61,7 +61,7 @@ class UndoPlaceholderLayoutTest {
         val heights = mutableMapOf<String, Int>()
 
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 deviceDensity = LocalDensity.current
                 Column(Modifier.fillMaxWidth()) {
                     Box(
@@ -135,7 +135,7 @@ class UndoPlaceholderLayoutTest {
         var slotPx = 0
         var barPx = 0
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 density = LocalDensity.current
                 Column(Modifier.fillMaxWidth()) {
                     Box(

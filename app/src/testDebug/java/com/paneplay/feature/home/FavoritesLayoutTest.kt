@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.paneplay.media.library.LibraryVideo
 import com.paneplay.session.FavoriteItem
 import com.paneplay.session.FavoriteKind
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -85,7 +85,7 @@ class FavoritesLayoutTest {
 
     private fun mount() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     FavoritesTab(
                         items = items,

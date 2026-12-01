@@ -21,7 +21,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import com.paneplay.media.VideoMetadata
 import com.paneplay.playback.GestureSettings
 import com.paneplay.playback.SourceRole
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -99,7 +99,7 @@ class CroppedPaneGestureTest {
         // 提示的延时收起由**注入的虚拟时钟**驱动：把提示时间源绑到 Compose 测试时钟，
         // 于是「抬手 1.5s 后自动收起」可以随 mainClock 推进被验证（真实时钟在测试里不走）。
         CompositionLocalProvider(LocalGestureFlashClock provides { composeRule.mainClock.currentTime }) {
-        VideoCompareTheme {
+        PanePlayTheme {
             Box(Modifier.fillMaxSize()) {
                 SharedComparisonSurface(
                     videos = videos(),

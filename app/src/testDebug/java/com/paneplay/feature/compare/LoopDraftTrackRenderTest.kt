@@ -22,7 +22,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.paneplay.playback.GestureSettings
 import com.paneplay.playback.SourceRole
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -94,7 +94,7 @@ class LoopDraftTrackRenderTest {
             role = SourceRole.REF,
         )
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.width(390.dp).height(400.dp).background(Color(0xFF202020))) {
                     VideoPane(
                         video = video,

@@ -62,7 +62,7 @@ internal const val ColorTransitionDurationMs = 420
 /**
  * 两套色阶之间是否**跨越了明暗档**（浅色系 ↔ 深色系）。
  *
- * 用途：决定换色时走渐变还是瞬时（见 `VideoCompareTheme` 里的 `animateColorScheme`）。
+ * 用途：决定换色时走渐变还是瞬时（见 `PanePlayTheme` 里的 `animateColorScheme`）。
  * 判据 = 背景**相对亮度**差是否超过 [LightnessTierThreshold]。
  *
  * 为什么用背景亮度而不是比较 `themeMode` 枚举：色阶生成器给的值才是屏幕真实亮度，
@@ -178,7 +178,7 @@ private val AppShapes = Shapes(
 )
 
 @Composable
-fun VideoCompareTheme(
+fun PanePlayTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     toneSeed: ToneSeed = ToneSeed.DEFAULT,
     /** 非 null 时用这个自定义色当种子（仍然只影响强调色，中性色由 [themeMode] 决定）。 */

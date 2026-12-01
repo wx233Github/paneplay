@@ -74,7 +74,7 @@ class UndoTipRetractTest {
     /** 装一个顶层 Snackbar 宿主并挂一条带「撤销」的提示（时长取 Short，与生产调用一致）。 */
     private fun showUndoSnackbar() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 snackbarState = remember { SnackbarHostState() }
                 TopLevelSnackbarHost(snackbarState)
                 LaunchedEffect(Unit) {
@@ -161,7 +161,7 @@ class UndoTipRetractTest {
         val message = mutableStateOf<String?>("已删除循环 1")
         val undoCount = AtomicInteger()
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 val state = rememberUndoTipVisible(message.value != null)
                 Box(Modifier.fillMaxSize()) {
                     if (state.needsUndoTipHost()) {
@@ -218,7 +218,7 @@ class UndoTipRetractTest {
         val message = mutableStateOf<String?>("已删除循环 1")
         var reducedMotion: Boolean? = null
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 reducedMotion = rememberReducedMotion()
                 val state = rememberUndoTipVisible(message.value != null)
                 Box(Modifier.fillMaxSize()) {
@@ -267,7 +267,7 @@ class UndoTipRetractTest {
         val rowClicks = AtomicInteger()
         val undoClicks = AtomicInteger()
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     UndoPlaceholderSlot(
                         deleted = true,
@@ -324,7 +324,7 @@ class UndoTipRetractTest {
         val rowClicks = AtomicInteger()
         val undoClicks = AtomicInteger()
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     UndoPlaceholderSlot(
                         deleted = deleted.value,
@@ -391,7 +391,7 @@ class UndoTipRetractTest {
         var density: Density = Density(1f)
         var reducedMotion: Boolean? = null
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 density = LocalDensity.current
                 reducedMotion = rememberReducedMotion()
                 Box(Modifier.fillMaxSize()) {
@@ -439,7 +439,7 @@ class UndoTipRetractTest {
         var density: Density = Density(1f)
         var reducedMotion: Boolean? = null
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 density = LocalDensity.current
                 reducedMotion = rememberReducedMotion()
                 Box(Modifier.fillMaxSize()) {

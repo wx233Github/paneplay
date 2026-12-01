@@ -33,7 +33,7 @@ import com.paneplay.feature.compare.ToolbarConfig
 import com.paneplay.feature.compare.testControls
 import com.paneplay.ui.theme.ToneSection
 import com.paneplay.ui.theme.ToneSeed
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -94,7 +94,7 @@ class PreviewRenderTest {
     @Test
     fun videoOverlays() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 val backdrop = when (scene) {
                     Scene.SEEK_FLASH_LIGHT, Scene.HOLD_FWD_LIGHT -> Color(0xFFE8E8E8)
                     Scene.FLASH_WITH_BADGE -> Color(0xFF1E1E1E)
@@ -152,7 +152,7 @@ class PreviewRenderTest {
     fun toneSection() {
         var palette by mutableStateOf(emptyList<Int>())
         composeRule.setContent {
-            VideoCompareTheme(toneSeed = ToneSeed.PURPLE) {
+            PanePlayTheme(toneSeed = ToneSeed.PURPLE) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
                     ToneSection(
                         toneSeed = ToneSeed.PURPLE,

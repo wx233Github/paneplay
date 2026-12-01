@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import org.junit.Assert.assertNotEquals
@@ -183,7 +183,7 @@ class PanelGlassTest {
     fun glassPanelDiffersFromOpaqueShell() {
         // 下层纯绿：两侧下层同色 ⇒ 任何像素差异只可能来自外壳分支
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 scene(
                     leftUnder = Color(0xFF2E7D32),
                     rightUnder = Color(0xFF2E7D32),
@@ -212,7 +212,7 @@ class PanelGlassTest {
     fun glassPanelSamplesItsOwnRegion() {
         // 下层左红右绿；**两侧都是玻璃**，规格完全相同 ⇒ 差异只能来自各自下方的下层色
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 scene(
                     leftUnder = Color(0xFFFF0000),
                     rightUnder = Color(0xFF00FF00),

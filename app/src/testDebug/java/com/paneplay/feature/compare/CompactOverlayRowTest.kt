@@ -14,7 +14,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import com.paneplay.media.VideoMetadata
 import com.paneplay.playback.GestureSettings
 import com.paneplay.playback.SourceRole
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -90,7 +90,7 @@ class CompactOverlayRowTest {
 
     @Composable
     private fun Surface(mode: ComparisonDisplayMode) {
-        VideoCompareTheme {
+        PanePlayTheme {
             Box(Modifier.fillMaxSize()) {
                 SharedComparisonSurface(
                     videos = videos(),

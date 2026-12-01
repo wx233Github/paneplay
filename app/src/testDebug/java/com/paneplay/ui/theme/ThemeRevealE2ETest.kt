@@ -52,7 +52,7 @@ class ThemeRevealE2ETest {
 
     private fun setUp(dark: Boolean) {
         composeRule.setContent {
-            VideoCompareTheme(
+            PanePlayTheme(
                 themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT,
                 toneSeed = ToneSeed.PURPLE,
             ) {

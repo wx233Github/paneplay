@@ -30,7 +30,7 @@ import com.paneplay.session.ComparisonSession
 import com.paneplay.session.FavoriteKind
 import com.paneplay.session.RecentVideo
 import com.paneplay.ui.glass.BottomBarStyle
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -123,7 +123,7 @@ class HomeRenderTest {
         composeRule.setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
-                VideoCompareTheme {
+                PanePlayTheme {
                     Box(Modifier.fillMaxSize()) {
                         HomeScreen(
                             topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,
@@ -391,7 +391,7 @@ class HomeRenderTest {
         // 34 之后入口在设置页（媒体库组），而设置页整屏属于另一个出图测试；这里只关心**面板本身**
         // 长什么样，所以直接渲染面板 —— 比"从设置页点两层进去"更能盯住这一屏的可读性。
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 FolderScopePage(
                     kind = FolderScopeKind.EXCLUDED,
                     videos = videos,
@@ -970,7 +970,7 @@ class HomeRenderTest {
     @Test
     fun deleteVideosDialog() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     DeleteVideosDialog(
                         videos = videos.take(2),

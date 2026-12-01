@@ -21,7 +21,7 @@ import com.paneplay.media.VideoMetadata
 import com.paneplay.playback.PlaybackTelemetry
 import com.paneplay.playback.SourceRole
 import com.paneplay.playback.SyncTelemetry
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import java.io.File
@@ -86,7 +86,7 @@ class VideoBadgeLayoutTest {
 
     private fun renderBadge(detached: Boolean, hideDetails: Boolean, path: String): Bitmap {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.width(390.dp).fillMaxSize().background(Color(0xFF202020))) {
                     VideoMetadataOverlay(
                         video = video(),
@@ -105,7 +105,7 @@ class VideoBadgeLayoutTest {
     /** 与 CompareScreen 同构：标识条下紧跟性能条，上提量走产品代码的同一常量。 */
     private fun renderBadgeAboveStrip(path: String): Bitmap {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.width(390.dp).fillMaxSize().background(Color(0xFF202020))) {
                     Column(Modifier.align(Alignment.TopStart)) {
                         VideoMetadataOverlay(
@@ -144,7 +144,7 @@ class VideoBadgeLayoutTest {
     fun detachedMarkInlineWithStrip() {
         val path = "build/roborazzi/badge-detached-inline.png"
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.width(390.dp).fillMaxSize().background(Color(0xFF202020))) {
                     Column(Modifier.align(androidx.compose.ui.Alignment.TopStart)) {
                         PerformanceStrip(

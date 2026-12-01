@@ -22,7 +22,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.paneplay.navigation.PredictivePageBackHostState
 import com.paneplay.ui.glass.BottomBarStyle
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -123,7 +123,7 @@ class DockFollowsFullScreenPagesTest {
         settingsOpen: Boolean = true,
     ) {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
                         topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,

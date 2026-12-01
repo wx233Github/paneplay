@@ -1,4 +1,4 @@
-# UI 与交互规范（VideoCompare）
+# UI 与交互规范（PanePlay）
 
 > 本文件是 `AGENTS.md` 的下沉明细，**改 `feature/`、`ui/theme/`、控制面板、设置页或手势前必读**。
 > 常驻索引在 `AGENTS.md` §4；总则：以 Android Compose 实现为准，静态 HTML 只做行为镜像。

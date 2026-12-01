@@ -41,7 +41,7 @@ class ToneCustomPanelSliderTest {
 
     private fun render() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize().padding(8.dp)) {
                     ToneSection(
                         toneSeed = seed,

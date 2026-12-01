@@ -83,7 +83,7 @@ object ObservationPngComposer {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "${base}_${positionMs.coerceAtLeast(0L)}ms_$stamp.png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/VideoCompare")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/PanePlay")
         }
         val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
         return try {

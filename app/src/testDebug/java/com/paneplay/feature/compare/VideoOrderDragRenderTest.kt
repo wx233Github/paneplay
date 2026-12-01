@@ -22,7 +22,7 @@ import com.paneplay.media.VideoMetadata
 import com.paneplay.playback.SourceRole
 import com.paneplay.playback.StepMode
 import com.paneplay.session.VideoDisplayOrder
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -99,7 +99,7 @@ class VideoOrderDragRenderTest {
         val order = mutableStateOf(listOf(0, 1, 2, 3))
         val all = videos(4)
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     ControlDrawerPanel(
                         onRoleChange = { _, _ -> },

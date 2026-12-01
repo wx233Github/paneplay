@@ -18,7 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.media3.common.util.UnstableApi
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -111,7 +111,7 @@ class LoopRecordingToolbarTest {
 
     @Test
     fun recordingPhaseShowsThreeKeysAndHidesScrollItems() {
-        composeRule.setContent { VideoCompareTheme { Box(Modifier.fillMaxSize()) { toolbar(LoopRecordingPhase.RECORDING) } } }
+        composeRule.setContent { PanePlayTheme { Box(Modifier.fillMaxSize()) { toolbar(LoopRecordingPhase.RECORDING) } } }
 
         composeRule.onNodeWithText("A").assertExists()
         composeRule.onNodeWithText("B").assertExists()
@@ -123,7 +123,7 @@ class LoopRecordingToolbarTest {
 
     @Test
     fun idlePhaseShowsScrollItemsAndHidesThreeKeys() {
-        composeRule.setContent { VideoCompareTheme { Box(Modifier.fillMaxSize()) { toolbar(LoopRecordingPhase.IDLE) } } }
+        composeRule.setContent { PanePlayTheme { Box(Modifier.fillMaxSize()) { toolbar(LoopRecordingPhase.IDLE) } } }
 
         composeRule.onNodeWithContentDescription(scrollItemDescription).assertExists()
         composeRule.onNodeWithText("A").assertDoesNotExist()
@@ -160,7 +160,7 @@ class LoopRecordingToolbarTest {
     @Test
     fun xShowsCheckWhenBothEndpointsAreValid() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) { toolbar(LoopRecordingPhase.RECORDING, 1_000L, 5_000L) }
             }
         }
@@ -172,7 +172,7 @@ class LoopRecordingToolbarTest {
     fun xShowsCloseWhenRangeIsIncomplete() {
         // A 已打、B 未打
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) { toolbar(LoopRecordingPhase.RECORDING, 1_000L, -1L) }
             }
         }
@@ -183,7 +183,7 @@ class LoopRecordingToolbarTest {
     @Test
     fun xShowsCloseWhenEndIsNotAfterStart() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) { toolbar(LoopRecordingPhase.RECORDING, 5_000L, 5_000L) }
             }
         }
@@ -195,7 +195,7 @@ class LoopRecordingToolbarTest {
     @Test
     fun bIsDisabledUntilStartIsMarked() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) { toolbar(LoopRecordingPhase.RECORDING, -1L, -1L) }
             }
         }
@@ -207,7 +207,7 @@ class LoopRecordingToolbarTest {
     @Test
     fun bFiresOnceWhenStartIsMarked() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) { toolbar(LoopRecordingPhase.RECORDING, 1_000L, -1L) }
             }
         }
@@ -220,7 +220,7 @@ class LoopRecordingToolbarTest {
     @Test
     fun tappingAFiresStartOnce() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) { toolbar(LoopRecordingPhase.RECORDING) }
             }
         }
@@ -231,7 +231,7 @@ class LoopRecordingToolbarTest {
     @Test
     fun tappingXFiresCommitOnce() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) { toolbar(LoopRecordingPhase.RECORDING, 1_000L, 5_000L) }
             }
         }
@@ -246,7 +246,7 @@ class LoopRecordingToolbarTest {
     @Test
     fun threeKeysAreLaidOutInOrderWithoutOverlap() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 // 必须给有效草稿：否则 X 落在"取消"态、找的是打勾的语义描述（门首版即错在此）
                 Box(Modifier.fillMaxSize()) { toolbar(LoopRecordingPhase.RECORDING, 1_000L, 5_000L) }
             }
@@ -275,7 +275,7 @@ class LoopRecordingToolbarTest {
         val start = mutableStateOf(-1L)
         val end = mutableStateOf(-1L)
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     toolbar(phase.value, start.value, end.value)
                 }
@@ -353,7 +353,7 @@ class LoopRecordingToolbarTest {
     @Test
     fun allThreeKeysAreVisibleBeforeAnyDraftIsMarked() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize().background(Color(0xFFEFEFEF))) {
                     toolbar(LoopRecordingPhase.RECORDING)
                 }
@@ -383,7 +383,7 @@ class LoopRecordingToolbarTest {
     @Test
     fun lightingUpADoesNotHideTheOtherTwoKeys() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize().background(Color(0xFFEFEFEF))) {
                     // A 已打（12s）、B 未打 → A 点亮、B 可点但未点亮、X 仍是叉
                     toolbar(LoopRecordingPhase.RECORDING, draftStartMs = 12_000L)
@@ -440,7 +440,7 @@ class LoopRecordingToolbarTest {
     @Test
     fun disabledKeySharesTheExactSameBaseColorAsTheOthers() {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize().background(Color(0xFFEFEFEF))) {
                     toolbar(LoopRecordingPhase.RECORDING)
                 }

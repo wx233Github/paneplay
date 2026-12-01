@@ -46,7 +46,7 @@ class TonePaletteRemoveTest {
 
     private fun render(palette: List<Int>) {
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.fillMaxSize().padding(8.dp)) {
                     ToneSection(
                         toneSeed = ToneSeed.PURPLE,

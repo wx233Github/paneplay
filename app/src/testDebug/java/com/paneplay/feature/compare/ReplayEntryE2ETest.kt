@@ -19,7 +19,7 @@ import com.paneplay.playback.GestureSettings
 import com.paneplay.playback.PlaybackCoordinator
 import com.paneplay.playback.PlayerController
 import com.paneplay.playback.SourceRole
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -91,7 +91,7 @@ class ReplayEntryE2ETest {
             role = SourceRole.REF,
         )
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 Box(Modifier.width(390.dp).height(400.dp).background(Color(0xFF202020))) {
                     VideoPane(
                         video = video,
@@ -198,7 +198,7 @@ class ReplayEntryE2ETest {
         // 与 MainActivity 位置循环同判据：全部活动路都已 ENDED
         val allEnded = sourceIds.isNotEmpty() && sourceIds.all { coordinator.isSourceEnded(it) }
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 WorkspaceToolbar(
                     openSliderPopover = null,
                     onSliderPopoverToggle = { _, _, _ -> },

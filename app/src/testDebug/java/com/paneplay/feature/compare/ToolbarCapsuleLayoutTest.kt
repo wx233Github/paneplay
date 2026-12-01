@@ -33,7 +33,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import com.paneplay.ui.theme.Spacing
-import com.paneplay.ui.theme.VideoCompareTheme
+import com.paneplay.ui.theme.PanePlayTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
@@ -211,7 +211,7 @@ class ToolbarCapsuleLayoutTest {
 
     @Test
     fun portraitTwoSources() {
-        composeRule.setContent { VideoCompareTheme { portrait(count = 2, scrollToEnd = false) } }
+        composeRule.setContent { PanePlayTheme { portrait(count = 2, scrollToEnd = false) } }
         composeRule.onRoot().captureRoboImage("build/roborazzi/toolbar-capsule-portrait-2.png")
     }
 
@@ -222,7 +222,7 @@ class ToolbarCapsuleLayoutTest {
 
     @Test
     fun portraitFourSourcesScrolled() {
-        composeRule.setContent { VideoCompareTheme { portrait(count = 4, scrollToEnd = true) } }
+        composeRule.setContent { PanePlayTheme { portrait(count = 4, scrollToEnd = true) } }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/roborazzi/toolbar-capsule-portrait-4-bottom.png")
     }
@@ -230,14 +230,14 @@ class ToolbarCapsuleLayoutTest {
     @Test
     @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
     fun portraitNarrow() {
-        composeRule.setContent { VideoCompareTheme { portrait(count = 2, scrollToEnd = false) } }
+        composeRule.setContent { PanePlayTheme { portrait(count = 2, scrollToEnd = false) } }
         composeRule.onRoot().captureRoboImage("build/roborazzi/toolbar-capsule-portrait-narrow.png")
     }
 
     @Test
     @Config(sdk = [34], qualifiers = "w844dp-h390dp-xhdpi")
     fun landscapeRightColumn() {
-        composeRule.setContent { VideoCompareTheme { landscape() } }
+        composeRule.setContent { PanePlayTheme { landscape() } }
         composeRule.onRoot().captureRoboImage("build/roborazzi/toolbar-capsule-landscape.png")
     }
 
@@ -251,7 +251,7 @@ class ToolbarCapsuleLayoutTest {
         var video: androidx.compose.ui.geometry.Rect? = null
         var capsule: androidx.compose.ui.geometry.Rect? = null
         composeRule.setContent {
-            VideoCompareTheme {
+            PanePlayTheme {
                 landscape(videoBounds = { video = it }, capsuleBounds = { capsule = it })
             }
         }
