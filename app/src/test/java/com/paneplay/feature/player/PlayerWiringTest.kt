@@ -1146,7 +1146,7 @@ private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
                 progress.contains("MEDIA_ITEM_TRANSITION_REASON_REPEAT"),
         )
         assertTrue(
-            "内存表是**覆盖写**：重播一支看完的片子要从 0 重新算，🚫 不许写成只增不减",
+            "内存表是**覆盖写**：重播一支看完的片子要从 0 重新算，不许写成只增不减",
             code.contains("livePlaybackProgressByUri[uri] = resolved") &&
                 !code.contains("resolved > previous"),
         )

@@ -432,7 +432,7 @@ private fun PlayerPanelCard(
             AnimatedVisibility(
                 visible = visible,
                 // B 方案：从下方 32dp 弹上来（弹簧带约 3dp 过冲），退场 240ms 加速离场。
-                // 🚫 不要换回 scaleIn/scaleOut：面板锚在底边，从中心缩放会让底边往屏幕外跑、
+                //不要换回 scaleIn/scaleOut：面板锚在底边，从中心缩放会让底边往屏幕外跑、
                 // 中段文字压在半透明里移动，看起来是「胀出来」而不是「升起来」。
                 enter = slideInVertically(
                     animationSpec = spring(
@@ -723,7 +723,7 @@ private fun PlaylistThumbnail(item: PlayerPlaylistItem, progressMs: Long, comple
  *
  * 时间在前不是随手排的：320dp + 200% 字阶下这一行放不下，末尾会被省略号吃掉 ——
  * 时间在前，被吃掉的只是体积；反过来会把最关键的时间吃掉。
- * 两段都可缺（体积 `0` = 未知），都缺返回 null（这一行不画，🚫 不留孤零零的「·」）。
+ * 两段都可缺（体积 `0` = 未知），都缺返回 null（这一行不画，不留孤零零的「·」）。
  */
 internal fun playlistMetaText(item: PlayerPlaylistItem, currentPositionMs: Long): String? {
     // 当前这一支读播放头（正在重播就从 0:00 起算），其余读记录

@@ -870,7 +870,7 @@ private fun PlaybackSection(
         SettingsSegment(index = 3, count = 5) {
             // 与同组另几行同一套骨架：图标 + 标题 + 副标题（这里是当前状态）+ 行尾动作。
             // 行内控件不随值出现/消失（docs/rules-ui.md）：不可用只能用 `enabled = false` 表达，
-            // 🚫 不得写成 `if (!notificationsGranted) { TextButton(...) }`。
+            //不得写成 `if (!notificationsGranted) { TextButton(...) }`。
             SettingsRow(
                 icon = Icons.Outlined.NotificationsActive,
                 title = "后台播放通知",
@@ -1157,7 +1157,7 @@ private fun AppearanceSection(
 /**
  * 组间距：明显大于组内段间距 2dp，分区感主要来自它。
  *
- * 🚫 首组不吃它（`AppearanceGroupCard(firstInPage = true)`）：子页外层已经有 8dp
+ *首组不吃它（`AppearanceGroupCard(firstInPage = true)`）：子页外层已经有 8dp
  * （`SettingsSubPage` 的 `padding(top = 8.dp)`），首组再加 20dp 就成了 28dp —— 比播放/库/手势/
  * 诊断/关于五个子页的首块（8dp + 段内 12dp）多出一整段空白，真机上读作「外观页标题下面空了一大块」
  * （用户 2026-11-11 报障，出图实测墨迹顶 194px vs 178px）。
@@ -1607,7 +1607,7 @@ AndroidX 其它组件（Activity / Lifecycle / Core）— Apache License 2.0
 /**
  * 设置行的统一几何（用户 2026-11-12 拍板：选择 / 开关 / 跳转三种行都按这一套排）。
  *
- * 图标 24 + 文字两行 + 右件 24。⚠ **行自己不加内边距**：段的 `padding(h16, v12)` 是唯一来源，
+ * 图标 24 + 文字两行 + 右件 24。**行自己不加内边距**：段的 `padding(h16, v12)` 是唯一来源，
  * 行再加一层会让缩进变成 32dp、段高回到 88dp（`SettingsSegment` 的注释里那条「规格只有一套」）。
  */
 private val SettingsRowIconSize = 24.dp
@@ -1627,7 +1627,7 @@ private fun SettingsRowIcon(icon: ImageVector) {
 /**
  * 行尾唯一形态：指向「还有下一层」。
  *
- * 🚫 不要再出现 `▾`（`Icons.Filled.ArrowDropDown`）：设置页的选择全是浮层菜单，不是就地展开。
+ *不要再出现 `▾`（`Icons.Filled.ArrowDropDown`）：设置页的选择全是浮层菜单，不是就地展开。
  * 两种箭头并存时，有的转 180°、有的不转，看起来像坏了一半 —— 用户 2026-11-12 口径是「右边是向右箭头」。
  */
 @Composable

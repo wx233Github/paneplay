@@ -1029,7 +1029,7 @@ class HomeShellTest {
 
     // ── 30：收藏的四个界面契约 ─────────────────────────────────────────────────
 
-    /** ★ 反映「已收藏」，再点 = **取消收藏**，且动作结束必须退出选择态（用户拍板：收藏完收起控件）。 */
+    /**反映「已收藏」，再点 = **取消收藏**，且动作结束必须退出选择态（用户拍板：收藏完收起控件）。 */
     @Test
     fun theStarShowsFavoritedStateAndTappingItCancels() {
         val deleted = mutableListOf<Set<Long>>()
@@ -1057,7 +1057,7 @@ class HomeShellTest {
         )
     }
 
-    /** 未收藏时 ★ 仍是「加入收藏」动作。 */
+    /** 未收藏时仍是「加入收藏」动作。 */
     @Test
     fun theStarStaysAnAddActionWhenNothingIsFavoritedYet() {
         var added = 0
@@ -1068,7 +1068,7 @@ class HomeShellTest {
         composeRule.onNodeWithText("a.mp4").performTouchInput { longClick() }
         composeRule.onNodeWithContentDescription("收藏").performClick()
 
-        assertEquals("未收藏时点 ★ 应是加入收藏", 1, added)
+        assertEquals("未收藏时点应是加入收藏", 1, added)
         assertEquals(0, visibleTextCount("已选择 1"))
     }
 

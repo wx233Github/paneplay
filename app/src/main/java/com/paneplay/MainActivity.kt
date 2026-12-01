@@ -3751,7 +3751,7 @@ class MainActivity : ComponentActivity(), com.paneplay.playback.PlayerRosterHost
                         events.collect {
                             setPredictiveProgress(PredictiveBackMotion.applyGestureProgress(from0, it.progress))
                         }
-                        // ★ 手势提交：先把滑出补完再切页，避免顶层页瞬间消失的断裂感。
+                        //手势提交：先把滑出补完再切页，避免顶层页瞬间消失的断裂感。
                         // **必须捕获出发地并在落地时复核**：这发补间跑 900ms，期间用户完全可以
                         // 已经点了视频/切了页；末尾无条件 `performBack()` 会拿新的 appDestination
                         // 再切一次 → 用户报的「从播放页回到项目页立即点击视频不会立即进入」。
@@ -5968,7 +5968,7 @@ class MainActivity : ComponentActivity(), com.paneplay.playback.PlayerRosterHost
                 isRestoringSession = false
                 return@launch
             }
-            // ★ 恢复起始位置必须在 loadVideos **之前**算好并传进去：
+            //恢复起始位置必须在 loadVideos **之前**算好并传进去：
             // `setMediaItem(item, pos)` 的 pos 只在 prepare 前能定，而 loadVideos 内部会清 offsets；
             // 原先「先 loadVideos、再恢复 offsets/detached、最后事后 seek」的顺序会让
             // setMediaItem 拿到缺偏移的逻辑位（独立路还会被当成同步路）→ 用户看到「先从头跳一下」。

@@ -176,12 +176,12 @@ BYTES=$(wc -c < "$DOC")
 LINES=$(wc -l < "$DOC")
 DETAIL_BYTES=$(cat "${DOCS[@]:1}" | wc -c)
 if [ "$LINES" -gt 150 ]; then
-    printf '⚠ 体积：根文件 %s 行 / %s B（建议 ≤150 行）——审核有没有「史书」混进来，而非删判据\n' "$LINES" "$BYTES"
+    printf '提示：根文件 %s 行 / %s B（建议 ≤150 行）——审核有没有「史书」混进来，而非删判据\n' "$LINES" "$BYTES"
 fi
 printf 'ℹ 常驻根 %s 行 / %s B；下沉明细 %s B（按主题按需读）\n' "$LINES" "$BYTES" "$DETAIL_BYTES"
 
 if [ "$fail" -eq 0 ]; then
-    echo "✅ AGENTS.md 与代码一致（$pass 项检查通过）"
+    echo "OK：AGENTS.md 与代码一致（$pass 项检查通过）"
     exit 0
 fi
 echo "———"

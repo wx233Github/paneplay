@@ -135,7 +135,7 @@ internal fun Modifier.glassSurface(
      * 顶部内高光不透明度与内暗边不透明度。**`null` = 走库默认；0 = 真不画。**
      * 顶栏是横贯全宽的直边，没有圆角去表达厚度，只有这两条线能让它读成一块玻璃而不是一块半透明色块。
      *
-     * ⚠ 为什么是 `Float?` 而不是 `Float = 0f`：此前实现是 `if (x <= 0f) Xxx.Default else Xxx.Default.copy(alpha = x)`，
+     *为什么是 `Float?` 而不是 `Float = 0f`：此前实现是 `if (x <= 0f) Xxx.Default else Xxx.Default.copy(alpha = x)`，
      * 即**传 0 等于用库默认值**。而库的默认值不是零（`Highlight.Default` alpha 1.0、
      * `InnerShadow.Default` **radius 24dp**、Black alpha 0.15）→ 调参面板写「0% = 不画」、实际画得更重；
      * 内阴影从四边内压 24dp，在通栏页头的底沿就是一条黑边，正是用户报的「顶栏有下分割线」。

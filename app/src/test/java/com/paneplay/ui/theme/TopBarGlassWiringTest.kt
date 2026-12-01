@@ -149,7 +149,7 @@ class TopBarGlassWiringTest {
         )
         // 只查页头这一支：其它地方的列表分隔线与此无关（不切片会误伤整页）
         val barBody = code.substringAfter("private fun HomeTopBar(").substringBefore("private fun ")
-        assertFalse("🚫 B 方案不加分隔线：页头里不许出现 Divider / HorizontalDivider", barBody.contains("Divider"))
+        assertFalse("B 方案不加分隔线：页头里不许出现 Divider / HorizontalDivider", barBody.contains("Divider"))
     }
 
     /**
@@ -255,11 +255,11 @@ class TopBarGlassWiringTest {
         val code = stripComments(settings)
         assertTrue("外观里有「顶栏模糊」开关", code.contains("title = \"顶栏模糊\""))
         assertFalse(
-            "🚫 顶栏不再有档位下拉（2026-11-15 收敛成一个布尔开关）",
+            "顶栏不再有档位下拉（2026-11-15 收敛成一个布尔开关）",
             code.contains("title = \"顶栏档位\""),
         )
         assertFalse(
-            "🚫 顶栏不再有边界下拉（软边跟着开关一起开）",
+            "顶栏不再有边界下拉（软边跟着开关一起开）",
             code.contains("title = \"顶栏边界\""),
         )
         val h = stripComments(host)
@@ -275,7 +275,7 @@ class TopBarGlassWiringTest {
             "老存档一次性迁移：旧档位不是默认档就算开过",
             h.contains("migrateTopBarBlur("),
         )
-        assertFalse("🚫 改总档不再顺手改顶栏（顶栏已退出总档）", h.contains("topBarGlassMode = level.toToolbarGlassMode()"))
+        assertFalse("改总档不再顺手改顶栏（顶栏已退出总档）", h.contains("topBarGlassMode = level.toToolbarGlassMode()"))
     }
 
     @Test
@@ -287,7 +287,7 @@ class TopBarGlassWiringTest {
                 code.contains("com.paneplay.feature.compare.ToolbarEditorDialog("),
         )
         assertFalse(
-            "🚫 不许把它改回「只置 flag」：`toolbarEditorOpen = true` 必须有配对的 `if (toolbarEditorOpen)`",
+            "不许把它改回「只置 flag」：`toolbarEditorOpen = true` 必须有配对的 `if (toolbarEditorOpen)`",
             code.contains("onOpenToolbarEditor = { toolbarEditorOpen = true }") &&
                 !code.contains("if (toolbarEditorOpen) {"),
         )
@@ -316,7 +316,7 @@ class TopBarGlassWiringTest {
             "底板用主题底色（关掉模糊时它就是那条不透明的带子）",
             code.contains("surfaceColor = MaterialTheme.colorScheme.background"),
         )
-        assertFalse("🚫 边界三档已撤，别再分叉", code.contains("TopBarEdgeStyle"))
+        assertFalse("边界三档已撤，别再分叉", code.contains("TopBarEdgeStyle"))
     }
 
     /**
@@ -340,7 +340,7 @@ class TopBarGlassWiringTest {
             glass.contains("saturation = tuning.saturation,"),
         )
         assertFalse(
-            "🚫 别再读档位常量里的 spec：面板拖了不会生效",
+            "别再读档位常量里的 spec：面板拖了不会生效",
             glass.contains("topBarGlassMode.topBarSpec"),
         )
         assertTrue(
@@ -417,7 +417,7 @@ class TopBarGlassWiringTest {
             code.contains(".padding(bottom = insets.calculateBottomPadding())"),
         )
         assertFalse(
-            "🚫 别再让整份 insets：玻璃会被裁在状态栏以下、留下那条上线",
+            "别再让整份 insets：玻璃会被裁在状态栏以下、留下那条上线",
             code.contains(".padding(insets)"),
         )
         assertTrue(
@@ -473,7 +473,7 @@ class TopBarGlassWiringTest {
             glassAt > maskAt,
         )
         assertFalse(
-            "🚫 别再把遮罩链回玻璃自己身上（`).then(` 后面紧跟 Offscreen 就是这个错）",
+            "别再把遮罩链回玻璃自己身上（`).then(` 后面紧跟 Offscreen 就是这个错）",
             Regex("drawShadow = false,\\s*\\)\\.then\\(\\s*Modifier\\s*\\.graphicsLayer").containsMatchIn(code),
         )
     }

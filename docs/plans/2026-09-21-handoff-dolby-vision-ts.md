@@ -73,7 +73,7 @@ APK 产物仍在：`app/build/outputs/apk/perf/app-arm64-v8a-perf.apk`（53,463,
 调用链：`read()` = `readWithRetriever() ?: readWithExoPlayer()`；TS 走 Retriever 返回 null，
 所以卡在 ExoPlayer 这条兜底路上。
 
-**⚠ 以下三条都是待验证假设，不是结论。** 已知的反向证据：旧日志里官方 `TsExtractor`
+**以下三条都是待验证假设，不是结论。** 已知的反向证据：旧日志里官方 `TsExtractor`
 **能**建出该 TS 的视频轨（`dv:extractor ... chosen=TsExtractor`），本轮
 `DolbyVisionExtractorWiringTest` 的对照断言也显示官方 `DefaultExtractorsFactory` 对同一段
 DV 字节仍报 `video/hevc` —— **报得出 mime 就说明轨道建出来了**。所以「解析器认不出 TS」

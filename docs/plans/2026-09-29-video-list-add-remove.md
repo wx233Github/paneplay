@@ -10,7 +10,7 @@
 | 项 | 定案 |
 |---|---|
 | 组名 / 图标 | 「视频列表」+ `Icons.Default.List`（原「视频排序」+ `SwapVert`） |
-| 行右侧 | `👁` 隐藏（两态）、`🗑` 删除、`✏` 重命名；**撤掉 `↑` `↓`** |
+| 行右侧 | `眼睛` 隐藏（两态）、`删除` 删除、`重命名` 重命名；**撤掉 `↑` `↓`** |
 | 排序 | 仅长按拖拽（2026-09-28 真机已验证可用，按钮的兜底理由消失） |
 | 隐藏 | 画面不显示；列表**保留一行**置灰显示「已隐藏」；播放器 `stop()` 但**保留实例**；设置保留；**不入存档** |
 | 删除 | 画面不显示；列表**无此行**；3.5 秒撤回窗口过后 `release()` 并**清空该路设置**；入存档 |
@@ -62,7 +62,7 @@
 
 | 文件 | 改动 |
 |---|---|
-| `feature/compare/ControlDrawerPanel.kt` | 组名/图标；行右侧 `👁🗑✏`；加号行；隐藏行置灰与「已隐藏」 |
+| `feature/compare/ControlDrawerPanel.kt` | 组名/图标；行右侧 `眼睛删除重命名`；加号行；隐藏行置灰与「已隐藏」 |
 | `MainActivity.kt` | `hiddenSlots`/`removedSlots` 状态；三个回调（隐藏/删除/添加）；删除撤回暂存；`playableSources` 合并 |
 | `MainActivityPlayers.kt` | 隐藏 `stop()`；删除 `release()` + 重建；添加 `createExoPlayer` |
 | `feature/compare/CompareScreen.kt` | 装配 `videos` 时按 `VideoSlotPolicy.visibleIdentities` 过滤 |
@@ -79,7 +79,7 @@
    隐藏行恒可 `canUnhide`/`canDelete`。加号在「列表行数 < 4」时为 true。
 4. **撤回门**：撤回窗口内恢复原状（含设置）；窗口过期后设置确已清空。
 5. **循环目标门**：目标指向隐藏或已删除的路时，界面与执行两侧都走「整体」。
-6. **UI 门**（出图 + 像素/语义）：隐藏行置灰、加号可见性、`👁🗑✏` 存在性与禁用态。
+6. **UI 门**（出图 + 像素/语义）：隐藏行置灰、加号可见性、`眼睛删除重命名` 存在性与禁用态。
 
 ## 五、拟写入 `docs/rules-playback.md` 的常驻判据
 

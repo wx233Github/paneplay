@@ -49,7 +49,7 @@ class SettingsRowGrammarTest {
         assertTrue("手势组按带图标的列表渲染", src.contains("SettingsSwitchItem(Icons.Outlined.VolumeUp"))
     }
 
-    /** 右件唯一：`›`。🚫 不再出现 `▾` —— 两种箭头并存时「有的转、有的不转」看起来像坏了一半。 */
+    /** 右件唯一：`›`。不再出现 `▾` —— 两种箭头并存时「有的转、有的不转」看起来像坏了一半。 */
     @Test
     fun theTrailingAffordanceIsAlwaysTheSameChevron() {
         val src = settings

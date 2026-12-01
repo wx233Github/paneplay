@@ -433,7 +433,7 @@ fun HomeScreen(
     // 退出选择态 / 切 tab / 退出搜索都走这里，三处判据（清什么）只写一次
     val leaveSelection: () -> Unit = { selectedUris = emptyList() }
 
-    // 顶栏 ★ 的状态：这批**是否全部已收藏**（决定实心/空心，以及点它是加入还是取消）
+    // 顶栏的状态：这批**是否全部已收藏**（决定实心/空心，以及点它是加入还是取消）
     val favoriteVideoKeys = remember(favorites) {
         favorites.filter { it.kind == FavoriteKind.VIDEO }.map { it.targetKey }.toSet()
     }
@@ -555,7 +555,7 @@ fun HomeScreen(
         }
         // 停靠档底栏（含选择栏）：**唯一实现**，两处调用（Scaffold 底栏槽 / 页面级目的地的根层）
         val dockedBarSlot: @Composable () -> Unit = {
-            // 🚫 不再用 Crossfade：它交叠的是**两个不同的外壳**（选择栏 ↔ 导航栏），
+            //不再用 Crossfade：它交叠的是**两个不同的外壳**（选择栏 ↔ 导航栏），
             // 玻璃胶囊的投影只能跟着 alpha 从 0 涨上来 —— 用户 2026-11-13 报的「切选中态四周阴影闪一下」。
             // 相邻两个状态下外壳本来就同位同尺寸，直接换读起来是一次状态切换，没有可闪的东西。
             if (selecting) {
@@ -855,7 +855,7 @@ fun HomeScreen(
                                 else -> {
                                     // 能到这里的一定是三个 tab（设置已在上支；映射表就是 `HomeDestination.tab`）
                                     val tab = requireNotNull(dest.tab) { "设置不是 tab" }
-                                    // ★ 不透明底：三个 tab 页自己都没有底色，两层同时在场时
+                                    //不透明底：三个 tab 页自己都没有底色，两层同时在场时
                                     // 下面那一页的行会从上面那页的空隙里**透出来**（真机 2026-11-01：
                                     // 切到「收藏」途中，行间露出历史播放的片名与「找不到该文件 · 14 小时前」，
                                     // 整屏像两页叠影）。同型先例见 `VideoLibraryTab` 的「不透明底」注释。
@@ -1095,7 +1095,7 @@ fun HomeScreen(
                                                             },
                                                             label = "homeActionsSwitch",
                                                         ) { mode ->
-                                                        // ⚠ 必须在 `Row` 里：`AnimatedContent` 自己是个 `Box`，
+                                                        //必须在 `Row` 里：`AnimatedContent` 自己是个 `Box`，
                                                         // 直接把多个 `IconButton` 放进去会全部叠在同一位置
                                                         // （点击只落到最后画的那个，其余按钮永远点不到）。
                                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1151,7 +1151,7 @@ fun HomeScreen(
                                                                         },
                                                                     )
                                                                 }
-                                                                // ★ 反映状态并可反向取消：全已收藏 → 实心，再点 = 取消收藏；否则空心、点 = 加入。
+                                                                //反映状态并可反向取消：全已收藏 → 实心，再点 = 取消收藏；否则空心、点 = 加入。
                                                                 // 两类动作**都退出选择态**（用户拍板：收藏完要把控件收起来）。
                                                                 IconButton(onClick = {
                                                                     val count = selectedVideos.size

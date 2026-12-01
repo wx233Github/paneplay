@@ -58,7 +58,7 @@ class FfmpegFallbackWiringTest {
             textBody.contains("NextTextRenderer("),
         )
         assertFalse(
-            "🚫 不得覆写 buildAudioRenderers：音频仍走 media3 原生，换掉会让倍速/纠偏改速的破音问题复现",
+            "不得覆写 buildAudioRenderers：音频仍走 media3 原生，换掉会让倍速/纠偏改速的破音问题复现",
             factory.contains("override fun buildAudioRenderers("),
         )
     }

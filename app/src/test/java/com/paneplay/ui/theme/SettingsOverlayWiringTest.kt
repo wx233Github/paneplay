@@ -611,7 +611,7 @@ class SettingsOverlayWiringTest {
     }
     @Test
     fun everySettleAnimatorClearsBothValuesOnCancel() {
-        // ★ 这条是「同类排查」的机械化版本 —— 上轮只修了页面级、漏了设置页，用户又报一次变暗。
+        //这条是「同类排查」的机械化版本 —— 上轮只修了页面级、漏了设置页，用户又报一次变暗。
         //
         // 契约：**每一个**补间动画都必须
         //   ① 监听 onAnimationCancel（否则「被接管」这一路无从知晓）；

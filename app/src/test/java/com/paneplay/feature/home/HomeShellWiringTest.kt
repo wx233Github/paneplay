@@ -635,12 +635,12 @@ class HomeShellWiringTest {
             code.contains("fadeIn(barSwap.inFade).togetherWith(fadeOut(barSwap.outFade))"),
         )
         assertFalse(
-            "🚫 换内容不要纵向位移：slideIn/OutVertically 会把刚出现的标题逐帧上移 3~4dp，读成抖一下",
+            "换内容不要纵向位移：slideIn/OutVertically 会把刚出现的标题逐帧上移 3~4dp，读成抖一下",
             code.contains("slideInVertically(barSwap.inSlide)") ||
                 code.contains("slideOutVertically(barSwap.outSlide)"),
         )
         assertFalse(
-            "🚫 别再用那枚「同时进同时出」的 180ms 共用规格：它就是叠字的来源",
+            "别再用那枚「同时进同时出」的 180ms 共用规格：它就是叠字的来源",
             code.contains("barContentFade") || code.contains("barContentSlide"),
         )
     }
@@ -1639,7 +1639,7 @@ class HomeShellWiringTest {
             settings.contains("subtitle = optionLabel(selected)"),
         )
         assertTrue(
-            "右件只剩 › 一种（🚫 不许再出现 ▾ 图标）",
+            "右件只剩 › 一种（不许再出现 ▾ 图标）",
             settings.contains("Icons.AutoMirrored.Filled.KeyboardArrowRight") &&
                 !settings.contains("Icons.Filled.ArrowDropDown("),
         )
@@ -1885,7 +1885,7 @@ class HomeShellWiringTest {
                 shared.contains("translationY = -shiftPx"),
         )
         assertTrue(
-            "🚫 不许给整层再加**展开方向**的 alpha 淡入（用户 2026-11-10 拍板「新甲」）：容器底与页面底只差 " +
+            "不许给整层再加**展开方向**的 alpha 淡入（用户 2026-11-10 拍板「新甲」）：容器底与页面底只差 " +
                 "12/255，整层淡到 0.6 时卡片本体看不见、投影却先被读到 —— 观感就是「影子先立起来、卡片后" +
                 "长出来」，落定那一下影子还会突然变实。卡片必须第一帧就是实色",
             !shared.contains("this.alpha = alpha"),
@@ -2051,7 +2051,7 @@ class HomeShellWiringTest {
         // 所以必须另有一段构建时刻，并出现在版本行上。
         assertTrue(
             "构建时刻必须由**执行阶段**的 generateBuildStamp 写进字符串资源；" +
-                "🚫 不许放回 buildConfigField（配置缓存会把它冻在配置阶段，" +
+                "不许放回 buildConfigField（配置缓存会把它冻在配置阶段，" +
                 "2026-11-16 实测 04:57 出的包写着 03:14）",
             gradle.contains("tasks.register(\"generateBuildStamp\")") &&
                 gradle.contains("outputs.upToDateWhen { false }") &&

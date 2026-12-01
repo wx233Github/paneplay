@@ -552,7 +552,7 @@ t=900  onAnimationEnd → onDone() = performBack()
 ```
 55.791  flip: fling from=0.06 dur=900ms    提交段启动
 56.542  flip: fling p=1.00 f=1.00          已推进到终点
-56.543  flip: settle 1.00->0.00 dur=240ms  ★ 同一毫秒整发被撤销
+56.543  flip: settle 1.00->0.00 dur=240ms同一毫秒整发被撤销
 57.383  下一次手势 trace dest=COMPARE      页面根本没换（此后无 flip: commit）
 ```
 
@@ -1024,7 +1024,7 @@ media3 的 `SectionReader` 用 `Util.crc32(...) != 0` 校验，**CRC 不对整�
 **持久化**：codec 末尾追加两槽 `videoNames`(offset+34) / `displayOrder`(offset+35)，
 遵守「追加式演进、不删位置槽」。`displayOrder` 读到重复/越界/个数不符/非数字一律回落空表
 （不修补）；`videoNames` 按**身份**存、长度补齐到路数（只写非空的会让后面的名字错位）。
-⚠ `videoNames` 与 `VideoMetadata.displayName` 严格分开：后者参与容器 MIME 判定
+`videoNames` 与 `VideoMetadata.displayName` 严格分开：后者参与容器 MIME 判定
 （`VideoContainerMime.preferFor`/`isVideoUri`），被别名覆盖会让 MPEG-TS 预判失效（每次白费约 2.2 秒扫描）。
 
 ### 补一轮：拖动浮起改圆角 + 让位动画（2026-09-25）
@@ -1099,12 +1099,12 @@ A/X/B** 上。用户拍板的形态。
 1. **录制进度带整条看不见** —— 它被写在 `VideoPreview` **之前**，z 序在视频表面之下，被不透明
    画面完整盖住。判据单测测的是 `draftBand` 的几何（全绿），只有源码位置能暴露这个问题。
    已把它移到 `VideoPreview` 之后，并补 `LoopRecordingWiringTest.recordBandIsDrawnAboveTheVideoSurface`
-   守位置。⚠ 该门首版写成"band 之后的第一个 VideoPreview 在它后面"——这**恒真**，注入缺陷仍绿；
+   守位置。该门首版写成"band 之后的第一个 VideoPreview 在它后面"——这**恒真**，注入缺陷仍绿；
    改成"band **之前**必须已存在 VideoPreview"才有区分力（注入后实测变红）。
 2. **描边退化成四段弧 + 圆角漏色** —— 原用 `drawBehind`，画在不透明 `Surface` **之下**，
    只有 `Stroke` 外溢的半像素在四个圆角外侧露出来。真机两个现象同源：横屏"工具栏有边框"、
    竖屏白底"圆角漏出主题色"。改成外层 `Box` + 描边层与外壳**同级、后绘制**（`Modifier.border`），
-   描边层用 `matchParentSize()` 贴外壳。⚠ 改动中一度把调用方的 `modifier` 挂到外层 Box、
+   描边层用 `matchParentSize()` 贴外壳。改动中一度把调用方的 `modifier` 挂到外层 Box、
    外壳只按内容自适应，导致玻璃档没铺满——`LiquidGlassToolbarTest.surfaceAlphaStaysTranslucent`
    当场抓住（玻璃门有效性的又一次实证）。
 3. **启动录制重置工具栏滚动位置** —— 原先在进入录制时 `scrollTo(0)`，属于多余动作：录制态
@@ -1190,7 +1190,7 @@ M3 把运动分两类：**spatial**（位置/旋转/尺寸，允许 overshoot）
 `FastSpatial = 0.6 / 800`。`dampingRatio = 1.0` 是临界阻尼 = 完全不 overshoot，正对 Effects 的要求。
 改用 `spring(dampingRatio = 1f, stiffness = 3800f)` 并注明出处。
 
-**⚠ 取不到官方 API 的坑（省后人一次编译失败）**：本项目解析到 material3 **1.4.0**（BOM 2026.08.00），
+**取不到官方 API 的坑（省后人一次编译失败）**：本项目解析到 material3 **1.4.0**（BOM 2026.08.00），
 其中 `MaterialTheme.motionScheme` 访问器、`MotionSchemeKeyTokens`、`MotionScheme.Companion`
 **全部标着 `internal`**，业务代码取不到（三条路都实测编译失败）。所以只能引用**数值**并注明 token 名，
 等上游转公开后换回 API 调用。取值时注意 `gradle/libs.versions.toml` 写的是 1.3.1、实际解析成 1.4.0——
@@ -1250,7 +1250,7 @@ M3 把运动分两类：**spatial**（位置/旋转/尺寸，允许 overshoot）
 `disabledKeySharesTheExactSameBaseColorAsTheOthers`（守形态一）。
 前两条反向注入（contentColor 退回 alpha 0）**均变红**；第三条注入（去掉禁用槽接管）变红。
 
-**⚠ 一次弱门教训（值得记）**：该门首版写成"三键**底色亮度**极差 < 0.06"，
+**一次弱门教训（值得记）**：该门首版写成"三键**底色亮度**极差 < 0.06"，
 结果**注入缺陷后仍然通过**——实测注入态 `a=0.889 x=0.889 b=0.851`，极差仅 **0.039**。
 原因是浅色主题下 M3 默认的 `disabledContainerColor` 本身就淡，**亮度差不足以区分**。
 改成**精确比对色值**（`b == a && b == x`）后才有区分力。
@@ -1276,7 +1276,7 @@ M3 把运动分两类：**spatial**（位置/旋转/尺寸，允许 overshoot）
 - 其余位置（画面徽章、检查页、偏移行、循环目标下拉、seek 预览）保持「视频 n」，n 自动跟位置。
 - `MainActivitySeekPreview` 的预览标签原是 `index + 1`，改用
   `displayPositionOfIdentity(index)` 从座位表反查位置。
-  ⚠ `SeekPreviewExtractor` 内 `labels.getOrElse { "视频 ${index + 1}" }` 两处兜底**未改**：
+`SeekPreviewExtractor` 内 `labels.getOrElse { "视频 ${index + 1}" }` 两处兜底**未改**：
   调用方恒传等长 labels（单路），该分支不可达，属既有防御性代码。
 
 **循环目标的两侧一致性（本轮一并修）**：
@@ -1336,7 +1336,7 @@ Robolectric 下**无法进入 idle** —— 光标闪烁是无限动画。开/�
 
 **需求**：在折叠组内提供删除单路、隐藏单路、增补路数（用户逐条拍板，定案见
 `docs/plans/2026-09-29-video-list-add-remove.md`）。组名由「视频排序」改「视频列表」、
-装饰图标 `SwapVert` → `List`；行右侧 `↑ ↓ ✏` → `👁 🗑 ✏`（上下移按钮撤掉——它当初是
+装饰图标 `SwapVert` → `List`；行右侧 `↑ ↓ 重命名` → `眼睛 删除 重命名`（上下移按钮撤掉——它当初是
 「拖拽在无真机环境下无法验证」的兜底通道，2026-09-28 真机确认拖拽可用后理由消失）。
 
 **地基：槽位停用，不压缩数组**。身份键 `"video-N"` 由 `selectedUris` 下标派生（全仓约 27 处
@@ -1433,11 +1433,11 @@ Robolectric 下**无法进入 idle** —— 光标闪烁是无限动画。开/�
 
 - `activeSourceIds` / `activeIdentities` / `activePlayers`（`MainActivity.kt`），
   三者同源：都以 `inactiveSlots = removedSlots + hiddenSlots` 为准。
-  ⚠ `activeSourceIds` **不能**写成 `playableSourceIds` 减停用槽——那个集合只在 `loadVideos`
+`activeSourceIds` **不能**写成 `playableSourceIds` 减停用槽——那个集合只在 `loadVideos`
   算过一次，补路的新槽不在其中。
 - 门 `ActiveSourceSetTest`：扫源码禁止再出现 `players.take(selectedUris.size)`，
   需要「全部路」语义时加 `@allow-all-sources` 显式豁免。
-  ⚠ 门的剥注释逻辑必须也剥**块注释**：KDoc 里常引用被禁写法作反例。
+门的剥注释逻辑必须也剥**块注释**：KDoc 里常引用被禁写法作反例。
 
 ### 下标语义（批量替换引入的坑）
 
@@ -1944,7 +1944,7 @@ ROI 行/框选入口/清除按钮、「辅助指标」整块（PSNR/SSIM 卡、�
 - **切换语义不重写**：调 `onRoleChange(id, SourceRole.REF)` → `SourceRolePolicy.assignRole`（原参考路变「未分配」、不互换）。
   A 因此给 `ControlDrawerPanel` 加**必传**参数 `onRoleChange`（无默认值：漏传必须编译失败），`CompareScreen.kt:667` 传已有回调。
 - **门与出图**：`ControlPanelLayoutTest.referenceRowOpensMenuAndSwitchesAnchor`（展开菜单 + 四项齐全 + 点「视频 3」交回
-  `video-2`）；⚠ 菜单渲染在 Popup 里、与面板内同名偏移行（「视频 3」）重名 ⇒ 用 `isPopup()` 祖先筛菜单项，不靠节点序号猜。
+  `video-2`）；菜单渲染在 Popup 里、与面板内同名偏移行（「视频 3」）重名 ⇒ 用 `isPopup()` 祖先筛菜单项，不靠节点序号猜。
   出图 `app/build/roborazzi/panel-reference-switch.png`（下拉展开、当前参考带对勾）。
 - **教训（B 期间踩到、留档）**：新增一行 UI 会让**同一文案的节点出现两次**，`onNodeWithText` 的「exactly 1 node」立刻把旧门
   打红（实测 `Expected exactly '1' node but found '2' nodes … '视频 2 · 超分'`）；加行必须同步点名该行的门，否则新行要么没门、
@@ -1960,7 +1960,7 @@ ROI 行/框选入口/清除按钮、「辅助指标」整块（PSNR/SSIM 卡、�
   `WindowInsets.systemBars.union(WindowInsets.displayCutout)`（状态栏可见性不变），键盘避让下沉到页面**滚动内容**里
   （`InspectionPage` 根 Column 上 `verticalScroll` 之后的 `imePadding()`）——页面保持整高、输入框仍能滚到键盘上方，
   空白不再从整页里挤出来。
-  ⚠ **证据边界**：截图上「内容止于 y≈1060、往下 720px 纯背景」与键盘内边距量级对不齐（实测键盘约 1186px），
+**证据边界**：截图上「内容止于 y≈1060、往下 720px 纯背景」与键盘内边距量级对不齐（实测键盘约 1186px），
   所以这条是按**机制**改的、并保留 `imePadding` 的避让语义；真机若仍有空白，要按新截图继续定位（不能靠一张截图定死）。
 - **② 语义**：原实现刻意「点外部不提交」（KDoc：误提交一次就把备注改了），所以做成**取消**：点输入框以外的区域＝
   丢弃草稿 + `focusManager.clearFocus()` + 收键盘；提交仍只归 ✓/键盘「完成」。实现为根节点上的 `detectTapGestures`，
@@ -1977,7 +1977,7 @@ ROI 行/框选入口/清除按钮、「辅助指标」整块（PSNR/SSIM 卡、�
 - **补记（真机反馈「选项出现的位置不对吧？」）**：`DropdownMenu` 锚的是**它的父布局**——原先把按钮与菜单直接放进
   「撑满剩余宽度」的 `Box`（`contentAlignment = CenterEnd`），菜单就锚到整条剩余宽度上、跑到标题那一侧
   （真机截图里菜单落在左半边）。修法：按钮外再套一层**包裹内容**的 `Box`（锚点＝按钮本身），菜单随即贴到按钮那一侧。
-  ⚠ **门测不了弹层位置**：Popup 是独立窗口，菜单项的语义坐标不随父布局变化（实测改前改后恒为 200 余 px）——
+**门测不了弹层位置**：Popup 是独立窗口，菜单项的语义坐标不随父布局变化（实测改前改后恒为 200 余 px）——
   这种判据分不出两态、属弱装置，按规矩**不入源码门**，位置一律由出图 `panel-reference-switch.png` 复核。
 
 ## 2026-10-02 缩放平移加限位（画面不得拖出框外）
@@ -2078,7 +2078,7 @@ ROI 行/框选入口/清除按钮、「辅助指标」整块（PSNR/SSIM 卡、�
   （这份 codec2 清单里没有，但**清单没有 ≠ 一定播不了** —— 厂商或老 OMX 组件也可能提供，未核）。
 - **代价（两条都是硬的）**：① 体积 —— AAR 14.14 MB、arm64 单 ABI ≈7.5 MB（当前 perf APK 56.6 MB 单 ABI）；
   ② 许可 —— `anilbeesetti/nextlib` 仓库根 LICENSE 是 **GPL-3**，一引**覆盖整个应用**（对比页、导出、分发全在内）。
-  ⚠ 它与「滤镜只做单视频页」不同：**滤镜是功能范围可以按页切，GPL 是法律范围不能按页切**。
+它与「滤镜只做单视频页」不同：**滤镜是功能范围可以按页切，GPL 是法律范围不能按页切**。
 - **另注**：官方 `media3-decoder-ffmpeg` **不在** Google Maven 的 34 个 media3 构件里（实测 group-index）
   ⇒ 想用官方必须自建；其许可未核，若将来要走**先核许可**（LGPL 与 GPL-3 对分发的约束差别很大）。
 - **再启用条件**：真机上出现「硬解与平台软解都播不了」的文件，且这类文件**在素材里经常出现**。
@@ -2188,7 +2188,7 @@ ROI 行/框选入口/清除按钮、「辅助指标」整块（PSNR/SSIM 卡、�
 延迟后**复核代际**——否则期间新发起的刷新会被旧的那次关掉转圈。
 
 **三、行级插入动画。** 光有整块淡入，新增那一行仍是"硬插入"。列表与网格的 item 都挂
-`Modifier.animateItem()`（减动效不挂）。⚠ `animateItem()` 是 `LazyItemScope` 的成员扩展，
+`Modifier.animateItem()`（减动效不挂）。`animateItem()` 是 `LazyItemScope` 的成员扩展，
 只能在 item lambda 里取，在列表外面先算好会编译不过。
 
 **四、底栏闪烁的根因是"同一份底栏有两个父节点"。** 非玻璃档原先按 `pageLevelOpen` 二选一：
@@ -2207,7 +2207,7 @@ M3 `DropdownMenu` 把菜单**左边缘对齐触发件**，只有当「左 + 宽 
 倍速的 `1.0x` 方块在 x≈790、菜单宽≈310，790+310 = 1080 = 屏宽，**刚好不溢出** → 不夹紧 → 贴边；
 ⋮ 在 x≈960、宽≈290 会溢出 → 夹紧到 730..1020，于是右边留了 60px。改法：共用件统一
 `offset = DpOffset(-MenuEdgeMargin, 4.dp)`（16dp），让「刚好放得下」这一档也有边距。
-🚫 不要改回 0 —— 那一档会重新贴边。
+不要改回 0 —— 那一档会重新贴边。
 
 **二、切到设置页没有平移动画。** 页面级目的地（设置 / 全部会话）原先只有 `fadeIn/fadeOut`，
 而 tab 之间是「滑 1/14 屏宽 + 淡」。同族两页改成同一套：进场从右滑入 + 淡入、退场原路滑出 + 淡出，
@@ -2220,13 +2220,13 @@ M3 `DropdownMenu` 把菜单**左边缘对齐触发件**，只有当「左 + 宽 
 （解码方式）也跟着偏了，用户一眼否掉：「应该只在离屏幕低于 16dp 时才调整」。改法：共用件里放一个
 **零尺寸测量点**（与触发件同层，左上角即 M3 用的锚点左边缘）+ 用 `maxIntrinsicWidth` 量菜单内容宽，
 位移量交给纯函数 `menuShiftPx`：右边缘超出「屏宽 − 16dp」多少就移多少，没超就是 0。
-⚠ 不按 M3 的 8dp 夹紧余量算 —— 真机上那一档就是贴到屏幕边（倍速菜单），按 0 余量算才不会少移。
+不按 M3 的 8dp 夹紧余量算 —— 真机上那一档就是贴到屏幕边（倍速菜单），按 0 余量算才不会少移。
 
 **二、页面退场与 tab 进场同跑 = 底下的页闪一下。** 探针逐帧取图（开设置 → 点收藏，0/30/60/90/120/180ms）：
 60ms 时设置页仍半透明可见，底下的收藏页已经滑入 + 淡入（内容"透"出来），120ms 才变实。
 根因是关页面与切 tab 同帧发生、两段 180ms 动效叠加。改法：切 tab 时若页面级目的地开着，记
 `TabSwitchGate.snapNext`，`transitionSpec` 里**读一次即清**并走 `snap()` —— 内容直接到位（被页面盖着看不见），只留页面退场那一段；
-⚠ 这里连踩两坑，都靠探针逐帧解出两层透明度才定位（`settings` 1.00→0.00 的同时 `favorites` 必须恒为 1.00）：
+这里连踩两坑，都靠探针逐帧解出两层透明度才定位（`settings` 1.00→0.00 的同时 `favorites` 必须恒为 1.00）：
 ① 第一版用 `LaunchedEffect(activeTab)` 复位 —— 那个 effect 比 `transitionSpec` **先**组合、先执行，标记还没被读到就被清掉；
 ② 第二版改成在 `transitionSpec` 里「读一次即清」—— `AnimatedContent` 在过渡期间**每次重组都会重算** `transitionSpec` 并采用最后一次返回值，于是第一次 true、后续两次 false，动画照旧回来。
 最终口径：`TabSwitchGate.snapForTab` 记**目标 tab**（普通字段，不是 State），`transitionSpec` 只读不消耗，下一次切 tab 时被重新赋值自然失效。
@@ -2339,7 +2339,7 @@ M3 的做法是内容**恒定按最终尺寸布局**，进场只动画 `graphics
 - `MenuMotion` 枚举（效果 + 时长 + `exitMs = enterMs * 6 / 10`）+ `MenuEffect`；
 - 宿主把当前档位写进 `MenuMotionState.current`，菜单**组合期**读取（菜单每次展开都会重新组合，
   因此不需要重组订阅）；
-- 🚫 没用 `CompositionLocalProvider`：那要在主题外再包一层 lambda，而
+-没用 `CompositionLocalProvider`：那要在主题外再包一层 lambda，而
   `SettingsOverlayPlacementTest` 用「前缀未闭合块数 == 4」判定「设置覆盖层没被条件包住」
   （守的是真机报过的「项目库页打不开设置」），多一层就误报；
 - ⑥ 落位 / ⑦ 滑入只动 `graphicsLayer` 位移，⑧ 逐项浮现用「高度先长 + 内容延后淡入」近似
@@ -2640,7 +2640,7 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 ## 2026-10-30 「显示范围 / 管理文件夹」头部重做 + 长按选择态的删除/重命名
 
 - 症状（用户三次报）：①勾选后提示行由两行变一行、整个列表向上跳一行；②说明文字贴屏幕边缘、
-  首字像被切；③长按选择态只有 ⓘ/★/✕ 三个图标，删不掉也改不了名；④刷新回来有新视频时列表
+  首字像被切；③长按选择态只有 ⓘ//✕ 三个图标，删不掉也改不了名；④刷新回来有新视频时列表
   自动滚走了、看不到新增行。
 - 决策链：先出两个静态对比页（`scope-header-jump.html` 比「不跳」的四种做法、
   `folder-scope-styles.html` 比四种视觉风格；两稿已删，可从提交取回），用户先选 S1，看稿时提出「原来 D 稿的
@@ -2858,7 +2858,7 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 ### 落码
 
 1. `HomeScreen` 的 tab `AnimatedContent`：旧页 `slideOutHorizontally(tabSlide) { -shift * w / TabSwitchExitFraction }`，**不再 `+ fadeOut(...)`**；`val tabFade` 与两条 import（`TabSwitchExitAlpha`、`rememberTabSwitchFadeSpec`）一并删除。
-2. `Motion.kt`：删 `TabSwitchFadeSpec`、`TabSwitchExitAlpha = 0.55f`、`rememberTabSwitchFadeSpec()`（本次变更导致失效的死规格）；`TabSwitchExitFraction` 的 KDoc 补「🚫 退场这一层不许再叠淡化」。
+2. `Motion.kt`：删 `TabSwitchFadeSpec`、`TabSwitchExitAlpha = 0.55f`、`rememberTabSwitchFadeSpec()`（本次变更导致失效的死规格）；`TabSwitchExitFraction` 的 KDoc 补「退场这一层不许再叠淡化」。
 3. `docs/rules-ui.md`：底栏条目去掉淡化表述、补禁令；门名改为 `tabSwitchingMovesWholePagesWithoutFading`。
 
 ### 门与反向实验（都实测红过，文件按 `md5sum` 还原一致）
@@ -2883,7 +2883,7 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 
 ### 根因
 
-1. `HomeScreen.kt:706` 的 `AnimatedContent` content 直接是 `SaveableStateProvider(tab) { when(tab){…} }`，**三个 tab 页都没有底色**；`FavoritesTab` 里那块 `Surface(background)` 属于夹内页 `FavoritesFolderPage`，不是 tab 页本身。仓内早有同型注释：`VideoLibraryTab.kt:531`「★ 不透明底：内容层必须盖住底下的总览」。删 `fadeOut` 只是把「变淡透出」换成「原样透出」。
+1. `HomeScreen.kt:706` 的 `AnimatedContent` content 直接是 `SaveableStateProvider(tab) { when(tab){…} }`，**三个 tab 页都没有底色**；`FavoritesTab` 里那块 `Surface(background)` 属于夹内页 `FavoritesFolderPage`，不是 tab 页本身。仓内早有同型注释：`VideoLibraryTab.kt:531`「不透明底：内容层必须盖住底下的总览」。删 `fadeOut` 只是把「变淡透出」换成「原样透出」。
 2. 设置首页是**唯一**没进宿主的层级页：`AnimatedVisibility` + `slideInHorizontally(pageShift){ it / 14 }`（约 77px）+ `fadeIn/fadeOut(pageFade)` 200/180ms，底页纹丝不动；另外四页是宿主 420ms 整屏滑 + 补位 + 压暗。全仓 `it / 14` 只剩那两行。
 3. 设置页自持补间的另一个后果：它挂在 `favorite-folder` 宿主的 `backdrop` 里，**打开设置前不清页面栈**时会被收藏夹/全部会话整页盖住（「只有药丸动、界面不变」同款）。
 
@@ -3062,7 +3062,7 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 
 **门**：`MediaActionsWiringTest.newRowsAreRevealedAfterTheLayoutSettles`（断言两读顺序、`repeat(2) { withFrameNanos { } }`
 必须早于判据、`atTop()` 必须早于等帧、两档状态对象都接上）。反向实验：删掉等帧那一行 → 红。
-⚠ 顺带发现这条门原来拿 `LaunchedEffect(state.contentRevision, state.addedUris)` 当锚点，键在 v3 改过之后锚点失效
+顺带发现这条门原来拿 `LaunchedEffect(state.contentRevision, state.addedUris)` 当锚点，键在 v3 改过之后锚点失效
 （`substringAfter` 找不到就返回原串，门等于在整份文件里搜），已改成 `LaunchedEffect(state.addedUris)`。
 
 ## 2026-11-02 续四：新增行改「静态上色到用户滚动」+ 定位改用「手势滚动记录」
@@ -3130,7 +3130,7 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 ## 2026-11-03 续八：页面顶栏必须条件渲染（「两条顶栏」是自己的回归）
 
 **现场**：用户装机后发截图（1380×3036）：「这不对吧，不是应该替换顶栏吗」——选择态里
-「已选择 1 / ✕ ⓘ ☆ ⋮」在最上，下一行还是「视频 + 搜索/布局/⋮」两条顶栏并列。
+「已选择 1 / ✕ ⓘ⋮」在最上，下一行还是「视频 + 搜索/布局/⋮」两条顶栏并列。
 
 **怎么来的**：上一版为了「进/退选择态时内容区高度不变」，把页面顶栏改成三种形态都无条件渲染
 （去掉 `if (topBarMode == HomeTopBarMode.NORMAL)`）。假设是「模态顶栏画在槽里、盖在它上面」，
@@ -3579,7 +3579,7 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 
 **改法**：删掉 `.shadow(...)` 与 `PlayerPanelElevation` 常量，分层交给「0.32 遮罩 + `surface@0.96` 底 + 1dp `onSurface@0.1` 描边」。出图 `player-playlist-390.png` 复核：卡缘干净，行内容与角标不受影响。
 
-**判据写进 `docs/rules-player.md`**：面板形态那一条改成「圆角 28dp、**无投影**」，并写明 🚫 不要回到 `shadow(16.dp)` 及原因。
+**判据写进 `docs/rules-player.md`**：面板形态那一条改成「圆角 28dp、**无投影**」，并写明不要回到 `shadow(16.dp)` 及原因。
 
 ## 2026-11-10 面板分层照 Material 3 落地：容器换 `surfaceContainerLow`，投影保持 0
 
@@ -3806,7 +3806,7 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 - 过渡：标题槽 / 动作槽各包一层 `AnimatedContent`（标题淡 + 1/16 屏宽横移，动作只淡 —— 横移会让按钮在手指没松时挪位置）；悬浮底栏改成「外壳常驻、只换内容」：`GlassCapsuleBar` 只有一份，里面的 `AnimatedContent(targetState = selecting)` 在导航行与 `SelectionDockContent` 之间换，药丸靠 `pillWidthFraction = 0` 隐去。
 
 **踩到的坑**
-- 动作槽包 `AnimatedContent` 后忘了套 `Row`：`AnimatedContent` 自己是个 `Box`，几个 `IconButton` 全叠在同一位置，只有最后画的那个能点到 —— 表现是 17 个交互测试红（点搜索没反应、点 ★ 没回调、⋮ 菜单打不开），其中一条还报 `AppNotIdleException: Compose did not get idle after 63197 attempts`。这个坑没有编译期信号，只有「跑交互测试」能发现。
+- 动作槽包 `AnimatedContent` 后忘了套 `Row`：`AnimatedContent` 自己是个 `Box`，几个 `IconButton` 全叠在同一位置，只有最后画的那个能点到 —— 表现是 17 个交互测试红（点搜索没反应、点没回调、⋮ 菜单打不开），其中一条还报 `AppNotIdleException: Compose did not get idle after 63197 attempts`。这个坑没有编译期信号，只有「跑交互测试」能发现。
 - 「独立窗口 + `setBackgroundBlurRadius`」这条路实测走不通，已回滚：录屏里顶栏下面就是锐利的列表内容（带内边缘强度 13.4 vs 带下 7.1、带内亮度 160 vs 212），且 `AnimatedContent` 转场时新旧两页各开一个窗口 → 同帧两份标题叠着、错开约 28px。结构性问题不止是没调参：窗口不吃触摸（搜索/多选/⋮ 全丢）、不随页面滑、不进预测返回预览与无障碍树、API 31+ 而 minSdk 29。
 
 **未做**：设置与 tab 之间那段整屏横移仍没有像素门（判据：转场中底页与前景始终相邻、中缝不露窗口白底），只能真机核。
