@@ -318,6 +318,13 @@ fun PredictivePageBackHost(
         // （日志开关在设置 → 诊断；预测返回那条路另有 begin/commit 两行）。
         BackHandler(enabled = active && !predictiveEnabled) {
             com.paneplay.diagnostics.RuntimeLog.log("back:$name plain")
+            // 普通返回 = 无动画（系统返回没给手势预览，用户预期的就是“直接回去”）。
+            // 必须先把进度摆到出屏位再关：否则 `active` 变假时进度还在 0，会走「被外部置空」
+            // 那条页面过渡（滑 1/14 + 淡出 300ms）——而那期间调用方已经把前景换成了**下一层**的内容，
+            // 看到的先是「设置首页闪一下再滑走」。关闭预测返回手势时才复现。
+            state.entering = false
+            state.progress.floatValue = 1f
+            state.fling.floatValue = 0f
             currentDismiss()
         }
     }
