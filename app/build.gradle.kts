@@ -1,5 +1,6 @@
 import java.util.Properties
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -198,7 +199,7 @@ val generateBuildStamp = tasks.register("generateBuildStamp") {
     outputs.upToDateWhen { false }
     doLast {
         val stamp = override.orNull
-            ?: LocalDateTime.now().format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
+            ?: LocalDateTime.now(ZoneId.of("Asia/Shanghai")).format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
         val file = outDir.get().file("values/build_stamp.xml").asFile
         file.parentFile.mkdirs()
         file.writeText(

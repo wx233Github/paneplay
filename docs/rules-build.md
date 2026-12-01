@@ -12,7 +12,7 @@
 | `release` | false | 有 | 开 | 未重测 | 未重测 | 分发 |
 
 - **性能类结论一律以 `perf`/`release` 包为准**：`quick` 是 debuggable 构建，用它读 `frame ui=` 判卡顿会得到失真结论（曾据此追了多轮）。
-- **交付包要带构建时刻**：`./gradlew assemblePerf -PtargetAbi=arm64-v8a --max-workers=1 -PbuildStamp="$(date +'%m-%d %H:%M')"`。`GIT_HASH`/`GIT_TIME` 随提交固定，未提交的两次出包在关于页上一模一样（当初加内部版本号就是为了「分清装的是哪个包」，只认提交号等于丢了目的）。不要把它写成默认值（每次构建都变的字段会让 Gradle 配置缓存每次失效）；只在交付那一次传入，日常构建不传 ⇒ 缓存照旧。
+- **交付包要带构建时刻**：`./gradlew assemblePerf -PtargetAbi=arm64-v8a --max-workers=1 -PbuildStamp="$(TZ='Asia/Shanghai' date +'%m-%d %H:%M')"`。时区固定 Asia/Shanghai（`generateBuildStamp` 与 CI 各自取同一个时区，不传时也不随构建机时区漂）。`GIT_HASH`/`GIT_TIME` 随提交固定，未提交的两次出包在关于页上一模一样（当初加内部版本号就是为了「分清装的是哪个包」，只认提交号等于丢了目的）。不要把它写成默认值（每次构建都变的字段会让 Gradle 配置缓存每次失效）；只在交付那一次传入，日常构建不传 ⇒ 缓存照旧。
 - **不要用 APK MD5 判新旧**：同一源码连跑两次 `--rerun-tasks`，APK MD5 变而内部 dex 逐字节一致（差异只来自打包时间戳与签名块）。非混淆包解 dex 后 `grep -la "<本轮新类或方法名>" classes*.dex`；`release` 查 `app/build/outputs/mapping/release/mapping.txt`。设置→关于→版本也会带变体（如 `0.1.0 · perf`）。
 - **交付轮**必须 `--rerun-tasks` 全量重建，再按上一条验证产物真含新代码（增量缓存可能跳过重编译产出旧包）。**中间轮次出包用增量即可**（只为自检/取证，不交用户），只有「要给用户装的那一轮」才全量。
 - **验证按交付节点集中执行**（全局 §6）：改源码门时只跑该门（`--tests "*Wiring*"` 实测 3s），全量单测（实测 ~1 分钟，13 个 Robolectric 类占大头）与多档出图只在收尾轮做；反向实验**合并成一次调用**（多道门用多个 `--tests` 一并跑），禁止一道门一次 gradle。

@@ -2050,13 +2050,13 @@ class HomeShellWiringTest {
         // 当初加内部版本号就是为了分清装的是哪个包（旧会话 session-ca92f34f 的起因），
         // 所以必须另有一段构建时刻，并出现在版本行上。
         assertTrue(
-            "构建时刻必须由**执行阶段**的 generateBuildStamp 写进字符串资源；" +
+            "构建时刻必须由**执行阶段**的 generateBuildStamp 写进字符串资源，且时区固定 Asia/Shanghai（用户 2026-12-01）；" +
                 "不许放回 buildConfigField（配置缓存会把它冻在配置阶段，" +
                 "2026-11-16 实测 04:57 出的包写着 03:14）",
             gradle.contains("tasks.register(\"generateBuildStamp\")") &&
                 gradle.contains("outputs.upToDateWhen { false }") &&
                 gradle.contains("providers.gradleProperty(\"buildStamp\")") &&
-                gradle.contains("LocalDateTime.now()") &&
+                gradle.contains("LocalDateTime.now(ZoneId.of(\"Asia/Shanghai\"))") &&
                 gradle.contains("res.srcDir(File(layout.buildDirectory.get().asFile, \"generated/buildStampRes\"))") &&
                 !gradle.contains("buildConfigField(\"String\", \"BUILD_STAMP\""),
         )
