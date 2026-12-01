@@ -213,3 +213,11 @@ val generateBuildStamp = tasks.register("generateBuildStamp") {
 }
 
 tasks.named("preBuild") { dependsOn(generateBuildStamp) }
+
+// 单测工作 JVM 的堆：Gradle 默认 512m，Robolectric NATIVE 图形 + 189 个测试类装不下
+//（本机实测 Java heap space，且失败后遗留的 results/binary 会毒化下一次运行）。
+// 本机内存只有 2G，默认给 1g，可用 -PunitTestMaxHeap=… 覆盖（CI 可放大）。
+tasks.withType<Test>().configureEach {
+    maxHeapSize = providers.gradleProperty("unitTestMaxHeap").getOrElse("1g")
+}
+
