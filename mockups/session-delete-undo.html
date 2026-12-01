@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PanePlay · 会话删除撤销（三个方向）</title>
+<style>
+  :root{
+    --bg:#f7f2fa; --ink:#1d1b20; --ink2:#49454f; --ink3:#79747e;
+    --primary:#6750a4; --primary-weak:#e8def8; --on-primary-weak:#3c2a63;
+    --error:#ba1a1a; --error-weak:#ffdad6; --on-error-weak:#410002;
+    --line:rgba(29,27,32,.10); --ghost:rgba(29,27,32,.07);
+    --inverse:#313033; --on-inverse:#f4eff4;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#f2f2f5;color:var(--ink);
+    font:400 14px/1.45 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+  header{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid #e3e1e6;padding:10px 18px}
+  header h1{font-size:15px;margin:0 0 4px;font-weight:600}
+  header .tip{font-size:12px;color:#6b6873}
+  main{padding:18px 20px 44px}
+  .row{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap;margin-bottom:30px}
+  .row>h2{flex:0 0 100%;margin:0 0 -4px 2px;font-size:13.5px;font-weight:600}
+  .row>h2 em{font-style:normal;font-weight:400;color:#6b6873}
+  .tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#e8def8;color:#3c2a63;margin-right:8px}
+  .phone{position:relative;width:390px;height:844px;border-radius:26px;background:var(--bg);
+    box-shadow:0 8px 26px rgba(0,0,0,.14);overflow:hidden;flex:0 0 auto}
+  .screen{position:absolute;inset:0;display:flex;flex-direction:column}
+  .statusbar{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:11px;color:#3a3742}
+  .appbar{height:64px;display:flex;align-items:center;gap:8px;padding:0 8px 0 4px}
+  .appbar .back{width:48px;height:48px;display:grid;place-items:center}
+  .appbar .t{font-size:22px;font-weight:400}
+  .content{flex:1;overflow:hidden;padding:0 16px}
+
+  /* 会话行（与真机同一套语法：缩略图 104×58 + 标题 + 副标题 + ⋮） */
+  .srow{position:relative;display:flex;align-items:center;gap:10px;height:78px}
+  .srow .thumb{width:104px;height:58px;border-radius:12px;flex:0 0 auto;
+    background:linear-gradient(135deg,#cbc2d8,#a99cc0);position:relative;overflow:hidden}
+  .srow .thumb::after{content:"";position:absolute;inset:0;
+    background:radial-gradient(circle at 30% 35%,rgba(255,255,255,.55),transparent 60%)}
+  .srow .meta{flex:1;min-width:0}
+  .srow .meta .t{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .srow .meta .s{margin-top:2px;font-size:12px;color:var(--ink2)}
+  .srow .dots{width:40px;height:40px;display:grid;place-items:center;color:var(--ink2)}
+
+  /* 方向一：行原地转为「待删除」态 */
+  .srow.pending{background:var(--error-weak);border-radius:12px;padding:0 10px;margin:0 -10px}
+  .srow.pending .thumb{opacity:.38}
+  .srow.pending .meta .t{color:var(--on-error-weak)}
+  .srow.pending .meta .s{color:#8c3333}
+  .srow.pending .undo{font-size:14px;font-weight:600;color:var(--error);padding:10px 6px}
+  .srow.pending .track{position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(186,26,26,.18);border-radius:2px}
+  .srow.pending .track i{display:block;height:2px;width:62%;background:var(--error);border-radius:2px}
+
+  /* 方向三：仍是原位矮条，但带身份（小缩略图 + 名字） */
+  .bar{position:relative;display:flex;align-items:center;gap:8px;height:36px;margin:6px 0;
+    background:var(--primary-weak);border-radius:8px;padding:0 6px 0 6px;overflow:hidden}
+  .bar .mini{width:44px;height:26px;border-radius:5px;background:linear-gradient(135deg,#cbc2d8,#a99cc0);
+    opacity:.55;flex:0 0 auto}
+  .bar .txt{flex:1;min-width:0;font-size:13px;color:var(--on-primary-weak);white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .bar .undo{font-size:13px;font-weight:600;color:var(--primary);padding:4px 8px}
+  .bar .track{position:absolute;left:0;bottom:0;height:2px;width:100%;background:rgba(103,80,164,.15)}
+  .bar .track i{display:block;height:2px;width:41%;background:var(--primary)}
+
+  /* 方向二：底部汇总条（与视频删除同一套） */
+  .snack{position:absolute;left:16px;right:16px;bottom:24px;background:var(--inverse);color:var(--on-inverse);
+    border-radius:12px;padding:12px 8px 12px 16px;display:flex;align-items:center;gap:8px;
+    box-shadow:0 6px 18px rgba(0,0,0,.24);font-size:14px}
+  .snack .msg{flex:1}
+  .snack .act{font-size:14px;font-weight:600;color:#cfbcff;padding:6px 12px}
+  .muted{opacity:.35}
+  .note{font-size:12px;color:#6b6873;margin:8px 2px 0;max-width:44ch}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="ic-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6"/></symbol>
+  <symbol id="ic-dots" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="6" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="18" r="1.7"/></symbol>
+</svg>
+
+<header>
+  <h1>会话删除 · 撤销重新设计（三个方向）</h1>
+  <div class="tip">左 = 删一个，右 = 连删两个。现状是「行塌成 32dp 矮条，只写『已删除会话』」——看不出删的是哪一个。</div>
+</header>
+<main>
+
+<!-- 方向一 -->
+<section class="row">
+  <h2><span class="tag">方向一</span>行原地转「待删除」态 <em>—— 不塌陷：缩略图变暗、整行染警示底色、行尾就是「撤销」，底边一条倒计时线</em></h2>
+
+  <div class="phone">
+    <div class="screen">
+      <div class="statusbar"><span>22:17</span><span>5G 53</span></div>
+      <div class="appbar"><div class="back"><svg width="22" height="22"><use href="#ic-back"/></svg></div><div class="t">全部会话</div></div>
+      <div class="content">
+        <div class="srow pending">
+          <div class="thumb"></div>
+          <div class="meta"><div class="t">只切0.4秒抽8图不动</div><div class="s">3.5 秒后删除</div></div>
+          <div class="undo">撤销</div>
+          <div class="track"><i></i></div>
+        </div>
+        <div class="srow">
+          <div class="thumb"></div>
+          <div class="meta"><div class="t">补帧 60 → 120</div><div class="s">2 路 · 昨天 21:40</div></div>
+          <div class="dots"><svg width="20" height="20"><use href="#ic-dots"/></svg></div>
+        </div>
+        <div class="srow">
+          <div class="thumb"></div>
+          <div class="meta"><div class="t">超分 4x 对比</div><div class="s">3 路 · 11-29 15:02</div></div>
+          <div class="dots"><svg width="20" height="20"><use href="#ic-dots"/></svg></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="phone">
+    <div class="screen">
+      <div class="statusbar"><span>22:17</span><span>5G 53</span></div>
+      <div class="appbar"><div class="back"><svg width="22" height="22"><use href="#ic-back"/></svg></div><div class="t">全部会话</div></div>
+      <div class="content">
+        <div class="srow pending">
+          <div class="thumb"></div>
+          <div class="meta"><div class="t">只切0.4秒抽8图不动</div><div class="s">3.5 秒后删除</div></div>
+          <div class="undo">撤销</div>
+          <div class="track"><i style="width:34%"></i></div>
+        </div>
+        <div class="srow pending">
+          <div class="thumb"></div>
+          <div class="meta"><div class="t">补帧 60 → 120</div><div class="s">3.5 秒后删除</div></div>
+          <div class="undo">撤销</div>
+          <div class="track"><i style="width:78%"></i></div>
+        </div>
+        <div class="srow">
+          <div class="thumb"></div>
+          <div class="meta"><div class="t">超分 4x 对比</div><div class="s">3 路 · 11-29 15:02</div></div>
+          <div class="dots"><svg width="20" height="20"><use href="#ic-dots"/></svg></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note">行高不变（78dp），删前删后列表不跳；两个都待删时各自独立倒计时，肉眼能看出哪个先落地。</p>
+</section>
+
+<!-- 方向二 -->
+<section class="row">
+  <h2><span class="tag">方向二</span>统一成「底部汇总条」 <em>—— 行立即消失，底部一条可撤销提示，批量合并成一句；和视频删除同一套口径</em></h2>
+
+  <div class="phone">
+    <div class="screen">
+      <div class="statusbar"><span>22:17</span><span>5G 53</span></div>
+      <div class="appbar"><div class="back"><svg width="22" height="22"><use href="#ic-back"/></svg></div><div class="t">全部会话</div></div>
+      <div class="content">
+        <div class="srow">
+          <div class="thumb"></div>
+          <div class="meta"><div class="t">补帧 60 → 120</div><div class="s">2 路 · 昨天 21:40</div></div>
+          <div class="dots"><svg width="20" height="20"><use href="#ic-dots"/></svg></div>
+        </div>
+        <div class="srow">
+          <div class="thumb"></div>
+          <div class="meta"><div class="t">超分 4x 对比</div><div class="s">3 路 · 11-29 15:02</div></div>
+          <div class="dots"><svg width="20" height="20"><use href="#ic-dots"/></svg></div>
+        </div>
+      </div>
+      <div class="snack"><div class="msg">已删除 1 个会话</div><div class="act">撤销</div></div>
+    </div>
+  </div>
+
+  <div class="phone">
+    <div class="screen">
+      <div class="statusbar"><span>22:17</span><span>5G 53</span></div>
+      <div class="appbar"><div class="back"><svg width="22" height="22"><use href="#ic-back"/></svg></div><div class="t">全部会话</div></div>
+      <div class="content">
+        <div class="srow">
+          <div class="thumb"></div>
+          <div class="meta"><div class="t">超分 4x 对比</div><div class="s">3 路 · 11-29 15:02</div></div>
+          <div class="dots"><svg width="20" height="20"><use href="#ic-dots"/></svg></div>
+        </div>
+      </div>
+      <div class="snack"><div class="msg">已删除 2 个会话</div><div class="act">撤销</div></div>
+    </div>
+  </div>
+  <p class="note">两句文案只差一个数字；撤销点一次全部回来（按原位插回）。代价是删完看不到那一行，位置信息得靠宿主记住。</p>
+</section>
+
+<!-- 方向三 -->
+<section class="row">
+  <h2><span class="tag">方向三</span>保留矮条，但补上身份 <em>—— 最小改动：仍然塌成矮条，左边加一枚小缩略图、中间写会话名</em></h2>
+
+  <div class="phone">
+    <div class="screen">
+      <div class="statusbar"><span>22:17</span><span>5G 53</span></div>
+      <div class="appbar"><div class="back"><svg width="22" height="22"><use href="#ic-back"/></svg></div><div class="t">全部会话</div></div>
+      <div class="content">
+        <div class="bar"><div class="mini"></div><div class="txt">只切0.4秒抽8图不动</div><div class="undo">撤销</div><div class="track"><i></i></div></div>
+        <div class="srow">
+          <div class="thumb"></div>
+          <div class="meta"><div class="t">补帧 60 → 120</div><div class="s">2 路 · 昨天 21:40</div></div>
+          <div class="dots"><svg width="20" height="20"><use href="#ic-dots"/></svg></div>
+        </div>
+        <div class="srow">
+          <div class="thumb"></div>
+          <div class="meta"><div class="t">超分 4x 对比</div><div class="s">3 路 · 11-29 15:02</div></div>
+          <div class="dots"><svg width="20" height="20"><use href="#ic-dots"/></svg></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="phone">
+    <div class="screen">
+      <div class="statusbar"><span>22:17</span><span>5G 53</span></div>
+      <div class="appbar"><div class="back"><svg width="22" height="22"><use href="#ic-back"/></svg></div><div class="t">全部会话</div></div>
+      <div class="content">
+        <div class="bar"><div class="mini"></div><div class="txt">只切0.4秒抽8图不动</div><div class="undo">撤销</div><div class="track"><i style="width:34%"></i></div></div>
+        <div class="bar"><div class="mini"></div><div class="txt">补帧 60 → 120</div><div class="undo">撤销</div><div class="track"><i style="width:78%"></i></div></div>
+        <div class="srow">
+          <div class="thumb"></div>
+          <div class="meta"><div class="t">超分 4x 对比</div><div class="s">3 路 · 11-29 15:02</div></div>
+          <div class="dots"><svg width="20" height="20"><use href="#ic-dots"/></svg></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note">改动最小：只换矮条里的内容。但行高会从 78dp 掉到 36dp，列表会往上跳一下。</p>
+</section>
+
+</main>
+</body>
+</html>
