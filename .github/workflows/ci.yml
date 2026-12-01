@@ -121,3 +121,19 @@ jobs:
           gh release create "$TAG" "$APK" \
             --title "$TAG" \
             --notes "构建时刻（北京时间）$STAMP · 提交 ${GITHUB_SHA:0:7} · $(basename "$NAME" .apk)（debug 证书签名，自用）"
+
+      # 每次出包 +68MB，不清就无限堆。只保留最近 3 个 ci-* 包（连 tag 一起删）；
+      # 用 ci- 前缀筛，手动建的 Release 一个都不碰。
+      - name: 清理旧包（保留最近 3 个）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mapfile -t OLD < <(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 \
+            --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("ci-"))] | sort_by(.createdAt) | reverse | .[3:] | .[].tagName')
+          if [ "${#OLD[@]}" -eq 0 ]; then echo "没有需要清理的旧包"; exit 0; fi
+          for tag in "${OLD[@]}"; do
+            echo "删除旧包 $tag"
+            gh release delete "$tag" --yes --cleanup-tag
+          done
