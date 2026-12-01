@@ -122,16 +122,20 @@ jobs:
             --title "$TAG" \
             --notes "构建时刻（北京时间）$STAMP · 提交 ${GITHUB_SHA:0:7} · $(basename "$NAME" .apk)（debug 证书签名，自用）"
 
-      # 每次出包 +68MB，不清就无限堆。只保留最近 3 个 ci-* 包（连 tag 一起删）；
-      # 用 ci- 前缀筛，手动建的 Release 一个都不碰。
-      - name: 清理旧包（保留最近 3 个）
+      # 每个包 68MB，不清会无限堆。规则两条：
+      #  1) 只裁 ci-* 前缀，且**标题仍等于 tag**（即从未被人改过）的那些 —— 把某个包的标题改掉
+      #     就等于手动「钉住」，永远不会被裁；
+      #  2) 前 10 个里最新的都不动（出包是成串来的，同一晚五六个包，留 3 个不够回退一次回归）。
+      # 公开仓的 Release 不计费，留着几乎零成本；这里只为不让页面无限长。
+      - name: 清理旧包（保留最近 10 个）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          mapfile -t OLD < <(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 \
-            --json tagName,createdAt \
-            --jq '[.[] | select(.tagName | startswith("ci-"))] | sort_by(.createdAt) | reverse | .[3:] | .[].tagName')
+          mapfile -t OLD < <(gh release list --repo "$GITHUB_REPOSITORY" --limit 200 \
+            --json tagName,name,createdAt \
+            --jq '[.[] | select(.tagName | startswith("ci-")) | select(.name == .tagName)]
+                  | sort_by(.createdAt) | reverse | .[10:] | .[].tagName')
           if [ "${#OLD[@]}" -eq 0 ]; then echo "没有需要清理的旧包"; exit 0; fi
           for tag in "${OLD[@]}"; do
             echo "删除旧包 $tag"
