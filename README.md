@@ -43,7 +43,7 @@ Android 端的**多路视频同框同步观察**工具，用真实播放表现�
 **签名**：仓库里带一份加密的签名材料 `keystore/paneplay.jks.enc`，clone 到新环境后解一次就能出包：
 
 ```bash
-KEYSTORE_PASS=<口令> tools/unseal-keystore.sh   # 解出 keystore/paneplay.jks 与 keystore.properties
+KEYSTORE_PASS=<口令> bash tools/unseal-keystore.sh   # 解出 keystore/paneplay.jks 与 keystore.properties
 ```
 
 三个变体都签这把钥匙。没解出这两份文件时构建会回退到机器自带的 debug key——那样的包和 CI 出的包签名不同、互不覆盖安装。CI 用仓库 Secret `KEYSTORE_PASS` 跑同一个脚本。
