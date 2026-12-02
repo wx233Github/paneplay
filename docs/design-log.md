@@ -3888,3 +3888,10 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 **tab 连按两次第二次更快**：机制是 `AnimatedContent` 转场中改目标从当前进度起步。先仪器化再决定：`switchTab` 记 `SystemClock` 起点，新目的地**首次布局**时打 `glass:tab=… switchMs=… retargeted=…`（按目的地去重、一次切换一行）；预热/snap 等手段等真机读数说话。旧 `LaunchedEffect(destination) glass:tab=` 行被该读数取代。
 
 **门同步**：`PlayerWiringTest` 的「服务必须用共用工厂」判据从字面量放宽为正则（调用点新增 `diagnosticsTag = "single"` 具名参数）；`TopBarGlassWiringTest`（外壳计数 2→3、固定块让位整段重写）、`HomeShellWiringTest`（外壳计数、windowInsets 归零计数 1→2）、`LibraryThumbnailFallbackTest`（锚 `keep()` 包裹）按新结构改写。`meta:tracks`（`VideoMetadata` 逐轨 mime + csd 长度）是为字幕取证补的读数——4K 那支 tracks=2 本来就没有字幕轨，字幕问题在另一批文件上。
+
+## 2026-12-02 AGENTS.md 审计移入的史书
+
+从 `AGENTS.md` 移出（正文只留判据），保留原结论以免日后重犯：
+
+- **`testQuickUnitTest` 任务**：该 Gradle 任务已删除，现行命令只有 `./gradlew testDebugUnitTest`（严格超集，耗时几乎相同）。`nproc=2` 即默认 worker 数，不必写 `--max-workers`。
+- **libyuv（PSNR/SSIM 的 SIMD 实现）**：随单帧 PSNR/SSIM 管线一起删除，现已不在依赖里，不需要再评估其编译选项。

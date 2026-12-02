@@ -175,6 +175,18 @@ done < <(grep -oE '`[A-Z][A-Za-z0-9_]*Test`' "$plans_txt" | tr -d '`' | sort -u)
 BYTES=$(wc -c < "$DOC")
 LINES=$(wc -l < "$DOC")
 DETAIL_BYTES=$(cat "${DOCS[@]:1}" | wc -c)
+# ── 散文里的数字：AGENTS 写「N 枚源码扫描门」，N 必须等于实测 ──
+# 坑：2026-12-02 审计发现正文写 48、实测 52（拆文件后没人回头改），而数字不受任何检查约束。
+N_SCAN=$(grep -rl "src/main" --include='*Test.kt' app/src/test 2>/dev/null | xargs -r grep -l "readText()" 2>/dev/null | wc -l | tr -d ' ')
+DOC_SCAN=$(grep -oE '[0-9]+ 枚源码扫描门' "$DOC" | head -1 | grep -oE '^[0-9]+')
+if [ -n "$DOC_SCAN" ]; then
+    if [ "$DOC_SCAN" = "$N_SCAN" ]; then
+        ok
+    else
+        bad "「$DOC_SCAN 枚源码扫描门」与实测 $N_SCAN 枚不符（读 src/main 且读文件的测试类）"
+    fi
+fi
+
 if [ "$LINES" -gt 150 ]; then
     printf '提示：根文件 %s 行 / %s B（建议 ≤150 行）——审核有没有「史书」混进来，而非删判据\n' "$LINES" "$BYTES"
 fi
