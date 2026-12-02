@@ -932,7 +932,7 @@ t=900  onAnimationEnd → onDone() = performBack()
 升到 1.11 后出现爆音。1.11.x 里 `setEnableAudioTrackPlaybackParams` 已废弃、只是转发到
 `setEnableAudioOutputPlaybackParameters`，音频管线同时被重做（`AudioSink.configure` 参数改 data class、
 `AudioProcessor` 感知 seek、PCM 缓冲默认固定 500ms）。关掉该开关即消失 —— 同一个开关在两代实现下行为不同。
-→ 现行值 `setEnableAudioOutputPlaybackParameters(false)`，见 `docs/rules-playback.md`「音频」三项配套。
+→ 现行值 `setEnableAudioOutputPlaybackParameters(false)`，见 `docs/rules-playback.md` 里**音频**三项配套那一段。
 
 **偏绿根因 = 容器解析层，不是解码器层**。真机日志把 mime / codecs / 解码器三者逐一排除：
 
@@ -3881,7 +3881,7 @@ remember 会归零 → 外层定高盒子塌成 0），且高度**绝不清零**
 
 **缩略图纯黑图进缓存**：亮度门只挂在跨进程抓帧档，列表的四档链里「系统缩略图」档没有门，黑图直接当封面缓存、抓帧档永远轮不到。修法：每档出图后过同一份 `keep()` 亮度门，判黑不缓存、落到链尾；全失败时返回记下的第一张黑图兜底（`blackFallback`）——列表不能没有东西可点。
 
-**视频库顶部提示条让位两次**：横幅自己补一份 `LocalTopBarInset`，列表层内部又让一次 = 用户报的「间距过大」，且列表被裁在横幅下、任何行都不会从玻璃带下穿过 = 「模糊失效」。修法：横幅改**覆盖层**（不占布局），高度用 `onSizeChanged` 实测后并入 `contentTopInset = LocalTopBarInset.current + 横幅高`，三档列表统一传它。规则已同步进 `docs/rules-ui.md`「顶部固定块只让位一次」。
+**视频库顶部提示条让位两次**：横幅自己补一份 `LocalTopBarInset`，列表层内部又让一次 = 用户报的「间距过大」，且列表被裁在横幅下、任何行都不会从玻璃带下穿过 = 「模糊失效」。修法：横幅改**覆盖层**（不占布局），高度用 `onSizeChanged` 实测后并入 `contentTopInset = LocalTopBarInset.current + 横幅高`，三档列表统一传它。规则已同步进 `docs/rules-ui.md` 的**顶部固定块只让位一次**一条。
 
 **全部会话页顶栏无模糊**：它与设置二级页各画各的 M3 `TopAppBar`，不在玻璃采样层作用域。抽 `ui/glass/PageTopBarBand.kt`（mode/backdrop/tuning/状态栏一段的公共外壳），全部会话页先接入（内嵌 `HomeTopBar`，`windowInsets` 归零、底透明，玻璃由带子画）。
 

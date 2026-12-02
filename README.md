@@ -38,7 +38,7 @@ Android 端的**多路视频同框同步观察**工具，用真实播放表现�
 ./gradlew testDebugUnitTest                     # 单元测试（1582 项）
 ```
 
-产物在 `app/build/outputs/apk/{perf,release}/`。不传 `targetAbi` 会出全部 ABI 加一个通用包。
+产物在 `app/build/outputs/apk/{perf,release}/`（另有 `quick` 变体，仅供需要挂调试器的场景：`./gradlew assembleQuick`，其性能读数失真）。不传 `targetAbi` 会出全部 ABI 加一个通用包。
 
 **签名**：仓库里带一份加密的签名材料 `keystore/paneplay.jks.enc`，clone 到新环境后解一次就能出包：
 

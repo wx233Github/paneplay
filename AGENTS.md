@@ -52,7 +52,7 @@ Android 端**多路视频同框同步观察**工具「PanePlay」：把参考（
 **常驻总则（不下沉）**：
 - **视觉方向**：简约手机工具界面、真实视频优先、低装饰、单一强调色——完整方向与禁令清单见 `docs/rules-ui.md`「设计来源与视觉方向」（此处不重复，防两处漂移）。
 - **官方基线**：遵循 Android 官方 Compose Material 3 文档；主题统一定义 `ColorScheme`、`Typography`、`Shapes`，一律经 `MaterialTheme(colorScheme, typography, shapes)` 读 token，不在业务组件散落 raw hex、临时字号和无规则圆角。
-- **组件优先**：用稳定 M3 `IconButton`/`FilledIconButton`/`FilledTonalIconButton`、`Slider`、`Switch`、`DropdownMenu`、`Dialog`、`ModalBottomSheet`、`SnackbarHost`。禁止为已有 M3 组件再造低配仿制品。
+- **组件优先**：优先用稳定的 M3 组件，禁止为已有组件再造低配仿制品；具体清单见 `docs/rules-ui.md`「组件复用与约束」。
 - **验收门禁**：UI 结构变更的必过项（编译 / JVM 单测 / 320·390dp 与横屏出图 / 文本·控件溢出检查 / **125%·150%·200% 字阶模拟**，以及必须真机确认的清单）见 `docs/rules-ui.md`「修改前后的验证要求」。
 
 ## 5. 构建与运行

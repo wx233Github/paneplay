@@ -96,3 +96,4 @@ keyAlias
 keyPassword
 KEYSTORE_PASS
 INTERNET
+maxHeapSize
