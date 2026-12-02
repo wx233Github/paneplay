@@ -1,0 +1,180 @@
+# 架构加深：十个候选的决策树与执行计划
+
+> 来源：2026-12-02 架构评审计（两个独立子会话 + 主会话复核），报告在 `/tmp/architecture-review-20261202-232205.html`（不入库）。
+> 本文件把十个候选逐条走完「约束 → 目标形状 → seam 内容 → 测试处置 → 风险」，并给出批次。**代码未动。**
+> 术语固定：module / interface / depth / seam / adapter / leverage / locality。
+
+## 0. 三条不可违背的既有约定
+
+任何加深方案先过这三条，冲突则先改规则再改代码：
+
+| 约定 | 出处 | 影响哪些候选 |
+|---|---|---|
+| **不上 NavHost**：底层页常驻组合，`PlayerView` 表面全程不搬迁 | `AGENTS.md` §3、`docs/rules-playback.md:193` | #02、#05 |
+| **会话 codec 追加式演进、不删位置槽** | `AGENTS.md` §5、`docs/rules-playback.md:94` | #07（只允许「新写读路径 + 迁移」，不允许删槽） |
+| **缓冲参数统一 10s/10s，禁止分档** | `AGENTS.md` §3 末条 | #06（同步状态 module 不得把缓冲参数当变量收进去） |
+
+## 1. 候选总表
+
+| # | 候选 | 强度 | 依赖 | 批次 | 受影响测试（文件/用例） | 主要风险 |
+|---|---|---|---|---|---|---|
+| 04 | 删除→窗口→撤销收成一个 module | 强烈建议 | 无 | **B1** | 14 / 152 | 5 处行为门需合并，键语义变化 |
+| 09 | 零深度 module 清扫 | 强烈建议 | 无 | **B1** | 散在 20+ 文件 | 误删「唯一实现」型门 |
+| 01 | `CompareScreenArgs` 129 项收组 | 强烈建议 | 无 | **B2** | 17 / 179 | 24 个静默 `{}` 默认值去掉后暴露编译错（这是目的） |
+| 03 | 设置页 63 形参 + 全局副作用内收 | 强烈建议 | 无 | **B2** | 54 / 541 | 面最大，需先补降频行为门 |
+| 02 | 页面离场收敛成一个 module | 强烈建议 | 03（共用设置宿主） | **B3** | 21 / 234 | 触「不上 NavHost」判定 |
+| 05 | Coordinator 重建不变量内收 | 强烈建议 | 02 | **B3** | 4 / 90 | 假 Player 装置需重写 |
+| 06 | 同步状态单一持有者 | 值得探索 | 05 | **B4** | 17 / 196 | 触及纠偏阈值，需真机复验 |
+| 07 | 会话 codec 自描述化 + 迁移链 | 值得探索 | 无 | **B4** | 6 / 120 | 老存档兼容，必须新写读路径并存 |
+| 08 | 视频库查询单入口 + 显式失败 | 值得探索 | 无 | **B4** | 8 / 121 | 刷新路径行为差异 |
+| 10 | 缩略图跨进程契约补全 | 试探性 | 08 | 暂缓 | 21 / 263 | 真机 EGL 路径无法在 JVM 验证 |
+
+## 2. 逐条决策树
+
+### #04 删除 → 窗口 → 撤销
+
+**证据**：5 个 pending 家族（循环/标记/视频/会话/清空）各有一套「暂存集合 + 提交函数 + 计时协程 + 占位条 + 计数」；键的选择三套（`identityHashCode` / 序号 / id）；两个 notice 类型分居两个包。
+
+**约束**：撤销窗口时长 `UndoPlaceholderWindowMs` 已是常量，不得在 module 里再分档；会话删除必须保持「行立即消失 + 底部提示」（用户 2026-12-01 选定 `docs/rules-ui.md` 的「方向二」口径）。
+
+**目标形状**：`StagedDeletion<T>` —— 持有待删项、身份、窗口、撤销/落地四个动作；接口只有「stage / undoAll / commitNow / pendingIds」，不暴露计时器与集合。五个使用点作为 adapter，各自只提供「怎么真删」与「删完通知谁」。
+
+**seam 后面放什么**：键的选择（统一按稳定 id，取不到退回内容哈希）、窗口计时（单一 `LaunchedEffect`，键取「有无暂存」）、并发 staging 的合并规则、落盘顺序。
+
+**测试处置**：现有 5 套行为门（`SessionDeleteRemoves…`、`VideoDeletionWiring`、`UndoTipMotionWiring`、`UndoPlaceholderLayout`、`LoopRecordingWiring` 的删除分支）→ 保留 1 套针对 module 的门（stage→undo→commit 三态）+ 每家族一条 adapter 接线断言；`UndoPlaceholderLayout` 的像素门保留（它验的是占位条高度，属 B 档判据）。
+
+**风险**：键语义若从 `identityHashCode` 改为内容哈希，同内容两项会被合并 → 必须先写一条「两项同内容仍是两条」的门再改。
+
+### #09 零深度 module 清扫
+
+**证据**：11 个纯转发 module，其中 6 个生产零调用（`OffsetInput`、`PlaybackUiState`、`PlaybackTelemetryCalculator.fps`、`WorkspaceNavigation`、`ReloadRestorePolicy.shouldRestore`、`FrameStepPolicy.frameIndex`）。
+
+**约束**：删除前必须确认门没有被「唯一实现」性依赖；`WorkspaceNavigation` 删除后 `WorkspaceNavigationTest` 一并删（它测的是零调用者）。
+
+**目标形状**：不新建 module，只做三件事：① 纯转发的内联回调用点；② 零调用者整块删除（含其测试）；③ 「测试与被测分居」的（`ReloadRestorePolicy`）把真循环抽进 module 让测试覆盖真路径。
+
+**测试处置**：删掉的每条都要在提交信息里写「原判据去哪了」；`ReloadRestorePolicy` 新增一条覆盖真循环的门（两个超时 10s/15s 必须显式参数化，不许硬编码）。
+
+**风险**：`AnalysisTarget`、`ReferenceTimeline` 这类有 5 个调用点的，内联后调用点会各写一遍参数 → 该项只做「合并成有意义的 module」，不做内联，避免退化成 #01 的问题。
+
+### #01 CompareScreenArgs
+
+**证据**：129 个字段与 129 个形参完全同构，133 行 1:1 转发；24 个默认值是 `{}`。
+
+**约束**：`functionBody`/`hasSnippet` 型接线门里有若干盯「这三份清单是否对齐」，加深后应删而不是改判据；`CompareScreen` 的重组可跳过性报告（`compileQuickKotlin`）改动后要重跑，确认没有引入跨组读。
+
+**目标形状**：按 `HomeScreen` 已验证的五个组：`CompareShell`（目的地/返回/沉浸）、`CompareSurfaces`（各路 surface 与 registry）、`ComparePanels`（控制面板/检查入口）、`CompareNotices`（提示与撤销）、`CompareSession`（会话读写与标记）。默认值一律不给。
+
+**测试处置**：接线门保留「组必须传」这一层，删掉「逐项列全」的断言；`CompareScreen` 相关的 179 个用例全部保留（行为门不动）。
+
+**风险**：129 → 五组的映射本身是一次判断；错组不会编译失败（类型相同）。缓解：先按调用点的高频同时出现聚组，再用「删除测试」检查分组是否真的减少跳转。
+
+### #03 设置页
+
+**证据**：63 个形参分三层转发；`SettingsVisibility` 是全局可变单例，组合内容槽即置真 → 位置轮询永久降频到 250ms；`settingsSubPageOpen` 是手抄的镜像布尔。
+
+**约束**：设置页形制是「整屏页 + 自己的 TopAppBar」（`docs/rules-ui.md`），不得改成 Dialog；底栏命中门依赖「画的那部分读进度、不读 `settingsSubPageOpen`」这条既有判据，迁移时必须保留。
+
+**目标形状**：`SettingsHost` 持有可见性、二级页栈、降频策略与内容槽；`SettingsState` 按分组承载 63 项。`SettingsVisibility` 降为 host 内部状态，外部不得读。
+
+**测试处置**：先补一条**行为门**（组合设置内容槽 → 轮询间隔真的变成 250ms），再迁移；现有 541 个用例中 `SettingsDialogLayoutTest`、`SettingsOverlay*`、`HomeSettingsEntryTest` 保留。
+
+**风险**：面最大；若一次迁移到底，`MainActivity` 会有几百行同步改动。缓解：分两步——先「内部收组不改外部」，再「外部改读 host」。
+
+### #02 页面离场
+
+**证据**：4 份实现 + 2 处 180ms 字面量 + 3 条 `indexOf`/计数型断言。
+
+**约束**：**触「不上 NavHost」**——递进层级（设置首页→二级页、收藏根→夹内）不能换实现方式，只能在现有「覆盖层 + pager」之上收敛状态；离场动画的时长/曲线归 `Motion.kt` 与 `PredictiveBackMotion` 统一。
+
+**目标形状**：`PageDeparture` —— 持有 progress / fling / 代际 / 提交态 / 时长；四种离场作为 adapter。`VideoLibraryTab` 的 `1f - progress` 取反移进 adapter。
+
+**测试处置**：3 条偏移型断言改成行为门（提交期的新手势必须被吞掉、取消必须回零、两页共用同一时长）；`PredictiveBackCoverageTest` 的层级顺序断言保留（它验的是结构，不是实现）。
+
+**风险**：`WorkspaceSurfaceRegistry` 的回收时机与离场状态强耦合（`settlePredictiveBack` 在提交前回收），迁移时这两者必须同批处理，否则会复现「检查页返回闪一下」。
+
+### #05 Coordinator 重建
+
+**证据**：9 步仪式 4 份；双份真相（`isReady` vs `readyStates`）；`PlayerRoster` 可变公开成员；顺序泄漏三条。
+
+**约束**：表面不搬迁；`setBufferDurationsMs` 与 `LoadControl` 不得进入新 module 的变量（Builder 期定型，分档恒 false）。
+
+**目标形状**：`SessionRuntime` —— 持有「池形状 + 每路运行态 + 时间轴」三者，重建是它内部一次构造；外部只表达「换成这几路」。就绪/缓冲/降级/渲染统计收进去，宿主不再维护四张 map。
+
+**测试处置**：`PlaybackCoordinatorTest` 90 个用例保留在 coordinator 层；新增 `SessionRuntime` 的门覆盖「换一路时四张 map 同步更新」（测试类随实现命名，本计划不预设类名）；假 Player 的三条私有语义模拟移进 adapter 内部一次。
+
+**风险**：`restorePerSourcePlaybackState` 必须先于 `setMediaItem`、`queueDetachedPositions` 必须先于 `seekTo` 这两条顺序，若在新 module 里表达成构造参数顺序，编译期无法保证 → 用「单次构造 + 内部固定顺序」而不是参数顺序。
+
+### #06 同步状态
+
+**证据**：`SyncCorrection.forDrift(driftMs, correcting=false)` 被显示链用不传滞回；徽章可能显示与真判决不同的档。
+
+**约束**：阈值（120/40/250ms）不得改；`buffer:end` 的 `lost` 语义不动；纠偏改速会影响音频管线（破音来源），任何改动需真机验。
+
+**目标形状**：`SyncState` —— 单一持有者，输出「本路是否同步中 / 正在纠什么档 / 当前 drift」；显示与 `correctDrift` 都读它。
+
+**测试处置**：现有 196 个 Sync 用例保留；新增一条「显示档位 == 纠偏档位」的门（这正是当前缺的那条）。
+
+**风险**：调真实纠偏路径；须真机播放两路以上验证无破音、无极限环。**B4 最后一环，前四批完成后单独做。**
+
+### #07 会话 codec
+
+**证据**：无版本字段；41 个位置槽；声明顺序 ≠ 线上顺序；5 个无消费者槽；解码 `runCatching{}.getOrNull()` 静默丢会话。
+
+**约束**：**追加式演进、不删位置槽**——所以只能「新写读路径 + 迁移」，旧位置槽保留为 legacy 段，不得删。
+
+**目标形状**：新格式自带 `schemaVersion` 与字段名；`migrate(from, bytes)` 链负责位置槽 → 命名槽；旧槽只出现在迁移函数里。解码失败时把原因写进运行日志（不再静默）。
+
+**测试处置**：现有 120 个用例保留；新增往返门：所有历史版本样例 → 新格式 → 再读回，逐字段相等；新增「解码失败必须留日志」门。
+
+**风险**：老存档兼容是硬要求；必须先拿到真实老存档样本（真机导出）再做迁移链，否则迁移只测到自己的构造。
+
+### #08 视频库查询
+
+**证据**：`query` 与 `queryByIds` 各写一遍四道过滤；失败语义一个 `emptyList` 一个 `null`；`DurationBackfill`/`ResolutionBackfill` 同模板复制。
+
+**约束**：`docs/rules-ui.md` 的「隐藏行 duration 留 0」是既有行为，backfill 迁移不得改变最终展示值。
+
+**目标形状**：`VideoRows` —— 单一取数入口（一次流水线，`Result` 区分「查询失败」与「确实没有」）；backfill 作为流水线一步。
+
+**测试处置**：121 个用例保留；新增「失败与空必须可区分」门。
+
+**风险**：增量刷新路径（`queryByIds`）被删后，刷新语义变化会影响「新增行亮一下」的既有门。
+
+### #10 缩略图跨进程
+
+**证据**：键名两侧各写；超时先后靠两常量配合；文件一次性；服务端算不出缓存键；两套降级 + 两份黑帧判据。
+
+**约束**：`:thumb` 独立进程不得去掉（10bit 缓冲 CPU 侧不可访问，五轮真机证伪）；EGL 路径无法在 JVM 验证。
+
+**目标形状**：`ThumbnailRequest` 完整契约（键 + 超时策略 + 文件生命周期 + 缓存归属）；降级编排只保留 cache 里那一套。
+
+**处置**：**暂缓**。理由：收益是「读协议即知两侧义务」，但验证必须在真机，且 #08 会先动取数路径 — 两者同批会互相干扰。
+
+## 3. 批次与验收
+
+| 批次 | 内容 | 验收 |
+|---|---|---|
+| **B1** | #04 + #09 | 全量单测绿；5 套撤销门合成 1 套；删除项在提交信息里写明判据去向；CI 三关绿 |
+| **B2** | #01 + #03（各分两步） | 全量绿；`compileQuickKotlin` 重组报告无新增跨组读；320/390dp 出图不变 |
+| **B3** | #02 + #05 | 全量绿；预测返回四条路径行为门通过；真机确认「检查页返回不闪」 |
+| **B4** | #06 + #07 + #08 | 全量绿 + 真机上多路播放无破音/极限环；老存档往返门通过 |
+
+每批独立提交、独立跑 CI。**任一批失败不进入下一批**。
+
+## 4. 明确不做
+
+- 拆 Gradle 模块、引入 Hilt：收益要等团队规模，当前单模块编译 2 分钟。
+- 把源码扫描门整体改写：48 枚里没有一枚能被证明冗余（见 `2026-12-01-test-gate-inventory.md`），本轮只随加深顺带删「因为接口不表达顺序才存在」的那几条。
+- 改缓冲参数、改同步阈值、改撤销窗口时长：这些是既有判据，不属于架构演进。
+
+## 5. 验证矩阵（每批必跑）
+
+```bash
+./gradlew testDebugUnitTest                       # 全量 1582 用例
+ktlint "app/src/**/*.kt" "*.gradle.kts"           # 格式门
+bash tools/agents_doc_check.sh                    # 文档-代码一致性（58 项）
+git push  # 让 CI 独立跑一遍，不看本地结论
+```
+
+真机项（无法在 JVM 验）：预测返回四条路径、检查页返回不闪、多路播放无破音、缩略图跨进程。
