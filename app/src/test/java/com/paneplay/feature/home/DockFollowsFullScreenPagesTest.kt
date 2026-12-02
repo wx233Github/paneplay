@@ -32,6 +32,10 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import com.paneplay.ui.glass.ToolbarGlassMode
+import com.paneplay.feature.home.HomeShellInputs
+import com.paneplay.feature.home.HomeTopBarGlass
+import com.paneplay.feature.home.HomeNotices
+import com.paneplay.feature.home.HomeSessionActions
 
 /**
  * 底栏必须跟「盖住它的那一页」同进度显隐（用户 2026-11-11 拍板：二级页不显示 dock）。
@@ -126,24 +130,35 @@ class DockFollowsFullScreenPagesTest {
             PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
-                        topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,
-                        topBarTuning = com.paneplay.ui.glass.TopBarGlassTuning.Default,
-                        onTopBarTuningChange = {},
-                        settingsSubPageHost = host,
-                        settingsSubPageOpen = subPageOpen,
+
+                        shell = HomeShellInputs(
+                            onOpenSettings = onOpenSettings,
+                            settingsOpen = settingsOpen,
+                            settingsSubPageHost = host,
+                            settingsSubPageOpen = subPageOpen,
+                        ),
+                        glass = HomeTopBarGlass(
+                            topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,
+                            topBarTuning = com.paneplay.ui.glass.TopBarGlassTuning.Default,
+                            onTopBarTuningChange = {},
+                        ),
+                        notices = HomeNotices(
+                            statusMessage = null,
+                            onDismissStatus = {},
+                            videoDeleteNotice = null,
+                            onUndoVideoDelete = {},
+                            sessionDeleteNotice = null,
+                            onUndoSessionDeletes = {},
+                        ),
+                        sessionActions = HomeSessionActions(
+                            onRestoreRecentSession = {},
+                            onRequestSessionDelete = {},
+                            onRenameSession = { _, _ -> },
+                        ),
                         folderScope = null,
                         onDismissFolderScope = {},
                         sessions = emptyList(),
-                        onRestoreRecentSession = {},
-                        onRequestSessionDelete = {},
-                        sessionDeleteNotice = null,
-                        onUndoSessionDeletes = {},
-                        onRenameSession = { _, _ -> },
-                        statusMessage = null,
-                        onDismissStatus = {},
-                        onOpenSettings = onOpenSettings,
                         // 一个盖满全屏的页面（真机上是设置二级页/全部会话/收藏夹内页）
-                        settingsOpen = settingsOpen,
                         settingsContent = {
                             Box(Modifier.fillMaxSize().background(pageColor))
                         },
@@ -154,8 +169,6 @@ class DockFollowsFullScreenPagesTest {
                         favoriteCallbacks = testFavoriteCallbacks(),
                         onFavoriteVideos = {},
                         onDeleteVideos = {},
-                        videoDeleteNotice = null,
-                        onUndoVideoDelete = {},
                         onRenameVideo = { _, _ -> },
                         bottomBarStyle = BottomBarStyle.MD3,
                         onStartComparison = {},

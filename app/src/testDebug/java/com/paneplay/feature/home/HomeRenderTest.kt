@@ -38,6 +38,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import com.paneplay.ui.glass.ToolbarGlassMode
+import com.paneplay.feature.home.HomeShellInputs
+import com.paneplay.feature.home.HomeTopBarGlass
+import com.paneplay.feature.home.HomeNotices
+import com.paneplay.feature.home.HomeSessionActions
 
 /**
  * 首页外壳与新视频库的**离线出图**（给人看、无断言）。
@@ -126,35 +130,44 @@ class HomeRenderTest {
                 PanePlayTheme {
                     Box(Modifier.fillMaxSize()) {
                         HomeScreen(
-                            topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,
-                            topBarTuning = com.paneplay.ui.glass.TopBarGlassTuning.Default,
-                            onTopBarTuningChange = {},
-                            settingsSubPageHost = com.paneplay.navigation.rememberPredictivePageBackHostState(),
-                        settingsSubPageOpen = false,
+
+                            shell = HomeShellInputs(
+                                settingsOpen = settingsOpenState,
+                                onOpenSettings = {},
+                                onCloseSettings = {},
+                                settingsSubPageHost = com.paneplay.navigation.rememberPredictivePageBackHostState(),
+                                settingsSubPageOpen = false,
+                            ),
+                            glass = HomeTopBarGlass(
+                                topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,
+                                topBarTuning = com.paneplay.ui.glass.TopBarGlassTuning.Default,
+                                onTopBarTuningChange = {},
+                            ),
+                            notices = HomeNotices(
+                                statusMessage = null,
+                                onDismissStatus = {},
+                                videoDeleteNotice = videoDeleteNotice,
+                                onUndoVideoDelete = {},
+                                sessionDeleteNotice = null,
+                                onUndoSessionDeletes = {},
+                            ),
+                            sessionActions = HomeSessionActions(
+                                onRestoreRecentSession = {},
+                                onRequestSessionDelete = {},
+                                onRenameSession = { _, _ -> },
+                            ),
                             folderScope = folderScope,
                             onDismissFolderScope = {},
                             sessions = sessions,
-                            onRestoreRecentSession = {},
-                            onRequestSessionDelete = {},
-                            sessionDeleteNotice = null,
-                            onUndoSessionDeletes = {},
-                            onRenameSession = { _, _ -> },
-                            statusMessage = null,
-                            onDismissStatus = {},
-                            onOpenSettings = {},
-                        predictiveBackEnabled = false,
+                            predictiveBackEnabled = false,
                             library = library,
                             libraryCallbacks = testLibraryCallbacks(),
                             favorites = favorites,
                             favoriteCallbacks = testFavoriteCallbacks(),
                             onFavoriteVideos = {},
                             onDeleteVideos = {},
-                            videoDeleteNotice = videoDeleteNotice,
-                            onUndoVideoDelete = {},
                             onRenameVideo = { _, _ -> },
                             bottomBarStyle = style,
-                            settingsOpen = settingsOpenState,
-                            onCloseSettings = {},
                             settingsContent = { _ ->
                                 androidx.compose.material3.Surface(
                                     Modifier.fillMaxSize(),

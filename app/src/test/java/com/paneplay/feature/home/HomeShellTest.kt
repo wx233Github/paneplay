@@ -59,6 +59,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import com.paneplay.ui.glass.ToolbarGlassMode
+import com.paneplay.feature.home.HomeShellInputs
+import com.paneplay.feature.home.HomeTopBarGlass
+import com.paneplay.feature.home.HomeNotices
+import com.paneplay.feature.home.HomeSessionActions
 
 /**
  * 首页外壳的行为门：装真 `HomeScreen`，量用户能看到、能点的东西。
@@ -406,23 +410,34 @@ class HomeShellTest {
             PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
-                        topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,
-                        topBarTuning = com.paneplay.ui.glass.TopBarGlassTuning.Default,
-                        onTopBarTuningChange = {},
-                        settingsSubPageHost = com.paneplay.navigation.rememberPredictivePageBackHostState(),
-                        settingsSubPageOpen = false,
+
+                        shell = HomeShellInputs(
+                            settingsOpen = settingsOpen,
+                            onOpenSettings = {},
+                            settingsSubPageHost = com.paneplay.navigation.rememberPredictivePageBackHostState(),
+                            settingsSubPageOpen = false,
+                        ),
+                        glass = HomeTopBarGlass(
+                            topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,
+                            topBarTuning = com.paneplay.ui.glass.TopBarGlassTuning.Default,
+                            onTopBarTuningChange = {},
+                        ),
+                        notices = HomeNotices(
+                            statusMessage = null,
+                            onDismissStatus = {},
+                            videoDeleteNotice = null,
+                            onUndoVideoDelete = {},
+                            sessionDeleteNotice = sessionDeleteNoticeProvider?.invoke() ?: sessionDeleteNotice,
+                            onUndoSessionDeletes = onUndoSessionDeletes,
+                        ),
+                        sessionActions = HomeSessionActions(
+                            onRestoreRecentSession = {},
+                            onRequestSessionDelete = onRequestSessionDelete,
+                            onRenameSession = { _, _ -> },
+                        ),
                         folderScope = null,
                         onDismissFolderScope = {},
                         sessions = sessionsProvider?.invoke() ?: sessions,
-                        onRestoreRecentSession = {},
-                        onRequestSessionDelete = onRequestSessionDelete,
-                        sessionDeleteNotice = sessionDeleteNoticeProvider?.invoke() ?: sessionDeleteNotice,
-                        onUndoSessionDeletes = onUndoSessionDeletes,
-                        onRenameSession = { _, _ -> },
-                        statusMessage = null,
-                        onDismissStatus = {},
-                        onOpenSettings = {},
-                        settingsOpen = settingsOpen,
                         predictiveBackEnabled = false,
                         library = library.copy(refreshing = refreshing.value),
                         libraryCallbacks = callbacks,
@@ -430,10 +445,7 @@ class HomeShellTest {
                         favoriteCallbacks = favoriteCallbacks,
                         onFavoriteVideos = onFavoriteVideos,
                         onDeleteVideos = {},
-                        videoDeleteNotice = null,
-                        onUndoVideoDelete = {},
                         onRenameVideo = { _, _ -> },
-                                            
                         bottomBarStyle = style,
                         onStartComparison = { startedWith = it; starts.incrementAndGet() },
                         recentVideos = recentVideos,

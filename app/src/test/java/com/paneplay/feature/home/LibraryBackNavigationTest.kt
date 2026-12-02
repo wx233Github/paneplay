@@ -28,6 +28,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import com.paneplay.ui.glass.ToolbarGlassMode
+import com.paneplay.feature.home.HomeShellInputs
+import com.paneplay.feature.home.HomeTopBarGlass
+import com.paneplay.feature.home.HomeNotices
+import com.paneplay.feature.home.HomeSessionActions
 
 /**
  * 视频库页的**系统返回**行为门（真机报障：「在文件夹里用系统返回手势，直接回桌面了」）。
@@ -84,11 +88,30 @@ class LibraryBackNavigationTest {
             PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
-                        topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,
-                        topBarTuning = com.paneplay.ui.glass.TopBarGlassTuning.Default,
-                        onTopBarTuningChange = {},
-                        settingsSubPageHost = com.paneplay.navigation.rememberPredictivePageBackHostState(),
-                        settingsSubPageOpen = false,
+
+                        shell = HomeShellInputs(
+                            onOpenSettings = {},
+                            settingsSubPageHost = com.paneplay.navigation.rememberPredictivePageBackHostState(),
+                            settingsSubPageOpen = false,
+                        ),
+                        glass = HomeTopBarGlass(
+                            topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,
+                            topBarTuning = com.paneplay.ui.glass.TopBarGlassTuning.Default,
+                            onTopBarTuningChange = {},
+                        ),
+                        notices = HomeNotices(
+                            statusMessage = null,
+                            onDismissStatus = {},
+                            videoDeleteNotice = null,
+                            onUndoVideoDelete = {},
+                            sessionDeleteNotice = null,
+                            onUndoSessionDeletes = {},
+                        ),
+                        sessionActions = HomeSessionActions(
+                            onRestoreRecentSession = {},
+                            onRequestSessionDelete = {},
+                            onRenameSession = { _, _ -> },
+                        ),
                         folderScope = null,
                         onDismissFolderScope = {},
                         sessions = listOf(
@@ -104,14 +127,6 @@ class LibraryBackNavigationTest {
                                 audioVolumePercent = 100L,
                             ),
                         ),
-                        onRestoreRecentSession = {},
-                        onRequestSessionDelete = {},
-                        sessionDeleteNotice = null,
-                        onUndoSessionDeletes = {},
-                        onRenameSession = { _, _ -> },
-                        statusMessage = null,
-                        onDismissStatus = {},
-                        onOpenSettings = {},
                         predictiveBackEnabled = predictiveBackEnabled,
                         library = LibraryUiState(
                             permissionGranted = true,
@@ -123,8 +138,6 @@ class LibraryBackNavigationTest {
                         favoriteCallbacks = testFavoriteCallbacks(),
                         onFavoriteVideos = {},
                         onDeleteVideos = {},
-                        videoDeleteNotice = null,
-                        onUndoVideoDelete = {},
                         onRenameVideo = { _, _ -> },
                         bottomBarStyle = BottomBarStyle.MD3,
                         onStartComparison = {},

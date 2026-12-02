@@ -175,6 +175,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collect
+import com.paneplay.feature.home.HomeShellInputs
+import com.paneplay.feature.home.HomeTopBarGlass
+import com.paneplay.feature.home.HomeNotices
+import com.paneplay.feature.home.HomeSessionActions
 
 @OptIn(ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity(), com.paneplay.playback.PlayerRosterHost {
@@ -3843,54 +3847,36 @@ class MainActivity : ComponentActivity(), com.paneplay.playback.PlayerRosterHost
                     // 待删的会话在宿主的暂存里，从列表输入处就滤掉：行**立即**消失，
                     // 与视频删除一致（此前是行原地塌成占位矮条，行数不变）。
                     sessions = homeSessions.filterNot { it.id in pendingSessionDeletes },
-                    onRestoreRecentSession = { session ->
-                        if (SessionRestorePolicy.restoreAfterUserSelection()) restoreSession(session)
-                    },
-                    onRequestSessionDelete = ::requestSessionDelete,
-                    sessionDeleteNotice = sessionDeleteNotice,
-                    onUndoSessionDeletes = ::undoSessionDeletes,
-                    onRenameSession = { session, name ->
-                        sessionStore.rename(session.id, name)
-                        sessionRevision++
-                    },
-                    onOpenSettings = ::openSettings,
-                    settingsOpen = settingsOpen,
-                    settingsSubPageHost = settingsSubPageHost,
-                    settingsSubPageOpen = settingsSubPageOpen,
-                    onCloseSettings = ::closeSettings,
-                    // 范围页作为「设置页之上的一层」交给首页的容器渲染：
-                    // 底页（设置页）、压暗、离场变换、底栏采样因此都在同一个宿主里。
-                    folderScope = folderScopeSheet?.let { kind ->
-                        androidx.compose.runtime.remember(
-                            kind, libraryVideos, libraryScopeIncluded, libraryScopeExcluded,
-                        ) {
-                            com.paneplay.feature.home.FolderScopeRequest(
-                                kind = kind,
-                                // 列**全量**目录（含已被排除的）：传过滤后的会形成死角 ——
-                                // 排除了就再也看不见，也就点不回来
-                                videos = libraryVideos,
-                                selected = if (kind == FolderScopeKind.INCLUDED) {
-                                    libraryScopeIncluded
-                                } else {
-                                    libraryScopeExcluded
-                                },
-                                onSelectionChange = { paths ->
-                                    if (kind == FolderScopeKind.INCLUDED) {
-                                        persistLibraryScopeIncluded(paths)
-                                    } else {
-                                        persistLibraryScopeExcluded(paths)
-                                    }
-                                },
-                            )
-                        }
-                    },
-                    onDismissFolderScope = { folderScopeSheet = null },
-                    // 设置页作为**首页内容区的目的地**渲染（用户要求：转过去显示底栏，
-                    // 不是独立界面）。放在这里而不是顶层覆盖层：底栏与它天然共存，
-                    // 也不会有"覆盖层底部让出一个栏高、缝里透出首页内容"那个问题。
-                    // 首页是否是当前前台目的地：只有它是前台，库页/收藏页的下钻返回处理器才激活
-                    //（官方口径；不绑会让「从播放页回来」被当成一次返回提交）
-                    pageActive = appDestination == AppDestination.PROJECTS,
+                    shell = HomeShellInputs(
+                        onOpenSettings = ::openSettings,
+                        settingsOpen = settingsOpen,
+                        onCloseSettings = ::closeSettings,
+                        settingsSubPageHost = settingsSubPageHost,
+                        settingsSubPageOpen = settingsSubPageOpen,
+                    ),
+                    glass = HomeTopBarGlass(
+                        topBarGlassMode = topBarGlassMode,
+                        topBarTuning = topBarTuning,
+                        onTopBarTuningChange = ::persistTopBarTuning,
+                    ),
+                    notices = HomeNotices(
+                        statusMessage = if (appDestination.isOverlayPage) null else statusMessage,
+                        onDismissStatus = { statusMessage = null },
+                        videoDeleteNotice = videoDeleteNotice,
+                        onUndoVideoDelete = ::undoStagedVideoDeletion,
+                        sessionDeleteNotice = sessionDeleteNotice,
+                        onUndoSessionDeletes = ::undoSessionDeletes,
+                    ),
+                    sessionActions = HomeSessionActions(
+                        onRequestSessionDelete = ::requestSessionDelete,
+                        onRestoreRecentSession = { session ->
+                            if (SessionRestorePolicy.restoreAfterUserSelection()) restoreSession(session)
+                        },
+                        onRenameSession = { session, name ->
+                            sessionStore.rename(session.id, name)
+                            sessionRevision++
+                        },
+                    ),
                     settingsContent = { homeSnackbarHostState ->
                         // 主题揭示动画宿主（抓帧 + 从点击处向外扩散的圆）：原先挂在覆盖层的 Surface 上，
                         // 设置改成**内容目的地**后必须挪到这里 —— 只写组件不接线 = 动画永不触发。
@@ -4005,12 +3991,43 @@ class MainActivity : ComponentActivity(), com.paneplay.playback.PlayerRosterHost
                         }
                         }
                     },
+                    // 范围页作为「设置页之上的一层」交给首页的容器渲染：
+                    // 底页（设置页）、压暗、离场变换、底栏采样因此都在同一个宿主里。
+                    folderScope = folderScopeSheet?.let { kind ->
+                        androidx.compose.runtime.remember(
+                            kind, libraryVideos, libraryScopeIncluded, libraryScopeExcluded,
+                        ) {
+                            com.paneplay.feature.home.FolderScopeRequest(
+                                kind = kind,
+                                // 列**全量**目录（含已被排除的）：传过滤后的会形成死角 ——
+                                // 排除了就再也看不见，也就点不回来
+                                videos = libraryVideos,
+                                selected = if (kind == FolderScopeKind.INCLUDED) {
+                                    libraryScopeIncluded
+                                } else {
+                                    libraryScopeExcluded
+                                },
+                                onSelectionChange = { paths ->
+                                    if (kind == FolderScopeKind.INCLUDED) {
+                                        persistLibraryScopeIncluded(paths)
+                                    } else {
+                                        persistLibraryScopeExcluded(paths)
+                                    }
+                                },
+                            )
+                        }
+                    },
+                    onDismissFolderScope = { folderScopeSheet = null },
+                    // 设置页作为**首页内容区的目的地**渲染（用户要求：转过去显示底栏，
+                    // 不是独立界面）。放在这里而不是顶层覆盖层：底栏与它天然共存，
+                    // 也不会有"覆盖层底部让出一个栏高、缝里透出首页内容"那个问题。
+                    // 首页是否是当前前台目的地：只有它是前台，库页/收藏页的下钻返回处理器才激活
+                    //（官方口径；不绑会让「从播放页回来」被当成一次返回提交）
+                    pageActive = appDestination == AppDestination.PROJECTS,
                     // 只在该页可见时才喂消息：HomeScreen 常驻底层、自带一个 SnackbarHost，
                     // 对比页那个也订阅同一个 statusMessage → 同一条提示会被两个宿主同时显示
                     // （以前两条都压在 bottom=24dp 完全重合看不出来，改了避让高度后错位就见两条）
                     // 首页可见才提示：覆盖页（工作区/检查页/播放页）都在它之上，提示会被盖住
-                    statusMessage = if (appDestination.isOverlayPage) null else statusMessage,
-                    onDismissStatus = { statusMessage = null },
                     library = LibraryUiState(
                         permissionGranted = libraryPermissionGranted,
                         partialAccess = libraryPartialAccess,
@@ -4080,12 +4097,7 @@ class MainActivity : ComponentActivity(), com.paneplay.playback.PlayerRosterHost
                     onDeleteVideos = ::requestDeleteVideos,
                     onRenameVideo = ::requestRenameVideo,
                     // 「已删除 N 个视频 · 撤销」：撤销窗口开着时给出这条提示，宿主置空即收起
-                    videoDeleteNotice = videoDeleteNotice,
-                    onUndoVideoDelete = ::undoStagedVideoDeletion,
                     // 顶栏玻璃：开关（开不开）与四参数（开的时候什么样）分开传
-                    topBarGlassMode = topBarGlassMode,
-                    topBarTuning = topBarTuning,
-                    onTopBarTuningChange = ::persistTopBarTuning,
                 )
                 // 「编辑工具栏」的弹窗本体。2026-10-08 把设置改成首页内容区的目的地时，
                 // 这里连同 ToolbarEditorDialog(...) 的渲染块一起被删掉，只剩回调把

@@ -18,6 +18,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import com.paneplay.ui.glass.ToolbarGlassMode
+import com.paneplay.feature.home.HomeShellInputs
+import com.paneplay.feature.home.HomeTopBarGlass
+import com.paneplay.feature.home.HomeNotices
+import com.paneplay.feature.home.HomeSessionActions
 
 /**
  * 项目库设置入口门（真点击，不是源码扫描）。
@@ -40,34 +44,42 @@ class HomeSettingsEntryTest {
             PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
-                        topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,
-                        topBarTuning = com.paneplay.ui.glass.TopBarGlassTuning.Default,
-                        onTopBarTuningChange = {},
-                        settingsSubPageHost = com.paneplay.navigation.rememberPredictivePageBackHostState(),
-                        settingsSubPageOpen = false,
+
+                        shell = HomeShellInputs(
+                            onOpenSettings = { opened = true },
+                            settingsSubPageHost = com.paneplay.navigation.rememberPredictivePageBackHostState(),
+                            settingsSubPageOpen = false,
+                        ),
+                        glass = HomeTopBarGlass(
+                            topBarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,
+                            topBarTuning = com.paneplay.ui.glass.TopBarGlassTuning.Default,
+                            onTopBarTuningChange = {},
+                        ),
+                        notices = HomeNotices(
+                            statusMessage = null,
+                            onDismissStatus = {},
+                            videoDeleteNotice = null,
+                            onUndoVideoDelete = {},
+                            sessionDeleteNotice = null,
+                            onUndoSessionDeletes = {},
+                        ),
+                        sessionActions = HomeSessionActions(
+                            onRestoreRecentSession = {},
+                            onRequestSessionDelete = {},
+                            onRenameSession = { _, _ -> },
+                        ),
                         folderScope = null,
                         onDismissFolderScope = {},
                         sessions = emptyList(),
-                        onRestoreRecentSession = {},
-                        onRequestSessionDelete = {},
-                        sessionDeleteNotice = null,
-                        onUndoSessionDeletes = {},
-                        onRenameSession = { _, _ -> },
-                        statusMessage = null,
-                        onDismissStatus = {},
-                        onOpenSettings = { opened = true },
                         predictiveBackEnabled = false,
                         // 设置入口在**底栏第 4 项**（用户要求：把设置页移到底栏），顶栏齿轮已撤
                         library = LibraryUiState(),
                         libraryCallbacks = testLibraryCallbacks(),
                         favorites = emptyList(),
-                                            favoriteCallbacks = testFavoriteCallbacks(),
-                                            onFavoriteVideos = {},
-                                            onDeleteVideos = {},
-                                            videoDeleteNotice = null,
-                                            onUndoVideoDelete = {},
-                                            onRenameVideo = { _, _ -> },
-                                            
+                        favoriteCallbacks = testFavoriteCallbacks(),
+                        onFavoriteVideos = {},
+                        onDeleteVideos = {},
+                        onRenameVideo = { _, _ -> },
                         bottomBarStyle = com.paneplay.ui.glass.BottomBarStyle.MD3,
                         onStartComparison = {},
                         recentVideos = emptyList(),

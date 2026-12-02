@@ -205,68 +205,10 @@ import com.paneplay.navigation.rememberPredictivePageBackHostState
 @Composable
 fun HomeScreen(
     sessions: List<ComparisonSession>,
-    onRestoreRecentSession: (ComparisonSession) -> Unit,
-    /**
-     * 行菜单点「删除」：**只请求**，宿主先让该行进入 3.5 秒行内撤销占位，到点才真正落地。
-     * 本页不再有确认弹窗——撤销入口就是那一行原位收成的矮条。
-     */
-    onRequestSessionDelete: (ComparisonSession) -> Unit,
-    /**
-     * 「已删除 N 个会话 · 撤销」这条提示的载荷：**撤销窗口开着**时非空，窗口走满（或用户撤销）
-     * 宿主把它置空 —— 本页按 `token` 重启效果器，提示随之收起。
-     *
-     * 会话删除与视频删除同一套口径（用户 2026-12-01 选「方向二」）：行在点删除那一刻就从列表消失，
-     * 底部提示是唯一的反悔入口。此前是行原地塌成 32dp 矮条，两条删除语义并存。
-     */
-    sessionDeleteNotice: SessionDeleteNotice?,
-    /** 提示上的「撤销」：窗口内不碰磁盘，宿主把整批待删会话撤回（按原位插回）。 */
-    onUndoSessionDeletes: () -> Unit,
-    onRenameSession: (ComparisonSession, String) -> Unit,
-    statusMessage: String?,
-    onDismissStatus: () -> Unit,
-    /** 设置整屏页由 MainActivity 渲染；本页把入口接到同一个开关。 */
-    onOpenSettings: () -> Unit,
-    /**
-     * 设置页是否开着。开着时：底栏第 4 项显示选中态、点其它 tab 先关设置，
-     * 内容区渲染 [settingsContent] 而不是 tab 内容。
-     *
-     * 默认 `false` 是有语义的（没开），不是"忘了传也没事"—— 宿主必须传真实值，
-     * 否则点 tab 不会关掉设置、设置页会留在屏上。
-     */
-    settingsOpen: Boolean = false,
-    /**
-     * 设置**二级页**（某一组）的预测返回宿主状态，由宿主创建。
-     *
-     * 底栏要跟它**同进度**淡出：二级页盖住的正是底栏该在的位置，两者必须用同一条进度，
-     * 否则退场时「页面还没滑完、底栏先弹回来」。不可给默认值：漏传必须编译失败。
-     */
-    settingsSubPageHost: com.paneplay.navigation.PredictivePageBackHostState,
-    /**
-     * 设置**二级页**是否开着（与 [settingsSubPageHost] 同一个真相：宿主在 `SettingsScreen` 的
-     * `currentGroup` 变化时下发）。
-     *
-     * 为什么布尔量与进度都要：进度管**画**（`graphicsLayer` 的 alpha，绘制期读，不重组），
-     * 布尔量管**命中测试**（进度到 0 之后底栏节点必须真的离开组合，否则那一条会变成死区：
-     * 看着没有底栏、点上去却命中底栏）。不可给默认值：漏传必须编译失败。
-     */
-    settingsSubPageOpen: Boolean,
-    /**
-     * 顶栏用哪一档玻璃（2026-11-15 起由 MainActivity 的「顶栏模糊」单开关决定）。
-     *
-     * 默认档 = 不挂采样层、不透明外壳（零开销）；`FROSTED` = 采样模糊 + 固定软边，
-     * 内容顶部让出 [TopBarGlassHeight] 从它下面穿过去。不可给默认值：漏传必须编译失败。
-     */
-    topBarGlassMode: com.paneplay.ui.glass.ToolbarGlassMode,
-    /**
-     * 顶栏玻璃的四个可调参数（模糊/白纱/饱和度/底边渐隐）。
-     *
-     * 为什么与 [topBarGlassMode] 分开：档位管「开不开玻璃」（关 = 不挂采样层、零开销），
-     * 这组数管「开的时候长什么样」。2026-11-15 起这组数在真机上实时可调（长按页头标题），
-     * 见 `TopBarGlassTuning`。不可给默认值：漏传必须编译失败。
-     */
-    topBarTuning: com.paneplay.ui.glass.TopBarGlassTuning,
-    onTopBarTuningChange: (com.paneplay.ui.glass.TopBarGlassTuning) -> Unit,
-    onCloseSettings: () -> Unit = {},
+    shell: HomeShellInputs,
+    glass: HomeTopBarGlass,
+    notices: HomeNotices,
+    sessionActions: HomeSessionActions,
     /**
      * 设置页内容，由宿主注入（它持有那几十个偏好回调）。
      *
@@ -314,15 +256,6 @@ fun HomeScreen(
      */
     onDeleteVideos: (List<LibraryVideo>) -> Unit,
     /**
-     * 「已删除 N 个视频 · 撤销」这条提示的载荷：**撤销窗口开着**时非空，窗口一过（或用户撤销）
-     * 宿主把它置空 —— 本页按 `token` 重启效果器，提示随之收起。
-     *
-     * 删除是乐观移除（行在确认那一刻就消失了），所以这条提示是用户唯一的"还能反悔"入口。
-     */
-    videoDeleteNotice: VideoDeleteNotice?,
-    /** 提示上的「撤销」：窗口内不碰文件，宿主把行按原位插回。 */
-    onUndoVideoDelete: () -> Unit,
-    /**
      * 选择态 ⋮ →「重命名」确认后的**新基名（不含扩展名）**，扩展名由宿主拼回去。
      *
      * 不可给默认值：漏传必须编译失败。
@@ -344,6 +277,27 @@ fun HomeScreen(
     /** 范围页关闭（手势提交 / 顶栏 ← 播完）。 */
     onDismissFolderScope: () -> Unit,
 ) {
+
+    // 分组入参的本地别名：函数体与既有门都按原参数名读，避免把上百处引用改成 `shell.xxx`。
+    // 分组只解决「调用侧要列 35 个名字」，不改变内部读法。
+    val settingsOpen = shell.settingsOpen
+    val onOpenSettings = shell.onOpenSettings
+    val onCloseSettings = shell.onCloseSettings
+    val settingsSubPageHost = shell.settingsSubPageHost
+    val settingsSubPageOpen = shell.settingsSubPageOpen
+    val topBarGlassMode = glass.topBarGlassMode
+    val topBarTuning = glass.topBarTuning
+    val onTopBarTuningChange = glass.onTopBarTuningChange
+    val statusMessage = notices.statusMessage
+    val onDismissStatus = notices.onDismissStatus
+    val videoDeleteNotice = notices.videoDeleteNotice
+    val onUndoVideoDelete = notices.onUndoVideoDelete
+    val sessionDeleteNotice = notices.sessionDeleteNotice
+    val onUndoSessionDeletes = notices.onUndoSessionDeletes
+    val onRestoreRecentSession = sessionActions.onRestoreRecentSession
+    val onRequestSessionDelete = sessionActions.onRequestSessionDelete
+    val onRenameSession = sessionActions.onRenameSession
+
     val snackbarHostState = remember { SnackbarHostState() }
     var activeTab by rememberSaveable { mutableStateOf(HomeTab.DEFAULT) }
     // 页面级目的地（设置 / 全部会话）开着时切 tab：**内容不参与动画**。
