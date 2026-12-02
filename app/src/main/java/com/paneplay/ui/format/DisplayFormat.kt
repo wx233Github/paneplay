@@ -11,7 +11,6 @@ import java.util.Locale
  * 不做分辨率/编码/码率（那些是对比页的判据，列表里只会把一行挤成两行）。
  */
 internal object DisplayFormat {
-
     /**
      * 时长角标：`mm:ss`，满一小时用 `h:mm:ss`（截图形态 `26:02`）。
      *

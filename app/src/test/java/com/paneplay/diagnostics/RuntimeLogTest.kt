@@ -14,7 +14,6 @@ import org.junit.Test
  * 丢行数不报 → 导出的是「看起来完整、实际漏行」的日志，比没有日志更误导。
  */
 class RuntimeLogTest {
-
     @Before
     fun setUp() {
         RuntimeLog.clear()

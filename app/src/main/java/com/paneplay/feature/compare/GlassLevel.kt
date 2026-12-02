@@ -2,9 +2,9 @@ package com.paneplay.feature.compare
 
 import com.paneplay.ui.glass.BottomBarStyle
 import com.paneplay.ui.glass.GlassLevel
-import com.paneplay.ui.glass.ToolbarGlassMode
 import com.paneplay.ui.glass.PanelGlassMode
 import com.paneplay.ui.glass.SliderGlassMode
+import com.paneplay.ui.glass.ToolbarGlassMode
 
 /**
  * 玻璃质感的**总档**：一处选择、四处生效（工具栏 / 面板 / 滑块条 / 底栏）。
@@ -17,6 +17,7 @@ import com.paneplay.ui.glass.SliderGlassMode
  * `PanelGlassMode` / `SliderGlassMode` 各自只有名字不同，映射见本文件的扩展函数）；
  * 新增一档时先在这里加一项，再补四条映射，编译器会把漏掉的 `when` 分支指出来。
  */
+
 /** 总档 → 底栏观感。默认档对应 `MD3`（标准 `NavigationBar`），另两档是悬浮胶囊玻璃。 */
 internal fun GlassLevel.toBottomBarStyle(): BottomBarStyle = when (this) {
     GlassLevel.DEFAULT -> BottomBarStyle.MD3
@@ -72,6 +73,7 @@ internal fun SliderGlassMode.toGlassLevel(): GlassLevel = when (this) {
  *
  * 抽成值对象只为让迁移规则可单测 —— 迁移逻辑藏在 `MainActivity.onCreate` 里就只能靠读代码相信。
  */
+
 /**
  * 老存档的顶栏设置迁移成新的单开关（2026-11-15 起顶栏只认「顶栏模糊」）。
  *
@@ -81,7 +83,10 @@ internal fun SliderGlassMode.toGlassLevel(): GlassLevel = when (this) {
 internal fun migrateTopBarBlur(enabled: Boolean, level: GlassLevel?, total: GlassLevel): Boolean =
     enabled && (level ?: total) != GlassLevel.DEFAULT
 
-internal data class GlassSettingsSnapshot(val level: GlassLevel, val overrideEnabled: Boolean)
+internal data class GlassSettingsSnapshot(
+    val level: GlassLevel,
+    val overrideEnabled: Boolean
+)
 
 /**
  * 读档时的迁移规则（第一次升级到「总档」这一版的用户会走到这里）。

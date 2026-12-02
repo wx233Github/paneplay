@@ -10,23 +10,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performScrollTo
+import com.github.takahirom.roborazzi.captureRoboImage
 import com.paneplay.diagnostics.RuntimeLog
 import com.paneplay.playback.DecoderMode
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.paneplay.ui.glass.GlassLevel
+import com.paneplay.ui.glass.PanelGlassMode
+import com.paneplay.ui.glass.SliderGlassMode
+import com.paneplay.ui.glass.ToolbarGlassMode
 import com.paneplay.ui.theme.TopLevelSnackbarHost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,10 +38,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.paneplay.ui.glass.ToolbarGlassMode
-import com.paneplay.ui.glass.PanelGlassMode
-import com.paneplay.ui.glass.SliderGlassMode
-import com.paneplay.ui.glass.GlassLevel
 
 /**
  * 设置弹窗的离线出图（给人看）+ 导航门（给机器判）。
@@ -181,6 +179,7 @@ class SettingsDialogLayoutTest {
     fun appearanceStartsWithTheSameBaselineAsOtherSubPages() {
         setSettings()
         composeRule.waitForIdle()
+
         fun firstInkTop(groupTitle: String): Int {
             composeRule.onNodeWithText(groupTitle).performClick()
             composeRule.waitForIdle()
@@ -191,7 +190,7 @@ class SettingsDialogLayoutTest {
             val startY = (
                 composeRule.onNodeWithContentDescription("返回设置")
                     .getUnclippedBoundsInRoot().bottom.value * density
-                ).toInt() + 4
+            ).toInt() + 4
             var top = bitmap.height
             var y = startY
             while (y < bitmap.height && top == bitmap.height) {
@@ -254,7 +253,7 @@ class SettingsDialogLayoutTest {
         val amoled = renderAppearance(ThemeMode.AMOLED)
         amoled.writePng("settings-amoled-appearance")
         val page = pixelChannels(amoled, 0.97f)
-        assertTrue("AMOLED 档页面底必须近纯黑，实际 ${page}", page.first + page.second + page.third <= 24)
+        assertTrue("AMOLED 档页面底必须近纯黑，实际 $page", page.first + page.second + page.third <= 24)
     }
 
     /** 渲染外观二级页（点「外观」卡片）并取像素。 */
@@ -338,7 +337,6 @@ class SettingsDialogLayoutTest {
             RuntimeLog.clear()
         }
     }
-
 
     /** 日志窗：内容可选中复制、有导出与复制两个动作。 */
     @Test
@@ -502,6 +500,7 @@ class SettingsDialogLayoutTest {
             composeRule.waitForIdle()
         }
     }
+
     /**
      * 34：媒体库组的两个入口必须真的接到宿主（面板本体由 MainActivity 托管）。
      *
@@ -713,6 +712,7 @@ class SettingsSegmentGeometryTest {
     private fun cornerRadius(bitmap: Bitmap, seg: IntRange, top: Boolean): Double {
         // 卡片色 = 该段纵向中点、水平中线上取到的颜色（此时一定在卡内）
         val card = bitmap.getPixel(bitmap.width / 2, (seg.first + seg.last) / 2)
+
         fun leftEdge(y: Int): Int {
             for (x in 0 until bitmap.width) if (bitmap.getPixel(x, y) == card) return x
             return -1
@@ -766,7 +766,6 @@ class SettingsSegmentGeometryTest {
         val middleTop = cornerRadius(bitmap, middle, top = true) / d
         assertTrue("中间段上角应 ≤10dp（小圆角），实际 ${"%.1f".format(middleTop)}dp", middleTop <= 10f)
     }
-
 }
 
 /**
@@ -800,7 +799,7 @@ class SettingsDialogNarrowLayoutTest {
                             topBarBlur = false,
                             onTopBarBlurChange = {},
                             subPageHost = com.paneplay.navigation.rememberPredictivePageBackHostState(),
-                        onSubPageOpenChange = {},
+                            onSubPageOpenChange = {},
                             snackbarHostState = remember { SnackbarHostState() },
                             sliderGlassMode = com.paneplay.ui.glass.SliderGlassMode.DEFAULT,
                             onSliderGlassModeChange = {},
@@ -830,8 +829,8 @@ class SettingsDialogNarrowLayoutTest {
                             onDecoderModeChange = {},
                             resumeLastState = true,
                             onResumeLastStateChange = {},
-                        notificationsGranted = notificationsGranted,
-                        onOpenNotificationSettings = {},
+                            notificationsGranted = notificationsGranted,
+                            onOpenNotificationSettings = {},
                             predictiveBackEnabled = true,
                             onPredictiveBackEnabledChange = {},
                             themeMode = fontThemeMode,
@@ -944,6 +943,7 @@ class SettingsDialogNarrowLayoutTest {
      * `heightIn(min = 44.dp)` 是自适应高度，横向均分会不会把「跟随」压成省略号必须看图；
      * 这里用文本仍存在兜住「整页崩掉/选项消失」这一类。
      */
+
     /**
      * 320dp + 200% 字阶 + **覆盖四行全开**：这一态最容易被挤坏的地方是
      * 「左侧「滑块条」三字 + 右侧「液态玻璃」+ 箭头」并排 —— 200% 下两段都可能被压成省略号。
@@ -994,7 +994,7 @@ class SettingsDialogNarrowLayoutTest {
         // 判据与上面同源：节点存在 + performScrollTo 后可见——不依赖「是否在首屏内可见」，
         // 因为 320dp/200% 下它必然进入横向滚动分支（已出图确认）。
         // 必须用 `onAllNodesWithText` 而**不是** `onNodeWithText`：档位各自独立后，
-        //「毛玻璃」「液态玻璃」在设置页各出现**四次**（工具栏 / 面板 / 滑块条 / 底栏），
+        // 「毛玻璃」「液态玻璃」在设置页各出现**四次**（工具栏 / 面板 / 滑块条 / 底栏），
         // `onNodeWithText` 会因「Expected exactly 1 node but found 4」直接报错
         // （2026-09-26 实测踩到）。三行用同一个 `AdaptiveChoiceRow` ⇒ 同一字阶下都走滚动分支，
         // 故逐节点 `performScrollTo` 对四者都成立（2026-10-05 加底栏观感那一行后由三者变四者）。
@@ -1020,6 +1020,7 @@ class SettingsDialogNarrowLayoutTest {
     /** 语义树里挂了 `HorizontalScrollAxisRange` 的节点数（横向滚动容器的机器判据）。 */
     private fun horizontalScrollRangeCount(): Int {
         var count = 0
+
         fun walk(node: androidx.compose.ui.semantics.SemanticsNode) {
             if (node.config.any { it.key.name == "HorizontalScrollAxisRange" }) count++
             node.children.forEach { walk(it) }

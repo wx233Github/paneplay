@@ -13,7 +13,6 @@ import org.junit.Test
  * 解法是打断动画：被取消的那发本来就不需要任何人去撤销。
  */
 class PredictiveBackInterruptTest {
-
     @Test
     fun staticPageStartsFromZeroSoGestureIsUnchanged() {
         // 静止态（最常见）：起点 0，映射退化为恒等 —— 常规手势手感必须不变

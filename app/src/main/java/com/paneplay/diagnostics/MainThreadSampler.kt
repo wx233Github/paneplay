@@ -95,6 +95,7 @@ object MainThreadSampler {
         frame.className.substringAfterLast('.') + "." + frame.methodName
 
     private val hits = ConcurrentHashMap<String, AtomicInteger>(64)
+
     @Volatile private var running = false
     private var worker: Thread? = null
 

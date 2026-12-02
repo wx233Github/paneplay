@@ -21,7 +21,10 @@ import com.materialkolor.dynamicColorScheme
  * 取值是**种子**不是最终色：屏幕上的主色由生成器在该色相下取标准明度档
  * （浅色约 tone 40、深色约 tone 80）。例如种子里「黄」显示出来是 `#795900`。
  */
-enum class ToneSeed(val label: String, val hex: Long) {
+enum class ToneSeed(
+    val label: String,
+    val hex: Long
+) {
     PURPLE("紫", 0xFF6750A4),
     BLUE("蓝", 0xFF0061A4),
     TEAL("青绿", 0xFF00897B),

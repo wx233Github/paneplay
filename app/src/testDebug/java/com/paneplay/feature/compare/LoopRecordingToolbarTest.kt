@@ -1,5 +1,6 @@
 package com.paneplay.feature.compare
 
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,14 +11,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
-import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.ui.test.performClick
 import androidx.media3.common.util.UnstableApi
+import com.github.takahirom.roborazzi.captureRoboImage
 import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -12,14 +13,13 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.paneplay.ui.glass.ToolbarGlassMode
-import com.paneplay.feature.compare.TopBarGlassHeight
 import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.paneplay.feature.compare.TopBarGlassHeight
+import com.paneplay.ui.glass.ToolbarGlassMode
 
 /**
  * 整窗页（「全部会话」、设置首页与设置二级页）的页头带子。
@@ -132,4 +132,3 @@ internal fun PageTopBarBand(
         bar(Modifier.padding(top = statusBarInset))
     }
 }
-

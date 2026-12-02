@@ -1,9 +1,9 @@
 package com.paneplay.feature.compare
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * 亮度接线门（源码级）。

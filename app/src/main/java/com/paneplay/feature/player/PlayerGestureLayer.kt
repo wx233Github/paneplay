@@ -237,7 +237,7 @@ internal fun PlayerGestureLayer(
             // 不消费事件、不参与动作分派。
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { latestTargets.onTap() },                    onDoubleTap = { offset ->
+                    onTap = { latestTargets.onTap() }, onDoubleTap = { offset ->
                         val zoomed = zoom.isZoomed()
                         val action = PlayerGesturePolicy.doubleTapAction(
                             zone = GestureZonePolicy.zoneOf(offset.x, size.width.toFloat()),

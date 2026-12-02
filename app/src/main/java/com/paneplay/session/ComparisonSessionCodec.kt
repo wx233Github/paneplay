@@ -83,9 +83,9 @@ object ComparisonSessionCodec {
             } ?: emptyList()
         // 解析为空（旧会话无循环或无 loops 字段，且 legacy 单区间已迁）也回退 legacy 单区间迁移
         val loops = if (parsedLoops.isNotEmpty()) parsedLoops
-            else listOfNotNull(
-                if (legacyLoopStart >= 0L && legacyLoopEnd > legacyLoopStart) LoopRange(legacyLoopStart, legacyLoopEnd) else null,
-            )
+        else listOfNotNull(
+            if (legacyLoopStart >= 0L && legacyLoopEnd > legacyLoopStart) LoopRange(legacyLoopStart, legacyLoopEnd) else null,
+        )
             // 旧会话（codec ≤29）单组区间迁移为首项
             ?: listOfNotNull(
                 if (legacyLoopStart >= 0L && legacyLoopEnd > legacyLoopStart) LoopRange(legacyLoopStart, legacyLoopEnd) else null,
@@ -162,5 +162,6 @@ object ComparisonSessionCodec {
     }
 
     private fun String.encodeField(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(toByteArray())
+
     private fun String.decodeField(): String = String(Base64.getUrlDecoder().decode(this))
 }

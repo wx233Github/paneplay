@@ -2,6 +2,7 @@ package com.paneplay.ui.glass
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -10,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import kotlin.math.abs
-import com.paneplay.hasSnippet
 
 /**
  * 底栏（胶囊玻璃档）参数与接线门。纯逻辑，无需设备与渲染。
@@ -23,7 +23,6 @@ import com.paneplay.hasSnippet
  * 底栏还多一条独有判据：**默认档（MD3）必须完全不挂录制层**——挂着就每帧录整个内容区。
  */
 class BottomBarGlassModeTest {
-
     @Test
     fun defaultStyleHasNoEffects() {
         assertEquals("默认档走 M3 NavigationBar，不带模糊", 0.dp, BottomBarStyle.MD3.spec.blur)

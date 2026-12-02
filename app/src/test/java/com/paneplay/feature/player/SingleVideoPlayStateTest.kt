@@ -12,7 +12,6 @@ import org.junit.Test
  * 但必须排除播完**。四条各自能区分两态，反向验证见各 message。
  */
 class SingleVideoPlayStateTest {
-
     @Test
     fun bufferingStillCountsAsPlaying() {
         assertTrue(

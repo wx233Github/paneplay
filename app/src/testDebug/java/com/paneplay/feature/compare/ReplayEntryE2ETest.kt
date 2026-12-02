@@ -20,7 +20,6 @@ import com.paneplay.playback.PlaybackCoordinator
 import com.paneplay.playback.PlayerController
 import com.paneplay.playback.SourceRole
 import com.paneplay.ui.theme.PanePlayTheme
-import java.lang.reflect.Proxy
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -29,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.reflect.Proxy
 
 /**
  * 「视频播放结束后显示重播按钮」的**端到端行为门**。
@@ -179,12 +179,16 @@ class ReplayEntryE2ETest {
         override var positionMs: Long = 0L
         override var volume: Float = 1f
         override var playbackSpeed: Float = 1f
+
         override fun setAudioRenderingEnabled(enabled: Boolean) = Unit
+
         override fun seekTo(positionMs: Long) {
             this.positionMs = positionMs
             isEnded = false
         }
+
         override fun play() { isPlaying = true; isPlayRequested = true }
+
         override fun pause() { isPlaying = false; isPlayRequested = false }
     }
 

@@ -11,7 +11,6 @@ import org.junit.Test
  * 两行文字 20 + 16 更矮，取缩略图那一项再加 8 + 8 的内边距）、行距 2dp、列表上下内边距 6dp。
  */
 class PlayerPanelHeightTest {
-
     private val header = 66f
     private val row = 56f
 

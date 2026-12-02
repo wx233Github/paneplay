@@ -15,13 +15,13 @@ import com.paneplay.export.ObservationPngComposer
 import com.paneplay.feature.compare.InspectionMode
 import com.paneplay.feedback.OperationFeedback
 import com.paneplay.media.VideoMetadataLabel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * MainActivity 的导出与诊断职责（原 MainActivity.kt 内的成员函数，逐字搬迁）：
@@ -58,6 +58,7 @@ internal fun MainActivity.logAccessibilityState() {
 internal fun MainActivity.memoryAttributionLine(playerCount: Int): String {
     val info = android.os.Debug.MemoryInfo()
     runCatching { android.os.Debug.getMemoryInfo(info) }
+
     fun stat(key: String) = info.getMemoryStat(key).toLongOrNull()?.div(1024) ?: -1L
     val accessibility = runCatching {
         (getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)
@@ -154,7 +155,6 @@ internal fun MainActivity.exportedFilePath(uri: Uri, fallbackName: String): Stri
     return File(downloads, actualName).absolutePath
 }
 
-
 /**
  * 导出**缩略图诊断**：把面包屑里的 `thumb:` 读数写到 Downloads。
  *
@@ -207,7 +207,6 @@ internal fun MainActivity.exportThumbnailDiagnostic() {
         }
     }
 }
-
 
 internal fun MainActivity.exportRuntimeLog() {
     if (exportInFlight) return
@@ -264,8 +263,10 @@ internal fun MainActivity.exportRuntimeLog() {
 /** 导出头：设备/系统/会话上下文，让日志脱离手机也能读因果 */
 internal fun MainActivity.runtimeLogContextHeader(): String {
     val b = StringBuilder()
-    b.appendLine("设备: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL +
-        " (" + android.os.Build.VERSION.RELEASE + " API " + android.os.Build.VERSION.SDK_INT + ")")
+    b.appendLine(
+        "设备: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL +
+            " (" + android.os.Build.VERSION.RELEASE + " API " + android.os.Build.VERSION.SDK_INT + ")"
+    )
     // 包标识：versionName + 安装时间——每次覆盖安装都会变，日志一眼判定新旧包（旧包排查成本过高）
     runCatching {
         val info = packageManager.getPackageInfo(packageName, 0)
@@ -273,8 +274,10 @@ internal fun MainActivity.runtimeLogContextHeader(): String {
             .format(java.util.Date(info.lastUpdateTime))
         b.appendLine("包: v" + info.versionName + " (" + info.versionCode + ") · " + BuildConfig.BUILD_TYPE + " · 安装于 " + installed)
     }
-    b.appendLine("布局: $displayMode · 异步: $allSourcesAsync · 音频: 全部出水 · " +
-        "速度: " + "%.1f".format(playbackSpeed) + "x · 长按: " + "%.1f".format(holdSpeed) + "x")
+    b.appendLine(
+        "布局: $displayMode · 异步: $allSourcesAsync · 音频: 全部出水 · " +
+            "速度: " + "%.1f".format(playbackSpeed) + "x · 长按: " + "%.1f".format(holdSpeed) + "x"
+    )
     b.appendLine("参考路: $referenceSource · 方向: $screenOrientationPref · 工具栏自动循环: " + if (autoReplay) "开" else "关")
     b.appendLine("解码: ${decoderMode.label} · 步进: ${if (stepMode == com.paneplay.playback.StepMode.TIME) "${stepMs}ms" else "${stepFrames}帧/参考帧"} · A-B循环: ${activeLoopRange?.let { "[${it.startMs},${it.endMs}]" } ?: "关"}")
     b.appendLine("会话:")

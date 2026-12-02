@@ -2,17 +2,17 @@ package com.paneplay.feature.player
 
 import androidx.media3.effect.Contrast
 import androidx.media3.effect.HslAdjustment
+import com.paneplay.hasSnippet
 import com.paneplay.playback.VideoDynamicRange
 import com.paneplay.stripComments
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.junit.Test
 import java.io.File
-import com.paneplay.hasSnippet
 
 /**
  * 滤镜纯逻辑门（参数夹取 / 恒等判定 / 效果链 / 存档编解码）。
@@ -29,7 +29,6 @@ import com.paneplay.hasSnippet
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class VideoFilterTest {
-
     private val source = File("src/main/java/com/paneplay/feature/player/VideoFilter.kt").readText()
 
     @Test
@@ -50,9 +49,12 @@ class VideoFilterTest {
         assertEquals(1, hsl.size)
         assertTrue(hsl.single() is HslAdjustment)
         // 三个都改 → 三条
-        assertEquals(3, VideoFilterEffects.build(
-            VideoFilterSettings(brightness = 1.1f, contrast = 1.1f, saturation = 1.1f),
-        ).size)
+        assertEquals(
+            3,
+            VideoFilterEffects.build(
+                VideoFilterSettings(brightness = 1.1f, contrast = 1.1f, saturation = 1.1f),
+            ).size
+        )
     }
 
     @Test

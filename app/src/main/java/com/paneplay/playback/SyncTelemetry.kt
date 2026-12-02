@@ -16,7 +16,11 @@ data class SyncTelemetry(
 )
 
 object SyncTelemetryCalculator {
-    fun update(driftMs: Long, @Suppress("UNUSED_PARAMETER") logicalPositionMs: Long, previousPeakDriftMs: Long): SyncTelemetry {
+    fun update(
+        driftMs: Long,
+        @Suppress("UNUSED_PARAMETER") logicalPositionMs: Long,
+        previousPeakDriftMs: Long
+    ): SyncTelemetry {
         val correction = SyncCorrection.forDrift(driftMs)
         val state = when (correction) {
             SyncCorrection.None -> SyncCorrectionState.NONE

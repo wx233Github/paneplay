@@ -36,7 +36,6 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NewRowFlashRenderTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 

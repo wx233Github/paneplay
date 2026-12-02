@@ -1,5 +1,9 @@
 package com.paneplay.feature.compare
 
+// 玻璃共用原语（参数组 / 画法 / 采样源录制开关）已下沉到 ui/glass：
+// 底栏胶囊在 feature/home，视频区录制层在 feature/compare，共用件放任一边都会造出
+// peer feature 横向依赖。档位数值仍由本文件的各枚举逐档提供。
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CornerBasedShape
@@ -14,15 +18,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.paneplay.diagnostics.RuntimeLog
-// 玻璃共用原语（参数组 / 画法 / 采样源录制开关）已下沉到 ui/glass：
-// 底栏胶囊在 feature/home，视频区录制层在 feature/compare，共用件放任一边都会造出
-// peer feature 横向依赖。档位数值仍由本文件的各枚举逐档提供。
-import com.paneplay.ui.glass.GlassShadow
-import com.paneplay.ui.glass.GlassSpec
-import com.paneplay.ui.glass.GlassSurfaceAlpha
-import com.paneplay.ui.glass.paneGlassRecorder
-import com.paneplay.ui.glass.glassSurface
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -33,9 +28,15 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.isRenderEffectSupported
 import com.kyant.backdrop.isRuntimeShaderSupported
-import com.paneplay.ui.glass.ToolbarGlassMode
+import com.paneplay.diagnostics.RuntimeLog
+import com.paneplay.ui.glass.GlassShadow
+import com.paneplay.ui.glass.GlassSpec
+import com.paneplay.ui.glass.GlassSurfaceAlpha
 import com.paneplay.ui.glass.PanelGlassMode
 import com.paneplay.ui.glass.SliderGlassMode
+import com.paneplay.ui.glass.ToolbarGlassMode
+import com.paneplay.ui.glass.glassSurface
+import com.paneplay.ui.glass.paneGlassRecorder
 
 /**
  * 液态玻璃工具栏（`io.github.kyant0:backdrop`）。
@@ -61,7 +62,6 @@ import com.paneplay.ui.glass.SliderGlassMode
  * - `blur()` / `vibrancy()` 需 **API 31+**（RenderEffect）；
  * - 本项目 `minSdk 29`：29~30 只留高光/阴影/半透明，31~32 多一层模糊，33+ 才是完整折射。
  */
-
 
 /**
  * 控制面板玻璃各档的表面色不透明度。**这是两档最主要的可见差异所在**。
@@ -300,7 +300,6 @@ internal fun Modifier.panelGlass(
     onDrawSurface = { drawRect(surfaceColor.copy(alpha = mode.surfaceAlpha)) },
 )
 
-
 /**
  * 创建玻璃的采样源，并**一次性把设备支持档位记进运行日志**。
  *
@@ -323,7 +322,7 @@ internal fun rememberToolbarGlassBackdrop(mode: ToolbarGlassMode): LayerBackdrop
                 " toolbarAlpha=$GlassSurfaceAlpha" +
                 " panelAlphaFrosted=${PanelGlassMode.FROSTED.surfaceAlpha}" +
                 " panelAlphaLiquid=${PanelGlassMode.LIQUID.surfaceAlpha}" +
-                " panelCardAlpha=${panelCardAlpha}" +
+                " panelCardAlpha=$panelCardAlpha" +
                 " toolbarBand=${mode.refractionBand.value}/${mode.refractionAmount.value}" +
                 " panelBand=${PanelGlassMode.LIQUID.refractionBand.value}/${PanelGlassMode.LIQUID.refractionAmount.value}" +
                 " toolbarBlur=${mode.blurRadius.value}" +
@@ -388,7 +387,6 @@ internal fun Modifier.toolbarGlass(
     shadow = { GlassShadow },
     onDrawSurface = { drawRect(surfaceColor.copy(alpha = GlassSurfaceAlpha)) },
 )
-
 
 /**
  * 滑块条（音量条 / 亮度条）外壳：默认档 = 现状实色 Surface（alpha 0.88 + 1dp 描边），

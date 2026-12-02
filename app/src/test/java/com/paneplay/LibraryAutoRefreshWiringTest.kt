@@ -1,9 +1,9 @@
 package com.paneplay
 
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import com.paneplay.hasSnippet
 
 /**
  * 媒体库自动更新的接线门：只证明「观察者注册了、变更会触发重查、销毁会反注册」。

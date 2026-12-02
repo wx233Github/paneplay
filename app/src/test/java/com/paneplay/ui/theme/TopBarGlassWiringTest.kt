@@ -1,5 +1,6 @@
 package com.paneplay.ui.theme
 
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -7,8 +8,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import com.paneplay.ui.glass.ToolbarGlassMode
-import com.paneplay.hasSnippet
 
 /**
  * 顶栏玻璃（第五处位置）与「编辑工具栏」的接线门。
@@ -20,7 +19,6 @@ import com.paneplay.hasSnippet
  *   编译器管不到（`if (flag)` 不写也合法），只能靠源码门钉住。
  */
 class TopBarGlassWiringTest {
-
     private val src = File("src/main/java/com/paneplay")
 
     private val home = File(src, "feature/home/HomeScreen.kt").readText()
@@ -63,7 +61,8 @@ class TopBarGlassWiringTest {
             // 2026-11-16 起 spec 不再来自档位常量（`topBarGlassMode.topBarSpec`），
             // 而是来自运行时四参数（真机可调，见 `TopBarGlassTuning`）。
             code.hasSnippet("TopBarGlassLayer(") &&
-                shared.hasSnippet("Modifier.glassSurface(") && shared.hasSnippet("spec = tuning.spec,"),
+                shared.hasSnippet("Modifier.glassSurface(") &&
+                shared.hasSnippet("spec = tuning.spec,"),
         )
         assertTrue(
             "页面顶部要让出页头高度，否则内容永远在玻璃条下面、看不出模糊",
@@ -86,6 +85,7 @@ class TopBarGlassWiringTest {
      * 挡的是「页头永远带着一条带子」那一态：顶栏背后如果始终是纯底色，那条带子就只是
      * 一条多余的横条（用户原话「顶栏的 ui 问题很大」）。
      */
+
     /**
      * 页头自己不许刷不透明底色。
      *
@@ -122,8 +122,10 @@ class TopBarGlassWiringTest {
         )
         assertTrue(
             "模态顶栏那层不许再刷 `.background(MaterialTheme.colorScheme.background)`",
-            !home.hasSnippet("""                .fillMaxWidth()
-                                                .background(MaterialTheme.colorScheme.background),"""),
+            !home.hasSnippet(
+                """                .fillMaxWidth()
+                                                .background(MaterialTheme.colorScheme.background),"""
+            ),
         )
         assertTrue(
             "模态期间的玻璃带必须常显（带子显隐 = 滚离顶部 或 模态）",
@@ -166,7 +168,8 @@ class TopBarGlassWiringTest {
             .substringBefore("else -> {")
         assertTrue(
             "设置整窗页的顶栏由设置页自己画，首页页头**不许**再叠进来",
-            settingsBranch.isNotEmpty() && !settingsBranch.hasSnippet("TopBarGlassHeight") &&
+            settingsBranch.isNotEmpty() &&
+                !settingsBranch.hasSnippet("TopBarGlassHeight") &&
                 !settingsBranch.hasSnippet("HomeTopBar("),
         )
         assertTrue(
@@ -516,6 +519,7 @@ class TopBarGlassWiringTest {
      * 2026-11-16 用户要求「去网上找几套主流毛玻璃参数做成可切换方案」并「不要有暗压」——
      * 暗压会让对比的是假的：面板存在的意义就是看清背后顶栏的真实观感。
      */
+
     /**
      * 整窗页（「全部会话」）也必须是一条真玻璃带子。
      *
@@ -601,5 +605,4 @@ class TopBarGlassWiringTest {
                 panel.hasSnippet("setDimAmount(0f)"),
         )
     }
-
 }

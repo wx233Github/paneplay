@@ -12,7 +12,6 @@ import org.junit.Test
  * 每条判据都对应一种真实文件系统的行为，而不是实现细节的反推。
  */
 class VideoNameRulesTest {
-
     @Test
     fun splitsBaseNameAndExtension() {
         assertEquals("Interstellar", VideoNameRules.baseName("Interstellar.mp4"))

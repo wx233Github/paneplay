@@ -1,6 +1,5 @@
 package com.paneplay.ui
 
-
 /**
  * 菜单展开动效的**效果**（时长另由 [MenuMotion] 决定）。
  *
@@ -8,7 +7,9 @@ package com.paneplay.ui
  * 所有效果都只改**绘制层**（高度 / 位移 / 内容透明度），不改布局尺寸 —— 位置依赖尺寸是
  * 前几轮「跳动、偏移」的根，见 `docs/rules-ui.md`「下拉菜单统一观感」。
  */
-enum class MenuEffect(val label: String) {
+enum class MenuEffect(
+    val label: String
+) {
     /** ⑤ 两段式：先 45% 时间走完 75%，剩余时间慢慢补齐。 */
     TWO_STAGE("两段式"),
 

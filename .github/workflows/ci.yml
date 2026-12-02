@@ -49,6 +49,13 @@ jobs:
         run: sdkmanager --install "$SDK_PLATFORM" "$SDK_BUILD_TOOLS"
       - name: 文档与代码一致性门（秒级，先跑）
         run: bash tools/agents_doc_check.sh
+      # 格式门：版本钉死，与本地 `.editorconfig` 配套（规则解释见该文件注释）。
+      - name: Kotlin 格式（ktlint）
+        run: |
+          set -euo pipefail
+          curl -sSL -o /tmp/ktlint https://github.com/pinterest/ktlint/releases/download/1.5.0/ktlint
+          chmod +x /tmp/ktlint
+          /tmp/ktlint "app/src/**/*.kt" "*.gradle.kts"
       - name: 全量单测
         run: ./gradlew testDebugUnitTest -Dorg.gradle.jvmargs="$GRADLE_JVMARGS"
       - name: 失败时上传测试报告

@@ -9,23 +9,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.IntRect
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.up
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.paneplay.ui.glass.SliderGlassMode
 import com.paneplay.ui.theme.PanePlayTheme
-import java.util.concurrent.atomic.AtomicReference
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -33,7 +31,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.paneplay.ui.glass.SliderGlassMode
 
 /**
  * 工具栏音量滑杆**在静音态必须仍可拖动**（真实触摸，走 `WorkspaceToolbar` 的音量弹层）。

@@ -17,7 +17,6 @@ import org.junit.Test
  * 勾过的父目录再点一下，必须真的清空整棵子树。
  */
 class FolderScopeSelectionTest {
-
     private val tree = listOf("DCIM", "DCIM/Camera", "DCIM/Screen", "Movies")
 
     @Test

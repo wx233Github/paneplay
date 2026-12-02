@@ -18,8 +18,8 @@ import android.os.Messenger
 import android.os.SystemClock
 import com.paneplay.diagnostics.CrashBreadcrumb
 import com.paneplay.diagnostics.RuntimeLog
-import com.paneplay.media.thumb.ThumbnailFrameSelection
 import com.paneplay.media.thumb.ThumbnailFramePolicy
+import com.paneplay.media.thumb.ThumbnailFrameSelection
 import com.paneplay.media.thumb.ThumbnailProtocol
 import com.paneplay.media.thumb.ThumbnailService
 import io.github.anilbeesetti.nextlib.mediainfo.MediaInfoBuilder
@@ -53,7 +53,6 @@ import java.util.concurrent.atomic.AtomicReference
  * native SIGSEGV 绕过 Java 的所有兜底，唯一可行的隔离手段是**让崩溃只带走一个可牺牲的进程**。
  */
 object VideoThumbnailReader {
-
     /**
      * 回包专用 Looper，**进程内共享**（不再每次调用新建一条线程）。
      *

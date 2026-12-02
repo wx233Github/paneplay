@@ -1,16 +1,14 @@
 package com.paneplay.feature.home
 
-
 import com.paneplay.functionBody
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
 import com.paneplay.ui.theme.destinationSwitchDurationMs
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
-
+import java.io.File
 
 /**
  * 页面与顶栏的动效：横移、淡切、顶栏随页滑、层级页进场。
@@ -132,7 +130,8 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
     }
 
     /** 历史页段切换器**不得共用底栏的录制层**（同层自采样会崩），且收起逻辑必须挂在滚动链上。 */
-            /** 34：两个入口搬进设置页后，库页 ⋮ **不许**再有它们，且面板必须由 MainActivity 托管。 */
+
+    /** 34：两个入口搬进设置页后，库页 ⋮ **不许**再有它们，且面板必须由 MainActivity 托管。 */
     @Test
     fun scopeAndFolderEntriesLiveInSettingsAndTheirSheetsAreHostedByTheActivity() {
         val libraryCode = stripComments(library)
@@ -197,7 +196,8 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
                 "（`Crossfade` 表达不了方向；方向由目的地序号决定，与底栏选中块的滑入同源。\n" +
                 "2026-11-17 用户定「底栏连按换成 pager」：固定时长的 AnimatedContent 在转场中途改目标时\n" +
                 "从当前进度起步、时长不变 → 剩余距离越短越快，读成「连按两次第二次更快」）",
-            code.hasSnippet("HorizontalPager(") && code.hasSnippet("destinationPagerSpec(") &&
+            code.hasSnippet("HorizontalPager(") &&
+                code.hasSnippet("destinationPagerSpec(") &&
                 motionCode.hasSnippet("internal fun destinationPagerSpec(") &&
                 motionCode.hasSnippet("if (reducedMotion) {"),
         )
@@ -481,7 +481,8 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
             src.hasSnippet(
                 "tabSwitchGate.snapForDestination =\n                if (wasOverlayOpen && tab != activeTab) " +
                     "HomeDestination.of(tab) else null",
-            ) && src.hasSnippet("val wasOverlayOpen = showAllSessions || favoriteTrail.isNotEmpty()"),
+            ) &&
+                src.hasSnippet("val wasOverlayOpen = showAllSessions || favoriteTrail.isNotEmpty()"),
         )
         assertTrue(
             "该标记命中目标目的地时 pager 必须**直接到位**（`scrollToPage`，不走动画）：\n" +
@@ -588,6 +589,7 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
      * ③进度挪回 `SettingsScreen` 内部 remember，`HomeScreen` 就只能靠布尔量猜。
      * 行为面（像素 + 触摸）由 `DockFollowsFullScreenPagesTest` 判，这里只钉接线。
      */
+
     /**
      * 二级页把底栏藏起来之后，设置页不许再留一份底栏高度。
      *

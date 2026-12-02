@@ -10,7 +10,6 @@ import org.junit.Test
  * 判据是**中心距离最近** —— 只比「纵向范围相交」分不出「还在原来那行」与「已经越过去了」。
  */
 class PlayerPlaylistOrderTest {
-
     private val fiveRows = List(5) { 80f }
 
     @Test

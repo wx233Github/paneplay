@@ -7,7 +7,6 @@ package com.paneplay.media.library
  * 而它们不该知道 MediaStore、Context、协程 —— 只有这样才测得动、也才不会有第二种实现。
  */
 object VideoNameRules {
-
     /** 文件名里不允许出现的字符（Windows/FAT 与多数文件系统的交集，用户肉眼能理解的集合）。 */
     private val IllegalChars = charArrayOf('/', '\\', ':', '*', '?', '"', '<', '>', '|')
 
@@ -59,7 +58,9 @@ object VideoNameRules {
 }
 
 /** 改名校验失败的原因（每个都对应一句给用户看的话）。 */
-enum class VideoNameError(val message: String) {
+enum class VideoNameError(
+    val message: String
+) {
     EMPTY("名字不能为空"),
     ILLEGAL_CHARS("名字里不能有 / \\ : * ? \" < > |"),
     TRAILING_DOT("名字不能以点结尾"),

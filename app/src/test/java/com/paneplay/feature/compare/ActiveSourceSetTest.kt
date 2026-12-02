@@ -1,9 +1,9 @@
 package com.paneplay.feature.compare
 
-import java.io.File
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 门：**禁止再用「把全部路当成活跃路」的写法**。
@@ -28,7 +28,6 @@ import com.paneplay.hasSnippet
  * 豁免要显式写出来，避免"看起来像忘了改"。
  */
 class ActiveSourceSetTest {
-
     private val root = File("src/main/java/com/paneplay")
 
     /**

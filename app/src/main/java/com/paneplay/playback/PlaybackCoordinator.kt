@@ -17,6 +17,7 @@ class PlaybackCoordinator(
     private val pendingReseekTargets = mutableMapOf<String, Long>()
     private val lastReseekAtMs = mutableMapOf<String, Long>()
     private val lastExplicitSeekAtMs = mutableMapOf<String, Long>()
+
     /** playSource 自身发起的 seek 时间：追移动目标的节流基准（不能读 lastExplicitSeekAtMs，
      *  那是全局 seek 意图记录，含未派发的路，会挡住就绪后的合法补 seek） */
     private val lastPlaySourceSeekAtMs = mutableMapOf<String, Long>()

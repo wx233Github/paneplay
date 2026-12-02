@@ -29,7 +29,6 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class PlainBackLeavesNoTransitionTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 

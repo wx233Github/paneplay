@@ -1,9 +1,9 @@
 package com.paneplay.feature.compare
 
-import java.io.File
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 检查页第二轮真机报障的两处**接线门**（源码扫描，编译器管不到的部分）。
@@ -16,7 +16,6 @@ import com.paneplay.hasSnippet
  * 行为本身由真机确认（VPS 无 adb），这里只防回归：把这两行改回去，门必须红。
  */
 class InspectionOverlayWiringTest {
-
     private val compareScreen = File("src/main/java/com/paneplay/feature/compare/CompareScreen.kt").readText()
 
     private val inspectionPage =

@@ -4,13 +4,13 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.materialkolor.ktx.animateColorScheme
@@ -78,7 +78,6 @@ internal const val LightnessTierThreshold = 0.2f
 
 // 注：`Color.luminance()` 复用 `PaletteSwatch.kt` 里的既有实现（同包 internal）。
 // 不要在这里再定义一份——重载冲突会让编译失败（曾踩过）。
-
 
 /**
  * 奶油档暖化：只饰**中性色**， 不动强调色与 `error`（语义色不该被色温污染）。

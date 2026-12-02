@@ -4,16 +4,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.paneplay.ui.theme.PanePlayTheme
@@ -38,7 +38,6 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w390dp-h844dp-xhdpi")
 class PlayerRenderTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -71,8 +70,8 @@ class PlayerRenderTest {
                             brightness = 0.5f,
                             onBrightnessChange = {},
                             holdSpeed = 2f,
-                        filterSettings = com.paneplay.feature.player.VideoFilterSettings.DEFAULT,
-                        onFilterSettingsChange = {},
+                            filterSettings = com.paneplay.feature.player.VideoFilterSettings.DEFAULT,
+                            onFilterSettingsChange = {},
                             seekTargets = PlayerSeekTargets(onPreview = {}, onCommit = {}, onCancel = {}),
                             preview = null,
                             skipTargets = PlayerSkipTargets(
@@ -81,8 +80,8 @@ class PlayerRenderTest {
                                 onPrevious = {},
                                 onNext = {},
                             ),
-                        playlist = playlist,
-                        onRotate = {},
+                            playlist = playlist,
+                            onRotate = {},
                             // 画上 PiP 按钮：顶栏此时是「返回 + 片名 + PiP」三个元素，
                             // 200% 字阶与 320dp 窄屏下是否还排得下，出图看一眼
                             pipTargets = PlayerPipTargets(onEnterPip = {}, onVideoBoundsChange = {}),

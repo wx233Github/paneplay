@@ -1,6 +1,5 @@
 package com.paneplay.navigation
 
-
 /**
  * 返回预测动效参数单一真源。
  *
@@ -22,7 +21,6 @@ package com.paneplay.navigation
  * 纯 Kotlin 计算，便于 JVM 单测锁死端点与单调性（不引入 Compose 依赖）。
  */
 object PredictiveBackMotion {
-
     /** 离场页圆角回退值（dp）：真实值 = 设备窗口圆角（调用方经 WindowInsets 读取） */
     const val CORNER_RADIUS_DP = 32f
 
@@ -173,7 +171,6 @@ object PredictiveBackMotion {
      */
     fun enterInterpolator(): android.view.animation.Interpolator =
         android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
-
 
     /**
      * 合成进度 = 跟手进度 + 提交段补完量。

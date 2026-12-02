@@ -25,7 +25,6 @@ package com.paneplay.session
  * 区别只在是否清设置、是否占列表行、以及播放器是 `stop()` 还是 `release()`。
  */
 object VideoSlotPolicy {
-
     /** 路数上限。超过 4 路解码与内存都吃不住（`VideoSelection.limitForComparison` 同值）。 */
     const val MAX_SLOTS = 4
 
@@ -51,7 +50,8 @@ object VideoSlotPolicy {
      * 再次点击是「恢复」而非「隐藏」，见 [canToggleVisibility]）。
      */
     fun canHide(removed: Set<Int>, hidden: Set<Int>, count: Int, identity: Int): Boolean =
-        identity !in removed && identity !in hidden &&
+        identity !in removed &&
+            identity !in hidden &&
             activeCount(removed, hidden, count) > MIN_ACTIVE
 
     /** 隐藏行恒可恢复（恢复只会让活跃数变多，不受下限约束）。 */

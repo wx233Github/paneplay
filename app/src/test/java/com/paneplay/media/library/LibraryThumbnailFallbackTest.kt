@@ -1,11 +1,11 @@
 package com.paneplay.media.library
 
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import com.paneplay.hasSnippet
 
 /**
  * 内嵌封面这一档（[loadLibraryThumbnail] 的第三条链路）的离线门。
@@ -18,7 +18,6 @@ import com.paneplay.hasSnippet
  * ③ 调用点漏传 `filePath`（有默认值 ⇒ 不编译失败，只会静默失效）。
  */
 class LibraryThumbnailFallbackTest {
-
     private val thumbnailSource =
         File("src/main/java/com/paneplay/media/library/LibraryThumbnailCache.kt").readText()
     private val libraryTab =

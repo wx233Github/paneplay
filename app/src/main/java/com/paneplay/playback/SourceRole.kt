@@ -1,9 +1,12 @@
 package com.paneplay.playback
 
-enum class SourceRole(val label: String) {
+enum class SourceRole(
+    val label: String
+) {
     REF("参考"),
     UPSCALE("超分"),
     INTERPOLATED("补帧"),
+
     /** 未分配：导入默认态，非参考路不强制贴角色（可同时播放不同来源视频） */
     UNASSIGNED("未分配"),
 }

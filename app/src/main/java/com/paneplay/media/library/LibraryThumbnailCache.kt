@@ -119,6 +119,7 @@ internal suspend fun loadLibraryThumbnail(
         // 抓帧档里（ThumbnailFrameSelection），而前两档（内嵌封面 / 系统 loadThumbnail）拿到
         // 黑帧就直接进缓存了，抓帧根本没轮到。
         var blackFallback: Bitmap? = null
+
         suspend fun keep(b: Bitmap?): Bitmap? {
             if (b == null) return null
             if (!isNearlyBlack(b)) return b

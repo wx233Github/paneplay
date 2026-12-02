@@ -1,6 +1,5 @@
 package com.paneplay.playback
 
-
 /**
  * 视频表面手势开关（参考主流播放器的手势清单，设置页可收纳分组里逐项开关）。
  *
@@ -29,6 +28,7 @@ data class GestureSettings(
         const val PREF_KEY_VOLUME = "gesture_volume"
         const val PREF_KEY_BRIGHTNESS = "gesture_brightness"
         const val PREF_KEY_REMEMBER_BRIGHTNESS = "gesture_remember_brightness"
+
         /**
          * 「记住亮度」的存档值（进视频页时沿用）。
          *

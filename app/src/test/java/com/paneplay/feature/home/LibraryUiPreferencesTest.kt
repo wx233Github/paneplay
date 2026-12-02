@@ -2,11 +2,11 @@ package com.paneplay.feature.home
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.paneplay.hasSnippet
 import com.paneplay.media.library.VideoSort
 import com.paneplay.media.library.VideoSortField
-import org.junit.Assert.assertEquals
 import com.paneplay.stripComments
-import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -14,7 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 视频库视图设置门。
@@ -28,7 +28,6 @@ import com.paneplay.hasSnippet
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LibraryUiPreferencesTest {
-
     private lateinit var preferences: android.content.SharedPreferences
     private lateinit var sut: LibraryUiPreferences
 

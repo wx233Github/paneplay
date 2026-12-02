@@ -2,8 +2,10 @@ package com.paneplay.playback
 
 enum class VideoDynamicRange {
     SDR,
+
     /** ST2084 (PQ)：HDR10/_hdr10+ 传输函数 */
     HDR10,
+
     /** Hybrid Log-Gamma */
     HLG,
     DOLBY_VISION,

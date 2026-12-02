@@ -16,7 +16,6 @@ import org.junit.Test
  * 用户看到「明明给了权限却什么都没有」。
  */
 class VideoLibraryAccessStateTest {
-
     private val full34 = VideoLibraryQuery.fullPermission(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private val full33 = VideoLibraryQuery.fullPermission(Build.VERSION_CODES.TIRAMISU)
     private val full29 = VideoLibraryQuery.fullPermission(Build.VERSION_CODES.Q)

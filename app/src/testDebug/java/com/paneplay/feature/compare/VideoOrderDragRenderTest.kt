@@ -51,7 +51,6 @@ import java.lang.reflect.Proxy
 @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
 @UnstableApi
 class VideoOrderDragRenderTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -172,6 +171,7 @@ class VideoOrderDragRenderTest {
         // 那样每行都会量到全宽（实测 top/mid/bottom 恒 780，门形状失效）。
         // 高亮 = surfaceContainerHighest 压在半透明卡片上；用取样得到的实色并给容差。
         val highlight = Color.rgb(230, 224, 233)
+
         fun near(p: Int, ref: Int, tol: Int): Boolean =
             kotlin.math.abs(Color.red(p) - Color.red(ref)) <= tol &&
                 kotlin.math.abs(Color.green(p) - Color.green(ref)) <= tol &&

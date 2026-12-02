@@ -20,10 +20,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import com.github.takahirom.roborazzi.captureRoboImage
 import com.paneplay.playback.GestureSettings
 import com.paneplay.playback.SourceRole
 import com.paneplay.ui.theme.PanePlayTheme
-import java.lang.reflect.Proxy
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -31,7 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.github.takahirom.roborazzi.captureRoboImage
+import java.lang.reflect.Proxy
 
 /**
  * 「录制中的 A-B 草稿画在底部进度条上」的**真实像素门**。

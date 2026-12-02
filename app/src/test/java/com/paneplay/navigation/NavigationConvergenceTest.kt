@@ -1,12 +1,12 @@
 package com.paneplay.navigation
 
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 导航判据收口的门（阶段 9）。
@@ -25,15 +25,13 @@ import com.paneplay.hasSnippet
  * 判据一律在**剥掉注释**的源码上算（本会话已多次踩到「注释里写着同样的字面量」）。
  */
 class NavigationConvergenceTest {
-
-        /**
+    /**
      * 播放页的**行为**已按既有约定搬到 `MainActivityPlayer.kt`（状态仍留在 MainActivity）。
      * 故判据在这两个文件上合并搜索 —— 只读 MainActivity 会让搬家后的门指向空处
      * （函数找不到 → 假红；`contains` 类断言更糟：会静默变成恒假/恒真）。
      */
-private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText() +
+    private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText() +
         "\n" + File("src/main/java/com/paneplay/MainActivityPlayer.kt").readText()
-
 
     /**
      * `!= AppDestination.PROJECTS` 这个写法**必须绝迹**。

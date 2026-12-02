@@ -1,0 +1,32 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{kt,kts}]
+ktlint_code_style = ktlint_official
+max_line_length = off
+ktlint_standard_function-naming = disabled
+ktlint_standard_property-naming = disabled
+ktlint_standard_filename = disabled
+ktlint_standard_no-consecutive-comments = disabled
+ktlint_standard_comment-wrapping = disabled
+# 以下规则会**改动 token**（插入逗号/换行/括号），或把一行拆成多行到「片段跨行后再也连不起来」：
+# 接线门里钉的是源码片段，这类改动会让锚点失效（2026-12-02 实测：只禁用换行类规则后仍有 15 枚门红）。
+ktlint_standard_trailing-comma-on-call-site = disabled
+ktlint_standard_trailing-comma-on-declaration-site = disabled
+ktlint_standard_function-signature = disabled
+ktlint_standard_multiline-expression-wrapping = disabled
+ktlint_standard_chain-method-continuation = disabled
+ktlint_standard_statement-wrapping = disabled
+ktlint_standard_argument-list-wrapping = disabled
+ktlint_standard_if-else-wrapping = disabled
+ktlint_standard_multiline-if-else = disabled
+
+[*.md]
+trim_trailing_whitespace = false

@@ -1,24 +1,17 @@
 package com.paneplay.feature.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Surface
-import androidx.compose.material3.TopAppBar
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -26,30 +19,33 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import com.paneplay.ui.theme.ListRowSubtitleTextStyle
-import com.paneplay.ui.theme.ListRowTitleTextStyle
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -61,11 +57,13 @@ import com.paneplay.session.FavoriteItem
 import com.paneplay.session.FavoriteKind
 import com.paneplay.session.FavoriteLibrary
 import com.paneplay.session.favoriteKeyOf
-import com.paneplay.ui.format.DisplayFormat
 import com.paneplay.ui.AppDropdownMenu
-import com.paneplay.ui.theme.newRowFlash
+import com.paneplay.ui.format.DisplayFormat
+import com.paneplay.ui.theme.ListRowSubtitleTextStyle
+import com.paneplay.ui.theme.ListRowTitleTextStyle
 import com.paneplay.ui.theme.NewRowFlashHoldProgress
 import com.paneplay.ui.theme.NewRowHighlightTimeoutMs
+import com.paneplay.ui.theme.newRowFlash
 import kotlinx.coroutines.delay
 
 /** 收藏页的全部回调。**不可给默认值**：漏传必须编译失败。 */
@@ -109,7 +107,6 @@ internal fun FavoritesTab(
     videos: List<LibraryVideo>,
     callbacks: FavoriteCallbacks,
     bottomInset: Dp,
-
     /** 顶栏搜索框的词（宿主持有，切 tab 时会被清空）。 */
     searchQuery: String,
     /** 「新建收藏夹」对话框的开合：**由宿主持有**，因为入口在顶栏 ＋（不在列表里）。 */
@@ -125,7 +122,6 @@ internal fun FavoritesTab(
     onGoToLibrary: () -> Unit,
 ) {
     val byKey = remember(videos) { videos.associateBy { favoriteKeyOf(it) } }
-
 
     // 新建成功后要「滚回列表顶部 + 让第一行闪一下」：新夹按 addedAtMs 倒序永远落在当前层第一条，
     // 所以不需要 id 通路——计一个 token，交给列表那边滚到 0 并闪第一行（用户 2026-11-02 拍板甲）。
@@ -412,7 +408,6 @@ private fun folderSubtitle(videoCount: Int, folderCount: Int): String {
     }
     return if (parts.isEmpty()) "还没有内容" else parts.joinToString(" · ")
 }
-
 
 @Composable
 private fun NewFolderDialog(confirm: (String) -> Unit, dismiss: () -> Unit) {

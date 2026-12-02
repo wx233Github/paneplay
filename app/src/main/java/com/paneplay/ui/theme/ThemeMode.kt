@@ -7,7 +7,9 @@ package com.paneplay.ui.theme
  * 标签**最多两字**：5 项均分 320dp 的 284dp 内容宽，每项只有约 53dp，三字标签必被省略号截断
  * （`ChoiceBlock` 是 `maxLines = 1`）。由 `ThemeModeTest` 守这条长度约束。
  */
-enum class ThemeMode(val label: String) {
+enum class ThemeMode(
+    val label: String
+) {
     SYSTEM("跟随"),
     LIGHT("浅色"),
     CREAM("奶油"),

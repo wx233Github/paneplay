@@ -10,7 +10,10 @@ package com.paneplay.settings
  *
  * 按 `name` 持久化（见 [SettingsPreferences.replaceSourceTier]），改标签不会破老存档。
  */
-enum class ReplaceSourceTier(val label: String, val hint: String) {
+enum class ReplaceSourceTier(
+    val label: String,
+    val hint: String
+) {
     BASIC(
         label = "前三个（默认）",
         hint = "文件名清洗 + 文件夹、搜索排序、标出已占用",

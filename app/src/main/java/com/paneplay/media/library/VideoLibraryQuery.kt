@@ -27,7 +27,9 @@ import java.io.File
  * 按枚举 `name` 持久化（键 `library_sort_field`）：改枚举名会让老设置静默回落 [DEFAULT]。
  * 展示文案放这里与 `VideoMetadataLabel`（`media/VideoMetadata.kt`）同一先例：媒体层已承载展示串。
  */
-enum class VideoSortField(val label: String) {
+enum class VideoSortField(
+    val label: String
+) {
     DATE("日期"),
     NAME("标题"),
     DURATION("时长"),
@@ -60,7 +62,10 @@ enum class VideoSortField(val label: String) {
  * 排序 = **字段 × 方向**。缺省「日期 + 降序」—— 与重构前的 `DATE_DESC` 等价，
  * 所以老存档（旧键 `library_sort` 已废弃）回落默认时**观感不变**。
  */
-data class VideoSort(val field: VideoSortField, val ascending: Boolean) {
+data class VideoSort(
+    val field: VideoSortField,
+    val ascending: Boolean
+) {
     /**
      * 合成标签，给无障碍与测试用（面板上是两行独立的选择器，不显示这一串）。
      *
@@ -99,11 +104,11 @@ data class VideoSort(val field: VideoSortField, val ascending: Boolean) {
  * 不依赖设备与 MediaStore 即可逐条判；[query] 是唯一碰 `ContentResolver` 的地方。
  */
 object VideoLibraryQuery {
-
     /** 单个 `IN (...)` 查询的最大 ID 数：远低于 SQLite 变量上限 999，分批避免爆参数（评审 P1-2）。 */
     private const val IDS_PER_QUERY = 500
 
     /** 当前版本需要申请的读视频权限：33+ 用 `READ_MEDIA_VIDEO`，29~32 用 `READ_EXTERNAL_STORAGE` */
+
     /**
      * 权限态**三态**。
      *
@@ -712,7 +717,7 @@ object VideoLibraryQuery {
                 //
                 // 判据已经在 selection 里：调用方查的是 `media_type=0` 那一档，而
                 // `MEDIA_TYPE_NONE` 正是扫描器给隐藏文件/隐藏目录打上的标记
-                //（见本文件顶部注释与 `ModernMediaScanner.resolveMediaTypeFromFilePath`）。
+                // （见本文件顶部注释与 `ModernMediaScanner.resolveMediaTypeFromFilePath`）。
                 // 用 `relative_path`/`_data` 反推只会**丢行**：这两个列在某些设备的隐藏行上取不到，
                 // `LibraryFolderPath.of(null, null)` 得到空串 → `isHidden("")` 判假 → 整批被丢掉，
                 // 而失败是静默的（列表只是「打开开关没反应」），真机上就是这么表现的。

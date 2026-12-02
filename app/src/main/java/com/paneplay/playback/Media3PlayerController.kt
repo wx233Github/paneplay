@@ -1,8 +1,8 @@
 package com.paneplay.playback
 
 import androidx.media3.common.C
-import androidx.media3.common.Player
 import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
 
 class Media3PlayerController(
     override val sourceId: String,

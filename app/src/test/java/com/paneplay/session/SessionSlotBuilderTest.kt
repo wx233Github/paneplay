@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SessionSlotBuilderTest {
-
     @Test
     fun expandsMapsBySlotAndFallsBackToDefaults() {
         val lists = SessionSlotBuilder.build(

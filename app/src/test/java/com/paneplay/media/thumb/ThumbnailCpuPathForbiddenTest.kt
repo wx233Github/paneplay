@@ -1,12 +1,12 @@
 package com.paneplay.media.thumb
 
+import com.paneplay.hasSnippet
+import com.paneplay.stripCommentsAndBlocks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.stripCommentsAndBlocks
 import java.io.File
-import com.paneplay.hasSnippet
 
 /**
  * 「缩略图抓帧禁止回退到 CPU 平面读取」的**架构回归门**。
@@ -34,7 +34,6 @@ import com.paneplay.hasSnippet
  * 这是可被机器否证的形状。
  */
 class ThumbnailCpuPathForbiddenTest {
-
     private val mainRoot = File("app/src/main/java/com/paneplay").let {
         if (it.exists()) it else File("src/main/java/com/paneplay")
     }

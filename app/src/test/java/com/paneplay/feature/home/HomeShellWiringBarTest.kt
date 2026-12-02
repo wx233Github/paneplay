@@ -1,16 +1,12 @@
 package com.paneplay.feature.home
 
-
-import com.paneplay.functionBody
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
-import com.paneplay.ui.theme.destinationSwitchDurationMs
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
-
+import java.io.File
 
 /**
  * 底栏、胶囊、悬浮档与提示条：档位驱动、预留、抬升、换场、胶囊拖动。
@@ -222,7 +218,8 @@ class HomeShellWiringBarTest : HomeShellWiringSupport() {
         )
         assertTrue(
             "选中块要「从旧项那一侧滑进来」：Animatable + BarPillSlideSpec + slideFrom",
-            code.hasSnippet("Animatable(0f)") && code.hasSnippet("BarPillSlideSpec") &&
+            code.hasSnippet("Animatable(0f)") &&
+                code.hasSnippet("BarPillSlideSpec") &&
                 code.hasSnippet("slideFrom = barSlideDirection"),
         )
         assertTrue(

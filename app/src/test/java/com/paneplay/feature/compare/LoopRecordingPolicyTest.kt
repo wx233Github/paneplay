@@ -22,7 +22,6 @@ import org.junit.Test
  *     负值会抛异常（循环跳回 A 点后位置短暂小于 A 就会踩到）。
  */
 class LoopRecordingPolicyTest {
-
     // ── 相位语义 ────────────────────────────────────────────────────────────
 
     @Test

@@ -36,7 +36,6 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
 class PlayerControlsLayoutTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -98,6 +97,7 @@ class PlayerControlsLayoutTest {
     @Test
     fun theRotateGlyphIsSmallerThanItsNeighbours() {
         show()
+
         fun glyphSize(label: String): Float {
             val bounds = composeRule
                 .onNodeWithContentDescription(label, useUnmergedTree = true)

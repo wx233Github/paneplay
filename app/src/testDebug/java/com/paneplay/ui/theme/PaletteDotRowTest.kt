@@ -34,9 +34,9 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PaletteDotRowTest {
-    @get:Rule
     // 用 Android 版规则：需要拿 decorView 自己 draw 取像素（见 render 注释）；
     // 宿主 Activity 由 debug 变体的 ui-test-manifest 提供
+    @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private fun density() = composeRule.density.density
@@ -179,13 +179,15 @@ class PaletteDotRowTest {
             val cx = (run.first + run.last) / 2
             val radius = ((run.last - run.first) / 2 - 2 * density()).toInt()
             var count = 0
-            for (dx in -radius..radius) for (dy in -radius..radius) {
-                if (dx * dx + dy * dy > radius * radius) continue
-                val x = cx + dx
-                val y = cy + dy
-                if (x !in 0 until image.width || y !in 0 until image.height) continue
-                val c = image.getPixel(x, y)
-                if (predicate((c shr 16) and 0xFF, (c shr 8) and 0xFF, c and 0xFF)) count++
+            for (dx in -radius..radius) {
+                for (dy in -radius..radius) {
+                    if (dx * dx + dy * dy > radius * radius) continue
+                    val x = cx + dx
+                    val y = cy + dy
+                    if (x !in 0 until image.width || y !in 0 until image.height) continue
+                    val c = image.getPixel(x, y)
+                    if (predicate((c shr 16) and 0xFF, (c shr 8) and 0xFF, c and 0xFF)) count++
+                }
             }
             return count
         }

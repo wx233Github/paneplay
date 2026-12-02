@@ -1,11 +1,11 @@
 package com.paneplay.ui.theme
 
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 设置项接线门（阶段 10）。
@@ -17,9 +17,7 @@ import com.paneplay.hasSnippet
  * 判据一律在**剥掉注释**的源码上算（本会话反复踩到「注释里写着同样的字面量」）。
  */
 class SettingsPersistenceWiringTest {
-
     private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
-
 
     /**
      * 底栏观感：写与读都必须存在，且**按枚举名存**。

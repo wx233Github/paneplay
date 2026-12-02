@@ -18,7 +18,6 @@ import kotlin.math.abs
  * （强调色门照样绿、对比度门照样绿、出图也照常出），只有本门能抓住。
  */
 class ColorLinkageTest {
-
     private fun scheme(
         seed: Color = ToneSeed.PURPLE.seedColor(),
         mode: ThemeMode = ThemeMode.LIGHT,
@@ -267,7 +266,8 @@ class ColorLinkageTest {
         listOf(light to dark, light to amoled, cream to dark, cream to amoled, dark to light).forEach { (a, b) ->
             assertTrue(
                 "跨明暗档（背景亮度 %.3f → %.3f）必须判定为跨档，否则会走渐变糊成一团".format(
-                    a.background.luminance(), b.background.luminance()),
+                    a.background.luminance(), b.background.luminance()
+                ),
                 crossesLightnessTier(a, b),
             )
         }
@@ -275,7 +275,8 @@ class ColorLinkageTest {
         listOf(light to cream, dark to amoled).forEach { (a, b) ->
             assertFalse(
                 "同明暗档内（背景亮度 %.3f → %.3f）不得判定为跨档，否则会失去渐变手感".format(
-                    a.background.luminance(), b.background.luminance()),
+                    a.background.luminance(), b.background.luminance()
+                ),
                 crossesLightnessTier(a, b),
             )
         }

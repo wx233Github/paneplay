@@ -21,7 +21,6 @@ import com.paneplay.diagnostics.RuntimeLog
  * 解析部分是纯函数（[TsDolbyVisionParser]），IO 只在 [probe] 里做，便于单测。
  */
 internal object TsDolbyVisionParser {
-
     const val TS_PACKET_SIZE = 188
 
     private const val SYNC_BYTE = 0x47
@@ -40,7 +39,11 @@ internal object TsDolbyVisionParser {
      * [profile]/[level] 为 `-1` 表示只命中了 registration descriptor —— 它能证明「这是
      * 杜比视界」，但规范里 profile 只写在 `0xB0` 描述符里。
      */
-    data class Signal(val profile: Int, val level: Int, val via: String)
+    data class Signal(
+        val profile: Int,
+        val level: Int,
+        val via: String
+    )
 
     /**
      * 在 [bytes] 的 `[offset, offset+length)` 区间里找第一个杜比视界信令。
@@ -219,7 +222,6 @@ internal object TsDolbyVisionParser {
  * 边读边试：多数文件第一次读完窗口就命中，避免为一次缩略图读满 8 MB。
  */
 internal object TsDolbyVisionProbe {
-
     private const val PROBE_BYTES = 8 * 1024 * 1024
     private const val CHUNK_BYTES = 512 * 1024
 

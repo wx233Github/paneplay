@@ -1,9 +1,8 @@
 package com.paneplay.ui.glass
 
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop

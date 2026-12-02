@@ -12,9 +12,9 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
-import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
+import androidx.media3.extractor.ExtractorsFactory
 import com.paneplay.diagnostics.RuntimeLog
 import com.paneplay.media.TsDolbyVisionProbe
 import com.paneplay.media.VideoContainerMime
@@ -82,7 +82,6 @@ private const val TS_TIMESTAMP_SEARCH_BYTES = 6851 * 188
 private fun ffmpegLibraryAvailable(): Boolean =
     runCatching { io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegLibrary.isAvailable() }
         .getOrDefault(false)
-
 
 /**
  * 该路是否被判定为杜比视界。判定来自两处：系统元数据解析（MP4 的 dvcC/dvvC 配置盒），
@@ -238,9 +237,11 @@ internal fun MainActivity.rebuildAllPlayers(
     coordinator.pauseAll()
     seekPreviewCache.clearAndRecycle()
     playerRoster.rebuildAll(4) { index -> createExoPlayer(dolbyVisionHintFor(index)) }
-    playerRoster.coordinator = PlaybackCoordinator(players.mapIndexed { index, player ->
-        Media3PlayerController("video-$index", player)
-    }) { message ->
+    playerRoster.coordinator = PlaybackCoordinator(
+        players.mapIndexed { index, player ->
+            Media3PlayerController("video-$index", player)
+        }
+    ) { message ->
         RuntimeLog.log("coord: $message")
     }
     attachPlayerListeners()
@@ -335,9 +336,11 @@ internal fun MainActivity.replaceSingleVideo(index: Int, newUri: Uri) {
         coordinator.pauseAll()
         seekPreviewCache.clearAndRecycle()
         playerRoster.rebuildAll(4) { index -> createExoPlayer(dolbyVisionHintFor(index)) }
-        playerRoster.coordinator = PlaybackCoordinator(players.mapIndexed { i, player ->
-            Media3PlayerController("video-$i", player)
-        }) { message ->
+        playerRoster.coordinator = PlaybackCoordinator(
+            players.mapIndexed { i, player ->
+                Media3PlayerController("video-$i", player)
+            }
+        ) { message ->
             RuntimeLog.log("coord: $message")
         }
         attachPlayerListeners()
@@ -404,7 +407,7 @@ internal fun MainActivity.attachPlayerListeners() {
                     bufferStartsAtMs.getOrPut(sourceId) { SystemClock.elapsedRealtime() }
                     // 显式缓冲开始日志：与 onPlaybackStateChanged 同帧判定，spinner=转圈、seekAligned=seek 对齐期；附解码上下文
                     RuntimeLog.log(
-                        "buffer:start src=$sourceId spinner=${spinnerVisible()} seekAligned=${isSeeking} ${decCtx(sourceId)}",
+                        "buffer:start src=$sourceId spinner=${spinnerVisible()} seekAligned=$isSeeking ${decCtx(sourceId)}",
                     )
                 }
                 val sustainedBuffer = playbackState == Player.STATE_BUFFERING &&
@@ -420,8 +423,10 @@ internal fun MainActivity.attachPlayerListeners() {
                 }
                 if (playbackState == Player.STATE_READY && userWantsPlaying) {
                     setDegraded(sourceId, false)
-                    if (!playCommandIssued && allActiveSourcesReady() &&
-                        com.paneplay.settings.AutoPlayPreference.onOpen) {
+                    if (!playCommandIssued &&
+                        allActiveSourcesReady() &&
+                        com.paneplay.settings.AutoPlayPreference.onOpen
+                    ) {
                         playCommandIssued = true
                         coordinator.playAt(logicalPositionMs, SystemClock.elapsedRealtime())
                     } else if (
@@ -484,9 +489,11 @@ internal fun MainActivity.attachPlayerListeners() {
                 updatePlaybackState(sourceId, false, error.message ?: "解码失败")
             }
         })
-        player.setVideoFrameMetadataListener(VideoFrameMetadataListener { _, _, _, _ ->
-            renderTrackers[sourceId]?.record(SystemClock.elapsedRealtime())
-        })
+        player.setVideoFrameMetadataListener(
+            VideoFrameMetadataListener { _, _, _, _ ->
+                renderTrackers[sourceId]?.record(SystemClock.elapsedRealtime())
+            }
+        )
         // 说明：换 surface 后 ExoPlayer 会把当前帧重新渲染一遍，上面的逐帧元数据回调
         // 随之触发 → 返回预测的「等工作区出帧」门控就用它作信号（时刻统一 elapsedRealtime）
         player.addAnalyticsListener(object : AnalyticsListener {

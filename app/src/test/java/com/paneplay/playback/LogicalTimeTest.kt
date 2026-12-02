@@ -8,6 +8,7 @@ class LogicalTimeTest {
     fun unknownDurationDoesNotCreateAnEmptyClampRange() {
         assertEquals(320L, LogicalTime.playerPosition(0L, 320L, Long.MIN_VALUE + 1L))
     }
+
     @Test
     fun playerPositionAppliesPositiveOffset() {
         assertEquals(1_320L, LogicalTime.playerPosition(1_000L, 320L, 10_000L))

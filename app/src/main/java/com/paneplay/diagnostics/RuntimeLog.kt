@@ -99,8 +99,8 @@ object RuntimeLog {
         }
     }
 
-    @Synchronized
     /** 恢复上次的开关状态（必须在任何 [log] 调用之前执行）。 */
+    @Synchronized
     fun attach(context: Context) {
         if (prefs != null) return
         val p = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)

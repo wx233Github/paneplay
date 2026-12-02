@@ -27,7 +27,9 @@ enum class ToolbarGlassMode(
     }
 }
 
-enum class PanelGlassMode(val label: String) {
+enum class PanelGlassMode(
+    val label: String
+) {
     /** 默认：不挂录制层、不画玻璃，零开销。**缺省值**（档名与工具栏统一，用户 2026-09-26 要求）。 */
     OFF("默认"),
 
@@ -52,7 +54,9 @@ enum class PanelGlassMode(val label: String) {
     }
 }
 
-enum class SliderGlassMode(val label: String) {
+enum class SliderGlassMode(
+    val label: String
+) {
     /** 近实色底（现状 alpha 0.88）。**不挂录制层**，零额外开销。 */
     DEFAULT("默认"),
 
@@ -73,7 +77,9 @@ enum class SliderGlassMode(val label: String) {
     }
 }
 
-enum class GlassLevel(val label: String) {
+enum class GlassLevel(
+    val label: String
+) {
     /** 默认：不挂玻璃（工具栏/滑块条/底栏走 M3 实心，面板连采样层都不挂）。 */
     DEFAULT("默认"),
 

@@ -1,15 +1,15 @@
 package com.paneplay.ui.theme
-import androidx.compose.ui.graphics.Color
-
 import android.provider.Settings
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -18,13 +18,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import androidx.compose.ui.unit.dp
 
 /** Android 没有跨版本稳定的 Compose reduced-motion token，使用系统动画缩放作为原生信号。 */
 @Composable
@@ -36,11 +35,12 @@ fun rememberReducedMotion(): Boolean {
                 context.contentResolver,
                 Settings.Global.ANIMATOR_DURATION_SCALE,
                 1f,
-            ) <= 0f || Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.TRANSITION_ANIMATION_SCALE,
-                1f,
-            ) <= 0f
+            ) <= 0f ||
+                Settings.Global.getFloat(
+                    context.contentResolver,
+                    Settings.Global.TRANSITION_ANIMATION_SCALE,
+                    1f,
+                ) <= 0f
         }.getOrDefault(false)
     }
 }
@@ -86,7 +86,7 @@ internal suspend fun settleBarPill(
     pill: androidx.compose.animation.core.Animatable<
         Float,
         androidx.compose.animation.core.AnimationVector1D,
-        >,
+    >,
     target: Float,
     reducedMotion: Boolean,
 ) {
@@ -131,9 +131,12 @@ internal fun rememberContentSwitchSlideSpec(): FiniteAnimationSpec<IntOffset> =
 internal const val BarContentSwapMs = 80
 
 /** 见 [BarContentSwapMs]。两份规格（淡出 / 淡入）：换内容只淡、不做位移。 */
-internal class BarContentSwapSpecs(reducedMotion: Boolean) {
+internal class BarContentSwapSpecs(
+    reducedMotion: Boolean
+) {
     val outFade: FiniteAnimationSpec<Float> =
         if (reducedMotion) snap() else tween(BarContentSwapMs)
+
     // 淡入**提前半个时长**起跑，与淡出重叠：原先 delay = 全长 80ms 的串行淡在交接帧留下
     // 「旧行已淡出、新行 α=0 还没起」的空洞帧，人眼即读成「标题闪一下」（用户 2026-11-18 第 5 次报）。
     // 这里外壳/采样恒定，内容层短交叠不会重演停靠档「两外壳交叠、投影从 0 涨」那种旧闪。

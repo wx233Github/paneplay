@@ -12,7 +12,6 @@ import kotlin.math.abs
  * 而拿到的布局坐标是窗口坐标 —— 不减父容器原点就会整体偏移）。
  */
 object PlayerSeekPolicy {
-
     /**
      * 位移超过这个毫秒数才算「拖动」。
      *
@@ -100,7 +99,6 @@ object PlayerSeekPolicy {
  * 状态机可以被逐条断言 —— 点击（只回调一次）不出预览、拖动过阈值才出、抬手必定提交并清零。
  */
 internal class PlayerSeekDragSession {
-
     /** 本次拖动的起点（第一次回调的值）。null = 还没开始。 */
     private var anchorMs: Long? = null
 

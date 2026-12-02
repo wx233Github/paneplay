@@ -44,7 +44,7 @@ object VideoMetadataLabel {
         frameRate: Float? = null,
         bitrateBps: Long? = null,
     ): String {
-        val resolution = if (width > 0 && height > 0) "${width}×${height}" else null
+        val resolution = if (width > 0 && height > 0) "$width×$height" else null
         val codec = when (mimeType) {
             "video/avc" -> "H.264"
             "video/hevc" -> "HEVC"
@@ -103,7 +103,7 @@ object VideoMetadataReader {
                             val csd = listOf("csd-0", "csd-1").sumOf { key ->
                                 runCatching { f.getByteBuffer(key)?.remaining() }.getOrNull() ?: 0
                             }
-                            "[${i}] mime=${f.getString(MediaFormat.KEY_MIME)} csd=$csd"
+                            "[$i] mime=${f.getString(MediaFormat.KEY_MIME)} csd=$csd"
                         } +
                         " source=$source",
                 )
@@ -114,7 +114,7 @@ object VideoMetadataReader {
                     // 有轨道但没有视频轨：纯音频，或容器里的编码系统识别不出来
                     RuntimeLog.log(
                         "meta:novideo seg=${uri.lastPathSegment} tracks=${formats.size} source=$source",
-                    )                    // 系统解析器认不出视频轨时，自己到 TS 的 PMT 里找杜比视界信令。
+                    ) // 系统解析器认不出视频轨时，自己到 TS 的 PMT 里找杜比视界信令。
                     // 杜比视界在 TS 里只写在 PMT 描述符（0xB0 DOVI Video Stream Descriptor，
                     // 或 0x05 registration + "DOVI"），而 Android 的 MediaExtractor 与
                     // media3 的 TsExtractor 都不解析它们 —— 结果是 DV 被当成普通 HEVC：
@@ -211,7 +211,6 @@ object VideoMetadataReader {
             hlgTransfer = transfer == MediaFormat.COLOR_TRANSFER_HLG,
         )
     }
-
 
     private fun decoderAvailable(format: MediaFormat): Boolean = runCatching {
         MediaCodecList(MediaCodecList.ALL_CODECS).findDecoderForFormat(format) != null

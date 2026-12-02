@@ -1,10 +1,10 @@
 package com.paneplay.feature.compare
 
+import com.paneplay.hasSnippet
 import com.paneplay.stripCommentsAndBlocks
-import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 滑块条玻璃的**接线门**（源码级）。

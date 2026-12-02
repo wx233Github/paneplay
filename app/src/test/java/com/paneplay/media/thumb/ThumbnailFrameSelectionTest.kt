@@ -13,7 +13,6 @@ import org.junit.Test
  * 装包回传日志，靠肉眼发现成本极高。
  */
 class ThumbnailFrameSelectionTest {
-
     /** 纯黑 → 0；纯白 → 255。两端定标必须准，否则阈值 16 的语义就漂了。 */
     @Test
     fun averageLuminanceCalibratesAtBothEnds() {

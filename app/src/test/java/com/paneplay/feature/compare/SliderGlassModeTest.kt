@@ -1,12 +1,12 @@
 package com.paneplay.feature.compare
 
 import androidx.compose.ui.unit.dp
+import com.paneplay.ui.glass.SliderGlassMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
-import com.paneplay.ui.glass.SliderGlassMode
 
 /**
  * 滑块条（音量条 / 亮度条）各档参数的门（纯逻辑，无需设备/渲染）。
@@ -24,7 +24,6 @@ import com.paneplay.ui.glass.SliderGlassMode
  *   作用带 ≥ 半高时整条都落在带内、边缘采样被推到元素之外 ⇒ 「整片被拉糊」）。
  */
 class SliderGlassModeTest {
-
     @Test
     fun frostedModeDoesNotRefract() {
         assertEquals(
@@ -71,7 +70,7 @@ class SliderGlassModeTest {
             )
         }
         assertTrue(
-            "滑块条折射带 ${SliderRefractionBand} 必须严格小于外壳半高 $halfHeight：" +
+            "滑块条折射带 $SliderRefractionBand 必须严格小于外壳半高 $halfHeight：" +
                 "作用带 ≥ 半高时整条都落在带内、边缘采样被推到元素之外，观感是「整片被拉糊」= 毛玻璃",
             SliderRefractionBand < halfHeight,
         )

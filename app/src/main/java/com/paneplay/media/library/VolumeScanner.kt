@@ -18,7 +18,6 @@ import kotlin.math.abs
  * 免得「同一条路径在系统媒体库里是隐藏、在我们列表里不是」。
  */
 internal object AllFilesScanPolicy {
-
     /**
      * 是否跳过这个目录（不下钻）。
      *
@@ -53,8 +52,10 @@ internal object AllFilesScanPolicy {
     fun shouldSkipSystemPath(path: String): Boolean {
         val marker = "/Android/data/"
         val obb = "/Android/obb/"
-        return path.endsWith("/Android/data") || path.contains(marker) ||
-            path.endsWith("/Android/obb") || path.contains(obb)
+        return path.endsWith("/Android/data") ||
+            path.contains(marker) ||
+            path.endsWith("/Android/obb") ||
+            path.contains(obb)
     }
 }
 
@@ -72,7 +73,6 @@ internal object AllFilesScanPolicy {
  * 故调用方必须先判权限，别把空结果当成「设备上没有视频」。
  */
 object VolumeScanner {
-
     /** 单次扫描的结果行数上限：只作**防爆**用（畸形目录树/循环挂载），正常设备远到不了。 */
     const val MAX_FILES = 20_000
 

@@ -20,7 +20,10 @@ interface PlayerController {
     var playbackSpeed: Float
 
     fun setAudioRenderingEnabled(enabled: Boolean)
+
     fun seekTo(positionMs: Long)
+
     fun play()
+
     fun pause()
 }

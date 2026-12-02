@@ -24,7 +24,6 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class SettingsPreferencesTest {
-
     private lateinit var raw: SharedPreferences
     private lateinit var prefs: SettingsPreferences
 

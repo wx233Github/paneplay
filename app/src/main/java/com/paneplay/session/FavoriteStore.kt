@@ -12,7 +12,9 @@ import com.paneplay.media.library.LibraryVideo
  *
  * 这是**数据**不是设置（设置一律住 `MainActivity.getPreferences(MODE_PRIVATE)`）。
  */
-class FavoriteStore(context: Context) {
+class FavoriteStore(
+    context: Context
+) {
     private val preferences = context.getSharedPreferences("favorites", Context.MODE_PRIVATE)
 
     fun loadAll(): List<FavoriteItem> = (0 until preferences.getInt(KEY_COUNT, 0))

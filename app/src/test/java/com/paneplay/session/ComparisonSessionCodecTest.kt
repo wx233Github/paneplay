@@ -82,7 +82,7 @@ class ComparisonSessionCodecTest {
     }
 
     @Test
-    fun decodeSurvivesFieldsAppendedByANewerBuild() {        // 会话是追加式演进：新版本加的字段在旧版本里必须被**忽略**而不是让整条会话解码失败。
+    fun decodeSurvivesFieldsAppendedByANewerBuild() { // 会话是追加式演进：新版本加的字段在旧版本里必须被**忽略**而不是让整条会话解码失败。
         // 这个门防的是一条静默数据丢失路径 —— ComparisonSessionStore.loadAll 用
         // runCatching{}.getOrNull() 吞掉解码异常，所以「解码失败」在用户眼里就是
         // 「项目库里的会话无故消失」。原实现硬编码 require(parts.size in 6..36)，
@@ -290,6 +290,7 @@ class ComparisonSessionCodecTest {
                 audioVolumePercent = 100L,
             ),
         )
+
         // base 末尾四个槽依次是「videoNames 空 | displayOrder 空 | removedSlots 空 | pairOrientation」，
         // 故要替换**倒数第三个**槽（displayOrder）。codec 追加新字段时必须同步这个偏移。
         fun withOrder(order: String): String {

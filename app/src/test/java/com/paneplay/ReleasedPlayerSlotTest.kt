@@ -38,7 +38,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ReleasedPlayerSlotTest {
-
     private fun anyUri() = MediaItem.fromUri("file:///android_asset/does-not-need-to-exist.mp4")
 
     private fun newPlayer(): ExoPlayer {

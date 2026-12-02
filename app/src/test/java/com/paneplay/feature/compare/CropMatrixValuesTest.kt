@@ -6,7 +6,6 @@ import org.junit.Test
 
 /** 同画布切片矩阵：区域→视图映射（平移必须是像素单位，归一化值曾致四块全显左上区域） */
 class CropMatrixValuesTest {
-
     @Test
     fun topLeftRegionHasZeroTranslation() {
         val v = cropMatrixValues(NormalizedRoi(0f, 0f, 0.5f, 0.5f), 1000, 500)

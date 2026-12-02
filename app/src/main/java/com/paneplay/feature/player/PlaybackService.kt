@@ -1,23 +1,23 @@
 package com.paneplay.feature.player
 
 import android.content.Intent
+import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
-import android.os.Bundle
-import androidx.media3.common.Player
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
-import com.paneplay.playback.DecoderMode
 import com.paneplay.buildExoPlayer
 import com.paneplay.diagnostics.RuntimeLog
+import com.paneplay.playback.DecoderMode
 import com.paneplay.playback.VideoDynamicRange
 
 /**
@@ -38,7 +38,6 @@ import com.paneplay.playback.VideoDynamicRange
  * 界面那条 BUFFERING 的 OOM 路径修了，服务这条若自己建一个播放器就还挂着老参数。
  */
 class PlaybackService : MediaSessionService() {
-
     private var player: ExoPlayer? = null
     private var session: MediaSession? = null
 

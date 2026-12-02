@@ -34,7 +34,9 @@ internal const val ThemeRevealDurationMs = 420
  *
  * @param origin 圆心，取**插入该修饰符的节点自身局部坐标**（即点击位置）；null 退化为中心。
  */
-internal data class ThemeRevealRequest(val origin: Offset?)
+internal data class ThemeRevealRequest(
+    val origin: Offset?
+)
 
 /**
  * 「触发一次主题揭示」的入口，由宿主（`MainActivity`）提供，设置页的深浅色胶囊调用它。

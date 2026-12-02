@@ -28,7 +28,6 @@ internal enum class FolderScopeCheckState {
  * 加进集合（画面几乎无变化），父目录永远取消不了。这里让**显示判据与点击判据共用同一份前缀语义**。
  */
 internal object FolderScopeSelection {
-
     /**
      * 当前该目录的勾选状态。
      *

@@ -29,7 +29,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LibraryThumbnailChainTest {
-
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val uri = Uri.parse("content://media/external/video/media/7")
 

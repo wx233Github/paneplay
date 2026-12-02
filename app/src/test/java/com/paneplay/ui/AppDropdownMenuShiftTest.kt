@@ -10,7 +10,6 @@ import org.junit.Test
  * 但贴窗口那档必须留 16dp。数值口径：1080px 屏、边距 48px、菜单宽 300px。
  */
 class AppDropdownMenuShiftTest {
-
     private fun x(anchorLeft: Int, anchorRight: Int, menuWidth: Int = 300, windowWidth: Int = 1080) =
         menuPositionX(
             anchorLeft = anchorLeft,

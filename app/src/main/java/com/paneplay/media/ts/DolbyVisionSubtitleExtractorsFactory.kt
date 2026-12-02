@@ -35,7 +35,6 @@ import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegSubtitleExtracto
 class DolbyVisionSubtitleExtractorsFactory(
     private val tsTimestampSearchBytes: Int,
 ) : ExtractorsFactory {
-
     /**
      * nextlib 工厂：内部已把 Matroska 换成 `SubtitleMatroskaExtractor` 并保留原始 ASS 样本。
      * 显式关掉「文本轨转码」，避免任何分支把 ASS 提前解析成 Cue。

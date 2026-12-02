@@ -9,7 +9,10 @@ package com.paneplay.feature.compare
  * 新增功能时：在这里加一项即可。**老存档会自动把它补进滚动区末尾**（见 [ToolbarConfig.parse]），
  * 不需要写迁移代码，也不需要动存档格式版本号。
  */
-enum class ToolbarItem(val id: String, val label: String) {
+enum class ToolbarItem(
+    val id: String,
+    val label: String
+) {
     PLAY_ALL("play_all", "播放全部"),
     SCOPE("scope", "同步/异步"),
     SYNC_RESTORE("sync_restore", "恢复对齐"),
@@ -164,9 +167,9 @@ data class ToolbarConfig(
                 val parts = entry.split(ZONE_SEP)
                 if (parts.size != 2) return@forEach
                 val item = ToolbarItem.fromId(parts[0].trim()) ?: return@forEach
-                if (ordered.any { it.first == item }) return@forEach   // 重复 → 认第一次
+                if (ordered.any { it.first == item }) return@forEach // 重复 → 认第一次
                 val zone = parts[1].trim().singleOrNull() ?: return@forEach
-                if (zone !in ZONE_CHARS) return@forEach                // 非法位置字符 → 当没记录
+                if (zone !in ZONE_CHARS) return@forEach // 非法位置字符 → 当没记录
                 ordered += item to zone
             }
             if (ordered.isEmpty()) return DEFAULT
@@ -192,12 +195,12 @@ data class ToolbarConfig(
             scrolling: List<ToolbarItem>,
         ): ToolbarConfig {
             val left = pinnedLeft
-            val right = pinnedRight?.takeIf { it != left }   // 同时钉两边 → 保左边
+            val right = pinnedRight?.takeIf { it != left } // 同时钉两边 → 保左边
 
             val seen = mutableSetOf<ToolbarItem>()
             left?.let { seen += it }
             right?.let { seen += it }
-            val kept = scrolling.filter { seen.add(it) }     // 去重且保序
+            val kept = scrolling.filter { seen.add(it) } // 去重且保序
 
             val config = ToolbarConfig(left, right, kept)
             // 全空 → 回落默认：工具栏必须至少有一个能按的东西

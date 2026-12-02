@@ -26,7 +26,6 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 @org.robolectric.annotation.Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
 class BottomBarHeightTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 

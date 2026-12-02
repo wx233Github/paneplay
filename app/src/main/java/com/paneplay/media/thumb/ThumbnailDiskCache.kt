@@ -35,7 +35,6 @@ import java.security.MessageDigest
  * （`setLastModified`）实现 LRU 语义。缩略图只有几十 KB，256 个也只是十几 MB。
  */
 internal object ThumbnailDiskCache {
-
     /** 目录上限；超出后按 LRU 删到 [TARGET_BYTES]。 */
     const val MAX_BYTES = 32L * 1024 * 1024
     const val TARGET_BYTES = 16L * 1024 * 1024
@@ -73,7 +72,7 @@ internal object ThumbnailDiskCache {
         // 键里必须含**算法版本**：否则改了取帧/渲染逻辑后，旧缓存（例如修好「黑开头」之前
         // 存下的黑图）仍会命中，表现为「修了跟没修一样」（2026-09-23 实测）。见
         // [ThumbnailProtocol.CACHE_ALGORITHM_VERSION]。
-        val raw = "${ThumbnailProtocol.CACHE_ALGORITHM_VERSION}|${uri}:$fingerprint"
+        val raw = "${ThumbnailProtocol.CACHE_ALGORITHM_VERSION}|$uri:$fingerprint"
         val hash = MessageDigest.getInstance("SHA-256")
             .digest(raw.toByteArray())
             .joinToString("") { "%02x".format(it) }

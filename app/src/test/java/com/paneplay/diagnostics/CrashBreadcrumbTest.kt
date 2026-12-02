@@ -25,7 +25,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class CrashBreadcrumbTest {
-
     @Before
     fun setUp() {
         CrashBreadcrumb.init(ApplicationProvider.getApplicationContext<Context>())

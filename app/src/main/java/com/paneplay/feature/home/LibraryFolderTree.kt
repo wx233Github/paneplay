@@ -52,7 +52,6 @@ internal sealed interface TreeRow {
  * 否则 `A` 会带着 `directCount = 0` 消失、树断成两截。
  */
 internal object LibraryFolderTree {
-
     fun build(videos: List<LibraryVideo>): List<FolderTreeNode> {
         val root = MutableNode("")
         for (video in videos) {
@@ -93,7 +92,9 @@ internal object LibraryFolderTree {
         nodes.forEach { walk(it) }
     }
 
-    private class MutableNode(val name: String) {
+    private class MutableNode(
+        val name: String
+    ) {
         val children = linkedMapOf<String, MutableNode>()
         val videos = mutableListOf<LibraryVideo>()
 

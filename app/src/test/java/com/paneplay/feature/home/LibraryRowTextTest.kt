@@ -5,10 +5,10 @@ import com.paneplay.ui.format.DisplayFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.junit.Test
 
 /**
  * 行副标题合成门（`libraryRowSubtitle`）。
@@ -21,7 +21,6 @@ import org.junit.Test
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LibraryRowTextTest {
-
     private fun video(
         name: String = "movie.mp4",
         size: Long = 1_000_000L,

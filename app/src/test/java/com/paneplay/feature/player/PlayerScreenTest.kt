@@ -3,32 +3,31 @@ package com.paneplay.feature.player
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import com.paneplay.ui.theme.PanePlayTheme
-import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -37,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 播放页骨架的行为门。
@@ -52,7 +52,6 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w390dp-h844dp-xhdpi")
 class PlayerScreenTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -81,10 +80,10 @@ class PlayerScreenTest {
                         title = title,
                         metadata = null,
                         player = null,
-            gestures = com.paneplay.playback.GestureSettings(),
-            brightness = 0.5f,
-            onBrightnessChange = {},
-            holdSpeed = 2f,
+                        gestures = com.paneplay.playback.GestureSettings(),
+                        brightness = 0.5f,
+                        onBrightnessChange = {},
+                        holdSpeed = 2f,
                         filterSettings = com.paneplay.feature.player.VideoFilterSettings.DEFAULT,
                         onFilterSettingsChange = {},
                         seekTargets = PlayerSeekTargets(onPreview = {}, onCommit = {}, onCancel = {}),
@@ -402,6 +401,7 @@ class PlayerScreenTest {
             composeRule.onAllNodesWithText("第 3 支.mp4").fetchSemanticsNodes().size,
         )
     }
+
     /**
      * 第二行读数：体积 + 已看比例；缺哪一段就不写哪一段（用户 2026-11-07「缺的话就不显示那一段」）。
      *
@@ -581,7 +581,6 @@ class PlayerScreenTest {
         composeRule.waitForIdle()
         assertEquals("提示停留 600ms 后必须自己收掉", 0, textCount("已播放"))
     }
-
 
     /**
      * D 方案的高度门：390×844 下播放列表卡片必须长到「6 行」（≈420dp），而不是旧的 45%（337dp）。

@@ -13,10 +13,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,7 +31,9 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
  *
  * 按枚举 `name` 持久化（键 `bottom_bar_style`）：改枚举名会让老设置静默回落 [DEFAULT]。
  */
-enum class BottomBarStyle(val label: String) {
+enum class BottomBarStyle(
+    val label: String
+) {
     MD3("默认"),
     FROSTED_CAPSULE("毛玻璃"),
     LIQUID_CAPSULE("液态玻璃"),
@@ -55,6 +53,7 @@ enum class BottomBarStyle(val label: String) {
  * 胶囊高度（dp）：照参考库 `LiquidBottomTabs`（64dp）。**玻璃几何的真源**，
  * 门 `BottomBarGlassModeTest` 由它算出「折射带必须严格小于半高」。
  */
+
 /**
  * 底栏高度。**必须等于 M3 `NavigationBar` 的真实高度（80dp）** —— 由
  * `BottomBarHeightTest` 用真实组件量出来钉住（不是钉一个写死的数：M3 改规范这里会红）。

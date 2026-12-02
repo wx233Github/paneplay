@@ -13,7 +13,6 @@ import org.junit.Test
  * 源码扫描判不出这一态（两种写法在源码上都长得像"比较版本号"），只能把判据抽成纯函数按读数判。
  */
 class NewRowsFlashDecisionTest {
-
     @Test
     fun pendingNewRowsThatAreOnScreenStillFlash() {
         assertTrue(

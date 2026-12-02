@@ -13,7 +13,6 @@ import org.junit.Test
  * 反向验证：把 `coerceIn` 去掉 → 超宽/超高两条断言红。
  */
 class PlayerPipPolicyTest {
-
     @Test
     fun ordinaryAspectRatiosPassThrough() {
         assertEquals(

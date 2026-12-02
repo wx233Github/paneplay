@@ -1,10 +1,10 @@
 package com.paneplay.navigation
 
-import java.io.File
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 覆盖页预测返回的**结构门**：只剩一份实现，且该实现在宿主里。
@@ -15,7 +15,6 @@ import com.paneplay.hasSnippet
  * `PredictivePageBackHostRenderTest`（testDebug）量。
  */
 class PredictiveBackCoverageTest {
-
     private fun strip(path: String): String =
         File("src/main/java/com/paneplay/$path").readText().lineSequence()
             .filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }

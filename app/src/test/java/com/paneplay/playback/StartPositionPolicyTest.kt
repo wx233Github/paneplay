@@ -10,7 +10,6 @@ import org.junit.Test
  * 只能在 prepare 后 `seekTo` 补，观感就是先从头再跳。门锁住「prepare 前就把位置算对」。
  */
 class StartPositionPolicyTest {
-
     @Test
     fun nonDetachedUsesLogicalPlusOffset() {
         // 参考路（偏移 0）：起播位置 = 逻辑位

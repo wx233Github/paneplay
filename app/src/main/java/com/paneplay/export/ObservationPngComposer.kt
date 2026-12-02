@@ -72,6 +72,7 @@ object ObservationPngComposer {
         differenceHeight: Int?,
     ): Int = headerHeight + frameHeight +
         (differenceHeight?.let { it + 24 } ?: 0)
+
     fun save(context: Context, bitmap: Bitmap, positionMs: Long, displayName: String? = null): Boolean {
         // 文件名带参考视频名与时间戳，便于归档管理；非法字符替换、超长截断
         val base = displayName

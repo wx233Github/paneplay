@@ -9,6 +9,7 @@ import com.paneplay.media.library.VideoSort
  * 按枚举 `name` 存。**文件夹与视频各一个键**（见 [LibraryUiPreferences]）：参考实现的快捷设置里
  * 布局就是两套（文件夹一套、视频一套），合成一个键会让「文件夹想用网格、视频想用列表」表达不出来。
  */
+
 /**
  * 实际生效的布局 —— **树形目录下强制列表**。
  *
@@ -21,13 +22,16 @@ internal fun resolvedViewMode(
 ): LibraryViewMode =
     if (contentMode == LibraryContentMode.FOLDER_TREE) LibraryViewMode.LIST else viewMode
 
-enum class LibraryViewMode(val label: String) {
+enum class LibraryViewMode(
+    val label: String
+) {
     LIST("列表"),
     GRID("网格"),
     ;
 
     companion object {
         val DEFAULT = LIST
+
         fun fromStoredValue(raw: String?): LibraryViewMode = entries.firstOrNull { it.name == raw } ?: DEFAULT
     }
 }
@@ -41,7 +45,9 @@ enum class LibraryViewMode(val label: String) {
  * 三档沿用参考实现（Only Player）的命名：**视频 / 文件夹 / 树形目录**（用户 2026-11-17 要求对齐；
  * 此前为避开与底栏「视频」tab 重名而叫「平铺」，现按用户口径改回「视频」）。
  */
-enum class LibraryContentMode(val label: String) {
+enum class LibraryContentMode(
+    val label: String
+) {
     FLAT("视频"),
     FOLDER("文件夹"),
     FOLDER_TREE("树形目录"),
@@ -65,7 +71,9 @@ enum class LibraryContentMode(val label: String) {
  * 为什么补 [FRAME_RATE]：判断「补帧/超分后是不是真的变流畅」时帧率是第一读数，
  * 而系统索引里没有它（见 [FRAME_RATE] 的 KDoc），只能按需懒读 —— 故默认关，开了才付这份代价。
  */
-enum class LibraryDisplayField(val label: String) {
+enum class LibraryDisplayField(
+    val label: String
+) {
     THUMBNAIL("缩略图"),
     DURATION("视频时长"),
     SIZE("文件大小"),
@@ -120,8 +128,9 @@ enum class LibraryDisplayField(val label: String) {
  *
  * 全部按枚举 `name` 或布尔存，未知值回落缺省（改键名/枚举名会让老设置静默回落，这是既有纪律）。
  */
-class LibraryUiPreferences(private val preferences: SharedPreferences) {
-
+class LibraryUiPreferences(
+    private val preferences: SharedPreferences
+) {
     /** 视频的布局。 */
     fun viewMode(): LibraryViewMode =
         LibraryViewMode.fromStoredValue(preferences.getString(KEY_VIEW_MODE, null))

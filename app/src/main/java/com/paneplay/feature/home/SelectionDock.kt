@@ -27,11 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.paneplay.media.library.LibraryVideo
 import com.paneplay.ui.glass.BottomBarHeight
 import com.paneplay.ui.glass.BottomBarStyle
 import com.paneplay.ui.glass.GlassCapsuleBar
-import com.kyant.backdrop.backdrops.LayerBackdrop
 
 /**
  * 长按选择期的悬浮选择栏（用户口径里的「docker 栏」）。

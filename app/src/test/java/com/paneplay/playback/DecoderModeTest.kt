@@ -2,13 +2,13 @@ package com.paneplay.playback
 
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import com.paneplay.functionBody
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import com.paneplay.hasSnippet
 
 class DecoderModeTest {
     @Test

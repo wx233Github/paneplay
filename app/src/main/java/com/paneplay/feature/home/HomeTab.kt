@@ -18,7 +18,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
  * 常量名是**持久化键**：`activeTab` 走 `rememberSaveable`，枚举按 `name` 存。
  * 改「历史播放」只许改 [label]（显示文案），改常量名会让「进程被杀后恢复」回落默认 tab。
  */
-enum class HomeTab(val label: String, val icon: ImageVector) {
+enum class HomeTab(
+    val label: String,
+    val icon: ImageVector
+) {
     VIDEOS("视频", Icons.Default.VideoLibrary),
     RECENT("历史播放", Icons.Default.History),
     FAVORITES("收藏", Icons.Default.Star),
@@ -37,7 +40,6 @@ enum class HomeTab(val label: String, val icon: ImageVector) {
             RECENT -> "历史"
             FAVORITES -> "收藏"
         }
-    ;
 
     companion object {
         val DEFAULT = VIDEOS

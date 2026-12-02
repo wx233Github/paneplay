@@ -16,7 +16,6 @@ import java.util.concurrent.ConcurrentHashMap
  * 隐藏行与普通行因此走同一份口径：分辨率在副标题、时长在缩略图角标。
  */
 internal object ResolutionBackfill {
-
     private val cache = ConcurrentHashMap<String, Pair<Int, Int>>()
     private val attempts = ConcurrentHashMap.newKeySet<String>()
 

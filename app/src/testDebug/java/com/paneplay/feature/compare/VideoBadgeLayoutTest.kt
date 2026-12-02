@@ -7,11 +7,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
@@ -22,11 +23,6 @@ import com.paneplay.playback.PlaybackTelemetry
 import com.paneplay.playback.SourceRole
 import com.paneplay.playback.SyncTelemetry
 import com.paneplay.ui.theme.PanePlayTheme
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import java.io.File
-import java.io.FileOutputStream
-import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -35,6 +31,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
+import java.lang.reflect.Proxy
 
 /**
  * 视频标识条的**几何**回归门（无需真机）：
@@ -139,6 +138,7 @@ class VideoBadgeLayoutTest {
      * `padding(horizontal = 8.dp)` + 外层补的 `padding(start = 10.dp)`（无徽章时）——
      * 两条各算各的，于是「徽章在时错 2dp、徽章不在时错 8dp」。
      */
+
     /** 只开性能条 + 独立时：「独立」与 fps 必须在同一行（并入判定见 DetachedBadgeRowTest）。 */
     @Test
     fun detachedMarkInlineWithStrip() {
@@ -168,6 +168,7 @@ class VideoBadgeLayoutTest {
     fun leftEdgesAlign() {
         val image = renderBadgeAboveStrip("build/roborazzi/badge-left-align.png")
         val background = image.getPixel(2, image.height - 2)
+
         // 取两段（标识条 / 性能条）各自最左侧的非背景像素列
         fun leftEdgeOf(y: Int): Int {
             for (x in 0 until image.width) if (image.getPixel(x, y) != background) return x

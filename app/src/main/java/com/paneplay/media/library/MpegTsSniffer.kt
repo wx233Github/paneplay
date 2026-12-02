@@ -20,7 +20,6 @@ import java.io.FileInputStream
  * 周期性，便宜且够用。
  */
 object MpegTsSniffer {
-
     private const val PACKET_SIZE_188 = 188
     private const val PACKET_SIZE_192 = 192
     private const val SYNC_BYTE = 0x47

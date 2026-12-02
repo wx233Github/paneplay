@@ -25,7 +25,6 @@ import android.provider.Settings
  * 都没有**（12 份模块清单 0 命中）。所以这里没有现成做法可抄，是第三条路。
  */
 object NotificationPermission {
-
     /**
      * 纯函数判据（两种系统版本 × 授权与否，可逐条判，不必真机）。
      *

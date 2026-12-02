@@ -25,7 +25,9 @@ data class AlignedFrames(
 )
 
 /** 升采样用哪种手法，见 [FrameAlignment.plan] 的策略。 */
-enum class AlignFilter(val label: String) {
+enum class AlignFilter(
+    val label: String
+) {
     /** Media3 官方 `LanczosResample`，在抽帧管线内完成（GPU）。 */
     LANCZOS(FrameResampler.LANCZOS_LABEL),
 
@@ -123,7 +125,7 @@ object FrameAlignment {
         filterLabel: String,
         padded: Boolean = false,
     ): String = buildString {
-        append("$subject ${fromWidth}×${fromHeight} → ${plan.width}×${plan.height}（${filterLabel}升采样")
+        append("$subject $fromWidth×$fromHeight → ${plan.width}×${plan.height}（${filterLabel}升采样")
         if (padded) append("，宽高比不同已留边")
         append("）")
     }

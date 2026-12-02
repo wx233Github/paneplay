@@ -2,10 +2,10 @@ package com.paneplay.playback
 
 import android.content.Context
 import androidx.media3.common.MimeTypes
-import com.paneplay.diagnostics.RuntimeLog
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import com.paneplay.diagnostics.RuntimeLog
 
 /**
  * 视频解码方式（三档）：
@@ -13,7 +13,10 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
  * - [HARDWARE_ONLY] 仅硬解：只用硬件解码器，硬解不支持的文件会**无法播放**（诊断固定变量用；在对比页是危险档）；
  * - [SOFTWARE] 仅软解：只用软件解码器，兼容性最好，但耗电、高分辨率可能卡。
  */
-enum class DecoderMode(val label: String, val prefValue: String) {
+enum class DecoderMode(
+    val label: String,
+    val prefValue: String
+) {
     HARDWARE("自动（硬解优先）", "hardware"),
     HARDWARE_ONLY("仅硬解", "hardware_only"),
     SOFTWARE("仅软解", "software");

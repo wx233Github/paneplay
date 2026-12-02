@@ -16,7 +16,6 @@ import com.paneplay.media.library.LibraryVideo
  * 不需要另建一套目录 id。边界必须落在**路径分隔符**上（`A/B` 不该被 `A/B2` 命中）。
  */
 internal object LibraryScope {
-
     /** [folderPath] 是否落在 [target] 目录**自身或其子孙**里。 */
     fun matches(folderPath: String, target: String): Boolean =
         folderPath == target || folderPath.startsWith("$target/")

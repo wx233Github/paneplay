@@ -15,7 +15,9 @@ import androidx.compose.ui.unit.dp
  * 两行高度是 `0.56×宽 + 1.78×宽 ≈ 2.3 倍宽度`，屏幕上必然一大一小、还特别长；
  * 这种组合默认改左右排列（用户 2026-10-02 拍板「9:16 和 16:9 对比时默认左右排列」）。
  */
-enum class PairOrientation(val label: String) {
+enum class PairOrientation(
+    val label: String
+) {
     AUTO("自动"),
     STACKED("上下"),
     SIDE_BY_SIDE("左右"),

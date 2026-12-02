@@ -13,7 +13,6 @@ import org.junit.Test
  * 切 60↔120Hz 的两拍，所以那两个窗口的 `slow=` 一直是废数。
  */
 class FrameJankWindowTest {
-
     @Test
     fun thresholdAndReportedRefreshRateComeFromTheSameWindow() {
         // 一整窗都是 120Hz 的帧：阈值必须是 120Hz 的 15ms，而不是上一窗 60Hz 的 31ms

@@ -5,35 +5,22 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.paneplay.media.library.VideoSort
 import com.paneplay.media.library.VideoSortField
 import com.paneplay.ui.glass.BottomPanel
 import com.paneplay.ui.theme.ChoiceBlockGroup
-import com.paneplay.ui.theme.ScrollFadeBox
 
 /**
  * 「显示方式」面板：浏览模式 / 两套布局 / 排序（字段 × 方向）/ 行内显示项。
@@ -58,7 +45,7 @@ internal fun DisplayModeSheet(
     callbacks: LibraryCallbacks,
     onDismiss: () -> Unit,
 ) {
-        BottomPanel(
+    BottomPanel(
         title = "显示方式",
         onDismiss = onDismiss,
         // 不再写死高度：写死时"内容全显示完了、下面那截空白还能滚"（用户报障）。
@@ -71,7 +58,6 @@ internal fun DisplayModeSheet(
                 .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-
             DisplayChoiceSection("浏览模式") {
                 LibraryContentMode.entries.forEach { mode ->
                     ChoiceBlock(
@@ -103,8 +89,6 @@ internal fun DisplayModeSheet(
                 }
             }
 
-            
-
             DisplayChoiceSection("排序") {
                 VideoSortField.entries.forEach { field ->
                     ChoiceBlock(
@@ -127,7 +111,7 @@ internal fun DisplayModeSheet(
             }
 
             // 「显示内容」照参考改成**标签块**：每行最多 3 个、自动换行，**不做横向滚动**
-            //（用户要求；原来的横滚在 320dp 上要滑才能看全 8 项）。
+            // （用户要求；原来的横滚在 320dp 上要滑才能看全 8 项）。
             DisplayChipSection("显示内容") {
                 LibraryDisplayField.entries.forEach { field ->
                     DisplayFieldChip(
@@ -140,7 +124,6 @@ internal fun DisplayModeSheet(
                 }
             }
         }
-    
     }
 }
 

@@ -17,8 +17,10 @@ import java.nio.FloatBuffer
 import java.util.concurrent.atomic.AtomicReference
 
 /** GPU 抓帧任一环节不可用。由调用方收成「无缩略图」，**绝不允许上抛崩 app**。 */
-internal class GlUnavailableException(message: String, cause: Throwable? = null) :
-    Exception(message, cause)
+internal class GlUnavailableException(
+    message: String,
+    cause: Throwable? = null
+) : Exception(message, cause)
 
 /**
  * 用**图形通路**抓一帧视频：`SurfaceTexture` → 外部纹理 → 离屏 FBO → `glReadPixels`。
@@ -59,10 +61,10 @@ internal class GlUnavailableException(message: String, cause: Throwable? = null)
 internal class GlFrameGrabber(
     private val maxWidth: Int = ThumbnailProtocol.TARGET_WIDTH,
 ) : AutoCloseable {
-
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var config: EGLConfig? = null
     private var context: EGLContext = EGL14.EGL_NO_CONTEXT
+
     /** 提供 current context 的 1×1 pbuffer；不是渲染目标，只用来「占住」上下文。 */
     private var pbuffer: EGLSurface = EGL14.EGL_NO_SURFACE
     private var surfaceTexture: SurfaceTexture? = null

@@ -12,7 +12,6 @@ import android.provider.MediaStore
  * 与提示文案归宿主：那两个要传 Activity 去起系统弹窗，放进来这个对象就没法在单测里跑。
  */
 object VideoFileEditor {
-
     /**
      * 把显示名改成 [newDisplayName]（扩展名由调用方拼好，这里不碰）。
      *

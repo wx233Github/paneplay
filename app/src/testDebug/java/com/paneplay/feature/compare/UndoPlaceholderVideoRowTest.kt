@@ -23,8 +23,6 @@ import com.paneplay.media.VideoMetadata
 import com.paneplay.playback.SourceRole
 import com.paneplay.playback.StepMode
 import com.paneplay.ui.theme.PanePlayTheme
-import java.lang.reflect.Proxy
-import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -33,6 +31,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.reflect.Proxy
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 「视频列表」行接入行内撤销占位条的**行为门**：装真 `ControlDrawerPanel`，按 id 把某一路标记为
@@ -57,7 +57,6 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
 @UnstableApi
 class UndoPlaceholderVideoRowTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 

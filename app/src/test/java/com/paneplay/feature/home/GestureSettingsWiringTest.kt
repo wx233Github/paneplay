@@ -1,9 +1,9 @@
 package com.paneplay.feature.home
 
-import java.io.File
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 手势开关接线门（源码级）：**设置页的唯一渲染点必须传 `onGestureSettingsChange`**。

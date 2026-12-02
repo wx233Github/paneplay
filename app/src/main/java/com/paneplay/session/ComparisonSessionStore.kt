@@ -2,7 +2,9 @@ package com.paneplay.session
 
 import android.content.Context
 
-class ComparisonSessionStore(context: Context) {
+class ComparisonSessionStore(
+    context: Context
+) {
     private val preferences = context.getSharedPreferences("comparison_sessions", Context.MODE_PRIVATE)
 
     fun loadAll(): List<ComparisonSession> {
@@ -25,9 +27,11 @@ class ComparisonSessionStore(context: Context) {
     }
 
     fun rename(sessionId: String, name: String) {
-        saveAll(loadAll().map { session ->
-            if (session.id == sessionId) SessionLibrary.rename(session, name, System.currentTimeMillis()) else session
-        })
+        saveAll(
+            loadAll().map { session ->
+                if (session.id == sessionId) SessionLibrary.rename(session, name, System.currentTimeMillis()) else session
+            }
+        )
     }
 
     private fun saveAll(sessions: List<ComparisonSession>) {

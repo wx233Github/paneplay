@@ -17,7 +17,6 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class HistorySubtitleTest {
-
     private val now = 1_700_000_000_000L
 
     private fun video(playedAtMs: Long = now) = RecentVideo(

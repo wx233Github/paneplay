@@ -47,7 +47,6 @@ internal data class VideoTrackInfo(
  * 失败一律回 null（界面画「读不到轨道信息」），不抛。读取走调用方的 IO 线程。
  */
 internal object VideoTrackInfoReader {
-
     fun read(context: Context, uri: Uri, filePath: String? = null): VideoTrackInfo? =
         runCatching {
             // `MediaExtractorCompat` **不实现** `AutoCloseable`（javap 核对过），`use {}` 编译不过，
@@ -80,7 +79,9 @@ internal object VideoTrackInfoReader {
                         if (uri.query != null) { append('?'); append(uri.query) }
                         if (uri.fragment != null) { append('#'); append(uri.fragment) }
                     }
-                } else null
+                } else {
+                    null
+                }
                 // 不要用 File.exists() 过滤：scoped storage 下对可读文件 File.exists() 也可能返回 false，
                 // 会把已还原好的路径误判成不存在而退回带 fragment 的 uri，再次抛 FileDataSourceException。
                 val localPath: String? = when {
@@ -214,7 +215,7 @@ internal fun videoTrackInfoFromPlayerTracks(tracks: Tracks?): VideoTrackInfo? {
     val audioFormat = (
         groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
             ?: groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO }
-        )?.getTrackFormat(0)
+    )?.getTrackFormat(0)
     return VideoTrackInfo(
         videoMime = format.sampleMimeType ?: format.containerMimeType,
         width = format.width.takeIf { it > 0 },
@@ -240,8 +241,10 @@ internal fun videoTrackInfoFromPlayerTracks(tracks: Tracks?): VideoTrackInfo? {
  */
 internal fun videoTrackInfoFromMetadata(metadata: VideoMetadata?): VideoTrackInfo? {
     if (metadata == null) return null
-    val hasAnything = metadata.width > 0 || metadata.height > 0 ||
-        metadata.mimeType != null || metadata.codecString != null
+    val hasAnything = metadata.width > 0 ||
+        metadata.height > 0 ||
+        metadata.mimeType != null ||
+        metadata.codecString != null
     if (!hasAnything) return null
     return VideoTrackInfo(
         videoMime = metadata.mimeType,

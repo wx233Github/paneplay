@@ -1,8 +1,8 @@
 package com.paneplay.ui.theme
 
+import com.paneplay.stripWholeLineComments
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.stripWholeLineComments
 import java.io.File
 
 /**
@@ -18,7 +18,6 @@ import java.io.File
  * （末端必须露出下层）与 `ScrollFadeRenderTest`（左右两侧取样）。
  */
 class ScrollFadeWiringTest {
-
     // 路径以 `app/` 为工作目录（与 ColorWiringTest 一致）， 不要写成仓库根相对路径。
     private val sources: Map<String, String> by lazy {
         listOf(
@@ -38,7 +37,6 @@ class ScrollFadeWiringTest {
     }
 
     /** 剥掉整行注释，防「注释里提到某标识符」造成假绿（本项目因此被骗过多次）。 */
-
 
     /**
      * ① 渐隐必须**两侧都判断**。

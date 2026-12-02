@@ -1,5 +1,6 @@
 package com.paneplay.feature.home
 
+import com.paneplay.hasSnippet
 import com.paneplay.media.library.DurationBackfill
 import com.paneplay.media.library.LibraryVideo
 import com.paneplay.stripComments
@@ -12,7 +13,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import com.paneplay.hasSnippet
 
 /**
  * 视频库的「没有时长」不能停在 MediaStore 上（用户 2026-11-14：两条录屏显示不出时长，
@@ -25,7 +25,6 @@ import com.paneplay.hasSnippet
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class DurationBackfillTest {
-
     private val tab = File("src/main/java/com/paneplay/feature/home/VideoLibraryTab.kt").readText()
 
     @Test

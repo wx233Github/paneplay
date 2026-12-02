@@ -1,15 +1,6 @@
 package com.paneplay.feature.home
 
-
-import com.paneplay.functionBody
-import com.paneplay.stripComments
-import com.paneplay.ui.theme.destinationSwitchDurationMs
 import java.io.File
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
-
 
 /**
  * 首页接线门的**源码底座**：把被扫的 7 个源文件读一次，供各个分主题的门共享。

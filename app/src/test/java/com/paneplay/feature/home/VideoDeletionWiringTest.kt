@@ -1,11 +1,11 @@
 package com.paneplay.feature.home
 
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 删除视频的「乐观移除 + 可撤销窗口」接线门（用户 2026-11-04 拍板「乙」）。

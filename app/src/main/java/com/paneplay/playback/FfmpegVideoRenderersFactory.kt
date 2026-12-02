@@ -63,7 +63,6 @@ internal class FfmpegVideoRenderersFactory(
     /** 是否允许挂 FFmpeg 视频渲染器（「仅硬解」档为 false）。字幕不受此开关影响。 */
     private val allowFfmpegVideo: Boolean,
 ) : DefaultRenderersFactory(context) {
-
     override fun buildVideoRenderers(
         context: Context,
         extensionRendererMode: Int,

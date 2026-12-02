@@ -36,7 +36,6 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w390dp-h844dp-xhdpi")
 class PlayerMoreMenuTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 

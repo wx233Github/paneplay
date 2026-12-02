@@ -13,7 +13,6 @@ package com.paneplay.feature.compare
  * 此时不得显示重播钮——否则循环播放中画面会常挂一枚永远点不到的按钮。
  */
 object ReplayEntryPolicy {
-
     /**
      * 是否因「本路已播完」而强制露出控制层（含中央那枚重播键与底部进度条）。
      *

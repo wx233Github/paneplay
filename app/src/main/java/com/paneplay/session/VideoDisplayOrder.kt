@@ -16,7 +16,6 @@ package com.paneplay.session
  * 空列表按「自然顺序」解释（老存档无此字段）。
  */
 object VideoDisplayOrder {
-
     /** 自然顺序：第 i 格画第 i 个身份。 */
     fun natural(count: Int): List<Int> = (0 until count.coerceAtLeast(0)).toList()
 

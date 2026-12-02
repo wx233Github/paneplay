@@ -3,7 +3,6 @@ package com.paneplay.feature.home
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,20 +15,26 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.paneplay.feature.home.HomeNotices
+import com.paneplay.feature.home.HomeSessionActions
+import com.paneplay.feature.home.HomeShellInputs
+import com.paneplay.feature.home.HomeTopBarGlass
 import com.paneplay.session.ComparisonSession
 import com.paneplay.session.FavoriteKind
 import com.paneplay.session.RecentVideo
 import com.paneplay.ui.glass.BottomBarStyle
+import com.paneplay.ui.glass.ToolbarGlassMode
 import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Rule
 import org.junit.Test
@@ -37,11 +42,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.paneplay.ui.glass.ToolbarGlassMode
-import com.paneplay.feature.home.HomeShellInputs
-import com.paneplay.feature.home.HomeTopBarGlass
-import com.paneplay.feature.home.HomeNotices
-import com.paneplay.feature.home.HomeSessionActions
 
 /**
  * 首页外壳与新视频库的**离线出图**（给人看、无断言）。
@@ -60,7 +60,6 @@ import com.paneplay.feature.home.HomeSessionActions
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w390dp-h844dp-xhdpi")
 class HomeRenderTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -130,7 +129,6 @@ class HomeRenderTest {
                 PanePlayTheme {
                     Box(Modifier.fillMaxSize()) {
                         HomeScreen(
-
                             shell = HomeShellInputs(
                                 settingsOpen = settingsOpenState,
                                 onOpenSettings = {},
@@ -194,7 +192,6 @@ class HomeRenderTest {
             composeRule.waitForIdle()
         }
     }
-
 
     /**
      * 点底栏那一项：**按 `Role = Tab` 过滤**再点。

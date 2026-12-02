@@ -8,7 +8,6 @@ package com.paneplay.media.thumb
  * 靠肉眼发现成本极高 —— 必须能离线锁住。
  */
 internal object ThumbnailProtocol {
-
     /** 缩略图最大宽度。抽帧在 GPU 侧就按这个尺寸渲染，不产生全尺寸中间物。 */
     const val TARGET_WIDTH = 512
 
@@ -136,6 +135,7 @@ internal fun thumbnailTargetSize(
     val limit = maxWidth.coerceAtLeast(2)
     val longEdge = maxOf(frameWidth, frameHeight)
     val scale = minOf(1.0, limit.toDouble() / longEdge)
+
     fun even(v: Int) = (v / 2 * 2).coerceAtLeast(2)
     return even((frameWidth * scale).toInt()) to even((frameHeight * scale).toInt())
 }

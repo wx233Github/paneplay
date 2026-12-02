@@ -5,13 +5,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.paneplay.media.VideoMetadata
 import com.paneplay.playback.SourceRole
-import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 
 /**
  * 门：**显示编号取显示位置，不取身份序号**。
@@ -31,7 +31,6 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 @UnstableApi
 class VideoDisplayNumberTest {
-
     private fun fakePlayer(): Player = Proxy.newProxyInstance(
         Player::class.java.classLoader,
         arrayOf(Player::class.java),

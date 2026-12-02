@@ -1,7 +1,5 @@
 package com.paneplay.feature.compare
 
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,7 +61,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -86,6 +83,7 @@ internal fun ToolbarItem.icon(): ImageVector = when (this) {
 
 // 36dp：6 个滚动格 + 2 个固定槽在一排 390dp 上排得下（实测 44dp 时一排只排下 4~5 个，
 // 达不到「一排 6 个」）。320dp 窄屏会在第 5 个换行——这是物理宽度决定的，不是配置问题。
+
 /**
  * 拖动过程中的少量可变量。
  *
@@ -473,7 +471,6 @@ fun ToolbarEditorContent(
                     onBounds = { slotBounds[1] = it },
                 )
             }
-
         }
     }
 }
@@ -498,9 +495,10 @@ private fun PinSlot(
             .clip(RoundedCornerShape(12.dp))
             .then(
                 when {
-                    highlighted -> Modifier
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                    highlighted ->
+                        Modifier
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
                     filled -> Modifier.background(MaterialTheme.colorScheme.primaryContainer)
                     else -> Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                 },

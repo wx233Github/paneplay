@@ -3,7 +3,6 @@ package com.paneplay.media.library
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -12,6 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 /**
  * 视频库缓存门：跨实例读回、字段无损、坏行跳过、上限生效、分隔符不破格式。
@@ -22,7 +22,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LibraryVideoCacheTest {
-
     private lateinit var context: Context
 
     @Before

@@ -25,10 +25,6 @@ import com.paneplay.playback.SourceRole
 import com.paneplay.playback.StepMode
 import com.paneplay.session.LoopRange
 import com.paneplay.ui.theme.PanePlayTheme
-import java.lang.reflect.Proxy
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -37,6 +33,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.reflect.Proxy
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * 整卡占位条（批量清除循环预设）的**行为门**：装真 `ControlDrawerPanel`，量用户能看到 / 能点的东西。
@@ -58,7 +58,6 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w390dp-h1600dp-xhdpi")
 @UnstableApi
 class UndoPlaceholderLoopClearCardTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -211,6 +210,7 @@ class UndoPlaceholderLoopClearCardTest {
      */
     private fun barFillHeightPx(bitmap: Bitmap, x: Int, centerY: Int): Int {
         val trackArgb = blendOver(progressArgb, containerArgb, 0.25f)
+
         fun isFill(y: Int): Boolean {
             if (y !in 0 until bitmap.height || x !in 0 until bitmap.width) return false
             val c = bitmap.getPixel(x, y)
@@ -232,7 +232,7 @@ class UndoPlaceholderLoopClearCardTest {
 
         // ① N 取自宿主快照（3），不是 loopRanges 的条数（2）
         assertEquals(
-            "整卡矮条文案必须是「已清除 ${SnapshotCount} 个循环预设」——N 取自宿主快照。" +
+            "整卡矮条文案必须是「已清除 $SnapshotCount 个循环预设」——N 取自宿主快照。" +
                 "列表里此刻只有 2 条，所以印成「2 个」就说明 N 是拿 loopRanges 现算的",
             1,
             countWithText("已清除 $SnapshotCount 个循环预设"),

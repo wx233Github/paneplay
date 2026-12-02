@@ -27,7 +27,9 @@ import com.paneplay.ui.gesture.VideoZoomPolicy
  *
  * 判据本身仍在纯函数 [VideoZoomPolicy] 里（`clampScale`/`clampOffset`/`isZoomed`），此处只做持有与转发。
  */
-internal class PlayerZoomState(initialScale: Float = 1f) {
+internal class PlayerZoomState(
+    initialScale: Float = 1f
+) {
     var scale by mutableStateOf(VideoZoomPolicy.clampScale(initialScale))
         private set
 

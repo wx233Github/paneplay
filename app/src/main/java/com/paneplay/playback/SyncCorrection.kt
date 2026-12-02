@@ -2,7 +2,11 @@ package com.paneplay.playback
 
 sealed interface SyncCorrection {
     data object None : SyncCorrection
-    data class Speed(val value: Float) : SyncCorrection
+
+    data class Speed(
+        val value: Float
+    ) : SyncCorrection
+
     data object Reseek : SyncCorrection
 
     companion object {

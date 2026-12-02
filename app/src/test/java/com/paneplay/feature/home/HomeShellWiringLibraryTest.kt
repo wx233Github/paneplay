@@ -1,16 +1,12 @@
 package com.paneplay.feature.home
 
-
 import com.paneplay.functionBody
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
-import com.paneplay.ui.theme.destinationSwitchDurationMs
-import java.io.File
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
-
+import java.io.File
 
 /**
  * 视频库：持久化、查询、缩略图、行点击判定、刷新与高亮。
@@ -447,6 +443,7 @@ class HomeShellWiringLibraryTest : HomeShellWiringSupport() {
      * 值与标签同处一行时，不带权重的等宽长串会先按自身宽度量走，把 `weight(1f)` 的标签
      * 挤成只剩一个字、值再自己折行。改成上下两行后两者互不争宽。
      */
+
     /**
      * **着色最多留 3 秒、有别的操作就收**（2026-11-03 用户拍板）。
      *

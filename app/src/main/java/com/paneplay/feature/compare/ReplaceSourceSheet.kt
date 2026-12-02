@@ -1,12 +1,9 @@
 package com.paneplay.feature.compare
 
 import android.net.Uri
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,30 +46,30 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.paneplay.feature.home.LibraryVideoThumbnail
 import com.paneplay.media.library.LibraryVideo
 import com.paneplay.session.favoriteKeyOf
+import com.paneplay.settings.ReplaceSourceTier
+import com.paneplay.ui.AppDropdownMenu
 import com.paneplay.ui.components.ClearPanelSearchButton
 import com.paneplay.ui.components.PanelSearchScroll
 import com.paneplay.ui.components.collapseWithSearchFraction
-import androidx.compose.runtime.withFrameNanos
-import com.paneplay.settings.ReplaceSourceTier
-import com.paneplay.ui.AppDropdownMenu
 import com.paneplay.ui.format.DisplayFormat
 import com.paneplay.ui.glass.BottomPanel
 
@@ -162,7 +159,9 @@ internal fun ReplaceSourceSheet(
 
     // 方案 C：动作条**只在选中某行时浮出**（用户 2026-11-22：不要常驻），取消选中即收起。
     val selectedNow = selected
-    val footerAction: (@Composable () -> Unit)? = if (selectedNow == null) null else {
+    val footerAction: (@Composable () -> Unit)? = if (selectedNow == null) {
+        null
+    } else {
         {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -208,98 +207,100 @@ internal fun ReplaceSourceSheet(
             }
         },
         header = {
-                Column(
-                    Modifier.fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .padding(horizontal = 16.dp)
-                        .padding(
-                            top = 0.dp,
-                            bottom = 6.dp * searchExpandedFraction,
-                        ),
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(horizontal = 16.dp)
+                    .padding(
+                        top = 0.dp,
+                        bottom = 6.dp * searchExpandedFraction,
+                    ),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .collapseWithSearchFraction(searchExpandedFraction)
+                        .height(56.dp),
                 ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .collapseWithSearchFraction(searchExpandedFraction)
-                            .height(56.dp),
-                    ) {
-                        TextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            singleLine = true,
-                            placeholder = { Text("搜索视频名称…", style = MaterialTheme.typography.bodySmall) },
-                            leadingIcon = { Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                            trailingIcon = { ClearPanelSearchButton(query) { query = "" } },
-                            textStyle = MaterialTheme.typography.bodyMedium,
-                            shape = RoundedCornerShape(22.dp),
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                            ),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .focusRequester(searchFocusRequester),
-                        )
-                    }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (medium) {
-                            Row(
-                                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                ReplaceFilter.entries.forEach { f ->
-                                    FilterChip(
-                                        selected = filter == f,
-                                        onClick = { filter = f },
-                                        label = { Text(f.label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
-                                    )
-                                }
+                    TextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        placeholder = { Text("搜索视频名称…", style = MaterialTheme.typography.bodySmall) },
+                        leadingIcon = { Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        trailingIcon = { ClearPanelSearchButton(query) { query = "" } },
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        shape = RoundedCornerShape(22.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                        ),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .focusRequester(searchFocusRequester),
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (medium) {
+                        Row(
+                            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ReplaceFilter.entries.forEach { f ->
+                                FilterChip(
+                                    selected = filter == f,
+                                    onClick = { filter = f },
+                                    label = { Text(f.label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                                )
                             }
-                        } else {
-                            Spacer(Modifier.weight(1f))
                         }
-                        Box(Modifier.widthIn(min = 108.dp)) {
-                            FilterChip(
-                                selected = false,
-                                onClick = { sortMenuOpen = true },
-                                label = {
-                                    Text(
-                                        "${sort.label} ${directionLabel(sort, reversed)}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                },
-                                leadingIcon = { Icon(Icons.Default.Sort, null) },
-                                trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
-                            )
-                            AppDropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                                ReplaceSort.entries.forEach { s ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                if (s == sort && !reversed) "${s.label}（升序 ${directionLabel(s, false)}）"
-                                                else if (s == sort && reversed) "${s.label}（降序 ${directionLabel(s, true)}）"
-                                                else s.label,
-                                            )
-                                        },
-                                        onClick = {
-                                            if (s == sort) reversed = !reversed else { sort = s; reversed = false }
-                                            sortMenuOpen = false
-                                        },
-                                    )
-                                }
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    Box(Modifier.widthIn(min = 108.dp)) {
+                        FilterChip(
+                            selected = false,
+                            onClick = { sortMenuOpen = true },
+                            label = {
+                                Text(
+                                    "${sort.label} ${directionLabel(sort, reversed)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Default.Sort, null) },
+                            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
+                        )
+                        AppDropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                            ReplaceSort.entries.forEach { s ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (s == sort && !reversed) "${s.label}（升序 ${directionLabel(s, false)}）"
+                                            else if (s == sort && reversed) "${s.label}（降序 ${directionLabel(s, true)}）"
+                                            else s.label,
+                                        )
+                                    },
+                                    onClick = {
+                                        if (s == sort) {
+                                            reversed = !reversed
+                                        } else { sort = s; reversed = false }
+                                        sortMenuOpen = false
+                                    },
+                                )
                             }
                         }
                     }
                 }
+            }
         },
         footer = footerAction,
     ) {
@@ -310,7 +311,6 @@ internal fun ReplaceSourceSheet(
         ) {
             // 搜索 + 筛选 + 排序：整体粘性表头，贴着标题栏常驻；搜索框随列表上滑**收拢变矮**
             // （48→34dp，不再整块消失——用户 2026-11-22 报「收拢还是消失了」），滚回顶部再展开。
-
 
             if (videos.isEmpty()) {
                 item(key = "empty") {
@@ -481,8 +481,13 @@ private fun ReplaceVideoRow(
     }
 }
 
-private enum class ReplaceSort(val label: String) {
-    DATE("日期"), NAME("名称"), DURATION("时长"), SIZE("体积");
+private enum class ReplaceSort(
+    val label: String
+) {
+    DATE("日期"),
+    NAME("名称"),
+    DURATION("时长"),
+    SIZE("体积")
 }
 
 /** 排序比较器：默认口径 DATE/DURATION/SIZE 降序、NAME 升序；[reversed] 整体反向。 */
@@ -502,8 +507,11 @@ private fun directionLabel(sort: ReplaceSort, reversed: Boolean): String = when 
     else -> if (reversed) "↑" else "↓"
 }
 
-private enum class ReplaceFilter(val label: String) {
-    ALL("全部"), FAVORITE("收藏"),
+private enum class ReplaceFilter(
+    val label: String
+) {
+    ALL("全部"),
+    FAVORITE("收藏"),
 }
 
 /** 搜索匹配：按原始文件名或清洗后名称做不区分大小写的包含匹配。 */
@@ -518,6 +526,7 @@ private fun matchesReplaceQuery(video: LibraryVideo, query: String): Boolean {
  * 文件名清洗：去掉扩展名，再把 `Record_2026-11-17-15-34-07_xxx` 一类录屏名收成「录屏 11-17 15:34」，
  * 其余仅去掉开头的 `Record_`，让列表一眼能分辨（用户 2026-11-22 反馈多条撞脸）。
  */
+
 /** FolkPatch `collapseWithTopAppBar` 的同款：按展开比例裁剪高度，并从底部对齐（收拢时向上消失）。 */
 internal fun cleanDisplayName(raw: String): String {
     val noExt = raw.substringBeforeLast('.', raw)

@@ -25,7 +25,6 @@ internal class MediaStoreChangeWatcher(
     private val handler: Handler = Handler(Looper.getMainLooper()),
     private val onBatch: (ids: Set<Long>, full: Boolean) -> Unit,
 ) : ContentObserver(handler) {
-
     private val ids = HashSet<Long>()
     private var full = false
 

@@ -35,7 +35,6 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class BackPriorityTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 

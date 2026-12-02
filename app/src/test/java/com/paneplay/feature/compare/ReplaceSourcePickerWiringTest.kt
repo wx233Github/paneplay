@@ -1,10 +1,10 @@
 package com.paneplay.feature.compare
 
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
-import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 「更换该路视频」入口的接线门（源码扫描）。
@@ -17,7 +17,6 @@ import com.paneplay.hasSnippet
  * 这些是编译器管不到的接线（漏一根线仍能编译通过、但功能失效），故用源码门兜住。
  */
 class ReplaceSourcePickerWiringTest {
-
     private fun read(path: String) = File("src/main/java/com/paneplay/$path").readText()
 
     private val mainActivity by lazy { stripComments(read("MainActivity.kt")) }

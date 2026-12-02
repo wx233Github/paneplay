@@ -34,7 +34,9 @@ object PerformanceDisplayPolicy {
         return PerformanceDisplay(
             actualFps = if (hasFrameData) {
                 (telemetry.renderedFps ?: performance?.averageActualFps)?.let { "%.1f".format(it) } ?: "--"
-            } else "--",
+            } else {
+                "--"
+            },
             sourceFps = sourceFps?.let { "%.0f".format(it) } ?: "--",
             droppedFrames = if (hasFrameData) (performance?.totalDroppedFrames ?: telemetry.droppedFrames).toString() else "--",
             skippedFrames = if (hasFrameData) telemetry.skippedFrames.toString() else "--",

@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
  * 纯函数（可门）：不碰 Compose、不查库；帧率由调用方读好传进来（播放进度不在这里，见
  * [thumbnailProgressFraction] 与 `LibraryVideoThumbnail` 的进度条）。
  *
- * 拼接顺序固定（不随集合的迭代顺序变），否则同一设置在不同机型上会排出不同的副标题 —— 
+ * 拼接顺序固定（不随集合的迭代顺序变），否则同一设置在不同机型上会排出不同的副标题 ——
  * `Set` 的迭代顺序是插入序，而插入序取决于用户点开关的先后。
  *
  * 全为空（用户把副标题相关的项全关了）时返回 `null`，调用方据此**整行不画**，
@@ -50,7 +50,7 @@ internal fun libraryRowSubtitle(
         if (LibraryDisplayField.RESOLUTION in fields) {
             val w = resolution?.first ?: video.width
             val h = resolution?.second ?: video.height
-            if (w > 0 && h > 0) add("${w}×${h}")
+            if (w > 0 && h > 0) add("$w×$h")
         }
         if (LibraryDisplayField.PATH in fields) {
             add(video.folderPath.ifEmpty { LibraryFolderPath.ROOT_NAME })
@@ -110,7 +110,6 @@ internal fun rememberEffectiveDurationMs(video: LibraryVideo): Long {
     }
     return value
 }
-
 
 /**
  * 分辨率兜底：隐藏目录行（MediaStore.Files）常缺 WIDTH/HEIGHT 列，副标题就只剩体积。

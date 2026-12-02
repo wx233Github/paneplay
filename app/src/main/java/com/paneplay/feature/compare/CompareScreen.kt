@@ -1,137 +1,129 @@
 package com.paneplay.feature.compare
 
 import android.net.Uri
-import androidx.compose.animation.Crossfade
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.border
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.height
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.automirrored.filled.CallMerge
-import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.CallMerge
+import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.BrightnessMedium
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.FastRewind
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.CallMerge
 import androidx.compose.material.icons.filled.CallSplit
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.ViewColumn
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
-
 import androidx.compose.material3.ExperimentalMaterial3Api
-
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.geometry.Size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -141,98 +133,96 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
-import com.paneplay.navigation.PredictiveBackMotion
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.input.pointer.changedToUp
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import com.paneplay.ui.theme.showReplacing
-import kotlin.math.roundToInt
-import com.paneplay.diagnostics.RuntimeLog
-import com.paneplay.diagnostics.RecompositionProbe
-import com.paneplay.navigation.AppDestination
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.paneplay.analysis.FramePair
 import com.paneplay.analysis.SeekPreviewFrames
 import com.paneplay.analysis.referenceDisplayAspect
 import com.paneplay.analysis.targetDisplayAspect
+import com.paneplay.diagnostics.RecompositionProbe
+import com.paneplay.diagnostics.RuntimeLog
+import com.paneplay.media.VideoMetadata
+import com.paneplay.media.VideoMetadataLabel
+import com.paneplay.navigation.AppDestination
+import com.paneplay.navigation.PredictiveBackMotion
 import com.paneplay.playback.BufferingIndicatorPolicy
 import com.paneplay.playback.GestureZone
 import com.paneplay.playback.GestureZonePolicy
+import com.paneplay.playback.SourceRole
+import com.paneplay.playback.StepMode
+import com.paneplay.playback.VideoDynamicRange
+import com.paneplay.ui.AppDropdownMenu
+import com.paneplay.ui.gesture.VideoZoomPolicy
+import com.paneplay.ui.glass.PanelGlassMode
+import com.paneplay.ui.glass.SliderGlassMode
+import com.paneplay.ui.glass.ToolbarGlassMode
+import com.paneplay.ui.glass.paneGlassRecorder
 import com.paneplay.ui.theme.MediaTokens
-import com.kyant.backdrop.backdrops.LayerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.paneplay.ui.theme.Spacing
+import com.paneplay.ui.theme.TopLevelSnackbarHost
 import com.paneplay.ui.theme.needsUndoTipHost
 import com.paneplay.ui.theme.rememberReducedMotion
 import com.paneplay.ui.theme.rememberUndoTipVisible
 import com.paneplay.ui.theme.scrollFadeMask
-import com.paneplay.ui.theme.Spacing
+import com.paneplay.ui.theme.showReplacing
 import com.paneplay.ui.theme.undoTipEnter
 import com.paneplay.ui.theme.undoTipExit
-import com.paneplay.ui.theme.TopLevelSnackbarHost
-import com.paneplay.playback.StepMode
-import com.paneplay.playback.VideoDynamicRange
-import com.paneplay.media.VideoMetadata
-import com.paneplay.media.VideoMetadataLabel
-import com.paneplay.playback.SourceRole
-import com.paneplay.ui.gesture.VideoZoomPolicy
-import com.paneplay.ui.glass.paneGlassRecorder
 import kotlinx.coroutines.delay
-import com.paneplay.ui.AppDropdownMenu
-import com.paneplay.ui.glass.ToolbarGlassMode
-import com.paneplay.ui.glass.PanelGlassMode
-import com.paneplay.ui.glass.SliderGlassMode
+import kotlin.math.roundToInt
 
 /**
  * 性能条上提量：视频标识条自带 bottom padding 10dp，性能条 Row 自带 vertical 5dp，
@@ -382,11 +372,12 @@ internal fun CompareVideo.displayLabelWithRole(): String =
         else -> " · ${role.label}"
     }
 
-private enum class ComparePage(val label: String) {
+private enum class ComparePage(
+    val label: String
+) {
     WORKSPACE("对比工作区"),
     INSPECT("检查与分析"),
 }
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -653,63 +644,65 @@ fun CompareScreen(
         }
     }
     val controlPanelContent: @Composable (Modifier) -> Unit = { modifier ->
-        ControlDrawerPanel(ControlDrawerPanelArgs(
-            modifier = modifier,
-            videos = videos,
-            onRoleChange = onRoleChange,
-            onMoveVideo = onMoveVideo,
-            onRenameVideo = onRenameVideo,
-            orderListVideos = orderListVideos,
-            canAddVideo = canAddVideo,
-            canHideVideo = canHideVideo,
-            canDeleteVideo = canDeleteVideo,
-            onToggleHidden = onToggleHidden,
-            onDeleteVideo = onDeleteVideo,
-            pendingVideoDeletes = pendingVideoDeletes,
-            onUndoVideoDelete = onUndoVideoDelete,
-            onAddVideos = onAddVideos,
-            stepMs = stepMs,
-            stepMode = stepMode,
-            stepFrames = stepFrames,
-            referenceFrameRate = referenceFrameRate,
-            playbackSpeed = playbackSpeed,
-            onPlaybackSpeedChange = onPlaybackSpeedChange,
-            holdSpeed = holdSpeed,
-            onHoldSpeedChange = onHoldSpeedChange,
-            onStepModeChange = onStepModeChange,
-            displayMode = displayMode,
-            onDisplayModeChange = onDisplayModeChange,
-            resizeMode = resizeMode,
-            onResizeModeChange = onResizeModeChange,
-            offsetsMs = offsetsMs,
-            loopDraftStartMs = loopDraftStartMs,
-            loopDraftEndMs = loopDraftEndMs,
-            loopRanges = loopRanges,
-            activeLoopIndex = activeLoopIndex,
-            onStartLoopRecording = onStartLoopRecording,
-            onToggleLoop = onToggleLoop,
-            onDeleteLoop = onDeleteLoop,
-            onClearLoop = onClearLoop,
-            pendingLoopDeletes = pendingLoopDeletes,
-            onUndoLoopDelete = onUndoLoopDelete,
-            pendingLoopClearCount = pendingLoopClearCount,
-            onUndoLoopClear = onUndoLoopClear,
-            onUpdateLoop = onUpdateLoop,
-            panelMessage = panelMessage,
-            panelMessageAction = panelMessageAction,
-            panelMessageSection = panelMessageSection,
-            onPanelMessageAction = onPanelMessageAction,
-            onStepChange = onStepChange,
-            onStepFramesChange = onStepFramesChange,
-            onOffsetChange = onOffsetChange,
-            onClose = { onControlDrawerOpenChange(false) },
-            isVideoOverlayEnabled = isVideoOverlayEnabled,
-            onVideoOverlayEnabledChange = onVideoOverlayEnabledChange,
-            performanceOverlayEnabled = performanceOverlayEnabled,
-            onPerformanceOverlayEnabledChange = onPerformanceOverlayEnabledChange,
-            isFrameOperationRunning = isFrameOperationRunning,
-            activeOperationMessage = activeOperationMessage,
-        ))
+        ControlDrawerPanel(
+            ControlDrawerPanelArgs(
+                modifier = modifier,
+                videos = videos,
+                onRoleChange = onRoleChange,
+                onMoveVideo = onMoveVideo,
+                onRenameVideo = onRenameVideo,
+                orderListVideos = orderListVideos,
+                canAddVideo = canAddVideo,
+                canHideVideo = canHideVideo,
+                canDeleteVideo = canDeleteVideo,
+                onToggleHidden = onToggleHidden,
+                onDeleteVideo = onDeleteVideo,
+                pendingVideoDeletes = pendingVideoDeletes,
+                onUndoVideoDelete = onUndoVideoDelete,
+                onAddVideos = onAddVideos,
+                stepMs = stepMs,
+                stepMode = stepMode,
+                stepFrames = stepFrames,
+                referenceFrameRate = referenceFrameRate,
+                playbackSpeed = playbackSpeed,
+                onPlaybackSpeedChange = onPlaybackSpeedChange,
+                holdSpeed = holdSpeed,
+                onHoldSpeedChange = onHoldSpeedChange,
+                onStepModeChange = onStepModeChange,
+                displayMode = displayMode,
+                onDisplayModeChange = onDisplayModeChange,
+                resizeMode = resizeMode,
+                onResizeModeChange = onResizeModeChange,
+                offsetsMs = offsetsMs,
+                loopDraftStartMs = loopDraftStartMs,
+                loopDraftEndMs = loopDraftEndMs,
+                loopRanges = loopRanges,
+                activeLoopIndex = activeLoopIndex,
+                onStartLoopRecording = onStartLoopRecording,
+                onToggleLoop = onToggleLoop,
+                onDeleteLoop = onDeleteLoop,
+                onClearLoop = onClearLoop,
+                pendingLoopDeletes = pendingLoopDeletes,
+                onUndoLoopDelete = onUndoLoopDelete,
+                pendingLoopClearCount = pendingLoopClearCount,
+                onUndoLoopClear = onUndoLoopClear,
+                onUpdateLoop = onUpdateLoop,
+                panelMessage = panelMessage,
+                panelMessageAction = panelMessageAction,
+                panelMessageSection = panelMessageSection,
+                onPanelMessageAction = onPanelMessageAction,
+                onStepChange = onStepChange,
+                onStepFramesChange = onStepFramesChange,
+                onOffsetChange = onOffsetChange,
+                onClose = { onControlDrawerOpenChange(false) },
+                isVideoOverlayEnabled = isVideoOverlayEnabled,
+                onVideoOverlayEnabledChange = onVideoOverlayEnabledChange,
+                performanceOverlayEnabled = performanceOverlayEnabled,
+                onPerformanceOverlayEnabledChange = onPerformanceOverlayEnabledChange,
+                isFrameOperationRunning = isFrameOperationRunning,
+                activeOperationMessage = activeOperationMessage,
+            )
+        )
     }
     val controlDrawerContent: @Composable () -> Unit = {
         // 面板滚动改由 ControlDrawerPanel 内部 LazyColumn 承担（惰性组合+绘制）
@@ -754,6 +747,7 @@ fun CompareScreen(
             onReloadSource = onReloadSource,
         )
     }
+
     // 滑块条档位在**工作区入口**提供一次：格内浮层（VideoPane 的逐路音量条、
     // CroppedVideoPane 那条）就地读取。不逐层传参的理由见 LocalSliderGlassMode 的说明。
     @Composable
@@ -791,7 +785,7 @@ fun CompareScreen(
             onDisplayModeChange = onDisplayModeChange,
             anySourcePlaying = anySourcePlaying,
             allEnded = allEnded,
-                toolbarConfig = toolbarConfig,
+            toolbarConfig = toolbarConfig,
             onPlayPause = onPlayPause,
             allSourcesAsync = allSourcesAsync,
             onScopeChange = onScopeChange,
@@ -830,288 +824,292 @@ fun CompareScreen(
         )
     }
     Box(Modifier.fillMaxSize()) {
-    // 工具条自动隐藏（参考实现 HideOnScroll 同语义：手指反向拖动隐藏、正向拖动/到顶显示）。
-    // 滚动布局可滚：由滚动方向驱动；同屏/裁剪/整帧/横屏是有界填满、无滚动可挂，改由播放态驱动
-    // （播放中让出画面，暂停后回来——与 tile 控件自动隐藏同一套语言）。
-    val scrollDrivenToolbar = !isLandscape && displayMode == ComparisonDisplayMode.SPLIT
-    var toolbarScrollHidden by remember { mutableStateOf(false) }
-    // 判据用「任一路在播」而非 `isPlaying` 意图位：异步档可以逐路起播，意图位仍是 false，
-    // 工具条会永远不隐藏；全部逐路暂停后意图位也不变，图标不联动（用户报障）。
-    //
-    // 录制态**恒不隐藏**：三键是本次录制的唯一入口（X 还是唯一退出路径），藏起来等于
-    // 让用户点了「录制」却看不到 A/X/B、只能再翻出面板取消。参与计算的两个值都覆盖，
-    // 否则横屏/同屏档（非 scrollDrivenToolbar）会走 anySourcePlaying 那条把胶囊藏掉。
-    val recordSessionActive = LoopRecordingPolicy.isSessionActive(loopRecordPhase)
-    val toolbarHidden = if (recordSessionActive) false
-    else if (scrollDrivenToolbar) toolbarScrollHidden else anySourcePlaying
-    // 工具条胶囊会因滚动/播放/面板/换页离场：它走了弹层不能留在原地
-    //（原先弹层挂在 Popup 上、跟着按钮一起走，页内浮层没有这层绑定，必须显式收）
-    LaunchedEffect(page, controlDrawerOpen, isLandscape, toolbarHidden) {
-        toolbarSliderPopover = null
-    }
-    // 退出录制时把**隐藏位**复位：录制期间它可能已被滚动写脏（那时胶囊恒显、用户看不出），
-    // 不复位的话退出瞬间胶囊会突然跳到隐藏位。
-    //
-    // 这里**不碰滚动位置**（`toolbarHScroll`/`toolbarVScroll`）。曾经的写法在进入录制时
-    // `scrollTo(0)`，理由是"退出后用户看到的是滚动区从头开始"——那是个坏主意：用户滚动
-    // 工具栏是为了够到某个功能，录制结束后想接着点它，回零等于把用户刚建立的方位丢掉。
-    // 而且录制态本就不渲染滚动区（被三键接管），滚动位置既看不见也不会被改，
-    // 保留原值才是"回到原样"。
-    LaunchedEffect(recordSessionActive) {
-        if (!recordSessionActive) {
-            toolbarScrollHidden = false
+        // 工具条自动隐藏（参考实现 HideOnScroll 同语义：手指反向拖动隐藏、正向拖动/到顶显示）。
+        // 滚动布局可滚：由滚动方向驱动；同屏/裁剪/整帧/横屏是有界填满、无滚动可挂，改由播放态驱动
+        // （播放中让出画面，暂停后回来——与 tile 控件自动隐藏同一套语言）。
+        val scrollDrivenToolbar = !isLandscape && displayMode == ComparisonDisplayMode.SPLIT
+        var toolbarScrollHidden by remember { mutableStateOf(false) }
+        // 判据用「任一路在播」而非 `isPlaying` 意图位：异步档可以逐路起播，意图位仍是 false，
+        // 工具条会永远不隐藏；全部逐路暂停后意图位也不变，图标不联动（用户报障）。
+        //
+        // 录制态**恒不隐藏**：三键是本次录制的唯一入口（X 还是唯一退出路径），藏起来等于
+        // 让用户点了「录制」却看不到 A/X/B、只能再翻出面板取消。参与计算的两个值都覆盖，
+        // 否则横屏/同屏档（非 scrollDrivenToolbar）会走 anySourcePlaying 那条把胶囊藏掉。
+        val recordSessionActive = LoopRecordingPolicy.isSessionActive(loopRecordPhase)
+        val toolbarHidden = if (recordSessionActive) false
+        else if (scrollDrivenToolbar) toolbarScrollHidden else anySourcePlaying
+        // 工具条胶囊会因滚动/播放/面板/换页离场：它走了弹层不能留在原地
+        // （原先弹层挂在 Popup 上、跟着按钮一起走，页内浮层没有这层绑定，必须显式收）
+        LaunchedEffect(page, controlDrawerOpen, isLandscape, toolbarHidden) {
+            toolbarSliderPopover = null
         }
-    }
-    val toolbarScrollConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                // 只认手指拖动：甩动惯性不是「用户在要」
-                if (source == NestedScrollSource.UserInput && kotlin.math.abs(available.y) > 0.5f) {
-                    toolbarScrollHidden = available.y < 0
-                }
-                return Offset.Zero
+        // 退出录制时把**隐藏位**复位：录制期间它可能已被滚动写脏（那时胶囊恒显、用户看不出），
+        // 不复位的话退出瞬间胶囊会突然跳到隐藏位。
+        //
+        // 这里**不碰滚动位置**（`toolbarHScroll`/`toolbarVScroll`）。曾经的写法在进入录制时
+        // `scrollTo(0)`，理由是"退出后用户看到的是滚动区从头开始"——那是个坏主意：用户滚动
+        // 工具栏是为了够到某个功能，录制结束后想接着点它，回零等于把用户刚建立的方位丢掉。
+        // 而且录制态本就不渲染滚动区（被三键接管），滚动位置既看不见也不会被改，
+        // 保留原值才是"回到原样"。
+        LaunchedEffect(recordSessionActive) {
+            if (!recordSessionActive) {
+                toolbarScrollHidden = false
             }
         }
-    }
-    // 设备真实窗口圆角（AOSP 离场页圆角 = 设备圆角；API 31+ 经 WindowInsets 读取，取不到用回退值）
-    val rootView = LocalView.current
-    val rootDensity = LocalDensity.current
-    val deviceCornerRadiusDp = remember(rootView) {
-        rootView.rootWindowInsets
-            ?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)
-            ?.radius?.let { with(rootDensity) { it.toDp() } }?.value
-            ?: PredictiveBackMotion.CORNER_RADIUS_DP
-    }
-    // 工作区页变换（单一 graphicsLayer 不换块，换块会重建 RenderNode 闪帧）：
-    // WORKSPACE=离场页（缩到 0.9+圆角，提交段飞出+淡出）；INSPECT=工作区作底层带视差
-    //
-    // 条件化：返回预测默认关、手势未开始时这三个分支全落在 identity——但 graphicsLayer
-    // 一旦挂上就是**真图层**：整屏内容先画进一个离屏 RenderNode，且任何跨图层坐标查询
-    // （localBoundingBoxOf / touchBoundsInRoot / boundsInWindow）走到这里都要重算一次矩阵
-    // （reset + translate + rotateX/Y/Z + scale + timesAssign，每次 new 两个 float[16]）。
-    // 真机日志里 "updateMatrix ← rectInParent" 只出现在滑动段（静置 0.0%），可见这笔钱是按
-    // 「一次查询」计费的；根节点上白付的一层会影响全树的每一次查询。
-    // 只在手势确实可能变换时挂：predictiveFlipOn（底层视差/检查页离场）或工作区确实是本赛季离场页。
-    val flipActive = predictiveFlipOn ||
-        (page == ComparePage.WORKSPACE && predictiveClosing == AppDestination.COMPARE) ||
-        entryActive
-    val flipModifier = if (flipActive) Modifier.graphicsLayer {
-        // 控制面板打开时页面不参与预测返回（跟手与提交段都要屏蔽）：
-        // 只屏蔽 p 会让提交段照旧把整页飞出，露出底层项目库
-        val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
-        val f = if (controlDrawerOpen) 0f else predictiveFling.value
-        if (entryActive && page == ComparePage.WORKSPACE) {
-            // 入场：从右缘整屏滑入（参考实现 `slideInHorizontally(initialOffsetX = { it })`）。
-            // 复用返回动效同一套位移定义，只是方向相反——`foregroundShiftPx(1f)` 恰是「整屏」。
-            val e = entryProgress.value
-            translationX = PredictiveBackMotion.foregroundShiftPx(e, size.width)
-            scaleX = 1f
-            scaleY = 1f
-            alpha = 1f
-            clip = false
-            shadowElevation = 0f
-        } else if (page == ComparePage.WORKSPACE && predictiveClosing == AppDestination.COMPARE) {
-            val scale = PredictiveBackMotion.foregroundScale(p)
+        val toolbarScrollConnection = remember {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    // 只认手指拖动：甩动惯性不是「用户在要」
+                    if (source == NestedScrollSource.UserInput && kotlin.math.abs(available.y) > 0.5f) {
+                        toolbarScrollHidden = available.y < 0
+                    }
+                    return Offset.Zero
+                }
+            }
+        }
+        // 设备真实窗口圆角（AOSP 离场页圆角 = 设备圆角；API 31+ 经 WindowInsets 读取，取不到用回退值）
+        val rootView = LocalView.current
+        val rootDensity = LocalDensity.current
+        val deviceCornerRadiusDp = remember(rootView) {
+            rootView.rootWindowInsets
+                ?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)
+                ?.radius?.let { with(rootDensity) { it.toDp() } }?.value
+                ?: PredictiveBackMotion.CORNER_RADIUS_DP
+        }
+        // 工作区页变换（单一 graphicsLayer 不换块，换块会重建 RenderNode 闪帧）：
+        // WORKSPACE=离场页（缩到 0.9+圆角，提交段飞出+淡出）；INSPECT=工作区作底层带视差
+        //
+        // 条件化：返回预测默认关、手势未开始时这三个分支全落在 identity——但 graphicsLayer
+        // 一旦挂上就是**真图层**：整屏内容先画进一个离屏 RenderNode，且任何跨图层坐标查询
+        // （localBoundingBoxOf / touchBoundsInRoot / boundsInWindow）走到这里都要重算一次矩阵
+        // （reset + translate + rotateX/Y/Z + scale + timesAssign，每次 new 两个 float[16]）。
+        // 真机日志里 "updateMatrix ← rectInParent" 只出现在滑动段（静置 0.0%），可见这笔钱是按
+        // 「一次查询」计费的；根节点上白付的一层会影响全树的每一次查询。
+        // 只在手势确实可能变换时挂：predictiveFlipOn（底层视差/检查页离场）或工作区确实是本赛季离场页。
+        val flipActive = predictiveFlipOn ||
+            (page == ComparePage.WORKSPACE && predictiveClosing == AppDestination.COMPARE) ||
+            entryActive
+        val flipModifier = if (flipActive) {
+            Modifier.graphicsLayer {
+                // 控制面板打开时页面不参与预测返回（跟手与提交段都要屏蔽）：
+                // 只屏蔽 p 会让提交段照旧把整页飞出，露出底层项目库
+                val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
+                val f = if (controlDrawerOpen) 0f else predictiveFling.value
+                if (entryActive && page == ComparePage.WORKSPACE) {
+                    // 入场：从右缘整屏滑入（参考实现 `slideInHorizontally(initialOffsetX = { it })`）。
+                    // 复用返回动效同一套位移定义，只是方向相反——`foregroundShiftPx(1f)` 恰是「整屏」。
+                    val e = entryProgress.value
+                    translationX = PredictiveBackMotion.foregroundShiftPx(e, size.width)
+                    scaleX = 1f
+                    scaleY = 1f
+                    alpha = 1f
+                    clip = false
+                    shadowElevation = 0f
+                } else if (page == ComparePage.WORKSPACE && predictiveClosing == AppDestination.COMPARE) {
+                    val scale = PredictiveBackMotion.foregroundScale(p)
+                    scaleX = scale
+                    scaleY = scale
+                    // 推进模型：位移是 progress 的纯函数（提交段只是把 progress 补到 1），
+                    // 所以这里有 fling 就不再叠加任何额外位移/淡出——多位移或淡出都会破坏
+                    // 「顶层刚走完、底层刚好补满」那一刻。
+                    val shift = PredictiveBackMotion.foregroundShiftPx(p, size.width)
+                    translationX = shift + f * (PredictiveBackMotion.flingTargetPx(size.width) - shift)
+                    alpha = 1f
+                    shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p, deviceCornerRadiusDp).dp)
+                    clip = true
+                    shadowElevation = 0f
+                } else {
+                    // 底层反向平移（左移 8%，与顶层右移 25% 构成相对平移）。提交段把 progress
+                    // 连续补到 1 → 位移跟着走到底，不在落地帧突跳
+                    // （progress 直接归 0 会让底层一帧弹回原位 = 落地闪机理之一）
+                    // 传「顶层当前的实际位移」（含 fling 补完量），不要传裸进度
+                    val fgShift = PredictiveBackMotion.foregroundShiftPx(p, size.width) +
+                        f * (
+                            PredictiveBackMotion.flingTargetPx(size.width) -
+                                PredictiveBackMotion.foregroundShiftPx(p, size.width)
+                        )
+                    translationX = PredictiveBackMotion.backgroundShiftPx(fgShift, size.width)
+                    scaleX = 1f; scaleY = 1f; alpha = 1f
+                    clip = false
+                    shadowElevation = 0f
+                }
+            }
+        } else {
+            Modifier
+        }
+        // 检查页覆盖层专用滑出变换：它只在检查页存在，无条件走离场分支——
+        // 复用按 page 分支的 flipModifier 会落进底层分支（叠加效果的根源）
+        val inspectSlideModifier = Modifier.graphicsLayer {
+            val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
+            val f = predictiveFling.value
+            // 只有检查页确实是本轮离场页时才变换；否则（如导航后残留 progress）恒 identity
+            val q = if (predictiveClosing == AppDestination.INSPECT) p else 0f
+            val g = if (predictiveClosing == AppDestination.INSPECT) f else 0f
+            // 与工作区同一套：不缩放（foregroundScale 现恒 1.0）、只平移
+            val scale = PredictiveBackMotion.foregroundScale(q)
             scaleX = scale
             scaleY = scale
-            // 推进模型：位移是 progress 的纯函数（提交段只是把 progress 补到 1），
-            // 所以这里有 fling 就不再叠加任何额外位移/淡出——多位移或淡出都会破坏
-            // 「顶层刚走完、底层刚好补满」那一刻。
-            val shift = PredictiveBackMotion.foregroundShiftPx(p, size.width)
-            translationX = shift + f * (PredictiveBackMotion.flingTargetPx(size.width) - shift)
+            val shift = PredictiveBackMotion.foregroundShiftPx(q, size.width)
+            translationX = shift + g * (PredictiveBackMotion.flingTargetPx(size.width) - shift)
             alpha = 1f
-            shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(p, deviceCornerRadiusDp).dp)
+            shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(q, deviceCornerRadiusDp).dp)
             clip = true
             shadowElevation = 0f
-        } else {
-            // 底层反向平移（左移 8%，与顶层右移 25% 构成相对平移）。提交段把 progress
-            // 连续补到 1 → 位移跟着走到底，不在落地帧突跳
-            // （progress 直接归 0 会让底层一帧弹回原位 = 落地闪机理之一）
-            // 传「顶层当前的实际位移」（含 fling 补完量），不要传裸进度
-            val fgShift = PredictiveBackMotion.foregroundShiftPx(p, size.width) +
-                f * (PredictiveBackMotion.flingTargetPx(size.width) -
-                    PredictiveBackMotion.foregroundShiftPx(p, size.width))
-            translationX = PredictiveBackMotion.backgroundShiftPx(fgShift, size.width)
-            scaleX = 1f; scaleY = 1f; alpha = 1f
-            clip = false
-            shadowElevation = 0f
         }
-    } else {
-        Modifier
-    }
-    // 检查页覆盖层专用滑出变换：它只在检查页存在，无条件走离场分支——
-    // 复用按 page 分支的 flipModifier 会落进底层分支（叠加效果的根源）
-    val inspectSlideModifier = Modifier.graphicsLayer {
-        val p = if (controlDrawerOpen) 0f else predictiveBackProgress.value
-        val f = predictiveFling.value
-        // 只有检查页确实是本轮离场页时才变换；否则（如导航后残留 progress）恒 identity
-        val q = if (predictiveClosing == AppDestination.INSPECT) p else 0f
-        val g = if (predictiveClosing == AppDestination.INSPECT) f else 0f
-        // 与工作区同一套：不缩放（foregroundScale 现恒 1.0）、只平移
-        val scale = PredictiveBackMotion.foregroundScale(q)
-        scaleX = scale
-        scaleY = scale
-        val shift = PredictiveBackMotion.foregroundShiftPx(q, size.width)
-        translationX = shift + g * (PredictiveBackMotion.flingTargetPx(size.width) - shift)
-        alpha = 1f
-        shape = RoundedCornerShape(PredictiveBackMotion.foregroundCornerRadiusDp(q, deviceCornerRadiusDp).dp)
-        clip = true
-        shadowElevation = 0f
-    }
-    Scaffold(
-        modifier = flipModifier,
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {},
-        topBar = {
-            // 底层固定为工作区顶栏（横屏无顶栏行）；检查页顶栏随检查页覆盖层一起滑走
-            if (!isLandscape) {
+        Scaffold(
+            modifier = flipModifier,
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {},
+            topBar = {
+                // 底层固定为工作区顶栏（横屏无顶栏行）；检查页顶栏随检查页覆盖层一起滑走
+                if (!isLandscape) {
+                    ComparisonTopBar(
+                        page = ComparePage.WORKSPACE,
+                        sessionName = sessionName,
+                        onBack = onReturnHome,
+                        onOpenSettings = onOpenSettings,
+                    )
+                }
+            },
+        ) { padding ->
+            // 胶囊放在 Scaffold 内容里（不是页面根 Box 的兄弟节点）：这样它随整页的 flipModifier
+            // 一起缩放/右移/淡出；放在外面时页面飞走了它仍停在原地，要等换页才消失
+            Box(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxSize().padding(padding)) {
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        if (isLandscape) {
+                            // Option A：横屏无顶栏（返回/设置入工具条固定区，全布局统一）——视频区高度 +44dp
+                            Row(
+                                Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
+                                    .padding(bottom = 4.dp),
+                            ) {
+                                // 录制层也挂在横屏的视频区 Box 上（**不能只挂竖屏**）：横屏的控制面板是
+                                // 右锚浮层、确实压在视频上，只挂竖屏会让横屏面板采样不到任何东西
+                                // ⇒ 面板只剩半透明表面色、液态玻璃的折射与模糊全无（真机 2026-09-26 报「横向的面板没有液态玻璃效果」）。
+                                // 横屏**工具栏胶囊**依旧不启用玻璃：它竖排在视频区**右侧、不重叠**，
+                                // 采样范围内没有可折射的下层内容，只会退化成无折射的半透明块还白付每帧录制开销。
+                                // 即：录制层挂载看「面板要不要玻璃」，胶囊档位单独判（两者合流见 toolbarGlassLayer）。
+                                Box(
+                                    Modifier.weight(1f)
+                                        // 三路：工具栏胶囊 / 控制面板 / 滑块条（工具栏两条音量·亮度弹层已改页内浮层）。
+                                        // 漏一路＝那处玻璃采样不到，不崩但效果全丢。
+                                        .toolbarGlassLayer(
+                                            toolbarGlassMode.isGlass,
+                                            panelGlassMode != null,
+                                            sliderGlassMode.isGlass,
+                                            toolbarGlassBackdrop,
+                                        ),
+                                ) { glassWorkspace(0.dp) }
+                                // 横屏保持右置竖列（横屏卡的是高度，底部横条会把每格压扁），只把列做成胶囊。
+                                // 胶囊宽 = 列宽 48，**不能加内边距**：面板与 scrim 的 end=60 让位（48+页边距 12）
+                                // 是按这个数算死的，加到 56 会让面板压住胶囊 8dp。
+                                // 高度不加外边距：两端与视频区 Box 齐平（实测原差 16dp = 上下各 8dp）
+                                //
+                                // 液态玻璃在横屏对**胶囊**不启用，理由见上一条注释。
+                                //
+                                // 录制描边也**不在横屏画**（用户拍板 2026-09-27）：横屏的胶囊是右侧 48dp 宽、
+                                // 满高的**竖向列**，套一圈描边就变成给整列画外框——从截图看像是工具栏多了个
+                                // 边框，而不是"正在录制"。竖屏那条横胶囊才是描边该有的形态。
+                                // 横屏的录制提示由三键自身状态承担（A/B 点亮、X 由叉变打勾）。
+                                ToolbarCapsule(
+                                    glassMode = ToolbarGlassMode.DEFAULT,
+                                    glassBackdrop = null,
+                                ) { toolbar(true) }
+                            }
+                        } else {
+                            // 竖屏：工具条搬到屏幕底部浮层（见下方胶囊），视频区独占剩余高度（有界），
+                            // 同屏依赖此约束做一屏看全；滚动布局内容底部内缩 = 胶囊脚位
+                            //
+                            // 液态玻璃采样层挂在这里：把视频区内容录进 GraphicsLayer 供胶囊折射。
+                            // 仅竖屏有意义（横屏竖列与视频区并列不重叠）；默认档 mode=DEFAULT 时完全不挂。
+                            Box(
+                                Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
+                                    // 三路判据，同横屏分支的说明
+                                    .toolbarGlassLayer(
+                                        toolbarGlassMode.isGlass,
+                                        panelGlassMode != null,
+                                        sliderGlassMode.isGlass,
+                                        toolbarGlassBackdrop,
+                                    )
+                                    .nestedScroll(toolbarScrollConnection)
+                            ) { glassWorkspace(ToolbarScrollInset) }
+                        }
+                    }
+                }
+                // 工具条胶囊：浮在工作区之上（参考实现 Stack + Positioned(bottom:0) 同构）。
+                // 竖屏专用；检查页/控制面板打开时让位（面板本来就盖住它）。
+                if (page == ComparePage.WORKSPACE && !isLandscape && !controlDrawerOpen) {
+                    // 隐藏位移要从**窗口底边**算起：胶囊本身还垫着导航栏 inset 与下外边距，
+                    // 只移脚位会露出小半截
+                    val navBottomPx = with(LocalDensity.current) {
+                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx()
+                    }
+                    val hiddenPx = navBottomPx + with(LocalDensity.current) { ToolbarFootprint.toPx() }
+                    val offsetY by animateFloatAsState(
+                        targetValue = if (toolbarHidden) hiddenPx else 0f,
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        label = "toolbarCapsule",
+                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(horizontal = Spacing.page, vertical = ToolbarCapsuleMargin)
+                            .widthIn(max = ToolbarCapsuleMaxWidth)
+                            // 录制三键与滑动区整组换宽（三键是居中短排，通常比 8 项滑动区窄），
+                            // 不加这层就只能在换内容的那一帧看到宽度硬跳。
+                            .animateContentSize(
+                                animationSpec = if (rememberReducedMotion()) snap()
+                                else tween(LoopRecordingPolicy.EXIT_MS.toInt()),
+                            )
+                            .graphicsLayer {
+                                translationY = offsetY
+                                alpha = (1f - offsetY / hiddenPx).coerceIn(0f, 1f)
+                            }
+                    ) {
+                        ToolbarCapsule(
+                            glassMode = toolbarGlassMode,
+                            glassBackdrop = toolbarGlassBackdrop,
+                        ) { Box(Modifier.padding(horizontal = 6.dp)) { toolbar(false) } }
+                    }
+                }
+            }
+        }
+        // 底层暗化 scrim（参考图）：盖在工作区上、检查页下，随手势加深
+        if (page == ComparePage.INSPECT && predictiveFlipOn) {
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    // 入参是「跟手进度 + fling 补完量」的合成进度：暗化随跟手渐亮、提交段继续亮到 0
+                    alpha = PredictiveBackMotion.backgroundScrimAlpha(
+                        PredictiveBackMotion.mergedProgress(predictiveBackProgress.value, predictiveFling.value)
+                    )
+                }.background(Color.Black),
+            )
+        }
+        // 检查页＝盖在工作区之上的整页覆盖层（自带顶栏，无更多菜单）。
+        // 工作区全程只有一份 VideoWorkspace/PlayerView：翻页时直接露出它，不再另挂第二份
+        // （第二份缺 Scaffold padding→画面偏大，卸载时清表面→落地闪烁）。
+        if (page == ComparePage.INSPECT) {
+            Column(
+                Modifier.fillMaxSize()
+                    // 背景色必须写在 graphicsLayer 之后：写在前面就不受变换影响，
+                    // 检查页滑走时白底矩形留在原地盖住底层（白色返回预览的根源）
+                    .then(inspectSlideModifier)
+                    .background(MaterialTheme.colorScheme.background)
+                    // 原先由 Scaffold contentWindowInsets 垫的导航栏/状态栏/挖孔区，覆盖层自己补回；
+                    // 必须含状态栏：只补导航栏时顶栏顶到屏幕最上沿，返回键与标题被盖住（2026-10-02 真机报障）。
+                    // 不得用 `safeDrawing`——它**含键盘高度**（safeDrawing = systemBars ∪ cutout ∪ ime）：
+                    // 一弹键盘就把整页从外面按键盘高度压掉，页面下方留出一大片空白（2026-10-02 用户报「备注会抬出
+                    // 一大片空白」）。键盘避让下沉到检查页自己的滚动内容里（`InspectionPage` 根 Column 的 `imePadding()`）
+                    // ——输入框照样能滚到键盘上方，而页面高度不被键盘吃掉。
+                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
+            ) {
                 ComparisonTopBar(
-                    page = ComparePage.WORKSPACE,
+                    page = ComparePage.INSPECT,
                     sessionName = sessionName,
-                    onBack = onReturnHome,
+                    onBack = { onNavigate(AppDestination.COMPARE) },
                     onOpenSettings = onOpenSettings,
                 )
-            }
-        },
-    ) { padding ->
-        // 胶囊放在 Scaffold 内容里（不是页面根 Box 的兄弟节点）：这样它随整页的 flipModifier
-        // 一起缩放/右移/淡出；放在外面时页面飞走了它仍停在原地，要等换页才消失
-        Box(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxSize().padding(padding)) {
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-        if (isLandscape) {
-            // Option A：横屏无顶栏（返回/设置入工具条固定区，全布局统一）——视频区高度 +44dp
-            Row(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
-                    .padding(bottom = 4.dp),
-            ) {
-                // 录制层也挂在横屏的视频区 Box 上（**不能只挂竖屏**）：横屏的控制面板是
-                // 右锚浮层、确实压在视频上，只挂竖屏会让横屏面板采样不到任何东西
-                // ⇒ 面板只剩半透明表面色、液态玻璃的折射与模糊全无（真机 2026-09-26 报「横向的面板没有液态玻璃效果」）。
-                // 横屏**工具栏胶囊**依旧不启用玻璃：它竖排在视频区**右侧、不重叠**，
-                // 采样范围内没有可折射的下层内容，只会退化成无折射的半透明块还白付每帧录制开销。
-                // 即：录制层挂载看「面板要不要玻璃」，胶囊档位单独判（两者合流见 toolbarGlassLayer）。
-                Box(
-                    Modifier.weight(1f)
-                        // 三路：工具栏胶囊 / 控制面板 / 滑块条（工具栏两条音量·亮度弹层已改页内浮层）。
-                        // 漏一路＝那处玻璃采样不到，不崩但效果全丢。
-                        .toolbarGlassLayer(
-                            toolbarGlassMode.isGlass,
-                            panelGlassMode != null,
-                            sliderGlassMode.isGlass,
-                            toolbarGlassBackdrop,
-                        ),
-                ) { glassWorkspace(0.dp) }
-                // 横屏保持右置竖列（横屏卡的是高度，底部横条会把每格压扁），只把列做成胶囊。
-                // 胶囊宽 = 列宽 48，**不能加内边距**：面板与 scrim 的 end=60 让位（48+页边距 12）
-                // 是按这个数算死的，加到 56 会让面板压住胶囊 8dp。
-                // 高度不加外边距：两端与视频区 Box 齐平（实测原差 16dp = 上下各 8dp）
-                //
-                // 液态玻璃在横屏对**胶囊**不启用，理由见上一条注释。
-                //
-                // 录制描边也**不在横屏画**（用户拍板 2026-09-27）：横屏的胶囊是右侧 48dp 宽、
-                // 满高的**竖向列**，套一圈描边就变成给整列画外框——从截图看像是工具栏多了个
-                // 边框，而不是"正在录制"。竖屏那条横胶囊才是描边该有的形态。
-                // 横屏的录制提示由三键自身状态承担（A/B 点亮、X 由叉变打勾）。
-                ToolbarCapsule(
-                    glassMode = ToolbarGlassMode.DEFAULT,
-                    glassBackdrop = null,
-                ) { toolbar(true) }
-            }
-        } else {
-            // 竖屏：工具条搬到屏幕底部浮层（见下方胶囊），视频区独占剩余高度（有界），
-            // 同屏依赖此约束做一屏看全；滚动布局内容底部内缩 = 胶囊脚位
-            //
-            // 液态玻璃采样层挂在这里：把视频区内容录进 GraphicsLayer 供胶囊折射。
-            // 仅竖屏有意义（横屏竖列与视频区并列不重叠）；默认档 mode=DEFAULT 时完全不挂。
-            Box(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.page)
-                    // 三路判据，同横屏分支的说明
-                    .toolbarGlassLayer(
-                        toolbarGlassMode.isGlass,
-                        panelGlassMode != null,
-                        sliderGlassMode.isGlass,
-                        toolbarGlassBackdrop,
-                    )
-                    .nestedScroll(toolbarScrollConnection)
-            ) { glassWorkspace(ToolbarScrollInset) }
-        }
-        }
-        }
-        // 工具条胶囊：浮在工作区之上（参考实现 Stack + Positioned(bottom:0) 同构）。
-        // 竖屏专用；检查页/控制面板打开时让位（面板本来就盖住它）。
-        if (page == ComparePage.WORKSPACE && !isLandscape && !controlDrawerOpen) {
-            // 隐藏位移要从**窗口底边**算起：胶囊本身还垫着导航栏 inset 与下外边距，
-            // 只移脚位会露出小半截
-            val navBottomPx = with(LocalDensity.current) {
-                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx()
-            }
-            val hiddenPx = navBottomPx + with(LocalDensity.current) { ToolbarFootprint.toPx() }
-            val offsetY by animateFloatAsState(
-                targetValue = if (toolbarHidden) hiddenPx else 0f,
-                animationSpec = tween(220, easing = FastOutSlowInEasing),
-                label = "toolbarCapsule",
-            )
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = Spacing.page, vertical = ToolbarCapsuleMargin)
-                    .widthIn(max = ToolbarCapsuleMaxWidth)
-                    // 录制三键与滑动区整组换宽（三键是居中短排，通常比 8 项滑动区窄），
-                    // 不加这层就只能在换内容的那一帧看到宽度硬跳。
-                    .animateContentSize(
-                        animationSpec = if (rememberReducedMotion()) snap()
-                        else tween(LoopRecordingPolicy.EXIT_MS.toInt()),
-                    )
-                    .graphicsLayer {
-                        translationY = offsetY
-                        alpha = (1f - offsetY / hiddenPx).coerceIn(0f, 1f)
-                    }
-            ) {
-                ToolbarCapsule(
-                    glassMode = toolbarGlassMode,
-                    glassBackdrop = toolbarGlassBackdrop,
-                ) { Box(Modifier.padding(horizontal = 6.dp)) { toolbar(false) } }
-            }
-        }
-        }
-    }
-    // 底层暗化 scrim（参考图）：盖在工作区上、检查页下，随手势加深
-    if (page == ComparePage.INSPECT && predictiveFlipOn) {
-        Box(
-            Modifier.fillMaxSize().graphicsLayer {
-                // 入参是「跟手进度 + fling 补完量」的合成进度：暗化随跟手渐亮、提交段继续亮到 0
-                alpha = PredictiveBackMotion.backgroundScrimAlpha(
-                    PredictiveBackMotion.mergedProgress(predictiveBackProgress.value, predictiveFling.value)
-                )
-            }.background(Color.Black),
-        )
-    }
-    // 检查页＝盖在工作区之上的整页覆盖层（自带顶栏，无更多菜单）。
-    // 工作区全程只有一份 VideoWorkspace/PlayerView：翻页时直接露出它，不再另挂第二份
-    // （第二份缺 Scaffold padding→画面偏大，卸载时清表面→落地闪烁）。
-    if (page == ComparePage.INSPECT) {
-        Column(
-            Modifier.fillMaxSize()
-                // 背景色必须写在 graphicsLayer 之后：写在前面就不受变换影响，
-                // 检查页滑走时白底矩形留在原地盖住底层（白色返回预览的根源）
-                .then(inspectSlideModifier)
-                .background(MaterialTheme.colorScheme.background)
-                // 原先由 Scaffold contentWindowInsets 垫的导航栏/状态栏/挖孔区，覆盖层自己补回；
-                // 必须含状态栏：只补导航栏时顶栏顶到屏幕最上沿，返回键与标题被盖住（2026-10-02 真机报障）。
-                // 不得用 `safeDrawing`——它**含键盘高度**（safeDrawing = systemBars ∪ cutout ∪ ime）：
-                // 一弹键盘就把整页从外面按键盘高度压掉，页面下方留出一大片空白（2026-10-02 用户报「备注会抬出
-                // 一大片空白」）。键盘避让下沉到检查页自己的滚动内容里（`InspectionPage` 根 Column 的 `imePadding()`）
-                // ——输入框照样能滚到键盘上方，而页面高度不被键盘吃掉。
-                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
-        ) {
-            ComparisonTopBar(
-                page = ComparePage.INSPECT,
-                sessionName = sessionName,
-                onBack = { onNavigate(AppDestination.COMPARE) },
-                onOpenSettings = onOpenSettings,
-            )
                 InspectionPage(
                     modifier = Modifier.weight(1f),
                     videos = videos,
@@ -1147,8 +1145,8 @@ fun CompareScreen(
                     onSeekMarker = onSeekMarker,
                     onSaveObservation = onSaveObservation,
                 )
+            }
         }
-    }
     }
     // UI-21：窗口级顶层通知，浮在弹窗之上（基准 z-index 40）
     TopLevelSnackbarHost(snackbarHostState, bottomOffset = ToolbarFootprint + 16.dp)
@@ -1259,17 +1257,17 @@ fun CompareScreen(
             }
         }
     } else {
-            // 几何按 layout 分支：DESKTOP 工具条横排在顶栏下，面板从其下方起；
-            // SHORT_LANDSCAPE 工具条右置纵向 48dp，面板右侧让位 60dp（列宽48+页边距12，
-            // 与工具条同树同语义，结构上贴合）。统一悬浮卡片式：四周留白、四角 24dp 圆角
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val desktop = layout == WorkspaceLayout.DESKTOP
-                AnimatedVisibility(
-                    visible = controlDrawerOpen,
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                    enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
-                    exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
-                ) {
+        // 几何按 layout 分支：DESKTOP 工具条横排在顶栏下，面板从其下方起；
+        // SHORT_LANDSCAPE 工具条右置纵向 48dp，面板右侧让位 60dp（列宽48+页边距12，
+        // 与工具条同树同语义，结构上贴合）。统一悬浮卡片式：四周留白、四角 24dp 圆角
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val desktop = layout == WorkspaceLayout.DESKTOP
+            AnimatedVisibility(
+                visible = controlDrawerOpen,
+                modifier = Modifier.align(Alignment.CenterEnd),
+                enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
+                exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
+            ) {
                 if (panelGlassMode == null) {
                     Surface(
                         Modifier
@@ -1319,8 +1317,8 @@ fun CompareScreen(
                         PanelCardMaterial(panelCardAlpha) { controlDrawerContent() }
                     }
                 }
-                }
             }
+        }
     }
 }
 
@@ -1631,15 +1629,15 @@ internal fun WorkspaceToolbar(
         }
     }
 
-        // 同步恢复：复位动作（回同步档 + 清单路速度覆盖 + 全体重新对齐）
+    // 同步恢复：复位动作（回同步档 + 清单路速度覆盖 + 全体重新对齐）
     val midSyncRestore: @Composable () -> Unit = {
         IconButton(onClick = onSyncRestore) {
             Icon(Icons.Default.Sync, "恢复对齐：全部路重新对齐", modifier = Modifier.size(20.dp))
         }
     }
 
-        // 自动重播（autoReplay）：播完回到片头（Replay 图标；关闭无背景、开启容器色底）。
-        // 与面板里的「区间循环」（A-B）不是一件事，两者不能都叫「视频循环」
+    // 自动重播（autoReplay）：播完回到片头（Replay 图标；关闭无背景、开启容器色底）。
+    // 与面板里的「区间循环」（A-B）不是一件事，两者不能都叫「视频循环」
     val midAutoReplay: @Composable () -> Unit = {
         FilledTonalIconButton(
             onClick = { onAutoReplayChange(!autoReplay) },
@@ -1674,7 +1672,6 @@ internal fun WorkspaceToolbar(
                 )
             }
             // 弹层本体已移到页面层（页内浮层）：Popup 是独立窗口，玻璃在那里采不到视频区录制层
-
         }
     }
 
@@ -1688,7 +1685,6 @@ internal fun WorkspaceToolbar(
                 Icon(Icons.Default.BrightnessMedium, "屏幕亮度", modifier = Modifier.size(20.dp))
             }
             // 弹层本体已移到页面层（同音量键的说明）
-
         }
     }
 
@@ -1900,7 +1896,7 @@ internal fun WorkspaceToolbar(
                                     initialScale = 0.92f,
                                     animationSpec = tween(220, delayMillis = 90 + checkmarkDelay),
                                 )
-                            ) togetherWith fadeOut(tween(90))
+                        ) togetherWith fadeOut(tween(90))
                     }
                 },
                 label = "loopRecordCommitIcon",
@@ -1979,41 +1975,41 @@ internal fun WorkspaceToolbar(
                     recordKeys(true)
                 }
             } else {
-            Box(
-                Modifier.weight(1f).graphicsLayer {
-                    // 渐隐走 DstOut 擦除：必须让「图标 + 掩码」同处一个离屏图层，
-                    // 擦除才只作用于这一层的内容，露出下面的玻璃/胶囊底色。
-                    // 挂在掩码自己身上没用（那层里只有渐变矩形，等于自己擦自己）。
-                    compositingStrategy = CompositingStrategy.Offscreen
-                },
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().verticalScroll(vScroll),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                Box(
+                    Modifier.weight(1f).graphicsLayer {
+                        // 渐隐走 DstOut 擦除：必须让「图标 + 掩码」同处一个离屏图层，
+                        // 擦除才只作用于这一层的内容，露出下面的玻璃/胶囊底色。
+                        // 挂在掩码自己身上没用（那层里只有渐变矩形，等于自己擦自己）。
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    },
                 ) {
-                    toolbarConfig.scrolling.forEach { renderItem(it) }
-                }
-                // 可滑动提示：滑动方向边缘渐隐（有未显示内容时才出现）。
-                // 渐隐层必须 matchParentSize——不参与父测量，否则 fillMaxHeight 会把工具条撑到全屏高
-                Box(Modifier.matchParentSize()) {
-                    if (vScroll.canScrollForward) {
-                        Box(
-                            Modifier.fillMaxWidth().height(14.dp).align(Alignment.BottomCenter)
-                                .scrollFadeMask(Brush.verticalGradient(listOf(Color.Transparent, Color.Black))),
-                        )
+                    Column(
+                        Modifier.fillMaxWidth().verticalScroll(vScroll),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        toolbarConfig.scrolling.forEach { renderItem(it) }
                     }
-                    if (vScroll.canScrollBackward) {
-                        Box(
-                            Modifier.fillMaxWidth().height(14.dp).align(Alignment.TopCenter)
-                                .scrollFadeMask(Brush.verticalGradient(listOf(Color.Black, Color.Transparent))),
-                        )
+                    // 可滑动提示：滑动方向边缘渐隐（有未显示内容时才出现）。
+                    // 渐隐层必须 matchParentSize——不参与父测量，否则 fillMaxHeight 会把工具条撑到全屏高
+                    Box(Modifier.matchParentSize()) {
+                        if (vScroll.canScrollForward) {
+                            Box(
+                                Modifier.fillMaxWidth().height(14.dp).align(Alignment.BottomCenter)
+                                    .scrollFadeMask(Brush.verticalGradient(listOf(Color.Transparent, Color.Black))),
+                            )
+                        }
+                        if (vScroll.canScrollBackward) {
+                            Box(
+                                Modifier.fillMaxWidth().height(14.dp).align(Alignment.TopCenter)
+                                    .scrollFadeMask(Brush.verticalGradient(listOf(Color.Black, Color.Transparent))),
+                            )
+                        }
                     }
                 }
-            }
             }
             toolbarConfig.pinnedRight?.let { renderItem(it) }
         }
-        } else {
+    } else {
         // 竖屏顶部横向：左固定播放，中间滑动，右固定布局
         Row(
             Modifier.fillMaxWidth(),
@@ -2026,37 +2022,37 @@ internal fun WorkspaceToolbar(
                     recordKeys(false)
                 }
             } else {
-            Box(
-                Modifier.weight(1f).padding(horizontal = 2.dp).graphicsLayer {
-                    // 同横屏：渐隐走 DstOut，必须让「图标 + 掩码」同处一个离屏图层，
-                    // 擦除才只作用于这一层内容、露出下面胶囊的玻璃背景。
-                    compositingStrategy = CompositingStrategy.Offscreen
-                },
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(hScroll),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    Modifier.weight(1f).padding(horizontal = 2.dp).graphicsLayer {
+                        // 同横屏：渐隐走 DstOut，必须让「图标 + 掩码」同处一个离屏图层，
+                        // 擦除才只作用于这一层内容、露出下面胶囊的玻璃背景。
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    },
                 ) {
-                    toolbarConfig.scrolling.forEach { renderItem(it) }
-                }
-                // 渐隐层 matchParentSize 不参与父测量：fillMaxHeight 会把工具条 Row 撑到全屏高，
-                // 播放/布局键被垂直居中推走、视频区被挤出屏幕（真机已复现）
-                Box(Modifier.matchParentSize()) {
-                    if (hScroll.canScrollForward) {
-                        Box(
-                            Modifier.fillMaxHeight().width(18.dp).align(Alignment.CenterEnd)
-                                .scrollFadeMask(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black))),
-                        )
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(hScroll),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        toolbarConfig.scrolling.forEach { renderItem(it) }
                     }
-                    if (hScroll.canScrollBackward) {
-                        Box(
-                            Modifier.fillMaxHeight().width(12.dp).align(Alignment.CenterStart)
-                                .scrollFadeMask(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent))),
-                        )
+                    // 渐隐层 matchParentSize 不参与父测量：fillMaxHeight 会把工具条 Row 撑到全屏高，
+                    // 播放/布局键被垂直居中推走、视频区被挤出屏幕（真机已复现）
+                    Box(Modifier.matchParentSize()) {
+                        if (hScroll.canScrollForward) {
+                            Box(
+                                Modifier.fillMaxHeight().width(18.dp).align(Alignment.CenterEnd)
+                                    .scrollFadeMask(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black))),
+                            )
+                        }
+                        if (hScroll.canScrollBackward) {
+                            Box(
+                                Modifier.fillMaxHeight().width(12.dp).align(Alignment.CenterStart)
+                                    .scrollFadeMask(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent))),
+                            )
+                        }
                     }
                 }
-            }
             }
             toolbarConfig.pinnedRight?.let { renderItem(it) }
         }
@@ -2140,7 +2136,6 @@ internal fun RepeatStepButton(
     Box(
         Modifier
             .size(34.dp)
-            
             .semantics {
                 this.contentDescription = contentDescription
                 role = Role.Button
@@ -2240,6 +2235,7 @@ private fun ProgressTrack(
             val dragSlopPx = 10.dp.toPx()
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+
                 fun positionFor(x: Float): Long =
                     (durationMs * (x / size.width)).toLong().coerceIn(0L, durationMs)
 
@@ -2666,9 +2662,11 @@ internal fun paneDragGestures(
     // 平台触摸抖动阈值（AOSP TOUCH_SLOP = 8dp；3x 屏约 24px）。不在 pointerInput 闭包里
     // 读 LocalViewConfiguration（那里不是 @Composable 上下文）。
     val axisLockSlopPx = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
+
     /** null=未锁定，true=竖滑（音量/亮度），false=横滑（seek） */
     var dragVerticalAxis by remember(video.id) { mutableStateOf<Boolean?>(null) }
     var gestureSeekAccumMs by remember(video.id) { mutableStateOf(0L) }
+
     /**
      * 竖滑用「**手势起始值 + 浮点累计比例**」，不能每帧从「当前值 + 本帧位移」重算。
      *
@@ -2683,125 +2681,126 @@ internal fun paneDragGestures(
     var gestureStartVolume by remember(video.id) { mutableStateOf(0f) }
     var gestureStartBrightness by remember(video.id) { mutableStateOf(1f) }
     return Modifier.pointerInput(video.id, gestures, zoomed) {
-    // 缩放态**不挂拖动检测器**：放大后单指位移必须全部归平移
-    // （2026-10-02 拍板「触发双指缩放后禁用其他手势」）；要调音量/亮度/进度先双击复位。
-    // 判据必须进 key：`pointerInput` 的 lambda 只在挂载时跑一次，
-    // 只有 key 变了才会真正装上/卸下检测器。
-    if (zoomed) {
-        return@pointerInput
-    }
-    // 三个拖动类手势（音量/亮度/进退）全关时**不挂拖动检测器**：
-    // `detectDragGestures` 一旦运行就会消费单指拖动，与内部
-    // `seekEnabled/volumeEnabled/brightnessEnabled` 判据无关。检查页正是三者全关
-    // （只留捏合/双击复位），于是它把整页滚动吃掉 —— 真机报障「只能从屏幕边缘滑动」。
-    if (!gestures.seekEnabled && !gestures.volumeEnabled && !gestures.brightnessEnabled) {
-        return@pointerInput
-    }
-    // 竖滑=音量（右半）/亮度（左半），横滑=seek。竖滑必须限定纵向为主轴，
-    // 否则与横滑抢手势（两者都是单指拖动）。
-    detectDragGestures(
-        onDragStart = { offset ->
-            dragStartPos = offset
-            dragVerticalAxis = null
-            gestureSeekAccumMs = 0L
-            gestureAccumFraction = 0f
-            gestureStartVolume = latestControls.sourceVolume(video.id).toFloat()
-            gestureStartBrightness = latestControls.brightness
-        },
-        onDragEnd = {
-            // 横滑结束才提交 seek：拖动中只更新提示，避免每次位移都下一次 seek
-            if (dragStartPos != null && gestureSeekAccumMs != 0L) {
-                val base = latestControls.sourcePositionMs(video.id)
-                val duration = latestControls.sourceDurationMs(video.id)
-                val target = (base + gestureSeekAccumMs).coerceIn(0L, duration.coerceAtLeast(1L))
-                latestControls.onSourceSeekCommit(video.id, target)
-            }
-            latestControls.onSourceSeekEnd(video.id)
-            // 抬手：开始收尾计时（手势中一直是常显）
-            flashLifetime.endGesture()
-            onFlashTick()
-            dragStartPos = null
-            dragVerticalAxis = null
-            gestureSeekAccumMs = 0L
-            gestureAccumFraction = 0f
-        },
-        onDragCancel = {
-            flashLifetime.endGesture()
-            onFlashTick()
-            dragStartPos = null
-            dragVerticalAxis = null
-            gestureSeekAccumMs = 0L
-            gestureAccumFraction = 0f
-        },
-        onDrag = { change, dragAmount ->
-            val start = dragStartPos ?: return@detectDragGestures
-            // 两指落下的那一刻起，本次手势交给捏合缩放，单指分支不再动作
-            // （否则放大/缩小会顺带把进度拖走）
-            if (multiTouchActive) return@detectDragGestures
-            if (dragVerticalAxis == null) {
-                val dx = kotlin.math.abs(change.position.x - start.x)
-                val dy = kotlin.math.abs(change.position.y - start.y)
-                // 位移太小还判不出方向：不锁、也不动作（touchSlop 由父层保证）
-                if (dx < axisLockSlopPx && dy < axisLockSlopPx) {
-                    return@detectDragGestures
+        // 缩放态**不挂拖动检测器**：放大后单指位移必须全部归平移
+        // （2026-10-02 拍板「触发双指缩放后禁用其他手势」）；要调音量/亮度/进度先双击复位。
+        // 判据必须进 key：`pointerInput` 的 lambda 只在挂载时跑一次，
+        // 只有 key 变了才会真正装上/卸下检测器。
+        if (zoomed) {
+            return@pointerInput
+        }
+        // 三个拖动类手势（音量/亮度/进退）全关时**不挂拖动检测器**：
+        // `detectDragGestures` 一旦运行就会消费单指拖动，与内部
+        // `seekEnabled/volumeEnabled/brightnessEnabled` 判据无关。检查页正是三者全关
+        // （只留捏合/双击复位），于是它把整页滚动吃掉 —— 真机报障「只能从屏幕边缘滑动」。
+        if (!gestures.seekEnabled && !gestures.volumeEnabled && !gestures.brightnessEnabled) {
+            return@pointerInput
+        }
+        // 竖滑=音量（右半）/亮度（左半），横滑=seek。竖滑必须限定纵向为主轴，
+        // 否则与横滑抢手势（两者都是单指拖动）。
+        detectDragGestures(
+            onDragStart = { offset ->
+                dragStartPos = offset
+                dragVerticalAxis = null
+                gestureSeekAccumMs = 0L
+                gestureAccumFraction = 0f
+                gestureStartVolume = latestControls.sourceVolume(video.id).toFloat()
+                gestureStartBrightness = latestControls.brightness
+            },
+            onDragEnd = {
+                // 横滑结束才提交 seek：拖动中只更新提示，避免每次位移都下一次 seek
+                if (dragStartPos != null && gestureSeekAccumMs != 0L) {
+                    val base = latestControls.sourcePositionMs(video.id)
+                    val duration = latestControls.sourceDurationMs(video.id)
+                    val target = (base + gestureSeekAccumMs).coerceIn(0L, duration.coerceAtLeast(1L))
+                    latestControls.onSourceSeekCommit(video.id, target)
                 }
-                dragVerticalAxis = dy > dx
-                // 锁定为横滑即开 seek 会话（与进度条拖动同一条链路：
-                // onSeekStart → Preview → Commit → End），使预览帧有归属的 gestureId
-                if (dragVerticalAxis == false) latestControls.onSourceSeekStart(video.id)
-            }
-            if (dragVerticalAxis == false) {
-                if (gestures.seekEnabled && size.width > 0) {
-                    gestureSeekAccumMs += ((dragAmount.x / size.width.toFloat()) * SWIPE_SEEK_FULL_WIDTH_MS).toLong()
-                    val seconds = gestureSeekAccumMs / 1000L
-                    onFlashDuringGesture(
-                        if (seconds >= 0) "+${seconds}s" else "${seconds}s",
-                    )
-                    // 拖动中让画面跟着走：发 seek 预览（现有链路会抽帧显示，
-                    // 拖动期间不真正 seek，抬手才提交——VLC/CloudStream 同）
-                    val start = dragStartPos
-                    if (start != null) {
-                        val base = latestControls.sourcePositionMs(video.id)
-                        val duration = latestControls.sourceDurationMs(video.id)
-                        latestControls.onSourceSeekPreview(
-                            video.id,
-                            (base + gestureSeekAccumMs).coerceIn(0L, duration.coerceAtLeast(1L)),
+                latestControls.onSourceSeekEnd(video.id)
+                // 抬手：开始收尾计时（手势中一直是常显）
+                flashLifetime.endGesture()
+                onFlashTick()
+                dragStartPos = null
+                dragVerticalAxis = null
+                gestureSeekAccumMs = 0L
+                gestureAccumFraction = 0f
+            },
+            onDragCancel = {
+                flashLifetime.endGesture()
+                onFlashTick()
+                dragStartPos = null
+                dragVerticalAxis = null
+                gestureSeekAccumMs = 0L
+                gestureAccumFraction = 0f
+            },
+            onDrag = { change, dragAmount ->
+                val start = dragStartPos ?: return@detectDragGestures
+                // 两指落下的那一刻起，本次手势交给捏合缩放，单指分支不再动作
+                // （否则放大/缩小会顺带把进度拖走）
+                if (multiTouchActive) return@detectDragGestures
+                if (dragVerticalAxis == null) {
+                    val dx = kotlin.math.abs(change.position.x - start.x)
+                    val dy = kotlin.math.abs(change.position.y - start.y)
+                    // 位移太小还判不出方向：不锁、也不动作（touchSlop 由父层保证）
+                    if (dx < axisLockSlopPx && dy < axisLockSlopPx) {
+                        return@detectDragGestures
+                    }
+                    dragVerticalAxis = dy > dx
+                    // 锁定为横滑即开 seek 会话（与进度条拖动同一条链路：
+                    // onSeekStart → Preview → Commit → End），使预览帧有归属的 gestureId
+                    if (dragVerticalAxis == false) latestControls.onSourceSeekStart(video.id)
+                }
+                if (dragVerticalAxis == false) {
+                    if (gestures.seekEnabled && size.width > 0) {
+                        gestureSeekAccumMs += ((dragAmount.x / size.width.toFloat()) * SWIPE_SEEK_FULL_WIDTH_MS).toLong()
+                        val seconds = gestureSeekAccumMs / 1000L
+                        onFlashDuringGesture(
+                            if (seconds >= 0) "+${seconds}s" else "${seconds}s",
                         )
+                        // 拖动中让画面跟着走：发 seek 预览（现有链路会抽帧显示，
+                        // 拖动期间不真正 seek，抬手才提交——VLC/CloudStream 同）
+                        val start = dragStartPos
+                        if (start != null) {
+                            val base = latestControls.sourcePositionMs(video.id)
+                            val duration = latestControls.sourceDurationMs(video.id)
+                            latestControls.onSourceSeekPreview(
+                                video.id,
+                                (base + gestureSeekAccumMs).coerceIn(0L, duration.coerceAtLeast(1L)),
+                            )
+                        }
+                    }
+                } else if (size.height > 0) {
+                    // 上滑增大：屏幕 y 向下为正，故取负。
+                    // 基准用**短边**：竖屏 tíle 是 16:9，用 height 会让灵敏度随
+                    // 布局模式变化；VLC/mpv 也都用短边（`yRange`=短边 + 系数）。
+                    // 上滑增大：屏幕 y 向下为正，故取负。
+                    // 基准用**短边**：tile 是 16:9 宽扁容器，用 height 会让灵敏度
+                    // 随布局模式变化；VLC/mpv 也都用短边（`yRange` + 系数）。
+                    val verticalBasis = minOf(size.width, size.height).toFloat() * GESTURE_VERTICAL_FULL_SWEEP
+                    gestureAccumFraction += -dragAmount.y / verticalBasis
+                    // 音量为右半屏、亮度为左半屏——用**手势起点**判定，不能在拖动中按
+                    // 当前位置重判：手指从右半滑到左半会让「音量」中途变成「亮度」。
+                    if (start.x > size.width / 2f) {
+                        if (gestures.volumeEnabled) {
+                            // 从起始值 + 累计比例取整（不要从「当前 Int + 本帧位移」重算：
+                            // 正的小增量会被 toInt() 截断吞掉，上滑就不动）
+                            val next = (gestureStartVolume + gestureAccumFraction * 100f)
+                                .roundToInt().coerceIn(0, 100)
+                            latestControls.onSourceVolumeChange(video.id, next)
+                            onFlashDuringGesture("音量 $next%")
+                        }
+                    } else {
+                        if (gestures.brightnessEnabled) {
+                            val next = (gestureStartBrightness + gestureAccumFraction)
+                                .coerceIn(0.01f, 1f)
+                            latestControls.onBrightnessChange(next)
+                            onFlashDuringGesture("亮度 ${(next * 100).roundToInt()}%")
+                        }
                     }
                 }
-            } else if (size.height > 0) {
-                // 上滑增大：屏幕 y 向下为正，故取负。
-                // 基准用**短边**：竖屏 tíle 是 16:9，用 height 会让灵敏度随
-                // 布局模式变化；VLC/mpv 也都用短边（`yRange`=短边 + 系数）。
-                // 上滑增大：屏幕 y 向下为正，故取负。
-                // 基准用**短边**：tile 是 16:9 宽扁容器，用 height 会让灵敏度
-                // 随布局模式变化；VLC/mpv 也都用短边（`yRange` + 系数）。
-                val verticalBasis = minOf(size.width, size.height).toFloat() * GESTURE_VERTICAL_FULL_SWEEP
-                gestureAccumFraction += -dragAmount.y / verticalBasis
-                // 音量为右半屏、亮度为左半屏——用**手势起点**判定，不能在拖动中按
-                // 当前位置重判：手指从右半滑到左半会让「音量」中途变成「亮度」。
-                if (start.x > size.width / 2f) {
-                    if (gestures.volumeEnabled) {
-                        // 从起始值 + 累计比例取整（不要从「当前 Int + 本帧位移」重算：
-                        // 正的小增量会被 toInt() 截断吞掉，上滑就不动）
-                        val next = (gestureStartVolume + gestureAccumFraction * 100f)
-                            .roundToInt().coerceIn(0, 100)
-                        latestControls.onSourceVolumeChange(video.id, next)
-                        onFlashDuringGesture("音量 $next%")
-                    }
-                } else {
-                    if (gestures.brightnessEnabled) {
-                        val next = (gestureStartBrightness + gestureAccumFraction)
-                            .coerceIn(0.01f, 1f)
-                        latestControls.onBrightnessChange(next)
-                        onFlashDuringGesture("亮度 ${(next * 100).roundToInt()}%")
-                    }
-                }
-            }
-        },
-    )
+            },
+        )
     }
 }
+
 @Composable
 internal fun PaneCenterControls(
     video: CompareVideo,
@@ -2833,83 +2832,84 @@ internal fun PaneCenterControls(
         }
     }
 // 中央大播放键 + 两侧进退（Box+clickable 突破 IconButton 48dp 最小触控，中央大、两侧明显小）
-if (!fullscreen) {
-    Box(
-        modifier,
-        contentAlignment = Alignment.Center,
-    ) {
-    androidx.compose.animation.AnimatedVisibility(
-        visible = showSurfaceControls,
-        enter = if (reducedMotion) androidx.compose.animation.EnterTransition.None else fadeIn(tween(400)),
-        exit = if (reducedMotion || hideControlsImmediately) androidx.compose.animation.ExitTransition.None else fadeOut(tween(400)),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!playOnly) {
-                RepeatStepButton(
-                    icon = Icons.Default.FastRewind,
-                    contentDescription = "后退",
-                    onStep = {
-                        onRequestControlsVisible()
-                        onStepTick()
-                        controls.onStep(video.id, -1L)
-                        // 与手势同款反馈：点按步进也浮出「−10 秒」提示，
-                        // 否则按键点击与双击/横滑是两套观感（用户要求统一）
-                        val label = latestControls.stepFeedbackLabel()
-                        if (label.isNotEmpty()) onFlash("◂◂ $label")
-                    },
-                    onPressStart = { onPressActiveChange(true) },
-                    onPressEnd = { onPressActiveChange(false) },
-                )
-                Spacer(Modifier.width(16.dp))
-            }
-            Box(
-                Modifier.size(keySize).background(Color.Black.copy(alpha = 0.28f), androidx.compose.foundation.shape.CircleShape)
-                    // 无涟漪：圆形按钮上的默认方形涟漪与这一层的观感不符（同静音键）
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { controls.onToggleSourcePlay(video.id) },
-                contentAlignment = Alignment.Center,
+    if (!fullscreen) {
+        Box(
+            modifier,
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showSurfaceControls,
+                enter = if (reducedMotion) androidx.compose.animation.EnterTransition.None else fadeIn(tween(400)),
+                exit = if (reducedMotion || hideControlsImmediately) androidx.compose.animation.ExitTransition.None else fadeOut(tween(400)),
             ) {
-                val icon = when {
-                    endedNow -> Icons.Default.Replay
-                    playingNow -> Icons.Default.Pause
-                    else -> Icons.Default.PlayArrow
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!playOnly) {
+                        RepeatStepButton(
+                            icon = Icons.Default.FastRewind,
+                            contentDescription = "后退",
+                            onStep = {
+                                onRequestControlsVisible()
+                                onStepTick()
+                                controls.onStep(video.id, -1L)
+                                // 与手势同款反馈：点按步进也浮出「−10 秒」提示，
+                                // 否则按键点击与双击/横滑是两套观感（用户要求统一）
+                                val label = latestControls.stepFeedbackLabel()
+                                if (label.isNotEmpty()) onFlash("◂◂ $label")
+                            },
+                            onPressStart = { onPressActiveChange(true) },
+                            onPressEnd = { onPressActiveChange(false) },
+                        )
+                        Spacer(Modifier.width(16.dp))
+                    }
+                    Box(
+                        Modifier.size(keySize).background(Color.Black.copy(alpha = 0.28f), androidx.compose.foundation.shape.CircleShape)
+                            // 无涟漪：圆形按钮上的默认方形涟漪与这一层的观感不符（同静音键）
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { controls.onToggleSourcePlay(video.id) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val icon = when {
+                            endedNow -> Icons.Default.Replay
+                            playingNow -> Icons.Default.Pause
+                            else -> Icons.Default.PlayArrow
+                        }
+                        // 读屏随状态：播完读「重播」、在播读「暂停」、否则读「播放」。
+                        // 原先恒读「播放/暂停」，播完那一刻读屏说的动作与实际相反。
+                        Icon(
+                            icon,
+                            when {
+                                endedNow -> "重播"
+                                playingNow -> "暂停"
+                                else -> "播放"
+                            },
+                            tint = Color.White,
+                            modifier = Modifier.size(keySize * 0.52f),
+                        )
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    if (!playOnly) {
+                        RepeatStepButton(
+                            icon = Icons.Default.FastForward,
+                            contentDescription = "前进",
+                            onStep = {
+                                onRequestControlsVisible()
+                                onStepTick()
+                                controls.onStep(video.id, 1L)
+                                val label = latestControls.stepFeedbackLabel()
+                                if (label.isNotEmpty()) onFlash("$label ▸▸")
+                            },
+                            onPressStart = { onPressActiveChange(true) },
+                            onPressEnd = { onPressActiveChange(false) },
+                        )
+                    }
                 }
-                // 读屏随状态：播完读「重播」、在播读「暂停」、否则读「播放」。
-                // 原先恒读「播放/暂停」，播完那一刻读屏说的动作与实际相反。
-                Icon(
-                    icon,
-                    when {
-                        endedNow -> "重播"
-                        playingNow -> "暂停"
-                        else -> "播放"
-                    },
-                    tint = Color.White,
-                    modifier = Modifier.size(keySize * 0.52f),
-                )
-            }
-            Spacer(Modifier.width(16.dp))
-            if (!playOnly) {
-                RepeatStepButton(
-                    icon = Icons.Default.FastForward,
-                    contentDescription = "前进",
-                    onStep = {
-                        onRequestControlsVisible()
-                        onStepTick()
-                        controls.onStep(video.id, 1L)
-                        val label = latestControls.stepFeedbackLabel()
-                        if (label.isNotEmpty()) onFlash("$label ▸▸")
-                    },
-                    onPressStart = { onPressActiveChange(true) },
-                    onPressEnd = { onPressActiveChange(false) },
-                )
             }
         }
     }
-    }
 }
-}
+
 @Composable
 internal fun PaneControlBar(
     video: CompareVideo,
@@ -2919,9 +2919,7 @@ internal fun PaneControlBar(
     // 手机档只留进度条（用户拍板：手机上切片/横屏整帧只显示进度条和播放键）
     progressOnly: Boolean = false,
     // 格高不足时压缩控制条（短格不溢出边界，用户 2026-10-04 第 4 步）
-
     compressed: Boolean = false,
-
     speedMenuOpen: Boolean = false,
     onSpeedMenuOpenChange: (Boolean) -> Unit = {},
     moreMenuOpen: Boolean = false,
@@ -3041,7 +3039,8 @@ internal fun PaneControlBar(
                             }
                             AppDropdownMenu(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                expanded = speedMenuOpen, onDismissRequest = { onSpeedMenuOpenChange(false) }) {
+                                expanded = speedMenuOpen, onDismissRequest = { onSpeedMenuOpenChange(false) }
+                            ) {
                                 listOf(0.5f, 1f, 1.5f, 2f).forEach { s ->
                                     DropdownMenuItem(text = { Text(formatSpeed(s)) }, onClick = { onSpeedMenuOpenChange(false); controls.onSourceSpeedChange(video.id, s) })
                                 }
@@ -3081,7 +3080,8 @@ internal fun PaneControlBar(
                                 }
                                 AppDropdownMenu(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                    expanded = moreMenuOpen, onDismissRequest = { onMoreMenuOpenChange(false) }) {
+                                    expanded = moreMenuOpen, onDismissRequest = { onMoreMenuOpenChange(false) }
+                                ) {
                                     if (controls.isSourceDetached(video.id)) {
                                         DropdownMenuItem(text = { Text("回到同步") }, onClick = { onMoreMenuOpenChange(false); controls.onSourceReattach(video.id) })
                                     } else {
@@ -3123,6 +3123,7 @@ internal fun PaneControlBar(
         }
     }
 }
+
 @Composable
 internal fun VideoPane(
     video: CompareVideo,
@@ -3163,6 +3164,7 @@ internal fun VideoPane(
 ) {
     com.paneplay.diagnostics.RecompositionProbe.hit("pane")
     var zoomScale by remember(video.id) { mutableStateOf(1f) }
+
     /**
      * 手势闭包必须读**最新**的 `controls`。
      *
@@ -3184,6 +3186,7 @@ internal fun VideoPane(
     // 捏合本身已改为自建手势（`VideoZoomPolicy.shouldConsumeGesture` 决定谁消费位移，见下方 pointerInput），
     // 不再用 `Modifier.transformable`：它在整页滚动容器里会被滚动抢走。
     var multiTouchActive by remember(video.id) { mutableStateOf(false) }
+
     /**
      * 本格的采样源：**只录这一格的视频画面**，供本格音量条做玻璃。
      *
@@ -3196,6 +3199,7 @@ internal fun VideoPane(
     // 竖滑/双击的瞬时提示（音量百分比、亮度百分比、进退秒数）
     /** 视频区长按（变速快进）进行中：抬手时用它触发 hold-end */
     var gestureHoldActive by remember { mutableStateOf(false) }
+
     /**
      * 提示生命周期由 [GestureFlashLifetime] 管：**手势中常显、松手后延时收**。
      *
@@ -3205,13 +3209,16 @@ internal fun VideoPane(
     // 时间源经 CompositionLocal 注入：生产是真实时钟，门里换成虚拟时钟以验证延时收起
     val gestureFlashClock = LocalGestureFlashClock.current
     val flashLifetime = remember { GestureFlashLifetime(clock = gestureFlashClock) }
+
     /** 每次内容变化递增，驱动重组与计时 effect */
     var gestureFlashTick by remember { mutableIntStateOf(0) }
+
     /** 手势进行中的提示（音量/亮度/横滑）：跟着手势走，抬手才起收尾计时 */
     val flashDuringGesture: (String) -> Unit = { text ->
         flashLifetime.showDuringGesture(text)
         gestureFlashTick++
     }
+
     /** 一次性提示（双击进退）：立刻起短计时 */
     val flashOnce: (String) -> Unit = { text ->
         flashLifetime.showOnce(text)
@@ -3244,11 +3251,14 @@ internal fun VideoPane(
     var tileFocused by remember(video.id) { mutableStateOf(false) }
     val tileInteractionSource = remember(video.id) { MutableInteractionSource() }
     val tileHovered by tileInteractionSource.collectIsHoveredAsState()
-    val showSurfaceControls = controls.enabled && (
-        controlsVisible || tileFocused || tileHovered ||
-            // 播完强制露出：否则控制层已自动隐藏时，中央那枚重播键（isEnded -> Replay）
-            // 根本不在屏幕上 —— 用户看不到任何重播入口。判据见 ReplayEntryPolicy。
-            ReplayEntryPolicy.shouldRevealControlsOnEnded(controls.isEnded(video.id), controls.autoReplay)
+    val showSurfaceControls = controls.enabled &&
+        (
+            controlsVisible ||
+                tileFocused ||
+                tileHovered ||
+                // 播完强制露出：否则控制层已自动隐藏时，中央那枚重播键（isEnded -> Replay）
+                // 根本不在屏幕上 —— 用户看不到任何重播入口。判据见 ReplayEntryPolicy。
+                ReplayEntryPolicy.shouldRevealControlsOnEnded(controls.isEnded(video.id), controls.autoReplay)
         )
     val reducedMotion = rememberReducedMotion()
     LaunchedEffect(video.id, controls.isSourcePlaying(video.id), stepTick, controlsVisible, holdActive, pressingActive, isSeeking, controls.sourceSeekPreviewFor) {
@@ -3282,7 +3292,7 @@ internal fun VideoPane(
                 }
             },
         shape = RoundedCornerShape(16.dp),
-         color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 1.dp,
     ) {
         Column(Modifier.fillMaxWidth().then(if (stretch) Modifier.fillMaxHeight() else Modifier)) {
@@ -3366,8 +3376,9 @@ internal fun VideoPane(
                         .pointerInput(video.id, gestures) {
                             detectTapGestures(
                                 onTap = {
-                                    if (latestControls.sourceVolumeOpenFor != null) latestControls.onSourceVolumeOpenChange(null)
-                                    else {
+                                    if (latestControls.sourceVolumeOpenFor != null) {
+                                        latestControls.onSourceVolumeOpenChange(null)
+                                    } else {
                                         hideControlsImmediately = controlsVisible
                                         controlsVisible = !controlsVisible
                                     }
@@ -3481,35 +3492,35 @@ internal fun VideoPane(
                             backdrop = paneGlassBackdrop,
                         ),
                     ) {
-                    // 冻结帧对比层就绪后不再画活视频表面：两者画幅不同（例如 16:9 参考 vs 9:16 目标），
-                    // 冻结帧没盖到的地方会露出活画面，看着像「目标路重复出现在另一格里」
-                    // （2026-10-02 真机报障）。抽取中（pair 为空）仍显示活画面作为过渡。
-                    if (!fullscreen && !(isInspectionTarget && inspectionPair != null)) {
-                        VideoPreview(
-                            video,
-                            // 捏合缩放层的条件化：identity（未缩放）时不挂 graphicsLayer。
-                            // 真机主线程采样实测：滑动时 60~70% 的时间花在
-                            // GraphicsLayerOwnerLayer.mapBounds→updateMatrix（图层变换矩阵重算），
-                            // 而它正比于「命中测试路径上带 graphicsLayer 的节点数」。
-                            // 每路 tile 常驻一个 identity layer 只是白付这笔钱，无缩放时视觉完全一致。
-                            Modifier.fillMaxSize().then(
-                                if (zoomScale != 1f || zoomOffset != Offset.Zero) {
-                                    Modifier.graphicsLayer(
-                                        scaleX = zoomScale,
-                                        scaleY = zoomScale,
-                                        translationX = zoomOffset.x,
-                                        translationY = zoomOffset.y,
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                            forceTextureView = forceTextureView,
-                            resizeMode = resizeMode,
-                            transientSurface = transientSurface,
-                        )
-                    }
-                    }  // 格内小录制层结束（音量条必须在这一层之外，见上面的说明）
+                        // 冻结帧对比层就绪后不再画活视频表面：两者画幅不同（例如 16:9 参考 vs 9:16 目标），
+                        // 冻结帧没盖到的地方会露出活画面，看着像「目标路重复出现在另一格里」
+                        // （2026-10-02 真机报障）。抽取中（pair 为空）仍显示活画面作为过渡。
+                        if (!fullscreen && !(isInspectionTarget && inspectionPair != null)) {
+                            VideoPreview(
+                                video,
+                                // 捏合缩放层的条件化：identity（未缩放）时不挂 graphicsLayer。
+                                // 真机主线程采样实测：滑动时 60~70% 的时间花在
+                                // GraphicsLayerOwnerLayer.mapBounds→updateMatrix（图层变换矩阵重算），
+                                // 而它正比于「命中测试路径上带 graphicsLayer 的节点数」。
+                                // 每路 tile 常驻一个 identity layer 只是白付这笔钱，无缩放时视觉完全一致。
+                                Modifier.fillMaxSize().then(
+                                    if (zoomScale != 1f || zoomOffset != Offset.Zero) {
+                                        Modifier.graphicsLayer(
+                                            scaleX = zoomScale,
+                                            scaleY = zoomScale,
+                                            translationX = zoomOffset.x,
+                                            translationY = zoomOffset.y,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                                forceTextureView = forceTextureView,
+                                resizeMode = resizeMode,
+                                transientSurface = transientSurface,
+                            )
+                        }
+                    } // 格内小录制层结束（音量条必须在这一层之外，见上面的说明）
                     if (!isInspectionTarget && showSurfaceControls) {
                         IconButton(
                             onClick = { onReplaceSource(video.id) },
@@ -3534,84 +3545,88 @@ internal fun VideoPane(
                             glassBackdrop = paneGlassBackdrop,
                         )
                     }
-                    Box(Modifier.align(Alignment.BottomCenter).pointerInput(video.id) {
-                        detectTapGestures {
-                            if (controls.sourceVolumeOpenFor != null) controls.onSourceVolumeOpenChange(null)
-                            else {
-                                hideControlsImmediately = controlsVisible
-                                controlsVisible = !controlsVisible
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).pointerInput(video.id) {
+                            detectTapGestures {
+                                if (controls.sourceVolumeOpenFor != null) {
+                                    controls.onSourceVolumeOpenChange(null)
+                                } else {
+                                    hideControlsImmediately = controlsVisible
+                                    controlsVisible = !controlsVisible
+                                }
                             }
                         }
-                    }) {
-                    Crossfade(
-                        targetState = showSurfaceControls,
-                        animationSpec = if (reducedMotion || hideControlsImmediately) snap() else tween(400),
-                    ) { vis ->
-                        if (vis) {
-                        // 底部控制条：速度 | 进度条 | 时间 | 静音 | 更多
-                        PaneControlBar(
-                            video = video,
-                            controls = controls,
-                            modifier = Modifier.fillMaxWidth(),
-                            // 逐路/同屏＝全功能档，保留 ⋮「更多」
-                            showMoreMenu = true,
-                        onStepTick = { stepTick++ },
-                        onPressActiveChange = { pressingActive = it },
-                        onFlash = { flashOnce(it) },
-                            speedMenuOpen = speedMenuOpen,
-                            onSpeedMenuOpenChange = { speedMenuOpen = it },
-                            moreMenuOpen = moreMenuOpen,
-                            onMoreMenuOpenChange = { moreMenuOpen = it },
-                            onTrackBounds = { trackBounds = it },
-                            onReloadSource = onReloadSource,
-                            onFullscreen = { fullscreen = true },
-                        )
-                        if (fullscreen) {
-                            Dialog(
-                                onDismissRequest = { fullscreen = false },
-                                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-                            ) {
-                                Box(Modifier.fillMaxSize().background(Color.Black)) {
-                                    VideoPreview(
-                                        video,
-                                        Modifier.fillMaxSize().then(
-                                            if (zoomScale != 1f || zoomOffset != Offset.Zero) {
-                                                Modifier.graphicsLayer(
-                                                    scaleX = zoomScale,
-                                                    scaleY = zoomScale,
-                                                    translationX = zoomOffset.x,
-                                                    translationY = zoomOffset.y,
-                                                )
-                                            } else {
-                                                Modifier
-                                            },
-                                        ),
-                                        forceTextureView = forceTextureView,
-                                        resizeMode = resizeMode,
-                                        transientSurface = true,
-                                    )
-                                    IconButton(
-                                        onClick = { fullscreen = false },
-                                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.Black.copy(alpha = 0.5f)),
+                    ) {
+                        Crossfade(
+                            targetState = showSurfaceControls,
+                            animationSpec = if (reducedMotion || hideControlsImmediately) snap() else tween(400),
+                        ) { vis ->
+                            if (vis) {
+                                // 底部控制条：速度 | 进度条 | 时间 | 静音 | 更多
+                                PaneControlBar(
+                                    video = video,
+                                    controls = controls,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    // 逐路/同屏＝全功能档，保留 ⋮「更多」
+                                    showMoreMenu = true,
+                                    onStepTick = { stepTick++ },
+                                    onPressActiveChange = { pressingActive = it },
+                                    onFlash = { flashOnce(it) },
+                                    speedMenuOpen = speedMenuOpen,
+                                    onSpeedMenuOpenChange = { speedMenuOpen = it },
+                                    moreMenuOpen = moreMenuOpen,
+                                    onMoreMenuOpenChange = { moreMenuOpen = it },
+                                    onTrackBounds = { trackBounds = it },
+                                    onReloadSource = onReloadSource,
+                                    onFullscreen = { fullscreen = true },
+                                )
+                                if (fullscreen) {
+                                    Dialog(
+                                        onDismissRequest = { fullscreen = false },
+                                        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
                                     ) {
-                                        Icon(Icons.Default.FullscreenExit, "退出全屏", tint = Color.White)
+                                        Box(Modifier.fillMaxSize().background(Color.Black)) {
+                                            VideoPreview(
+                                                video,
+                                                Modifier.fillMaxSize().then(
+                                                    if (zoomScale != 1f || zoomOffset != Offset.Zero) {
+                                                        Modifier.graphicsLayer(
+                                                            scaleX = zoomScale,
+                                                            scaleY = zoomScale,
+                                                            translationX = zoomOffset.x,
+                                                            translationY = zoomOffset.y,
+                                                        )
+                                                    } else {
+                                                        Modifier
+                                                    },
+                                                ),
+                                                forceTextureView = forceTextureView,
+                                                resizeMode = resizeMode,
+                                                transientSurface = true,
+                                            )
+                                            IconButton(
+                                                onClick = { fullscreen = false },
+                                                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.Black.copy(alpha = 0.5f)),
+                                            ) {
+                                                Icon(Icons.Default.FullscreenExit, "退出全屏", tint = Color.White)
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                        }
-                    }
                     }
                     // 徽章与性能条同处顶部 Column：性能条天然贴徽章底流动（弃硬编码 top=30 对位，
                     // 徽章显隐/高度变化都能自动跟随；单开性能条时紧贴顶部）
                     val badgeShown = VideoOverlayPolicy.shouldShow(isEnabled = isVideoOverlayEnabled)
                     // 独立路单独一枚（标识关时跟控件显隐，与徽章同一条淡入淡出）：见 VideoOverlayPolicy
                     // 安全网：无论宿主是否透传，交互/显隐一律按「标识开或独立标记在」判定
-                    val overlayActive = badgeShown || VideoOverlayPolicy.shouldShowDetachedBadge(
-                        isEnabled = false,
-                        detached = controls.isSourceDetached(video.id),
-                        controlsVisible = showSurfaceControls,
-                    )
+                    val overlayActive = badgeShown ||
+                        VideoOverlayPolicy.shouldShowDetachedBadge(
+                            isEnabled = false,
+                            detached = controls.isSourceDetached(video.id),
+                            controlsVisible = showSurfaceControls,
+                        )
                     // 「只显独立（不铺开参数）」= 上面那条判定成立但完整标识没开
                     val detachedOnlyShown = overlayActive && !badgeShown
                     val overlayAlpha by androidx.compose.animation.core.animateFloatAsState(
@@ -3899,7 +3914,7 @@ internal fun VideoMetadataOverlay(
     }
     if (showRoleDialog) {
         AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             onDismissRequest = { showRoleDialog = false },
             title = { Text("选择角色") },
             text = {
@@ -4164,7 +4179,7 @@ internal fun VideoPreview(
         // 此时播放器尚未 setMediaItem，无画面可闪。
         val useSurfaceView = video.metadata?.dynamicRange?.let { it != VideoDynamicRange.SDR } == true
         key(useSurfaceView) {
-        AndroidView(
+            AndroidView(
                 factory = { context ->
                     val layout = when {
                         forceTextureView -> com.paneplay.R.layout.view_player_texture
@@ -4224,19 +4239,19 @@ internal fun VideoPreview(
                     }
                 },
                 update = { it.player = video.player; it.resizeMode = if (cropRegion != null) AspectRatioFrameLayout.RESIZE_MODE_FILL else resizeMode },
-            modifier = Modifier.fillMaxSize()
-                // 布局期兑底：onGloballyPositioned 在每次布局后触发（尺寸保证有效），确保切片矩阵始终被应用
-                .onGloballyPositioned {
-                    val cr = cropRegion ?: return@onGloballyPositioned
-                    val tv = (playerViewRef?.videoSurfaceView as? android.view.TextureView) ?: return@onGloballyPositioned
-                    applyCropMatrix(tv, cr)
-                    val sig = "${video.id} w=${tv.width} h=${tv.height} l=${cr.left} t=${cr.top}"
-                    if (sig != lastCropSig) {
-                        lastCropSig = sig
-                        RuntimeLog.log("crop:$sig")
-                    }
-                },
-        )
+                modifier = Modifier.fillMaxSize()
+                    // 布局期兑底：onGloballyPositioned 在每次布局后触发（尺寸保证有效），确保切片矩阵始终被应用
+                    .onGloballyPositioned {
+                        val cr = cropRegion ?: return@onGloballyPositioned
+                        val tv = (playerViewRef?.videoSurfaceView as? android.view.TextureView) ?: return@onGloballyPositioned
+                        applyCropMatrix(tv, cr)
+                        val sig = "${video.id} w=${tv.width} h=${tv.height} l=${cr.left} t=${cr.top}"
+                        if (sig != lastCropSig) {
+                            lastCropSig = sig
+                            RuntimeLog.log("crop:$sig")
+                        }
+                    },
+            )
         }
         // 裁剪模式：用 TextureView.setTransform 硬件矩阵做对齐切片裁剪（替代父 clip／叠层）
         if (cropRegion != null) {
@@ -4468,27 +4483,28 @@ private fun SlimSlider(
                 if (!enabled) disabled()
             }
             .pointerInput(enabled) {
-            if (!enabled) return@pointerInput
-            val slop = 6.dp.toPx()
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = true)
-                val startX = down.position.x
-                fun posFor(x: Float): Float {
-                    val f = (x / size.width).coerceIn(0f, 1f)
-                    return valueRange.start + (valueRange.endInclusive - valueRange.start) * f
-                }
-                onValueChange(posFor(startX))
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull() ?: break
-                    if (change.changedToUp()) break
-                    if (change.pressed && kotlin.math.abs(change.position.x - startX) >= slop) {
-                        onValueChange(posFor(change.position.x))
-                        change.consume()
+                if (!enabled) return@pointerInput
+                val slop = 6.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = true)
+                    val startX = down.position.x
+
+                    fun posFor(x: Float): Float {
+                        val f = (x / size.width).coerceIn(0f, 1f)
+                        return valueRange.start + (valueRange.endInclusive - valueRange.start) * f
+                    }
+                    onValueChange(posFor(startX))
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: break
+                        if (change.changedToUp()) break
+                        if (change.pressed && kotlin.math.abs(change.position.x - startX) >= slop) {
+                            onValueChange(posFor(change.position.x))
+                            change.consume()
+                        }
                     }
                 }
-            }
-        },
+            },
     ) {
         Box(Modifier.fillMaxWidth().height(3.dp).align(Alignment.Center).background(MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(2.dp)))
         Box(Modifier.fillMaxWidth(fraction).height(3.dp).align(Alignment.CenterStart).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
@@ -4595,7 +4611,6 @@ internal fun ResumeUndoBubble(
     }
 }
 
-
 /**
  * 手势瞬时提示胶囊（音量/亮度百分比、横滑进退秒数）：滑到哪显示到哪，松手后按
  * [GestureFlashLifetime] 延时淡出。逐路与「裁剪/整帧」共用这一份样式（用户第 1 步）。
@@ -4617,7 +4632,6 @@ internal fun PaneGestureHint(text: String, modifier: Modifier = Modifier) {
         )
     }
 }
-
 
 /**
  * 提示回收驱动器（逐路与「裁剪/整帧」共用）：手势进行中不回收；抬手/一次性提示按 [lifetime]
@@ -4645,7 +4659,6 @@ internal fun GestureFlashRecycler(
         }
     }
 }
-
 
 /**
  * [CompareScreen] 的参数契约：把 129 个平铺参数收成一个对象，调用点只传一个 [CompareScreenArgs]。
@@ -4784,7 +4797,6 @@ class CompareScreenArgs(
     val onOpenSettings: () -> Unit,
     val settingsOpen: Boolean,
 )
-
 
 @androidx.compose.runtime.Composable
 fun CompareScreen(args: CompareScreenArgs) {

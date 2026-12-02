@@ -1,9 +1,9 @@
 package com.paneplay
 
-import java.io.File
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 门：**按身份（`video-N`）为键的状态，删除一路时必须逐项清理**。
@@ -29,7 +29,6 @@ import com.paneplay.hasSnippet
  * 豁免必须显式登记并写明理由（见 [EXEMPT]），避免「看起来像忘了改」。
  */
 class SlotStateCleanupTest {
-
     private val mainActivity = File("src/main/java/com/paneplay/MainActivity.kt")
 
     /** 承载清理逻辑的函数名。 */

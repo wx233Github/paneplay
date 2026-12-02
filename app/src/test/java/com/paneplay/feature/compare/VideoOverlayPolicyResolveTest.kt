@@ -1,10 +1,10 @@
 package com.paneplay.feature.compare
 
-import java.io.File
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 顶部标识层判定：**只开性能条时独立徽章也必须并排显示**。

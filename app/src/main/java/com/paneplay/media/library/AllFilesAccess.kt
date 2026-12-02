@@ -26,7 +26,6 @@ import android.provider.Settings
  * 不上架，故按用户明确要求引入；代价写在这里，避免以后被当成「顺手加的权限」。
  */
 object AllFilesAccess {
-
     /**
      * 是否已拿到「所有文件访问」。
      *

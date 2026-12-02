@@ -1,11 +1,11 @@
 package com.paneplay.feature.compare
 
 import com.paneplay.functionBody
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
-import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 长按变速**不得写全局静音状态**（源码级接线门）。

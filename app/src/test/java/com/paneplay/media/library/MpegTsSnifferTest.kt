@@ -1,18 +1,17 @@
 package com.paneplay.media.library
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 /**
  * MPEG-TS 头字节判定的单元门（`.ts` 扩展名太泛，全盘扫描要按内容确认是不是视频）。
  */
 class MpegTsSnifferTest {
-
     @get:Rule
     val temp = TemporaryFolder()
 

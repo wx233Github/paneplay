@@ -1,23 +1,23 @@
 package com.paneplay.feature.home
 
-import com.paneplay.ui.glass.TopBarGlassLayer
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -26,51 +26,48 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import kotlin.math.abs
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Compare
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ripple
-import com.paneplay.ui.AppDropdownMenu
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -82,21 +79,17 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
-import androidx.activity.compose.BackHandler
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import com.paneplay.ui.theme.ListRowSubtitleTextStyle
-import com.paneplay.ui.theme.ListRowTitleTextStyle
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -105,81 +98,78 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.animation.core.snap
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
-import com.paneplay.ui.glass.FloatingBarReserve
-import com.paneplay.ui.theme.BarPillScaleSpec
-import com.paneplay.ui.theme.BarPillSelectedScale
-import com.paneplay.ui.theme.BarPillSlideDistance
-import com.paneplay.ui.theme.BarPillSlideSpec
-import com.paneplay.ui.theme.BarSelectedColorSpec
-import com.paneplay.ui.theme.rememberBarContentSwap
-import com.paneplay.ui.theme.rememberContentSwitchSlideSpec
-import com.paneplay.ui.theme.rememberContentSwitchSpec
-import com.paneplay.ui.theme.destinationPagerSpec
-import com.paneplay.ui.theme.rememberReducedMotion
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.paneplay.feature.compare.UndoPlaceholderSlot
-import com.paneplay.media.library.LibraryThumbnailCache
-import com.paneplay.media.library.loadLibraryThumbnail
-import com.paneplay.media.library.LibraryVideo
-import com.paneplay.media.library.VideoDeleteNotice
-import com.paneplay.session.SessionDeleteNotice
-import com.paneplay.selection.VideoSelection
-import com.paneplay.session.ComparisonSession
-import com.paneplay.session.FavoriteKind
-import com.paneplay.session.favoriteKeyOf
-import com.paneplay.session.FavoriteItem
-import com.paneplay.session.RecentVideo
-import com.paneplay.ui.glass.BottomBarHeight
-import com.paneplay.ui.glass.BottomBarStyle
-import com.paneplay.ui.glass.GlassCapsuleBar
-import com.paneplay.ui.glass.barGlassRecorder
-import com.paneplay.ui.glass.rememberBarBackdrop
-import com.paneplay.ui.glass.ToolbarGlassMode
 import com.paneplay.feature.compare.TopBarGlassHeight
 import com.paneplay.feature.compare.rememberTopBarBackdrop
 import com.paneplay.feature.compare.topBarGlassRecorder
-import com.paneplay.ui.glass.glassSurface
-import androidx.compose.ui.graphics.RectangleShape
+import com.paneplay.media.library.LibraryThumbnailCache
+import com.paneplay.media.library.LibraryVideo
+import com.paneplay.media.library.loadLibraryThumbnail
+import com.paneplay.navigation.PredictivePageBackHost
+import com.paneplay.navigation.PredictivePageBackHostState
+import com.paneplay.navigation.rememberPredictivePageBackHostState
+import com.paneplay.selection.VideoSelection
+import com.paneplay.session.ComparisonSession
+import com.paneplay.session.FavoriteItem
+import com.paneplay.session.FavoriteKind
+import com.paneplay.session.RecentVideo
+import com.paneplay.session.SessionDeleteNotice
+import com.paneplay.session.favoriteKeyOf
+import com.paneplay.ui.AppDropdownMenu
+import com.paneplay.ui.glass.BottomBarHeight
+import com.paneplay.ui.glass.BottomBarStyle
+import com.paneplay.ui.glass.FloatingBarReserve
+import com.paneplay.ui.glass.GlassCapsuleBar
+import com.paneplay.ui.glass.ToolbarGlassMode
+import com.paneplay.ui.glass.TopBarGlassLayer
+import com.paneplay.ui.glass.barGlassRecorder
+import com.paneplay.ui.glass.rememberBarBackdrop
+import com.paneplay.ui.theme.BarPillScaleSpec
+import com.paneplay.ui.theme.BarPillSelectedScale
+import com.paneplay.ui.theme.BarPillSlideDistance
+import com.paneplay.ui.theme.BarPillSlideSpec
+import com.paneplay.ui.theme.BarSelectedColorSpec
+import com.paneplay.ui.theme.ListRowSubtitleTextStyle
+import com.paneplay.ui.theme.ListRowTitleTextStyle
+import com.paneplay.ui.theme.TopLevelSnackbarHost
+import com.paneplay.ui.theme.destinationPagerSpec
+import com.paneplay.ui.theme.rememberBarContentSwap
+import com.paneplay.ui.theme.rememberContentSwitchSlideSpec
+import com.paneplay.ui.theme.rememberContentSwitchSpec
+import com.paneplay.ui.theme.rememberReducedMotion
 import com.paneplay.ui.theme.settleBarPill
 import com.paneplay.ui.theme.showActionReplacing
 import com.paneplay.ui.theme.showReplacing
 import com.paneplay.ui.videoinfo.VideoInfoSheet
-import com.paneplay.ui.theme.TopLevelSnackbarHost
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.paneplay.navigation.PredictivePageBackHost
-import com.paneplay.navigation.PredictivePageBackHostState
-import com.paneplay.navigation.rememberPredictivePageBackHostState
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * 常驻首页外壳：**顶栏（按 tab 换内容）+ 内容区 + 底栏（三档观感）**。
@@ -277,7 +267,6 @@ fun HomeScreen(
     /** 范围页关闭（手势提交 / 顶栏 ← 播完）。 */
     onDismissFolderScope: () -> Unit,
 ) {
-
     // 分组入参的本地别名：函数体与既有门都按原参数名读，避免把上百处引用改成 `shell.xxx`。
     // 分组只解决「调用侧要列 35 个名字」，不改变内部读法。
     val settingsOpen = shell.settingsOpen
@@ -343,17 +332,21 @@ fun HomeScreen(
     var selectedUris by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
 
     var showAllSessions by rememberSaveable { mutableStateOf(false) }
+
     /**
      * 底栏是否被**整窗页**盖住（设置二级页 / 全部会话 / 收藏夹内页 / 显示范围）。
      *
      * 被盖住时底栏不画，**也不再预留它的高度**：用户 2026-11-12 报「设置子页已经看不到 dock 了，
      * 滑到底还是有空白」。占位槽与两处 `bottomInset` 必须一起收，只收一处会让内容在推进/退出时跳。
      */
-    val dockBlocked = settingsSubPageOpen || showAllSessions ||
-        favoriteTrail.isNotEmpty() || folderScope != null
+    val dockBlocked = settingsSubPageOpen ||
+        showAllSessions ||
+        favoriteTrail.isNotEmpty() ||
+        folderScope != null
     // 底栏被盖住时这两处一起收 0：只收一处会让内容在推进/退出时跳一行
     // 悬浮档不占布局位，把它遮住的高度交给各 tab 的**滚动容器 contentPadding**（不是容器外层 padding）
     val contentBottomInset = if (dockBlocked) 0.dp else if (floatingBar) FloatingBarReserve else 0.dp
+
     /**
      * **页面级目的地**的底部预留：它们画在底栏**下面**（底栏是根层最后画的），
      * 所以停靠档也要留出底栏高度，否则最后一条会被底栏压住点不到。
@@ -528,7 +521,7 @@ fun HomeScreen(
         }
         // 停靠档底栏（含选择栏）：**唯一实现**，两处调用（Scaffold 底栏槽 / 页面级目的地的根层）
         val dockedBarSlot: @Composable () -> Unit = {
-            //不再用 Crossfade：它交叠的是**两个不同的外壳**（选择栏 ↔ 导航栏），
+            // 不再用 Crossfade：它交叠的是**两个不同的外壳**（选择栏 ↔ 导航栏），
             // 玻璃胶囊的投影只能跟着 alpha 从 0 涨上来 —— 用户 2026-11-13 报的「切选中态四周阴影闪一下」。
             // 相邻两个状态下外壳本来就同位同尺寸，直接换读起来是一次状态切换，没有可闪的东西。
             if (selecting) {
@@ -585,9 +578,9 @@ fun HomeScreen(
             // `backdrop` 闭包（上一版就撞在这堵墙上、整块回退）。改成列表后增删一层只改一项，
             // 底页也永远只有一处（`HomePageLayers` 的 `base`）。
             // 整窗页（全部会话）的页头带子要铺到屏幕顶，那一层拿不到 Scaffold 的 insets，
-    // 所以在宿主这一层自己读一次状态栏高度。
-    val hostStatusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val overlayLayers = listOf(
+            // 所以在宿主这一层自己读一次状态栏高度。
+            val hostStatusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val overlayLayers = listOf(
                 HomeOverlayLayer(
                     active = folderScope != null,
                     state = folderScopeHost,
@@ -710,7 +703,7 @@ fun HomeScreen(
                                         if (tabSwitchAtNs == 0L) -1L
                                         else (android.os.SystemClock.elapsedRealtimeNanos() - tabSwitchAtNs) / 1_000_000
                                     com.paneplay.diagnostics.RuntimeLog.log(
-                                        "glass:tab=$destination switchMs=$switchMs retargeted=${tabSwitchRetargeted}",
+                                        "glass:tab=$destination switchMs=$switchMs retargeted=$tabSwitchRetargeted",
                                     )
                                     tabSwitchAtNs = 0L
                                     tabSwitchRetargeted = false
@@ -796,7 +789,7 @@ fun HomeScreen(
                                 val pagePx = (
                                     pagerState.layoutInfo.pageSize +
                                         pagerState.layoutInfo.pageSpacing
-                                    ).toFloat()
+                                ).toFloat()
                                 pagerState.animateScrollBy(
                                     value = remainingPages * pagePx,
                                     animationSpec = destinationPagerSpec(
@@ -829,7 +822,7 @@ fun HomeScreen(
                                 else -> {
                                     // 能到这里的一定是三个 tab（设置已在上支；映射表就是 `HomeDestination.tab`）
                                     val tab = requireNotNull(dest.tab) { "设置不是 tab" }
-                                    //不透明底：三个 tab 页自己都没有底色，两层同时在场时
+                                    // 不透明底：三个 tab 页自己都没有底色，两层同时在场时
                                     // 下面那一页的行会从上面那页的空隙里**透出来**（真机 2026-11-01：
                                     // 切到「收藏」途中，行间露出历史播放的片名与「找不到该文件 · 14 小时前」，
                                     // 整屏像两页叠影）。同型先例见 `VideoLibraryTab` 的「不透明底」注释。
@@ -947,7 +940,6 @@ fun HomeScreen(
                                                                 searchQuery = searchQuery,
                                                                 newFolderDialogOpen = newFavoriteFolderOpen,
                                                                 onNewFolderDialogOpenChange = { newFavoriteFolderOpen = it },
-
                                                                 levelId = null,
                                                                 // 点开收藏夹 = 把这一层压进页面栈（整页滑入，与设置二级页同款）
                                                                 onOpenFolder = { id -> favoriteTrail = listOf(id) },
@@ -987,11 +979,11 @@ fun HomeScreen(
                                                 // 于是「底边渐隐」从来没生效过，滑块拖了也没反应（用户 2026-11-15「下分割线怎么调都在」）。
                                                 // 现在玻璃是**子节点**：离屏层里先画出真正的玻璃，再乘渐变，软边才成立。
                                                 TopBarGlassLayer(
-                                                        backdrop = topBarBackdrop,
-                                                        tuning = topBarTuning,
-                                                        surfaceAlpha = topBarSurfaceAlpha,
-                                                        modifier = Modifier.matchParentSize(),
-                                                    )
+                                                    backdrop = topBarBackdrop,
+                                                    tuning = topBarTuning,
+                                                    surfaceAlpha = topBarSurfaceAlpha,
+                                                    modifier = Modifier.matchParentSize(),
+                                                )
                                                 HomeTopBar(
                                                     // 压到状态栏下面：整条带子含了状态栏那一截，
                                                     // 这里再让一次会多出一条空白（页面内容整体下移一个状态栏高）。
@@ -1031,7 +1023,7 @@ fun HomeScreen(
                                                                 (
                                                                     fadeIn(fade) +
                                                                         slideInHorizontally(slide) { it / 6 }
-                                                                    ).togetherWith(
+                                                                ).togetherWith(
                                                                     fadeOut(fade) +
                                                                         slideOutHorizontally(slide) { -it / 6 },
                                                                 )
@@ -1071,152 +1063,152 @@ fun HomeScreen(
                                                             },
                                                             label = "homeActionsSwitch",
                                                         ) { mode ->
-                                                        //必须在 `Row` 里：`AnimatedContent` 自己是个 `Box`，
-                                                        // 直接把多个 `IconButton` 放进去会全部叠在同一位置
-                                                        // （点击只落到最后画的那个，其余按钮永远点不到）。
-                                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        when (mode) {
-                                                            HomeTopBarMode.NORMAL -> when (tab) {
-                                                                HomeTab.VIDEOS -> LibraryTopBarActions(
-                                                                    state = library,
-                                                                    callbacks = libraryCallbacks,
-                                                                    onSearch = { searchActive = true },
-                                                                )
-                                                                // 收藏页两枚：搜索（与库页同一位置、同一图标）+ 新建收藏夹。
-                                                                // 新建原本是列表首行那张卡，卡片底色与页面只差 1.03:1、边界看不出来（用户 2026-10-30 报）。
-                                                                HomeTab.FAVORITES -> {
-                                                                    IconButton(onClick = { searchActive = true }) {
-                                                                        Icon(
-                                                                            Icons.Default.Search,
-                                                                            "搜索收藏",
-                                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            // 必须在 `Row` 里：`AnimatedContent` 自己是个 `Box`，
+                                                            // 直接把多个 `IconButton` 放进去会全部叠在同一位置
+                                                            // （点击只落到最后画的那个，其余按钮永远点不到）。
+                                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                                when (mode) {
+                                                                    HomeTopBarMode.NORMAL -> when (tab) {
+                                                                        HomeTab.VIDEOS -> LibraryTopBarActions(
+                                                                            state = library,
+                                                                            callbacks = libraryCallbacks,
+                                                                            onSearch = { searchActive = true },
                                                                         )
+                                                                        // 收藏页两枚：搜索（与库页同一位置、同一图标）+ 新建收藏夹。
+                                                                        // 新建原本是列表首行那张卡，卡片底色与页面只差 1.03:1、边界看不出来（用户 2026-10-30 报）。
+                                                                        HomeTab.FAVORITES -> {
+                                                                            IconButton(onClick = { searchActive = true }) {
+                                                                                Icon(
+                                                                                    Icons.Default.Search,
+                                                                                    "搜索收藏",
+                                                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                                )
+                                                                            }
+                                                                            IconButton(onClick = { newFavoriteFolderOpen = true }) {
+                                                                                Icon(
+                                                                                    Icons.Default.Add,
+                                                                                    "新建收藏夹",
+                                                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                                )
+                                                                            }
+                                                                        }
+                                                                        // 历史页没有刷新/搜索动作，顶栏保持空（设置键在底栏）
+                                                                        HomeTab.RECENT -> Unit
                                                                     }
-                                                                    IconButton(onClick = { newFavoriteFolderOpen = true }) {
-                                                                        Icon(
-                                                                            Icons.Default.Add,
-                                                                            "新建收藏夹",
-                                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                        )
-                                                                    }
-                                                                }
-                                                                // 历史页没有刷新/搜索动作，顶栏保持空（设置键在底栏）
-                                                                HomeTab.RECENT -> Unit
-                                                            }
 
-                                                            // 选择态**优先于**搜索态：底栏这时已被选择栏取代，顶栏若还渲染搜索框就是「一屏两套状态」，
-                                                            // 而且选择态的「已选择 N」与退出 ✕ 会被搜索框顶掉、无处可退。
-                                                            HomeTopBarMode.SELECTION -> {
-                                                                // 选择态里排序/视图/搜索都无处生效（点一下会切选中态），顶栏只留「对这批选中项做的事」+ 出口。
-                                                                // 收藏动作不退出选择态：用户可以接着点「开始」开对比（参考实现也是"多选态里加入收藏"）。
-                                                                // 不可用时**只置灰不隐藏**（行内控件不得随值出现/消失，见 rules-ui）。
-                                                                // 这里必须**自己按可用状态给灰度**：显式 tint 会盖掉 `IconButton` 的禁用内容色，
-                                                                // 只写 `enabled = false` 而 tint 恒定的结果是「功能禁用了、外观没变」（真机 33 报的就是这个）。
-                                                                val infoEnabled = selectedVideos.size == 1
-                                                                IconButton(
-                                                                    onClick = { infoTarget = selectedVideos.singleOrNull() },
-                                                                    enabled = infoEnabled,
-                                                                ) {
-                                                                    Icon(
-                                                                        Icons.Default.Info,
-                                                                        "视频信息",
-                                                                        tint = if (infoEnabled) {
-                                                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                                                        } else {
-                                                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                                                                        },
-                                                                    )
-                                                                }
-                                                                //反映状态并可反向取消：全已收藏 → 实心，再点 = 取消收藏；否则空心、点 = 加入。
-                                                                // 两类动作**都退出选择态**（用户拍板：收藏完要把控件收起来）。
-                                                                IconButton(onClick = {
-                                                                    val count = selectedVideos.size
-                                                                    if (allSelectedAreFavorited) {
-                                                                        favoriteCallbacks.onDelete(
-                                                                            favorites.filter {
-                                                                                it.kind == FavoriteKind.VIDEO &&
-                                                                                    it.targetKey in selectedVideos.map { v -> favoriteKeyOf(v) }
-                                                                            }.map { it.id }.toSet(),
-                                                                        )
-                                                                    } else {
-                                                                        onFavoriteVideos(selectedVideos)
-                                                                    }
-                                                                    leaveSelection()
-                                                                    scope.launch {
-                                                                        snackbarHostState.showReplacing(
-                                                                            if (allSelectedAreFavorited) "已取消收藏 $count 个视频" else "已收藏 $count 个视频",
-                                                                        )
-                                                                    }
-                                                                }) {
-                                                                    Icon(
-                                                                        if (allSelectedAreFavorited) Icons.Default.Star else Icons.Default.StarBorder,
-                                                                        if (allSelectedAreFavorited) "取消收藏" else "收藏",
-                                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                    )
-                                                                }
-                                                                // ⋮：对选中项的批量动作。 部分授权（只给了部分视频的读权限）时
-                                                                // 两项都置灰——删/改名都会抛 SecurityException，而且用户看不到是哪条权限不够。
-                                                                val partialAccess = library.partialAccess
-                                                                Box {
-                                                                    IconButton(onClick = { selectionMenuOpen = true }) {
-                                                                        Icon(
-                                                                            Icons.Default.MoreVert,
-                                                                            "更多操作",
-                                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                        )
-                                                                    }
-                                                                    // 走共用件（全项目唯一菜单外壳：圆角/宽度/贴边距统一）
-                                                                    AppDropdownMenu(
-                                                                        expanded = selectionMenuOpen,
-                                                                        onDismissRequest = { selectionMenuOpen = false },
-                                                                    ) {
-                                                                        DropdownMenuItem(
-                                                                            text = { Text("删除 ${selectedVideos.size} 个项目") },
-                                                                            enabled = !partialAccess,
-                                                                            onClick = {
-                                                                                selectionMenuOpen = false
-                                                                                // 先走应用内的 M3 确认框（用户 2026-10-30 定）：
-                                                                                // 选中态等确认之后再清，取消就什么都别动
-                                                                                deleteTargets = selectedVideos
-                                                                            },
-                                                                        )
-                                                                        DropdownMenuItem(
-                                                                            text = { Text("重命名") },
-                                                                            enabled = !partialAccess && selectedVideos.size == 1,
-                                                                            onClick = {
-                                                                                selectionMenuOpen = false
-                                                                                renameTarget = selectedVideos.singleOrNull()
-                                                                            },
-                                                                        )
-                                                                        if (partialAccess) {
-                                                                            // 置灰之后总得有条出路：这一行本身可点，直接去授权。
-                                                                            HorizontalDivider()
-                                                                            DropdownMenuItem(
-                                                                                text = {
-                                                                                    Text(
-                                                                                        "当前只授权了部分视频，无法修改",
-                                                                                        style = MaterialTheme.typography.bodySmall,
-                                                                                    )
-                                                                                },
-                                                                                onClick = {
-                                                                                    selectionMenuOpen = false
-                                                                                    libraryCallbacks.onRequestPermission()
+                                                                    // 选择态**优先于**搜索态：底栏这时已被选择栏取代，顶栏若还渲染搜索框就是「一屏两套状态」，
+                                                                    // 而且选择态的「已选择 N」与退出 ✕ 会被搜索框顶掉、无处可退。
+                                                                    HomeTopBarMode.SELECTION -> {
+                                                                        // 选择态里排序/视图/搜索都无处生效（点一下会切选中态），顶栏只留「对这批选中项做的事」+ 出口。
+                                                                        // 收藏动作不退出选择态：用户可以接着点「开始」开对比（参考实现也是"多选态里加入收藏"）。
+                                                                        // 不可用时**只置灰不隐藏**（行内控件不得随值出现/消失，见 rules-ui）。
+                                                                        // 这里必须**自己按可用状态给灰度**：显式 tint 会盖掉 `IconButton` 的禁用内容色，
+                                                                        // 只写 `enabled = false` 而 tint 恒定的结果是「功能禁用了、外观没变」（真机 33 报的就是这个）。
+                                                                        val infoEnabled = selectedVideos.size == 1
+                                                                        IconButton(
+                                                                            onClick = { infoTarget = selectedVideos.singleOrNull() },
+                                                                            enabled = infoEnabled,
+                                                                        ) {
+                                                                            Icon(
+                                                                                Icons.Default.Info,
+                                                                                "视频信息",
+                                                                                tint = if (infoEnabled) {
+                                                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                                                } else {
+                                                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
                                                                                 },
                                                                             )
                                                                         }
+                                                                        // 反映状态并可反向取消：全已收藏 → 实心，再点 = 取消收藏；否则空心、点 = 加入。
+                                                                        // 两类动作**都退出选择态**（用户拍板：收藏完要把控件收起来）。
+                                                                        IconButton(onClick = {
+                                                                            val count = selectedVideos.size
+                                                                            if (allSelectedAreFavorited) {
+                                                                                favoriteCallbacks.onDelete(
+                                                                                    favorites.filter {
+                                                                                        it.kind == FavoriteKind.VIDEO &&
+                                                                                            it.targetKey in selectedVideos.map { v -> favoriteKeyOf(v) }
+                                                                                    }.map { it.id }.toSet(),
+                                                                                )
+                                                                            } else {
+                                                                                onFavoriteVideos(selectedVideos)
+                                                                            }
+                                                                            leaveSelection()
+                                                                            scope.launch {
+                                                                                snackbarHostState.showReplacing(
+                                                                                    if (allSelectedAreFavorited) "已取消收藏 $count 个视频" else "已收藏 $count 个视频",
+                                                                                )
+                                                                            }
+                                                                        }) {
+                                                                            Icon(
+                                                                                if (allSelectedAreFavorited) Icons.Default.Star else Icons.Default.StarBorder,
+                                                                                if (allSelectedAreFavorited) "取消收藏" else "收藏",
+                                                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                            )
+                                                                        }
+                                                                        // ⋮：对选中项的批量动作。 部分授权（只给了部分视频的读权限）时
+                                                                        // 两项都置灰——删/改名都会抛 SecurityException，而且用户看不到是哪条权限不够。
+                                                                        val partialAccess = library.partialAccess
+                                                                        Box {
+                                                                            IconButton(onClick = { selectionMenuOpen = true }) {
+                                                                                Icon(
+                                                                                    Icons.Default.MoreVert,
+                                                                                    "更多操作",
+                                                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                                )
+                                                                            }
+                                                                            // 走共用件（全项目唯一菜单外壳：圆角/宽度/贴边距统一）
+                                                                            AppDropdownMenu(
+                                                                                expanded = selectionMenuOpen,
+                                                                                onDismissRequest = { selectionMenuOpen = false },
+                                                                            ) {
+                                                                                DropdownMenuItem(
+                                                                                    text = { Text("删除 ${selectedVideos.size} 个项目") },
+                                                                                    enabled = !partialAccess,
+                                                                                    onClick = {
+                                                                                        selectionMenuOpen = false
+                                                                                        // 先走应用内的 M3 确认框（用户 2026-10-30 定）：
+                                                                                        // 选中态等确认之后再清，取消就什么都别动
+                                                                                        deleteTargets = selectedVideos
+                                                                                    },
+                                                                                )
+                                                                                DropdownMenuItem(
+                                                                                    text = { Text("重命名") },
+                                                                                    enabled = !partialAccess && selectedVideos.size == 1,
+                                                                                    onClick = {
+                                                                                        selectionMenuOpen = false
+                                                                                        renameTarget = selectedVideos.singleOrNull()
+                                                                                    },
+                                                                                )
+                                                                                if (partialAccess) {
+                                                                                    // 置灰之后总得有条出路：这一行本身可点，直接去授权。
+                                                                                    HorizontalDivider()
+                                                                                    DropdownMenuItem(
+                                                                                        text = {
+                                                                                            Text(
+                                                                                                "当前只授权了部分视频，无法修改",
+                                                                                                style = MaterialTheme.typography.bodySmall,
+                                                                                            )
+                                                                                        },
+                                                                                        onClick = {
+                                                                                            selectionMenuOpen = false
+                                                                                            libraryCallbacks.onRequestPermission()
+                                                                                        },
+                                                                                    )
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+
+                                                                    HomeTopBarMode.SEARCH -> IconButton(onClick = closeSearch) {
+                                                                        Icon(
+                                                                            Icons.Default.Close,
+                                                                            "退出搜索",
+                                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                        )
                                                                     }
                                                                 }
                                                             }
-
-                                                            HomeTopBarMode.SEARCH -> IconButton(onClick = closeSearch) {
-                                                                Icon(
-                                                                    Icons.Default.Close,
-                                                                    "退出搜索",
-                                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                )
-                                                            }
-                                                        }
-                                                        }
                                                         }
                                                     },
                                                 )
@@ -1268,125 +1260,127 @@ fun HomeScreen(
             // 自己的包裹盒里对齐」= 失效，于是被根 Box 放到左上（真机截图：底栏压到顶栏上）。
             // 对齐必须挂在 **Crossfade 本身**（它才是根 Box 的直接子节点）。
             DockLayer(blocked = dockBlocked, progress = dockProgress) {
-            // 同上：切选中态直接换，不做交叠（交叠会让胶囊投影从 0 涨上来 = 闪一下）
-            Box(modifier = dockModifier) {
-            // 壳不动、只换内容（用户 2026-11-15）：玻璃档的导航栏与选择栏**本来共用同一个外壳**
-            // （`GlassCapsuleBar`：64dp 胶囊 + 采样模糊）。以前两个分支各 new 一次，切选中态时外壳节点
-            // 被销毁重建 —— 投影与材质只能靠「不做交叠」藏拙。提到外面以后外壳是同一个节点，
-            // 换的只是里面那一行，于是可以给它一次短促的淡 + 4dp 上移，而不是瞬切。
-            // MD3 停靠档不在此列：那边是 `NavigationBar` 与胶囊 `Surface` 两种外壳（见 `dockedBarSlot`）。
-            val pillCount = HomeTab.entries.size + 1   // 3 个 tab + 设置
-            // 药丸位置 = 当前目的地。`destination` 与底栏项**同序**（3 个 tab 按枚举序 + 设置末位），
-            // 所以换 tab 与开设置走的是同一条推导 —— 不会再出现"药丸在设置那项、亮的却是 tab"。
-            val pillTarget = destination.ordinal.toFloat()
-            val pillIndex = remember { Animatable(pillTarget) }
-            val pillScope = rememberCoroutineScope()
-            val pillReducedMotion = rememberReducedMotion()
-            LaunchedEffect(pillTarget) {
-                settleBarPill(pillIndex, pillTarget, pillReducedMotion)
-            }
-            // 底栏换内容的两段时钟：旧内容先退 80ms、新内容再进 80ms（不重叠）。
-            // 重叠时四个 tab 标签与视频 chip 会在同一个 64dp 里同时在场 → 「标题闪一下」。
-            val barSwap = rememberBarContentSwap()
-            // 药丸的显隐跟**它自己那一行**的时钟：退的时候与 tab 行同拍退（不带 delay），
-            // 进的时候等 tab 行开始进场再进（`inFade` 自带 delay）。以前靠宽度归零隐去药丸，
-            // 节点会随状态进出组合 → 退出选择态时一块 `secondaryContainer` 色的圆角块会在
-            // 淡入中的 tab 标签底下瞬现（用户 2026-11-17 报「标题还是会闪一下」）。
-            val pillAlpha by animateFloatAsState(
-                targetValue = if (selecting) 0f else 1f,
-                animationSpec = if (selecting) barSwap.outFade else barSwap.inFade,
-                label = "barPillAlpha",
-            )
-            GlassCapsuleBar(
-                style = bottomBarStyle,
-                backdrop = barBackdrop,
-                pillFraction = { (pillIndex.value + 0.5f) / pillCount },
-                // 选择态没有「当前目的地」：不画药丸。宽度恒为 1/项数（几何不跳），
-                // 显隐只走 `pillAlpha` —— 宽度归零会让节点离场，正是「闪一下」的成因。
-                pillWidthFraction = 1f / pillCount,
-                pillAlpha = pillAlpha,
-                // 拖动切 tab 只在浏览态接管：选择态里横拖是要滚已选胶囊的（内容里有横滑）。
-                modifier = Modifier.pointerInput(pillCount, selecting) {
-                    if (!selecting) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                val landed = pillIndex.value.roundToInt().coerceIn(0, pillCount - 1)
-                                pillScope.launch { settleBarPill(pillIndex, landed.toFloat(), pillReducedMotion) }
-                                // 落到第 4 项 = 设置；已在设置页时再落到它 = 回原 tab（与点击同一条路）
-                                if (landed == HomeTab.entries.size) {
-                                    if (!settingsOpen) openSettings()
-                                } else HomeTab.entries.getOrNull(landed)?.let(switchTab)
+                // 同上：切选中态直接换，不做交叠（交叠会让胶囊投影从 0 涨上来 = 闪一下）
+                Box(modifier = dockModifier) {
+                    // 壳不动、只换内容（用户 2026-11-15）：玻璃档的导航栏与选择栏**本来共用同一个外壳**
+                    // （`GlassCapsuleBar`：64dp 胶囊 + 采样模糊）。以前两个分支各 new 一次，切选中态时外壳节点
+                    // 被销毁重建 —— 投影与材质只能靠「不做交叠」藏拙。提到外面以后外壳是同一个节点，
+                    // 换的只是里面那一行，于是可以给它一次短促的淡 + 4dp 上移，而不是瞬切。
+                    // MD3 停靠档不在此列：那边是 `NavigationBar` 与胶囊 `Surface` 两种外壳（见 `dockedBarSlot`）。
+                    val pillCount = HomeTab.entries.size + 1 // 3 个 tab + 设置
+                    // 药丸位置 = 当前目的地。`destination` 与底栏项**同序**（3 个 tab 按枚举序 + 设置末位），
+                    // 所以换 tab 与开设置走的是同一条推导 —— 不会再出现"药丸在设置那项、亮的却是 tab"。
+                    val pillTarget = destination.ordinal.toFloat()
+                    val pillIndex = remember { Animatable(pillTarget) }
+                    val pillScope = rememberCoroutineScope()
+                    val pillReducedMotion = rememberReducedMotion()
+                    LaunchedEffect(pillTarget) {
+                        settleBarPill(pillIndex, pillTarget, pillReducedMotion)
+                    }
+                    // 底栏换内容的两段时钟：旧内容先退 80ms、新内容再进 80ms（不重叠）。
+                    // 重叠时四个 tab 标签与视频 chip 会在同一个 64dp 里同时在场 → 「标题闪一下」。
+                    val barSwap = rememberBarContentSwap()
+                    // 药丸的显隐跟**它自己那一行**的时钟：退的时候与 tab 行同拍退（不带 delay），
+                    // 进的时候等 tab 行开始进场再进（`inFade` 自带 delay）。以前靠宽度归零隐去药丸，
+                    // 节点会随状态进出组合 → 退出选择态时一块 `secondaryContainer` 色的圆角块会在
+                    // 淡入中的 tab 标签底下瞬现（用户 2026-11-17 报「标题还是会闪一下」）。
+                    val pillAlpha by animateFloatAsState(
+                        targetValue = if (selecting) 0f else 1f,
+                        animationSpec = if (selecting) barSwap.outFade else barSwap.inFade,
+                        label = "barPillAlpha",
+                    )
+                    GlassCapsuleBar(
+                        style = bottomBarStyle,
+                        backdrop = barBackdrop,
+                        pillFraction = { (pillIndex.value + 0.5f) / pillCount },
+                        // 选择态没有「当前目的地」：不画药丸。宽度恒为 1/项数（几何不跳），
+                        // 显隐只走 `pillAlpha` —— 宽度归零会让节点离场，正是「闪一下」的成因。
+                        pillWidthFraction = 1f / pillCount,
+                        pillAlpha = pillAlpha,
+                        // 拖动切 tab 只在浏览态接管：选择态里横拖是要滚已选胶囊的（内容里有横滑）。
+                        modifier = Modifier.pointerInput(pillCount, selecting) {
+                            if (!selecting) {
+                                detectHorizontalDragGestures(
+                                    onDragEnd = {
+                                        val landed = pillIndex.value.roundToInt().coerceIn(0, pillCount - 1)
+                                        pillScope.launch { settleBarPill(pillIndex, landed.toFloat(), pillReducedMotion) }
+                                        // 落到第 4 项 = 设置；已在设置页时再落到它 = 回原 tab（与点击同一条路）
+                                        if (landed == HomeTab.entries.size) {
+                                            if (!settingsOpen) openSettings()
+                                        } else {
+                                            HomeTab.entries.getOrNull(landed)?.let(switchTab)
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        pillScope.launch { settleBarPill(pillIndex, pillTarget, pillReducedMotion) }
+                                    },
+                                ) { _, dragAmount ->
+                                    val itemPx = size.width.toFloat() / pillCount
+                                    if (itemPx > 0f) {
+                                        pillScope.launch {
+                                            pillIndex.snapTo(
+                                                (pillIndex.value + dragAmount / itemPx)
+                                                    .coerceIn(0f, pillCount - 1f),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        // 内容边距 6dp：64dp 里给文字与图标留 6+6，胶囊圆角是 50%，
+                        // 再大就会把「历史」这类三字标签挤到药丸边上
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    ) {
+                        AnimatedContent(
+                            targetState = selecting,
+                            // 只淡不位移（用户 2026-11-17 第 4 次报「选择态底栏标题闪一下」）：
+                            // 两段串行已保证不叠字，残留的是 slideInVertically 让新标题在头 80ms 逐帧上移约 3~4dp，
+                            // 人眼把「凭空刚出现」的文字的任何位移读成抖一下。按 Motion.kt「同级切换只淡不位移」政策去掉纵向位移。
+                            transitionSpec = {
+                                fadeIn(barSwap.inFade).togetherWith(fadeOut(barSwap.outFade))
                             },
-                            onDragCancel = {
-                                pillScope.launch { settleBarPill(pillIndex, pillTarget, pillReducedMotion) }
-                            },
-                        ) { _, dragAmount ->
-                            val itemPx = size.width.toFloat() / pillCount
-                            if (itemPx > 0f) {
-                                pillScope.launch {
-                                    pillIndex.snapTo(
-                                        (pillIndex.value + dragAmount / itemPx)
-                                            .coerceIn(0f, pillCount - 1f),
+                            modifier = Modifier.fillMaxSize(),
+                            label = "barContentSwitch",
+                        ) { inSelection ->
+                            Row(
+                                Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                            ) {
+                                if (inSelection) {
+                                    SelectionDockContent(
+                                        selected = selectedVideos,
+                                        onRemove = toggleSelection,
+                                        onStart = { onStartComparison(selectedVideos) },
+                                    )
+                                } else {
+                                    HomeTab.entries.forEach { tab ->
+                                        CapsuleBarItem(
+                                            showOwnPill = false,
+                                            icon = tab.icon,
+                                            label = tab.bottomBarLabel,
+                                            // 选中态与药丸**同一个真源**（`destination`）：设置开着时 tab 一律不选中
+                                            selected = destination.tab == tab,
+                                            onClick = { switchTab(tab) },
+                                            slideFrom = barSlideDirection,
+                                        )
+                                    }
+                                    // 与停靠档同一个第 4 项：设置是目的地，所以也吃选中态
+                                    CapsuleBarItem(
+                                        showOwnPill = false,
+                                        icon = Icons.Default.Settings,
+                                        label = "设置",
+                                        selected = destination == HomeDestination.SETTINGS,
+                                        onClick = {
+                                            // 再点一次 = 回到进来时那一项（与返回键同一条路）
+                                            if (!settingsOpen) openSettings()
+                                        },
                                     )
                                 }
                             }
                         }
                     }
-                },
-                // 内容边距 6dp：64dp 里给文字与图标留 6+6，胶囊圆角是 50%，
-                // 再大就会把「历史」这类三字标签挤到药丸边上
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-            ) {
-                AnimatedContent(
-                    targetState = selecting,
-                    // 只淡不位移（用户 2026-11-17 第 4 次报「选择态底栏标题闪一下」）：
-                    // 两段串行已保证不叠字，残留的是 slideInVertically 让新标题在头 80ms 逐帧上移约 3~4dp，
-                    // 人眼把「凭空刚出现」的文字的任何位移读成抖一下。按 Motion.kt「同级切换只淡不位移」政策去掉纵向位移。
-                    transitionSpec = {
-                        fadeIn(barSwap.inFade).togetherWith(fadeOut(barSwap.outFade))
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    label = "barContentSwitch",
-                ) { inSelection ->
-                    Row(
-                        Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                    ) {
-                        if (inSelection) {
-                            SelectionDockContent(
-                                selected = selectedVideos,
-                                onRemove = toggleSelection,
-                                onStart = { onStartComparison(selectedVideos) },
-                            )
-                        } else {
-                            HomeTab.entries.forEach { tab ->
-                                CapsuleBarItem(
-                                    showOwnPill = false,
-                                    icon = tab.icon,
-                                    label = tab.bottomBarLabel,
-                                    // 选中态与药丸**同一个真源**（`destination`）：设置开着时 tab 一律不选中
-                                    selected = destination.tab == tab,
-                                    onClick = { switchTab(tab) },
-                                    slideFrom = barSlideDirection,
-                                )
-                            }
-                            // 与停靠档同一个第 4 项：设置是目的地，所以也吃选中态
-                            CapsuleBarItem(
-                                showOwnPill = false,
-                                icon = Icons.Default.Settings,
-                                label = "设置",
-                                selected = destination == HomeDestination.SETTINGS,
-                                onClick = {
-                                    // 再点一次 = 回到进来时那一项（与返回键同一条路）
-                                    if (!settingsOpen) openSettings()
-                                },
-                            )
-                        }
-                    }
                 }
-            }
-            }
             }
         }
 
@@ -1515,7 +1509,9 @@ private fun HomeTopBar(
  * 所以 `tab` 是"这一项对应哪一页 tab 内容"，不是"底栏第几项"（顺序由 ordinal 决定）。
  */
 
-private enum class HomeDestination(val tab: HomeTab?) {
+private enum class HomeDestination(
+    val tab: HomeTab?
+) {
     VIDEOS(HomeTab.VIDEOS),
     RECENT(HomeTab.RECENT),
     FAVORITES(HomeTab.FAVORITES),
@@ -1754,7 +1750,6 @@ private fun RowScope.CapsuleBarItem(
     }
 }
 
-
 /**
  * 「历史播放」页（原「项目库」首页）。
  *
@@ -1851,7 +1846,7 @@ private fun SessionsStrip(
     onGoToLibrary: () -> Unit,
 ) {
     // 空表**不提前返回**：没有「全部」入口的话，会话空态提示就永远到不了
-    //（门 emptySessionSectionDrawsItsOwnHint 走的就是「点全部 → 看到还没有对比会话」这条路）。
+    // （门 emptySessionSectionDrawsItsOwnHint 走的就是「点全部 → 看到还没有对比会话」这条路）。
     // 顶部固定块自己让出玻璃条高度：它不在列表里，不会从页头底下穿过去。
     Column(Modifier.padding(top = LocalTopBarInset.current)) {
         Row(
@@ -1867,7 +1862,7 @@ private fun SessionsStrip(
                 modifier = Modifier.weight(1f),
             )
             // 「全部」从卡片挪到这里：横条上两张卡就占满一屏宽，卡片式入口会被挤到屏外看不见
-            //（真机图）；文字链接永远可见，空表时也在（会话空态才有入口可到）。
+            // （真机图）；文字链接永远可见，空表时也在（会话空态才有入口可到）。
             TextButton(onClick = onOpenAll) { Text("全部") }
         }
         // 空表时这一段原来是**什么都不画**：只剩「对比会话 / 全部」两个标题，下面直接接
@@ -1926,20 +1921,20 @@ private fun SessionCard(session: ComparisonSession, onClick: () -> Unit) {
                 .clip(MaterialTheme.shapes.medium)
                 .indication(pressInteraction, ripple()),
         )
-            Text(
-                session.name,
-                style = com.paneplay.ui.theme.ListRowTitleTextStyle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                // 时间口径与播放记录**同一套**（用户要求）：上来就写年月日读不出「多久以前」
-                "${session.activeVideoCount} 路 · ${relativePlayedAt(System.currentTimeMillis(), session.updatedAtMs)}",
-                style = com.paneplay.ui.theme.ListRowSubtitleTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Text(
+            session.name,
+            style = com.paneplay.ui.theme.ListRowTitleTextStyle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            // 时间口径与播放记录**同一套**（用户要求）：上来就写年月日读不出「多久以前」
+            "${session.activeVideoCount} 路 · ${relativePlayedAt(System.currentTimeMillis(), session.updatedAtMs)}",
+            style = com.paneplay.ui.theme.ListRowSubtitleTextStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -2083,71 +2078,71 @@ private fun ProjectRow(
     var renameVisible by remember { mutableStateOf(false) }
     var name by remember(session.id, session.name) { mutableStateOf(session.name) }
     Column(
-            // 长按不再兼开菜单（用户 2026-10-31：按长不保留）——行尾 ⋮ 是唯一入口，
-            // 与视频库/历史/收藏三页同一个手势，整行点击仍然直接打开会话
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onOpen),
+        // 长按不再兼开菜单（用户 2026-10-31：按长不保留）——行尾 ⋮ 是唯一入口，
+        // 与视频库/历史/收藏三页同一个手势，整行点击仍然直接打开会话
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onOpen),
+    ) {
+        Row(
+            // 横向留白**只由滚动区的 libraryContentPadding(16dp) 提供**：行内再加一层就会
+            // 变成 28dp，比同页顶栏标题多缩 12dp（用户 2026-10-31：列表和标题不在一条线上）
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                // 横向留白**只由滚动区的 libraryContentPadding(16dp) 提供**：行内再加一层就会
-                // 变成 28dp，比同页顶栏标题多缩 12dp（用户 2026-10-31：列表和标题不在一条线上）
-                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // 缩略图尺寸与收藏页/视频页同一份真源（用户要求对齐）
-                val (sessionThumbWidth, sessionThumbHeight) = rememberThumbnailSize()
-                ProjectThumbnail(session, Modifier.size(sessionThumbWidth, sessionThumbHeight))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        session.name,
-                        // 行内强调位用 titleSmall（14sp/Medium），不给正文打 Bold
-                        style = com.paneplay.ui.theme.ListRowTitleTextStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        // 「路数」= **活跃路数**（总槽数减已删除槽）：删除不压缩 videoUris，
-                        // 直接显示 videoUris.size 会让删掉一路后项目页路数不变（用户报障）。
-                        // 隐藏是临时态、不入档，故不计入。
-                        "${session.activeVideoCount} 路 · ${session.markers.size} 个标记 · ${relativePlayedAt(System.currentTimeMillis(), session.updatedAtMs)}",
-                        style = com.paneplay.ui.theme.ListRowSubtitleTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            // 缩略图尺寸与收藏页/视频页同一份真源（用户要求对齐）
+            val (sessionThumbWidth, sessionThumbHeight) = rememberThumbnailSize()
+            ProjectThumbnail(session, Modifier.size(sessionThumbWidth, sessionThumbHeight))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    session.name,
+                    // 行内强调位用 titleSmall（14sp/Medium），不给正文打 Bold
+                    style = com.paneplay.ui.theme.ListRowTitleTextStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    // 「路数」= **活跃路数**（总槽数减已删除槽）：删除不压缩 videoUris，
+                    // 直接显示 videoUris.size 会让删掉一路后项目页路数不变（用户报障）。
+                    // 隐藏是临时态、不入档，故不计入。
+                    "${session.activeVideoCount} 路 · ${session.markers.size} 个标记 · ${relativePlayedAt(System.currentTimeMillis(), session.updatedAtMs)}",
+                    style = com.paneplay.ui.theme.ListRowSubtitleTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            // 行尾 ⋮：原来这里是一枚纯装饰的 ▶（点了没反应，重命名/删除只能靠长按开弹层）。
+            // 现在与其它三个列表页同一入口：点开共用下拉菜单，整行点击仍是打开会话。
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        Icons.Default.MoreVert,
+                        "更多操作",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                // 行尾 ⋮：原来这里是一枚纯装饰的 ▶（点了没反应，重命名/删除只能靠长按开弹层）。
-                // 现在与其它三个列表页同一入口：点开共用下拉菜单，整行点击仍是打开会话。
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            Icons.Default.MoreVert,
-                            "更多操作",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(
-                            text = { Text("重命名") },
-                            onClick = {
-                                menuExpanded = false
-                                renameVisible = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("删除") },
-                            onClick = {
-                                menuExpanded = false
-                                onRequestDelete()
-                            },
-                        )
-                    }
+                AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("重命名") },
+                        onClick = {
+                            menuExpanded = false
+                            renameVisible = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("删除") },
+                        onClick = {
+                            menuExpanded = false
+                            onRequestDelete()
+                        },
+                    )
                 }
             }
         }
+    }
     if (renameVisible) {
         AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             onDismissRequest = { renameVisible = false },
             title = { Text("重命名会话") },
             text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
@@ -2219,6 +2214,7 @@ private enum class HomeTopBarMode { SELECTION, SEARCH, NORMAL }
  * 为什么不是 `mutableStateOf`：它只在 [HomeScreen] 的 `transitionSpec`（非 @Composable、
  * 在组合之外执行）里读写，用 State 会在组合期写状态；用普通字段既无副作用也不会引发重组。
  */
+
 /**
  * 页头内容（标题 / 动作组 / 退出键 / 底板）共用的淡入淡出时长。
  *

@@ -1,54 +1,56 @@
 package com.paneplay.feature.home
 
-import androidx.compose.ui.test.printToString
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import com.paneplay.media.VideoTrackInfo
-import com.paneplay.ui.videoinfo.channelLabel
-import com.paneplay.ui.videoinfo.VideoInfoSheetContent
-import com.paneplay.ui.videoinfo.VideoInfoState
-import com.paneplay.ui.videoinfo.averageBitrateText
-import com.paneplay.ui.videoinfo.bitrateText
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import com.paneplay.feature.home.HomeNotices
+import com.paneplay.feature.home.HomeSessionActions
+import com.paneplay.feature.home.HomeShellInputs
+import com.paneplay.feature.home.HomeTopBarGlass
+import com.paneplay.feature.home.lastPlayedUri
+import com.paneplay.media.VideoTrackInfo
 import com.paneplay.media.library.LibraryVideo
-import com.paneplay.media.library.VideoSortField
 import com.paneplay.media.library.VideoSort
+import com.paneplay.media.library.VideoSortField
 import com.paneplay.session.ComparisonSession
 import com.paneplay.session.FavoriteItem
 import com.paneplay.session.FavoriteKind
 import com.paneplay.session.RecentVideo
 import com.paneplay.session.SessionDeleteNotice
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import com.paneplay.ui.glass.BottomBarStyle
-import com.paneplay.feature.home.lastPlayedUri
+import com.paneplay.ui.glass.ToolbarGlassMode
 import com.paneplay.ui.theme.PanePlayTheme
-import java.util.concurrent.atomic.AtomicInteger
+import com.paneplay.ui.videoinfo.VideoInfoSheetContent
+import com.paneplay.ui.videoinfo.VideoInfoState
+import com.paneplay.ui.videoinfo.averageBitrateText
+import com.paneplay.ui.videoinfo.bitrateText
+import com.paneplay.ui.videoinfo.channelLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -58,11 +60,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.paneplay.ui.glass.ToolbarGlassMode
-import com.paneplay.feature.home.HomeShellInputs
-import com.paneplay.feature.home.HomeTopBarGlass
-import com.paneplay.feature.home.HomeNotices
-import com.paneplay.feature.home.HomeSessionActions
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 首页外壳的行为门：装真 `HomeScreen`，量用户能看到、能点的东西。
@@ -77,7 +75,6 @@ import com.paneplay.feature.home.HomeSessionActions
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w390dp-h844dp-xhdpi")
 class HomeShellTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -410,7 +407,6 @@ class HomeShellTest {
             PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
-
                         shell = HomeShellInputs(
                             settingsOpen = settingsOpen,
                             onOpenSettings = {},
@@ -904,7 +900,6 @@ class HomeShellTest {
         assertEquals("不命中的文件夹必须被筛掉", 0, visibleTextCount("Download"))
     }
 
-
     // ── 搜索态与选择态共存：优先级 ────────────────────────────────────────────
 
     // ── 历史播放页：两个子列表 + 胶囊切换 ─────────────────────────────────────
@@ -919,7 +914,8 @@ class HomeShellTest {
      *
      * 判据用「另一栏的内容不可见」而不是只断言当前栏可见：改回共存时前者才会红。
      */
-            /**
+
+    /**
      * 空表时**必须自己画空态**。
      *
      * 旧横滚条是「空表什么都不画」，那时它只是会话列表上方的一截；两栏并列之后，什么都不画
@@ -1316,8 +1312,9 @@ class HomeShellTest {
     // ── ⑦ 历史播放（第二半）：段切换器 ──────────────────────────────────────
 
     /** 段切换器必须**居中**（真机要求：原来是左对齐裸排胶囊）。量几何，不看代码。 */
-            /** 列表向下滚时切换器收起（滑出视野）；这是"滑动时会收起"的机器判据。 */
-            /**
+    /** 列表向下滚时切换器收起（滑出视野）；这是"滑动时会收起"的机器判据。 */
+
+    /**
      * 「上次播放的那一条」必须是**时间戳最大的**，不是列表第一行。
      *
      * 夹具刻意把最新的放在**最后一位**：写成 `videos.first()` 的实现会在这里失败，
@@ -1341,5 +1338,4 @@ class HomeShellTest {
         assertEquals("顺序不影响结果", newest.uri, lastPlayedUri(listOf(older, middle, newest)))
         assertNull("没有记录时不给高亮", lastPlayedUri(emptyList()))
     }
-
 }

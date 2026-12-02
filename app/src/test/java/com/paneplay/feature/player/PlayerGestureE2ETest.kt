@@ -12,7 +12,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import com.paneplay.playback.GestureSettings
-import com.paneplay.ui.gesture.VideoZoomPolicy
 import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,7 +35,6 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w390dp-h844dp-xhdpi")
 class PlayerGestureE2ETest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -117,6 +115,7 @@ class PlayerGestureE2ETest {
      * （真机第 11/13 条报障「缩放时灵时不灵、放大后单指平移纹丝不动、双击复位却正常」）。
      * 只从「两指同时落下」开始的捏合在两种实现下都会绿，判不出差异，故必须复现这个顺序。
      */
+
     /**
      * 两指捏合，且**先让单指动过 slop 再落第二指** —— 这个顺序正是旧实现失效的那一态。
      *

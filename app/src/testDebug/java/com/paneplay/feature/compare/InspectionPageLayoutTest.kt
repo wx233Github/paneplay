@@ -4,26 +4,23 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.net.Uri
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.ScrollState
-import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
-import androidx.compose.ui.test.down
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -35,10 +32,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
-import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.test.moveTo
-import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -47,8 +42,6 @@ import com.paneplay.media.VideoMetadata
 import com.paneplay.playback.SourceRole
 import com.paneplay.session.ObservationMarker
 import com.paneplay.ui.theme.PanePlayTheme
-import java.lang.reflect.Proxy
-import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -58,6 +51,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.reflect.Proxy
+import kotlin.math.abs
 
 /**
  * 检查页冻结帧对比的**排列与帧盒几何门**（2026-10-01 起）。
@@ -270,8 +265,10 @@ class InspectionPageLayoutTest {
         // 帧盒比例由 `aspectRatio(内容画幅)` 结构保证，并由像素门
         // `clampedSideBySideShrinksWholeLayerInsteadOfReshapingFrames` / `clampedStackedPairShrinksBothFramesTogether`
         // 守着「整层等比缩小、两帧同缩」。这里只锁真正能读到的：两帧同尺度、并排。
-        assertTrue("左右排列两帧必须同尺度（同宽同高）",
-            abs(reference.width - target.width) < 2f && abs(reference.height - target.height) < 2f)
+        assertTrue(
+            "左右排列两帧必须同尺度（同宽同高）",
+            abs(reference.width - target.width) < 2f && abs(reference.height - target.height) < 2f
+        )
     }
 
     @Test
@@ -491,23 +488,23 @@ class InspectionPageLayoutTest {
         listOf("并排", "闪烁", "叠加", "差异", "热力").forEach { label ->
             val bounds = composeRule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
             assertTrue(
-                "${percent}% 字阶下「$label」必须仍在屏内：$bounds",
+                "$percent% 字阶下「$label」必须仍在屏内：$bounds",
                 bounds.left >= -1f && bounds.right <= root.right + 1f,
             )
         }
         assertTrue(
-            "${percent}% 字阶下托盘「排列」行仍要在（并排模式的可选项）",
+            "$percent% 字阶下托盘「排列」行仍要在（并排模式的可选项）",
             composeRule.onAllNodesWithText("排列").fetchSemanticsNodes().isNotEmpty(),
         )
         assertTrue(
-            "${percent}% 字阶下三个方向选项仍要在",
+            "$percent% 字阶下三个方向选项仍要在",
             composeRule.onAllNodesWithText("自动").fetchSemanticsNodes().isNotEmpty(),
         )
         // 整页滚动后主按钮在内容末尾：先滚到它（`performScrollTo` 对已可见的节点是空操作），
         // 再判「滚到底时它整条在屏内」——这同时证明大字阶下它仍然够得着。
         val save = composeRule.onNodeWithText("保存观察").performScrollTo().fetchSemanticsNode().boundsInRoot
         assertTrue(
-            "${percent}% 字阶下主按钮必须能滚到并且整条在屏内：$save",
+            "$percent% 字阶下主按钮必须能滚到并且整条在屏内：$save",
             save.top >= -1f && save.bottom <= root.bottom + 1f,
         )
     }
@@ -669,6 +666,7 @@ class InspectionPageLayoutTest {
         renderPage(PairOrientation.AUTO)
 
         fun centerY(bounds: Rect) = bounds.top + bounds.height / 2f
+
         fun assertSameRow(label: String, control: String) {
             val labelBounds = composeRule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
             val controlBounds = composeRule.onNodeWithText(control).fetchSemanticsNode().boundsInRoot

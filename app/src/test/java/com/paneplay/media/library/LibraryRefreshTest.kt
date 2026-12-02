@@ -13,7 +13,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LibraryRefreshTest {
-
     private fun video(id: Long, name: String = "v$id") = LibraryVideo(
         id = id,
         uri = Uri.parse("content://media/external/video/media/$id"),

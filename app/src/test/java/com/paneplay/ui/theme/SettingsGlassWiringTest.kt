@@ -1,10 +1,10 @@
 package com.paneplay.ui.theme
 
-import java.io.File
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 「玻璃质感」总档的接线门（用户 2026-11-11：四处三选一收成一个总档 + 一个按位置覆盖）。
@@ -14,7 +14,6 @@ import com.paneplay.hasSnippet
  * 这几种都编译得过、也都能点，只有把「四处都写、五个键都落盘」写成判据才分得出两态。
  */
 class SettingsGlassWiringTest {
-
     private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
     private val settings = File("src/main/java/com/paneplay/ui/theme/SettingsDialog.kt").readText()
     private val home = File("src/main/java/com/paneplay/feature/home/HomeScreen.kt").readText()
@@ -55,8 +54,8 @@ class SettingsGlassWiringTest {
         assertTrue(
             "段数要随覆盖开关变化",
             settings.hasSnippet("val overrideRows = if (glassOverrideEnabled) 4 else 0") &&
-            settings.hasSnippet("val topBarRows = 1") &&
-            settings.hasSnippet("val interfaceSegmentCount = 3 + overrideRows + topBarRows"),
+                settings.hasSnippet("val topBarRows = 1") &&
+                settings.hasSnippet("val interfaceSegmentCount = 3 + overrideRows + topBarRows"),
         )
     }
 

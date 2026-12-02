@@ -13,7 +13,6 @@ import org.junit.Test
  * 编译不会报错（都是 `if` 比较、没有穷尽 `when`），所以只能靠门。
  */
 class AppDestinationTest {
-
     @Test
     fun onlyCompareAndInspectAreTheCompareWorkbench() {
         assertTrue("工作区属于比较工作台", AppDestination.COMPARE.isCompareWorkbench)

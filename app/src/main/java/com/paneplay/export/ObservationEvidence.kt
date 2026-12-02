@@ -10,7 +10,7 @@ object ObservationEvidenceMetadata {
      * [width]/[height] 取配对帧（= 合成时的帧尺寸），不是被降采样后的导出图尺寸。
      */
     fun resampleLine(resampleNote: String?, width: Int, height: Int): String =
-        resampleNote ?: "两帧同为 ${width}×${height}，未缩放"
+        resampleNote ?: "两帧同为 $width×$height，未缩放"
 
     /**
      * 证据头部。原 `roiLabel` 参数与 `ROI：` 行已删（2026-10-01）：ROI 框选入口随检查页收窄移除，

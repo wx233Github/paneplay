@@ -7,7 +7,10 @@ package com.paneplay.media.library
  * 「内容是否真变了（顺序无关）」与「哪几行是新增的」。收在这里一份，两边都调它，
  * 免得将来改判据时只改了一处、两条刷新口径漂移。纯函数，可 JVM 单测。
  */
-internal data class LibraryRefreshDiff(val changed: Boolean, val added: Set<String>)
+internal data class LibraryRefreshDiff(
+    val changed: Boolean,
+    val added: Set<String>
+)
 
 internal fun diffLibraryRows(
     previous: List<LibraryVideo>,
@@ -23,7 +26,9 @@ internal sealed interface LibraryRefreshPlan {
     data object Full : LibraryRefreshPlan
 
     /** 按 `_ID` 增量重查这几条。 */
-    data class Incremental(val ids: Set<Long>) : LibraryRefreshPlan
+    data class Incremental(
+        val ids: Set<Long>
+    ) : LibraryRefreshPlan
 }
 
 internal fun planLibraryRefresh(full: Boolean, ids: Set<Long>): LibraryRefreshPlan =

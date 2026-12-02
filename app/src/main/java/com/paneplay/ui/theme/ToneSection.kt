@@ -1,6 +1,5 @@
 package com.paneplay.ui.theme
 
-import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,9 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import android.graphics.Color as AndroidColor
 
 /**
  * 「色调」段：固定色调网格（4 列 × 2 行）+ 一行默认收起的「自定义色调」。
@@ -338,6 +338,7 @@ private fun ToneSlider(
         val f = fraction.coerceIn(0f, 1f)
         return range.start + (range.endInclusive - range.start) * f
     }
+
     fun valueToFraction(v: Float): Float {
         val span = range.endInclusive - range.start
         return if (span <= 0f) 0f else ((v - range.start) / span).coerceIn(0f, 1f)

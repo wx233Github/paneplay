@@ -1,9 +1,9 @@
 package com.paneplay.feature.compare
 
-import java.io.File
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 手势设置透传门（源码级）：**传递路径上任何一层都不得给 `gestures` 默认值**。
@@ -70,6 +70,7 @@ class GesturePlumbingTest {
      * 它**管不了**「有人把默认值加回来」：那一手让编译期兜底重新失效，由
      * [perVideoControlsFieldsHaveNoDefault] 单独把守。
      */
+
     /**
      * 缩放态手势分派（源码级，2026-10-02 拍板「触发双指缩放后禁用其他手势、双击为清除缩放」）。
      *

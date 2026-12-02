@@ -111,7 +111,6 @@ class PlaybackCoordinatorTest {
         assertFalse(coordinator.isSourceDetached("video-0"))
     }
 
-
     @Test
     fun globalSeekSkipsDetachedSource() {
         val detached = FakePlayer("video-0", 10_000L, positionMs = 3_000L)
@@ -885,7 +884,9 @@ class PlaybackCoordinatorTest {
         }
 
         override fun play() { isPlaying = true }
+
         override fun pause() { isPlaying = false }
+
         override fun setAudioRenderingEnabled(enabled: Boolean) = Unit
 
         /** 由断言驱动的一拍推进（模拟播放器后台线程完成重缓冲）。 */
@@ -1179,6 +1180,7 @@ class PlaybackCoordinatorTest {
             isPlayRequested = false
         }
     }
+
     /**
      * 降级路不再被漂移纠偏拽回去（2026-09-12）。
      *
@@ -1295,5 +1297,4 @@ class PlaybackCoordinatorTest {
 
         assertTrue("显式 seek 后应恢复纠偏", driftCycle(coordinator, player, 53_000L, 25_100L))
     }
-
 }

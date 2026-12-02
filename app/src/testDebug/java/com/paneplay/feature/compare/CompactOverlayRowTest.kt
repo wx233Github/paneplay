@@ -15,7 +15,6 @@ import com.paneplay.media.VideoMetadata
 import com.paneplay.playback.GestureSettings
 import com.paneplay.playback.SourceRole
 import com.paneplay.ui.theme.PanePlayTheme
-import java.lang.reflect.Proxy
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -23,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.reflect.Proxy
 
 /**
  * 切片/整帧路径的**标识分档**门（用户 2026-10-04 拍板）：
@@ -43,7 +43,6 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w390dp-h844dp-xhdpi")
 @UnstableApi
 class CompactOverlayRowTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 

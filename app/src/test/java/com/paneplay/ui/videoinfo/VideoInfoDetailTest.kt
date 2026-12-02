@@ -1,10 +1,10 @@
 package com.paneplay.ui.videoinfo
 
+import com.paneplay.hasSnippet
 import com.paneplay.media.VideoTrackInfo
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
 
 /**
  * 视频信息面板与「更多信息」独立页的门（2026-10：短的并排、长的整行 + 右上角入口 + 复制键）。
@@ -14,7 +14,6 @@ import com.paneplay.hasSnippet
  * - 源码段判两件编译器管不到的事：长值要独占整行、独立页的入口与复制键真的接上了。
  */
 class VideoInfoDetailTest {
-
     private val fileRows = listOf(
         "文件名" to "第六集.mp4",
         "位置" to "/storage/emulated/0/Download/Nagram/第六集.mp4",

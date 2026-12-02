@@ -1,10 +1,10 @@
 package com.paneplay.feature.compare
 
-import java.io.File
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 区间录制接线的源码门。
@@ -21,7 +21,6 @@ import com.paneplay.hasSnippet
  * 它们会切到文件尾——门还在跑、还在绿，但已经什么都不测了。本门替它们守着这个前提。
  */
 class LoopRecordingWiringTest {
-
     private val screen =
         File("src/main/java/com/paneplay/feature/compare/CompareScreen.kt").readText()
     private val activity = File("src/main/java/com/paneplay/MainActivity.kt").readText()

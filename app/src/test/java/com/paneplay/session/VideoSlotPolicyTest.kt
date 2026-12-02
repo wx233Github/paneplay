@@ -19,7 +19,6 @@ import org.junit.Test
  *  - 把 [VideoSlotPolicy.canDelete] 的下限判定去掉 → [cannotDeleteBelowMinActive] 必红。
  */
 class VideoSlotPolicyTest {
-
     // ---------------------------------------------------------------- ① 槽位语义（身份不错位）
 
     @Test

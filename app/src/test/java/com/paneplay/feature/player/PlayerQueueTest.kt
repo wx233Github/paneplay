@@ -24,7 +24,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PlayerQueueTest {
-
     private fun request(name: String) = PlayerRequest(uri = Uri.parse("content://test/$name"), title = name)
 
     @Test
@@ -101,6 +100,7 @@ class PlayerQueueTest {
             ),
         )
     }
+
     @Test
     fun theOriginCarriesDurationForThePlaylistRow() {
         val video = LibraryVideo(
@@ -123,5 +123,4 @@ class PlayerQueueTest {
             item.durationMs,
         )
     }
-
 }

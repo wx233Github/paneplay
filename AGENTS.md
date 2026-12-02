@@ -74,6 +74,8 @@ Android 端**多路视频同框同步观察**工具「PanePlay」：把参考（
 ./gradlew assembleRelease -PtargetAbi=arm64-v8a
 # 单元测试（一律用它；testQuickUnitTest 已废弃——前者是严格超集且耗时几乎相同）
 ./gradlew testDebugUnitTest   # 全量＝不带 --tests 的完整运行
+# Kotlin 格式（ktlint 1.5.0 + 仓库根 .editorconfig；判据与规则取舍见 docs/rules-build.md）
+ktlint "app/src/**/*.kt" "*.gradle.kts"
 # 重组可跳过性报告（无需真机）→ app/build/compose_compiler/，看 app_quick-composables.txt
 ./gradlew compileQuickKotlin --rerun-tasks
 # 离线出图（无需真机）→ app/build/roborazzi/；必须 debug 变体（ui-test-manifest 的 ComponentActivity）

@@ -3,10 +3,10 @@ package com.paneplay.feature.home
 import com.paneplay.media.library.LibraryVideo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.junit.Test
 
 /**
  * 目录树纯逻辑门（`LibraryFolderTree`）。
@@ -17,7 +17,6 @@ import org.junit.Test
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LibraryFolderTreeTest {
-
     private fun video(id: Long, name: String, folder: String) = LibraryVideo(
         id = id,
         uri = android.net.Uri.parse("content://media/external/video/media/$id"),
@@ -44,7 +43,7 @@ class LibraryFolderTreeTest {
         val b = a.children.single()
         assertEquals("A/B", b.path)
         assertEquals(1, b.directCount)
-        assertEquals(1, b.depth, )
+        assertEquals(1, b.depth,)
     }
 
     @Test

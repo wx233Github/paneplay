@@ -1,13 +1,7 @@
 package com.paneplay.feature.player
 
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import android.graphics.Bitmap
 import android.net.Uri
-import androidx.compose.foundation.Image
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -15,43 +9,41 @@ import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -64,21 +56,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.MyLocation
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -93,34 +85,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import android.graphics.Bitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.paneplay.diagnostics.RuntimeLog
 import com.paneplay.feature.home.thumbnailProgressFraction
 import com.paneplay.media.library.LibraryThumbnailCache
 import com.paneplay.media.library.loadVideoThumbnail
-import com.paneplay.diagnostics.RuntimeLog
-import com.paneplay.ui.theme.Scrim
 import com.paneplay.ui.components.ClearPanelSearchButton
 import com.paneplay.ui.components.PanelSearchScroll
 import com.paneplay.ui.components.collapseWithSearchFraction
+import com.paneplay.ui.theme.Scrim
 import kotlin.math.abs
-import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /** 卡片本体的测试标记：高度门按它量实际布局尺寸。 */
@@ -432,7 +427,7 @@ private fun PlayerPanelCard(
             AnimatedVisibility(
                 visible = visible,
                 // B 方案：从下方 32dp 弹上来（弹簧带约 3dp 过冲），退场 240ms 加速离场。
-                //不要换回 scaleIn/scaleOut：面板锚在底边，从中心缩放会让底边往屏幕外跑、
+                // 不要换回 scaleIn/scaleOut：面板锚在底边，从中心缩放会让底边往屏幕外跑、
                 // 中段文字压在半透明里移动，看起来是「胀出来」而不是「升起来」。
                 enter = slideInVertically(
                     animationSpec = spring(
@@ -741,7 +736,9 @@ internal fun playlistDropIndex(from: Int, dragY: Float, itemHeights: List<Float>
     if (itemHeights.isEmpty() || from !in itemHeights.indices) return from
     val known = itemHeights.filter { it > 0f }
     val fallback = if (known.isEmpty()) 1f else known.average().toFloat()
+
     fun heightOf(index: Int): Float = itemHeights[index].takeIf { it > 0f } ?: fallback
+
     fun centerOf(index: Int): Float {
         var y = 0f
         for (k in 0 until index) y += heightOf(k)
@@ -794,7 +791,7 @@ private fun PlayerPlaylistContent(
         return
     }
     // 整表 prog:row 日志已移除：它对全部行 forEachIndexed 打成百上千行，连同磁盘写入在播放列表面板造成可见卡顿
-    //（用户 2026-11-24 报卡顿；日志显示一次触发即打 215 行）。保留下方只打当前行 idx 的 prog:shown。
+    // （用户 2026-11-24 报卡顿；日志显示一次触发即打 215 行）。保留下方只打当前行 idx 的 prog:shown。
     // 取证（用户 2026-11-09「还是闪」）：上面那轮 `prog:row` 打的是队列里的记录值，
     // 判不出「当前行实际渲染成了什么」。这里把当前行真正用的文本也打一条，
     // 录屏里那一帧 `0:00/0:23` 才能与日志逐条对上。
@@ -1188,5 +1185,5 @@ private fun PlayerSpeedStepButton(
 /** `1.0×` / `1.25×` —— 与参考实现的 `speed.round(2).toString()` 同精度，只是带上单位。 */
 private fun speedText(speed: Float): String {
     val rounded = (speed * 100).roundToInt() / 100f
-    return "${rounded}×"
+    return "$rounded×"
 }

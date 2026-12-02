@@ -42,7 +42,6 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [30], qualifiers = "w390dp-h844dp-xhdpi")
 class FavoritesLayoutTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 

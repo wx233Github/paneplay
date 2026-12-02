@@ -1,9 +1,9 @@
 package com.paneplay
 
-import java.io.File
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 对比会话「换视频不新建会话」的接线门。
@@ -15,7 +15,6 @@ import com.paneplay.hasSnippet
  * 门只锁「恢复态沿用 session.id / 新建态才用 URI 组合」这两处接线，防回归。
  */
 class SessionIdentityWiringTest {
-
     private fun src(): String = File("src/main/java/com/paneplay/MainActivity.kt").readText()
 
     @Test

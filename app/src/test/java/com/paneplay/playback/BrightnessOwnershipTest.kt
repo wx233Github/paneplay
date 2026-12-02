@@ -10,7 +10,6 @@ import org.junit.Test
  * 写错了就是整屏泄漏，写反了就是退出后被别的页面顶着用户的亮度。
  */
 class BrightnessOwnershipTest {
-
     @Test
     fun enteringWithoutRememberKeepsWhateverTheWindowAlreadyHas() {
         assertEquals(

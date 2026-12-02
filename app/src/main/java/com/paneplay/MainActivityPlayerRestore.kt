@@ -35,7 +35,6 @@ internal fun MainActivity.startPositionFor(index: Int, logicalPos: Long, detache
     )
 }
 
-
 /** 当前各独立路的位置快照（恢复/重建链路共用同一算式）。 */
 internal fun MainActivity.builtDetachedPositions(): Map<String, Long> = selectedUris.indices
     .map { "video-$it" }

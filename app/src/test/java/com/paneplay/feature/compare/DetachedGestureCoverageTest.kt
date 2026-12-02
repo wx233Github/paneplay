@@ -1,9 +1,9 @@
 package com.paneplay.feature.compare
 
-import java.io.File
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 手势覆盖门（源码级）：**裁剪/整帧路径必须复用逐路那份单指拖动手势**。

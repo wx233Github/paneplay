@@ -9,6 +9,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.paneplay.feature.home.HomeNotices
+import com.paneplay.feature.home.HomeSessionActions
+import com.paneplay.feature.home.HomeShellInputs
+import com.paneplay.feature.home.HomeTopBarGlass
+import com.paneplay.ui.glass.ToolbarGlassMode
 import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -17,11 +22,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.paneplay.ui.glass.ToolbarGlassMode
-import com.paneplay.feature.home.HomeShellInputs
-import com.paneplay.feature.home.HomeTopBarGlass
-import com.paneplay.feature.home.HomeNotices
-import com.paneplay.feature.home.HomeSessionActions
 
 /**
  * 项目库设置入口门（真点击，不是源码扫描）。
@@ -44,7 +44,6 @@ class HomeSettingsEntryTest {
             PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
-
                         shell = HomeShellInputs(
                             onOpenSettings = { opened = true },
                             settingsSubPageHost = com.paneplay.navigation.rememberPredictivePageBackHostState(),

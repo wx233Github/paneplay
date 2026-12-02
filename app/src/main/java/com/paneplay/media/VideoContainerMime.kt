@@ -1,7 +1,6 @@
 package com.paneplay.media
 
 object VideoContainerMime {
-
     /** MPEG-TS 容器的 MIME。见 [isMpegTs] 与 [fromFileName]。 */
     const val MPEG_TS = "video/mp2t"
 

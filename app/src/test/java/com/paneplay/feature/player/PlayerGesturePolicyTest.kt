@@ -15,7 +15,6 @@ import org.junit.Test
  * 每条断言对应一个真机上难复现的坑，message 里写明它挡的是哪一类。
  */
 class PlayerGesturePolicyTest {
-
     private val allOn = GestureSettings(
         brightnessEnabled = true,
         volumeEnabled = true,

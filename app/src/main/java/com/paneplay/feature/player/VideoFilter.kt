@@ -3,10 +3,10 @@ package com.paneplay.feature.player
 import androidx.media3.common.ColorInfo
 import androidx.media3.common.Effect
 import androidx.media3.common.Format
-import com.paneplay.playback.VideoDynamicRange
 import androidx.media3.effect.Brightness
 import androidx.media3.effect.Contrast
 import androidx.media3.effect.HslAdjustment
+import com.paneplay.playback.VideoDynamicRange
 
 /**
  * 单视频播放页的滤镜参数。
@@ -113,6 +113,7 @@ internal data class VideoFilterSettings(
  * 纯构造（不碰 GL、不碰播放器）：GL 上下文是**播放器**的事，这里只产出对象，便于离线判门。
  * 真正挂上去是 `ExoPlayer.setVideoEffects(List<Effect>)`。
  */
+
 /**
  * 效果链**能不能挂** —— **一处判定**，宿主（发命令）与服务（挂链）共用。
  *
@@ -150,7 +151,6 @@ internal fun VideoDynamicRange?.allowsFilterEffects(): Boolean =
     this == null || this == VideoDynamicRange.SDR || this == VideoDynamicRange.UNKNOWN
 
 internal object VideoFilterEffects {
-
     /**
      * 恒等 → **空表**（不是"挂一条 no-op"）。
      *

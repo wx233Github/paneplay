@@ -1,7 +1,6 @@
 package com.paneplay.media.library
 
 import android.os.Build
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -11,6 +10,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 /**
  * 卷根文件系统扫描的行为门（**真造目录树**，不是扫源码）。
@@ -24,7 +24,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class VolumeScannerTest {
-
     @get:Rule
     val temp = TemporaryFolder()
 

@@ -14,7 +14,6 @@ import androidx.media3.common.util.UnstableApi
 import com.paneplay.playback.GestureSettings
 import com.paneplay.playback.SourceRole
 import com.paneplay.ui.theme.PanePlayTheme
-import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
@@ -25,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.reflect.Proxy
 
 /**
  * 门：**调整视频排序不得让视频表面被销毁或重绑**。
@@ -49,7 +49,6 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w390dp-h844dp-xhdpi")
 @UnstableApi
 class VideoReorderSurfaceStabilityTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 

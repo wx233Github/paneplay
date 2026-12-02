@@ -13,23 +13,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -336,52 +331,52 @@ private fun BottomPanelCard(
                 }
             }
             // 内容超出上限时**底部渐隐**：面板能滚、却"看不出还有内容、也看不出能滑"
-            //（用户报障）。渐隐到卡片底色，判据是 `canScrollForward`（滚到底自动消失）。
+            // （用户报障）。渐隐到卡片底色，判据是 `canScrollForward`（滚到底自动消失）。
             // 画在**滚动之外**这一层：叠加矩形不随内容滚动，始终贴视口下沿。
             header?.invoke()
             if (scrollable) {
-            val internalScrollState = rememberScrollState()
-            val scrollState = contentScrollState ?: internalScrollState
-            val panelColor = MaterialTheme.colorScheme.surfaceContainerLow
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    // 两档都必须给**有限**高度约束：Dialog 的内容拿到的是无限高，
-                    // 直接把 verticalScroll 挂上去会抛「Vertically scrollable component was
-                    // measured with an infinity maximum height」（固定档走 weight，
-                    // 自适应档给一个上限）。
-                    .then(
-                        if (fixedHeight != null) {
-                            Modifier.weight(1f)
-                        } else {
-                            // 这里原来写死 480dp，把面板传进来的上限（如显示方式面板的
-                            // 「屏高 72%」）**架空了** ✗ —— 内容多于 480dp 就被截在视口外，
-                            // 看起来像"内容没了"。改为与面板同一个上限。
-                            Modifier.heightIn(max = maxHeight ?: 480.dp)
-                        },
-                    )
-                    .drawWithContent {
-                        drawContent()
-                        if (scrollState.canScrollForward) {
-                            val fadePx = 28.dp.toPx()
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, panelColor),
-                                    startY = size.height - fadePx,
-                                    endY = size.height,
-                                ),
-                            )
+                val internalScrollState = rememberScrollState()
+                val scrollState = contentScrollState ?: internalScrollState
+                val panelColor = MaterialTheme.colorScheme.surfaceContainerLow
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        // 两档都必须给**有限**高度约束：Dialog 的内容拿到的是无限高，
+                        // 直接把 verticalScroll 挂上去会抛「Vertically scrollable component was
+                        // measured with an infinity maximum height」（固定档走 weight，
+                        // 自适应档给一个上限）。
+                        .then(
+                            if (fixedHeight != null) {
+                                Modifier.weight(1f)
+                            } else {
+                                // 这里原来写死 480dp，把面板传进来的上限（如显示方式面板的
+                                // 「屏高 72%」）**架空了** ✗ —— 内容多于 480dp 就被截在视口外，
+                                // 看起来像"内容没了"。改为与面板同一个上限。
+                                Modifier.heightIn(max = maxHeight ?: 480.dp)
+                            },
+                        )
+                        .drawWithContent {
+                            drawContent()
+                            if (scrollState.canScrollForward) {
+                                val fadePx = 28.dp.toPx()
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(Color.Transparent, panelColor),
+                                        startY = size.height - fadePx,
+                                        endY = size.height,
+                                    ),
+                                )
+                            }
                         }
-                    }
-                    .verticalScroll(scrollState)
-                    // 内容区**不再叠水平内边距**（原来是 20dp）：参考 `AppDialog` 的卡片
-                    // 只有外边距 16dp、内容直接铺到卡片边，由各节自己的留白决定观感。
-                    // 叠了之后每边 = 16 + 20 = 36dp，内容被明显收窄（用户报「离边框太远、
-                    // 排版不能横向拉长」）。两个面板共用本组件，改这里即两处一起对齐。
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                content = content,
-            )
+                        .verticalScroll(scrollState)
+                        // 内容区**不再叠水平内边距**（原来是 20dp）：参考 `AppDialog` 的卡片
+                        // 只有外边距 16dp、内容直接铺到卡片边，由各节自己的留白决定观感。
+                        // 叠了之后每边 = 16 + 20 = 36dp，内容被明显收窄（用户报「离边框太远、
+                        // 排版不能横向拉长」）。两个面板共用本组件，改这里即两处一起对齐。
+                        .padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = content,
+                )
             } else {
                 // 内容自带滚动（LazyColumn）：直接铺在外层 Column 里，靠它自己的 weight 占高。
                 content()

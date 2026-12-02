@@ -22,7 +22,6 @@ internal data class SessionSlotLists(
 )
 
 internal object SessionSlotBuilder {
-
     /**
      * @param videoCount 总槽数（含已删除槽，`videoUris.size`）
      * @param playbackSpeed 全局播放速度（每路独立速度不跨会话保留，全部按它写）

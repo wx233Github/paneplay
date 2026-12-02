@@ -6,14 +6,13 @@
  */
 package com.paneplay.ui.theme
 
-import java.io.File
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 class SettingsRowGrammarTest {
-
     private val settings: String
         get() = File("src/main/java/com/paneplay/ui/theme/SettingsDialog.kt").readText()
 

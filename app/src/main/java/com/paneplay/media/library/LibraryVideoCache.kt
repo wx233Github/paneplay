@@ -25,7 +25,9 @@ import java.util.Base64
  * [LibraryVideoCachePolicy.LIMIT] 封顶（上界估算约 240KB，非实测）。
  * 编解码仍是同一套纪律：`|` 分隔 + 字符串字段 Base64、**只追加不改位**、坏行丢弃。
  */
-class LibraryVideoCache(context: Context) {
+class LibraryVideoCache(
+    context: Context
+) {
     private val file = File(context.filesDir, FILE_NAME)
 
     /**
@@ -139,5 +141,6 @@ object LibraryVideoCodec {
     }
 
     private fun String.encodeField(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(toByteArray())
+
     private fun String.decodeField(): String = String(Base64.getUrlDecoder().decode(this))
 }

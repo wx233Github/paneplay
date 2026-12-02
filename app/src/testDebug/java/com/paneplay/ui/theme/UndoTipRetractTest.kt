@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,7 +32,6 @@ import com.paneplay.feature.compare.PanelFeedbackSlot
 import com.paneplay.feature.compare.UndoPlaceholderSlot
 import com.paneplay.feature.compare.UndoRowLiftOffset
 import com.paneplay.feature.compare.undoPlaceholderProgress
-import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -42,6 +41,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 撤销类提示**退场行为**门：退场期间宿主还在、退场跑完必须拆干净、退场期一律不可点。

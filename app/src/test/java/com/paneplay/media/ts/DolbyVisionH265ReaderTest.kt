@@ -37,7 +37,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class DolbyVisionH265ReaderTest {
-
     /** 真实 libx265（x265 3.5）产出的 VPS。 */
     private val vps = hex("40010c01ffff0408000003009e2800000300001eba0240")
 

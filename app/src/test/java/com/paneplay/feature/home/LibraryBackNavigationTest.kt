@@ -4,20 +4,25 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import com.paneplay.feature.home.HomeNotices
+import com.paneplay.feature.home.HomeSessionActions
+import com.paneplay.feature.home.HomeShellInputs
+import com.paneplay.feature.home.HomeTopBarGlass
+import com.paneplay.session.ComparisonSession
 import com.paneplay.session.FavoriteItem
 import com.paneplay.session.FavoriteKind
-import com.paneplay.session.ComparisonSession
 import com.paneplay.ui.glass.BottomBarStyle
+import com.paneplay.ui.glass.ToolbarGlassMode
 import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,11 +32,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.paneplay.ui.glass.ToolbarGlassMode
-import com.paneplay.feature.home.HomeShellInputs
-import com.paneplay.feature.home.HomeTopBarGlass
-import com.paneplay.feature.home.HomeNotices
-import com.paneplay.feature.home.HomeSessionActions
 
 /**
  * 视频库页的**系统返回**行为门（真机报障：「在文件夹里用系统返回手势，直接回桌面了」）。
@@ -48,7 +48,6 @@ import com.paneplay.feature.home.HomeSessionActions
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w390dp-h844dp-xhdpi")
 class LibraryBackNavigationTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -88,7 +87,6 @@ class LibraryBackNavigationTest {
             PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
-
                         shell = HomeShellInputs(
                             onOpenSettings = {},
                             settingsSubPageHost = com.paneplay.navigation.rememberPredictivePageBackHostState(),
@@ -251,7 +249,6 @@ class LibraryBackNavigationTest {
         assertEquals("总览态这一页不处理返回：文件夹行仍在（画面没被自己改掉）", 1, visibleTextCount("Movies"))
     }
 
-
     /**
      * 收藏夹进到夹里时**没有底栏**，按返回回到根级后底栏回来、列表不空白。
      *
@@ -342,5 +339,4 @@ class LibraryBackNavigationTest {
             composeRule.onAllNodesWithContentDescription("返回").fetchSemanticsNodes().size,
         )
     }
-
 }

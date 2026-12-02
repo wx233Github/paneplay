@@ -5,10 +5,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -24,28 +24,28 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.paneplay.ui.theme.MenuShiftDistance
 import com.paneplay.ui.theme.rememberMenuEnterSpec
 import com.paneplay.ui.theme.rememberMenuExitSpec
 import com.paneplay.ui.theme.rememberMenuFadeSpec
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import kotlin.math.max
 import kotlin.math.min
 
@@ -102,28 +102,28 @@ internal fun AppDropdownMenu(
     // 只在动画真正跑完才翻转 —— 中途打断时 `!current && !target` 会让 Popup 当场销毁又重建，
     // 窗口空白一帧 = 闪一下（真机 2026-10-25：单次打开不闪、连续开关才闪）。
     // 现在自己记「还要不要活」，只在收回动画真的归零后才销毁。
-        val transition = updateTransition(expandedState, label = "menu")
-        val alpha by transition.animateFloat(
-            // 展开：先亮（80ms）；**收回：跟着缩回的节奏淡出**，否则 80ms 就淡没了、
-            // 根本看不到高度在缩（真机 2026-10-22 报「反向收回也没有」）。
-            transitionSpec = { if (targetState) fadeSpec else exitSpec },
-        ) { if (it) 1f else 0f }
-        // **整层 alpha 只服务收回**（用户 2026-11-11：「收起按以前的来」）：
-        // 展开时 snap 到 1 —— 卡片第一帧就是实色，投影满强度跟着长（「新甲」，2026-11-10 拍板）；
-        // 收回时仍按 exitSpec 淡出 —— 与 2026-10-22 的老行为一致，收得利落，不会盯着一条越缩越细的实心卡片。
-        //不要把它改成展开也用 fadeSpec：那等于把「影子先立起来」那个报障放回来。
-        val layerAlpha by transition.animateFloat(
-            transitionSpec = { if (targetState) snap() else exitSpec },
-        ) { if (it) 1f else 0f }
-        val reveal by transition.animateFloat(
-            // `Transition.Segment` 给的是 initialState/targetState：targetState=true 表示正在展开
-            transitionSpec = { if (targetState) enterSpec else exitSpec },
-        ) { if (it) 1f else 0f }
-        // ⑥ 落位 / ⑦ 滑入：只动绘制位移（不改布局，碰不到定位）
-        val shift by transition.animateFloat(
-            // `Transition.Segment` 给的是 initialState/targetState：targetState=true 表示正在展开
-            transitionSpec = { if (targetState) enterSpec else exitSpec },
-        ) { if (it) 0f else 1f }
+    val transition = updateTransition(expandedState, label = "menu")
+    val alpha by transition.animateFloat(
+        // 展开：先亮（80ms）；**收回：跟着缩回的节奏淡出**，否则 80ms 就淡没了、
+        // 根本看不到高度在缩（真机 2026-10-22 报「反向收回也没有」）。
+        transitionSpec = { if (targetState) fadeSpec else exitSpec },
+    ) { if (it) 1f else 0f }
+    // **整层 alpha 只服务收回**（用户 2026-11-11：「收起按以前的来」）：
+    // 展开时 snap 到 1 —— 卡片第一帧就是实色，投影满强度跟着长（「新甲」，2026-11-10 拍板）；
+    // 收回时仍按 exitSpec 淡出 —— 与 2026-10-22 的老行为一致，收得利落，不会盯着一条越缩越细的实心卡片。
+    // 不要把它改成展开也用 fadeSpec：那等于把「影子先立起来」那个报障放回来。
+    val layerAlpha by transition.animateFloat(
+        transitionSpec = { if (targetState) snap() else exitSpec },
+    ) { if (it) 1f else 0f }
+    val reveal by transition.animateFloat(
+        // `Transition.Segment` 给的是 initialState/targetState：targetState=true 表示正在展开
+        transitionSpec = { if (targetState) enterSpec else exitSpec },
+    ) { if (it) 1f else 0f }
+    // ⑥ 落位 / ⑦ 滑入：只动绘制位移（不改布局，碰不到定位）
+    val shift by transition.animateFloat(
+        // `Transition.Segment` 给的是 initialState/targetState：targetState=true 表示正在展开
+        transitionSpec = { if (targetState) enterSpec else exitSpec },
+    ) { if (it) 0f else 1f }
     var keepAlive by remember { mutableStateOf(expanded) }
     if (expanded) keepAlive = true
     if (keepAlive && !expanded && reveal <= 0.001f) keepAlive = false
@@ -142,7 +142,7 @@ internal fun AppDropdownMenu(
     ) {
         // 进场动画：**卡片真的长高**（用户 2026-10-20 选定方案 B —— 圆角与阴影全程跟着卡片走）。
         // 不许缩放：带阴影的卡片缩放时阴影逐帧重算，边框会闪（真机实测关掉系统动画就不闪）。
-        //也不许再给**整层** alpha 淡入（用户 2026-11-10 逐帧核对后拍板 → 改「新甲」）：
+        // 也不许再给**整层** alpha 淡入（用户 2026-11-10 逐帧核对后拍板 → 改「新甲」）：
         //    容器底与页面底只差 12/255，整层淡到 0.6 时卡片本体看不见，而投影是往暗方向叠、
         //    同样的 alpha 先被眼睛读到 —— 观感就是「影子先立起来、卡片后长出来」，落定那一下
         //    影子还会突然变实。现在卡片第一帧就是实色，影子跟着它一起长。

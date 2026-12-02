@@ -2,12 +2,12 @@ package com.paneplay.feature.player
 
 import android.os.Build
 import com.paneplay.functionBody
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 后台播放通知权限：纯函数判据 + 设置页接线门。
@@ -21,7 +21,6 @@ import com.paneplay.hasSnippet
  *   （盘面会随值跳一下），而这种写法编译完全通过。
  */
 class NotificationPermissionTest {
-
     @Test
     fun belowApi33ItCountsAsGrantedWithoutAnyRuntimePermission() {
         assertTrue(

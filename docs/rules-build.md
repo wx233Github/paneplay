@@ -30,6 +30,7 @@
 ### 环境与前置约束
 
 - **无 Lint / 格式检查命令**：本仓未接 ktlint/detekt/spotless，唯一自动检查是 `tools/agents_doc_check.sh`（文档-代码一致性）。
+- **Kotlin 格式门**：`ktlint 1.5.0` + 仓库根 `.editorconfig`（规则取舍写在文件注释里：行宽/命名/注释排版/换行与逗号类规则一律关掉——它们会改动 token，把接线门的源码片段锚点打散）。本地跑法 `ktlint "app/src/**/*.kt" "*.gradle.kts"`；CI 同版本、同一命令。新增规则前先确认 49 个扫描门的 `hasSnippet` 不会因此失效。
 - **磁盘与内存是会咬人的**：本机 `/` 只剩不到 1G 时，Robolectric 在 `/tmp` 建沙箱会 `No space left on device`，表现为大量图形测试同时红、worker 崩；而 worker 崩掉后遗留的 `app/build/test-results/binary` 会让**后续每一次**运行报 `Illegal Capacity`/`Index out of bounds` 这类无关错误。处置顺序：先 `rm -rf app/build/test-results app/build/tmp`（清毒化的结果文件）→ 再看 `df -h /`，不够就删 `app/build/intermediates`（可再生）→ 最后才怀疑代码。
 - 项目路径见本仓库根；SDK 在 `/opt/android-sdk`（platform-37 + build-tools 34.0.0/35.0.0/36.0.0 + platform-tools）。**每个新 shell 先 `source /etc/profile.d/android-env.sh`**——不 source 时 Gradle 报「SDK location not found」（本机没有 `local.properties`）。
 - **内存与构建**：本机 `nproc = 2`；内存 1.9G + 4GB swap。`gradle.properties` 现为 Gradle daemon **`-Xmx768m`**、Kotlin daemon **`-Xmx768m`**、**`org.gradle.parallel=false`**（2026-10-27 实测：1024m + 并行时 `assemblePerf --rerun-tasks` 的 D8 合并必 OOM；降到 768m + 关并行后，`--max-workers=1` 跑全量单测通过且结束仍有 1GB 空闲）。Kotlin daemon **不能**降到 512m：`compileDebugKotlin` 直接 `GC overhead limit exceeded`。并发纪律：**不要把两个 Gradle 命令并发跑**（daemon 叠加会 OOM）。判断够不够看 `available` 与 `SwapFree`、不看 `MemFree`；只剩两三百兆时先 `./gradlew --stop && pkill -f "KotlinCompile[D]aemon"`（模式里带方括号，否则 pkill 会把自己这条命令也杀掉；会连带杀掉其他会话在用的 daemon，只在确实需要时做）。

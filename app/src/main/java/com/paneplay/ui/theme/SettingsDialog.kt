@@ -1,46 +1,43 @@
 package com.paneplay.ui.theme
 
-import com.paneplay.ui.glass.GlassLevel
-import com.paneplay.ui.glass.ToolbarGlassMode
-import com.paneplay.feature.compare.toBottomBarStyle
-import com.paneplay.feature.compare.toGlassLevel
-import com.paneplay.feature.compare.toPanelGlassMode
-import com.paneplay.feature.compare.toSliderGlassMode
-import com.paneplay.feature.compare.toToolbarGlassMode
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.Brightness6
@@ -53,75 +50,74 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LinearScale
 import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.ViewDay
+import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Undo
-import androidx.compose.material.icons.outlined.Gradient
-import androidx.compose.material.icons.outlined.WebAsset
+import androidx.compose.material.icons.outlined.ViewDay
 import androidx.compose.material.icons.outlined.ViewSidebar
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.outlined.WebAsset
 import androidx.compose.material.icons.outlined.ZoomOutMap
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.paneplay.BuildConfig
 import com.paneplay.R
 import com.paneplay.diagnostics.RuntimeLog
-import com.paneplay.playback.DecoderMode
-import androidx.compose.material3.RadioButton
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import com.paneplay.ui.AppDropdownMenu
 import com.paneplay.feature.compare.TopBarGlassHeight
 import com.paneplay.feature.compare.rememberTopBarBackdrop
+import com.paneplay.feature.compare.toBottomBarStyle
+import com.paneplay.feature.compare.toGlassLevel
+import com.paneplay.feature.compare.toPanelGlassMode
+import com.paneplay.feature.compare.toSliderGlassMode
+import com.paneplay.feature.compare.toToolbarGlassMode
 import com.paneplay.feature.compare.topBarGlassRecorder
+import com.paneplay.playback.DecoderMode
+import com.paneplay.ui.AppDropdownMenu
+import com.paneplay.ui.glass.GlassLevel
 import com.paneplay.ui.glass.PageTopBarBand
-import com.paneplay.ui.glass.TopBarGlassTuning
 import com.paneplay.ui.glass.PanelGlassMode
 import com.paneplay.ui.glass.SliderGlassMode
+import com.paneplay.ui.glass.ToolbarGlassMode
+import com.paneplay.ui.glass.TopBarGlassTuning
+import kotlinx.coroutines.launch
 
 /** 「记住旋转方向」等开关的空回调占位（用顶层常量而非内联 `{}`，避免源码级门解析播放段体时被花括号扰乱）。 */
 private val noopBooleanChange: (Boolean) -> Unit = {}
@@ -168,10 +164,16 @@ fun buildVariantLabel(): String {
 }
 
 /** 设置分组：首页一张导航卡 = 一个二级页。顺序即首页顺序。 */
-enum class SettingsGroup(val title: String, val summary: String, val icon: ImageVector) {
+enum class SettingsGroup(
+    val title: String,
+    val summary: String,
+    val icon: ImageVector
+) {
     PLAYBACK("播放", "解码方式、继续播放", Icons.Default.PlayArrow),
+
     // 34：把原来藏在库页 ⋮ 里的两个入口搬进设置页（参考实现也是把「扫描目录/管理文件夹」放设置里）
     LIBRARY("媒体库", "显示范围、管理文件夹", Icons.Default.VideoLibrary),
+
     // 副标题必须与段内**实际顺序与用词**一致：原先写「主题模式、配色方案、屏幕方向」，
     // 实际顺序是屏幕方向 → 主题模式 → 色调，且正文里那一项叫「色调」不叫「配色方案」。
     // 新增取色三项后同步补上：仍只列设置项名，不列完整顺序（副标题是索引不是清单）。
@@ -870,7 +872,7 @@ private fun PlaybackSection(
         SettingsSegment(index = 3, count = 5) {
             // 与同组另几行同一套骨架：图标 + 标题 + 副标题（这里是当前状态）+ 行尾动作。
             // 行内控件不随值出现/消失（docs/rules-ui.md）：不可用只能用 `enabled = false` 表达，
-            //不得写成 `if (!notificationsGranted) { TextButton(...) }`。
+            // 不得写成 `if (!notificationsGranted) { TextButton(...) }`。
             SettingsRow(
                 icon = Icons.Outlined.NotificationsActive,
                 title = "后台播放通知",
@@ -1165,7 +1167,11 @@ private fun AppearanceSection(
 private val AppearanceGroupGap = 20.dp
 
 /** 外观页的一个分组：标题 + 副标题 + 段数（段数用于在组内算首末圆角）。 */
-private data class AppearanceGroup(val title: String, val subtitle: String, val segments: Int)
+private data class AppearanceGroup(
+    val title: String,
+    val subtitle: String,
+    val segments: Int
+)
 
 /**
  * 一张组卡：标题/副标题在卡**上方**，下面是该组的段列（组内 2dp、组间 [AppearanceGroupGap]）。
@@ -1589,7 +1595,9 @@ private fun AboutSection() {
 }
 
 /** 依赖清单（与 `app/build.gradle.kts` / `gradle/libs.versions.toml` 一致）。 */
-private val OPEN_SOURCE_LICENSES = """本应用使用以下开源组件：
+private val OPEN_SOURCE_LICENSES =
+    """
+    本应用使用以下开源组件：
 
 AndroidX Media3 (ExoPlayer) — Apache License 2.0
 Copyright (C) The Android Open Source Project
@@ -1602,7 +1610,8 @@ Copyright (C) JetBrains s.r.o.
 
 AndroidX 其它组件（Activity / Lifecycle / Core）— Apache License 2.0
 
-完整许可文本见 https://www.apache.org/licenses/LICENSE-2.0""".trimIndent()
+完整许可文本见 https://www.apache.org/licenses/LICENSE-2.0
+    """.trimIndent()
 
 /**
  * 设置行的统一几何（用户 2026-11-12 拍板：选择 / 开关 / 跳转三种行都按这一套排）。
@@ -1721,7 +1730,7 @@ private fun <T> SettingsPickerRow(
         onClick = { menuOpen = true },
     ) {
         // 锚点必须**只包箭头**：`AppDropdownMenu` 锚的是父布局节点，放进整行会从行的左边缘弹出
-        //（用户 2026-10-18 报「出现位置怎么不会跟随点击位置变化」）。
+        // （用户 2026-10-18 报「出现位置怎么不会跟随点击位置变化」）。
         Box {
             SettingsRowChevron()
             AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -1781,7 +1790,6 @@ private fun SettingLabel(text: String, modifier: Modifier = Modifier) {
         modifier = modifier,
     )
 }
-
 
 /** 设置页宿主契约的一次性打包（候选 3：把 61 个形参从宿主边界收成一个对象）。 */
 // 参数契约对象以 @Immutable 声明：内容只在构造时定型，供 Compose 编译器按其 equals 判跳过。

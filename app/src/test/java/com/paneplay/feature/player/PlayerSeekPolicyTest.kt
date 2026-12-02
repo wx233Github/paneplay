@@ -14,7 +14,6 @@ import org.junit.Test
  * **预览弹窗的坐标换算**（Popup offset 相对父布局，不减父容器原点就整体偏移）。
  */
 class PlayerSeekPolicyTest {
-
     // ── 比例与位置 ────────────────────────────────────────────────────────────
 
     @Test

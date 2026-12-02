@@ -1,16 +1,12 @@
 package com.paneplay.feature.home
 
-
-import com.paneplay.functionBody
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
-import com.paneplay.ui.theme.destinationSwitchDurationMs
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
-
+import java.io.File
 
 /**
  * 设置页、面板、菜单、关于与版本行。
@@ -72,7 +68,8 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         )
         assertFalse(
             "设置项不得参与选中态（它是动作不是目的地，选中它等于让「设置」变成一个页面）",
-            code.hasSnippet("selected = tab == activeTab,") && code.hasSnippet("onClick = onOpenSettings,") &&
+            code.hasSnippet("selected = tab == activeTab,") &&
+                code.hasSnippet("onClick = onOpenSettings,") &&
                 Regex("CapsuleBarItem\\([^)]*selected = tab == activeTab[^)]*onClick = onOpenSettings").containsMatchIn(code),
         )
     }
@@ -467,8 +464,10 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         )
         assertTrue(
             "档位必须覆盖 4 效果 × 640ms + 标准 420ms + 关闭，且**不再有 920ms**（被 420 替掉）",
-            listOf("两段式 · 640ms", "落位 · 640ms", "滑入 · 640ms", "逐项浮现 · 640ms",
-                "标准 · 420ms", "关闭（瞬开）").all { motion.contains(it) } &&
+            listOf(
+                "两段式 · 640ms", "落位 · 640ms", "滑入 · 640ms", "逐项浮现 · 640ms",
+                "标准 · 420ms", "关闭（瞬开）"
+            ).all { motion.contains(it) } &&
                 !motion.hasSnippet("920"),
         )
         assertTrue(

@@ -1,7 +1,6 @@
 package com.paneplay.feature.player
 
 import android.os.SystemClock
-import com.paneplay.diagnostics.RuntimeLog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -13,9 +12,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,9 +24,9 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.systemGestures
@@ -41,8 +40,8 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
-import androidx.compose.material.icons.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.SkipNext
@@ -85,25 +84,25 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.paneplay.analysis.SeekPreviewFrames
+import com.paneplay.diagnostics.RuntimeLog
 import com.paneplay.feature.compare.GestureFlashLifetime
 import com.paneplay.feature.compare.GestureFlashRecycler
 import com.paneplay.feature.compare.LocalGestureFlashClock
 import com.paneplay.media.VideoMetadata
 import com.paneplay.media.videoTrackInfoFromMetadata
 import com.paneplay.media.videoTrackInfoFromPlayerTracks
-import com.paneplay.ui.format.DisplayFormat
-import com.paneplay.ui.videoinfo.PlayerVideoInfoSheetContent
 import com.paneplay.playback.GestureSettings
 import com.paneplay.playback.VideoDynamicRange
+import com.paneplay.ui.format.DisplayFormat
+import com.paneplay.ui.videoinfo.PlayerVideoInfoSheetContent
 import kotlinx.coroutines.delay
 
 /** 进度条的三个落地动作（与手势层同样打成一包，免得调用点分不清哪个是哪个）。 */
@@ -396,7 +395,7 @@ internal fun PlayerScreen(
     }
 
     // 播放中控件自动收起（3 秒）：不收起就不是播放器了，顶栏与进度条会一直压在画面上
-    //（真机报障「播放时控件不会自动隐藏」）。暂停时不收 —— 那会儿用户正要操作。
+    // （真机报障「播放时控件不会自动隐藏」）。暂停时不收 —— 那会儿用户正要操作。
     LaunchedEffect(controlsVisible, playing, holdActive) {
         if (controlsVisible && playing && !holdActive) {
             delay(3000L)
@@ -477,7 +476,7 @@ internal fun PlayerScreen(
         onHoldStart = { holdActive = true },
         // 长按结束必须**同样结束提示的生命周期**：`onFlashDuringGesture` 起的是「不设截止时间」的
         // 常显态，只有 `endGesture()` 才会开始收尾计时。漏了它 = 倍速徽章永久挂在画面上
-        //（真机报障第 10/12 条「倍数胶囊不会收起」）。
+        // （真机报障第 10/12 条「倍数胶囊不会收起」）。
         onHoldEnd = {
             holdActive = false
             flashLifetime.endGesture()
@@ -600,21 +599,20 @@ internal fun PlayerScreen(
             }
         }
 
-
         // PiP 里不接手势：窗口只有巴掌大，且窗口级拖动/缩放会与内容手势抢同一批位移
         if (PlayerPipPolicy.acceptsGestures(inPictureInPicture)) {
-        PlayerGestureLayer(
-            gestures = gestures,
-            brightness = brightness,
-            volumePercent = volumePercent,
-            positionMs = positionMs,
-            durationMs = durationMs,
-            zoom = zoom,
-            isPlaying = playing,
-            holdSpeed = holdSpeed,
-            targets = targets,
-            modifier = Modifier.fillMaxSize(),
-        )
+            PlayerGestureLayer(
+                gestures = gestures,
+                brightness = brightness,
+                volumePercent = volumePercent,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                zoom = zoom,
+                isPlaying = playing,
+                holdSpeed = holdSpeed,
+                targets = targets,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         // 手势读数 / 倍速徽章：不可交互（不挡手势），画在控件层之下

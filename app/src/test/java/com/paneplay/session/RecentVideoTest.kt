@@ -11,7 +11,6 @@ import org.junit.Test
  * 不碰 `SharedPreferences`，故不需要 Robolectric（与 `SessionLibraryTest` 同形态）。
  */
 class RecentVideoTest {
-
     @Test
     fun upsertDeduplicatesByUriAndMovesTheEntryToTheFront() {
         val old = video("content://media/external/video/media/1", "a.mp4", playedAt = 100L, position = 5L)

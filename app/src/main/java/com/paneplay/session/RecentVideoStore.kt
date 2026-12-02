@@ -11,7 +11,9 @@ import android.content.Context
  * 写盘策略照 `ComparisonSessionStore`：每次 `clear()` 后整体重放 —— 条数上限 30、每条约 100B，
  * 全量重放的成本低于「按索引差量维护」带来的错位风险（索引差量要在删除时搬移所有后续键）。
  */
-class RecentVideoStore(context: Context) {
+class RecentVideoStore(
+    context: Context
+) {
     private val preferences = context.getSharedPreferences("recent_videos", Context.MODE_PRIVATE)
 
     fun loadAll(): List<RecentVideo> {

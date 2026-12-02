@@ -1,10 +1,10 @@
 package com.paneplay.ui.theme
 
+import com.paneplay.hasSnippet
 import com.paneplay.stripWholeLineComments
-import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 设置页承接层的形状门（源码级）。
@@ -41,7 +41,6 @@ class SettingsOverlayWiringTest {
      * 的注释而报红。注释里引用标识符是**正常的**，所以判据必须先剥注释。
      * 只剥整行（以行注释符或块注释符开头的行），不碰行内 `//`：那会误削带 URL 的字符串。
      */
-
 
     /**
      * 进入播放页的动画起点必须在**改目的地的那一拍**就置好。
@@ -111,7 +110,7 @@ class SettingsOverlayWiringTest {
     private fun memberBody(src: String, fn: String): String {
         // 职责分包后，成员函数会搬到 `MainActivity*.kt` 顶层、变成
         // `internal fun MainActivity.fn(`——这里只放宽「声明长什么样」，判据本身
-        //（函数体里必须有哪几行）一字未动：`private` → `(private|internal)`，
+        // （函数体里必须有哪几行）一字未动：`private` → `(private|internal)`，
         // 并允许 `MainActivity.` 接收者前缀。
         val m = Regex("(?m)^(?: {4})?(?:private|internal) fun (?:MainActivity\\.)?$fn\\(").find(src)
         assertTrue("找不到成员函数 $fn", m != null)
@@ -125,7 +124,6 @@ class SettingsOverlayWiringTest {
         }
         return src.substring(i, if (j > 0) j else src.length)
     }
-
 
     /**
      * 主线程 IO 门：两条被真机 hot 采样点名的路径不得再落主线程。
@@ -219,7 +217,6 @@ class SettingsOverlayWiringTest {
         )
     }
 
-
     /**
      * 回项目库三步的**顺序**门（源码级；真机两轮报障都出在这条顺序上）。
      *
@@ -296,7 +293,8 @@ class SettingsOverlayWiringTest {
         assertTrue(
             "二级页要作为容器的前景层叠在首页之上（`PredictivePageBackHost` 的 content），" +
                 "顶栏随整页动（变换不许只挂在内容列上）",
-            src.hasSnippet("PredictivePageBackHost(") && src.hasSnippet("content = { closeAnimated ->") &&
+            src.hasSnippet("PredictivePageBackHost(") &&
+                src.hasSnippet("content = { closeAnimated ->") &&
                 Regex("currentGroup\\?\\.let").containsMatchIn(src),
         )
         assertTrue(
@@ -328,7 +326,7 @@ class SettingsOverlayWiringTest {
             Regex("foregroundCornerRadiusDp\\([^)]*\\)").findAll(src).forEach { m ->
                 assertTrue(
                     "$name 的圆角必须传设备圆角：${
-                    m.value}",
+                        m.value}",
                     m.value.hasSnippet(","),
                 )
             }
@@ -337,8 +335,8 @@ class SettingsOverlayWiringTest {
             //    （本门第一版正是如此，反向实验实测没红）。
             val scrims = Regex("backgroundScrimAlpha").findAll(src).count()
             val expected = when {
-                name == "MainActivity.kt" -> 1      // 工作区 → 项目库（设置页那处已并入宿主）
-                else -> 1                            // CompareScreen：工作区 → 检查页；宿主：层间压暗
+                name == "MainActivity.kt" -> 1 // 工作区 → 项目库（设置页那处已并入宿主）
+                else -> 1 // CompareScreen：工作区 → 检查页；宿主：层间压暗
             }
             assertTrue(
                 "$name 的底层暗化处数应为 $expected（工作区/检查页/设置页/二级页各一处），实际 $scrims",
@@ -423,6 +421,7 @@ class SettingsOverlayWiringTest {
             )
         }
     }
+
     /**
      * 设置页内部的**两层相对平移**：首页（底层）必须跟着用户手势反向平移。
      *
@@ -610,9 +609,10 @@ class SettingsOverlayWiringTest {
             )
         }
     }
+
     @Test
     fun everySettleAnimatorClearsBothValuesOnCancel() {
-        //这条是「同类排查」的机械化版本 —— 上轮只修了页面级、漏了设置页，用户又报一次变暗。
+        // 这条是「同类排查」的机械化版本 —— 上轮只修了页面级、漏了设置页，用户又报一次变暗。
         //
         // 契约：**每一个**补间动画都必须
         //   ① 监听 onAnimationCancel（否则「被接管」这一路无从知晓）；
@@ -725,9 +725,14 @@ class SettingsOverlayWiringTest {
         // （绘制期读，不触发重组）。第一版门判「全文不得出现」→ 对自己的正解报警（实测踩过）。
         // 表达式跨三行（`predictiveFlipOn ||` / `(page == …)` / `entryActive`），
         // 第一版正则 `val flipActive =[^\n]*` 只吃到第一行 → 反向实验**没红**（假门）。
-        // 改成取「val flipActive」到下一个顶层 `val ` 之间整段。
+        // 取「val flipActive」的**初始化式**：到紧随其后的 `val flipModifier` 之前为止。
+        // 用「下一个顶层 val」当边界不行 —— graphicsLayer 里那段 `val e = entryProgress.value`
+        // 是绘制期读取（合法），排版一变就会被并进来，门从「判组合期」变成「判整段」而误红
+        // （2026-12-02 全量格式化后就是这样红的）。
         val start = src.indexOf("val flipActive")
-        val end = src.indexOf("\n    val ", start + 10).let { if (it > 0) it else src.length }
+        val end = src.indexOf("val flipModifier", start + 10)
+            .let { if (it > 0) it else src.indexOf("\n    val ", start + 10) }
+            .let { if (it > 0) it else src.length }
         val flipActive = if (start >= 0) src.substring(start, end) else ""
         assertTrue("应能找到 flipActive 定义", flipActive.isNotEmpty())
         assertTrue(

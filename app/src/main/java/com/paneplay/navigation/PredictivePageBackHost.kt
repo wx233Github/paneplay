@@ -15,14 +15,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import com.paneplay.ui.gesture.blockPointerFallThrough
 import java.util.concurrent.CancellationException
-
 
 /**
  * [PredictivePageBackHost] 的进度与句柄。
@@ -185,8 +183,6 @@ fun PredictivePageBackHost(
         settle(state, target = 1f) { if (stillActive) currentDismiss() }
     }
 
-
-
     Box(Modifier.fillMaxSize()) {
         // ── 底页：补位 + 进场淡出 ────────────────────────────────────────────────
         Box(
@@ -234,32 +230,32 @@ fun PredictivePageBackHost(
                     .fillMaxSize()
                     .blockPointerFallThrough()
                     .graphicsLayer {
-                    val p = PredictiveBackMotion.mergedProgress(
-                        state.progress.floatValue,
-                        state.fling.floatValue,
-                    )
-                    if (state.exiting) {
-                        // 页面过渡（外部置空）：滑 1/14 屏宽 + 淡，与底栏切页同族
-                        translationX = p * size.width / 14f
-                        alpha = 1f - p
-                    } else if (state.entering) {
-                        // 进场一律整屏滑（没有"轻过渡"这种第二形态：那套 1/14 加淡读成「几乎没动」）
-                        translationX = p * size.width
-                        alpha = 1f
-                    } else if (p > 0f) {
-                        val shift = PredictiveBackMotion.foregroundShiftPx(p, size.width)
-                        translationX = shift + state.fling.floatValue *
-                            (PredictiveBackMotion.flingTargetPx(size.width) - shift)
-                        shape = RoundedCornerShape(
-                            PredictiveBackMotion.foregroundCornerRadiusDp(p, deviceCornerDp).dp,
+                        val p = PredictiveBackMotion.mergedProgress(
+                            state.progress.floatValue,
+                            state.fling.floatValue,
                         )
-                        clip = true
-                        alpha = 1f
-                    } else {
-                        translationX = 0f
-                        alpha = 1f
-                    }
-                },
+                        if (state.exiting) {
+                            // 页面过渡（外部置空）：滑 1/14 屏宽 + 淡，与底栏切页同族
+                            translationX = p * size.width / 14f
+                            alpha = 1f - p
+                        } else if (state.entering) {
+                            // 进场一律整屏滑（没有"轻过渡"这种第二形态：那套 1/14 加淡读成「几乎没动」）
+                            translationX = p * size.width
+                            alpha = 1f
+                        } else if (p > 0f) {
+                            val shift = PredictiveBackMotion.foregroundShiftPx(p, size.width)
+                            translationX = shift + state.fling.floatValue *
+                                (PredictiveBackMotion.flingTargetPx(size.width) - shift)
+                            shape = RoundedCornerShape(
+                                PredictiveBackMotion.foregroundCornerRadiusDp(p, deviceCornerDp).dp,
+                            )
+                            clip = true
+                            alpha = 1f
+                        } else {
+                            translationX = 0f
+                            alpha = 1f
+                        }
+                    },
             ) {
                 // 整窗页必须**吃掉子节点没消费的指针**：页面里没有可点子节点的地方（标题行右侧、
                 // 列表下方空白）点下去会穿给同一父容器里下层的 tab 内容 —— 在设置页空白处一点就
@@ -364,12 +360,14 @@ private fun settle(
     if (target >= 1f) state.commitAnimating = true
     val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
         this.duration = duration
-        setInterpolator(interpolator ?: when {
-            durationMs != null -> PredictiveBackMotion.cancelInterpolator()
-            entering -> PredictiveBackMotion.enterInterpolator()
-            target >= 1f -> PredictiveBackMotion.commitInterpolator()
-            else -> PredictiveBackMotion.cancelInterpolator()
-        })
+        setInterpolator(
+            interpolator ?: when {
+                durationMs != null -> PredictiveBackMotion.cancelInterpolator()
+                entering -> PredictiveBackMotion.enterInterpolator()
+                target >= 1f -> PredictiveBackMotion.commitInterpolator()
+                else -> PredictiveBackMotion.cancelInterpolator()
+            }
+        )
         addUpdateListener {
             if (generation != state.generation) return@addUpdateListener
             val t = it.animatedValue as Float

@@ -22,8 +22,9 @@ import com.paneplay.ui.theme.ToneSeed
  * 说明：本模块只收「应用级」设置；视频库那一批在 [com.paneplay.feature.home.LibraryUiPreferences]，
  * 两者互不重叠、各管各的键，不会出现同一个键被两处写。
  */
-internal class SettingsPreferences(private val prefs: SharedPreferences) {
-
+internal class SettingsPreferences(
+    private val prefs: SharedPreferences
+) {
     // ---- 播放：回到上次播放状态 / 预测性返回 ----
 
     fun resumeLastState(): Boolean = prefs.getBoolean(K_RESUME_LAST_STATE, false)
@@ -171,5 +172,3 @@ internal object AutoPlayPreference {
         state.value = settingsPreferences.autoPlayOnOpen()
     }
 }
-
-

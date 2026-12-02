@@ -20,7 +20,6 @@ internal data class PlayerSlotPlan(
 )
 
 internal object PlayerRosterPlan {
-
     /**
      * @param currentSize 现有播放器数
      * @param targetSize 目标槽数（= 已选视频数）

@@ -27,7 +27,6 @@ import java.util.Locale
  * 上限 [MAX_BYTES]，超了就截尾，不会无限增长。
  */
 object CrashBreadcrumb {
-
     private const val FILE_NAME = "crash-breadcrumb.log"
 
     /** 单文件上限；超出后只保留尾部 [KEEP_TAIL_BYTES]，防止长期运行无限增长。 */

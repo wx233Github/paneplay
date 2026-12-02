@@ -1,8 +1,8 @@
 package com.paneplay.feature.compare
 
-import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * 跨会话残留清理的**接线门**（源码级）。
@@ -24,7 +24,6 @@ import org.junit.Test
  * 判据里先把行尾注释剥掉，避免注释里出现同名赋值造成**假绿**。
  */
 class SessionScopedUiStateResetTest {
-
     private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
 
     /** 会话切换处必须把这一批残留状态逐个清掉（少一个 → 那一类残留会被带进新会话）。 */

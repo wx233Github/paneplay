@@ -30,7 +30,6 @@ enum class LoopRecordingPhase { IDLE, RECORDING, EXITING }
  * B 键什么时候可点、X 什么时候该变成打勾、打点要不要钳制、进度带宽度会不会出负值。
  */
 object LoopRecordingPolicy {
-
     /**
      * 离场动画时长（毫秒）。**这是 UI 动画时长的唯一真源**。
      *

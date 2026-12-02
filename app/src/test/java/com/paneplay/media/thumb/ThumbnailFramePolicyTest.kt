@@ -13,7 +13,6 @@ import org.junit.Test
  * - 未知时长（≤0，常见于 MPEG-TS）：只给兜底扫描点，退回按候选点扫描取最亮帧。
  */
 class ThumbnailFramePolicyTest {
-
     @Test
     fun knownDurationLeadsWithHalfPosition() {
         val targets = ThumbnailFramePolicy.targetTimestampsMs(durationMs = 10_000L)

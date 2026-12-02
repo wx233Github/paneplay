@@ -1,11 +1,11 @@
 package com.paneplay.feature.home
 
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 「删除 / 重命名 / 回顶 / 16dp 基线」这四件事的**接线门**（源码级）。

@@ -19,10 +19,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
-import com.paneplay.ui.theme.PanePlayTheme
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import org.junit.Assert.assertNotEquals
+import com.paneplay.ui.glass.PanelGlassMode
+import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -30,7 +30,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.paneplay.ui.glass.PanelGlassMode
 
 /**
  * 控制面板玻璃的离线门。**必须能区分「玻璃生效」与「回落成不透明外壳」两态**。
@@ -241,7 +240,7 @@ class PanelGlassTest {
         // 采样错位的形态就是「两块读到的都是同一处」，于是两块各自的**对方色相**也跟着为正。
         // 故必须同时断言反向色相为负：只有「左红且左不绿」+「右绿且右不红」才证明各采各的。
         assertTrue(
-            "左玻璃面板同时偏绿（左绿 $leftGreen）⇒ 左右两块采到了同一处（采样错位）", 
+            "左玻璃面板同时偏绿（左绿 $leftGreen）⇒ 左右两块采到了同一处（采样错位）",
             leftGreen < -20.0,
         )
         assertTrue(

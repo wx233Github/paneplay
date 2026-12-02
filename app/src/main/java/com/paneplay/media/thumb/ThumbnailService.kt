@@ -60,7 +60,6 @@ import java.io.FileOutputStream
  * 把结果 post 回 coordinator —— 避免跨线程共享可变状态。
  */
 class ThumbnailService : Service() {
-
     /** 协调线程：接请求、排队、派发、回包。 */
     private lateinit var coordinator: HandlerThread
     private lateinit var coordinatorHandler: Handler
@@ -90,10 +89,13 @@ class ThumbnailService : Service() {
         // 全部丢失，抓帧崩溃时报告里什么都看不到（等于又回到「只有一句 Native崩溃」）。
         CrashBreadcrumb.init(applicationContext)
         coordinator = HandlerThread("paneplay-thumb-coordinator").apply { start() }
-        coordinatorHandler = Handler(coordinator.looper, Handler.Callback { message ->
-            onRequest(message)
-            true
-        })
+        coordinatorHandler = Handler(
+            coordinator.looper,
+            Handler.Callback { message ->
+                onRequest(message)
+                true
+            }
+        )
         messenger = Messenger(coordinatorHandler)
         CrashBreadcrumb.mark("thumb:service created")
     }
@@ -106,7 +108,10 @@ class ThumbnailService : Service() {
     }
 
     /** 一次抓帧请求的全部状态。可变字段只在 [coordinatorHandler] 线程上访问。 */
-    private class PendingRequest(val uri: String, val replyTo: Messenger?) {
+    private class PendingRequest(
+        val uri: String,
+        val replyTo: Messenger?
+    ) {
         var finished = false
 
         /**
@@ -401,6 +406,7 @@ class ThumbnailService : Service() {
      * 文件名由 URI 的哈希决定：同一 URI 重复请求命中同一文件（天然幂等），换 URI 自动换文件。
      * 用 `hashCode` 而不是原始名，避免路径分隔符与非法字符。
      */
+
     /**
      * 落盘到**传输目录**并返回文件（主进程读走即删，见 [ThumbnailProtocol.TRANSPORT_DIR]）。
      *

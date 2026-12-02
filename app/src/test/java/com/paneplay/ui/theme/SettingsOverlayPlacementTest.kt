@@ -1,10 +1,10 @@
 package com.paneplay.ui.theme
 
-import java.io.File
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 设置页**摆放位置**门（源码级）。
@@ -18,7 +18,6 @@ import com.paneplay.hasSnippet
  * 行为面由 `HomeSettingsEntryTest`（真实点击项目库页的设置入口）守。
  */
 class SettingsOverlayPlacementTest {
-
     private val home: String
         get() = File("src/main/java/com/paneplay/feature/home/HomeScreen.kt").readText()
 

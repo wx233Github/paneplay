@@ -2,10 +2,10 @@ package com.paneplay.feature.compare
 
 import android.content.res.Configuration
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,10 +15,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -234,143 +234,143 @@ internal fun InspectionPage(
         }
 
         // ②③④⑤ 状态行 / 检视工具条 / 托盘 / 动作行：全部按内容高度铺在同一条流里。
-    // 动作行**不再单独钉在屏幕底部**——用户拍板「滑动时整个页面一起动」，
-    // 长标记列表把按钮推下去是这种形态的既定行为（旧版把按钮钉住是为了配合固定版面）。
-            InspectionFrameStatusLine(
-                pair = inspectionPair,
-                isFrameOperationRunning = isFrameOperationRunning,
-                modifier = Modifier.padding(horizontal = Spacing.page),
-            )
+        // 动作行**不再单独钉在屏幕底部**——用户拍板「滑动时整个页面一起动」，
+        // 长标记列表把按钮推下去是这种形态的既定行为（旧版把按钮钉住是为了配合固定版面）。
+        InspectionFrameStatusLine(
+            pair = inspectionPair,
+            isFrameOperationRunning = isFrameOperationRunning,
+            modifier = Modifier.padding(horizontal = Spacing.page),
+        )
 
-            InspectionModeToolbar(
-                inspectionMode = inspectionMode,
-                onInspectionModeChange = onInspectionModeChange,
-                modifier = Modifier.padding(horizontal = Spacing.page, vertical = Spacing.page),
-            )
+        InspectionModeToolbar(
+            inspectionMode = inspectionMode,
+            onInspectionModeChange = onInspectionModeChange,
+            modifier = Modifier.padding(horizontal = Spacing.page, vertical = Spacing.page),
+        )
 
-            InspectionTray(
-                // 托盘常驻展开、无折叠入口、自己不滚：内容全铺在整页滚动里
-                content = {
-                    if (analysisTargetSource == null) {
-                        TrayHint("未选择分析目标，检查方式无生效对象")
-                    }
-                    // 模式相关参数：只在当前方式需要时出现（不占常驻高度）
-                    if (inspectionMode == InspectionMode.BLINK) {
-                        ParamRow("闪烁间隔") {
-                            ChoicePillGroup(Modifier.weight(1f)) {
-                                listOf(250L, 500L, 1_000L).forEach { interval ->
-                                    ChoicePill(
-                                        label = "${interval}ms",
-                                        selected = blinkIntervalMs == interval,
-                                        onClick = { onBlinkIntervalChange(interval) },
-                                    )
-                                }
+        InspectionTray(
+            // 托盘常驻展开、无折叠入口、自己不滚：内容全铺在整页滚动里
+            content = {
+                if (analysisTargetSource == null) {
+                    TrayHint("未选择分析目标，检查方式无生效对象")
+                }
+                // 模式相关参数：只在当前方式需要时出现（不占常驻高度）
+                if (inspectionMode == InspectionMode.BLINK) {
+                    ParamRow("闪烁间隔") {
+                        ChoicePillGroup(Modifier.weight(1f)) {
+                            listOf(250L, 500L, 1_000L).forEach { interval ->
+                                ChoicePill(
+                                    label = "${interval}ms",
+                                    selected = blinkIntervalMs == interval,
+                                    onClick = { onBlinkIntervalChange(interval) },
+                                )
                             }
                         }
                     }
-                    if (inspectionMode == InspectionMode.OVERLAY) {
-                        // 透明度滑杆塞不进右侧（0~100% 需要一条完整拖动距离），
-                        // 保留「名称左 / 数值右 + 滑杆在下」：与本页其它参数行同为「名称在左」的形态。
-                        SliderRow(
-                            label = "对比帧透明度",
-                            value = overlayOpacity.toFloat(),
-                            onValueChange = { onOverlayOpacityChange(it.toLong()) },
-                            valueLabel = "${overlayOpacity}%",
-                        )
-                    }
-                    // 只有并排需要选摆放方向：上下（竖屏默认）每帧占满内容宽，左右省纵向空间
-                    if (inspectionMode == InspectionMode.SPLIT) {
-                        ParamRow("排列") {
-                            ChoicePillGroup(Modifier.weight(1f)) {
-                                PairOrientation.entries.forEach { option ->
-                                    ChoicePill(
-                                        label = option.label,
-                                        selected = pairOrientation == option,
-                                        onClick = { onPairOrientationChange(option) },
-                                    )
-                                }
+                }
+                if (inspectionMode == InspectionMode.OVERLAY) {
+                    // 透明度滑杆塞不进右侧（0~100% 需要一条完整拖动距离），
+                    // 保留「名称左 / 数值右 + 滑杆在下」：与本页其它参数行同为「名称在左」的形态。
+                    SliderRow(
+                        label = "对比帧透明度",
+                        value = overlayOpacity.toFloat(),
+                        onValueChange = { onOverlayOpacityChange(it.toLong()) },
+                        valueLabel = "$overlayOpacity%",
+                    )
+                }
+                // 只有并排需要选摆放方向：上下（竖屏默认）每帧占满内容宽，左右省纵向空间
+                if (inspectionMode == InspectionMode.SPLIT) {
+                    ParamRow("排列") {
+                        ChoicePillGroup(Modifier.weight(1f)) {
+                            PairOrientation.entries.forEach { option ->
+                                ChoicePill(
+                                    label = option.label,
+                                    selected = pairOrientation == option,
+                                    onClick = { onPairOrientationChange(option) },
+                                )
                             }
                         }
                     }
-                    // 分析目标：决定对比哪一路（对齐恒为「朝高分辨率那一路」，没有档位可选）。
-                    // 右侧最多六路，放不下就在右侧换行——不为了凑单行把选项压成点不中的窄条。
-                    ParamRow("分析目标") {
-                        FlowRow(
-                            Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            videos.filterNot { it.isReference }.forEach { video ->
-                                CompactInspectionChip(inspectionVideoLabel(video), selected = video.id == analysisTargetSource) {
-                                    onAnalysisTargetChange(video.id)
-                                }
+                }
+                // 分析目标：决定对比哪一路（对齐恒为「朝高分辨率那一路」，没有档位可选）。
+                // 右侧最多六路，放不下就在右侧换行——不为了凑单行把选项压成点不中的窄条。
+                ParamRow("分析目标") {
+                    FlowRow(
+                        Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        videos.filterNot { it.isReference }.forEach { video ->
+                            CompactInspectionChip(inspectionVideoLabel(video), selected = video.id == analysisTargetSource) {
+                                onAnalysisTargetChange(video.id)
                             }
                         }
                     }
-                    // 观察标记：时码用**短码**（单位随时长切换，见 [formatMarkerTime]），行内只两枚动作
-                    // （跳到该位置 / 删除），备注点一下就在行内改——不再开弹窗，也不再摆三枚无字图标。
-                    // 标记多时先露 [MarkerPreviewCount] 条 + 「展开全部 N 条」，展开后靠托盘自身滚动。
-                    TrayLabel("观察标记")
-                    if (markers.isEmpty()) {
-                        TrayHint("暂无标记：在冻结帧上点「加标记」钉下当前位置")
+                }
+                // 观察标记：时码用**短码**（单位随时长切换，见 [formatMarkerTime]），行内只两枚动作
+                // （跳到该位置 / 删除），备注点一下就在行内改——不再开弹窗，也不再摆三枚无字图标。
+                // 标记多时先露 [MarkerPreviewCount] 条 + 「展开全部 N 条」，展开后靠托盘自身滚动。
+                TrayLabel("观察标记")
+                if (markers.isEmpty()) {
+                    TrayHint("暂无标记：在冻结帧上点「加标记」钉下当前位置")
+                } else {
+                    val collapsed = !markersExpanded && markers.size > MarkerPreviewCount
+                    val rows = if (collapsed) {
+                        markers.withIndex().take(MarkerPreviewCount).toList()
                     } else {
-                        val collapsed = !markersExpanded && markers.size > MarkerPreviewCount
-                        val rows = if (collapsed) {
-                            markers.withIndex().take(MarkerPreviewCount).toList()
-                        } else {
-                            markers.withIndex().toList()
-                        }
-                        Column(Modifier.fillMaxWidth()) {
-                            rows.forEachIndexed { rowIndex, (index, marker) ->
-                                // 是否已进入撤销占位：按**实例身份**匹配（`===`），同内容的另一条不串台
-                                val pendingDelete = pendingMarkerDeletes.any { it === marker }
-                                // 行内撤销占位槽位：删除后原行向上平移淡出、矮条叠在同一槽位里，
-                                // 高度不变（上下行逐像素不动）
-                                UndoPlaceholderSlot(
-                                    deleted = pendingDelete,
-                                    placeholderText = "已删除标记",
-                                    onUndo = { onUndoMarkerDelete(marker) },
-                                ) { interactable ->
-                                    if (editingMarker?.first == index && interactable) {
-                                        MarkerEditRow(
-                                            positionMs = marker.positionMs,
-                                            initialNote = marker.note,
-                                            onCommit = { note ->
-                                                onUpdateMarkerNote(index, note)
-                                                editingMarker = null
-                                            },
-                                        )
-                                    } else {
-                                        MarkerRow(
-                                            positionMs = marker.positionMs,
-                                            note = marker.note,
-                                            interactable = interactable,
-                                            onSeek = { onSeekMarker(marker.positionMs) },
-                                            onEditNote = { editingMarker = index to marker.note },
-                                            onDelete = { onDeleteMarker(index) },
-                                        )
-                                    }
-                                }
-                                if (rowIndex != rows.lastIndex) {
-                                    HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.outlineVariant,
-                                        thickness = 1.dp,
+                        markers.withIndex().toList()
+                    }
+                    Column(Modifier.fillMaxWidth()) {
+                        rows.forEachIndexed { rowIndex, (index, marker) ->
+                            // 是否已进入撤销占位：按**实例身份**匹配（`===`），同内容的另一条不串台
+                            val pendingDelete = pendingMarkerDeletes.any { it === marker }
+                            // 行内撤销占位槽位：删除后原行向上平移淡出、矮条叠在同一槽位里，
+                            // 高度不变（上下行逐像素不动）
+                            UndoPlaceholderSlot(
+                                deleted = pendingDelete,
+                                placeholderText = "已删除标记",
+                                onUndo = { onUndoMarkerDelete(marker) },
+                            ) { interactable ->
+                                if (editingMarker?.first == index && interactable) {
+                                    MarkerEditRow(
+                                        positionMs = marker.positionMs,
+                                        initialNote = marker.note,
+                                        onCommit = { note ->
+                                            onUpdateMarkerNote(index, note)
+                                            editingMarker = null
+                                        },
+                                    )
+                                } else {
+                                    MarkerRow(
+                                        positionMs = marker.positionMs,
+                                        note = marker.note,
+                                        interactable = interactable,
+                                        onSeek = { onSeekMarker(marker.positionMs) },
+                                        onEditNote = { editingMarker = index to marker.note },
+                                        onDelete = { onDeleteMarker(index) },
                                     )
                                 }
                             }
-                        }
-                        if (markers.size > MarkerPreviewCount) {
-                            // 整行入口（居中、40dp）：与列表行区分开——它管的是「列表多长」，不是某条标记
-                            TextButton(
-                                onClick = { markersExpanded = !markersExpanded },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(if (markersExpanded) "收起" else "展开全部 ${markers.size} 条")
+                            if (rowIndex != rows.lastIndex) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    thickness = 1.dp,
+                                )
                             }
                         }
                     }
-                },
-            )
+                    if (markers.size > MarkerPreviewCount) {
+                        // 整行入口（居中、40dp）：与列表行区分开——它管的是「列表多长」，不是某条标记
+                        TextButton(
+                            onClick = { markersExpanded = !markersExpanded },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (markersExpanded) "收起" else "展开全部 ${markers.size} 条")
+                        }
+                    }
+                }
+            },
+        )
 
         // ⑤ 动作行：主按钮「保存观察」+ 次要「加标记」，同样在内容流里（随整页滚动移动）。
         InspectionActionRow(

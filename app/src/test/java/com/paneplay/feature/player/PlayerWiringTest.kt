@@ -1,13 +1,13 @@
 package com.paneplay.feature.player
 
 import com.paneplay.functionBody
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
 import com.paneplay.stripXmlComments
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 播放页的**接线**门（源码级）。
@@ -20,12 +20,12 @@ import com.paneplay.hasSnippet
  * 每条判据都能区分两态（反向实验见各 message）。
  */
 class PlayerWiringTest {
-        /**
+    /**
      * 播放页的**行为**已按既有约定搬到 `MainActivityPlayer.kt`（状态仍留在 MainActivity）。
      * 故判据在这两个文件上合并搜索 —— 只读 MainActivity 会让搬家后的门指向空处
      * （函数找不到 → 假红；`contains` 类断言更糟：会静默变成恒假/恒真）。
      */
-private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText() +
+    private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText() +
         "\n" + File("src/main/java/com/paneplay/MainActivityPlayer.kt").readText()
     private val screen = File("src/main/java/com/paneplay/feature/player/PlayerScreen.kt").readText()
     private val layer = File("src/main/java/com/paneplay/feature/player/PlayerGestureLayer.kt").readText()
@@ -48,7 +48,6 @@ private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
         "src/main/java/com/paneplay/feature/player/PlayerQueue.kt",
     ).readText()
 
-
     /**
      * 打开顺序：**先读元数据 → 再定方向 → 再接播放器与表面**。
      *
@@ -58,6 +57,7 @@ private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
      *
      * 反向实验（把 `playerMetadata = metadata` 挪到连接之后）→ 本条红。
      */
+
     /**
      * 滤镜的**跨层接线**：界面发命令、服务挂效果链。
      *
@@ -312,7 +312,8 @@ private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
         assertTrue(
             "长按收尾必须另挂 pointerInput 等抬手 + try/finally 兜底（持按中控件离组会取消手势协程）",
             layer.hasSnippet("pointerInput(holdActive)") &&
-                layer.hasSnippet("try {") && layer.hasSnippet("} finally {") &&
+                layer.hasSnippet("try {") &&
+                layer.hasSnippet("} finally {") &&
                 layer.hasSnippet("latestTargets.onHoldEnd()"),
         )
         assertTrue(
@@ -899,6 +900,7 @@ private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
             main.hasSnippet("playerQueueReusable(playerQueueOriginKey, incoming, playerQueue, request)"),
         )
     }
+
     /**
      * 换片后的读数要**立刻**跟上，不能等 500ms 轮询。
      *
@@ -1193,6 +1195,7 @@ private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
             code.hasSnippet("RoundedCornerShape(PlayerPlayCapsuleCorner)"),
         )
     }
+
     /**
      * 外部 app「打开方式」的接入（用户 2026-11-08「使用其他app打开视频没有关联到本app」）。
      *
@@ -1216,7 +1219,6 @@ private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
         assertTrue("队列来源按 uri 区分", main.hasSnippet("key = \"external:"))
         assertTrue("单支也要能进播放页", main.hasSnippet("items = listOf(request)"))
     }
-
 
     /**
      * 面板进场必须是「从下往上位移」，不是「从卡片中心缩放」（用户 2026-11-10 选定 B 弹簧）。

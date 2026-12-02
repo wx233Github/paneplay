@@ -16,7 +16,6 @@ import androidx.media3.common.util.UnstableApi
 import com.paneplay.playback.GestureSettings
 import com.paneplay.playback.SourceRole
 import com.paneplay.ui.theme.PanePlayTheme
-import java.lang.reflect.Proxy
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -24,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.reflect.Proxy
 
 /**
  * 「只开性能条 + 该路独立」时，**独立标记必须并入性能条同一行**。
@@ -101,10 +101,10 @@ class DetachedBadgeRowTest {
                         isVideoOverlayEnabled = false,
                         performanceOverlayEnabled = true,
                         isReady = true,
-                    
                         inspectionOverlayOpacity = 50L,
                         inspectionBlinkIntervalMs = 500L,
-                        resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,)
+                        resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                    )
                 }
             }
         }

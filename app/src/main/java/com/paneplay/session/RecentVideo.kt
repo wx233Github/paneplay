@@ -87,5 +87,6 @@ object RecentVideoCodec {
     }
 
     private fun String.encodeField(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(toByteArray())
+
     private fun String.decodeField(): String = String(Base64.getUrlDecoder().decode(this))
 }

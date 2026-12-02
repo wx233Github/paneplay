@@ -8,7 +8,6 @@ import java.nio.file.Files
 
 /** 候选 8：视频准入的唯一判定处。行为与旧的多处判定一致（回收站/容器/TS 内容复核）。 */
 class VideoAdmissionTest {
-
     @Test
     fun trashPrefixIsRejected() {
         assertTrue(VideoAdmission.isTrashArtifact(".trashed-123-a.mp4", "/v/.trashed-123-a.mp4"))

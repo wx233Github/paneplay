@@ -30,7 +30,6 @@ enum class PlayerDoubleTapAction {
  * 同一个手势在两页有不同灵敏度会是「这一页滑一点就满、那一页滑不动」。
  */
 object PlayerGesturePolicy {
-
     /** 竖滑满「短边 × 本系数」= 100% 变化量（与工作区同值）。 */
     const val VERTICAL_FULL_SWEEP = 0.8f
 

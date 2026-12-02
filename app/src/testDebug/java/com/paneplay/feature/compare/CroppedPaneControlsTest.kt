@@ -23,7 +23,6 @@ import com.paneplay.media.VideoMetadata
 import com.paneplay.playback.GestureSettings
 import com.paneplay.playback.SourceRole
 import com.paneplay.ui.theme.PanePlayTheme
-import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.reflect.Proxy
 
 /**
  * 裁剪/整帧路径的**控件档位与摆位**门（用户 2026-10-04 拍板）。
@@ -53,7 +53,6 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w390dp-h844dp-xhdpi")
 @UnstableApi
 class CroppedPaneControlsTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -147,6 +146,7 @@ class CroppedPaneControlsTest {
             .fetchSemanticsNode().boundsInRoot.center.y
 
     /** 点选某一格（控制层是「点选该格才出现」）：点位取标识行正下方，稳在同一格内。 */
+
     /**
      * 点选某一格。
      *

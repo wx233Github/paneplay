@@ -11,7 +11,6 @@ import org.junit.Test
  * 门锁三档单位切换与「不进位」这条容易写错的边界。
  */
 class MarkerTimecodeTest {
-
     @Test
     fun belowOneMinuteUsesSecondsWithUnit() {
         assertEquals("0.0s", formatMarkerTime(0L))

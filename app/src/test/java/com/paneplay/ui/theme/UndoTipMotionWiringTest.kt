@@ -1,13 +1,13 @@
 package com.paneplay.ui.theme
 
 import com.paneplay.functionBody
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
 import com.paneplay.stripLineComments
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 撤销类提示**接通**门（源码级）：三处提示必须共用同一套升降运动，且宿主要按退场状态决定去留。
@@ -111,7 +111,8 @@ class UndoTipMotionWiringTest {
         val panelCode = stripLineComments(panel)
         assertTrue(
             "面板反馈行同样只能用 snap() 表达减动效（同一坑：零动画过渡不结束）",
-            panelCode.hasSnippet("fadeIn(snap())") && panelCode.hasSnippet("fadeOut(snap())") &&
+            panelCode.hasSnippet("fadeIn(snap())") &&
+                panelCode.hasSnippet("fadeOut(snap())") &&
                 panelCode.hasSnippet("expandVertically(snap(),") &&
                 panelCode.hasSnippet("shrinkVertically(snap(),"),
         )
@@ -173,7 +174,8 @@ class UndoTipMotionWiringTest {
             "条底进度线只能用 `tween(UndoPlaceholderWindowMs, LinearEasing)`（时长取共享常量），" +
                 "且必须写明它是**时长表达**而不是运动 token；" +
                 "另起一个「运动时长真源」就会和 Motion.kt 漂移",
-            code.hasSnippet("UndoPlaceholderWindowMs") && code.hasSnippet("LinearEasing") &&
+            code.hasSnippet("UndoPlaceholderWindowMs") &&
+                code.hasSnippet("LinearEasing") &&
                 code.hasSnippet("时长表达"),
         )
     }
@@ -256,7 +258,8 @@ class UndoTipMotionWiringTest {
             "点删除只准暂存（requestLoopDelete / requestMarkerDelete）：点击回调里直接删就等于没有撤销窗口",
             hostCode.hasSnippet("onDeleteLoop = { index -> requestLoopDelete(index) }") &&
                 hostCode.hasSnippet("onDeleteMarker = { index -> requestMarkerDelete(index) }") &&
-                hostCode.hasSnippet("commitLoopDelete(") && hostCode.hasSnippet("commitMarkerDelete("),
+                hostCode.hasSnippet("commitLoopDelete(") &&
+                hostCode.hasSnippet("commitMarkerDelete("),
         )
         assertTrue(
             "标记删除的撤销入口已移入行内占位条：Snackbar 不得再留动作分支（否则两处撤销入口并存）",
@@ -327,7 +330,8 @@ class UndoTipMotionWiringTest {
             "到点才落地，并沿用既有收尾（释放播放器 / 清该路设置）：落地段写 `removedSlots`、" +
                 "commit 接 `deleteVideoSlot` + `finalizeDeleteVideoSlot`。实测 landing=$landing commit=$commit",
             landing.hasSnippet("removedSlots.value = removed + identity") &&
-                commit.hasSnippet("deleteVideoSlot(identity)") && commit.hasSnippet("finalizeDeleteVideoSlot()"),
+                commit.hasSnippet("deleteVideoSlot(identity)") &&
+                commit.hasSnippet("finalizeDeleteVideoSlot()"),
         )
         assertTrue(
             "落地段不得再复核 canDelete：那个决定在点删除那一刻已经做过并且已经生效（当帧移出画面），" +
@@ -396,15 +400,19 @@ class UndoTipMotionWiringTest {
             "删除路径（当帧段 + 落地段）都不得再写 `panelMessageAction = \"撤销\"` 或塞 `pendingLoopUndo`：" +
                 "撤销入口已由行内占位条承接，两处并存时第二次点击会凭空冒出一条「已恢复」：" +
                 "request=$request landing=$landing",
-            !request.hasSnippet("pendingLoopUndo") && !landing.hasSnippet("pendingLoopUndo") &&
-                !request.hasSnippet("action = \"撤销\"") && !landing.hasSnippet("action = \"撤销\""),
+            !request.hasSnippet("pendingLoopUndo") &&
+                !landing.hasSnippet("pendingLoopUndo") &&
+                !request.hasSnippet("action = \"撤销\"") &&
+                !landing.hasSnippet("action = \"撤销\""),
         )
         val undo = functionBody(hostCode, "undoVideoDelete")
         assertTrue(
             "「已删除视频 N / 已恢复视频 N」这类文案必须已从删除路径移除（用户裁决：行内占位条本身就是反馈，" +
                 "再写一条面板反馈属于重复信息）：实测 request=$request undo=$undo",
-            !request.hasSnippet("已删除视频") && !request.hasSnippet("已恢复视频") &&
-                !undo.hasSnippet("已删除视频") && !undo.hasSnippet("已恢复视频"),
+            !request.hasSnippet("已删除视频") &&
+                !request.hasSnippet("已恢复视频") &&
+                !undo.hasSnippet("已删除视频") &&
+                !undo.hasSnippet("已恢复视频"),
         )
         assertTrue(
             "删除路径的守门提示仍要写进「视频列表」组（否则渲染到别的折叠组、收起时看不到）：实测：$request",
@@ -460,8 +468,10 @@ class UndoTipMotionWiringTest {
         )
         assertTrue(
             "底部提示必须是「已删除 N 个会话 · 撤销」（与视频那条同一句式）",
-            home.hasSnippet("已删除 ") && home.hasSnippet("个会话") &&
-                home.hasSnippet("showActionReplacing(") && home.hasSnippet("actionLabel = \"撤销\""),
+            home.hasSnippet("已删除 ") &&
+                home.hasSnippet("个会话") &&
+                home.hasSnippet("showActionReplacing(") &&
+                home.hasSnippet("actionLabel = \"撤销\""),
         )
         val request = functionBody(hostCode, "requestSessionDelete")
         val undo = functionBody(hostCode, "undoSessionDeletes")
@@ -471,12 +481,15 @@ class UndoTipMotionWiringTest {
                 "实测：$request",
             request.hasSnippet("pendingSessionDeletes + session.id") &&
                 request.hasSnippet("SessionDeleteNotice(") &&
-                !request.hasSnippet("sessionStore.delete") && !request.hasSnippet("sessionRevision"),
+                !request.hasSnippet("sessionStore.delete") &&
+                !request.hasSnippet("sessionRevision"),
         )
         assertTrue(
             "撤销＝整批摘回（磁盘与 sessionRevision 从未改动）。实测：$undo",
-            undo.hasSnippet("pendingSessionDeletes = emptySet()") && undo.hasSnippet("sessionDeleteNotice = null") &&
-                !undo.hasSnippet("sessionStore.delete") && !undo.hasSnippet("sessionRevision"),
+            undo.hasSnippet("pendingSessionDeletes = emptySet()") &&
+                undo.hasSnippet("sessionDeleteNotice = null") &&
+                !undo.hasSnippet("sessionStore.delete") &&
+                !undo.hasSnippet("sessionRevision"),
         )
         assertTrue(
             "窗口走满才整批落地：`sessionStore.delete(...)` 与 `sessionRevision++` 各一次、都在 commit 段。" +
@@ -515,7 +528,8 @@ class UndoTipMotionWiringTest {
         assertTrue(
             "窗口走满才真正清空并退出循环（沿用原 `onClearLoop` 的落地动作：清空 + activeLoopIndex=-1 + " +
                 "saveSession）。实测：$commit",
-            commit.hasSnippet("loopRanges = emptyList()") && commit.hasSnippet("activeLoopIndex = -1") &&
+            commit.hasSnippet("loopRanges = emptyList()") &&
+                commit.hasSnippet("activeLoopIndex = -1") &&
                 commit.hasSnippet("saveSession()"),
         )
         assertTrue(

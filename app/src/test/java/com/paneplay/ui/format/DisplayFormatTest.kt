@@ -11,7 +11,6 @@ import org.junit.Test
  * 每条断言都能区分两态（反向验证见各 message）。
  */
 class DisplayFormatTest {
-
     @Test
     fun durationUsesMinutesBelowOneHour() {
         assertEquals("26 分 2 秒必须显示成 26:02（截图形态）", "26:02", DisplayFormat.duration(1_562_000L))

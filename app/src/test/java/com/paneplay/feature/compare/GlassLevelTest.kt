@@ -1,14 +1,14 @@
 package com.paneplay.feature.compare
 
 import com.paneplay.ui.glass.BottomBarStyle
+import com.paneplay.ui.glass.GlassLevel
+import com.paneplay.ui.glass.PanelGlassMode
+import com.paneplay.ui.glass.SliderGlassMode
+import com.paneplay.ui.glass.ToolbarGlassMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.ui.glass.ToolbarGlassMode
-import com.paneplay.ui.glass.PanelGlassMode
-import com.paneplay.ui.glass.SliderGlassMode
-import com.paneplay.ui.glass.GlassLevel
 
 /**
  * 总档 ↔ 四处档位的映射必须**四路都通**（新增一档时漏一条映射，这里会红）。
@@ -17,7 +17,6 @@ import com.paneplay.ui.glass.GlassLevel
  * 映射一旦单向，改总档就会出现「底栏变了、工具栏没变」这种半截状态，而且编译得过。
  */
 class GlassLevelTest {
-
     @Test
     fun everySurfaceRoundTripsThroughTheLevel() {
         GlassLevel.entries.forEach { level ->

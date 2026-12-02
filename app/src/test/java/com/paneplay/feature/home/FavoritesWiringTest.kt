@@ -1,12 +1,12 @@
 package com.paneplay.feature.home
 
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 收藏页改版（六项）的**接线门**（源码级）。
@@ -35,7 +35,6 @@ class FavoritesWiringTest {
     )
     private val store = stripComments(File("src/main/java/com/paneplay/session/FavoriteStore.kt").readText())
     private val main = stripComments(File("src/main/java/com/paneplay/MainActivity.kt").readText())
-
 
     /**
      * 圆角容器：**可点击的那一层自己就是圆角容器**，底色与涟漪必然同形。
@@ -319,4 +318,3 @@ class FavoritesWiringTest {
         )
     }
 }
-

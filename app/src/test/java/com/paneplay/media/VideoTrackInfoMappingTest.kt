@@ -22,7 +22,6 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class VideoTrackInfoMappingTest {
-
     private fun videoFormat(
         mime: String = "video/hevc",
         width: Int = 3840,

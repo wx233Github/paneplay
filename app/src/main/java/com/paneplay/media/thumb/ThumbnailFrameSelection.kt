@@ -18,7 +18,6 @@ package com.paneplay.media.thumb
  * 靠肉眼发现成本极高。
  */
 internal object ThumbnailFrameSelection {
-
     /**
      * 判定「这帧等于黑场」的平均亮度阈值（0~255）。
      *

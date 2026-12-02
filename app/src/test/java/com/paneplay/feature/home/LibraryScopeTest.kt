@@ -24,7 +24,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LibraryScopeTest {
-
     private lateinit var preferences: android.content.SharedPreferences
     private lateinit var sut: LibraryUiPreferences
 

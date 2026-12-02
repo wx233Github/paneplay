@@ -18,7 +18,6 @@ import org.junit.Test
  * - GL 原点在**左下**、`Bitmap` 在**左上**：读回必须翻行。
  */
 class ThumbnailProtocolTest {
-
     /** 4K 横屏 → 512 宽等比；两边必须偶数（否则纹理上传/JPEG 编码错行，右侧出现彩边）。 */
     @Test
     fun targetSizeKeepsAspectAndEvenness() {
@@ -87,6 +86,7 @@ class ThumbnailProtocolTest {
     @Test
     fun multiColumnRowsDoNotShift() {
         val bytes = ByteArray(2 * 2 * 4)
+
         fun put(pixel: Int, r: Int, g: Int, b: Int, a: Int) {
             bytes[pixel * 4] = r.toByte()
             bytes[pixel * 4 + 1] = g.toByte()

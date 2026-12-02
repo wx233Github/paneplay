@@ -17,7 +17,9 @@ data class SeekPreviewKey(
     }
 }
 
-class SeekPreviewCache(private val maxEntries: Int = 6) {
+class SeekPreviewCache(
+    private val maxEntries: Int = 6
+) {
     private val entries = object : LinkedHashMap<SeekPreviewKey, SeekPreviewFrames>(maxEntries, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<SeekPreviewKey, SeekPreviewFrames>?): Boolean =
             size > maxEntries

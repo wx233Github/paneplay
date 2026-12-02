@@ -23,10 +23,11 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
-import com.paneplay.ui.theme.PanePlayTheme
-import com.paneplay.ui.theme.scrollFadeMask
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.paneplay.ui.glass.ToolbarGlassMode
+import com.paneplay.ui.theme.PanePlayTheme
+import com.paneplay.ui.theme.scrollFadeMask
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -36,7 +37,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.paneplay.ui.glass.ToolbarGlassMode
 
 /**
  * 液态玻璃工具栏的离线门。**必须能区分「玻璃生效」与「回落成不透明外壳」两态**。
@@ -270,7 +270,6 @@ class LiquidGlassToolbarTest {
 
         val sliderOnly = base.toolbarGlassLayer(false, false, true, backdrop)
         assertNotEquals("滑块条单开玻璃时必须挂录制层", base, sliderOnly)
-
     }
 
     /**
@@ -316,8 +315,10 @@ class LiquidGlassToolbarTest {
         // 液态档必须有模糊与折射以外的区分：它才是「液态」，模糊档不给折射
         assertTrue("液态档必须有折射带（>0）", ToolbarGlassMode.LIQUID.refractionBand > 0.dp)
         assertTrue("毛玻璃档不应有折射带", ToolbarGlassMode.FROSTED.refractionBand == 0.dp)
-        assertTrue("毛玻璃档的模糊应强于液态档（液态档模糊过硬会糊掉透镜）",
-            ToolbarGlassMode.FROSTED.blurRadius > ToolbarGlassMode.LIQUID.blurRadius)
+        assertTrue(
+            "毛玻璃档的模糊应强于液态档（液态档模糊过硬会糊掉透镜）",
+            ToolbarGlassMode.FROSTED.blurRadius > ToolbarGlassMode.LIQUID.blurRadius
+        )
     }
 
     /** 存档读回：未知/缺失回落默认档；三档自身可往返。 */

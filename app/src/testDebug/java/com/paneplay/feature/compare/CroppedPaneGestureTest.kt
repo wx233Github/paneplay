@@ -7,13 +7,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.down
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.down
-import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.up
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -22,7 +22,6 @@ import com.paneplay.media.VideoMetadata
 import com.paneplay.playback.GestureSettings
 import com.paneplay.playback.SourceRole
 import com.paneplay.ui.theme.PanePlayTheme
-import java.lang.reflect.Proxy
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -31,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.reflect.Proxy
 
 /**
  * 裁剪/整帧路径的**单指手势**端到端门（用户 2026-10-04 拍板「五布局全功能」）。
@@ -49,7 +49,6 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w390dp-h844dp-xhdpi")
 @UnstableApi
 class CroppedPaneGestureTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -99,38 +98,38 @@ class CroppedPaneGestureTest {
         // 提示的延时收起由**注入的虚拟时钟**驱动：把提示时间源绑到 Compose 测试时钟，
         // 于是「抬手 1.5s 后自动收起」可以随 mainClock 推进被验证（真实时钟在测试里不走）。
         CompositionLocalProvider(LocalGestureFlashClock provides { composeRule.mainClock.currentTime }) {
-        PanePlayTheme {
-            Box(Modifier.fillMaxSize()) {
-                SharedComparisonSurface(
-                    videos = videos(),
-                    isSeeking = false,
-                    displayMode = ComparisonDisplayMode.SAME_CANVAS,
-                    inspectionMode = null,
-                    overlayOpacity = 50L,
-                    blinkIntervalMs = 500L,
-                    isVideoOverlayEnabled = true,
-                    performanceOverlayEnabled = true,
-                    performanceStates = emptyMap(),
-                    readyStates = emptyMap(),
-                    playbackTelemetry = emptyMap(),
-                    syncTelemetry = emptyMap(),
-                    blockedStates = emptyMap(),
-                    offsetsMs = emptyMap(),
-                    onReferenceSourceChange = {},
-                    onRoleChange = { _, _ -> },
-                    onOffsetChange = { _, _ -> },
-                    analysisTargetSource = null,
-                    controls = testControls(
-                        onBrightnessChange = { brightnessCalls += it },
-                        onSourceSeekCommit = { _, target -> seekCommits += target },
-                        sourcePositionMs = { 30_000L },
-                        sourceDurationMs = { 60_000L },
-                    ),
-                    gestures = gestures,
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT,
-                )
+            PanePlayTheme {
+                Box(Modifier.fillMaxSize()) {
+                    SharedComparisonSurface(
+                        videos = videos(),
+                        isSeeking = false,
+                        displayMode = ComparisonDisplayMode.SAME_CANVAS,
+                        inspectionMode = null,
+                        overlayOpacity = 50L,
+                        blinkIntervalMs = 500L,
+                        isVideoOverlayEnabled = true,
+                        performanceOverlayEnabled = true,
+                        performanceStates = emptyMap(),
+                        readyStates = emptyMap(),
+                        playbackTelemetry = emptyMap(),
+                        syncTelemetry = emptyMap(),
+                        blockedStates = emptyMap(),
+                        offsetsMs = emptyMap(),
+                        onReferenceSourceChange = {},
+                        onRoleChange = { _, _ -> },
+                        onOffsetChange = { _, _ -> },
+                        analysisTargetSource = null,
+                        controls = testControls(
+                            onBrightnessChange = { brightnessCalls += it },
+                            onSourceSeekCommit = { _, target -> seekCommits += target },
+                            sourcePositionMs = { 30_000L },
+                            sourceDurationMs = { 60_000L },
+                        ),
+                        gestures = gestures,
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                    )
+                }
             }
-        }
         }
     }
 

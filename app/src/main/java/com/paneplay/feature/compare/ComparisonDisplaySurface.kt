@@ -1,22 +1,14 @@
 package com.paneplay.feature.compare
 
-import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,30 +17,37 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
-import androidx.compose.foundation.Canvas
+import androidx.compose.ui.unit.dp
+import androidx.media3.ui.AspectRatioFrameLayout
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.paneplay.analysis.NormalizedRoi
 import com.paneplay.feature.player.PlayPauseCapsule
 import com.paneplay.playback.BufferingIndicatorPolicy
@@ -257,7 +256,7 @@ private fun LiveBlinkComparisonSurface(
         isGrid = false,
         onReplaceSource = onReplaceSource,
         controls = controls,
-                gestures = gestures,
+        gestures = gestures,
         resizeMode = resizeMode,
         onResizeModeChange = onResizeModeChange,
         onReloadSource = onReloadSource,
@@ -380,7 +379,9 @@ private fun SplitComparisonSurface(
     // 最大化每路 16:9 画面；不滚动、有界均分。竖屏/宽屏保持原规则
     val stageCols = if (shortLandscape) {
         ComparisonDisplayGeometry.adaptiveGrid(videos.size, width.toFloat(), height.toFloat()).first
-    } else 0
+    } else {
+        0
+    }
     // 固定舞台只在**本表面自己负责滚动**时才可用：外层若已有 verticalScroll（检查页
     // contentScrollable=false），这里拿到的高度约束就是无界的，`BoxWithConstraints.fillMaxSize`
     // 的 maxHeight 变成 Infinity → rowHeight=Infinity → roundToPx() 溢出
@@ -632,7 +633,7 @@ private fun CroppedComparisonSurface(
         // 16:9 视频 FIT 进出现中间黑条——横屏整帧同裁剪强制 16:9 contain；竖屏整帧保持铺满。
         val availWpx = maxWidth
         val availHpx = if (maxHeight != androidx.compose.ui.unit.Dp.Infinity) maxHeight
-            else androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+        else androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
         // 横屏 = 宽 > 高；竖屏（窄高）整帧铺满显近两倍画面，横屏才受黑条困扰
         val isWide = availWpx > availHpx
         // 标识分档（用户 2026-10-04 拍板）：**切片恒单行**「分辨率 · 漂移」；**整帧按屏幕方向**——
@@ -659,211 +660,211 @@ private fun CroppedComparisonSurface(
             Modifier.fillMaxWidth().height(availHpx),
             contentAlignment = Alignment.Center,
         ) {
-        Box(
-            Modifier.width(canvasWidth).height(canvasHeight2)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer),
-        ) {
-            videos.forEachIndexed { index, video ->
-            val region = regions.getOrNull(index) ?: return@forEachIndexed
-            val isTarget = video.id == analysisTargetSource
-            val isSelected = video.id == selectedId
-            // key 按身份：换序时节点跟着身份走。若按格位（forEachIndexed 的 index）承载，
-            // 拖动排序后同一格会换成另一路 → `AndroidView.update` 里被换上不同 player
-            // = 重绑表面 = 黑帧（docs/design-log.md「2026-09-25 播放页调整视频排序」）。
-            key(video.id) {
-            // 本格的手势提示生命周期：裁剪档暂不画提示浮层（见下方 onFlashDuringGesture 说明），
-            // 但拖动块的收尾计时要有归属，故仍按格持有。
-            val zoneFlashClock = LocalGestureFlashClock.current
-            val zoneFlashLifetime = remember(video.id) { GestureFlashLifetime(clock = zoneFlashClock) }
-            // 播放键与提示胶囊都按格高自适应（用户第 4 步：控件不得超出画面边界）
-            val zoneKeySize = (canvasHeight2 * region.height * 0.3f).coerceIn(28.dp, 50.dp)
-            val zoneShort = (canvasHeight2 * region.height) < 140.dp
-            // 提示的配套回收：与逐路同一份驱动器（缺了它提示永不消失；曾因还原错备份丢过一次）
-            GestureFlashRecycler(zoneFlashLifetime, zoneFlashTick) { zoneFlashTick++ }
-            // 本格在窗口中的原点 + 进度条矩形：拖动时出「预览帧」浮层（与逐路同一份组件）
-            var zoneOrigin by remember(video.id) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-            var zoneTrackBounds by remember(video.id) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-            // 双击中间格的播放/暂停提示（与播放页共用 `PlayPauseCapsule`）：
-            // 序号自增 = 再弹一次，`paused` 取动作**前**的播放态
-            var zonePlayCapsuleSeq by remember(video.id) { mutableIntStateOf(0) }
-            var zonePlayCapsulePaused by remember(video.id) { mutableStateOf(false) }
-            // 本格的采样源（只录这一格画面）与滑块条档位：供格内音量条做玻璃。
-            // 不能复用页面级 backdrop —— 音量条在本格录制容器内部，采样外层会采到自己上一帧。
-            val zoneGlassBackdrop = rememberLayerBackdrop()
-            val zoneSliderGlassMode = LocalSliderGlassMode.current
             Box(
-                Modifier
-                    .offset(canvasWidth * region.left, canvasHeight2 * region.top)
-                    .width(canvasWidth * region.width)
-                    .height(canvasHeight2 * region.height)
-                    .onGloballyPositioned { zoneOrigin = it.positionInWindow() }
-                    // 单指拖动＝竖滑音量/亮度、横滑进退（与逐路同一份实现；用户 2026-10-04 拍板
-                    // 「五布局全功能」，纵向手势优先的裁定只影响滚动布局的滚动让位，这一档照常接管拖动）。
-                    .then(
-                        paneDragGestures(
-                            video = video,
-                            controls = controls,
-                            gestures = gestures,
-                            // 本档没有捏合缩放：切片是画布级裁剪，缩放不属于这一档
-                            zoomed = false,
-                            // 多指分流只服务捏合，本档没有捏合
-                            multiTouchActive = false,
-                            flashLifetime = zoneFlashLifetime,
-                            onFlashTick = { zoneFlashTick++ },
-                            // 手势提示胶囊在裁剪档同样显示（用户 2026-10-04 第 1 步）：写文案 + 递增 tick 驱动重组
-                            onFlashDuringGesture = { zoneFlashLifetime.showDuringGesture(it); zoneFlashTick++ },
-                        ),
-                    )
-                    .pointerInput(video.id, isSelected, gestures) {
-                        detectTapGestures(
-                            onTap = {
-                                // 点同一路在显示/隐藏间切换，点其他路切到该路并显示
-                                val alreadySelected = video.id == selectedId
-                                selectedId = video.id
-                                zoneControlsVisible = if (alreadySelected) !zoneControlsVisible else true
-                            },
-                            onDoubleTap = { offset ->
-                                // 与「滚动 / 同屏」同一套语义（用户 2026-11-08 定「甲」：直接挂在
-                                // 这个 detectTapGestures 上，代价是单击要等双击判定窗口）：
-                                // 左/右 1/3 进退、中 1/3 播放暂停，都受设置页手势分组的开关控制。
-                                // 同步档里 `onSourceSeekCommit` 会以被点这一路为锚换算整条逻辑轴，
-                                // 所以只给这一路发起也不会破同步。
-                                when (GestureZonePolicy.zoneOf(offset.x, size.width.toFloat())) {
-                                    GestureZone.LEFT -> if (gestures.doubleTapSeekEnabled) {
-                                        val base = controls.sourcePositionMs(video.id)
-                                        controls.onSourceSeekCommit(
-                                            video.id,
-                                            (base - gestures.doubleTapSeekMs).coerceAtLeast(0L),
-                                        )
-                                        zoneFlashLifetime.showOnce("◂◂ ${gestures.doubleTapSeekMs / 1000} 秒")
-                                        zoneFlashTick++
-                                    }
-                                    GestureZone.RIGHT -> if (gestures.doubleTapSeekEnabled) {
-                                        val base = controls.sourcePositionMs(video.id)
-                                        val duration = controls.sourceDurationMs(video.id)
-                                        controls.onSourceSeekCommit(
-                                            video.id,
-                                            (base + gestures.doubleTapSeekMs)
-                                                .coerceIn(0L, duration.coerceAtLeast(1L)),
-                                        )
-                                        zoneFlashLifetime.showOnce("${gestures.doubleTapSeekMs / 1000} 秒 ▸▸")
-                                        zoneFlashTick++
-                                    }
-                                    GestureZone.CENTER -> if (gestures.doubleTapPlayEnabled) {
-                                        // 先看再切：切完再读就永远是「已播放」
-                                        zonePlayCapsulePaused = controls.isSourcePlaying(video.id)
-                                        controls.onToggleSourcePlay(video.id)
-                                        zonePlayCapsuleSeq++
-                                    }
-                                }
-                            },
-                        )
-                    },
+                Modifier.width(canvasWidth).height(canvasHeight2)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer),
             ) {
-                // 格内小录制层：只录画面本身，音量条必须在这一层之外（见 LiquidGlass.paneGlassRecorder）
-                Box(
-                    Modifier.fillMaxSize().paneGlassRecorder(
-                        enabled = controls.sourceVolumeOpenFor == video.id && zoneSliderGlassMode.isGlass,
-                        backdrop = zoneGlassBackdrop,
-                    ),
-                ) {
-                CroppedVideoPane(
-                    video = video,
-                    modifier = Modifier.fillMaxSize(),
-                    region = region,
-                    fullFrame = fullFrame,
-                    // 本路是否真在播（同 ZoneLightControls 理由）：裁剪/整帧的 spinner 与状态字不得读全局意图位
-                    isPlaying = controls.isSourcePlaying(video.id),
-                    isSeeking = isSeeking,
-                    isInspectionTarget = isTarget && inspectionMode != null,
-                    inspectionMode = if (isTarget) inspectionMode else null,
-                    inspectionPair = if (isTarget) inspectionPair else null,
-                    overlayOpacity = overlayOpacity,
-                    blinkIntervalMs = blinkIntervalMs,
-                    isVideoOverlayEnabled = isVideoOverlayEnabled,
-                    performanceOverlayEnabled = performanceOverlayEnabled,
-                    performanceState = performanceStates[video.id],
-                    isReady = readyStates[video.id] == true,
-                    telemetry = playbackTelemetry[video.id] ?: PlaybackTelemetry(),
-                    syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
-                    blockedMessage = blockedStates[video.id],
-                    errorMessage = playbackTelemetry[video.id]?.errorMessage,
-                    onRoleChange = onRoleChange,
-                    interactive = controls.enabled,
-                    detached = controls.isSourceDetached(video.id),
-                    compactOverlay = compactOverlay,
-                    // 裁剪模式的控制层是「选中该格才出现」，故控件可见性用 isSelected+zoneControlsVisible
-                )
-                }  // 格内小录制层结束
-                // 控件齐全档（用户 2026-10-04 拍板）：中央「进退 + 播放/暂停」+ 底部「倍速 | 进度条 | 时间 | 静音」，
-                // 与逐路路径共用同一份实现（PaneCenterControls / PaneControlBar），不另造控件。
-                // 「更多设置」⋮：**手机档隐藏、平板/大屏照常显示**（用户拍板），故按 isPhone 传，而不是一刀切关掉；
-                // 手机档隐去后，其内 5 个入口（回到同步/独立播放/添加标记/重新加载/全屏播放）在该档不出现。
-                // 出现规则沿用现状：点选该格才出现，起播 3 秒后自动收起（步进/长按期间续显）。
-                if (isSelected && controls.enabled && zoneControlsVisible) {
-                    // 画面中央键只保留给「手机精简档」（切片 / 横屏整帧）；其余档的播放/后退/前进在控制条上（变体 4）
-                    if (isPhone && compactOverlay) {
-                        PaneCenterControls(
-                            video = video,
-                            controls = controls,
-                            latestControls = controls,
-                            showSurfaceControls = true,
-                            reducedMotion = reducedMotion,
-                            hideControlsImmediately = false,
-                            // 手机档只留播放键（用户 2026-10-04 拍板：手机上切片/横屏整帧只显示进度条和播放键）
-                            playOnly = isPhone && compactOverlay,
-                            // 播放键按格高自适应：竖屏切片格矮，固定 50dp 会显得过大（真机复测）
-                            keySize = zoneKeySize,
-                            modifier = Modifier.align(Alignment.Center),
-                            onStepTick = { zoneControlsTick++ },
-                            onPressActiveChange = { zonePressingActive = it },
-                        )
+                videos.forEachIndexed { index, video ->
+                    val region = regions.getOrNull(index) ?: return@forEachIndexed
+                    val isTarget = video.id == analysisTargetSource
+                    val isSelected = video.id == selectedId
+                    // key 按身份：换序时节点跟着身份走。若按格位（forEachIndexed 的 index）承载，
+                    // 拖动排序后同一格会换成另一路 → `AndroidView.update` 里被换上不同 player
+                    // = 重绑表面 = 黑帧（docs/design-log.md「2026-09-25 播放页调整视频排序」）。
+                    key(video.id) {
+                        // 本格的手势提示生命周期：裁剪档暂不画提示浮层（见下方 onFlashDuringGesture 说明），
+                        // 但拖动块的收尾计时要有归属，故仍按格持有。
+                        val zoneFlashClock = LocalGestureFlashClock.current
+                        val zoneFlashLifetime = remember(video.id) { GestureFlashLifetime(clock = zoneFlashClock) }
+                        // 播放键与提示胶囊都按格高自适应（用户第 4 步：控件不得超出画面边界）
+                        val zoneKeySize = (canvasHeight2 * region.height * 0.3f).coerceIn(28.dp, 50.dp)
+                        val zoneShort = (canvasHeight2 * region.height) < 140.dp
+                        // 提示的配套回收：与逐路同一份驱动器（缺了它提示永不消失；曾因还原错备份丢过一次）
+                        GestureFlashRecycler(zoneFlashLifetime, zoneFlashTick) { zoneFlashTick++ }
+                        // 本格在窗口中的原点 + 进度条矩形：拖动时出「预览帧」浮层（与逐路同一份组件）
+                        var zoneOrigin by remember(video.id) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+                        var zoneTrackBounds by remember(video.id) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+                        // 双击中间格的播放/暂停提示（与播放页共用 `PlayPauseCapsule`）：
+                        // 序号自增 = 再弹一次，`paused` 取动作**前**的播放态
+                        var zonePlayCapsuleSeq by remember(video.id) { mutableIntStateOf(0) }
+                        var zonePlayCapsulePaused by remember(video.id) { mutableStateOf(false) }
+                        // 本格的采样源（只录这一格画面）与滑块条档位：供格内音量条做玻璃。
+                        // 不能复用页面级 backdrop —— 音量条在本格录制容器内部，采样外层会采到自己上一帧。
+                        val zoneGlassBackdrop = rememberLayerBackdrop()
+                        val zoneSliderGlassMode = LocalSliderGlassMode.current
+                        Box(
+                            Modifier
+                                .offset(canvasWidth * region.left, canvasHeight2 * region.top)
+                                .width(canvasWidth * region.width)
+                                .height(canvasHeight2 * region.height)
+                                .onGloballyPositioned { zoneOrigin = it.positionInWindow() }
+                                // 单指拖动＝竖滑音量/亮度、横滑进退（与逐路同一份实现；用户 2026-10-04 拍板
+                                // 「五布局全功能」，纵向手势优先的裁定只影响滚动布局的滚动让位，这一档照常接管拖动）。
+                                .then(
+                                    paneDragGestures(
+                                        video = video,
+                                        controls = controls,
+                                        gestures = gestures,
+                                        // 本档没有捏合缩放：切片是画布级裁剪，缩放不属于这一档
+                                        zoomed = false,
+                                        // 多指分流只服务捏合，本档没有捏合
+                                        multiTouchActive = false,
+                                        flashLifetime = zoneFlashLifetime,
+                                        onFlashTick = { zoneFlashTick++ },
+                                        // 手势提示胶囊在裁剪档同样显示（用户 2026-10-04 第 1 步）：写文案 + 递增 tick 驱动重组
+                                        onFlashDuringGesture = { zoneFlashLifetime.showDuringGesture(it); zoneFlashTick++ },
+                                    ),
+                                )
+                                .pointerInput(video.id, isSelected, gestures) {
+                                    detectTapGestures(
+                                        onTap = {
+                                            // 点同一路在显示/隐藏间切换，点其他路切到该路并显示
+                                            val alreadySelected = video.id == selectedId
+                                            selectedId = video.id
+                                            zoneControlsVisible = if (alreadySelected) !zoneControlsVisible else true
+                                        },
+                                        onDoubleTap = { offset ->
+                                            // 与「滚动 / 同屏」同一套语义（用户 2026-11-08 定「甲」：直接挂在
+                                            // 这个 detectTapGestures 上，代价是单击要等双击判定窗口）：
+                                            // 左/右 1/3 进退、中 1/3 播放暂停，都受设置页手势分组的开关控制。
+                                            // 同步档里 `onSourceSeekCommit` 会以被点这一路为锚换算整条逻辑轴，
+                                            // 所以只给这一路发起也不会破同步。
+                                            when (GestureZonePolicy.zoneOf(offset.x, size.width.toFloat())) {
+                                                GestureZone.LEFT -> if (gestures.doubleTapSeekEnabled) {
+                                                    val base = controls.sourcePositionMs(video.id)
+                                                    controls.onSourceSeekCommit(
+                                                        video.id,
+                                                        (base - gestures.doubleTapSeekMs).coerceAtLeast(0L),
+                                                    )
+                                                    zoneFlashLifetime.showOnce("◂◂ ${gestures.doubleTapSeekMs / 1000} 秒")
+                                                    zoneFlashTick++
+                                                }
+                                                GestureZone.RIGHT -> if (gestures.doubleTapSeekEnabled) {
+                                                    val base = controls.sourcePositionMs(video.id)
+                                                    val duration = controls.sourceDurationMs(video.id)
+                                                    controls.onSourceSeekCommit(
+                                                        video.id,
+                                                        (base + gestures.doubleTapSeekMs)
+                                                            .coerceIn(0L, duration.coerceAtLeast(1L)),
+                                                    )
+                                                    zoneFlashLifetime.showOnce("${gestures.doubleTapSeekMs / 1000} 秒 ▸▸")
+                                                    zoneFlashTick++
+                                                }
+                                                GestureZone.CENTER -> if (gestures.doubleTapPlayEnabled) {
+                                                    // 先看再切：切完再读就永远是「已播放」
+                                                    zonePlayCapsulePaused = controls.isSourcePlaying(video.id)
+                                                    controls.onToggleSourcePlay(video.id)
+                                                    zonePlayCapsuleSeq++
+                                                }
+                                            }
+                                        },
+                                    )
+                                },
+                        ) {
+                            // 格内小录制层：只录画面本身，音量条必须在这一层之外（见 LiquidGlass.paneGlassRecorder）
+                            Box(
+                                Modifier.fillMaxSize().paneGlassRecorder(
+                                    enabled = controls.sourceVolumeOpenFor == video.id && zoneSliderGlassMode.isGlass,
+                                    backdrop = zoneGlassBackdrop,
+                                ),
+                            ) {
+                                CroppedVideoPane(
+                                    video = video,
+                                    modifier = Modifier.fillMaxSize(),
+                                    region = region,
+                                    fullFrame = fullFrame,
+                                    // 本路是否真在播（同 ZoneLightControls 理由）：裁剪/整帧的 spinner 与状态字不得读全局意图位
+                                    isPlaying = controls.isSourcePlaying(video.id),
+                                    isSeeking = isSeeking,
+                                    isInspectionTarget = isTarget && inspectionMode != null,
+                                    inspectionMode = if (isTarget) inspectionMode else null,
+                                    inspectionPair = if (isTarget) inspectionPair else null,
+                                    overlayOpacity = overlayOpacity,
+                                    blinkIntervalMs = blinkIntervalMs,
+                                    isVideoOverlayEnabled = isVideoOverlayEnabled,
+                                    performanceOverlayEnabled = performanceOverlayEnabled,
+                                    performanceState = performanceStates[video.id],
+                                    isReady = readyStates[video.id] == true,
+                                    telemetry = playbackTelemetry[video.id] ?: PlaybackTelemetry(),
+                                    syncTelemetry = syncTelemetry[video.id] ?: SyncTelemetry(),
+                                    blockedMessage = blockedStates[video.id],
+                                    errorMessage = playbackTelemetry[video.id]?.errorMessage,
+                                    onRoleChange = onRoleChange,
+                                    interactive = controls.enabled,
+                                    detached = controls.isSourceDetached(video.id),
+                                    compactOverlay = compactOverlay,
+                                    // 裁剪模式的控制层是「选中该格才出现」，故控件可见性用 isSelected+zoneControlsVisible
+                                )
+                            } // 格内小录制层结束
+                            // 控件齐全档（用户 2026-10-04 拍板）：中央「进退 + 播放/暂停」+ 底部「倍速 | 进度条 | 时间 | 静音」，
+                            // 与逐路路径共用同一份实现（PaneCenterControls / PaneControlBar），不另造控件。
+                            // 「更多设置」⋮：**手机档隐藏、平板/大屏照常显示**（用户拍板），故按 isPhone 传，而不是一刀切关掉；
+                            // 手机档隐去后，其内 5 个入口（回到同步/独立播放/添加标记/重新加载/全屏播放）在该档不出现。
+                            // 出现规则沿用现状：点选该格才出现，起播 3 秒后自动收起（步进/长按期间续显）。
+                            if (isSelected && controls.enabled && zoneControlsVisible) {
+                                // 画面中央键只保留给「手机精简档」（切片 / 横屏整帧）；其余档的播放/后退/前进在控制条上（变体 4）
+                                if (isPhone && compactOverlay) {
+                                    PaneCenterControls(
+                                        video = video,
+                                        controls = controls,
+                                        latestControls = controls,
+                                        showSurfaceControls = true,
+                                        reducedMotion = reducedMotion,
+                                        hideControlsImmediately = false,
+                                        // 手机档只留播放键（用户 2026-10-04 拍板：手机上切片/横屏整帧只显示进度条和播放键）
+                                        playOnly = isPhone && compactOverlay,
+                                        // 播放键按格高自适应：竖屏切片格矮，固定 50dp 会显得过大（真机复测）
+                                        keySize = zoneKeySize,
+                                        modifier = Modifier.align(Alignment.Center),
+                                        onStepTick = { zoneControlsTick++ },
+                                        onPressActiveChange = { zonePressingActive = it },
+                                    )
+                                }
+                                PaneControlBar(
+                                    video = video,
+                                    controls = controls,
+                                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                                    showMoreMenu = !isPhone,
+                                    // 手机档只留进度条（同上）
+                                    progressOnly = isPhone && compactOverlay,
+                                    onStepTick = { zoneControlsTick++ },
+                                    onPressActiveChange = { zonePressingActive = it },
+                                    onFlash = { zoneFlashLifetime.showOnce(it); zoneFlashTick++ },
+                                    // 短格压缩控制条，避免控件越出画面
+                                    compressed = zoneShort,
+                                    onTrackBounds = { zoneTrackBounds = it },
+                                    speedMenuOpen = zoneSpeedMenuFor == video.id,
+                                    onSpeedMenuOpenChange = { zoneSpeedMenuFor = if (it) video.id else null },
+                                )
+                            }
+                            // 手势提示胶囊：位置在播放键正上方，不遮挡播放键与进度条（用户第 1 步）
+                            // 拖动进度条的预览帧浮层 + 长按静音键的内嵌音量条（与逐路同一份组件）
+                            PaneSeekPreviewPopup(video, controls, zoneTrackBounds, zoneOrigin)
+                            if (controls.sourceVolumeOpenFor == video.id) {
+                                PaneVolumePopover(
+                                    video = video,
+                                    controls = controls,
+                                    bottomOffset = 96.dp,
+                                    glassMode = zoneSliderGlassMode,
+                                    glassBackdrop = zoneGlassBackdrop,
+                                )
+                            }
+                            // 双击中间的播放/暂停提示：画面正中（与播放页同一份组件）
+                            PlayPauseCapsule(seq = zonePlayCapsuleSeq, paused = zonePlayCapsulePaused)
+                            val hintText = remember(zoneFlashTick) { zoneFlashLifetime.text }
+                            if (hintText != null) {
+                                PaneGestureHint(
+                                    hintText,
+                                    Modifier.align(Alignment.Center).offset(y = -(zoneKeySize / 2 + 26.dp)),
+                                )
+                            }
+                        }
                     }
-                    PaneControlBar(
-                        video = video,
-                        controls = controls,
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                        showMoreMenu = !isPhone,
-                        // 手机档只留进度条（同上）
-                        progressOnly = isPhone && compactOverlay,
-                        onStepTick = { zoneControlsTick++ },
-                        onPressActiveChange = { zonePressingActive = it },
-                        onFlash = { zoneFlashLifetime.showOnce(it); zoneFlashTick++ },
-                        // 短格压缩控制条，避免控件越出画面
-                        compressed = zoneShort,
-                        onTrackBounds = { zoneTrackBounds = it },
-                        speedMenuOpen = zoneSpeedMenuFor == video.id,
-                        onSpeedMenuOpenChange = { zoneSpeedMenuFor = if (it) video.id else null },
-                    )
                 }
-                // 手势提示胶囊：位置在播放键正上方，不遮挡播放键与进度条（用户第 1 步）
-                // 拖动进度条的预览帧浮层 + 长按静音键的内嵌音量条（与逐路同一份组件）
-                PaneSeekPreviewPopup(video, controls, zoneTrackBounds, zoneOrigin)
-                if (controls.sourceVolumeOpenFor == video.id) {
-                    PaneVolumePopover(
-                        video = video,
-                        controls = controls,
-                        bottomOffset = 96.dp,
-                        glassMode = zoneSliderGlassMode,
-                        glassBackdrop = zoneGlassBackdrop,
-                    )
-                }
-                // 双击中间的播放/暂停提示：画面正中（与播放页同一份组件）
-                PlayPauseCapsule(seq = zonePlayCapsuleSeq, paused = zonePlayCapsulePaused)
-                val hintText = remember(zoneFlashTick) { zoneFlashLifetime.text }
-                if (hintText != null) {
-                    PaneGestureHint(
-                        hintText,
-                        Modifier.align(Alignment.Center).offset(y = -(zoneKeySize / 2 + 26.dp)),
-                    )
-                }
-            }
-            }
             }
         }
     }
-}
 }
 
 @Composable

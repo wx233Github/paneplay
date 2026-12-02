@@ -1,12 +1,12 @@
 package com.paneplay.ui.theme
 
 import androidx.compose.material3.ColorScheme
+import com.paneplay.ui.glass.ToolbarGlassMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
-import com.paneplay.ui.glass.ToolbarGlassMode
 
 /**
  * 取色三项（莫奈取色 / 色彩风格 / 色彩空间）的机器判据。
@@ -16,7 +16,6 @@ import com.paneplay.ui.glass.ToolbarGlassMode
  * 所以判据全部落在「**不同入参必须产出不同色值**」上，而不是「函数存在」。
  */
 class ColorStyleTest {
-
     private fun scheme(
         style: ColorStyle = ColorStyle.DEFAULT,
         spec: ColorSpecVersion = ColorSpecVersion.DEFAULT,

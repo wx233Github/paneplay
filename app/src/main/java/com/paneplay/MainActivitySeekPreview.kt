@@ -29,7 +29,8 @@ internal fun MainActivity.displayPositionOfIdentity(identity: Int): Int {
     return if (slot >= 0) slot + 1 else identity + 1
 }
 
-internal fun MainActivity.previewSourceSeek(sourceId: String, positionMs: Long) {    val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return
+internal fun MainActivity.previewSourceSeek(sourceId: String, positionMs: Long) {
+    val index = sourceId.substringAfterLast('-').toIntOrNull() ?: return
     val uri = selectedUris.getOrNull(index) ?: return
     sourceSeekPreviewSource = sourceId
     showSourceSeekPreview = true
@@ -122,7 +123,8 @@ internal fun MainActivity.cancelPlayerSeek() {
     clearSourceSeekPreview()
 }
 
-internal fun MainActivity.startSeekPreviewWorker() {    seekPreviewJob = lifecycleScope.launch(Dispatchers.IO) {
+internal fun MainActivity.startSeekPreviewWorker() {
+    seekPreviewJob = lifecycleScope.launch(Dispatchers.IO) {
         for (request in seekPreviewRequests) {
             var currentRequest = request
             while (true) {

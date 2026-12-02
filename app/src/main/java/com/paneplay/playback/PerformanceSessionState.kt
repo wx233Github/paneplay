@@ -67,7 +67,9 @@ data class PerformanceSessionState(
     fun reset(): PerformanceSessionState = PerformanceSessionState()
 
     private fun PerformanceSample.isAbnormal(): Boolean =
-        error || buffering || driftMs >= 100L ||
+        error ||
+            buffering ||
+            driftMs >= 100L ||
             (actualFps != null && sourceFps != null && actualFps < sourceFps * 0.9f)
 
     private fun PerformanceSample.isErrorLevel(): Boolean =

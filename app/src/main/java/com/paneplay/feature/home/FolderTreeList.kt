@@ -19,16 +19,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import com.paneplay.ui.theme.ListRowSubtitleTextStyle
-import com.paneplay.ui.theme.ListRowTitleTextStyle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.paneplay.ui.theme.rememberReducedMotion
 import com.paneplay.media.library.LibraryVideo
+import com.paneplay.ui.theme.ListRowSubtitleTextStyle
+import com.paneplay.ui.theme.ListRowTitleTextStyle
+import com.paneplay.ui.theme.rememberReducedMotion
 
 /** 每一级缩进的宽度。与列表行的左内边距叠加，用来表达层级。 */
 private val TreeIndentStep = 16.dp
@@ -88,23 +88,25 @@ internal fun FolderTreeList(
             val itemModifier = if (collapsingFrame) Modifier else animatedModifier
             when (val row = rows[index]) {
                 is TreeRow.Folder -> Box(itemModifier) {
-                TreeFolderRow(
-                    node = row.node,
-                    expanded = row.expanded,
-                    onClick = { onToggleFolder(row.node.path) },
-                )
+                    TreeFolderRow(
+                        node = row.node,
+                        expanded = row.expanded,
+                        onClick = { onToggleFolder(row.node.path) },
+                    )
                 }
 
-                is TreeRow.Video -> Box(itemModifier) { LibraryVideoRow(
-                    video = row.video,
-                    selected = row.video.uri.toString() in selectedUris,
-                    fields = fields,
-                    indent = TreeIndentStep * row.depth,
-                    flash = if (row.video.uri.toString() in newUris) newRowFlashAlpha else null,
-                    // 与列表/网格共用同一判定（32：这里曾漏掉 selecting，点击会直接播放）
-                    onClick = { libraryRowClick(selecting, row.video, onOpenVideo, onToggleSelect) },
-                    onLongClick = { onToggleSelect(row.video) },
-                ) }
+                is TreeRow.Video -> Box(itemModifier) {
+                    LibraryVideoRow(
+                        video = row.video,
+                        selected = row.video.uri.toString() in selectedUris,
+                        fields = fields,
+                        indent = TreeIndentStep * row.depth,
+                        flash = if (row.video.uri.toString() in newUris) newRowFlashAlpha else null,
+                        // 与列表/网格共用同一判定（32：这里曾漏掉 selecting，点击会直接播放）
+                        onClick = { libraryRowClick(selecting, row.video, onOpenVideo, onToggleSelect) },
+                        onLongClick = { onToggleSelect(row.video) },
+                    )
+                }
             }
         }
     }

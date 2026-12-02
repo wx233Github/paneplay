@@ -16,9 +16,9 @@ import org.junit.Test
  * - 认不出内容时返回 null，让调用方回落，而不是吐一段空壳。
  */
 class CrashTraceSummaryTest {
-
     /** 真实 tombstone 的头部形态（节选自 AOSP debuggerd 输出）。 */
-    private val tombstone = """
+    private val tombstone =
+        """
         *** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
         Build fingerprint: 'OnePlus/PJD110/OP594DL1:16/...'
         pid: 29171, tid: 29240, name: paneplay-thumbnail  >>> com.paneplay <<<

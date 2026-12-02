@@ -1,12 +1,12 @@
 package com.paneplay.playback
 
 import com.paneplay.functionBody
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import com.paneplay.hasSnippet
 
 /**
  * FFmpeg 软解兜底的接线门。
@@ -22,7 +22,6 @@ import com.paneplay.hasSnippet
  * 这些都只能靠读源码判定（接线是否传参、是否换了正确的工厂），且都能用一次「改一行」反向验证。
  */
 class FfmpegFallbackWiringTest {
-
     private val factory = stripComments(
         File("src/main/java/com/paneplay/playback/FfmpegVideoRenderersFactory.kt").readText(),
     )

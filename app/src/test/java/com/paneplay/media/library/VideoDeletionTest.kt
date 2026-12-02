@@ -14,7 +14,6 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class VideoDeletionTest {
-
     private fun video(id: Long, name: String) = LibraryVideo(
         id = id,
         uri = Uri.parse("content://media/external/video/media/$id"),

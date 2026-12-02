@@ -1,8 +1,8 @@
 package com.paneplay.media.library
 
 import android.net.Uri
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,7 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 视频库纯逻辑门：排序 / 搜索 / 文件夹归组 / 路径派生。
@@ -24,7 +24,6 @@ import com.paneplay.hasSnippet
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class VideoLibraryQueryTest {
-
     /**
      * 回收站/写入中的行必须被查询层过滤掉：`.trashed-` 由文件系统扫描层跳过，而 MediaStore 里的
      * IS_TRASHED / IS_PENDING 行需要 selection 显式排除，否则「删掉的视频还会留在库里」。

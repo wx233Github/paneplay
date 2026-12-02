@@ -1,11 +1,11 @@
 package com.paneplay.feature.compare
 
 import androidx.compose.ui.unit.dp
+import com.paneplay.ui.glass.PanelGlassMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.ui.glass.PanelGlassMode
 
 /**
  * 面板玻璃**各档参数**的门（纯逻辑，无需设备/渲染）。
@@ -25,7 +25,6 @@ import com.paneplay.ui.glass.PanelGlassMode
  * - 两档必须真的不同 ⇒ 不得「blur 与 band 都相等」。
  */
 class PanelGlassModeTest {
-
     @Test
     fun frostedModeDoesNotRefract() {
         assertEquals(
@@ -136,7 +135,7 @@ class PanelGlassModeTest {
     @Test
     fun liquidRefractionBandScalesToPanelSize() {
         assertTrue(
-            "面板折射带 ${PanelRefractionBand} 太小：胶囊 48dp 用 12dp（占 25%），" +
+            "面板折射带 $PanelRefractionBand 太小：胶囊 48dp 用 12dp（占 25%），" +
                 "面板高 400dp+ 时同一绝对值只占 3%，会退化成看不见的细线（真机已报「两档没区别」）",
             PanelRefractionBand >= 12.dp * 3,
         )

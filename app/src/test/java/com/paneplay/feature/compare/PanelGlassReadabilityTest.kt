@@ -2,15 +2,15 @@ package com.paneplay.feature.compare
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
-import com.paneplay.ui.theme.ColorStyle
+import com.paneplay.ui.glass.PanelGlassMode
 import com.paneplay.ui.theme.ColorSpecVersion
+import com.paneplay.ui.theme.ColorStyle
+import com.paneplay.ui.theme.PanelTextHaloAlpha
 import com.paneplay.ui.theme.ThemeMode
 import com.paneplay.ui.theme.ToneSeed
-import com.paneplay.ui.theme.PanelTextHaloAlpha
 import com.paneplay.ui.theme.colorSchemeFor
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.ui.glass.PanelGlassMode
 
 /**
  * 玻璃面板上「卡片半透明」的可读性门（**纯数学，不看图**）。
@@ -32,7 +32,6 @@ import com.paneplay.ui.glass.PanelGlassMode
  * 文字可读性由**光晕**托底（WCAG G17），故本门算的合成就是真机的真实合成。
  */
 class PanelGlassReadabilityTest {
-
     /** 最坏背景：视频帧的极端取值（纯白最亮 / 纯黑最暗），两者都要过。 */
     private val worstBackgrounds = listOf(
         "白帧" to Color(0xFFFFFFFF),
@@ -112,13 +111,13 @@ class PanelGlassReadabilityTest {
                 // 但光晕（composedCard 第四层）已让可读性与表面色无关，故两档结果一致。
                 // 这里仍遍历两档，是为了让「档位表新增档位忘记列入」时能被发现。
                 for (pa in listOf(PanelGlassMode.FROSTED.surfaceAlpha, PanelGlassMode.LIQUID.surfaceAlpha)) {
-                val card = composedCard(s, frame, pa, panelCardAlpha)
-                val ratio = contrast(fgOf(s), card)
-                if (ratio < worst) {
-                    worst = ratio
-                    where = "$name · $frameName"
-                    bg = card
-                }
+                    val card = composedCard(s, frame, pa, panelCardAlpha)
+                    val ratio = contrast(fgOf(s), card)
+                    if (ratio < worst) {
+                        worst = ratio
+                        where = "$name · $frameName"
+                        bg = card
+                    }
                 }
             }
         }

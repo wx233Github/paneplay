@@ -6,7 +6,6 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -48,7 +47,6 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [30], qualifiers = "w390dp-h844dp-xhdpi")
 class ScrollFadeRenderTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -56,10 +54,13 @@ class ScrollFadeRenderTest {
     private val heightDp = 60
     private val leftDp = 40
     private val rightDp = 340
+
     /** 两侧渐隐带宽度（dp）。 */
     private val bandDp = 60
+
     /** 内容超出容器的宽度（dp），保证两个方向都能滚。 */
     private val overflowDp = 400
+
     /** 初始滚动位置（dp）：取一半，让 `canScrollBackward` 与 `canScrollForward` 同时为真。 */
     private val middleScrollDp = 200
 

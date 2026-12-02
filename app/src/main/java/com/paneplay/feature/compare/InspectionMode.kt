@@ -10,7 +10,9 @@ package com.paneplay.feature.compare
  *
  * 缩放不是对比方式（可与任一方式叠加），因此 1:1 放大走预览区手势，不占本枚举。
  */
-enum class InspectionMode(val label: String) {
+enum class InspectionMode(
+    val label: String
+) {
     SPLIT("并排"),
     BLINK("闪烁"),
     OVERLAY("叠加"),

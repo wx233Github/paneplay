@@ -1,16 +1,12 @@
 package com.paneplay.feature.home
 
-
 import com.paneplay.functionBody
+import com.paneplay.hasSnippet
 import com.paneplay.stripComments
-import com.paneplay.ui.theme.destinationSwitchDurationMs
-import java.io.File
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
-
+import java.io.File
 
 /**
  * 会话、历史、收藏与文件夹下钻。

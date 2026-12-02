@@ -31,7 +31,6 @@ interface PlayerRosterHost {
  * 避免一次性位移几十处 `players[...]` 造成不可验证的大改。
  */
 internal class PlayerRoster {
-
     private val _players = mutableListOf<ExoPlayer>()
 
     /**

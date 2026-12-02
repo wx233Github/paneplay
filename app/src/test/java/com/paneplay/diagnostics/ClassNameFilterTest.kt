@@ -13,7 +13,6 @@ import org.junit.Test
  * 且「排除管线类后能当发起者的只剩应用代码/公共 API」这条意图完全失效。
  */
 class ClassNameFilterTest {
-
     @Test
     fun nestedProbeClassesAreFilteredOut() {
         val self = setOf("com.paneplay.diagnostics.FrameJankSampler")

@@ -12,7 +12,6 @@ import org.junit.Test
  * 于是新编码器的视频在面板上直接不显示编码器行。
  */
 class VideoTrackInfoLabelTest {
-
     @Test
     fun knownVideoCodecsMapToHumanReadableNames() {
         assertEquals("H.264 / AVC", videoCodecLabel("video/avc"))

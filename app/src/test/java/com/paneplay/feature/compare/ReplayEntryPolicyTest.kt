@@ -15,7 +15,6 @@ import org.junit.Test
  *     两者不互相要求（异步档一路播完时全局键仍必须是「播放全部」，不能抢跑成重播）。
  */
 class ReplayEntryPolicyTest {
-
     @Test
     fun endedSourceRevealsReplayEntry() {
         assertTrue(

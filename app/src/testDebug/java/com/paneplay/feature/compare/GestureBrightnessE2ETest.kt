@@ -7,26 +7,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.doubleClick
-import androidx.compose.ui.test.down
-import androidx.compose.ui.test.moveBy
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.pinch
-import androidx.compose.ui.test.up
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.down
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.moveBy
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.paneplay.playback.GestureSettings
 import com.paneplay.playback.SourceRole
 import com.paneplay.ui.theme.PanePlayTheme
-import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -35,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.reflect.Proxy
 
 /**
  * 亮度手势**端到端**门：走真实 `VideoPane`，用左半屏竖滑，断言 `onBrightnessChange` 被调用。
@@ -187,10 +187,10 @@ class GestureBrightnessE2ETest {
                         controls = testControls(onSourceVolumeChange = { _, v -> seen += v }),
                         gestures = GestureSettings(brightnessEnabled = true, pinchZoomEnabled = true),
                         isVideoOverlayEnabled = false,
-                    
                         inspectionOverlayOpacity = 50L,
                         inspectionBlinkIntervalMs = 500L,
-                        resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,)
+                        resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                    )
                 }
             }
         }
@@ -234,10 +234,10 @@ class GestureBrightnessE2ETest {
                         ),
                         gestures = GestureSettings(brightnessEnabled = true, pinchZoomEnabled = true),
                         isVideoOverlayEnabled = false,
-                    
                         inspectionOverlayOpacity = 50L,
                         inspectionBlinkIntervalMs = 500L,
-                        resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,)
+                        resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                    )
                 }
             }
         }

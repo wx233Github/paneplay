@@ -14,7 +14,6 @@ import org.junit.Test
  * 表现是「音量/标记/参考标识跟错人」而程序不抛异常。
  */
 class VideoDisplayOrderTest {
-
     @Test
     fun naturalOrderIsIdentityMapping() {
         assertEquals(listOf(0, 1, 2, 3), VideoDisplayOrder.natural(4))

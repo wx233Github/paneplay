@@ -13,15 +13,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.paneplay.feature.home.HomeNotices
+import com.paneplay.feature.home.HomeSessionActions
+import com.paneplay.feature.home.HomeShellInputs
+import com.paneplay.feature.home.HomeTopBarGlass
 import com.paneplay.navigation.PredictivePageBackHostState
 import com.paneplay.ui.glass.BottomBarStyle
+import com.paneplay.ui.glass.ToolbarGlassMode
 import com.paneplay.ui.theme.PanePlayTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,11 +35,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.paneplay.ui.glass.ToolbarGlassMode
-import com.paneplay.feature.home.HomeShellInputs
-import com.paneplay.feature.home.HomeTopBarGlass
-import com.paneplay.feature.home.HomeNotices
-import com.paneplay.feature.home.HomeSessionActions
 
 /**
  * 底栏必须跟「盖住它的那一页」同进度显隐（用户 2026-11-11 拍板：二级页不显示 dock）。
@@ -86,7 +85,7 @@ class DockFollowsFullScreenPagesTest {
         host.progress.floatValue = 1f
         composeRule.waitForIdle()
         val full = dockPixelCount()
-        assertTrue("进度是连续驱动的不透明度（半程 ${half} 应介于全隐与全显 ${full} 之间）", half in 1 until full)
+        assertTrue("进度是连续驱动的不透明度（半程 $half 应介于全隐与全显 $full 之间）", half in 1 until full)
         assertTrue("这一路不该有人点过底栏", opened == 0)
     }
 
@@ -130,7 +129,6 @@ class DockFollowsFullScreenPagesTest {
             PanePlayTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
-
                         shell = HomeShellInputs(
                             onOpenSettings = onOpenSettings,
                             settingsOpen = settingsOpen,

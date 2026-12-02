@@ -1,10 +1,10 @@
 package com.paneplay.feature.compare
 
+import com.paneplay.hasSnippet
 import com.paneplay.stripLineComments
-import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 偏移行**布局稳定性**门（源码级）：行内控件数量与可见性不得随偏移值变化。

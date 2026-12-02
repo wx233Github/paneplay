@@ -12,6 +12,10 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.paneplay.playback.DecoderMode
+import com.paneplay.ui.glass.GlassLevel
+import com.paneplay.ui.glass.PanelGlassMode
+import com.paneplay.ui.glass.SliderGlassMode
+import com.paneplay.ui.glass.ToolbarGlassMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -21,10 +25,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.paneplay.ui.glass.ToolbarGlassMode
-import com.paneplay.ui.glass.PanelGlassMode
-import com.paneplay.ui.glass.SliderGlassMode
-import com.paneplay.ui.glass.GlassLevel
 
 /**
  * 主题揭示动画的**端到端门**：真实点击「深浅色模式」胶囊，断言揭示触发被调到、
@@ -67,7 +67,7 @@ class ThemeRevealE2ETest {
                             topBarBlur = false,
                             onTopBarBlurChange = {},
                             subPageHost = com.paneplay.navigation.rememberPredictivePageBackHostState(),
-                        onSubPageOpenChange = {},
+                            onSubPageOpenChange = {},
                             snackbarHostState = remember { SnackbarHostState() },
                             sliderGlassMode = com.paneplay.ui.glass.SliderGlassMode.DEFAULT,
                             onSliderGlassModeChange = {},

@@ -31,8 +31,10 @@ object FrameJankSampler {
     var currentSurface: String = "idle"
 
     @Volatile private var running = false
+
     /** 逐帧实际刷新率采样：判定「显示是否稳定在 120Hz」，而不是每次切模式时蹦一下 */
     private var refreshSample: () -> Float = { 0f }
+
     /** 刷新率缓存：Display.getRefreshRate() 是 Binder 调用，逐帧调它本身就是主要开销 */
     @Volatile private var cachedRefreshHz = 0f
     private var cachedRefreshAtMs = 0L
@@ -150,6 +152,7 @@ object FrameJankSampler {
 internal class FrameJankWindow {
     private var frameCount = 0
     private val buckets = IntArray(BUCKET_COUNT)
+
     /**
      * 每「界面 × 刷新率」一张直方图。
      *
@@ -159,6 +162,7 @@ internal class FrameJankWindow {
      * 与 `slow=34/248 disp=120Hz83%+60Hz16%` 正是这种窗口，而它们恰好就是入场动画那两拍。
      */
     private val rateBuckets = HashMap<Int, HashMap<String, IntArray>>()
+
     /** 逐帧实际刷新率采样：判定「显示是否稳定」，而不是每次切模式时蹦一下 */
     private val observedRates = HashMap<Int, Int>()
 
@@ -239,7 +243,11 @@ internal class FrameJankWindow {
         return buckets.indexOfLast { it > 0 }.coerceAtLeast(0)
     }
 
-    internal data class SurfaceStat(val tag: String, val slowCount: Int, val maxMs: Int)
+    internal data class SurfaceStat(
+        val tag: String,
+        val slowCount: Int,
+        val maxMs: Int
+    )
 
     internal data class Summary(
         val frameCount: Int,

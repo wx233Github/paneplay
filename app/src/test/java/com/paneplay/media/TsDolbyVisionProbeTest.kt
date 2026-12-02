@@ -13,7 +13,6 @@ import org.junit.Test
  * 用户设备上（VPS 拿不到），所以构造必须严格照规范字段宽度写。
  */
 class TsDolbyVisionProbeTest {
-
     @Test
     fun doviVideoStreamDescriptorIsDetected() {
         val bytes = tsStream(

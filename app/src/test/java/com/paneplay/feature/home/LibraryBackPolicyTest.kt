@@ -10,7 +10,6 @@ import org.junit.Test
  * 加处理之后要防的是**优先级写反**：搜索态与下钻态同时成立时，返回必须先关搜索。
  */
 class LibraryBackPolicyTest {
-
     @Test
     fun backInsideAFolderLeavesTheFolder() {
         assertEquals(

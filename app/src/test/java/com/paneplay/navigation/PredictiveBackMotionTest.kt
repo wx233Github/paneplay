@@ -15,7 +15,6 @@ import org.junit.Test
  * 本文件是这次改动的**反向门**：若有人把缩放或曲线加回来，这里立刻红。
  */
 class PredictiveBackMotionTest {
-
     @Test
     fun slideMatchesSystemBackGestureCurve() {
         assertEquals(0f, PredictiveBackMotion.slideFraction(0f), 1e-6f)

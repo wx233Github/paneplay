@@ -1,9 +1,9 @@
 package com.paneplay.media.thumb
 
-import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -25,7 +25,6 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ThumbnailDiskCacheTest {
-
     private lateinit var context: Context
 
     @Before

@@ -14,7 +14,6 @@ import kotlin.math.hypot
  * （露出旧主题的残角）或白跑一段空动画——这是「只有真机才看得见」的缺陷类型。
  */
 class ThemeRevealTest {
-
     private val screen = Size(1080f, 2400f)
 
     /**

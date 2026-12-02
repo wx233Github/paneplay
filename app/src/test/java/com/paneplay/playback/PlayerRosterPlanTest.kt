@@ -8,7 +8,6 @@ import org.junit.Test
  * 「已释放槽复用后要重新挂媒体」和「已就绪槽不重复 prepare」两条易回归点。
  */
 class PlayerRosterPlanTest {
-
     @Test
     fun growsByAppendingSlotsAndAttachesAllNewOnes() {
         val plan = PlayerRosterPlan.plan(

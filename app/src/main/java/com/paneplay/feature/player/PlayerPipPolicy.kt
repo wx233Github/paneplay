@@ -12,7 +12,6 @@ package com.paneplay.feature.player
  * 控件会盖满画面；手势位移会被系统当成窗口拖动/缩放的候选。
  */
 object PlayerPipPolicy {
-
     /** 平台允许的最小宽高比（`Activity.PICTURE_IN_PICTURE_MIN_ASPECT_RATIO`）。 */
     const val MIN_ASPECT_RATIO = 0.4184f
 

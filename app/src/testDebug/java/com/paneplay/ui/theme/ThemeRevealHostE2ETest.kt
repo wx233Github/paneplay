@@ -27,6 +27,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.paneplay.playback.DecoderMode
 import com.paneplay.playback.GestureSettings
+import com.paneplay.ui.glass.GlassLevel
+import com.paneplay.ui.glass.PanelGlassMode
+import com.paneplay.ui.glass.SliderGlassMode
+import com.paneplay.ui.glass.ToolbarGlassMode
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -34,10 +38,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.paneplay.ui.glass.ToolbarGlassMode
-import com.paneplay.ui.glass.PanelGlassMode
-import com.paneplay.ui.glass.SliderGlassMode
-import com.paneplay.ui.glass.GlassLevel
 
 /**
  * 主题揭示的**宿主级端到端门**：把 `MainActivity` 设置覆盖层的**真实结构**原样拼起来，
@@ -131,7 +131,7 @@ class ThemeRevealHostE2ETest {
                                 topBarBlur = false,
                                 onTopBarBlurChange = {},
                                 subPageHost = com.paneplay.navigation.rememberPredictivePageBackHostState(),
-                        onSubPageOpenChange = {},
+                                onSubPageOpenChange = {},
                                 snackbarHostState = remember { SnackbarHostState() },
                                 sliderGlassMode = com.paneplay.ui.glass.SliderGlassMode.DEFAULT,
                                 onSliderGlassModeChange = {},

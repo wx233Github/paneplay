@@ -28,7 +28,6 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class RefreshMotionTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 

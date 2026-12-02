@@ -2,15 +2,12 @@ package com.paneplay.ui.videoinfo
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
@@ -19,7 +16,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -53,8 +49,12 @@ import kotlinx.coroutines.withContext
 /** 面板的三种态。**必须有失败态**：读不出来时画空白会让用户以为「这个文件没问题」。 */
 internal sealed interface VideoInfoState {
     data object Loading : VideoInfoState
+
     data object Failed : VideoInfoState
-    data class Loaded(val info: VideoTrackInfo) : VideoInfoState
+
+    data class Loaded(
+        val info: VideoTrackInfo
+    ) : VideoInfoState
 }
 
 /**
@@ -116,7 +116,7 @@ internal fun libraryVideoFileRows(
     durationMs: Long = video.durationMs,
 ): List<Pair<String, String?>> = listOf(
     // 不列「文件名」：与上方大标题（同样是文件名）重复、「位置」里也含文件名
-    //（用户报「视频名称出现三次」）→ 删掉后名字只剩「大标题 + 路径」两处。
+    // （用户报「视频名称出现三次」）→ 删掉后名字只剩「大标题 + 路径」两处。
     "位置" to (video.filePath ?: video.folderPath.ifEmpty { LibraryFolderPath.ROOT_NAME }),
     "大小" to DisplayFormat.size(video.sizeBytes),
     "时长" to DisplayFormat.duration(durationMs),
@@ -146,7 +146,7 @@ internal fun VideoInfoSheetContent(
     onOpenDetail: (() -> Unit)? = null,
     durationMs: Long = rememberEffectiveDurationMs(video),
 ) {
-        BottomPanel(
+    BottomPanel(
         // 不显示「视频信息」标题：下面那行文件名本身就是标题（用户要求）
         title = null,
         onDismiss = onDismiss,
@@ -159,7 +159,6 @@ internal fun VideoInfoSheetContent(
             message = videoInfoMessage(state),
             onOpenDetail = onOpenDetail,
         )
-    
     }
 }
 
@@ -203,7 +202,7 @@ internal fun PlayerVideoInfoSheetContent(
         )
         return
     }
-        BottomPanel(
+    BottomPanel(
         // 不显示「视频信息」标题：下面那行文件名本身就是标题（用户要求）
         title = null,
         onDismiss = onDismiss,
@@ -225,7 +224,6 @@ internal fun PlayerVideoInfoSheetContent(
             },
             onOpenDetail = { detail = true },
         )
-    
     }
 }
 
@@ -376,7 +374,7 @@ internal fun VideoInfoDetailPage(
             Column(
                 Modifier
                     .fillMaxSize()
-                        .padding(horizontal = 20.dp)
+                    .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -410,7 +408,6 @@ internal fun averageBitrateText(video: LibraryVideo, durationMs: Long = video.du
     return "%.1f Mbps（按大小/时长估算）".format(bps / 1_000_000.0)
 }
 
-
 /**
  * 两列「标签在上、值在下」的格子（照参考实现图六）。
  *
@@ -418,6 +415,7 @@ internal fun averageBitrateText(video: LibraryVideo, durationMs: Long = video.du
  * 两列并排能在同样的高度里装下双倍字段，标签与值分层后扫读也更快。
  * 值为 null / 空白的格子**整格不画**（不画「未知」占位 —— 那会让面板看起来像读到了）。
  */
+
 /** 值长过这个字数就独占整行。 */
 private const val WideCellValueLength = 12
 

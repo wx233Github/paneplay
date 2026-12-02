@@ -10,13 +10,18 @@ package com.paneplay.feature.compare
  *
  * 枚举名不变（会话持久化按 `name` 存，改名会让老存档回落默认值）。
  */
-enum class ComparisonDisplayMode(val label: String) {
+enum class ComparisonDisplayMode(
+    val label: String
+) {
     /** 逐路排版，单列 16:9，可滚动看全 */
     SPLIT("滚动"),
+
     /** 逐路排版，压进一屏（谁都不裁） */
     COMPACT("同屏"),
+
     /** 合成画布按切片显示，每格裁切填满 */
     SAME_CANVAS("切片"),
+
     /** 合成画布整帧显示（不裁切，留黑边） */
     SAME_CANVAS_FULL("整帧"),
 }

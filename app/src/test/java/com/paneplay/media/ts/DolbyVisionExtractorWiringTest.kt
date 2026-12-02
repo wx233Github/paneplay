@@ -41,7 +41,6 @@ import java.util.zip.GZIPInputStream
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class DolbyVisionExtractorWiringTest {
-
     @Test
     fun tsWithDoviDescriptorYieldsDolbyVisionFormat() {
         val output = CollectingOutput()
@@ -159,7 +158,10 @@ class DolbyVisionExtractorWiringTest {
         GZIPInputStream(javaClass.classLoader!!.getResourceAsStream("ts/$name")!!).use { it.readBytes() }
 
     /** 把内存数组当文件的 DataReader。 */
-    private class ByteArrayReader(private val data: ByteArray, start: Long = 0) : DataReader {
+    private class ByteArrayReader(
+        private val data: ByteArray,
+        start: Long = 0
+    ) : DataReader {
         private var position = start.toInt().coerceIn(0, data.size)
 
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int {

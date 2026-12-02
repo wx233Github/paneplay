@@ -1,11 +1,11 @@
 package com.paneplay.ui.theme
 
-import java.io.File
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 「模态遮罩只有一个真源」的门。
@@ -14,7 +14,6 @@ import com.paneplay.hasSnippet
  * （真机截图实测：面板底色 244、面板外 100 → 反推 0.59）。两处都偏重，且互不相干。
  */
 class ScrimWiringTest {
-
     private fun strip(text: String): String = text.lineSequence()
         .filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
         .joinToString("\n")

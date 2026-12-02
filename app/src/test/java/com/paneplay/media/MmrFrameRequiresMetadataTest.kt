@@ -1,10 +1,10 @@
 package com.paneplay.media
 
+import com.paneplay.hasSnippet
+import com.paneplay.stripLineComments
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.stripLineComments
 import java.io.File
-import com.paneplay.hasSnippet
 
 /**
  * 「MMR 读不出元数据就不许再取帧」的回归门 —— 真机 native 崩溃（2026-09-22）。
@@ -39,7 +39,6 @@ import com.paneplay.hasSnippet
  * 而不是原来的「无效则退回取帧」——后者是可被机器否证的形状。
  */
 class MmrFrameRequiresMetadataTest {
-
     private fun readerSource(): String =
         File("app/src/main/java/com/paneplay/media/VideoThumbnailReader.kt")
             .let { if (it.exists()) it else File("src/main/java/com/paneplay/media/VideoThumbnailReader.kt") }
@@ -52,6 +51,7 @@ class MmrFrameRequiresMetadataTest {
      * 不剥就会把注释文字当成真实调用，门恒红且理由错误 —— 这正是源码扫描门的经典陷阱。
      * 只剥行注释足够：本文件没有块注释里的代码样例。
      */
+
     /**
      * 取帧调用必须位于 `width == null … return null` 这一支的 **else** 里。
      *

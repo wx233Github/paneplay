@@ -1,10 +1,10 @@
 package com.paneplay.ui.theme
 
+import com.paneplay.hasSnippet
 import com.paneplay.stripWholeLineComments
-import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 取色三项的**接线门**（源码级）。
@@ -20,11 +20,9 @@ import com.paneplay.hasSnippet
  * 这正是「手势开关点不动」同一类缺陷（见 `GestureSettingsWiringTest` 的类注释）。
  */
 class ColorWiringTest {
-
     private fun read(path: String) = File(path).readText()
 
     /** 剥掉**整行注释**，防「注释里提到参数名」造成假绿（本项目已因此被骗过多次）。 */
-
 
     /** 取一段以 `open` 开头（含）的括号块，按深度配对返回。 */
     private fun blockAt(src: String, openIndex: Int): String {

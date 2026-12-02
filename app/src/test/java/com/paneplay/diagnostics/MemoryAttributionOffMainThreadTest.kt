@@ -1,10 +1,10 @@
 package com.paneplay.diagnostics
 
+import com.paneplay.hasSnippet
 import com.paneplay.stripWholeLineComments
-import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.paneplay.hasSnippet
+import java.io.File
 
 /**
  * 内存归因读数不得在主线程算（源码级门）。
@@ -22,7 +22,6 @@ import com.paneplay.hasSnippet
  * 写成「判字符串出现次数」会重犯数量类判据的错（删掉调用点也能变绿）。
  */
 class MemoryAttributionOffMainThreadTest {
-
     private val src by lazy {
         File("src/main/java/com/paneplay/MainActivity.kt").readText()
     }
@@ -34,7 +33,6 @@ class MemoryAttributionOffMainThreadTest {
      * 配对会把后面整个文件当成注释吃掉，门就永远看着空文件。本项目已有同类实测教训
      * ——注释里的字面量把源码门骗绿 5 次。只剥整行、不碰行内 `//`（那会误削带 `https://` 的字符串）。
      */
-
 
     @Test
     fun memoryAttributionLineIsComputedOnIoDispatcher() {

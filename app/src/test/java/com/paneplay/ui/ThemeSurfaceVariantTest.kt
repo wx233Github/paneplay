@@ -1,8 +1,8 @@
 package com.paneplay.ui
 
 import androidx.compose.material3.ColorScheme
-import com.paneplay.ui.theme.ToneSeed
 import com.paneplay.ui.theme.ThemeMode
+import com.paneplay.ui.theme.ToneSeed
 import com.paneplay.ui.theme.colorSchemeFor
 import com.paneplay.ui.theme.seedColor
 import org.junit.Assert.assertEquals
@@ -16,7 +16,6 @@ import org.junit.Test
  * 奶油色是否真的偏暖、AMOLED 卡片边框是否真的看得见、各档底色是否真的互不相同。
  */
 class ThemeSurfaceVariantTest {
-
     private fun scheme(mode: ThemeMode): ColorScheme =
         colorSchemeFor(ToneSeed.PURPLE.seedColor(), mode, systemDark = false)
 
@@ -54,6 +53,7 @@ class ThemeSurfaceVariantTest {
         assertEquals("AMOLED 页面底必须是纯黑", 0f, s.background.red + s.background.green + s.background.blue, 0.001f)
         val gap = s.outlineVariant.blue - s.background.blue
         assertTrue("AMOLED 边框与底色亮度差 $gap 太小，卡片会消失", gap >= 8f / 255f)
+
         // 卡片与页面底的差也必须够（体面不再是纯黑，卡片是否可辨要单独守）
         fun lum(c: androidx.compose.ui.graphics.Color) = c.red + c.green + c.blue
         val cardGap = kotlin.math.abs(lum(s.surfaceContainerHigh) - lum(s.background))
@@ -120,6 +120,7 @@ class ThemeSurfaceVariantTest {
     fun cardColorSeparatesFromPageBackground() {
         ThemeMode.entries.forEach { mode ->
             val s = scheme(mode)
+
             fun lum(c: androidx.compose.ui.graphics.Color) = c.red + c.green + c.blue
             val gap = kotlin.math.abs(lum(s.surfaceContainerHigh) - lum(s.background))
             assertTrue(
@@ -141,6 +142,7 @@ class ThemeSurfaceVariantTest {
     fun outlineSeparatesFromHighestContainer() {
         ThemeMode.entries.forEach { mode ->
             val s = scheme(mode)
+
             fun lum(c: androidx.compose.ui.graphics.Color) = c.red + c.green + c.blue
             val gap = kotlin.math.abs(lum(s.outline) - lum(s.surfaceContainerHighest))
             assertTrue(

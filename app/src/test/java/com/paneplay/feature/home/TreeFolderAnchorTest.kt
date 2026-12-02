@@ -16,7 +16,6 @@ import org.junit.Test
  * `requestScrollToItem` 的 `scrollOffset`（行顶部在视口起点上方多少像素）＝ `-LazyListItemInfo.offset`。
  */
 class TreeFolderAnchorTest {
-
     private fun node(path: String) = FolderTreeNode(
         path = path,
         name = path.substringAfterLast('/'),
