@@ -21,16 +21,9 @@ Android 端**多路视频同框同步观察**工具「PanePlay」：把参考（
 
 ## 2. 项目结构
 
-| 包 | 职责 |
-|----|------|
-| `playback/` | 同步核心：`PlaybackCoordinator`（逻辑时间轴）、`PlaybackPerformanceTracker`、`PlaybackTelemetry`、各 Policy |
-| `analysis/` | 暂停帧检查：取帧与对齐（`FramePairExtractor`/`FrameAlignment`/`FrameResampler`）、差异图、热力图、seek 预览（`SeekPreviewExtractor`/`SeekPreviewCache`） |
-| `feature/compare/` `feature/home/` | Compose 界面：对比工作区、首页导入 |
-| `session/` | 会话持久化（URI/偏移/角色/速度/标记/每路音量与静音；`roi`/`alignmentMode` 为 legacy 位置槽），本地存储，不复制原始视频 |
-| `media/` `selection/` `navigation/` `ui/` | 容器 MIME/元数据/缩略图、多选导入、导航、主题与共用 UI 原语 |
-| `diagnostics/` `export/` `feedback/` | 崩溃报告、观察证据导出、UI 反馈 |
+单模块 `app`，包按职责分：`playback/`（同步核心）、`analysis/`（暂停帧检查）、`feature/`（Compose 界面）、`session/`（会话持久化）、`media/`+`selection/`（容器与导入）、`navigation/`+`ui/`、`diagnostics/`+`export/`+`feedback/`。完整清单 `ls app/src/main/java/com/paneplay/`；测试在 `app/src/test`、`app/src/testDebug`。
 
-完整包清单见 `app/src/main/java/com/paneplay/`；测试在 `app/src/test`、`app/src/testDebug`。
+读代码看不出来的三条：`playback/` 是同步核心，改前必读 `docs/rules-playback.md`；`session/` 的 `roi`/`alignmentMode` 是 legacy 位置槽（只追加、不删，见 §8）；`media/ts/` 三个 Java 文件由 Media3 反射加载，R8 规则不得动。
 
 ## 3. 开发约束
 
@@ -41,6 +34,7 @@ Android 端**多路视频同框同步观察**工具「PanePlay」：把参考（
 | `docs/rules-playback.md` | 改 `playback/` `analysis/` `session/` `navigation/`、表面生命周期、任何 seek/同步行为 | 播放与同步 · 检查页与证据 · 数据与实现纪律 · 页面过渡与视频表面 · 缓冲与性能（现行值） |
 | `docs/rules-player.md` | 改 `feature/player/` `MainActivityPlayer.kt`、播放页手势、PiP、后台播放 | 播放器与后台服务 · 空窗与控件显隐 · 沉浸/转向/表面 · 手势（竖滑·双击·长按·缩放） · 画中画与后台播放 · 进度回写 · 权限与导航 |
 | `docs/rules-ui.md` | 改 `feature/` `ui/`、控制面板、设置页、手势 | 页面与布局结构 · 设计来源与视觉方向 · 尺寸、字体与颜色 · 组件复用与约束 · 交互行为 · 修改前后的验证要求 |
+| `docs/rules-test.md` | 改测试、加门、调 Roborazzi 出图 | 判据要能区分两态 · 几何与像素门 · 手势端到端门 · Roborazzi 装置 · 扫描门公共件 |
 | `docs/rules-diagnostics.md` | 排查问题、取证据、改日志/崩溃报告/探针 | 运行日志与导出判据 · 崩溃三通道 · 写盘队列与堆归因 · 应用内探针 |
 
 **常驻总则（不下沉）**：
@@ -66,41 +60,29 @@ Android 端**多路视频同框同步观察**工具「PanePlay」：把参考（
 ### 命令
 
 ```bash
-# 日常真机开发 / 性能验证（默认）：非 debuggable（AOT + baseline profile）+ 不混淆（`hot` 行与栈可用）
-./gradlew assemblePerf -PtargetAbi=arm64-v8a
-# 仅确需 debuggable 时（JDWP / adb run-as）；性能读数失真，不得据此判卡顿
-./gradlew assembleQuick -PtargetAbi=arm64-v8a
-# 交付分发（R8 后类名被重命名，追不了栈）
-./gradlew assembleRelease -PtargetAbi=arm64-v8a
-# 单元测试（一律用它；旧的 testQuickUnitTest 已删除）
-./gradlew testDebugUnitTest   # 全量＝不带 --tests 的完整运行
-# Kotlin 格式（ktlint 1.5.0；下载：https://github.com/pinterest/ktlint/releases/tag/1.5.0 的 `ktlint`
-# 单文件，放 PATH 即可。规则取舍见仓库根 .editorconfig 与 docs/rules-build.md）
-ktlint "app/src/**/*.kt" "*.gradle.kts"
-# 重组可跳过性报告（无需真机）→ app/build/compose_compiler/，看 app_quick-composables.txt
-./gradlew compileQuickKotlin --rerun-tasks
-# 离线出图（无需真机）→ app/build/roborazzi/；必须 debug 变体（ui-test-manifest 的 ComponentActivity）
-./gradlew testDebugUnitTest --tests "*PreviewRenderTest*" -Proborazzi.test.record=true
+./gradlew assemblePerf -PtargetAbi=arm64-v8a    # 日常装机（默认）：非 debuggable、不混淆，性能读数与栈可信
+./gradlew assembleQuick -PtargetAbi=arm64-v8a   # 仅确需 debuggable 时；性能读数失真，不得据此判卡顿
+./gradlew assembleRelease -PtargetAbi=arm64-v8a # 分发：R8 混淆，类名被重命名，追不了栈
+./gradlew testDebugUnitTest                     # 单测（一律用它；旧的 testQuickUnitTest 已删除）
+ktlint "app/src/**/*.kt" "*.gradle.kts"         # 格式；ktlint 1.5.0 单文件从 GitHub releases 取，放 PATH
+./gradlew compileQuickKotlin --rerun-tasks      # 重组可跳过性报告 → app/build/compose_compiler/
+./gradlew testDebugUnitTest --tests "*PreviewRenderTest*" -Proborazzi.test.record=true  # 离线出图
 ```
 
 产物在 `app/build/outputs/apk/{perf,quick,release}/`，文件名 `app-arm64-v8a-<变体>.apk`。`targetAbi` 可换 `armeabi-v7a`/`x86`/`x86_64`；不传则全部 ABI + 通用包，仅用于最终分发。
 
-> **明细已下沉** → `docs/rules-build.md`（构建变体表与四条判据 · 签名与密钥 · 环境与前置约束：SDK、内存与并发、真机交付回路）。**构建、出包、真机交付前必读**。
+> **明细已下沉** → `docs/rules-build.md`（构建变体表与四条判据 · 签名与密钥 · 权限与服务清单 · 环境与前置约束：SDK、内存与并发、真机交付回路）。**构建、出包、真机交付前必读**。
 
 ## 6. 测试与验证
 
-**测试分层纪律**：出图（给人看）与门（给机器判）分开，不得混写。
+**分层纪律**：出图（给人看）与门（给机器判）分开，不得混写；`PreviewRenderTest` 是唯一出图入口（每个测试只能调一次 `setContent`），不进常规轮。不新增「只出图、零断言」的 `@Test`。
 
-- **出图**：`PreviewRenderTest`（无断言的统一入口，切场景状态出多张；**每个测试只能调一次 `setContent`**），不进常规轮。
-- **门**：必须能失败，判据要能区分两态——量真实像素的几何约束走 `VideoBadgeLayoutTest`（`leftEdgesAlign` 锁两条左边缘 <1dp、`stripGapStaysTight` 锁 2~6dp 间隙），行/位判定走 `DetachedBadgeRowTest`（改回旧形态实测 73px 红）；「纵向范围相交」分不出「同一行」与「上下两行」，必须用纵向**中心距**。提示**时长**归 `GestureFlashLifetimeTest`（手势中常显、抬手后延时收、一次性提示三个时刻）。
-- **手势类改动必须补端到端门**：源码字符串扫描只能证明「参数传了」，证不了「手势真的会调到它」。`GestureBrightnessE2ETest` 用真实 `VideoPane` + 左半屏竖滑断言回调被调用，并带**右半屏音量对照组**（区分装置坏了与分支坏了）。装置坑两条：假 `Player` 要让 `getApplicationLooper()` 返回主 Looper（否则 `PlayerView.setPlayer` 抛 IllegalArgumentException）；测试根 Box 必须限成视频 pane 的真实高度（16:9），用全屏高度时 `0.8*height` 落到 pane 外、手势收不到事件。
-- 不新增「只出图、零断言」的 `@Test`；不要把能机器判的约束只写在注释里，也不要用源码扫描替代编译器能强制的（漏传必传参数 → 编译失败）。
-- **同类缺陷的处置要落成门，但按三档定强度**：A 档（同一坑已复发过，或涉时序/代际/两处必须同步）→ 必须落行为门；B 档（布局数值、可点区域、常量范围）→ 落像素或常量断言，别写源码扫描；C 档（一次性文案、颜色微调、只有真机能验的帧率与解码器）→ 写明只能人工核的判据即可，不必落门。既不落门又不写理由 → 不得当作已处理。既有 52 枚源码扫描门的分档与改造清单见 `docs/plans/2026-12-01-test-gate-inventory.md`。
-- 源码字符串扫描门只留编译器管不到的：接线是否传参（`BrightnessWiringTest`/`GestureSettingsWiringTest`）、同一判定是否只有一份实现（`VideoOverlayPolicyResolveTest`）、透传参数有没有被加回默认值（`GesturePlumbingTest`——参数无默认值时漏传必然编译失败，门只为消灭「有默认值 → 静默拿默认值」那一态）。
-- **反向验证必须确认测试真的跑了**：看 `app/build/test-results/.../TEST-*.xml` 里的 `<failure message=…>` 是否为自己那条断言，`BUILD FAILED` 也可能是编译错。**别用 `git checkout <file>` 还原实验用的临时改动**（会丢掉该文件正在做的真实改动），用 `cp` 备份/还原。
-- **无真机时的离线视觉通道**：Roborazzi（Robolectric NATIVE 图形）能把 Compose 组件真渲染成 png（`app/src/testDebug/.../ControlPanelLayoutTest.kt`，含 390dp/320dp 两档）；非 Compose 依赖要用 `Proxy` 造一个假 `Player`（只读 id/角色/元数据）挡掉。改面板结构/字号/间距后先在这里出图比，不必装包。
+- **门必须能失败**，判据要能区分两态；能落像素、常量或行为断言的就不写源码扫描。写门与被测装置的坑见 `docs/rules-test.md`（改测试、加门、调出图前必读）。
+- **同类缺陷按三档落门**：A 档（已复发过，或涉时序/代际/两处必须同步）→ 必须落行为门；B 档（布局数值、可点区域、常量范围）→ 像素或常量断言；C 档（一次性文案、颜色微调、只有真机能验）→ 写明人工核判据即可。既不落门又不写理由 → 不得当作已处理。既有 52 枚源码扫描门的分档清单见 `docs/plans/2026-12-01-test-gate-inventory.md`。
+- 源码扫描门只留编译器管不到的：接线是否传参、同一判定是否只有一份实现、透传参数有没有被加回默认值。
+- **反向验证必须确认测试真的跑了**：看 `app/build/test-results/.../TEST-*.xml` 的 `<failure message=…>` 是否为自己那条断言（`BUILD FAILED` 也可能是编译错）；还原实验改动用 `cp` 备份，别用 `git checkout <file>`。
 
-**测试框架**：JUnit 4 + Robolectric（NATIVE 图形，可断言真实像素）+ Roborazzi（离线出图）+ `androidx.compose.ui:ui-test-junit4`（Compose 测试规则）。**测试位置**：`app/src/test`（JVM 单测 + Robolectric 行为门）、`app/src/testDebug`（Roborazzi 出图，必须 debug 变体）。运行命令见 §5「命令」。**验收门禁 / 控件清单核对**见 §4 末两条。
+**框架与位置**：JUnit 4 + Robolectric（NATIVE 图形，可断言真实像素）+ Roborazzi（离线出图）+ `androidx.compose.ui:ui-test-junit4`；`app/src/test`（JVM 单测 + Robolectric 行为门）、`app/src/testDebug`（Roborazzi 出图，必须 debug 变体）。运行命令见 §5。
 
 ## 7. 外部依赖
 
@@ -108,7 +90,7 @@ ktlint "app/src/**/*.kt" "*.gradle.kts"
 - **Compose Material 3**：版本见 §1 表格与 `gradle/libs.versions.toml`，不重复。
 - **Media3**（`media3-exoplayer` / `media3-ui` / `media3-session` / `media3-inspector-frame`）：软硬解机制与 `DecoderMode` 见 `docs/rules-playback.md`「解码方式三档」。
 - **测试依赖**：JUnit + Robolectric + Roborazzi + `androidx.compose.ui:ui-test-junit4`（详见 §6）。
-- **权限与服务**：manifest 有 8 个 `<uses-permission>` 元素＝7 条真权限（`READ_MEDIA_VIDEO`、`READ_MEDIA_VISUAL_USER_SELECTED`、`READ_EXTERNAL_STORAGE`（`maxSdkVersion=32`）、`MANAGE_EXTERNAL_STORAGE`、`POST_NOTIFICATIONS`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`），另把 `ACCESS_NETWORK_STATE` 以 `tools:node="remove"` 显式移除；`WAKE_LOCK` **不由本文件声明、而是 media3-session 合并带入**（后台播放 `setWakeMode(C.WAKE_MODE_LOCAL)` 需要它，刻意保留）—— 故 APK 的合并清单为 9 条 = 这 7 条 + media3-session 的 `WAKE_LOCK` + androidx 自动生成的 `com.paneplay.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`（自授权、无新增能力，源码里 0 处声明）；服务两个 —— `PlaybackService`（`foregroundServiceType="mediaPlayback"`、`exported=false`）与 `ThumbnailService`（`process=":thumb"`）。**无 INTERNET 权限**：不联网、不上传、无分析后端（见 §1「明确不做」）仍成立。
+- **权限与服务**：**无 `INTERNET` 权限**（不联网、不上传、无分析后端，见 §1「明确不做」）；唯一宽权限是 `MANAGE_EXTERNAL_STORAGE`（隐藏目录只能遍历文件系统）。改 manifest 权限、服务或 `foregroundServiceType` 前必读 `docs/rules-build.md`「权限与服务清单」。
 - **文档来源**：Android 官方 Compose Material 3 文档为基线；产品语义档案在 MindOS `🚀 项目/产品/VideoCompare/`。
 
 ## 8. 项目特有工作流
@@ -142,5 +124,5 @@ ktlint "app/src/**/*.kt" "*.gradle.kts"
 ## 10. 目录级规则
 
 根目录 `AGENTS.md` 是**唯一常驻**文件；子目录**不新建** `AGENTS.md`（本项目统一走本文件 + §3/§4 索引 + 按需读的下沉明细）。
-`docs/rules-playback.md`、`docs/rules-ui.md`、`docs/rules-player.md`、`docs/rules-diagnostics.md`、`docs/rules-build.md` 是**下沉明细**（按需读、不进常驻预算），由本文件 §3/§4 的索引表点名；新增下沉文件必须在索引表登记，并把 `tools/agents_doc_check.sh` 的 `DOCS` 数组同步（否则拆出去的一半无人校验）。
+`docs/rules-playback.md`、`docs/rules-ui.md`、`docs/rules-player.md`、`docs/rules-diagnostics.md`、`docs/rules-build.md`、`docs/rules-test.md` 是**下沉明细**（按需读、不进常驻预算），由本文件 §3/§4 的索引表点名；新增下沉文件必须在索引表登记，并把 `tools/agents_doc_check.sh` 的 `DOCS` 数组同步（否则拆出去的一半无人校验）。
 不为「更细一点」而拆分——同一事实只在一处写（见 §8）。

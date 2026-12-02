@@ -38,3 +38,25 @@
 - **交付构建放进 `systemd-run --scope`**（用户 2026-11-05 指定）：`dsh-web.service` 没有 `MemoryMax`，全局 OOM 时内核会在会话与构建之间挑一个。scope 只解决「越界只杀构建、会话活着」，**不解决内存不足**：2026-11-06 实测两次 `-Xmx1400m` 的 scope 构建都在 `mergeExtDexPerf` 被全局 OOM 杀掉（`task_memcg=…scope`、`anon-rss` 885MB，本机 available 仅 ~350MB）。同一条路能出包的实际参数：**`-Pkotlin.compiler.execution.strategy=in-process`**（省掉第二个 JVM，Kotlin 编译在 Gradle daemon 堆里跑）+ `-Xmx1300m -XX:MaxMetaspaceSize=420m` + `--max-workers=1` + `systemd-run --scope -p MemoryMax=1900M -p MemorySwapMax=3G`，8m56s 通过；此前那一轮 `-Xmx1400m` 且 Kotlin 走独立 daemon 时被 OOM。`-p OOMScoreAdjust=` 在本机 systemd 255 上报 `Unknown assignment`，要在命令里自己 `echo 1000 > /proc/self/oom_score_adj`（那会让构建成为全局 OOM 的首选牺牲者，只在会话比构建更值钱时用）。
 - **一次 Gradle 调用只跑一个 `--rerun-tasks` 任务**：两个一起会在 `compilePerfKotlin` 抛 `OutOfMemoryError: Java heap space`，报错形态是「Compilation error. See log for more details」，需 `2>&1 | grep -E "^e: "` 才看得到真实原因。**输出先重定向到文件再反复 grep，不要为读报错重跑构建**。
 - 涉及真机验证的改动，VPS 上没有 adb/设备，只有用户手动安装 APK 这一条回路——每一轮未经验证的断言都要花掉一次完整往返，所以先跑单测/源码门、再用运行日志取证，最后才请用户装包。
+
+## 权限与服务清单
+
+从 `AGENTS.md` 下沉（2026-12-02）。manifest 一改就对照本节，别凭记忆。
+
+**权限**：`app/src/main/AndroidManifest.xml` 有 8 个 `<uses-permission>` 元素 = 7 条真权限 + 1 条移除指令。
+
+| 权限 | 说明 |
+|---|---|
+| `READ_MEDIA_VIDEO` / `READ_MEDIA_VISUAL_USER_SELECTED` | 读视频（后者是「仅选中的照片/视频」档） |
+| `READ_EXTERNAL_STORAGE` | 仅 `maxSdkVersion=32` |
+| `MANAGE_EXTERNAL_STORAGE` | 唯一宽权限；隐藏目录在 MediaStore 查询里看不到，只能直接遍历文件系统（`media/library/AllFilesAccess.kt`），入口在系统设置的「所有文件访问」页 |
+| `POST_NOTIFICATIONS` | 后台播放通知 |
+| `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | 前台播放服务 |
+
+`ACCESS_NETWORK_STATE` 以 `tools:node="remove"` **显式移除**（media3 会带进来，这里刻意挡掉）。
+
+`WAKE_LOCK` **不在本仓 manifest 声明**，由 media3-session 合并带入；后台播放 `setWakeMode(C.WAKE_MODE_LOCAL)` 依赖它，刻意保留。故 APK 的合并清单为 9 条 = 上述 7 条 + `WAKE_LOCK` + androidx 自动生成的 `com.paneplay.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`（自授权、无新增能力，源码里 0 处声明）。
+
+**服务**两个：`PlaybackService`（`foregroundServiceType="mediaPlayback"`、`exported=false`）与 `ThumbnailService`（`process=":thumb"`，缩略图独立进程）。
+
+**无 `INTERNET` 权限**是硬约束：不联网、不上传、无分析后端。加任何需要联网的依赖前先确认它的权限合并结果。

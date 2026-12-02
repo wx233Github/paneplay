@@ -95,3 +95,4 @@ storePassword
 keyAlias
 keyPassword
 KEYSTORE_PASS
+INTERNET
