@@ -5,6 +5,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.Player
 import com.paneplay.diagnostics.RuntimeLog
 import com.paneplay.playback.ReferenceTimeline
+import com.paneplay.playback.ReloadRestorePolicy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -60,12 +61,19 @@ internal fun MainActivity.restorePositionAfterReload(positionMs: Long, detachedP
     // 快速连续重建（解码切换/换源）时，旧轮询任务会把旧位置写入新播放器
     restorePositionJob?.cancel()
     restorePositionJob = lifecycleScope.launch {
-        // 窗口 15s：restoreSession 的恢复轮询与媒体准备异步任务并发——大文件元数据/prepare
-        // 超 5s 时旧窗口到点作废（1204 日志实锤：恢复从未落位、从 0 起播），5s 不够用
-        val deadline = SystemClock.elapsedRealtime() + 15_000L
-        while (SystemClock.elapsedRealtime() < deadline) {
+        // 窗口见 ReloadRestorePolicy.TIMEOUT_ALL_MS（15s）：restoreSession 的恢复轮询与媒体准备
+        // 是并发任务，大文件 prepare 超 5s 时旧窗口到点作废（1204 日志实锤：从未落位、从 0 起播）
+        val startedAt = SystemClock.elapsedRealtime()
+        val readyState = 4 // Player.STATE_READY
+        while (SystemClock.elapsedRealtime() - startedAt <= ReloadRestorePolicy.TIMEOUT_ALL_MS) {
             val allReady = activePlayers.all { it.playbackState == Player.STATE_READY }
-            if (allReady) {
+            if (ReloadRestorePolicy.shouldRestore(
+                    if (allReady) readyState else -1,
+                    SystemClock.elapsedRealtime() - startedAt,
+                    readyState = readyState,
+                    timeoutMs = ReloadRestorePolicy.TIMEOUT_ALL_MS,
+                )
+            ) {
                 RuntimeLog.log("resume:seekTo pos=$positionMs detached=${detachedPositions.keys}")
                 // 独立路并入对齐链路：先登记落位目标，随下面 seekTo 同一拍派发。
                 // 旁路直接 seek 会让独立路比同步路晚 601ms 出画面（11:49 日志实锤）
@@ -76,7 +84,7 @@ internal fun MainActivity.restorePositionAfterReload(positionMs: Long, detachedP
                 resumeStoredDetached = null
                 return@launch
             }
-            delay(50L)
+            delay(ReloadRestorePolicy.POLL_MS)
         }
         // 超时未落位：清掉暂存，否则之后所有 saveSession 都把这份过期快照写进磁盘。
         // 真落位失败才少见（15s 窗口）：日志留证，下次日志直接判定卡在哪

@@ -74,7 +74,7 @@ object SeekPreviewExtractor {
             val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: return null
             val scale = min(1f, maxWidth.toFloat() / width)
             return retriever.getScaledFrameAtTime(
-                FrameCapture.timestampUs(positionMs),
+                (positionMs.coerceAtLeast(0L) * 1_000L),
                 MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                 (width * scale).roundToInt().coerceAtLeast(1),
                 (height * scale).roundToInt().coerceAtLeast(1),
@@ -96,13 +96,13 @@ object SeekPreviewExtractor {
             if (sourceWidth != null && sourceHeight != null && sourceWidth > 0 && sourceHeight > 0) {
                 val scale = min(1f, maxWidth.toFloat() / sourceWidth.toFloat())
                 retriever.getScaledFrameAtTime(
-                    FrameCapture.timestampUs(positionMs),
+                    (positionMs.coerceAtLeast(0L) * 1_000L),
                     MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                     (sourceWidth * scale).roundToInt().coerceAtLeast(1),
                     (sourceHeight * scale).roundToInt().coerceAtLeast(1),
                 )
             } else {
-                retriever.getFrameAtTime(FrameCapture.timestampUs(positionMs), MediaMetadataRetriever.OPTION_CLOSEST)
+                retriever.getFrameAtTime((positionMs.coerceAtLeast(0L) * 1_000L), MediaMetadataRetriever.OPTION_CLOSEST)
             }
         } catch (_: RuntimeException) {
             null

@@ -1,5 +1,0 @@
-package com.paneplay.playback
-
-object PlaybackAction {
-    fun playPosition(logicalPositionMs: Long, durationMs: Long): Long = if (durationMs > 0L && logicalPositionMs >= durationMs) 0L else logicalPositionMs
-}

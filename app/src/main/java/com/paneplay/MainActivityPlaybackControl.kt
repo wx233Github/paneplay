@@ -2,7 +2,6 @@ package com.paneplay
 
 import android.os.SystemClock
 import androidx.media3.common.Player
-import com.paneplay.playback.PlaybackAction
 
 /**
  * MainActivity 的播放控制与会话播放态派生职责（原 MainActivity.kt 内的成员函数，逐字搬迁）：
@@ -28,7 +27,7 @@ internal fun MainActivity.togglePlayback() {
     } else {
         val activeRange = activePlayers
         val allEnded = activeRange.isNotEmpty() && activeRange.all { it.playbackState == Player.STATE_ENDED }
-        logicalPositionMs = if (allEnded) 0L else PlaybackAction.playPosition(logicalPositionMs, durationMs)
+        logicalPositionMs = if (allEnded || (durationMs > 0L && logicalPositionMs >= durationMs)) 0L else logicalPositionMs
         if (allEnded) {
             // 全部播完后重播：ENDED 路的 readyStates 已被置 false（READY 才为 true），
             // allActiveSourcesReady() 恒 false，直接 playAt 会死锁在「等待准备」——

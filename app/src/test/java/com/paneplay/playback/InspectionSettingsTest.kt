@@ -21,9 +21,4 @@ class InspectionSettingsTest {
         assertEquals(40L, FrameStepPolicy.stepMs(25f))
         assertEquals(17L, FrameStepPolicy.stepMs(60f))
     }
-
-    @Test
-    fun frameIndexUsesReferenceFrameRate() {
-        assertEquals(25L, FrameStepPolicy.frameIndex(1_000L, 25f))
-    }
 }

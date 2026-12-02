@@ -14,6 +14,12 @@ object ReloadRestorePolicy {
     /** 轮询间隔（与 restorePositionAfterReload 一致）。 */
     const val POLL_MS = 50L
 
+    /**
+     * 重建播放器后等**全部**路就绪的窗口：比 [TIMEOUT_MS] 宽，因为恢复轮询与媒体准备是并发任务，
+     * 1204 日志实锤大文件 prepare 超 5s、旧窗口到点作废 → 从 0 起播。
+     */
+    const val TIMEOUT_ALL_MS = 15_000L
+
     /** 目标位置：负数与超长都夹到合法区间；时长为 0（未知）时不夹上界。 */
     fun targetPositionMs(resumeAtMs: Long, durationMs: Long): Long {
         val base = resumeAtMs.coerceAtLeast(0L)

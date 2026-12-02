@@ -5,7 +5,6 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.lifecycle.lifecycleScope
-import com.paneplay.analysis.AnalysisOperation
 import com.paneplay.analysis.DifferenceImageGenerator
 import com.paneplay.analysis.FramePairExtractor
 import com.paneplay.analysis.HeatmapGenerator
@@ -291,7 +290,7 @@ internal fun MainActivity.runtimeLogContextHeader(): String {
 }
 
 internal fun MainActivity.saveObservation() {
-    if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
+    if (isFrameOperationRunning) return
     val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
     val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: return
     val referenceUri = selectedUris.getOrNull(referenceIndex) ?: return

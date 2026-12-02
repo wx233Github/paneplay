@@ -246,13 +246,20 @@ class UndoTipMotionWiringTest {
                 inspectionCode.hasSnippet("TextButton(onClick = onSeek, enabled = interactable)") &&
                 inspectionCode.hasSnippet("IconButton(onClick = onDelete, enabled = interactable)"),
         )
+        // 视频与会话两族已收进 StagedDeletion（2026-12-03）：它们的窗口由
+        // StagedDeletionPerItemEffect / StagedDeletionBatchEffect 负责，宿主里不再各写一条 delay。
+        // 仍在宿主里手写窗口的是循环预设行、标记行、整卡清空三处。
         assertEquals(
-            "六处宿主都必须「暂存 → 到点提交」：窗口走满才真删/真清空" +
-                "（循环预设行、标记行、视频列表行、项目库会话行各一条 + 整卡清除循环一条" +
-                " + 视频库删除一条（2026-11-04 起视频删除也走 3.5s 撤销窗口），" +
-                "每项一条 delay(UndoPlaceholderWindowMs)）",
-            6,
+            "宿主手工计时的只剩循环/标记/整卡清空与视频库文件删除四处（每项一条 delay(UndoPlaceholderWindowMs)）",
+            4,
             Regex("delay\\(UndoPlaceholderWindowMs\\)").findAll(hostCode).count(),
+        )
+        assertTrue(
+            "视频与会话两族必须走统一的 StagedDeletion 窗口实现（不许再各写一份 forEach + LaunchedEffect）",
+            hostCode.hasSnippet("StagedDeletionPerItemEffect(") &&
+                hostCode.hasSnippet("StagedDeletionBatchEffect(") &&
+                hostCode.hasSnippet("onItemElapsed = { commitVideoDelete(it) }") &&
+                hostCode.hasSnippet("onBatchElapsed = { commitSessionDeletes() }"),
         )
         assertTrue(
             "点删除只准暂存（requestLoopDelete / requestMarkerDelete）：点击回调里直接删就等于没有撤销窗口",
@@ -316,8 +323,8 @@ class UndoTipMotionWiringTest {
         val landing = functionBody(hostCode, "deleteVideoSlot")
         assertTrue(
             "点删除必须**当帧**就停播并退出活跃集（原语义：与改造前的点击逐条等价）：" +
-                "`pendingVideoDeletes + identity` + `stop()` + `applyActiveSources()`。实测：$request",
-            request.hasSnippet("pendingVideoDeletes + identity") &&
+                "`videoDeletions.stage(identity)` + `stop()` + `applyActiveSources()`。实测：$request",
+            request.hasSnippet("videoDeletions.stage(identity)") &&
                 request.hasSnippet("players.getOrNull(identity)?.stop()") &&
                 request.hasSnippet("applyActiveSources()"),
         )
@@ -342,15 +349,15 @@ class UndoTipMotionWiringTest {
         assertTrue(
             "撤销必须完整恢复播放（不是只摘暂存）：走既有的 `reattachSource` + `prepare()` 恢复链、" +
                 "并重算可播集合（否则该路在就绪/纠偏/seek 处被判成不可播）。实测：$undo",
-            undo.hasSnippet("pendingVideoDeletes - identity") &&
+            undo.hasSnippet("videoDeletions.drop(identity)") &&
                 undo.hasSnippet("coordinator.reattachSource(") &&
                 undo.hasSnippet("players.getOrNull(identity)?.prepare()") &&
                 undo.hasSnippet("refreshPlayableSources()"),
         )
         assertTrue(
             "到点提交的键必须取**身份序号**（它本身就是唯一值；用内容/下标做键会把协程错配到另一路）",
-            hostCode.hasSnippet("pendingVideoDeletes.forEach { identity ->") &&
-                hostCode.hasSnippet("commitVideoDelete(identity)"),
+            hostCode.hasSnippet("StagedDeletionPerItemEffect(") &&
+                hostCode.hasSnippet("onItemElapsed = { commitVideoDelete(it) }"),
         )
     }
 
@@ -479,14 +486,14 @@ class UndoTipMotionWiringTest {
         assertTrue(
             "点删除只准进暂存并起提示：`sessionStore` 与 `sessionRevision` 在当帧段都必须原样不动。" +
                 "实测：$request",
-            request.hasSnippet("pendingSessionDeletes + session.id") &&
+            request.hasSnippet("sessionDeletions.stage(session.id)") &&
                 request.hasSnippet("SessionDeleteNotice(") &&
                 !request.hasSnippet("sessionStore.delete") &&
                 !request.hasSnippet("sessionRevision"),
         )
         assertTrue(
             "撤销＝整批摘回（磁盘与 sessionRevision 从未改动）。实测：$undo",
-            undo.hasSnippet("pendingSessionDeletes = emptySet()") &&
+            undo.hasSnippet("sessionDeletions.clear()") &&
                 undo.hasSnippet("sessionDeleteNotice = null") &&
                 !undo.hasSnippet("sessionStore.delete") &&
                 !undo.hasSnippet("sessionRevision"),
@@ -497,9 +504,10 @@ class UndoTipMotionWiringTest {
             commit.hasSnippet("sessionStore.delete(it)") && commit.hasSnippet("sessionRevision++"),
         )
         assertTrue(
-            "计时必须**一批一个窗口**（键取「有无暂存」），否则连删多个时每条各自计时、提示计数对不上",
-            hostCode.hasSnippet("LaunchedEffect(pendingSessionDeletes.isNotEmpty())") &&
-                hostCode.hasSnippet("commitSessionDeletes()"),
+            "计时必须**一批一个窗口**（键取「有无暂存」），否则连删多个时每条各自计时、提示计数对不上。" +
+                "2026-12-03 起该窗口由 StagedDeletionBatchEffect 提供（键就是 pending.isNotEmpty()）",
+            hostCode.hasSnippet("StagedDeletionBatchEffect(") &&
+                hostCode.hasSnippet("onBatchElapsed = { commitSessionDeletes() }"),
         )
     }
 

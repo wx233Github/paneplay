@@ -25,6 +25,7 @@ import com.paneplay.playback.DecoderInfo
 import com.paneplay.playback.DecoderMode
 import com.paneplay.playback.Media3PlayerController
 import com.paneplay.playback.PlaybackCoordinator
+import com.paneplay.playback.ReloadRestorePolicy
 import com.paneplay.playback.PlaybackPerformanceTracker
 import com.paneplay.playback.PlaybackTelemetry
 import com.paneplay.playback.VideoDynamicRange
@@ -294,20 +295,17 @@ internal fun MainActivity.reloadSource(videoId: String) {
     // 等该路自己 READY 后 seek 回原位（只动这一路，不触发全体 seek）：
     // 复用 rebuildAllPlayers 的"等就绪再回写"思路，但作用域限本路
     lifecycleScope.launch {
-        val deadline = SystemClock.elapsedRealtime() + com.paneplay.playback.ReloadRestorePolicy.TIMEOUT_MS
-        while (SystemClock.elapsedRealtime() < deadline) {
-            if (players[index].playbackState == Player.STATE_READY) {
-                players[index].seekTo(
-                    com.paneplay.playback.ReloadRestorePolicy.targetPositionMs(
-                        resumeAtMs,
-                        players[index].duration,
-                    ),
-                )
+        val startedAt = SystemClock.elapsedRealtime()
+        while (true) {
+            val elapsed = SystemClock.elapsedRealtime() - startedAt
+            if (ReloadRestorePolicy.shouldRestore(players[index].playbackState, elapsed)) {
+                players[index].seekTo(ReloadRestorePolicy.targetPositionMs(resumeAtMs, players[index].duration))
                 if (wasPlaying) players[index].play() else players[index].pause()
                 RuntimeLog.log("reload:seekTo src=$videoId pos=$resumeAtMs")
                 return@launch
             }
-            delay(50L)
+            if (elapsed > ReloadRestorePolicy.TIMEOUT_MS) break
+            delay(ReloadRestorePolicy.POLL_MS)
         }
         RuntimeLog.log("reload:seekTo timeout src=$videoId pos=$resumeAtMs")
     }

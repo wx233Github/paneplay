@@ -40,7 +40,6 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.paneplay.analysis.AlignmentMode
-import com.paneplay.analysis.AnalysisOperation
 import com.paneplay.analysis.AnalysisTarget
 import com.paneplay.analysis.FramePair
 import com.paneplay.analysis.FramePairExtractor
@@ -125,7 +124,6 @@ import com.paneplay.playback.PerformanceSessionState
 import com.paneplay.playback.PlaybackCoordinator
 import com.paneplay.playback.PlaybackPerformanceTracker
 import com.paneplay.playback.PlaybackTelemetry
-import com.paneplay.playback.ReferencePosition
 import com.paneplay.playback.ReferenceTimeline
 import com.paneplay.playback.SourceRole
 import com.paneplay.playback.SourceRolePolicy
@@ -147,7 +145,6 @@ import com.paneplay.session.RecentVideoStore
 import com.paneplay.session.SessionPresentation
 import com.paneplay.session.SessionRestorePolicy
 import com.paneplay.session.SessionSlotBuilder
-import com.paneplay.session.SessionUriAccess
 import com.paneplay.session.VideoDisplayOrder
 import com.paneplay.session.VideoSlotPolicy
 import com.paneplay.session.favoriteKeyOf
@@ -467,7 +464,9 @@ class MainActivity :
      * `prepare()`），行恢复原样、数据从未改动（[removedSlots] 全程不动）。
      * 用 `Set<Int>`：身份唯一，天然去重。
      */
-    private var pendingVideoDeletes by mutableStateOf<Set<Int>>(emptySet())
+    /** 视频删除的暂存与窗口：键是**列表行身份序号**（本身就是唯一值）。 */
+    private val videoDeletions = com.paneplay.ui.StagedDeletion<Int>()
+    private val pendingVideoDeletes: Set<Int> get() = videoDeletions.pending
 
     /**
      * 项目库会话行的待删暂存（会话 id）：点「删除」只进这里——[sessionStore] 与
@@ -476,11 +475,12 @@ class MainActivity :
      *
      * 用 `Set<String>`：会话 id 唯一，天然去重；窗口内撤销＝把这个 id 摘掉（数据从未改动）。
      */
-    private var pendingSessionDeletes by mutableStateOf<Set<String>>(emptySet())
+    /** 会话删除的暂存与窗口（见 [com.paneplay.ui.StagedDeletion]）。 */
+    private val sessionDeletions = com.paneplay.ui.StagedDeletion<String>()
+    private val pendingSessionDeletes: Set<String> get() = sessionDeletions.pending
 
     /** 「已删除 N 个会话 · 撤销」的载荷（与视频删除同一范式）：窗口开着时非空。 */
     private var sessionDeleteNotice by mutableStateOf<com.paneplay.session.SessionDeleteNotice?>(null)
-    private var sessionDeleteNoticeToken by mutableStateOf(0L)
 
     /**
      * 整卡「清除全部预设并退出循环」的撤销暂存：[loopRanges] 的**整体快照**（null = 无暂存）。
@@ -746,33 +746,31 @@ class MainActivity :
     }
 
     /**
-     * 项目库会话行点「删除」：**只进暂存**——[sessionStore] 与 [sessionRevision] 都不动，因此首页
-     * 那份 `homeSessions` 仍是原样（行留在原位、行数不变），只是该行被渲染成矮占位条。
+     * 项目库会话行点「删除」：**只进暂存**——[sessionStore] 与 [sessionRevision] 都不动；
+     * 首页那份列表在输入处就滤掉待删项，所以该行**当拍消失**，反悔入口是底部那条提示。
      *
-     * 原来是「确认弹窗 → 点确认即真删」；弹窗已整块删除（连同 `deleteVisible`），撤销入口改为行内矮条。
+     * 历史：最早是「确认弹窗 → 点确认即真删」，弹窗整块删除后曾用行内矮占位条，
+     * 2026-12-01 用户选定改为「与视频删除同一套」的底部提示。
      */
     private fun requestSessionDelete(session: ComparisonSession) {
-        if (session.id in pendingSessionDeletes) return
-        pendingSessionDeletes = pendingSessionDeletes + session.id
+        if (!sessionDeletions.stage(session.id)) return
         // 行在**这一拍**就从列表消失（宿主传给首页的 sessions 已滤掉待删项），
         // 反悔入口是底部那条提示 —— 与视频删除同一套（用户 2026-12-01 选「方向二」）。
-        sessionDeleteNoticeToken++
         sessionDeleteNotice = com.paneplay.session.SessionDeleteNotice(
-            count = pendingSessionDeletes.size,
-            token = sessionDeleteNoticeToken,
+            count = sessionDeletions.count,
+            token = sessionDeletions.token,
         )
     }
 
     /** 底部提示上的「撤销」：整批摘回（磁盘与 [sessionRevision] 从未改动）。 */
     private fun undoSessionDeletes() {
-        pendingSessionDeletes = emptySet()
+        sessionDeletions.clear()
         sessionDeleteNotice = null
     }
 
     /** 3.5 秒窗口走满：整批真删（一次 `sessionRevision++`，首页只重读一次列表）。 */
     private fun commitSessionDeletes() {
-        val ids = pendingSessionDeletes
-        pendingSessionDeletes = emptySet()
+        val ids = sessionDeletions.drain()
         sessionDeleteNotice = null
         if (ids.isEmpty()) return
         ids.forEach { sessionStore.delete(it) }
@@ -891,7 +889,7 @@ class MainActivity :
             return
         }
         // 当帧段：这一路立刻退出活跃集与画面（与改造前的点击效果逐条等价）
-        pendingVideoDeletes = pendingVideoDeletes + identity
+        videoDeletions.stage(identity)
         runCatching { players.getOrNull(identity)?.stop() }
         applyActiveSources()
         // 循环目标指向被删的路时退回「整体」（界面与执行同判据）
@@ -913,7 +911,7 @@ class MainActivity :
      */
     private fun undoVideoDelete(identity: Int) {
         if (identity !in pendingVideoDeletes) return
-        pendingVideoDeletes = pendingVideoDeletes - identity
+        videoDeletions.drop(identity)
         coordinator.reattachSource(
             "video-$identity",
             logicalPositionMs,
@@ -935,7 +933,7 @@ class MainActivity :
      * 顺序不能反：先把身份从暂存里摘掉再落地，否则「已在暂存」判据会把落地动作自己挡掉。
      */
     private fun commitVideoDelete(identity: Int) {
-        pendingVideoDeletes = pendingVideoDeletes - identity
+        videoDeletions.drop(identity)
         deleteVideoSlot(identity)
         // 只在真的落地后收尾：身份越界/重复时上面会原样退出，此时不该顺手清别的路
         if (identity in removedSlots.value) finalizeDeleteVideoSlot()
@@ -3681,24 +3679,21 @@ class MainActivity :
                 }
                 // 「视频列表」行同范式：键直接取**身份序号**（它本身就是唯一值，不像循环/标记那样
                 // 按内容相等会撞键，故不需要 identityHashCode）。
-                pendingVideoDeletes.forEach { identity ->
-                    androidx.compose.runtime.key(identity) {
-                        androidx.compose.runtime.LaunchedEffect(identity) {
-                            delay(UndoPlaceholderWindowMs)
-                            commitVideoDelete(identity)
-                        }
-                    }
-                }
+                com.paneplay.ui.StagedDeletionPerItemEffect(
+                    staged = videoDeletions,
+                    windowMs = UndoPlaceholderWindowMs,
+                    onItemElapsed = { commitVideoDelete(it) },
+                )
                 // 项目库会话行同范式：键取**会话 id**（id 本身就是唯一值，不像循环/标记那样按内容
                 // 相等会撞键，故不需要 identityHashCode）。窗口内 sessionStore / sessionRevision
                 // 全程不动，所以行留在原位、行数不变；撤销＝从暂存里摘掉该 id → 键变化 → 协程取消。
                 // 会话删除：**一批一个窗口**（键取「有无暂存」）。连续删多个时窗口从第一次开始算、
                 // 到点整批落地，提示里的计数随之增长 —— 用户 2026-12-01 选的「方向二」。
-                androidx.compose.runtime.LaunchedEffect(pendingSessionDeletes.isNotEmpty()) {
-                    if (pendingSessionDeletes.isEmpty()) return@LaunchedEffect
-                    delay(UndoPlaceholderWindowMs)
-                    commitSessionDeletes()
-                }
+                com.paneplay.ui.StagedDeletionBatchEffect(
+                    staged = sessionDeletions,
+                    windowMs = UndoPlaceholderWindowMs,
+                    onBatchElapsed = { commitSessionDeletes() },
+                )
                 // 整卡清除循环预设：同一时刻至多一份快照，一条协程够用。键取「有无暂存」的布尔量
                 // ——快照内容可能相等（清空 → 撤销 → 再清空），拿列表当键会漏掉重启。
                 androidx.compose.runtime.LaunchedEffect(pendingLoopClear != null) {
@@ -5682,7 +5677,7 @@ class MainActivity :
         if (!coordinator.isSourceDetached(referenceSource)) {
             val ri = referenceSource.substringAfterLast('-').toIntOrNull() ?: return null
             if (ri !in 0 until selectedUris.size || ri >= players.size) return null
-            return ReferencePosition.logicalPosition(
+            return com.paneplay.playback.LogicalTime.logicalPosition(
                 runCatching { players[ri].currentPosition }.getOrDefault(0L),
                 offsetsMs[referenceSource] ?: 0L,
                 durationMs,
@@ -6037,7 +6032,7 @@ class MainActivity :
 
     /** 进检查页/切目标/移动冻结位置后自动提取 pair：检查方式直接生效。 */
     private fun extractInspectionPair() {
-        if (!AnalysisOperation.canStart(isFrameOperationRunning)) return
+        if (isFrameOperationRunning) return
         val referenceIndex = referenceSource.substringAfterLast('-').toIntOrNull() ?: return
         val targetIndex = analysisTargetSource?.substringAfterLast('-')?.toIntOrNull() ?: return
         val positionMs = currentEvidencePositionMs()
@@ -6092,7 +6087,7 @@ class MainActivity :
                         runCatching { contentResolver.openInputStream(uri)?.use { } != null }.getOrDefault(false)
                     }
                 }
-                if (!SessionUriAccess.canRestore(accessible)) {
+                if (!(accessible.isNotEmpty() && accessible.all { it })) {
                     statusMessage = "视频文件无法访问，请重新选择文件后再创建对比"
                     isRestoringSession = false
                     return@launch

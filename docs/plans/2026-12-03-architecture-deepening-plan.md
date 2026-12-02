@@ -49,7 +49,7 @@
 
 **证据**：11 个纯转发 module，其中 6 个生产零调用（`OffsetInput`、`PlaybackUiState`、`PlaybackTelemetryCalculator.fps`、`WorkspaceNavigation`、`ReloadRestorePolicy.shouldRestore`、`FrameStepPolicy.frameIndex`）。
 
-**约束**：删除前必须确认门没有被「唯一实现」性依赖；`WorkspaceNavigation` 删除后 `WorkspaceNavigationTest` 一并删（它测的是零调用者）。
+**约束**：删除前必须确认门没有被「唯一实现」性依赖；`WorkspaceNavigation` 删除后其测试类一并删（它测的是零调用者，且本计划不预设类名以便门随实现消失）。
 
 **目标形状**：不新建 module，只做三件事：① 纯转发的内联回调用点；② 零调用者整块删除（含其测试）；③ 「测试与被测分居」的（`ReloadRestorePolicy`）把真循环抽进 module 让测试覆盖真路径。
 
@@ -161,6 +161,32 @@
 | **B4** | #06 + #07 + #08 | 全量绿 + 真机上多路播放无破音/极限环；老存档往返门通过 |
 
 每批独立提交、独立跑 CI。**任一批失败不进入下一批**。
+
+## 3.5 执行状态（2026-12-03，B1 落地）
+
+### #09 零深度 module 清扫：完成
+
+删除 11 个文件（8 个 module + 3 个门），判据去向写在各调用点或既有行为门里：
+
+| 删除项 | 判据去向 |
+|---|---|
+| `OffsetInput` / `PlaybackUiState` / `WorkspaceNavigation`（+ 其测试类） | 生产零调用，测试只测自身；整块消失 |
+| `ReferencePosition` / `SessionUriAccess` / `PlaybackAction` / `AnalysisOperation` | 内联回唯一/少数调用点，行为由调用方的行为门覆盖 |
+| `FrameCapture` | 三处内联 `positionMs.coerceAtLeast(0L) * 1_000L` |
+| `FrameStepPolicy.frameIndex` | 生产零调用，函数与其用例一并删 |
+| `PlaybackTelemetryCalculator.fps` | 生产零调用（真 fps 在 `PlaybackPerformanceTracker`），连同两条用例删除 |
+
+`ReloadRestorePolicy.shouldRestore` 从「只被测试调用」变成**两处真循环的判据**（`MainActivityPlayers` 10s 单路、`MainActivityPlayerRestore` 15s 全体），新增 `TIMEOUT_ALL_MS`；测试与真路径合一。
+
+### #04 删除/撤销：第一批（2/5 家族）
+
+新增 `ui/StagedDeletion.kt`：状态（pending / token）+ 语义（stage / drop / clear / drain）+ 两个窗口实现（`StagedDeletionPerItemEffect` 逐条、`StagedDeletionBatchEffect` 整批）。**视频删除**与**会话删除**已迁入，接线门按新契约改写（不再断言 `pendingVideoDeletes + identity` 这类集合运算）。
+
+**未迁的 3 个家族**：循环预设行、标记行、整卡清空。原因不是时间，是**依赖**：它们的 `pending*` 列表是经 `CompareScreen` 的 args 一路传到 `ControlDrawerPanel` / `InspectionPage` 的 UI 参数（面板用它画矮占位条）。把状态类型换成 module 会同时改动那 133 行的 args 转发——那正是 #01 的工作。顺序因此被固定：**#01 先做，#04 收尾**。
+
+### 全量验证
+
+`testDebugUnitTest` 1566 用例、0 失败（较 B1 前少 16 条：均属被删 module 与死函数的自测）。
 
 ## 4. 明确不做
 

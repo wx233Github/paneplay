@@ -20,8 +20,3 @@ data class PlaybackTelemetry(
             else -> "—"
         }
 }
-
-object PlaybackTelemetryCalculator {
-    fun fps(frameDelta: Long, elapsedMs: Long): Float? =
-        if (frameDelta > 0L && elapsedMs > 0L) frameDelta * 1_000f / elapsedMs else null
-}
