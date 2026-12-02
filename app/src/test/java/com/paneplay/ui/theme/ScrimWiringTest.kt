@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 「模态遮罩只有一个真源」的门。
@@ -35,7 +36,7 @@ class ScrimWiringTest {
         )
         assertTrue(
             "返回手势的层间压暗必须引用 Scrim.Modal，不许再写自己的字面量",
-            src.contains("BACKGROUND_SCRIM_MAX = com.paneplay.ui.theme.Scrim.Modal"),
+            src.hasSnippet("BACKGROUND_SCRIM_MAX = com.paneplay.ui.theme.Scrim.Modal"),
         )
     }
 
@@ -44,19 +45,19 @@ class ScrimWiringTest {
         val src = strip(File("src/main/java/com/paneplay/ui/glass/BottomPanel.kt").readText())
         assertTrue(
             "面板的 dim 必须是形参、默认值取 Scrim.Modal（DialogProperties 没有 dim 参数，不设就吃系统默认 0.6）",
-            src.contains("dim: Float = Scrim.Modal"),
+            src.hasSnippet("dim: Float = Scrim.Modal"),
         )
         assertTrue(
             "dim 要真的落到窗口上，且夹在 0..1",
-            src.contains("setDimAmount(dim.coerceIn(0f, 1f))"),
+            src.hasSnippet("setDimAmount(dim.coerceIn(0f, 1f))"),
         )
         assertTrue(
             "dim = 0f 时必须连 FLAG_DIM_BEHIND 一起摘（只设 0f 而留着 flag，某些版本仍压一层）",
-            src.contains("clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)"),
+            src.hasSnippet("clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)"),
         )
         assertTrue(
             "「点面板外关闭」的透明点击层必须保留（它跟遮罩强度无关）",
-            src.contains("onClick = onDismiss"),
+            src.hasSnippet("onClick = onDismiss"),
         )
     }
 
@@ -67,7 +68,7 @@ class ScrimWiringTest {
         )
         assertTrue(
             "层间压暗必须由宿主自己的进度驱动（全局 depth/层号注册表已退役）",
-            host.contains("backgroundScrimAlpha(") && host.contains("state.progress.floatValue"),
+            host.hasSnippet("backgroundScrimAlpha(") && host.hasSnippet("state.progress.floatValue"),
         )
         listOf(
             "ui/theme/SettingsDialog.kt",
@@ -77,7 +78,7 @@ class ScrimWiringTest {
             val src = strip(File("src/main/java/com/paneplay/$path").readText())
             assertFalse(
                 "$path 不许再自己算压暗/补位（那是宿主的三层结构）",
-                src.contains("backgroundScrimAlpha(") || src.contains("backgroundShiftPx("),
+                src.hasSnippet("backgroundScrimAlpha(") || src.hasSnippet("backgroundShiftPx("),
             )
         }
     }

@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import com.paneplay.ui.glass.ToolbarGlassMode
+import com.paneplay.hasSnippet
 
 /**
  * 顶栏玻璃（第五处位置）与「编辑工具栏」的接线门。
@@ -55,14 +56,14 @@ class TopBarGlassWiringTest {
         val code = stripComments(home)
         assertTrue(
             "内容要挂录制层，否则玻璃条没有可采样的来源",
-            code.contains("topBarGlassRecorder(barGlassMode, topBarBackdrop)"),
+            code.hasSnippet("topBarGlassRecorder(barGlassMode, topBarBackdrop)"),
         )
         assertTrue(
             "顶栏柱体要真的画玻璃（默认档保持不透明外壳）",
             // 2026-11-16 起 spec 不再来自档位常量（`topBarGlassMode.topBarSpec`），
             // 而是来自运行时四参数（真机可调，见 `TopBarGlassTuning`）。
-            code.contains("TopBarGlassLayer(") &&
-                shared.contains("Modifier.glassSurface(") && shared.contains("spec = tuning.spec,"),
+            code.hasSnippet("TopBarGlassLayer(") &&
+                shared.hasSnippet("Modifier.glassSurface(") && shared.hasSnippet("spec = tuning.spec,"),
         )
         assertTrue(
             "页面顶部要让出页头高度，否则内容永远在玻璃条下面、看不出模糊",
@@ -70,11 +71,11 @@ class TopBarGlassWiringTest {
             // 设置也不再是「盖在首页之上的另一页」，走的是自己的整窗目的地，不需要这条条件。
             // 2026-11-23 起列表让位冻结为 TopBarGlassHeight（用户选 A）：从全屏播放返回时状态栏 inset
             // 会动画重算（104dp→64dp），跟着走会让列表先下移再回弹，故固定 64dp。
-            code.contains("LocalTopBarInset provides (TopBarGlassHeight + statusBarInset)"),
+            code.hasSnippet("LocalTopBarInset provides (TopBarGlassHeight + statusBarInset)"),
         )
         assertTrue(
             "让位走 contentPadding.top（不是容器外层 padding：那会把滚动区在半空截断）",
-            stripComments(library).contains("top = 8.dp + topInset"),
+            stripComments(library).hasSnippet("top = 8.dp + topInset"),
         )
     }
 
@@ -97,11 +98,11 @@ class TopBarGlassWiringTest {
         val home = this.home
         assertTrue(
             "叠在内容上的页头必须传透明容器色",
-            home.contains("containerColor = Color.Transparent,"),
+            home.hasSnippet("containerColor = Color.Transparent,"),
         )
         assertTrue(
             "`HomeTopBar` 得留出容器色形参（否则没法透出下面的玻璃）",
-            home.contains("containerColor: Color = TopAppBarDefaults.topAppBarColors().containerColor,"),
+            home.hasSnippet("containerColor: Color = TopAppBarDefaults.topAppBarColors().containerColor,"),
         )
     }
 
@@ -117,39 +118,39 @@ class TopBarGlassWiringTest {
         val home = this.home
         assertTrue(
             "通栏页头必须传 `drawShadow = false`（否则下沿那道硬边就是分隔线）",
-            shared.contains("drawShadow = false,"),
+            shared.hasSnippet("drawShadow = false,"),
         )
         assertTrue(
             "模态顶栏那层不许再刷 `.background(MaterialTheme.colorScheme.background)`",
-            !home.contains("""                .fillMaxWidth()
+            !home.hasSnippet("""                .fillMaxWidth()
                                                 .background(MaterialTheme.colorScheme.background),"""),
         )
         assertTrue(
             "模态期间的玻璃带必须常显（带子显隐 = 滚离顶部 或 模态）",
-            home.contains("bandScrolled || topBarMode != HomeTopBarMode.NORMAL"),
+            home.hasSnippet("bandScrolled || topBarMode != HomeTopBarMode.NORMAL"),
         )
     }
 
     @Test
     fun theTopBarFadesInOnScrollWithoutADivider() {
         val code = stripComments(home)
-        assertTrue("滚动信号要在外壳一处收（不给四个 tab 各加一次上报）", code.contains(".nestedScroll(topBarScrollConnection)"))
+        assertTrue("滚动信号要在外壳一处收（不给四个 tab 各加一次上报）", code.hasSnippet(".nestedScroll(topBarScrollConnection)"))
         assertTrue(
             "视频库用实测 canScrollBackward（滚离顶部）驱动带子、其它 tab 仍按像素累计；静止透明、滚离才淡入；" +
                 "关闭模糊（默认档）时带子常显不透明，历史播放(RECENT)用默认档不采样玻璃",
-            code.contains("if (!barGlassMode.isGlass)") &&
-                code.contains("} else if (bandScrolled || topBarMode != HomeTopBarMode.NORMAL) {") &&
-                code.contains("val bandScrolled = if (tab == HomeTab.VIDEOS)") &&
-                code.contains("tabScrolledFromTop[tab] ?: false") &&
-                code.contains("topBarScrollPx > 8f"),
+            code.hasSnippet("if (!barGlassMode.isGlass)") &&
+                code.hasSnippet("} else if (bandScrolled || topBarMode != HomeTopBarMode.NORMAL) {") &&
+                code.hasSnippet("val bandScrolled = if (tab == HomeTab.VIDEOS)") &&
+                code.hasSnippet("tabScrolledFromTop[tab] ?: false") &&
+                code.hasSnippet("topBarScrollPx > 8f"),
         )
         assertTrue(
             "透明度挂在页头外壳上（2026-11-16 起与离屏层同一个 graphicsLayer 块）",
-            code.contains("surfaceAlpha = topBarSurfaceAlpha") && shared.contains("alpha = surfaceAlpha"),
+            code.hasSnippet("surfaceAlpha = topBarSurfaceAlpha") && shared.hasSnippet("alpha = surfaceAlpha"),
         )
         // 只查页头这一支：其它地方的列表分隔线与此无关（不切片会误伤整页）
         val barBody = code.substringAfter("private fun HomeTopBar(").substringBefore("private fun ")
-        assertFalse("B 方案不加分隔线：页头里不许出现 Divider / HorizontalDivider", barBody.contains("Divider"))
+        assertFalse("B 方案不加分隔线：页头里不许出现 Divider / HorizontalDivider", barBody.hasSnippet("Divider"))
     }
 
     /**
@@ -165,8 +166,8 @@ class TopBarGlassWiringTest {
             .substringBefore("else -> {")
         assertTrue(
             "设置整窗页的顶栏由设置页自己画，首页页头**不许**再叠进来",
-            settingsBranch.isNotEmpty() && !settingsBranch.contains("TopBarGlassHeight") &&
-                !settingsBranch.contains("HomeTopBar("),
+            settingsBranch.isNotEmpty() && !settingsBranch.hasSnippet("TopBarGlassHeight") &&
+                !settingsBranch.hasSnippet("HomeTopBar("),
         )
         assertTrue(
             "页头外壳全文件只有一处声明 + 两处调用（tab 分支一条、全部会话页带子槽一条）：" +
@@ -183,11 +184,11 @@ class TopBarGlassWiringTest {
     @Test
     fun theDockStopsReservingItsHeightWhenHidden() {
         val code = stripComments(home)
-        assertTrue("占位槽跟着 dockBlocked 收", code.contains("if (!floatingBar && !dockBlocked) {"))
+        assertTrue("占位槽跟着 dockBlocked 收", code.hasSnippet("if (!floatingBar && !dockBlocked) {"))
         assertTrue(
             "两处 bottomInset 也跟同一次判定",
-            code.contains("val contentBottomInset = if (dockBlocked) 0.dp") &&
-                code.contains("val pageBottomInset = if (dockBlocked) 0.dp"),
+            code.hasSnippet("val contentBottomInset = if (dockBlocked) 0.dp") &&
+                code.hasSnippet("val pageBottomInset = if (dockBlocked) 0.dp"),
         )
     }
 
@@ -204,8 +205,8 @@ class TopBarGlassWiringTest {
         val lib = stripComments(library)
         assertTrue(
             "横幅高度并入同一次让位：contentTopInset = 顶栏 inset + 横幅实测高（不在场就 0）",
-            lib.contains("val contentTopInset = LocalTopBarInset.current +") &&
-                lib.contains("if (hasTopBanner) bannerHeightPx.toDp() else 0.dp"),
+            lib.hasSnippet("val contentTopInset = LocalTopBarInset.current +") &&
+                lib.hasSnippet("if (hasTopBanner) bannerHeightPx.toDp() else 0.dp"),
         )
         assertEquals(
             "列表、文件夹总览、树形三档必须吃同一份 contentTopInset（少一处就是双重让位）",
@@ -215,15 +216,15 @@ class TopBarGlassWiringTest {
         assertTrue(
             // 2026-11-17：「查到 N 个隐藏视频」那条读数已删（用户要求），提示条只剩「部分授权」一条。
             "横幅只在有内容时组合（没内容就不占高）",
-            lib.contains("if (state.partialAccess) {"),
+            lib.hasSnippet("if (state.partialAccess) {"),
         )
         assertFalse(
             "隐藏项读数行已删：再出现它就是把用户要求去掉的提示条又加回来",
-            lib.contains("HiddenIndexStatusLine") || lib.contains("个隐藏视频"),
+            lib.hasSnippet("HiddenIndexStatusLine") || lib.hasSnippet("个隐藏视频"),
         )
         assertTrue(
             "历史页的让位由会话横条自己负责，列表传 0.dp",
-            stripComments(home).contains("libraryContentPadding(bottomInset, topInset = 0.dp)"),
+            stripComments(home).hasSnippet("libraryContentPadding(bottomInset, topInset = 0.dp)"),
         )
     }
 
@@ -234,15 +235,15 @@ class TopBarGlassWiringTest {
         // 故播放页**不得**再建采样层、也不得再画玻璃。
         assertFalse(
             "播放页顶栏不得再采样画面（用户已定：播放界面不用顶栏模糊）",
-            code.contains("rememberTopBarBackdrop(") || code.contains("topBarGlassRecorder("),
+            code.hasSnippet("rememberTopBarBackdrop(") || code.hasSnippet("topBarGlassRecorder("),
         )
         assertFalse(
             "播放页顶栏不得再画玻璃",
-            code.contains("glassSurface("),
+            code.hasSnippet("glassSurface("),
         )
         assertFalse(
             "播放页也不该再接收顶栏玻璃档位形参（留着就是给回退留门）",
-            code.contains("topBarGlassMode"),
+            code.hasSnippet("topBarGlassMode"),
         )
     }
 
@@ -253,29 +254,29 @@ class TopBarGlassWiringTest {
     @Test
     fun theTopBarHasItsOwnSwitch() {
         val code = stripComments(settings)
-        assertTrue("外观里有「顶栏模糊」开关", code.contains("title = \"顶栏模糊\""))
+        assertTrue("外观里有「顶栏模糊」开关", code.hasSnippet("title = \"顶栏模糊\""))
         assertFalse(
             "顶栏不再有档位下拉（2026-11-15 收敛成一个布尔开关）",
-            code.contains("title = \"顶栏档位\""),
+            code.hasSnippet("title = \"顶栏档位\""),
         )
         assertFalse(
             "顶栏不再有边界下拉（软边跟着开关一起开）",
-            code.contains("title = \"顶栏边界\""),
+            code.hasSnippet("title = \"顶栏边界\""),
         )
         val h = stripComments(host)
         assertTrue(
             "只有一个落盘键，且默认关",
-            h.contains("TOP_BAR_BLUR_KEY") && h.contains("private var topBarBlur by mutableStateOf(false)"),
+            h.hasSnippet("TOP_BAR_BLUR_KEY") && h.hasSnippet("private var topBarBlur by mutableStateOf(false)"),
         )
         assertTrue(
             "开 = 毛玻璃档（8dp 模糊 + 软边），关 = 默认档（不模糊、不透明的底板）",
-            h.contains("if (topBarBlur) ToolbarGlassMode.FROSTED else ToolbarGlassMode.DEFAULT"),
+            h.hasSnippet("if (topBarBlur) ToolbarGlassMode.FROSTED else ToolbarGlassMode.DEFAULT"),
         )
         assertTrue(
             "老存档一次性迁移：旧档位不是默认档就算开过",
-            h.contains("migrateTopBarBlur("),
+            h.hasSnippet("migrateTopBarBlur("),
         )
-        assertFalse("改总档不再顺手改顶栏（顶栏已退出总档）", h.contains("topBarGlassMode = level.toToolbarGlassMode()"))
+        assertFalse("改总档不再顺手改顶栏（顶栏已退出总档）", h.hasSnippet("topBarGlassMode = level.toToolbarGlassMode()"))
     }
 
     @Test
@@ -283,13 +284,13 @@ class TopBarGlassWiringTest {
         val code = stripComments(host)
         assertTrue(
             "「编辑工具栏」被点开时必须有渲染点（2026-10-08 的回归：只置 flag、不渲染）",
-            code.contains("if (toolbarEditorOpen) {") &&
-                code.contains("com.paneplay.feature.compare.ToolbarEditorDialog("),
+            code.hasSnippet("if (toolbarEditorOpen) {") &&
+                code.hasSnippet("com.paneplay.feature.compare.ToolbarEditorDialog("),
         )
         assertFalse(
             "不许把它改回「只置 flag」：`toolbarEditorOpen = true` 必须有配对的 `if (toolbarEditorOpen)`",
-            code.contains("onOpenToolbarEditor = { toolbarEditorOpen = true }") &&
-                !code.contains("if (toolbarEditorOpen) {"),
+            code.hasSnippet("onOpenToolbarEditor = { toolbarEditorOpen = true }") &&
+                !code.hasSnippet("if (toolbarEditorOpen) {"),
         )
     }
 
@@ -306,17 +307,17 @@ class TopBarGlassWiringTest {
         assertTrue(
             "软边要用 DstIn 竖向渐变把底板下沿吃掉",
             // 渐隐比例 2026-11-16 起是四参数之一（真机可调），不再是常量。
-            code.contains("BlendMode.DstIn") && code.contains("tuning.fadeFraction"),
+            code.hasSnippet("BlendMode.DstIn") && code.hasSnippet("tuning.fadeFraction"),
         )
         assertTrue(
             "渐变要离屏合成（`graphicsLayer` 里设 Offscreen），否则 DstIn 会吃到底下的页面",
-            code.contains("compositingStrategy = CompositingStrategy.Offscreen"),
+            code.hasSnippet("compositingStrategy = CompositingStrategy.Offscreen"),
         )
         assertTrue(
             "底板用主题底色（关掉模糊时它就是那条不透明的带子）",
-            code.contains("surfaceColor = MaterialTheme.colorScheme.background"),
+            code.hasSnippet("surfaceColor = MaterialTheme.colorScheme.background"),
         )
-        assertFalse("边界三档已撤，别再分叉", code.contains("TopBarEdgeStyle"))
+        assertFalse("边界三档已撤，别再分叉", code.hasSnippet("TopBarEdgeStyle"))
     }
 
     /**
@@ -333,29 +334,29 @@ class TopBarGlassWiringTest {
         val glass = stripComments(shared)
         assertTrue(
             "底板参数必须来自运行时四参数",
-            glass.contains("spec = tuning.spec,"),
+            glass.hasSnippet("spec = tuning.spec,"),
         )
         assertTrue(
             "饱和度也要跟着走（否则一直是 vibrancy 的提饱和）",
-            glass.contains("saturation = tuning.saturation,"),
+            glass.hasSnippet("saturation = tuning.saturation,"),
         )
         assertFalse(
             "别再读档位常量里的 spec：面板拖了不会生效",
-            glass.contains("topBarGlassMode.topBarSpec"),
+            glass.hasSnippet("topBarGlassMode.topBarSpec"),
         )
         assertTrue(
             "亮度/对比也要跟着走：三个一起走库的 colorControls，缺一个就退回 vibrancy 的提饱和",
-            glass.contains("brightness = tuning.brightness,") &&
-                glass.contains("contrast = tuning.contrast,"),
+            glass.hasSnippet("brightness = tuning.brightness,") &&
+                glass.hasSnippet("contrast = tuning.contrast,"),
         )
         assertTrue(
             "折射强度单独传（GlassSpec.amount 是 band×2 的库约定，顶栏要能只调强度）",
-            glass.contains("lensAmount = tuning.lensAmountDp.dp,"),
+            glass.hasSnippet("lensAmount = tuning.lensAmountDp.dp,"),
         )
         assertTrue(
             "内高光与内暗边走 drawBackdrop 的具名参数：直边顶栏只有这两条线能读成玻璃",
-            glass.contains("rimAlpha = tuning.rimAlpha,") &&
-                glass.contains("innerShadowAlpha = tuning.innerShadowAlpha,"),
+            glass.hasSnippet("rimAlpha = tuning.rimAlpha,") &&
+                glass.hasSnippet("innerShadowAlpha = tuning.innerShadowAlpha,"),
         )
         val sheet = File(src, "feature/home/TopBarGlassTuningSheet.kt").readText()
         for (label in listOf(
@@ -370,11 +371,11 @@ class TopBarGlassWiringTest {
             "内高光",
             "内暗边",
         )) {
-            assertTrue("面板里要有「$label」这一行", sheet.contains("label = \"$label\""))
+            assertTrue("面板里要有「$label」这一行", sheet.hasSnippet("label = \"$label\""))
         }
         assertTrue(
             "临时入口：长按页头标题呼出面板（不占设置页、定稿后删）",
-            code.contains("onLongPress = { tuningSheetOpen = true }"),
+            code.hasSnippet("onLongPress = { tuningSheetOpen = true }"),
         )
         val h = stripComments(host)
         for (key in listOf(
@@ -389,15 +390,15 @@ class TopBarGlassWiringTest {
             "TOP_BAR_TUNING_INNER_SHADOW_KEY",
             "TOP_BAR_TUNING_FADE_KEY",
         )) {
-            assertTrue("九个参数各自落盘，缺 $key 重启就回默认", h.contains("const val $key"))
+            assertTrue("九个参数各自落盘，缺 $key 重启就回默认", h.hasSnippet("const val $key"))
         }
         assertTrue(
             "拖动 → 状态 + 持久化走同一个函数",
-            h.contains("internal fun persistTopBarTuning("),
+            h.hasSnippet("internal fun persistTopBarTuning("),
         )
         assertTrue(
             "面板要接到宿主（丢了 onChange，拖动就没反应）",
-            h.contains("onTopBarTuningChange = ::persistTopBarTuning,"),
+            h.hasSnippet("onTopBarTuningChange = ::persistTopBarTuning,"),
         )
     }
 
@@ -414,31 +415,31 @@ class TopBarGlassWiringTest {
         val code = stripComments(home)
         assertTrue(
             "外层只让底边，状态栏那一截留给页头",
-            code.contains(".padding(bottom = insets.calculateBottomPadding())"),
+            code.hasSnippet(".padding(bottom = insets.calculateBottomPadding())"),
         )
         assertFalse(
             "别再让整份 insets：玻璃会被裁在状态栏以下、留下那条上线",
-            code.contains(".padding(insets)"),
+            code.hasSnippet(".padding(insets)"),
         )
         assertTrue(
             "带子高度 = 状态栏 + 64dp（玻璃铺满整条）",
-            code.contains(".height(TopBarGlassHeight + statusBarInset)"),
+            code.hasSnippet(".height(TopBarGlassHeight + statusBarInset)"),
         )
         assertTrue(
             "TopAppBar 用 padding 让出状态栏那一截（否则标题压到状态栏上）",
-            code.contains("modifier = Modifier.padding(top = statusBarInset),"),
+            code.hasSnippet("modifier = Modifier.padding(top = statusBarInset),"),
         )
         // 2026-11-17 起设置页也走同一条带子（用户报「设置子页顶栏模糊效果没有」），
         // 于是它的 TopAppBar 也**必须**归零窗口 inset —— 状态栏那一截由带子的
         // `padding(top = statusBarInset)` 让，两处都让就是双份留白。
         assertTrue(
             "设置页的 TopAppBar 也要归零窗口 inset（inset 由带子给）",
-            stripComments(settings).contains("windowInsets = WindowInsets(0, 0, 0, 0),"),
+            stripComments(settings).hasSnippet("windowInsets = WindowInsets(0, 0, 0, 0),"),
         )
         assertTrue(
             "设置页要自己读状态栏高（它在 pager 的 page content 里，拿不到首页那一份）",
             stripComments(settings)
-                .contains("val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()"),
+                .hasSnippet("val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()"),
         )
     }
 
@@ -490,22 +491,22 @@ class TopBarGlassWiringTest {
         val code = stripComments(home)
         assertTrue(
             "页头共用时长必须是一个常量（多处各写一个数就会重新分叉）",
-            code.contains("private const val TopBarContentFadeMs = 180"),
+            code.hasSnippet("private const val TopBarContentFadeMs = 180"),
         )
         assertTrue(
             "底板淡入也用同一个数",
-            code.contains("animationSpec = tween(TopBarContentFadeMs),"),
+            code.hasSnippet("animationSpec = tween(TopBarContentFadeMs),"),
         )
         assertTrue(
             "退出键自己展开/收起，且用同一个数",
-            code.contains("expandHorizontally(tween(TopBarContentFadeMs))") &&
-                code.contains("shrinkHorizontally(tween(TopBarContentFadeMs))") &&
-                code.contains("SelectionExitButton("),
+            code.hasSnippet("expandHorizontally(tween(TopBarContentFadeMs))") &&
+                code.hasSnippet("shrinkHorizontally(tween(TopBarContentFadeMs))") &&
+                code.hasSnippet("SelectionExitButton("),
         )
         assertTrue(
             "标题横移 1/6 屏宽（1/16 只有 ~24dp，看不出方向）",
-            code.contains("slideInHorizontally(slide) { it / 6 }") &&
-                code.contains("slideOutHorizontally(slide) { -it / 6 }"),
+            code.hasSnippet("slideInHorizontally(slide) { it / 6 }") &&
+                code.hasSnippet("slideOutHorizontally(slide) { -it / 6 }"),
         )
     }
 
@@ -534,16 +535,16 @@ class TopBarGlassWiringTest {
         )
         assertTrue(
             "页头必须走共用带子，而不是再自己拼一条 TopAppBar",
-            home.contains("PageTopBarBand(") && home.contains("modifier = barModifier,"),
+            home.hasSnippet("PageTopBarBand(") && home.hasSnippet("modifier = barModifier,"),
         )
         val settingsCode = stripComments(settings)
         assertTrue(
             "设置首页与设置二级页也要走同一条带子（用户报「设置子页顶栏模糊效果没有」）",
-            settingsCode.contains("PageTopBarBand(") && settingsCode.contains("modifier = barModifier,"),
+            settingsCode.hasSnippet("PageTopBarBand(") && settingsCode.hasSnippet("modifier = barModifier,"),
         )
         assertTrue(
             "设置页的采样层要挂在内容上，否则带子采样到空白",
-            settingsCode.contains(".topBarGlassRecorder(topBarGlassMode, bandBackdrop),"),
+            settingsCode.hasSnippet(".topBarGlassRecorder(topBarGlassMode, bandBackdrop),"),
         )
         assertTrue(
             "两层的 SettingsLayer 都要把宿主下发的档位与九维传下去（漏一层就有一页不糊）",
@@ -552,17 +553,17 @@ class TopBarGlassWiringTest {
         )
         assertTrue(
             "带子要用宿主读到的状态栏高，页头内容才不会掉到状态栏下面",
-            home.contains("val hostStatusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()"),
+            home.hasSnippet("val hostStatusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()"),
         )
         val band = stripComments(File("src/main/java/com/paneplay/ui/glass/PageTopBarBand.kt").readText())
         assertTrue(
             "遮罩与玻璃必须分层（离屏层里没有玻璃时 DstIn 乘的是空图）",
-            band.contains("compositingStrategy = CompositingStrategy.Offscreen") &&
+            band.hasSnippet("compositingStrategy = CompositingStrategy.Offscreen") &&
                 band.indexOf("blendMode") < band.indexOf("Modifier.glassSurface("),
         )
         assertTrue(
             "模糊关闭时必须回落不透明底色，不许半透明",
-            band.contains("Modifier.background(MaterialTheme.colorScheme.background)"),
+            band.hasSnippet("Modifier.background(MaterialTheme.colorScheme.background)"),
         )
     }
 
@@ -570,34 +571,34 @@ class TopBarGlassWiringTest {
     fun theTuningPanelOffersPresetsAndNoDim() {
         val presets = stripComments(tuning)
         for (label in listOf("iOS 常规", "iOS 通透", "Acrylic", "macOS", "CSS 常用")) {
-            assertTrue("预设里要有「$label」", presets.contains("\"$label\""))
+            assertTrue("预设里要有「$label」", presets.hasSnippet("\"$label\""))
         }
         assertTrue(
             "预设必须能被一键套用（否则只是注释里的清单）",
-            presets.contains("val Presets: List<TopBarGlassPreset>"),
+            presets.hasSnippet("val Presets: List<TopBarGlassPreset>"),
         )
         val sheet = stripComments(File("src/main/java/com/paneplay/feature/home/TopBarGlassTuningSheet.kt").readText())
         assertTrue(
             "面板要列出预设并接上 onChange",
-            sheet.contains("TopBarGlassTuning.Presets.forEach") &&
-                sheet.contains("onChange(preset.tuning)") &&
-                sheet.contains("FilterChip("),
+            sheet.hasSnippet("TopBarGlassTuning.Presets.forEach") &&
+                sheet.hasSnippet("onChange(preset.tuning)") &&
+                sheet.hasSnippet("FilterChip("),
         )
         assertTrue(
             "调参面板必须走 BottomPanel 的「贴底 + 不压暗」档（居中会盖住被调的顶栏）",
-            sheet.contains("BottomPanel(") &&
-                sheet.contains("dim = 0f") &&
-                sheet.contains("bottomAligned = true"),
+            sheet.hasSnippet("BottomPanel(") &&
+                sheet.hasSnippet("dim = 0f") &&
+                sheet.hasSnippet("bottomAligned = true"),
         )
         assertTrue(
             "面板上沿必须停在顶栏带之下，不许只按屏高比例算",
-            sheet.contains("screenHeight - TopBarGlassHeight - statusBarInset - 16.dp"),
+            sheet.hasSnippet("screenHeight - TopBarGlassHeight - statusBarInset - 16.dp"),
         )
         val panel = stripComments(File("src/main/java/com/paneplay/ui/glass/BottomPanel.kt").readText())
         assertTrue(
             "「不压暗」的实现留在 BottomPanel（clearFlags + setDimAmount(0f)），别在面板里各抄一份",
-            panel.contains("clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)") &&
-                panel.contains("setDimAmount(0f)"),
+            panel.hasSnippet("clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)") &&
+                panel.hasSnippet("setDimAmount(0f)"),
         )
     }
 

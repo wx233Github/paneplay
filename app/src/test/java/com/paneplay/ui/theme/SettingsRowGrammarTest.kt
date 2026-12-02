@@ -10,6 +10,7 @@ import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 class SettingsRowGrammarTest {
 
@@ -22,11 +23,11 @@ class SettingsRowGrammarTest {
     @Test
     fun theThreeRowTypesShareOneSkeleton() {
         val src = settings
-        assertTrue("要有共用骨架", src.contains("private fun SettingsRow("))
-        assertTrue("骨架里必须有图标槽", src.contains("SettingsRowIcon(icon)"))
-        assertTrue("跳转行走共用骨架", src.contains("private fun SettingsLinkRow("))
-        assertTrue("选择行走共用骨架", src.contains("private fun <T> SettingsPickerRow("))
-        assertTrue("开关行走共用骨架", src.contains("private fun SettingsSwitchRow("))
+        assertTrue("要有共用骨架", src.hasSnippet("private fun SettingsRow("))
+        assertTrue("骨架里必须有图标槽", src.hasSnippet("SettingsRowIcon(icon)"))
+        assertTrue("跳转行走共用骨架", src.hasSnippet("private fun SettingsLinkRow("))
+        assertTrue("选择行走共用骨架", src.hasSnippet("private fun <T> SettingsPickerRow("))
+        assertTrue("开关行走共用骨架", src.hasSnippet("private fun SettingsSwitchRow("))
         listOf("SettingsLinkRow(", "SettingsPickerRow(", "SettingsSwitchRow(").forEach { call ->
             assertTrue("$call 至少要有一处调用点，否则门就白钉了", src.contains(call))
         }
@@ -41,28 +42,28 @@ class SettingsRowGrammarTest {
     @Test
     fun everyRowTakesAnIconWithoutADefault() {
         val src = settings
-        assertFalse("图标形参不许有默认值（漏传必须编译失败）", src.contains("icon: ImageVector = "))
+        assertFalse("图标形参不许有默认值（漏传必须编译失败）", src.hasSnippet("icon: ImageVector = "))
         assertTrue(
             "手势组的七行也要带图标（列表里逐项带，不靠行内再猜）",
-            src.contains("private data class SettingsSwitchItem("),
+            src.hasSnippet("private data class SettingsSwitchItem("),
         )
-        assertTrue("手势组按带图标的列表渲染", src.contains("SettingsSwitchItem(Icons.Outlined.VolumeUp"))
+        assertTrue("手势组按带图标的列表渲染", src.hasSnippet("SettingsSwitchItem(Icons.Outlined.VolumeUp"))
     }
 
     /** 右件唯一：`›`。不再出现 `▾` —— 两种箭头并存时「有的转、有的不转」看起来像坏了一半。 */
     @Test
     fun theTrailingAffordanceIsAlwaysTheSameChevron() {
         val src = settings
-        assertTrue("共用一枚 ›", src.contains("private fun SettingsRowChevron("))
+        assertTrue("共用一枚 ›", src.hasSnippet("private fun SettingsRowChevron("))
         assertTrue(
             "用的必须是无圈/无旋转的向右箭头",
-            src.contains("Icons.AutoMirrored.Filled.KeyboardArrowRight"),
+            src.hasSnippet("Icons.AutoMirrored.Filled.KeyboardArrowRight"),
         )
-        assertFalse("不许再出现 ▾ 图标", src.contains("Icons.Filled.ArrowDropDown("))
-        assertFalse("不许再有第二枚右箭头（ArrowForwardIos 时代的两套箭头）", src.contains("ArrowForwardIos"))
+        assertFalse("不许再出现 ▾ 图标", src.hasSnippet("Icons.Filled.ArrowDropDown("))
+        assertFalse("不许再有第二枚右箭头（ArrowForwardIos 时代的两套箭头）", src.hasSnippet("ArrowForwardIos"))
         assertTrue(
             "设置首页的组行也用同一枚",
-            src.contains("SettingsRowChevron()"),
+            src.hasSnippet("SettingsRowChevron()"),
         )
     }
 
@@ -70,17 +71,17 @@ class SettingsRowGrammarTest {
     @Test
     fun theMenuMarksTheSelectionWithARadio() {
         val src = settings
-        assertTrue(src.contains("RadioButton(selected = isSelected, onClick = null)"))
+        assertTrue(src.hasSnippet("RadioButton(selected = isSelected, onClick = null)"))
         assertFalse(
             "设置页不该再出现对勾图标（对勾只用于播放列表的「已看完」状态）",
-            src.contains("Icons.Outlined.Check"),
+            src.hasSnippet("Icons.Outlined.Check"),
         )
     }
 
     /** 菜单最小宽度 200dp：112dp 排不下「单选圈 + 液态玻璃」，档位名会被挤成省略号。 */
     @Test
     fun theMenuIsWideEnoughForALevelName() {
-        assertTrue("菜单最小宽度是 200dp", menu.contains("internal val MinMenuWidth = 200.dp"))
+        assertTrue("菜单最小宽度是 200dp", menu.hasSnippet("internal val MinMenuWidth = 200.dp"))
     }
 
     /** 行的几何只有一套：图标 24 / 内边距 h16·v10 / 图标与文字间距 12。 */
@@ -92,6 +93,6 @@ class SettingsRowGrammarTest {
             "private val SettingsRowIconGap = 12.dp",
         ).forEach { assertTrue("缺少 $it", src.contains(it)) }
         // 行内不许再叠一层内边距：段的 16/12 是唯一来源（叠了就是 32dp 缩进 + 88dp 段高）
-        assertFalse("行自己不许加 padding", src.contains("SettingsRowHorizontalPadding"))
+        assertFalse("行自己不许加 padding", src.hasSnippet("SettingsRowHorizontalPadding"))
     }
 }

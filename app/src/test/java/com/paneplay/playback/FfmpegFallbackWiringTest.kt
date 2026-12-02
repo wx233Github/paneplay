@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import com.paneplay.hasSnippet
 
 /**
  * FFmpeg 软解兜底的接线门。
@@ -42,24 +43,24 @@ class FfmpegFallbackWiringTest {
     fun theFactoryWiresBothVideoAndTextRenderers() {
         assertTrue(
             "必须覆写 buildVideoRenderers：这是唯一能挂上 FFmpeg 视频解码器的位置",
-            factory.contains("override fun buildVideoRenderers("),
+            factory.hasSnippet("override fun buildVideoRenderers("),
         )
         assertTrue(
             "必须覆写 buildTextRenderers：字幕改走 libass（用户 2026-11-17 确认续做）",
-            factory.contains("override fun buildTextRenderers("),
+            factory.hasSnippet("override fun buildTextRenderers("),
         )
         val textBody = functionBody(factory, "buildTextRenderers")
         assertTrue(
             "字幕渲染器表必须含 FfmpegTextRenderer（libass 逐帧渲染 ASS）",
-            textBody.contains("FfmpegTextRenderer("),
+            textBody.hasSnippet("FfmpegTextRenderer("),
         )
         assertTrue(
             "字幕渲染器表必须含 NextTextRenderer（兜住纯文本字幕）",
-            textBody.contains("NextTextRenderer("),
+            textBody.hasSnippet("NextTextRenderer("),
         )
         assertFalse(
             "不得覆写 buildAudioRenderers：音频仍走 media3 原生，换掉会让倍速/纠偏改速的破音问题复现",
-            factory.contains("override fun buildAudioRenderers("),
+            factory.hasSnippet("override fun buildAudioRenderers("),
         )
     }
 
@@ -67,16 +68,16 @@ class FfmpegFallbackWiringTest {
     fun theFactoryForwardsViewportToLibass() {
         assertTrue(
             "必须覆写 createRenderers 做视口透传：ASS 尺寸/定位依赖 MSG_SET_VIEWPORT",
-            factory.contains("override fun createRenderers("),
+            factory.hasSnippet("override fun createRenderers("),
         )
         val body = functionBody(factory, "createRenderers")
         assertTrue(
             "createRenderers 必须筛出所有 FfmpegTextRenderer 并用转发壳包裹文本渲染器",
-            body.contains("filterIsInstance<FfmpegTextRenderer>") && body.contains("TextViewportForwarder("),
+            body.hasSnippet("filterIsInstance<FfmpegTextRenderer>") && body.hasSnippet("TextViewportForwarder("),
         )
         assertTrue(
             "转发壳必须按视口消息 id（TEXT_VIEWPORT_MESSAGE=14，即 nextlib 内部的 MSG_SET_VIEWPORT）转发给所有 FfmpegTextRenderer",
-            factory.contains("messageType == TEXT_VIEWPORT_MESSAGE") && factory.contains("ffmpegTexts.forEach"),
+            factory.hasSnippet("messageType == TEXT_VIEWPORT_MESSAGE") && factory.hasSnippet("ffmpegTexts.forEach"),
         )
     }
 
@@ -94,7 +95,7 @@ class FfmpegFallbackWiringTest {
         )
         assertTrue(
             "add 必须是单参形式（追加），不得用 out.add(index, renderer) 插队",
-            body.contains("out.add(\n") || body.contains("out.add(") && !body.contains("out.add(0,"),
+            body.hasSnippet("out.add(\n") || body.hasSnippet("out.add(") && !body.hasSnippet("out.add(0,"),
         )
     }
 
@@ -102,11 +103,11 @@ class FfmpegFallbackWiringTest {
     fun theHardwareOnlyModeDoesNotGetFfmpeg() {
         assertTrue(
             "工厂的开关必须直接绑在 allowsSoftware 上：「仅硬解」档语义就是硬解不行就别播",
-            decoderMode.contains("FfmpegVideoRenderersFactory(context, allowFfmpegVideo = mode.allowsSoftware)"),
+            decoderMode.hasSnippet("FfmpegVideoRenderersFactory(context, allowFfmpegVideo = mode.allowsSoftware)"),
         )
         assertTrue(
             "工厂里开关关掉时必须提前 return（不能只是不 add 却仍加载 native）",
-            factory.contains("if (!allowFfmpegVideo) return"),
+            factory.hasSnippet("if (!allowFfmpegVideo) return"),
         )
     }
 
@@ -115,19 +116,19 @@ class FfmpegFallbackWiringTest {
         assertTrue(
             "服务必须在 onPlayerError 里判「硬解不支持」并换软解重播 —— 界面拿的是 MediaController，" +
                 "没有 setRenderersFactory，这条只能服务侧做",
-            service.contains("override fun onPlayerError(error: PlaybackException)"),
+            service.hasSnippet("override fun onPlayerError(error: PlaybackException)"),
         )
         assertTrue(
             "重试必须重建播放器并交给会话接管（MediaSession.setPlayer）",
-            service.contains("createPlayer(DecoderMode.SOFTWARE)") && service.contains("session?.setPlayer(replacement)"),
+            service.hasSnippet("createPlayer(DecoderMode.SOFTWARE)") && service.hasSnippet("session?.setPlayer(replacement)"),
         )
         assertTrue(
             "同一支媒体只许重试一次：软解也解不动的文件不能无限重建播放器",
-            service.contains("softwareRetriedFor.add(mediaId)") && service.contains("if (!softwareRetriedFor.add(mediaId)) return"),
+            service.hasSnippet("softwareRetriedFor.add(mediaId)") && service.hasSnippet("if (!softwareRetriedFor.add(mediaId)) return"),
         )
         assertTrue(
             "判据必须限定渲染器级 + 视频轨：否则文件损坏/IO 错误也会被当成「硬解不支持」反复重试",
-            service.contains("ExoPlaybackException.TYPE_RENDERER") && service.contains("mime.startsWith(\"video/\")"),
+            service.hasSnippet("ExoPlaybackException.TYPE_RENDERER") && service.hasSnippet("mime.startsWith(\"video/\")"),
         )
         assertTrue(
             "释放顺序：先换会话再释放旧播放器，反序会让通知/锁屏拿到一台已释放的播放器",
@@ -140,23 +141,23 @@ class FfmpegFallbackWiringTest {
         assertTrue(
             "native FFmpeg 可用时必须用 DolbyVisionSubtitleExtractorsFactory（不转码、换 SubtitleMatroskaExtractor），" +
                 "否则 ASS 被转成纯文本 Cue，libass 拿不到原始样本",
-            players.contains("DolbyVisionSubtitleExtractorsFactory(TS_TIMESTAMP_SEARCH_BYTES)"),
+            players.hasSnippet("DolbyVisionSubtitleExtractorsFactory(TS_TIMESTAMP_SEARCH_BYTES)"),
         )
         assertTrue(
             "native 不可用时必须回退 DolbyVisionExtractorsFactory（配原生 TextRenderer，用转码后的 Cue）",
-            players.contains("DolbyVisionExtractorsFactory(TS_TIMESTAMP_SEARCH_BYTES)"),
+            players.hasSnippet("DolbyVisionExtractorsFactory(TS_TIMESTAMP_SEARCH_BYTES)"),
         )
         assertTrue(
             "分支判据必须是 ffmpegLibraryAvailable()（内部 runCatching 兜 native 装载的 UnsatisfiedLinkError）",
-            players.contains("if (ffmpegLibraryAvailable())"),
+            players.hasSnippet("if (ffmpegLibraryAvailable())"),
         )
         assertTrue(
             "字幕工厂必须显式关掉文本轨转码",
-            subtitleExtractors.contains("experimentalSetTextTrackTranscodingEnabled(false)"),
+            subtitleExtractors.hasSnippet("experimentalSetTextTrackTranscodingEnabled(false)"),
         )
         assertTrue(
             "字幕工厂必须把 TS 仍走杜比视界感知（替换 TsExtractor）",
-            subtitleExtractors.contains("is TsExtractor") && subtitleExtractors.contains("DolbyVisionTsPayloadReaderFactory()"),
+            subtitleExtractors.hasSnippet("is TsExtractor") && subtitleExtractors.hasSnippet("DolbyVisionTsPayloadReaderFactory()"),
         )
     }
 }

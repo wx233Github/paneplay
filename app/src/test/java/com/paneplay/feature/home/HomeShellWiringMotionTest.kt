@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 
 /**
@@ -23,7 +24,7 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
             "两个 tab 各自的 saveable 状态必须托管（分支销毁会连注册一起摘掉，切回来滚动位置归零）。" +
                 "⑩ 起 tab 内容是 Crossfade 的一层，托管键是**该层的参数**（tab）而不是 activeTab —— " +
                 "所以判「每层都按自己的键托管」，不写死变量名（写死会被正确重构挡红）",
-            home.contains("state = pagerState,") && home.contains("SaveableStateProvider(tab)"),
+            home.hasSnippet("state = pagerState,") && home.hasSnippet("SaveableStateProvider(tab)"),
         )
     }
 
@@ -33,11 +34,11 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         assertTrue(
             "选择上限必须复用 `VideoSelection.limitForComparison`：另写一个常量会让上限与对比页各走一份，" +
                 "改一处另处静默失效",
-            home.contains("VideoSelection.limitForComparison("),
+            home.hasSnippet("VideoSelection.limitForComparison("),
         )
         assertTrue(
             "搜索必须走 `VideoLibraryQuery.search`（各处自己写子串匹配，与纯函数门判的口径会漂移）",
-            library.contains("VideoLibraryQuery.search("),
+            library.hasSnippet("VideoLibraryQuery.search("),
         )
     }
 
@@ -49,25 +50,25 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
      */
     @Test
     fun recentPlaybackIsPersistedReloadedAndFedToTheHomeScreen() {
-        assertTrue("最近播放必须有持久化实例", main.contains("RecentVideoStore(this)"))
+        assertTrue("最近播放必须有持久化实例", main.hasSnippet("RecentVideoStore(this)"))
         assertTrue(
             "开始对比必须记最近播放（只记单视频播放的话，刚做完对比那几支不会出现在最近播放里）",
-            main.contains("recordRecentVideos(videos)"),
+            main.hasSnippet("recordRecentVideos(videos)"),
         )
         assertTrue(
             "多条必须一次写盘：逐条 `record` 是「全量读 + clear + 全量写」×N，落在进入对比页那一帧",
-            main.contains("recentVideoStore.recordAll("),
+            main.hasSnippet("recentVideoStore.recordAll("),
         )
         assertTrue(
             "重读必须由 revision 触发的 IO 协程做（`LaunchedEffect(recentRevision)`），" +
                 "不能在合成期直接 loadAll —— 会话列表早年就是这么踩到 223ms 主线程卡顿的",
-            main.contains("LaunchedEffect(recentRevision)"),
+            main.hasSnippet("LaunchedEffect(recentRevision)"),
         )
-        assertTrue("取到的最近播放必须真的喂给 HomeScreen（写了不喂等于没写）", main.contains("recentVideos = homeRecentVideos"))
+        assertTrue("取到的最近播放必须真的喂给 HomeScreen（写了不喂等于没写）", main.hasSnippet("recentVideos = homeRecentVideos"))
         assertTrue(
             "历史播放的视频栏空表时必须自己画空态（两栏并列，什么都不画就是一片空白页）",
             File("src/main/java/com/paneplay/feature/home/HistoryVideoList.kt").readText()
-                .contains("EmptyStateHint("),
+                .hasSnippet("EmptyStateHint("),
         )
     }
 
@@ -91,13 +92,13 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
     fun contentLazyContainersTakeTheirScrollStateFromTheCaller() {
         assertTrue(
             "VideoGridOrList 的列表与网格都必须用调用方给的状态（内部 remember = 回顶部）",
-            functionBody(library, "VideoGridOrList").contains("state = listState") &&
-                functionBody(library, "VideoGridOrList").contains("state = gridState"),
+            functionBody(library, "VideoGridOrList").hasSnippet("state = listState") &&
+                functionBody(library, "VideoGridOrList").hasSnippet("state = gridState"),
         )
         assertTrue(
             "FolderOverview 同理：它离开组合时总览位置不能丢",
-            functionBody(library, "FolderOverview").contains("state = listState") &&
-                functionBody(library, "FolderOverview").contains("state = gridState"),
+            functionBody(library, "FolderOverview").hasSnippet("state = listState") &&
+                functionBody(library, "FolderOverview").hasSnippet("state = gridState"),
         )
     }
 
@@ -112,9 +113,9 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         val code = stripComments(home)
         assertTrue(
             "ⓘ 的 tint 必须按可用状态给灰度（if (infoEnabled) … else … copy(alpha = 0.38f)）",
-            code.contains("val infoEnabled = selectedVideos.size == 1") &&
-                code.contains("if (infoEnabled)") &&
-                code.contains("copy(alpha = 0.38f)"),
+            code.hasSnippet("val infoEnabled = selectedVideos.size == 1") &&
+                code.hasSnippet("if (infoEnabled)") &&
+                code.hasSnippet("copy(alpha = 0.38f)"),
         )
     }
 
@@ -124,9 +125,9 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         val code = stripComments(library)
         assertTrue(
             "图标必须由 resolvedViewMode 决定（不许写死一枚图标）",
-            code.contains("when (resolvedViewMode(state.contentMode, state.viewMode))") &&
-                code.contains("LibraryViewMode.LIST -> Icons.AutoMirrored.Filled.ViewList") &&
-                code.contains("LibraryViewMode.GRID -> Icons.Default.GridView"),
+            code.hasSnippet("when (resolvedViewMode(state.contentMode, state.viewMode))") &&
+                code.hasSnippet("LibraryViewMode.LIST -> Icons.AutoMirrored.Filled.ViewList") &&
+                code.hasSnippet("LibraryViewMode.GRID -> Icons.Default.GridView"),
         )
     }
 
@@ -135,24 +136,24 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
     @Test
     fun scopeAndFolderEntriesLiveInSettingsAndTheirSheetsAreHostedByTheActivity() {
         val libraryCode = stripComments(library)
-        assertFalse("库页 ⋮ 不得再有「显示范围…」", libraryCode.contains("显示范围…"))
-        assertFalse("库页 ⋮ 不得再有「管理文件夹…」", libraryCode.contains("管理文件夹…"))
-        assertFalse("库页也不得再持有目录白/黑名单面板", libraryCode.contains("FolderScopePage("))
+        assertFalse("库页 ⋮ 不得再有「显示范围…」", libraryCode.hasSnippet("显示范围…"))
+        assertFalse("库页 ⋮ 不得再有「管理文件夹…」", libraryCode.hasSnippet("管理文件夹…"))
+        assertFalse("库页也不得再持有目录白/黑名单面板", libraryCode.hasSnippet("FolderScopePage("))
         val mainCode = stripComments(main)
         val homeCode = stripComments(home)
         assertTrue(
             "范围页由**首页的容器**渲染（它是设置页之上的一层，必须与底页同宿主）；" +
                 "`ui/theme` 只负责设置页自己，不反向依赖 feature/home",
-            homeCode.contains("FolderScopePage(") && !mainCode.contains("FolderScopePage("),
+            homeCode.hasSnippet("FolderScopePage(") && !mainCode.hasSnippet("FolderScopePage("),
         )
         assertTrue(
             "宿主（MainActivity）必须把范围页的数据与回调打成请求交给首页",
-            mainCode.contains("FolderScopeRequest(") && mainCode.contains("onDismissFolderScope = {"),
+            mainCode.hasSnippet("FolderScopeRequest(") && mainCode.hasSnippet("onDismissFolderScope = {"),
         )
         assertTrue(
             "设置页两个入口的回调要接上（分别开白名单/黑名单面板）",
-            mainCode.contains("onOpenScope = { folderScopeSheet = FolderScopeKind.INCLUDED }") &&
-                mainCode.contains("onManageFolders = { folderScopeSheet = FolderScopeKind.EXCLUDED }"),
+            mainCode.hasSnippet("onOpenScope = { folderScopeSheet = FolderScopeKind.INCLUDED }") &&
+                mainCode.hasSnippet("onManageFolders = { folderScopeSheet = FolderScopeKind.EXCLUDED }"),
         )
     }
 
@@ -171,7 +172,7 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         val window = code.substring(start, minOf(start + 700, code.length))
         assertTrue(
             "内容层必须垫一层不透明底再做位移（缺 background 就会看到底下总览透出来）",
-            window.contains("background(MaterialTheme.colorScheme.background)"),
+            window.hasSnippet("background(MaterialTheme.colorScheme.background)"),
         )
     }
 
@@ -196,18 +197,18 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
                 "（`Crossfade` 表达不了方向；方向由目的地序号决定，与底栏选中块的滑入同源。\n" +
                 "2026-11-17 用户定「底栏连按换成 pager」：固定时长的 AnimatedContent 在转场中途改目标时\n" +
                 "从当前进度起步、时长不变 → 剩余距离越短越快，读成「连按两次第二次更快」）",
-            code.contains("HorizontalPager(") && code.contains("destinationPagerSpec(") &&
-                motionCode.contains("internal fun destinationPagerSpec(") &&
-                motionCode.contains("if (reducedMotion) {"),
+            code.hasSnippet("HorizontalPager(") && code.hasSnippet("destinationPagerSpec(") &&
+                motionCode.hasSnippet("internal fun destinationPagerSpec(") &&
+                motionCode.hasSnippet("if (reducedMotion) {"),
         )
         assertTrue(
             "同级内容切换的规格只能在 Motion.kt 里定义（运动唯一真源）",
-            motionCode.contains("internal val ContentSwitchFadeSpec") &&
-                motionCode.contains("internal fun rememberContentSwitchSpec()"),
+            motionCode.hasSnippet("internal val ContentSwitchFadeSpec") &&
+                motionCode.hasSnippet("internal fun rememberContentSwitchSpec()"),
         )
         assertTrue(
             "减动效必须瞬时 snap（不许 EnterTransition.None：零动画下过渡永不结束）",
-            motionCode.contains("if (rememberReducedMotion()) snap() else ContentSwitchFadeSpec"),
+            motionCode.hasSnippet("if (rememberReducedMotion()) snap() else ContentSwitchFadeSpec"),
         )
         assertEquals(
             "内容区只能有一台 pager（三 tab + 设置共用）",
@@ -223,7 +224,7 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         assertTrue(
             "悬浮底栏的导航行与选择行必须换在**同一个外壳**里（`barContentSwitch`），" +
                 "不许再按 `if (selecting)` 各建一个外壳（那样投影只能靠不做交叠藏）",
-            code.contains("label = \"barContentSwitch\"") &&
+            code.hasSnippet("label = \"barContentSwitch\"") &&
                 // 胶囊档只许有一个外壳：`GlassCapsuleBar(` 全文件一处，换的只是它里面的内容
                 Regex("GlassCapsuleBar\\(").findAll(code).count() == 1,
         )
@@ -247,7 +248,7 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         )
         assertFalse(
             "模态顶栏那层覆盖 AnimatedContent 必须已删除（它就是「覆盖状态」的成因）",
-            code.contains("label = \"modalTopBar\"") || code.contains("if (mode != HomeTopBarMode.NORMAL)"),
+            code.hasSnippet("label = \"modalTopBar\"") || code.hasSnippet("if (mode != HomeTopBarMode.NORMAL)"),
         )
         assertEquals(
             "剩下的淡入淡出（浏览模式三档）仍走那枚减动效感知的共用规格；" +
@@ -264,7 +265,7 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         )
         assertTrue(
             "树形展开/折叠要挂 animateItem，且减动效时整条不挂",
-            treeCode.contains("if (reducedMotion) Modifier else Modifier.animateItem()"),
+            treeCode.hasSnippet("if (reducedMotion) Modifier else Modifier.animateItem()"),
         )
     }
 
@@ -296,33 +297,33 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
                 "MaxPagesForAnimateScroll=3），两端 tab 互切时中间页从不滑过 —— 用户 2026-11-18 报\n" +
                 "「中途只出现目标附近一个 tab 的画面，不完整」；连续滚动没有页数上限。\n" +
                 "`AnimatedContent` 的固定时长是「连按两次第二次更快」的病根（用户 2026-11-17 定换 pager）",
-            code.contains("HorizontalPager(") &&
-                code.contains("pagerState.animateScrollBy(") &&
-                !code.contains("label = \"homeTabContent\""),
+            code.hasSnippet("HorizontalPager(") &&
+                code.hasSnippet("pagerState.animateScrollBy(") &&
+                !code.hasSnippet("label = \"homeTabContent\""),
         )
         assertFalse(
             "位移回到 1/14 屏宽就又是「瞬间换完」",
-            code.contains("shift * w / 14"),
+            code.hasSnippet("shift * w / 14"),
         )
         assertFalse(
             "旧页退场不许叠淡化：半透明旧页会透出窗口底色，真机上读成幽灵/发白",
-            code.contains("fadeOut(tabFade") || code.contains("TabSwitchExitAlpha"),
+            code.hasSnippet("fadeOut(tabFade") || code.hasSnippet("TabSwitchExitAlpha"),
         )
         assertTrue(
             "整屏位移必须裁边，否则滑入中的页面会画到顶栏/底栏那圈 inset 上",
-            code.contains("Modifier.fillMaxSize().clipToBounds()"),
+            code.hasSnippet("Modifier.fillMaxSize().clipToBounds()"),
         )
         assertTrue(
             "时长与曲线只能在 Motion.kt 里定（运动唯一真源）：`100×页距+100` + 标准曲线 `cubic-bezier(.4,0,.2,1)`。\n" +
                 "照抄 Only Player `RootNavigationState.animateTo`，不让跨页数线性变慢（用户 2026-11-17 报「边上 tab 很慢」）",
-            motionCode.contains("internal const val DestinationSlideBaseMs = 100") &&
-                motionCode.contains("CubicBezierEasing(0.4f, 0f, 0.2f, 1f)") &&
-                motionCode.contains("DestinationSlideBaseMs * pageDistance + DestinationSlideBaseMs"),
+            motionCode.hasSnippet("internal const val DestinationSlideBaseMs = 100") &&
+                motionCode.hasSnippet("CubicBezierEasing(0.4f, 0f, 0.2f, 1f)") &&
+                motionCode.hasSnippet("DestinationSlideBaseMs * pageDistance + DestinationSlideBaseMs"),
         )
         assertTrue(
             "页距必须 `coerceAtLeast(2)`（相邻页也按 2 页算，压平 1→2 突变），不是按剩余页数线性叠加：\n" +
                 "线性叠加会让视频↔设置跨 3 页变 1200ms，正是用户报的「两个边上 tab 很慢」",
-            motionCode.contains("abs(remainingPages).roundToInt().coerceAtLeast(2)"),
+            motionCode.hasSnippet("abs(remainingPages).roundToInt().coerceAtLeast(2)"),
         )
         // 值门（能区分两态）：相邻/跨 2 页都 300ms、跨 3 页 400ms；旧的线性写法跨 3 页会是 1200ms。
         assertEquals(300, destinationSwitchDurationMs(1f))
@@ -332,17 +333,17 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         assertTrue(
             "设置与 tab 必须用**同一个**规格函数（不是两处各抄一份数字）：\n" +
                 "设置是内容区的一个目的地，进出场由 `destinationPagerSpec()` 一并提供",
-            code.contains("destinationPagerSpec(") &&
-                !hostCode.contains("destinationInterpolator") &&
-                !backMotionCode.contains("PathInterpolator(0.4f, 0f, 0.2f, 1f)"),
+            code.hasSnippet("destinationPagerSpec(") &&
+                !hostCode.hasSnippet("destinationInterpolator") &&
+                !backMotionCode.hasSnippet("PathInterpolator(0.4f, 0f, 0.2f, 1f)"),
         )
         assertFalse(
             "压暗档已随淡化一起去掉，别留在 Motion.kt 里当摆设（留着就会被下一个人当规格用）",
-            motionCode.contains("TabSwitchExitAlpha") || motionCode.contains("TabSwitchFadeSpec"),
+            motionCode.hasSnippet("TabSwitchExitAlpha") || motionCode.hasSnippet("TabSwitchFadeSpec"),
         )
         assertTrue(
             "减动效一律 snap（纪律同其它规格）",
-            motionCode.contains("if (reducedMotion) {") && motionCode.contains("snap()"),
+            motionCode.hasSnippet("if (reducedMotion) {") && motionCode.hasSnippet("snap()"),
         )
     }
 
@@ -356,20 +357,20 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
     @Test
     fun theHistoryPageIsAStripOverThePlaybackList() {
         val code = stripComments(home)
-        assertTrue("会话横条要在最上（SessionsStrip）", code.contains("SessionsStrip("))
+        assertTrue("会话横条要在最上（SessionsStrip）", code.hasSnippet("SessionsStrip("))
         assertTrue(
             "「对比会话」小节标题右侧必须有「全部」入口（文字链接，永远可见；" +
                 "卡片式入口会被两张卡挤到屏外——真机图二）",
-            code.contains("TextButton(onClick = onOpenAll)"),
+            code.hasSnippet("TextButton(onClick = onOpenAll)"),
         )
-        assertTrue("下面要是播放记录长列表", code.contains("HistoryVideoList("))
+        assertTrue("下面要是播放记录长列表", code.hasSnippet("HistoryVideoList("))
         assertFalse(
             "段切换器与它那套收起机制整块撤除（F 方案的前提）",
-            code.contains("SectionSwitcher") || code.contains("HistorySection"),
+            code.hasSnippet("SectionSwitcher") || code.hasSnippet("HistorySection"),
         )
         assertTrue(
             "「全部」开的完整列表要复用同一套会话行（含重命名/删除/撤销），不另写一套",
-            code.contains("SessionList(") && code.contains("SessionListSheet("),
+            code.hasSnippet("SessionList(") && code.hasSnippet("SessionListSheet("),
         )
     }
 
@@ -394,7 +395,7 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
             assertTrue(
                 "$rel 是整页/窗口级覆盖层，必须注册 BackHandler：" +
                     "不注册时系统返回会落到 Activity 默认处理 → 直接回桌面（真机报过两次）",
-                src.contains("BackHandler("),
+                src.hasSnippet("BackHandler("),
             )
         }
         listOf(
@@ -404,7 +405,7 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
             val src = stripComments(File("src/main/java/com/paneplay/$rel").readText())
             assertFalse(
                 "$rel 不许自己注册返回：这一页的返回由容器统一接管（否则一次手势会被处理两次）",
-                src.contains("BackHandler("),
+                src.hasSnippet("BackHandler("),
             )
         }
     }
@@ -417,7 +418,7 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         )
         assertTrue(
             "不许再列「文件名」行（与大标题重复）；也不许再显示「视频信息」标题",
-            !info.contains("\"文件名\" to video.displayName") && info.contains("title = null,"),
+            !info.hasSnippet("\"文件名\" to video.displayName") && info.hasSnippet("title = null,"),
         )
     }
 
@@ -435,28 +436,28 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         val src = stripComments(home)
         assertTrue(
             "全部会话必须是根层整窗层（name = \"all-sessions\"）",
-            src.contains("name = \"all-sessions\""),
+            src.hasSnippet("name = \"all-sessions\""),
         )
         assertTrue(
             "设置页必须是**目的地**而不是再压一层宿主页：既不许有 name = \"settings\" 的宿主，" +
                 "也不许出现在压层级页的列表里（那样它会盖住底栏、返回语义也变成「退回上一层」）",
-            !src.contains("name = \"settings\"") && src.contains("HomeDestination.SETTINGS -> Surface("),
+            !src.hasSnippet("name = \"settings\"") && src.hasSnippet("HomeDestination.SETTINGS -> Surface("),
         )
         assertTrue(
             "顶栏不许再为设置/全部会话让位（那是 UI 跳动的来源）",
-            !src.contains("if (settingsOpen || showAllSessions) return@topBar") &&
-                !src.contains("if (settingsOpen || allSessionsVisible) return@topBar"),
+            !src.hasSnippet("if (settingsOpen || showAllSessions) return@topBar") &&
+                !src.hasSnippet("if (settingsOpen || allSessionsVisible) return@topBar"),
         )
         assertTrue(
             "停靠档底栏必须**恒在根层**、全应用只画一份：按 `pageLevelOpen` 在「Scaffold 槽」与" +
                 "「根层」之间二选一，会让节点在切页面时被销毁重建、且与整窗页 180ms 淡出不同步 → " +
                 "真机「从设置页切到别的底栏项，底栏先消失再突然出现」（用户 2026-10-18 报障）",
-            !src.contains("if (pageLevelOpen && !floatingBar)") &&
-                !src.contains("if (pageLevelOpen) {\n                        dockedBarSlot()"),
+            !src.hasSnippet("if (pageLevelOpen && !floatingBar)") &&
+                !src.hasSnippet("if (pageLevelOpen) {\n                        dockedBarSlot()"),
         )
         assertTrue(
             "底栏槽在页面打开时必须**留出等高 Spacer**（直接空掉会让内容区高度突变一个底栏高 → UI 跳动）",
-            src.contains("Spacer(Modifier.height(BottomBarHeight).navigationBarsPadding())"),
+            src.hasSnippet("Spacer(Modifier.height(BottomBarHeight).navigationBarsPadding())"),
         )
         assertTrue(
             "底栏只有一处实现、且只在一处调用（根层）：实测 dockedBarSlot() 出现 " +
@@ -477,33 +478,33 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         val src = stripComments(home)
         assertTrue(
             "切 tab 时必须记下「从层级页（全部会话 / 收藏夹）切回来」这件事（其余切换记为 null = 正常滑入）",
-            src.contains(
+            src.hasSnippet(
                 "tabSwitchGate.snapForDestination =\n                if (wasOverlayOpen && tab != activeTab) " +
                     "HomeDestination.of(tab) else null",
-            ) && src.contains("val wasOverlayOpen = showAllSessions || favoriteTrail.isNotEmpty()"),
+            ) && src.hasSnippet("val wasOverlayOpen = showAllSessions || favoriteTrail.isNotEmpty()"),
         )
         assertTrue(
             "该标记命中目标目的地时 pager 必须**直接到位**（`scrollToPage`，不走动画）：\n" +
                 "关页面与切 tab 同帧发生时，内容若也在滑，两层同时半透明 → 底下的页透出来再变实",
-            src.contains("if (tabSwitchGate.snapForDestination == destination) {") &&
-                src.contains("pagerState.scrollToPage(targetPage)") &&
-                src.contains("pagerState.animateScrollBy("),
+            src.hasSnippet("if (tabSwitchGate.snapForDestination == destination) {") &&
+                src.hasSnippet("pagerState.scrollToPage(targetPage)") &&
+                src.hasSnippet("pagerState.animateScrollBy("),
         )
         assertTrue(
             "标记的类型必须是 `HomeDestination?`：设置也是目的地而它的 `tab` 是 null，" +
                 "用 `HomeTab?` 时「进设置」与「没有标记」都读成 null → null == null → 进出设置零动画" +
                 "（用户 2026-11-15 报「切到设置直接没有动画」）",
-            src.contains("var snapForDestination: HomeDestination? = null") &&
-                !src.contains("var snapForTab"),
+            src.hasSnippet("var snapForDestination: HomeDestination? = null") &&
+                !src.hasSnippet("var snapForTab"),
         )
         assertTrue(
             "判据**不得消耗**标记：`AnimatedContent` 过渡期间每次重组都会重算 transitionSpec 并采用最后一次，" +
                 "「读一次即清」会让后续求值退回滑入（实测：第一次 true、之后两次 false，动画照旧）",
-            !src.contains("tabSwitchGate.snapForDestination = null"),
+            !src.hasSnippet("tabSwitchGate.snapForDestination = null"),
         )
         assertTrue(
             "也不能用 `LaunchedEffect(activeTab)` 复位：它比 transitionSpec 先组合、先执行，会提前清掉标记",
-            !src.contains("LaunchedEffect(activeTab) { snapTabSwitch = false }"),
+            !src.hasSnippet("LaunchedEffect(activeTab) { snapTabSwitch = false }"),
         )
     }
 
@@ -521,36 +522,36 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         assertTrue(
             "设置页与三个 tab **共用同一台内容区 `HorizontalPager`**（`HomeDestination.entries` 的页序）：" +
                 "它们是平级目的地，动效必须同源；设置再压一层宿主就又变成「独立界面」",
-            src.contains("HomeDestination.SETTINGS -> Surface(") &&
-                src.contains("HorizontalPager(") &&
-                src.contains("HomeDestination.entries[page]") &&
-                !src.contains("name = \"settings\""),
+            src.hasSnippet("HomeDestination.SETTINGS -> Surface(") &&
+                src.hasSnippet("HorizontalPager(") &&
+                src.hasSnippet("HomeDestination.entries[page]") &&
+                !src.hasSnippet("name = \"settings\""),
         )
         assertTrue(
             "压层级页只剩三页（全部会话 / 收藏夹 / 显示范围），且都走同一台宿主（一套整屏滑共用）",
             // 一处 `private class HomeOverlayLayer(` 声明 + 三个构造调用
             Regex("HomeOverlayLayer\\(").findAll(src).count() == 4 &&
-                src.contains("name = \"all-sessions\"") &&
-                src.contains("PredictivePageBackHost("),
+                src.hasSnippet("name = \"all-sessions\"") &&
+                src.hasSnippet("PredictivePageBackHost("),
         )
         assertTrue(
             "设置**不许**接管系统返回（与三个 tab 一致：停在设置首页按返回＝回桌面）。" +
                 "真机 2026-10-28 报过「设置首页无法直接返回桌面」",
-            !src.contains("BackHandler(enabled = settingsOpen)") &&
-                !src.contains("switchTab(settingsBackTab)"),
+            !src.hasSnippet("BackHandler(enabled = settingsOpen)") &&
+                !src.hasSnippet("switchTab(settingsBackTab)"),
         )
         assertTrue(
             "浅位移那套（1/14 + 淡）只留给库页文件夹下钻；设置页不许再出现 `it / 14`",
-            !src.contains("it / 14"),
+            !src.hasSnippet("it / 14"),
         )
         assertTrue(
             "规格已随宿主迁移：HomeScreen 里不该再有 pageShift / pageFade 这类全局过渡变量",
-            !src.contains("rememberContentShiftSpec()") && !src.contains("ContentShiftSpec"),
+            !src.hasSnippet("rememberContentShiftSpec()") && !src.hasSnippet("ContentShiftSpec"),
         )
         assertTrue(
             "全部会话的进出由宿主的整屏滑承担（不再各写一份 AnimatedVisibility）",
-            src.contains("name = \"all-sessions\"") &&
-                !src.contains("PredictivePageEnter"),
+            src.hasSnippet("name = \"all-sessions\"") &&
+                !src.hasSnippet("PredictivePageEnter"),
         )
     }
 
@@ -570,7 +571,7 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         val wrap = animated.substringBefore("SaveableStateProvider")
         assertTrue(
             "tab 页面包装层必须铺不透明底（`Box(Modifier.fillMaxSize().background(colorScheme.background))`）",
-            wrap.contains(".background(MaterialTheme.colorScheme.background)"),
+            wrap.hasSnippet(".background(MaterialTheme.colorScheme.background)"),
         )
         assertTrue(
             "底色必须画在 `SaveableStateProvider` **之前**（包住整页），不是在某个 tab 内部",
@@ -598,7 +599,7 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
     fun theSettingsSubPageStopsReservingTheDockHeight() {
         assertTrue(
             "设置页的底部内边距要跟着 `settingsSubPageOpen` 一起收",
-            main.contains("contentBottomInset = if (settingsSubPageOpen) {"),
+            main.hasSnippet("contentBottomInset = if (settingsSubPageOpen) {"),
         )
     }
 
@@ -610,26 +611,26 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         )
         val mainCode = stripComments(main)
 
-        assertTrue("底栏必须读页面的离场进度（绘制期）", homeCode.contains("progressForSibling()"))
+        assertTrue("底栏必须读页面的离场进度（绘制期）", homeCode.hasSnippet("progressForSibling()"))
         assertTrue(
             "四个覆盖页 + 设置二级页都要参与；设置**首页**不参与（它是底栏目的地）",
-            homeCode.contains("settingsSubPageHost, sessionsHost, favoriteFolderHost, folderScopeHost"),
+            homeCode.hasSnippet("settingsSubPageHost, sessionsHost, favoriteFolderHost, folderScopeHost"),
         )
-        assertTrue("取最小进度：任一页就位就隐藏", homeCode.contains("minOf { it.progressForSibling() }"))
+        assertTrue("取最小进度：任一页就位就隐藏", homeCode.hasSnippet("minOf { it.progressForSibling() }"))
         assertEquals(
             "停靠档与胶囊档必须都套 DockLayer（漏一处就有一个档位不隐藏）",
             2,
             Regex("DockLayer\\(blocked = dockBlocked, progress = dockProgress\\)").findAll(homeCode).count(),
         )
-        assertTrue("宿主必须把二级页状态传进首页", mainCode.contains("settingsSubPageHost = settingsSubPageHost"))
-        assertTrue("宿主必须把同一个状态传给设置页", mainCode.contains("subPageHost = settingsSubPageHost"))
+        assertTrue("宿主必须把二级页状态传进首页", mainCode.hasSnippet("settingsSubPageHost = settingsSubPageHost"))
+        assertTrue("宿主必须把同一个状态传给设置页", mainCode.hasSnippet("subPageHost = settingsSubPageHost"))
         assertTrue(
             "设置页的 subPageHost 不可给默认值（漏传必须编译失败）",
-            settingsCode.contains("subPageHost: com.paneplay.navigation.PredictivePageBackHostState,"),
+            settingsCode.hasSnippet("subPageHost: com.paneplay.navigation.PredictivePageBackHostState,"),
         )
         assertFalse(
             "设置页不许再自己 remember 这个状态（那样底栏读不到）",
-            settingsCode.contains("rememberPredictivePageBackHostState()"),
+            settingsCode.hasSnippet("rememberPredictivePageBackHostState()"),
         )
     }
 
@@ -646,8 +647,8 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         )
         assertTrue(
             "首组要显式跳过组间距",
-            settingsCode.contains("padding(top = if (firstInPage) 0.dp else AppearanceGroupGap)"),
+            settingsCode.hasSnippet("padding(top = if (firstInPage) 0.dp else AppearanceGroupGap)"),
         )
-        assertTrue("第一组调用点要传 firstInPage = true", settingsCode.contains("firstInPage = true"))
+        assertTrue("第一组调用点要传 firstInPage = true", settingsCode.hasSnippet("firstInPage = true"))
     }
 }

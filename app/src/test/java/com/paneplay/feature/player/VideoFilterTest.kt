@@ -12,6 +12,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.junit.Test
 import java.io.File
+import com.paneplay.hasSnippet
 
 /**
  * 滤镜纯逻辑门（参数夹取 / 恒等判定 / 效果链 / 存档编解码）。
@@ -62,15 +63,15 @@ class VideoFilterTest {
         val code = stripComments(source)
         assertTrue(
             "对比必须按增量传给 API（`倍率 - 1`），不是直传倍率",
-            code.contains("Contrast(safe.contrast - VideoFilterSettings.IDENTITY_BRIGHTNESS)"),
+            code.hasSnippet("Contrast(safe.contrast - VideoFilterSettings.IDENTITY_BRIGHTNESS)"),
         )
         assertTrue(
             "饱和度同理按增量",
-            code.contains("adjustSaturation(saturationDelta)"),
+            code.hasSnippet("adjustSaturation(saturationDelta)"),
         )
         assertTrue(
             "亮度同理按增量（直传倍率会在 >1 时抛 IllegalArgumentException —— 一拖滑杆就崩）",
-            code.contains("Brightness(safe.brightness - VideoFilterSettings.IDENTITY_BRIGHTNESS)"),
+            code.hasSnippet("Brightness(safe.brightness - VideoFilterSettings.IDENTITY_BRIGHTNESS)"),
         )
     }
 

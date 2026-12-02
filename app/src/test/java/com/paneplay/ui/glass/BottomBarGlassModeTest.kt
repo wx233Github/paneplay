@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import kotlin.math.abs
+import com.paneplay.hasSnippet
 
 /**
  * 底栏（胶囊玻璃档）参数与接线门。纯逻辑，无需设备与渲染。
@@ -164,7 +165,7 @@ class BottomBarGlassModeTest {
         assertTrue(
             "barGlassRecorder 必须把档位翻译成 paneGlassRecorder 的 enabled 参数" +
                 "（写死 true 会让默认档也每帧录整个内容区）",
-            src.contains("paneGlassRecorder(style.isGlass, backdrop)"),
+            src.hasSnippet("paneGlassRecorder(style.isGlass, backdrop)"),
         )
     }
 }

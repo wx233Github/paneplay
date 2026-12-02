@@ -5,6 +5,7 @@ import com.paneplay.stripComments
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 长按变速**不得写全局静音状态**（源码级接线门）。
@@ -31,7 +32,7 @@ class HoldMuteIsolationTest {
         )
         assertTrue(
             "长按不得调用 setMuted（同上，改用 setAudioRenderingDisabledForSync）",
-            !body.contains("setMuted("),
+            !body.hasSnippet("setMuted("),
         )
     }
 
@@ -41,11 +42,11 @@ class HoldMuteIsolationTest {
         val body = stripComments(functionBody(main, "startHoldStep"))
         assertTrue(
             "同步档长按必须关音轨渲染（无音频时钟 → drop-to-keyframe），实际：\n$body",
-            body.contains("setAudioRenderingDisabledForSync()"),
+            body.hasSnippet("setAudioRenderingDisabledForSync()"),
         )
         assertTrue(
             "独立路长按必须单路静音（只影响该路，不写全局）",
-            body.contains("setSourceMuted(sourceId, true)"),
+            body.hasSnippet("setSourceMuted(sourceId, true)"),
         )
     }
 }

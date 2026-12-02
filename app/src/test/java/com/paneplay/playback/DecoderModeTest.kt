@@ -8,6 +8,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import com.paneplay.hasSnippet
 
 class DecoderModeTest {
     @Test
@@ -93,10 +94,10 @@ class DecoderModeTest {
         )
         val body = functionBody(source, "selectorFor")
 
-        assertTrue("selectorFor 必须调用 filterDecoderInfos(mode, …)，实际函数体：$body", body.contains("filterDecoderInfos("))
+        assertTrue("selectorFor 必须调用 filterDecoderInfos(mode, …)，实际函数体：$body", body.hasSnippet("filterDecoderInfos("))
         assertTrue(
             "过滤只能有一份实现：selectorFor 里不得自己 .filter 解码器列表，实际函数体：$body",
-            !body.contains(".filter {"),
+            !body.hasSnippet(".filter {"),
         )
     }
 

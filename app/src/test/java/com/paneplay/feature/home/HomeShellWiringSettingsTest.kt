@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 
 /**
@@ -29,22 +30,22 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         val row = code.substringAfter("private fun ProjectRow(").substringBefore("private fun ProjectThumbnail(")
         assertTrue(
             "行尾必须是 ⋮（原来是一枚点了没反应的 ▶）",
-            row.contains("Icons.Default.MoreVert") && row.contains("\"更多操作\""),
+            row.hasSnippet("Icons.Default.MoreVert") && row.hasSnippet("\"更多操作\""),
         )
         assertTrue(
             "菜单必须走共用件 AppDropdownMenu（裸 DropdownMenu 由 allDropdownMenusGoThroughTheSharedComponent 挡）",
-            row.contains("AppDropdownMenu(expanded = menuExpanded"),
+            row.hasSnippet("AppDropdownMenu(expanded = menuExpanded"),
         )
         assertTrue(
             "重命名与删除两条都要在菜单里",
-            row.contains("\"重命名\"") && row.contains("\"删除\""),
+            row.hasSnippet("\"重命名\"") && row.hasSnippet("\"删除\""),
         )
-        assertFalse("长按开菜单的入口不保留（用户 2026-10-31 拍板）", row.contains("onLongClick"))
+        assertFalse("长按开菜单的入口不保留（用户 2026-10-31 拍板）", row.hasSnippet("onLongClick"))
         assertFalse(
             "同一件事不能有两套入口/两套观感：底部弹层那份要撤掉",
-            code.contains("ModalBottomSheet("),
+            code.hasSnippet("ModalBottomSheet("),
         )
-        assertFalse("播放图标已撤（它不是入口）", code.contains("Icons.Default.PlayArrow"))
+        assertFalse("播放图标已撤（它不是入口）", code.hasSnippet("Icons.Default.PlayArrow"))
     }
 
     /**
@@ -63,15 +64,15 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         )
         assertTrue(
             "停靠档要加第 4 项（`NavigationBarItem` + 「设置」label）",
-            code.contains("label = { Text(\"设置\", maxLines = 1) }"),
+            code.hasSnippet("label = { Text(\"设置\", maxLines = 1) }"),
         )
         assertTrue(
             "胶囊档必须走与 tab 同一个项实现（`CapsuleBarItem`），另写一个就会有两套样式",
-            code.contains("icon = Icons.Default.Settings") && code.contains("CapsuleBarItem("),
+            code.hasSnippet("icon = Icons.Default.Settings") && code.hasSnippet("CapsuleBarItem("),
         )
         assertFalse(
             "设置项不得参与选中态（它是动作不是目的地，选中它等于让「设置」变成一个页面）",
-            code.contains("selected = tab == activeTab,") && code.contains("onClick = onOpenSettings,") &&
+            code.hasSnippet("selected = tab == activeTab,") && code.hasSnippet("onClick = onOpenSettings,") &&
                 Regex("CapsuleBarItem\\([^)]*selected = tab == activeTab[^)]*onClick = onOpenSettings").containsMatchIn(code),
         )
     }
@@ -97,9 +98,9 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
             // 它现在与三个 tab 平级、走同一台 `AnimatedContent`；② 那份 0 尺寸的是空闲预热副本
             // （组合一帧即撤，见 `settingsPrewarmed`）—— 它不许再有整窗尺寸，否则又成了「两份设置页」。
             (code.split("settingsContent(").size - 1) == 2 &&
-                code.contains("HomeDestination.SETTINGS -> Surface(") &&
-                code.contains("Box(Modifier.size(0.dp)) { settingsContent(") &&
-                activity.contains("settingsContent = {"),
+                code.hasSnippet("HomeDestination.SETTINGS -> Surface(") &&
+                code.hasSnippet("Box(Modifier.size(0.dp)) { settingsContent(") &&
+                activity.hasSnippet("settingsContent = {"),
         )
         assertTrue(
             "底栏第 4 项要按**目的地**显示选中态（两档底栏各一处）：设置也是一个目的地，不是布尔开关叠出来的层",
@@ -108,13 +109,13 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         assertTrue(
             "点设置项就打开设置（已经在设置里则什么都不做）——两档底栏 + 药丸拖动三个出口走同一句",
             Regex("if \\(!settingsOpen\\) openSettings\\(\\)").findAll(code).count() == 3 &&
-                code.contains("if (wasSettings) onCloseSettings()"),
+                code.hasSnippet("if (wasSettings) onCloseSettings()"),
         )
         assertTrue(
             "首页设置页不再有「关闭设置」的 ×（退出走底栏 tab 或系统返回）",
             !stripComments(
                 File("src/main/java/com/paneplay/ui/theme/SettingsDialog.kt").readText(),
-            ).contains("关闭设置"),
+            ).hasSnippet("关闭设置"),
         )
     }
 
@@ -126,12 +127,12 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         )
         assertTrue(
             "内部间距：节间 14dp（spacedBy 6 + top 8）、标题→选项 10dp（照参考 SectionSpacing=14dp）",
-            panel.contains("Column(Modifier.padding(top = 8.dp))") &&
-                panel.contains("modifier = Modifier.fillMaxWidth().padding(top = 10.dp),"),
+            panel.hasSnippet("Column(Modifier.padding(top = 8.dp))") &&
+                panel.hasSnippet("modifier = Modifier.fillMaxWidth().padding(top = 10.dp),"),
         )
         assertTrue(
             "「显示内容」不许用 M3 FilterChip（未选中默认带描边），要自绘实心块",
-            !panel.contains("FilterChip(") && panel.contains("private fun DisplayFieldChip("),
+            !panel.hasSnippet("FilterChip(") && panel.hasSnippet("private fun DisplayFieldChip("),
         )
     }
 
@@ -144,7 +145,7 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         assertTrue(
             "内容区不许再叠水平内边距（叠了每边 = 16 外边距 + 内边距，内容被收窄；" +
                 "参考 AppDialog 只有外边距）",
-            !panel.contains("padding(horizontal = 20.dp)"),
+            !panel.hasSnippet("padding(horizontal = 20.dp)"),
         )
     }
 
@@ -156,16 +157,16 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         )
         assertTrue(
             "共用件 ChoiceBlockGroup 的默认槽高必须保持 44dp（改它会连带其它页面）",
-            pill.contains("itemMinHeight: Dp = 44.dp,") &&
-                pill.contains(".heightIn(min = itemMinHeight)"),
+            pill.hasSnippet("itemMinHeight: Dp = 44.dp,") &&
+                pill.hasSnippet(".heightIn(min = itemMinHeight)"),
         )
         val sheet = stripComments(
             File("src/main/java/com/paneplay/feature/home/DisplayModeSheet.kt").readText(),
         )
         assertTrue(
             "只有显示方式面板传 40dp + 小节标题用 titleSmall（14sp，照参考的 subtitle）",
-            sheet.contains("itemMinHeight = 40.dp,") &&
-                sheet.contains("style = MaterialTheme.typography.titleSmall,"),
+            sheet.hasSnippet("itemMinHeight = 40.dp,") &&
+                sheet.hasSnippet("style = MaterialTheme.typography.titleSmall,"),
         )
     }
 
@@ -178,8 +179,8 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         assertTrue(
             "设置页是**根层整窗页**：窗口 inset 必须由它自己吃（不许再归零 —— 归零是「宿主已吃过」的修法，" +
                 "那时它被收在内容区里、表面只到状态栏下沿/导航栏上沿，预测返回带不动那两条）",
-            !settings.contains("contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),") &&
-                !settings.contains("windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),"),
+            !settings.hasSnippet("contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),") &&
+                !settings.hasSnippet("windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),"),
         )
     }
 
@@ -191,9 +192,9 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         )
         assertTrue(
             "面板里不许再有 32×4dp 的「把手」",
-            !panel.contains("size(width = 32.dp, height = 4.dp)"),
+            !panel.hasSnippet("size(width = 32.dp, height = 4.dp)"),
         )
-        assertTrue("标题必须可空（视频信息面板不显示标题）", panel.contains("title: String?,"))
+        assertTrue("标题必须可空（视频信息面板不显示标题）", panel.hasSnippet("title: String?,"))
     }
 
     /** 「显示内容」标签**自适应换行**：不写死每行几个。 */
@@ -202,7 +203,7 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         val sheet = stripComments(
             File("src/main/java/com/paneplay/feature/home/DisplayModeSheet.kt").readText(),
         )
-        assertTrue("不许写死 maxItemsInEachRow（按标签实际宽度自适应）", !sheet.contains("maxItemsInEachRow"))
+        assertTrue("不许写死 maxItemsInEachRow（按标签实际宽度自适应）", !sheet.hasSnippet("maxItemsInEachRow"))
     }
 
     /** **设置页滚动内容也要给悬浮底栏留预留**（否则滑到底最后一条被胶囊压住）。 */
@@ -213,18 +214,18 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         )
         assertTrue(
             "设置页滚动容器必须 .padding(bottom = contentBottomInset)",
-            settings.contains(".padding(bottom = contentBottomInset)"),
+            settings.hasSnippet(".padding(bottom = contentBottomInset)"),
         )
         val activity = stripComments(File("src/main/java/com/paneplay/MainActivity.kt").readText())
         assertTrue(
             "宿主必须按底栏档传真实的预留量（玻璃档 = FloatingBarReserve，停靠档 = BottomBarHeight）",
-            activity.contains("} else if (bottomBarStyle.isGlass) {") &&
-                activity.contains("FloatingBarReserve") &&
-                activity.contains("com.paneplay.ui.glass.BottomBarHeight"),
+            activity.hasSnippet("} else if (bottomBarStyle.isGlass) {") &&
+                activity.hasSnippet("FloatingBarReserve") &&
+                activity.hasSnippet("com.paneplay.ui.glass.BottomBarHeight"),
         )
         assertTrue(
             "二级页把底栏藏起来时这份预留必须收成 0（否则子页滑到底还空一整条栏高）",
-            activity.contains("contentBottomInset = if (settingsSubPageOpen) {"),
+            activity.hasSnippet("contentBottomInset = if (settingsSubPageOpen) {"),
         )
     }
 
@@ -236,24 +237,24 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         )
         assertTrue(
             "不许再传 fixedHeight（写死高度会出现「内容全显示完了、下面空白还能滚」）",
-            !sheet.contains("fixedHeight =") && sheet.contains("maxHeight ="),
+            !sheet.hasSnippet("fixedHeight =") && sheet.hasSnippet("maxHeight ="),
         )
         val panel = stripComments(
             File("src/main/java/com/paneplay/ui/glass/BottomPanel.kt").readText(),
         )
         assertTrue(
             "BottomPanel 的自适应档要能收上限（heightIn(max = maxHeight ?: …)）",
-            panel.contains("Modifier.heightIn(max = maxHeight ?: 560.dp)"),
+            panel.hasSnippet("Modifier.heightIn(max = maxHeight ?: 560.dp)"),
         )
         assertTrue(
             "内容区的滚动视口**不许写死高度**（写死会把面板传进来的上限架空 → 内容被截在视口外）",
-            !panel.contains("Modifier.heightIn(max = 480.dp)") &&
-                panel.contains("Modifier.heightIn(max = maxHeight ?: 480.dp)"),
+            !panel.hasSnippet("Modifier.heightIn(max = 480.dp)") &&
+                panel.hasSnippet("Modifier.heightIn(max = maxHeight ?: 480.dp)"),
         )
         assertTrue(
             "内容超出时必须给**底部渐隐**提示可滚（判据 canScrollForward）",
-            panel.contains("scrollState.canScrollForward") &&
-                panel.contains("Brush.verticalGradient"),
+            panel.hasSnippet("scrollState.canScrollForward") &&
+                panel.hasSnippet("Brush.verticalGradient"),
         )
     }
 
@@ -282,8 +283,8 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         )
         assertTrue(
             "共用件必须钉住圆角与宽度策略（16dp 圆角 + 随内容自适应 + 窄屏上限）",
-            shared.contains("shape = MaterialTheme.shapes.large") &&
-                shared.contains("widthIn(min = MinMenuWidth, max = maxWidth)"),
+            shared.hasSnippet("shape = MaterialTheme.shapes.large") &&
+                shared.hasSnippet("widthIn(min = MinMenuWidth, max = maxWidth)"),
         )
     }
 
@@ -303,55 +304,55 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         assertTrue(
             "菜单必须走**自定义定位器**：位置在布局前算好，不做「先画出来再测量补偿」" +
                 "（那种做法会有首帧跳动与「第一次≠第二次」）",
-            shared.contains("Popup(") &&
-                shared.contains("popupPositionProvider = remember(edgeMarginPx, gapPx)") &&
-                shared.contains(": PopupPositionProvider"),
+            shared.hasSnippet("Popup(") &&
+                shared.hasSnippet("popupPositionProvider = remember(edgeMarginPx, gapPx)") &&
+                shared.hasSnippet(": PopupPositionProvider"),
         )
         assertTrue(
             "两侧都必须留 16dp（M3 贴窗口那档是 0，正是「菜单贴边」的来源）",
-            shared.contains("startAligned.coerceIn(margin, upper)") &&
-                shared.contains("internal val MenuEdgeMargin = 16.dp"),
+            shared.hasSnippet("startAligned.coerceIn(margin, upper)") &&
+                shared.hasSnippet("internal val MenuEdgeMargin = 16.dp"),
         )
         assertTrue(
             "候选顺序必须与 M3 一致：start 对齐 → end 对齐 → 贴窗口（只是贴窗口时留边距）",
-            shared.contains("val startAligned =") && !shared.contains("val endAligned ="),
+            shared.hasSnippet("val startAligned =") && !shared.hasSnippet("val endAligned ="),
         )
         assertTrue(
             " 不得退回「测量菜单位置再补位移」：那套已证伪（真机多推 16dp、两次位置不同）",
-            !shared.contains("positionOnScreen") && !shared.contains("menuShiftPx"),
+            !shared.hasSnippet("positionOnScreen") && !shared.hasSnippet("menuShiftPx"),
         )
         assertTrue(
             "进场动画只能改**绘制层**（graphicsLayer 的位移）：用 AnimatedVisibility 之类" +
                 "会改变「是否参与布局」，首帧 Popup 量到的尺寸就不是最终尺寸 → 位置被重算一次" +
                 "（真机 2026-10-20 报「边框跳动」）",
-            !shared.contains("AnimatedVisibility") &&
-                shared.contains("updateTransition(expandedState") &&
-                shared.contains("translationY = -shiftPx"),
+            !shared.hasSnippet("AnimatedVisibility") &&
+                shared.hasSnippet("updateTransition(expandedState") &&
+                shared.hasSnippet("translationY = -shiftPx"),
         )
         assertTrue(
             "不许给整层再加**展开方向**的 alpha 淡入（用户 2026-11-10 拍板「新甲」）：容器底与页面底只差 " +
                 "12/255，整层淡到 0.6 时卡片本体看不见、投影却先被读到 —— 观感就是「影子先立起来、卡片后" +
                 "长出来」，落定那一下影子还会突然变实。卡片必须第一帧就是实色",
-            !shared.contains("this.alpha = alpha"),
+            !shared.hasSnippet("this.alpha = alpha"),
         )
         assertTrue(
             "整层 alpha 只能来自「展开 snap、收回 exitSpec」那条动画（用户 2026-11-11：「收起按以前的来」）。" +
                 "展开若也走 fadeSpec，报障会原样回来；收回若不给淡出，就会变成盯着一条越缩越细的实心卡片",
-            shared.contains("this.alpha = layerAlpha") &&
-                shared.contains("if (targetState) snap() else exitSpec"),
+            shared.hasSnippet("this.alpha = layerAlpha") &&
+                shared.hasSnippet("if (targetState) snap() else exitSpec"),
         )
         assertTrue(
             " 不得再动**缩放**：带阴影的卡片缩放时阴影逐帧重算，边框会闪" +
                 "（真机 2026-10-20 实测：关掉系统动画就不闪）",
-            !shared.contains("scaleX =") && !shared.contains("MenuClosedScale"),
+            !shared.hasSnippet("scaleX =") && !shared.hasSnippet("MenuClosedScale"),
         )
         assertTrue(
             "展开必须是**卡片真长高**（用户选定方案 B）：外层定高盒子把 Popup 撑住、内层卡片高度做动画，" +
                 "这样圆角与阴影全程跟着卡片，而窗口尺寸恒定、定位不会被每帧重算",
-            shared.contains("SubcomposeLayout") &&
-                shared.contains("fullHeightPx * reveal") &&
-                shared.contains("internal class MenuPlacement") &&
-                !shared.contains("clipRect("),
+            shared.hasSnippet("SubcomposeLayout") &&
+                shared.hasSnippet("fullHeightPx * reveal") &&
+                shared.hasSnippet("internal class MenuPlacement") &&
+                !shared.hasSnippet("clipRect("),
         )
     }
 
@@ -368,13 +369,13 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         )
         assertTrue(
             "版本行必须拼上 BuildConfig 里的内部版本号",
-            settings.contains("BuildConfig.GIT_HASH") && settings.contains("BuildConfig.GIT_TIME"),
+            settings.hasSnippet("BuildConfig.GIT_HASH") && settings.hasSnippet("BuildConfig.GIT_TIME"),
         )
         val gradle = File("build.gradle.kts").readText()
         assertTrue(
             "内部版本号必须由构建脚本注入（手写死字符串就失去「区分包」的意义）",
-            gradle.contains("buildConfigField(\"String\", \"GIT_HASH\"") &&
-                gradle.contains("buildConfigField(\"String\", \"GIT_TIME\""),
+            gradle.hasSnippet("buildConfigField(\"String\", \"GIT_HASH\"") &&
+                gradle.hasSnippet("buildConfigField(\"String\", \"GIT_TIME\""),
         )
         // 构建时刻：提交号随提交固定，只认它的话「未提交的两次出包」版本行完全相同 ——
         // 当初加内部版本号就是为了分清装的是哪个包（旧会话 session-ca92f34f 的起因），
@@ -383,16 +384,16 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
             "构建时刻必须由**执行阶段**的 generateBuildStamp 写进字符串资源，且时区固定 Asia/Shanghai（用户 2026-12-01）；" +
                 "不许放回 buildConfigField（配置缓存会把它冻在配置阶段，" +
                 "2026-11-16 实测 04:57 出的包写着 03:14）",
-            gradle.contains("tasks.register(\"generateBuildStamp\")") &&
-                gradle.contains("outputs.upToDateWhen { false }") &&
-                gradle.contains("providers.gradleProperty(\"buildStamp\")") &&
-                gradle.contains("LocalDateTime.now(ZoneId.of(\"Asia/Shanghai\"))") &&
-                gradle.contains("res.srcDir(File(layout.buildDirectory.get().asFile, \"generated/buildStampRes\"))") &&
-                !gradle.contains("buildConfigField(\"String\", \"BUILD_STAMP\""),
+            gradle.hasSnippet("tasks.register(\"generateBuildStamp\")") &&
+                gradle.hasSnippet("outputs.upToDateWhen { false }") &&
+                gradle.hasSnippet("providers.gradleProperty(\"buildStamp\")") &&
+                gradle.hasSnippet("LocalDateTime.now(ZoneId.of(\"Asia/Shanghai\"))") &&
+                gradle.hasSnippet("res.srcDir(File(layout.buildDirectory.get().asFile, \"generated/buildStampRes\"))") &&
+                !gradle.hasSnippet("buildConfigField(\"String\", \"BUILD_STAMP\""),
         )
         assertTrue(
             "版本行必须把构建时刻拼上去（读 R.string.build_stamp，否则关于页仍看不出装的是哪一个包）",
-            settings.contains("stringResource(R.string.build_stamp)") && settings.contains("stampSuffix"),
+            settings.hasSnippet("stringResource(R.string.build_stamp)") && settings.hasSnippet("stampSuffix"),
         )
     }
 
@@ -412,67 +413,67 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         assertTrue(
             "菜单必须**直接读** MenuMotionState.current：CompositionLocal 的默认值只求值一次并缓存，" +
                 "改了设置菜单拿到的还是旧档位（真机 2026-10-22 报「切换没用」）",
-            menu.contains("val motion = MenuMotionState.current") &&
-                !menu.contains("LocalMenuMotion.current"),
+            menu.hasSnippet("val motion = MenuMotionState.current") &&
+                !menu.hasSnippet("LocalMenuMotion.current"),
         )
         assertTrue(
             "高度必须**每次展开只量一次**：动画期间不得写状态（真机 2026-10-23 录屏实测" +
                 "「内容每约 280ms 掉一帧」＝写状态→重组→再测量打转，画出空卡片）；" +
                 "且**绝不清零**（清零那一帧 Popup 窗口塌成 0 高，连续开关必闪）",
-            menu.contains("if (pendingMeasure && h > 0)") &&
-                menu.contains("LaunchedEffect(expanded) { if (expanded) pendingMeasure = true }") &&
+            menu.hasSnippet("if (pendingMeasure && h > 0)") &&
+                menu.hasSnippet("LaunchedEffect(expanded) { if (expanded) pendingMeasure = true }") &&
                 // 写入必须包在 pendingMeasure 里（每次展开最多一次），且绝不清零
-                menu.contains("pendingMeasure = false") &&
-                !menu.contains("fullHeightPx = 0"),
+                menu.hasSnippet("pendingMeasure = false") &&
+                !menu.hasSnippet("fullHeightPx = 0"),
         )
         assertTrue(
             "Popup 不能靠 `currentState/targetState` 决定存活：中途打断时两者同时为 false，" +
                 "Popup 会被当场销毁又重建（窗口空白一帧）。必须自己记 keepAlive，等收回动画归零才销毁",
-            menu.contains("var keepAlive by remember { mutableStateOf(expanded) }") &&
-                menu.contains("reveal <= 0.001f") &&
-                !menu.contains("if (!expandedState.currentState && !expandedState.targetState) return"),
+            menu.hasSnippet("var keepAlive by remember { mutableStateOf(expanded) }") &&
+                menu.hasSnippet("reveal <= 0.001f") &&
+                !menu.hasSnippet("if (!expandedState.currentState && !expandedState.targetState) return"),
         )
         assertTrue(
             "收回时 alpha 不得抢跑：必须跟缩回同一条规格，否则 80ms 就淡没了、看不到高度在缩",
-            menu.contains("if (targetState) fadeSpec else exitSpec"),
+            menu.hasSnippet("if (targetState) fadeSpec else exitSpec"),
         )
         assertTrue(
             "宿主必须把档位下发到菜单侧（8 处调用点才不用各自传参）。" +
                 "走 MenuMotionState 而不是 CompositionLocalProvider：后者要在主题外再包一层 lambda，" +
                 "会撞 SettingsOverlayPlacementTest 的「前缀未闭合块数」判据（那枚门守的是真机报过的" +
                 "「项目库页打不开设置」）",
-            main.contains("MenuMotionState.current = menuMotion") &&
-                main.contains("MenuMotionState.current = chosen"),
+            main.hasSnippet("MenuMotionState.current = menuMotion") &&
+                main.hasSnippet("MenuMotionState.current = chosen"),
         )
         assertTrue(
             "改档必须落盘（否则重启就回落默认）",
-            main.contains("MenuMotion.PREF_KEY") && main.contains("putString("),
+            main.hasSnippet("MenuMotion.PREF_KEY") && main.hasSnippet("putString("),
         )
         val settings = stripComments(
             File("src/main/java/com/paneplay/ui/theme/SettingsDialog.kt").readText(),
         )
         assertTrue(
             "设置页必须能用（那一行存在且有单选圈）",
-            settings.contains("菜单动效") &&
-                settings.contains("com.paneplay.ui.MenuMotion.entries") &&
-                settings.contains("onSelect = onMenuMotionChange"),
+            settings.hasSnippet("菜单动效") &&
+                settings.hasSnippet("com.paneplay.ui.MenuMotion.entries") &&
+                settings.hasSnippet("onSelect = onMenuMotionChange"),
         )
         val motion = stripComments(
             File("src/main/java/com/paneplay/ui/MenuMotion.kt").readText(),
         )
         assertTrue(
             "收回：标准档 0.7×（参考 App 实测），其余 0.6×（用户拍板 3A）",
-            motion.contains("(enterMs * 7) / 10") && motion.contains("(enterMs * 6) / 10"),
+            motion.hasSnippet("(enterMs * 7) / 10") && motion.hasSnippet("(enterMs * 6) / 10"),
         )
         assertTrue(
             "档位必须覆盖 4 效果 × 640ms + 标准 420ms + 关闭，且**不再有 920ms**（被 420 替掉）",
             listOf("两段式 · 640ms", "落位 · 640ms", "滑入 · 640ms", "逐项浮现 · 640ms",
                 "标准 · 420ms", "关闭（瞬开）").all { motion.contains(it) } &&
-                !motion.contains("920"),
+                !motion.hasSnippet("920"),
         )
         assertTrue(
             "默认档必须是标准 420ms（参考 App 的原样）",
-            motion.contains("val DEFAULT = STANDARD_420"),
+            motion.hasSnippet("val DEFAULT = STANDARD_420"),
         )
     }
 
@@ -484,11 +485,11 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         )
         assertFalse(
             "「返回预测」不得再作为 Triple 混进手势开关列表",
-            settings.contains("Triple(\"返回预测\""),
+            settings.hasSnippet("Triple(\"返回预测\""),
         )
         assertTrue(
             "它必须单独渲染成一行只含自己的段（四角全圆的小卡）",
-            settings.contains("\"返回预测\",") &&
+            settings.hasSnippet("\"返回预测\",") &&
                 settings.indexOf("\"返回预测\",") > settings.indexOf("SettingsSegment(index = 0, count = 1) {"),
         )
     }
@@ -500,11 +501,11 @@ class HomeShellWiringSettingsTest : HomeShellWiringSupport() {
         )
         assertTrue(
             "版本行必须是上下两行的专用版式（VersionRow），不再借用 DiagnosticRow",
-            settings.contains("private fun VersionRow(") && settings.contains("VersionRow()"),
+            settings.hasSnippet("private fun VersionRow(") && settings.hasSnippet("VersionRow()"),
         )
         assertFalse(
             "版本不许再和标签挤同一行（DiagnosticRow(label = \"版本\") 就是重叠的形态）",
-            settings.contains("DiagnosticRow(label = \"版本\")"),
+            settings.hasSnippet("DiagnosticRow(label = \"版本\")"),
         )
     }
 }

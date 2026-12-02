@@ -4,6 +4,7 @@ import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 「玻璃质感」总档的接线门（用户 2026-11-11：四处三选一收成一个总档 + 一个按位置覆盖）。
@@ -38,24 +39,24 @@ class SettingsGlassWiringTest {
         ).forEach { assertTrue("总档必须把五个键一起落盘，缺：$it", body.contains(it)) }
         assertTrue(
             "覆盖开关要单独落盘（否则重启后总档与四处的关系会错）",
-            main.contains("putBoolean(GLASS_OVERRIDE_KEY, enabled)"),
+            main.hasSnippet("putBoolean(GLASS_OVERRIDE_KEY, enabled)"),
         )
     }
 
     @Test
     fun theAppearancePageShowsOneLevelDropDownInsteadOfFourChoiceRows() {
-        assertTrue("总档要走共用的选择行（SettingsPickerRow）", settings.contains("SettingsPickerRow("))
-        assertTrue("总档的标题是「玻璃质感」", settings.contains("\"玻璃质感\""))
-        assertTrue("覆盖开关要有自己的行", settings.contains("\"按位置覆盖\""))
+        assertTrue("总档要走共用的选择行（SettingsPickerRow）", settings.hasSnippet("SettingsPickerRow("))
+        assertTrue("总档的标题是「玻璃质感」", settings.hasSnippet("\"玻璃质感\""))
+        assertTrue("覆盖开关要有自己的行", settings.hasSnippet("\"按位置覆盖\""))
         listOf("\"工具栏观感\"", "\"面板观感\"", "\"滑块条观感\"", "\"底栏观感\"").forEach {
             assertFalse("四处并列的三选一已被总档取代，不该再有 $it", settings.contains(it))
         }
         // 覆盖关闭时那四行不出现：段数必须随开关变化（写死 3 或写死 7 都会让圆角/序号错）
         assertTrue(
             "段数要随覆盖开关变化",
-            settings.contains("val overrideRows = if (glassOverrideEnabled) 4 else 0") &&
-            settings.contains("val topBarRows = 1") &&
-            settings.contains("val interfaceSegmentCount = 3 + overrideRows + topBarRows"),
+            settings.hasSnippet("val overrideRows = if (glassOverrideEnabled) 4 else 0") &&
+            settings.hasSnippet("val topBarRows = 1") &&
+            settings.hasSnippet("val interfaceSegmentCount = 3 + overrideRows + topBarRows"),
         )
     }
 
@@ -63,11 +64,11 @@ class SettingsGlassWiringTest {
     fun theFloatingDockIsSixtyFourTallWithEightDpMargins() {
         assertTrue(
             "悬浮胶囊外间距上下 8dp（64+8+8=80，与停靠档同重）",
-            home.contains(".padding(horizontal = 16.dp, vertical = 8.dp)"),
+            home.hasSnippet(".padding(horizontal = 16.dp, vertical = 8.dp)"),
         )
         assertTrue(
             "胶囊内容边距 6dp",
-            home.contains("PaddingValues(horizontal = 8.dp, vertical = 6.dp)"),
+            home.hasSnippet("PaddingValues(horizontal = 8.dp, vertical = 6.dp)"),
         )
     }
 }

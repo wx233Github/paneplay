@@ -12,6 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.paneplay.hasSnippet
 
 /**
  * 视频库的「没有时长」不能停在 MediaStore 上（用户 2026-11-14：两条录屏显示不出时长，
@@ -31,12 +32,12 @@ class DurationBackfillTest {
     fun theRowFallsBackWhenTheStoreHasNoDuration() {
         assertTrue(
             "缩略图那一行必须走 rememberEffectiveDurationMs（否则 MediaStore 没写时长的行永远没有角标）",
-            stripComments(tab).contains("val durationMs = rememberEffectiveDurationMs(video)"),
+            stripComments(tab).hasSnippet("val durationMs = rememberEffectiveDurationMs(video)"),
         )
         assertTrue(
             "角标与进度条都要用兜底后的值，不许各读各的",
-            stripComments(tab).contains("DisplayFormat.duration(durationMs)") &&
-                stripComments(tab).contains("thumbnailProgressFraction(progressMs, durationMs)"),
+            stripComments(tab).hasSnippet("DisplayFormat.duration(durationMs)") &&
+                stripComments(tab).hasSnippet("thumbnailProgressFraction(progressMs, durationMs)"),
         )
     }
 
@@ -54,17 +55,17 @@ class DurationBackfillTest {
         )
         assertTrue(
             "详情面板必须走 rememberEffectiveDurationMs（否则点开还是「—」）",
-            sheet.contains("val durationMs = rememberEffectiveDurationMs(video)"),
+            sheet.hasSnippet("val durationMs = rememberEffectiveDurationMs(video)"),
         )
         assertTrue(
             "文件段与平均码率都要吃兜底值",
-            sheet.contains("libraryVideoFileRows(video, durationMs)") &&
-                sheet.contains("averageBitrateText(video, durationMs)"),
+            sheet.hasSnippet("libraryVideoFileRows(video, durationMs)") &&
+                sheet.hasSnippet("averageBitrateText(video, durationMs)"),
         )
         assertTrue(
             "不许再退回只用 video.durationMs 的旧调用",
-            !sheet.contains("libraryVideoFileRows(video)") &&
-                !sheet.contains("averageBitrateText(video)"),
+            !sheet.hasSnippet("libraryVideoFileRows(video)") &&
+                !sheet.hasSnippet("averageBitrateText(video)"),
         )
         // 行为侧：喂一个兜底值就得显示出来（防止把参数接了却仍读 video.durationMs）
         val video = LibraryVideo(

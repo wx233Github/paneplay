@@ -3,6 +3,7 @@ package com.paneplay.feature.compare
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 面板「时间对齐」卡各路偏移行的门（源码级）。
@@ -34,7 +35,7 @@ class OffsetIndicatorTest {
             "面板各路偏移行必须显示偏移值：`‹`/`›` 改的就是它，不显示用户只能靠画面猜，" +
                 "而 10ms 的差肉眼分不出（= 真机报的「按了没有反馈」）。" +
                 "规格见 docs/rules-ui.md「控制面板」条：值 + ‹ › + 铅笔",
-            body.contains("formatOffset(offset)"),
+            body.hasSnippet("formatOffset(offset)"),
         )
         val valueAt = body.indexOf("formatOffset(offset)")
         val leftAt = body.indexOf("\"提前 10ms\"")
@@ -54,11 +55,11 @@ class OffsetIndicatorTest {
     fun offsetValueFormatIsSigned() {
         val fn = panel.substringAfter("private fun formatOffset(offsetMs: Long): String")
             .substringBefore("\n\n")
-        assertTrue("0ms 中性态必须存在（偏移为 0 显示 0ms）", fn.contains("\"0ms\""))
-        assertTrue("正偏移必须显式带 +（延后）", fn.contains("\"+${'$'}{offsetMs}ms\""))
+        assertTrue("0ms 中性态必须存在（偏移为 0 显示 0ms）", fn.hasSnippet("\"0ms\""))
+        assertTrue("正偏移必须显式带 +（延后）", fn.hasSnippet("\"+${'$'}{offsetMs}ms\""))
         assertTrue(
             "负偏移用 U+2212 而非 ASCII '-'：等宽字体下与 + 等宽，数字变化时不左右跳",
-            fn.contains("\\u2212${'$'}{-offsetMs}ms"),
+            fn.hasSnippet("\\u2212${'$'}{-offsetMs}ms"),
         )
     }
 
@@ -74,12 +75,12 @@ class OffsetIndicatorTest {
             "面板偏移入口必须接 applyOffsetInteractive（登记 + 立即重定位该路），" +
                 "不能接只登记的 updateOffset——单次 ±10ms 落在 correctDrift 的 120ms 死区内，" +
                 "表现就是「按了没有反馈」",
-            activity.contains("onOffsetChange = ::applyOffsetInteractive"),
+            activity.hasSnippet("onOffsetChange = ::applyOffsetInteractive"),
         )
         assertTrue(
             "applyOffsetInteractive 必须调到 coordinator.applyOffset（不是只 setOffset）",
             activity.substringAfter("private fun applyOffsetInteractive")
-                .substringBefore("\n    }").contains("coordinator.applyOffset("),
+                .substringBefore("\n    }").hasSnippet("coordinator.applyOffset("),
         )
     }
 }

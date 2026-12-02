@@ -3,6 +3,7 @@ package com.paneplay.feature.compare
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 手势覆盖门（源码级）：**裁剪/整帧路径必须复用逐路那份单指拖动手势**。
@@ -23,15 +24,15 @@ class DetachedGestureCoverageTest {
         val surface = cds.substringAfter("private fun CroppedComparisonSurface(")
         assertTrue(
             "裁剪/整帧的每格必须挂上共用的拖动块 paneDragGestures（否则音量/亮度/进退在这一档失效）",
-            surface.contains("paneDragGestures("),
+            surface.hasSnippet("paneDragGestures("),
         )
         assertTrue(
             "裁剪/整帧不得自己再写一份 drag 检测器（同一手势只允许一份实现，否则改一处漏一处）",
-            !surface.contains("detectDragGestures("),
+            !surface.hasSnippet("detectDragGestures("),
         )
         assertTrue(
             "拖动块必须拿到真实的 gestures（传一份空设置等于开关全部失效）",
-            surface.contains("gestures = gestures,"),
+            surface.hasSnippet("gestures = gestures,"),
         )
     }
 }

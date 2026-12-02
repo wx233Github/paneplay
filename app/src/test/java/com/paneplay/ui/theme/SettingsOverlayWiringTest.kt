@@ -4,6 +4,7 @@ import com.paneplay.stripWholeLineComments
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 设置页承接层的形状门（源码级）。
@@ -72,7 +73,7 @@ class SettingsOverlayWiringTest {
         assertTrue(
             "beginEntryAnimation 必须自己持有把进度动画回 0 的 ValueAnimator" +
                 "（只有「置起点」而没有它 = 页面永久停在屏外）",
-            entryBody.contains("ValueAnimator.ofFloat(1f, 0f)"),
+            entryBody.hasSnippet("ValueAnimator.ofFloat(1f, 0f)"),
         )
         assertTrue(
             "beginEntryAnimation 的动画必须用 addUpdateListener 写 entryProgress",
@@ -80,7 +81,7 @@ class SettingsOverlayWiringTest {
         )
         assertTrue(
             "进入动画的 start / end 两条读数必须成对在同一处（只有 start = 又回到了那场回归）",
-            entryBody.contains("flip: enter start") && entryBody.contains("flip: enter end"),
+            entryBody.hasSnippet("flip: enter start") && entryBody.hasSnippet("flip: enter end"),
         )
         // 通用规则：**每一处**「把进入进度置到起点」都必须与 ValueAnimator 在同一个成员体内。
         // 这条能抓住「起点在此、动画在别处」的任何再犯（无论叫不叫 beginEntryAnimation）。
@@ -91,7 +92,7 @@ class SettingsOverlayWiringTest {
             assertTrue(
                 "置起点 entryProgress = 1f 的那个成员里必须有 ValueAnimator" +
                     "（否则没人把它动画回 0，页面停在屏外）",
-                owner.contains("ValueAnimator"),
+                owner.hasSnippet("ValueAnimator"),
             )
         }
         assertTrue(
@@ -154,7 +155,7 @@ class SettingsOverlayWiringTest {
         val warmBody = memberBody(src, "warmUriQueries")
         assertTrue(
             "warmUriQueries 必须同时预热 displayNameFor 与 resolverMimeFor（只预热一个 = 剩一次主线程 binder 往返）",
-            warmBody.contains("displayNameFor(uri)") && warmBody.contains("resolverMimeFor(uri)"),
+            warmBody.hasSnippet("displayNameFor(uri)") && warmBody.hasSnippet("resolverMimeFor(uri)"),
         )
         assertTrue(
             "displayNameFor 必须有缓存（否则每路一次 binder 查询照旧）",
@@ -169,12 +170,12 @@ class SettingsOverlayWiringTest {
         val mediaBody = memberBody(src, "mediaItemFor")
         assertTrue(
             "mediaItemFor 不得直拨 contentResolver.getType（必须走 resolverMimeFor 缓存）",
-            !mediaBody.contains("contentResolver.getType"),
+            !mediaBody.hasSnippet("contentResolver.getType"),
         )
         val isVideoBody = memberBody(src, "isVideoUri")
         assertTrue(
             "isVideoUri 不得直拨 contentResolver.getType（必须走 resolverMimeFor 缓存）",
-            !isVideoBody.contains("contentResolver.getType"),
+            !isVideoBody.hasSnippet("contentResolver.getType"),
         )
         // 缓存必须线程安全：预热在 IO 线程写、主线程读。普通 HashMap 并发扩容会 rehash 成环。
         assertTrue(
@@ -195,7 +196,7 @@ class SettingsOverlayWiringTest {
         assertTrue(
             "computeBitrateAtReady 里的 openFileDescriptor 必须被 withContext(IO) 包住" +
                 "（本函数由 READY 回调调用，恒在主线程）",
-            bitrateBody.contains("withContext") && bitrateBody.contains("openFileDescriptor"),
+            bitrateBody.hasSnippet("withContext") && bitrateBody.hasSnippet("openFileDescriptor"),
         )
         assertTrue(
             "在飞标记必须独立于数据字段（不得往 liveBitrateBps 塞 -1 哨兵）",
@@ -206,15 +207,15 @@ class SettingsOverlayWiringTest {
     @Test
     fun overlayCloseGoesThroughCloseSettings() {
         val src = main
-        assertTrue("打开设置必须走 openSettings()（它负责暂停与记忆播放意图）", src.contains("onOpenSettings = ::openSettings"))
+        assertTrue("打开设置必须走 openSettings()（它负责暂停与记忆播放意图）", src.hasSnippet("onOpenSettings = ::openSettings"))
         assertTrue(
             "任何入口都不得绕开 closeSettings 直接关门（会跳过恢复播放与范围页收起）",
-            !src.contains("onDismiss = { settingsOpen = false }"),
+            !src.hasSnippet("onDismiss = { settingsOpen = false }"),
         )
-        assertTrue("关闭必须集中在一处（closeSettings）", src.contains("private fun closeSettings()"))
+        assertTrue("关闭必须集中在一处（closeSettings）", src.hasSnippet("private fun closeSettings()"))
         assertTrue(
             "关设置必须连带收起范围页（少这一句 = 点底栏其它项时界面不变）",
-            src.substring(src.indexOf("private fun closeSettings()")).contains("folderScopeSheet = null"),
+            src.substring(src.indexOf("private fun closeSettings()")).hasSnippet("folderScopeSheet = null"),
         )
     }
 
@@ -295,12 +296,12 @@ class SettingsOverlayWiringTest {
         assertTrue(
             "二级页要作为容器的前景层叠在首页之上（`PredictivePageBackHost` 的 content），" +
                 "顶栏随整页动（变换不许只挂在内容列上）",
-            src.contains("PredictivePageBackHost(") && src.contains("content = { closeAnimated ->") &&
+            src.hasSnippet("PredictivePageBackHost(") && src.hasSnippet("content = { closeAnimated ->") &&
                 Regex("currentGroup\\?\\.let").containsMatchIn(src),
         )
         assertTrue(
             "二级页的 ← 必须用宿主给的 closeAnimated（播完滑出再关，直接置空会丢掉离场动画）",
-            src.contains("onIconClick = closeAnimated"),
+            src.hasSnippet("onIconClick = closeAnimated"),
         )
     }
 
@@ -328,7 +329,7 @@ class SettingsOverlayWiringTest {
                 assertTrue(
                     "$name 的圆角必须传设备圆角：${
                     m.value}",
-                    m.value.contains(","),
+                    m.value.hasSnippet(","),
                 )
             }
             // ② 每个离场页都要有底层 scrim。**必须计数**：只判「字符串出现过」时，
@@ -391,7 +392,7 @@ class SettingsOverlayWiringTest {
             val src = File(path).readText()
             assertTrue(
                 "$path 不得自己写 PathInterpolator（曲线只能来自 PredictiveBackMotion）",
-                !src.contains("PathInterpolator(0.05f") && !src.contains("PathInterpolator(0.2f"),
+                !src.hasSnippet("PathInterpolator(0.05f") && !src.hasSnippet("PathInterpolator(0.2f"),
             )
         }
     }
@@ -411,7 +412,7 @@ class SettingsOverlayWiringTest {
                 .joinToString("\n")
             assertTrue(
                 "$path 的新手势起跳必须用 interruptStart 取当前实际位移（不能用 0f 硬清）",
-                src.contains("interruptStart("),
+                src.hasSnippet("interruptStart("),
             )
             // 反例：把 collector 的原始 progress 直接写进状态（不经 applyGestureProgress 映射）
             // 会在打断场景下把页面拽回 identity。
@@ -433,10 +434,10 @@ class SettingsOverlayWiringTest {
         val src = File("src/main/java/com/paneplay/navigation/PredictivePageBackHost.kt").readText()
         assertTrue(
             "底页（首页层）必须挂自己的补位变换，不能只让子页动",
-            src.contains("translationX = PredictiveBackMotion.backgroundShiftPx"),
+            src.hasSnippet("translationX = PredictiveBackMotion.backgroundShiftPx"),
         )
-        assertTrue("前景（子页）要用 foregroundShiftPx", src.contains("foregroundShiftPx"))
-        assertTrue("底页要用 backgroundShiftPx", src.contains("backgroundShiftPx"))
+        assertTrue("前景（子页）要用 foregroundShiftPx", src.hasSnippet("foregroundShiftPx"))
+        assertTrue("底页要用 backgroundShiftPx", src.hasSnippet("backgroundShiftPx"))
     }
 
     /**
@@ -466,11 +467,11 @@ class SettingsOverlayWiringTest {
         val src = File("src/main/java/com/paneplay/navigation/PredictivePageBackHost.kt").readText()
         assertTrue(
             "宿主必须取设备真实圆角（漏传会落回 32dp 常量，与工作区不一致）",
-            src.contains("rememberDeviceCornerRadiusDp()"),
+            src.hasSnippet("rememberDeviceCornerRadiusDp()"),
         )
         assertTrue(
             "圆角必须把它传进 foregroundCornerRadiusDp",
-            src.contains("foregroundCornerRadiusDp(p, deviceCornerDp)"),
+            src.hasSnippet("foregroundCornerRadiusDp(p, deviceCornerDp)"),
         )
     }
 
@@ -489,11 +490,11 @@ class SettingsOverlayWiringTest {
         val i = host.indexOf("private fun settle(")
         assertTrue("找不到宿主的 settle 补间", i > 0)
         val body = host.substring(i, host.indexOf("private val Float.dp", i).let { if (it > 0) it else host.length })
-        assertTrue("续跑新补间前必须递增代际号", body.contains("state.generation++"))
-        assertTrue("必须 cancel 上一发", body.contains("state.animator?.cancel()"))
+        assertTrue("续跑新补间前必须递增代际号", body.hasSnippet("state.generation++"))
+        assertTrue("必须 cancel 上一发", body.hasSnippet("state.animator?.cancel()"))
         val guards = Regex("generation != state.generation").findAll(body).count()
         assertTrue("update 监听与结束回调都必须守卫代际号（实际 $guards 处）", guards >= 2)
-        assertTrue("取消时必须把提交中标记清掉（否则新手势被永久吞）", body.contains("state.commitAnimating = false"))
+        assertTrue("取消时必须把提交中标记清掉（否则新手势被永久吞）", body.hasSnippet("state.commitAnimating = false"))
         val endBody = body.substring(body.indexOf("override fun onAnimationEnd"))
         assertTrue(
             "结束回调必须先清标记再判代际（顺序反了会永久为真）",
@@ -515,12 +516,12 @@ class SettingsOverlayWiringTest {
         val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
         val dlg = File("src/main/java/com/paneplay/ui/theme/SettingsDialog.kt").readText()
         // 页面级：捕获出发地、落地复核
-        assertTrue("页面级提交必须在落地复核 appDestination", main.contains("if (appDestination == departure) performBack()"))
-        assertTrue("页面级提交必须捕获出发地", main.contains("val departure = appDestination"))
+        assertTrue("页面级提交必须在落地复核 appDestination", main.hasSnippet("if (appDestination == departure) performBack()"))
+        assertTrue("页面级提交必须捕获出发地", main.hasSnippet("val departure = appDestination"))
         // 设置页**不再有**提交补间：改成底栏目的地后它不再飞出去（上面两条是页面级）。
         // 子页/全部会话/范围页：落地复核在宿主里（stillActive = 提交期间用户是否已经离开这一页）
         val host = File("src/main/java/com/paneplay/navigation/PredictivePageBackHost.kt").readText()
-        assertTrue("宿主提交必须在落地复核当前页仍在场", host.contains("if (stillActive) currentDismiss()"))
+        assertTrue("宿主提交必须在落地复核当前页仍在场", host.hasSnippet("if (stillActive) currentDismiss()"))
     }
 
     /**
@@ -538,9 +539,9 @@ class SettingsOverlayWiringTest {
         val body = raw.lines().filterNot { it.trimStart().startsWith("//") }.joinToString("\n")
         assertTrue(
             "onDone 不得被 target>=1f 条件包住（进入动画 target=0 会永不回调）",
-            !body.contains("if (target >= 1f) onDone()"),
+            !body.hasSnippet("if (target >= 1f) onDone()"),
         )
-        assertTrue("settle 必须调 onDone", body.contains("onDone()"))
+        assertTrue("settle 必须调 onDone", body.hasSnippet("onDone()"))
         // 判据是「进场调用传了 entering = true，且落地回调里清了 state.entering」——
         // 不钉整行字符串（换行/尾逗号随格式化浮动，钉死会让门在纯格式改动上误红）。
         assertTrue(
@@ -579,8 +580,8 @@ class SettingsOverlayWiringTest {
                 .filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
                 .filterNot { Regex("private var \\w*CommitAnimating").containsMatchIn(it) }
                 .joinToString("\n")
-            assertTrue("$name 必须用 interruptStart 取打断起点", src.contains("interruptStart("))
-            assertTrue("$name 必须用 applyGestureProgress 映射手势", src.contains("applyGestureProgress("))
+            assertTrue("$name 必须用 interruptStart 取打断起点", src.hasSnippet("interruptStart("))
+            assertTrue("$name 必须用 applyGestureProgress 映射手势", src.hasSnippet("applyGestureProgress("))
 
             // ②a 提交中标记：每个标记都必须有「清零」出现（只声明不清 = 永久为真）。
             // 宿主把它收进了 state（`PredictivePageBackHostState.commitAnimating`），判据随形。
@@ -589,14 +590,14 @@ class SettingsOverlayWiringTest {
             if (name == "PredictivePageBackHost.kt") {
                 assertTrue(
                     "宿主的提交中标记必须被清零（否则提交期间的手势会被永久吞掉）",
-                    src.contains("state.commitAnimating = false"),
+                    src.hasSnippet("state.commitAnimating = false"),
                 )
             } else {
                 assertTrue("$name 应至少声明一个 *CommitAnimating 标记", flags.isNotEmpty())
                 flags.forEach { flag ->
                     assertTrue(
                         "$name 的 $flag 必须被清零（否则提交期间的手势会被永久吞掉）",
-                        src.contains("$flag = false"),
+                        src.hasSnippet("$flag = false"),
                     )
                 }
             }
@@ -628,21 +629,21 @@ class SettingsOverlayWiringTest {
             val end = starts.getOrNull(idx + 1) ?: src.length
             val body = src.substring(start, end)
             // 入场动画（1f→0f）不参与返回预测，不要求取消处理
-            if (body.contains("ofFloat(1f, 0f)")) return@forEachIndexed
+            if (body.hasSnippet("ofFloat(1f, 0f)")) return@forEachIndexed
             // 滑回段（`ofFloat(from, target)`，target < from）是**唯一**允许取消时不清零的：
             // 它只会被「新手势接管」取消，而接管方会先读当前值再从那里续上（打断语义）。
             // 清零反而会造成一次可见回弹。其余补间（提交段/设置页/子页）取消必须清零。
-            val isSlideBack = body.contains("ValueAnimator.ofFloat(from, target)")
+            val isSlideBack = body.hasSnippet("ValueAnimator.ofFloat(from, target)")
             if (isSlideBack) {
                 assertTrue(
                     "第 ${idx + 1} 个是滑回段：取消时必须**保持**当前值（清零会造成回弹）",
-                    body.substring(body.indexOf("if (cancelled)")).contains("return"),
+                    body.substring(body.indexOf("if (cancelled)")).hasSnippet("return"),
                 )
                 return@forEachIndexed
             }
             assertTrue(
                 "第 ${idx + 1} 个补间缺 onAnimationCancel —— 「被新手势接管」这一路会留下残留状态",
-                body.contains("onAnimationCancel"),
+                body.hasSnippet("onAnimationCancel"),
             )
             val ci = body.indexOf("if (cancelled)")
             assertTrue("第 ${idx + 1} 个补间的取消分支必须判 cancelled 标记", ci > 0)
@@ -685,12 +686,12 @@ class SettingsOverlayWiringTest {
         // 起播位置必须用恢复参数（而不是恒用当前 logicalPositionMs）
         assertTrue(
             "setMediaItem 的起播位置必须取自恢复参数",
-            loadFn.substring(setMedia, setMedia + 400).contains("restoreLogicalPos"),
+            loadFn.substring(setMedia, setMedia + 400).hasSnippet("restoreLogicalPos"),
         )
         // restoreSession 必须真的把参数传进去
         val restoreFn = src.substring(src.indexOf("private fun restoreSession("))
-        assertTrue("restoreSession 必须构造并传入 RestoreStart", restoreFn.contains("RestoreStart("))
-        assertTrue("restoreSession 必须把 restore 参数传给 loadVideos", restoreFn.contains("restore = restoreStart"))
+        assertTrue("restoreSession 必须构造并传入 RestoreStart", restoreFn.hasSnippet("RestoreStart("))
+        assertTrue("restoreSession 必须把 restore 参数传给 loadVideos", restoreFn.hasSnippet("restore = restoreStart"))
     }
 
     @Test
@@ -707,10 +708,10 @@ class SettingsOverlayWiringTest {
         val cancelIdx = commit.indexOf("if (cancelled) {")
         assertTrue("settlePredictiveBack 必须有取消分支", cancelIdx > 0)
         val cancelBody = commit.substring(cancelIdx, minOf(commit.length, cancelIdx + 900))
-        assertTrue("取消分支必须清 fling", cancelBody.contains("predictiveFling.floatValue = 0f"))
+        assertTrue("取消分支必须清 fling", cancelBody.hasSnippet("predictiveFling.floatValue = 0f"))
         assertTrue(
             "取消分支必须**同时**清进度（只清 fling 会让 scrim 黑罩留在页面上）",
-            cancelBody.contains("setPredictiveProgress(0f)"),
+            cancelBody.hasSnippet("setPredictiveProgress(0f)"),
         )
     }
 
@@ -719,7 +720,7 @@ class SettingsOverlayWiringTest {
         val full = File("src/main/java/com/paneplay/feature/compare/CompareScreen.kt").readText()
         val src = full.lines().filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
             .joinToString("\n")
-        assertTrue("组合期必须读布尔量 entryActive", src.contains("entryActive"))
+        assertTrue("组合期必须读布尔量 entryActive", src.hasSnippet("entryActive"))
         // 只判 **flipActive 那一句**：`entryProgress.value` 出现在 graphicsLayer{} 里是**正确**的
         // （绘制期读，不触发重组）。第一版门判「全文不得出现」→ 对自己的正解报警（实测踩过）。
         // 表达式跨三行（`predictiveFlipOn ||` / `(page == …)` / `entryActive`），
@@ -731,7 +732,7 @@ class SettingsOverlayWiringTest {
         assertTrue("应能找到 flipActive 定义", flipActive.isNotEmpty())
         assertTrue(
             "flipActive（组合期）不得读 entryProgress.value —— 会让动画每帧重组整页。实际：$flipActive",
-            !flipActive.contains("entryProgress.value"),
+            !flipActive.hasSnippet("entryProgress.value"),
         )
     }
 

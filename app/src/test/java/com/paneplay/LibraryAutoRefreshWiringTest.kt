@@ -3,6 +3,7 @@ package com.paneplay
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import com.paneplay.hasSnippet
 
 /**
  * 媒体库自动更新的接线门：只证明「观察者注册了、变更会触发重查、销毁会反注册」。
@@ -25,23 +26,23 @@ class LibraryAutoRefreshWiringTest {
     fun libraryWatchesMediaStoreAndRefreshes() {
         assertTrue(
             "必须注册 MediaStore 内容观察者，才能自动发现新增视频",
-            watcher.contains("registerContentObserver(") &&
-                watcher.contains("MediaStore.Files.getContentUri("),
+            watcher.hasSnippet("registerContentObserver(") &&
+                watcher.hasSnippet("MediaStore.Files.getContentUri("),
         )
         val code = read("MainActivity.kt")
         assertTrue(
             "MainActivity 要用这个观察者并启动它",
-            code.contains("MediaStoreChangeWatcher(") && code.contains(".also { it.start() }"),
+            code.hasSnippet("MediaStoreChangeWatcher(") && code.hasSnippet(".also { it.start() }"),
         )
         assertTrue(
             "显示内容变更后必须触发媒体库刷新（快路径）",
-            code.contains("refreshLibrary(showIndicator = false, deepScan = false)"),
+            code.hasSnippet("refreshLibrary(showIndicator = false, deepScan = false)"),
         )
         assertTrue(
             "观察者必须有反注册（stop），Activity 销毁时调用，避免泄漏",
-            watcher.contains("unregisterContentObserver("),
+            watcher.hasSnippet("unregisterContentObserver("),
         )
-        assertTrue("Activity 销毁时必须停掉观察者", code.contains("mediaWatcher?.stop()"))
+        assertTrue("Activity 销毁时必须停掉观察者", code.hasSnippet("mediaWatcher?.stop()"))
     }
 
     @Test
@@ -49,11 +50,11 @@ class LibraryAutoRefreshWiringTest {
         val code = read("MainActivity.kt")
         assertTrue(
             "自动刷新必须走 MediaStore 快路径（传 deepScan = false 跳过文件系统全量扫描），否则外部增删要等好几秒",
-            code.contains("refreshLibrary(showIndicator = false, deepScan = false)"),
+            code.hasSnippet("refreshLibrary(showIndicator = false, deepScan = false)"),
         )
         assertTrue(
             "去抖要足够短（250ms），否则反应比 Only Player 慢",
-            watcher.contains("windowMs: Long = 250L") && watcher.contains("postDelayed(fire, windowMs)"),
+            watcher.hasSnippet("windowMs: Long = 250L") && watcher.hasSnippet("postDelayed(fire, windowMs)"),
         )
     }
 
@@ -61,16 +62,16 @@ class LibraryAutoRefreshWiringTest {
     fun autoRefreshSyncsOnlyChangedIds() {
         assertTrue(
             "观察者要把变更 URI 的 _ID 收集起来（ids），并按标记区分「说不清哪条 → 整表重查」",
-            watcher.contains("lastPathSegment") &&
-                watcher.contains("ids.add(") &&
-                watcher.contains("full = true"),
+            watcher.hasSnippet("lastPathSegment") &&
+                watcher.hasSnippet("ids.add(") &&
+                watcher.hasSnippet("full = true"),
         )
         val code = read("MainActivity.kt")
         assertTrue(
             "增量重查必须走 queryByIds + refreshLibraryIncremental（对齐 only_player 的 syncMediaStoreItem）",
-            code.contains("VideoLibraryQuery.queryByIds(") &&
-                code.contains("refreshLibraryIncremental(") &&
-                code.contains("planLibraryRefresh("),
+            code.hasSnippet("VideoLibraryQuery.queryByIds(") &&
+                code.hasSnippet("refreshLibraryIncremental(") &&
+                code.hasSnippet("planLibraryRefresh("),
         )
     }
 }

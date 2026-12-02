@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.paneplay.hasSnippet
 
 /**
  * 行内撤销占位条的**几何**门（真像素读数，不是源码扫描）。
@@ -185,8 +186,8 @@ class UndoPlaceholderLayoutTest {
         assertTrue(
             "槽位 48dp 与条体 32dp 只能来自同名常量（本门与几何门共用一份）：散落 raw 值后，" +
                 "改一处不会影响另一处，占位期就又会跳位",
-            src.contains("internal val UndoPlaceholderSlotHeight = 48.dp") &&
-                src.contains("internal val UndoPlaceholderBarHeight = 32.dp"),
+            src.hasSnippet("internal val UndoPlaceholderSlotHeight = 48.dp") &&
+                src.hasSnippet("internal val UndoPlaceholderBarHeight = 32.dp"),
         )
     }
 }

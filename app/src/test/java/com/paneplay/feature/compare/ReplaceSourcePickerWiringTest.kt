@@ -4,6 +4,7 @@ import com.paneplay.stripComments
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 「更换该路视频」入口的接线门（源码扫描）。
@@ -35,23 +36,23 @@ class ReplaceSourcePickerWiringTest {
     fun replaceEntryOpensLibrarySheetInsteadOfSystemPickerDirectly() {
         assertTrue(
             "更换入口应先设置 replacePickerIndex 弹面板",
-            mainActivity.contains("if (idx in selectedUris.indices) replacePickerIndex = idx"),
+            mainActivity.hasSnippet("if (idx in selectedUris.indices) replacePickerIndex = idx"),
         )
         assertTrue(
             "MainActivity 应渲染 ReplaceSourceSheet",
-            mainActivity.contains("ReplaceSourceSheet("),
+            mainActivity.hasSnippet("ReplaceSourceSheet("),
         )
         assertTrue(
             "replacePickerIndex 需是 state，变更才能触发重组",
-            mainActivity.contains("replacePickerIndex by mutableStateOf<Int?>(null)"),
+            mainActivity.hasSnippet("replacePickerIndex by mutableStateOf<Int?>(null)"),
         )
     }
 
     @Test
     fun sheetHasFileManagerEntryAndLibraryList() {
-        assertTrue(sheet.contains("onOpenFileManager"))
-        assertTrue(sheet.contains("从文件管理器选择"))
-        assertTrue("列表用视频库缩略图", sheet.contains("LibraryVideoThumbnail("))
+        assertTrue(sheet.hasSnippet("onOpenFileManager"))
+        assertTrue(sheet.hasSnippet("从文件管理器选择"))
+        assertTrue("列表用视频库缩略图", sheet.hasSnippet("LibraryVideoThumbnail("))
     }
 
     /**
@@ -61,18 +62,18 @@ class ReplaceSourcePickerWiringTest {
     @Test
     fun tierIsFixedToAdvancedWithoutSetting() {
         // 用户 2026-11-22：移除媒体库里的「更换视频面板」设置项，默认固定为「更进一步」。
-        assertTrue("设置页不再出现「更换视频面板」选择行", !settingsDialog.contains("更换视频面板"))
-        assertTrue("宿主固定为 ADVANCED", mainActivity.contains("mutableStateOf(ReplaceSourceTier.ADVANCED)"))
-        assertTrue("档位枚举仍有 ADVANCED", tierEnum.contains("ADVANCED"))
-        assertTrue("宿主把档位传给面板", mainActivity.contains("tier = replaceSourceTierState"))
-        assertTrue("文件名清洗", sheet.contains("cleanDisplayName("))
-        assertTrue("已占用标注", sheet.contains("已用于第"))
-        assertTrue("分辨率（中等档起）", sheet.contains("resolutionLabel("))
-        assertTrue("更进一步档：行尾＋加空槽", sheet.contains("onAddToEmptySlot"))
-        assertTrue("排序为下拉而非整行 chip", sheet.contains("AppDropdownMenu(") && sheet.contains("Icons.Default.Sort"))
-        assertTrue("筛选 chip 横向可滚动，避免挤压排序", sheet.contains("horizontalScroll(rememberScrollState())"))
-        assertTrue("更进一步档：行尾＋添加到空槽", sheet.contains("添加到空槽") && sheet.contains("onAddToEmptySlot"))
-        assertTrue("宿主提供「加到空槽」并复用既有落槽逻辑", mainActivity.contains("fun addVideoToEmptySlot(uri: Uri)") && mainActivity.contains("onAddToEmptySlot = if ("))
+        assertTrue("设置页不再出现「更换视频面板」选择行", !settingsDialog.hasSnippet("更换视频面板"))
+        assertTrue("宿主固定为 ADVANCED", mainActivity.hasSnippet("mutableStateOf(ReplaceSourceTier.ADVANCED)"))
+        assertTrue("档位枚举仍有 ADVANCED", tierEnum.hasSnippet("ADVANCED"))
+        assertTrue("宿主把档位传给面板", mainActivity.hasSnippet("tier = replaceSourceTierState"))
+        assertTrue("文件名清洗", sheet.hasSnippet("cleanDisplayName("))
+        assertTrue("已占用标注", sheet.hasSnippet("已用于第"))
+        assertTrue("分辨率（中等档起）", sheet.hasSnippet("resolutionLabel("))
+        assertTrue("更进一步档：行尾＋加空槽", sheet.hasSnippet("onAddToEmptySlot"))
+        assertTrue("排序为下拉而非整行 chip", sheet.hasSnippet("AppDropdownMenu(") && sheet.hasSnippet("Icons.Default.Sort"))
+        assertTrue("筛选 chip 横向可滚动，避免挤压排序", sheet.hasSnippet("horizontalScroll(rememberScrollState())"))
+        assertTrue("更进一步档：行尾＋添加到空槽", sheet.hasSnippet("添加到空槽") && sheet.hasSnippet("onAddToEmptySlot"))
+        assertTrue("宿主提供「加到空槽」并复用既有落槽逻辑", mainActivity.hasSnippet("fun addVideoToEmptySlot(uri: Uri)") && mainActivity.hasSnippet("onAddToEmptySlot = if ("))
     }
 
     /**
@@ -81,22 +82,22 @@ class ReplaceSourcePickerWiringTest {
      */
     @Test
     fun schemeCUsesSelectionAndBottomActionBar() {
-        assertTrue("筛选选项含「收藏」", sheet.contains("收藏"))
-        assertTrue("收藏筛选按 favoriteKeyOf 判定", sheet.contains("favoriteKeyOf("))
-        assertTrue("排序有方向切换", sheet.contains("directionLabel(") && sheet.contains("A→Z"))
+        assertTrue("筛选选项含「收藏」", sheet.hasSnippet("收藏"))
+        assertTrue("收藏筛选按 favoriteKeyOf 判定", sheet.hasSnippet("favoriteKeyOf("))
+        assertTrue("排序有方向切换", sheet.hasSnippet("directionLabel(") && sheet.hasSnippet("A→Z"))
         assertTrue(
             "点行只是选中，且再点同一行可取消选中（selected 状态 + onSelect toggle）",
-            sheet.contains("var selected by remember") &&
-                sheet.contains("onSelect = { v -> selected = if (selected?.uri == v.uri) null else v }"),
+            sheet.hasSnippet("var selected by remember") &&
+                sheet.hasSnippet("onSelect = { v -> selected = if (selected?.uri == v.uri) null else v }"),
         )
         assertTrue(
             "底部动作条只在选中时浮出（footer = footerAction）+ 两个按钮",
-            sheet.contains("footer = footerAction") && sheet.contains("FilledTonalButton(") && sheet.contains("替换到第"),
+            sheet.hasSnippet("footer = footerAction") && sheet.hasSnippet("FilledTonalButton(") && sheet.hasSnippet("替换到第"),
         )
-        assertTrue("行尾不再挂蓝色＋图标", !sheet.contains("Icons.Default.Add"))
+        assertTrue("行尾不再挂蓝色＋图标", !sheet.hasSnippet("Icons.Default.Add"))
         assertTrue(
             "宿主传路号与收藏键",
-            mainActivity.contains("slotNumber = replaceIdx + 1") && mainActivity.contains("favoriteKeys = homeFavorites"),
+            mainActivity.hasSnippet("slotNumber = replaceIdx + 1") && mainActivity.hasSnippet("favoriteKeys = homeFavorites"),
         )
     }
 
@@ -108,20 +109,20 @@ class ReplaceSourcePickerWiringTest {
      */
     @Test
     fun panelListIsVirtualizedAndSearchCollapsesIntoTopBar() {
-        assertTrue("列表用 LazyColumn 虚拟化", sheet.contains("LazyColumn("))
-        assertTrue("行用 items(...) 惰性生成", sheet.contains("items(visible"))
-        assertTrue("不再同步组合全部行", !sheet.contains(".forEach { video ->"))
-        assertTrue("搜索框在固定头部（不随列表滚走，点按不再先回顶部）", sheet.contains("header = {") && sheet.contains("TextField("))
+        assertTrue("列表用 LazyColumn 虚拟化", sheet.hasSnippet("LazyColumn("))
+        assertTrue("行用 items(...) 惰性生成", sheet.hasSnippet("items(visible"))
+        assertTrue("不再同步组合全部行", !sheet.hasSnippet(".forEach { video ->"))
+        assertTrue("搜索框在固定头部（不随列表滚走，点按不再先回顶部）", sheet.hasSnippet("header = {") && sheet.hasSnippet("TextField("))
         assertTrue(
             "搜索栏按滚动跟手收拢（FolkPatch 式：NestedScrollConnection + 比例裁剪，不是一滑就没）",
-            sheet.contains("nestedScroll(searchScrollConnection)") &&
-                sheet.contains("collapseWithSearchFraction(") &&
-                sheet.contains("searchExpandedFraction") &&
-                sheet.contains("PanelSearchScroll("),
+            sheet.hasSnippet("nestedScroll(searchScrollConnection)") &&
+                sheet.hasSnippet("collapseWithSearchFraction(") &&
+                sheet.hasSnippet("searchExpandedFraction") &&
+                sheet.hasSnippet("PanelSearchScroll("),
         )
-        assertTrue("筛选/排序同在固定头部", sheet.contains("FilterChip("))
-        assertTrue("外壳不自带纵向滚动，交给 LazyColumn", sheet.contains("scrollable = false"))
-        assertTrue("面板内容不再包 verticalScroll", !sheet.contains("verticalScroll("))
-        assertTrue("BottomPanel 按 scrollable 分支决定是否套滚动容器", bottomPanel.contains("if (scrollable) {"))
+        assertTrue("筛选/排序同在固定头部", sheet.hasSnippet("FilterChip("))
+        assertTrue("外壳不自带纵向滚动，交给 LazyColumn", sheet.hasSnippet("scrollable = false"))
+        assertTrue("面板内容不再包 verticalScroll", !sheet.hasSnippet("verticalScroll("))
+        assertTrue("BottomPanel 按 scrollable 分支决定是否套滚动容器", bottomPanel.hasSnippet("if (scrollable) {"))
     }
 }

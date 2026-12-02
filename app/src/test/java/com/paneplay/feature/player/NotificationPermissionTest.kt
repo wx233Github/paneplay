@@ -7,6 +7,7 @@ import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 后台播放通知权限：纯函数判据 + 设置页接线门。
@@ -52,16 +53,16 @@ class NotificationPermissionTest {
 
         assertTrue(
             "播放设置组里必须有「后台播放通知」这一行（否则用户没有任何地方知道要开它）",
-            body.contains("\"后台播放通知\""),
+            body.hasSnippet("\"后台播放通知\""),
         )
         assertTrue(
             "未开启时按钮要用 `enabled = !notificationsGranted` 置灰",
-            body.contains("enabled = !notificationsGranted"),
+            body.hasSnippet("enabled = !notificationsGranted"),
         )
         assertFalse(
             "不得写成未开启才画按钮（行内控件随值显隐是项目明令禁止的，盘面会随值跳）。" +
                 "本条要剥注释：解释这条禁令的注释本身会带上该写法。",
-            stripComments(body).contains("if (!notificationsGranted)"),
+            stripComments(body).hasSnippet("if (!notificationsGranted)"),
         )
     }
 
@@ -75,16 +76,16 @@ class NotificationPermissionTest {
 
         assertTrue(
             "回到前台必须重读通知权限（它只能从系统设置改，没有 onActivityResult）",
-            onResume.contains("syncNotificationPermission()"),
+            onResume.hasSnippet("syncNotificationPermission()"),
         )
         assertTrue(
             "设置页要拿到实时授权态与出口",
-            main.contains("notificationsGranted = notificationsGranted") &&
-                main.contains("onOpenNotificationSettings = ::openNotificationSettings"),
+            main.hasSnippet("notificationsGranted = notificationsGranted") &&
+                main.hasSnippet("onOpenNotificationSettings = ::openNotificationSettings"),
         )
         assertTrue(
             "出口必须真的去开系统设置页（拿不到就记日志，不能静默什么都不做）",
-            main.contains("NotificationPermission.settingsIntent(this)"),
+            main.hasSnippet("NotificationPermission.settingsIntent(this)"),
         )
     }
 }

@@ -4,6 +4,7 @@ import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 顶部标识层判定：**只开性能条时独立徽章也必须并排显示**。
@@ -112,7 +113,7 @@ class VideoOverlayPolicyResolveTest {
         val dir = "src/main/java/com/paneplay/feature/compare"
         listOf("CompareScreen.kt", "ComparisonDisplaySurface.kt").forEach { name ->
             val src = File("$dir/$name").readText()
-            assertTrue("$name 必须用 VideoOverlayPolicy.resolve() 判定标识层显隐", src.contains("VideoOverlayPolicy.resolve("))
+            assertTrue("$name 必须用 VideoOverlayPolicy.resolve() 判定标识层显隐", src.hasSnippet("VideoOverlayPolicy.resolve("))
             assertFalse(
                 "$name 不得自行拼装完整判定（showBadge && shouldShow(...)），必须走 resolve()",
                 Regex("""showBadge\s*&&\s*VideoOverlayPolicy\.shouldShow""").containsMatchIn(src),
@@ -132,8 +133,8 @@ class VideoOverlayPolicyResolveTest {
     fun overlayHorizontalInsetHasSingleSource() {
         val dir = "src/main/java/com/paneplay/feature/compare"
         val screen = File("$dir/CompareScreen.kt").readText()
-        assertTrue("必须定义 OverlayHorizontalInset", screen.contains("internal val OverlayHorizontalInset"))
-        assertTrue("标识条必须读 OverlayHorizontalInset", screen.contains("start = OverlayHorizontalInset"))
-        assertTrue("性能条必须读 OverlayHorizontalInset", screen.contains("start = OverlayHorizontalInset,"))
+        assertTrue("必须定义 OverlayHorizontalInset", screen.hasSnippet("internal val OverlayHorizontalInset"))
+        assertTrue("标识条必须读 OverlayHorizontalInset", screen.hasSnippet("start = OverlayHorizontalInset"))
+        assertTrue("性能条必须读 OverlayHorizontalInset", screen.hasSnippet("start = OverlayHorizontalInset,"))
     }
 }

@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.paneplay.hasSnippet
 
 /**
  * 视频库视图设置门。
@@ -125,7 +126,7 @@ class LibraryUiPreferencesTest {
             "旧的合并键 `library_include_hidden` 不得再出现（拆分后只应有 library_index_hidden " +
                 "与 library_ignore_nomedia）。 判据必须**剥注释**：说明「旧键已删」的那段注释" +
                 "本身就会带上这个名字。",
-            stripComments(source).contains("library_include_hidden"),
+            stripComments(source).hasSnippet("library_include_hidden"),
         )
     }
 

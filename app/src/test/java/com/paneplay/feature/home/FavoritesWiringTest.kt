@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 收藏页改版（六项）的**接线门**（源码级）。
@@ -95,7 +96,7 @@ class FavoritesWiringTest {
                 assertFalse(
                     "$file 的 $name 不许用外层 clipToBounds() 代替行自己的圆角" +
                         "（会切掉涟漪的四角、看起来像缺一角）",
-                    body.contains("clipToBounds()"),
+                    body.hasSnippet("clipToBounds()"),
                 )
             }
         }
@@ -113,16 +114,16 @@ class FavoritesWiringTest {
         val card = home.substringAfter("private fun SessionCard(", "").substringBefore("private fun SessionList(")
         assertTrue(
             "卡片本体必须关掉自带 indication（否则涟漪又压在文字上）",
-            card.contains("indication = null"),
+            card.hasSnippet("indication = null"),
         )
         assertTrue(
             "涟漪挂在缩略图上，且缩略图自己带圆角",
-            card.contains(".indication(pressInteraction, ripple())") &&
-                card.contains("clip(MaterialTheme.shapes.medium)"),
+            card.hasSnippet(".indication(pressInteraction, ripple())") &&
+                card.hasSnippet("clip(MaterialTheme.shapes.medium)"),
         )
         assertFalse(
             "不许再用 Surface(onClick) 兜整张卡（那就是「圆角啃字」的原形态）",
-            card.contains("Surface("),
+            card.hasSnippet("Surface("),
         )
     }
 
@@ -132,55 +133,55 @@ class FavoritesWiringTest {
         val branch = home.substringAfter("HomeTab.FAVORITES ->", "")
         assertTrue(
             "收藏页顶栏必须有搜索入口（用户报：收藏页没有搜索）",
-            branch.contains("Icons.Default.Search") && branch.contains("\"搜索收藏\""),
+            branch.hasSnippet("Icons.Default.Search") && branch.hasSnippet("\"搜索收藏\""),
         )
         assertTrue(
             "新建收藏夹必须挂顶栏 ＋（列表首行那张卡底色与页面只差 1.03:1，看不见边界）",
-            branch.contains("Icons.Default.Add") && branch.contains("\"新建收藏夹\""),
+            branch.hasSnippet("Icons.Default.Add") && branch.hasSnippet("\"新建收藏夹\""),
         )
         assertTrue(
             "点 ＋ 必须真的打开对话框（状态由宿主持有，收藏页只是使用者）",
-            home.contains("newFavoriteFolderOpen = true"),
+            home.hasSnippet("newFavoriteFolderOpen = true"),
         )
         assertTrue(
             "搜索态必须对收藏页也成立，否则顶栏搜索框永远打不开",
-            home.contains("searchActive && (activeTab == HomeTab.VIDEOS || activeTab == HomeTab.FAVORITES)"),
+            home.hasSnippet("searchActive && (activeTab == HomeTab.VIDEOS || activeTab == HomeTab.FAVORITES)"),
         )
         assertTrue(
             "搜索词与对话框状态必须真的传进收藏页",
-            home.contains("searchQuery = searchQuery") &&
-                home.contains("newFolderDialogOpen = newFavoriteFolderOpen") &&
-                home.contains("onNewFolderDialogOpenChange = { newFavoriteFolderOpen = it }"),
+            home.hasSnippet("searchQuery = searchQuery") &&
+                home.hasSnippet("newFolderDialogOpen = newFavoriteFolderOpen") &&
+                home.hasSnippet("onNewFolderDialogOpenChange = { newFavoriteFolderOpen = it }"),
         )
         assertFalse(
             "「新建收藏夹」不许再作为列表行出现（会与顶栏 ＋ 重复，且那张卡看不见边界）",
-            favorites.contains("NewFolderRow"),
+            favorites.hasSnippet("NewFolderRow"),
         )
     }
 
     /** 失联行：同尺寸占位框 + 「重新定位…」（置灰条件 = 媒体库里没有同名视频）。 */
     @Test
     fun lostRowsShowABadgeAndOfferRelocation() {
-        assertTrue("失联行必须用与缩略图等大的占位框（共用件）", favorites.contains("LostMediaBadge()"))
+        assertTrue("失联行必须用与缩略图等大的占位框（共用件）", favorites.hasSnippet("LostMediaBadge()"))
         assertTrue(
             "占位框尺寸必须取缩略图真源，不能写死",
-            lostBadge.contains("rememberThumbnailSize()"),
+            lostBadge.hasSnippet("rememberThumbnailSize()"),
         )
-        assertTrue("失联行菜单必须有「重新定位…」", favorites.contains("\"重新定位…\""))
+        assertTrue("失联行菜单必须有「重新定位…」", favorites.hasSnippet("\"重新定位…\""))
         assertTrue(
             "没有同名候选时重定位入口要置灰（点了也没得选）",
-            favorites.contains("enabled = onRelocate != null"),
+            favorites.hasSnippet("enabled = onRelocate != null"),
         )
         assertTrue(
             "失联副标题不再用 error 红（那颜色只留给要用户处理的错误）",
             !favorites.substringAfter("private fun FavoriteRow(").substringBefore("private fun folderSubtitle")
-                .contains("colorScheme.error"),
+                .hasSnippet("colorScheme.error"),
         )
-        assertTrue("落盘侧要有按 id 改身份的 API", store.contains("fun replaceTarget(id: Long, newKey: String, newTitle: String)"))
+        assertTrue("落盘侧要有按 id 改身份的 API", store.hasSnippet("fun replaceTarget(id: Long, newKey: String, newTitle: String)"))
         assertTrue(
             "宿主必须真调它并刷新收藏界面",
-            main.contains("favoriteStore.replaceTarget(id, newKey, newTitle)") &&
-                main.contains("onRelocate = { id, key, title -> relocateFavorite(id, key, title) }"),
+            main.hasSnippet("favoriteStore.replaceTarget(id, newKey, newTitle)") &&
+                main.hasSnippet("onRelocate = { id, key, title -> relocateFavorite(id, key, title) }"),
         )
     }
 
@@ -201,7 +202,7 @@ class FavoritesWiringTest {
         assertTrue(
             "文件夹图标必须与失联占位的影片图标同尺寸（Modifier.size(LostMediaIconSize)）：" +
                 "各自写死数字会重现「文件夹那格比旁边小一圈」",
-            badge.contains("Modifier.size(LostMediaIconSize)"),
+            badge.hasSnippet("Modifier.size(LostMediaIconSize)"),
         )
         assertFalse(
             "不许在 FolderBadge 里写死图标尺寸（28.dp / 24.dp 都是旧档）",
@@ -209,7 +210,7 @@ class FavoritesWiringTest {
         )
         assertTrue(
             "共用尺寸常量必须还在 LostMediaBadge.kt 里定义一次",
-            lostBadge.contains("internal val LostMediaIconSize = 44.dp"),
+            lostBadge.hasSnippet("internal val LostMediaIconSize = 44.dp"),
         )
     }
 
@@ -224,14 +225,14 @@ class FavoritesWiringTest {
             "历史页必须调共用件（两处：文件不在了 / 这一次取不到帧）",
             Regex("LostMediaBadge\\(\\)").findAll(history).count() == 2,
         )
-        assertTrue("收藏页也必须调共用件", favorites.contains("LostMediaBadge()"))
+        assertTrue("收藏页也必须调共用件", favorites.hasSnippet("LostMediaBadge()"))
         assertTrue(
             "图标尺寸必须是被拍板的 44dp，且用「影片」图标",
-            lostBadge.contains("internal val LostMediaIconSize = 44.dp") &&
-                lostBadge.contains("Icons.Default.Movie"),
+            lostBadge.hasSnippet("internal val LostMediaIconSize = 44.dp") &&
+                lostBadge.hasSnippet("Icons.Default.Movie"),
         )
-        assertFalse("收藏页不许再自己画星形占位", favorites.contains("Icons.Default.Star"))
-        assertFalse("历史页不许再自己画那枚铺满整块的图标", history.contains("Icons.Default.Movie"))
+        assertFalse("收藏页不许再自己画星形占位", favorites.hasSnippet("Icons.Default.Star"))
+        assertFalse("历史页不许再自己画那枚铺满整块的图标", history.hasSnippet("Icons.Default.Movie"))
     }
 
     /** 五个列表共用 16dp 竖线：行内不许再叠横向内边距。 */
@@ -239,35 +240,35 @@ class FavoritesWiringTest {
     fun allVideoListsShareTheSixteenDpBaseline() {
         assertTrue(
             "共享常量必须来自一处（否则又是各写各的）",
-            library.contains("internal val LibraryContentHorizontalPadding = 16.dp") &&
-                library.contains("start = LibraryContentHorizontalPadding"),
+            library.hasSnippet("internal val LibraryContentHorizontalPadding = 16.dp") &&
+                library.hasSnippet("start = LibraryContentHorizontalPadding"),
         )
         assertFalse(
             "收藏行不能再叠横向 12dp（16+12=28 会比顶栏标题多缩 12）",
-            favorites.contains("horizontal = 12.dp"),
+            favorites.hasSnippet("horizontal = 12.dp"),
         )
         assertFalse(
             "历史行不能再叠横向 12dp",
-            history.contains("horizontal = 12.dp"),
+            history.hasSnippet("horizontal = 12.dp"),
         )
         assertFalse(
             "全部会话行不能再叠横向 12dp",
-            home.contains("padding(horizontal = 12.dp, vertical = 10.dp)"),
+            home.hasSnippet("padding(horizontal = 12.dp, vertical = 10.dp)"),
         )
         assertTrue(
             "会话横条与列表同一份 16dp",
-            home.contains("contentPadding = PaddingValues(horizontal = LibraryContentHorizontalPadding)"),
+            home.hasSnippet("contentPadding = PaddingValues(horizontal = LibraryContentHorizontalPadding)"),
         )
     }
 
     /** 空态要能区分「搜不到」与「还没收藏」。 */
     @Test
     fun searchEmptyStateIsDistinctFromTheNoFavoritesState() {
-        assertTrue(favorites.contains("没有匹配的收藏"))
-        assertTrue(favorites.contains("还没有收藏"))
+        assertTrue(favorites.hasSnippet("没有匹配的收藏"))
+        assertTrue(favorites.hasSnippet("还没有收藏"))
         assertTrue(
             "搜索只过滤当前这一层的行（跨层搜会落到别的层，难解释）",
-            favorites.contains("allRows.filter { it.title.contains(query, ignoreCase = true) }"),
+            favorites.hasSnippet("allRows.filter { it.title.contains(query, ignoreCase = true) }"),
         )
     }
 
@@ -281,40 +282,40 @@ class FavoritesWiringTest {
     fun newFolderScrollsIntoViewAndFlashes() {
         assertTrue(
             "列表必须用外部持有的滚动状态（否则拿不到滚动句柄，无处可滚）",
-            favorites.contains("val listState = rememberLazyListState()") &&
-                favorites.contains("state = listState"),
+            favorites.hasSnippet("val listState = rememberLazyListState()") &&
+                favorites.hasSnippet("state = listState"),
         )
         assertTrue(
             "新建接口必须回传新夹 id（假定「新夹永远在第一条」的话，一旦该层还有更新的夹子就滚错行）",
-            favorites.contains("val onAddFolder: (title: String, parentId: Long?) -> Long") &&
-                favorites.contains("createdFolderId = callbacks.onAddFolder(title, levelId)"),
+            favorites.hasSnippet("val onAddFolder: (title: String, parentId: Long?) -> Long") &&
+                favorites.hasSnippet("createdFolderId = callbacks.onAddFolder(title, levelId)"),
         )
         assertTrue(
             "按 id 找它在当前层的**真实下标**，滚到那一条（与视频库同一套定位口径）",
-            favorites.contains("val targetId = createdFolderId ?: return@LaunchedEffect") &&
-                favorites.contains("val index = rows.indexOfFirst { it.id == targetId }") &&
-                favorites.contains("listState.animateScrollToItem(index, scrollOffset = 0)"),
+            favorites.hasSnippet("val targetId = createdFolderId ?: return@LaunchedEffect") &&
+                favorites.hasSnippet("val index = rows.indexOfFirst { it.id == targetId }") &&
+                favorites.hasSnippet("listState.animateScrollToItem(index, scrollOffset = 0)"),
         )
         assertTrue(
             "「刚建好」的高亮复用新增行那套（同一份静态着色口径），不另造一个动画",
-            favorites.contains("Modifier.newRowFlash(MaterialTheme.colorScheme.primary, flash)") &&
-                favorites.contains("{ NewRowFlashHoldProgress }") &&
-                !favorites.contains("newFolderFlash.animateTo("),
+            favorites.hasSnippet("Modifier.newRowFlash(MaterialTheme.colorScheme.primary, flash)") &&
+                favorites.hasSnippet("{ NewRowFlashHoldProgress }") &&
+                !favorites.hasSnippet("newFolderFlash.animateTo("),
         )
         assertTrue(
             "只给新建的那一行着色：整列都亮等于没定位",
-            favorites.contains("flash = if (item.id == highlightedId)"),
+            favorites.hasSnippet("flash = if (item.id == highlightedId)"),
         )
         assertTrue(
             "着色要留到用户自己滚动列表才消失（一次性闪光在真机上三次读成「没有反馈」）",
-            favorites.contains("snapshotFlow { listState.isScrollInProgress }") &&
-                favorites.contains("if (scrolling && !autoScrolling) highlightedId = null"),
+            favorites.hasSnippet("snapshotFlow { listState.isScrollInProgress }") &&
+                favorites.hasSnippet("if (scrolling && !autoScrolling) highlightedId = null"),
         )
         assertTrue(
             "只有「刚建好」才闪：删掉第一条时首行 id 也会变，必须用已消费的 token 去重" +
                 "（否则一次删除也会闪一下 —— 用户 2026-11-02 报障）",
-            favorites.contains("if (createdToken == 0 || createdToken == flashedToken) return@LaunchedEffect") &&
-                favorites.contains("flashedToken = createdToken"),
+            favorites.hasSnippet("if (createdToken == 0 || createdToken == flashedToken) return@LaunchedEffect") &&
+                favorites.hasSnippet("flashedToken = createdToken"),
         )
     }
 }

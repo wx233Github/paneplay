@@ -4,6 +4,7 @@ import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 覆盖页预测返回的**结构门**：只剩一份实现，且该实现在宿主里。
@@ -38,13 +39,13 @@ class PredictiveBackCoverageTest {
             val src = strip(path)
             assertFalse(
                 "$path 不许自己注册预测返回：手势、压暗、变换统一由 PredictivePageBackHost 承担",
-                src.contains("PredictiveBackHandler("),
+                src.hasSnippet("PredictiveBackHandler("),
             )
         }
         listOf("ui/theme/SettingsDialog.kt", "feature/home/FolderScopeSheet.kt").forEach { path ->
             assertFalse(
                 "$path 不许自己注册普通返回（预测开着/关着都被宿主接管）",
-                strip(path).contains("BackHandler("),
+                strip(path).hasSnippet("BackHandler("),
             )
         }
     }
@@ -58,13 +59,13 @@ class PredictiveBackCoverageTest {
             val src = strip(path)
             assertFalse(
                 "$path 不许再自己套预测返回变换（位移/圆角/压暗），否则又会和别的页不一样",
-                src.contains("foregroundShiftPx(") || src.contains("backgroundScrimAlpha("),
+                src.hasSnippet("foregroundShiftPx(") || src.hasSnippet("backgroundScrimAlpha("),
             )
         }
         val home = strip("feature/home/HomeScreen.kt")
         assertFalse(
             "全部会话页不许再自己挂 predictivePageBack / 全局压暗",
-            home.contains("predictivePageBack") || home.contains("OverlayBackScrim"),
+            home.hasSnippet("predictivePageBack") || home.hasSnippet("OverlayBackScrim"),
         )
     }
 
@@ -72,11 +73,11 @@ class PredictiveBackCoverageTest {
     fun everyOverlayPageGoesThroughTheHost() {
         assertTrue(
             "设置二级页必须走宿主（底页 = 设置首页）",
-            strip("ui/theme/SettingsDialog.kt").contains("PredictivePageBackHost("),
+            strip("ui/theme/SettingsDialog.kt").hasSnippet("PredictivePageBackHost("),
         )
         val home = strip("feature/home/HomeScreen.kt")
-        assertTrue("全部会话必须走宿主", home.contains("name = \"all-sessions\""))
-        assertTrue("显示范围/管理文件夹必须走宿主", home.contains("name = \"folder-scope\""))
+        assertTrue("全部会话必须走宿主", home.hasSnippet("name = \"all-sessions\""))
+        assertTrue("显示范围/管理文件夹必须走宿主", home.hasSnippet("name = \"folder-scope\""))
         assertTrue(
             "范围页必须在「全部会话」宿主之外（层级：tab → 设置 → 全部会话 → 范围页）",
             home.indexOf("name = \"folder-scope\"") < home.indexOf("name = \"all-sessions\""),
@@ -93,20 +94,20 @@ class PredictiveBackCoverageTest {
     @Test
     fun hostOwnsBackdropParallaxScrimAndForeground() {
         val host = strip("navigation/PredictivePageBackHost.kt")
-        assertTrue("底页必须补位", host.contains("backgroundShiftPx("))
-        assertTrue("底页必须压暗", host.contains("backgroundScrimAlpha("))
-        assertTrue("前景必须位移", host.contains("foregroundShiftPx("))
-        assertTrue("打断必须从当前位移续上", host.contains("interruptStart("))
-        assertTrue("手势进度必须走统一映射", host.contains("applyGestureProgress("))
+        assertTrue("底页必须补位", host.hasSnippet("backgroundShiftPx("))
+        assertTrue("底页必须压暗", host.hasSnippet("backgroundScrimAlpha("))
+        assertTrue("前景必须位移", host.hasSnippet("foregroundShiftPx("))
+        assertTrue("打断必须从当前位移续上", host.hasSnippet("interruptStart("))
+        assertTrue("手势进度必须走统一映射", host.hasSnippet("applyGestureProgress("))
         assertTrue(
             "两条返回通路必须按开关互斥（同时 enabled 会处理两次），且都只在宿主激活时登记；" +
                 "2026-11-15 起宿主只有「压层级页」一种形态（设置已是内容区目的地，不再走宿主）",
-            host.contains("enabled = active && predictiveEnabled") &&
-                host.contains("enabled = active && !predictiveEnabled") &&
-                !host.contains("consumesBack"),
+            host.hasSnippet("enabled = active && predictiveEnabled") &&
+                host.hasSnippet("enabled = active && !predictiveEnabled") &&
+                !host.hasSnippet("consumesBack"),
         )
-        assertTrue("提交期间必须吞掉新手势", host.contains("state.commitAnimating"))
-        assertTrue("顶栏 ← 必须走同一条滑出补间", host.contains("fun animateOut()"))
+        assertTrue("提交期间必须吞掉新手势", host.hasSnippet("state.commitAnimating"))
+        assertTrue("顶栏 ← 必须走同一条滑出补间", host.hasSnippet("fun animateOut()"))
         // 顺序即优先级：`OnBackPressedDispatcher` 后注册的优先，Compose 按组合顺序注册。
         // 处理器写在 backdrop/content 之前 = 嵌在底页里的那一层反排到本页之后注册 → 手势被
         // 看不见的底页吃掉（真机 2026-10-29「第一次没反应，第二次才轮到自己」）。
@@ -146,16 +147,16 @@ class PredictiveBackCoverageTest {
         // 因此这里同时钉住「宿主不再有第二形态」——`consumesBack` / `kind` 不许复活。
         assertTrue(
             "外部置空必须播完退场再收（shown/exiting + 页面过渡补间），且宿主只剩一种收法",
-            host.contains("internal var shown by mutableStateOf(false)") &&
-                host.contains("internal var exiting by mutableStateOf(false)") &&
-                host.contains("} else if (state.shown) {") &&
-                host.contains("durationMs = PredictiveBackMotion.PAGE_TRANSITION_MS") &&
-                !host.contains("consumesBack") &&
-                !host.contains("PredictivePageKind"),
+            host.hasSnippet("internal var shown by mutableStateOf(false)") &&
+                host.hasSnippet("internal var exiting by mutableStateOf(false)") &&
+                host.hasSnippet("} else if (state.shown) {") &&
+                host.hasSnippet("durationMs = PredictiveBackMotion.PAGE_TRANSITION_MS") &&
+                !host.hasSnippet("consumesBack") &&
+                !host.hasSnippet("PredictivePageKind"),
         )
         assertTrue(
             "底页补位与压暗只在**手势/提交段**生效",
-            host.contains("if (state.shown && !state.entering && !state.exiting && p > 0f)"),
+            host.hasSnippet("if (state.shown && !state.entering && !state.exiting && p > 0f)"),
         )
         // 前景只在 shown 时组合：常驻组合等于每次进首页都白建一遍列表页
         assertTrue(
@@ -164,7 +165,7 @@ class PredictiveBackCoverageTest {
         )
         assertTrue(
             "外部置空时调用方要用快照续画（否则退场画的是空白）",
-            strip("feature/home/HomeScreen.kt").contains("val scopeToRender = folderScope ?: lastFolderScope"),
+            strip("feature/home/HomeScreen.kt").hasSnippet("val scopeToRender = folderScope ?: lastFolderScope"),
         )
     }
 
@@ -173,16 +174,16 @@ class PredictiveBackCoverageTest {
         val settings = strip("ui/theme/SettingsDialog.kt")
         assertFalse(
             "设置首页不再有「关页」处理器：按返回应当直接回桌面（真机 2026-10-28）",
-            settings.contains("onCloseSettings"),
+            settings.hasSnippet("onCloseSettings"),
         )
         val main = strip("MainActivity.kt")
         assertFalse(
             "宿主那条「设置开着就关设置」的兜底 BackHandler 必须删掉，否则回不到桌面",
-            main.contains("BackHandler(enabled = settingsOpen"),
+            main.hasSnippet("BackHandler(enabled = settingsOpen"),
         )
         assertFalse(
             "设置页的遗留预测返回状态（无写入方）必须清干净",
-            main.contains("settingsPredictiveProgress") || main.contains("settleSettingsPredictive"),
+            main.hasSnippet("settingsPredictiveProgress") || main.hasSnippet("settleSettingsPredictive"),
         )
     }
 
@@ -192,12 +193,12 @@ class PredictiveBackCoverageTest {
         val body = bodyOf(main, "private fun closeSettings()")
         assertTrue(
             "关设置必须一并收起范围页：少了这一句，点底栏其它项时界面不变（真机 2026-10-28）",
-            body.contains("folderScopeSheet = null"),
+            body.hasSnippet("folderScopeSheet = null"),
         )
         val home = strip("feature/home/HomeScreen.kt")
         assertTrue(
             "切 tab 必须收起「全部会话」整页（否则只有药丸动、界面不变）",
-            home.contains("if (showAllSessions) showAllSessions = false"),
+            home.hasSnippet("if (showAllSessions) showAllSessions = false"),
         )
     }
 
@@ -208,6 +209,6 @@ class PredictiveBackCoverageTest {
             File("src/main/java/com/paneplay/navigation/OverlayBackBackdrop.kt").exists(),
         )
         val host = strip("navigation/PredictivePageBackHost.kt")
-        assertFalse("宿主管的页不许再回头读全局层号", host.contains("OverlayBackBackdrop"))
+        assertFalse("宿主管的页不许再回头读全局层号", host.hasSnippet("OverlayBackBackdrop"))
     }
 }

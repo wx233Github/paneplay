@@ -4,6 +4,7 @@ import com.paneplay.stripWholeLineComments
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 取色三项的**接线门**（源码级）。
@@ -118,9 +119,9 @@ class ColorWiringTest {
         val src = stripWholeLineComments(read("src/main/java/com/paneplay/ui/theme/Theme.kt"))
         assertTrue(
             "PanePlayTheme 必须调用 rememberMonetSeedColor 真正取壁纸色",
-            src.contains("rememberMonetSeedColor("),
+            src.hasSnippet("rememberMonetSeedColor("),
         )
-        assertTrue("取壁纸色需要 Context，必须读 LocalContext", src.contains("LocalContext.current"))
+        assertTrue("取壁纸色需要 Context，必须读 LocalContext", src.hasSnippet("LocalContext.current"))
     }
 
     /**
@@ -132,7 +133,7 @@ class ColorWiringTest {
         val monet = stripWholeLineComments(read("src/main/java/com/paneplay/ui/theme/MonetColor.kt"))
         assertTrue(
             "monetSupported() 必须按 SDK 版本判定（Monet 由 API 31 引入，本项目 minSdk = 29）",
-            monet.contains("Build.VERSION.SDK_INT") && monet.contains("Build.VERSION_CODES.S"),
+            monet.hasSnippet("Build.VERSION.SDK_INT") && monet.hasSnippet("Build.VERSION_CODES.S"),
         )
         assertTrue(
             "取不到壁纸色时必须返回 null（不得抛异常、不得编造颜色）",
@@ -143,7 +144,7 @@ class ColorWiringTest {
         assertTrue(
             "取不到壁纸色时必须回落所选色调（effectiveMonet 判空），" +
                 "否则 API 29/30 上开关打开却毫无变化",
-            theme.contains("effectiveMonet") && theme.contains("monetSeed != null"),
+            theme.hasSnippet("effectiveMonet") && theme.hasSnippet("monetSeed != null"),
         )
     }
 
@@ -174,7 +175,7 @@ class ColorWiringTest {
         val dialog = stripWholeLineComments(read("src/main/java/com/paneplay/ui/theme/SettingsDialog.kt"))
         assertTrue(
             "色调段必须按「莫奈开启」置灰：enabled = !dynamicOn",
-            dialog.contains("enabled = !dynamicOn"),
+            dialog.hasSnippet("enabled = !dynamicOn"),
         )
         // 色彩风格段必须是 enabled = true（莫奈下仍可用）。
         // 色彩空间段改用 ChoiceBlockGroup（两格并排分段，照 FolkPatch 的
@@ -186,7 +187,7 @@ class ColorWiringTest {
         )
         assertTrue(
             "色彩风格必须走横排可滚动胶囊 ChoiceScrollRow（照 FolkPatch 的 ColorStylePicker）",
-            dialog.contains("ChoiceScrollRow("),
+            dialog.hasSnippet("ChoiceScrollRow("),
         )
         assertTrue(
             "色彩空间必须走两格并排分段 ChoiceBlockGroup（照 FolkPatch 的 ColorStandardSelector）",
@@ -227,7 +228,7 @@ class ColorWiringTest {
         )
         assertTrue(
             "置灰时必须强制收起自定义面板：展开区里的自绘滑杆走 pointerInput，alpha 挡不住拖动",
-            section.contains("panelExpanded = expanded && enabled"),
+            section.hasSnippet("panelExpanded = expanded && enabled"),
         )
     }
 
@@ -246,11 +247,11 @@ class ColorWiringTest {
         val theme = stripWholeLineComments(read("src/main/java/com/paneplay/ui/theme/Theme.kt"))
         assertTrue(
             "PanePlayTheme 必须调用 animateColorScheme 做颜色过渡（否则换色瞬间跳变）",
-            theme.contains("animateColorScheme("),
+            theme.hasSnippet("animateColorScheme("),
         )
         assertTrue(
             "过渡必须引用常量 ColorTransitionDurationMs（ 不要在这里写字面量时长）",
-            theme.contains("durationMillis = ColorTransitionDurationMs"),
+            theme.hasSnippet("durationMillis = ColorTransitionDurationMs"),
         )
         assertTrue(
             "时长常量必须存在且为 420（对齐参考实现 NeriPlayer 的 ThemeColorTransitionDurationMs）",
@@ -346,15 +347,15 @@ class ColorWiringTest {
         assertTrue(
             "揭示必须用反向圆（ClipOp.Difference）盖旧帧：圆内露新、圆外仍旧。" +
                 " 不得用 Intersect（那等于没揭示）",
-            reveal.contains("ClipOp.Difference"),
+            reveal.hasSnippet("ClipOp.Difference"),
         )
         assertTrue(
             "揭示必须靠 layer.record 抓帧，不得把内容组合两份（两份会让视频表面重绑 = 黑帧）",
-            reveal.contains("layer.record"),
+            reveal.hasSnippet("layer.record"),
         )
         assertTrue(
             "揭示必须绘制抓到的图层（drawLayer）",
-            reveal.contains("drawLayer("),
+            reveal.hasSnippet("drawLayer("),
         )
         // 这两条锁的是真机「没有揭示动画」的根因（2026-09-25）， 不要删。
         // `GraphicsLayer` 存的是**绘制指令**不是像素，主题一变图层内容跟着变，
@@ -364,7 +365,7 @@ class ColorWiringTest {
             "冻结帧必须物化成不可变位图（layer.toImageBitmap()）——" +
                 " 不能直接留 GraphicsLayer 引用当快照，那是活图层、会跟着主题一起变" +
                 "（真机症状：完全没有揭示动画）",
-            reveal.contains("toImageBitmap()"),
+            reveal.hasSnippet("toImageBitmap()"),
         )
         assertTrue(
             "圆外必须画**物化后的快照**（drawImage(snapshot)），而不是活图层",
@@ -400,7 +401,7 @@ class ColorWiringTest {
         )
         assertTrue(
             "必须向设置页提供 LocalThemeRevealTrigger（胶囊靠它上报点击位置）",
-            activity.contains("LocalThemeRevealTrigger provides"),
+            activity.hasSnippet("LocalThemeRevealTrigger provides"),
         )
 
         val dialog = stripWholeLineComments(read("src/main/java/com/paneplay/ui/theme/SettingsDialog.kt"))
@@ -410,7 +411,7 @@ class ColorWiringTest {
         )
         assertTrue(
             "上报的位置必须换算到组合根坐标（positionInRoot），否则圆心会偏到左上角",
-            dialog.contains("positionInRoot"),
+            dialog.hasSnippet("positionInRoot"),
         )
     }
 }

@@ -5,6 +5,7 @@ import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 删除视频的「乐观移除 + 可撤销窗口」接线门（用户 2026-11-04 拍板「乙」）。
@@ -47,7 +48,7 @@ class VideoDeletionWiringTest {
         assertTrue(
             "窗口必须是那个共享常量（delay(UndoPlaceholderWindowMs)，与会话删除同一个 3.5s 口径）：" +
                 "随手写个更短的数字等于把「还能反悔」变成「来不及反悔」",
-            request.contains("delay(UndoPlaceholderWindowMs)"),
+            request.hasSnippet("delay(UndoPlaceholderWindowMs)"),
         )
         assertTrue(
             "撤销窗口开着时必须下发提示（videoDeleteNotice = VideoDeleteNotice(...)），" +
@@ -67,7 +68,7 @@ class VideoDeletionWiringTest {
         val request = body("requestDeleteVideos", "private fun commitStagedVideoDeletion()")
         assertFalse(
             "撤销窗口开着时不许真删文件（requestDeleteVideos 里出现 VideoFileEditor.delete 就是把窗口做没了）",
-            request.contains("VideoFileEditor.delete"),
+            request.hasSnippet("VideoFileEditor.delete"),
         )
     }
 
@@ -76,15 +77,15 @@ class VideoDeletionWiringTest {
         val undo = body("undoStagedVideoDeletion", "private fun performVideoDeletion(")
         assertTrue(
             "撤销必须按原位插回：libraryVideos = restoreVideoRows(libraryVideos, staged.entries)",
-            undo.contains("libraryVideos = restoreVideoRows(libraryVideos, staged.entries)"),
+            undo.hasSnippet("libraryVideos = restoreVideoRows(libraryVideos, staged.entries)"),
         )
         assertTrue(
             "撤销必须先取消提交作业，否则窗口到点仍然把文件删了",
-            undo.contains("staged.commitJob?.cancel()"),
+            undo.hasSnippet("staged.commitJob?.cancel()"),
         )
         assertFalse(
             "撤销不许清空列表或重查（会把用户眼前那一屏整体挪位）",
-            undo.contains("refreshLibrary("),
+            undo.hasSnippet("refreshLibrary("),
         )
     }
 
@@ -93,22 +94,22 @@ class VideoDeletionWiringTest {
         val direct = body("deleteVideosWithoutPrompt", "private val deleteVideosLauncher")
         assertTrue(
             "真删失败必须把行插回原位（行在确认那一刻就消失了，不还原就是凭空少一条）",
-            direct.contains("libraryVideos = restoreVideoRows(libraryVideos, staged.entries)"),
+            direct.hasSnippet("libraryVideos = restoreVideoRows(libraryVideos, staged.entries)"),
         )
         val launcher = activity.substringAfter("private val deleteVideosLauncher")
         assertTrue(
             "系统删除框被取消时同样要还原",
-            launcher.substringBefore("@Composable").contains(
+            launcher.substringBefore("@Composable").hasSnippet(
                 "libraryVideos = restoreVideoRows(libraryVideos, staged.entries)",
             ),
         )
         assertTrue(
             "删成功后只做静默对账：refreshLibrary(showIndicator = false)（转圈会让「已删完」看起来还没完）",
-            activity.contains("refreshLibrary(showIndicator = false)"),
+            activity.hasSnippet("refreshLibrary(showIndicator = false)"),
         )
         assertFalse(
             "旧的「等重查才算数」路径必须彻底消失（pendingDeleteUris 是它的标记）",
-            activity.contains("pendingDeleteUris"),
+            activity.hasSnippet("pendingDeleteUris"),
         )
     }
 
@@ -118,23 +119,23 @@ class VideoDeletionWiringTest {
             "提示必须带「撤销」动作，并一直挂着直到宿主把通知置空：" +
                 "业务侧走 helper `showActionReplacing(actionLabel = \"撤销\")`，" +
                 "Indefinite 由 helper 的默认值钉住（避免每处调用点各写一遍时长）",
-            home.contains("showActionReplacing(") &&
-                home.contains("actionLabel = \"撤销\"") &&
+            home.hasSnippet("showActionReplacing(") &&
+                home.hasSnippet("actionLabel = \"撤销\"") &&
                 File("src/main/java/com/paneplay/ui/theme/TopLevelSnackbar.kt").readText()
-                    .contains("SnackbarDuration.Indefinite"),
+                    .hasSnippet("SnackbarDuration.Indefinite"),
         )
         assertTrue(
             "点「撤销」要真的回调宿主（onUndoVideoDelete）",
-            home.contains("if (result == SnackbarResult.ActionPerformed) onUndoVideoDelete()"),
+            home.hasSnippet("if (result == SnackbarResult.ActionPerformed) onUndoVideoDelete()"),
         )
         assertTrue(
             "提示按宿主下发的批次号重启效果器（置空即收起），不能靠定时器猜",
-            home.contains("LaunchedEffect(videoDeleteNotice?.token)"),
+            home.hasSnippet("LaunchedEffect(videoDeleteNotice?.token)"),
         )
         assertTrue(
             "两条纯逻辑必须落在 VideoDeletion.kt 这一处（withoutUris / restoreVideoRows）",
-            deletion.contains("internal fun withoutUris(") &&
-                deletion.contains("internal fun restoreVideoRows("),
+            deletion.hasSnippet("internal fun withoutUris(") &&
+                deletion.hasSnippet("internal fun restoreVideoRows("),
         )
     }
 }

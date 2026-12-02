@@ -3,6 +3,7 @@ package com.paneplay
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 对比会话「换视频不新建会话」的接线门。
@@ -22,12 +23,12 @@ class SessionIdentityWiringTest {
         val code = src()
         assertTrue(
             "恢复既有会话后必须沿用 session.id（否则换视频会 upsert 出新会话）",
-            code.contains("currentSessionId = session.id.ifEmpty"),
+            code.hasSnippet("currentSessionId = session.id.ifEmpty"),
         )
         assertTrue(
             "新建会话才用 URI 组合定型 id，恢复态不得覆盖",
-            code.contains("if (!isRestoringSession) {") &&
-                code.contains("currentSessionId = uris.joinToString(\"|\") { it.toString() }"),
+            code.hasSnippet("if (!isRestoringSession) {") &&
+                code.hasSnippet("currentSessionId = uris.joinToString(\"|\") { it.toString() }"),
         )
     }
 }

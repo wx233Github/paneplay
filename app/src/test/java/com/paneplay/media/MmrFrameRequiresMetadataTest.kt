@@ -4,6 +4,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.paneplay.stripLineComments
 import java.io.File
+import com.paneplay.hasSnippet
 
 /**
  * 「MMR 读不出元数据就不许再取帧」的回归门 —— 真机 native 崩溃（2026-09-22）。
@@ -78,11 +79,11 @@ class MmrFrameRequiresMetadataTest {
         assertTrue(
             "「元数据为空」的分支里不得调用取帧：MMR 读不出该容器的元数据就说明不支持它，" +
                 "强取帧会在 native 层崩（2026-09-22 真机实证）。分支内容=\n$nullBranch",
-            !nullBranch.contains("getFrameAtTime"),
+            !nullBranch.hasSnippet("getFrameAtTime"),
         )
         assertTrue(
             "该分支必须显式返回 null，把流交给 `:thumb` 进程路径",
-            nullBranch.contains("null"),
+            nullBranch.hasSnippet("null"),
         )
     }
 
@@ -98,7 +99,7 @@ class MmrFrameRequiresMetadataTest {
         val validBranch = body.substring(elseAt)
         assertTrue(
             "元数据有效时必须取帧，否则所有缩略图都会消失",
-            validBranch.contains("getScaledFrameAtTime") || validBranch.contains("getFrameAtTime"),
+            validBranch.hasSnippet("getScaledFrameAtTime") || validBranch.hasSnippet("getFrameAtTime"),
         )
     }
 
@@ -108,7 +109,7 @@ class MmrFrameRequiresMetadataTest {
         val source = stripLineComments(readerSource())
         assertTrue(
             "read() 必须埋「retriever returned」边界标记，否则无法区分崩在内部还是已返回",
-            source.contains("thumb:retriever returned"),
+            source.hasSnippet("thumb:retriever returned"),
         )
     }
 }

@@ -3,6 +3,7 @@ package com.paneplay.feature.compare
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 门：**禁止再用「把全部路当成活跃路」的写法**。
@@ -46,11 +47,11 @@ class ActiveSourceSetTest {
                 val startsBlock = trimmed.startsWith("/*")
                 val code: String = when {
                     inBlockComment -> {
-                        if (trimmed.contains("*/")) inBlockComment = false
+                        if (trimmed.hasSnippet("*/")) inBlockComment = false
                         ""
                     }
                     startsBlock -> {
-                        if (!trimmed.contains("*/")) inBlockComment = true
+                        if (!trimmed.hasSnippet("*/")) inBlockComment = true
                         ""
                     }
                     else -> raw.substringBefore("//")
@@ -99,14 +100,14 @@ class ActiveSourceSetTest {
         listOf("activeSourceIds", "activeIdentities", "activePlayers").forEach { name ->
             assertTrue(
                 "唯一真源 $name 必须定义在 MainActivity.kt（禁止别处再造一份活跃路集合）",
-                src.contains("internal val $name"),
+                src.hasSnippet("internal val $name"),
             )
         }
         assertTrue(
             "inactiveSlots 必须同时含隐藏、已删除与**撤销窗口内已当帧移出画面的暂存删除**三类槽：" +
                 "少了第三类就会出现「播放已停、画面已少一路，却仍算活跃路」的自相矛盾" +
                 "（就绪判定等它 READY、播完判定等它 ENDED → 卡死）",
-            src.contains("removedSlots.value + hiddenSlots.value + pendingVideoDeletes"),
+            src.hasSnippet("removedSlots.value + hiddenSlots.value + pendingVideoDeletes"),
         )
         assertTrue(
             "「当帧少一路」必须在**画面路数**与**画面装配**上同时生效：`activeVideoCount` 的 removed 要并入" +
@@ -121,7 +122,7 @@ class ActiveSourceSetTest {
         assertTrue(
             "禁止第二份「再减掉暂存数」的有效路数（如 `activeVideoCount - pendingVideoDeletes.size`）：" +
                 "暂存删除已在 activeVideoCount 里减过一次，再减一次就是双减、按钮过早变灰",
-            !src.contains("effectiveActiveVideoCount") && !src.contains("- pendingVideoDeletes.size"),
+            !src.hasSnippet("effectiveActiveVideoCount") && !src.hasSnippet("- pendingVideoDeletes.size"),
         )
     }
 }

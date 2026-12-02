@@ -4,6 +4,7 @@ import com.paneplay.stripCommentsAndBlocks
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 滑块条玻璃的**接线门**（源码级）。
@@ -34,7 +35,7 @@ class SliderGlassWiringTest {
             val open = name + call.length - 1
             if (src[open] != '(') continue
             // 跳过**定义处**（前面是 `fun ...`）：那不是调用点
-            if (src.substring(maxOf(0, name - 40), name).contains("fun ")) continue
+            if (src.substring(maxOf(0, name - 40), name).hasSnippet("fun ")) continue
             var depth = 0
             val sb = StringBuilder()
             var i = open
@@ -68,11 +69,11 @@ class SliderGlassWiringTest {
             calls.forEach { block ->
                 assertTrue(
                     "$path 的音量条必须采样本格录制层（$expected）：借用页面级那一层＝采到自己上一帧（拖影）",
-                    block.contains("glassBackdrop = $expected"),
+                    block.hasSnippet("glassBackdrop = $expected"),
                 )
                 assertTrue(
                     "$path 的音量条不得借用页面级 toolbarGlassBackdrop",
-                    !block.contains("toolbarGlassBackdrop"),
+                    !block.hasSnippet("toolbarGlassBackdrop"),
                 )
             }
         }
@@ -89,7 +90,7 @@ class SliderGlassWiringTest {
         val src = read("src/main/java/com/paneplay/feature/compare/CompareScreen.kt")
         assertTrue(
             "CompareScreen 必须在工作区入口提供 LocalSliderGlassMode，否则逐路音量条的玻璃永不生效",
-            src.contains("LocalSliderGlassMode provides sliderGlassMode"),
+            src.hasSnippet("LocalSliderGlassMode provides sliderGlassMode"),
         )
     }
 
@@ -106,17 +107,17 @@ class SliderGlassWiringTest {
         )
         assertTrue(
             "音量键必须上报位置与种类",
-            src.contains("onSliderPopoverToggle(ToolbarSliderPopover.VOLUME, volumeAnchor.value, vertical)"),
+            src.hasSnippet("onSliderPopoverToggle(ToolbarSliderPopover.VOLUME, volumeAnchor.value, vertical)"),
         )
         assertTrue(
             "亮度键必须上报位置与种类",
-            src.contains("onSliderPopoverToggle(ToolbarSliderPopover.BRIGHTNESS, brightnessAnchor.value, vertical)"),
+            src.hasSnippet("onSliderPopoverToggle(ToolbarSliderPopover.BRIGHTNESS, brightnessAnchor.value, vertical)"),
         )
         val overlay = callBlocks(src, "ToolbarSliderPopoverOverlay(")
         assertTrue("工具栏滑块弹层必须在页面层渲染", overlay.isNotEmpty())
         assertTrue(
             "弹层必须采样视频区录制层（否则只能画出半透明壳）",
-            overlay.any { it.contains("backdrop = toolbarGlassBackdrop") },
+            overlay.any { it.hasSnippet("backdrop = toolbarGlassBackdrop") },
         )
     }
 
@@ -127,7 +128,7 @@ class SliderGlassWiringTest {
         assertTrue(
             "工具栏里不得再给滑块弹层用 Popup 定位（Popup 是独立窗口，玻璃在那边采不到下层视频）；" +
                 "弹层本体已移到页面层的 ToolbarSliderPopoverOverlay",
-            !src.contains("popupPositionProvider = popoverPositionProvider"),
+            !src.hasSnippet("popupPositionProvider = popoverPositionProvider"),
         )
     }
 
@@ -141,16 +142,16 @@ class SliderGlassWiringTest {
         val src = read("src/main/java/com/paneplay/ui/theme/SettingsDialog.kt")
         // 2026-11-11 起四处玻璃档位收成「玻璃质感」总档 + 按位置覆盖：
         // 滑块条那一行只在「按位置覆盖」打开时出现，仍是同一个回调（经总档的映射函数）。
-        assertTrue("设置页缺滑块条的选择行", src.contains("title = \"滑块条\""))
+        assertTrue("设置页缺滑块条的选择行", src.hasSnippet("title = \"滑块条\""))
         assertTrue(
             "滑块条那一行必须接上 onSliderGlassModeChange（经总档映射）",
-            src.contains("onSelect = { onSliderGlassModeChange(it.toSliderGlassMode()) }"),
+            src.hasSnippet("onSelect = { onSliderGlassModeChange(it.toSliderGlassMode()) }"),
         )
-        assertTrue("档位选择统一走 SettingsPickerRow", src.contains("SettingsPickerRow("))
+        assertTrue("档位选择统一走 SettingsPickerRow", src.hasSnippet("SettingsPickerRow("))
         assertTrue(
             "段数必须随「按位置覆盖」变化：总档 / 覆盖开关 / 顶栏模糊 / 编辑工具栏 = 4，" +
                 "覆盖开着再加 4 行 = 8",
-            src.contains("val interfaceSegmentCount = 3 + overrideRows + topBarRows"),
+            src.hasSnippet("val interfaceSegmentCount = 3 + overrideRows + topBarRows"),
         )
     }
 
@@ -158,10 +159,10 @@ class SliderGlassWiringTest {
     @Test
     fun sliderGlassKeyIsPersistedAndReadBack() {
         val src = read("src/main/java/com/paneplay/MainActivity.kt")
-        assertTrue("SLIDER_GLASS_KEY 必须落盘（putString）", src.contains("putString(SLIDER_GLASS_KEY,"))
+        assertTrue("SLIDER_GLASS_KEY 必须落盘（putString）", src.hasSnippet("putString(SLIDER_GLASS_KEY,"))
         assertTrue(
             "SLIDER_GLASS_KEY 必须在启动时读回（getString + fromStoredValue），否则重启后档位丢失",
-            src.contains("getString(SLIDER_GLASS_KEY, null)"),
+            src.hasSnippet("getString(SLIDER_GLASS_KEY, null)"),
         )
     }
 }

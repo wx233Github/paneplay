@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 
 /**
@@ -30,14 +31,14 @@ class HomeShellWiringSessionsTest : HomeShellWiringSupport() {
         assertTrue(
             "页面切换用**淡**过渡（照参考实现的标准过渡）：不做整屏位移/视差，\n" +
                 "位移只在预测返回手势里按进度体现",
-            code.contains("alpha = folderProgress.floatValue") &&
-                !code.contains("translationX = (1f - folderProgress.floatValue)") &&
-                !code.contains("translationX = -folderProgress.floatValue"),
+            code.hasSnippet("alpha = folderProgress.floatValue") &&
+                !code.hasSnippet("translationX = (1f - folderProgress.floatValue)") &&
+                !code.hasSnippet("translationX = -folderProgress.floatValue"),
         )
         assertTrue(
             "预测返回与普通返回必须互斥（同一发返回被两处处理会退两层）",
-            code.contains("PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled && pageActive)") &&
-                code.contains("BackHandler(enabled = canExitFolder && !predictiveBackEnabled && pageActive)"),
+            code.hasSnippet("PredictiveBackHandler(enabled = canExitFolder && predictiveBackEnabled && pageActive)") &&
+                code.hasSnippet("BackHandler(enabled = canExitFolder && !predictiveBackEnabled && pageActive)"),
         )
         // 必须判在**函数体内**：`openedFolderPath == departure` 这句话在预测返回的取消分支里
         // 也有一份（`if (openedFolderPath == departure) animateFolder(1f)`），整文件判会被它满足 ——
@@ -45,11 +46,11 @@ class HomeShellWiringSessionsTest : HomeShellWiringSupport() {
         // 同名代码满足」的实例，故收紧到函数体（`functionBody` 会显式拒绝表达式体）。
         assertTrue(
             "补间跑完必须复核出发地，否则会把期间新开的目录关掉",
-            functionBody(code, "animateFolder").contains("openedFolderPath == departure"),
+            functionBody(code, "animateFolder").hasSnippet("openedFolderPath == departure"),
         )
         assertTrue(
             "减动效必须 snap（不能只是 duration=0，那会留一帧中间态）",
-            code.contains("if (reduceMotion)"),
+            code.hasSnippet("if (reduceMotion)"),
         )
     }
 
@@ -58,8 +59,8 @@ class HomeShellWiringSessionsTest : HomeShellWiringSupport() {
     fun favoritesAndHistoryRowsDrawNoDividers() {
         val favorites = File("src/main/java/com/paneplay/feature/home/FavoritesTab.kt").readText()
         val history = File("src/main/java/com/paneplay/feature/home/HistoryVideoList.kt").readText()
-        assertFalse("收藏页行内不得出现分割线", stripComments(favorites).contains("outlineVariant"))
-        assertFalse("历史播放行内不得出现分割线", stripComments(history).contains("outlineVariant"))
+        assertFalse("收藏页行内不得出现分割线", stripComments(favorites).hasSnippet("outlineVariant"))
+        assertFalse("历史播放行内不得出现分割线", stripComments(history).hasSnippet("outlineVariant"))
     }
 
     /** 历史行的缩略图必须**与视频页同尺寸**（用户要求）：不许自己写死一套尺寸。 */
@@ -67,10 +68,10 @@ class HomeShellWiringSessionsTest : HomeShellWiringSupport() {
     fun historyRowThumbnailSharesTheLibraryThumbnailSize() {
         val history = File("src/main/java/com/paneplay/feature/home/HistoryVideoList.kt").readText()
         val code = stripComments(history)
-        assertTrue("必须用与视频页同一个尺寸来源 rememberThumbnailSize()", code.contains("rememberThumbnailSize()"))
+        assertTrue("必须用与视频页同一个尺寸来源 rememberThumbnailSize()", code.hasSnippet("rememberThumbnailSize()"))
         assertFalse(
             "不许再写死尺寸（原来是 72×40，比库页小一圈，真机反馈就是这样发现的）",
-            code.contains("width = 72.dp"),
+            code.hasSnippet("width = 72.dp"),
         )
     }
 
@@ -81,7 +82,7 @@ class HomeShellWiringSessionsTest : HomeShellWiringSupport() {
             "清下钻态**只在用户自己切走浏览模式时**发生：刷新（列表空/暂时缺该目录）一律不动它",
             stripComments(
                 File("src/main/java/com/paneplay/feature/home/VideoLibraryTab.kt").readText(),
-            ).contains("LaunchedEffect(state.contentMode) {"),
+            ).hasSnippet("LaunchedEffect(state.contentMode) {"),
         )
     }
 
@@ -100,36 +101,36 @@ class HomeShellWiringSessionsTest : HomeShellWiringSupport() {
         val code = stripComments(home)
         assertTrue(
             "收藏页自己**不许**再注册返回处理器或维护叠层进度（层级归宿主的页面栈）",
-            !fav.contains("PredictiveBackHandler(") &&
-                !fav.contains("BackHandler(") &&
-                !fav.contains("drillProgress"),
+            !fav.hasSnippet("PredictiveBackHandler(") &&
+                !fav.hasSnippet("BackHandler(") &&
+                !fav.hasSnippet("drillProgress"),
         )
         assertTrue(
             "首页用宿主承载收藏夹页：active 由 favoriteTrail 决定、名字与范围页同族",
-            code.contains("name = \"favorite-folder\"") &&
-                code.contains("active = favoriteTrail.isNotEmpty()") &&
-                code.contains("onDismiss = { favoriteTrail = favoriteTrail.dropLast(1) }"),
+            code.hasSnippet("name = \"favorite-folder\"") &&
+                code.hasSnippet("active = favoriteTrail.isNotEmpty()") &&
+                code.hasSnippet("onDismiss = { favoriteTrail = favoriteTrail.dropLast(1) }"),
         )
         assertTrue(
             "层级必须 rememberSaveable（切 tab / 重建后还在那一层，而不是发白）",
-            code.contains("var favoriteTrail by rememberSaveable { mutableStateOf<List<Long>>(emptyList()) }"),
+            code.hasSnippet("var favoriteTrail by rememberSaveable { mutableStateOf<List<Long>>(emptyList()) }"),
         )
         assertTrue(
             "根级渲染 null 层、点开一层压栈、面包屑回上一级",
-            code.contains("levelId = null") &&
-                code.contains("onOpenFolder = { id -> favoriteTrail = listOf(id) }") &&
-                code.contains("onOpenFolder = { id -> favoriteTrail = favoriteTrail + id }"),
+            code.hasSnippet("levelId = null") &&
+                code.hasSnippet("onOpenFolder = { id -> favoriteTrail = listOf(id) }") &&
+                code.hasSnippet("onOpenFolder = { id -> favoriteTrail = favoriteTrail + id }"),
         )
         assertTrue(
             "夹内那一页自带标题栏与返回（整页滑入时标题跟着动 = 乙方案）",
-            fav.contains("internal fun FavoritesFolderPage(") &&
-                fav.contains("TopAppBar(") &&
-                fav.contains("onCloseAnimated"),
+            fav.hasSnippet("internal fun FavoritesFolderPage(") &&
+                fav.hasSnippet("TopAppBar(") &&
+                fav.hasSnippet("onCloseAnimated"),
         )
         assertTrue(
             "夹内页不许再画页内面包屑：顶栏已有「← + 夹名」，页内多一行就是同一页两个返回入口\n" +
                 "（2026-10-31 出图发现：顶栏 ← 与面包屑 ← 上下叠着）",
-            !fav.contains("FavoriteBreadcrumb") && !fav.contains("返回上一级"),
+            !fav.hasSnippet("FavoriteBreadcrumb") && !fav.hasSnippet("返回上一级"),
         )
     }
 
@@ -150,7 +151,7 @@ class HomeShellWiringSessionsTest : HomeShellWiringSupport() {
         assertTrue(
             "库页文件夹模式的上层必须挂 blockPointerFallThrough()：两层同时在场时，上层空白处的点击\n" +
                 "会穿给下层的文件夹行（真机图一→图二：点标题进了另一个文件夹）",
-            lib.contains(".blockPointerFallThrough()"),
+            lib.hasSnippet(".blockPointerFallThrough()"),
         )
         val host = stripComments(
             File("src/main/java/com/paneplay/navigation/PredictivePageBackHost.kt").readText(),
@@ -160,7 +161,7 @@ class HomeShellWiringSessionsTest : HomeShellWiringSupport() {
                 "页面空白处点下去会穿给同一父容器里下层的 tab 内容（点设置页空白就打开了下面的视频）",
             // 宿主里那条链是多行的（`.fillMaxSize()` / `.onPlaced{}` / `.blockPointerFallThrough()` /
             // `.graphicsLayer{}` 各占一行），所以判「宿主自己挂了拦截」而不是钉某一行的拼写
-            host.contains(".blockPointerFallThrough()") &&
+            host.hasSnippet(".blockPointerFallThrough()") &&
                 Regex("Modifier\\s*\\n?\\s*\\.fillMaxSize\\(\\)").containsMatchIn(host),
         )
         val fav = stripComments(
@@ -168,7 +169,7 @@ class HomeShellWiringSessionsTest : HomeShellWiringSupport() {
         )
         assertFalse(
             "收藏夹页走宿主，自己不再叠第二层、也不该再挂一份拦截（挂了说明页内又画了层）",
-            fav.contains(".blockPointerFallThrough()"),
+            fav.hasSnippet(".blockPointerFallThrough()"),
         )
     }
 
@@ -200,12 +201,12 @@ class HomeShellWiringSessionsTest : HomeShellWiringSupport() {
         )
         assertFalse(
             "收藏页不许再自己注册返回处理器（层级与返回都归宿主的页面栈）",
-            fav.contains("PredictiveBackHandler(") || fav.contains("BackHandler("),
+            fav.hasSnippet("PredictiveBackHandler(") || fav.hasSnippet("BackHandler("),
         )
         val activity = stripComments(File("src/main/java/com/paneplay/MainActivity.kt").readText())
         assertTrue(
             "宿主必须按 appDestination 传真实值（否则 pageActive 恒为默认值 = 门形同虚设）",
-            activity.contains("pageActive = appDestination == AppDestination.PROJECTS"),
+            activity.hasSnippet("pageActive = appDestination == AppDestination.PROJECTS"),
         )
     }
 
@@ -215,18 +216,18 @@ class HomeShellWiringSessionsTest : HomeShellWiringSupport() {
         val src = stripComments(home)
         assertTrue(
             "「全部会话」不许用 Dialog（它自带暗罩、会压暗状态栏，且切页后仍叠在上面）",
-            !src.contains("androidx.compose.ui.window.Dialog("),
+            !src.hasSnippet("androidx.compose.ui.window.Dialog("),
         )
         assertTrue(
             "点会话必须**先关本页再跳**（否则要按返回才露出对比页）",
-            src.contains("showAllSessions = false") && src.contains("onRestoreRecentSession(session)"),
+            src.hasSnippet("showAllSessions = false") && src.hasSnippet("onRestoreRecentSession(session)"),
         )
         assertTrue(
             "该页是**整窗页**（自己盖住顶栏），所以首页**不需要**顶栏让位 —— " +
                 "让位会让内容区高度突变、进页面时 UI 跳动（用户报障）",
-            src.contains("name = \"all-sessions\"") &&
-                !src.contains("if (settingsOpen || allSessionsVisible) return@topBar") &&
-                !src.contains("if (settingsOpen || showAllSessions) return@topBar"),
+            src.hasSnippet("name = \"all-sessions\"") &&
+                !src.hasSnippet("if (settingsOpen || allSessionsVisible) return@topBar") &&
+                !src.hasSnippet("if (settingsOpen || showAllSessions) return@topBar"),
         )
     }
 
@@ -236,16 +237,16 @@ class HomeShellWiringSessionsTest : HomeShellWiringSupport() {
         val src = stripComments(home)
         assertTrue(
             "行内时间要用相对时间 relativePlayedAt（与顶部会话卡一致）",
-            src.contains("relativePlayedAt(System.currentTimeMillis(), session.updatedAtMs)") &&
-                !src.contains("SessionPresentation.lastOpenedAt(session.updatedAtMs)"),
+            src.hasSnippet("relativePlayedAt(System.currentTimeMillis(), session.updatedAtMs)") &&
+                !src.hasSnippet("SessionPresentation.lastOpenedAt(session.updatedAtMs)"),
         )
         assertTrue(
             "缩略图尺寸要用 rememberThumbnailSize()（收藏页/视频页同一份真源）",
-            src.contains("val (sessionThumbWidth, sessionThumbHeight) = rememberThumbnailSize()"),
+            src.hasSnippet("val (sessionThumbWidth, sessionThumbHeight) = rememberThumbnailSize()"),
         )
         assertTrue(
             "左右间距要用 libraryContentPadding(bottomInset)（同一份间距真源）",
-            src.contains("contentPadding = libraryContentPadding(bottomInset)"),
+            src.hasSnippet("contentPadding = libraryContentPadding(bottomInset)"),
         )
     }
 
@@ -255,7 +256,7 @@ class HomeShellWiringSessionsTest : HomeShellWiringSupport() {
         val src = stripComments(home)
         assertTrue(
             "showAllSessions 必须用 rememberSaveable（remember 会在返回时被重建 → 落回历史页）",
-            src.contains("var showAllSessions by rememberSaveable { mutableStateOf(false) }"),
+            src.hasSnippet("var showAllSessions by rememberSaveable { mutableStateOf(false) }"),
         )
     }
 
@@ -265,7 +266,7 @@ class HomeShellWiringSessionsTest : HomeShellWiringSupport() {
         val src = stripComments(home)
         assertTrue(
             "「对比会话」表头不许再写 top = 8.dp（否则比「视频」tab 首条内容低一倍）",
-            !src.contains("Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),"),
+            !src.hasSnippet("Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),"),
         )
     }
 
@@ -275,21 +276,21 @@ class HomeShellWiringSessionsTest : HomeShellWiringSupport() {
         val src = stripComments(home)
         assertTrue(
             "该页现在是根层整窗页：顶栏用默认窗口 inset（不再归零）",
-            !src.contains("windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),"),
+            !src.hasSnippet("windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),"),
         )
         assertTrue(
             "全部会话与设置二级页**同一套整屏滑**（进场形态只有一种，调用方不再挑 —— 三处动画各写一套正是\n" +
                 "用户 2026-10-31 报「收藏夹下钻、全部会话、设置二级页观感不一样」的成因）",
-            !src.contains("PredictivePageEnter") &&
-                src.contains("name = \"all-sessions\""),
+            !src.hasSnippet("PredictivePageEnter") &&
+                src.hasSnippet("name = \"all-sessions\""),
         )
         assertFalse(
             "全部会话不许自己注册返回（宿主里那份同时管普通返回与预测返回，按开关互斥）",
-            src.contains("BackHandler(enabled = active"),
+            src.hasSnippet("BackHandler(enabled = active"),
         )
         assertTrue(
             "底栏项不许带 ripple（反馈由共享药丸的移动承担）",
-            src.contains("indication = null,"),
+            src.hasSnippet("indication = null,"),
         )
     }
 }

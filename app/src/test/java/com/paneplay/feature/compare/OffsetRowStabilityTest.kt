@@ -4,6 +4,7 @@ import com.paneplay.stripLineComments
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 偏移行**布局稳定性**门（源码级）：行内控件数量与可见性不得随偏移值变化。
@@ -34,7 +35,7 @@ class OffsetRowStabilityTest {
         // 判据是「该 if 的块里有没有放控件」，不是「出现了 if」。
         val statementIf = Regex("""(?m)^\s*if\s*\(.*""")
         val offenders = statementIf.findAll(body).filter { m ->
-            body.substring(m.range.first).take(500).contains("RowIconButton")
+            body.substring(m.range.first).take(500).hasSnippet("RowIconButton")
         }.toList()
         assertTrue(
             "偏移行内不得用条件语句包裹控件：控件出现/消失会让整行其余控件横移" +
@@ -45,7 +46,7 @@ class OffsetRowStabilityTest {
         )
         assertTrue(
             "偏移归零按钮必须常驻并带 enabled（禁用态），不能条件显示",
-            body.contains("enabled = offset != 0L"),
+            body.hasSnippet("enabled = offset != 0L"),
         )
     }
 
@@ -63,11 +64,11 @@ class OffsetRowStabilityTest {
         assertTrue(
             "RowIconButton 禁用时必须自己把 tint 降透明度：tint 是显式传入的，" +
                 "不随 M3 DisabledContentColor 走，否则禁用态看起来仍是可点的",
-            fn.contains("if (enabled) tint else tint.copy(alpha = DISABLED_ICON_ALPHA)"),
+            fn.hasSnippet("if (enabled) tint else tint.copy(alpha = DISABLED_ICON_ALPHA)"),
         )
         assertTrue(
             "IconButton 本体也要接 enabled（挡点击 + 语义）",
-            fn.contains("IconButton(onClick = onClick, enabled = enabled"),
+            fn.hasSnippet("IconButton(onClick = onClick, enabled = enabled"),
         )
     }
 }

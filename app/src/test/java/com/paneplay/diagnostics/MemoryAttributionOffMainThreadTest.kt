@@ -4,6 +4,7 @@ import com.paneplay.stripWholeLineComments
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 内存归因读数不得在主线程算（源码级门）。
@@ -41,7 +42,7 @@ class MemoryAttributionOffMainThreadTest {
         // 调用点形如 memoryAttributionLine(playerCount)；定义处是 `fun memoryAttributionLine(`
         val callSites = stripped.lines()
             .withIndex()
-            .filter { (_, l) -> l.contains("memoryAttributionLine(") && !l.contains("fun memoryAttributionLine(") }
+            .filter { (_, l) -> l.hasSnippet("memoryAttributionLine(") && !l.hasSnippet("fun memoryAttributionLine(") }
         assertTrue(
             "memoryAttributionLine() 必须恰好有一处调用点（找到 ${callSites.size} 处）",
             callSites.size == 1,
@@ -54,11 +55,11 @@ class MemoryAttributionOffMainThreadTest {
             "memoryAttributionLine() 必须在 Dispatchers.IO 里算：主线程采样点名了它" +
                 "（memoryAttributionLine ⟸ startPositionUpdates，占 8~9%），" +
                 "而 Debug.getMemoryInfo 读 /proc/self/smaps 很慢。\n上下文：\n$window",
-            window.contains("Dispatchers.IO"),
+            window.hasSnippet("Dispatchers.IO"),
         )
         assertTrue(
             "诊断行抛异常会崩掉整个 App，调用点必须 runCatching 包住。\n上下文：\n$window",
-            window.contains("runCatching"),
+            window.hasSnippet("runCatching"),
         )
     }
 }

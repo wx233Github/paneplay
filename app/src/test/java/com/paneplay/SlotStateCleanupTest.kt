@@ -3,6 +3,7 @@ package com.paneplay
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 门：**按身份（`video-N`）为键的状态，删除一路时必须逐项清理**。
@@ -70,7 +71,7 @@ class SlotStateCleanupTest {
         val body = functionBody(source, cleanupFn)
         val missing = declared
             .filterNot { it in exempt }
-            .filterNot { name -> body.contains("$name.remove(") || body.contains("$name.clear()") }
+            .filterNot { name -> body.hasSnippet("$name.remove(") || body.hasSnippet("$name.clear()") }
 
         assertTrue(
             "以下按身份为键的状态在 `$cleanupFn` 里没有清理：$missing。" +

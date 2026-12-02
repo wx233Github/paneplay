@@ -10,6 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.paneplay.hasSnippet
 
 /**
  * 视频库纯逻辑门：排序 / 搜索 / 文件夹归组 / 路径派生。
@@ -33,11 +34,11 @@ class VideoLibraryQueryTest {
         val src = stripComments(
             File("src/main/java/com/paneplay/media/library/VideoLibraryQuery.kt").readText(),
         )
-        assertTrue("可见集必须走 trashAndPendingSelection()", src.contains("selection = trashAndPendingSelection()"))
+        assertTrue("可见集必须走 trashAndPendingSelection()", src.hasSnippet("selection = trashAndPendingSelection()"))
         val occurrences = src.split("trashAndPendingSelection()").size - 1
         assertTrue("可见集与隐藏集都要拼它（至少两处调用）", occurrences >= 2)
-        assertTrue("R 起过滤 IS_TRASHED", src.contains("MediaStore.MediaColumns.IS_TRASHED"))
-        assertTrue("过滤 IS_PENDING", src.contains("MediaStore.MediaColumns.IS_PENDING"))
+        assertTrue("R 起过滤 IS_TRASHED", src.hasSnippet("MediaStore.MediaColumns.IS_TRASHED"))
+        assertTrue("过滤 IS_PENDING", src.hasSnippet("MediaStore.MediaColumns.IS_PENDING"))
     }
 
     /** 回收站残留判定：`.trashed-`/`.pending-` 文件名，或位于 `.MediaTrash` 等目录。 */
@@ -71,11 +72,11 @@ class VideoLibraryQueryTest {
         val src = stripComments(
             File("src/main/java/com/paneplay/media/library/VideoLibraryQuery.kt").readText(),
         )
-        assertTrue("必须按形态剔除回收站残留", src.contains("isTrashArtifact("))
-        assertTrue("必须只剔「确认已删」（父目录可读但文件不在）", src.contains("isConfirmedGoneByFile("))
+        assertTrue("必须按形态剔除回收站残留", src.hasSnippet("isTrashArtifact("))
+        assertTrue("必须只剔「确认已删」（父目录可读但文件不在）", src.hasSnippet("isConfirmedGoneByFile("))
         assertTrue(
             "存在性校验必须挂在 AllFilesAccess 之下，否则无权限时会把整库误清空",
-            src.contains("AllFilesAccess.isGranted(context)"),
+            src.hasSnippet("AllFilesAccess.isGranted(context)"),
         )
     }
 
@@ -85,9 +86,9 @@ class VideoLibraryQueryTest {
         val src = stripComments(
             File("src/main/java/com/paneplay/media/library/VideoLibraryQuery.kt").readText(),
         )
-        assertTrue("queryByIds 必须按 IDS_PER_QUERY 分批，避免 SQLite 变量上限", src.contains("idList.chunked(IDS_PER_QUERY)"))
-        assertTrue("查询失败必须返回 null，不能当空结果", src.contains("getOrElse { return null }"))
-        assertTrue("IDS_PER_QUERY 必须定义且合理", src.contains("IDS_PER_QUERY = 500"))
+        assertTrue("queryByIds 必须按 IDS_PER_QUERY 分批，避免 SQLite 变量上限", src.hasSnippet("idList.chunked(IDS_PER_QUERY)"))
+        assertTrue("查询失败必须返回 null，不能当空结果", src.hasSnippet("getOrElse { return null }"))
+        assertTrue("IDS_PER_QUERY 必须定义且合理", src.hasSnippet("IDS_PER_QUERY = 500"))
     }
 
     @Test
@@ -95,10 +96,10 @@ class VideoLibraryQueryTest {
         val src = stripComments(
             File("src/main/java/com/paneplay/media/library/VideoLibraryQuery.kt").readText(),
         )
-        assertTrue("query 必须可关闭文件系统扫描（自动刷新快路径）", src.contains("includeFilesystemScan: Boolean = true"))
+        assertTrue("query 必须可关闭文件系统扫描（自动刷新快路径）", src.hasSnippet("includeFilesystemScan: Boolean = true"))
         assertTrue(
             "扫描要同时受开关与权限双重门控",
-            src.contains("includeFilesystemScan && AllFilesAccess.isGranted(context)"),
+            src.hasSnippet("includeFilesystemScan && AllFilesAccess.isGranted(context)"),
         )
     }
 
@@ -470,7 +471,7 @@ class VideoLibraryQueryTest {
             "隐藏分支不得用 `LibraryFolderPath.isHidden` 反推：`relative_path`/`_data` 在隐藏行上" +
                 "可能取不到（判出空串 → 整批静默丢掉，真机就是「打开开关没作用」），" +
                 "而 selection 里的 `media_type=0` 本身已是扫描器打上的隐藏标记",
-            source.contains("!LibraryFolderPath.isHidden("),
+            source.hasSnippet("!LibraryFolderPath.isHidden("),
         )
     }
 

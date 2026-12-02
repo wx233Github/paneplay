@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import com.paneplay.hasSnippet
 
 /**
  * 内嵌封面这一档（[loadLibraryThumbnail] 的第三条链路）的离线门。
@@ -111,7 +112,7 @@ class LibraryThumbnailFallbackTest {
         assertTrue(
             "VideoLibraryTab 必须把 video.filePath 传进 loadLibraryThumbnail",
             stripComments(libraryTab)
-                .contains("loadLibraryThumbnail(context, video.uri, video.filePath)"),
+                .hasSnippet("loadLibraryThumbnail(context, video.uri, video.filePath)"),
         )
     }
 }

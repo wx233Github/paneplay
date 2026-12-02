@@ -3,6 +3,7 @@ package com.paneplay.feature.compare
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 手势设置透传门（源码级）：**传递路径上任何一层都不得给 `gestures` 默认值**。
@@ -92,23 +93,23 @@ class GesturePlumbingTest {
         }
         assertTrue(
             "缩放态必须进拖动块 pointerInput 的 key（lambda 只在挂载时跑一次，不进 key 就装/卸不掉检测器）",
-            dragBlock.contains(".pointerInput(video.id, gestures, zoomed)"),
+            dragBlock.hasSnippet(".pointerInput(video.id, gestures, zoomed)"),
         )
         assertTrue(
             "拖动块的 zoomed 必须来自 VideoZoomPolicy.isZoomed（写死常量等于永不生效）",
-            src.contains("zoomed = VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)"),
+            src.hasSnippet("zoomed = VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)"),
         )
         assertTrue(
             "缩放态必须整块不挂拖动检测器（音量/亮度/进退）",
-            dragBlock.contains("if (zoomed) { return@pointerInput"),
+            dragBlock.hasSnippet("if (zoomed) { return@pointerInput"),
         )
         assertTrue(
             "缩放态长按（变速快进）必须不动作",
-            src.contains("VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)) { return@detectTapGestures"),
+            src.hasSnippet("VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)) { return@detectTapGestures"),
         )
         assertTrue(
             "缩放态双击必须清除缩放（回 1.0x 并居中）",
-            src.contains("VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)) { zoomScale = 1f"),
+            src.hasSnippet("VideoZoomPolicy.isZoomed(zoomScale, zoomOffset)) { zoomScale = 1f"),
         )
     }
 
@@ -148,7 +149,7 @@ class GesturePlumbingTest {
             .mapNotNull { line ->
                 Regex("""^\s*val (\w+):(.*)$""").find(line)
                     // 函数类型里的 `->` 不含 `=`；出现 `=` 即带默认值
-                    ?.takeIf { it.groupValues[2].contains("=") }
+                    ?.takeIf { it.groupValues[2].hasSnippet("=") }
                     ?.groupValues?.get(1)
             }
             .toList()

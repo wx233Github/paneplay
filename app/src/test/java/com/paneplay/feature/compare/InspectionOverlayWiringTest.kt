@@ -3,6 +3,7 @@ package com.paneplay.feature.compare
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 检查页第二轮真机报障的两处**接线门**（源码扫描，编译器管不到的部分）。
@@ -30,7 +31,7 @@ class InspectionOverlayWiringTest {
         assertTrue(
             "检查页覆盖层必须补状态栏内边距（WindowInsets.systemBars / statusBarsPadding），" +
                 "否则顶栏被系统状态栏盖住：真机报障 2026-10-02「顶栏也看不到的」",
-            overlayBlock.contains("WindowInsets.systemBars") || overlayBlock.contains("statusBarsPadding"),
+            overlayBlock.hasSnippet("WindowInsets.systemBars") || overlayBlock.hasSnippet("statusBarsPadding"),
         )
     }
 
@@ -45,12 +46,12 @@ class InspectionOverlayWiringTest {
         assertTrue(
             "检查页覆盖层不得使用 WindowInsets.safeDrawing（= systemBars ∪ cutout ∪ **ime**）：" +
                 "它会把键盘高度算进整页内边距，键盘一弹整页被顶掉、下方留一大片空白",
-            !overlayBlock.contains("WindowInsets.safeDrawing"),
+            !overlayBlock.hasSnippet("WindowInsets.safeDrawing"),
         )
         assertTrue(
             "键盘避让必须落在检查页的滚动内容里（InspectionPage 根 Column 的 imePadding）," +
                 "否则备注输入框会被键盘挡住",
-            inspectionPage.contains("imePadding()"),
+            inspectionPage.hasSnippet("imePadding()"),
         )
     }
 
@@ -59,7 +60,7 @@ class InspectionOverlayWiringTest {
         assertTrue(
             "冻结帧就绪（inspectionPair != null）时必须不再画活视频表面：" +
                 "两者画幅不同，冻结帧没盖到的地方会露出活画面（左侧那格里看到目标路画面）",
-            compareScreen.contains("!(isInspectionTarget && inspectionPair != null)"),
+            compareScreen.hasSnippet("!(isInspectionTarget && inspectionPair != null)"),
         )
     }
 }

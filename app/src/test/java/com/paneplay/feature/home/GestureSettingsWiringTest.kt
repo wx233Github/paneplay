@@ -3,6 +3,7 @@ package com.paneplay.feature.home
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 手势开关接线门（源码级）：**设置页的唯一渲染点必须传 `onGestureSettingsChange`**。
@@ -41,7 +42,7 @@ class GestureSettingsWiringTest {
             }
             assertTrue(
                 "$host 调用必须传 onGestureSettingsChange，否则设置页手势开关点不动",
-                block.contains("onGestureSettingsChange"),
+                block.hasSnippet("onGestureSettingsChange"),
             )
         }
     }
@@ -55,7 +56,7 @@ class GestureSettingsWiringTest {
             val src = read(path)
             assertTrue(
                 "$path 不得给 onGestureSettingsChange 默认空实现——漏传必须在编译期暴露",
-                !src.contains("onGestureSettingsChange: (com.paneplay.playback.GestureSettings) -> Unit = {}"),
+                !src.hasSnippet("onGestureSettingsChange: (com.paneplay.playback.GestureSettings) -> Unit = {}"),
             )
         }
     }

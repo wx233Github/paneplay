@@ -138,3 +138,24 @@ internal fun functionBody(source: String, name: String): String {
     }
     error("函数 $name 的大括号不配对")
 }
+
+/**
+ * 空白无关的源码片段匹配。
+ *
+ * 为什么需要：接线门钉的是源码**原文片段**（`contains("controls = PerVideoControls(")`），
+ * 而格式化工具会把同一行折成两行 —— 2026-12-02 实测 `ktlint --format` 让 33 枚门一次全红，
+ * 全是「排版变了、片段匹配不到」，而接线本身一个字没动。
+ *
+ * 判据不变（还是「这段代码在不在」），只是比较前把**连续空白压成一个空格**。
+ * 由此带来的宽松：不再能断言换行位置与缩进宽度 —— 那类判据本来就该用像素门或常量断言，
+ * 不该靠源码扫描（见 AGENTS「落门分档」B 档）。
+ */
+internal fun String.hasSnippet(snippet: String): Boolean =
+    squashWhitespace().contains(snippet.squashWhitespace())
+
+private fun String.squashWhitespace(): String =
+    trim().lineSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .joinToString(" ")
+        .replace(Regex(" {2,}"), " ")

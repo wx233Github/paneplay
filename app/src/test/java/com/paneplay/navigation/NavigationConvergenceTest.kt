@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.paneplay.hasSnippet
 
 /**
  * 导航判据收口的门（阶段 9）。
@@ -45,7 +46,7 @@ private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
         assertFalse(
             " 不得再写 `!= AppDestination.PROJECTS`：要问「是不是覆盖页」就用 `isOverlayPage`，" +
                 "要问「是不是某一页」就直接点名那一页。这个写法在新增目的地时会静默把它算进来",
-            stripComments(main).contains("!= AppDestination.PROJECTS"),
+            stripComments(main).hasSnippet("!= AppDestination.PROJECTS"),
         )
     }
 
@@ -55,11 +56,11 @@ private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
         val code = stripComments(main)
         assertTrue(
             "顶部提示只在首页可见（覆盖页都盖在它上面）：判据走 `isOverlayPage`",
-            code.contains("statusMessage = if (appDestination.isOverlayPage) null else statusMessage"),
+            code.hasSnippet("statusMessage = if (appDestination.isOverlayPage) null else statusMessage"),
         )
         assertTrue(
             "入场动画复位只在回到「没有任何覆盖页的首页」时做：判据同样走 `isOverlayPage`",
-            code.contains("if (!appDestination.isOverlayPage)"),
+            code.hasSnippet("if (!appDestination.isOverlayPage)"),
         )
     }
 
@@ -74,12 +75,12 @@ private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
         val code = stripComments(main)
         assertTrue(
             "退到后台必须按**工作台**存会话（`== COMPARE` 会漏掉检查页）",
-            code.contains("if (appDestination.isCompareWorkbench) saveSession()"),
+            code.hasSnippet("if (appDestination.isCompareWorkbench) saveSession()"),
         )
         assertTrue(
             "播放页退到后台同样要存进度：R19 起它会继续在后台播，进程被回收时不存就丢进度",
-            code.contains("if (appDestination == AppDestination.PLAYER) {") &&
-                code.contains("savePlayerProgress("),
+            code.hasSnippet("if (appDestination == AppDestination.PLAYER) {") &&
+                code.hasSnippet("savePlayerProgress("),
         )
         assertEquals(
             "进度回写只能有一份实现（`savePlayerProgress`）",
@@ -94,8 +95,8 @@ private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
         )
         assertTrue(
             "换片与播完这两条路径也必须落地进度（用户 2026-11-07 报「看完跳到下一支变未看」）",
-            code.contains("host.savePlayerProgress(previous, positionMs, previous.durationMs)") &&
-                code.contains("host.savePlayerProgress(request, durationMs, durationMs)"),
+            code.hasSnippet("host.savePlayerProgress(previous, positionMs, previous.durationMs)") &&
+                code.hasSnippet("host.savePlayerProgress(request, durationMs, durationMs)"),
         )
     }
 
@@ -105,11 +106,11 @@ private val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
         val code = stripComments(main)
         assertTrue(
             "检查页的表面回收只对检查页成立，必须继续点名 INSPECT（收成 isOverlayPage 会把播放页也算进去，误回收表面）",
-            code.contains("if (appDestination == AppDestination.INSPECT)"),
+            code.hasSnippet("if (appDestination == AppDestination.INSPECT)"),
         )
         assertTrue(
             "播放页的 PiP 自动进入只对播放页成立，必须继续点名 PLAYER",
-            code.contains("setAutoEnterEnabled(appDestination == AppDestination.PLAYER)"),
+            code.hasSnippet("setAutoEnterEnabled(appDestination == AppDestination.PLAYER)"),
         )
     }
 }
