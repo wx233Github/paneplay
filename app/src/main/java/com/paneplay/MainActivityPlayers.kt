@@ -25,9 +25,9 @@ import com.paneplay.playback.DecoderInfo
 import com.paneplay.playback.DecoderMode
 import com.paneplay.playback.Media3PlayerController
 import com.paneplay.playback.PlaybackCoordinator
-import com.paneplay.playback.ReloadRestorePolicy
 import com.paneplay.playback.PlaybackPerformanceTracker
 import com.paneplay.playback.PlaybackTelemetry
+import com.paneplay.playback.ReloadRestorePolicy
 import com.paneplay.playback.VideoDynamicRange
 import com.paneplay.playback.attachDecoderDiagnostics
 import com.paneplay.playback.videoRenderersFactory
