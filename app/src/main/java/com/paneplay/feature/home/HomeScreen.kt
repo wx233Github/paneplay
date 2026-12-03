@@ -714,8 +714,9 @@ fun HomeScreen(
                         // 第一帧里才第一次组合（首帧已走到 53% 处）。TAB 页有 `tabStateHolder` 复用它自己在
                         // 上一次留下的状态，设置页没有这一步，于是它的首帧要独吞整棵设置树的组合成本。
                         // 做法：进首页后先把它组合一帧再撤掉 —— JIT、类加载、首次分配都留在这一帧。
-                        // 为什么不留着：`SettingsVisibility.isOpen` 会被置 true，位置轮询会**永久**降频到
-                        // 250ms，且隐藏副本与可见页各跑一份副作用。
+                        // 为什么不留着：留着的是一份**隐藏副本**，它自己的副作用（录音开关回读、日志
+                        // 状态同步等）会各跑一遍。位置轮询的降频 2026-12-03 起由调用方的 `settingsOpen`
+                        // 判据决定（见 `PositionPollPolicy`），不再因为「组过一帧」而改变。
                         // 为什么用 `SideEffect` 撤：它在本次组合**提交后**执行，撤得确定；换成
                         // `LaunchedEffect` + `withFrameNanos` 不保证那一帧真的组过就撤（顺序无保证）。
                         var settingsPrewarmed by remember { mutableStateOf(false) }

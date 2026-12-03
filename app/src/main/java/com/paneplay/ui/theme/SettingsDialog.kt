@@ -74,7 +74,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -134,10 +133,6 @@ private val noopBooleanChange: (Boolean) -> Unit = {}
  * 登记点必须在**弹窗最外层**（导航首页/二级页的共同父级）：挂到某一页上时，
  * 切页会把整段降频一起撤销。
  */
-object SettingsVisibility {
-    @Volatile
-    var isOpen: Boolean = false
-}
 
 /**
  * 版本行：带上构建变体与构建时刻。
@@ -340,11 +335,9 @@ fun SettingsScreen(
      */
     snackbarHostState: androidx.compose.material3.SnackbarHostState,
 ) {
-    // 位置轮询降频门控（见 SettingsVisibility 注释）：挂在最外层，切子页不撤销
-    DisposableEffect(Unit) {
-        SettingsVisibility.isOpen = true
-        onDispose { SettingsVisibility.isOpen = false }
-    }
+    // 位置回写降频**不在这里做**：判据归 `playback.PositionPollPolicy`，调用方传 `settingsOpen`
+    // 布尔量。历史上这里写过 `SettingsVisibility.isOpen = true`（组合即改另一个 module 的调度频率），
+    // 2026-12-03 移除——组合动作不该有跨 module 的副作用。
     // 运行日志手动开关：不持久化；导出成功后 MainActivity 置 enabled=false，
     // exportFeedback 变化时回读同步开关状态
     var recording by remember { mutableStateOf(RuntimeLog.enabled) }

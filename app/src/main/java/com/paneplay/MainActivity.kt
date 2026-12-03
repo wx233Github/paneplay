@@ -5347,11 +5347,11 @@ class MainActivity :
                 // 重组量减半以上（面板滑动掉帧的主驱动=每 50ms 逻辑位置回写触发全 item 重组）
                 // 手势进行中同样降频：50ms 一轮的逻辑位置回写会触发整页重组，
                 // 撞掉补间帧（真机日志：提交动画期间 jank 33~74ms）
-                val loopDelayMs = if (
-                    controlDrawerOpen ||
-                    predictiveFlipOn ||
-                    com.paneplay.ui.theme.SettingsVisibility.isOpen
-                ) 250L else 50L
+                val loopDelayMs = com.paneplay.playback.PositionPollPolicy.intervalMs(
+                    controlDrawerOpen = controlDrawerOpen,
+                    predictiveFlipOn = predictiveFlipOn,
+                    settingsOpen = settingsOpen,
+                )
                 // 播放态汇聚（见 anySourcePlayingState 注释）：每拍读一次实际状态，仅变化时写 state。
                 // 必须放在 `size < 2` 提前 continue 之前——单路会话下工具条也要联动
                 val anyPlayingNow = coordinator.anySourcePlaying()
