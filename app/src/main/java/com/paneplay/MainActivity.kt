@@ -48,8 +48,16 @@ import com.paneplay.analysis.SeekPreviewExtractor
 import com.paneplay.analysis.SeekPreviewFrames
 import com.paneplay.diagnostics.CrashReporter
 import com.paneplay.diagnostics.RuntimeLog
+import com.paneplay.feature.compare.CompareAppearance
+import com.paneplay.feature.compare.CompareInspection
+import com.paneplay.feature.compare.CompareLoops
+import com.paneplay.feature.compare.CompareNotices
 import com.paneplay.feature.compare.CompareScreen
 import com.paneplay.feature.compare.CompareScreenArgs
+import com.paneplay.feature.compare.CompareSession
+import com.paneplay.feature.compare.CompareShell
+import com.paneplay.feature.compare.CompareTelemetry
+import com.paneplay.feature.compare.CompareTransport
 import com.paneplay.feature.compare.CompareVideo
 import com.paneplay.feature.compare.ComparisonDisplayMode
 import com.paneplay.feature.compare.InspectionMode
@@ -4396,476 +4404,492 @@ class MainActivity :
                 if (selectedUris.size >= 2 && appDestination.isCompareWorkbench) {
                     CompareScreen(
                         CompareScreenArgs(
-                            destination = appDestination,
-                            predictiveBackProgress = predictiveProgress,
-                            predictiveFling = predictiveFling,
-                            predictiveClosing = predictiveClosingDest,
-                            predictiveFlipOn = predictiveFlipOn && !controlDrawerOpen,
-                            // 入场进度（组合期只读 entryActive 布尔量，浮点值只在 graphicsLayer 绘制期读，
-                            // 否则动画每帧重组整个 CompareScreen —— 见 entryActive 注释）
-                            entryProgress = entryProgress,
-                            entryActive = entryActive,
-                            onNavigate = { destination ->
-                                if (destination == AppDestination.INSPECT) wasPlayingBeforeInspect = isPlaying
-                                if (destination == AppDestination.PROJECTS || destination == AppDestination.INSPECT) {
+                            shell = CompareShell(
+                                destination = appDestination,
+                                predictiveBackProgress = predictiveProgress,
+                                predictiveFling = predictiveFling,
+                                predictiveFlipOn = predictiveFlipOn && !controlDrawerOpen,
+                                predictiveClosing = predictiveClosingDest,
+                                // 入场进度（组合期只读 entryActive 布尔量，浮点值只在 graphicsLayer 绘制期读，
+                                // 否则动画每帧重组整个 CompareScreen —— 见 entryActive 注释）
+                                entryProgress = entryProgress,
+                                entryActive = entryActive,
+                                onNavigate = { destination ->
+                                    if (destination == AppDestination.INSPECT) wasPlayingBeforeInspect = isPlaying
+                                    if (destination == AppDestination.PROJECTS || destination == AppDestination.INSPECT) {
+                                        coordinator.pauseAll()
+                                        isPlaying = false
+                                    }
+                                    if (destination == AppDestination.INSPECT) {
+                                        inspectionPositionMs = logicalPositionMs
+                                        // 检查页强制关画面覆盖（视频标识/性能），返回播放器恢复
+                                        overlayStateBeforeInspect = isVideoOverlayEnabled to performanceOverlayEnabled
+                                        isVideoOverlayEnabled = false
+                                        performanceOverlayEnabled = false
+                                        extractInspectionPair()
+                                    } else {
+                                        leaveInspectionWarmed()
+                                    }
+                                    controlDrawerOpen = false
+                                    // 换页即抹掉录制相位（不走动画）：用户已经离开工作区，
+                                    // 三键区与进度带都不该再有任何残留，回来时是干净的空态
+                                    resetLoopRecording()
+                                    RuntimeLog.log("flip: navigate dest=$destination")
+                                    appDestination = destination
+                                },
+                                controlDrawerOpen = controlDrawerOpen,
+                                onControlDrawerOpenChange = { controlDrawerOpen = it },
+                                predictiveBackEnabled = predictiveBackEnabled,
+                                settingsOpen = settingsOpen,
+                                onOpenSettings = ::openSettings,
+                                onReturnHome = {
                                     coordinator.pauseAll()
                                     isPlaying = false
-                                }
-                                if (destination == AppDestination.INSPECT) {
-                                    inspectionPositionMs = logicalPositionMs
-                                    // 检查页强制关画面覆盖（视频标识/性能），返回播放器恢复
-                                    overlayStateBeforeInspect = isVideoOverlayEnabled to performanceOverlayEnabled
-                                    isVideoOverlayEnabled = false
-                                    performanceOverlayEnabled = false
-                                    extractInspectionPair()
-                                } else {
-                                    leaveInspectionWarmed()
-                                }
-                                controlDrawerOpen = false
-                                // 换页即抹掉录制相位（不走动画）：用户已经离开工作区，
-                                // 三键区与进度带都不该再有任何残留，回来时是干净的空态
-                                resetLoopRecording()
-                                RuntimeLog.log("flip: navigate dest=$destination")
-                                appDestination = destination
-                            },
-                            // 按**显示序**装配：`displayOrder[slot] = 身份序号`。身份（"video-N"）
-                            // 与格位在此分离——列表顺序是「画在哪」，id/player/角色是「是谁」。
-                            // 这样渲染层与各消费点（偏移/音量/标记/循环按 id 取）无需感知排序。
-                            //
-                            // 编号只数**画面路**（隐藏与已删除的不占号）：先滤掉停用槽再写
-                            // displayNumber。若把隐藏路也算进编号，恢复后会跳号。
-                            videos = VideoDisplayOrder
-                                .numberedVisibleSlots(
-                                    order = displayOrder,
-                                    removed = removedSlots.value,
-                                    hidden = hiddenSlots.value,
-                                    pendingDelete = pendingVideoDeletes,
-                                    count = selectedUris.size,
-                                )
-                                .mapNotNull { (slot, identity) ->
-                                    val uri = selectedUris.getOrNull(identity) ?: return@mapNotNull null
-                                    val player = players.getOrNull(identity) ?: return@mapNotNull null
-                                    val sourceId = "video-$identity"
-                                    CompareVideo(
-                                        sourceId, uri, player, sourceId == referenceSource,
-                                        videoMetadata[uri.toString()],
-                                        sourceRoles.getOrElse(identity) { SourceRole.REF },
-                                        liveBitrateBps = liveBitrateBps[sourceId],
-                                        customName = videoNames.getOrNull(identity)?.takeIf(String::isNotBlank),
-                                        // 编号 = **当前位置**（slot+1），不是身份序号：排序后第几格就是视频几。
-                                        // 唯一的写入点——身份与位置在这里完成换算，其余显示点只读该字段。
-                                        displayNumber = slot + 1,
-                                    )
-                                },
-                            // 「视频列表」的行集合：含隐藏路（点眼睛可恢复）、不含已删除路。
-                            // 与 videos（画面路）分开传入——列表要能看到隐藏行，画面不能。
-                            orderListVideos = displayOrderIdentities(includeHidden = true)
-                                .mapNotNull { identity -> compareVideoFor(identity, hidden = identity in hiddenSlots.value) },
-                            canAddVideo = VideoSlotPolicy.canAdd(removedSlots.value, selectedUris.size),
-                            canHideVideo = activeVideoCount > VideoSlotPolicy.MIN_ACTIVE,
-                            canDeleteVideo = activeVideoCount > VideoSlotPolicy.MIN_ACTIVE,
-                            onMoveVideo = { fromSlot, toSlot ->
-                                val current = VideoDisplayOrder.normalize(displayOrder, selectedUris.size)
-                                val moved = VideoDisplayOrder.move(current, fromSlot, toSlot)
-                                displayOrder.clear()
-                                displayOrder.addAll(moved)
-                                saveSession()
-                            },
-                            onRenameVideo = { videoId, name ->
-                                val identity = videoId.substringAfterLast('-').toIntOrNull()
-                                if (identity != null && identity in selectedUris.indices) {
-                                    // 名称表按身份存，长度补齐到路数（中间位补空串）
-                                    while (videoNames.size < selectedUris.size) videoNames.add("")
-                                    videoNames[identity] = name.trim()
-                                    saveSession()
-                                }
-                            },
-                            onToggleHidden = { videoId ->
-                                val identity = videoId.substringAfterLast('-').toIntOrNull()
-                                if (identity != null) toggleVideoHidden(identity)
-                            },
-                            onDeleteVideo = { videoId ->
-                                // 点删除＝当帧停播并移出画面（改造前的原语义）；行内占位条承接撤销，
-                                // 到点才由 `commitVideoDelete` 落地（`removedSlots` + 释放）
-                                val identity = videoId.substringAfterLast('-').toIntOrNull()
-                                if (identity != null) requestVideoDelete(identity)
-                            },
-                            pendingVideoDeletes = pendingVideoDeletes.map { "video-$it" }.toSet(),
-                            onUndoVideoDelete = { videoId ->
-                                val identity = videoId.substringAfterLast('-').toIntOrNull()
-                                if (identity != null) undoVideoDelete(identity)
-                            },
-                            onAddVideos = { addVideoSlots() },
-                            controlDrawerOpen = controlDrawerOpen,
-                            onControlDrawerOpenChange = { controlDrawerOpen = it },
-                            allSourcesAsync = allSourcesAsync,
-                            onScopeChange = { async ->
-                                allSourcesAsync = async
-                                statusMessage = if (async) "异步模式：单路操作仅本路" else "同步模式：单路操作带动全局"
-                            },
-                            onSyncRestore = {
-                                // 恢复 = 回到完全同步状态：作用域回同步档 + 位置对齐 + 每路速度重置回全局速度
-                                allSourcesAsync = false
-                                sourceSpeeds.clear()
-                                coordinator.restoreAllSpeedsTo(playbackSpeed)
-                                coordinator.syncRestore(logicalPositionMs, SystemClock.elapsedRealtime(), resume = isPlaying)
-                                saveSession()
-                                statusMessage = "已恢复对齐"
-                            },
-                            sessionName = currentSessionName,
-                            // 任一路在播：异步档逐路起播/暂停时意图位不动，工具条隐藏与图标读实际播放态
-                            anySourcePlaying = anySourcePlayingState,
-                            // 全播完：工具栏左固定键切「重播全部」（判据与 togglePlayback 全播完分支同源）
-                            allEnded = allSourcesEndedState,
-                            toolbarConfig = toolbarConfig,
-                            toolbarGlassMode = toolbarGlassMode,
-                            // 面板档位在此**归一**：`OFF` 传 null，下游（CompareScreen）只判 null
-                            // 即知「要不要画玻璃」；非 OFF（含横屏）也传 null —— 横屏面板与视频区并列不重叠、
-                            // 采样不到东西，启用范围判据在 CompareScreen 里按 layout 收敛。
-                            panelGlassMode = panelGlassMode.takeIf { it.isGlass },
-                            sliderGlassMode = sliderGlassMode,
-                            // 轻量步进 seek（stepSeekAll）不标记 coordinator 的 pending seek，seekTo 重定位的 BUFFERING
-                            // 会漏过 isSeeking 抑制 → 单点步进闪转圈/自动隐藏收走控件。叠加步进收敛窗把它也当 seek
-                            isSeeking = isSeeking ||
-                                SystemClock.elapsedRealtime() - lastStepSeekAtMs < StepSeekConvergeWindowMs,
-                            isMuted = isMuted,
-                            stepMs = stepMs,
-                            stepMode = stepMode,
-                            stepFrames = stepFrames,
-                            referenceFrameRate = referenceFrameRate(),
-                            onStepModeChange = { mode -> stepMode = mode; saveSession() },
-                            onToggleScreenOrientation = {
-                                // 记住开 → 记到**当前会话**上并立即生效；关 → 只对当次生效（用户 2026-11-23）。
-                                val landscapeNow = resources.configuration.orientation ==
-                                    android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                                val target =
-                                    if (landscapeNow) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                                    else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                if (rememberOrientation && currentSessionId.isNotBlank()) {
-                                    getPreferences(MODE_PRIVATE).edit()
-                                        .putInt("screen_orientation_session_$currentSessionId", target).apply()
-                                    com.paneplay.diagnostics.RuntimeLog.log(
-                                        "orient:toggleSession id=$currentSessionId target=$target remember=$rememberOrientation",
-                                    )
-                                }
-                                requestedOrientation = target
-                            },
-                            resizeMode = videoResizeMode,
-                            onResizeModeChange = { videoResizeMode = it },
-                            onReloadSource = ::reloadSource,
-                            onReplaceSource = { id ->
-                                val idx = id.substringAfterLast('-').toIntOrNull() ?: -1
-                                // 先弹视频库选择面板（里面有「从文件管理器选择」入口），不直接开系统选择器
-                                if (idx in selectedUris.indices) replacePickerIndex = idx
-                            },
-                            controls = PerVideoControls(
-                                // 工作区的逐路控件恒可用；检查页那边才用 enabled=false 关掉。
-                                // 显式写出（原先靠默认值 true）——否则这条会被「漏传=静默默认」
-                                // 覆盖，40 个字段里就它没接线也看不出来。
-                                enabled = true,
-                                // 手势读 controls.brightness / controls.onBrightnessChange（左侧亮度竖滑）。
-                                // 原先这两项漏传 → 用的是 data class 默认值（1f / 空实现），亮度手势等于没接线。
-                                brightness = screenBrightness,
-                                onBrightnessChange = ::applyBrightness,
-                                isMuted = isMuted,
-                                holdSpeed = holdSpeed,
-                                // 长按态要画在**视频区居中顶部**（比控制层更靠内），且必须实时——
-                                // 放在位置循环里走 syncTelemetry 会被 seek 冻结逻辑掩盖（冻结时不下发）。
-                                holdActive = holdActiveState,
-                                holdSourceId = holdSourceState,
-                                markers = markers,
-                                loopStartMs = activeLoopRange?.startMs ?: -1L,
-                                loopEndMs = activeLoopRange?.endMs ?: -1L,
-                                // 录制相位 + **未 gate 的草稿**：卡片顶部那条 A→当前进度带
-                                // 在离场期间（EXITING）还要读草稿值做淡出，所以这里不能像面板那样
-                                // 把草稿收成 -1——那样进度带会先塌掉再淡出。可见性由相位单独判定。
-                                loopRecordPhase = loopRecordPhase,
-                                loopDraftStartMs = loopDraftStartMs,
-                                loopDraftEndMs = loopDraftEndMs,
-                                isSourceDetached = { sourceId -> coordinator.isSourceDetached(sourceId) },
-                                onSourceDetach = { sourceId ->
-                                    coordinator.markSourceDetached(sourceId)
-                                    // 独立标记随会话持久化：不存盘则退出后丢（detachedSources 存档为空）
+                                    // 循环播放只在本次工作区会话内有效，不跨会话残留
+                                    autoReplay = false
+                                    // 录制相位同理：回项目库是一次硬退出，不留残影（不走离场动画）
+                                    resetLoopRecording()
+                                    // 同 performBack：换页 → 转屏 → 最后才做那次同步写盘
+                                    appDestination = AppDestination.PROJECTS
+                                    applyOrientation()
+                                    // 离开前保存当前每路位置/独立/播停态，「回到上次播放状态」下次恢复用
                                     saveSession()
                                 },
-                                onSourceReattach = ::reattachSource,
-                                onPlayPause = ::togglePlayback,
-                                isSourcePlaying = { sourceId -> coordinator.isSourcePlaying(sourceId) },
-                                onToggleSourcePlay = { sourceId ->
-                                    val activeRange = activePlayers
-                                    val allEnded = activeRange.isNotEmpty() && activeRange.all { it.playbackState == Player.STATE_ENDED }
-                                    when {
-                                        // 全部播完：逻辑轴已在尾部，任何播放入口都升级为全局重播
-                                        allEnded -> togglePlayback()
-                                        // 异步档/该路独立/该路已播完：单路语义——短路播完可单路从头重看并变独立路
-                                        // （否则同步档短路也被拖进全局 togglePlayback → allActiveSourcesReady() 恒 false → 卡「等待准备」）
-                                        allSourcesAsync || coordinator.isSourceDetached(sourceId) || coordinator.isSourceEnded(sourceId) ->
-                                            coordinator.toggleSourcePlay(sourceId, logicalPositionMs)
-                                        // 同步档：作用于同步集合的播放/暂停。
-                                        // 不能用 togglePlayback——那是工具栏的「全部」语义，
-                                        // 会把独立路一起停掉（用户报障：同步档双击传导到独立视频）
-                                        else -> toggleSyncPlayback()
+                                sessionName = currentSessionName,
+                            ),
+                            session = CompareSession(
+                                // 按**显示序**装配：`displayOrder[slot] = 身份序号`。身份（"video-N"）
+                                // 与格位在此分离——列表顺序是「画在哪」，id/player/角色是「是谁」。
+                                // 这样渲染层与各消费点（偏移/音量/标记/循环按 id 取）无需感知排序。
+                                //
+                                // 编号只数**画面路**（隐藏与已删除的不占号）：先滤掉停用槽再写
+                                // displayNumber。若把隐藏路也算进编号，恢复后会跳号。
+                                videos = VideoDisplayOrder
+                                    .numberedVisibleSlots(
+                                        order = displayOrder,
+                                        removed = removedSlots.value,
+                                        hidden = hiddenSlots.value,
+                                        pendingDelete = pendingVideoDeletes,
+                                        count = selectedUris.size,
+                                    )
+                                    .mapNotNull { (slot, identity) ->
+                                        val uri = selectedUris.getOrNull(identity) ?: return@mapNotNull null
+                                        val player = players.getOrNull(identity) ?: return@mapNotNull null
+                                        val sourceId = "video-$identity"
+                                        CompareVideo(
+                                            sourceId, uri, player, sourceId == referenceSource,
+                                            videoMetadata[uri.toString()],
+                                            sourceRoles.getOrElse(identity) { SourceRole.REF },
+                                            liveBitrateBps = liveBitrateBps[sourceId],
+                                            customName = videoNames.getOrNull(identity)?.takeIf(String::isNotBlank),
+                                            // 编号 = **当前位置**（slot+1），不是身份序号：排序后第几格就是视频几。
+                                            // 唯一的写入点——身份与位置在这里完成换算，其余显示点只读该字段。
+                                            displayNumber = slot + 1,
+                                        )
+                                    },
+                                // 「视频列表」的行集合：含隐藏路（点眼睛可恢复）、不含已删除路。
+                                // 与 videos（画面路）分开传入——列表要能看到隐藏行，画面不能。
+                                orderListVideos = displayOrderIdentities(includeHidden = true)
+                                    .mapNotNull { identity -> compareVideoFor(identity, hidden = identity in hiddenSlots.value) },
+                                onMoveVideo = { fromSlot, toSlot ->
+                                    val current = VideoDisplayOrder.normalize(displayOrder, selectedUris.size)
+                                    val moved = VideoDisplayOrder.move(current, fromSlot, toSlot)
+                                    displayOrder.clear()
+                                    displayOrder.addAll(moved)
+                                    saveSession()
+                                },
+                                onRenameVideo = { videoId, name ->
+                                    val identity = videoId.substringAfterLast('-').toIntOrNull()
+                                    if (identity != null && identity in selectedUris.indices) {
+                                        // 名称表按身份存，长度补齐到路数（中间位补空串）
+                                        while (videoNames.size < selectedUris.size) videoNames.add("")
+                                        videoNames[identity] = name.trim()
+                                        saveSession()
                                     }
                                 },
-                                // 读汇聚后的 state 而不是 coordinator.isSourceEnded：后者的裸 ExoPlayer
-                                // 状态不产生 Compose 订阅，播完事件驱动不了重组、重播钮永远不出现
-                                // （与 anySourcePlayingState 同类，见该字段注释）
-                                isEnded = { sourceId -> sourceId in endedSourcesState },
-                                autoReplay = autoReplay,
-                                onSourceSeekCommit = ::sourceSeekCommit,
-                                onSourceSeekPreview = ::previewSourceSeek,
-                                onSourceSeekStart = ::sourceSeekStart,
-                                onSourceSeekEnd = ::sourceSeekEnd,
-                                onSourceSeekCancel = ::sourceSeekCancel,
-                                sourceSeekPreviewFor = sourceSeekPreviewSource,
-                                sourceSeekPreview = sourceSeekPreview,
-                                sourceVolumeOpenFor = sourceVolumeOpenFor,
-                                onSourceVolumeOpenChange = { sourceVolumeOpenFor = it },
-                                sourcePositionMs = { sourceId ->
-                                    val position = if (coordinator.isSourceDetached(sourceId)) coordinator.sourcePositionMs(sourceId)
-                                    else sourceLogicalPosition(sourceId)
-                                    val duration = coordinator.sourceDurationMs(sourceId)
-                                    // 短路播完后逻辑轴仍继续推进；tile 时间/进度固定在该媒体的真实尾部
-                                    if (duration > 0L) position.coerceIn(0L, duration) else position
+                                canAddVideo = VideoSlotPolicy.canAdd(removedSlots.value, selectedUris.size),
+                                canHideVideo = activeVideoCount > VideoSlotPolicy.MIN_ACTIVE,
+                                canDeleteVideo = activeVideoCount > VideoSlotPolicy.MIN_ACTIVE,
+                                onToggleHidden = { videoId ->
+                                    val identity = videoId.substringAfterLast('-').toIntOrNull()
+                                    if (identity != null) toggleVideoHidden(identity)
                                 },
-                                sourceDurationMs = { sourceId -> coordinator.sourceDurationMs(sourceId) },
-                                onToggleMute = { sourceId ->
-                                    val newMuted = !(sourceMutedSources[sourceId] ?: false)
-                                    sourceMutedSources[sourceId] = newMuted
-                                    coordinator.setSourceMuted(sourceId, newMuted)
+                                onDeleteVideo = { videoId ->
+                                    // 点删除＝当帧停播并移出画面（改造前的原语义）；行内占位条承接撤销，
+                                    // 到点才由 `commitVideoDelete` 落地（`removedSlots` + 释放）
+                                    val identity = videoId.substringAfterLast('-').toIntOrNull()
+                                    if (identity != null) requestVideoDelete(identity)
+                                },
+                                pendingVideoDeletes = pendingVideoDeletes.map { "video-$it" }.toSet(),
+                                onUndoVideoDelete = { videoId ->
+                                    val identity = videoId.substringAfterLast('-').toIntOrNull()
+                                    if (identity != null) undoVideoDelete(identity)
+                                },
+                                onAddVideos = { addVideoSlots() },
+                                onReplaceSource = { id ->
+                                    val idx = id.substringAfterLast('-').toIntOrNull() ?: -1
+                                    // 先弹视频库选择面板（里面有「从文件管理器选择」入口），不直接开系统选择器
+                                    if (idx in selectedUris.indices) replacePickerIndex = idx
+                                },
+                                onReloadSource = ::reloadSource,
+                                onReferenceSourceChange = { sourceId ->
+                                    clearInspectionEvidence()
+                                    referenceSource = sourceId
+                                    refreshReferenceTimeline()
+                                    analysisTargetSource = AnalysisTarget.resolve(
+                                        sourceId,
+                                        analysisTargetSource,
+                                        selectedUris.indices.map { "video-$it" },
+                                    )
                                     saveSession()
                                 },
-                                isSourceMuted = { sourceId -> sourceMutedSources[sourceId] ?: false },
-                                sourceVolume = { sourceId -> sourceVolumes[sourceId] ?: 100 },
-                                onSourceVolumeChange = { sourceId, pct ->
-                                    sourceVolumes[sourceId] = pct
-                                    coordinator.setSourceVolume(sourceId, pct / 100f)
-                                    // 手势拖动每帧都会回调一次；saveSession 是全量序列化 + 写盘，
-                                    // 每帧调等于拖动期间持续做磁盘 I/O（旧路径是点滑杆、调用频次低得多）。
-                                    // 改节流：拖动中不写，松手后 400ms 落一次。
-                                    scheduleVolumePersist()
+                                offsetsMs = offsetsMs,
+                                onOffsetChange = ::applyOffsetInteractive,
+                                onRoleChange = ::updateSourceRole,
+                            ),
+                            transport = CompareTransport(
+                                // 任一路在播：异步档逐路起播/暂停时意图位不动，工具条隐藏与图标读实际播放态
+                                anySourcePlaying = anySourcePlayingState,
+                                // 全播完：工具栏左固定键切「重播全部」（判据与 togglePlayback 全播完分支同源）
+                                allEnded = allSourcesEndedState,
+                                // 轻量步进 seek（stepSeekAll）不标记 coordinator 的 pending seek，seekTo 重定位的 BUFFERING
+                                // 会漏过 isSeeking 抑制 → 单点步进闪转圈/自动隐藏收走控件。叠加步进收敛窗把它也当 seek
+                                isSeeking = isSeeking ||
+                                    SystemClock.elapsedRealtime() - lastStepSeekAtMs < StepSeekConvergeWindowMs,
+                                isMuted = isMuted,
+                                onPlayPause = ::togglePlayback,
+                                playbackSpeed = playbackSpeed,
+                                onPlaybackSpeedChange = { playbackSpeed = it; coordinator.setPlaybackSpeed(it); saveSession() },
+                                holdSpeed = holdSpeed,
+                                onHoldSpeedChange = { holdSpeed = it; persistHoldSpeed() },
+                                stepMs = stepMs,
+                                stepMode = stepMode,
+                                stepFrames = stepFrames,
+                                referenceFrameRate = referenceFrameRate(),
+                                onStepModeChange = { mode -> stepMode = mode; saveSession() },
+                                onStepChange = { stepMs = it; saveSession() },
+                                onStepFramesChange = { stepFrames = it; saveSession() },
+                                onMuteChange = { muted ->
+                                    isMuted = muted
+                                    coordinator.setMuted(muted)
+                                    saveSession()
                                 },
-                                onAddMarker = {
-                                    markers += ObservationMarker(logicalPositionMs, "标记")
+                                audioVolumePercent = audioVolumePercent,
+                                onAudioVolumeChange = { percent ->
+                                    audioVolumePercent = percent
+                                    coordinator.setAudioVolume(ReferenceTimeline.playerVolume(percent.toInt()))
+                                    saveSession()
+                                },
+                                onSyncRestore = {
+                                    // 恢复 = 回到完全同步状态：作用域回同步档 + 位置对齐 + 每路速度重置回全局速度
+                                    allSourcesAsync = false
+                                    sourceSpeeds.clear()
+                                    coordinator.restoreAllSpeedsTo(playbackSpeed)
+                                    coordinator.syncRestore(logicalPositionMs, SystemClock.elapsedRealtime(), resume = isPlaying)
+                                    saveSession()
+                                    statusMessage = "已恢复对齐"
+                                },
+                                allSourcesAsync = allSourcesAsync,
+                                onScopeChange = { async ->
+                                    allSourcesAsync = async
+                                    statusMessage = if (async) "异步模式：单路操作仅本路" else "同步模式：单路操作带动全局"
+                                },
+                                autoReplay = autoReplay,
+                                onAutoReplayChange = {
+                                    autoReplay = it
+                                    statusMessage = if (it) "自动重播已开启：播完回到片头" else "自动重播已关闭"
+                                },
+                                resizeMode = videoResizeMode,
+                                onResizeModeChange = { videoResizeMode = it },
+                                onToggleScreenOrientation = {
+                                    // 记住开 → 记到**当前会话**上并立即生效；关 → 只对当次生效（用户 2026-11-23）。
+                                    val landscapeNow = resources.configuration.orientation ==
+                                        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                                    val target =
+                                        if (landscapeNow) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                                        else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                    if (rememberOrientation && currentSessionId.isNotBlank()) {
+                                        getPreferences(MODE_PRIVATE).edit()
+                                            .putInt("screen_orientation_session_$currentSessionId", target).apply()
+                                        com.paneplay.diagnostics.RuntimeLog.log(
+                                            "orient:toggleSession id=$currentSessionId target=$target remember=$rememberOrientation",
+                                        )
+                                    }
+                                    requestedOrientation = target
+                                },
+                                controls = PerVideoControls(
+                                    // 工作区的逐路控件恒可用；检查页那边才用 enabled=false 关掉。
+                                    // 显式写出（原先靠默认值 true）——否则这条会被「漏传=静默默认」
+                                    // 覆盖，40 个字段里就它没接线也看不出来。
+                                    enabled = true,
+                                    // 手势读 controls.brightness / controls.onBrightnessChange（左侧亮度竖滑）。
+                                    // 原先这两项漏传 → 用的是 data class 默认值（1f / 空实现），亮度手势等于没接线。
+                                    brightness = screenBrightness,
+                                    onBrightnessChange = ::applyBrightness,
+                                    isMuted = isMuted,
+                                    holdSpeed = holdSpeed,
+                                    // 长按态要画在**视频区居中顶部**（比控制层更靠内），且必须实时——
+                                    // 放在位置循环里走 syncTelemetry 会被 seek 冻结逻辑掩盖（冻结时不下发）。
+                                    holdActive = holdActiveState,
+                                    holdSourceId = holdSourceState,
+                                    markers = markers,
+                                    loopStartMs = activeLoopRange?.startMs ?: -1L,
+                                    loopEndMs = activeLoopRange?.endMs ?: -1L,
+                                    // 录制相位 + **未 gate 的草稿**：卡片顶部那条 A→当前进度带
+                                    // 在离场期间（EXITING）还要读草稿值做淡出，所以这里不能像面板那样
+                                    // 把草稿收成 -1——那样进度带会先塌掉再淡出。可见性由相位单独判定。
+                                    loopRecordPhase = loopRecordPhase,
+                                    loopDraftStartMs = loopDraftStartMs,
+                                    loopDraftEndMs = loopDraftEndMs,
+                                    isSourceDetached = { sourceId -> coordinator.isSourceDetached(sourceId) },
+                                    onSourceDetach = { sourceId ->
+                                        coordinator.markSourceDetached(sourceId)
+                                        // 独立标记随会话持久化：不存盘则退出后丢（detachedSources 存档为空）
+                                        saveSession()
+                                    },
+                                    onSourceReattach = ::reattachSource,
+                                    onPlayPause = ::togglePlayback,
+                                    isSourcePlaying = { sourceId -> coordinator.isSourcePlaying(sourceId) },
+                                    onToggleSourcePlay = { sourceId ->
+                                        val activeRange = activePlayers
+                                        val allEnded = activeRange.isNotEmpty() && activeRange.all { it.playbackState == Player.STATE_ENDED }
+                                        when {
+                                            // 全部播完：逻辑轴已在尾部，任何播放入口都升级为全局重播
+                                            allEnded -> togglePlayback()
+                                            // 异步档/该路独立/该路已播完：单路语义——短路播完可单路从头重看并变独立路
+                                            // （否则同步档短路也被拖进全局 togglePlayback → allActiveSourcesReady() 恒 false → 卡「等待准备」）
+                                            allSourcesAsync || coordinator.isSourceDetached(sourceId) || coordinator.isSourceEnded(sourceId) ->
+                                                coordinator.toggleSourcePlay(sourceId, logicalPositionMs)
+                                            // 同步档：作用于同步集合的播放/暂停。
+                                            // 不能用 togglePlayback——那是工具栏的「全部」语义，
+                                            // 会把独立路一起停掉（用户报障：同步档双击传导到独立视频）
+                                            else -> toggleSyncPlayback()
+                                        }
+                                    },
+                                    // 读汇聚后的 state 而不是 coordinator.isSourceEnded：后者的裸 ExoPlayer
+                                    // 状态不产生 Compose 订阅，播完事件驱动不了重组、重播钮永远不出现
+                                    // （与 anySourcePlayingState 同类，见该字段注释）
+                                    isEnded = { sourceId -> sourceId in endedSourcesState },
+                                    autoReplay = autoReplay,
+                                    onSourceSeekCommit = ::sourceSeekCommit,
+                                    onSourceSeekPreview = ::previewSourceSeek,
+                                    onSourceSeekStart = ::sourceSeekStart,
+                                    onSourceSeekEnd = ::sourceSeekEnd,
+                                    onSourceSeekCancel = ::sourceSeekCancel,
+                                    sourceSeekPreviewFor = sourceSeekPreviewSource,
+                                    sourceSeekPreview = sourceSeekPreview,
+                                    sourceVolumeOpenFor = sourceVolumeOpenFor,
+                                    onSourceVolumeOpenChange = { sourceVolumeOpenFor = it },
+                                    sourcePositionMs = { sourceId ->
+                                        val position = if (coordinator.isSourceDetached(sourceId)) coordinator.sourcePositionMs(sourceId)
+                                        else sourceLogicalPosition(sourceId)
+                                        val duration = coordinator.sourceDurationMs(sourceId)
+                                        // 短路播完后逻辑轴仍继续推进；tile 时间/进度固定在该媒体的真实尾部
+                                        if (duration > 0L) position.coerceIn(0L, duration) else position
+                                    },
+                                    sourceDurationMs = { sourceId -> coordinator.sourceDurationMs(sourceId) },
+                                    onToggleMute = { sourceId ->
+                                        val newMuted = !(sourceMutedSources[sourceId] ?: false)
+                                        sourceMutedSources[sourceId] = newMuted
+                                        coordinator.setSourceMuted(sourceId, newMuted)
+                                        saveSession()
+                                    },
+                                    isSourceMuted = { sourceId -> sourceMutedSources[sourceId] ?: false },
+                                    sourceVolume = { sourceId -> sourceVolumes[sourceId] ?: 100 },
+                                    onSourceVolumeChange = { sourceId, pct ->
+                                        sourceVolumes[sourceId] = pct
+                                        coordinator.setSourceVolume(sourceId, pct / 100f)
+                                        // 手势拖动每帧都会回调一次；saveSession 是全量序列化 + 写盘，
+                                        // 每帧调等于拖动期间持续做磁盘 I/O（旧路径是点滑杆、调用频次低得多）。
+                                        // 改节流：拖动中不写，松手后 400ms 落一次。
+                                        scheduleVolumePersist()
+                                    },
+                                    onAddMarker = {
+                                        markers += ObservationMarker(logicalPositionMs, "标记")
+                                        statusMessage = MarkerFeedback.added
+                                        saveSession()
+                                    },
+                                    onStep = ::stepSource,
+                                    stepFeedbackLabel = {
+                                        if (stepMode == com.paneplay.playback.StepMode.FRAME) {
+                                            "$stepFrames 帧"
+                                        } else {
+                                            "${stepMs / 1000} 秒"
+                                        }
+                                    },
+                                    onHoldStart = ::startHoldStep,
+                                    onHoldEnd = ::endHoldStep,
+                                    sourceSpeed = { sourceId -> coordinator.sourcePlaybackSpeed(sourceId) },
+                                    onSourceSpeedChange = { sourceId, speed ->
+                                        if (allSourcesAsync || coordinator.isSourceDetached(sourceId)) {
+                                            // 异步档或该路已独立：仅本路变速。独立路本就脱离同步集合，
+                                            // 不同速不会触发纠偏；同步档下改全局速度会连带改变其它路（同名字段不同语义）
+                                            sourceSpeeds[sourceId] = speed
+                                            coordinator.setSourcePlaybackSpeed(sourceId, speed)
+                                            coordinator.markSourceDetached(sourceId)
+                                        } else {
+                                            // 同步档的同步路：调任何路速度 = 调全局速度，全体一起变速，无漂移。
+                                            // 但要清掉 coordinator 内残留的本路覆盖，否则该路仍按旧速度跑、菜单显示也对不上
+                                            sourceSpeeds.remove(sourceId)
+                                            coordinator.clearSourceSpeed(sourceId)
+                                            playbackSpeed = speed
+                                            coordinator.setPlaybackSpeed(speed)
+                                        }
+                                        saveSession()
+                                    },
+                                ),
+                            ),
+                            appearance = CompareAppearance(
+                                toolbarConfig = toolbarConfig,
+                                toolbarGlassMode = toolbarGlassMode,
+                                // 面板档位在此**归一**：`OFF` 传 null，下游（CompareScreen）只判 null
+                                // 即知「要不要画玻璃」；非 OFF（含横屏）也传 null —— 横屏面板与视频区并列不重叠、
+                                // 采样不到东西，启用范围判据在 CompareScreen 里按 layout 收敛。
+                                panelGlassMode = panelGlassMode.takeIf { it.isGlass },
+                                sliderGlassMode = sliderGlassMode,
+                                displayMode = displayMode,
+                                onDisplayModeChange = { displayMode = it; saveSession() },
+                                overlayOpacity = overlayOpacity,
+                                onOverlayOpacityChange = { overlayOpacity = it },
+                                isVideoOverlayEnabled = isVideoOverlayEnabled,
+                                onVideoOverlayEnabledChange = { isVideoOverlayEnabled = it; saveSession() },
+                                performanceOverlayEnabled = performanceOverlayEnabled,
+                                onPerformanceOverlayEnabledChange = { enabled ->
+                                    performanceOverlayEnabled = enabled
+                                    saveSession()
+                                },
+                                blinkIntervalMs = blinkIntervalMs,
+                                onBlinkIntervalChange = { blinkIntervalMs = it; saveSession() },
+                                inspectionMode = inspectionMode,
+                                onInspectionModeChange = { inspectionMode = it; saveSession() },
+                                pairOrientation = pairOrientation,
+                                onPairOrientationChange = { pairOrientation = it; saveSession() },
+                            ),
+                            loops = CompareLoops(
+                                // 面板只看**真正录制中**的草稿：离场那 260ms 里若继续传草稿值，
+                                // 面板（若此时被打开）会闪一下上一次的起止时间再消失。
+                                // 视频表面相反，必须拿未 gate 的草稿——进度带要靠它淡出（见下面 PerVideoControls）。
+                                loopDraftStartMs = if (LoopRecordingPolicy.isInteractive(loopRecordPhase)) loopDraftStartMs else -1L,
+                                loopDraftEndMs = if (LoopRecordingPolicy.isInteractive(loopRecordPhase)) loopDraftEndMs else -1L,
+                                loopRanges = loopRanges,
+                                activeLoopIndex = activeLoopIndex,
+                                onStartLoopRecording = ::startLoopRecording,
+                                loopRecordPhase = loopRecordPhase,
+                                // A：设起点。重打起点会作废已打的终点——旧终点是按旧起点估的量，
+                                // 留着会得到一个跨过新起点的区间（甚至 B<A），不如让用户重打。
+                                onLoopRecordStart = {
+                                    LoopRecordingPolicy.markAt(logicalPositionMs, durationMs)
+                                        .takeIf { it >= 0L }
+                                        ?.let {
+                                            loopDraftStartMs = it
+                                            loopDraftEndMs = -1L
+                                        }
+                                },
+                                // B：设终点。按钮侧已按 canMarkEnd 置灰，这里是二道保险（读屏/键盘路径也能进来）
+                                onLoopRecordEnd = {
+                                    if (LoopRecordingPolicy.canMarkEnd(loopDraftStartMs)) {
+                                        LoopRecordingPolicy.markAt(logicalPositionMs, durationMs)
+                                            .takeIf { it >= 0L }
+                                            ?.let { loopDraftEndMs = it }
+                                    }
+                                },
+                                // X：`canCommit` 真 → 加入列表并**立即激活循环**；假 → 丢弃本次录制。
+                                // **数据变更放在点击瞬间**（不等离场动画）：循环若能晚 260ms 才生效，
+                                // 用户会觉得"点了没反应"。动画只是视觉收尾，不承担生效时机。
+                                //
+                                // 这里刻意不写 panelMessage：确认时面板是关的，而 panelMessage 只在
+                                // ControlDrawerPanel 内渲染、且有 3.5s 自动清除——写进去用户永远看不到。
+                                // 反馈由可视元素承担：进度带淡出 + A-B 高亮立刻出现在各条进度条上。
+                                onLoopRecordCommit = {
+                                    if (LoopRecordingPolicy.canCommit(loopDraftStartMs, loopDraftEndMs)) {
+                                        // 先取下标再赋值：`loopRanges` 一旦重新赋值，`loopRanges.size` 就变成新长度
+                                        val newIndex = loopRanges.size
+                                        loopRanges = loopRanges + LoopRange(loopDraftStartMs, loopDraftEndMs)
+                                        activeLoopIndex = newIndex
+                                        saveSession()
+                                    }
+                                    exitLoopRecording()
+                                },
+                                onToggleLoop = { index ->
+                                    activeLoopIndex = if (activeLoopIndex == index) -1 else index
+                                    setPanelMessage(
+                                        if (activeLoopIndex >= 0) "已开始循环，到终点自动回跳" else "已停止循环",
+                                        section = PanelMessageSection.ALIGNMENT,
+                                    )
+                                },
+                                onDeleteLoop = { index -> requestLoopDelete(index) },
+                                onClearLoop = ::requestLoopClear,
+                                pendingLoopDeletes = pendingLoopDeletes,
+                                onUndoLoopDelete = ::undoLoopDelete,
+                                pendingLoopClearCount = pendingLoopClear?.size ?: 0,
+                                onUndoLoopClear = ::undoLoopClear,
+                                onUpdateLoop = { index, updated ->
+                                    if (index in loopRanges.indices) {
+                                        loopRanges = loopRanges.toMutableList().also { it[index] = updated }
+                                        saveSession()
+                                    }
+                                },
+                            ),
+                            inspection = CompareInspection(
+                                // D-08 标记删除的撤销入口已移到标记行内的占位条；Snackbar 继续服务
+                                // 其它 statusMessage（不再带动作标签）
+                                inspectionPositionMs = inspectionPositionMs,
+                                analysisTargetSource = analysisTargetSource,
+                                onAnalysisTargetChange = { target ->
+                                    clearInspectionEvidence()
+                                    analysisTargetSource = target
+                                    // 切目标后重新提取 pair，检查方式立即对新目标生效
+                                    extractInspectionPair()
+                                    saveSession()
+                                },
+                                isFrameOperationRunning = isFrameOperationRunning,
+                                frameInspectionPair = frameInspectionPair,
+                                onSaveObservation = ::saveObservation,
+                                markers = markers,
+                                onAddMarker = { label ->
+                                    markers += ObservationMarker(logicalPositionMs, label)
                                     statusMessage = MarkerFeedback.added
                                     saveSession()
                                 },
-                                onStep = ::stepSource,
-                                stepFeedbackLabel = {
-                                    if (stepMode == com.paneplay.playback.StepMode.FRAME) {
-                                        "$stepFrames 帧"
-                                    } else {
-                                        "${stepMs / 1000} 秒"
-                                    }
-                                },
-                                onHoldStart = ::startHoldStep,
-                                onHoldEnd = ::endHoldStep,
-                                sourceSpeed = { sourceId -> coordinator.sourcePlaybackSpeed(sourceId) },
-                                onSourceSpeedChange = { sourceId, speed ->
-                                    if (allSourcesAsync || coordinator.isSourceDetached(sourceId)) {
-                                        // 异步档或该路已独立：仅本路变速。独立路本就脱离同步集合，
-                                        // 不同速不会触发纠偏；同步档下改全局速度会连带改变其它路（同名字段不同语义）
-                                        sourceSpeeds[sourceId] = speed
-                                        coordinator.setSourcePlaybackSpeed(sourceId, speed)
-                                        coordinator.markSourceDetached(sourceId)
-                                    } else {
-                                        // 同步档的同步路：调任何路速度 = 调全局速度，全体一起变速，无漂移。
-                                        // 但要清掉 coordinator 内残留的本路覆盖，否则该路仍按旧速度跑、菜单显示也对不上
-                                        sourceSpeeds.remove(sourceId)
-                                        coordinator.clearSourceSpeed(sourceId)
-                                        playbackSpeed = speed
-                                        coordinator.setPlaybackSpeed(speed)
-                                    }
+                                // 检查页在**冻结位置**建标记：位置由页面传回（页面持有 inspectionPositionMs），
+                                // 与工作区手势那条共用同一套标记存储、反馈与落盘逻辑（不另造一套）
+                                onAddMarkerAtPosition = { positionMs ->
+                                    markers += ObservationMarker(positionMs, "标记")
+                                    statusMessage = MarkerFeedback.added
                                     saveSession()
                                 },
+                                onDeleteMarker = { index -> requestMarkerDelete(index) },
+                                pendingMarkerDeletes = pendingMarkerDeletes,
+                                onUndoMarkerDelete = ::undoMarkerDelete,
+                                onUpdateMarkerNote = { index, note ->
+                                    if (index in markers.indices) {
+                                        markers[index] = markers[index].copy(note = note.trim())
+                                        saveSession()
+                                    }
+                                },
+                                onSeekMarker = ::moveInspectionPosition,
+                                gestureSettings = gestureSettings,
+                                onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
+                                activeOperationMessage = activeOperation?.progress,
                             ),
-                            autoReplay = autoReplay,
-                            onAutoReplayChange = {
-                                autoReplay = it
-                                statusMessage = if (it) "自动重播已开启：播完回到片头" else "自动重播已关闭"
-                            },
-                            onReturnHome = {
-                                coordinator.pauseAll()
-                                isPlaying = false
-                                // 循环播放只在本次工作区会话内有效，不跨会话残留
-                                autoReplay = false
-                                // 录制相位同理：回项目库是一次硬退出，不留残影（不走离场动画）
-                                resetLoopRecording()
-                                // 同 performBack：换页 → 转屏 → 最后才做那次同步写盘
-                                appDestination = AppDestination.PROJECTS
-                                applyOrientation()
-                                // 离开前保存当前每路位置/独立/播停态，「回到上次播放状态」下次恢复用
-                                saveSession()
-                            },
-                            resumeUndoSeconds = resumeUndoSeconds,
-                            onResumeUndo = ::undoResume,
-                            onDismissResumeUndo = ::dismissResumeUndo,
-                            inspectionMode = inspectionMode,
-                            onInspectionModeChange = { inspectionMode = it; saveSession() },
-                            blinkIntervalMs = blinkIntervalMs,
-                            onBlinkIntervalChange = { blinkIntervalMs = it; saveSession() },
-                            displayMode = displayMode,
-                            onDisplayModeChange = { displayMode = it; saveSession() },
-                            gestureSettings = gestureSettings,
-                            onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
-                            predictiveBackEnabled = predictiveBackEnabled,
-                            onOpenSettings = ::openSettings,
-                            settingsOpen = settingsOpen,
-                            overlayOpacity = overlayOpacity,
-                            onOverlayOpacityChange = { overlayOpacity = it },
-                            pairOrientation = pairOrientation,
-                            onPairOrientationChange = { pairOrientation = it; saveSession() },
-                            onPlayPause = ::togglePlayback,
-                            // 面板只看**真正录制中**的草稿：离场那 260ms 里若继续传草稿值，
-                            // 面板（若此时被打开）会闪一下上一次的起止时间再消失。
-                            // 视频表面相反，必须拿未 gate 的草稿——进度带要靠它淡出（见下面 PerVideoControls）。
-                            loopDraftStartMs = if (LoopRecordingPolicy.isInteractive(loopRecordPhase)) loopDraftStartMs else -1L,
-                            loopDraftEndMs = if (LoopRecordingPolicy.isInteractive(loopRecordPhase)) loopDraftEndMs else -1L,
-                            panelMessage = panelMessage,
-                            panelMessageAction = panelMessageAction,
-                            panelMessageSection = panelMessageSection,
-                            onPanelMessageAction = ::undoPanelAction,
-                            loopRanges = loopRanges,
-                            activeLoopIndex = activeLoopIndex,
-                            onStartLoopRecording = ::startLoopRecording,
-                            loopRecordPhase = loopRecordPhase,
-                            // A：设起点。重打起点会作废已打的终点——旧终点是按旧起点估的量，
-                            // 留着会得到一个跨过新起点的区间（甚至 B<A），不如让用户重打。
-                            onLoopRecordStart = {
-                                LoopRecordingPolicy.markAt(logicalPositionMs, durationMs)
-                                    .takeIf { it >= 0L }
-                                    ?.let {
-                                        loopDraftStartMs = it
-                                        loopDraftEndMs = -1L
-                                    }
-                            },
-                            // B：设终点。按钮侧已按 canMarkEnd 置灰，这里是二道保险（读屏/键盘路径也能进来）
-                            onLoopRecordEnd = {
-                                if (LoopRecordingPolicy.canMarkEnd(loopDraftStartMs)) {
-                                    LoopRecordingPolicy.markAt(logicalPositionMs, durationMs)
-                                        .takeIf { it >= 0L }
-                                        ?.let { loopDraftEndMs = it }
-                                }
-                            },
-                            // X：`canCommit` 真 → 加入列表并**立即激活循环**；假 → 丢弃本次录制。
-                            // **数据变更放在点击瞬间**（不等离场动画）：循环若能晚 260ms 才生效，
-                            // 用户会觉得"点了没反应"。动画只是视觉收尾，不承担生效时机。
-                            //
-                            // 这里刻意不写 panelMessage：确认时面板是关的，而 panelMessage 只在
-                            // ControlDrawerPanel 内渲染、且有 3.5s 自动清除——写进去用户永远看不到。
-                            // 反馈由可视元素承担：进度带淡出 + A-B 高亮立刻出现在各条进度条上。
-                            onLoopRecordCommit = {
-                                if (LoopRecordingPolicy.canCommit(loopDraftStartMs, loopDraftEndMs)) {
-                                    // 先取下标再赋值：`loopRanges` 一旦重新赋值，`loopRanges.size` 就变成新长度
-                                    val newIndex = loopRanges.size
-                                    loopRanges = loopRanges + LoopRange(loopDraftStartMs, loopDraftEndMs)
-                                    activeLoopIndex = newIndex
-                                    saveSession()
-                                }
-                                exitLoopRecording()
-                            },
-                            onToggleLoop = { index ->
-                                activeLoopIndex = if (activeLoopIndex == index) -1 else index
-                                setPanelMessage(
-                                    if (activeLoopIndex >= 0) "已开始循环，到终点自动回跳" else "已停止循环",
-                                    section = PanelMessageSection.ALIGNMENT,
-                                )
-                            },
-                            onDeleteLoop = { index -> requestLoopDelete(index) },
-                            pendingLoopDeletes = pendingLoopDeletes,
-                            onUndoLoopDelete = ::undoLoopDelete,
-                            onClearLoop = ::requestLoopClear,
-                            pendingLoopClearCount = pendingLoopClear?.size ?: 0,
-                            onUndoLoopClear = ::undoLoopClear,
-                            onUpdateLoop = { index, updated ->
-                                if (index in loopRanges.indices) {
-                                    loopRanges = loopRanges.toMutableList().also { it[index] = updated }
-                                    saveSession()
-                                }
-                            },
-                            onReferenceSourceChange = { sourceId ->
-                                clearInspectionEvidence()
-                                referenceSource = sourceId
-                                refreshReferenceTimeline()
-                                analysisTargetSource = AnalysisTarget.resolve(
-                                    sourceId,
-                                    analysisTargetSource,
-                                    selectedUris.indices.map { "video-$it" },
-                                )
-                                saveSession()
-                            },
-                            offsetsMs = offsetsMs,
-                            onOffsetChange = ::applyOffsetInteractive,
-                            onStepChange = { stepMs = it; saveSession() },
-                            onStepFramesChange = { stepFrames = it; saveSession() },
-                            holdSpeed = holdSpeed,
-                            onHoldSpeedChange = { holdSpeed = it; persistHoldSpeed() },
-                            playbackSpeed = playbackSpeed,
-                            onPlaybackSpeedChange = { playbackSpeed = it; coordinator.setPlaybackSpeed(it); saveSession() },
-                            onMuteChange = { muted ->
-                                isMuted = muted
-                                coordinator.setMuted(muted)
-                                saveSession()
-                            },
-                            audioVolumePercent = audioVolumePercent,
-                            onAudioVolumeChange = { percent ->
-                                audioVolumePercent = percent
-                                coordinator.setAudioVolume(ReferenceTimeline.playerVolume(percent.toInt()))
-                                saveSession()
-                            },
-                            activeOperationMessage = activeOperation?.progress,
-                            statusMessage = statusMessage,
-                            onDismissStatus = { statusMessage = null },
-                            // D-08 标记删除的撤销入口已移到标记行内的占位条；Snackbar 继续服务
-                            // 其它 statusMessage（不再带动作标签）
-                            inspectionPositionMs = inspectionPositionMs,
-                            frameInspectionPair = frameInspectionPair,
-                            onSaveObservation = ::saveObservation,
-                            isVideoOverlayEnabled = isVideoOverlayEnabled,
-                            onVideoOverlayEnabledChange = { isVideoOverlayEnabled = it; saveSession() },
-                            performanceOverlayEnabled = performanceOverlayEnabled,
-                            onPerformanceOverlayEnabledChange = { enabled ->
-                                performanceOverlayEnabled = enabled
-                                saveSession()
-                            },
-                            performanceStates = performanceStates,
-                            readyStates = readyStates,
-                            blockedStates = blockedStates,
-                            onRoleChange = ::updateSourceRole,
-                            isFrameOperationRunning = isFrameOperationRunning,
-                            playbackTelemetry = playbackTelemetry,
-                            syncTelemetry = syncTelemetry,
-                            analysisTargetSource = analysisTargetSource,
-                            onAnalysisTargetChange = { target ->
-                                clearInspectionEvidence()
-                                analysisTargetSource = target
-                                // 切目标后重新提取 pair，检查方式立即对新目标生效
-                                extractInspectionPair()
-                                saveSession()
-                            },
-                            markers = markers,
-                            onAddMarker = { label ->
-                                markers += ObservationMarker(logicalPositionMs, label)
-                                statusMessage = MarkerFeedback.added
-                                saveSession()
-                            },
-                            // 检查页在**冻结位置**建标记：位置由页面传回（页面持有 inspectionPositionMs），
-                            // 与工作区手势那条共用同一套标记存储、反馈与落盘逻辑（不另造一套）
-                            onAddMarkerAtPosition = { positionMs ->
-                                markers += ObservationMarker(positionMs, "标记")
-                                statusMessage = MarkerFeedback.added
-                                saveSession()
-                            },
-                            pendingMarkerDeletes = pendingMarkerDeletes,
-                            onUndoMarkerDelete = ::undoMarkerDelete,
-                            onDeleteMarker = { index -> requestMarkerDelete(index) },
-                            onUpdateMarkerNote = { index, note ->
-                                if (index in markers.indices) {
-                                    markers[index] = markers[index].copy(note = note.trim())
-                                    saveSession()
-                                }
-                            },
-                            onSeekMarker = ::moveInspectionPosition,
+                            telemetry = CompareTelemetry(
+                                playbackTelemetry = playbackTelemetry,
+                                syncTelemetry = syncTelemetry,
+                                performanceStates = performanceStates,
+                                readyStates = readyStates,
+                                blockedStates = blockedStates,
+                            ),
+                            notices = CompareNotices(
+                                statusMessage = statusMessage,
+                                onDismissStatus = { statusMessage = null },
+                                panelMessage = panelMessage,
+                                panelMessageAction = panelMessageAction,
+                                panelMessageSection = panelMessageSection,
+                                onPanelMessageAction = ::undoPanelAction,
+                                resumeUndoSeconds = resumeUndoSeconds,
+                                onResumeUndo = ::undoResume,
+                                onDismissResumeUndo = ::dismissResumeUndo,
+                            ),
                         )
                     )
                     // 更换某一路视频：先从视频库选择面板挑（顶部带文件管理器入口）

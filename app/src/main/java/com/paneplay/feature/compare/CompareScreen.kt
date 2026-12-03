@@ -80,15 +80,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
-import com.paneplay.analysis.FramePair
 import com.paneplay.diagnostics.RecompositionProbe
 import com.paneplay.media.VideoMetadata
 import com.paneplay.navigation.AppDestination
 import com.paneplay.navigation.PredictiveBackMotion
 import com.paneplay.playback.SourceRole
-import com.paneplay.playback.StepMode
-import com.paneplay.ui.glass.PanelGlassMode
-import com.paneplay.ui.glass.SliderGlassMode
 import com.paneplay.ui.glass.ToolbarGlassMode
 import com.paneplay.ui.theme.Spacing
 import com.paneplay.ui.theme.TopLevelSnackbarHost
@@ -264,222 +260,146 @@ private fun ComparisonTopBar(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CompareScreen(
-    destination: AppDestination,
-    /** 逐帧进度：只在 graphicsLayer 绘制期读，不参与组合（每帧重组整页是不流畅的根源） */
-    predictiveBackProgress: androidx.compose.runtime.State<Float> =
-        androidx.compose.runtime.mutableStateOf(0f),
-    /** 提交段 fling（0→1）：飞出+淡出，AOSP 两段式——换页发生在 alpha 清零后 */
-    predictiveFling: androidx.compose.runtime.State<Float> =
-        androidx.compose.runtime.mutableStateOf(0f),
-    /** 粗粒度开关：手势是否进行中；只用于底层「由远及近」的启停门控，静止时底层恒 identity */
-    predictiveFlipOn: Boolean = false,
-    /** 本轮手势的离场页：变换只认它——导航完成后的残留 progress 不会错变换刚上台的页面 */
-    predictiveClosing: AppDestination = AppDestination.COMPARE,
-    /** 入场进度（1=完全在屏外右侧，0=完全就位）：照参考实现的 slideInHorizontally */
-    entryProgress: androidx.compose.runtime.State<Float> = androidx.compose.runtime.mutableStateOf(0f),
-    /**
-     * 入场图层是否已挂（**组合期唯一读的入场量**）。
-     *
-     * 不能在组合期读 [entryProgress]：那会让动画每帧重组整个 CompareScreen
-     * （真机日志实测进入播放页 `frame ui=98fps p99=33 max=107 slow=24/246`）。
-     * 浮点值只在 graphicsLayer 的绘制期读。
-     */
-    entryActive: Boolean = false,
-    onNavigate: (AppDestination) -> Unit,
-    controlDrawerOpen: Boolean,
-    sessionName: String = "",
-    onControlDrawerOpenChange: (Boolean) -> Unit,
-    videos: List<CompareVideo>,
-    /**
-     * 调整视频显示顺序（拖拽排序）。
-     *
-     * 落点是**座位表**（`displayOrder[slot] = 身份序号`），不是重排 `videos`/`players`：
-     * 身份 `"video-N"` 由下标派生，重排数组会让角色/偏移/音量/标记/循环全部错位；
-     * 且格位换绑 player = 重绑视频表面 = 纯黑 80~150ms。`videos` 本身已按显示序装配。
-     */
-    onMoveVideo: (fromSlot: Int, toSlot: Int) -> Unit = { _, _ -> },
-    /** 改名（会话内，按身份存；空串 = 恢复默认「视频 N」）。 */
-    onRenameVideo: (videoId: String, name: String) -> Unit = { _, _ -> },
-    /**
-     * 「视频列表」的行集合：**含隐藏路**、不含已删除路（`videos` 是画面路，两者不同）。
-     *
-     * 默认取 [videos]，使不关心增删的调用点（测试、检查页）无需改动。
-     */
-    orderListVideos: List<CompareVideo> = videos,
-    /** 加号可见性：列表行数 < 4（隐藏不改变行数，删除才减）。 */
-    canAddVideo: Boolean = false,
-    /** 活跃路数 > 2 时才允许隐藏/删除；不可用一律用禁用态表达。 */
-    canHideVideo: Boolean = false,
-    canDeleteVideo: Boolean = false,
-    /** 隐藏 / 恢复某一路（临时屏蔽，不入存档）。 */
-    onToggleHidden: (videoId: String) -> Unit = {},
-    /** 删除某一路（有撤回窗口，过期才真正释放与清数据）。 */
-    onDeleteVideo: (videoId: String) -> Unit = {},
-    /**
-     * 已进入行内撤销占位、尚未落地的视频（id 形如 `video-N`）。
-     *
-     * 窗口内列表数据**一动不动**：行数、编号、同框路数都不变，撤销只是把 id 从暂存里摘掉。
-     */
-    pendingVideoDeletes: Set<String> = emptySet(),
-    /** 行内占位条「撤销」：仅摘掉暂存，不触发删除落地 */
-    onUndoVideoDelete: (videoId: String) -> Unit = {},
-    /** 点加号补路（多选）。 */
-    onAddVideos: () -> Unit = {},
-    /** 任一路在播（异步档下与「全局播放意图」不同）；工具条隐藏与图标读它，避免与逐路起播/暂停脱节 */
-    anySourcePlaying: Boolean,
-    /** 全部活动路已播完（工具栏左固定键切「重播全部」）；判据见 ReplayEntryPolicy.isGlobalReplay */
-    allEnded: Boolean,
-    /** 工具栏功能项的显示与顺序（用户可在「编辑工具栏」里改） */
-    toolbarConfig: ToolbarConfig,
-    /**
-     * 工具栏观感档位（设置 → 外观：默认 / 毛玻璃 / 液态玻璃）。**不给默认值**：默认值会让
-     * 调用点漏传时静默回落成「默认档」，与用户主动选择无法区分（同 `toolbarConfig` 的理由）。
-     */
-    toolbarGlassMode: ToolbarGlassMode,
-    /**
-     * 面板玻璃档位（**独立于工具栏**，null = 不使用），见 `PanelGlassMode`。
-     *
-     * 三种布局**都生效**（竖屏 bottom sheet + 横屏右锚浮层）。横屏面板同样压在视频上，
-     * 故录制层在横屏与竖屏都要挂——曾只在竖屏挂，导致横屏面板采样不到东西、
-     * 只剩半透明表面色（真机 2026-09-26 报「横向的面板没有液态玻璃效果」）。
-     * 与**工具栏胶囊**的判据不同：胶囊在横屏竖排于视频右侧、不重叠，横屏不启用玻璃。
-     */
-    panelGlassMode: PanelGlassMode?,
-    /**
-     * 滑块条（音量条 / 亮度条）观感档。**不给默认值**，理由同 [toolbarGlassMode]。
-     * 音量条与亮度条共用这一档（用户 2026-10-05 拍板）。
-     */
-    sliderGlassMode: SliderGlassMode,
-    isSeeking: Boolean,
-    isMuted: Boolean,
-    stepMs: Long,
-    stepMode: StepMode,
-    stepFrames: Int,
-    referenceFrameRate: Float?,
-    onStepModeChange: (StepMode) -> Unit,
-    playbackSpeed: Float,
-    onPlaybackSpeedChange: (Float) -> Unit,
-    /** 长按快进速度（×）：前进=变速倍率，后退=回看跳幅 */
-    holdSpeed: Float,
-    onHoldSpeedChange: (Float) -> Unit,
-    /** 工具条方向键直接切换：竖↔横（ MainActivity 依据当前实际方向决定目标） */
-    onToggleScreenOrientation: () -> Unit = {},
-    /** 设置弹窗屏幕方向三选项（跟随设备/竖/横） */
-    screenOrientation: Int = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
-    onScreenOrientationChange: (Int) -> Unit = {},
-    onReplaceSource: (String) -> Unit,
-    resizeMode: Int,
-    onResizeModeChange: (Int) -> Unit = {},
-    onReloadSource: (String) -> Unit = {},
-    controls: PerVideoControls,
-    onReturnHome: () -> Unit,
-    inspectionMode: InspectionMode,
-    onInspectionModeChange: (InspectionMode) -> Unit,
-    /** 检查页并排对比摆放方向：自动（竖屏上下/横屏左右）、上下、左右 */
-    pairOrientation: PairOrientation,
-    onPairOrientationChange: (PairOrientation) -> Unit,
-    /** 工具条同步/异步作用域：同步档单路操作转发全局，异步档仅本路 */
-    allSourcesAsync: Boolean,
-    onScopeChange: (Boolean) -> Unit,
-    /** 同步恢复：作用域回同步档 + 清单路速度 + 全体重对齐（工具栏唯一入口） */
-    onSyncRestore: () -> Unit,
-    blinkIntervalMs: Long,
-    onBlinkIntervalChange: (Long) -> Unit,
-    displayMode: ComparisonDisplayMode,
-    onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
-    overlayOpacity: Long,
-    onOverlayOpacityChange: (Long) -> Unit,
-    onPlayPause: () -> Unit,
-    /** 自动重播开关（autoReplay，播完回到片头） */
-    autoReplay: Boolean = false,
-    onAutoReplayChange: (Boolean) -> Unit = {},
-    loopDraftStartMs: Long,
-    /** 循环区面板内嵌反馈（Snackbar 被 Sheet 遮挡） */
-    panelMessage: String?,
-    panelMessageAction: String?,
-    /** 反馈归属组：决定提示渲染在哪个折叠组内。 */
-    panelMessageSection: PanelMessageSection? = null,
-    onPanelMessageAction: () -> Unit,
-    loopDraftEndMs: Long,
-    loopRanges: List<com.paneplay.session.LoopRange>,
-    activeLoopIndex: Int,
-    /** 面板「录制」键：清草稿 → 进录制态 → 关面板（打点交给工具栏 A/X/B） */
-    onStartLoopRecording: () -> Unit,
-    /**
-     * 区间录制相位。三态理由见 `LoopRecordingPhase`：点 X 后要先播完离场动画才清草稿，
-     * 否则卡片顶部进度带会先塌成零宽再淡出。
-     */
-    loopRecordPhase: LoopRecordingPhase,
-    onLoopRecordStart: () -> Unit,
-    onLoopRecordEnd: () -> Unit,
-    onLoopRecordCommit: () -> Unit,
-    onToggleLoop: (Int) -> Unit,
-    onDeleteLoop: (Int) -> Unit,
-    onClearLoop: () -> Unit,
-    /** 已进入行内撤销占位、尚未落地的循环预设（按实例身份匹配） */
-    pendingLoopDeletes: List<com.paneplay.session.LoopRange> = emptyList(),
-    /** 行内占位条「撤销」：只恢复，不触发删除落地 */
-    onUndoLoopDelete: (com.paneplay.session.LoopRange) -> Unit = {},
-    /** 整卡「清除全部预设并退出循环」的待清空条数（0 = 无暂存）；N 取自宿主快照 */
-    pendingLoopClearCount: Int,
-    /** 整卡矮条「撤销」：丢快照，列表区恢复原样 */
-    onUndoLoopClear: () -> Unit,
-    onUpdateLoop: (Int, com.paneplay.session.LoopRange) -> Unit = { _, _ -> },
-    onReferenceSourceChange: (String) -> Unit,
-    offsetsMs: Map<String, Long>,
-    onOffsetChange: (String, Long) -> Unit,
-    onStepChange: (Long) -> Unit,
-    /** 逐帧模式步进帧数变化 */
-    onStepFramesChange: (Int) -> Unit = {},
-    onMuteChange: (Boolean) -> Unit,
-    audioVolumePercent: Long,
-    onAudioVolumeChange: (Long) -> Unit,
-    activeOperationMessage: String?,
-    inspectionPositionMs: Long,
-    statusMessage: String?,
-    onDismissStatus: () -> Unit,
-    /** 回到上次播放状态撤销气泡：秒数倒计时，0 不显示 */
-    resumeUndoSeconds: Int = 0,
-    onResumeUndo: () -> Unit = {},
-    /** 点气泡本体：只收起提示，不撤销（撤销仍走 onResumeUndo） */
-    onDismissResumeUndo: () -> Unit = {},
-    isFrameOperationRunning: Boolean,
-    analysisTargetSource: String?,
-    onAnalysisTargetChange: (String) -> Unit,
-    playbackTelemetry: Map<String, com.paneplay.playback.PlaybackTelemetry>,
-    syncTelemetry: Map<String, com.paneplay.playback.SyncTelemetry>,
-    frameInspectionPair: FramePair?,
-    onSaveObservation: () -> Unit,
-    isVideoOverlayEnabled: Boolean,
-    onVideoOverlayEnabledChange: (Boolean) -> Unit,
-    performanceOverlayEnabled: Boolean,
-    onPerformanceOverlayEnabledChange: (Boolean) -> Unit,
-    /** 手势开关；不可给默认值：漏传会静默拿默认配置（漏传必须编译失败） */
-    performanceStates: Map<String, com.paneplay.playback.PerformanceSessionState>,
-    readyStates: Map<String, Boolean>,
-    blockedStates: Map<String, String>,
-    onRoleChange: (String, SourceRole) -> Unit,
-    markers: List<com.paneplay.session.ObservationMarker>,
-    onAddMarker: (String) -> Unit,
-    /** 检查页在**冻结位置**建标记；位置由检查页回传（与工作区那条共用同一套标记存储与撤销逻辑） */
-    onAddMarkerAtPosition: (Long) -> Unit,
-    onDeleteMarker: (Int) -> Unit,
-    /** 已进入行内撤销占位、尚未落地的标记（按实例身份匹配） */
-    pendingMarkerDeletes: List<com.paneplay.session.ObservationMarker> = emptyList(),
-    /** 行内占位条「撤销」：只恢复，不触发删除落地 */
-    onUndoMarkerDelete: (com.paneplay.session.ObservationMarker) -> Unit = {},
-    onUpdateMarkerNote: (Int, String) -> Unit,
-    onSeekMarker: (Long) -> Unit,
-    /** 手势开关；不可给默认值：漏传会静默拿默认配置（漏传必须编译失败）。视频表面仍在工作区里 */
-    gestureSettings: com.paneplay.playback.GestureSettings,
-    onGestureSettingsChange: (com.paneplay.playback.GestureSettings) -> Unit,
-    /** 返回预测是否开启：面板返回键的拦截分支要读它 */
-    predictiveBackEnabled: Boolean,
-    /** 设置整屏页由 MainActivity 顶层覆盖层渲染；本页只把入口接到同一个开关。 */
-    onOpenSettings: () -> Unit,
-    /** 设置页是否开着（掉帧采样的界面归属标签）。 */
-    settingsOpen: Boolean,
+    // 入参按概念分成八组（见 CompareInputs.kt）。判据与默认值原样保留在组里。
+    shell: CompareShell,
+    session: CompareSession,
+    transport: CompareTransport,
+    appearance: CompareAppearance,
+    loops: CompareLoops,
+    inspection: CompareInspection,
+    telemetry: CompareTelemetry,
+    notices: CompareNotices,
 ) {
+    val destination = shell.destination
+    val predictiveBackProgress = shell.predictiveBackProgress
+    val predictiveFling = shell.predictiveFling
+    val predictiveFlipOn = shell.predictiveFlipOn
+    val predictiveClosing = shell.predictiveClosing
+    val entryProgress = shell.entryProgress
+    val entryActive = shell.entryActive
+    val onNavigate = shell.onNavigate
+    val controlDrawerOpen = shell.controlDrawerOpen
+    val onControlDrawerOpenChange = shell.onControlDrawerOpenChange
+    val predictiveBackEnabled = shell.predictiveBackEnabled
+    val settingsOpen = shell.settingsOpen
+    val onOpenSettings = shell.onOpenSettings
+    val onReturnHome = shell.onReturnHome
+    val sessionName = shell.sessionName
+    val videos = session.videos
+    val orderListVideos = session.orderListVideos
+    val onMoveVideo = session.onMoveVideo
+    val onRenameVideo = session.onRenameVideo
+    val canAddVideo = session.canAddVideo
+    val canHideVideo = session.canHideVideo
+    val canDeleteVideo = session.canDeleteVideo
+    val onToggleHidden = session.onToggleHidden
+    val onDeleteVideo = session.onDeleteVideo
+    val pendingVideoDeletes = session.pendingVideoDeletes
+    val onUndoVideoDelete = session.onUndoVideoDelete
+    val onAddVideos = session.onAddVideos
+    val onReplaceSource = session.onReplaceSource
+    val onReloadSource = session.onReloadSource
+    val onReferenceSourceChange = session.onReferenceSourceChange
+    val offsetsMs = session.offsetsMs
+    val onOffsetChange = session.onOffsetChange
+    val onRoleChange = session.onRoleChange
+    val anySourcePlaying = transport.anySourcePlaying
+    val allEnded = transport.allEnded
+    val isSeeking = transport.isSeeking
+    val isMuted = transport.isMuted
+    val onPlayPause = transport.onPlayPause
+    val playbackSpeed = transport.playbackSpeed
+    val onPlaybackSpeedChange = transport.onPlaybackSpeedChange
+    val holdSpeed = transport.holdSpeed
+    val onHoldSpeedChange = transport.onHoldSpeedChange
+    val stepMs = transport.stepMs
+    val stepMode = transport.stepMode
+    val stepFrames = transport.stepFrames
+    val referenceFrameRate = transport.referenceFrameRate
+    val onStepModeChange = transport.onStepModeChange
+    val onStepChange = transport.onStepChange
+    val onStepFramesChange = transport.onStepFramesChange
+    val onMuteChange = transport.onMuteChange
+    val audioVolumePercent = transport.audioVolumePercent
+    val onAudioVolumeChange = transport.onAudioVolumeChange
+    val onSyncRestore = transport.onSyncRestore
+    val allSourcesAsync = transport.allSourcesAsync
+    val onScopeChange = transport.onScopeChange
+    val autoReplay = transport.autoReplay
+    val onAutoReplayChange = transport.onAutoReplayChange
+    val resizeMode = transport.resizeMode
+    val onResizeModeChange = transport.onResizeModeChange
+    val onToggleScreenOrientation = transport.onToggleScreenOrientation
+    val screenOrientation = transport.screenOrientation
+    val onScreenOrientationChange = transport.onScreenOrientationChange
+    val controls = transport.controls
+    val toolbarConfig = appearance.toolbarConfig
+    val toolbarGlassMode = appearance.toolbarGlassMode
+    val panelGlassMode = appearance.panelGlassMode
+    val sliderGlassMode = appearance.sliderGlassMode
+    val displayMode = appearance.displayMode
+    val onDisplayModeChange = appearance.onDisplayModeChange
+    val overlayOpacity = appearance.overlayOpacity
+    val onOverlayOpacityChange = appearance.onOverlayOpacityChange
+    val isVideoOverlayEnabled = appearance.isVideoOverlayEnabled
+    val onVideoOverlayEnabledChange = appearance.onVideoOverlayEnabledChange
+    val performanceOverlayEnabled = appearance.performanceOverlayEnabled
+    val onPerformanceOverlayEnabledChange = appearance.onPerformanceOverlayEnabledChange
+    val blinkIntervalMs = appearance.blinkIntervalMs
+    val onBlinkIntervalChange = appearance.onBlinkIntervalChange
+    val inspectionMode = appearance.inspectionMode
+    val onInspectionModeChange = appearance.onInspectionModeChange
+    val pairOrientation = appearance.pairOrientation
+    val onPairOrientationChange = appearance.onPairOrientationChange
+    val loopDraftStartMs = loops.loopDraftStartMs
+    val loopDraftEndMs = loops.loopDraftEndMs
+    val loopRanges = loops.loopRanges
+    val activeLoopIndex = loops.activeLoopIndex
+    val onStartLoopRecording = loops.onStartLoopRecording
+    val loopRecordPhase = loops.loopRecordPhase
+    val onLoopRecordStart = loops.onLoopRecordStart
+    val onLoopRecordEnd = loops.onLoopRecordEnd
+    val onLoopRecordCommit = loops.onLoopRecordCommit
+    val onToggleLoop = loops.onToggleLoop
+    val onDeleteLoop = loops.onDeleteLoop
+    val onClearLoop = loops.onClearLoop
+    val pendingLoopDeletes = loops.pendingLoopDeletes
+    val onUndoLoopDelete = loops.onUndoLoopDelete
+    val pendingLoopClearCount = loops.pendingLoopClearCount
+    val onUndoLoopClear = loops.onUndoLoopClear
+    val onUpdateLoop = loops.onUpdateLoop
+    val inspectionPositionMs = inspection.inspectionPositionMs
+    val analysisTargetSource = inspection.analysisTargetSource
+    val onAnalysisTargetChange = inspection.onAnalysisTargetChange
+    val isFrameOperationRunning = inspection.isFrameOperationRunning
+    val frameInspectionPair = inspection.frameInspectionPair
+    val onSaveObservation = inspection.onSaveObservation
+    val markers = inspection.markers
+    val onAddMarker = inspection.onAddMarker
+    val onAddMarkerAtPosition = inspection.onAddMarkerAtPosition
+    val onDeleteMarker = inspection.onDeleteMarker
+    val pendingMarkerDeletes = inspection.pendingMarkerDeletes
+    val onUndoMarkerDelete = inspection.onUndoMarkerDelete
+    val onUpdateMarkerNote = inspection.onUpdateMarkerNote
+    val onSeekMarker = inspection.onSeekMarker
+    val gestureSettings = inspection.gestureSettings
+    val onGestureSettingsChange = inspection.onGestureSettingsChange
+    val activeOperationMessage = inspection.activeOperationMessage
+    val playbackTelemetry = telemetry.playbackTelemetry
+    val syncTelemetry = telemetry.syncTelemetry
+    val performanceStates = telemetry.performanceStates
+    val readyStates = telemetry.readyStates
+    val blockedStates = telemetry.blockedStates
+    val statusMessage = notices.statusMessage
+    val onDismissStatus = notices.onDismissStatus
+    val panelMessage = notices.panelMessage
+    val panelMessageAction = notices.panelMessageAction
+    val panelMessageSection = notices.panelMessageSection
+    val onPanelMessageAction = notices.onPanelMessageAction
+    val resumeUndoSeconds = notices.resumeUndoSeconds
+    val onResumeUndo = notices.onResumeUndo
+    val onDismissResumeUndo = notices.onDismissResumeUndo
+
     val configuration = LocalConfiguration.current
     val layout = WorkspaceLayout.resolve(configuration.screenWidthDp, configuration.screenHeightDp)
     val isLandscape = layout == WorkspaceLayout.SHORT_LANDSCAPE
@@ -1246,268 +1166,26 @@ private fun VideoWorkspace(
 
 @androidx.compose.runtime.Immutable
 class CompareScreenArgs(
-    val destination: AppDestination,
-    val predictiveBackProgress: androidx.compose.runtime.State<Float> = androidx.compose.runtime.mutableStateOf(0f),
-    val predictiveFling: androidx.compose.runtime.State<Float> = androidx.compose.runtime.mutableStateOf(0f),
-    val predictiveFlipOn: Boolean = false,
-    val predictiveClosing: AppDestination = AppDestination.COMPARE,
-    val entryProgress: androidx.compose.runtime.State<Float> = androidx.compose.runtime.mutableStateOf(0f),
-    val entryActive: Boolean = false,
-    val onNavigate: (AppDestination) -> Unit,
-    val controlDrawerOpen: Boolean,
-    val sessionName: String = "",
-    val onControlDrawerOpenChange: (Boolean) -> Unit,
-    val videos: List<CompareVideo>,
-    val onMoveVideo: (fromSlot: Int, toSlot: Int) -> Unit = { _, _ -> },
-    val onRenameVideo: (videoId: String, name: String) -> Unit = { _, _ -> },
-    val orderListVideos: List<CompareVideo> = videos,
-    val canAddVideo: Boolean = false,
-    val canHideVideo: Boolean = false,
-    val canDeleteVideo: Boolean = false,
-    val onToggleHidden: (videoId: String) -> Unit = {},
-    val onDeleteVideo: (videoId: String) -> Unit = {},
-    val pendingVideoDeletes: Set<String> = emptySet(),
-    val onUndoVideoDelete: (videoId: String) -> Unit = {},
-    val onAddVideos: () -> Unit = {},
-    val anySourcePlaying: Boolean,
-    val allEnded: Boolean,
-    val toolbarConfig: ToolbarConfig,
-    val toolbarGlassMode: ToolbarGlassMode,
-    val panelGlassMode: PanelGlassMode?,
-    val sliderGlassMode: SliderGlassMode,
-    val isSeeking: Boolean,
-    val isMuted: Boolean,
-    val stepMs: Long,
-    val stepMode: StepMode,
-    val stepFrames: Int,
-    val referenceFrameRate: Float?,
-    val onStepModeChange: (StepMode) -> Unit,
-    val playbackSpeed: Float,
-    val onPlaybackSpeedChange: (Float) -> Unit,
-    val holdSpeed: Float,
-    val onHoldSpeedChange: (Float) -> Unit,
-    val onToggleScreenOrientation: () -> Unit = {},
-    val screenOrientation: Int = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
-    val onScreenOrientationChange: (Int) -> Unit = {},
-    val onReplaceSource: (String) -> Unit,
-    val resizeMode: Int,
-    val onResizeModeChange: (Int) -> Unit = {},
-    val onReloadSource: (String) -> Unit = {},
-    val controls: PerVideoControls,
-    val onReturnHome: () -> Unit,
-    val inspectionMode: InspectionMode,
-    val onInspectionModeChange: (InspectionMode) -> Unit,
-    val pairOrientation: PairOrientation,
-    val onPairOrientationChange: (PairOrientation) -> Unit,
-    val allSourcesAsync: Boolean,
-    val onScopeChange: (Boolean) -> Unit,
-    val onSyncRestore: () -> Unit,
-    val blinkIntervalMs: Long,
-    val onBlinkIntervalChange: (Long) -> Unit,
-    val displayMode: ComparisonDisplayMode,
-    val onDisplayModeChange: (ComparisonDisplayMode) -> Unit,
-    val overlayOpacity: Long,
-    val onOverlayOpacityChange: (Long) -> Unit,
-    val onPlayPause: () -> Unit,
-    val autoReplay: Boolean = false,
-    val onAutoReplayChange: (Boolean) -> Unit = {},
-    val loopDraftStartMs: Long,
-    val panelMessage: String?,
-    val panelMessageAction: String?,
-    val panelMessageSection: PanelMessageSection? = null,
-    val onPanelMessageAction: () -> Unit,
-    val loopDraftEndMs: Long,
-    val loopRanges: List<com.paneplay.session.LoopRange>,
-    val activeLoopIndex: Int,
-    val onStartLoopRecording: () -> Unit,
-    val loopRecordPhase: LoopRecordingPhase,
-    val onLoopRecordStart: () -> Unit,
-    val onLoopRecordEnd: () -> Unit,
-    val onLoopRecordCommit: () -> Unit,
-    val onToggleLoop: (Int) -> Unit,
-    val onDeleteLoop: (Int) -> Unit,
-    val onClearLoop: () -> Unit,
-    val pendingLoopDeletes: List<com.paneplay.session.LoopRange> = emptyList(),
-    val onUndoLoopDelete: (com.paneplay.session.LoopRange) -> Unit = {},
-    val pendingLoopClearCount: Int,
-    val onUndoLoopClear: () -> Unit,
-    val onUpdateLoop: (Int, com.paneplay.session.LoopRange) -> Unit = { _, _ -> },
-    val onReferenceSourceChange: (String) -> Unit,
-    val offsetsMs: Map<String, Long>,
-    val onOffsetChange: (String, Long) -> Unit,
-    val onStepChange: (Long) -> Unit,
-    val onStepFramesChange: (Int) -> Unit = {},
-    val onMuteChange: (Boolean) -> Unit,
-    val audioVolumePercent: Long,
-    val onAudioVolumeChange: (Long) -> Unit,
-    val activeOperationMessage: String?,
-    val inspectionPositionMs: Long,
-    val statusMessage: String?,
-    val onDismissStatus: () -> Unit,
-    val resumeUndoSeconds: Int = 0,
-    val onResumeUndo: () -> Unit = {},
-    val onDismissResumeUndo: () -> Unit = {},
-    val isFrameOperationRunning: Boolean,
-    val analysisTargetSource: String?,
-    val onAnalysisTargetChange: (String) -> Unit,
-    val playbackTelemetry: Map<String, com.paneplay.playback.PlaybackTelemetry>,
-    val syncTelemetry: Map<String, com.paneplay.playback.SyncTelemetry>,
-    val frameInspectionPair: FramePair?,
-    val onSaveObservation: () -> Unit,
-    val isVideoOverlayEnabled: Boolean,
-    val onVideoOverlayEnabledChange: (Boolean) -> Unit,
-    val performanceOverlayEnabled: Boolean,
-    val onPerformanceOverlayEnabledChange: (Boolean) -> Unit,
-    val performanceStates: Map<String, com.paneplay.playback.PerformanceSessionState>,
-    val readyStates: Map<String, Boolean>,
-    val blockedStates: Map<String, String>,
-    val onRoleChange: (String, SourceRole) -> Unit,
-    val markers: List<com.paneplay.session.ObservationMarker>,
-    val onAddMarker: (String) -> Unit,
-    val onAddMarkerAtPosition: (Long) -> Unit,
-    val onDeleteMarker: (Int) -> Unit,
-    val pendingMarkerDeletes: List<com.paneplay.session.ObservationMarker> = emptyList(),
-    val onUndoMarkerDelete: (com.paneplay.session.ObservationMarker) -> Unit = {},
-    val onUpdateMarkerNote: (Int, String) -> Unit,
-    val onSeekMarker: (Long) -> Unit,
-    val gestureSettings: com.paneplay.playback.GestureSettings,
-    val onGestureSettingsChange: (com.paneplay.playback.GestureSettings) -> Unit,
-    val predictiveBackEnabled: Boolean,
-    val onOpenSettings: () -> Unit,
-    val settingsOpen: Boolean,
+    val shell: CompareShell,
+    val session: CompareSession,
+    val transport: CompareTransport,
+    val appearance: CompareAppearance,
+    val loops: CompareLoops,
+    val inspection: CompareInspection,
+    val telemetry: CompareTelemetry,
+    val notices: CompareNotices,
 )
 
 @androidx.compose.runtime.Composable
 fun CompareScreen(args: CompareScreenArgs) {
     CompareScreen(
-        destination = args.destination,
-        predictiveBackProgress = args.predictiveBackProgress,
-        predictiveFling = args.predictiveFling,
-        predictiveFlipOn = args.predictiveFlipOn,
-        predictiveClosing = args.predictiveClosing,
-        entryProgress = args.entryProgress,
-        entryActive = args.entryActive,
-        onNavigate = args.onNavigate,
-        controlDrawerOpen = args.controlDrawerOpen,
-        sessionName = args.sessionName,
-        onControlDrawerOpenChange = args.onControlDrawerOpenChange,
-        videos = args.videos,
-        onMoveVideo = args.onMoveVideo,
-        onRenameVideo = args.onRenameVideo,
-        orderListVideos = args.orderListVideos,
-        canAddVideo = args.canAddVideo,
-        canHideVideo = args.canHideVideo,
-        canDeleteVideo = args.canDeleteVideo,
-        onToggleHidden = args.onToggleHidden,
-        onDeleteVideo = args.onDeleteVideo,
-        pendingVideoDeletes = args.pendingVideoDeletes,
-        onUndoVideoDelete = args.onUndoVideoDelete,
-        onAddVideos = args.onAddVideos,
-        anySourcePlaying = args.anySourcePlaying,
-        allEnded = args.allEnded,
-        toolbarConfig = args.toolbarConfig,
-        toolbarGlassMode = args.toolbarGlassMode,
-        panelGlassMode = args.panelGlassMode,
-        sliderGlassMode = args.sliderGlassMode,
-        isSeeking = args.isSeeking,
-        isMuted = args.isMuted,
-        stepMs = args.stepMs,
-        stepMode = args.stepMode,
-        stepFrames = args.stepFrames,
-        referenceFrameRate = args.referenceFrameRate,
-        onStepModeChange = args.onStepModeChange,
-        playbackSpeed = args.playbackSpeed,
-        onPlaybackSpeedChange = args.onPlaybackSpeedChange,
-        holdSpeed = args.holdSpeed,
-        onHoldSpeedChange = args.onHoldSpeedChange,
-        onToggleScreenOrientation = args.onToggleScreenOrientation,
-        screenOrientation = args.screenOrientation,
-        onScreenOrientationChange = args.onScreenOrientationChange,
-        onReplaceSource = args.onReplaceSource,
-        resizeMode = args.resizeMode,
-        onResizeModeChange = args.onResizeModeChange,
-        onReloadSource = args.onReloadSource,
-        controls = args.controls,
-        onReturnHome = args.onReturnHome,
-        inspectionMode = args.inspectionMode,
-        onInspectionModeChange = args.onInspectionModeChange,
-        pairOrientation = args.pairOrientation,
-        onPairOrientationChange = args.onPairOrientationChange,
-        allSourcesAsync = args.allSourcesAsync,
-        onScopeChange = args.onScopeChange,
-        onSyncRestore = args.onSyncRestore,
-        blinkIntervalMs = args.blinkIntervalMs,
-        onBlinkIntervalChange = args.onBlinkIntervalChange,
-        displayMode = args.displayMode,
-        onDisplayModeChange = args.onDisplayModeChange,
-        overlayOpacity = args.overlayOpacity,
-        onOverlayOpacityChange = args.onOverlayOpacityChange,
-        onPlayPause = args.onPlayPause,
-        autoReplay = args.autoReplay,
-        onAutoReplayChange = args.onAutoReplayChange,
-        loopDraftStartMs = args.loopDraftStartMs,
-        panelMessage = args.panelMessage,
-        panelMessageAction = args.panelMessageAction,
-        panelMessageSection = args.panelMessageSection,
-        onPanelMessageAction = args.onPanelMessageAction,
-        loopDraftEndMs = args.loopDraftEndMs,
-        loopRanges = args.loopRanges,
-        activeLoopIndex = args.activeLoopIndex,
-        onStartLoopRecording = args.onStartLoopRecording,
-        loopRecordPhase = args.loopRecordPhase,
-        onLoopRecordStart = args.onLoopRecordStart,
-        onLoopRecordEnd = args.onLoopRecordEnd,
-        onLoopRecordCommit = args.onLoopRecordCommit,
-        onToggleLoop = args.onToggleLoop,
-        onDeleteLoop = args.onDeleteLoop,
-        onClearLoop = args.onClearLoop,
-        pendingLoopDeletes = args.pendingLoopDeletes,
-        onUndoLoopDelete = args.onUndoLoopDelete,
-        pendingLoopClearCount = args.pendingLoopClearCount,
-        onUndoLoopClear = args.onUndoLoopClear,
-        onUpdateLoop = args.onUpdateLoop,
-        onReferenceSourceChange = args.onReferenceSourceChange,
-        offsetsMs = args.offsetsMs,
-        onOffsetChange = args.onOffsetChange,
-        onStepChange = args.onStepChange,
-        onStepFramesChange = args.onStepFramesChange,
-        onMuteChange = args.onMuteChange,
-        audioVolumePercent = args.audioVolumePercent,
-        onAudioVolumeChange = args.onAudioVolumeChange,
-        activeOperationMessage = args.activeOperationMessage,
-        inspectionPositionMs = args.inspectionPositionMs,
-        statusMessage = args.statusMessage,
-        onDismissStatus = args.onDismissStatus,
-        resumeUndoSeconds = args.resumeUndoSeconds,
-        onResumeUndo = args.onResumeUndo,
-        onDismissResumeUndo = args.onDismissResumeUndo,
-        isFrameOperationRunning = args.isFrameOperationRunning,
-        analysisTargetSource = args.analysisTargetSource,
-        onAnalysisTargetChange = args.onAnalysisTargetChange,
-        playbackTelemetry = args.playbackTelemetry,
-        syncTelemetry = args.syncTelemetry,
-        frameInspectionPair = args.frameInspectionPair,
-        onSaveObservation = args.onSaveObservation,
-        isVideoOverlayEnabled = args.isVideoOverlayEnabled,
-        onVideoOverlayEnabledChange = args.onVideoOverlayEnabledChange,
-        performanceOverlayEnabled = args.performanceOverlayEnabled,
-        onPerformanceOverlayEnabledChange = args.onPerformanceOverlayEnabledChange,
-        performanceStates = args.performanceStates,
-        readyStates = args.readyStates,
-        blockedStates = args.blockedStates,
-        onRoleChange = args.onRoleChange,
-        markers = args.markers,
-        onAddMarker = args.onAddMarker,
-        onAddMarkerAtPosition = args.onAddMarkerAtPosition,
-        onDeleteMarker = args.onDeleteMarker,
-        pendingMarkerDeletes = args.pendingMarkerDeletes,
-        onUndoMarkerDelete = args.onUndoMarkerDelete,
-        onUpdateMarkerNote = args.onUpdateMarkerNote,
-        onSeekMarker = args.onSeekMarker,
-        gestureSettings = args.gestureSettings,
-        onGestureSettingsChange = args.onGestureSettingsChange,
-        predictiveBackEnabled = args.predictiveBackEnabled,
-        onOpenSettings = args.onOpenSettings,
-        settingsOpen = args.settingsOpen,
+        shell = args.shell,
+        session = args.session,
+        transport = args.transport,
+        appearance = args.appearance,
+        loops = args.loops,
+        inspection = args.inspection,
+        telemetry = args.telemetry,
+        notices = args.notices,
     )
 }
