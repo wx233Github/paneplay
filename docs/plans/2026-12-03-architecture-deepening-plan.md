@@ -256,14 +256,35 @@ appearance 30 / library 3 / diagnostics 8。签名与 `SettingsScreenArgs` 各�
 返回 `Result` 的入口——两处失败语义（空表 / null）已在调用点各自处理正确，合并要动刷新链，
 收益是「少一个函数」而代价是重写「新增行亮一下」的既有门。
 
-### #02 + #05：未开始（卡在真机验证）
+### #02 页面离场：核查后判定「已收敛，不再新增抽象」（2026-12-03）
 
-这两项是本计划里唯一**无法在 JVM 得出结论**的：`settlePredictiveBack` 与
-`WorkspaceSurfaceRegistry` 的回收时机耦合（「检查页返回闪一下」复发过两次），
-`SessionRuntime` 重建顺序错误会表现为黑屏/黑帧而非断言失败。计划 B3 的验收本身写着
-「真机确认」，所以两者同批实现后必须装机跑四条预测返回路径 + 多路播放。
+复核现状：四条离场里三条（设置二级页、全部会话、收藏夹页）**已经**共用同一个
+`PredictivePageBackHost`（`SettingsDialog.kt:304`、`HomeScreen.kt:1580` 经 `HomeOverlayLayer` 递归），
+退场时长也只有一处 `PredictiveBackMotion.PAGE_TRANSITION_MS`；计划里说的「4 份实现 + 2 处 180ms
+字面量」中，另外两个 180 与页面离场无关（`Motion.ContentSwitchFadeSpec` 是内容切换淡入、
+`TopBarContentFadeMs` 是顶栏淡入），合并它们会让两件不同的动效共用一个常数，**不做**。
 
-### #10 缩略图跨进程：按计划暂缓
+剩下第四条：`VideoLibraryTab` 的文件夹下钻。它是**另一种机制**——内容层自己做位移
+（`1f - folderProgress` 镜像），不是覆盖层；它自己的两个返回处理器与 `PredictivePageBackHost`
+内部那两个是同构的，而「预测返回与普通返回互斥」已有门
+（`HomeShellWiringSessionsTest`「同一发返回被两处处理会退两层」）。
+把它改成走 host 需要重排视频库的布局层（内容层 → 覆盖层），属于会动观感的改动，
+且只能靠真机判断，**不做**。
+
+结论：本项不新增 `PageDeparture` 抽象。既有 host 已是单一实现，再包一层只会把
+「谁是进度真源」变成间接的。
+
+### #05 Coordinator 重建：可静态验证的一段已完成
+
+`rebuildAllPlayers` 与 `switchSession` 里重复的「清四张表 + 重算可播集合 + 恢复各路状态」
+收进 `resetPerSourceRuntime`（顺序写进 KDoc：restore 必须早于 `setMediaItem`），
+门为 `RebuildRitualTest`（清表四连各恰好一处、refresh 在 restore 前、两条路径都调它）。
+
+**未做**：整块 `SessionRuntime`（池形状 + 每路运行态 + 时间轴一次构造）。它要把 4 张 map
+并进一个对象，而重建顺序错误的表现是黑屏/黑帧而非断言失败——必须真机验，且当前
+`PlaybackCoordinator` 的 90 个用例是在现有形状上写的，换形状等于同时重写它们。
+
+### #10 缩略图跨进程：按计划暂缓（理由见第 2 节）
 
 第 129 项要按「本来属于同一种东西」分成 5~6 组，改动面是 `CompareScreen` 签名 + `CompareScreenArgs`
 字段 + 转发函数 + 宿主唯一调用点 + 17 个测试装置的构造处。拆文件已把改动面从 4934 行压到 1529 行，
