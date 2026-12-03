@@ -463,8 +463,9 @@ class MainActivity :
      * [commitMarkerDelete]）——所以「撤销」＝把该项从暂存里摘掉，无需恢复逻辑。
      * 按**实例身份**匹配、不按下标：删一条不会串台到同参数的另一条。
      */
-    private var pendingLoopDeletes by mutableStateOf<List<LoopRange>>(emptyList())
-    private var pendingMarkerDeletes by mutableStateOf<List<ObservationMarker>>(emptyList())
+    // 循环与标记都是 data class：同参数两条值相等但确实是两条，所以按对象身份判等（见 StagedDeletion）。
+    private val loopDeletions = com.paneplay.ui.StagedDeletion<LoopRange>(byIdentity = true)
+    private val markerDeletions = com.paneplay.ui.StagedDeletion<ObservationMarker>(byIdentity = true)
 
     /**
      * 「视频列表」行的待删暂存（身份序号）：与上面两份同范式（点删除 → 暂存 → 到点提交 / 撤销），
@@ -503,7 +504,8 @@ class MainActivity :
      * 列表区被一条 32dp 矮条（文案「已清除 N 个循环预设」，N 取本快照条数）替代；到点才由
      * [commitLoopClear] 真正清空并退出循环。窗口内撤销＝丢快照。
      */
-    private var pendingLoopClear by mutableStateOf<List<LoopRange>?>(null)
+    // 整卡清空：至多一份快照，键按对象身份（清空 → 撤销 → 再清空会产生值相等的另一份列表）。
+    private val loopClearDeletion = com.paneplay.ui.StagedDeletion<List<LoopRange>>(byIdentity = true)
     internal val offsetsMs = mutableStateMapOf<String, Long>()
     internal val videoMetadata = mutableStateMapOf<String, VideoMetadata>()
     internal val playbackTelemetry = mutableStateMapOf<String, PlaybackTelemetry>()
@@ -678,13 +680,12 @@ class MainActivity :
     private fun requestLoopDelete(index: Int) {
         if (index !in loopRanges.indices) return
         val loop = loopRanges[index]
-        if (pendingLoopDeletes.any { it === loop }) return
-        pendingLoopDeletes = pendingLoopDeletes + loop
+        loopDeletions.stage(loop)
     }
 
     /** 行内占位条「撤销」：仅摘掉暂存（数据从未改动），行按同一组运动参数原路回放。 */
     private fun undoLoopDelete(loop: LoopRange) {
-        pendingLoopDeletes = pendingLoopDeletes.filterNot { it === loop }
+        loopDeletions.drop(loop)
     }
 
     /**
@@ -694,7 +695,7 @@ class MainActivity :
      * [setPanelMessage]，顺带作废别的未消费撤销暂存（与反馈行「消失即作废」同一条约定）。
      */
     private fun commitLoopDelete(loop: LoopRange) {
-        pendingLoopDeletes = pendingLoopDeletes.filterNot { it === loop }
+        loopDeletions.drop(loop)
         val index = loopRanges.indexOfFirst { it === loop }
         if (index < 0) return
         loopRanges = loopRanges.filterIndexed { i, _ -> i != index }
@@ -712,14 +713,14 @@ class MainActivity :
      * 「清除全部预设并退出循环」那一行随之消失——**窗口内无法再次触发**清空。
      */
     private fun requestLoopClear() {
-        if (pendingLoopClear != null) return
+        if (loopClearDeletion.count > 0) return
         if (loopRanges.isEmpty()) return
-        pendingLoopClear = loopRanges
+        loopClearDeletion.stage(loopRanges)
     }
 
     /** 整卡矮条「撤销」：丢快照即可（[loopRanges] / [activeLoopIndex] 从未改动）。 */
     private fun undoLoopClear() {
-        pendingLoopClear = null
+        loopClearDeletion.clear()
     }
 
     /**
@@ -728,8 +729,9 @@ class MainActivity :
      * 撤销入口已由整卡矮条承接，故不再挂面板反馈行的动作（否则两处撤销入口并存）。
      */
     private fun commitLoopClear() {
-        if (pendingLoopClear == null) return
-        pendingLoopClear = null
+        val staged = loopClearDeletion.drain().firstOrNull() ?: return
+        // staged 只是快照，真清空用的是当前列表（窗口内列表从未改动，二者相等）
+        check(staged === loopRanges) { "循环列表在撤销窗口内被改动过" }
         loopRanges = emptyList()
         activeLoopIndex = -1
         saveSession()
@@ -740,18 +742,17 @@ class MainActivity :
     private fun requestMarkerDelete(index: Int) {
         if (index !in markers.indices) return
         val marker = markers[index]
-        if (pendingMarkerDeletes.any { it === marker }) return
-        pendingMarkerDeletes = pendingMarkerDeletes + marker
+        markerDeletions.stage(marker)
     }
 
     /** 行内占位条「撤销」：仅摘掉暂存。 */
     private fun undoMarkerDelete(marker: ObservationMarker) {
-        pendingMarkerDeletes = pendingMarkerDeletes.filterNot { it === marker }
+        markerDeletions.drop(marker)
     }
 
     /** 3.5 秒窗口走满：真正删除标记（原 `onDeleteMarker` 实现体）。 */
     private fun commitMarkerDelete(marker: ObservationMarker) {
-        pendingMarkerDeletes = pendingMarkerDeletes.filterNot { it === marker }
+        markerDeletions.drop(marker)
         val index = markers.indexOfFirst { it === marker }
         if (index < 0) return
         markers.removeAt(index)
@@ -3675,22 +3676,16 @@ class MainActivity :
                 // 主题作用域内常驻的层级。撤销＝把该项从 pending 里摘掉 → 键变化 → 协程取消（不再落地）。
                 // 必须 `key(identityHashCode(项))`：同参数的两条若用值做键会撞键，且不 key 的话
                 // 列表增删会让「位置」把协程错配到另一条上。
-                pendingLoopDeletes.forEach { loop ->
-                    androidx.compose.runtime.key(System.identityHashCode(loop)) {
-                        androidx.compose.runtime.LaunchedEffect(loop) {
-                            delay(UndoPlaceholderWindowMs)
-                            commitLoopDelete(loop)
-                        }
-                    }
-                }
-                pendingMarkerDeletes.forEach { marker ->
-                    androidx.compose.runtime.key(System.identityHashCode(marker)) {
-                        androidx.compose.runtime.LaunchedEffect(marker) {
-                            delay(UndoPlaceholderWindowMs)
-                            commitMarkerDelete(marker)
-                        }
-                    }
-                }
+                com.paneplay.ui.StagedDeletionPerItemEffect(
+                    staged = loopDeletions,
+                    windowMs = UndoPlaceholderWindowMs,
+                    onItemElapsed = { commitLoopDelete(it) },
+                )
+                com.paneplay.ui.StagedDeletionPerItemEffect(
+                    staged = markerDeletions,
+                    windowMs = UndoPlaceholderWindowMs,
+                    onItemElapsed = { commitMarkerDelete(it) },
+                )
                 // 「视频列表」行同范式：键直接取**身份序号**（它本身就是唯一值，不像循环/标记那样
                 // 按内容相等会撞键，故不需要 identityHashCode）。
                 com.paneplay.ui.StagedDeletionPerItemEffect(
@@ -3710,11 +3705,11 @@ class MainActivity :
                 )
                 // 整卡清除循环预设：同一时刻至多一份快照，一条协程够用。键取「有无暂存」的布尔量
                 // ——快照内容可能相等（清空 → 撤销 → 再清空），拿列表当键会漏掉重启。
-                androidx.compose.runtime.LaunchedEffect(pendingLoopClear != null) {
-                    if (pendingLoopClear == null) return@LaunchedEffect
-                    delay(UndoPlaceholderWindowMs)
-                    commitLoopClear()
-                }
+                com.paneplay.ui.StagedDeletionBatchEffect(
+                    staged = loopClearDeletion,
+                    windowMs = UndoPlaceholderWindowMs,
+                    onBatchElapsed = { commitLoopClear() },
+                )
                 // 区间录制离场收尾：动画跑完才清草稿。
                 // **顺序是本条的全部意义**——离场期间（EXITING）草稿必须原样保留，
                 // 卡片顶部那条 A→当前进度带才有值可淡出、胶囊也才有旧宽度可收回。
@@ -4837,9 +4832,9 @@ class MainActivity :
                                 },
                                 onDeleteLoop = { index -> requestLoopDelete(index) },
                                 onClearLoop = ::requestLoopClear,
-                                pendingLoopDeletes = pendingLoopDeletes,
+                                pendingLoopDeletes = loopDeletions.pending.toList(),
                                 onUndoLoopDelete = ::undoLoopDelete,
-                                pendingLoopClearCount = pendingLoopClear?.size ?: 0,
+                                pendingLoopClearCount = loopClearDeletion.pending.firstOrNull()?.size ?: 0,
                                 onUndoLoopClear = ::undoLoopClear,
                                 onUpdateLoop = { index, updated ->
                                     if (index in loopRanges.indices) {
@@ -4877,7 +4872,7 @@ class MainActivity :
                                     saveSession()
                                 },
                                 onDeleteMarker = { index -> requestMarkerDelete(index) },
-                                pendingMarkerDeletes = pendingMarkerDeletes,
+                                pendingMarkerDeletes = markerDeletions.pending.toList(),
                                 onUndoMarkerDelete = ::undoMarkerDelete,
                                 onUpdateMarkerNote = { index, note ->
                                     if (index in markers.indices) {

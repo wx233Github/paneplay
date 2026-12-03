@@ -247,20 +247,22 @@ class UndoTipMotionWiringTest {
                 inspectionCode.hasSnippet("TextButton(onClick = onSeek, enabled = interactable)") &&
                 inspectionCode.hasSnippet("IconButton(onClick = onDelete, enabled = interactable)"),
         )
-        // 视频与会话两族已收进 StagedDeletion（2026-12-03）：它们的窗口由
-        // StagedDeletionPerItemEffect / StagedDeletionBatchEffect 负责，宿主里不再各写一条 delay。
-        // 仍在宿主里手写窗口的是循环预设行、标记行、整卡清空三处。
+        // 五族（视频/会话/循环/标记/整卡清空）全部收进 StagedDeletion（2026-12-03）：
+        // 宿主里不再为任何一族各写一条 delay —— 手写窗口只剩视频库文件删除一处。
         assertEquals(
-            "宿主手工计时的只剩循环/标记/整卡清空与视频库文件删除四处（每项一条 delay(UndoPlaceholderWindowMs)）",
-            4,
+            "宿主手工计时的只剩视频库文件删除一处（其余五族走 StagedDeletion 装置）",
+            1,
             Regex("delay\\(UndoPlaceholderWindowMs\\)").findAll(hostCode).count(),
         )
         assertTrue(
-            "视频与会话两族必须走统一的 StagedDeletion 窗口实现（不许再各写一份 forEach + LaunchedEffect）",
+            "五族必须走统一的 StagedDeletion 窗口实现（不许再各写一份 forEach + LaunchedEffect）",
             hostCode.hasSnippet("StagedDeletionPerItemEffect(") &&
                 hostCode.hasSnippet("StagedDeletionBatchEffect(") &&
                 hostCode.hasSnippet("onItemElapsed = { commitVideoDelete(it) }") &&
-                hostCode.hasSnippet("onBatchElapsed = { commitSessionDeletes() }"),
+                hostCode.hasSnippet("onBatchElapsed = { commitSessionDeletes() }") &&
+                hostCode.hasSnippet("onItemElapsed = { commitLoopDelete(it) }") &&
+                hostCode.hasSnippet("onItemElapsed = { commitMarkerDelete(it) }") &&
+                hostCode.hasSnippet("onBatchElapsed = { commitLoopClear() }"),
         )
         assertTrue(
             "点删除只准暂存（requestLoopDelete / requestMarkerDelete）：点击回调里直接删就等于没有撤销窗口",
@@ -528,12 +530,12 @@ class UndoTipMotionWiringTest {
         assertTrue(
             "点清空必须**只进暂存**（`loopRanges` 整体快照）：当帧不得清空、不得退出循环、不得落盘——" +
                 "窗口内数据原样，撤销才不需要恢复逻辑。实测：$request",
-            request.hasSnippet("pendingLoopClear = loopRanges") &&
+            request.hasSnippet("loopClearDeletion.stage(loopRanges)") &&
                 !request.hasSnippet("loopRanges = emptyList()") &&
                 !request.hasSnippet("activeLoopIndex = -1") &&
                 !request.hasSnippet("saveSession()"),
         )
-        assertTrue("撤销＝丢快照（数据从未改动）。实测：$undo", undo.hasSnippet("pendingLoopClear = null"))
+        assertTrue("撤销＝丢快照（数据从未改动）。实测：$undo", undo.hasSnippet("loopClearDeletion.clear()"))
         assertTrue(
             "窗口走满才真正清空并退出循环（沿用原 `onClearLoop` 的落地动作：清空 + activeLoopIndex=-1 + " +
                 "saveSession）。实测：$commit",
@@ -545,12 +547,12 @@ class UndoTipMotionWiringTest {
             "接线必须走 requestLoopClear（点击回调里直接清空就等于没有撤销窗口），并把快照条数与整卡" +
                 "撤销回调喂给面板",
             hostCode.hasSnippet("onClearLoop = ::requestLoopClear") &&
-                hostCode.hasSnippet("pendingLoopClearCount = pendingLoopClear?.size ?: 0") &&
+                hostCode.hasSnippet("pendingLoopClearCount = loopClearDeletion.pending.firstOrNull()?.size ?: 0") &&
                 hostCode.hasSnippet("onUndoLoopClear = ::undoLoopClear"),
         )
         assertTrue(
             "整卡暂存必须有常驻计时（同 delay(UndoPlaceholderWindowMs) 家族），否则窗口走满也不会落地",
-            hostCode.hasSnippet("commitLoopClear()") && hostCode.hasSnippet("pendingLoopClear != null"),
+            hostCode.hasSnippet("onBatchElapsed = { commitLoopClear() }") && hostCode.hasSnippet("loopClearDeletion.drain()"),
         )
         assertTrue(
             "循环组列表区必须被矮条替代（`pendingLoopClearCount > 0` 分支），且文案 N 取**宿主快照**：" +

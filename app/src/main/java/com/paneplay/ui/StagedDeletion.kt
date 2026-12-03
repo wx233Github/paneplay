@@ -18,38 +18,61 @@ import kotlinx.coroutines.delay
  * 不变式：`pending` 只是暂存，**窗口内绝不改数据**；`drain()` 取出即清空，
  * 因此「撤销」只需 `drop`/`clear`，不需要回滚任何已落盘的东西。
  */
-class StagedDeletion<K : Any> {
-    var pending by mutableStateOf<Set<K>>(emptySet())
-        private set
+class StagedDeletion<K : Any>(
+    /**
+     * 按**对象身份**（`===`）判等，而不是 `equals`。
+     *
+     * 循环与标记都是 data class：同参数的两条值相等但确实是两条，用 `equals` 做键会把它们
+     * 合成一条（删一条、另一条跟着消失）。视频走序号、会话走 id，本身就是唯一值，用默认的 `equals`。
+     */
+    val byIdentity: Boolean = false,
+) {
+    internal class IdentityKey<T : Any>(
+        val value: T
+    ) {
+        override fun equals(other: Any?): Boolean = other is IdentityKey<*> && other.value === value
+
+        override fun hashCode(): Int = System.identityHashCode(value)
+    }
+
+    private var raw by mutableStateOf<Set<Any>>(emptySet())
+
+    internal fun keyOf(item: K): Any = if (byIdentity) IdentityKey(item) else item
+
+    @Suppress("UNCHECKED_CAST")
+    private fun itemOf(key: Any): K = if (key is IdentityKey<*>) key.value as K else key as K
+
+    val pending: Set<K> get() = raw.mapTo(LinkedHashSet()) { itemOf(it) }
 
     /** 每次 stage 自增：给「已删除 N 个」这类提示做换场动画用。 */
     var token by mutableStateOf(0L)
         private set
 
-    val count: Int get() = pending.size
+    val count: Int get() = raw.size
 
-    operator fun contains(item: K): Boolean = item in pending
+    operator fun contains(item: K): Boolean = keyOf(item) in raw
 
     /** 入暂存；已在暂存则返回 false（重复点击不该重置窗口）。 */
     fun stage(item: K): Boolean {
-        if (item in pending) return false
-        pending = pending + item
+        val key = keyOf(item)
+        if (key in raw) return false
+        raw = raw + key
         token++
         return true
     }
 
     /** 撤销单条：离开 pending → 对应协程的键变化 → 不再落地。 */
     fun drop(item: K) {
-        pending = pending - item
+        raw = raw - keyOf(item)
     }
 
     /** 撤销整批。 */
     fun clear() {
-        pending = emptySet()
+        raw = emptySet()
     }
 
     /** 窗口走满时取走全部待删项（并清空），调用方据此真删。 */
-    fun drain(): Set<K> = pending.also { pending = emptySet() }
+    fun drain(): Set<K> = pending.also { raw = emptySet() }
 }
 
 /**
@@ -66,7 +89,7 @@ fun <K : Any> StagedDeletionPerItemEffect(
     onItemElapsed: (K) -> Unit,
 ) {
     staged.pending.forEach { item ->
-        key(item) {
+        key(staged.keyOf(item)) {
             LaunchedEffect(item) {
                 delay(windowMs)
                 // 双保险：即便某次重组没来得及摘掉协程，也不重复落地（commit 本身也幂等）
