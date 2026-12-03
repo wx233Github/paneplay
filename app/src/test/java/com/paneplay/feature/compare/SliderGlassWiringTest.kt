@@ -1,6 +1,7 @@
 package com.paneplay.feature.compare
 
 import com.paneplay.hasSnippet
+import com.paneplay.compareSources
 import com.paneplay.stripCommentsAndBlocks
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,7 +62,7 @@ class SliderGlassWiringTest {
     @Test
     fun paneVolumePopoverSamplesItsOwnPaneLayer() {
         listOf(
-            "src/main/java/com/paneplay/feature/compare/CompareScreen.kt" to "paneGlassBackdrop",
+            "src/main/java/com/paneplay/feature/compare/ComparePane.kt" to "paneGlassBackdrop",
             "src/main/java/com/paneplay/feature/compare/ComparisonDisplaySurface.kt" to "zoneGlassBackdrop",
         ).forEach { (path, expected) ->
             val calls = callBlocks(read(path), "PaneVolumePopover(")
@@ -87,7 +88,7 @@ class SliderGlassWiringTest {
      */
     @Test
     fun pageProvidesSliderGlassMode() {
-        val src = read("src/main/java/com/paneplay/feature/compare/CompareScreen.kt")
+        val src = compareSources()
         assertTrue(
             "CompareScreen 必须在工作区入口提供 LocalSliderGlassMode，否则逐路音量条的玻璃永不生效",
             src.hasSnippet("LocalSliderGlassMode provides sliderGlassMode"),
@@ -103,7 +104,7 @@ class SliderGlassWiringTest {
     @Test
     fun bothToolbarSliderButtonsReportAnchor() {
         val src = stripCommentsAndBlocks(
-            read("src/main/java/com/paneplay/feature/compare/CompareScreen.kt"),
+            compareSources(),
         )
         assertTrue(
             "音量键必须上报位置与种类",
@@ -124,7 +125,7 @@ class SliderGlassWiringTest {
     /** 两条弹层**不得再用 `Popup` 承载**（独立窗口采不到视频区录制层）。 */
     @Test
     fun toolbarSlidersAreNotHostedInPopup() {
-        val src = stripCommentsAndBlocks(read("src/main/java/com/paneplay/feature/compare/CompareScreen.kt"))
+        val src = stripCommentsAndBlocks(compareSources())
         assertTrue(
             "工具栏里不得再给滑块弹层用 Popup 定位（Popup 是独立窗口，玻璃在那边采不到下层视频）；" +
                 "弹层本体已移到页面层的 ToolbarSliderPopoverOverlay",

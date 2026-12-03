@@ -418,8 +418,8 @@ internal fun ControlDrawerPanel(
                 SettingRow("区间循环") {
                     if (draftSet) {
                         Text(
-                            formatTime(loopDraftStartMs) + " → " +
-                                if (loopDraftEndMs > loopDraftStartMs) formatTime(loopDraftEndMs) else "--:--",
+                            formatDraftTime(loopDraftStartMs) + " → " +
+                                if (loopDraftEndMs > loopDraftStartMs) formatDraftTime(loopDraftEndMs) else "--:--",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontFamily = FontFamily.Monospace,
@@ -492,7 +492,7 @@ internal fun ControlDrawerPanel(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            "${index + 1}. ${formatTime(loop.startMs)} → ${formatTime(loop.endMs)}",
+                                            "${index + 1}. ${formatDraftTime(loop.startMs)} → ${formatDraftTime(loop.endMs)}",
                                             style = if (isActive) {
                                                 MaterialTheme.typography.titleSmall
                                             } else {
@@ -1539,7 +1539,7 @@ private fun formatOffset(offsetMs: Long): String = when {
 // formatTime 不合并：本文件只用于区间循环的起止（min:sec，够用），
 // CompareScreen 那份要处理 Long.MAX_VALUE（未就绪）与大时长（带小时位）。
 // 两者语义不同——合并会让面板出现无意义的“--:--”或占宽的小时位。
-private fun formatTime(value: Long): String {
+private fun formatDraftTime(value: Long): String {
     val totalSeconds = value.coerceAtLeast(0L) / 1_000L
     return "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
 }

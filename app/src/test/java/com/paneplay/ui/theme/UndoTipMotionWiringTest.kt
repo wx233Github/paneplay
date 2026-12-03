@@ -1,6 +1,7 @@
 package com.paneplay.ui.theme
 
 import com.paneplay.functionBody
+import com.paneplay.compareSources
 import com.paneplay.hasSnippet
 import com.paneplay.stripComments
 import com.paneplay.stripLineComments
@@ -27,7 +28,7 @@ import java.io.File
 class UndoTipMotionWiringTest {
     private val motion = File("src/main/java/com/paneplay/ui/theme/Motion.kt").readText()
     private val snackbarHost = File("src/main/java/com/paneplay/ui/theme/TopLevelSnackbar.kt").readText()
-    private val compareScreen = File("src/main/java/com/paneplay/feature/compare/CompareScreen.kt").readText()
+    private val compareScreen = compareSources()
     private val panel = File("src/main/java/com/paneplay/feature/compare/ControlDrawerPanel.kt").readText()
     private val placeholderBar =
         File("src/main/java/com/paneplay/feature/compare/UndoPlaceholderBar.kt").readText()

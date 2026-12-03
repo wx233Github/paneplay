@@ -1,6 +1,7 @@
 package com.paneplay.feature.compare
 
 import com.paneplay.hasSnippet
+import com.paneplay.compareSources
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,7 +23,7 @@ import java.io.File
  */
 class LoopRecordingWiringTest {
     private val screen =
-        File("src/main/java/com/paneplay/feature/compare/CompareScreen.kt").readText()
+        compareSources()
     private val activity = File("src/main/java/com/paneplay/MainActivity.kt").readText()
     private val panel =
         File("src/main/java/com/paneplay/feature/compare/ControlDrawerPanel.kt").readText()

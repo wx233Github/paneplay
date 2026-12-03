@@ -1,6 +1,7 @@
 package com.paneplay.ui.theme
 
 import com.paneplay.hasSnippet
+import com.paneplay.compareSources
 import com.paneplay.stripWholeLineComments
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -717,7 +718,7 @@ class SettingsOverlayWiringTest {
 
     @Test
     fun entryProgressIsNotReadDuringComposition() {
-        val full = File("src/main/java/com/paneplay/feature/compare/CompareScreen.kt").readText()
+        val full = compareSources()
         val src = full.lines().filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
             .joinToString("\n")
         assertTrue("组合期必须读布尔量 entryActive", src.hasSnippet("entryActive"))

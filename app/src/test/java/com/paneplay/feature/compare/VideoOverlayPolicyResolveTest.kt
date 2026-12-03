@@ -111,7 +111,7 @@ class VideoOverlayPolicyResolveTest {
     @Test
     fun overlayDecisionHasSingleImplementation() {
         val dir = "src/main/java/com/paneplay/feature/compare"
-        listOf("CompareScreen.kt", "ComparisonDisplaySurface.kt").forEach { name ->
+        listOf("ComparePane.kt", "ComparisonDisplaySurface.kt").forEach { name ->
             val src = File("$dir/$name").readText()
             assertTrue("$name 必须用 VideoOverlayPolicy.resolve() 判定标识层显隐", src.hasSnippet("VideoOverlayPolicy.resolve("))
             assertFalse(
@@ -132,7 +132,7 @@ class VideoOverlayPolicyResolveTest {
     @Test
     fun overlayHorizontalInsetHasSingleSource() {
         val dir = "src/main/java/com/paneplay/feature/compare"
-        val screen = File("$dir/CompareScreen.kt").readText()
+        val screen = File("$dir/CompareOverlays.kt").readText()
         assertTrue("必须定义 OverlayHorizontalInset", screen.hasSnippet("internal val OverlayHorizontalInset"))
         assertTrue("标识条必须读 OverlayHorizontalInset", screen.hasSnippet("start = OverlayHorizontalInset"))
         assertTrue("性能条必须读 OverlayHorizontalInset", screen.hasSnippet("start = OverlayHorizontalInset,"))

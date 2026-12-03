@@ -159,3 +159,18 @@ private fun String.squashWhitespace(): String =
         .filter { it.isNotEmpty() }
         .joinToString(" ")
         .replace(Regex(" {2,}"), " ")
+
+/**
+ * 对比页的**四个源文件**（2026-12-03 从单个 `CompareScreen.kt` 按职责拆出）：
+ * 入口与状态 · 工具栏 · 画格 · 覆盖层。
+ *
+ * 接线门原先只读 `CompareScreen.kt`，拆分后必须按「对比页整包」读——判据是「这段接线在不在」，
+ * 不该因为文件搬家而红（`hasSnippet` 已经是空白无感，这里同样按内容不按位置）。
+ * 顺序固定：入口 → 工具栏 → 画格 → 覆盖层，跨文件的位置比较才有稳定含义。
+ */
+internal fun compareSources(root: String = ""): String = listOf(
+    "CompareScreen.kt",
+    "CompareToolbar.kt",
+    "ComparePane.kt",
+    "CompareOverlays.kt",
+).joinToString("\n") { java.io.File("${root}src/main/java/com/paneplay/feature/compare/$it").readText() }

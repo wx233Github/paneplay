@@ -1,6 +1,7 @@
 package com.paneplay.feature.compare
 
 import com.paneplay.hasSnippet
+import com.paneplay.compareSources
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -16,7 +17,7 @@ import java.io.File
  * 行为本身由真机确认（VPS 无 adb），这里只防回归：把这两行改回去，门必须红。
  */
 class InspectionOverlayWiringTest {
-    private val compareScreen = File("src/main/java/com/paneplay/feature/compare/CompareScreen.kt").readText()
+    private val compareScreen = compareSources()
 
     private val inspectionPage =
         File("src/main/java/com/paneplay/feature/compare/InspectionPage.kt").readText()

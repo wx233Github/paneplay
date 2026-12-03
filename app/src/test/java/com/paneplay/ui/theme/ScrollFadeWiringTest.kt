@@ -25,7 +25,7 @@ class ScrollFadeWiringTest {
             "SettingsDialog.kt",
             "AppearanceChoice.kt",
         ).associateWith { read("src/main/java/com/paneplay/ui/theme/$it") } +
-            listOf("InspectionPage.kt", "CompareScreen.kt").associateWith {
+            listOf("InspectionPage.kt", "CompareToolbar.kt").associateWith {
                 read("src/main/java/com/paneplay/feature/compare/$it")
             }
     }
@@ -145,7 +145,7 @@ class ScrollFadeWiringTest {
      */
     @Test
     fun toolbarFadeCoversBothDirections() {
-        val src = stripWholeLineComments(sources.getValue("CompareScreen.kt"))
+        val src = stripWholeLineComments(sources.getValue("CompareToolbar.kt"))
         assertTrue(
             "工具栏横滚的右缘渐隐必须存在（hScroll.canScrollForward）",
             Regex("hScroll\\.canScrollForward").containsMatchIn(src),
@@ -164,7 +164,7 @@ class ScrollFadeWiringTest {
         val defs = listOf(
             single,
             "src/main/java/com/paneplay/feature/compare/LiquidGlass.kt",
-            "src/main/java/com/paneplay/feature/compare/CompareScreen.kt",
+            "src/main/java/com/paneplay/feature/compare/CompareToolbar.kt",
         ).filter { Regex("fun Modifier\\.scrollFadeMask").containsMatchIn(stripWholeLineComments(read(it))) }
         assertTrue(
             "scrollFadeMask 只允许定义一次（实际定义在 $defs）——两处各写一遍会改一处漏一处",

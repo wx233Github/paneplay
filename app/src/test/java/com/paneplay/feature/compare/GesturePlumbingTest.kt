@@ -1,6 +1,7 @@
 package com.paneplay.feature.compare
 
 import com.paneplay.hasSnippet
+import com.paneplay.compareSources
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -81,7 +82,7 @@ class GesturePlumbingTest {
      */
     @Test
     fun zoomedStateDisablesOtherGestures() {
-        val raw = File("src/main/java/com/paneplay/feature/compare/CompareScreen.kt").readText()
+        val raw = compareSources()
         val src = raw.replace(Regex("\\s+"), " ")
         // 拖动块已抽成共用函数 `paneDragGestures`（逐路与「裁剪/整帧」两条路径共用），
         // 故「进 key」与「整块不挂」两条判据改在**该函数体内**查；同时要求 zoomed 的值来自策略函数，
@@ -116,7 +117,7 @@ class GesturePlumbingTest {
 
     @Test
     fun perVideoControlsWiresEveryDeclaredField() {
-        val screen = File("src/main/java/com/paneplay/feature/compare/CompareScreen.kt").readText()
+        val screen = compareSources()
         val main = File("src/main/java/com/paneplay/MainActivity.kt").readText()
         val declared = Regex("""^\s*val (\w+):""", RegexOption.MULTILINE)
             .findAll(balanced("data class PerVideoControls(", screen))
@@ -144,7 +145,7 @@ class GesturePlumbingTest {
      */
     @Test
     fun perVideoControlsFieldsHaveNoDefault() {
-        val screen = File("src/main/java/com/paneplay/feature/compare/CompareScreen.kt").readText()
+        val screen = compareSources()
         val withDefault = balanced("data class PerVideoControls(", screen)
             .lineSequence()
             .mapNotNull { line ->
