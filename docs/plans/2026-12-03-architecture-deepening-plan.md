@@ -184,9 +184,23 @@
 
 **未迁的 3 个家族**：循环预设行、标记行、整卡清空。原因不是时间，是**依赖**：它们的 `pending*` 列表是经 `CompareScreen` 的 args 一路传到 `ControlDrawerPanel` / `InspectionPage` 的 UI 参数（面板用它画矮占位条）。把状态类型换成 module 会同时改动那 133 行的 args 转发——那正是 #01 的工作。顺序因此被固定：**#01 先做，#04 收尾**。
 
+### 拆文件（#01 的第一步，已完成）
+
+`CompareScreen.kt` 4934 → 四件：入口/Args 1529、画格 2035、工具栏 1182、覆盖层 375。纯移动，
+函数体一字未改；跨文件引用的顶层声明 `private → internal`；7 个接线门改读「对比页整包」
+（`SourceScanSupport.compareSources`），判据仍是「这段接线在不在」，不因文件搬家而红。
+`ControlDrawerPanel` 的局部 `formatTime` 更名 `formatDraftTime`（同名跨文件 internal 会冲突）。
+
 ### 全量验证
 
 `testDebugUnitTest` 1566 用例、0 失败（较 B1 前少 16 条：均属被删 module 与死函数的自测）。
+
+### #01 收参数：未开始
+
+第 129 项要按「本来属于同一种东西」分成 5~6 组，改动面是 `CompareScreen` 签名 + `CompareScreenArgs`
+字段 + 转发函数 + 宿主唯一调用点 + 17 个测试装置的构造处。拆文件已把改动面从 4934 行压到 1529 行，
+下一步在 `CompareScreen.kt` 内做（做法与 `HomeScreen` 的 `HomeShellInputs` 那套一致：分组入参 + 函数体内本地别名，
+既有门一字不改）。
 
 ## 4. 明确不做
 
