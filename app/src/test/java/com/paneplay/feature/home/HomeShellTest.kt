@@ -946,6 +946,34 @@ class HomeShellTest {
     }
 
     /**
+     * 「全部会话」页的空态必须落在页头之下（真机 2026-12-03：删掉最后一个会话后，
+     * 「还没有对比会话」与「← 全部会话」叠在一起）。
+     *
+     * 判据是几何而不是源码：顶栏是叠在内容之上的（玻璃条要采样），页头高度只能靠容器的
+     * 顶部内边距让出来；空态裸着放就会贴到屏幕顶。两个文本节点都要满足——横条那处在滚动列里
+     * 本来就满足，这一页那处目前不满足，故本门两态可分。
+     */
+    @Test
+    fun emptySessionPageHintStartsBelowTheTopBar() {
+        showHome(sessions = emptyList())
+
+        clickTab("历史")
+        composeRule.onNodeWithText("全部").performClick()
+        composeRule.waitForIdle()
+
+        val minTopPx = with(composeRule.density) { com.paneplay.feature.compare.TopBarGlassHeight.roundToPx() }
+        val tops = composeRule.onAllNodesWithText("还没有对比会话").fetchSemanticsNodes()
+            .map { it.boundsInRoot.top }
+        assertTrue("必须能取到两处空态标题，实测 ${tops.size} 处", tops.size == 2)
+        tops.forEach { top ->
+            assertTrue(
+                "空态标题顶部 $top px 不得进入页头（${minTopPx}px）之内",
+                top >= minTopPx,
+            )
+        }
+    }
+
+    /**
      * 会话删除 = 乐观移除 + 底部撤销（用户 2026-12-01 选「方向二」，与视频删除同一套）。
      *
      * 判据两态可分（旧实现＝行原地塌成矮条、行数不变、没有底部提示）：

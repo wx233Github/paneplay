@@ -1952,10 +1952,17 @@ private fun SessionList(
 ) {
     val sortedSessions = remember(sessions) { sessions.sortedByDescending { it.updatedAtMs } }
     if (sortedSessions.isEmpty()) {
-        EmptyStateHint(
-            title = "还没有对比会话",
-            subtitle = "在「视频」里长按选中 2~4 路，点开始就能建立一次对比",
-        )
+        // 空态也走**同一个懒加载容器**：顶栏是叠在内容之上的（玻璃条要采样），页头高度由
+        // `contentPadding` 的 top 让出来。裸着放会贴到屏幕顶、被页头压住（真机：删掉最后一个
+        // 会话后「还没有对比会话」与「← 全部会话」叠在一起）。收藏页/播放记录同一写法。
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
+            item(key = "empty") {
+                EmptyStateHint(
+                    title = "还没有对比会话",
+                    subtitle = "在「视频」里长按选中 2~4 路，点开始就能建立一次对比",
+                )
+            }
+        }
         return
     }
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
