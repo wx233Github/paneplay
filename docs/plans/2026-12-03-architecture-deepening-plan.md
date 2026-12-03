@@ -284,7 +284,21 @@ appearance 30 / library 3 / diagnostics 8。签名与 `SettingsScreenArgs` 各�
 并进一个对象，而重建顺序错误的表现是黑屏/黑帧而非断言失败——必须真机验，且当前
 `PlaybackCoordinator` 的 90 个用例是在现有形状上写的，换形状等于同时重写它们。
 
-### #10 缩略图跨进程：按计划暂缓（理由见第 2 节）
+### #10 缩略图跨进程：已做（2026-12-03，只动契约位置）
+
+原计划暂缓，用户复核后要求做。三处「两侧各记一份小抄」合一：
+
+| 契约 | 原来 | 现在 |
+|---|---|---|
+| URI 键名 | 客户端与服务端各有 `private const val KEY_URI = "uri"` | `ThumbnailProtocol.KEY_URI` |
+| 服务端退出时间 | 服务端里写死 `GRAB_TIMEOUT_MS + 2_000L`，约定只写在客户端注释里 | `ThumbnailProtocol.serverTimeoutMs()` + `SERVER_GRACE_MS` |
+| 传输文件名规则 | 哈希命名只在服务端 `writeJpeg`；客户端只会删服务端返回的路径 | `ThumbnailProtocol.transportFile(cacheDir, uri)` |
+
+门：`ThumbnailProtocolContractTest`（键名只此一处、服务端晚于客户端、传输路径同 URI 幂等/换 URI 换文件）；
+`ThumbnailCpuPathForbiddenTest.serviceTimeoutIsLaterThanClient` 的判据从字面量改成走共享常量。
+
+**未做**：把「降级次序」也收进协议。它已经在 `LibraryThumbnailCache` 一处（封面 → 系统缩略图 →
+抓帧 → 黑帧兜底），没有第二份，不需要搬。**真机验证项**：缩略图仍能出图（本轮只动契约位置）。
 
 第 129 项要按「本来属于同一种东西」分成 5~6 组，改动面是 `CompareScreen` 签名 + `CompareScreenArgs`
 字段 + 转发函数 + 宿主唯一调用点 + 17 个测试装置的构造处。拆文件已把改动面从 4934 行压到 1529 行，
