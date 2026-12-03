@@ -204,7 +204,7 @@ appearance 18 / loops 17 / inspection 17 / telemetry 5 / notices 9。签名与 `
 
 行数：`CompareScreen.kt` 4934 → 1195，四文件合计 5121 → 新增 `CompareInputs.kt` 179 行。
 
-### #03 设置页：做了一半（副作用泄漏已收敛，参数分组未做）
+### #03 设置页：完成（2026-12-03）
 
 两处摩擦中，**副作用泄漏这一处**的现场已经定位：
 
@@ -218,7 +218,16 @@ appearance 18 / loops 17 / inspection 17 / telemetry 5 / notices 9。签名与 `
 设置页不再写任何全局量；新增 3 条 JVM 门锁「只有这三项能降频」。首页预热设置页的那段说明同步改写
 （不再因为「组过一帧」而改变轮询，理由只剩「隐藏副本会各跑一遍副作用」）。
 
-**未做**：63 个平铺形参 → 分组的机械改造（两个构造点：宿主 + Args 转发；测试只扫描字符串不构造）。
+**参数分组（同日）**：63 项 → 六组（`SettingsInputs.kt`）：host 8 / motion 4 / playback 10 /
+appearance 30 / library 3 / diagnostics 8。签名与 `SettingsScreenArgs` 各剩 6 项，转发 63 行实参 → 6 行，
+函数体用本地别名读回原名。四个测试装置（`SettingsDialogLayoutTest` 三处、`ThemeReveal*E2ETest` 各一处）
+跟着改构造；「`subPageHost` 不可给默认值」那条门改读 `SettingsInputs.kt`，判据不变。
+
+代价记录：源解析脚本第一次跑时把「外层 `SettingsScreen(` 里套 `SettingsScreenArgs(`」当成扁平实参，
+生成了空组——`git checkout` 还原后改成定位 `SettingsScreenArgs(` 才对。同类批量改写必须先打印解析计数
+（应为 63）再写文件。
+
+### #02 页面离场：下一步
 
 第 129 项要按「本来属于同一种东西」分成 5~6 组，改动面是 `CompareScreen` 签名 + `CompareScreenArgs`
 字段 + 转发函数 + 宿主唯一调用点 + 17 个测试装置的构造处。拆文件已把改动面从 4934 行压到 1529 行，
