@@ -5462,7 +5462,12 @@ class MainActivity :
                         val drift = if (syncActive) safePosition - expected else 0L
                         val previousPeak = syncTelemetry[sourceId]?.peakDriftMs ?: 0L
                         if (syncActive) {
-                            syncTelemetry[sourceId] = SyncTelemetryCalculator.update(drift, logicalPositionMs, previousPeak)
+                            syncTelemetry[sourceId] = SyncTelemetryCalculator.update(
+                                driftMs = drift,
+                                logicalPositionMs = logicalPositionMs,
+                                previousPeakDriftMs = previousPeak,
+                                correcting = coordinator.isDriftCorrecting(sourceId),
+                            )
                         } else if (detached) {
                             // 单路脱同步：位置与逻辑时间轴无关，漂移无意义，标记「独立」避免巨大残差值
                             syncTelemetry[sourceId] = SyncTelemetry(detached = true)

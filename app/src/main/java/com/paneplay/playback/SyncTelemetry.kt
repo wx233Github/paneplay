@@ -16,12 +16,18 @@ data class SyncTelemetry(
 )
 
 object SyncTelemetryCalculator {
+    /**
+     * @param correcting 该路当前是否正处于速度微调态。**必须由调用方从纠偏状态里取**：
+     *   不传它时显示链按「全新开始」判档，滞回退化成单阈值——纠偏仍在追 60ms 时徽章已显示
+     *   「已同步」，用户看到的档位与引擎真正在做的事不是同一件事。
+     */
     fun update(
         driftMs: Long,
         @Suppress("UNUSED_PARAMETER") logicalPositionMs: Long,
-        previousPeakDriftMs: Long
+        previousPeakDriftMs: Long,
+        correcting: Boolean = false
     ): SyncTelemetry {
-        val correction = SyncCorrection.forDrift(driftMs)
+        val correction = SyncCorrection.forDrift(driftMs, correcting)
         val state = when (correction) {
             SyncCorrection.None -> SyncCorrectionState.NONE
             is SyncCorrection.Speed -> if (correction.value < 1f) {

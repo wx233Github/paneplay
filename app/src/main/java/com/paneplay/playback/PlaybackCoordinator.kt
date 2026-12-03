@@ -618,6 +618,14 @@ class PlaybackCoordinator(
     private val driftCorrecting = mutableMapOf<String, Boolean>()
 
     /**
+     * 该路是否正处于速度微调态。
+     *
+     * 显示链（`SyncTelemetryCalculator`）必须读这个值：滞回是有状态的，只按漂移值判档的话，
+     * 纠偏还在追 60ms 时徽章已显示「已同步」——档位与引擎实际动作分叉。
+     */
+    fun isDriftCorrecting(sourceId: String): Boolean = driftCorrecting[sourceId] == true
+
+    /**
      * 不参与漂移纠偏的路（MainActivity 的降级集合）。
      *
      * 降级语义是「该路自己缓冲/解码跟不上，从必须就绪集合剔除、不阻塞其余路」，
