@@ -195,7 +195,26 @@
 
 `testDebugUnitTest` 1566 用例、0 失败（较 B1 前少 16 条：均属被删 module 与死函数的自测）。
 
-### #01 收参数：未开始
+### #01 收参数：完成（2026-12-03）
+
+127 个平铺形参 + 129 个同构字段 → 八组（`CompareInputs.kt`）：shell 15 / session 18 / transport 30 /
+appearance 18 / loops 17 / inspection 17 / telemetry 5 / notices 9。签名与 `CompareScreenArgs` 各剩 8 项，
+转发 133 行 → 8 行；函数体顶部本地别名读回原名，129 处引用一字未改。
+**只在宿主一处构造**（测试不直接构造 CompareScreen），所以改动面比 `HomeScreen` 那次小得多。
+
+行数：`CompareScreen.kt` 4934 → 1195，四文件合计 5121 → 新增 `CompareInputs.kt` 179 行。
+
+### #03 设置页：下一步（已有证据，未动代码）
+
+两处摩擦中，**副作用泄漏这一处**的现场已经定位：
+
+- `SettingsDialog.kt:345-346` 在内容槽首次组合时 `SettingsVisibility.isOpen = true`、`onDispose` 复位；
+- `MainActivity.kt:5353` 用它把位置回写循环从 50ms 降到 250ms；
+- `HomeScreen.kt:717` 的注释记录了这个后果：「会被置 true 时轮询**永久**降频，且隐藏副本与可见页各跑一份副作用」——所以预热只组一帧就撤。
+
+也就是说：**一个组合动作改变了另一个 module 的调度频率**，而这条约束只写在注释里。
+收敛方式按计划：`SettingsHost` 持有可见性与二级页，`SettingsVisibility` 降为内部状态；
+迁移前先补一条行为门（组合设置内容槽 → 轮询间隔确实变化；离开 → 复原）。
 
 第 129 项要按「本来属于同一种东西」分成 5~6 组，改动面是 `CompareScreen` 签名 + `CompareScreenArgs`
 字段 + 转发函数 + 宿主唯一调用点 + 17 个测试装置的构造处。拆文件已把改动面从 4934 行压到 1529 行，
