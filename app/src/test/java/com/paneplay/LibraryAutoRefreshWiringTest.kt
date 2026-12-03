@@ -22,6 +22,29 @@ class LibraryAutoRefreshWiringTest {
 
     private val watcher by lazy { read("media/library/MediaStoreChangeWatcher.kt") }
 
+    /**
+     * 「查询失败」不能当成「库里是空的」。
+     *
+     * 原先两条取数路径失败都返回空表，调用方据此把列表覆盖成空、还把空表写进冷启动播种缓存
+     * ——一次 provider 抖动就表现成「视频突然全没了，重启也没恢复」。
+     * 现在失败是单独的 `LibraryQueryOutcome.Failed`，刷新必须保留旧列表并跳过写盘。
+     */
+    @Test
+    fun failedQueryKeepsTheListAndSkipsTheCacheWrite() {
+        val code = read("MainActivity.kt")
+        assertTrue(
+            "全量刷新的失败分支必须提前 return（否则会继续覆盖列表）",
+            code.hasSnippet("lib:refresh query-failed keep=") && code.hasSnippet("return@launch"),
+        )
+        val failedBranch = code.substringAfter("LibraryQueryOutcome.Failed -> {")
+            .substringBefore("return@launch")
+        assertTrue("失败分支里不许出现覆盖列表的写入", !failedBranch.contains("libraryVideos = rows"))
+        // 写盘只在拿到 Rows 之后：失败分支提前 return，因此不会走到这里
+        val saveAt = code.indexOf("libraryVideoCache.save(rows)")
+        val rowsAt = code.indexOf("LibraryQueryOutcome.Rows -> outcome.rows")
+        assertTrue("落盘必须晚于「拿到 Rows」这一步", saveAt > rowsAt && rowsAt >= 0)
+    }
+
     @Test
     fun libraryWatchesMediaStoreAndRefreshes() {
         assertTrue(

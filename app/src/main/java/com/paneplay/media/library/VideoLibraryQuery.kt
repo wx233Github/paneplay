@@ -103,6 +103,22 @@ data class VideoSort(
  * [sort] / [search] / [groupByFolder] / [LibraryFolderPath] 全是纯函数，门 `VideoLibraryQueryTest`
  * 不依赖设备与 MediaStore 即可逐条判；[query] 是唯一碰 `ContentResolver` 的地方。
  */
+
+/**
+ * 取数结果：**「查询失败」与「确实没有视频」必须可区分**。
+ *
+ * 原先两者都返回空表，调用方没法分辨，于是一次 MediaStore 抖动会把整个库清空、
+ * 还会把空表写进下次冷启动的播种缓存（用户看到的是「视频突然全没了」，重启也没恢复）。
+ */
+sealed interface LibraryQueryOutcome {
+    data class Rows(
+        val rows: List<LibraryVideo>
+    ) : LibraryQueryOutcome
+
+    /** 查询本身失败（无权限、provider 抛异常）。**不代表库里没有视频**。 */
+    data object Failed : LibraryQueryOutcome
+}
+
 object VideoLibraryQuery {
     /** 单个 `IN (...)` 查询的最大 ID 数：远低于 SQLite 变量上限 999，分批避免爆参数（评审 P1-2）。 */
     private const val IDS_PER_QUERY = 500
@@ -178,20 +194,26 @@ object VideoLibraryQuery {
         ignoreNoMedia: Boolean = false,
         indexHidden: Boolean = true,
         includeFilesystemScan: Boolean = true,
-    ): List<LibraryVideo> {
-        if (!hasReadPermission(context)) return emptyList()
+    ): LibraryQueryOutcome {
+        if (!hasReadPermission(context)) return LibraryQueryOutcome.Failed
 
         val startedAt = System.currentTimeMillis()
-        val visible = runCatching { queryVisible(context) }
+        val visibleAttempt = runCatching { queryVisible(context) }
             .onFailure { RuntimeLog.log("lib:visible-fail ex=${it.javaClass.simpleName} msg=${it.message}") }
-            .getOrDefault(emptyList())
+        val visible = visibleAttempt.getOrDefault(emptyList())
 
-        val hidden = if (indexHidden) {
+        val hiddenAttempt = if (indexHidden) {
             runCatching { queryHidden(context) }
                 .onFailure { RuntimeLog.log("lib:hidden-fail ex=${it.javaClass.simpleName} msg=${it.message}") }
-                .getOrDefault(emptyList())
         } else {
-            emptyList()
+            null
+        }
+        val hidden = hiddenAttempt?.getOrDefault(emptyList()) ?: emptyList()
+        // 两路 MediaStore 查询**都**失败才算「查询失败」：只挂一路时按拿到的部分出结果
+        // （少几行好过整库消失，且日志里已有 `lib:*-fail`）。
+        if (visibleAttempt.isFailure && (hiddenAttempt?.isFailure ?: false)) {
+            RuntimeLog.log("lib:query failed (both paths) indexHidden=$indexHidden")
+            return LibraryQueryOutcome.Failed
         }
 
         // 两个查询同源同 _ID 空间，按 id 去重且**可见项优先**（同一文件不可能同时在两边，
@@ -224,7 +246,7 @@ object VideoLibraryQuery {
                 "ignoreNoMedia=$ignoreNoMedia indexHidden=$indexHidden " +
                 "allFiles=${AllFilesAccess.isGranted(context)} cost=${System.currentTimeMillis() - startedAt}ms",
         )
-        return verified
+        return LibraryQueryOutcome.Rows(verified)
     }
 
     /**
@@ -240,10 +262,12 @@ object VideoLibraryQuery {
         context: Context,
         ids: Collection<Long>,
         indexHidden: Boolean = true,
-    ): List<LibraryVideo>? {
-        if (ids.isEmpty() || !hasReadPermission(context)) return emptyList()
+    ): LibraryQueryOutcome {
+        if (ids.isEmpty() || !hasReadPermission(context)) {
+            return LibraryQueryOutcome.Rows(emptyList())
+        }
         val idList = ids.distinct().filter { it > 0L }
-        if (idList.isEmpty()) return emptyList()
+        if (idList.isEmpty()) return LibraryQueryOutcome.Rows(emptyList())
 
         val visible = ArrayList<LibraryVideo>(idList.size)
         val hidden = ArrayList<LibraryVideo>()
@@ -262,7 +286,7 @@ object VideoLibraryQuery {
                     selectionArgs = args,
                     requireHidden = false,
                 )
-            }.getOrElse { return null } // 查询失败 ≠ 这些行被删；交给调用方放弃本次增量
+            }.getOrElse { return LibraryQueryOutcome.Failed } // 查询失败 ≠ 这些行被删；交给调用方放弃本次增量
             visible += chunkVisible
 
             if (indexHidden) {
@@ -281,7 +305,7 @@ object VideoLibraryQuery {
                         ) + args,
                         requireHidden = true,
                     ).filter { VideoContainerMime.fromFileName(it.displayName) != null }
-                }.getOrElse { return null }
+                }.getOrElse { return LibraryQueryOutcome.Failed }
                 hidden += chunkHidden
             }
         }
@@ -294,7 +318,7 @@ object VideoLibraryQuery {
         }
         val verified = refineCandidates(context, merged).rows
         RuntimeLog.log("lib:queryByIds ids=${idList.size} visible=${visible.size} hidden=${hidden.size} live=${verified.size}")
-        return verified
+        return LibraryQueryOutcome.Rows(verified)
     }
 
     /**

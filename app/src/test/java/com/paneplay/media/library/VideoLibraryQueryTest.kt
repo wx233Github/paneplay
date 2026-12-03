@@ -111,12 +111,15 @@ class VideoLibraryQueryTest {
 
     /** 增量查询必须分片 + 失败返回 null（区分「已删除」与「读不到」）。 */
     @Test
-    fun queryByIdsChunksAndSignalsFailureWithNull() {
+    fun queryByIdsChunksAndSignalsFailure() {
         val src = stripComments(
             File("src/main/java/com/paneplay/media/library/VideoLibraryQuery.kt").readText(),
         )
         assertTrue("queryByIds 必须按 IDS_PER_QUERY 分批，避免 SQLite 变量上限", src.hasSnippet("idList.chunked(IDS_PER_QUERY)"))
-        assertTrue("查询失败必须返回 null，不能当空结果", src.hasSnippet("getOrElse { return null }"))
+        assertTrue(
+            "查询失败必须返回 Failed（不能当空结果，否则一次 provider 抖动会被读成「这些行都被删了」）",
+            src.hasSnippet("getOrElse { return LibraryQueryOutcome.Failed }"),
+        )
         assertTrue("IDS_PER_QUERY 必须定义且合理", src.hasSnippet("IDS_PER_QUERY = 500"))
     }
 

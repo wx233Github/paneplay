@@ -2443,7 +2443,7 @@ class MainActivity :
         // 转圈最短可见时长的起点（小库上查询只有几十毫秒，不补时长就看不见）
         val refreshStartedAt = SystemClock.elapsedRealtime()
         lifecycleScope.launch {
-            val rows = withContext(Dispatchers.IO) {
+            val outcome = withContext(Dispatchers.IO) {
                 // 深扫（VolumeScanner 全盘遍历，日志里可达 9s）降到后台线程优先级：它和首屏滑动抢 CPU 是「刚开始滑动卡」的主因。
                 // 快查（deepScan=false）保持默认优先级，不拖慢首屏。
                 if (deepScan) {
@@ -2463,6 +2463,17 @@ class MainActivity :
                 ignoreNoMedia != libraryIgnoreNoMedia
             ) {
                 return@launch
+            }
+            // 查询失败 ≠ 库里没有视频：保留旧列表、跳过整表覆盖与写盘（否则一次 provider 抖动
+            // 会把库清空，还把空表写进下次冷启动的播种缓存）。
+            val rows = when (outcome) {
+                is com.paneplay.media.library.LibraryQueryOutcome.Rows -> outcome.rows
+                com.paneplay.media.library.LibraryQueryOutcome.Failed -> {
+                    com.paneplay.diagnostics.RuntimeLog.log("lib:refresh query-failed keep=${libraryVideos.size}")
+                    libraryLoading = false
+                    libraryRefreshing = false
+                    return@launch
+                }
             }
             // 内容真变了才升版本号（界面据此给**新增的那几行**亮一下）：翻开关但结果一样时不该亮。
             // 判据必须是**与顺序无关**的内容比较：缓存播种的顺序来自上次查询，而
@@ -2528,10 +2539,14 @@ class MainActivity :
         libraryRefreshing = false
         val indexHidden = true // 恒含隐藏项（显示层按开关即时过滤，见 VideoLibraryTab scoped，用户 2026-11-25）
         lifecycleScope.launch {
-            val rows = withContext(Dispatchers.IO) {
+            val outcome = withContext(Dispatchers.IO) {
                 VideoLibraryQuery.queryByIds(this@MainActivity, changedIds, indexHidden)
             }
             if (generation != libraryQueryGeneration || indexHidden != libraryIndexHidden) return@launch
+            val rows = when (outcome) {
+                is com.paneplay.media.library.LibraryQueryOutcome.Rows -> outcome.rows
+                com.paneplay.media.library.LibraryQueryOutcome.Failed -> null
+            }
             if (rows == null) {
                 // 查询失败 ≠ 这些行被删。放弃本次增量、保留旧列表，等下一次观察者/手动刷新纠正（评审 P2-4）。
                 com.paneplay.diagnostics.RuntimeLog.log("lib:refreshIncremental query-failed ids=${changedIds.size}")
