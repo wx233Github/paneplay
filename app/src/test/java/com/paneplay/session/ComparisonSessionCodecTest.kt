@@ -3,8 +3,63 @@ package com.paneplay.session
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ComparisonSessionCodecTest {
+    /**
+     * 新格式必须自带版本前缀与字段名，且旧格式仍原样可读。
+     *
+     * 这两条一起构成「追加式演进」的可验证前提：有前缀才敢在读取侧分叉，
+     * 有字段名才能在不移动位置的前提下加新槽。
+     */
+    @Test
+    fun newFormatCarriesVersionAndNamesWhileLegacyStillDecodes() {
+        val session = ComparisonSession(
+            videoUris = listOf("content://a", "content://b"),
+            referenceSource = "video-0",
+            audioSource = "all",
+            offsetsMs = listOf(0L, 250L),
+            stepMs = 100L,
+            audioVolumePercent = 70L,
+            pairOrientation = "STACKED",
+        )
+        val payload = ComparisonSessionCodec.encode(session)
+        assertTrue("新格式必须带版本前缀", payload.startsWith("v2|"))
+        assertTrue("每个槽位必须带字段名", payload.removePrefix("v2|").split("|").all { it.contains(':') })
+
+        // 旧格式（同一份内容的定位槽串）读回来的每个字段必须与新格式一致
+        val viaNew = ComparisonSessionCodec.decode(payload)
+        val viaLegacy = ComparisonSessionCodec.decode(positionalFrom(payload))
+        assertEquals(viaNew.videoUris, viaLegacy.videoUris)
+        assertEquals(viaNew.offsetsMs, viaLegacy.offsetsMs)
+        assertEquals(viaNew.pairOrientation, viaLegacy.pairOrientation)
+        assertEquals(viaNew.updatedAtMs, viaLegacy.updatedAtMs)
+        assertEquals(viaNew.id, viaLegacy.id)
+    }
+
+    /** 解码失败必须留日志，不能静默丢会话。 */
+    @Test
+    fun decodeFailureIsLoggedByTheStore() {
+        val src = File("src/main/java/com/paneplay/session/ComparisonSessionStore.kt").readText()
+        assertTrue(
+            "loadAll 的解码失败路径必须写运行日志（静默 getOrNull 会让「会话消失」无从排查）",
+            src.contains("onFailure") && src.contains("session:decode-fail"),
+        )
+    }
+
+    /**
+     * 把新格式（`v2|name:base64`）还原成**旧的位置槽**串。
+     *
+     * 老存档兼容必须用真实的旧格式验，而不是自己拼几个数字：这里把编码器输出的命名槽
+     * 去掉名字、解回原值，得到的就是旧版本写下的那一串（再按需截断模拟「更早的版本」）。
+     */
+    private fun positionalFrom(payload: String): String =
+        payload.removePrefix("v2|")
+            .split("|")
+            .joinToString("|") { entry ->
+                String(java.util.Base64.getUrlDecoder().decode(entry.substringAfter(':')))
+            }
+
     @Test
     fun encodeThenDecodeKeepsAllComparisonSettings() {
         val session = ComparisonSession(
@@ -77,7 +132,7 @@ class ComparisonSessionCodecTest {
                 stepMs = 100L,
                 audioVolumePercent = 100L,
             ),
-        ).split("|").take(3 + 33).joinToString("|")
+        ).let(::positionalFrom).split("|").take(3 + 33).joinToString("|")
         assertEquals("", ComparisonSessionCodec.decode(legacy).toolbarConfig)
     }
 
@@ -205,7 +260,7 @@ class ComparisonSessionCodecTest {
         // 元数据 3 段 + offset 25 = parts[28] 是 videoOverlay，codec 的 hasMetadata 分支
         // 用的 offset 也是 3。截到 parts[27] 即模拟「旧版本根本没写过该字段」。
         val withoutVideoOverlayField = ComparisonSessionCodec.encode(base)
-            .split("|").take(3 + 25).joinToString("|")
+            .let(::positionalFrom).split("|").take(3 + 25).joinToString("|")
 
         assertEquals(false, ComparisonSessionCodec.decode(withoutVideoOverlayField).videoOverlayEnabled)
 
@@ -270,7 +325,7 @@ class ComparisonSessionCodecTest {
             audioVolumePercent = 100L,
         )
         // 截到 toolbarConfig（offset+33）：模拟新版本之前写下的会话
-        val legacy = ComparisonSessionCodec.encode(base).split("|").take(3 + 34).joinToString("|")
+        val legacy = positionalFrom(ComparisonSessionCodec.encode(base)).split("|").take(3 + 34).joinToString("|")
         val decoded = ComparisonSessionCodec.decode(legacy)
         assertEquals("缺槽位时名称应为空表", emptyList<String>(), decoded.videoNames)
         assertEquals("缺槽位时顺序应为空表（=自然顺序）", emptyList<Int>(), decoded.displayOrder)
@@ -294,7 +349,7 @@ class ComparisonSessionCodecTest {
         // base 末尾四个槽依次是「videoNames 空 | displayOrder 空 | removedSlots 空 | pairOrientation」，
         // 故要替换**倒数第三个**槽（displayOrder）。codec 追加新字段时必须同步这个偏移。
         fun withOrder(order: String): String {
-            val parts = base.split("|").toMutableList()
+            val parts = positionalFrom(base).split("|").toMutableList()
             parts[parts.size - 3] = order
             return parts.joinToString("|")
         }
@@ -331,7 +386,7 @@ class ComparisonSessionCodecTest {
             ComparisonSessionCodec.decode(ComparisonSessionCodec.encode(session)).pairOrientation,
         )
         // 旧存档 = 末尾少一个槽位（本槽是最后一槽，按字段切）
-        val legacy = ComparisonSessionCodec.encode(session).split("|").dropLast(1).joinToString("|")
+        val legacy = positionalFrom(ComparisonSessionCodec.encode(session)).split("|").dropLast(1).joinToString("|")
         assertEquals("AUTO", ComparisonSessionCodec.decode(legacy).pairOrientation)
     }
 }

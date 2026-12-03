@@ -1,6 +1,7 @@
 package com.paneplay.session
 
 import android.content.Context
+import com.paneplay.diagnostics.RuntimeLog
 
 class ComparisonSessionStore(
     context: Context
@@ -11,7 +12,16 @@ class ComparisonSessionStore(
         val count = preferences.getInt("count", 0)
         return (0 until count).mapNotNull { index ->
             preferences.getString("session_$index", null)?.let { raw ->
-                runCatching { ComparisonSessionCodec.decode(raw) }.getOrNull()
+                // 解码失败必须留痕：静默丢弃在用户眼里就是「项目库里的会话无故消失」，
+                // 而日志里连一行都没有时无从判断是坏数据还是 codec 回归。
+                runCatching { ComparisonSessionCodec.decode(raw) }
+                    .onFailure {
+                        RuntimeLog.log(
+                            "session:decode-fail index=$index bytes=${raw.length} " +
+                                "ex=${it.javaClass.simpleName} msg=${it.message}",
+                        )
+                    }
+                    .getOrNull()
             }
         }.sortedByDescending { it.updatedAtMs }
     }

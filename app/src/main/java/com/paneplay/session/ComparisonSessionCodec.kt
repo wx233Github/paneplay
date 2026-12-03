@@ -3,7 +3,10 @@ package com.paneplay.session
 import java.util.Base64
 
 object ComparisonSessionCodec {
-    fun encode(session: ComparisonSession): String = listOf(
+    /** 新格式的槽位名：与 [LEGACY_SLOT_NAMES] 一一对应，下标即旧格式的位置。 */
+    private const val SCHEMA_PREFIX = "v2|"
+
+    fun encode(session: ComparisonSession): String = SCHEMA_PREFIX + listOf(
         session.id.encodeField(),
         session.name.encodeField(),
         session.updatedAtMs.toString(),
@@ -53,21 +56,92 @@ object ComparisonSessionCodec {
         session.removedSlots.joinToString(","),
         // 追加（offset+37）：检查页并排对比摆放方向；老存档读不到 → 回落 AUTO
         session.pairOrientation.encodeField(),
-    ).joinToString("|")
+    ).mapIndexed { index, value -> LEGACY_SLOT_NAMES[index] + ":" + value.encodeField() }
+        .joinToString("|")
 
+    /**
+     * 旧格式（位置槽）的槽位名。**只用于两件事**：新格式写盘时给每格贴名、以及从命名槽回填下标。
+     * 顺序即线上顺序，永不调整、永不删除——删一格会让它之后的字段整体左移。
+     */
+    private val LEGACY_SLOT_NAMES = listOf(
+        "id",
+        "name",
+        "updatedAtMs",
+        "videoUris",
+        "referenceSource",
+        "audioSource",
+        "offsetsMs",
+        "stepMs",
+        "audioVolumePercent",
+        "analysisTarget",
+        "sourceRoles",
+        "playbackSpeed",
+        "markers",
+        "frameStepMode",
+        "performanceOverlayEnabled",
+        "roi",
+        "inspectionMode",
+        "alignmentMode",
+        "advancedMetricsExpanded",
+        "blinkIntervalMs",
+        "loopStartMs",
+        "loopEndMs",
+        "muted",
+        "displayMode",
+        "liveComparisonMode",
+        "sourceVolumes",
+        "perSourceMuted",
+        "sourceSpeeds",
+        "videoOverlayEnabled",
+        "loops",
+        "stepFrames",
+        "lastPositions",
+        "detachedSources",
+        "lastPlaying",
+        "autoReplay",
+        "asyncMode",
+        "toolbarConfig",
+        "videoNames",
+        "displayOrder",
+        "removedSlots",
+        "pairOrientation",
+    )
+
+    /**
+     * 解析一条会话存档。
+     *
+     * 两种格式并存：`v2|` 开头是按名存的新格式，其余按位置槽解析（老存档原样可读）。
+     * 新增字段只需在写入侧追加一格 + 在 [LEGACY_SLOT_NAMES] 追加一个名，
+     * 读取侧仍按下标取，老存档读不到就是 `null` → 回落默认值。
+     */
     fun decode(raw: String): ComparisonSession {
+        val named = if (raw.startsWith(SCHEMA_PREFIX)) {
+            raw.removePrefix(SCHEMA_PREFIX)
+                .split("|")
+                .mapNotNull { entry ->
+                    val cut = entry.indexOf(':')
+                    if (cut <= 0) null else entry.substring(0, cut) to entry.substring(cut + 1).decodeField()
+                }
+                .toMap()
+        } else {
+            null
+        }
         val parts = raw.split("|")
+
+        /** 取一格原始值（新格式按名字取并解码，旧格式按下标取）。 */
+        fun slot(index: Int): String? =
+            if (named != null) named[LEGACY_SLOT_NAMES.getOrNull(index) ?: return null] else parts.getOrNull(index)
         // 只校验**下界**（旧会话缺字段由下面的 getOrNull 兜底）。上界原先硬编码成 36，
         // 与 encode 的字段数**正好相等**——追加一个字段而忘了同步抬高上界，decode 会抛
         // require 失败，而 ComparisonSessionStore.loadAll 是 runCatching{}.getOrNull()，
         // 于是**整条会话被静默丢弃**（用户看到的是「项目库里的会话无故消失」）。
         // 上界还挡不住真正的坏数据（随便一个多余分隔符就能绕过），所以直接去掉它。
-        require(parts.size >= 6) { "Invalid comparison session." }
-        val hasMetadata = parts.size >= 9
+        if (named == null) require(parts.size >= 6) { "Invalid comparison session." }
+        val hasMetadata = named != null || parts.size >= 9
         val offset = if (hasMetadata) 3 else 0
-        val legacyLoopStart = parts.getOrNull(offset + 17)?.toLongOrNull() ?: -1L
-        val legacyLoopEnd = parts.getOrNull(offset + 18)?.toLongOrNull() ?: -1L
-        val parsedLoops = parts.getOrNull(offset + 26)
+        val legacyLoopStart = slot(offset + 17)?.toLongOrNull() ?: -1L
+        val legacyLoopEnd = slot(offset + 18)?.toLongOrNull() ?: -1L
+        val parsedLoops = slot(offset + 26)
             ?.split(";")
             ?.filter(String::isNotEmpty)
             ?.mapNotNull { entry ->
@@ -91,19 +165,19 @@ object ComparisonSessionCodec {
                 if (legacyLoopStart >= 0L && legacyLoopEnd > legacyLoopStart) LoopRange(legacyLoopStart, legacyLoopEnd) else null,
             )
         return ComparisonSession(
-            id = if (hasMetadata) parts[0].decodeField() else "latest",
-            name = if (hasMetadata) parts[1].decodeField() else "视频对比",
-            updatedAtMs = if (hasMetadata) parts[2].toLong() else System.currentTimeMillis(),
-            videoUris = parts[offset].split(",").filter(String::isNotEmpty).map { it.decodeField() },
-            referenceSource = parts[offset + 1].decodeField(),
-            audioSource = parts[offset + 2].decodeField(),
-            offsetsMs = parts[offset + 3].split(",").filter(String::isNotEmpty).map(String::toLong),
-            stepMs = parts[offset + 4].toLong(),
-            audioVolumePercent = parts[offset + 5].toLong(),
-            analysisTarget = parts.getOrNull(offset + 6)?.takeIf(String::isNotEmpty)?.decodeField(),
-            sourceRoles = parts.getOrNull(offset + 7)?.split(",")?.filter(String::isNotEmpty)?.map { it.decodeField() } ?: emptyList(),
-            playbackSpeed = parts.getOrNull(offset + 8)?.toFloatOrNull() ?: 1f,
-            markers = parts.getOrNull(offset + 9)?.split(";")?.filter(String::isNotEmpty)?.map { entry ->
+            id = if (hasMetadata) slot(0).orEmpty().decodeField() else "latest",
+            name = if (hasMetadata) slot(1).orEmpty().decodeField() else "视频对比",
+            updatedAtMs = if (hasMetadata) slot(2).orEmpty().toLong() else System.currentTimeMillis(),
+            videoUris = slot(offset).orEmpty().split(",").filter(String::isNotEmpty).map { it.decodeField() },
+            referenceSource = slot(offset + 1).orEmpty().decodeField(),
+            audioSource = slot(offset + 2).orEmpty().decodeField(),
+            offsetsMs = slot(offset + 3).orEmpty().split(",").filter(String::isNotEmpty).map(String::toLong),
+            stepMs = slot(offset + 4).orEmpty().toLong(),
+            audioVolumePercent = slot(offset + 5).orEmpty().toLong(),
+            analysisTarget = slot(offset + 6)?.takeIf(String::isNotEmpty)?.decodeField(),
+            sourceRoles = slot(offset + 7)?.split(",")?.filter(String::isNotEmpty)?.map { it.decodeField() } ?: emptyList(),
+            playbackSpeed = slot(offset + 8)?.toFloatOrNull() ?: 1f,
+            markers = slot(offset + 9)?.split(";")?.filter(String::isNotEmpty)?.map { entry ->
                 val fields = entry.split(",", limit = 4)
                 ObservationMarker(
                     positionMs = fields.getOrNull(0)?.toLongOrNull() ?: 0L,
@@ -113,51 +187,51 @@ object ComparisonSessionCodec {
                     sourceId = fields.getOrNull(3)?.decodeField().orEmpty(),
                 )
             } ?: emptyList(),
-            frameStepMode = parts.getOrNull(offset + 10)?.toBooleanStrictOrNull() ?: false,
-            performanceOverlayEnabled = parts.getOrNull(offset + 11)?.toBooleanStrictOrNull() ?: false,
-            roi = parts.getOrNull(offset + 12)?.takeIf(String::isNotEmpty)?.split(",")?.mapNotNull(String::toFloatOrNull)
+            frameStepMode = slot(offset + 10)?.toBooleanStrictOrNull() ?: false,
+            performanceOverlayEnabled = slot(offset + 11)?.toBooleanStrictOrNull() ?: false,
+            roi = slot(offset + 12)?.takeIf(String::isNotEmpty)?.split(",")?.mapNotNull(String::toFloatOrNull)
                 ?.takeIf { it.size == 4 },
-            inspectionMode = parts.getOrNull(offset + 13)?.takeIf(String::isNotEmpty)?.decodeField() ?: "SPLIT",
+            inspectionMode = slot(offset + 13)?.takeIf(String::isNotEmpty)?.decodeField() ?: "SPLIT",
             // legacy 槽位：仅照位取值、不做任何分支（对齐恒为朝高分辨率自动对齐）
-            alignmentMode = parts.getOrNull(offset + 14)?.takeIf(String::isNotEmpty)?.decodeField() ?: "STRICT",
-            advancedMetricsExpanded = parts.getOrNull(offset + 15)?.toBooleanStrictOrNull() ?: false,
-            blinkIntervalMs = parts.getOrNull(offset + 16)?.toLongOrNull()?.coerceIn(200L, 2_000L) ?: 500L,
+            alignmentMode = slot(offset + 14)?.takeIf(String::isNotEmpty)?.decodeField() ?: "STRICT",
+            advancedMetricsExpanded = slot(offset + 15)?.toBooleanStrictOrNull() ?: false,
+            blinkIntervalMs = slot(offset + 16)?.toLongOrNull()?.coerceIn(200L, 2_000L) ?: 500L,
             loopStartMs = legacyLoopStart,
             loopEndMs = legacyLoopEnd,
             loops = loops,
-            muted = parts.getOrNull(offset + 19)?.toBooleanStrictOrNull() ?: false,
-            displayMode = parts.getOrNull(offset + 20)?.takeIf(String::isNotEmpty)?.decodeField() ?: "SPLIT",
-            liveComparisonMode = parts.getOrNull(offset + 21)?.takeIf(String::isNotEmpty)?.decodeField() ?: "SYNC",
-            sourceVolumes = parts.getOrNull(offset + 22)?.split(",")?.filter(String::isNotEmpty)?.mapNotNull(String::toIntOrNull) ?: emptyList(),
-            perSourceMuted = parts.getOrNull(offset + 23)?.split(",")?.filter(String::isNotEmpty)?.map { it == "true" } ?: emptyList(),
-            sourceSpeeds = parts.getOrNull(offset + 24)?.split(",")?.filter(String::isNotEmpty)?.mapNotNull(String::toFloatOrNull) ?: emptyList(),
-            videoOverlayEnabled = parts.getOrNull(offset + 25)?.toBooleanStrictOrNull() ?: false,
-            stepFrames = parts.getOrNull(offset + 27)?.toIntOrNull()?.coerceAtLeast(1) ?: 1,
-            lastPositions = parts.getOrNull(offset + 28)?.split(",")?.filter(String::isNotEmpty)?.mapNotNull(String::toLongOrNull) ?: emptyList(),
-            detachedSources = parts.getOrNull(offset + 29)?.split(",")?.filter(String::isNotEmpty) ?: emptyList(),
-            lastPlaying = parts.getOrNull(offset + 30)?.toBooleanStrictOrNull() ?: false,
-            autoReplay = parts.getOrNull(offset + 31)?.toBooleanStrictOrNull() ?: false,
-            asyncMode = parts.getOrNull(offset + 32)?.toBooleanStrictOrNull() ?: false,
-            toolbarConfig = parts.getOrNull(offset + 33)?.takeIf(String::isNotEmpty) ?: "",
+            muted = slot(offset + 19)?.toBooleanStrictOrNull() ?: false,
+            displayMode = slot(offset + 20)?.takeIf(String::isNotEmpty)?.decodeField() ?: "SPLIT",
+            liveComparisonMode = slot(offset + 21)?.takeIf(String::isNotEmpty)?.decodeField() ?: "SYNC",
+            sourceVolumes = slot(offset + 22)?.split(",")?.filter(String::isNotEmpty)?.mapNotNull(String::toIntOrNull) ?: emptyList(),
+            perSourceMuted = slot(offset + 23)?.split(",")?.filter(String::isNotEmpty)?.map { it == "true" } ?: emptyList(),
+            sourceSpeeds = slot(offset + 24)?.split(",")?.filter(String::isNotEmpty)?.mapNotNull(String::toFloatOrNull) ?: emptyList(),
+            videoOverlayEnabled = slot(offset + 25)?.toBooleanStrictOrNull() ?: false,
+            stepFrames = slot(offset + 27)?.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+            lastPositions = slot(offset + 28)?.split(",")?.filter(String::isNotEmpty)?.mapNotNull(String::toLongOrNull) ?: emptyList(),
+            detachedSources = slot(offset + 29)?.split(",")?.filter(String::isNotEmpty) ?: emptyList(),
+            lastPlaying = slot(offset + 30)?.toBooleanStrictOrNull() ?: false,
+            autoReplay = slot(offset + 31)?.toBooleanStrictOrNull() ?: false,
+            asyncMode = slot(offset + 32)?.toBooleanStrictOrNull() ?: false,
+            toolbarConfig = slot(offset + 33)?.takeIf(String::isNotEmpty) ?: "",
             // 追加槽位（offset+34 / +35）：老存档读不到 → 空表 → 未命名/自然顺序
-            videoNames = parts.getOrNull(offset + 34)
+            videoNames = slot(offset + 34)
                 ?.takeIf(String::isNotEmpty)
                 ?.split(",")
                 ?.map { it.decodeField() }
                 ?: emptyList(),
             // 路数以 videoUris 为准（displayOrder 的合法性判据，不依赖名称个数）
             displayOrder = VideoDisplayOrder.deserialize(
-                parts.getOrNull(offset + 35),
-                count = parts[offset].split(",").count(String::isNotEmpty),
+                slot(offset + 35),
+                count = slot(offset).orEmpty().split(",").count(String::isNotEmpty),
             ),
             // 追加槽位（offset+36）：老存档读不到 → 空表 → 没有任何路被删除
-            removedSlots = parts.getOrNull(offset + 36)
+            removedSlots = slot(offset + 36)
                 ?.split(",")
                 ?.filter(String::isNotEmpty)
                 ?.mapNotNull(String::toIntOrNull)
                 ?: emptyList(),
             // 追加槽位（offset+37）：老存档读不到 → AUTO（竖屏上下、横屏左右）
-            pairOrientation = parts.getOrNull(offset + 37)?.takeIf(String::isNotEmpty)?.decodeField() ?: "AUTO",
+            pairOrientation = slot(offset + 37)?.takeIf(String::isNotEmpty)?.decodeField() ?: "AUTO",
         )
     }
 
