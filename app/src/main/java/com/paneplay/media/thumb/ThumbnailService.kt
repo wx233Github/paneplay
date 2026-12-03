@@ -148,7 +148,7 @@ class ThumbnailService : Service() {
 
     private fun onRequest(message: Message) {
         if (message.what != ThumbnailProtocol.MSG_GRAB) return
-        val uriString = message.data.getString(KEY_URI) ?: return
+        val uriString = message.data.getString(ThumbnailProtocol.KEY_URI) ?: return
         queue.addLast(PendingRequest(uri = uriString, replyTo = message.replyTo))
         pump()
     }
@@ -184,7 +184,7 @@ class ThumbnailService : Service() {
             }
         }
         request.timeout = timeout
-        coordinatorHandler.postDelayed(timeout, ThumbnailProtocol.GRAB_TIMEOUT_MS + 2_000L)
+        coordinatorHandler.postDelayed(timeout, ThumbnailProtocol.serverTimeoutMs())
 
         val worker = HandlerThread("paneplay-thumb-worker").apply { start() }
         request.worker = worker
@@ -419,9 +419,8 @@ class ThumbnailService : Service() {
         runCatching {
             dir.listFiles()?.forEach { if (it.name.endsWith(".tmp")) it.delete() }
         }
-        val name = "${uriString.hashCode().toUInt().toString(16)}.jpg"
-        val file = File(dir, name)
-        val tmp = File(dir, "$name.tmp")
+        val file = ThumbnailProtocol.transportFile(cacheDir, uriString)
+        val tmp = File(dir, "${file.name}.tmp")
         FileOutputStream(tmp).use { out ->
             bitmap.compress(Bitmap.CompressFormat.JPEG, ThumbnailProtocol.JPEG_QUALITY, out)
         }
@@ -432,9 +431,5 @@ class ThumbnailService : Service() {
         }
         CrashBreadcrumb.mark("thumb:service jpeg ${file.length()}B")
         return file
-    }
-
-    private companion object {
-        const val KEY_URI = "uri"
     }
 }

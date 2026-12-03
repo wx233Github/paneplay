@@ -383,7 +383,7 @@ object VideoThumbnailReader {
         }
         val replyMessenger = Messenger(replyHandler)
         val request = Message.obtain(null, ThumbnailProtocol.MSG_GRAB).apply {
-            data = Bundle().apply { putString(KEY_URI, key) }
+            data = Bundle().apply { putString(ThumbnailProtocol.KEY_URI, key) }
             replyTo = replyMessenger
         }
         val connection = object : ServiceConnection {
@@ -445,6 +445,4 @@ object VideoThumbnailReader {
     @Volatile
     var lastDiagnostic: String = "none"
         private set
-
-    private const val KEY_URI = "uri"
 }

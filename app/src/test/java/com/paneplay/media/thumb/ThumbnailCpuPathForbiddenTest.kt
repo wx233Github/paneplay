@@ -154,9 +154,11 @@ class ThumbnailCpuPathForbiddenTest {
     @Test
     fun serviceTimeoutIsLaterThanClient() {
         val service = stripCommentsAndBlocks(read("media/thumb/ThumbnailService.kt"))
+        // 判据从「字面量 + 2_000」改成「走共享常量」：那条余量现在只有一处定义
+        // （`ThumbnailProtocol.serverTimeoutMs()`），再允许字面量就等于允许第二份契约。
         assertTrue(
-            "服务端超时必须比客户端多留余量（GRAB_TIMEOUT_MS + 2000）",
-            service.hasSnippet("GRAB_TIMEOUT_MS + 2_000L"),
+            "服务端超时必须走 ThumbnailProtocol.serverTimeoutMs()（比客户端多留一段写盘时间）",
+            service.hasSnippet("ThumbnailProtocol.serverTimeoutMs()"),
         )
         val reader = stripCommentsAndBlocks(read("media/VideoThumbnailReader.kt"))
         assertTrue(

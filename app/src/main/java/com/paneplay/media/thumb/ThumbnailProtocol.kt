@@ -1,5 +1,7 @@
 package com.paneplay.media.thumb
 
+import java.io.File
+
 /**
  * 缩略图抓帧的**协议与纯逻辑**：进程间消息码、目标尺寸、像素重排、失败熔断。
  *
@@ -94,8 +96,29 @@ internal object ThumbnailProtocol {
     /** 结果键：是否成功。 */
     const val KEY_OK = "ok"
 
+    /**
+     * 请求键：要抓帧的视频 URI（字符串形式）。
+     *
+     * 两侧**只准**引用这一个常量。曾经客户端与服务端各写一份 `private const val KEY_URI = "uri"`，
+     * 任一侧改了字面量，另一侧拿到的是 null —— 表现是「缩略图全都不出来」，
+     * 而编译、单测、日志全都正常。
+     */
+    const val KEY_URI = "uri"
+
     /** 结果键：成功时是 `cacheDir` 下 JPEG 的绝对路径；失败时是错误描述。 */
     const val KEY_PAYLOAD = "payload"
+
+    /**
+     * 服务端比客户端多留的退出时间（毫秒）。
+     *
+     * 客户端在 [GRAB_TIMEOUT_MS] 就放弃（它要尽快给列表回落占位图）；服务端多留这一段，
+     * 用来把已经抓到的帧写完盘并回包。反过来（服务端先放弃）会让「慢」一律记成「失败」，
+     * 于是同一路视频每次滚动都要重抓一遍。
+     */
+    const val SERVER_GRACE_MS = 2_000L
+
+    /** 服务端等帧的总时长：比客户端那条线晚 [SERVER_GRACE_MS] 收手。 */
+    fun serverTimeoutMs(): Long = GRAB_TIMEOUT_MS + SERVER_GRACE_MS
 
     /** 缩略图 JPEG 的输出质量。列表展示用，90 足够且比 100 快不少。 */
     const val JPEG_QUALITY = 90
@@ -111,6 +134,15 @@ internal object ThumbnailProtocol {
      * 单独放一个目录，语义清楚且便于整体清理。
      */
     const val TRANSPORT_DIR = "thumb-transport"
+
+    /**
+     * 传输文件的落点（服务端写、客户端读走即删）。
+     *
+     * 文件名由 URI 的哈希决定：同一 URI 重复请求命中同一文件（天然幂等），换 URI 自动换文件。
+     * 用哈希而不是原始名，是为了避开路径分隔符与非法字符。
+     */
+    fun transportFile(cacheDir: File, uri: String): File =
+        File(File(cacheDir, TRANSPORT_DIR), "${uri.hashCode().toUInt().toString(16)}.jpg")
 }
 
 /**
