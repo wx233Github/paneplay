@@ -48,6 +48,7 @@ import com.paneplay.ui.theme.rememberReducedMotion
  * 两者叠加是 15dp 空档。上提 -(10 + 5 - 目标间隙 4) = -11dp 收敛到约 4dp 紧贴。
  * 原为 -6dp（只回收了徽章底 padding）→ 实测视觉间隙 9dp，用户报「两个条间距大」。
  */
+
 /**
  * 顶部两层 overlay 的水平内缩（**唯一真源**）。
  *

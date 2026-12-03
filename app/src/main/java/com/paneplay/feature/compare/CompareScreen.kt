@@ -95,7 +95,6 @@ import com.paneplay.ui.theme.TopLevelSnackbarHost
 import com.paneplay.ui.theme.rememberReducedMotion
 import com.paneplay.ui.theme.showReplacing
 
-
 data class CompareVideo(
     val id: String,
     val uri: Uri,

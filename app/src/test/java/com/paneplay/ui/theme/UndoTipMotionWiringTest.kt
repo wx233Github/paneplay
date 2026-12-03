@@ -1,7 +1,7 @@
 package com.paneplay.ui.theme
 
-import com.paneplay.functionBody
 import com.paneplay.compareSources
+import com.paneplay.functionBody
 import com.paneplay.hasSnippet
 import com.paneplay.stripComments
 import com.paneplay.stripLineComments

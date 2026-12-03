@@ -1,7 +1,7 @@
 package com.paneplay.ui.theme
 
-import com.paneplay.hasSnippet
 import com.paneplay.compareSources
+import com.paneplay.hasSnippet
 import com.paneplay.stripWholeLineComments
 import org.junit.Assert.assertTrue
 import org.junit.Test

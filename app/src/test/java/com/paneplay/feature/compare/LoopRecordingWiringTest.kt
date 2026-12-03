@@ -1,7 +1,7 @@
 package com.paneplay.feature.compare
 
-import com.paneplay.hasSnippet
 import com.paneplay.compareSources
+import com.paneplay.hasSnippet
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
