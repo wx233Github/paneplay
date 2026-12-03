@@ -204,7 +204,7 @@ appearance 18 / loops 17 / inspection 17 / telemetry 5 / notices 9。签名与 `
 
 行数：`CompareScreen.kt` 4934 → 1195，四文件合计 5121 → 新增 `CompareInputs.kt` 179 行。
 
-### #03 设置页：下一步（已有证据，未动代码）
+### #03 设置页：做了一半（副作用泄漏已收敛，参数分组未做）
 
 两处摩擦中，**副作用泄漏这一处**的现场已经定位：
 
@@ -213,8 +213,12 @@ appearance 18 / loops 17 / inspection 17 / telemetry 5 / notices 9。签名与 `
 - `HomeScreen.kt:717` 的注释记录了这个后果：「会被置 true 时轮询**永久**降频，且隐藏副本与可见页各跑一份副作用」——所以预热只组一帧就撤。
 
 也就是说：**一个组合动作改变了另一个 module 的调度频率**，而这条约束只写在注释里。
-收敛方式按计划：`SettingsHost` 持有可见性与二级页，`SettingsVisibility` 降为内部状态；
-迁移前先补一条行为门（组合设置内容槽 → 轮询间隔确实变化；离开 → 复原）。
+**已做（2026-12-03）**：删除 `SettingsVisibility` 全局单例，判据收敛成
+`playback/PositionPollPolicy.intervalMs(drawerOpen, flipOn, settingsOpen)` —— 三项都是宿主自己的 state，
+设置页不再写任何全局量；新增 3 条 JVM 门锁「只有这三项能降频」。首页预热设置页的那段说明同步改写
+（不再因为「组过一帧」而改变轮询，理由只剩「隐藏副本会各跑一遍副作用」）。
+
+**未做**：63 个平铺形参 → 分组的机械改造（两个构造点：宿主 + Args 转发；测试只扫描字符串不构造）。
 
 第 129 项要按「本来属于同一种东西」分成 5~6 组，改动面是 `CompareScreen` 签名 + `CompareScreenArgs`
 字段 + 转发函数 + 宿主唯一调用点 + 17 个测试装置的构造处。拆文件已把改动面从 4934 行压到 1529 行，
