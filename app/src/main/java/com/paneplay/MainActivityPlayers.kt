@@ -248,14 +248,7 @@ internal fun MainActivity.rebuildAllPlayers(
     attachPlayerListeners()
     if (reloadVideos && selectedUris.size >= 2) {
         // 工作区切换：保留观察状态（标记/ROI/偏移/角色/分析目标），仅重建播放器重载当前视频
-        readyStates.clear()
-        bufferStartsAtMs.clear()
-        clearDegraded()
-        renderTrackers.clear()
-        playCommandIssued = false
-        // 重算可播集合（换了内容/解码模式，杜比视界路的可播性可能变），再推送活跃集
-        refreshPlayableSources()
-        restorePerSourcePlaybackState(detachedPositions)
+        resetPerSourceRuntime(detachedPositions)
         players.forEachIndexed { index, player ->
             selectedUris.getOrNull(index)?.let { uri ->
                 runCatching {
@@ -271,6 +264,26 @@ internal fun MainActivity.rebuildAllPlayers(
         restorePositionAfterReload(resumePosition, detachedPositions)
     }
     RuntimeLog.log("players:rebuildAll done pos=$resumePosition")
+}
+
+/**
+ * 播放器整批重建 / 会话切换后，把「每路运行态」归零并重新推到新播器上。
+ *
+ * 顺序是本函数的全部意义，四步都得按这个次序：
+ * 1. 清四张表（就绪 / 缓冲起点 / 降级 / 渲染统计）——旧播放器已停，留着就是脏读数；
+ * 2. 明确「本拍还没发播放命令」；
+ * 3. 重算可播集合（换了内容或解码方式后，杜比视界路的可播性可能变），再推活跃集；
+ * 4. 恢复各路的独立播放状态（音量/静音/速度）——必须早于 `setMediaItem`，
+ *    否则新播放器会先用默认参数起播，用户听到一瞬间满音量。
+ */
+internal fun MainActivity.resetPerSourceRuntime(detachedPositions: Map<String, Long>) {
+    readyStates.clear()
+    bufferStartsAtMs.clear()
+    clearDegraded()
+    renderTrackers.clear()
+    playCommandIssued = false
+    refreshPlayableSources()
+    restorePerSourcePlaybackState(detachedPositions)
 }
 
 internal fun MainActivity.reloadSource(videoId: String) {
@@ -342,14 +355,7 @@ internal fun MainActivity.replaceSingleVideo(index: Int, newUri: Uri) {
             RuntimeLog.log("coord: $message")
         }
         attachPlayerListeners()
-        readyStates.clear()
-        bufferStartsAtMs.clear()
-        clearDegraded()
-        renderTrackers.clear()
-        playCommandIssued = false
-        // 重算可播集合（换了内容/解码模式，杜比视界路的可播性可能变），再推送活跃集
-        refreshPlayableSources()
-        restorePerSourcePlaybackState(detachedPositions)
+        resetPerSourceRuntime(detachedPositions)
         players.forEachIndexed { i, player ->
             val u = selectedUris.getOrNull(i)
             if (u != null) {
