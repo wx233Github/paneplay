@@ -25,6 +25,36 @@ import java.io.File
 @Config(sdk = [34])
 class VideoLibraryQueryTest {
     /**
+     * 三道收尾判据只许有一份实现：全量与增量两条取数路径都调 `refineCandidates`。
+     *
+     * 判据在这里而不是在行为层的原因：这两条路径都直接查 MediaStore / 遍历文件系统，
+     * Robolectric 下拿不到真实 provider，行为门只能测到纯函数。真正会复发的缺陷是
+     * 「增量路径又自己写一遍过滤」——一处改了另一处没改，表现为全量刷新剔掉的假 TS
+     * 在下次观察者回调时被塞回列表。
+     */
+    @Test
+    fun bothQueryPathsShareOneRefinementPipeline() {
+        val src = stripComments(
+            File("src/main/java/com/paneplay/media/library/VideoLibraryQuery.kt").readText(),
+        )
+        assertEquals(
+            "refineCandidates 的调用点必须是 2（query + queryByIds），多一处就是又有路径自己写过滤",
+            2,
+            Regex("refineCandidates\\(").findAll(src).count() - 1, // 减去定义本身
+        )
+        assertEquals(
+            "「确认已删」判据只许出现一次（共用流水线内部）",
+            1,
+            Regex("isConfirmedGoneByFile\\(").findAll(src).count() - 1,
+        )
+        assertEquals(
+            "容器内容复核只许出现一次",
+            1,
+            Regex("looksLikeRealVideoContainer\\(").findAll(src).count() - 1,
+        )
+    }
+
+    /**
      * 回收站/写入中的行必须被查询层过滤掉：`.trashed-` 由文件系统扫描层跳过，而 MediaStore 里的
      * IS_TRASHED / IS_PENDING 行需要 selection 显式排除，否则「删掉的视频还会留在库里」。
      */

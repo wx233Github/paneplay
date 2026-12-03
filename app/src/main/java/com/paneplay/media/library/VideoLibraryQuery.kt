@@ -215,28 +215,12 @@ object VideoLibraryQuery {
         }
         val combined = mergeFilesystem(merged, scanned)
 
-        // 第三道清理：回收站残留 / 被外部删除后 MediaStore 尚未重扫的陈旧行。
-        // 只有「所有文件访问」在手时才用 File.exists 校验（无该权限时裸 File.exists 会一律 false，
-        // 会把整库误清空，故必须按权限降级）。
-        val trashFree = combined.filterNot { isTrashArtifact(it) }
-        val live = if (AllFilesAccess.isGranted(context)) {
-            // 只剔「确认已删」的行（父目录可读但文件没了）。父目录都读不到时（外接盘卸载、
-            // SAF/代理 provider）无法判定，保留 —— 否则会把整类来源误清空（评审 P2-5）。
-            trashFree.filterNot { isConfirmedGoneByFile(it) }
-        } else {
-            trashFree
-        }
-        // 第四道：TS 家族按容器内容复核（扩展名不可信）。只有拿到「所有文件访问」才能读文件头，
-        // 否则保留（读不到不代表不是视频，不能误删真 TS）。
-        val verified = if (AllFilesAccess.isGranted(context)) {
-            live.filter { looksLikeRealVideoContainer(it) }
-        } else {
-            live
-        }
+        val refined = refineCandidates(context, combined)
+        val verified = refined.rows
         RuntimeLog.log(
             "lib:query visible=${visible.size} hidden=${hidden.size} scanned=${scanned.size} " +
                 "merged=${combined.size} live=${verified.size} dropped=${combined.size - verified.size} " +
-                "tsDropped=${live.size - verified.size} " +
+                "tsDropped=${refined.beforeContainerCheck - verified.size} " +
                 "ignoreNoMedia=$ignoreNoMedia indexHidden=$indexHidden " +
                 "allFiles=${AllFilesAccess.isGranted(context)} cost=${System.currentTimeMillis() - startedAt}ms",
         )
@@ -308,21 +292,42 @@ object VideoLibraryQuery {
             val visibleIds = visible.mapTo(HashSet()) { it.id }
             visible + hidden.filterNot { it.id in visibleIds }
         }
-        val trashFree = merged.filterNot { isTrashArtifact(it) }
+        val verified = refineCandidates(context, merged).rows
+        RuntimeLog.log("lib:queryByIds ids=${idList.size} visible=${visible.size} hidden=${hidden.size} live=${verified.size}")
+        return verified
+    }
+
+    /**
+     * 合并后的候选行 → 可展示行：全量查询与增量查询**共用这一条**。
+     *
+     * 三道判据的顺序有依赖：先剔回收站残留，再剔「确认已删」，最后按容器内容复核（读文件头最贵）。
+     * 任何一条在两条取数路径里各写一遍，都会出现「全量刷新剔掉了、增量刷新又把它塞回来」。
+     */
+    private fun refineCandidates(context: Context, candidates: List<LibraryVideo>): Refined {
+        // 回收站残留 / 被外部删除后 MediaStore 尚未重扫的陈旧行
+        val trashFree = candidates.filterNot { isTrashArtifact(it) }
+        // 「所有文件访问」不在手时不用 File.exists 校验：裸 File.exists 一律 false，会把整库误清空。
+        // 只剔「确认已删」的行（父目录可读但文件没了）；父目录都读不到时（外接盘卸载、SAF/代理
+        // provider）无法判定，保留 —— 否则会把整类来源误清空（评审 P2-5）。
         val live = if (AllFilesAccess.isGranted(context)) {
             trashFree.filterNot { isConfirmedGoneByFile(it) }
         } else {
             trashFree
         }
-        // 与 query() 同一道 TS 家族内容复核（增量刷新也必须剔掉伪装 .ts）。
+        // TS 家族按容器内容复核（扩展名不可信）；读不到文件头不代表不是视频，保留。
         val verified = if (AllFilesAccess.isGranted(context)) {
             live.filter { looksLikeRealVideoContainer(it) }
         } else {
             live
         }
-        RuntimeLog.log("lib:queryByIds ids=${idList.size} visible=${visible.size} hidden=${hidden.size} live=${verified.size}")
-        return verified
+        return Refined(verified, live.size)
     }
+
+    /** [refineCandidates] 的结果：行 + 容器复核前的条数（运行日志要报「TS 剔了几条」）。 */
+    private class Refined(
+        val rows: List<LibraryVideo>,
+        val beforeContainerCheck: Int
+    )
 
     /**
      * 文件是否**确实已被删除**（而不是「读不到」）。
