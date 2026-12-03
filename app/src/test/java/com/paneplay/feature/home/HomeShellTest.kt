@@ -974,6 +974,37 @@ class HomeShellTest {
     }
 
     /**
+     * 同一处空态在**宽屏**（480dp，用户那台 1440px 实机）上也必须落在页头之下。
+     *
+     * 为什么单列一条：390dp 下过不代表宽屏下过——这一页的页头高度是常量，但空态的容器
+     * 是 `fillMaxWidth` 的懒加载列表，宽度变了会改变文案折行数（副标题在 390dp 折两行、
+     * 480dp 折一行），高度随之变。判据仍是「标题顶部不进入页头」，与窄屏那条同源。
+     */
+    @Test
+    fun emptySessionPageHintStaysBelowTheTopBarOnWideScreens() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("+w480dp-h1000dp-xhdpi")
+        showHome(sessions = emptyList())
+
+        clickTab("历史")
+        composeRule.onNodeWithText("全部").performClick()
+        composeRule.waitForIdle()
+
+        // 前提：这一条必须真的跑在 480dp 上，否则它与窄屏那条重复（`setQualifiers` 失败是静默的）
+        val widthDp = with(composeRule.density) {
+            composeRule.onRoot().fetchSemanticsNode().size.width / density
+        }
+        assertTrue("本门必须在 480dp 宽度下跑，实测 ${widthDp.toInt()}dp", widthDp >= 470f)
+
+        val minTopPx = with(composeRule.density) { com.paneplay.feature.compare.TopBarGlassHeight.roundToPx() }
+        val tops = composeRule.onAllNodesWithText("还没有对比会话").fetchSemanticsNodes()
+            .map { it.boundsInRoot.top }
+        assertTrue("必须能取到两处空态标题，实测 ${tops.size} 处", tops.size == 2)
+        tops.forEach { top ->
+            assertTrue("宽屏下空态标题顶部 $top px 不得进入页头（${minTopPx}px）之内", top >= minTopPx)
+        }
+    }
+
+    /**
      * 会话删除 = 乐观移除 + 底部撤销（用户 2026-12-01 选「方向二」，与视频删除同一套）。
      *
      * 判据两态可分（旧实现＝行原地塌成矮条、行数不变、没有底部提示）：

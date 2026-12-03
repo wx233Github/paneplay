@@ -7,6 +7,44 @@ import java.io.File
 
 class ComparisonSessionCodecTest {
     /**
+     * 历史上出现过的**每一种存档宽度**都必须还能读出来。
+     *
+     * 这些宽度不是编的：`git log --follow ComparisonSessionCodec.kt` 逐版本取
+     * `require(parts.size in a..b)` 的上界与 `offset + k` 的最大下标得出（2026-08-04 起 16 次变化）。
+     * 格式一直是**追加式**（新槽加在末尾、中间不插），所以「把当前写入的内容截到 N 格」
+     * 就是那一版真实写下的字节。
+     *
+     * 为什么要这条：`decode` 一旦因为某个宽度抛异常，`ComparisonSessionStore.loadAll` 会
+     * 静默丢弃整条会话——用户看到的是「项目库里的会话无故消失」，而日志里什么都没有
+     * （备份方案：失败已改成写 `session:decode-fail`）。
+     */
+    @Test
+    fun everyHistoricalArchiveWidthStillDecodes() {
+        val session = ComparisonSession(
+            videoUris = listOf("content://a", "content://b", "content://c"),
+            referenceSource = "video-1",
+            audioSource = "all",
+            offsetsMs = listOf(0L, 120L, -40L),
+            stepMs = 250L,
+            audioVolumePercent = 65L,
+            markers = listOf(ObservationMarker(positionMs = 900L, label = "起", note = "看这里")),
+            sourceRoles = listOf("REF", "CMP", "CMP"),
+        )
+        val full = positionalFrom(ComparisonSessionCodec.encode(session)).split("|")
+        // 16 次宽度变化：19/21/22/23/24/25/27/29/30/31/34/36/37/39/40/41
+        val historicalWidths = listOf(19, 21, 22, 23, 24, 25, 27, 29, 30, 31, 34, 36, 37, 39, 40, 41)
+        historicalWidths.forEach { width ->
+            val legacy = full.take(width).joinToString("|")
+            val decoded = runCatching { ComparisonSessionCodec.decode(legacy) }
+                .getOrElse { error("宽度 $width 的存档解码失败：$it") }
+            assertEquals("宽度 $width：路数不能丢", session.videoUris, decoded.videoUris)
+            assertEquals("宽度 $width：偏移不能丢", session.offsetsMs, decoded.offsetsMs)
+            assertEquals("宽度 $width：步长不能丢", session.stepMs, decoded.stepMs)
+            assertEquals("宽度 $width：音量不能丢", session.audioVolumePercent, decoded.audioVolumePercent)
+        }
+    }
+
+    /**
      * 新格式必须自带版本前缀与字段名，且旧格式仍原样可读。
      *
      * 这两条一起构成「追加式演进」的可验证前提：有前缀才敢在读取侧分叉，
