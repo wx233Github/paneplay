@@ -203,138 +203,77 @@ enum class SettingsGroup(
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    /** 覆盖层是否仍然可见（= MainActivity 的 `settingsOpen`）。 */
-    overlayVisible: Boolean,
-    /** 菜单展开动效档位（用户 2026-10-21 要求做成 App 内可选项）。默认取宿主下发的档位。 */
-    menuMotion: com.paneplay.ui.MenuMotion = com.paneplay.ui.MenuMotion.DEFAULT,
-    /** 切换菜单动效档位。宿主必须传（接线由 `HomeShellWiringTest` 钉住）。 */
-    onMenuMotionChange: (com.paneplay.ui.MenuMotion) -> Unit = {},
-    /** 打开「编辑工具栏」弹窗（弹窗本体托管在 MainActivity）。 */
-    onOpenToolbarEditor: () -> Unit,
-    /**
-     * 打开「显示范围」/「管理文件夹」弹窗。
-     *
-     * 同样**由 MainActivity 托管弹窗本体**（与「编辑工具栏」一个先例）：那两个面板要用到视频库
-     * 的全量目录树，而 `ui/theme` 不该反向依赖 `feature/home`。不可给默认值：漏传必须编译失败。
-     */
-    onOpenScope: () -> Unit,
-    onManageFolders: () -> Unit,
-    /**
-     * 「更换视频」面板功能档位（用户 2026-11-22：设置里可选、默认前三个）。
-     * 有默认值只为不打断既有测试出图调用点；生产调用点 `MainActivity` 必须显式传（接线门见 ReplaceSourcePickerWiringTest）。
-     */
-    decoderMode: DecoderMode,
-    onDecoderModeChange: (DecoderMode) -> Unit,
-    resumeLastState: Boolean,
-    onResumeLastStateChange: (Boolean) -> Unit,
-    /** 记住旋转方向开关（用户 2026-11-22）。带默认值只为不打断既有测试出图调用点，生产调用点显式传。 */
-    rememberOrientation: Boolean = true,
-    onRememberOrientationChange: (Boolean) -> Unit = noopBooleanChange,
-    /** 后台播放通知权限是否已开启（Android 13+ 才有这条运行时权限）。不可给默认值：漏传必须编译失败 */
-    notificationsGranted: Boolean,
-    /** 打开系统设置的本应用通知页。不可给默认值：漏传必须编译失败 */
-    onOpenNotificationSettings: () -> Unit,
-    predictiveBackEnabled: Boolean,
-    onPredictiveBackEnabledChange: (Boolean) -> Unit,
-    /**
-     * 二级页（某一组）的预测返回宿主状态，**由宿主创建并传入**。
-     *
-     * 为什么不能在这里 `remember`：底栏要跟二级页**同进度**淡出，而底栏画在 `HomeScreen` 的根层，
-     * 它需要读到这条进度（`progressForSibling()`）。状态留在内部就只有这里看得见，底栏只能靠
-     * 布尔量猜时机 —— 结果就是「页面还没退完、底栏先弹回来」。不可给默认值：漏传必须编译失败。
-     */
-    subPageHost: com.paneplay.navigation.PredictivePageBackHostState,
-    /**
-     * 二级页开合上报（`currentGroup != null`）。与 [subPageHost] 同源，但它是**组合期可读**的布尔量：
-     * 底栏要拿它决定「进度归零后节点还留不留」。不可给默认值：漏传必须编译失败。
-     */
-    onSubPageOpenChange: (Boolean) -> Unit,
-    themeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit,
-    toneSeed: ToneSeed,
-    onToneSeedChange: (ToneSeed) -> Unit,
-    customSeed: Int?,
-    onCustomSeedChange: (Int?) -> Unit,
-    tonePalette: List<Int>,
-    onTonePaletteChange: (List<Int>) -> Unit,
-    screenOrientation: Int,
-    onScreenOrientationChange: (Int) -> Unit,
-    /** 工具栏液态玻璃开关（外观页）。不可给默认值：漏传必须编译失败 */
-    toolbarGlassMode: com.paneplay.ui.glass.ToolbarGlassMode,
-    onToolbarGlassModeChange: (com.paneplay.ui.glass.ToolbarGlassMode) -> Unit,
-    /** 控制面板玻璃（外观页，**独立于工具栏档位**）。不可给默认值：漏传必须编译失败 */
-    panelGlassMode: com.paneplay.ui.glass.PanelGlassMode,
-    onPanelGlassModeChange: (com.paneplay.ui.glass.PanelGlassMode) -> Unit,
-    /** 滑块条（音量条/亮度条）观感（外观页，音量与亮度共用一个键）。不可给默认值：漏传必须编译失败 */
-    sliderGlassMode: com.paneplay.ui.glass.SliderGlassMode,
-    onSliderGlassModeChange: (com.paneplay.ui.glass.SliderGlassMode) -> Unit,
-    /** 首页底栏观感（MD3 或两档胶囊玻璃）。不可给默认值：漏传必须编译失败 */
-    bottomBarStyle: com.paneplay.ui.glass.BottomBarStyle,
-    onBottomBarStyleChange: (com.paneplay.ui.glass.BottomBarStyle) -> Unit,
-    /**
-     * 玻璃质感**总档**：四处（工具栏 / 面板 / 滑块条 / 底栏）一次改齐。
-     * 不可给默认值：漏传必须编译失败。
-     */
-    glassLevel: GlassLevel,
-    onGlassLevelChange: (GlassLevel) -> Unit,
-    /**
-     * 「按位置覆盖」：为真时四处可以各自不同（四个细分行才显示），为假时四处跟随 [glassLevel]。
-     * 不可给默认值：漏传必须编译失败。
-     */
-    glassOverrideEnabled: Boolean,
-    onGlassOverrideEnabledChange: (Boolean) -> Unit,
-    /** 顶栏模糊（2026-11-15 起只有一个开关）：开 = 采样模糊 + 软边，关 = 不透明底。 */
-    topBarBlur: Boolean,
-    onTopBarBlurChange: (Boolean) -> Unit,
-    /**
-     * 顶栏玻璃档（= 宿主的 `topBarGlassMode`）。设置页页头要和首页 / 全部会话共用同一条带子，
-     * 所以档位与九维参数必须由宿主下发：这里自己算一份就会出现「两页顶栏两种糊法」。
-     * 有默认值只为不打断既有测试调用点；生产调用点 `MainActivity` 必须显式传。
-     */
-    topBarGlassMode: com.paneplay.ui.glass.ToolbarGlassMode =
-        com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,
-    topBarTuning: com.paneplay.ui.glass.TopBarGlassTuning =
-        com.paneplay.ui.glass.TopBarGlassTuning.Default,
-    /** 视频表面手势开关（全局偏好，与解码方式同库）；不可给默认值：漏传必须编译失败 */
-    gestureSettings: com.paneplay.playback.GestureSettings,
-    onGestureSettingsChange: (com.paneplay.playback.GestureSettings) -> Unit,
-    /** 莫奈取色（跟随系统壁纸）。不可给默认值：漏传必须编译失败 */
-    dynamicColor: Boolean,
-    onDynamicColorChange: (Boolean) -> Unit,
-    /** 色彩风格（强调色生成算法）。不可给默认值：漏传必须编译失败 */
-    colorStyle: ColorStyle,
-    onColorStyleChange: (ColorStyle) -> Unit,
-    /** 色彩空间（规范版本）。不可给默认值：漏传必须编译失败 */
-    colorSpecVersion: ColorSpecVersion,
-    onColorSpecVersionChange: (ColorSpecVersion) -> Unit,
-    crashReportAvailable: Boolean,
-    onExportCrashReport: () -> Unit,
-    onExportRuntimeLog: () -> Unit,
-    onExportThumbnailDiagnostic: () -> Unit,
-    /** 导出进行中（写 MediaStore 是异步的）：禁用两个导出按钮，拦连点。 */
-    exportInFlight: Boolean,
-    /** 本次崩溃报告的落盘路径（确认弹窗显示它，不写提示词）。 */
-    crashReportTargetPath: String,
-    exportFeedback: String?,
-    onDismissExportFeedback: () -> Unit,
-    /**
-     * 贴底轻提示的抬高量（由宿主按底栏档位算好传进来）。
-     *
-     * 不要在这里写死：设置页曾经**无条件**抬 `BottomTipLift`，
-     * 于是停靠档下它比首页的收藏提示高出一截（用户报「两处高度要统一」）。
-     */
-    snackbarBottomOffset: androidx.compose.ui.unit.Dp = 24.dp,
-    /**
-     * 悬浮（玻璃）底栏的**内容底部预留**：底栏不占布局位、浮在内容之上，
-     * 不留这一截就会出现"滑到底最后一条仍被胶囊压住"（用户报障）。停靠档传 0。
-     */
-    contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
-    /**
-     * 提示宿主 state：**由首页传入**（全应用只有首页那一处 `TopLevelSnackbarHost`）。
-     * 不许在这里自建 —— 自建就是第二个宿主，同一个抬高量会落在另一个父容器上（两页高度差一个底栏）。
-     */
-    snackbarHostState: androidx.compose.material3.SnackbarHostState,
+    host: SettingsHostArgs,
+    motion: SettingsMotionArgs,
+    playback: SettingsPlaybackArgs,
+    appearance: SettingsAppearanceArgs,
+    library: SettingsLibraryArgs,
+    diagnostics: SettingsDiagnosticsArgs,
 ) {
+    val overlayVisible = host.overlayVisible
+    val subPageHost = host.subPageHost
+    val onSubPageOpenChange = host.onSubPageOpenChange
+    val snackbarHostState = host.snackbarHostState
+    val snackbarBottomOffset = host.snackbarBottomOffset
+    val contentBottomInset = host.contentBottomInset
+    val predictiveBackEnabled = host.predictiveBackEnabled
+    val onPredictiveBackEnabledChange = host.onPredictiveBackEnabledChange
+    val menuMotion = motion.menuMotion
+    val onMenuMotionChange = motion.onMenuMotionChange
+    val rememberOrientation = motion.rememberOrientation
+    val onRememberOrientationChange = motion.onRememberOrientationChange
+    val decoderMode = playback.decoderMode
+    val onDecoderModeChange = playback.onDecoderModeChange
+    val resumeLastState = playback.resumeLastState
+    val onResumeLastStateChange = playback.onResumeLastStateChange
+    val screenOrientation = playback.screenOrientation
+    val onScreenOrientationChange = playback.onScreenOrientationChange
+    val notificationsGranted = playback.notificationsGranted
+    val onOpenNotificationSettings = playback.onOpenNotificationSettings
+    val gestureSettings = playback.gestureSettings
+    val onGestureSettingsChange = playback.onGestureSettingsChange
+    val themeMode = appearance.themeMode
+    val onThemeModeChange = appearance.onThemeModeChange
+    val toneSeed = appearance.toneSeed
+    val onToneSeedChange = appearance.onToneSeedChange
+    val customSeed = appearance.customSeed
+    val onCustomSeedChange = appearance.onCustomSeedChange
+    val tonePalette = appearance.tonePalette
+    val onTonePaletteChange = appearance.onTonePaletteChange
+    val dynamicColor = appearance.dynamicColor
+    val onDynamicColorChange = appearance.onDynamicColorChange
+    val colorStyle = appearance.colorStyle
+    val onColorStyleChange = appearance.onColorStyleChange
+    val colorSpecVersion = appearance.colorSpecVersion
+    val onColorSpecVersionChange = appearance.onColorSpecVersionChange
+    val toolbarGlassMode = appearance.toolbarGlassMode
+    val onToolbarGlassModeChange = appearance.onToolbarGlassModeChange
+    val panelGlassMode = appearance.panelGlassMode
+    val onPanelGlassModeChange = appearance.onPanelGlassModeChange
+    val sliderGlassMode = appearance.sliderGlassMode
+    val onSliderGlassModeChange = appearance.onSliderGlassModeChange
+    val bottomBarStyle = appearance.bottomBarStyle
+    val onBottomBarStyleChange = appearance.onBottomBarStyleChange
+    val glassLevel = appearance.glassLevel
+    val onGlassLevelChange = appearance.onGlassLevelChange
+    val glassOverrideEnabled = appearance.glassOverrideEnabled
+    val onGlassOverrideEnabledChange = appearance.onGlassOverrideEnabledChange
+    val topBarBlur = appearance.topBarBlur
+    val onTopBarBlurChange = appearance.onTopBarBlurChange
+    val topBarGlassMode = appearance.topBarGlassMode
+    val topBarTuning = appearance.topBarTuning
+    val onOpenToolbarEditor = library.onOpenToolbarEditor
+    val onOpenScope = library.onOpenScope
+    val onManageFolders = library.onManageFolders
+    val crashReportAvailable = diagnostics.crashReportAvailable
+    val onExportCrashReport = diagnostics.onExportCrashReport
+    val onExportRuntimeLog = diagnostics.onExportRuntimeLog
+    val onExportThumbnailDiagnostic = diagnostics.onExportThumbnailDiagnostic
+    val exportInFlight = diagnostics.exportInFlight
+    val crashReportTargetPath = diagnostics.crashReportTargetPath
+    val exportFeedback = diagnostics.exportFeedback
+    val onDismissExportFeedback = diagnostics.onDismissExportFeedback
+
     // 位置回写降频**不在这里做**：判据归 `playback.PositionPollPolicy`，调用方传 `settingsOpen`
     // 布尔量。历史上这里写过 `SettingsVisibility.isOpen = true`（组合即改另一个 module 的调度频率），
     // 2026-12-03 移除——组合动作不该有跨 module 的副作用。
@@ -1788,137 +1727,23 @@ private fun SettingLabel(text: String, modifier: Modifier = Modifier) {
 // 参数契约对象以 @Immutable 声明：内容只在构造时定型，供 Compose 编译器按其 equals 判跳过。
 @androidx.compose.runtime.Immutable
 class SettingsScreenArgs(
-    val overlayVisible: Boolean,
-    val menuMotion: com.paneplay.ui.MenuMotion = com.paneplay.ui.MenuMotion.DEFAULT,
-    val onMenuMotionChange: (com.paneplay.ui.MenuMotion) -> Unit = {},
-    val onOpenToolbarEditor: () -> Unit,
-    val onOpenScope: () -> Unit,
-    val onManageFolders: () -> Unit,
-    val decoderMode: DecoderMode,
-    val onDecoderModeChange: (DecoderMode) -> Unit,
-    val resumeLastState: Boolean,
-    val onResumeLastStateChange: (Boolean) -> Unit,
-    val rememberOrientation: Boolean = true,
-    val onRememberOrientationChange: (Boolean) -> Unit = {},
-    val notificationsGranted: Boolean,
-    val onOpenNotificationSettings: () -> Unit,
-    val predictiveBackEnabled: Boolean,
-    val onPredictiveBackEnabledChange: (Boolean) -> Unit,
-    val subPageHost: com.paneplay.navigation.PredictivePageBackHostState,
-    val onSubPageOpenChange: (Boolean) -> Unit,
-    val themeMode: ThemeMode,
-    val onThemeModeChange: (ThemeMode) -> Unit,
-    val toneSeed: ToneSeed,
-    val onToneSeedChange: (ToneSeed) -> Unit,
-    val customSeed: Int?,
-    val onCustomSeedChange: (Int?) -> Unit,
-    val tonePalette: List<Int>,
-    val onTonePaletteChange: (List<Int>) -> Unit,
-    val screenOrientation: Int,
-    val onScreenOrientationChange: (Int) -> Unit,
-    val toolbarGlassMode: com.paneplay.ui.glass.ToolbarGlassMode,
-    val onToolbarGlassModeChange: (com.paneplay.ui.glass.ToolbarGlassMode) -> Unit,
-    val panelGlassMode: com.paneplay.ui.glass.PanelGlassMode,
-    val onPanelGlassModeChange: (com.paneplay.ui.glass.PanelGlassMode) -> Unit,
-    val sliderGlassMode: com.paneplay.ui.glass.SliderGlassMode,
-    val onSliderGlassModeChange: (com.paneplay.ui.glass.SliderGlassMode) -> Unit,
-    val bottomBarStyle: com.paneplay.ui.glass.BottomBarStyle,
-    val onBottomBarStyleChange: (com.paneplay.ui.glass.BottomBarStyle) -> Unit,
-    val glassLevel: GlassLevel,
-    val onGlassLevelChange: (GlassLevel) -> Unit,
-    val glassOverrideEnabled: Boolean,
-    val onGlassOverrideEnabledChange: (Boolean) -> Unit,
-    val topBarBlur: Boolean,
-    val onTopBarBlurChange: (Boolean) -> Unit,
-    val topBarGlassMode: com.paneplay.ui.glass.ToolbarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,
-    val topBarTuning: com.paneplay.ui.glass.TopBarGlassTuning = com.paneplay.ui.glass.TopBarGlassTuning.Default,
-    val gestureSettings: com.paneplay.playback.GestureSettings,
-    val onGestureSettingsChange: (com.paneplay.playback.GestureSettings) -> Unit,
-    val dynamicColor: Boolean,
-    val onDynamicColorChange: (Boolean) -> Unit,
-    val colorStyle: ColorStyle,
-    val onColorStyleChange: (ColorStyle) -> Unit,
-    val colorSpecVersion: ColorSpecVersion,
-    val onColorSpecVersionChange: (ColorSpecVersion) -> Unit,
-    val crashReportAvailable: Boolean,
-    val onExportCrashReport: () -> Unit,
-    val onExportRuntimeLog: () -> Unit,
-    val onExportThumbnailDiagnostic: () -> Unit,
-    val exportInFlight: Boolean,
-    val crashReportTargetPath: String,
-    val exportFeedback: String?,
-    val onDismissExportFeedback: () -> Unit,
-    val snackbarBottomOffset: androidx.compose.ui.unit.Dp = 24.dp,
-    val contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
-    val snackbarHostState: androidx.compose.material3.SnackbarHostState,
+    val host: SettingsHostArgs,
+    val motion: SettingsMotionArgs,
+    val playback: SettingsPlaybackArgs,
+    val appearance: SettingsAppearanceArgs,
+    val library: SettingsLibraryArgs,
+    val diagnostics: SettingsDiagnosticsArgs,
 )
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(args: SettingsScreenArgs) {
     SettingsScreen(
-        overlayVisible = args.overlayVisible,
-        menuMotion = args.menuMotion,
-        onMenuMotionChange = args.onMenuMotionChange,
-        onOpenToolbarEditor = args.onOpenToolbarEditor,
-        onOpenScope = args.onOpenScope,
-        onManageFolders = args.onManageFolders,
-        decoderMode = args.decoderMode,
-        onDecoderModeChange = args.onDecoderModeChange,
-        resumeLastState = args.resumeLastState,
-        onResumeLastStateChange = args.onResumeLastStateChange,
-        rememberOrientation = args.rememberOrientation,
-        onRememberOrientationChange = args.onRememberOrientationChange,
-        notificationsGranted = args.notificationsGranted,
-        onOpenNotificationSettings = args.onOpenNotificationSettings,
-        predictiveBackEnabled = args.predictiveBackEnabled,
-        onPredictiveBackEnabledChange = args.onPredictiveBackEnabledChange,
-        subPageHost = args.subPageHost,
-        onSubPageOpenChange = args.onSubPageOpenChange,
-        themeMode = args.themeMode,
-        onThemeModeChange = args.onThemeModeChange,
-        toneSeed = args.toneSeed,
-        onToneSeedChange = args.onToneSeedChange,
-        customSeed = args.customSeed,
-        onCustomSeedChange = args.onCustomSeedChange,
-        tonePalette = args.tonePalette,
-        onTonePaletteChange = args.onTonePaletteChange,
-        screenOrientation = args.screenOrientation,
-        onScreenOrientationChange = args.onScreenOrientationChange,
-        toolbarGlassMode = args.toolbarGlassMode,
-        onToolbarGlassModeChange = args.onToolbarGlassModeChange,
-        panelGlassMode = args.panelGlassMode,
-        onPanelGlassModeChange = args.onPanelGlassModeChange,
-        sliderGlassMode = args.sliderGlassMode,
-        onSliderGlassModeChange = args.onSliderGlassModeChange,
-        bottomBarStyle = args.bottomBarStyle,
-        onBottomBarStyleChange = args.onBottomBarStyleChange,
-        glassLevel = args.glassLevel,
-        onGlassLevelChange = args.onGlassLevelChange,
-        glassOverrideEnabled = args.glassOverrideEnabled,
-        onGlassOverrideEnabledChange = args.onGlassOverrideEnabledChange,
-        topBarBlur = args.topBarBlur,
-        onTopBarBlurChange = args.onTopBarBlurChange,
-        topBarGlassMode = args.topBarGlassMode,
-        topBarTuning = args.topBarTuning,
-        gestureSettings = args.gestureSettings,
-        onGestureSettingsChange = args.onGestureSettingsChange,
-        dynamicColor = args.dynamicColor,
-        onDynamicColorChange = args.onDynamicColorChange,
-        colorStyle = args.colorStyle,
-        onColorStyleChange = args.onColorStyleChange,
-        colorSpecVersion = args.colorSpecVersion,
-        onColorSpecVersionChange = args.onColorSpecVersionChange,
-        crashReportAvailable = args.crashReportAvailable,
-        onExportCrashReport = args.onExportCrashReport,
-        onExportRuntimeLog = args.onExportRuntimeLog,
-        onExportThumbnailDiagnostic = args.onExportThumbnailDiagnostic,
-        exportInFlight = args.exportInFlight,
-        crashReportTargetPath = args.crashReportTargetPath,
-        exportFeedback = args.exportFeedback,
-        onDismissExportFeedback = args.onDismissExportFeedback,
-        snackbarBottomOffset = args.snackbarBottomOffset,
-        contentBottomInset = args.contentBottomInset,
-        snackbarHostState = args.snackbarHostState,
+        host = args.host,
+        motion = args.motion,
+        playback = args.playback,
+        appearance = args.appearance,
+        library = args.library,
+        diagnostics = args.diagnostics,
     )
 }

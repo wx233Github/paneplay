@@ -626,9 +626,12 @@ class HomeShellWiringMotionTest : HomeShellWiringSupport() {
         )
         assertTrue("宿主必须把二级页状态传进首页", mainCode.hasSnippet("settingsSubPageHost = settingsSubPageHost"))
         assertTrue("宿主必须把同一个状态传给设置页", mainCode.hasSnippet("subPageHost = settingsSubPageHost"))
+        val settingsInputsCode = stripComments(
+            File("src/main/java/com/paneplay/ui/theme/SettingsInputs.kt").readText(),
+        )
         assertTrue(
-            "设置页的 subPageHost 不可给默认值（漏传必须编译失败）",
-            settingsCode.hasSnippet("subPageHost: com.paneplay.navigation.PredictivePageBackHostState,"),
+            "设置页的 subPageHost 不可给默认值（漏传必须编译失败）；2026-12-03 起它在 SettingsHostArgs 里",
+            settingsInputsCode.hasSnippet("val subPageHost: com.paneplay.navigation.PredictivePageBackHostState,"),
         )
         assertFalse(
             "设置页不许再自己 remember 这个状态（那样底栏读不到）",

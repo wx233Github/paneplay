@@ -1,0 +1,104 @@
+package com.paneplay.ui.theme
+
+import androidx.compose.ui.unit.dp
+import com.paneplay.playback.DecoderMode
+import com.paneplay.ui.glass.GlassLevel
+import com.paneplay.ui.glass.PanelGlassMode
+import com.paneplay.ui.glass.SliderGlassMode
+import com.paneplay.ui.glass.ToolbarGlassMode
+import com.paneplay.ui.glass.TopBarGlassTuning
+
+/*
+ * 设置页入参分组（2026-12-03）。
+ *
+ * 原来 `SettingsScreen` 有 63 个平铺形参、`SettingsScreenArgs` 有 63 个同构字段，
+ * 加一项要在签名 / Args / 转发三处各写一次。分组只解决调用侧要列 63 个名字，
+ * 函数体仍按原名读（顶部本地别名）。
+ */
+
+@androidx.compose.runtime.Immutable
+data class SettingsHostArgs(
+    val overlayVisible: Boolean,
+    val subPageHost: com.paneplay.navigation.PredictivePageBackHostState,
+    val onSubPageOpenChange: (Boolean) -> Unit,
+    val snackbarHostState: androidx.compose.material3.SnackbarHostState,
+    val snackbarBottomOffset: androidx.compose.ui.unit.Dp = 24.dp,
+    val contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
+    val predictiveBackEnabled: Boolean,
+    val onPredictiveBackEnabledChange: (Boolean) -> Unit,
+)
+
+@androidx.compose.runtime.Immutable
+data class SettingsMotionArgs(
+    val menuMotion: com.paneplay.ui.MenuMotion = com.paneplay.ui.MenuMotion.DEFAULT,
+    val onMenuMotionChange: (com.paneplay.ui.MenuMotion) -> Unit = {},
+    val rememberOrientation: Boolean = true,
+    val onRememberOrientationChange: (Boolean) -> Unit = {},
+)
+
+@androidx.compose.runtime.Immutable
+data class SettingsPlaybackArgs(
+    val decoderMode: DecoderMode,
+    val onDecoderModeChange: (DecoderMode) -> Unit,
+    val resumeLastState: Boolean,
+    val onResumeLastStateChange: (Boolean) -> Unit,
+    val screenOrientation: Int,
+    val onScreenOrientationChange: (Int) -> Unit,
+    val notificationsGranted: Boolean,
+    val onOpenNotificationSettings: () -> Unit,
+    val gestureSettings: com.paneplay.playback.GestureSettings,
+    val onGestureSettingsChange: (com.paneplay.playback.GestureSettings) -> Unit,
+)
+
+@androidx.compose.runtime.Immutable
+data class SettingsAppearanceArgs(
+    val themeMode: ThemeMode,
+    val onThemeModeChange: (ThemeMode) -> Unit,
+    val toneSeed: ToneSeed,
+    val onToneSeedChange: (ToneSeed) -> Unit,
+    val customSeed: Int?,
+    val onCustomSeedChange: (Int?) -> Unit,
+    val tonePalette: List<Int>,
+    val onTonePaletteChange: (List<Int>) -> Unit,
+    val dynamicColor: Boolean,
+    val onDynamicColorChange: (Boolean) -> Unit,
+    val colorStyle: ColorStyle,
+    val onColorStyleChange: (ColorStyle) -> Unit,
+    val colorSpecVersion: ColorSpecVersion,
+    val onColorSpecVersionChange: (ColorSpecVersion) -> Unit,
+    val toolbarGlassMode: com.paneplay.ui.glass.ToolbarGlassMode,
+    val onToolbarGlassModeChange: (com.paneplay.ui.glass.ToolbarGlassMode) -> Unit,
+    val panelGlassMode: com.paneplay.ui.glass.PanelGlassMode,
+    val onPanelGlassModeChange: (com.paneplay.ui.glass.PanelGlassMode) -> Unit,
+    val sliderGlassMode: com.paneplay.ui.glass.SliderGlassMode,
+    val onSliderGlassModeChange: (com.paneplay.ui.glass.SliderGlassMode) -> Unit,
+    val bottomBarStyle: com.paneplay.ui.glass.BottomBarStyle,
+    val onBottomBarStyleChange: (com.paneplay.ui.glass.BottomBarStyle) -> Unit,
+    val glassLevel: GlassLevel,
+    val onGlassLevelChange: (GlassLevel) -> Unit,
+    val glassOverrideEnabled: Boolean,
+    val onGlassOverrideEnabledChange: (Boolean) -> Unit,
+    val topBarBlur: Boolean,
+    val onTopBarBlurChange: (Boolean) -> Unit,
+    val topBarGlassMode: com.paneplay.ui.glass.ToolbarGlassMode = com.paneplay.ui.glass.ToolbarGlassMode.DEFAULT,
+    val topBarTuning: com.paneplay.ui.glass.TopBarGlassTuning = com.paneplay.ui.glass.TopBarGlassTuning.Default,
+)
+
+@androidx.compose.runtime.Immutable
+data class SettingsLibraryArgs(
+    val onOpenToolbarEditor: () -> Unit,
+    val onOpenScope: () -> Unit,
+    val onManageFolders: () -> Unit,
+)
+
+@androidx.compose.runtime.Immutable
+data class SettingsDiagnosticsArgs(
+    val crashReportAvailable: Boolean,
+    val onExportCrashReport: () -> Unit,
+    val onExportRuntimeLog: () -> Unit,
+    val onExportThumbnailDiagnostic: () -> Unit,
+    val exportInFlight: Boolean,
+    val crashReportTargetPath: String,
+    val exportFeedback: String?,
+    val onDismissExportFeedback: () -> Unit,
+)

@@ -167,6 +167,12 @@ import com.paneplay.ui.glass.TopBarGlassTuning
 import com.paneplay.ui.theme.ColorSpecVersion
 import com.paneplay.ui.theme.ColorStyle
 import com.paneplay.ui.theme.PanePlayTheme
+import com.paneplay.ui.theme.SettingsAppearanceArgs
+import com.paneplay.ui.theme.SettingsDiagnosticsArgs
+import com.paneplay.ui.theme.SettingsHostArgs
+import com.paneplay.ui.theme.SettingsLibraryArgs
+import com.paneplay.ui.theme.SettingsMotionArgs
+import com.paneplay.ui.theme.SettingsPlaybackArgs
 import com.paneplay.ui.theme.SettingsScreen
 import com.paneplay.ui.theme.SettingsScreenArgs
 import com.paneplay.ui.theme.ThemeMode
@@ -3982,97 +3988,109 @@ class MainActivity :
                                 ) {
                                     SettingsScreen(
                                         SettingsScreenArgs(
-                                            // 用**首页那一个**宿主 state：设置页不再自建（否则两页提示差一个底栏）
-                                            snackbarHostState = homeSnackbarHostState,
-                                            // 与首页同一个判据函数：两处提示高度必须一致
-                                            snackbarBottomOffset = com.paneplay.ui.glass.bottomTipOffset(),
-                                            // 悬浮档底栏不占布局位：设置页滚动内容也要留出它（滑到底不被胶囊压住）
-                                            // 设置页是根层整窗页、底栏画在它**之上**：停靠档也要留出底栏高度
-                                            // 二级页把底栏藏起来时不再留这份高度：留着就是用户报的
-                                            // 「设置子页底部还有一大段空白」（2026-11-13，录屏实测页尾空 92dp）。
-                                            contentBottomInset = if (settingsSubPageOpen) {
-                                                0.dp
-                                            } else if (bottomBarStyle.isGlass) {
-                                                com.paneplay.ui.glass.FloatingBarReserve
-                                            } else {
-                                                com.paneplay.ui.glass.BottomBarHeight
-                                            },
-                                            onOpenToolbarEditor = { toolbarEditorOpen = true },
-                                            // 34：媒体库组里的两个入口（弹窗本体就在上面）
-                                            onOpenScope = { folderScopeSheet = FolderScopeKind.INCLUDED },
-                                            onManageFolders = { folderScopeSheet = FolderScopeKind.EXCLUDED },
-                                            // 覆盖层淡出期间 composable 仍活着：返回处理器必须同步让位，
-                                            // 否则它会吃掉页面级返回（只把子页置空，用户看不到任何变化）
-                                            overlayVisible = settingsOpen,
-                                            decoderMode = decoderMode,
-                                            menuMotion = menuMotion,
-                                            onMenuMotionChange = { chosen ->
-                                                menuMotion = chosen
-                                                com.paneplay.ui.MenuMotionState.current = chosen
-                                                getPreferences(MODE_PRIVATE).edit()
-                                                    .putString(com.paneplay.ui.MenuMotion.PREF_KEY, chosen.name)
-                                                    .apply()
-                                            },
-                                            onDecoderModeChange = ::applyDecoderMode,
-                                            resumeLastState = resumeLastState,
-                                            onResumeLastStateChange = ::persistResumeLastState,
-                                            rememberOrientation = rememberOrientation,
-                                            onRememberOrientationChange = { next ->
-                                                rememberOrientation = next
-                                                settingsPrefs.setRememberOrientation(next)
-                                            },
-                                            notificationsGranted = notificationsGranted,
-                                            onOpenNotificationSettings = ::openNotificationSettings,
-                                            predictiveBackEnabled = predictiveBackEnabled,
-                                            onPredictiveBackEnabledChange = ::persistPredictiveBack,
-                                            subPageHost = settingsSubPageHost,
-                                            onSubPageOpenChange = { settingsSubPageOpen = it },
-                                            themeMode = themeMode,
-                                            onThemeModeChange = { mode ->
-                                                themeMode = mode
-                                                getPreferences(MODE_PRIVATE).edit().putString("theme_mode", mode.name).apply()
-                                            },
-                                            toneSeed = toneSeed,
-                                            onToneSeedChange = ::persistToneSeed,
-                                            customSeed = customSeed,
-                                            onCustomSeedChange = ::persistCustomSeed,
-                                            tonePalette = tonePalette,
-                                            onTonePaletteChange = ::persistTonePalette,
-                                            screenOrientation = screenOrientationPref,
-                                            onScreenOrientationChange = ::setOrientationPref,
-                                            toolbarGlassMode = toolbarGlassMode,
-                                            onToolbarGlassModeChange = ::persistToolbarGlassMode,
-                                            panelGlassMode = panelGlassMode,
-                                            onPanelGlassModeChange = ::persistPanelGlassMode,
-                                            sliderGlassMode = sliderGlassMode,
-                                            onSliderGlassModeChange = ::persistSliderGlassMode,
-                                            bottomBarStyle = bottomBarStyle,
-                                            onBottomBarStyleChange = ::persistBottomBarStyle,
-                                            glassLevel = glassLevel,
-                                            onGlassLevelChange = ::applyGlassLevel,
-                                            topBarBlur = topBarBlur,
-                                            // 设置页页头与首页/全部会话共用同一条玻璃带子：档位与九维必须同源
-                                            topBarGlassMode = topBarGlassMode,
-                                            topBarTuning = topBarTuning,
-                                            onTopBarBlurChange = ::persistTopBarBlur,
-                                            glassOverrideEnabled = glassOverrideEnabled,
-                                            onGlassOverrideEnabledChange = ::persistGlassOverrideEnabled,
-                                            gestureSettings = gestureSettings,
-                                            onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
-                                            dynamicColor = dynamicColor,
-                                            onDynamicColorChange = ::persistDynamicColor,
-                                            colorStyle = colorStyle,
-                                            onColorStyleChange = ::persistColorStyle,
-                                            colorSpecVersion = colorSpecVersion,
-                                            onColorSpecVersionChange = ::persistColorSpecVersion,
-                                            crashReportAvailable = crashReportAvailable,
-                                            onExportCrashReport = ::exportCrashReport,
-                                            onExportRuntimeLog = ::exportRuntimeLog,
-                                            onExportThumbnailDiagnostic = ::exportThumbnailDiagnostic,
-                                            exportInFlight = exportInFlight,
-                                            crashReportTargetPath = crashReportTargetPath(),
-                                            exportFeedback = exportFeedback,
-                                            onDismissExportFeedback = { exportFeedback = null },
+                                            host = SettingsHostArgs(
+                                                // 覆盖层淡出期间 composable 仍活着：返回处理器必须同步让位，
+                                                // 否则它会吃掉页面级返回（只把子页置空，用户看不到任何变化）
+                                                overlayVisible = settingsOpen,
+                                                subPageHost = settingsSubPageHost,
+                                                onSubPageOpenChange = { settingsSubPageOpen = it },
+                                                // 用**首页那一个**宿主 state：设置页不再自建（否则两页提示差一个底栏）
+                                                snackbarHostState = homeSnackbarHostState,
+                                                // 与首页同一个判据函数：两处提示高度必须一致
+                                                snackbarBottomOffset = com.paneplay.ui.glass.bottomTipOffset(),
+                                                // 悬浮档底栏不占布局位：设置页滚动内容也要留出它（滑到底不被胶囊压住）
+                                                // 设置页是根层整窗页、底栏画在它**之上**：停靠档也要留出底栏高度
+                                                // 二级页把底栏藏起来时不再留这份高度：留着就是用户报的
+                                                // 「设置子页底部还有一大段空白」（2026-11-13，录屏实测页尾空 92dp）。
+                                                contentBottomInset = if (settingsSubPageOpen) {
+                                                    0.dp
+                                                } else if (bottomBarStyle.isGlass) {
+                                                    com.paneplay.ui.glass.FloatingBarReserve
+                                                } else {
+                                                    com.paneplay.ui.glass.BottomBarHeight
+                                                },
+                                                predictiveBackEnabled = predictiveBackEnabled,
+                                                onPredictiveBackEnabledChange = ::persistPredictiveBack,
+                                            ),
+                                            motion = SettingsMotionArgs(
+                                                menuMotion = menuMotion,
+                                                onMenuMotionChange = { chosen ->
+                                                    menuMotion = chosen
+                                                    com.paneplay.ui.MenuMotionState.current = chosen
+                                                    getPreferences(MODE_PRIVATE).edit()
+                                                        .putString(com.paneplay.ui.MenuMotion.PREF_KEY, chosen.name)
+                                                        .apply()
+                                                },
+                                                rememberOrientation = rememberOrientation,
+                                                onRememberOrientationChange = { next ->
+                                                    rememberOrientation = next
+                                                    settingsPrefs.setRememberOrientation(next)
+                                                },
+                                            ),
+                                            playback = SettingsPlaybackArgs(
+                                                decoderMode = decoderMode,
+                                                onDecoderModeChange = ::applyDecoderMode,
+                                                resumeLastState = resumeLastState,
+                                                onResumeLastStateChange = ::persistResumeLastState,
+                                                screenOrientation = screenOrientationPref,
+                                                onScreenOrientationChange = ::setOrientationPref,
+                                                notificationsGranted = notificationsGranted,
+                                                onOpenNotificationSettings = ::openNotificationSettings,
+                                                gestureSettings = gestureSettings,
+                                                onGestureSettingsChange = { next -> gestureSettings = next; saveGestureSettings(next) },
+                                            ),
+                                            appearance = SettingsAppearanceArgs(
+                                                themeMode = themeMode,
+                                                onThemeModeChange = { mode ->
+                                                    themeMode = mode
+                                                    getPreferences(MODE_PRIVATE).edit().putString("theme_mode", mode.name).apply()
+                                                },
+                                                toneSeed = toneSeed,
+                                                onToneSeedChange = ::persistToneSeed,
+                                                customSeed = customSeed,
+                                                onCustomSeedChange = ::persistCustomSeed,
+                                                tonePalette = tonePalette,
+                                                onTonePaletteChange = ::persistTonePalette,
+                                                dynamicColor = dynamicColor,
+                                                onDynamicColorChange = ::persistDynamicColor,
+                                                colorStyle = colorStyle,
+                                                onColorStyleChange = ::persistColorStyle,
+                                                colorSpecVersion = colorSpecVersion,
+                                                onColorSpecVersionChange = ::persistColorSpecVersion,
+                                                toolbarGlassMode = toolbarGlassMode,
+                                                onToolbarGlassModeChange = ::persistToolbarGlassMode,
+                                                panelGlassMode = panelGlassMode,
+                                                onPanelGlassModeChange = ::persistPanelGlassMode,
+                                                sliderGlassMode = sliderGlassMode,
+                                                onSliderGlassModeChange = ::persistSliderGlassMode,
+                                                bottomBarStyle = bottomBarStyle,
+                                                onBottomBarStyleChange = ::persistBottomBarStyle,
+                                                glassLevel = glassLevel,
+                                                onGlassLevelChange = ::applyGlassLevel,
+                                                glassOverrideEnabled = glassOverrideEnabled,
+                                                onGlassOverrideEnabledChange = ::persistGlassOverrideEnabled,
+                                                topBarBlur = topBarBlur,
+                                                onTopBarBlurChange = ::persistTopBarBlur,
+                                                // 设置页页头与首页/全部会话共用同一条玻璃带子：档位与九维必须同源
+                                                topBarGlassMode = topBarGlassMode,
+                                                topBarTuning = topBarTuning,
+                                            ),
+                                            library = SettingsLibraryArgs(
+                                                onOpenToolbarEditor = { toolbarEditorOpen = true },
+                                                // 34：媒体库组里的两个入口（弹窗本体就在上面）
+                                                onOpenScope = { folderScopeSheet = FolderScopeKind.INCLUDED },
+                                                onManageFolders = { folderScopeSheet = FolderScopeKind.EXCLUDED },
+                                            ),
+                                            diagnostics = SettingsDiagnosticsArgs(
+                                                crashReportAvailable = crashReportAvailable,
+                                                onExportCrashReport = ::exportCrashReport,
+                                                onExportRuntimeLog = ::exportRuntimeLog,
+                                                onExportThumbnailDiagnostic = ::exportThumbnailDiagnostic,
+                                                exportInFlight = exportInFlight,
+                                                crashReportTargetPath = crashReportTargetPath(),
+                                                exportFeedback = exportFeedback,
+                                                onDismissExportFeedback = { exportFeedback = null },
+                                            ),
                                         )
                                     )
                                 }
