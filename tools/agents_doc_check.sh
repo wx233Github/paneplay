@@ -96,9 +96,9 @@ done <<'TABLE'
 退避次数|≥ 3 次|playback/PlaybackCoordinator.kt|RESEEK_BACKOFF_STREAK = 3
 退避冷却|30 秒|playback/PlaybackCoordinator.kt|RESEEK_BACKOFF_COOLDOWN_MS = 30_000L
 日志环形容量|CAP=2000|diagnostics/RuntimeLog.kt|const val CAP = 2000
-标识层水平内缩|OverlayHorizontalInset = 10.dp|feature/compare/CompareScreen.kt|OverlayHorizontalInset = 10.dp
-性能条上提量|PerformanceStripOverlapOffset = \(-11\).dp|feature/compare/CompareScreen.kt|PerformanceStripOverlapOffset = \(-11\).dp
-工具条胶囊宽上限|宽屏上限 560dp|feature/compare/CompareScreen.kt|ToolbarCapsuleMaxWidth = 560.dp
+标识层水平内缩|OverlayHorizontalInset = 10.dp|feature/compare/CompareOverlays.kt|OverlayHorizontalInset = 10.dp
+性能条上提量|PerformanceStripOverlapOffset = \(-11\).dp|feature/compare/CompareOverlays.kt|PerformanceStripOverlapOffset = \(-11\).dp
+工具条胶囊宽上限|宽屏上限 560dp|feature/compare/CompareToolbar.kt|ToolbarCapsuleMaxWidth = 560.dp
 设置页宽上限|限宽 640dp|ui/theme/SettingsDialog.kt|coerceAtMost\(640.dp\)
 设置页段间距|段间距 2dp|ui/theme/SettingsDialog.kt|spacedBy\(2.dp\)
 设置页段内边距|padding\(horizontal = 16.dp, vertical = 12.dp\)|ui/theme/SettingsDialog.kt|vertical = 12.dp
