@@ -227,7 +227,43 @@ appearance 30 / library 3 / diagnostics 8。签名与 `SettingsScreenArgs` 各�
 生成了空组——`git checkout` 还原后改成定位 `SettingsScreenArgs(` 才对。同类批量改写必须先打印解析计数
 （应为 63）再写文件。
 
-### #02 页面离场：下一步
+### #04 删除/撤销：完成（2026-12-03，五族合一）
+
+后三族（循环预设行、标记行、整卡清空）迁入 `StagedDeletion`。循环与标记是 data class（值相等的两条
+确实是两条），于是 `StagedDeletion` 增加 `byIdentity` 一档：键为包了 `===` 的 `IdentityKey`，
+与原先手写的 `identityHashCode` 本位一致；视频走序号、会话走 id 仍用默认 `equals`。
+宿主手写 `delay` 窗口从 4 处降到 1 处（只剩视频库文件删除）。新增 `StagedDeletionTest` 三条。
+
+### #06 同步状态：完成（2026-12-03）
+
+显示链 `SyncTelemetryCalculator.update` 原先不传 `correcting`，滞回退化成单阈值——
+纠偏仍以 0.97x 追 60ms 时徽章已显示「已同步」。现在 `PlaybackCoordinator.isDriftCorrecting(sourceId)`
+提供给宿主一并传入；新增 `SyncTelemetryMatchesCorrectionTest`（17 个漂移取值 × 两态逐一比对）。
+阈值 120/40/250 与纠偏路径未动，只改读数语义。
+
+### #07 会话 codec：完成（2026-12-03，缺真机老存档样本）
+
+写入侧改成 `v2|名字:base64值|…`，读取侧按前缀分叉：有前缀按名取，无前缀仍按位置取，
+老槽一格未删。`loadAll` 的解码失败改为带 index/字节数/异常的运行日志（`session:decode-fail`）。
+5 处「截断模拟老版本」的既有用例改为先 `positionalFrom(encode(...))` 还原真实旧格式再截断。
+**残余风险**：没有真机导出的老存档样本，「老存档可读」只由编码器自己产出的旧格式串验证。
+
+### #08 视频库查询：完成（2026-12-03，共用收尾流水线）
+
+`query` 与 `queryByIds` 各写一遍的三道收尾（剔回收站 → 剔确认已删 → 容器内容复核）抽成
+`refineCandidates`，顺序固定（读文件头最贵放最后），日志的 live / tsDropped 由它一并给出。
+新增门：调用点必须恰好 2 处、另两道判据各恰好 1 处。**未做**：把两条取数路径合并成一个
+返回 `Result` 的入口——两处失败语义（空表 / null）已在调用点各自处理正确，合并要动刷新链，
+收益是「少一个函数」而代价是重写「新增行亮一下」的既有门。
+
+### #02 + #05：未开始（卡在真机验证）
+
+这两项是本计划里唯一**无法在 JVM 得出结论**的：`settlePredictiveBack` 与
+`WorkspaceSurfaceRegistry` 的回收时机耦合（「检查页返回闪一下」复发过两次），
+`SessionRuntime` 重建顺序错误会表现为黑屏/黑帧而非断言失败。计划 B3 的验收本身写着
+「真机确认」，所以两者同批实现后必须装机跑四条预测返回路径 + 多路播放。
+
+### #10 缩略图跨进程：按计划暂缓
 
 第 129 项要按「本来属于同一种东西」分成 5~6 组，改动面是 `CompareScreen` 签名 + `CompareScreenArgs`
 字段 + 转发函数 + 宿主唯一调用点 + 17 个测试装置的构造处。拆文件已把改动面从 4934 行压到 1529 行，
