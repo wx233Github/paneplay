@@ -470,3 +470,26 @@ media3 的 `SectionReader` 用 `Util.crc32(...) != 0` 校验，**CRC 不对整�
 - `app/build.gradle.kts` 里 `java` 是 `JavaPluginExtension`，写 `java.time.LocalDateTime` 会解析到那个扩展并报 `Unresolved reference 'time'` —— 要在脚本顶部 `import`。
 
 **未做**：噪点、内高光、内阴影、折射、色散五个维度没接（库缺或需另开绘制路径）；设置↔tab 整屏横移仍无像素门，只能真机核。
+
+## 2026-12-05 AAC 音轨让整盘卡在首帧后 BUFFERING；会话缩略图排序不更新；移动位置后库刷新滞后
+
+**症状**（用户原话节选）
+- 「分析这个视频无法播放的原因，我在其他软件里都能正常播放的」「播放只出现首帧画面，可以读取缩略图、视频信息，软解也是一样」「能播放，有声音」。
+- 「对已缓存的视频在其他软件中去移动位置，怎么在本软件中更新位置很慢，手动刷新也没用……我看到是靠自动刷新重新加载的」。
+- 「历史页的会话对比排序切换后缩略图不会更新」。
+
+**问题一判定：AAC 轨在 `MediaCodecAudioRenderer` 下永远不就绪，拖死整盘**
+- 证据：ffprobe 显示文件标准（H.264 High 1080p30 CFR + AAC-LC 44.1k 双声道），日志 `dec:single first-frame` 出首帧后 `prog:sample pos=0 state=BUFFERING buf=10033 load=0` 恒卡、`audio-advance` 从不触发；对比日志里同源 HEVC 版本（同款 AAC）`state=3 READY` 正常。
+- 逐步排除：FFmpeg 视频解码（`dec:ffmpeg force-only`）同样只出首帧 → 推翻「视频解码器」；`DIAG_DISABLE_AUDIO` 关音轨后立即可播 → 锁定音轨。
+- 修复：音频优先走 `FfmpegAudioRenderer`（`preferFfmpegAudio`，复用入参 `audioSink`）。真机验证音画俱正常。社区同类：androidx/media #893（需 `EXTENSION_RENDERER_MODE_PREFER`）、#291/#442（音频 PTS 导致首帧不渲染）。
+- 自动兜底：最终**不设运行时看门狗、不靠 `session.setPlayer` 换播放器**。早期「看门狗检测卡缓冲→整体切 `SOFTWARE` 重建」版实测仍黑屏；日志证明是 `session.setPlayer` 换播放器后**视频表面未重绑、新播放器不出帧**（重建后无 `dec:single first-frame`），并非软件解码不行（全新 `SOFTWARE` 构建有首帧、能播）。故改为**建播放器时就把音频前置 FFmpeg**（自动/仅软解档），从根上避免卡死，无需换播放器。硬件视频本体一直正常（20:46 日志 `video-init c2.qti.avc.decoder` 首帧 + READY）。
+
+**问题二判定：无「所有文件访问」时手动刷新只能查 MediaStore，陈旧行摘不掉**
+- 手动 `refreshLibrary(deepScan=true)` 在 `!AllFilesAccess` 时退化为纯 MediaStore 查询；被别家 App 移走的文件旧行指向已不存在路径、打开抛 `FileNotFoundException`。
+- 修复：`VideoLibraryQuery.query(verifyByContentUri=true)`（手动刷新）对陈旧行用内容 URI 打开判 `FileNotFoundException` 剔除（只认此异常，SecurityException/IO 抖动一律保留）。彻底定位到新路径仍依赖 MediaStore 重扫/授权（未做）。
+
+**问题三判定：`ProjectThumbnail` 按 `videoUris.first()` 取封面且 `produceState` 只绑 `session.id`**
+- 排序只改座位表 `displayOrder`、不重排 `videoUris`，故排序切换后封面与 key 都不变 → 缩略图不更新。
+- 修复：封面按 `displayOrder` 取首个未删槽 URI，`produceState` 的 key 换成该 URI。
+
+**门**：`FfmpegFallbackWiringTest`（放宽为「复用 audioSink、不得自建 AudioSink/AudioProcessor、改速仍应用层」）、`PlayerWiringTest`（service 仍走 `buildExoPlayer(this, mode, diagnosticsTag`）。全量单测 1587 通过。

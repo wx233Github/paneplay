@@ -29,7 +29,23 @@ class ComparisonSessionStore(
     fun loadLatest(): ComparisonSession? = loadAll().firstOrNull()
 
     fun save(session: ComparisonSession) {
-        saveAll(SessionLibrary.upsert(loadAll(), session))
+        val existing = loadAll()
+        val previous = existing.firstOrNull { it.id == session.id }
+        // 仅「查看/恢复/播放推进」产生的保存不刷新 updatedAt：否则会话会被提到列表最前，
+        // 历史页顶部「会话对比」横条随之重排（用户报「点第 2/3 个会话返回后列表右移」）。
+        // 只有结构性字段变化（加/删/换路、改名、角色、顺序、标记、工具栏等）才更新时间戳。
+        val toSave = if (previous != null && previous.copy(
+            updatedAtMs = session.updatedAtMs,
+            lastPositions = session.lastPositions,
+            detachedSources = session.detachedSources,
+            lastPlaying = session.lastPlaying,
+            offsetsMs = session.offsetsMs,
+        ) == session) {
+            session.copy(updatedAtMs = previous.updatedAtMs)
+        } else {
+            session
+        }
+        saveAll(SessionLibrary.upsert(existing, toSave))
     }
 
     fun delete(sessionId: String) {

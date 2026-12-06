@@ -57,6 +57,12 @@ internal class SettingsPreferences(
     fun setPredictiveBack(value: Boolean) =
         prefs.edit().putBoolean(K_PREDICTIVE_BACK, value).apply()
 
+    /** 「所有文件访问」开屏一次性引导是否已经展示过（看过的用户不再弹）。 */
+    fun allFilesOnboardShown(): Boolean = prefs.getBoolean(K_ALLFILES_ONBOARD_SHOWN, false)
+
+    fun setAllFilesOnboardShown(value: Boolean) =
+        prefs.edit().putBoolean(K_ALLFILES_ONBOARD_SHOWN, value).apply()
+
     // ---- 外观：色调（种子 / 自定义色 / 自定义调色板，三者共一套语义） ----
 
     fun toneSeed(): ToneSeed = ToneSeed.fromStoredValue(prefs.getString(K_TONE_SEED, null))
@@ -137,6 +143,7 @@ internal class SettingsPreferences(
         const val K_VIDEO_FILTER = "video_filter"
         const val K_HOLD_SPEED = "hold_speed"
         const val K_REPLACE_SOURCE_TIER = "replace_source_tier"
+        const val K_ALLFILES_ONBOARD_SHOWN = "allfiles_onboard_shown"
 
         /** 与 `MainActivity.DEFAULT_HOLD_SPEED` 同值（2.0×）；两处都是常量，不会漂移。 */
         const val DEFAULT_HOLD_SPEED = 2.0f

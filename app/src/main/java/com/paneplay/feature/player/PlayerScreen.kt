@@ -396,8 +396,10 @@ internal fun PlayerScreen(
 
     // 播放中控件自动收起（3 秒）：不收起就不是播放器了，顶栏与进度条会一直压在画面上
     // （真机报障「播放时控件不会自动隐藏」）。暂停时不收 —— 那会儿用户正要操作。
-    LaunchedEffect(controlsVisible, playing, holdActive) {
-        if (controlsVisible && playing && !holdActive) {
+    // 进度条拖动中（dragPositionMs 非空）必须**暂停**自动收起：否则手指还按在进度条上，
+    // 3 秒计时一到整层控件被抽走（用户报「拖动进度条会被自动收起」）。抬手后本效应重跑、重新起算 3 秒。
+    LaunchedEffect(controlsVisible, playing, holdActive, dragPositionMs) {
+        if (controlsVisible && playing && !holdActive && dragPositionMs == null) {
             delay(3000L)
             controlsVisible = false
         }

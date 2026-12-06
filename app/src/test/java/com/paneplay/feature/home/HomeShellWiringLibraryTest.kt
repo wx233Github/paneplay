@@ -112,20 +112,19 @@ class HomeShellWiringLibraryTest : HomeShellWiringSupport() {
             functionBody(main, "onResume").hasSnippet("syncAllFilesAccess()") &&
                 main.hasSnippet("private fun syncAllFilesAccess()"),
         )
-        // 2026-11-17：常驻提示条已删（用户要求去掉「查到 N 个隐藏视频」），
-        // 「所有文件访问」的出口迁到顶栏溢出菜单。三条判据缺一不可：
-        // ① 菜单里真有这一项；② 它只在未授权时出现；③ 点击真的回调宿主。
+        // 2026-12-06：入口从顶栏溢出菜单迁到媒体库页顶部常驻卡片（用户已看入口设计图）。
+        // 三条判据缺一不可：① 页面里真有这张卡；② 只在未授权时出现；③ 点击真的回调宿主。
         assertTrue(
-            "未授权时顶栏溢出菜单必须给出授权入口（隐藏目录的前提权限，缺了它开关看起来永远是坏的）",
-            library.hasSnippet("授予「所有文件访问」…"),
+            "未授权时媒体库页必须有「允许所有文件访问」常驻入口卡片（隐藏目录/回收站的前提权限）",
+            library.hasSnippet("AllFilesAccessCard("),
         )
         assertTrue(
-            "入口必须挂在「未授权」分支上：已授权还显示，就是一个点了没反应的菜单项",
+            "入口必须挂在「未授权」分支上：已授权还显示，就是一个点了没反应的入口",
             library.hasSnippet("if (!state.allFilesAccess) {"),
         )
         assertTrue(
-            "菜单项必须真的回调宿主（不是只有文案）",
-            library.hasSnippet("callbacks.onRequestAllFilesAccess()"),
+            "入口必须真的回调宿主（不是只有文案）",
+            library.hasSnippet("callbacks.onRequestAllFilesAccess"),
         )
         assertTrue(
             "宿主必须把回调接上（否则点了没反应）",

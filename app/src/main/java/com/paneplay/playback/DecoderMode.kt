@@ -81,6 +81,7 @@ fun videoRenderersFactory(
     context: Context,
     mode: DecoderMode,
     dolbyVisionHint: Boolean = false,
+    preferFfmpegAudio: Boolean = false,
 ): DefaultRenderersFactory {
     val baseSelector = selectorFor(mode)
     val selector = if (dolbyVisionHint) {
@@ -107,7 +108,19 @@ fun videoRenderersFactory(
     // 用本项目的工厂而不是裸 DefaultRenderersFactory：它在原生渲染器之外追加一个 FFmpeg 视频渲染器，
     // 专门接住「硬解报 FORMAT_EXCEEDS_CAPABILITIES」的文件（10bit H.264 High 10 这类平台没有系统软解器的）。
     // 「仅硬解」档不挂（allowFfmpegVideo = mode.allowsSoftware），语义与下面的 setEnableDecoderFallback 一致。
-    return FfmpegVideoRenderersFactory(context, allowFfmpegVideo = mode.allowsSoftware)
+    // 音频优先 FFmpeg：凡允许软件解码的档（自动、仅软解）都让音频走 FFmpeg 前置解码器。
+    //
+    // 为什么自动档也要开（2026-12-05 用户实测 + 20:46 诊断日志实证）：这条 AVC 文件的 AAC 音轨
+    // 在 `MediaCodecAudioRenderer` 下「登记支持却渲染器永不就绪」，把整个 player 拖在 BUFFERING；
+    // 同一文件「硬件视频 + FFmpeg 音频」能正常出画出声（日志 `video-init c2.qti.avc.decoder` +
+    // `audio-init ffmpeg…-aac` + `first-frame` + `state READY`）。故音频与视频解耦：视频仍硬解优先，
+    // 音频优先 FFmpeg、复用默认 audioSink（不建 AudioSink、不套 AudioProcessor，倍速破音不复现）。
+    // 「仅硬解」档仍不挂 FFmpeg（语义=硬解不行就别播）。
+    return FfmpegVideoRenderersFactory(
+        context,
+        allowFfmpegVideo = mode.allowsSoftware,
+        preferFfmpegAudio = preferFfmpegAudio || mode.allowsSoftware,
+    )
         .setMediaCodecSelector(selector)
         // 解码器 init 失败时允许换下一个（media3 默认关闭）。
         //

@@ -143,6 +143,7 @@ internal fun buildExoPlayer(
     decoderMode: DecoderMode,
     dolbyVisionHint: Boolean = false,
     diagnosticsTag: String = "ws",
+    preferFfmpegAudio: Boolean = false,
 ): ExoPlayer {
     // 缓冲：min 10s / max 10s，**不按分辨率或长按态分档**。
     //
@@ -202,16 +203,25 @@ internal fun buildExoPlayer(
         .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
         .setLoadControl(loadControl)
         .setMediaSourceFactory(mediaSourceFactory)
-        .setRenderersFactory(videoRenderersFactory(context, decoderMode, dolbyVisionHint))
+        .setRenderersFactory(
+            videoRenderersFactory(context, decoderMode, dolbyVisionHint, preferFfmpegAudio),
+        )
         .build()
     // 解码链路读数：黑屏时靠这几行区分「解码器拒绝」/「没出帧」/「数据读不出来」（见 DecoderDiagnostics）
     player.attachDecoderDiagnostics(diagnosticsTag)
     return player
 }
 
-/** 工作区各路的构造入口（薄委托，保持既有调用点不变）。 */
-internal fun MainActivity.createExoPlayer(dolbyVisionHint: Boolean = false): ExoPlayer =
-    buildExoPlayer(this, decoderMode, dolbyVisionHint)
+/**
+ * 工作区各路的构造入口：沿用全局 [MainActivity.decoderMode] 构建播放器。
+ *
+ * 音频与视频解耦在 [videoRenderersFactory] 内完成：允许软件解码的档（自动、仅软解）音频优先走
+ * FFmpeg —— 这条 AVC 文件的 AAC 音轨会让 `MediaCodecAudioRenderer` 永远不就绪、整盘卡死，
+ * 而同一文件「硬件视频 + FFmpeg 音频」能正常出画出声（见 DecoderMode 注释与 2026-12-05 日志）。
+ */
+internal fun MainActivity.createExoPlayer(index: Int, dolbyVisionHint: Boolean = false): ExoPlayer {
+    return buildExoPlayer(this, decoderMode, dolbyVisionHint)
+}
 
 /** 切换解码方式：持久化偏好，并立即按新模式重建播放器（decoder 选择不可热替换）。 */
 internal fun MainActivity.applyDecoderMode(mode: DecoderMode) {
@@ -237,7 +247,7 @@ internal fun MainActivity.rebuildAllPlayers(
         .associateWith { coordinator.sourcePositionMs(it) }
     coordinator.pauseAll()
     seekPreviewCache.clearAndRecycle()
-    playerRoster.rebuildAll(4) { index -> createExoPlayer(dolbyVisionHintFor(index)) }
+    playerRoster.rebuildAll(4) { index -> createExoPlayer(index, dolbyVisionHintFor(index)) }
     playerRoster.coordinator = PlaybackCoordinator(
         players.mapIndexed { index, player ->
             Media3PlayerController("video-$index", player)
@@ -346,7 +356,7 @@ internal fun MainActivity.replaceSingleVideo(index: Int, newUri: Uri) {
         selectedUris[index] = newUri
         coordinator.pauseAll()
         seekPreviewCache.clearAndRecycle()
-        playerRoster.rebuildAll(4) { index -> createExoPlayer(dolbyVisionHintFor(index)) }
+        playerRoster.rebuildAll(4) { index -> createExoPlayer(index, dolbyVisionHintFor(index)) }
         playerRoster.coordinator = PlaybackCoordinator(
             players.mapIndexed { i, player ->
                 Media3PlayerController("video-$i", player)

@@ -623,6 +623,7 @@ class HomeShellTest {
         showHome(
             library = LibraryUiState(
                 permissionGranted = true,
+                allFilesAccess = true,
                 contentMode = LibraryContentMode.FOLDER,
                 // 50 个而不是 20 个：20 行在这块屏上几乎铺得下，滚到底时顶部那项仍在视野里，
                 // 前置断言就先红了（反向实验证实是装置问题）。条数必须让列表**真的**滚过一屏。
@@ -1071,37 +1072,38 @@ class HomeShellTest {
     )
 
     /**
-     * 未授予「所有文件访问」时，顶栏溢出菜单里必须有出口。
+     * 未授予「所有文件访问」时，媒体库页顶部必须有常驻入口卡片。
      *
-     * 2026-11-17 用户要求删掉那条常驻的「查到 N 个隐藏视频」提示条；但隐藏目录里的视频没有这条
-     * 权限就物理上不可见，出口不能一起丢 —— 它迁到了溢出菜单。这条门锁的是「出口还在」。
+     * 2026-12-06 用户要求把入口从「顶栏溢出菜单」改为「媒体库页常驻入口」（用户已看过入口设计图）。
+     * 隐藏目录视频 / 忽略 .nomedia / 回收站没有这条权限就物理上不可用，入口不能丢。
      */
     @Test
-    fun allFilesAccessIsOfferedFromTheOverflowMenuWhenMissing() {
+    fun allFilesAccessCardIsShownInLibraryWhenMissing() {
         val requests = AtomicInteger()
         showHome(
             library = libraryWithAllFilesAccess(granted = false),
             callbacks = testLibraryCallbacks(onRequestAllFilesAccess = { requests.incrementAndGet() }),
         )
 
-        composeRule.onNodeWithContentDescription("更多").performClick()
+        assertEquals(
+            "未授权时媒体库页必须出现「允许所有文件访问」入口卡片",
+            1,
+            composeRule.onAllNodesWithText("允许所有文件访问").fetchSemanticsNodes().size,
+        )
+        composeRule.onNodeWithText("允许所有文件访问").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("授予「所有文件访问」…").performClick()
-        composeRule.waitForIdle()
-        assertEquals("菜单项必须真的回调宿主去开系统设置页", 1, requests.get())
+        assertEquals("入口卡片必须真的回调宿主去开系统设置页", 1, requests.get())
     }
 
-    /** 对照组：已授权时不得出现该项（否则是个点了没反应的菜单项）。 */
+    /** 对照组：已授权时不得出现入口卡片（否则是个点了没反应的入口）。 */
     @Test
-    fun allFilesAccessEntryIsAbsentOnceGranted() {
+    fun allFilesAccessCardIsAbsentOnceGranted() {
         showHome(library = libraryWithAllFilesAccess(granted = true))
 
-        composeRule.onNodeWithContentDescription("更多").performClick()
-        composeRule.waitForIdle()
         assertEquals(
             "已授权时不得再给授权入口",
             0,
-            composeRule.onAllNodesWithText("授予「所有文件访问」…").fetchSemanticsNodes().size,
+            composeRule.onAllNodesWithText("允许所有文件访问").fetchSemanticsNodes().size,
         )
     }
 

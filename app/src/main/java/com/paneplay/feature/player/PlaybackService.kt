@@ -60,8 +60,11 @@ class PlaybackService : MediaSessionService() {
      * 抽出来是因为**失败重试要重建一台**（见 [retryWithSoftwareDecoder]），两处配置必须逐字一致：
      * 少配一条（音频焦点/唤醒锁/噪声处理）会让重试后的播放行为与正常播放不一样。
      */
-    private fun createPlayer(mode: DecoderMode): ExoPlayer {
-        val exo = buildExoPlayer(this, mode, diagnosticsTag = "single")
+    private fun createPlayer(mode: DecoderMode, preferFfmpegAudio: Boolean = false): ExoPlayer {
+        val exo = buildExoPlayer(this, mode,
+            diagnosticsTag = "single",
+            preferFfmpegAudio = preferFfmpegAudio || mode.softwareOnly,
+        )
         // 音频焦点交给系统（切走/来电时自动让路）。工作区那几路**不设**：它们的音量由
         // `PlaybackCoordinator.applyAudioSelection` 统一管，抢焦点会让多路各自被暂停。
         exo.setAudioAttributes(AudioAttributes.DEFAULT, /* handleAudioFocus= */ true)

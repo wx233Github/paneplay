@@ -194,6 +194,7 @@ object VideoLibraryQuery {
         ignoreNoMedia: Boolean = false,
         indexHidden: Boolean = true,
         includeFilesystemScan: Boolean = true,
+        verifyByContentUri: Boolean = false,
     ): LibraryQueryOutcome {
         if (!hasReadPermission(context)) return LibraryQueryOutcome.Failed
 
@@ -237,7 +238,7 @@ object VideoLibraryQuery {
         }
         val combined = mergeFilesystem(merged, scanned)
 
-        val refined = refineCandidates(context, combined)
+        val refined = refineCandidates(context, combined, verifyByContentUri)
         val verified = refined.rows
         RuntimeLog.log(
             "lib:query visible=${visible.size} hidden=${hidden.size} scanned=${scanned.size} " +
@@ -327,16 +328,23 @@ object VideoLibraryQuery {
      * 三道判据的顺序有依赖：先剔回收站残留，再剔「确认已删」，最后按容器内容复核（读文件头最贵）。
      * 任何一条在两条取数路径里各写一遍，都会出现「全量刷新剔掉了、增量刷新又把它塞回来」。
      */
-    private fun refineCandidates(context: Context, candidates: List<LibraryVideo>): Refined {
+    private fun refineCandidates(
+        context: Context,
+        candidates: List<LibraryVideo>,
+        verifyByContentUri: Boolean = false,
+    ): Refined {
         // 回收站残留 / 被外部删除后 MediaStore 尚未重扫的陈旧行
         val trashFree = candidates.filterNot { isTrashArtifact(it) }
         // 「所有文件访问」不在手时不用 File.exists 校验：裸 File.exists 一律 false，会把整库误清空。
         // 只剔「确认已删」的行（父目录可读但文件没了）；父目录都读不到时（外接盘卸载、SAF/代理
         // provider）无法判定，保留 —— 否则会把整类来源误清空（评审 P2-5）。
-        val live = if (AllFilesAccess.isGranted(context)) {
-            trashFree.filterNot { isConfirmedGoneByFile(it) }
-        } else {
-            trashFree
+        // 手动刷新（verifyByContentUri=true）且无 All-Files 时，额外用「内容 URI 能否打开」剔陈旧行：
+        // 文件被别的 App 移走后旧行指向已不存在的路径、打开抛 FileNotFoundException —— 这样手动刷新
+        // 立刻能摘掉幽灵行，不再只能干等系统自动刷新（用户 2026-12 报「手动刷新没用」）。
+        val live = when {
+            AllFilesAccess.isGranted(context) -> trashFree.filterNot { isConfirmedGoneByFile(it) }
+            verifyByContentUri -> trashFree.filterNot { isContentUriGone(context, it) }
+            else -> trashFree
         }
         // TS 家族按容器内容复核（扩展名不可信）；读不到文件头不代表不是视频，保留。
         val verified = if (AllFilesAccess.isGranted(context)) {
@@ -365,6 +373,15 @@ object VideoLibraryQuery {
         val parent = file.parentFile ?: return false
         return parent.exists() && parent.canRead()
     }
+
+    /**
+     * 「所有文件访问」不在手时判陈旧：内容 URI 打开抛 [java.io.FileNotFoundException] 才算文件真的没了
+     * （被别的 App 移走 / 删除）。**只认 FileNotFoundException**：SecurityException（部分授权下未选中的）、
+     * IO 抖动一律保留，避免把「暂时读不到」误清空。
+     */
+    private fun isContentUriGone(context: Context, video: LibraryVideo): Boolean = runCatching {
+        context.contentResolver.openAssetFileDescriptor(video.uri, "r")?.use { }
+    }.exceptionOrNull() is java.io.FileNotFoundException
 
     /**
      * 是否回收站/写入残留：文件名以 `.trashed-`/`.pending-` 开头，或位于 `.MediaTrash`/`.Trash`/`.recycle` 目录。

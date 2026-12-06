@@ -57,9 +57,22 @@ class FfmpegFallbackWiringTest {
             "字幕渲染器表必须含 NextTextRenderer（兜住纯文本字幕）",
             textBody.hasSnippet("NextTextRenderer("),
         )
+        // 允许覆写 buildAudioRenderers 挂 FFmpeg 音频（2026-12-05 用户拍板：为救「AAC 音轨卡死」
+        // 的文件，音频必要时可走 FFmpeg）。但真破音根因是「自建 AudioSink / 套 AudioProcessor 重做
+        // 音频管线」，故这里锁死：必须复用入参 audioSink、不得自建 AudioSink / 套 AudioProcessor、
+        // 纠偏改速仍走应用层（不得开 AudioTrack 原生变速）。
+        val audioBody = functionBody(factory, "buildAudioRenderers")
+        assertTrue(
+            "音频 FFmpeg 渲染器必须复用入参 audioSink（不得自建 AudioSink，否则倍速破音复现）",
+            audioBody.hasSnippet("FfmpegAudioRenderer(eventHandler, eventListener, audioSink)"),
+        )
         assertFalse(
-            "不得覆写 buildAudioRenderers：音频仍走 media3 原生，换掉会让倍速/纠偏改速的破音问题复现",
-            factory.hasSnippet("override fun buildAudioRenderers("),
+            "不得在工厂里自建 AudioSink / 套 AudioProcessor（会重做音频管线导致倍速破音）",
+            audioBody.hasSnippet("DefaultAudioSink(") || audioBody.hasSnippet("AudioProcessor"),
+        )
+        assertTrue(
+            "纠偏改速仍必须走应用层（不得开启 AudioTrack 原生变速）",
+            decoderMode.hasSnippet("setEnableAudioOutputPlaybackParameters(false)"),
         )
     }
 
@@ -102,7 +115,8 @@ class FfmpegFallbackWiringTest {
     fun theHardwareOnlyModeDoesNotGetFfmpeg() {
         assertTrue(
             "工厂的开关必须直接绑在 allowsSoftware 上：「仅硬解」档语义就是硬解不行就别播",
-            decoderMode.hasSnippet("FfmpegVideoRenderersFactory(context, allowFfmpegVideo = mode.allowsSoftware)"),
+            decoderMode.hasSnippet("FfmpegVideoRenderersFactory(") &&
+                decoderMode.hasSnippet("allowFfmpegVideo = mode.allowsSoftware"),
         )
         assertTrue(
             "工厂里开关关掉时必须提前 return（不能只是不 add 却仍加载 native）",

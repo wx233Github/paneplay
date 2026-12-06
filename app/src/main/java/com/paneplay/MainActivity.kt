@@ -1258,7 +1258,7 @@ class MainActivity :
 
     // ---- PlayerRosterHost：把重建所需的宿主能力注入 PlayerRoster ----
 
-    override fun createPlayer(index: Int): ExoPlayer = createExoPlayer(dolbyVisionHintFor(index))
+    override fun createPlayer(index: Int): ExoPlayer = createExoPlayer(index, dolbyVisionHintFor(index))
 
     override fun attachMedia(index: Int, player: ExoPlayer) {
         selectedUris.getOrNull(index)?.let { uri ->
@@ -2450,12 +2450,12 @@ class MainActivity :
                     val oldPriority = android.os.Process.getThreadPriority(android.os.Process.myTid())
                     android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                     try {
-                        VideoLibraryQuery.query(this@MainActivity, ignoreNoMedia, indexHidden, includeFilesystemScan = deepScan)
+                        VideoLibraryQuery.query(this@MainActivity, ignoreNoMedia, indexHidden, includeFilesystemScan = deepScan, verifyByContentUri = deepScan)
                     } finally {
                         android.os.Process.setThreadPriority(oldPriority)
                     }
                 } else {
-                    VideoLibraryQuery.query(this@MainActivity, ignoreNoMedia, indexHidden, includeFilesystemScan = deepScan)
+                    VideoLibraryQuery.query(this@MainActivity, ignoreNoMedia, indexHidden, includeFilesystemScan = deepScan, verifyByContentUri = deepScan)
                 }
             }
             // 代际与**两个开关**都要核对：期间可能又刷新了，或用户翻了任一开关
@@ -3569,7 +3569,7 @@ class MainActivity :
         }
         holdSpeed = settingsPrefs.holdSpeed()
         crashReportAvailable = crashReporter.hasExportableReport()
-        playerRoster.rebuildAll(4) { createExoPlayer() }
+        playerRoster.rebuildAll(4) { index -> createExoPlayer(index) }
         playerRoster.coordinator = PlaybackCoordinator(
             players.mapIndexed { index, player ->
                 Media3PlayerController("video-$index", player)
@@ -3666,6 +3666,54 @@ class MainActivity :
                 colorSpecVersion = colorSpecVersion,
                 dynamicColor = dynamicColor,
             ) {
+                // 「所有文件访问」开屏一次性引导：与媒体库入口卡片共用同一句正文。
+                // 只在「已给读媒体权限、但还没给所有文件访问、且没展示过」时弹一次；
+                // 点「去开启」或「以后再说」都记为已展示，不再重复打扰。
+                val allFilesOnboard = androidx.compose.runtime.remember {
+                    androidx.compose.runtime.mutableStateOf(false)
+                }
+                androidx.compose.runtime.LaunchedEffect(
+                    libraryPermissionGranted,
+                    libraryAllFilesAccess,
+                ) {
+                    if (libraryPermissionGranted && !libraryAllFilesAccess &&
+                        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
+                        !settingsPrefs.allFilesOnboardShown()
+                    ) {
+                        allFilesOnboard.value = true
+                    }
+                }
+                if (allFilesOnboard.value) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = {
+                            settingsPrefs.setAllFilesOnboardShown(true)
+                            allFilesOnboard.value = false
+                        },
+                        title = { androidx.compose.material3.Text("允许所有文件访问") },
+                        text = {
+                            androidx.compose.material3.Text(
+                                "隐藏目录和 .nomedia 目录里的视频，授权后才能扫描到。",
+                            )
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    settingsPrefs.setAllFilesOnboardShown(true)
+                                    allFilesOnboard.value = false
+                                    requestAllFilesAccess()
+                                },
+                            ) { androidx.compose.material3.Text("去开启") }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    settingsPrefs.setAllFilesOnboardShown(true)
+                                    allFilesOnboard.value = false
+                                },
+                            ) { androidx.compose.material3.Text("以后再说") }
+                        },
+                    )
+                }
                 // 刷新率投票不能只靠 onResume：同 Activity 内「回项目库→打开会话」不会触发
                 // onResume，而日志开关是进应用后才打开的，于是真机日志里 display: 一行都没有
                 // （实测）。换页时补一次，保证日志开关打开后的下一次进页一定能看到结果。
@@ -5535,6 +5583,7 @@ class MainActivity :
                             val hs = "video-$hi"
                             val ht = playbackTelemetry[hs]
                             val srcFps = videoMetadata[selectedUris.getOrNull(hi)?.toString()]?.frameRate
+                            // 多路心跳每路一行：playbackState + 硬软解标签 + 渲染fps(源帧率)。
                             "$hs:${hp.playbackState}${ht?.decoderLabel ?: "-"}" +
                                 "${ht?.renderedFps?.let { "%.0f".format(it) } ?: "-"}fps" +
                                 "(src:${srcFps?.let { "%.0f".format(it) } ?: "?"})"

@@ -62,6 +62,15 @@ internal fun ExoPlayer.attachDecoderDiagnostics(tag: String) {
                     "ch=${format.channelCount} sr=${format.sampleRate}",
             )
         }
+
+        override fun onAudioDecoderInitialized(
+            eventTime: AnalyticsListener.EventTime,
+            decoderName: String,
+            initializedTimestampMs: Long,
+            initializationDurationMs: Long,
+        ) {
+            RuntimeLog.log("dec:$tag audio-init name=$decoderName initMs=$initializationDurationMs")
+        }
     })
 }
 

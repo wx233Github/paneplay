@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Folder
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -184,18 +186,8 @@ internal fun LibraryTopBarActions(
                     Switch(checked = state.ignoreNoMedia, onCheckedChange = null)
                 },
             )
-            // 「所有文件访问」的出口（2026-11-17 从已删的「查到 N 个隐藏视频」提示条迁到这里）。
-            //
-            // 它原来的位置是一条常驻提示条：没授权时永远显示「需要「所有文件访问」权限 + 去授权」。
-            // 用户要求去掉那条提示，但**权限引导本身不能丢** —— 隐藏目录里的视频只有拿到这条权限才
-            // 能被文件系统扫描看见（MediaStore 侧看不到），没有出口时开关看起来永远是坏的。
-            // 没有这条权限时才出现：已授权时它是一个点了没反应的菜单项。
-            if (!state.allFilesAccess) {
-                DropdownMenuItem(
-                    text = { Text("授予「所有文件访问」…") },
-                    onClick = { overflowOpen = false; callbacks.onRequestAllFilesAccess() },
-                )
-            }
+            // 「所有文件访问」的出口：已迁到媒体库页顶部的常驻入口卡片（见 VideoLibraryTab 内的
+            // AllFilesAccessCard）。溢出菜单里不再重复放一条，避免同一动作出现两个入口。
         }
     }
 }
@@ -671,7 +663,7 @@ internal fun VideoLibraryTab(
             // 首行改由 `contentPadding.top` 让开这一条带（覆盖层高度自己不改布局）。
             // 2026-11-17：隐藏项默认显示，「查到 N 个隐藏视频」那条读数已删（用户要求去掉）；
             // 顶部提示条只剩「部分授权」这一条，「所有文件访问」的出口移到顶栏溢出菜单。
-            val hasTopBanner = state.partialAccess
+            val hasTopBanner = state.partialAccess || !state.allFilesAccess
             val density = LocalDensity.current
             // 提示条高度取实测值：文案会换行、字阶会放大，写死常量迟早对不上；
             // 提示条不在场时不必清零，`hasTopBanner` 为假就不参与计算。
@@ -886,6 +878,9 @@ internal fun VideoLibraryTab(
                     ) {
                         if (state.partialAccess) {
                             PartialAccessBanner(onRequestFull = callbacks.onRequestPermission)
+                        }
+                        if (!state.allFilesAccess) {
+                            AllFilesAccessCard(onOpenSettings = callbacks.onRequestAllFilesAccess)
                         }
                     }
                 }
@@ -1693,6 +1688,61 @@ private fun PartialAccessBanner(
             )
             // 行内控件不随值出现/消失（规则），这里的出现条件是「整条提示条在不在」，与值无关
             TextButton(onClick = onRequestFull) { Text("改为全部") }
+        }
+    }
+}
+
+/**
+ * 媒体库页「允许所有文件访问」入口卡片（未授权时常驻，授权后随状态自动消失）。
+ *
+ * 系统对该权限没有运行时弹窗，只能把用户送到系统设置页自行开启；把它常驻在媒体库页本身，
+ * 让「忽略 .nomedia」「回收站」这类依赖全盘扫描的功能有明确的开启路径。
+ */
+@Composable
+private fun AllFilesAccessCard(
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onOpenSettings,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = LibraryContentHorizontalPadding, vertical = 6.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Settings,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp),
+            )
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp),
+            ) {
+                Text(
+                    "允许所有文件访问",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    "隐藏目录和 .nomedia 目录里的视频，授权后才能扫描到。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

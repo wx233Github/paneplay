@@ -91,7 +91,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -1882,7 +1881,11 @@ private fun SessionsStrip(
                 contentPadding = PaddingValues(horizontal = LibraryContentHorizontalPadding),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(sessions.size.coerceAtMost(MaxStripSessions)) { index ->
+                items(
+                    count = sessions.size.coerceAtMost(MaxStripSessions),
+                    // 按会话 id 给 key：换序后卡片连同其缩略图状态跟着身份走，不会在同一槽位复用到别的会话
+                    key = { sessions[it].id },
+                ) { index ->
                     val session = sessions[index]
                     SessionCard(session = session, onClick = { onRestore(session) })
                 }
@@ -2163,19 +2166,34 @@ private fun ProjectRow(
 @Composable
 private fun ProjectThumbnail(session: ComparisonSession, modifier: Modifier? = null) {
     val context = LocalContext.current
-    val cacheKey = session.videoUris.firstOrNull().orEmpty()
+    // 封面取「当前显示顺序里第一个未删除的槽」的 URI。排序只改座位表 displayOrder、不重排 videoUris，
+    // 故旧写法 videoUris.first() 在排序切换后不变 → 缩略图不更新（用户报障）。按 displayOrder 取，
+    // 并把 produceState 的 key 换成该 URI，排序/删除变化时即可重新抓帧。
+    val coverUri = remember(session.id, session.displayOrder, session.removedSlots) {
+        val order = session.displayOrder.ifEmpty { session.videoUris.indices.toList() }
+        order.asSequence()
+            .filter { it !in session.removedSlots }
+            .mapNotNull { session.videoUris.getOrNull(it) }
+            .firstOrNull()
+            .orEmpty()
+    }
+    val cacheKey = coverUri
     // 读不到就画占位，不给「重试」入口（用户 2026-11-15 拍板，理由同视频库那处）。
-    val thumbnail by produceState<android.graphics.Bitmap?>(
-        initialValue = LibraryThumbnailCache.get(cacheKey),
-        session.id,
-    ) {
-        if (value == null && cacheKey.isNotEmpty()) {
-            // 2026-11-17：**不再直连 `VideoThumbnailReader`**。原先这一行自己走抓帧档，而视频库/历史页
-            // 走的是 `loadLibraryThumbnail` 的三档链 —— 同一支片子在这里是「抓帧档的 512 宽某一亮帧」，
-            // 在视频库是「系统档的 256 宽近首帧」，于是用户看到「同视频不同分辨率缩略图不一样，
-            // 都不在一个画面上的」。取帧时刻、尺寸、缓存三件事只能有一个归属，就是那条链。
-            // `loadLibraryThumbnail` 内部已把结果写进 `LibraryThumbnailCache`，这里不再重复塞第二份缓存。
-            value = withContext(Dispatchers.IO) {
+    //
+    // 2026-12-06：原写法是 `produceState(initialValue=LibraryThumbnailCache.get(cacheKey), cacheKey)`。
+    // produceState 的实现是 `remember{ mutableStateOf(initialValue) } + LaunchedEffect(key)`——key 变了
+    // 只重启 producer，**状态对象仍是原来那个**；块内 `if (value == null)` 读到的是上一张已存在的图
+    // （非 null）于是什么都不做。会话横条无 key、换序/换会话后同一槽位复用了旧状态 → 标题变了、
+    // 缩略图却顶着上一张（与 docs/design-log/library.md:1071 记录的同一种真 bug 一致）。
+    // 改为 `remember(cacheKey){ mutableStateOf(...) }` + `LaunchedEffect(cacheKey)`，让状态随 URI 重建。
+    var thumbnail by remember(cacheKey) {
+        mutableStateOf(LibraryThumbnailCache.get(cacheKey))
+    }
+    LaunchedEffect(cacheKey) {
+        if (thumbnail == null && cacheKey.isNotEmpty()) {
+            // 取帧统一走 `loadLibraryThumbnail` 三档链（内部已写 `LibraryThumbnailCache`），
+            // 不在本地另走一套抓帧档，避免「同视频不同分辨率缩略图不一样、都不在一个画面上」。
+            thumbnail = withContext(Dispatchers.IO) {
                 loadLibraryThumbnail(context, Uri.parse(cacheKey))
             }
         }

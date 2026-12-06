@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -109,13 +108,11 @@ internal fun ReplaceSourceSheet(
     onAddToEmptySlot: ((LibraryVideo) -> Unit)? = null,
 ) {
     val medium = tier == ReplaceSourceTier.MEDIUM || tier == ReplaceSourceTier.ADVANCED
-    val advanced = tier == ReplaceSourceTier.ADVANCED
 
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(ReplaceSort.DATE) }
     var reversed by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(ReplaceFilter.ALL) }
-    var preview by remember { mutableStateOf<LibraryVideo?>(null) }
     var sortMenuOpen by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<LibraryVideo?>(null) }
 
@@ -351,7 +348,6 @@ internal fun ReplaceSourceSheet(
                             occupied = occupied,
                             medium = medium,
                             selected = selected?.uri == video.uri,
-                            onLongPress = if (advanced) ({ v: LibraryVideo -> preview = v }) else null,
                             onSelect = { v -> selected = if (selected?.uri == v.uri) null else v },
                             modifier = Modifier.padding(horizontal = 12.dp),
                         )
@@ -361,28 +357,6 @@ internal fun ReplaceSourceSheet(
         }
     }
 
-    // 长按预览首帧（更进一步档）
-    preview?.let { pv ->
-        AlertDialog(
-            onDismissRequest = { preview = null },
-            confirmButton = { TextButton(onClick = { preview = null }) { Text("关闭") } },
-            title = { Text(cleanDisplayName(pv.displayName), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LibraryVideoThumbnail(video = pv, size = 300.dp to 170.dp)
-                    Text(
-                        listOfNotNull(
-                            DisplayFormat.duration(pv.durationMs),
-                            DisplayFormat.size(pv.sizeBytes),
-                            resolutionLabel(pv),
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-        )
-    }
 }
 
 /** 面板里的一行：缩略图 + 清洗后名称 + 两行副标题；已占用/当前/选中/长按预览都在这里统一处理。 */
@@ -394,7 +368,6 @@ private fun ReplaceVideoRow(
     occupied: Map<Uri, Int>,
     medium: Boolean,
     selected: Boolean,
-    onLongPress: ((LibraryVideo) -> Unit)?,
     onSelect: (LibraryVideo) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -403,18 +376,9 @@ private fun ReplaceVideoRow(
     val selectable = !isCurrent && occupiedSlot == null
     val rowModifier = modifier
         .fillMaxWidth()
-        .then(
-            if (onLongPress != null) {
-                Modifier.combinedClickable(
-                    onClick = { if (selectable) onSelect(video) },
-                    onLongClick = { onLongPress(video) },
-                )
-            } else {
-                Modifier.combinedClickable(
-                    onClick = { if (selectable) onSelect(video) },
-                    onLongClick = {},
-                )
-            }
+        .combinedClickable(
+            onClick = { if (selectable) onSelect(video) },
+            onLongClick = {},
         )
         .background(
             if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else Color.Transparent,

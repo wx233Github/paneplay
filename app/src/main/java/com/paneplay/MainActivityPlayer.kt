@@ -144,13 +144,14 @@ internal fun MainActivity.sampleLivePlaybackProgress() {
     }
     val positionMs = runCatching { controller.currentPosition }.getOrNull() ?: return
     val durationMs = runCatching { controller.duration }.getOrNull() ?: 0L
+    val stateName = playbackStateName(controller)
+    // 每 10 秒打一行进度采样（黑屏取证：state 区分「解码器拒绝(IDLE+error)」/「数据读不出来(BUFFERING)」/
+    // 「解码中但没出帧(READY)」）。
     if (tick % 10 == 0) {
-        // 黑屏取证三件套（2026-11-16）：`state` 区分「解码器拒绝(IDLE+error)」「数据读不出来(BUFFERING)」
-        // 「解码中但没出帧(READY)」；`buf` 与 `pos` 一起看是不是卡在同一处。采样本来就每秒跑，零新增成本。
         RuntimeLog.log(
-            "prog:sample pos=$positionMs dur=$durationMs state=${playbackStateName(controller)} " +
+            "prog:sample pos=$positionMs dur=$durationMs state=$stateName " +
                 "pwr=${runCatching { controller.playWhenReady }.getOrNull()} " +
-                "buf=${runCatching { controller.bufferedPosition }.getOrNull()} uri=${request.uri}",
+                "uri=${request.uri}",
         )
     }
     recordLiveProgress(request.uri.toString(), positionMs, durationMs, source = "sample")

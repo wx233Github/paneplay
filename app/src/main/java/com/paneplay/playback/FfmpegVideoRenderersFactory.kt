@@ -8,11 +8,13 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.metadata.MetadataOutput
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import com.paneplay.diagnostics.RuntimeLog
+import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegAudioRenderer
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegLibrary
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegTextRenderer
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegVideoRenderer
@@ -62,7 +64,58 @@ internal class FfmpegVideoRenderersFactory(
     context: Context,
     /** 是否允许挂 FFmpeg 视频渲染器（「仅硬解」档为 false）。字幕不受此开关影响。 */
     private val allowFfmpegVideo: Boolean,
+    /**
+     * 是否让音频解码**优先**走 FFmpeg（`FfmpegAudioRenderer` 插表头，先于 `MediaCodecAudioRenderer`）。
+     *
+     * 凡允许软件解码的档（自动、仅软解）都由 [DecoderMode.videoRenderersFactory] 置为 true；「仅硬解」
+     * 保持 false。原因：这条 AVC 文件的 AAC 音轨在 `MediaCodecAudioRenderer` 下始终不就绪
+     * （`audio-advance` 永不触发、位置恒 0、永远 BUFFERING），关掉音轨后视频能正常播放；音频改走
+     * FFmpeg 后音画俱正常（2026-12-05 真机日志，见 docs/design-log/playback.md）。
+     */
+    private val preferFfmpegAudio: Boolean = false,
 ) : DefaultRenderersFactory(context) {
+    /**
+     * 音频渲染器：仅在 [preferFfmpegAudio] 打开时把 `FfmpegAudioRenderer` 插到音频渲染器表**表头**，
+     * 让它先于 `MediaCodecAudioRenderer` 被 `DefaultTrackSelector` 选中。
+     *
+     * 为什么需要：某条 AVC 文件的 AAC 音轨在 `MediaCodecAudioRenderer` 下始终不就绪
+     * （`audio-advance` 永不触发，位置恒 0、永远 BUFFERING），关掉音轨后视频能正常播放；
+     * 2026-12-05 真机定位：音频改走 FFmpeg 后音画俱正常（见 docs/design-log/playback.md）。
+     *
+     * 关键约束：**复用入参 [audioSink]，不新建 AudioSink、不套任何 AudioProcessor**。历史上「自定义
+     * AudioSink + 音频处理器」会在倍速/纠偏改速时排空管线爆音；这里直接复用 media3 建好的默认
+     * AudioSink，速度/纠偏行为与原生路径逐字一致，规避该破音根因。
+     */
+    override fun buildAudioRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        audioSink: AudioSink,
+        eventHandler: Handler,
+        eventListener: AudioRendererEventListener,
+        out: ArrayList<Renderer>,
+    ) {
+        if (preferFfmpegAudio && ffmpegAvailable()) {
+            val added = runCatching {
+                out.add(0, FfmpegAudioRenderer(eventHandler, eventListener, audioSink))
+            }.isSuccess
+            RuntimeLog.log(
+                if (added) "dec:ffmpeg audio-preferred" else "dec:ffmpeg audio-attach-failed，回退 media3 原生音频",
+            )
+        }
+        super.buildAudioRenderers(
+            context,
+            extensionRendererMode,
+            mediaCodecSelector,
+            enableDecoderFallback,
+            audioSink,
+            eventHandler,
+            eventListener,
+            out,
+        )
+    }
+
     override fun buildVideoRenderers(
         context: Context,
         extensionRendererMode: Int,
