@@ -61,7 +61,8 @@ class PlaybackService : MediaSessionService() {
      * 少配一条（音频焦点/唤醒锁/噪声处理）会让重试后的播放行为与正常播放不一样。
      */
     private fun createPlayer(mode: DecoderMode, preferFfmpegAudio: Boolean = false): ExoPlayer {
-        val exo = buildExoPlayer(this, mode,
+        val exo = buildExoPlayer(
+            this, mode,
             diagnosticsTag = "single",
             preferFfmpegAudio = preferFfmpegAudio || mode.softwareOnly,
         )

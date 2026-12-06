@@ -219,9 +219,7 @@ internal fun buildExoPlayer(
  * FFmpeg —— 这条 AVC 文件的 AAC 音轨会让 `MediaCodecAudioRenderer` 永远不就绪、整盘卡死，
  * 而同一文件「硬件视频 + FFmpeg 音频」能正常出画出声（见 DecoderMode 注释与 2026-12-05 日志）。
  */
-internal fun MainActivity.createExoPlayer(index: Int, dolbyVisionHint: Boolean = false): ExoPlayer {
-    return buildExoPlayer(this, decoderMode, dolbyVisionHint)
-}
+internal fun MainActivity.createExoPlayer(index: Int, dolbyVisionHint: Boolean = false): ExoPlayer = buildExoPlayer(this, decoderMode, dolbyVisionHint)
 
 /** 切换解码方式：持久化偏好，并立即按新模式重建播放器（decoder 选择不可热替换）。 */
 internal fun MainActivity.applyDecoderMode(mode: DecoderMode) {
