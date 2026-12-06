@@ -59,6 +59,8 @@
 | `MANAGE_EXTERNAL_STORAGE` | 唯一宽权限；隐藏目录在 MediaStore 查询里看不到，只能直接遍历文件系统（`media/library/AllFilesAccess.kt`），入口在系统设置的「所有文件访问」页 |
 | `POST_NOTIFICATIONS` | 后台播放通知 |
 | `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | 前台播放服务 |
+| `INTERNET` | 检查更新：仅访问 GitHub Releases API 与下载 APK |
+| `REQUEST_INSTALL_PACKAGES` | 下载更新后拉起系统安装器 |
 
 `ACCESS_NETWORK_STATE` 以 `tools:node="remove"` **显式移除**（media3 会带进来，这里刻意挡掉）。
 
@@ -66,4 +68,4 @@
 
 **服务**两个：`PlaybackService`（`foregroundServiceType="mediaPlayback"`、`exported=false`）与 `ThumbnailService`（`process=":thumb"`，缩略图独立进程）。
 
-**无 `INTERNET` 权限**是硬约束：不联网、不上传、无分析后端。加任何需要联网的依赖前先确认它的权限合并结果。
+**联网仅用于检查更新**：`INTERNET` 只访问 GitHub Releases API（GET `/repos/wx233Github/paneplay/releases`）与下载更新 APK，不上传任何用户/播放数据、无分析后端。`REQUEST_INSTALL_PACKAGES` 只用于拉起系统安装器（依赖同签名覆盖升级）。除此之外禁新增联网依赖，加前先确认权限合并结果。

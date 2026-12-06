@@ -1,0 +1,155 @@
+package com.paneplay.update
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
+import org.json.JSONArray
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** 更新通道。稳定版=只用非预发布；测试版=可含预发布。 */
+enum class UpdateChannel(
+    val label: String
+) {
+    STABLE("稳定版"),
+    BETA("测试版"),
+    ;
+
+    companion object {
+        fun fromStored(value: String?): UpdateChannel = entries.firstOrNull { it.name == value } ?: STABLE
+    }
+}
+
+/** 一条可用更新（来自 GitHub Releases）。[versionName] 即 tag（如 v0.2.0）。 */
+data class UpdateInfo(
+    val tagName: String,
+    val versionName: String,
+    val notes: String,
+    val apkUrl: String?,
+    val prerelease: Boolean,
+    val publishedAt: String,
+    val htmlUrl: String,
+)
+
+/**
+ * 版本检查（GitHub Releases）与 APK 下载/安装。
+ *
+ * 只用 `HttpURLConnection` + `org.json`，不引入 OkHttp/Retrofit 等依赖。
+ * 只做版本查询，不上传任何本地数据。语义版本比较逻辑是纯函数，可单测。
+ */
+object UpdateChecker {
+    private const val REPO = "wx233Github/paneplay"
+    private val SEMVER = Regex("""^[vV]?(\d+)\.(\d+)\.(\d+)""")
+
+    /** 只认语义 tag（vX.Y.Z…）；CI 的 `ci-*` 时间戳 tag 不算发布版本。 */
+    fun isSemanticTag(tag: String): Boolean = SEMVER.containsMatchIn(tag.trim())
+
+    /** 返回 -1(local<remote) / 0 / 1(local>remote)。非语义值按 0 处理段。 */
+    fun compareVersions(local: String, remote: String): Int {
+        val a = segments(local)
+        val b = segments(remote)
+        val n = maxOf(a.size, b.size)
+        for (i in 0 until n) {
+            val x = a.getOrElse(i) { 0 }
+            val y = b.getOrElse(i) { 0 }
+            if (x != y) return if (x < y) -1 else 1
+        }
+        return 0
+    }
+
+    private fun segments(v: String): List<Int> {
+        val m = SEMVER.find(v.trim()) ?: return emptyList()
+        return listOf(
+            m.groupValues[1].toIntOrNull() ?: 0,
+            m.groupValues[2].toIntOrNull() ?: 0,
+            m.groupValues[3].toIntOrNull() ?: 0,
+        )
+    }
+
+    /**
+     * 查询最新可用版本。返回 null 表示「没有符合条件的语义版本发布会」（视为已是最新）。
+     * 网络/解析错误抛出异常，由调用方转为失败态。
+     */
+    fun checkLatest(channel: UpdateChannel): UpdateInfo? {
+        val conn = (URL("https://api.github.com/repos/$REPO/releases?per_page=30").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8000
+            readTimeout = 8000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "PanePlay")
+        }
+        try {
+            val code = conn.responseCode
+            if (code == 403) throw RuntimeException("GitHub 访问受限，请稍后再试")
+            if (code !in 200..299) throw RuntimeException("HTTP $code")
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            val arr = JSONArray(text)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                if (o.optBoolean("draft")) continue
+                val pre = o.optBoolean("prerelease")
+                if (channel == UpdateChannel.STABLE && pre) continue
+                val tag = o.optString("tag_name")
+                if (!isSemanticTag(tag)) continue
+                var apk: String? = null
+                val assets = o.optJSONArray("assets")
+                if (assets != null) {
+                    for (j in 0 until assets.length()) {
+                        val a = assets.getJSONObject(j)
+                        if (a.optString("name").endsWith(".apk", ignoreCase = true)) {
+                            apk = a.optString("browser_download_url")
+                            break
+                        }
+                    }
+                }
+                return UpdateInfo(
+                    tagName = tag,
+                    versionName = tag,
+                    notes = o.optString("body"),
+                    apkUrl = apk,
+                    prerelease = pre,
+                    publishedAt = o.optString("published_at"),
+                    htmlUrl = o.optString("html_url"),
+                )
+            }
+            return null
+        } finally {
+            conn.disconnect()
+        }
+    }
+}
+
+/** APK 下载到缓存 + 拉起系统安装器。 */
+object UpdateInstaller {
+    private const val APK_NAME = "paneplay-update.apk"
+
+    fun downloadToCache(context: Context, url: String): File? = runCatching {
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val out = File(dir, APK_NAME)
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000
+            readTimeout = 30000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "PanePlay")
+            setRequestProperty("Accept", "application/octet-stream")
+        }
+        try {
+            if (conn.responseCode !in 200..299) return null
+            conn.inputStream.use { input -> out.outputStream().use { output -> input.copyTo(output) } }
+            if (out.length() <= 0L) null else out
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
+
+    /** 用系统安装器打开 APK；首次需用户在系统里允许「安装未知应用」。 */
+    fun install(context: Context, apk: File) {
+        val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+}

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -63,10 +64,14 @@ import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.WebAsset
 import androidx.compose.material.icons.outlined.ZoomOutMap
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -83,6 +88,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -92,10 +98,14 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.paneplay.BuildConfig
@@ -210,6 +220,7 @@ fun SettingsScreen(
     appearance: SettingsAppearanceArgs,
     library: SettingsLibraryArgs,
     diagnostics: SettingsDiagnosticsArgs,
+    about: SettingsAboutArgs = SettingsAboutArgs(),
 ) {
     val overlayVisible = host.overlayVisible
     val subPageHost = host.subPageHost
@@ -395,6 +406,7 @@ fun SettingsScreen(
                         onRecordingChange = { recording = it },
                         snackbarHostState = snackbarHostState,
                         crashReportTargetPath = crashReportTargetPath,
+                        about = about,
                     )
                 }
             }
@@ -647,6 +659,7 @@ private fun SettingsSubPage(
     onRecordingChange: (Boolean) -> Unit,
     snackbarHostState: androidx.compose.material3.SnackbarHostState,
     crashReportTargetPath: String,
+    about: SettingsAboutArgs,
 ) {
     Column(Modifier.padding(top = 8.dp)) {
         when (group) {
@@ -693,7 +706,7 @@ private fun SettingsSubPage(
                 snackbarHostState = snackbarHostState,
                 crashReportTargetPath = crashReportTargetPath,
             )
-            SettingsGroup.ABOUT -> AboutSection()
+            SettingsGroup.ABOUT -> AboutSection(about)
         }
     }
 }
@@ -1515,16 +1528,113 @@ private fun DiagnosticRow(label: String, trailing: @Composable () -> Unit) {
  * 版本号同时出现在**首页页脚**（排查「手上是哪个包」要第一屏可见）。
  */
 @Composable
-private fun AboutSection() {
+private fun AboutSection(about: SettingsAboutArgs) {
     var showLicenses by remember { mutableStateOf(false) }
-    SettingsSegmentColumn {
-        SettingsSegment(index = 0, count = 2) {
-            VersionRow()
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(84.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.PlayArrow,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(46.dp),
+            )
         }
-        SettingsSegment(index = 1, count = 2) {
-            DiagnosticRow(label = "开源许可") {
-                TextButton(onClick = { showLicenses = true }) { Text("查看") }
-            }
+        Text(
+            "PanePlay",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        Text(
+            buildVariantLabel(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontFamily = FontFamily.Monospace,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = { showLicenses = true }) { Text("开源许可") }
+            FilledTonalButton(onClick = about.onOpenGitHub) { Text("GitHub") }
+        }
+
+        AboutGroupCard("应用信息") {
+            AboutRow(title = "架构", value = android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "—")
+            AboutRow(
+                title = "安卓版本",
+                value = "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})",
+                dividerAbove = true,
+            )
+            AboutRow(
+                title = "应用日志",
+                value = "运行日志、崩溃报告与导出",
+                dividerAbove = true,
+                onClick = about.onExportRuntimeLog,
+                trailing = { SettingsRowChevron() },
+            )
+        }
+
+        AboutGroupCard("更新") {
+            AboutRow(
+                title = "检查更新",
+                value = updateStatusText(about.updateStatus),
+                onClick = about.onCheckUpdate,
+                trailing = { UpdateStatusTrailing(about) },
+            )
+            AboutRow(
+                title = "更新通道",
+                value = about.updateChannel.label,
+                dividerAbove = true,
+                onClick = {
+                    about.onUpdateChannelChange(
+                        if (about.updateChannel == com.paneplay.update.UpdateChannel.STABLE) {
+                            com.paneplay.update.UpdateChannel.BETA
+                        } else {
+                            com.paneplay.update.UpdateChannel.STABLE
+                        },
+                    )
+                },
+                trailing = { SettingsRowChevron() },
+            )
+            AboutRow(
+                title = "启动时自动检查",
+                value = "冷启动时静默检查一次（限频 24 小时）",
+                dividerAbove = true,
+                trailing = {
+                    Switch(checked = about.autoCheckUpdates, onCheckedChange = about.onAutoCheckUpdatesChange)
+                },
+            )
+        }
+
+        AboutGroupCard("反馈与致谢") {
+            AboutRow(
+                title = "反馈与建议",
+                value = "复制联系信息",
+                trailing = {
+                    TextButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString("PanePlay 反馈：github.com/wx233Github/paneplay"))
+                            android.widget.Toast.makeText(context, "已复制联系信息", android.widget.Toast.LENGTH_SHORT).show()
+                        },
+                    ) { Text("复制") }
+                },
+            )
+            AboutRow(
+                title = "致谢",
+                value = "开源组件与贡献者",
+                dividerAbove = true,
+                onClick = { showLicenses = true },
+                trailing = { SettingsRowChevron() },
+            )
         }
     }
     if (showLicenses) {
@@ -1542,6 +1652,93 @@ private fun AboutSection() {
             },
             confirmButton = { TextButton(onClick = { showLicenses = false }) { Text("关闭") } },
         )
+    }
+}
+
+/** 关于页的分组卡片：卡内顶栏标题 + 行内容（T2 版式）。 */
+@Composable
+private fun AboutGroupCard(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
+        )
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column { content() }
+        }
+    }
+}
+
+/** 关于页的一行：标题 + 可选副值 + 行尾控件；[onClick] 非空时整行可点。 */
+@Composable
+private fun AboutRow(
+    title: String,
+    value: String? = null,
+    dividerAbove: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable () -> Unit = { SettingsRowChevron() },
+) {
+    Column(Modifier.fillMaxWidth()) {
+        if (dividerAbove) {
+            androidx.compose.material3.HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                if (value != null) {
+                    Text(
+                        value,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+            trailing()
+        }
+    }
+}
+
+private fun updateStatusText(status: UpdateStatus): String = when (status) {
+    UpdateStatus.Idle -> "点击检查新版本"
+    UpdateStatus.Checking -> "正在检查…"
+    UpdateStatus.Downloading -> "正在下载更新…"
+    is UpdateStatus.UpToDate -> "已是最新版本"
+    is UpdateStatus.Available -> "发现新版本 ${status.info.tagName}"
+    is UpdateStatus.Failed -> "检查失败：${status.message}"
+}
+
+@Composable
+private fun UpdateStatusTrailing(about: SettingsAboutArgs) {
+    when (val s = about.updateStatus) {
+        UpdateStatus.Checking, UpdateStatus.Downloading -> CircularProgressIndicator(
+            strokeWidth = 2.dp,
+            modifier = Modifier.size(20.dp),
+        )
+        is UpdateStatus.Available -> Button(
+            onClick = {
+                if (s.info.apkUrl != null) about.onDownloadAndInstall(s.info) else about.onCheckUpdate()
+            },
+        ) { Text("安装") }
+        is UpdateStatus.Failed -> TextButton(onClick = about.onCheckUpdate) { Text("重试") }
+        else -> SettingsRowChevron()
     }
 }
 
@@ -1752,6 +1949,7 @@ class SettingsScreenArgs(
     val appearance: SettingsAppearanceArgs,
     val library: SettingsLibraryArgs,
     val diagnostics: SettingsDiagnosticsArgs,
+    val about: SettingsAboutArgs = SettingsAboutArgs(),
 )
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -1764,5 +1962,6 @@ fun SettingsScreen(args: SettingsScreenArgs) {
         appearance = args.appearance,
         library = args.library,
         diagnostics = args.diagnostics,
+        about = args.about,
     )
 }

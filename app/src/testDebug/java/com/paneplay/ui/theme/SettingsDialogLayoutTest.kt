@@ -496,7 +496,7 @@ class SettingsDialogLayoutTest {
             SettingsGroup.APPEARANCE to "屏幕方向",
             SettingsGroup.GESTURES to "双击时间间隔",
             SettingsGroup.DIAGNOSTICS to "崩溃报告",
-            SettingsGroup.ABOUT to "版本",
+            SettingsGroup.ABOUT to "架构",
         )
         // 逐页开关：每次先回首页再进下一组，确认「这一组的内容」出现且「上一组的内容」不在
         var previous: String? = null

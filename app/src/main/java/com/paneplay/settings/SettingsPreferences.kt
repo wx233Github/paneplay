@@ -5,6 +5,7 @@ import com.paneplay.feature.player.VideoFilterSettings
 import com.paneplay.ui.theme.ColorSpecVersion
 import com.paneplay.ui.theme.ColorStyle
 import com.paneplay.ui.theme.ToneSeed
+import com.paneplay.update.UpdateChannel
 
 /**
  * 应用级设置的**偏好存储深模块**（候选 3）：把「用哪个 SharedPreferences 文件、键叫什么、
@@ -129,6 +130,20 @@ internal class SettingsPreferences(
     fun setReplaceSourceTier(tier: ReplaceSourceTier) =
         prefs.edit().putString(K_REPLACE_SOURCE_TIER, tier.name).apply()
 
+    fun updateChannel(): UpdateChannel = UpdateChannel.fromStored(prefs.getString(K_UPDATE_CHANNEL, null))
+
+    fun setUpdateChannel(channel: UpdateChannel) =
+        prefs.edit().putString(K_UPDATE_CHANNEL, channel.name).apply()
+
+    fun autoCheckUpdates(): Boolean = prefs.getBoolean(K_AUTO_CHECK_UPDATES, true)
+
+    fun setAutoCheckUpdates(enabled: Boolean) =
+        prefs.edit().putBoolean(K_AUTO_CHECK_UPDATES, enabled).apply()
+
+    fun lastUpdateCheckMs(): Long = prefs.getLong(K_LAST_UPDATE_CHECK, 0L)
+
+    fun setLastUpdateCheckMs(ms: Long) = prefs.edit().putLong(K_LAST_UPDATE_CHECK, ms).apply()
+
     private companion object {
         const val K_RESUME_LAST_STATE = "resume_last_state"
         const val K_REMEMBER_ORIENTATION = "remember_orientation"
@@ -144,6 +159,9 @@ internal class SettingsPreferences(
         const val K_HOLD_SPEED = "hold_speed"
         const val K_REPLACE_SOURCE_TIER = "replace_source_tier"
         const val K_ALLFILES_ONBOARD_SHOWN = "allfiles_onboard_shown"
+        const val K_UPDATE_CHANNEL = "update_channel"
+        const val K_AUTO_CHECK_UPDATES = "auto_check_updates"
+        const val K_LAST_UPDATE_CHECK = "last_update_check_ms"
 
         /** 与 `MainActivity.DEFAULT_HOLD_SPEED` 同值（2.0×）；两处都是常量，不会漂移。 */
         const val DEFAULT_HOLD_SPEED = 2.0f

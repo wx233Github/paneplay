@@ -55,6 +55,13 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!--
+      版本检查（用户 2026-12-07 要求「检查更新做全、补上联网」）：仅对 GitHub Releases 发起
+      HTTPS 版本查询，下载用户主动点「安装」的 APK。不上传任何本地视频/使用数据。
+      REQUEST_INSTALL_PACKAGES 用于拉起系统安装器（首次需用户允许「安装未知应用」）。
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"

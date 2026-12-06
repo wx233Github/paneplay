@@ -167,6 +167,7 @@ import com.paneplay.ui.glass.TopBarGlassTuning
 import com.paneplay.ui.theme.ColorSpecVersion
 import com.paneplay.ui.theme.ColorStyle
 import com.paneplay.ui.theme.PanePlayTheme
+import com.paneplay.ui.theme.SettingsAboutArgs
 import com.paneplay.ui.theme.SettingsAppearanceArgs
 import com.paneplay.ui.theme.SettingsDiagnosticsArgs
 import com.paneplay.ui.theme.SettingsHostArgs
@@ -177,9 +178,14 @@ import com.paneplay.ui.theme.SettingsScreen
 import com.paneplay.ui.theme.SettingsScreenArgs
 import com.paneplay.ui.theme.ThemeMode
 import com.paneplay.ui.theme.ToneSeed
+import com.paneplay.ui.theme.UpdateStatus
 import com.paneplay.ui.theme.refreshIndicatorRemainingMs
 import com.paneplay.ui.theme.resolveDark
 import com.paneplay.ui.theme.themeRevealEffect
+import com.paneplay.update.UpdateChannel
+import com.paneplay.update.UpdateChecker
+import com.paneplay.update.UpdateInfo
+import com.paneplay.update.UpdateInstaller
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -1703,6 +1709,78 @@ class MainActivity :
      * 都只能靠遍历文件系统拿到（见 `VolumeScanner`）。没这条权限时列表与老版本一模一样。
      */
     private var libraryAllFilesAccess by mutableStateOf(false)
+
+    // 更新检查（2026-12-07「检查更新做全、补上联网」）：状态供设置·关于页展示。
+    private var updateStatus by mutableStateOf<UpdateStatus>(UpdateStatus.Idle)
+    private var updateChannel by mutableStateOf(UpdateChannel.STABLE)
+    private var autoCheckUpdates by mutableStateOf(true)
+
+    /** 检查更新；[auto] 为启动静默检查（发现新版本用应用内 Toast 轻提示，不弹窗）。 */
+    private fun checkForUpdate(auto: Boolean) {
+        if (updateStatus is UpdateStatus.Checking || updateStatus is UpdateStatus.Downloading) return
+        updateStatus = UpdateStatus.Checking
+        lifecycleScope.launch {
+            val result = runCatching { withContext(Dispatchers.IO) { UpdateChecker.checkLatest(updateChannel) } }
+            settingsPrefs.setLastUpdateCheckMs(System.currentTimeMillis())
+            result.onSuccess { info ->
+                if (info == null) {
+                    updateStatus = UpdateStatus.UpToDate("")
+                } else {
+                    val cmp = UpdateChecker.compareVersions(BuildConfig.VERSION_NAME, info.versionName)
+                    updateStatus = if (cmp < 0) UpdateStatus.Available(info) else UpdateStatus.UpToDate(info.tagName)
+                    if (auto && cmp < 0) {
+                        android.widget.Toast.makeText(
+                            this@MainActivity,
+                            "发现新版本 ${info.tagName}，可在 设置→关于 查看",
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            }.onFailure { error ->
+                updateStatus = UpdateStatus.Failed(error.message ?: "网络错误")
+            }
+        }
+    }
+
+    /** 冷启动静默检查一次，24 小时内不重复。 */
+    private fun maybeAutoCheckUpdate() {
+        if (!autoCheckUpdates) return
+        val sinceLast = System.currentTimeMillis() - settingsPrefs.lastUpdateCheckMs()
+        if (sinceLast < 24L * 60L * 60L * 1000L) return
+        checkForUpdate(auto = true)
+    }
+
+    /** 下载 APK 并拉起系统安装器（同签名才能覆盖升级）。 */
+    private fun downloadAndInstallUpdate(info: UpdateInfo) {
+        val url = info.apkUrl
+        if (url == null) {
+            openExternalUrl(info.htmlUrl)
+            return
+        }
+        updateStatus = UpdateStatus.Downloading
+        lifecycleScope.launch {
+            val file = withContext(Dispatchers.IO) { UpdateInstaller.downloadToCache(this@MainActivity, url) }
+            if (file == null) {
+                updateStatus = UpdateStatus.Failed("下载失败，请检查网络")
+                return@launch
+            }
+            updateStatus = UpdateStatus.Idle
+            runCatching { UpdateInstaller.install(this@MainActivity, file) }.onFailure { error ->
+                android.widget.Toast.makeText(
+                    this@MainActivity,
+                    "无法拉起安装器：${error.message}",
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
+
+    private fun openExternalUrl(url: String) {
+        if (url.isBlank()) return
+        runCatching {
+            startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        }
+    }
 
     /**
      * 后台播放通知权限（Android 13+）。
@@ -3361,6 +3439,9 @@ class MainActivity :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        updateChannel = settingsPrefs.updateChannel()
+        autoCheckUpdates = settingsPrefs.autoCheckUpdates()
+        maybeAutoCheckUpdate()
         playerRoster.host = this
         // 导航栏完全透明：auto 模式浅色主题会给手势条区垫白色 scrim，形成底部白边
         // 关闭系统导航栏对比度强制：手势模式下系统会在透明导航栏上自动垫一层对比层
@@ -4151,6 +4232,23 @@ class MainActivity :
                                                 crashReportTargetPath = crashReportTargetPath(),
                                                 exportFeedback = exportFeedback,
                                                 onDismissExportFeedback = { exportFeedback = null },
+                                            ),
+                                            about = SettingsAboutArgs(
+                                                updateChannel = updateChannel,
+                                                onUpdateChannelChange = { next ->
+                                                    updateChannel = next
+                                                    settingsPrefs.setUpdateChannel(next)
+                                                },
+                                                autoCheckUpdates = autoCheckUpdates,
+                                                onAutoCheckUpdatesChange = { next ->
+                                                    autoCheckUpdates = next
+                                                    settingsPrefs.setAutoCheckUpdates(next)
+                                                },
+                                                updateStatus = updateStatus,
+                                                onCheckUpdate = { checkForUpdate(auto = false) },
+                                                onDownloadAndInstall = { info -> downloadAndInstallUpdate(info) },
+                                                onOpenGitHub = { openExternalUrl("https://github.com/wx233Github/paneplay") },
+                                                onExportRuntimeLog = ::exportRuntimeLog,
                                             ),
                                         )
                                     )

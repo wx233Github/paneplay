@@ -78,7 +78,7 @@ ktlint "app/src/**/*.kt" "*.gradle.kts"         # 格式；ktlint 1.5.0 单文�
 **分层纪律**：出图（给人看）与门（给机器判）分开，不得混写；`PreviewRenderTest` 是唯一出图入口（每个测试只能调一次 `setContent`），不进常规轮。不新增「只出图、零断言」的 `@Test`。
 
 - **门必须能失败**，判据要能区分两态；能落像素、常量或行为断言的就不写源码扫描。写门与被测装置的坑见 `docs/rules-test.md`（改测试、加门、调出图前必读）。
-- **同类缺陷按三档落门**：A 档（已复发过，或涉时序/代际/两处必须同步）→ 必须落行为门；B 档（布局数值、可点区域、常量范围）→ 像素或常量断言；C 档（一次性文案、颜色微调、只有真机能验）→ 写明人工核判据即可。既不落门又不写理由 → 不得当作已处理。既有 56 枚源码扫描门的分档清单见 `docs/plans/2026-12-01-test-gate-inventory.md`。
+- **同类缺陷按三档落门**：A 档（已复发过，或涉时序/代际/两处必须同步）→ 必须落行为门；B 档（布局数值、可点区域、常量范围）→ 像素或常量断言；C 档（一次性文案、颜色微调、只有真机能验）→ 写明人工核判据即可。既不落门又不写理由 → 不得当作已处理。既有 57 枚源码扫描门的分档清单见 `docs/plans/2026-12-01-test-gate-inventory.md`。
 - 源码扫描门只留编译器管不到的：接线是否传参、同一判定是否只有一份实现、透传参数有没有被加回默认值。
 - **反向验证必须确认测试真的跑了**：看 `app/build/test-results/.../TEST-*.xml` 的 `<failure message=…>` 是否为自己那条断言（`BUILD FAILED` 也可能是编译错）；还原实验改动用 `cp` 备份，别用 `git checkout <file>`。
 
@@ -90,7 +90,7 @@ ktlint "app/src/**/*.kt" "*.gradle.kts"         # 格式；ktlint 1.5.0 单文�
 - **Compose Material 3**：版本见 §1 表格与 `gradle/libs.versions.toml`，不重复。
 - **Media3**（`media3-exoplayer` / `media3-ui` / `media3-session` / `media3-inspector-frame`）：软硬解机制与 `DecoderMode` 见 `docs/rules-playback.md`「解码方式三档」。
 - **测试依赖**：JUnit + Robolectric + Roborazzi + `androidx.compose.ui:ui-test-junit4`（详见 §6）。
-- **权限与服务**：**无 `INTERNET` 权限**（不联网、不上传、无分析后端，见 §1「明确不做」）；唯一宽权限是 `MANAGE_EXTERNAL_STORAGE`（隐藏目录只能遍历文件系统）。改 manifest 权限、服务或 `foregroundServiceType` 前必读 `docs/rules-build.md`「权限与服务清单」。
+- **权限与服务**：`INTERNET` 仅用于检查更新（访问 GitHub Releases API、下载更新 APK），不上传用户/播放数据、无分析后端；`REQUEST_INSTALL_PACKAGES` 仅用于拉起安装器；唯一宽权限是 `MANAGE_EXTERNAL_STORAGE`（隐藏目录只能遍历文件系统）。改 manifest 权限、服务或 `foregroundServiceType` 前必读 `docs/rules-build.md`「权限与服务清单」。
 - **文档来源**：Android 官方 Compose Material 3 文档为基线；产品语义档案在 MindOS `🚀 项目/产品/VideoCompare/`。
 
 ## 8. 项目特有工作流

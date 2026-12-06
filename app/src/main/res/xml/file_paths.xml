@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="export" path="export/"/>
+    <!-- 下载的更新 APK 存于 cacheDir/updates/，经 FileProvider 交给系统安装器 -->
+    <cache-path name="updates" path="updates/"/>
 </paths>

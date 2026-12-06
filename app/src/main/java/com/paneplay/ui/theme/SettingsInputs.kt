@@ -107,3 +107,41 @@ data class SettingsDiagnosticsArgs(
     val exportFeedback: String?,
     val onDismissExportFeedback: () -> Unit,
 )
+
+/** 更新检查状态（关于页展示用）。 */
+sealed interface UpdateStatus {
+    data object Idle : UpdateStatus
+
+    data object Checking : UpdateStatus
+
+    data class UpToDate(
+        val tag: String
+    ) : UpdateStatus
+
+    data class Available(
+        val info: com.paneplay.update.UpdateInfo
+    ) : UpdateStatus
+
+    data class Failed(
+        val message: String
+    ) : UpdateStatus
+
+    data object Downloading : UpdateStatus
+}
+
+/**
+ * 关于页入参：更新通道 / 自动检查 / 检查状态与回调。
+ * 版本、架构、安卓版本在 Section 内部读系统值（Build / buildVariantLabel）。
+ */
+@androidx.compose.runtime.Immutable
+data class SettingsAboutArgs(
+    val updateChannel: com.paneplay.update.UpdateChannel = com.paneplay.update.UpdateChannel.STABLE,
+    val onUpdateChannelChange: (com.paneplay.update.UpdateChannel) -> Unit = {},
+    val autoCheckUpdates: Boolean = true,
+    val onAutoCheckUpdatesChange: (Boolean) -> Unit = {},
+    val updateStatus: UpdateStatus = UpdateStatus.Idle,
+    val onCheckUpdate: () -> Unit = {},
+    val onDownloadAndInstall: (com.paneplay.update.UpdateInfo) -> Unit = {},
+    val onOpenGitHub: () -> Unit = {},
+    val onExportRuntimeLog: () -> Unit = {},
+)
