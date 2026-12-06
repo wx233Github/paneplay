@@ -56,10 +56,14 @@ class FavoritesWiringTest {
             "FolderTreeList.kt" to stripComments(
                 File("src/main/java/com/paneplay/feature/home/FolderTreeList.kt").readText(),
             ),
+            "ReplaceSourceSheet.kt" to stripComments(
+                File("src/main/java/com/paneplay/feature/compare/ReplaceSourceSheet.kt").readText(),
+            ),
         )
         val names = listOf(
             "LibraryVideoRow", "LibraryVideoTile", "LibraryFolderRow", "LibraryFolderTile",
             "TreeFolderRow", "HistoryRow", "FavoriteRow", "MoveTargetRow", "ProjectRow",
+            "ReplaceVideoRow",
         )
         var checked = 0
         rows.forEach { (file, code) ->

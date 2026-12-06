@@ -51,6 +51,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -373,15 +374,17 @@ private fun ReplaceVideoRow(
     val isCurrent = currentUri != null && video.uri == currentUri
     val occupiedSlot = occupied[video.uri]
     val selectable = !isCurrent && occupiedSlot == null
+    // 承载点击的那一层自己就是圆角容器（rules-ui「列表行/卡片」）：clip 在 combinedClickable
+    // 之前，涟漪与选中底色才会随 12dp 圆角裁切；只给 background 加圆角会让涟漪仍是方的。
     val rowModifier = modifier
         .fillMaxWidth()
+        .clip(MaterialTheme.shapes.medium)
         .combinedClickable(
             onClick = { if (selectable) onSelect(video) },
             onLongClick = {},
         )
         .background(
             if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else Color.Transparent,
-            RoundedCornerShape(12.dp),
         )
         .padding(horizontal = 4.dp, vertical = 8.dp)
     Row(

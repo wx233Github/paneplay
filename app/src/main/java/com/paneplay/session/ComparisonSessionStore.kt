@@ -31,18 +31,11 @@ class ComparisonSessionStore(
     fun save(session: ComparisonSession) {
         val existing = loadAll()
         val previous = existing.firstOrNull { it.id == session.id }
-        // 仅「查看/恢复/播放推进」产生的保存不刷新 updatedAt：否则会话会被提到列表最前，
-        // 历史页顶部「会话对比」横条随之重排（用户报「点第 2/3 个会话返回后列表右移」）。
-        // 只有结构性字段变化（加/删/换路、改名、角色、顺序、标记、工具栏等）才更新时间戳。
-        val toSave = if (previous != null &&
-            previous.copy(
-                updatedAtMs = session.updatedAtMs,
-                lastPositions = session.lastPositions,
-                detachedSources = session.detachedSources,
-                lastPlaying = session.lastPlaying,
-                offsetsMs = session.offsetsMs,
-            ) == session
-        ) {
+        // 只有「除了时间戳以外什么都没变」的保存（= 打开/返回却没产生任何实际变化）才沿用旧
+        // 时间戳，避免纯粹的查看把会话提到列表最前（用户报「点第 2/3 个会话返回后列表右移」）。
+        // 其它任何真实变化（加/删/换路、改名、播放推进即 lastPositions/lastPlaying 等）都照常
+        // 刷新时间戳，从而「排序随最近使用更新」（用户 2026-12-06 报「排序不会更新」）。
+        val toSave = if (previous != null && previous.copy(updatedAtMs = session.updatedAtMs) == session) {
             session.copy(updatedAtMs = previous.updatedAtMs)
         } else {
             session
