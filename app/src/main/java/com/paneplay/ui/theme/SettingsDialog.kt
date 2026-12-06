@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.ScreenRotation
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Undo
@@ -265,6 +266,8 @@ fun SettingsScreen(
     val onOpenToolbarEditor = library.onOpenToolbarEditor
     val onOpenScope = library.onOpenScope
     val onManageFolders = library.onManageFolders
+    val allFilesAccess = library.allFilesAccess
+    val onRequestAllFilesAccess = library.onRequestAllFilesAccess
     val crashReportAvailable = diagnostics.crashReportAvailable
     val onExportCrashReport = diagnostics.onExportCrashReport
     val onExportRuntimeLog = diagnostics.onExportRuntimeLog
@@ -339,6 +342,8 @@ fun SettingsScreen(
                         onOpenToolbarEditor = onOpenToolbarEditor,
                         onOpenScope = onOpenScope,
                         onManageFolders = onManageFolders,
+                        allFilesAccess = allFilesAccess,
+                        onRequestAllFilesAccess = onRequestAllFilesAccess,
                         decoderMode = decoderMode,
                         onDecoderModeChange = onDecoderModeChange,
                         resumeLastState = resumeLastState,
@@ -575,6 +580,8 @@ private fun SettingsSubPage(
     onOpenToolbarEditor: () -> Unit,
     onOpenScope: () -> Unit,
     onManageFolders: () -> Unit,
+    allFilesAccess: Boolean,
+    onRequestAllFilesAccess: () -> Unit,
     decoderMode: DecoderMode,
     onDecoderModeChange: (DecoderMode) -> Unit,
     resumeLastState: Boolean,
@@ -652,6 +659,8 @@ private fun SettingsSubPage(
             SettingsGroup.LIBRARY -> LibrarySection(
                 onOpenScope = onOpenScope,
                 onManageFolders = onManageFolders,
+                allFilesAccess = allFilesAccess,
+                onRequestAllFilesAccess = onRequestAllFilesAccess,
             )
             SettingsGroup.APPEARANCE -> AppearanceSection(
                 menuMotion = menuMotion,
@@ -755,15 +764,25 @@ private fun SettingsSegmentColumn(content: @Composable () -> Unit) {
 private fun LibrarySection(
     onOpenScope: () -> Unit,
     onManageFolders: () -> Unit,
+    allFilesAccess: Boolean,
+    onRequestAllFilesAccess: () -> Unit,
 ) {
     // 缩略图取帧策略已写死为「时长 50% 处 + 避黑自愈」（见 ThumbnailFramePolicy），
     // 不再暴露设置界面（用户 2026-11-18 定案：去掉三选一与帧位置滑块）。
+    // 未获「所有文件访问」时，组内末条多一个入口：系统对此权限无运行时弹窗，只能送用户去系统设置。
+    val showAllFiles = !allFilesAccess
+    val count = if (showAllFiles) 3 else 2
     SettingsSegmentColumn {
-        SettingsSegment(index = 0, count = 2) {
+        SettingsSegment(index = 0, count = count) {
             SettingsLinkRow(Icons.Outlined.FolderOpen, "显示范围", "只显示指定目录里的视频", onOpenScope)
         }
-        SettingsSegment(index = 1, count = 2) {
+        SettingsSegment(index = 1, count = count) {
             SettingsLinkRow(Icons.Outlined.CreateNewFolder, "管理文件夹", "排除不想在媒体库里看到的目录", onManageFolders)
+        }
+        if (showAllFiles) {
+            SettingsSegment(index = 2, count = count) {
+                SettingsLinkRow(Icons.Outlined.Settings, "允许所有文件访问", "隐藏目录和 .nomedia 目录里的视频，授权后才能扫描到。", onRequestAllFilesAccess)
+            }
         }
     }
 }

@@ -89,6 +89,11 @@ data class SettingsLibraryArgs(
     val onOpenToolbarEditor: () -> Unit,
     val onOpenScope: () -> Unit,
     val onManageFolders: () -> Unit,
+    /** 是否已获「所有文件访问」；未获时媒体库组末条显示「允许所有文件访问」入口。
+     *  默认 true 只为不打断既有出图/预览调用点（生产调用点 MainActivity 显式传真实值）。 */
+    val allFilesAccess: Boolean = true,
+    /** 跳系统设置「所有文件访问」页。默认空实现同理由。 */
+    val onRequestAllFilesAccess: () -> Unit = {},
 )
 
 @androidx.compose.runtime.Immutable

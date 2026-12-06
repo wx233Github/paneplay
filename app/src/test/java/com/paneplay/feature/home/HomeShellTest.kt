@@ -1072,42 +1072,6 @@ class HomeShellTest {
     )
 
     /**
-     * 未授予「所有文件访问」时，媒体库页顶部必须有常驻入口卡片。
-     *
-     * 2026-12-06 用户要求把入口从「顶栏溢出菜单」改为「媒体库页常驻入口」（用户已看过入口设计图）。
-     * 隐藏目录视频 / 忽略 .nomedia / 回收站没有这条权限就物理上不可用，入口不能丢。
-     */
-    @Test
-    fun allFilesAccessCardIsShownInLibraryWhenMissing() {
-        val requests = AtomicInteger()
-        showHome(
-            library = libraryWithAllFilesAccess(granted = false),
-            callbacks = testLibraryCallbacks(onRequestAllFilesAccess = { requests.incrementAndGet() }),
-        )
-
-        assertEquals(
-            "未授权时媒体库页必须出现「允许所有文件访问」入口卡片",
-            1,
-            composeRule.onAllNodesWithText("允许所有文件访问").fetchSemanticsNodes().size,
-        )
-        composeRule.onNodeWithText("允许所有文件访问").performClick()
-        composeRule.waitForIdle()
-        assertEquals("入口卡片必须真的回调宿主去开系统设置页", 1, requests.get())
-    }
-
-    /** 对照组：已授权时不得出现入口卡片（否则是个点了没反应的入口）。 */
-    @Test
-    fun allFilesAccessCardIsAbsentOnceGranted() {
-        showHome(library = libraryWithAllFilesAccess(granted = true))
-
-        assertEquals(
-            "已授权时不得再给授权入口",
-            0,
-            composeRule.onAllNodesWithText("允许所有文件访问").fetchSemanticsNodes().size,
-        )
-    }
-
-    /**
      * 树形模式下、**已经在选择态**时点第二个视频：必须是「选中」而不是「播放」（真机回归 32）。
      *
      * 判据两条一起看：① 宿主**没有**收到 `onOpenVideo`；② 顶栏计数从 1 变 2。

@@ -112,19 +112,17 @@ class HomeShellWiringLibraryTest : HomeShellWiringSupport() {
             functionBody(main, "onResume").hasSnippet("syncAllFilesAccess()") &&
                 main.hasSnippet("private fun syncAllFilesAccess()"),
         )
-        // 2026-12-06：入口从顶栏溢出菜单迁到媒体库页顶部常驻卡片（用户已看入口设计图）。
-        // 三条判据缺一不可：① 页面里真有这张卡；② 只在未授权时出现；③ 点击真的回调宿主。
+        // 2026-12-06：入口从顶栏溢出菜单迁到「设置 → 媒体库组」的末条（用户已看入口设计图）。
+        // 三条判据缺一不可：① 媒体库组里真有这行；② 只在未授权时出现；③ 点击真的回调宿主。
         assertTrue(
-            "未授权时媒体库页必须有「允许所有文件访问」常驻入口卡片（隐藏目录/回收站的前提权限）",
-            library.hasSnippet("AllFilesAccessCard("),
+            "设置 → 媒体库组必须有「允许所有文件访问」入口行（未授权时）",
+            stripComments(File("src/main/java/com/paneplay/ui/theme/SettingsDialog.kt").readText())
+                .hasSnippet("SettingsLinkRow(Icons.Outlined.Settings, \"允许所有文件访问\""),
         )
         assertTrue(
             "入口必须挂在「未授权」分支上：已授权还显示，就是一个点了没反应的入口",
-            library.hasSnippet("if (!state.allFilesAccess) {"),
-        )
-        assertTrue(
-            "入口必须真的回调宿主（不是只有文案）",
-            library.hasSnippet("callbacks.onRequestAllFilesAccess"),
+            stripComments(File("src/main/java/com/paneplay/ui/theme/SettingsDialog.kt").readText())
+                .hasSnippet("if (showAllFiles)"),
         )
         assertTrue(
             "宿主必须把回调接上（否则点了没反应）",

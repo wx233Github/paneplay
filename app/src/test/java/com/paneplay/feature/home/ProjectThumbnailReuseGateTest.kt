@@ -31,6 +31,9 @@ class ProjectThumbnailReuseGateTest {
     private val settings = stripComments(
         File("src/main/java/com/paneplay/settings/SettingsPreferences.kt").readText(),
     )
+    private val settingsDialog = stripComments(
+        File("src/main/java/com/paneplay/ui/theme/SettingsDialog.kt").readText(),
+    )
 
     @Test
     fun projectThumbnailRebuildsStateByCoverUriInsteadOfProduceState() {
@@ -61,24 +64,24 @@ class ProjectThumbnailReuseGateTest {
     @Test
     fun allFilesAccessEntryIsRenderedInLibrary() {
         assertTrue(
-            "媒体库页必须提供「允许所有文件访问」常驻入口卡片",
-            library.hasSnippet("AllFilesAccessCard("),
+            "设置 → 媒体库组必须有「允许所有文件访问」入口行（未授权时）",
+            settingsDialog.hasSnippet("SettingsLinkRow(Icons.Outlined.Settings, \"允许所有文件访问\""),
         )
         assertTrue(
             "入口仅在未授权时显示",
-            library.hasSnippet("if (!state.allFilesAccess)"),
+            settingsDialog.hasSnippet("if (showAllFiles)"),
         )
         assertTrue(
             "点击入口要把用户送去系统设置页",
-            library.hasSnippet("callbacks.onRequestAllFilesAccess"),
+            settingsDialog.hasSnippet("onRequestAllFilesAccess"),
         )
         assertTrue(
             "入口正文要说明依赖该权限的用途（隐藏目录与 .nomedia 目录的视频）",
-            library.hasSnippet("隐藏目录和 .nomedia 目录里的视频，授权后才能扫描到。"),
+            settingsDialog.hasSnippet("隐藏目录和 .nomedia 目录里的视频，授权后才能扫描到。"),
         )
         assertFalse(
-            "入口不应再在溢出菜单里重复一条（避免同一动作两个入口）",
-            library.hasSnippet("授予「所有文件访问」…"),
+            "入口不应再在视频库溢出菜单/页面里重复一条（避免同一动作两个入口）",
+            library.hasSnippet("授予「所有文件访问」…") || library.hasSnippet("AllFilesAccessCard("),
         )
     }
 

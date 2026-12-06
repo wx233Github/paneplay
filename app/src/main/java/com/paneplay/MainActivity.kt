@@ -4139,6 +4139,8 @@ class MainActivity :
                                                 // 34：媒体库组里的两个入口（弹窗本体就在上面）
                                                 onOpenScope = { folderScopeSheet = FolderScopeKind.INCLUDED },
                                                 onManageFolders = { folderScopeSheet = FolderScopeKind.EXCLUDED },
+                                                allFilesAccess = libraryAllFilesAccess,
+                                                onRequestAllFilesAccess = ::requestAllFilesAccess,
                                             ),
                                             diagnostics = SettingsDiagnosticsArgs(
                                                 crashReportAvailable = crashReportAvailable,
