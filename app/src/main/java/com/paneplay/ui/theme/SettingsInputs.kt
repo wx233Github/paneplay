@@ -65,6 +65,9 @@ data class SettingsAppearanceArgs(
     /** 「主色调」总开关（缺省 true 以不打断既有出图/预览调用点；生产调用点显式传真实值）。 */
     val mainTone: Boolean = true,
     val onMainToneChange: (Boolean) -> Unit = {},
+    /** 「着色强度」0..1（主色调混入背景的比例系数，默认 1）。 */
+    val toneStrength: Float = 1f,
+    val onToneStrengthChange: (Float) -> Unit = {},
     val colorStyle: ColorStyle,
     val onColorStyleChange: (ColorStyle) -> Unit,
     val colorSpecVersion: ColorSpecVersion,

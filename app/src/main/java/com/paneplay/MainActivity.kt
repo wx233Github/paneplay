@@ -1891,6 +1891,9 @@ class MainActivity :
      */
     private var mainTone by mutableStateOf(false)
 
+    /** 「着色强度」0..1（主色调混入背景/表面的比例系数；缺省 1=最强）。常量缺省、onCreate 回填。 */
+    private var toneStrength by mutableStateOf(1f)
+
     /** 色彩空间（规范版本）。缺省 `SPEC_2021`（= 改造前的固定行为）。 */
     private var colorSpecVersion by mutableStateOf(ColorSpecVersion.DEFAULT)
     internal var decoderMode by mutableStateOf(DecoderMode.HARDWARE)
@@ -3640,6 +3643,7 @@ class MainActivity :
         colorStyle = settingsPrefs.colorStyle()
         colorSpecVersion = settingsPrefs.colorSpecVersion()
         mainTone = settingsPrefs.mainToneEnabled()
+        toneStrength = settingsPrefs.toneStrength()
         decoderMode = DecoderMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString(DecoderMode.PREF_KEY, null))
         menuMotion = com.paneplay.ui.MenuMotion.fromStored(
             getPreferences(MODE_PRIVATE).getString(com.paneplay.ui.MenuMotion.PREF_KEY, null),
@@ -3768,6 +3772,7 @@ class MainActivity :
                 colorSpecVersion = colorSpecVersion,
                 dynamicColor = dynamicColor,
                 mainTone = mainTone,
+                toneStrength = toneStrength,
             ) {
                 // 「所有文件访问」开屏一次性引导：与媒体库入口卡片共用同一句正文。
                 // 只在「已给读媒体权限、但还没给所有文件访问、且没展示过」时弹一次；
@@ -4217,6 +4222,8 @@ class MainActivity :
                                                 onDynamicColorChange = ::persistDynamicColor,
                                                 mainTone = mainTone,
                                                 onMainToneChange = { mainTone = it; settingsPrefs.setMainTone(it) },
+                                                toneStrength = toneStrength,
+                                                onToneStrengthChange = { toneStrength = it; settingsPrefs.setToneStrength(it) },
                                                 colorStyle = colorStyle,
                                                 onColorStyleChange = ::persistColorStyle,
                                                 colorSpecVersion = colorSpecVersion,

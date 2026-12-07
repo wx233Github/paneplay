@@ -90,6 +90,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -174,18 +175,15 @@ enum class SettingsGroup(
     val summary: String,
     val icon: ImageVector
 ) {
-    PLAYBACK("播放", "解码方式、继续播放", Icons.Default.PlayArrow),
+    PLAYBACK("播放", "解码与播放控制", Icons.Default.PlayArrow),
 
-    // 34：把原来藏在库页 ⋮ 里的两个入口搬进设置页（参考实现也是把「扫描目录/管理文件夹」放设置里）
-    LIBRARY("媒体库", "显示范围、管理文件夹", Icons.Default.VideoLibrary),
+    LIBRARY("媒体库", "扫描并管理你的视频", Icons.Default.VideoLibrary),
 
-    // 副标题必须与段内**实际顺序与用词**一致：原先写「主题模式、配色方案、屏幕方向」，
-    // 实际顺序是屏幕方向 → 主题模式 → 色调，且正文里那一项叫「色调」不叫「配色方案」。
-    // 新增取色三项后同步补上：仍只列设置项名，不列完整顺序（副标题是索引不是清单）。
-    APPEARANCE("外观", "屏幕方向、主题模式、色调、莫奈取色、色彩风格、色彩空间", Icons.Default.Palette),
-    GESTURES("手势", "音量、亮度、进退、缩放、双击、返回预测", Icons.Default.TouchApp),
-    DIAGNOSTICS("诊断", "崩溃报告、运行日志", Icons.Default.BugReport),
-    ABOUT("关于", "版本、开源许可", Icons.Default.Info),
+    // 2026-12-08 用户要求副标题改成「一句话概括」，不再罗列设置项名。
+    APPEARANCE("外观", "根据你的喜好调整外观", Icons.Default.Palette),
+    GESTURES("手势", "播放页的触摸操作", Icons.Default.TouchApp),
+    DIAGNOSTICS("诊断", "崩溃报告与运行日志", Icons.Default.BugReport),
+    ABOUT("关于", "版本、支持与鸣谢", Icons.Default.Info),
 }
 
 /**
@@ -255,6 +253,8 @@ fun SettingsScreen(
     val onDynamicColorChange = appearance.onDynamicColorChange
     val mainTone = appearance.mainTone
     val onMainToneChange = appearance.onMainToneChange
+    val toneStrength = appearance.toneStrength
+    val onToneStrengthChange = appearance.onToneStrengthChange
     val colorStyle = appearance.colorStyle
     val onColorStyleChange = appearance.onColorStyleChange
     val colorSpecVersion = appearance.colorSpecVersion
@@ -396,6 +396,8 @@ fun SettingsScreen(
                         onDynamicColorChange = onDynamicColorChange,
                         mainTone = mainTone,
                         onMainToneChange = onMainToneChange,
+                        toneStrength = toneStrength,
+                        onToneStrengthChange = onToneStrengthChange,
                         colorStyle = colorStyle,
                         onColorStyleChange = onColorStyleChange,
                         colorSpecVersion = colorSpecVersion,
@@ -651,6 +653,8 @@ private fun SettingsSubPage(
     onDynamicColorChange: (Boolean) -> Unit,
     mainTone: Boolean,
     onMainToneChange: (Boolean) -> Unit,
+    toneStrength: Float,
+    onToneStrengthChange: (Float) -> Unit,
     colorStyle: ColorStyle,
     onColorStyleChange: (ColorStyle) -> Unit,
     colorSpecVersion: ColorSpecVersion,
@@ -697,6 +701,7 @@ private fun SettingsSubPage(
                 onOpenToolbarEditor = onOpenToolbarEditor,
                 dynamicColor = dynamicColor, onDynamicColorChange = onDynamicColorChange,
                 mainTone = mainTone, onMainToneChange = onMainToneChange,
+                toneStrength = toneStrength, onToneStrengthChange = onToneStrengthChange,
                 colorStyle = colorStyle, onColorStyleChange = onColorStyleChange,
                 colorSpecVersion = colorSpecVersion,
                 onColorSpecVersionChange = onColorSpecVersionChange,
@@ -915,6 +920,8 @@ private fun AppearanceSection(
     onColorSpecVersionChange: (ColorSpecVersion) -> Unit,
     mainTone: Boolean,
     onMainToneChange: (Boolean) -> Unit,
+    toneStrength: Float,
+    onToneStrengthChange: (Float) -> Unit,
 ) {
     // 分组（用户要求「功能组做出分区」）：**每组一张卡**，组标题在卡上方。
     // 组 = 「同一类设置」；组内段间距 2dp（沿用原规格），组间距 GroupGap 明显更大——
@@ -926,6 +933,14 @@ private fun AppearanceSection(
     // 色彩风格**不再**随之置灰：壁纸色只是换个种子，风格算法照样生效
     //   （用户实测「开启莫奈取色时色彩风格用不了」——那是多余限制，已取消）。
     val dynamicOn = dynamicColor && monetAvailable
+    // 色彩风格/色彩空间只在「有配色来源」时生效：主色调 或 莫奈 任一开即生效；都关则置灰。
+    val colorControlsEnabled = mainTone || dynamicOn
+    val isDarkTheme = themeMode.resolveDark(isSystemInDarkTheme())
+    // 色调行右侧显示的当前生效色：自定义色优先，否则所选固定色调在当前明暗/风格/空间下的主色。
+    val toneActiveColor = (customSeed?.let { customSeedColor(it) })
+        ?: toneSeed.primaryColor(isDarkTheme, colorStyle, colorSpecVersion)
+    val toneHex = "#" + String.format("%06X", toneActiveColor.toArgb() and 0xFFFFFF)
+    var showToneEditor by remember { mutableStateOf(false) }
 
     AppearanceGroupCard(
         AppearanceGroup("深浅色模式", "快速切换浅色和深色", segments = 2),
@@ -954,9 +969,13 @@ private fun AppearanceSection(
             SettingsSwitchRow(
                 icon = Icons.Outlined.Palette,
                 title = "主色调",
-                hint = "开启为界面加上品牌主色；关闭为清爽的中性白",
+                hint = "使用自选色调",
                 checked = mainTone,
-                onChange = onMainToneChange,
+                // 与「莫奈取色」互斥：开主色调即关莫奈。
+                onChange = { on ->
+                    onMainToneChange(on)
+                    if (on) onDynamicColorChange(false)
+                },
             )
         }
         SettingsSegment(index = 1, count = 3) {
@@ -966,30 +985,44 @@ private fun AppearanceSection(
                 SettingsSwitchRow(
                     icon = Icons.Outlined.Palette,
                     title = "莫奈取色",
-                    hint = if (monetAvailable) "取系统壁纸主色作为色调，自动跟随壁纸变化"
+                    hint = if (monetAvailable) "从系统壁纸取色作为色调"
                     else "需要 Android 12 及以上系统",
                     checked = dynamicOn,
                     // 不支持的机型上不写 onChange：写了就等于留一条静默失效的路径
-                    onChange = { if (monetAvailable) onDynamicColorChange(it) },
+                    // 与「主色调」互斥：开莫奈即关主色调。
+                    onChange = { on ->
+                        if (monetAvailable) {
+                            onDynamicColorChange(on)
+                            if (on) onMainToneChange(false)
+                        }
+                    },
                 )
             }
         }
         SettingsSegment(index = 2, count = 3) {
-            SettingLabel("色调")
-            ToneSection(
-                toneSeed = toneSeed,
-                onToneSeedChange = onToneSeedChange,
-                customSeed = customSeed,
-                onCustomSeedChange = onCustomSeedChange,
-                tonePalette = tonePalette,
-                onTonePaletteChange = onTonePaletteChange,
-                // 色点必须显示**当前档位**下的主色， 不读 isSystemInDarkTheme()
-                isDark = themeMode.resolveDark(isSystemInDarkTheme()),
-                colorStyle = colorStyle,
-                colorSpecVersion = colorSpecVersion,
-                enabled = !dynamicOn,
+            ToneColorRow(
+                hex = toneHex,
+                swatch = toneActiveColor,
+                enabled = mainTone,
+                onClick = { showToneEditor = true },
             )
         }
+    }
+    if (showToneEditor) {
+        ToneEditorDialog(
+            toneSeed = toneSeed,
+            onToneSeedChange = onToneSeedChange,
+            customSeed = customSeed,
+            onCustomSeedChange = onCustomSeedChange,
+            tonePalette = tonePalette,
+            onTonePaletteChange = onTonePaletteChange,
+            isDark = isDarkTheme,
+            colorStyle = colorStyle,
+            colorSpecVersion = colorSpecVersion,
+            strength = toneStrength,
+            onStrengthChange = onToneStrengthChange,
+            onDismiss = { showToneEditor = false },
+        )
     }
 
     AppearanceGroupCard(AppearanceGroup("色彩风格", "整套配色的生成算法，动态取色时也生效", segments = 1)) {
@@ -999,8 +1032,8 @@ private fun AppearanceSection(
             ChoiceScrollRow(
                 labels = ColorStyle.entries.map { it.label },
                 selectedIndex = ColorStyle.entries.indexOf(colorStyle),
-                // 不随莫奈置灰：风格在莫奈下仍生效
-                enabled = true,
+                // 只有「有配色来源」（主色调或莫奈开）时风格才生效；两个都关时置灰。
+                enabled = colorControlsEnabled,
                 onSelect = { onColorStyleChange(ColorStyle.entries[it]) },
             )
         }
@@ -1010,12 +1043,15 @@ private fun AppearanceSection(
         SettingsSegment(index = 0, count = 1) {
             // 两格并排分段（照参考实现 FolkPatch 的 ColorStandardSelector）。
             // 只两项且不需要副标题，用均分块式即可；走 ChoiceBlockGroup 复用统一几何。
-            ChoiceBlockGroup(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+            ChoiceBlockGroup(
+                Modifier.fillMaxWidth().padding(top = 2.dp)
+                    .alpha(if (colorControlsEnabled) 1f else DisabledAlpha),
+            ) {
                 ColorSpecVersion.entries.forEach { spec ->
                     ChoiceBlock(
                         label = spec.label,
                         selected = spec == colorSpecVersion,
-                        onClick = { onColorSpecVersionChange(spec) },
+                        onClick = { if (colorControlsEnabled) onColorSpecVersionChange(spec) },
                         icon = if (spec == ColorSpecVersion.SPEC_2025) Icons.Default.AutoAwesome
                         else Icons.Default.Build,
                     )
@@ -1550,6 +1586,15 @@ private fun DiagnosticRow(label: String, trailing: @Composable () -> Unit) {
 private fun AboutSection(about: SettingsAboutArgs) {
     var showLicenses by remember { mutableStateOf(false) }
     var channelMenuOpen by remember { mutableStateOf(false) }
+    // 无更新反馈（行内高亮）：状态变为「已是最新版本」时高亮该行约 2 秒。
+    var updateFlash by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(about.updateStatus) {
+        if (about.updateStatus is UpdateStatus.UpToDate) {
+            updateFlash = true
+            kotlinx.coroutines.delay(2000)
+            updateFlash = false
+        }
+    }
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
@@ -1618,9 +1663,10 @@ private fun AboutSection(about: SettingsAboutArgs) {
         AboutGroupCard("更新") {
             AboutRow(
                 title = "检查更新",
-                value = updateStatusText(about.updateStatus),
+                value = if (updateFlash) "✓ ${updateStatusText(about.updateStatus)}" else updateStatusText(about.updateStatus),
                 onClick = about.onCheckUpdate,
                 trailing = { UpdateStatusTrailing(about) },
+                highlighted = updateFlash,
             )
             AboutRow(
                 title = "更新通道",
@@ -1787,8 +1833,17 @@ private fun AboutRow(
     dividerAbove: Boolean = false,
     onClick: (() -> Unit)? = null,
     trailing: @Composable () -> Unit = {},
+    highlighted: Boolean = false,
 ) {
-    Column(Modifier.fillMaxWidth()) {
+    Column(
+        Modifier.fillMaxWidth().then(
+            if (highlighted) {
+                Modifier.background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f))
+            } else {
+                Modifier
+            },
+        ),
+    ) {
         if (dividerAbove) {
             androidx.compose.material3.HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),

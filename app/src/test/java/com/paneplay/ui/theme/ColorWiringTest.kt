@@ -172,16 +172,16 @@ class ColorWiringTest {
 
         val dialog = stripWholeLineComments(read("src/main/java/com/paneplay/ui/theme/SettingsDialog.kt"))
         assertTrue(
-            "色调段必须按「莫奈开启」置灰：enabled = !dynamicOn",
-            dialog.hasSnippet("enabled = !dynamicOn"),
+            "色调行必须在非主色调时置灰（莫奈开启时主色调自动关，故置灰）：enabled = mainTone",
+            dialog.hasSnippet("enabled = mainTone"),
         )
         // 色彩风格段必须是 enabled = true（莫奈下仍可用）。
         // 色彩空间段改用 ChoiceBlockGroup（两格并排分段，照 FolkPatch 的
         //   ColorStandardSelector），该组件**没有 enabled 参数**——它天然恒可用，
         //   故这里只锁「风格不置灰」这一条，不再数 enabled = true 的处数。
         assertTrue(
-            "色彩风格段必须 enabled = true（莫奈下仍可用）",
-            Regex("enabled = true").containsMatchIn(dialog),
+            "色彩风格段必须 enabled = colorControlsEnabled（主色调或莫奈任一开即可用，都关才置灰）",
+            Regex("enabled = colorControlsEnabled").containsMatchIn(dialog),
         )
         assertTrue(
             "色彩风格必须走横排可滚动胶囊 ChoiceScrollRow（照 FolkPatch 的 ColorStylePicker）",

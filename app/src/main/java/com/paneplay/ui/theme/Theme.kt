@@ -197,6 +197,8 @@ fun PanePlayTheme(
      * 且不再把主色混进背景（对齐 Next Player 的清爽白，用户 2026-12-07 决定缺省关）。
      */
     mainTone: Boolean = true,
+    /** 「着色强度」0..1：主色调混入背景/表面的比例系数（默认 1 = 最强；0 = 不着色）。 */
+    toneStrength: Float = 1f,
     content: @Composable () -> Unit,
 ) {
     // 全站唯一取色点：业务代码不要自己推导明暗（见 ThemeMode.resolveDark 注释）
@@ -269,9 +271,10 @@ fun PanePlayTheme(
     // background / surface，让整屏底色带上一点主色倾向。比例压得很低（5% / 4%），正文与对比度
     // 不受影响（文字色不动），仍由 ThemeContrastTest / ThemeSurfaceVariantTest 兜底。
     val tinted = if (mainTone) {
+        val strength = toneStrength.coerceIn(0f, 1f)
         colors.copy(
-            background = androidx.compose.ui.graphics.lerp(colors.background, colors.primary, 0.05f),
-            surface = androidx.compose.ui.graphics.lerp(colors.surface, colors.primary, 0.04f),
+            background = androidx.compose.ui.graphics.lerp(colors.background, colors.primary, 0.05f * strength),
+            surface = androidx.compose.ui.graphics.lerp(colors.surface, colors.primary, 0.04f * strength),
         )
     } else {
         colors

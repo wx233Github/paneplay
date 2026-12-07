@@ -2,6 +2,7 @@ package com.paneplay.ui.theme
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -17,13 +18,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import android.graphics.Color as AndroidColor
 
 /**
@@ -423,3 +430,119 @@ private fun colorOf(hue: Float, sat: Float, value: Float): Color =
     Color(AndroidColor.HSVToColor(floatArrayOf(hue, sat, value)))
 
 private fun argbOf(color: Color): Int = color.toArgb() and 0xFFFFFF
+
+/**
+ * 「色调」入口行（外观 → 主题颜色）：左侧标题「色调」，右侧「色值(左) → 色块(右) → 箭头」，
+ * 点击打开 [ToneEditorDialog]。莫奈开/主色调关时置灰（[enabled]=false，连点击一并封掉）。
+ */
+@Composable
+fun ToneColorRow(
+    hex: String,
+    swatch: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .alpha(if (enabled) 1f else DisabledAlpha)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = "色调 $hex" }
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("色调", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(
+            hex,
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier
+                .size(22.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(swatch)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp)),
+        )
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 色调取色编辑器（对话框）：复用 [ToneSection] 的「网格取色 + 滑块取色 + 我的色板」，
+ *  另加「着色强度」滑杆。改动即时生效（与原先内联一致），「完成」仅关闭。 */
+@Composable
+fun ToneEditorDialog(
+    toneSeed: ToneSeed,
+    onToneSeedChange: (ToneSeed) -> Unit,
+    customSeed: Int?,
+    onCustomSeedChange: (Int?) -> Unit,
+    tonePalette: List<Int>,
+    onTonePaletteChange: (List<Int>) -> Unit,
+    isDark: Boolean,
+    colorStyle: ColorStyle,
+    colorSpecVersion: ColorSpecVersion,
+    strength: Float,
+    onStrengthChange: (Float) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 640.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+            ) {
+                Text("色调", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(8.dp))
+                ToneSection(
+                    toneSeed = toneSeed,
+                    onToneSeedChange = onToneSeedChange,
+                    customSeed = customSeed,
+                    onCustomSeedChange = onCustomSeedChange,
+                    tonePalette = tonePalette,
+                    onTonePaletteChange = onTonePaletteChange,
+                    isDark = isDark,
+                    colorStyle = colorStyle,
+                    colorSpecVersion = colorSpecVersion,
+                    enabled = true,
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("着色强度", style = MaterialTheme.typography.bodyMedium)
+                val strengthTrack = listOf(
+                    MaterialTheme.colorScheme.surfaceVariant,
+                    MaterialTheme.colorScheme.primary,
+                )
+                ToneSlider(
+                    label = "强度",
+                    value = strength.coerceIn(0f, 1f) * 100f,
+                    range = 0f..100f,
+                    trackOf = { strengthTrack },
+                    onChange = { onStrengthChange((it / 100f).coerceIn(0f, 1f)) },
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onDismiss) { Text("完成") }
+                }
+            }
+        }
+    }
+}
