@@ -67,11 +67,9 @@ import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -1530,11 +1528,12 @@ private fun DiagnosticRow(label: String, trailing: @Composable () -> Unit) {
 @Composable
 private fun AboutSection(about: SettingsAboutArgs) {
     var showLicenses by remember { mutableStateOf(false) }
+    var channelMenuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -1563,8 +1562,18 @@ private fun AboutSection(about: SettingsAboutArgs) {
             modifier = Modifier.padding(top = 6.dp),
         )
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = { showLicenses = true }) { Text("开源许可") }
-            FilledTonalButton(onClick = about.onOpenGitHub) { Text("GitHub") }
+            AboutPillButton(
+                text = "开源许可",
+                container = MaterialTheme.colorScheme.primaryContainer,
+                content = MaterialTheme.colorScheme.onPrimaryContainer,
+                onClick = { showLicenses = true },
+            )
+            AboutPillButton(
+                text = "GitHub",
+                container = MaterialTheme.colorScheme.tertiaryContainer,
+                content = MaterialTheme.colorScheme.onTertiaryContainer,
+                onClick = about.onOpenGitHub,
+            )
         }
 
         AboutGroupCard("应用信息") {
@@ -1594,16 +1603,35 @@ private fun AboutSection(about: SettingsAboutArgs) {
                 title = "更新通道",
                 value = about.updateChannel.label,
                 dividerAbove = true,
-                onClick = {
-                    about.onUpdateChannelChange(
-                        if (about.updateChannel == com.paneplay.update.UpdateChannel.STABLE) {
-                            com.paneplay.update.UpdateChannel.BETA
-                        } else {
-                            com.paneplay.update.UpdateChannel.STABLE
-                        },
-                    )
+                onClick = { channelMenuOpen = true },
+                trailing = {
+                    Box {
+                        SettingsRowChevron()
+                        AppDropdownMenu(
+                            expanded = channelMenuOpen,
+                            onDismissRequest = { channelMenuOpen = false },
+                        ) {
+                            com.paneplay.update.UpdateChannel.entries.forEach { channel ->
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            channel.label,
+                                            color = if (channel == about.updateChannel) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                        )
+                                    },
+                                    onClick = {
+                                        about.onUpdateChannelChange(channel)
+                                        channelMenuOpen = false
+                                    },
+                                )
+                            }
+                        }
+                    }
                 },
-                trailing = { SettingsRowChevron() },
             )
             AboutRow(
                 title = "启动时自动检查",
@@ -1655,6 +1683,25 @@ private fun AboutSection(about: SettingsAboutArgs) {
     }
 }
 
+/** 关于页顶部的药丸按钮（两种着色对应识别卡的两个动作）。 */
+@Composable
+private fun AboutPillButton(
+    text: String,
+    container: androidx.compose.ui.graphics.Color,
+    content: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+) {
+    Surface(onClick = onClick, shape = CircleShape, color = container) {
+        Text(
+            text,
+            color = content,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+        )
+    }
+}
+
 /** 关于页的分组卡片：卡内顶栏标题 + 行内容（T2 版式）。 */
 @Composable
 private fun AboutGroupCard(title: String, content: @Composable () -> Unit) {
@@ -1663,7 +1710,7 @@ private fun AboutGroupCard(title: String, content: @Composable () -> Unit) {
             title,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
+            modifier = Modifier.padding(bottom = 8.dp),
         )
         Surface(
             shape = RoundedCornerShape(20.dp),
@@ -1682,7 +1729,7 @@ private fun AboutRow(
     value: String? = null,
     dividerAbove: Boolean = false,
     onClick: (() -> Unit)? = null,
-    trailing: @Composable () -> Unit = { SettingsRowChevron() },
+    trailing: @Composable () -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth()) {
         if (dividerAbove) {

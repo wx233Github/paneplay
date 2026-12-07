@@ -1719,8 +1719,12 @@ class MainActivity :
     private fun checkForUpdate(auto: Boolean) {
         if (updateStatus is UpdateStatus.Checking || updateStatus is UpdateStatus.Downloading) return
         updateStatus = UpdateStatus.Checking
+        val startedAt = android.os.SystemClock.elapsedRealtime()
         lifecycleScope.launch {
             val result = runCatching { withContext(Dispatchers.IO) { UpdateChecker.checkLatest(updateChannel) } }
+            // 转圈至少显示 800ms，避免「只闪 0.x 秒就跳结果」（用户反馈）。
+            val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+            if (elapsed < 800L) kotlinx.coroutines.delay(800L - elapsed)
             settingsPrefs.setLastUpdateCheckMs(System.currentTimeMillis())
             result.onSuccess { info ->
                 if (info == null) {
