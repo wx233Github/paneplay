@@ -64,6 +64,12 @@ internal class SettingsPreferences(
     fun setAllFilesOnboardShown(value: Boolean) =
         prefs.edit().putBoolean(K_ALLFILES_ONBOARD_SHOWN, value).apply()
 
+    /** 「主色调」总开关：开启=品牌主色（按所选色调生成），关闭=清爽中性白。缺省关。 */
+    fun mainToneEnabled(): Boolean = prefs.getBoolean(K_MAIN_TONE, false)
+
+    fun setMainTone(enabled: Boolean) =
+        prefs.edit().putBoolean(K_MAIN_TONE, enabled).apply()
+
     // ---- 外观：色调（种子 / 自定义色 / 自定义调色板，三者共一套语义） ----
 
     fun toneSeed(): ToneSeed = ToneSeed.fromStoredValue(prefs.getString(K_TONE_SEED, null))
@@ -153,6 +159,7 @@ internal class SettingsPreferences(
         const val K_TONE_CUSTOM = "tone_custom"
         const val K_TONE_PALETTE = "tone_palette"
         const val K_DYNAMIC_COLOR = "dynamic_color"
+        const val K_MAIN_TONE = "main_tone"
         const val K_COLOR_STYLE = "color_style"
         const val K_COLOR_SPEC_VERSION = "color_spec_version"
         const val K_VIDEO_FILTER = "video_filter"

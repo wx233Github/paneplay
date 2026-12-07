@@ -176,6 +176,9 @@ private val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(24.dp),
 )
 
+/** 主色调关闭时的中性种子（近灰，配合 [ColorStyle.NEUTRAL] 生成清爽白）。 */
+private val NeutralSeedColor = androidx.compose.ui.graphics.Color(0xFF6E6E6E)
+
 @Composable
 fun PanePlayTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -188,6 +191,12 @@ fun PanePlayTheme(
     colorSpecVersion: ColorSpecVersion = ColorSpecVersion.DEFAULT,
     /** 莫奈取色：种子改由系统壁纸给出，[toneSeed] / [customSeed] 随之失效。 */
     dynamicColor: Boolean = false,
+    /**
+     * 「主色调」总开关。默认开启（=既有彩色观感，不影响老调用点/预览）。
+     * 关闭时整站切**中性白**：忽略莫奈/色调/风格，用中性灰种子 + [ColorStyle.NEUTRAL]，
+     * 且不再把主色混进背景（对齐 Next Player 的清爽白，用户 2026-12-07 决定缺省关）。
+     */
+    mainTone: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     // 全站唯一取色点：业务代码不要自己推导明暗（见 ThemeMode.resolveDark 注释）
@@ -197,9 +206,12 @@ fun PanePlayTheme(
     // 莫奈取色：种子来自系统壁纸。**无封面/无素材**，故只能取壁纸（本项目不联网、无图片素材）。
     val monetSeed = if (dynamicColor) rememberMonetSeedColor(LocalContext.current, dark) else null
     // API < 31 取不到壁纸色 —— 回落所选色调， 不要留一个「开关打开但毫无变化」的态。
-    val effectiveMonet = dynamicColor && monetSeed != null
+    // 主色调关闭时：莫奈失效、风格回中性、种子用中性灰（见参数注释）。
+    val effectiveMonet = mainTone && dynamicColor && monetSeed != null
+    val effectiveStyle = if (mainTone) colorStyle else ColorStyle.NEUTRAL
 
     val effectiveSeed = when {
+        !mainTone -> NeutralSeedColor
         effectiveMonet -> monetSeed!!
         customSeed == null -> toneSeed.seedColor()
         else -> customSeedColor(customSeed)
@@ -211,14 +223,14 @@ fun PanePlayTheme(
     //   每帧新建实例 → `animateColorScheme` 的 transition 按**引用**判定「目标值又变了」
     //   → 动画永不收敛、每帧重置 → 全局持续重组（真机症状：「和色调有关的操作之后一直掉帧」）。
     // 缓存键 = 生成函数的全部入参，任一项变化才重算。
-    val rawColors = remember(effectiveSeed, themeMode, systemDark, colorStyle, colorSpecVersion) {
+    val rawColors = remember(effectiveSeed, themeMode, systemDark, effectiveStyle, colorSpecVersion) {
         colorSchemeFor(
             seed = effectiveSeed,
             themeMode = themeMode,
             systemDark = systemDark,
             // 莫奈开启时**不要**把风格回落默认：壁纸色只是换个种子，风格算法照样套得上。
             // （曾一度如此置灰，用户实测「开启莫奈取色时色彩风格用不了」——那是多余限制。）
-            style = colorStyle,
+            style = effectiveStyle,
             specVersion = colorSpecVersion,
         )
     }
@@ -257,10 +269,14 @@ fun PanePlayTheme(
     // 主色调对底层背景着色（用户 2026-11-22 要求「明显一点」）：把 primary 以低比例混进
     // background / surface，让整屏底色带上一点主色倾向。比例压得很低（5% / 4%），正文与对比度
     // 不受影响（文字色不动），仍由 ThemeContrastTest / ThemeSurfaceVariantTest 兜底。
-    val tinted = colors.copy(
-        background = androidx.compose.ui.graphics.lerp(colors.background, colors.primary, 0.05f),
-        surface = androidx.compose.ui.graphics.lerp(colors.surface, colors.primary, 0.04f),
-    )
+    val tinted = if (mainTone) {
+        colors.copy(
+            background = androidx.compose.ui.graphics.lerp(colors.background, colors.primary, 0.05f),
+            surface = androidx.compose.ui.graphics.lerp(colors.surface, colors.primary, 0.04f),
+        )
+    } else {
+        colors
+    }
     MaterialTheme(
         colorScheme = tinted,
         typography = AppTypography,

@@ -32,7 +32,8 @@ enum class ToneSeed(
     YELLOW("黄", 0xFFFBC02D),
     ORANGE("橙", 0xFF8B5000),
     ROSE("玫红", 0xFF984061),
-    MAGENTA("洋红", 0xFFC425A8);
+    MAGENTA("洋红", 0xFFC425A8),
+    INDIGO("靛蓝", 0xFF4F639D);
 
     companion object {
         /** 存储值非法（老存档、改名、手改偏好）时的回落项—— 不要改成抛异常。 */

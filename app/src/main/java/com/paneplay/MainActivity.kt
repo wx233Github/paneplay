@@ -1730,9 +1730,18 @@ class MainActivity :
                 if (info == null) {
                     updateStatus = UpdateStatus.UpToDate("")
                 } else {
-                    val cmp = UpdateChecker.compareVersions(BuildConfig.VERSION_NAME, info.versionName)
-                    updateStatus = if (cmp < 0) UpdateStatus.Available(info) else UpdateStatus.UpToDate(info.tagName)
-                    if (auto && cmp < 0) {
+                    // 本项目发布是 CI 的 ci-* 版本，tag 不是语义版本，改用「发布时间 vs 本机安装时间」判新旧；
+                    // 两者都拿不到时间时，退化为语义版本比较（兼容发过 vX.Y.Z 的情况）。
+                    val installedMs = runCatching {
+                        packageManager.getPackageInfo(packageName, 0).lastUpdateTime
+                    }.getOrDefault(0L)
+                    val remoteMs = UpdateChecker.publishedAtMs(info.publishedAt)
+                    val newer = when {
+                        remoteMs > 0L && installedMs > 0L -> remoteMs > installedMs
+                        else -> UpdateChecker.compareVersions(BuildConfig.VERSION_NAME, info.versionName) < 0
+                    }
+                    updateStatus = if (newer) UpdateStatus.Available(info) else UpdateStatus.UpToDate(info.tagName)
+                    if (auto && newer) {
                         android.widget.Toast.makeText(
                             this@MainActivity,
                             "发现新版本 ${info.tagName}，可在 设置→关于 查看",
@@ -1746,11 +1755,9 @@ class MainActivity :
         }
     }
 
-    /** 冷启动静默检查一次，24 小时内不重复。 */
+    /** 冷启动静默检查（不限频：每次启动都查一次，用户 2026-12-07 要求取消 24h 限制）。 */
     private fun maybeAutoCheckUpdate() {
         if (!autoCheckUpdates) return
-        val sinceLast = System.currentTimeMillis() - settingsPrefs.lastUpdateCheckMs()
-        if (sinceLast < 24L * 60L * 60L * 1000L) return
         checkForUpdate(auto = true)
     }
 
@@ -1874,6 +1881,9 @@ class MainActivity :
 
     /** 色彩风格（强调色生成算法）。缺省 `TONAL_SPOT`（= 改造前的固定行为）。 */
     private var colorStyle by mutableStateOf(ColorStyle.DEFAULT)
+
+    /** 「主色调」总开关：缺省关（=中性白，见 PanePlayTheme）。 */
+    private var mainTone by mutableStateOf(settingsPrefs.mainToneEnabled())
 
     /** 色彩空间（规范版本）。缺省 `SPEC_2021`（= 改造前的固定行为）。 */
     private var colorSpecVersion by mutableStateOf(ColorSpecVersion.DEFAULT)
@@ -3750,6 +3760,7 @@ class MainActivity :
                 colorStyle = colorStyle,
                 colorSpecVersion = colorSpecVersion,
                 dynamicColor = dynamicColor,
+                mainTone = mainTone,
             ) {
                 // 「所有文件访问」开屏一次性引导：与媒体库入口卡片共用同一句正文。
                 // 只在「已给读媒体权限、但还没给所有文件访问、且没展示过」时弹一次；
@@ -4197,6 +4208,8 @@ class MainActivity :
                                                 onTonePaletteChange = ::persistTonePalette,
                                                 dynamicColor = dynamicColor,
                                                 onDynamicColorChange = ::persistDynamicColor,
+                                                mainTone = mainTone,
+                                                onMainToneChange = { mainTone = it; settingsPrefs.setMainTone(it) },
                                                 colorStyle = colorStyle,
                                                 onColorStyleChange = ::persistColorStyle,
                                                 colorSpecVersion = colorSpecVersion,

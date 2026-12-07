@@ -43,8 +43,12 @@ object UpdateChecker {
     private const val REPO = "wx233Github/paneplay"
     private val SEMVER = Regex("""^[vV]?(\d+)\.(\d+)\.(\d+)""")
 
-    /** 只认语义 tag（vX.Y.Z…）；CI 的 `ci-*` 时间戳 tag 不算发布版本。 */
+    /** 只认语义 tag（vX.Y.Z…）；CI 的 `ci-*` 时间戳 tag 不算发布版本（仅单测/兼容用，检查逻辑已改为按发布时间比较）。 */
     fun isSemanticTag(tag: String): Boolean = SEMVER.containsMatchIn(tag.trim())
+
+    /** 把 GitHub 的 ISO-8601 `published_at` 解析为毫秒时间戳；解析失败返回 0。 */
+    fun publishedAtMs(iso: String): Long =
+        runCatching { java.time.Instant.parse(iso.trim()).toEpochMilli() }.getOrDefault(0L)
 
     /** 返回 -1(local<remote) / 0 / 1(local>remote)。非语义值按 0 处理段。 */
     fun compareVersions(local: String, remote: String): Int {
@@ -91,7 +95,7 @@ object UpdateChecker {
                 val pre = o.optBoolean("prerelease")
                 if (channel == UpdateChannel.STABLE && pre) continue
                 val tag = o.optString("tag_name")
-                if (!isSemanticTag(tag)) continue
+                // 不按语义 tag 过滤：本项目发布都是 CI 的 `ci-*`，靠发布时间判新旧（见调用方）。
                 var apk: String? = null
                 val assets = o.optJSONArray("assets")
                 if (assets != null) {

@@ -62,6 +62,9 @@ data class SettingsAppearanceArgs(
     val onTonePaletteChange: (List<Int>) -> Unit,
     val dynamicColor: Boolean,
     val onDynamicColorChange: (Boolean) -> Unit,
+    /** 「主色调」总开关（缺省 true 以不打断既有出图/预览调用点；生产调用点显式传真实值）。 */
+    val mainTone: Boolean = true,
+    val onMainToneChange: (Boolean) -> Unit = {},
     val colorStyle: ColorStyle,
     val onColorStyleChange: (ColorStyle) -> Unit,
     val colorSpecVersion: ColorSpecVersion,

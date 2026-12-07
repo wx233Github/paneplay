@@ -253,6 +253,8 @@ fun SettingsScreen(
     val onTonePaletteChange = appearance.onTonePaletteChange
     val dynamicColor = appearance.dynamicColor
     val onDynamicColorChange = appearance.onDynamicColorChange
+    val mainTone = appearance.mainTone
+    val onMainToneChange = appearance.onMainToneChange
     val colorStyle = appearance.colorStyle
     val onColorStyleChange = appearance.onColorStyleChange
     val colorSpecVersion = appearance.colorSpecVersion
@@ -392,6 +394,8 @@ fun SettingsScreen(
                         onGestureSettingsChange = onGestureSettingsChange,
                         dynamicColor = dynamicColor,
                         onDynamicColorChange = onDynamicColorChange,
+                        mainTone = mainTone,
+                        onMainToneChange = onMainToneChange,
                         colorStyle = colorStyle,
                         onColorStyleChange = onColorStyleChange,
                         colorSpecVersion = colorSpecVersion,
@@ -645,6 +649,8 @@ private fun SettingsSubPage(
     onGestureSettingsChange: (com.paneplay.playback.GestureSettings) -> Unit,
     dynamicColor: Boolean,
     onDynamicColorChange: (Boolean) -> Unit,
+    mainTone: Boolean,
+    onMainToneChange: (Boolean) -> Unit,
     colorStyle: ColorStyle,
     onColorStyleChange: (ColorStyle) -> Unit,
     colorSpecVersion: ColorSpecVersion,
@@ -690,6 +696,7 @@ private fun SettingsSubPage(
                 topBarBlur, onTopBarBlurChange,
                 onOpenToolbarEditor = onOpenToolbarEditor,
                 dynamicColor = dynamicColor, onDynamicColorChange = onDynamicColorChange,
+                mainTone = mainTone, onMainToneChange = onMainToneChange,
                 colorStyle = colorStyle, onColorStyleChange = onColorStyleChange,
                 colorSpecVersion = colorSpecVersion,
                 onColorSpecVersionChange = onColorSpecVersionChange,
@@ -905,6 +912,8 @@ private fun AppearanceSection(
     onColorStyleChange: (ColorStyle) -> Unit,
     colorSpecVersion: ColorSpecVersion,
     onColorSpecVersionChange: (ColorSpecVersion) -> Unit,
+    mainTone: Boolean,
+    onMainToneChange: (Boolean) -> Unit,
 ) {
     // 分组（用户要求「功能组做出分区」）：**每组一张卡**，组标题在卡上方。
     // 组 = 「同一类设置」；组内段间距 2dp（沿用原规格），组间距 GroupGap 明显更大——
@@ -918,8 +927,23 @@ private fun AppearanceSection(
     val dynamicOn = dynamicColor && monetAvailable
 
     AppearanceGroupCard(
-        AppearanceGroup("深浅色模式", "快速切换浅色和深色", segments = 2),
+        AppearanceGroup("主色调", "为界面加上品牌主色；关闭则用清爽的中性白", segments = 1),
         firstInPage = true,
+    ) {
+        SettingsSegment(index = 0, count = 1) {
+            SettingsSwitchRow(
+                icon = Icons.Outlined.Palette,
+                title = "启用主色调",
+                hint = "开启后按下面的『色调』为界面着色；关闭为中性白",
+                checked = mainTone,
+                onChange = onMainToneChange,
+            )
+        }
+    }
+
+    AppearanceGroupCard(
+        AppearanceGroup("深浅色模式", "快速切换浅色和深色", segments = 2),
+        firstInPage = false,
     ) {
         SettingsSegment(index = 0, count = 2) {
             SettingLabel("屏幕方向")
