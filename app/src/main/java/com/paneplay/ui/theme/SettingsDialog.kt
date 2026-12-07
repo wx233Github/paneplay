@@ -791,7 +791,7 @@ private fun LibrarySection(
     // 未获「所有文件访问」时，组内末条多一个入口：系统对此权限无运行时弹窗，只能送用户去系统设置。
     val showAllFiles = !allFilesAccess
     val count = if (showAllFiles) 3 else 2
-    SettingsSegmentColumn {
+    AppearanceGroupCard(AppearanceGroup("扫描来源", "媒体库显示哪些目录", segments = count), firstInPage = true) {
         SettingsSegment(index = 0, count = count) {
             SettingsLinkRow(Icons.Outlined.FolderOpen, "显示范围", "只显示指定目录里的视频", onOpenScope)
         }
@@ -820,9 +820,8 @@ private fun PlaybackSection(
     /** 打开系统设置的本应用通知页。不可给默认值：漏传必须编译失败 */
     onOpenNotificationSettings: () -> Unit,
 ) {
-    // 每项各自一段：段与段之间只有 3dp，等同参考图里「一条列表被细缝分成若干段」
-    SettingsSegmentColumn {
-        SettingsSegment(index = 0, count = 5) {
+    AppearanceGroupCard(AppearanceGroup("解码与续播", "解码方式、继续播放与屏幕方向", segments = 3), firstInPage = true) {
+        SettingsSegment(index = 0, count = 3) {
             // 选择行（统一语法）：副标题是当前值，右件 ›，点开浮层菜单用单选圈
             SettingsPickerRow(
                 icon = Icons.Outlined.Memory,
@@ -833,13 +832,15 @@ private fun PlaybackSection(
                 onSelect = onDecoderModeChange,
             )
         }
-        SettingsSegment(index = 1, count = 5) {
+        SettingsSegment(index = 1, count = 3) {
             SettingsSwitchRow(Icons.Outlined.History, "继续播放", "重开会话时从上次播放位置继续", resumeLastState, onResumeLastStateChange)
         }
-        SettingsSegment(index = 2, count = 5) {
+        SettingsSegment(index = 2, count = 3) {
             SettingsSwitchRow(Icons.Outlined.ScreenRotation, "记住旋转方向", "开启后记住你手动选的屏幕方向", rememberOrientation, onRememberOrientationChange)
         }
-        SettingsSegment(index = 3, count = 5) {
+    }
+    AppearanceGroupCard(AppearanceGroup("通知与自动播放", "后台通知与起播行为", segments = 2)) {
+        SettingsSegment(index = 0, count = 2) {
             // 与同组另几行同一套骨架：图标 + 标题 + 副标题（这里是当前状态）+ 行尾动作。
             // 行内控件不随值出现/消失（docs/rules-ui.md）：不可用只能用 `enabled = false` 表达，
             // 不得写成 `if (!notificationsGranted) { TextButton(...) }`。
@@ -854,7 +855,7 @@ private fun PlaybackSection(
                 }
             }
         }
-        SettingsSegment(index = 4, count = 5) {
+        SettingsSegment(index = 1, count = 2) {
             SettingsSwitchRow(
                 Icons.Default.PlayArrow,
                 "自动播放",
@@ -1288,14 +1289,15 @@ private fun GesturesSection(
         SettingsSwitchItem(Icons.Outlined.ZoomOutMap, "双指缩放", "两根手指放大/缩小画面；放大后双击复位、其余手势暂停", gestures.pinchZoomEnabled) { onChange(gestures.copy(pinchZoomEnabled = it)) },
         SettingsSwitchItem(Icons.Outlined.DoubleArrow, "双击进退", "双击屏幕左/右边缘后退/前进", gestures.doubleTapSeekEnabled) { onChange(gestures.copy(doubleTapSeekEnabled = it)) },
     )
-    val total = switches.size + 2
-    SettingsSegmentColumn {
+    AppearanceGroupCard(AppearanceGroup("手势开关", "播放页的触摸手势", segments = switches.size), firstInPage = true) {
         switches.forEachIndexed { index, item ->
-            SettingsSegment(index = index, count = total) {
+            SettingsSegment(index = index, count = switches.size) {
                 SettingsSwitchRow(item.icon, item.title, item.hint, item.checked, item.onChange)
             }
         }
-        SettingsSegment(index = switches.size, count = total) {
+    }
+    AppearanceGroupCard(AppearanceGroup("双击操作", "双击的间隔与播放/暂停", segments = 2)) {
+        SettingsSegment(index = 0, count = 2) {
             SettingLabel("双击时间间隔")
             // 6 档在窄屏放不下：横向滚动兜底。横向滚动里 **不能均分**（无限宽约束下 weight 恒为 0）。
             // 两侧渐隐 = 「这个方向还有档位」的提示（真机报障：只看得出 4 档、不知道后面还有）。
@@ -1313,7 +1315,7 @@ private fun GesturesSection(
                 }
             }
         }
-        SettingsSegment(index = switches.size + 1, count = total) {
+        SettingsSegment(index = 1, count = 2) {
             SettingsSwitchRow(
                 Icons.Outlined.TouchApp,
                 "双击播放/暂停",
