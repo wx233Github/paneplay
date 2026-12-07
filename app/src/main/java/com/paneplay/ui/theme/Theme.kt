@@ -206,9 +206,8 @@ fun PanePlayTheme(
     // 莫奈取色：种子来自系统壁纸。**无封面/无素材**，故只能取壁纸（本项目不联网、无图片素材）。
     val monetSeed = if (dynamicColor) rememberMonetSeedColor(LocalContext.current, dark) else null
     // API < 31 取不到壁纸色 —— 回落所选色调， 不要留一个「开关打开但毫无变化」的态。
-    // 主色调关闭时：莫奈失效、风格回中性、种子用中性灰（见参数注释）。
+    // 主色调关闭时：莫奈失效、种子改中性灰（色彩风格仍用用户所选——灰种子经算法自然得到中性白）。
     val effectiveMonet = mainTone && dynamicColor && monetSeed != null
-    val effectiveStyle = if (mainTone) colorStyle else ColorStyle.NEUTRAL
 
     val effectiveSeed = when {
         !mainTone -> NeutralSeedColor
@@ -223,14 +222,14 @@ fun PanePlayTheme(
     //   每帧新建实例 → `animateColorScheme` 的 transition 按**引用**判定「目标值又变了」
     //   → 动画永不收敛、每帧重置 → 全局持续重组（真机症状：「和色调有关的操作之后一直掉帧」）。
     // 缓存键 = 生成函数的全部入参，任一项变化才重算。
-    val rawColors = remember(effectiveSeed, themeMode, systemDark, effectiveStyle, colorSpecVersion) {
+    val rawColors = remember(effectiveSeed, themeMode, systemDark, colorStyle, colorSpecVersion) {
         colorSchemeFor(
             seed = effectiveSeed,
             themeMode = themeMode,
             systemDark = systemDark,
             // 莫奈开启时**不要**把风格回落默认：壁纸色只是换个种子，风格算法照样套得上。
             // （曾一度如此置灰，用户实测「开启莫奈取色时色彩风格用不了」——那是多余限制。）
-            style = effectiveStyle,
+            style = colorStyle,
             specVersion = colorSpecVersion,
         )
     }

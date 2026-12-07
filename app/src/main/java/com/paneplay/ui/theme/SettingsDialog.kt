@@ -927,23 +927,8 @@ private fun AppearanceSection(
     val dynamicOn = dynamicColor && monetAvailable
 
     AppearanceGroupCard(
-        AppearanceGroup("主色调", "为界面加上品牌主色；关闭则用清爽的中性白", segments = 1),
-        firstInPage = true,
-    ) {
-        SettingsSegment(index = 0, count = 1) {
-            SettingsSwitchRow(
-                icon = Icons.Outlined.Palette,
-                title = "启用主色调",
-                hint = "开启后按下面的『色调』为界面着色；关闭为中性白",
-                checked = mainTone,
-                onChange = onMainToneChange,
-            )
-        }
-    }
-
-    AppearanceGroupCard(
         AppearanceGroup("深浅色模式", "快速切换浅色和深色", segments = 2),
-        firstInPage = false,
+        firstInPage = true,
     ) {
         SettingsSegment(index = 0, count = 2) {
             SettingLabel("屏幕方向")
@@ -963,8 +948,17 @@ private fun AppearanceSection(
         }
     }
 
-    AppearanceGroupCard(AppearanceGroup("主题颜色", "调整动态取色、主题色和色彩规范", segments = 2)) {
-        SettingsSegment(index = 0, count = 2) {
+    AppearanceGroupCard(AppearanceGroup("主题颜色", "调整动态取色、主题色和色彩规范", segments = 3)) {
+        SettingsSegment(index = 0, count = 3) {
+            SettingsSwitchRow(
+                icon = Icons.Outlined.Palette,
+                title = "主色调",
+                hint = "开启为界面加上品牌主色；关闭为清爽的中性白",
+                checked = mainTone,
+                onChange = onMainToneChange,
+            )
+        }
+        SettingsSegment(index = 1, count = 3) {
             // API < 31 无 Monet：置灰明示「需要 Android 12」，而不是给一个看着能用、
             // 点了没反应的开关（本项目纪律：设置项开关必须真的有效）。
             Column(Modifier.alpha(if (monetAvailable) 1f else DisabledAlpha)) {
@@ -979,7 +973,7 @@ private fun AppearanceSection(
                 )
             }
         }
-        SettingsSegment(index = 1, count = 2) {
+        SettingsSegment(index = 2, count = 3) {
             SettingLabel("色调")
             ToneSection(
                 toneSeed = toneSeed,
