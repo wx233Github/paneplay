@@ -1882,8 +1882,14 @@ class MainActivity :
     /** 色彩风格（强调色生成算法）。缺省 `TONAL_SPOT`（= 改造前的固定行为）。 */
     private var colorStyle by mutableStateOf(ColorStyle.DEFAULT)
 
-    /** 「主色调」总开关：缺省关（=中性白，见 PanePlayTheme）。 */
-    private var mainTone by mutableStateOf(settingsPrefs.mainToneEnabled())
+    /**
+     * 「主色调」总开关：缺省关（=中性白，见 PanePlayTheme）。
+     *
+     * 必须用**常量缺省**、真正的持久值在 onCreate 里回填（与 toneSeed/colorStyle 等同一惯例）。
+     * 不要在属性初始化器里读 `settingsPrefs`/`getPreferences`：属性初始化器在 Activity 构造期
+     * （早于 `attach()`）执行，那时 baseContext 还是 null，`getPreferences` 会 NPE → 启动即闪退。
+     */
+    private var mainTone by mutableStateOf(false)
 
     /** 色彩空间（规范版本）。缺省 `SPEC_2021`（= 改造前的固定行为）。 */
     private var colorSpecVersion by mutableStateOf(ColorSpecVersion.DEFAULT)
@@ -3633,6 +3639,7 @@ class MainActivity :
         dynamicColor = settingsPrefs.dynamicColor()
         colorStyle = settingsPrefs.colorStyle()
         colorSpecVersion = settingsPrefs.colorSpecVersion()
+        mainTone = settingsPrefs.mainToneEnabled()
         decoderMode = DecoderMode.fromStoredValue(getPreferences(MODE_PRIVATE).getString(DecoderMode.PREF_KEY, null))
         menuMotion = com.paneplay.ui.MenuMotion.fromStored(
             getPreferences(MODE_PRIVATE).getString(com.paneplay.ui.MenuMotion.PREF_KEY, null),
