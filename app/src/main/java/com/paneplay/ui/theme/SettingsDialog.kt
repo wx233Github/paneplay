@@ -54,6 +54,7 @@ import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.ScreenRotation
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TouchApp
@@ -1564,14 +1565,16 @@ private fun AboutSection(about: SettingsAboutArgs) {
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AboutPillButton(
                 text = "开源许可",
-                container = MaterialTheme.colorScheme.primaryContainer,
-                content = MaterialTheme.colorScheme.onPrimaryContainer,
+                icon = Icons.Outlined.Security,
+                container = AboutPillLicensesBg,
+                content = AboutPillLicensesFg,
                 onClick = { showLicenses = true },
             )
             AboutPillButton(
                 text = "GitHub",
-                container = MaterialTheme.colorScheme.tertiaryContainer,
-                content = MaterialTheme.colorScheme.onTertiaryContainer,
+                icon = AboutGitHubIcon,
+                container = AboutPillGitHubBg,
+                content = AboutPillGitHubFg,
                 onClick = about.onOpenGitHub,
             )
         }
@@ -1612,15 +1615,15 @@ private fun AboutSection(about: SettingsAboutArgs) {
                             onDismissRequest = { channelMenuOpen = false },
                         ) {
                             com.paneplay.update.UpdateChannel.entries.forEach { channel ->
+                                val isSelected = channel == about.updateChannel
                                 androidx.compose.material3.DropdownMenuItem(
+                                    leadingIcon = {
+                                        RadioButton(selected = isSelected, onClick = null)
+                                    },
                                     text = {
                                         Text(
                                             channel.label,
-                                            color = if (channel == about.updateChannel) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            },
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else null,
                                         )
                                     },
                                     onClick = {
@@ -1683,22 +1686,56 @@ private fun AboutSection(about: SettingsAboutArgs) {
     }
 }
 
+/** 关于页顶部药丸按钮的两种着色（设计稿 T2 指定色，与 mockups/about-light-5groups.html 一致）。 */
+private val AboutPillLicensesBg = androidx.compose.ui.graphics.Color(0xFFEFEBFD)
+private val AboutPillLicensesFg = androidx.compose.ui.graphics.Color(0xFF4B3FC0)
+private val AboutPillGitHubBg = androidx.compose.ui.graphics.Color(0xFFE7F0FF)
+private val AboutPillGitHubFg = androidx.compose.ui.graphics.Color(0xFF2F66C8)
+
+/** GitHub 标志（Material 图标集不含 GitHub，按官方 mark 的 SVG path 自绘）。 */
+private val AboutGitHubIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "GitHub",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).addPath(
+        pathData = androidx.compose.ui.graphics.vector.addPathNodes(
+            "M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34" +
+                "-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03" +
+                ".89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94" +
+                " 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.5 9.5 0 0 1 5 0" +
+                "c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.93" +
+                ".36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2Z",
+        ),
+        fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black),
+    ).build()
+}
+
 /** 关于页顶部的药丸按钮（两种着色对应识别卡的两个动作）。 */
 @Composable
 private fun AboutPillButton(
     text: String,
+    icon: ImageVector,
     container: androidx.compose.ui.graphics.Color,
     content: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit,
 ) {
     Surface(onClick = onClick, shape = CircleShape, color = container) {
-        Text(
-            text,
-            color = content,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-        )
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
+            Text(
+                text,
+                color = content,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }
 
