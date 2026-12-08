@@ -132,7 +132,18 @@ sealed interface UpdateStatus {
         val message: String
     ) : UpdateStatus
 
-    data object Downloading : UpdateStatus
+    /** 下载中：带已下载/总字节，供抽屉显示进度条与百分比（无法拿到总大小时 total=0）。 */
+    data class Downloading(
+        val downloaded: Long = 0L,
+        val total: Long = 0L,
+    ) : UpdateStatus
+
+    /** 下载完成、等待用户点「完成」拉起系统安装器。 */
+    data class Ready(
+        val info: com.paneplay.update.UpdateInfo,
+        val file: java.io.File,
+        val sizeBytes: Long,
+    ) : UpdateStatus
 }
 
 /**
@@ -147,6 +158,8 @@ data class SettingsAboutArgs(
     val onAutoCheckUpdatesChange: (Boolean) -> Unit = {},
     val updateStatus: UpdateStatus = UpdateStatus.Idle,
     val onCheckUpdate: () -> Unit = {},
+    /** 已有更新/正在下载/已下载时，点行打开底部抽屉（不重新检查）。 */
+    val onShowUpdateSheet: () -> Unit = {},
     val onDownloadAndInstall: (com.paneplay.update.UpdateInfo) -> Unit = {},
     val onOpenGitHub: () -> Unit = {},
     val onExportRuntimeLog: () -> Unit = {},

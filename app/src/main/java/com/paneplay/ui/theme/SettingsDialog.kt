@@ -65,7 +65,6 @@ import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.WebAsset
 import androidx.compose.material.icons.outlined.ZoomOutMap
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -1664,12 +1663,18 @@ private fun AboutSection(about: SettingsAboutArgs) {
         }
 
         AboutGroupCard("更新") {
+            val status = about.updateStatus
+            val hasUpdate = status is UpdateStatus.Available ||
+                status is UpdateStatus.Downloading ||
+                status is UpdateStatus.Ready
             AboutRow(
                 title = "检查更新",
-                value = if (updateFlash) "✓ ${updateStatusText(about.updateStatus)}" else updateStatusText(about.updateStatus),
-                onClick = about.onCheckUpdate,
+                value = if (updateFlash) "✓ ${updateStatusText(status)}" else updateStatusText(status),
+                onClick = if (hasUpdate) about.onShowUpdateSheet else about.onCheckUpdate,
                 trailing = { UpdateStatusTrailing(about) },
                 highlighted = updateFlash,
+                subtitleColor = if (status is UpdateStatus.Failed) MaterialTheme.colorScheme.error else null,
+                subtitleMaxLines = if (status is UpdateStatus.Failed) 2 else 1,
             )
             AboutRow(
                 title = "更新通道",
@@ -1837,6 +1842,8 @@ private fun AboutRow(
     onClick: (() -> Unit)? = null,
     trailing: @Composable () -> Unit = {},
     highlighted: Boolean = false,
+    subtitleColor: androidx.compose.ui.graphics.Color? = null,
+    subtitleMaxLines: Int = 1,
 ) {
     Column(
         Modifier.fillMaxWidth().then(
@@ -1866,8 +1873,8 @@ private fun AboutRow(
                     Text(
                         value,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        color = subtitleColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = subtitleMaxLines,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
                     )
@@ -1881,24 +1888,25 @@ private fun AboutRow(
 private fun updateStatusText(status: UpdateStatus): String = when (status) {
     UpdateStatus.Idle -> "点击检查新版本"
     UpdateStatus.Checking -> "正在检查…"
-    UpdateStatus.Downloading -> "正在下载更新…"
+    is UpdateStatus.Downloading -> {
+        val total = status.total
+        if (total > 0L) "正在下载更新… ${(status.downloaded * 100 / total).toInt()}%" else "正在下载更新…"
+    }
     is UpdateStatus.UpToDate -> "已是最新版本"
     is UpdateStatus.Available -> "发现新版本 ${status.info.tagName}"
-    is UpdateStatus.Failed -> "检查失败：${status.message}"
+    is UpdateStatus.Ready -> "更新已下载，点击安装"
+    // 失败文案固定为用户定稿的这句；真实的 Failed.message 只写日志，不露给用户。
+    is UpdateStatus.Failed -> "检查失败：无法连接更新服务器"
 }
 
 @Composable
 private fun UpdateStatusTrailing(about: SettingsAboutArgs) {
     when (val s = about.updateStatus) {
-        UpdateStatus.Checking, UpdateStatus.Downloading -> CircularProgressIndicator(
+        UpdateStatus.Checking, is UpdateStatus.Downloading -> CircularProgressIndicator(
             strokeWidth = 2.dp,
             modifier = Modifier.size(20.dp),
         )
-        is UpdateStatus.Available -> Button(
-            onClick = {
-                if (s.info.apkUrl != null) about.onDownloadAndInstall(s.info) else about.onCheckUpdate()
-            },
-        ) { Text("安装") }
+        is UpdateStatus.Available, is UpdateStatus.Ready -> SettingsRowChevron()
         is UpdateStatus.Failed -> TextButton(onClick = about.onCheckUpdate) { Text("重试") }
         else -> SettingsRowChevron()
     }

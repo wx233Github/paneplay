@@ -1715,9 +1715,20 @@ class MainActivity :
     private var updateChannel by mutableStateOf(UpdateChannel.STABLE)
     private var autoCheckUpdates by mutableStateOf(true)
 
-    /** 检查更新；[auto] 为启动静默检查（发现新版本用应用内 Toast 轻提示，不弹窗）。 */
+    /** 下载任务句柄：取消下载、切场景时用。 */
+    private var updateDownloadJob: kotlinx.coroutines.Job? = null
+
+    /** 本次会话内用户点过「稍后」：自动检查不再自动弹抽屉（进程退出即失效）。 */
+    private var updateDeferred by mutableStateOf(false)
+
+    /** 底部更新抽屉是否展开（发现新版本 / 下载中 / 下载完成）。 */
+    private var updateSheetOpen by mutableStateOf(false)
+
+    /** 检查更新；[auto] 为启动静默检查（发现新版本弹底部抽屉，失败静默不打扰）。 */
     private fun checkForUpdate(auto: Boolean) {
         if (updateStatus is UpdateStatus.Checking || updateStatus is UpdateStatus.Downloading) return
+        // 手动检查时清掉「稍后」的抑制：用户主动点，理应再次弹出。
+        if (!auto) updateDeferred = false
         updateStatus = UpdateStatus.Checking
         val startedAt = android.os.SystemClock.elapsedRealtime()
         lifecycleScope.launch {
@@ -1740,17 +1751,18 @@ class MainActivity :
                         remoteMs > 0L && installedMs > 0L -> remoteMs > installedMs
                         else -> UpdateChecker.compareVersions(BuildConfig.VERSION_NAME, info.versionName) < 0
                     }
-                    updateStatus = if (newer) UpdateStatus.Available(info) else UpdateStatus.UpToDate(info.tagName)
-                    if (auto && newer) {
-                        android.widget.Toast.makeText(
-                            this@MainActivity,
-                            "发现新版本 ${info.tagName}，可在 设置→关于 查看",
-                            android.widget.Toast.LENGTH_LONG,
-                        ).show()
+                    if (newer) {
+                        updateStatus = UpdateStatus.Available(info)
+                        // 手动检查一律弹；自动检查除非本会话点过「稍后」，也弹。
+                        updateSheetOpen = !auto || !updateDeferred
+                    } else {
+                        updateStatus = UpdateStatus.UpToDate(info.tagName)
                     }
                 }
             }.onFailure { error ->
-                updateStatus = UpdateStatus.Failed(error.message ?: "网络错误")
+                android.util.Log.w("PanePlayUpdate", "检查更新失败: ${error.message}")
+                // 自动检查失败静默：回到空闲（不能让转圈卡在 Checking），不弹任何东西；手动检查才置失败。
+                updateStatus = if (auto) UpdateStatus.Idle else UpdateStatus.Failed(error.message ?: "网络错误")
             }
         }
     }
@@ -1761,29 +1773,67 @@ class MainActivity :
         checkForUpdate(auto = true)
     }
 
-    /** 下载 APK 并拉起系统安装器（同签名才能覆盖升级）。 */
-    private fun downloadAndInstallUpdate(info: UpdateInfo) {
+    /** 开始下载（抽屉里点「立即更新」）。下载中可取消；取消回到「发现新版本」。 */
+    private fun startUpdateDownload(info: UpdateInfo) {
         val url = info.apkUrl
         if (url == null) {
             openExternalUrl(info.htmlUrl)
             return
         }
-        updateStatus = UpdateStatus.Downloading
-        lifecycleScope.launch {
-            val file = withContext(Dispatchers.IO) { UpdateInstaller.downloadToCache(this@MainActivity, url) }
-            if (file == null) {
-                updateStatus = UpdateStatus.Failed("下载失败，请检查网络")
-                return@launch
-            }
-            updateStatus = UpdateStatus.Idle
-            runCatching { UpdateInstaller.install(this@MainActivity, file) }.onFailure { error ->
-                android.widget.Toast.makeText(
-                    this@MainActivity,
-                    "无法拉起安装器：${error.message}",
-                    android.widget.Toast.LENGTH_LONG,
-                ).show()
+        updateDownloadJob?.cancel()
+        updateSheetOpen = true
+        updateStatus = UpdateStatus.Downloading(0L, info.apkSize)
+        updateDownloadJob = lifecycleScope.launch {
+            try {
+                val file = UpdateInstaller.downloadToCache(this@MainActivity, url) { done, total ->
+                    updateStatus = UpdateStatus.Downloading(done, if (total > 0L) total else info.apkSize)
+                }
+                if (file == null) {
+                    // 下载失败不属于「检查失败」，别复用失败副标题：回「发现新版本」，轻提示后可重试。
+                    updateStatus = UpdateStatus.Available(info)
+                    toastDownloadFailed()
+                } else {
+                    updateStatus = UpdateStatus.Ready(info, file, file.length().takeIf { it > 0L } ?: info.apkSize)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                updateStatus = UpdateStatus.Available(info)
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("PanePlayUpdate", "下载更新失败: ${e.message}")
+                updateStatus = UpdateStatus.Available(info)
+                toastDownloadFailed()
+            } finally {
+                updateDownloadJob = null
             }
         }
+    }
+
+    /** 取消下载（抽屉里点「取消下载」）：回「发现新版本」态，抽屉保留。 */
+    private fun cancelUpdateDownload() {
+        updateDownloadJob?.cancel()
+    }
+
+    /** 抽屉里点「完成」：拉起系统安装器，收起抽屉。 */
+    private fun installUpdateNow(file: java.io.File) {
+        updateSheetOpen = false
+        updateStatus = UpdateStatus.Idle
+        runCatching { UpdateInstaller.install(this, file) }.onFailure { error ->
+            android.widget.Toast.makeText(
+                this@MainActivity,
+                "无法拉起安装器：${error.message}",
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    /** 抽屉里点「稍后」：本次会话内不再自动弹（状态仍为发现新版本，行可再打开）。 */
+    private fun deferUpdate() {
+        updateDeferred = true
+        updateSheetOpen = false
+    }
+
+    private fun toastDownloadFailed() {
+        android.widget.Toast.makeText(this, "下载失败，请检查网络", android.widget.Toast.LENGTH_LONG).show()
     }
 
     private fun openExternalUrl(url: String) {
@@ -3823,6 +3873,21 @@ class MainActivity :
                         },
                     )
                 }
+                // 检查更新底部抽屉：宿主放在整棵 UI 的根部（不绑「关于页」），
+                // 这样冷启动自动检查发现新版本时，无论当前在哪一页都能弹出。
+                com.paneplay.ui.theme.UpdateCheckSheet(
+                    open = updateSheetOpen,
+                    status = updateStatus,
+                    channelLabel = updateChannel.label,
+                    onDismiss = {
+                        if (updateStatus is UpdateStatus.Available) deferUpdate() else updateSheetOpen = false
+                    },
+                    onLater = { deferUpdate() },
+                    onStartDownload = { info -> startUpdateDownload(info) },
+                    onCancelDownload = { cancelUpdateDownload() },
+                    onInstall = { file -> installUpdateNow(file) },
+                    onOpenGitHub = { openExternalUrl("https://github.com/wx233Github/paneplay") },
+                )
                 // 刷新率投票不能只靠 onResume：同 Activity 内「回项目库→打开会话」不会触发
                 // onResume，而日志开关是进应用后才打开的，于是真机日志里 display: 一行都没有
                 // （实测）。换页时补一次，保证日志开关打开后的下一次进页一定能看到结果。
@@ -4277,7 +4342,8 @@ class MainActivity :
                                                 },
                                                 updateStatus = updateStatus,
                                                 onCheckUpdate = { checkForUpdate(auto = false) },
-                                                onDownloadAndInstall = { info -> downloadAndInstallUpdate(info) },
+                                                onShowUpdateSheet = { updateSheetOpen = true },
+                                                onDownloadAndInstall = { info -> startUpdateDownload(info) },
                                                 onOpenGitHub = { openExternalUrl("https://github.com/wx233Github/paneplay") },
                                                 onExportRuntimeLog = ::exportRuntimeLog,
                                             ),

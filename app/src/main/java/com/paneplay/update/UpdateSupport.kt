@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
 import java.net.HttpURLConnection
@@ -28,6 +32,7 @@ data class UpdateInfo(
     val versionName: String,
     val notes: String,
     val apkUrl: String?,
+    val apkSize: Long,
     val prerelease: Boolean,
     val publishedAt: String,
     val htmlUrl: String,
@@ -97,12 +102,14 @@ object UpdateChecker {
                 val tag = o.optString("tag_name")
                 // 不按语义 tag 过滤：本项目发布都是 CI 的 `ci-*`，靠发布时间判新旧（见调用方）。
                 var apk: String? = null
+                var apkSize = 0L
                 val assets = o.optJSONArray("assets")
                 if (assets != null) {
                     for (j in 0 until assets.length()) {
                         val a = assets.getJSONObject(j)
                         if (a.optString("name").endsWith(".apk", ignoreCase = true)) {
                             apk = a.optString("browser_download_url")
+                            apkSize = a.optLong("size")
                             break
                         }
                     }
@@ -112,6 +119,7 @@ object UpdateChecker {
                     versionName = tag,
                     notes = o.optString("body"),
                     apkUrl = apk,
+                    apkSize = apkSize,
                     prerelease = pre,
                     publishedAt = o.optString("published_at"),
                     htmlUrl = o.optString("html_url"),
@@ -128,7 +136,18 @@ object UpdateChecker {
 object UpdateInstaller {
     private const val APK_NAME = "paneplay-update.apk"
 
-    fun downloadToCache(context: Context, url: String): File? = runCatching {
+    /**
+     * 下载 APK 到缓存，边下边回报进度（[onProgress] 的 total 取响应 Content-Length，
+     * 拿不到时为 0，由调用方回退到 `UpdateInfo.apkSize`）。
+     *
+     * 协程取消时抛 [kotlinx.coroutines.CancellationException] 并删掉写了一半的文件，
+     * 调用方据此回到「发现新版本」态（不能把取消当失败处理）。
+     */
+    suspend fun downloadToCache(
+        context: Context,
+        url: String,
+        onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> },
+    ): File? = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val out = File(dir, APK_NAME)
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -139,13 +158,33 @@ object UpdateInstaller {
             setRequestProperty("Accept", "application/octet-stream")
         }
         try {
-            if (conn.responseCode !in 200..299) return null
-            conn.inputStream.use { input -> out.outputStream().use { output -> input.copyTo(output) } }
+            if (conn.responseCode !in 200..299) return@withContext null
+            val total = conn.contentLengthLong.takeIf { it > 0L } ?: 0L
+            var downloaded = 0L
+            conn.inputStream.use { input ->
+                out.outputStream().use { output ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        output.write(buf, 0, n)
+                        downloaded += n
+                        onProgress(downloaded, total)
+                    }
+                }
+            }
             if (out.length() <= 0L) null else out
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            out.delete()
+            throw e
+        } catch (e: Exception) {
+            out.delete()
+            null
         } finally {
             conn.disconnect()
         }
-    }.getOrNull()
+    }
 
     /** 用系统安装器打开 APK；首次需用户在系统里允许「安装未知应用」。 */
     fun install(context: Context, apk: File) {

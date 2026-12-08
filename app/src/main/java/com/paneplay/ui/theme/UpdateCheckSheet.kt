@@ -1,0 +1,237 @@
+package com.paneplay.ui.theme
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.paneplay.update.UpdateInfo
+import java.io.File
+import java.util.Locale
+
+/**
+ * 「检查更新」底部抽屉（方案 C）。
+ *
+ * 宿主放在整棵 UI 的根部（`MainActivity.setContent` 里 `PanePlayTheme` 作用域内），不绑「设置→关于」，
+ * 这样冷启动自动检查发现新版本时，无论当前在哪一页都能弹出。可见性由 `updateSheetOpen` 决定；
+ * 只服务三种状态：发现新版本 / 下载中 / 下载完成。失败态走「关于页」行内极简副标题，不弹抽屉。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UpdateCheckSheet(
+    open: Boolean,
+    status: UpdateStatus,
+    channelLabel: String,
+    onDismiss: () -> Unit,
+    onLater: () -> Unit,
+    onStartDownload: (UpdateInfo) -> Unit,
+    onCancelDownload: () -> Unit,
+    onInstall: (File) -> Unit,
+    onOpenGitHub: () -> Unit,
+) {
+    if (!open) return
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        when (status) {
+            is UpdateStatus.Available -> AvailableContent(
+                info = status.info,
+                channelLabel = channelLabel,
+                onLater = onLater,
+                onStartDownload = onStartDownload,
+                onOpenGitHub = onOpenGitHub,
+            )
+            is UpdateStatus.Downloading -> DownloadingContent(status, onCancelDownload)
+            is UpdateStatus.Ready -> ReadyContent(status, channelLabel, onInstall)
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun AvailableContent(
+    info: UpdateInfo,
+    channelLabel: String,
+    onLater: () -> Unit,
+    onStartDownload: (UpdateInfo) -> Unit,
+    onOpenGitHub: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 28.dp)) {
+        SheetTitle(Icons.Filled.NewReleases, "发现新版本", "来自 GitHub Releases · $channelLabel")
+        Spacer(Modifier.height(16.dp))
+        VersionRow(com.paneplay.BuildConfig.VERSION_NAME, info.tagName)
+        Spacer(Modifier.height(12.dp))
+        SizeLine(info.apkSize)
+        Spacer(Modifier.height(16.dp))
+        NotesCard(info.notes)
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = onLater, modifier = Modifier.weight(1f)) { Text("稍后") }
+            Button(onClick = { onStartDownload(info) }, modifier = Modifier.weight(1f)) { Text("立即更新") }
+        }
+        TextButton(onClick = onOpenGitHub, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("在 GitHub 查看")
+        }
+    }
+}
+
+@Composable
+private fun DownloadingContent(status: UpdateStatus.Downloading, onCancelDownload: () -> Unit) {
+    val total = status.total
+    val fraction = if (total > 0L) (status.downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 28.dp)) {
+        SheetTitle(Icons.Filled.Download, "正在下载更新", "请保持前台运行，下载中可取消")
+        Spacer(Modifier.height(18.dp))
+        if (total > 0L) {
+            LinearProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+            )
+        } else {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (total > 0L) {
+                    "已下载 ${formatMb(status.downloaded)} / ${formatMb(total)}"
+                } else {
+                    "已下载 ${formatMb(status.downloaded)}"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.weight(1f))
+            if (total > 0L) {
+                Text(
+                    "${(fraction * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        OutlinedButton(onClick = onCancelDownload, modifier = Modifier.fillMaxWidth()) { Text("取消下载") }
+    }
+}
+
+@Composable
+private fun ReadyContent(status: UpdateStatus.Ready, channelLabel: String, onInstall: (File) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 28.dp)) {
+        SheetTitle(Icons.Filled.CheckCircle, "下载完成", "来自 GitHub Releases · $channelLabel")
+        Spacer(Modifier.height(16.dp))
+        VersionRow(com.paneplay.BuildConfig.VERSION_NAME, status.info.tagName)
+        Spacer(Modifier.height(12.dp))
+        SizeLine(status.sizeBytes)
+        Spacer(Modifier.height(16.dp))
+        NotesCard(status.info.notes)
+        Spacer(Modifier.height(14.dp))
+        Text(
+            "✓ 已下载完成，等待系统安装",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = { onInstall(status.file) }, modifier = Modifier.fillMaxWidth()) { Text("完成") }
+    }
+}
+
+@Composable
+private fun SheetTitle(icon: ImageVector, title: String, subtitle: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VersionRow(currentLabel: String, newLabel: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        VersionChip("当前 $currentLabel", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        VersionChip("新 $newLabel", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+}
+
+@Composable
+private fun VersionChip(text: String, container: androidx.compose.ui.graphics.Color, content: androidx.compose.ui.graphics.Color) {
+    Surface(shape = RoundedCornerShape(8.dp), color = container) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            color = content,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+    }
+}
+
+@Composable
+private fun SizeLine(bytes: Long) {
+    Text(
+        "安装包大小 ${formatMb(bytes)}",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun NotesCard(notes: String) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            notes.ifBlank { "暂无更新说明" },
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(14.dp),
+            maxLines = 6,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun formatMb(bytes: Long): String {
+    if (bytes <= 0L) return "—"
+    return String.format(Locale.US, "%.1f MB", bytes / 1024.0 / 1024.0)
+}
