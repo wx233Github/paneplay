@@ -796,7 +796,7 @@ private fun LibrarySection(
     // 未获「所有文件访问」时，组内末条多一个入口：系统对此权限无运行时弹窗，只能送用户去系统设置。
     val showAllFiles = !allFilesAccess
     val count = if (showAllFiles) 3 else 2
-    AppearanceGroupCard(AppearanceGroup("扫描来源", "媒体库显示哪些目录", segments = count), firstInPage = true) {
+    AppearanceGroupCard(AppearanceGroup("扫描来源", "", segments = count), firstInPage = true) {
         SettingsSegment(index = 0, count = count) {
             SettingsLinkRow(Icons.Outlined.FolderOpen, "显示范围", "只显示指定目录里的视频", onOpenScope)
         }
@@ -825,7 +825,7 @@ private fun PlaybackSection(
     /** 打开系统设置的本应用通知页。不可给默认值：漏传必须编译失败 */
     onOpenNotificationSettings: () -> Unit,
 ) {
-    AppearanceGroupCard(AppearanceGroup("解码与续播", "解码方式、继续播放与屏幕方向", segments = 3), firstInPage = true) {
+    AppearanceGroupCard(AppearanceGroup("解码与续播", "", segments = 3), firstInPage = true) {
         SettingsSegment(index = 0, count = 3) {
             // 选择行（统一语法）：副标题是当前值，右件 ›，点开浮层菜单用单选圈
             SettingsPickerRow(
@@ -844,7 +844,7 @@ private fun PlaybackSection(
             SettingsSwitchRow(Icons.Outlined.ScreenRotation, "记住旋转方向", "开启后记住你手动选的屏幕方向", rememberOrientation, onRememberOrientationChange)
         }
     }
-    AppearanceGroupCard(AppearanceGroup("通知与自动播放", "后台通知与起播行为", segments = 2)) {
+    AppearanceGroupCard(AppearanceGroup("通知与自动播放", "", segments = 2)) {
         SettingsSegment(index = 0, count = 2) {
             // 与同组另几行同一套骨架：图标 + 标题 + 副标题（这里是当前状态）+ 行尾动作。
             // 行内控件不随值出现/消失（docs/rules-ui.md）：不可用只能用 `enabled = false` 表达，
@@ -1025,7 +1025,7 @@ private fun AppearanceSection(
         )
     }
 
-    AppearanceGroupCard(AppearanceGroup("色彩风格", "整套配色的生成算法，动态取色时也生效", segments = 1)) {
+    AppearanceGroupCard(AppearanceGroup("色彩风格", "", segments = 1)) {
         SettingsSegment(index = 0, count = 1) {
             // 横排可滚动胶囊（照参考实现 FolkPatch 的 ColorStylePicker）：9 种全放、一眼扫完。
             // 为什么不用纵向列表：9 项会把设置页撑得很长，而每项只需两字标签即可自明。
@@ -1039,7 +1039,7 @@ private fun AppearanceSection(
         }
     }
 
-    AppearanceGroupCard(AppearanceGroup("色彩空间", "Material 色彩规范版本", segments = 1)) {
+    AppearanceGroupCard(AppearanceGroup("色彩空间", "", segments = 1)) {
         SettingsSegment(index = 0, count = 1) {
             // 两格并排分段（照参考实现 FolkPatch 的 ColorStandardSelector）。
             // 只两项且不需要副标题，用均分块式即可；走 ChoiceBlockGroup 复用统一几何。
@@ -1069,7 +1069,7 @@ private fun AppearanceSection(
     val interfaceSegmentCount = 3 + overrideRows + topBarRows
     var interfaceIndex = 0
     AppearanceGroupCard(
-        AppearanceGroup("界面", "玻璃质感、按位置覆盖、内容编辑", segments = interfaceSegmentCount),
+        AppearanceGroup("界面", "", segments = interfaceSegmentCount),
     ) {
         SettingsSegment(index = interfaceIndex++, count = interfaceSegmentCount) {
             SettingsPickerRow(
@@ -1160,7 +1160,7 @@ private fun AppearanceSection(
     // ── 菜单动效（用户 2026-10-21 要求做成 App 内可选项）─────────────────────────
     // 原型稿（mockups/menu-expand-effects.html，已删）里 ⑤~⑧ 四种效果 × 640/920 两档；
     // 退场时长按 3A 取展开的 60%（展开很慢时收回不能一样慢）。
-    AppearanceGroupCard(AppearanceGroup("菜单动效", "下拉菜单展开的效果与时长", segments = 1)) {
+    AppearanceGroupCard(AppearanceGroup("菜单动效", "", segments = 1)) {
         SettingsSegment(index = 0, count = 1) {
             SettingsPickerRow(
                 icon = Icons.Outlined.Animation,
@@ -1207,11 +1207,14 @@ private fun AppearanceGroupCard(
     Column(Modifier.fillMaxWidth().padding(top = if (firstInPage) 0.dp else AppearanceGroupGap)) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, bottom = 6.dp)) {
             Text(group.title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                group.subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // 副标题默认不显示：多数分组标题已能自明，只有少数几组需要一句说明才填（填了才渲染）。
+            if (group.subtitle.isNotBlank()) {
+                Text(
+                    group.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
     }
@@ -1325,14 +1328,14 @@ private fun GesturesSection(
         SettingsSwitchItem(Icons.Outlined.ZoomOutMap, "双指缩放", "两根手指放大/缩小画面；放大后双击复位、其余手势暂停", gestures.pinchZoomEnabled) { onChange(gestures.copy(pinchZoomEnabled = it)) },
         SettingsSwitchItem(Icons.Outlined.DoubleArrow, "双击进退", "双击屏幕左/右边缘后退/前进", gestures.doubleTapSeekEnabled) { onChange(gestures.copy(doubleTapSeekEnabled = it)) },
     )
-    AppearanceGroupCard(AppearanceGroup("手势开关", "播放页的触摸手势", segments = switches.size), firstInPage = true) {
+    AppearanceGroupCard(AppearanceGroup("手势开关", "", segments = switches.size), firstInPage = true) {
         switches.forEachIndexed { index, item ->
             SettingsSegment(index = index, count = switches.size) {
                 SettingsSwitchRow(item.icon, item.title, item.hint, item.checked, item.onChange)
             }
         }
     }
-    AppearanceGroupCard(AppearanceGroup("双击操作", "双击的间隔与播放/暂停", segments = 2)) {
+    AppearanceGroupCard(AppearanceGroup("双击操作", "", segments = 2)) {
         SettingsSegment(index = 0, count = 2) {
             SettingLabel("双击时间间隔")
             // 6 档在窄屏放不下：横向滚动兜底。横向滚动里 **不能均分**（无限宽约束下 weight 恒为 0）。
