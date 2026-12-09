@@ -188,18 +188,18 @@ private val NeutralSeedColor = androidx.compose.ui.graphics.Color(0xFF6E6E6E)
  * 保证卡片/分段底色仍是干净的灰白层次，不出现青绿色偏。
  */
 private val NeutralPureWhiteScheme = lightColorScheme(
-    primary = Color(0xFF5F6368),
+    primary = Color(0xFF2F2F2F),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE8EAED),
-    onPrimaryContainer = Color(0xFF1F1F1F),
-    secondary = Color(0xFF5F6368),
+    primaryContainer = Color(0xFFE6E6E6),
+    onPrimaryContainer = Color(0xFF1A1A1A),
+    secondary = Color(0xFF4A4A4A),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE8EAED),
-    onSecondaryContainer = Color(0xFF1F1F1F),
-    tertiary = Color(0xFF5F6368),
+    secondaryContainer = Color(0xFFE6E6E6),
+    onSecondaryContainer = Color(0xFF1A1A1A),
+    tertiary = Color(0xFF4A4A4A),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFE8EAED),
-    onTertiaryContainer = Color(0xFF1F1F1F),
+    tertiaryContainer = Color(0xFFE6E6E6),
+    onTertiaryContainer = Color(0xFF1A1A1A),
     background = Color.White,
     onBackground = Color(0xFF1F1F1F),
     surface = Color.White,
@@ -216,12 +216,15 @@ private val NeutralPureWhiteScheme = lightColorScheme(
     inverseSurface = Color(0xFF303030),
     inverseOnSurface = Color(0xFFF5F5F5),
     inversePrimary = Color(0xFFC7C7C7),
-    surfaceTint = Color(0xFF5F6368),
+    surfaceTint = Color(0xFF2F2F2F),
     outline = Color(0xFFE0E0E0),
     outlineVariant = Color(0xFFECECEC),
     error = Color(0xFFB3261E),
     onError = Color.White,
 )
+
+/** 当前配色是否为「主色调 + 莫奈都关」的纯白档（用结构相等判断；纯白档不会叠主色调染色）。 */
+internal fun isNeutralPureWhiteScheme(scheme: ColorScheme): Boolean = scheme == NeutralPureWhiteScheme
 
 @Composable
 fun PanePlayTheme(

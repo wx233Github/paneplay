@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1613,12 +1612,19 @@ private fun DiagnosticRow(label: String, trailing: @Composable () -> Unit) {
  * 关于页顶部柔光背景（照 mockups/about-glow-2.html 的 B 方案）：
  * `primaryContainer` 与 `tertiaryContainer` 两团径向柔光一左一右**反向漂移**
  * （12s / 18s 往返），半径各自 ±8% 呼吸，交界处叠出更柔的过渡。
- * 纯装饰、不吃点击事件；只在顶部这块 330dp 高度内可见。
+ * 纯装饰、不吃点击事件；铺在顶部「图标 + 标题 + 按钮」这块内容区的底层（高度随内容）。
+ * 纯白档（[isNeutralPureWhiteScheme]）没有可用的容器强调色，改用中性灰雾，否则浅色柔光
+ * 画在白底上等于看不见（2026-12-09 用户报「关于页柔光看不到」）。
  */
 @Composable
 private fun AboutGlowBackdrop(modifier: Modifier = Modifier) {
-    val glowPrimary = MaterialTheme.colorScheme.primaryContainer
-    val glowTertiary = MaterialTheme.colorScheme.tertiaryContainer
+    val scheme = MaterialTheme.colorScheme
+    val neutral = isNeutralPureWhiteScheme(scheme)
+    val glowPrimary = if (neutral) scheme.primary else scheme.primaryContainer
+    val glowTertiary = if (neutral) scheme.primary else scheme.tertiaryContainer
+    // 纯白档用低透明度灰雾；其余档沿用容器色的高透明度柔光。
+    val alphaPrimary = if (neutral) 0.12f else 0.88f
+    val alphaTertiary = if (neutral) 0.09f else 0.72f
     val transition = rememberInfiniteTransition(label = "aboutGlow")
     val drift by transition.animateFloat(
         initialValue = 0f,
@@ -1651,8 +1657,8 @@ private fun AboutGlowBackdrop(modifier: Modifier = Modifier) {
             )
             drawCircle(brush = brush, radius = radius, center = Offset(cx, cy))
         }
-        blob(w * (0.32f + drift * 0.20f), h * 0.14f, w * 0.52f * breathe, glowPrimary, 0.88f)
-        blob(w * (0.74f - breathePhase * 0.18f), h * 0.24f, w * 0.44f / breathe, glowTertiary, 0.72f)
+        blob(w * (0.32f + drift * 0.20f), h * 0.14f, w * 0.52f * breathe, glowPrimary, alphaPrimary)
+        blob(w * (0.74f - breathePhase * 0.18f), h * 0.24f, w * 0.44f / breathe, glowTertiary, alphaTertiary)
     }
 }
 
@@ -1684,8 +1690,9 @@ private fun AboutSection(about: SettingsAboutArgs) {
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 顶部柔光 + 图标/标题/副标题/按钮整块，柔光铺在这块 330dp 区域的底层。
-        Box(Modifier.fillMaxWidth().heightIn(min = 280.dp)) {
+        // 顶部柔光 + 图标/标题/副标题/按钮整块，柔光铺在这块内容区的底层。
+        // 高度随内容（原先写死 heightIn(min = 280.dp)，内容只有约 200dp，多出一片空白）。
+        Box(Modifier.fillMaxWidth()) {
             AboutGlowBackdrop(Modifier.matchParentSize())
             Column(
                 Modifier.fillMaxWidth(),

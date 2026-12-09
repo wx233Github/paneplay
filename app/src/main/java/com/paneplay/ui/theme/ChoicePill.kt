@@ -1,7 +1,10 @@
 package com.paneplay.ui.theme
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -14,10 +17,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -235,9 +240,11 @@ class ChoiceBlockGroupScope internal constructor(
          */
         enabled: Boolean = true,
     ) {
-        // 波纹铺满**整个分段块**（2026-12-09 用户定：「设置页也要整槽波纹，像 html 那样」）。
-        // 之前方案 A 把波纹裁进内层文字胶囊，观感比对比面板窄；现在外层整块挂默认 indication，
-        // 波纹被 `.clip(shapes.medium)` 裁在这块矩形里，即整槽。
+        // 采用方案 A（2026-12-09 用户二次拍板）：点击区仍是**整块**（整块可点），
+        // 但波纹只画在**内层文字胶囊**里，和 mockups/ripple-align-options.html 的 A 对照一致。
+        // 做法：外层挂 indication = null 只负责接收点击并共享 interactionSource；
+        // 内层 Row 用 `indication(interactionSource, LocalIndication.current)` 在胶囊形状内绘制波纹。
+        val interactionSource = remember { MutableInteractionSource() }
         Box(
             (if (distribute) with(row) { Modifier.weight(weightFraction.coerceAtLeast(0.0001f)) } else Modifier)
                 // alpha 放最外层：连底片一起压暗（只压文字会像"可选但没选中"）
@@ -253,6 +260,8 @@ class ChoiceBlockGroupScope internal constructor(
                     else Color.Transparent,
                 )
                 .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
                     enabled = enabled,
                     onClick = onClick,
                 )
@@ -262,6 +271,9 @@ class ChoiceBlockGroupScope internal constructor(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
+                    // 内层文字胶囊：先裁成胶囊，再在胶囊内绘制波纹（方案 A 的关键）
+                    .clip(CircleShape)
+                    .indication(interactionSource, LocalIndication.current)
                     .padding(horizontal = 4.dp, vertical = 2.dp)
                     .alpha(if (distribute) weightFraction.coerceIn(0f, 1f) else 1f),
             ) {

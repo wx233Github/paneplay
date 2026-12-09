@@ -645,6 +645,9 @@ private fun PaletteChip(
     Box(
         Modifier
             .size(44.dp)
+            // 波纹随 44dp 点击区裁成圆角方块（2026-12-09 用户报「色板涟漪是方的」：
+            // 此前只有在 32dp 色块上 clip，点击区本身没裁，波纹铺成方形）。
+            .clip(RoundedCornerShape(12.dp))
             // 移除改成长按：原来压在色块右上角的 × 只有 24dp、又和「选中」抢点击区，
             // 读屏播报「从色板删除」却常常落成「选中该色」。
             .combinedClickable(
