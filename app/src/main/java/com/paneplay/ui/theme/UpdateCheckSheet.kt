@@ -31,10 +31,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -262,6 +267,19 @@ private fun SizeLine(bytes: Long) {
 
 @Composable
 private fun NotesCard(notes: String, modifier: Modifier = Modifier) {
+    // 备注单独一条滚动状态；下面的 nestedScroll 把滚动到边界后剩余的拖动全部吃掉，
+    // 避免「在备注框里上下滑」把手势冒泡给抽屉、带着整个抽屉一起拖。
+    val notesScroll = rememberScrollState()
+    val blockSheetDrag = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset =
+                if (source == NestedScrollSource.Drag) Offset(0f, available.y) else Offset.Zero
+        }
+    }
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -270,7 +288,10 @@ private fun NotesCard(notes: String, modifier: Modifier = Modifier) {
         Text(
             notes.ifBlank { "暂无更新说明" },
             style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.verticalScroll(rememberScrollState()).padding(14.dp),
+            modifier = Modifier
+                .nestedScroll(blockSheetDrag)
+                .verticalScroll(notesScroll)
+                .padding(14.dp),
         )
     }
 }

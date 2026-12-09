@@ -515,11 +515,13 @@ private fun SettingsLayer(
                         .padding(insets),
                     horizontalArrangement = Arrangement.Center,
                 ) {
+                    val subpageScrollState = rememberScrollState()
                     Column(
                         Modifier
                             .fillMaxHeight()
                             .width((LocalConfiguration.current.screenWidthDp - 24).dp.coerceAtMost(640.dp))
-                            .verticalScroll(rememberScrollState())
+                            .then(com.paneplay.diagnostics.rememberScrollProbe(title, subpageScrollState))
+                            .verticalScroll(subpageScrollState)
                             // 顶部让位放在**滚动内容里**（首段 Spacer）：静止时让开带子、滚动后内容钻到带子下面，
                             // 采样层才采得到东西。底部让位同理不占布局位，避免滚到底被悬浮胶囊压住。
                             .padding(bottom = contentBottomInset),
@@ -1826,7 +1828,7 @@ private fun AboutSection(about: SettingsAboutArgs) {
             )
             AboutRow(
                 title = "启动时自动检查",
-                value = "冷启动时静默检查一次（限频 24 小时）",
+                value = "冷启动时静默检查一次",
                 dividerAbove = true,
                 trailing = {
                     PanePlaySwitch(checked = about.autoCheckUpdates, onCheckedChange = about.onAutoCheckUpdatesChange)
