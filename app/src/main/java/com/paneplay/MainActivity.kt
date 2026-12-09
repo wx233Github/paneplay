@@ -4493,8 +4493,8 @@ class MainActivity :
                     )
                 }
                 // 刷新率策略：播放页把窗口钉到最高刷新，绕开视频表面的帧率匹配（面板滑动更顺）。
-                androidx.compose.runtime.LaunchedEffect(appDestination) {
-                    applyHighRefreshRate(appDestination == AppDestination.PLAYER)
+                androidx.compose.runtime.LaunchedEffect(appDestination, settingsOpen) {
+                    applyHighRefreshRate(appDestination == AppDestination.PLAYER || settingsOpen)
                 }
                 // 单视频播放页：盖在常驻首页之上（与工作区同级；两者目的地互斥，不会同时组合）
                 val playerTransitionState = androidx.compose.runtime.remember {
