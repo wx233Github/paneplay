@@ -33,11 +33,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -267,25 +268,25 @@ fun ToneEditor(
             Spacer(Modifier.height(6.dp))
         }
 
-        // 页脚固定（不随内容滚动）：两个 TextButton 同高、同字重、同圆角、各占半宽、都不填充，
-        // 只有文字颜色不同 —— 取消是次级色，完成是强调色。写法照设置页既有的 confirm/dismiss 槽位。
+        // 页脚固定（不随内容滚动）：同高、同圆角、各占半宽 —— 取消用轻背景色（FilledTonal），
+        // 完成用强调色（Button），与更新抽屉的「稍后 / 立即更新」同一套层级（用户 2026-12-10 指定）。
         Row(
             Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TextButton(
+            FilledTonalButton(
                 onClick = { state.cancel() },
                 shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.weight(1f).height(44.dp),
             ) {
-                Text("取消", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("取消")
             }
-            TextButton(
+            Button(
                 onClick = { state.finish() },
                 shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.weight(1f).height(44.dp),
             ) {
-                Text("完成", color = MaterialTheme.colorScheme.primary)
+                Text("完成")
             }
         }
     }
