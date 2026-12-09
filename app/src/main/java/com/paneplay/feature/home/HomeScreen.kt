@@ -687,11 +687,13 @@ fun HomeScreen(
                     // 两者相邻就是用户说的「顶栏上下两条分割线」的**上线**（实测 Δ−16.8，y≈152）。
                     // 改成整窗画之后玻璃一直铺到屏幕顶，上线消失；顺带把设置栈从「内容盒」放回整窗，
                     // 二级页返回的滑入尺度才是整屏（用户 2026-11-15 报「像应用内的返回动画」）。
-                    // 底边仍在这里让：那是停靠底栏/手势条的位置，页面内容不该钻到它下面。
+                    // 底边 2026-12-09 起**不再在这里让**：二级页返回的圆角裁剪取自前景页自身边界，
+                    // 内容区停在导航条上方时圆角就切在小白条之上（用户 2026-12-08 报「返回的圆角
+                    // 没有包含小白条区域」）。改为各页自己让：三个 tab 见下方页内 `Column` 的
+                    // `padding`，设置页见 `SettingsLayer` 的 `contentWindowInsets`。
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .padding(bottom = insets.calculateBottomPadding())
                             // C1 仪器化：switchMs 的终点 = 新目的地的内容第一次参与布局。
                             // 这层 Box 在目的地变化（pager 换页、内容重组）后的第一次布局回调
                             // 就是终点；按目的地去重，一次切换只打一行，与 `glass:backdrop-created` 可配对。
@@ -816,6 +818,9 @@ fun HomeScreen(
                                     Modifier.fillMaxSize(),
                                     color = MaterialTheme.colorScheme.background,
                                 ) {
+                                    // 这层 Surface 现在铺到窗口底（外层不再让导航条，见上方 Box 注释），
+                                    // 导航条让位交给设置页自己（`SettingsLayer` 的 `contentWindowInsets`）：
+                                    // 背景连小白条一起铺满，二级页返回的圆角才包住它。
                                     settingsContent(snackbarHostState)
                                 }
 
@@ -829,7 +834,10 @@ fun HomeScreen(
                                     // 必须画在**页面包装层**：一处覆盖三个 tab，别让每页各写一遍。
                                     Column(
                                         Modifier.fillMaxSize()
-                                            .background(MaterialTheme.colorScheme.background),
+                                            .background(MaterialTheme.colorScheme.background)
+                                            // 导航条让位（原在外层 Box 统一让，见那里的注释）：
+                                            // 底色先铺满整页，再让内容 —— 小白条那一条仍是页面底色。
+                                            .padding(bottom = insets.calculateBottomPadding()),
                                     ) {
                                         // 页头带子要盖到屏幕顶（玻璃通栏），状态栏那一截高度只有这里拿得到
                                         val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()

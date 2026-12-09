@@ -58,6 +58,11 @@ data class SettingsAppearanceArgs(
     val onToneSeedChange: (ToneSeed) -> Unit,
     val customSeed: Int?,
     val onCustomSeedChange: (Int?) -> Unit,
+    /**
+     * 拖动中的即时预览：**只改内存态、不落盘**（落盘由 [onCustomSeedChange] 在停手后调）。
+     * 缺省与落盘同路径（预览也落盘），生产调用点显式传「只改内存」的那个。
+     */
+    val onCustomSeedPreview: (Int) -> Unit = onCustomSeedChange,
     val tonePalette: List<Int>,
     val onTonePaletteChange: (List<Int>) -> Unit,
     val dynamicColor: Boolean,
@@ -65,9 +70,6 @@ data class SettingsAppearanceArgs(
     /** 「主色调」总开关（缺省 true 以不打断既有出图/预览调用点；生产调用点显式传真实值）。 */
     val mainTone: Boolean = true,
     val onMainToneChange: (Boolean) -> Unit = {},
-    /** 「着色强度」0..1（主色调混入背景的比例系数，默认 1）。 */
-    val toneStrength: Float = 1f,
-    val onToneStrengthChange: (Float) -> Unit = {},
     val colorStyle: ColorStyle,
     val onColorStyleChange: (ColorStyle) -> Unit,
     val colorSpecVersion: ColorSpecVersion,

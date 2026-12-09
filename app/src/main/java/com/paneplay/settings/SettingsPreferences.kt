@@ -70,12 +70,6 @@ internal class SettingsPreferences(
     fun setMainTone(enabled: Boolean) =
         prefs.edit().putBoolean(K_MAIN_TONE, enabled).apply()
 
-    /** 「着色强度」0..1：主色调混入背景/表面的比例系数（默认 1 = 最强）。 */
-    fun toneStrength(): Float = prefs.getFloat(K_TONE_STRENGTH, 1f)
-
-    fun setToneStrength(value: Float) =
-        prefs.edit().putFloat(K_TONE_STRENGTH, value.coerceIn(0f, 1f)).apply()
-
     // ---- 外观：色调（种子 / 自定义色 / 自定义调色板，三者共一套语义） ----
 
     fun toneSeed(): ToneSeed = ToneSeed.fromStoredValue(prefs.getString(K_TONE_SEED, null))
@@ -164,7 +158,6 @@ internal class SettingsPreferences(
         const val K_TONE_SEED = "tone_seed"
         const val K_TONE_CUSTOM = "tone_custom"
         const val K_TONE_PALETTE = "tone_palette"
-        const val K_TONE_STRENGTH = "tone_strength"
         const val K_DYNAMIC_COLOR = "dynamic_color"
         const val K_MAIN_TONE = "main_tone"
         const val K_COLOR_STYLE = "color_style"

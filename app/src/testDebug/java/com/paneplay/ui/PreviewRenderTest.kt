@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,7 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -31,8 +32,11 @@ import com.paneplay.feature.compare.ToolbarConfig
 import com.paneplay.feature.compare.WorkspaceToolbar
 import com.paneplay.feature.compare.testControls
 import com.paneplay.ui.theme.PanePlayTheme
-import com.paneplay.ui.theme.ToneSection
+import com.paneplay.ui.theme.ToneEditor
 import com.paneplay.ui.theme.ToneSeed
+import com.paneplay.ui.theme.customSeedColor
+import com.paneplay.ui.theme.primaryColor
+import com.paneplay.ui.theme.rememberToneEditorState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -139,40 +143,50 @@ class PreviewRenderTest {
     }
 
     /**
-     * 「色调」段的三个形态：收起（默认）/ 展开（无自定义色）/ 展开（有自定义色与色板）。
+     * 「色调」编辑器的三个形态：网格页（空色板）/ 网格页（有色板）/ 滑块页。
      *
-     * 为什么要单独出图：展开区的三个滑杆轨道颜色由**当前色相**生成（`ToneSlider` 的渐变），
-     * 滑杆、实时预览色块、色板条目挤在一屏里的对齐关系纯逻辑测不出；
-     * 而色板条目上的删除钮压 44dp 圆，窄屏下会不会盖住圆是看图才知道的。
-     * 切换靠 `expanded`/`palette` 两个状态，不重复 `setContent`（Compose 限制）。
+     * 为什么要单独出图：滑杆轨道颜色由**当前色相**生成（`ToneSlider` 的渐变）、矩阵准星压在
+     * 60 格色面上、页脚两键同高同宽、色值框与预览块对齐——这些挤在一屏里的关系纯逻辑测不出。
+     * 切换靠 `palette` 状态与页签点击，不重复 `setContent`（Compose 限制）。
      */
     @Test
     fun toneSection() {
         var palette by mutableStateOf(emptyList<Int>())
         composeRule.setContent {
+            val fixedTone = ToneSeed.PURPLE.primaryColor(dark = false)
+            val state = rememberToneEditorState(
+                entryCustomSeed = null,
+                entryColor = customSeedColor(null),
+                fixedToneColor = fixedTone,
+                onPreview = {},
+                onCommit = {},
+                onDismiss = {},
+            )
             PanePlayTheme(toneSeed = ToneSeed.PURPLE) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
-                    ToneSection(
-                        toneSeed = ToneSeed.PURPLE,
-                        onToneSeedChange = {},
-                        customSeed = null,
-                        onCustomSeedChange = {},
-                        tonePalette = palette,
-                        onTonePaletteChange = { palette = it },
-                        isDark = false,
-                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(28.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        ToneEditor(
+                            state = state,
+                            tonePalette = palette,
+                            onTonePaletteChange = { palette = it },
+                        )
+                    }
                 }
             }
         }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/roborazzi/tone-collapsed.png")
-        // 展开态只能靠点那一行（`expanded` 是 ToneSection 内部状态，外部改不了）
-        composeRule.onNodeWithContentDescription("自定义色调").performClick()
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/roborazzi/tone-expanded-empty.png")
+        composeRule.onRoot().captureRoboImage("build/roborazzi/tone-grid-empty.png")
         palette = listOf(0x2E7D32, 0xC2185B, 0x0277BD)
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/roborazzi/tone-expanded-with-palette.png")
+        composeRule.onRoot().captureRoboImage("build/roborazzi/tone-grid-with-palette.png")
+        // 第二页：三条 HSV 滑杆（页签是 ToneSection 内部状态，外部改不了）
+        composeRule.onNodeWithText("滑块取色").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/roborazzi/tone-sliders.png")
     }
 
     @Test

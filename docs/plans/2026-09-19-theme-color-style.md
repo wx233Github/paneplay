@@ -98,7 +98,7 @@
 |---|---|
 | `ui/theme/ToneSeed.kt` | `ToneSeed` 枚举（8 色 + 标签 + `fromStoredValue`）、`colorSchemeFor(seed, themeMode, systemDark)` 唯一取色点、`primaryColorFor` |
 | `ui/theme/Theme.kt` | 四套 `*SurfaceBase`（中性色阶唯一出处）+ `surfaceBase(themeMode, dark)` + `VideoCompareTheme`（旧 `AppPalette` / `accent()` / `dynamicColor` 参数已删） |
-| `ui/theme/PaletteSwatch.kt` | `ToneDotGrid`（4 列 × N 行）、`ToneDot`、双色勾 `ToneCheckMark` |
+| `ui/theme/PaletteSwatch.kt` | 单色勾 `ToneCheckMark`、色点直径常量 `ToneDotSize`；原 4 列网格与「自定义色调」行已于 2026-12-09 随取色器改版删除（选题色只走弹窗） |
 | `ui/theme/ToneSection.kt` | 「色调」段整体：网格 + 收起式展开区 + **自绘渐变滑杆**（不用 M3 `Slider`，理由见 §四）+ 我的色板 |
 | `MainActivity.kt` | 三个状态 + `persistToneSeed`/`persistCustomSeed`/`persistTonePalette` |
 
@@ -107,7 +107,7 @@
 | 门 | 覆盖 |
 |---|---|
 | `ThemeSurfaceVariantTest`（7 条，JVM） | 四套中性 base 不回归（AMLOLED 纯黑、奶油暖白、卡片/描边/色阶） |
-| `PaletteDotRowTest`（3 条，Robolectric NATIVE 取像素） | 320dp 必须**恰好 2 行 × 4 列**、最右留 ≥6dp、两行圆心距 ≥ 圆直径；选中勾真画出来（反向实验：改列数 5 与「每个点都画勾」各实测变红）；200% 字阶仍 4 列 |
+| ~~`PaletteDotRowTest`~~（已退役：2026-12-09 随 4 列网格一并删除，未再复建；原 3 条，Robolectric NATIVE 取像素） | 320dp 必须**恰好 2 行 × 4 列**、最右留 ≥6dp、两行圆心距 ≥ 圆直径；选中勾真画出来（反向实验：改列数 5 与「每个点都画勾」各实测变红）；200% 字阶仍 4 列 |
 | `PreviewRenderTest.toneSection`（出图） | 收起 / 展开无自定义色 / 展开有色板 三态 |
 | `SettingsDialogLayoutTest` + `SettingsDialogNarrowLayoutTest`（出图） | 五个二级页明暗各一遍 + 320dp × 1x/200% 字阶 |
 | 全量 `testDebugUnitTest --rerun-tasks` | **398 条 · 0 失败** |

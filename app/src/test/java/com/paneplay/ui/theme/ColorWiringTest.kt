@@ -205,28 +205,21 @@ class ColorWiringTest {
      * 实测过的坑：自绘滑杆走 `pointerInput`，alpha 对它毫无作用。
      *
      * 判据必须落在 **`clickable(...)` 的实参块里**，不能只搜 `enabled = enabled`：
-     * 文件里同时有「向上转发给子组件的 `enabled = enabled`」（`ToneDot(enabled = enabled)`），
+     * 文件里同时有「向上转发给子组件的 `enabled = enabled`」，
      * 只搜后者时把 `clickable` 里的 `enabled` 删掉照样绿 —— 已用反向实验证实。
+     *
+     * 色板 C 重构后整块取色器搬进对话框、置灰只剩「色调」入口一行：
+     * 入口封死即整条链路封死（对话框根本打不开），故门落在这行的 clickable 上。
      */
     private fun clickableBlocks(src: String): List<String> =
         Regex("clickable\\s*\\(").findAll(src).map { blockAt(src, it.range.last) }.toList()
 
     @Test
     fun disabledStateBlocksInteractionNotJustAlpha() {
-        val swatch = stripWholeLineComments(read("src/main/java/com/paneplay/ui/theme/PaletteSwatch.kt"))
-        assertTrue(
-            "色点的 clickable 必须传 enabled（alpha 不拦触摸）",
-            clickableBlocks(swatch).any { Regex("\\benabled\\s*=").containsMatchIn(it) },
-        )
-
         val section = stripWholeLineComments(read("src/main/java/com/paneplay/ui/theme/ToneSection.kt"))
         assertTrue(
-            "「自定义色调」行的 clickable 必须传 enabled（不能只加 alpha）",
+            "「色调」入口行的 clickable 必须传 enabled（不能只加 alpha）",
             clickableBlocks(section).any { Regex("\\benabled\\s*=").containsMatchIn(it) },
-        )
-        assertTrue(
-            "置灰时必须强制收起自定义面板：展开区里的自绘滑杆走 pointerInput，alpha 挡不住拖动",
-            section.hasSnippet("panelExpanded = expanded && enabled"),
         )
     }
 
@@ -279,20 +272,12 @@ class ColorWiringTest {
                 "每帧新建实例会让 animateColorScheme 的 transition 永不收敛（真机持续掉帧）",
             Regex("remember\\s*\\([^)]*\\)\\s*\\{\\s*colorSchemeFor\\s*\\(").containsMatchIn(theme),
         )
-        val swatch = stripWholeLineComments(read("src/main/java/com/paneplay/ui/theme/PaletteSwatch.kt"))
-        assertTrue(
-            "色点主色必须一次性批量算并 remember——每次 primaryColor 都是完整色阶生成（实测 ~0.8ms），" +
-                "8 个色点现算 = 6.2ms/帧（60fps 预算仅 16.7ms）",
-            Regex("remember\\s*\\([^)]*\\)\\s*\\{[\\s\\S]{0,200}?associateWith").containsMatchIn(swatch),
-        )
-        assertTrue(
-            " 色点不得在每帧重组里逐个现算 primaryColor",
-            !Regex("ToneDot\\([\\s\\S]{0,200}?tone\\.primaryColor\\(").containsMatchIn(swatch),
-        )
         val section = stripWholeLineComments(read("src/main/java/com/paneplay/ui/theme/ToneSection.kt"))
+        // 2026-12-09 色调面板改版后，取色器不再派生「实时主色」（预览块显示的就是取到的色），
+        // 改版引入的新热点是矩阵 60 格色：必须走 drawWithCache 缓存，不能每帧重建。
         assertTrue(
-            "ToneSection 的实时主色也必须 remember 缓存",
-            Regex("remember\\s*\\([^)]*\\)\\s*\\{[\\s\\S]{0,200}?primaryColor\\(").containsMatchIn(section),
+            "ToneSection 的色域矩阵必须用 drawWithCache 缓存格色（每帧重建会持续掉帧）",
+            section.hasSnippet("drawWithCache"),
         )
     }
 

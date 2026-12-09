@@ -2,7 +2,13 @@ package com.paneplay.ui.theme
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -84,6 +92,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -246,14 +255,13 @@ fun SettingsScreen(
     val onToneSeedChange = appearance.onToneSeedChange
     val customSeed = appearance.customSeed
     val onCustomSeedChange = appearance.onCustomSeedChange
+    val onCustomSeedPreview = appearance.onCustomSeedPreview
     val tonePalette = appearance.tonePalette
     val onTonePaletteChange = appearance.onTonePaletteChange
     val dynamicColor = appearance.dynamicColor
     val onDynamicColorChange = appearance.onDynamicColorChange
     val mainTone = appearance.mainTone
     val onMainToneChange = appearance.onMainToneChange
-    val toneStrength = appearance.toneStrength
-    val onToneStrengthChange = appearance.onToneStrengthChange
     val colorStyle = appearance.colorStyle
     val onColorStyleChange = appearance.onColorStyleChange
     val colorSpecVersion = appearance.colorSpecVersion
@@ -371,6 +379,7 @@ fun SettingsScreen(
                         onToneSeedChange = onToneSeedChange,
                         customSeed = customSeed,
                         onCustomSeedChange = onCustomSeedChange,
+                        onCustomSeedPreview = onCustomSeedPreview,
                         tonePalette = tonePalette,
                         onTonePaletteChange = onTonePaletteChange,
                         screenOrientation = screenOrientation,
@@ -395,8 +404,6 @@ fun SettingsScreen(
                         onDynamicColorChange = onDynamicColorChange,
                         mainTone = mainTone,
                         onMainToneChange = onMainToneChange,
-                        toneStrength = toneStrength,
-                        onToneStrengthChange = onToneStrengthChange,
                         colorStyle = colorStyle,
                         onColorStyleChange = onColorStyleChange,
                         colorSpecVersion = colorSpecVersion,
@@ -493,10 +500,13 @@ private fun SettingsLayer(
                 .topBarGlassRecorder(topBarGlassMode, bandBackdrop),
         ) {
             Scaffold(
-                // 顶边由带子让（下面内容用首段 Spacer 让出），导航条那一条外层已经让过 ——
-                // `contentWindowInsets` 归零才不重复。
+                // 顶边由带子让（下面内容用首段 Spacer 让出）。
                 containerColor = MaterialTheme.colorScheme.background,
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                // 底边自己让：本页铺到窗口底（宿主 pager 不再替它让导航条，见 `HomeScreen`
+                // 外层 Box 的注释），`containerColor` 铺满整页、只有滚动内容停在小白条之上。
+                // 这样二级页返回的圆角裁剪（`PredictivePageBackHost` 前景页边界）才包住小白条
+                // （用户 2026-12-08 报「返回的圆角没有包含小白条区域」）。
+                contentWindowInsets = WindowInsets.navigationBars,
                 snackbarHost = snackbarHost,
                 topBar = {},
             ) { insets ->
@@ -617,6 +627,8 @@ private fun SettingsSubPage(
     onToneSeedChange: (ToneSeed) -> Unit,
     customSeed: Int?,
     onCustomSeedChange: (Int?) -> Unit,
+    /** 拖动中的即时预览：只改内存态、不落盘。 */
+    onCustomSeedPreview: (Int) -> Unit,
     tonePalette: List<Int>,
     onTonePaletteChange: (List<Int>) -> Unit,
     screenOrientation: Int,
@@ -652,8 +664,6 @@ private fun SettingsSubPage(
     onDynamicColorChange: (Boolean) -> Unit,
     mainTone: Boolean,
     onMainToneChange: (Boolean) -> Unit,
-    toneStrength: Float,
-    onToneStrengthChange: (Float) -> Unit,
     colorStyle: ColorStyle,
     onColorStyleChange: (ColorStyle) -> Unit,
     colorSpecVersion: ColorSpecVersion,
@@ -688,6 +698,7 @@ private fun SettingsSubPage(
                 onMenuMotionChange = onMenuMotionChange,
                 themeMode = themeMode, onThemeModeChange = onThemeModeChange,
                 toneSeed, onToneSeedChange, customSeed, onCustomSeedChange,
+                onCustomSeedPreview,
                 tonePalette, onTonePaletteChange,
                 screenOrientation, onScreenOrientationChange,
                 toolbarGlassMode, onToolbarGlassModeChange,
@@ -700,7 +711,6 @@ private fun SettingsSubPage(
                 onOpenToolbarEditor = onOpenToolbarEditor,
                 dynamicColor = dynamicColor, onDynamicColorChange = onDynamicColorChange,
                 mainTone = mainTone, onMainToneChange = onMainToneChange,
-                toneStrength = toneStrength, onToneStrengthChange = onToneStrengthChange,
                 colorStyle = colorStyle, onColorStyleChange = onColorStyleChange,
                 colorSpecVersion = colorSpecVersion,
                 onColorSpecVersionChange = onColorSpecVersionChange,
@@ -881,6 +891,8 @@ private fun AppearanceSection(
     onToneSeedChange: (ToneSeed) -> Unit,
     customSeed: Int?,
     onCustomSeedChange: (Int?) -> Unit,
+    /** 拖动中的即时预览：只改内存态、不落盘。 */
+    onCustomSeedPreview: (Int) -> Unit,
     tonePalette: List<Int>,
     onTonePaletteChange: (List<Int>) -> Unit,
     screenOrientation: Int,
@@ -919,8 +931,6 @@ private fun AppearanceSection(
     onColorSpecVersionChange: (ColorSpecVersion) -> Unit,
     mainTone: Boolean,
     onMainToneChange: (Boolean) -> Unit,
-    toneStrength: Float,
-    onToneStrengthChange: (Float) -> Unit,
 ) {
     // 分组（用户要求「功能组做出分区」）：**每组一张卡**，组标题在卡上方。
     // 组 = 「同一类设置」；组内段间距 2dp（沿用原规格），组间距 GroupGap 明显更大——
@@ -935,8 +945,11 @@ private fun AppearanceSection(
     // 色彩风格/色彩空间只在「有配色来源」时生效：主色调 或 莫奈 任一开即生效；都关则置灰。
     val colorControlsEnabled = mainTone || dynamicOn
     val isDarkTheme = themeMode.resolveDark(isSystemInDarkTheme())
-    // 色调行右侧显示的当前生效色：自定义色优先，否则所选固定色调在当前明暗/风格/空间下的主色。
-    val toneActiveColor = (customSeed?.let { customSeedColor(it) })
+    // 色调行右侧显示的当前生效色：莫奈开启时是壁纸种子色（此刻真正的取色来源），
+    // 否则自定义色优先，再否则所选固定色调在当前明暗/风格/空间下的主色。
+    val monetSeedColor = if (dynamicOn) rememberMonetSeedColor(LocalContext.current, isDarkTheme) else null
+    val toneActiveColor = monetSeedColor
+        ?: customSeed?.let { customSeedColor(it) }
         ?: toneSeed.primaryColor(isDarkTheme, colorStyle, colorSpecVersion)
     val toneHex = "#" + String.format("%06X", toneActiveColor.toArgb() and 0xFFFFFF)
     var showToneEditor by remember { mutableStateOf(false) }
@@ -1003,6 +1016,8 @@ private fun AppearanceSection(
                 hex = toneHex,
                 swatch = toneActiveColor,
                 enabled = mainTone,
+                // 莫奈开启时色调不参与取色（主色调已被互斥关掉）：副标题说明来源，不留灰行让人猜。
+                hint = if (dynamicOn) "由壁纸决定" else null,
                 onClick = { showToneEditor = true },
             )
         }
@@ -1010,16 +1025,14 @@ private fun AppearanceSection(
     if (showToneEditor) {
         ToneEditorDialog(
             toneSeed = toneSeed,
-            onToneSeedChange = onToneSeedChange,
             customSeed = customSeed,
+            onCustomSeedPreview = onCustomSeedPreview,
             onCustomSeedChange = onCustomSeedChange,
             tonePalette = tonePalette,
             onTonePaletteChange = onTonePaletteChange,
             isDark = isDarkTheme,
             colorStyle = colorStyle,
             colorSpecVersion = colorSpecVersion,
-            strength = toneStrength,
-            onStrengthChange = onToneStrengthChange,
             onDismiss = { showToneEditor = false },
         )
     }
@@ -1227,6 +1240,9 @@ private fun ThemeModeChoiceRow(themeMode: ThemeMode, onThemeModeChange: (ThemeMo
     // 不要省掉 `positionInRoot` 直接用局部坐标：设置页有段内边距与卡片圆角，
     // 局部坐标会让圆心偏到左上角（实测偏差可达整段高度）。
     val trigger = LocalThemeRevealTrigger.current
+    // 系统明暗在**组合期**读一次：`onSelect` 是普通 lambda（非 @Composable），
+    // 在里面调 `isSystemInDarkTheme()` 编不过；跨档判据需要它，故提到这里。
+    val systemDark = isSystemInDarkTheme()
     val rowPosInRoot = remember { androidx.compose.runtime.mutableStateOf(Offset.Zero) }
     val tapInRow = remember { androidx.compose.runtime.mutableStateOf<Offset?>(null) }
     Box(
@@ -1250,9 +1266,17 @@ private fun ThemeModeChoiceRow(themeMode: ThemeMode, onThemeModeChange: (ThemeMo
             labels = ThemeMode.entries.map { it.label },
             selectedIndex = ThemeMode.entries.indexOf(themeMode),
             onSelect = { index ->
-                val origin = tapInRow.value?.let { rowPosInRoot.value + it }
-                if (origin != null) trigger?.invoke(origin)
-                onThemeModeChange(ThemeMode.entries[index])
+                val next = ThemeMode.entries[index]
+                // 只在**明暗档真的变了**时才做圆形揭示。
+                // 同档切换（浅色↔奶油）的颜色是 420ms tween 渐变，此时再叠一层 420ms 圆擦，
+                // 圆边界两侧就一直存在色差（里面已新色、外面还旧色）—— 用户看到的是「闪一下」。
+                // 跨档时颜色走 snap()，圆擦是唯一的过渡，观感干净，保留。
+                // 顺带修掉「点已选中的那一档也抓一帧、跑一遍空动画」。
+                if (next.resolveDark(systemDark) != themeMode.resolveDark(systemDark)) {
+                    val origin = tapInRow.value?.let { rowPosInRoot.value + it }
+                    if (origin != null) trigger?.invoke(origin)
+                }
+                onThemeModeChange(next)
             },
         )
     }
@@ -1584,18 +1608,72 @@ private fun DiagnosticRow(label: String, trailing: @Composable () -> Unit) {
  *
  * 版本号同时出现在**首页页脚**（排查「手上是哪个包」要第一屏可见）。
  */
+/**
+ * 关于页顶部柔光背景（照 mockups/about-glow-2.html 的 B 方案）：
+ * `primaryContainer` 与 `tertiaryContainer` 两团径向柔光一左一右**反向漂移**
+ * （12s / 18s 往返），半径各自 ±8% 呼吸，交界处叠出更柔的过渡。
+ * 纯装饰、不吃点击事件；只在顶部这块 330dp 高度内可见。
+ */
+@Composable
+private fun AboutGlowBackdrop(modifier: Modifier = Modifier) {
+    val glowPrimary = MaterialTheme.colorScheme.primaryContainer
+    val glowTertiary = MaterialTheme.colorScheme.tertiaryContainer
+    val transition = rememberInfiniteTransition(label = "aboutGlow")
+    val drift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 12_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "aboutGlowDrift",
+    )
+    val breathePhase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 18_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "aboutGlowBreathe",
+    )
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val breathe = 1f + (breathePhase - 0.5f) * 0.16f
+        fun blob(cx: Float, cy: Float, radius: Float, color: Color, alpha: Float) {
+            val brush = Brush.radialGradient(
+                colors = listOf(color.copy(alpha = alpha), color.copy(alpha = 0f)),
+                center = Offset(cx, cy),
+                radius = radius,
+            )
+            drawCircle(brush = brush, radius = radius, center = Offset(cx, cy))
+        }
+        blob(w * (0.32f + drift * 0.20f), h * 0.14f, w * 0.52f * breathe, glowPrimary, 0.88f)
+        blob(w * (0.74f - breathePhase * 0.18f), h * 0.24f, w * 0.44f / breathe, glowTertiary, 0.72f)
+    }
+}
+
 @Composable
 private fun AboutSection(about: SettingsAboutArgs) {
     var showLicenses by remember { mutableStateOf(false) }
     var channelMenuOpen by remember { mutableStateOf(false) }
-    // 无更新反馈（行内高亮）：状态变为「已是最新版本」时高亮该行约 2 秒。
-    var updateFlash by remember { mutableStateOf(false) }
+    // 「已是最新」反馈（2026-12-08 定方案 C）：状态变为 UpToDate 时**行尾文字淡入**，
+    // 约 2 秒后淡出回箭头。原先整行染 tertiaryContainer 高亮已删除——底色会被读成
+    // 「这一行被选中/可点」，且状态文案本身已经说明了结果。
+    var latestFade by remember { mutableStateOf(false) }
+    // 只在「本次检查刚完成」时淡入——用上一状态做**边沿**判定。直接
+    // `LaunchedEffect(about.updateStatus)` 会在首次组合也触发：若上一次已查到 UpToDate，
+    // 一进关于页就闪一次「已是最新」，这正是用户报的 bug。
+    var lastStatus by remember { mutableStateOf<UpdateStatus?>(about.updateStatus) }
     androidx.compose.runtime.LaunchedEffect(about.updateStatus) {
-        if (about.updateStatus is UpdateStatus.UpToDate) {
-            updateFlash = true
+        val current = about.updateStatus
+        if (current is UpdateStatus.UpToDate && lastStatus !is UpdateStatus.UpToDate) {
+            latestFade = true
             kotlinx.coroutines.delay(2000)
-            updateFlash = false
+            latestFade = false
         }
+        lastStatus = current
     }
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -1604,10 +1682,17 @@ private fun AboutSection(about: SettingsAboutArgs) {
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier.size(84.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
-        ) {
+        // 顶部柔光 + 图标/标题/副标题/按钮整块，柔光铺在这块 330dp 区域的底层。
+        Box(Modifier.fillMaxWidth().heightIn(min = 280.dp)) {
+            AboutGlowBackdrop(Modifier.matchParentSize())
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier.size(84.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center,
+                ) {
             Icon(
                 Icons.Filled.PlayArrow,
                 contentDescription = null,
@@ -1645,6 +1730,8 @@ private fun AboutSection(about: SettingsAboutArgs) {
                 onClick = about.onOpenGitHub,
             )
         }
+            }
+        }
 
         AboutGroupCard("应用信息") {
             AboutRow(title = "架构", value = android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "—")
@@ -1669,10 +1756,9 @@ private fun AboutSection(about: SettingsAboutArgs) {
                 status is UpdateStatus.Ready
             AboutRow(
                 title = "检查更新",
-                value = if (updateFlash) "✓ ${updateStatusText(status)}" else updateStatusText(status),
+                value = updateStatusText(status),
                 onClick = if (hasUpdate) about.onShowUpdateSheet else about.onCheckUpdate,
-                trailing = { UpdateStatusTrailing(about) },
-                highlighted = updateFlash,
+                trailing = { UpdateStatusTrailing(about, showLatest = latestFade) },
                 subtitleColor = if (status is UpdateStatus.Failed) MaterialTheme.colorScheme.error else null,
                 subtitleMaxLines = if (status is UpdateStatus.Failed) 2 else 1,
             )
@@ -1892,7 +1978,9 @@ private fun updateStatusText(status: UpdateStatus): String = when (status) {
         val total = status.total
         if (total > 0L) "正在下载更新… ${(status.downloaded * 100 / total).toInt()}%" else "正在下载更新…"
     }
-    is UpdateStatus.UpToDate -> "已是最新版本"
+    // 方案 C（2026-12-08 定）：检查完成的反馈只走**行尾文字淡入**，副标题保持原样不动，
+    // 所以这里仍给未检查时的提示语；否则副标题「已是最新版本」会与行尾「已是最新」重复。
+    is UpdateStatus.UpToDate -> "点击检查新版本"
     is UpdateStatus.Available -> "发现新版本 ${status.info.tagName}"
     is UpdateStatus.Ready -> "更新已下载，点击安装"
     // 失败文案固定为用户定稿的这句；真实的 Failed.message 只写日志，不露给用户。
@@ -1900,8 +1988,25 @@ private fun updateStatusText(status: UpdateStatus): String = when (status) {
 }
 
 @Composable
-private fun UpdateStatusTrailing(about: SettingsAboutArgs) {
-    when (val s = about.updateStatus) {
+private fun UpdateStatusTrailing(about: SettingsAboutArgs, showLatest: Boolean = false) {
+    val status = about.updateStatus
+    // 「已是最新」淡入淡出（方案 C）：只在「刚查完」那 2 秒出现，随后淡回箭头。
+    // 淡入 220ms / 淡出 320ms —— 出现要利落（确认感），消失要慢一点（不要闪一下就没）。
+    val latestAlpha by animateFloatAsState(
+        targetValue = if (showLatest && status is UpdateStatus.UpToDate) 1f else 0f,
+        animationSpec = tween(durationMillis = if (showLatest) 220 else 320),
+        label = "latestUpdateAlpha",
+    )
+    if (latestAlpha > 0.01f) {
+        Text(
+            "已是最新",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.alpha(latestAlpha),
+        )
+        return
+    }
+    when (status) {
         UpdateStatus.Checking, is UpdateStatus.Downloading -> CircularProgressIndicator(
             strokeWidth = 2.dp,
             modifier = Modifier.size(20.dp),

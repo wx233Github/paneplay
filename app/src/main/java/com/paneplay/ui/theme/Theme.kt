@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -179,6 +180,49 @@ private val AppShapes = Shapes(
 /** 主色调关闭时的中性种子（近灰，配合 [ColorStyle.NEUTRAL] 生成清爽白）。 */
 private val NeutralSeedColor = androidx.compose.ui.graphics.Color(0xFF6E6E6E)
 
+/**
+ * 「主色调 + 莫奈」两个都关、且为浅色档时的**纯白档**配色（用户 2026-12-09 定：要 #FFFFFF，
+ * 不要灰种子经生成器算出来的近白）。深色档与奶油档仍走 [colorSchemeFor]。
+ *
+ * 只给用户能感知的主色位与中性位，其余容器色阶（surfaceContainer*）交给 M3 默认白阶，
+ * 保证卡片/分段底色仍是干净的灰白层次，不出现青绿色偏。
+ */
+private val NeutralPureWhiteScheme = lightColorScheme(
+    primary = Color(0xFF5F6368),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE8EAED),
+    onPrimaryContainer = Color(0xFF1F1F1F),
+    secondary = Color(0xFF5F6368),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE8EAED),
+    onSecondaryContainer = Color(0xFF1F1F1F),
+    tertiary = Color(0xFF5F6368),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFE8EAED),
+    onTertiaryContainer = Color(0xFF1F1F1F),
+    background = Color.White,
+    onBackground = Color(0xFF1F1F1F),
+    surface = Color.White,
+    onSurface = Color(0xFF1F1F1F),
+    surfaceVariant = Color(0xFFF2F2F2),
+    onSurfaceVariant = Color(0xFF5F6368),
+    surfaceDim = Color(0xFFE6E6E6),
+    surfaceBright = Color.White,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFFAFAFA),
+    surfaceContainer = Color(0xFFF2F2F2),
+    surfaceContainerHigh = Color(0xFFECECEC),
+    surfaceContainerHighest = Color(0xFFE6E6E6),
+    inverseSurface = Color(0xFF303030),
+    inverseOnSurface = Color(0xFFF5F5F5),
+    inversePrimary = Color(0xFFC7C7C7),
+    surfaceTint = Color(0xFF5F6368),
+    outline = Color(0xFFE0E0E0),
+    outlineVariant = Color(0xFFECECEC),
+    error = Color(0xFFB3261E),
+    onError = Color.White,
+)
+
 @Composable
 fun PanePlayTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -197,8 +241,6 @@ fun PanePlayTheme(
      * 且不再把主色混进背景（对齐 Next Player 的清爽白，用户 2026-12-07 决定缺省关）。
      */
     mainTone: Boolean = true,
-    /** 「着色强度」0..1：主色调混入背景/表面的比例系数（默认 1 = 最强；0 = 不着色）。 */
-    toneStrength: Float = 1f,
     content: @Composable () -> Unit,
 ) {
     // 全站唯一取色点：业务代码不要自己推导明暗（见 ThemeMode.resolveDark 注释）
@@ -208,12 +250,17 @@ fun PanePlayTheme(
     // 莫奈取色：种子来自系统壁纸。**无封面/无素材**，故只能取壁纸（本项目不联网、无图片素材）。
     val monetSeed = if (dynamicColor) rememberMonetSeedColor(LocalContext.current, dark) else null
     // API < 31 取不到壁纸色 —— 回落所选色调， 不要留一个「开关打开但毫无变化」的态。
-    // 主色调关闭时：莫奈失效、种子改中性灰（色彩风格仍用用户所选——灰种子经算法自然得到中性白）。
-    val effectiveMonet = mainTone && dynamicColor && monetSeed != null
+    // 取色源优先级（2026-12-08 语义 B：只有「主色调 + 莫奈」**两个都关**才中性白）：
+    //   1) 莫奈开 → 壁纸种子。此处**不能**再要求 mainTone：两个开关互斥（开莫奈即关主色调），
+    //      若仍写成 `mainTone && dynamicColor`，开莫奈必然落到 `!mainTone` 分支变中性灰 ——
+    //      表现就是「莫奈开了颜色一点没变」。
+    //   2) 主色调关 → 中性灰（色彩风格仍用用户所选：灰种子经算法自然得到中性白）。
+    //   3) 自选色 / 固定色调。
+    val effectiveMonet = dynamicColor && monetSeed != null
 
     val effectiveSeed = when {
-        !mainTone -> NeutralSeedColor
         effectiveMonet -> monetSeed!!
+        !mainTone -> NeutralSeedColor
         customSeed == null -> toneSeed.seedColor()
         else -> customSeedColor(customSeed)
     }
@@ -224,16 +271,29 @@ fun PanePlayTheme(
     //   每帧新建实例 → `animateColorScheme` 的 transition 按**引用**判定「目标值又变了」
     //   → 动画永不收敛、每帧重置 → 全局持续重组（真机症状：「和色调有关的操作之后一直掉帧」）。
     // 缓存键 = 生成函数的全部入参，任一项变化才重算。
-    val rawColors = remember(effectiveSeed, themeMode, systemDark, colorStyle, colorSpecVersion) {
-        colorSchemeFor(
-            seed = effectiveSeed,
-            themeMode = themeMode,
-            systemDark = systemDark,
-            // 莫奈开启时**不要**把风格回落默认：壁纸色只是换个种子，风格算法照样套得上。
-            // （曾一度如此置灰，用户实测「开启莫奈取色时色彩风格用不了」——那是多余限制。）
-            style = colorStyle,
-            specVersion = colorSpecVersion,
-        )
+    // 纯白档：主色调与莫奈都关（语义 B）、且为浅色档，才用真 #FFFFFF；奶油档与深色档按原生成。
+    val neutralPureWhite = !mainTone && !effectiveMonet && !dark && themeMode != ThemeMode.CREAM
+    val rawColors = remember(
+        effectiveSeed,
+        themeMode,
+        systemDark,
+        colorStyle,
+        colorSpecVersion,
+        neutralPureWhite,
+    ) {
+        if (neutralPureWhite) {
+            NeutralPureWhiteScheme
+        } else {
+            colorSchemeFor(
+                seed = effectiveSeed,
+                themeMode = themeMode,
+                systemDark = systemDark,
+                // 莫奈开启时**不要**把风格回落默认：壁纸色只是换个种子，风格算法照样套得上。
+                // （曾一度如此置灰，用户实测「开启莫奈取色时色彩风格用不了」——那是多余限制。）
+                style = colorStyle,
+                specVersion = colorSpecVersion,
+            )
+        }
     }
 
     // 颜色过渡：**仅在同一个明暗档内**换色调/开莫奈/切风格时渐变（420ms），
@@ -270,11 +330,11 @@ fun PanePlayTheme(
     // 主色调对底层背景着色（用户 2026-11-22 要求「明显一点」）：把 primary 以低比例混进
     // background / surface，让整屏底色带上一点主色倾向。比例压得很低（5% / 4%），正文与对比度
     // 不受影响（文字色不动），仍由 ThemeContrastTest / ThemeSurfaceVariantTest 兜底。
+    // 比例固定（2026-12-09 用户删掉「着色强度」滑杆）：不再由用户调，常量即规格。
     val tinted = if (mainTone) {
-        val strength = toneStrength.coerceIn(0f, 1f)
         colors.copy(
-            background = androidx.compose.ui.graphics.lerp(colors.background, colors.primary, 0.05f * strength),
-            surface = androidx.compose.ui.graphics.lerp(colors.surface, colors.primary, 0.04f * strength),
+            background = androidx.compose.ui.graphics.lerp(colors.background, colors.primary, 0.05f),
+            surface = androidx.compose.ui.graphics.lerp(colors.surface, colors.primary, 0.04f),
         )
     } else {
         colors

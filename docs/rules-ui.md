@@ -55,12 +55,13 @@
   行规格**只有一套**：段内 `padding(horizontal = 16.dp, vertical = 12.dp)` + 标题 `ListRowTitleTextStyle`（16sp/Medium）+ 副标题 `ListRowSubtitleTextStyle`（14sp/Normal）（= 65dp 段高，参考图实测 65.2dp）；
   不得再给单行加自己的纵向 padding/`heightIn(min=48.dp)`——首页 18/16、开关行 minHeight 48、诊断行 6dp 三套规格并存正是「分段尺寸不统一」的成因。二级页不再有页内返回行（回首页只走顶栏 `←` 与系统返回）。
   **打开设置暂停全部播放器、关闭后恢复到进页前的播放态**（`openSettings`/`closeSettings`，判据是进页前 `isPlaying || anySourcePlayingState`）。**手势组不再折叠**（二级页本身就是收纳层）。
-  **色调段**（不是「配色方案」）：`ToneDotGrid` **每行 4 个圆形色点 × 2 行**（8 个 `ToneSeed`）+ 下方一行 `ToneCustomRow`「自定义色调」（默认收起）；44dp 圆点 + 下方标签、选中画**一枚单色勾**（白或深色，按色点亮度自动选），不再画描边圆环（环在 44dp 上只是「描边变粗」像按下）、不用方形卡网格。
-  **为什么是 4 列**：320dp 内容宽 284dp，一行 8 个每格仅约 35dp（色点之间无空隙、只能横向滑动才看得全），4 列每格 71dp、剩 27dp 余量，320dp 到 200% 字阶都稳定两行四列（`PaletteDotRowTest` 守）。
-  **色点显示的是该色调在当前档位下实际生效的主色**（种子 `#FBC02D` 的黄显示为 `#795900`），所以 `isDark` 必须取 `themeMode.resolveDark(...)`。**自定义色调展开区**：三条**自绘滑杆**（色相/饱和/明度）+ 实时预览色块与 `#RRGGBB` + 「直接使用」「加入色板」「移出色板」+「我的色板」。
+  **色调段**（不是「配色方案」）：只有**一行入口** `ToneColorRow`（`#RRGGBB` + 色块 + 箭头），点开 `ToneEditorDialog`。**不再有固定色调色点行**：2026-12-09 按 v6 稿删除，选题色只走弹窗里的「我的色板」（32dp 方块 chips，选中画 2dp 强调环 + 右上 × 徽标删除）+ 取色器；不要因为「以前有 8/9 个色调」就把它加回来。
+  **色点显示的是该色调在当前档位下实际生效的主色**（种子 `#FBC02D` 的黄显示为 `#795900`），所以 `isDark` 必须取 `themeMode.resolveDark(...)`。**弹窗 `ToneEditorDialog` → `ToneEditor`**：页首「色调」固定 → 滚动区（「我的色板」chips + `+` 新增 + 色值行：36dp 预览块 + 可编辑 `BasicTextField`）→ 取色区**两页签**（网格取色 / 滑块取色，共用同一份色相·饱和·明度，切页签不跳变）→ 页脚**两键同级**。
+  **色值可手改**：`#` 可省、大小写不敏感、满六位即生效；非法输入只把该格文字染红、不提交；失焦或回车补成 `#RRGGBB`（`ToneHexPattern`）。**页脚「取消 / 完成」同级**：同高 44dp、同圆角 22dp、各占一半、都不填充，取消 `onSurfaceVariant`、完成 `primary`；**取消＝回滚**（内存态与 prefs 一起写回进入弹窗时的值，`ToneEditorState.cancel()`），不做二次确认。
   禁止**不要用 M3 `Slider`**：默认滑杆是「纯主色轨道 + 竖条把手」，而这三条必须让**轨道自己表达取值范围**（色相=彩虹环、饱和=灰→本色、明度=黑→本色），看不出往左往右是什么；轨道要渐变就只能自绘，把手随之画成圆。轨道 8dp 高圆角 + 横向 `Brush.horizontalGradient`，把手是实心圆 + 2dp `onSurfaceVariant` 描边（压在渐变任意位置都看得见）；
-  触摸区高 40dp（不用精准落在细轨道上）。**「选中」全站只有一种样子**：固定色调与色板条目都用同一枚 `ToneCheckMark`（不要给色板另换一套语言，曾用过「缩圆 + 底色缝 + 环」，同页两套语义要用户学两次）。勾是**纯白/纯深单色、无描边**（参考图样式），颜色由 `toneCheckMarkColor(色点色)` 按亮度分界（0.45）自动选——不要固定白色：深色主题的浅紫主色 `#D0BCFF` 上白勾只有 1.7:1。
-  **显示归属别搞反**：`ToneCustomRow` 左侧小色点 = **当前生效色**（状态位，与网格选中项一致）；展开区色块与 `#RRGGBB` = **滑杆当前值**（拖动才变、点「直接使用」才生效）。展开区的滑杆值**不写主题**——每拖一下都改主题会让整个界面在 4K 播放期间反复重建。
+  触摸区高 40dp（不用精准落在细轨道上）。**色板「选中」**：选中态＝外圈 2dp `primary` 强调环（留 2dp 间隙）+ 右上角 16dp × 徽标（点它移除该色；长按色块为兜底入口）。v6 稿已去掉白色勾，随固定色调退出，勾件与其配色工具一并删除，不要再加回。
+  **矩阵取色**（网格页）：12 列 × 5 行、格 22dp、圆角 4dp、缝 2dp（12 列 = 30°/格，生成后主色 ΔE00≈15.8 可分辨；更细的列在 268dp 宽下点不中）；纵轴明度 10%–100%（`ToneValueMin`）、横轴色相 0–360°；准星 = 黑 45% 外圈 3dp + 白内圈 2dp（压在任何格色上都看得见）；**连续跟手、不吸附**（1° 的 ΔE00 仅 0.54，吸附只增加跳动，精度靠色值输入框与滑块页签）。
+  **拖动只改内存态**：拖动中每帧只调 `onCustomSeedPreview`，写盘由 `ToneWriteDebounceMs`（120ms）节流后 `commit()`；点色板色块、移除色块属离散动作，立即落盘。
   **持久化键**：`tone_seed`（色调名）/`tone_custom`（`0xRRGGBB`，缺省 -1 = 未选）/`tone_palette`（逗号分隔 hex）+ 取色三项 `dynamic_color`（布尔）/`color_style`/`color_spec_version`（按枚举 `name` 存）；
   禁止旧的 `app_palette` 不再读取（旧存档静默回落默认色）。
 - **色彩风格**（`ui/theme/ColorStyle.kt`）：**精选 8 种**（`TONAL_SPOT`标准/`VIBRANT`鲜明/`EXPRESSIVE`表现/`FIDELITY`还原/`NEUTRAL`中性/`RAINBOW`彩虹/`FRUIT_SALAD`果盘/`MONOCHROME`单色），界面用**横排可滚动胶囊**（`ChoiceScrollRow`，照参考实现 `LyraVoid/FolkPatch` 的 `ColorStylePicker`：圆角 20dp、选中填 `primaryContainer` + 放大 1.05x 弹性动画、未选中 `surfaceContainerLow`）。
@@ -135,7 +136,7 @@
 设置页开着时页面级 `BackHandler`/`PredictiveBackHandler` 仍须 `&& !settingsOpen` 让位；首页的搜索/选择两条返回也要 `&& !settingsOpen`（藏在设置页后面接管 = 「按了没反应」）。
 项目库在**手机**（`smallestScreenWidthDp < 600`）恒竖屏，唯一出口 `applyOrientation()`；转屏请求要**最早发**：预测返回提交（`settlePredictiveBack` 的 `target>from` 分支）时就按**目标页**发一次，不等 450ms 飞出动画跑完、也不排在 `pauseAll()`/`saveSession()` 之后（日志实测那两处分别追加 142ms 与 200ms）；
 手势取消（`cancelled`）必须 `applyOrientation()` 还原，否则「手势取消了屏幕却转竖了」。`SettingsOverlayWiringTest` 守两件编译期管不到的事：关闭必须走 `closeSettings()`（直写 `settingsOpen = false` 会跳过恢复播放）、`SettingsScreen` 只能有一个调用点。
-离线出图门 `SettingsDialogLayoutTest`（首页 + 6 个二级页逐个出图，明暗各一遍；`SettingsDialogNarrowLayoutTest` 出 320dp × 1x/200% 字阶）+ `PaletteDotRowTest`（色点几何：320dp 下必须**恰好 2 行 × 4 列**、每行最右色点右侧留 ≥6dp、两行圆心距 ≥ 圆直径；
+离线出图门 `SettingsDialogLayoutTest`（首页 + 6 个二级页逐个出图，明暗各一遍；`SettingsDialogNarrowLayoutTest` 出 320dp × 1x/200% 字阶）+ `ToneCancelRollbackTest`（页脚取消＝回滚：色相·饱和·明度与 prefs 一起退回进入弹窗时的值；
 选中勾必须真的画出来（判据是「白或深色像素成片」，不是固定白——勾色随色点亮度变），反向实验改「每个点都画勾」实测变红；行列判定必须用纵向**中心距**，用「纵向范围相交」会把同一行判成两行）。出图门**必须用 `decorView.draw()` 在进程内取像素**，不要 `captureRoboImage` 落盘再读文件——Recording 关掉时它是空操作，测试会拿上一次的旧 png 断言，门永远不会红（本项目实测踩过）。
 分段几何由 `SettingsSegmentGeometryTest` 守（5 段 + 段间距 2~4dp + 首段「上角 ≥12dp 且下角 ≤10dp」+ 末段对称；反向实验改「每段都大圆角」实测红）。
 
@@ -330,7 +331,7 @@
   最紧的是 `outline` 对**最亮容器**须 ≥3:1，把 outline 系数调到 0.62 实测掉到 2.62:1 破门。**判据必须用「通道和差」而不是相对亮度差**——极暗区 WCAG 亮度分不出来（`Lowest` 深色 `#0F0D13` vs AMOLED `#010101` 亮度差只有 1.0/255，通道和差却有 44）。
   门：`ThemeSurfaceVariantTest.amoledNeutralsAreCrushedTowardBlackNotEqualToDark`（逐色位比对 7 个中性容器，通道和差 ≥20/255）。那三条只覆盖 3 个色位的 AMOLED 旧门（`amoledCardBorderStaysVisibleOnPureBlack`/`cardColorSeparatesFromPageBackground`/`outlineSeparatesFromHighestContainer`）**全都发现不了这个回归**。
 - **明暗归属只有一处判定**：`ThemeMode.resolveDark(systemDark)`（`SYSTEM` 读系统、其余四档自决）。业务代码不要自己写 `themeMode == DARK || themeMode == AMOLED`——多一个判定点就多一处漏改；
-  禁止也不要读 `isSystemInDarkTheme()` 推当前主题（拿 `ToneDotGrid` 的 `isDark` 参数：用户选深色而系统停在浅色时，那排色点会全显示浅色版主色）。**配色来源只有一处**：`ToneSeed.kt` 的 `colorSchemeFor(seed, themeMode, systemDark, style, specVersion)`——整套色阶（强调色 + 中性色）一次生成，内部唯一调用 `generatedScheme`，风格与色彩空间在此合流（禁止不要拆成两次调用再各取一半色，那样 `primary` 与 `surface` 来自不同规范的色阶、对比度配对不成立）。
+  禁止也不要读 `isSystemInDarkTheme()` 推当前主题（`isDark` 取 `themeMode.resolveDark(systemDark)`：用户选深色而系统停在浅色时，整页会错用浅色档的主色）。**配色来源只有一处**：`ToneSeed.kt` 的 `colorSchemeFor(seed, themeMode, systemDark, style, specVersion)`——整套色阶（强调色 + 中性色）一次生成，内部唯一调用 `generatedScheme`，风格与色彩空间在此合流（禁止不要拆成两次调用再各取一半色，那样 `primary` 与 `surface` 来自不同规范的色阶、对比度配对不成立）。
   不要在别处再手写一份 hex 表（旧 `AppPalette` 已删）。**色点显示的实时主色必须跟随风格与色彩空间**（`primaryColor`/`primaryColorFor` 要传这两项）——否则用户切到「单色」后主色已变而色点仍是旧色。
 
 ## 尺寸、字体与颜色

@@ -2,6 +2,7 @@ package com.paneplay.ui.theme
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -235,6 +236,9 @@ class ChoiceBlockGroupScope internal constructor(
          */
         enabled: Boolean = true,
     ) {
+        // 波纹铺满**整个分段块**（2026-12-09 用户定：「设置页也要整槽波纹，像 html 那样」）。
+        // 之前方案 A 把波纹裁进内层文字胶囊，观感比对比面板窄；现在外层整块挂默认 indication，
+        // 波纹被 `.clip(shapes.medium)` 裁在这块矩形里，即整槽。
         Box(
             (if (distribute) with(row) { Modifier.weight(weightFraction.coerceAtLeast(0.0001f)) } else Modifier)
                 // alpha 放最外层：连底片一起压暗（只压文字会像"可选但没选中"）
@@ -249,13 +253,18 @@ class ChoiceBlockGroupScope internal constructor(
                     if (selected) MaterialTheme.colorScheme.surfaceContainerLowest
                     else Color.Transparent,
                 )
-                .clickable(enabled = enabled, onClick = onClick)
+                .clickable(
+                    enabled = enabled,
+                    onClick = onClick,
+                )
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.alpha(if (distribute) weightFraction.coerceIn(0f, 1f) else 1f),
+                modifier = Modifier
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .alpha(if (distribute) weightFraction.coerceIn(0f, 1f) else 1f),
             ) {
                 if (icon != null) {
                     Icon(
