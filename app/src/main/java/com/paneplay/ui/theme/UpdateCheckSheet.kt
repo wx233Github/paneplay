@@ -14,13 +14,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -94,8 +95,17 @@ private fun AvailableContent(
         NotesCard(info.notes)
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = onLater, modifier = Modifier.weight(1f)) { Text("稍后") }
-            Button(onClick = { onStartDownload(info) }, modifier = Modifier.weight(1f)) { Text("立即更新") }
+            // 「稍后」= 轻背景色（FilledTonal，无描边），与「立即更新」同高同宽、圆角 12dp，不用全圆角胶囊。
+            FilledTonalButton(
+                onClick = onLater,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f),
+            ) { Text("稍后") }
+            Button(
+                onClick = { onStartDownload(info) },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f),
+            ) { Text("立即更新") }
         }
         TextButton(onClick = onOpenGitHub, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("在 GitHub 查看")
@@ -141,7 +151,11 @@ private fun DownloadingContent(status: UpdateStatus.Downloading, onCancelDownloa
             }
         }
         Spacer(Modifier.height(22.dp))
-        OutlinedButton(onClick = onCancelDownload, modifier = Modifier.fillMaxWidth()) { Text("取消下载") }
+        FilledTonalButton(
+            onClick = onCancelDownload,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("取消下载") }
     }
 }
 
@@ -157,13 +171,17 @@ private fun ReadyContent(status: UpdateStatus.Ready, channelLabel: String, onIns
         NotesCard(status.info.notes)
         Spacer(Modifier.height(14.dp))
         Text(
-            "✓ 已下载完成，等待系统安装",
+            "已下载完成，正在调起系统安装…",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(Modifier.height(20.dp))
-        Button(onClick = { onInstall(status.file) }, modifier = Modifier.fillMaxWidth()) { Text("完成") }
+        Button(
+            onClick = { onInstall(status.file) },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("立即安装") }
     }
 }
 
@@ -207,11 +225,20 @@ private fun VersionChip(text: String, container: androidx.compose.ui.graphics.Co
 
 @Composable
 private fun SizeLine(bytes: Long) {
-    Text(
-        "安装包大小 ${formatMb(bytes)}",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            Icons.Outlined.Archive,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "安装包大小 ${formatMb(bytes)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable

@@ -117,7 +117,7 @@ object UpdateChecker {
                 return UpdateInfo(
                     tagName = tag,
                     versionName = tag,
-                    notes = o.optString("body"),
+                    notes = extractReleaseNotes(o.optString("body")),
                     apkUrl = apk,
                     apkSize = apkSize,
                     prerelease = pre,
@@ -130,6 +130,20 @@ object UpdateChecker {
             conn.disconnect()
         }
     }
+}
+
+/**
+ * 从 Release body 提取展示用的更新条目：优先取以 `- ` 开头的行（最多 6 条，
+ * 与 CI 写入的「自动汇总 + CHANGELOG」双来源格式对应）；没有条目时回退整段原文。
+ */
+private fun extractReleaseNotes(body: String): String {
+    if (body.isBlank()) return ""
+    val bullets = body.lineSequence()
+        .map { it.trim() }
+        .filter { it.startsWith("- ") }
+        .take(6)
+        .toList()
+    return if (bullets.isEmpty()) body else bullets.joinToString("\n")
 }
 
 /** APK 下载到缓存 + 拉起系统安装器。 */

@@ -1794,6 +1794,9 @@ class MainActivity :
                     toastDownloadFailed()
                 } else {
                     updateStatus = UpdateStatus.Ready(info, file, file.length().takeIf { it > 0L } ?: info.apkSize)
+                    // 下载完成即自动调起系统安装器（用户 2026-12-09 要求）；失败只提示，
+                    // 保留 Ready 态让用户点「立即安装」重试。
+                    launchInstaller(file)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 updateStatus = UpdateStatus.Available(info)
@@ -1817,6 +1820,11 @@ class MainActivity :
     private fun installUpdateNow(file: java.io.File) {
         updateSheetOpen = false
         updateStatus = UpdateStatus.Idle
+        launchInstaller(file)
+    }
+
+    /** 拉起系统安装器（不改变抽屉与状态）。下载完成时自动调用；失败只提示。 */
+    private fun launchInstaller(file: java.io.File) {
         runCatching { UpdateInstaller.install(this, file) }.onFailure { error ->
             android.widget.Toast.makeText(
                 this@MainActivity,

@@ -72,6 +72,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # 取全量历史与 tag：发布步骤要按上一个 ci-* tag 汇总提交生成更新说明。
+          fetch-depth: 0
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -125,9 +128,36 @@ jobs:
         run: |
           set -euo pipefail
           TAG="ci-$(date -u +%Y%m%d-%H%M)-$(basename "$NAME" .apk)-r${GITHUB_RUN_NUMBER}"
+
+          # 更新内容双来源（用户 2026-12-09 定「两者都用」）：
+          #  1) 自动汇总：上一个 ci-* tag 到 HEAD 的提交主题（无上一个 tag 时回退最近 20 条）；
+          #  2) 手工维护：仓库根有 CHANGELOG.md 时，取其第一个 ## 段落条目。
+          PREV_TAG=$(git tag --list 'ci-*' --sort=-creatordate | head -1 || true)
+          if [ -n "$PREV_TAG" ]; then
+            AUTO_LOG=$(git log --pretty='- %s' "${PREV_TAG}..HEAD" | head -20)
+          else
+            AUTO_LOG=$(git log --pretty='- %s' -20)
+          fi
+          if [ -z "$AUTO_LOG" ]; then AUTO_LOG="- （本次无新提交）"; fi
+
+          CHANGELOG_SECTION=""
+          if [ -f CHANGELOG.md ]; then
+            CHANGELOG_SECTION=$(awk 'BEGIN{p=0} /^## /{if(p)exit; p=1; next} p{print}' CHANGELOG.md \
+              | sed '/^$/d' | head -20)
+          fi
+
+          {
+            printf '构建时刻（北京时间）%s · 提交 %s · %s（debug 证书签名，自用）\n\n' \
+              "$STAMP" "${GITHUB_SHA:0:7}" "$(basename "$NAME" .apk)"
+            printf '## 更新内容（自动汇总）\n%s\n' "$AUTO_LOG"
+            if [ -n "$CHANGELOG_SECTION" ]; then
+              printf '\n## 维护说明（CHANGELOG.md）\n%s\n' "$CHANGELOG_SECTION"
+            fi
+          } > /tmp/release_body.md
+
           gh release create "$TAG" "$APK" \
             --title "$TAG" \
-            --notes "构建时刻（北京时间）$STAMP · 提交 ${GITHUB_SHA:0:7} · $(basename "$NAME" .apk)（debug 证书签名，自用）"
+            --notes-file /tmp/release_body.md
 
       # 每个包 68MB，不清会无限堆。规则两条：
       #  1) 只裁 ci-* 前缀，且**标题仍等于 tag**（即从未被人改过）的那些 —— 把某个包的标题改掉
