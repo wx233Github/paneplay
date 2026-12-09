@@ -16,10 +16,13 @@ import kotlin.math.roundToInt
 /**
  * 滚动诊断探针：**只记录、不消费**任何指针事件，不影响原有滚动与点击。
  *
- * 每次手指按下/抬起记一行，输出「按下时刷新率 / 最大纵向位移 / 页面滚动值变化 / 手势用时 / 触摸阈值」，
- * 并给出判定：
- * - `LOST`：位移超过 touchSlop 但滚动值没变 —— 输入被吞（手势仲裁/嵌套滚动抢走）；
+ * 每次手指按下/抬起记一行，输出「按下时刷新率 / 带符号纵位移 / 页面滚动值变化 / 手势用时 /
+ * 触摸阈值 / 按下时还能不能上下滚」，并给出判定：
+ * - `LOST`：位移超过 touchSlop、页面没滚，**且这个方向本来还能滚** —— 输入被吞（手势仲裁/嵌套滚动抢走）；
+ * - `EDGE`：页面没滚，但那个方向已经到头（按下时 canScroll=false）—— 到边后的正常现象，不算丢手势；
  * - `ok`：页面确实滚了 —— 那么在「要多滑几次才动」的场景里就说明是帧/调频问题。
+ *
+ * `dy` 为负表示手指上移（期望内容上滚、scroll 变大），为正表示手指下移。
  *
  * 仅在「诊断 → 运行日志」开关打开时落盘（走 [RuntimeLog]），日常无开销。
  */
@@ -30,9 +33,11 @@ fun rememberScrollProbe(tag: String, scrollState: ScrollState): Modifier {
     return Modifier.pointerInput(tag, scrollState, touchSlop) {
         var downAt = 0L
         var downY = 0f
-        var maxDy = 0f
+        var lastY = 0f
         var startScroll = 0
         var hz = 0f
+        var canForward = false
+        var canBackward = false
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -41,23 +46,34 @@ fun rememberScrollProbe(tag: String, scrollState: ScrollState): Modifier {
                     PointerEventType.Press -> {
                         downAt = SystemClock.uptimeMillis()
                         downY = change.position.y
-                        maxDy = 0f
+                        lastY = downY
                         startScroll = scrollState.value
+                        canForward = scrollState.canScrollForward
+                        canBackward = scrollState.canScrollBackward
                         hz = if (Build.VERSION.SDK_INT >= 30) view.display?.refreshRate ?: 0f else 0f
                     }
                     PointerEventType.Move -> {
-                        maxDy = maxOf(maxDy, abs(change.position.y - downY))
+                        lastY = change.position.y
                     }
                     PointerEventType.Release -> {
                         if (downAt != 0L) {
+                            val dy = lastY - downY
                             val scrolled = scrollState.value - startScroll
                             val dur = SystemClock.uptimeMillis() - downAt
                             val slopPx = touchSlop.roundToInt()
-                            val lost = maxDy > touchSlop && scrolled == 0
+                            val wantedUp = dy < 0
+                            // 手指上移期望继续往下滚（需要 canScrollForward），下移期望往回滚。
+                            val edgeBlocked = if (wantedUp) !canForward else !canBackward
+                            val verdict = when {
+                                abs(dy) <= touchSlop -> "ok"
+                                scrolled != 0 -> "ok"
+                                edgeBlocked -> "EDGE"
+                                else -> "LOST"
+                            }
                             RuntimeLog.log(
-                                "probe:scroll[$tag] hz=${hz.roundToInt()} move=${maxDy.roundToInt()}px " +
+                                "probe:scroll[$tag] hz=${hz.roundToInt()} dy=${dy.roundToInt()}px " +
                                     "scroll=${scrolled}px dur=${dur}ms slop=${slopPx}px " +
-                                    if (lost) "LOST" else "ok",
+                                    "fwd=$canForward back=$canBackward $verdict",
                             )
                             downAt = 0L
                         }

@@ -96,7 +96,8 @@ private fun AvailableContent(
 ) {
     // 面板高度随内容自适应，最高约屏高 2/3（用户 2026-12-09 指定按截图高度限制）；
     // 备注超限改在备注框内部滚动，面板不再长高、底部不留空。
-    val panelMaxHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.66f)
+    // 面板内容区上限：按用户 2026-12-10 指定取屏高 0.6（实测整屏约 2/3），备注区随之收窄。
+    val panelMaxHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.6f)
     Column(
         Modifier.fillMaxWidth()
             .heightIn(max = panelMaxHeight)
@@ -285,14 +286,14 @@ private fun NotesCard(notes: String, modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier.fillMaxWidth(),
     ) {
-        Text(
-            notes.ifBlank { "暂无更新说明" },
-            style = MaterialTheme.typography.bodySmall,
+        Column(
             modifier = Modifier
                 .nestedScroll(blockSheetDrag)
                 .verticalScroll(notesScroll)
                 .padding(14.dp),
-        )
+        ) {
+            LightMarkdown(notes.ifBlank { "暂无更新说明" })
+        }
     }
 }
 
