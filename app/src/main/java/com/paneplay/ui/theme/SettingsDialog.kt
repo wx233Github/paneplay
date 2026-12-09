@@ -1294,6 +1294,9 @@ private fun AdaptiveChoiceRow(
     onSelect: (Int) -> Unit,
 ) {
     val labelPadding = 16.dp
+    // 选项之间的缝隙（2026-12-09 用户要求「主题模式的分段选择器选项间距小一点」）：
+    // 默认槽内间距 4dp 偏松，这里收到 2dp；widest 的均分计算必须用同一个值，否则会算宽。
+    val itemSpacing = 2.dp
     val measured = androidx.compose.ui.text.rememberTextMeasurer()
     val style = MaterialTheme.typography.bodyMedium
     // 选项文字**完整**排下所需宽度：标签真实测宽 + 左右各 8dp padding。
@@ -1303,9 +1306,9 @@ private fun AdaptiveChoiceRow(
     // 用 BoxWithConstraints 实测容器，而不是按屏幕宽手算（手算要扣段内边距、卡片、限宽 640dp，
     // 多一处会漂移的估算）。
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-        val perItem = (maxWidth - 4.dp * (labels.size - 1)) / labels.size
+        val perItem = (maxWidth - itemSpacing * (labels.size - 1)) / labels.size
         if (perItem >= requiredEach) {
-            ChoiceBlockGroup(Modifier.fillMaxWidth()) {
+            ChoiceBlockGroup(Modifier.fillMaxWidth(), spacing = itemSpacing) {
                 labels.forEachIndexed { i, label ->
                     ChoiceBlock(label, selected = i == selectedIndex, onClick = { onSelect(i) })
                 }
@@ -1316,7 +1319,7 @@ private fun AdaptiveChoiceRow(
             // background(Brush) 写法——叠底色会出硬台阶）。
             val scrollState = rememberScrollState()
             ScrollFadeBox(scrollState = scrollState, fadeHeight = 44.dp) { rowModifier ->
-                ChoiceBlockGroup(rowModifier, distribute = false, itemMinWidth = requiredEach) {
+                ChoiceBlockGroup(rowModifier, spacing = itemSpacing, distribute = false, itemMinWidth = requiredEach) {
                     labels.forEachIndexed { i, label ->
                         ChoiceBlock(label, selected = i == selectedIndex, onClick = { onSelect(i) })
                     }

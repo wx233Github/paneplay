@@ -1,10 +1,13 @@
 package com.paneplay.ui.theme
 
-import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -22,12 +25,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +43,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.hypot
+
+/** A 方案波纹时长：mockup 里 620ms 的缓慢扩散（M3 默认约 150–200ms，观感偏「快」）。 */
+private const val ChoiceBlockRippleDurationMs = 620
 
 /**
  * 未选中选项底片的透明度乘数。默认 1f（全应用其余处原观感不变）。
@@ -201,11 +213,11 @@ fun ChoiceBlockGroup(
 ) {
     // **一整条槽**（参考实现的形态，2026-10 用户要求照它做）：
     // 每个选项各带自己的底片会读成"一排浮块"；一条槽 + 槽内的选中块才读成"一组里选一个"。
-    // 槽色取 surfaceContainerHigh，选中块取 surfaceContainerLowest（比槽亮一档，像凸起）。
+    // 槽色取 surfaceContainerHighest，选中块取 surfaceContainerLowest（比槽亮一档，像凸起）。
     Box(
         modifier
             .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(4.dp),
     ) {
         Row(
@@ -240,11 +252,43 @@ class ChoiceBlockGroupScope internal constructor(
          */
         enabled: Boolean = true,
     ) {
-        // 采用方案 A（2026-12-09 用户二次拍板）：点击区仍是**整块**（整块可点），
-        // 但波纹只画在**内层文字胶囊**里，和 mockups/ripple-align-options.html 的 A 对照一致。
-        // 做法：外层挂 indication = null 只负责接收点击并共享 interactionSource；
-        // 内层 Row 用 `indication(interactionSource, LocalIndication.current)` 在胶囊形状内绘制波纹。
+        // 自定义小圆波纹（2026-12-09 用户二次拍板，对齐 mockups/ripple-align-options.html 的 A 方案）：
+        // M3 默认 ripple 按节点尺寸 + 按压点铺满整块，观感偏「快」，且按压坐标来自外层整块 Box 会让
+        // 圆点漂到内层文字胶囊之外。这里改为在**文字胶囊中心**画一个 620ms 缓慢扩散的小圆，
+        // 半径到胶囊最远角即停，并被胶囊形状裁剪。
         val interactionSource = remember { MutableInteractionSource() }
+        val ripple = remember { Animatable(0f) }
+        var rippleKey by remember { mutableIntStateOf(0) }
+        LaunchedEffect(interactionSource) {
+            interactionSource.interactions.collect { interaction ->
+                if (interaction is PressInteraction.Press) rippleKey++
+            }
+        }
+        LaunchedEffect(rippleKey) {
+            if (rippleKey > 0) {
+                ripple.snapTo(0f)
+                ripple.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = ChoiceBlockRippleDurationMs,
+                        easing = CubicBezierEasing(0.2f, 0.6f, 0.2f, 1f),
+                    ),
+                )
+            }
+        }
+        // 选中态过渡：底色与内容色 120ms 渐变，避免白块瞬移造成的「跳一下」。
+        val blockBackground by animateColorAsState(
+            targetValue = if (selected) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
+            animationSpec = tween(durationMillis = 120),
+            label = "choiceBlockBackground",
+        )
+        val contentColor by animateColorAsState(
+            targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            animationSpec = tween(durationMillis = 120),
+            label = "choiceBlockContent",
+        )
+        val rippleColor = MaterialTheme.colorScheme.onSurfaceVariant
         Box(
             (if (distribute) with(row) { Modifier.weight(weightFraction.coerceAtLeast(0.0001f)) } else Modifier)
                 // alpha 放最外层：连底片一起压暗（只压文字会像"可选但没选中"）
@@ -253,12 +297,8 @@ class ChoiceBlockGroupScope internal constructor(
                 // heightIn 而不是 height：200% 字阶下固定高度会把标签裁掉半行
                 .heightIn(min = itemMinHeight)
                 .clip(MaterialTheme.shapes.medium)
-                .background(
-                    // 选中块比槽亮一档（凸起感）；未选中完全透明 —— 槽色直接透出来，
-                    // 于是"这一组里选的是哪个"一眼可见，而不是靠两枚底片比较亮度。
-                    if (selected) MaterialTheme.colorScheme.surfaceContainerLowest
-                    else Color.Transparent,
-                )
+                // 选中块比槽亮一档（凸起感）；未选中完全透明 —— 槽色直接透出来。
+                .background(blockBackground)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -271,9 +311,18 @@ class ChoiceBlockGroupScope internal constructor(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    // 内层文字胶囊：先裁成胶囊，再在胶囊内绘制波纹（方案 A 的关键）
+                    // 文字胶囊：裁成胶囊后在内部居中扩散波纹（方案 A 的关键）
                     .clip(CircleShape)
-                    .indication(interactionSource, LocalIndication.current)
+                    .drawBehind {
+                        if (ripple.value > 0f && ripple.value < 1f) {
+                            val maxRadius = hypot(size.width / 2f, size.height / 2f)
+                            drawCircle(
+                                color = rippleColor.copy(alpha = (1f - ripple.value) * 0.16f),
+                                radius = maxRadius * ripple.value,
+                                center = center,
+                            )
+                        }
+                    }
                     .padding(horizontal = 4.dp, vertical = 2.dp)
                     .alpha(if (distribute) weightFraction.coerceIn(0f, 1f) else 1f),
             ) {
@@ -281,8 +330,7 @@ class ChoiceBlockGroupScope internal constructor(
                     Icon(
                         icon,
                         null,
-                        tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = contentColor,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(6.dp))
@@ -290,8 +338,7 @@ class ChoiceBlockGroupScope internal constructor(
                 Text(
                     label,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = contentColor,
                     fontWeight = pillLabelWeight(selected),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
