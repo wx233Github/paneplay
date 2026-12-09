@@ -9,10 +9,11 @@ import androidx.compose.ui.graphics.Color
 /**
  * 全应用统一开关。
  *
- * 关闭态若直接用 M3 默认色：滑块取 `outline`、轨道取 `surfaceContainerHighest`，在浅色/纯白档
- * 两者亮度几乎相同，滑块会「化」进轨道里糊成一坨（用户 2026-12-09 真机截图报障）。
- * 这里改为：关闭态滑块取最亮档（白）、轨道取次亮档并描一道 outline 细边，与参考稿的
- * 「白圆点 + 灰轨道」一致；开启态沿用主色。
+ * 关闭态照参考视频（用户 2026-12-09 指定）：浅灰实底、**不描边**、近深色圆点靠左。
+ * 不能用 M3 默认的 `outline` 滑块——在浅色/纯白档它与轨道亮度几乎相同，会「化」进轨道糊成一坨
+ * （真机截图报障）；也不能取最亮档白点 + 描边（那是另一张 html 稿，与视频不符）。
+ * 关闭态滑块取 `onSurfaceVariant`：浅色主题下是深灰近黑、暗色主题下是浅灰，两种主题都能分辨。
+ * 开启态沿用主色轨道 + onPrimary 白点。
  */
 @Composable
 fun PanePlaySwitch(
@@ -29,9 +30,9 @@ fun PanePlaySwitch(
             checkedThumbColor = colors.onPrimary,
             checkedTrackColor = colors.primary,
             checkedBorderColor = Color.Transparent,
-            uncheckedThumbColor = colors.surfaceContainerLowest,
+            uncheckedThumbColor = colors.onSurfaceVariant,
             uncheckedTrackColor = colors.surfaceContainerHighest,
-            uncheckedBorderColor = colors.outline,
+            uncheckedBorderColor = Color.Transparent,
         ),
     )
 }

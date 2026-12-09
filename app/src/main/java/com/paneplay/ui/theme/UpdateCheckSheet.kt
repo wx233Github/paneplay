@@ -6,34 +6,38 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.paneplay.update.UpdateInfo
 import java.io.File
@@ -85,14 +89,22 @@ private fun AvailableContent(
     onStartDownload: (UpdateInfo) -> Unit,
     onOpenGitHub: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 28.dp)) {
-        SheetTitle(Icons.Filled.NewReleases, "发现新版本", "来自 GitHub Releases · $channelLabel")
+    // 面板高度随内容自适应，最高约屏高 2/3（用户 2026-12-09 指定按截图高度限制）；
+    // 备注超限改在备注框内部滚动，面板不再长高、底部不留空。
+    val panelMaxHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.66f)
+    Column(
+        Modifier.fillMaxWidth()
+            .heightIn(max = panelMaxHeight)
+            .padding(horizontal = 24.dp)
+            .padding(top = 4.dp, bottom = 20.dp),
+    ) {
+        SheetTitle(Icons.Filled.NewReleases, "发现新版本", "来自 GitHub Releases · $channelLabel", onOpenGitHub = onOpenGitHub)
         Spacer(Modifier.height(16.dp))
         VersionRow(com.paneplay.BuildConfig.VERSION_NAME, info.tagName)
         Spacer(Modifier.height(12.dp))
         SizeLine(info.apkSize)
         Spacer(Modifier.height(16.dp))
-        NotesCard(info.notes)
+        NotesCard(info.notes, Modifier.weight(1f, fill = false))
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // 「稍后」= 轻背景色（FilledTonal，无描边），与「立即更新」同高同宽、圆角 12dp，不用全圆角胶囊。
@@ -106,9 +118,6 @@ private fun AvailableContent(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f),
             ) { Text("立即更新") }
-        }
-        TextButton(onClick = onOpenGitHub, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("在 GitHub 查看")
         }
     }
 }
@@ -168,7 +177,7 @@ private fun ReadyContent(status: UpdateStatus.Ready, channelLabel: String, onIns
         Spacer(Modifier.height(12.dp))
         SizeLine(status.sizeBytes)
         Spacer(Modifier.height(16.dp))
-        NotesCard(status.info.notes)
+        NotesCard(status.info.notes, Modifier.heightIn(max = 220.dp))
         Spacer(Modifier.height(14.dp))
         Text(
             "已下载完成，正在调起系统安装…",
@@ -186,17 +195,27 @@ private fun ReadyContent(status: UpdateStatus.Ready, channelLabel: String, onIns
 }
 
 @Composable
-private fun SheetTitle(icon: ImageVector, title: String, subtitle: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun SheetTitle(icon: ImageVector, title: String, subtitle: String, onOpenGitHub: (() -> Unit)? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
         Spacer(Modifier.width(10.dp))
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (onOpenGitHub != null) {
+            IconButton(onClick = onOpenGitHub) {
+                Icon(
+                    Icons.Outlined.OpenInNew,
+                    contentDescription = "在 GitHub 查看",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }
@@ -242,18 +261,16 @@ private fun SizeLine(bytes: Long) {
 }
 
 @Composable
-private fun NotesCard(notes: String) {
+private fun NotesCard(notes: String, modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Text(
             notes.ifBlank { "暂无更新说明" },
             style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(14.dp),
-            maxLines = 6,
-            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(14.dp),
         )
     }
 }

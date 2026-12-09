@@ -212,17 +212,27 @@ fun ChoiceBlockGroup(
      * 收起时用 `heightIn`（不是 `height`）：200% 字阶下固定高度会把标签裁掉半行。
      */
     itemMinHeight: Dp = 44.dp,
+    /**
+     * 是否由本组件自绘「整条槽」的底（clip + 背景 + 4dp 内边距）。
+     * 放进 `ScrollFadeBox` 时必须传 false：渐隐用 `DstOut` 擦除滚动内容，
+     * 槽底若也画在滚动层里会被一并擦掉、露出更浅的卡片色，看着像蒙了一层雾。
+     * 此时槽底由调用方画在擦除层之外。
+     */
+    drawSlot: Boolean = true,
     content: @Composable ChoiceBlockGroupScope.() -> Unit,
 ) {
     // **一整条槽**（参考实现的形态，2026-10 用户要求照它做）：
     // 每个选项各带自己的底片会读成"一排浮块"；一条槽 + 槽内的选中块才读成"一组里选一个"。
     // 槽色取 surfaceContainerHighest，选中块取 surfaceContainerLowest（比槽亮一档，像凸起）。
-    Box(
+    val slotModifier = if (drawSlot) {
         modifier
             .clip(MaterialTheme.shapes.large)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .padding(4.dp),
-    ) {
+            .padding(4.dp)
+    } else {
+        modifier
+    }
+    Box(slotModifier) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(spacing),
@@ -254,6 +264,11 @@ class ChoiceBlockGroupScope internal constructor(
          * 置灰档取 0.38f，与 `IconButton` 的禁用内容色同一档，全应用一致。
          */
         enabled: Boolean = true,
+        /**
+         * 收窄选项内部左右留白（外层 8dp→2dp、内层 4dp→0dp）。
+         * 仅「主题模式」这类 5 项要在常规字号下挤进一行的场景使用；其余保持默认。
+         */
+        tightPadding: Boolean = false,
     ) {
         // 整格波纹（2026-12-09 用户三次对齐，照 mockups/ripple-align-options.html 的 A 方案 JS）：
         // 圆心 = 实际点击位置，半径 = 到该格最远角的距离，620ms 缓慢扩散，裁在选项圆角内。
@@ -328,13 +343,13 @@ class ChoiceBlockGroupScope internal constructor(
                     enabled = enabled,
                     onClick = onClick,
                 )
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = if (tightPadding) 2.dp else 8.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .padding(horizontal = if (tightPadding) 0.dp else 4.dp, vertical = 2.dp)
                     .alpha(if (distribute) weightFraction.coerceIn(0f, 1f) else 1f),
             ) {
                 if (icon != null) {

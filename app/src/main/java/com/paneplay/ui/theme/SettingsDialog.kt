@@ -1292,7 +1292,8 @@ private fun AdaptiveChoiceRow(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
 ) {
-    val labelPadding = 8.dp
+    // 阈值用的「左右留白」：tightPadding 后每项左右各 2dp，故按 4dp 计。
+    val labelPadding = 4.dp
     // 选项之间的缝隙（2026-12-09 用户要求「主题模式的分段选择器选项间距小一点」）：
     // 收到 0（贴边），并把 16dp 的左右留白减半到 8dp；widest 的均分计算必须用同一个值，否则会算宽。
     val itemSpacing = 0.dp
@@ -1311,7 +1312,7 @@ private fun AdaptiveChoiceRow(
         if (perItem >= requiredEach) {
             ChoiceBlockGroup(Modifier.fillMaxWidth(), spacing = itemSpacing) {
                 labels.forEachIndexed { i, label ->
-                    ChoiceBlock(label, selected = i == selectedIndex, onClick = { onSelect(i) })
+                    ChoiceBlock(label, selected = i == selectedIndex, onClick = { onSelect(i) }, tightPadding = true)
                 }
             }
         } else {
@@ -1319,10 +1320,24 @@ private fun AdaptiveChoiceRow(
             // 两侧渐隐走统一实现 ScrollFadeBox（原先只做右侧，且用被 LiquidGlass 注释否定的
             // background(Brush) 写法——叠底色会出硬台阶）。
             val scrollState = rememberScrollState()
-            ScrollFadeBox(scrollState = scrollState, fadeHeight = 44.dp) { rowModifier ->
-                ChoiceBlockGroup(rowModifier, spacing = itemSpacing, distribute = false, itemMinWidth = requiredEach) {
-                    labels.forEachIndexed { i, label ->
-                        ChoiceBlock(label, selected = i == selectedIndex, onClick = { onSelect(i) })
+            // 槽底画在擦除层之外：ScrollFadeBox 的 DstOut 只应淡出选项本身，不能连槽底色一起擦掉。
+            Box(
+                Modifier.fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .padding(4.dp),
+            ) {
+                ScrollFadeBox(scrollState = scrollState, fadeHeight = 44.dp) { rowModifier ->
+                    ChoiceBlockGroup(
+                        rowModifier,
+                        spacing = itemSpacing,
+                        distribute = false,
+                        itemMinWidth = requiredEach,
+                        drawSlot = false,
+                    ) {
+                        labels.forEachIndexed { i, label ->
+                            ChoiceBlock(label, selected = i == selectedIndex, onClick = { onSelect(i) }, tightPadding = true)
+                        }
                     }
                 }
             }
