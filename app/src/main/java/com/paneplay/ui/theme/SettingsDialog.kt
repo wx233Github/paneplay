@@ -109,6 +109,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -1709,6 +1710,8 @@ private fun AboutSection(about: SettingsAboutArgs) {
     }
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
+    val buildLabel = buildVariantLabel()
 
     Column(
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -1842,15 +1845,24 @@ private fun AboutSection(about: SettingsAboutArgs) {
         AboutGroupCard("反馈与致谢") {
             AboutRow(
                 title = "反馈与建议",
-                value = "复制联系信息",
-                trailing = {
-                    TextButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString("PanePlay 反馈：github.com/wx233Github/paneplay"))
-                            android.widget.Toast.makeText(context, "已复制联系信息", android.widget.Toast.LENGTH_SHORT).show()
-                        },
-                    ) { Text("复制") }
+                value = "在 GitHub Issues 提交问题或建议",
+                onClick = {
+                    uriHandler.openUri(
+                        FeedbackIssues.newIssueUrl(
+                            buildLabel = buildLabel,
+                            deviceLabel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} / " +
+                                "Android ${android.os.Build.VERSION.RELEASE}",
+                        ),
+                    )
                 },
+                trailing = { SettingsRowChevron() },
+            )
+            AboutRow(
+                title = "已有反馈",
+                value = "查看 Issues 列表",
+                dividerAbove = true,
+                onClick = { uriHandler.openUri(FeedbackIssues.LIST_URL) },
+                trailing = { SettingsRowChevron() },
             )
             AboutRow(
                 title = "致谢",

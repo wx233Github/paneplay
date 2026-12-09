@@ -1,0 +1,40 @@
+name: 反馈与建议
+description: 报告问题或提出建议；版本与设备信息可预先填好
+title: "[反馈] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。若从应用内「设置 → 关于 → 反馈与建议」进入，版本与设备信息已自动填好。
+  - type: textarea
+    id: phenomenon
+    attributes:
+      label: 现象
+      description: 发生了什么？期望是什么？
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 …
+        2. 点击 …
+        3. 出现 …
+    validations:
+      required: false
+  - type: input
+    id: env
+    attributes:
+      label: 版本与设备
+      placeholder: 例：v1.2.0 · perf · 手机型号 / Android 15
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志（可选）
+      description: 设置 → 关于 → 应用日志 → 导出运行日志，把关键几行贴在这里。
+    validations:
+      required: false
