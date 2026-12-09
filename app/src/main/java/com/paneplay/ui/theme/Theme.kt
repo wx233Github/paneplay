@@ -276,28 +276,25 @@ fun PanePlayTheme(
     // 缓存键 = 生成函数的全部入参，任一项变化才重算。
     // 纯白档：主色调与莫奈都关（语义 B）、且为浅色档，才用真 #FFFFFF；奶油档与深色档按原生成。
     val neutralPureWhite = !mainTone && !effectiveMonet && !dark && themeMode != ThemeMode.CREAM
-    val rawColors = remember(
+    val cachedColors = remember(
         effectiveSeed,
         themeMode,
         systemDark,
         colorStyle,
         colorSpecVersion,
-        neutralPureWhite,
     ) {
-        if (neutralPureWhite) {
-            NeutralPureWhiteScheme
-        } else {
-            colorSchemeFor(
-                seed = effectiveSeed,
-                themeMode = themeMode,
-                systemDark = systemDark,
-                // 莫奈开启时**不要**把风格回落默认：壁纸色只是换个种子，风格算法照样套得上。
-                // （曾一度如此置灰，用户实测「开启莫奈取色时色彩风格用不了」——那是多余限制。）
-                style = colorStyle,
-                specVersion = colorSpecVersion,
-            )
-        }
+        colorSchemeFor(
+            seed = effectiveSeed,
+            themeMode = themeMode,
+            systemDark = systemDark,
+            // 莫奈开启时**不要**把风格回落默认：壁纸色只是换个种子，风格算法照样套得上。
+            // （曾一度如此置灰，用户实测「开启莫奈取色时色彩风格用不了」——那是多余限制。）
+            style = colorStyle,
+            specVersion = colorSpecVersion,
+        )
     }
+    // 纯白档直接替换整份配色（真 #FFFFFF）；其余沿用生成结果。
+    val rawColors = if (neutralPureWhite) NeutralPureWhiteScheme else cachedColors
 
     // 颜色过渡：**仅在同一个明暗档内**换色调/开莫奈/切风格时渐变（420ms），
     // 跨明暗档（浅↔深/纯黑）则**瞬时**切换。

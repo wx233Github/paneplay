@@ -1692,7 +1692,7 @@ private fun AboutSection(about: SettingsAboutArgs) {
     ) {
         // 顶部柔光 + 图标/标题/副标题/按钮整块，柔光铺在这块内容区的底层。
         // 高度随内容（原先写死 heightIn(min = 280.dp)，内容只有约 200dp，多出一片空白）。
-        Box(Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth()) {
             AboutGlowBackdrop(Modifier.matchParentSize())
             Column(
                 Modifier.fillMaxWidth(),
