@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -24,6 +25,8 @@ import kotlin.math.roundToInt
  *
  * 附加读数（定位「谁把这次拖拽吃了」）：
  * - `dC`：按下那一刻 DOWN 是否已被**祖先节点**消费（Initial 阶段观察）—— 1 说明上层有东西抢了按下；
+ * - `dCf`：按下那一帧结束时 DOWN 是否被**任何节点**消费（Final 阶段观察）—— 只有 dC=0 且 dCf=1 才说明
+ *   消费发生在 Main 阶段、且来自兄弟节点（同一窗口内叠在下面的页面）或 Main 阶段的上层；
  * - `ip`：本次手势期间滚动状态有没有进过 `isScrollInProgress` —— false 说明滚动根本没被启动；
  * - `id`：按下时 `scrollState` 的实例标识 —— 同一手势内前后不一致说明状态被重建（会被重置为 0）。
  *
@@ -35,7 +38,19 @@ import kotlin.math.roundToInt
 fun rememberScrollProbe(tag: String, scrollState: ScrollState): Modifier {
     val view = LocalView.current
     val touchSlop = LocalViewConfiguration.current.touchSlop
+    val shared = remember(tag) { ScrollProbeShared() }
     return Modifier
+        // 第二个观察者：等所有阶段跑完（Final）再看 DOWN 有没有被任何节点消费。
+        .pointerInput(tag, "final-down") {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Final)
+                    if (event.type == PointerEventType.Press) {
+                        shared.finalDownConsumed = event.changes.any { it.isConsumed }
+                    }
+                }
+            }
+        }
         .pointerInput(tag, scrollState, touchSlop) {
             var downAt = 0L
             var downY = 0f
@@ -95,6 +110,7 @@ fun rememberScrollProbe(tag: String, scrollState: ScrollState): Modifier {
                                         "dx=${dx.roundToInt()}px at=(${downX.roundToInt()},${downY.roundToInt()}) " +
                                         "moves=$moves scroll=${scrolled}px dur=${dur}ms slop=${slopPx}px " +
                                         "fwd=$canForward back=$canBackward dC=${if (downConsumed) 1 else 0} " +
+                                        "dCf=${if (shared.finalDownConsumed) 1 else 0} " +
                                         "ip=$sawProgress id=${System.identityHashCode(scrollState)} $verdict",
                                 )
                                 downAt = 0L
@@ -104,4 +120,9 @@ fun rememberScrollProbe(tag: String, scrollState: ScrollState): Modifier {
                 }
             }
         }
+}
+
+/** 两段 pointerInput 观察者之间共享「按下那一帧结束时 DOWN 是否被消费」。 */
+private class ScrollProbeShared {
+    var finalDownConsumed = false
 }
