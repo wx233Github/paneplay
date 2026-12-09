@@ -34,6 +34,9 @@ fun rememberScrollProbe(tag: String, scrollState: ScrollState): Modifier {
         var downAt = 0L
         var downY = 0f
         var lastY = 0f
+        var downX = 0f
+        var lastX = 0f
+        var moves = 0
         var startScroll = 0
         var hz = 0f
         var canForward = false
@@ -47,6 +50,9 @@ fun rememberScrollProbe(tag: String, scrollState: ScrollState): Modifier {
                         downAt = SystemClock.uptimeMillis()
                         downY = change.position.y
                         lastY = downY
+                        downX = change.position.x
+                        lastX = downX
+                        moves = 0
                         startScroll = scrollState.value
                         canForward = scrollState.canScrollForward
                         canBackward = scrollState.canScrollBackward
@@ -54,10 +60,13 @@ fun rememberScrollProbe(tag: String, scrollState: ScrollState): Modifier {
                     }
                     PointerEventType.Move -> {
                         lastY = change.position.y
+                        lastX = change.position.x
+                        moves++
                     }
                     PointerEventType.Release -> {
                         if (downAt != 0L) {
                             val dy = lastY - downY
+                            val dx = lastX - downX
                             val scrolled = scrollState.value - startScroll
                             val dur = SystemClock.uptimeMillis() - downAt
                             val slopPx = touchSlop.roundToInt()
@@ -72,7 +81,8 @@ fun rememberScrollProbe(tag: String, scrollState: ScrollState): Modifier {
                             }
                             RuntimeLog.log(
                                 "probe:scroll[$tag] hz=${hz.roundToInt()} dy=${dy.roundToInt()}px " +
-                                    "scroll=${scrolled}px dur=${dur}ms slop=${slopPx}px " +
+                                    "dx=${dx.roundToInt()}px at=(${downX.roundToInt()},${downY.roundToInt()}) " +
+                                    "moves=$moves scroll=${scrolled}px dur=${dur}ms slop=${slopPx}px " +
                                     "fwd=$canForward back=$canBackward $verdict",
                             )
                             downAt = 0L
