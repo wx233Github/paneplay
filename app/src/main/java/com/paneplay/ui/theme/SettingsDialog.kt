@@ -10,7 +10,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -101,6 +102,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -349,8 +351,9 @@ fun SettingsScreen(
                     onIconClick = closeAnimated,
                     // 顶层要吞掉落在空白处的点击：底层的首页卡片就在同一位置，
                     // 不吞就会「点子页的空白 → 打开了另一个设置组」。
-                    // 子项先命中，所以卡片/开关自己的点击不受影响。
-                    modifier = Modifier.pointerInput(Unit) { detectTapGestures { } },
+                    // 只消费「纯点击」的抬起事件、不消费 DOWN：detectTapGestures 会抢下 DOWN，
+                    // 让垂直滚动拿不到手势（外观/关于页要滑好几次才动）。
+                    modifier = Modifier.swallowBlankTaps(),
                 ) {
                     SettingsSubPage(
                         group = group,
@@ -2269,4 +2272,29 @@ fun SettingsScreen(args: SettingsScreenArgs) {
         diagnostics = args.diagnostics,
         about = args.about,
     )
+}
+
+/**
+ * 只吞「点一下空白」的抬起事件：按下与拖动都不消费，避免像 `detectTapGestures` 那样
+ * 抢下 DOWN 而与内容滚动争夺手势；只有按下后位移未超过 touchSlop 的纯点击才消费 UP。
+ * 子项（卡片、开关）先命中并自行处理点击，因此不受影响。
+ */
+private fun Modifier.swallowBlankTaps(): Modifier = pointerInput(Unit) {
+    val slop = viewConfiguration.touchSlop
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var moved = false
+        var lastPos = down.position
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (change.isConsumed) break
+            if ((change.position - lastPos).getDistance() > slop) moved = true
+            if (change.changedToUp()) {
+                if (!moved) change.consume()
+                break
+            }
+            lastPos = change.position
+        }
+    }
 }
