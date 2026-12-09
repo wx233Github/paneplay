@@ -1,5 +1,8 @@
 package com.paneplay.ui.theme
 
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -271,6 +274,10 @@ private fun NotesCard(notes: String, modifier: Modifier = Modifier) {
     // 备注单独一条滚动状态；下面的 nestedScroll 把滚动到边界后剩余的拖动全部吃掉，
     // 避免「在备注框里上下滑」把手势冒泡给抽屉、带着整个抽屉一起拖。
     val notesScroll = rememberScrollState()
+    // 抽屉（ModalBottomSheet）的拖拽是 pointer 级 draggable，nestedScroll 拦不住它；
+    // 这里再叠一个「空操作」的垂直 draggable：内层滚动先消费，它拿不到手势；
+    // 内层到边界后剩余的拖动由它吃掉，于是不会再牵动整个抽屉。
+    val swallowSheetDrag = rememberDraggableState { }
     val blockSheetDrag = remember {
         object : NestedScrollConnection {
             override fun onPostScroll(
@@ -289,6 +296,7 @@ private fun NotesCard(notes: String, modifier: Modifier = Modifier) {
         Column(
             modifier = Modifier
                 .nestedScroll(blockSheetDrag)
+                .draggable(swallowSheetDrag, Orientation.Vertical)
                 .verticalScroll(notesScroll)
                 .padding(14.dp),
         ) {
