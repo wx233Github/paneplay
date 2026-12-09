@@ -1,14 +1,14 @@
 package com.paneplay.ui.theme
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -92,11 +92,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -1608,6 +1608,7 @@ private fun DiagnosticRow(label: String, trailing: @Composable () -> Unit) {
  *
  * 版本号同时出现在**首页页脚**（排查「手上是哪个包」要第一屏可见）。
  */
+
 /**
  * 关于页顶部柔光背景（照 mockups/about-glow-2.html 的 B 方案）：
  * `primaryContainer` 与 `tertiaryContainer` 两团径向柔光一左一右**反向漂移**
@@ -1641,6 +1642,7 @@ private fun AboutGlowBackdrop(modifier: Modifier = Modifier) {
         val w = size.width
         val h = size.height
         val breathe = 1f + (breathePhase - 0.5f) * 0.16f
+
         fun blob(cx: Float, cy: Float, radius: Float, color: Color, alpha: Float) {
             val brush = Brush.radialGradient(
                 colors = listOf(color.copy(alpha = alpha), color.copy(alpha = 0f)),
@@ -1693,43 +1695,43 @@ private fun AboutSection(about: SettingsAboutArgs) {
                     Modifier.size(84.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     contentAlignment = Alignment.Center,
                 ) {
-            Icon(
-                Icons.Filled.PlayArrow,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(46.dp),
-            )
-        }
-        Text(
-            "PanePlay",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 12.dp),
-        )
-        Text(
-            buildVariantLabel(),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontFamily = FontFamily.Monospace,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AboutPillButton(
-                text = "开源许可",
-                icon = Icons.Outlined.Security,
-                container = AboutPillLicensesBg,
-                content = AboutPillLicensesFg,
-                onClick = { showLicenses = true },
-            )
-            AboutPillButton(
-                text = "GitHub",
-                icon = AboutGitHubIcon,
-                container = AboutPillGitHubBg,
-                content = AboutPillGitHubFg,
-                onClick = about.onOpenGitHub,
-            )
-        }
+                    Icon(
+                        Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(46.dp),
+                    )
+                }
+                Text(
+                    "PanePlay",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    buildVariantLabel(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontFamily = FontFamily.Monospace,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AboutPillButton(
+                        text = "开源许可",
+                        icon = Icons.Outlined.Security,
+                        container = AboutPillLicensesBg,
+                        content = AboutPillLicensesFg,
+                        onClick = { showLicenses = true },
+                    )
+                    AboutPillButton(
+                        text = "GitHub",
+                        icon = AboutGitHubIcon,
+                        container = AboutPillGitHubBg,
+                        content = AboutPillGitHubFg,
+                        onClick = about.onOpenGitHub,
+                    )
+                }
             }
         }
 
