@@ -1,6 +1,5 @@
 package com.paneplay.ui.theme
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -36,8 +35,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -252,13 +255,13 @@ class ChoiceBlockGroupScope internal constructor(
          */
         enabled: Boolean = true,
     ) {
-        // 自定义小圆波纹（2026-12-09 用户二次拍板，对齐 mockups/ripple-align-options.html 的 A 方案）：
-        // M3 默认 ripple 按节点尺寸 + 按压点铺满整块，观感偏「快」，且按压坐标来自外层整块 Box 会让
-        // 圆点漂到内层文字胶囊之外。这里改为在**文字胶囊中心**画一个 620ms 缓慢扩散的小圆，
-        // 半径到胶囊最远角即停，并被胶囊形状裁剪。
+        // 整格波纹（2026-12-09 用户三次对齐，照 mockups/ripple-align-options.html 的 A 方案 JS）：
+        // 圆心 = 实际点击位置，半径 = 到该格最远角的距离，620ms 缓慢扩散，裁在选项圆角内。
+        // 之前误做成「文字胶囊里的小圆」，故波纹只围着文字转，与 html 实际效果不符。
         val interactionSource = remember { MutableInteractionSource() }
         val ripple = remember { Animatable(0f) }
         var rippleKey by remember { mutableIntStateOf(0) }
+        var pressPos by remember { mutableStateOf(Offset.Unspecified) }
         LaunchedEffect(interactionSource) {
             interactionSource.interactions.collect { interaction ->
                 if (interaction is PressInteraction.Press) rippleKey++
@@ -276,18 +279,11 @@ class ChoiceBlockGroupScope internal constructor(
                 )
             }
         }
-        // 选中态过渡：底色与内容色 120ms 渐变，避免白块瞬移造成的「跳一下」。
-        val blockBackground by animateColorAsState(
-            targetValue = if (selected) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
-            animationSpec = tween(durationMillis = 120),
-            label = "choiceBlockBackground",
-        )
-        val contentColor by animateColorAsState(
-            targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            animationSpec = tween(durationMillis = 120),
-            label = "choiceBlockContent",
-        )
+        // 选中态**瞬切**（照 html 的 select()：直接换 class，无过渡），否则新旧两块交叉淡入
+        // 会出现「同时半透明的两帧」，用户看到的就是「闪一下」。
+        val blockBackground = if (selected) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent
+        val contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+        else MaterialTheme.colorScheme.onSurfaceVariant
         val rippleColor = MaterialTheme.colorScheme.onSurfaceVariant
         Box(
             (if (distribute) with(row) { Modifier.weight(weightFraction.coerceAtLeast(0.0001f)) } else Modifier)
@@ -299,6 +295,33 @@ class ChoiceBlockGroupScope internal constructor(
                 .clip(MaterialTheme.shapes.medium)
                 // 选中块比槽亮一档（凸起感）；未选中完全透明 —— 槽色直接透出来。
                 .background(blockBackground)
+                // 记录真实按压点，供整格波纹定圆心（取 Initial 阶段，先于 clickable 消费）
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.type == PointerEventType.Press) {
+                                pressPos = event.changes.first().position
+                            }
+                        }
+                    }
+                }
+                .drawBehind {
+                    if (ripple.value > 0f && ripple.value < 1f) {
+                        val origin = if (pressPos != Offset.Unspecified) pressPos else center
+                        val maxRadius = maxOf(
+                            hypot(origin.x, origin.y),
+                            hypot(size.width - origin.x, origin.y),
+                            hypot(origin.x, size.height - origin.y),
+                            hypot(size.width - origin.x, size.height - origin.y),
+                        )
+                        drawCircle(
+                            color = rippleColor.copy(alpha = (1f - ripple.value) * 0.18f),
+                            radius = maxRadius * ripple.value,
+                            center = origin,
+                        )
+                    }
+                }
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -311,18 +334,6 @@ class ChoiceBlockGroupScope internal constructor(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    // 文字胶囊：裁成胶囊后在内部居中扩散波纹（方案 A 的关键）
-                    .clip(CircleShape)
-                    .drawBehind {
-                        if (ripple.value > 0f && ripple.value < 1f) {
-                            val maxRadius = hypot(size.width / 2f, size.height / 2f)
-                            drawCircle(
-                                color = rippleColor.copy(alpha = (1f - ripple.value) * 0.16f),
-                                radius = maxRadius * ripple.value,
-                                center = center,
-                            )
-                        }
-                    }
                     .padding(horizontal = 4.dp, vertical = 2.dp)
                     .alpha(if (distribute) weightFraction.coerceIn(0f, 1f) else 1f),
             ) {

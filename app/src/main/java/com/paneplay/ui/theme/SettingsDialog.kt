@@ -80,7 +80,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -1293,10 +1292,10 @@ private fun AdaptiveChoiceRow(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
 ) {
-    val labelPadding = 16.dp
+    val labelPadding = 8.dp
     // 选项之间的缝隙（2026-12-09 用户要求「主题模式的分段选择器选项间距小一点」）：
-    // 默认槽内间距 4dp 偏松，这里收到 2dp；widest 的均分计算必须用同一个值，否则会算宽。
-    val itemSpacing = 2.dp
+    // 收到 0（贴边），并把 16dp 的左右留白减半到 8dp；widest 的均分计算必须用同一个值，否则会算宽。
+    val itemSpacing = 0.dp
     val measured = androidx.compose.ui.text.rememberTextMeasurer()
     val style = MaterialTheme.typography.bodyMedium
     // 选项文字**完整**排下所需宽度：标签真实测宽 + 左右各 8dp padding。
@@ -1306,7 +1305,9 @@ private fun AdaptiveChoiceRow(
     // 用 BoxWithConstraints 实测容器，而不是按屏幕宽手算（手算要扣段内边距、卡片、限宽 640dp，
     // 多一处会漂移的估算）。
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-        val perItem = (maxWidth - itemSpacing * (labels.size - 1)) / labels.size
+        // 扣掉槽自身的左右内边距（ChoiceBlockGroup 固定 padding 4.dp × 2），否则会算宽、
+        // 误判成「放不下」而退化成横向滚动（用户看到的就是最后一项被切、右侧还有渐隐）。
+        val perItem = (maxWidth - 8.dp - itemSpacing * (labels.size - 1)) / labels.size
         if (perItem >= requiredEach) {
             ChoiceBlockGroup(Modifier.fillMaxWidth(), spacing = itemSpacing) {
                 labels.forEachIndexed { i, label ->
@@ -1447,7 +1448,7 @@ private fun DiagnosticsSection(
         }
         SettingsSegment(index = 2, count = 3) {
             DiagnosticRow(label = "运行日志") {
-                Switch(
+                PanePlaySwitch(
                     checked = recording,
                     // 拨开**立即生效**，同时弹一条提示告知适用范围——是「提示」不是「确认」：
                     // 日志只覆盖最近约 10.7 分钟且不跨重启，不说清楚用户会拿着残缺日志做因果推断。
@@ -1813,7 +1814,7 @@ private fun AboutSection(about: SettingsAboutArgs) {
                 value = "冷启动时静默检查一次（限频 24 小时）",
                 dividerAbove = true,
                 trailing = {
-                    Switch(checked = about.autoCheckUpdates, onCheckedChange = about.onAutoCheckUpdatesChange)
+                    PanePlaySwitch(checked = about.autoCheckUpdates, onCheckedChange = about.onAutoCheckUpdatesChange)
                 },
             )
         }
@@ -2203,7 +2204,7 @@ private fun SettingsSwitchRow(
     onChange: (Boolean) -> Unit,
 ) {
     SettingsRow(icon = icon, title = title, subtitle = hint, onClick = { onChange(!checked) }) {
-        Switch(checked = checked, onCheckedChange = onChange)
+        PanePlaySwitch(checked = checked, onCheckedChange = onChange)
     }
 }
 

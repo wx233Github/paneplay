@@ -45,7 +45,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -102,6 +101,7 @@ import com.paneplay.ui.theme.ListRowSubtitleTextStyle
 import com.paneplay.ui.theme.ListRowTitleTextStyle
 import com.paneplay.ui.theme.NewRowFlashHoldProgress
 import com.paneplay.ui.theme.NewRowHighlightTimeoutMs
+import com.paneplay.ui.theme.PanePlaySwitch
 import com.paneplay.ui.theme.newRowFlash
 import com.paneplay.ui.theme.rememberContentSwitchSpec
 import com.paneplay.ui.theme.rememberReducedMotion
@@ -174,14 +174,14 @@ internal fun LibraryTopBarActions(
                 text = { Text("隐藏文件/目录") },
                 onClick = { callbacks.onIndexHiddenChange(!state.indexHidden) },
                 trailingIcon = {
-                    Switch(checked = !state.indexHidden, onCheckedChange = null)
+                    PanePlaySwitch(checked = !state.indexHidden, onCheckedChange = null)
                 },
             )
             DropdownMenuItem(
                 text = { Text("忽略 .nomedia 目录") },
                 onClick = { callbacks.onIgnoreNoMediaChange(!state.ignoreNoMedia) },
                 trailingIcon = {
-                    Switch(checked = state.ignoreNoMedia, onCheckedChange = null)
+                    PanePlaySwitch(checked = state.ignoreNoMedia, onCheckedChange = null)
                 },
             )
             // 「所有文件访问」入口已迁到设置 → 媒体库组（LibrarySection 的末条），此处不再重复放。

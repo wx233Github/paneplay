@@ -63,7 +63,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -101,6 +100,7 @@ import com.paneplay.playback.StepMode
 import com.paneplay.ui.AppDropdownMenu
 import com.paneplay.ui.theme.ChoicePillGroup
 import com.paneplay.ui.theme.LocalUnselectedPillAlpha
+import com.paneplay.ui.theme.PanePlaySwitch
 import com.paneplay.ui.theme.PanelTextHaloAlpha
 import com.paneplay.ui.theme.UndoTipFadeSpec
 import com.paneplay.ui.theme.needsUndoTipHost
@@ -1475,7 +1475,7 @@ private fun SwitchSetting(label: String, hint: String, checked: Boolean, onChang
                 Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        PanePlaySwitch(checked = checked, onCheckedChange = onChange)
     }
 }
 
