@@ -21,6 +21,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,6 +77,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -1121,8 +1123,8 @@ private fun PlayerSpeedContent(speed: Float, onSpeedChange: (Float) -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // 大号当前值 + 两侧圆形步进键
         Row(
@@ -1138,7 +1140,7 @@ private fun PlayerSpeedContent(speed: Float, onSpeedChange: (Float) -> Unit) {
             Text(
                 text = speedText(speed),
                 // 等宽数字：拖动时数值宽度不跳（等价 font-variant-numeric: tabular-nums）
-                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
@@ -1199,6 +1201,8 @@ private fun PlayerSpeedHeader(onReset: () -> Unit, onClose: () -> Unit) {
 @Composable
 private fun PlayerSpeedRuler(speed: Float, onSpeedChange: (Float) -> Unit) {
     val railColor = MaterialTheme.colorScheme.primaryContainer
+    val latestSpeed by rememberUpdatedState(speed)
+    val latestOnChange by rememberUpdatedState(onSpeedChange)
     val primary = MaterialTheme.colorScheme.primary
     val tickColor = MaterialTheme.colorScheme.onSurfaceVariant
     val onPrimary = MaterialTheme.colorScheme.onPrimary
@@ -1213,18 +1217,36 @@ private fun PlayerSpeedRuler(speed: Float, onSpeedChange: (Float) -> Unit) {
     Canvas(
         Modifier
             .fillMaxWidth()
-            .height(84.dp)
+            .height(66.dp)
+            // 点击定位：点哪跳哪（0.1~8.0 线性映射）。
             .pointerInput(Unit) {
-                // 按住整条任意位置横向拖动即改值（0.1~8.0 线性映射）。
-                detectHorizontalDragGestures { change, _ ->
+                detectTapGestures { position ->
                     val w = size.width.toFloat()
                     if (w > 0f) {
-                        val fraction = (change.position.x / w).coerceIn(0f, 1f)
-                        onSpeedChange(
+                        val fraction = (position.x / w).coerceIn(0f, 1f)
+                        latestOnChange(
                             PlayerSpeedMin + fraction * (PlayerSpeedMax - PlayerSpeedMin),
                         )
                     }
                 }
+            }
+            // 拖动按**增量**累加：早先按绝对位置换算，手指一落就跳到落点（真机反馈「闪现到手指处」）。
+            .pointerInput(Unit) {
+                var accumulated = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { accumulated = latestSpeed },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        val w = size.width.toFloat()
+                        if (w > 0f) {
+                            accumulated = (
+                                accumulated +
+                                    dragAmount / w * (PlayerSpeedMax - PlayerSpeedMin)
+                            ).coerceIn(PlayerSpeedMin, PlayerSpeedMax)
+                            latestOnChange(accumulated)
+                        }
+                    },
+                )
             },
     ) {
         val railY = size.height * 0.55f
