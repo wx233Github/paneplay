@@ -10,11 +10,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.materialkolor.ktx.animateColorScheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 中性色阶**整套由生成器给出**（Q1=A 完全联动，2026-09-25）。
@@ -295,6 +298,19 @@ fun PanePlayTheme(
     }
     // 纯白档直接替换整份配色（真 #FFFFFF）；其余沿用生成结果。
     val rawColors = if (neutralPureWhite) NeutralPureWhiteScheme else cachedColors
+
+    // 后台把「另一套色彩空间」也生成好：实测 SPEC_2025 一次 7.3ms，切过去时落在主线程
+    // 就是一帧卡顿（用户报「切色彩空间时卡一下，重复点同一档不卡」）。纯函数、可安全并发。
+    val otherSpec = if (colorSpecVersion == ColorSpecVersion.SPEC_2025) {
+        ColorSpecVersion.SPEC_2021
+    } else {
+        ColorSpecVersion.SPEC_2025
+    }
+    LaunchedEffect(effectiveSeed, themeMode, systemDark, colorStyle, otherSpec) {
+        withContext(Dispatchers.Default) {
+            colorSchemeFor(effectiveSeed, themeMode, systemDark, colorStyle, otherSpec)
+        }
+    }
 
     // 颜色过渡：**仅在同一个明暗档内**换色调/开莫奈/切风格时渐变（420ms），
     // 跨明暗档（浅↔深/纯黑）则**瞬时**切换。

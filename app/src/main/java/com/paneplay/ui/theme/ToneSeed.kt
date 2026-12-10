@@ -68,6 +68,38 @@ fun colorSchemeFor(
     style: ColorStyle = ColorStyle.DEFAULT,
     specVersion: ColorSpecVersion = ColorSpecVersion.DEFAULT,
 ): ColorScheme {
+    // 一次生成实测：SPEC_2021 ~1.9ms、SPEC_2025 ~7.3ms（本机 VPS，手机上同量级）。
+    // 组合期做这 7ms 就是一帧卡顿，表现为「切色彩空间时卡一下、重复点同一档不卡」。
+    // 缓存 + 后台预热另一套（见 PanePlayTheme）后，切换命中缓存 ~0ms。
+    val key = SchemeCacheKey(seed.value, themeMode, systemDark, style, specVersion)
+    synchronized(schemeCache) { schemeCache[key] }?.let { return it }
+    val built = buildColorScheme(seed, themeMode, systemDark, style, specVersion)
+    synchronized(schemeCache) { schemeCache[key] = built }
+    return built
+}
+
+private data class SchemeCacheKey(
+    val seed: ULong,
+    val themeMode: ThemeMode,
+    val systemDark: Boolean,
+    val style: ColorStyle,
+    val specVersion: ColorSpecVersion,
+)
+
+/** 有界缓存：设置项组合数很少（种子×档位×风格×规范），16 条足够覆盖来回切换。 */
+private val schemeCache = object : LinkedHashMap<SchemeCacheKey, ColorScheme>(16, 0.75f, true) {
+    override fun removeEldestEntry(
+        eldest: MutableMap.MutableEntry<SchemeCacheKey, ColorScheme>,
+    ): Boolean = size > 16
+}
+
+private fun buildColorScheme(
+    seed: Color,
+    themeMode: ThemeMode,
+    systemDark: Boolean,
+    style: ColorStyle,
+    specVersion: ColorSpecVersion,
+): ColorScheme {
     val dark = themeMode.resolveDark(systemDark)
     // 唯一生成调用：整套色阶（强调色 + 中性色）一次算出， 不要拆成多次再各取一半色，
     // 那样 primary 与 surface 会来自不同规范的色阶、对比度配对不再成立。
