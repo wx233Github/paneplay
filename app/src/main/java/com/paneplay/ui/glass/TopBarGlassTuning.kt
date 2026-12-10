@@ -38,13 +38,13 @@ data class TopBarGlassTuning(
     val blurDp: Float = 20f,
     val veilAlpha: Float = 0.05f,
     val brightness: Float = 0f,
-    val contrast: Float = 1.10f,
-    val saturation: Float = 1.30f,
+    val contrast: Float = 1.00f,
+    val saturation: Float = 1.15f,
     val lensBandDp: Float = 0f,
     val lensAmountDp: Float = 0f,
     val rimAlpha: Float = 0f,
     val innerShadowAlpha: Float = 0f,
-    val fadeFraction: Float = 0.25f,
+    val fadeFraction: Float = 0.14f,
 ) {
     /** 交给 [Modifier.glassSurface] 的参数组。折射强度另行传 [lensAmountDp]（[GlassSpec.amount] 是 `band × 2` 的库约定）。 */
     internal val spec: GlassSpec
@@ -52,7 +52,11 @@ data class TopBarGlassTuning(
 
     companion object {
         /**
-         * 定稿值（`20dp / 5% / 0% / 110% / 130% / 0+0dp / 0% / 0% / 25%`）。
+         * 定稿值（`20dp / 5% / 0% / 100% / 115% / 0+0dp / 0% / 0% / 14%`）。
+         * 2026-12-10 用户实报「整窗页顶栏比页面背景亮 8~10/255」：整窗页带子 surfaceAlpha 恒 1，
+         * 本档原 contrast=1.10 又把接近白(≈245)的背景推过 255。故本档降为 contrast=1.00、
+         * saturation=1.15、fadeFraction=0.14（fade 加大让底边更早化开），brightness 维持 0。
+         * 旧装机存档仍会覆盖这组新默认，故 [com.paneplay.MainActivity] 读档前做一次性版本迁移。
          * 模糊由 2026-11-17 的 5dp 上调到 20dp（2026-11-18 用户报「模糊对字体无效果」，要求带子下文字明显糊）；
          * 折射 8+20dp 已于 2026-11-17 废为 0（带子贴屏幕顶，折射只在下沿、看着像画反）。
          * 面板拖出更合适的数就改这里，并删掉 `TopBarGlassTuningSheet` 与那条长按入口

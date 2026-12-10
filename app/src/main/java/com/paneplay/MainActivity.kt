@@ -357,6 +357,9 @@ class MainActivity :
         const val TOP_BAR_TUNING_INNER_SHADOW_KEY = "top_bar_tuning_inner_shadow"
         const val TOP_BAR_TUNING_FADE_KEY = "top_bar_tuning_fade"
 
+        /** 顶栏玻璃参数的存档版本号（缺省 0）。用于一次性把旧默认值迁到新默认，见读档处的 v1 迁移。 */
+        const val TOP_BAR_TUNING_VERSION_KEY = "top_bar_tuning_version"
+
         /** 旧键（迁移用）：顶栏玻璃开关。 */
         const val TOP_BAR_GLASS_ENABLED_KEY = "top_bar_glass_enabled"
 
@@ -3624,6 +3627,28 @@ class MainActivity :
                     ?.let { GlassLevel.fromStoredValue(it) },
                 total = glassLevel,
             )
+        }
+        // 顶栏玻璃参数一次性迁移 v1（2026-12-10）：整窗页顶栏比背景亮 8~10/255，根因是本档
+        // contrast=1.10 把接近白的背景推过 255、饱和度偏高；新默认改为 contrast=1.00 / saturation=1.15 /
+        // fadeFraction=0.14（见 TopBarGlassTuning.Default）。旧装机存了 top_bar_tuning_* 的值会覆盖新默认，
+        // 若不迁移等于白改，故在这里先把整套写回新 Default 并记版本 v1。
+        // 顺序要求：必须先迁移再读——apply() 会同步更新内存缓存，下面的 getFloat 才能读到新默认，不会被旧键盖回去。
+        // 只迁这一次：之后用户自己调的值按原样保留（version 已为 1，不再覆盖）。
+        if (prefs.getInt(TOP_BAR_TUNING_VERSION_KEY, 0) < 1) {
+            val d = TopBarGlassTuning.Default
+            prefs.edit()
+                .putFloat(TOP_BAR_TUNING_BLUR_KEY, d.blurDp)
+                .putFloat(TOP_BAR_TUNING_VEIL_KEY, d.veilAlpha)
+                .putFloat(TOP_BAR_TUNING_BRIGHTNESS_KEY, d.brightness)
+                .putFloat(TOP_BAR_TUNING_CONTRAST_KEY, d.contrast)
+                .putFloat(TOP_BAR_TUNING_SATURATION_KEY, d.saturation)
+                .putFloat(TOP_BAR_TUNING_LENS_BAND_KEY, d.lensBandDp)
+                .putFloat(TOP_BAR_TUNING_LENS_AMOUNT_KEY, d.lensAmountDp)
+                .putFloat(TOP_BAR_TUNING_RIM_KEY, d.rimAlpha)
+                .putFloat(TOP_BAR_TUNING_INNER_SHADOW_KEY, d.innerShadowAlpha)
+                .putFloat(TOP_BAR_TUNING_FADE_KEY, d.fadeFraction)
+                .putInt(TOP_BAR_TUNING_VERSION_KEY, 1)
+                .apply()
         }
         // 顶栏玻璃九维参数：缺哪个就用 Default 里那个（Default 就是定稿值）
         topBarTuning = TopBarGlassTuning(
