@@ -8,7 +8,6 @@
 - 更新抽屉：恢复下滑关闭；备注框滚到顶/底后的纵向位移由 nestedScroll 截住（并加 `sheetdrag:` 取证日志）。
 - 播放器：倍速面板改为小弹窗 + 横向刻度尺 + 重置图标，删除预设胶囊；新增 `topband:` 带子取证日志。
 - 依赖（第二批）：activity-compose 1.13.0、AGP 9.5.3、Gradle 9.9.3、robolectric 4.18.1、backdrop 2.0.2；编译期 API 抬到 37.2。
-- 更新抽屉：备注框滑动不再带动抽屉——关掉抽屉自带滑动（sheetGesturesEnabled=false），删掉自定义拦截器。副作用：抽屉不能下滑关闭，用点遮罩 / 「稍后」/ 返回关闭。
 - 外观：色彩空间切换不再卡顿（配色生成加有界缓存 + 后台预热另一套，实测 SPEC_2025 一次 7.3ms）。
 - 依赖：Compose BOM 升到 2026.12.00（foundation/ui 1.13.1、material3 1.5.0）、Kotlin 升到 2.5.0、编译期 API 抬到 37.1；core-ktx / lifecycle / nextlib / roborazzi / androidx.test 一并更新。
 - 修复：设置页（外观/关于/诊断）竖向滑动「第一次没反应、再滑一次才动」——Compose 1.13 修掉了 1.12 的 Pager×竖向滚动嵌套回归。
