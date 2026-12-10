@@ -494,6 +494,9 @@ private fun SettingsLayer(
             }
         }
     }
+    // 取证（2026-12-10）：整窗带子「顶部透字」需要判定带子是不是从 y=0 铺起、statusBarInset 是不是 0。
+    // 只在首次布局记一行，不消费事件、不改布局。
+    val topBandLogged = remember { mutableStateOf(false) }
     Box(modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -543,6 +546,15 @@ private fun SettingsLayer(
             tuning = topBarTuning,
             statusBarInset = statusBarInset,
             surfaceAlpha = topBarSurfaceAlpha,
+            modifier = Modifier.onGloballyPositioned { coords ->
+                if (!topBandLogged.value) {
+                    topBandLogged.value = true
+                    RuntimeLog.log(
+                        "topband: insetDp=${statusBarInset.value} " +
+                            "y=${coords.positionInRoot().y} h=${coords.size.height}",
+                    )
+                }
+            },
         ) { barModifier ->
             TopAppBar(
                 modifier = barModifier,
