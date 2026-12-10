@@ -1123,8 +1123,8 @@ private fun PlayerSpeedContent(speed: Float, onSpeedChange: (Float) -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // 大号当前值 + 两侧圆形步进键
         Row(
@@ -1140,7 +1140,7 @@ private fun PlayerSpeedContent(speed: Float, onSpeedChange: (Float) -> Unit) {
             Text(
                 text = speedText(speed),
                 // 等宽数字：拖动时数值宽度不跳（等价 font-variant-numeric: tabular-nums）
-                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
