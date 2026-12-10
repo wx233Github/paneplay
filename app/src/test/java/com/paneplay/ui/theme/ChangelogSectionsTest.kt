@@ -46,7 +46,18 @@ class ChangelogSectionsTest {
     }
 
     @Test
-    fun sourceWithoutHeadersIsReturnedAsIs() {
-        assertEquals("- only list", recentChangelogSections("- only list"))
+    fun parsesSectionsIntoCards() {
+        val sections = parseChangelogSections(sample, limit = 5)
+        assertEquals(5, sections.size)
+        assertEquals("未发布", sections.first().title)
+        assertTrue("条目要去掉前导 '- '", sections.first().body.any { it.contains("a") })
+    }
+
+    @Test
+    fun sourceWithoutHeadersStillShowsContent() {
+        val sections = parseChangelogSections("- only list")
+        assertEquals(1, sections.size)
+        assertEquals("", sections.single().title)
+        assertEquals(listOf("- only list"), sections.single().body)
     }
 }

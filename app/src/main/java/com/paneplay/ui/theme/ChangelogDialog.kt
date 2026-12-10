@@ -1,12 +1,16 @@
 package com.paneplay.ui.theme
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -21,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -32,28 +37,24 @@ import androidx.compose.ui.window.DialogProperties
  * 「关于 → 更新日志」。
  *
  * 形态沿用关于页现状（「开源许可」也是弹窗），做成一个整屏对话页：顶部返回 + 标题，
- * 正文用仓库已有的轻量 Markdown 渲染（[LightMarkdown]，不引第三方库）。
+ * 正文按**版本分卡片**：每段 `## ` 一张卡（版本号 + 「最新」标记 + 条目），比整段 Markdown 好读。
  *
  * 内容来源是**打包时**从仓库根 `CHANGELOG.md` 同步进 assets 的那份
- *（见 `app/build.gradle.kts` 的 `syncChangelogAsset`），所以发出去的包和仓库里的日志一致。
+ * （见 `app/build.gradle.kts` 的 `syncChangelogAsset`），所以发出去的包和仓库里的日志一致。
  */
 @Composable
 internal fun ChangelogDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    // 只显示最近 [ChangelogVisibleSections] 段（按 `## ` 分组），全量去 GitHub 看。
-    val text = remember {
+    val sections = remember {
         val raw = runCatching {
             context.assets.open("CHANGELOG.md").bufferedReader().use { it.readText() }
         }.getOrNull()
-        raw?.let(::recentChangelogSections)
+        raw?.let { parseChangelogSections(it, ChangelogVisibleSections) }.orEmpty()
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
+        Surface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxWidth()) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
@@ -74,23 +75,25 @@ internal fun ChangelogDialog(onDismiss: () -> Unit) {
                         modifier = Modifier.weight(1f),
                     )
                 }
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .heightIn(max = 9999.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 8.dp),
-                ) {
-                    if (text.isNullOrBlank()) {
-                        Text(
-                            "暂无更新日志",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        LightMarkdown(text)
+                if (sections.isEmpty()) {
+                    Text(
+                        "暂无更新日志",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(20.dp),
+                    )
+                } else {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        sections.forEachIndexed { index, section ->
+                            ChangelogSectionCard(section = section, isLatest = index == 0)
+                        }
                     }
                 }
                 Row(
@@ -111,24 +114,121 @@ internal fun ChangelogDialog(onDismiss: () -> Unit) {
     }
 }
 
+/** 一个版本段：`## ` 标题 + 其下的正文行。 */
+internal data class ChangelogSection(
+    val title: String,
+    val body: List<String>
+)
+
 /** 默认显示最近几个版本段（用户 2026-12-10 拍板 5）。 */
 private const val ChangelogVisibleSections = 5
 
 private const val ChangelogGithubUrl = "https://github.com/wx233Github/paneplay/blob/main/CHANGELOG.md"
 
 /**
- * 取 `CHANGELOG.md` 里最近 [ChangelogVisibleSections] 个 `## ` 段（含「未发布」）。
- * 只做分段，不做 Markdown 解析——解析交给 [LightMarkdown]。
+ * 把 `CHANGELOG.md` 切成最多 [limit] 个版本段（按 `## ` 分组，含「未发布」）。
+ * `# 更新日志` 这类一级标题与首个 `## ` 之前的内容不属于任何版本，直接丢弃。
  */
-internal fun recentChangelogSections(source: String, limit: Int = ChangelogVisibleSections): String {
-    val lines = source.lines()
-    val headers = lines.withIndex().filter { it.value.startsWith("## ") }
-    if (headers.isEmpty()) return source.trim()
-    val picked = headers.take(limit)
-    val end = if (picked.size > limit - 1 && headers.size > limit) {
-        headers[limit].index
-    } else {
-        lines.size
+internal fun parseChangelogSections(source: String, limit: Int = ChangelogVisibleSections): List<ChangelogSection> {
+    val sections = mutableListOf<ChangelogSection>()
+    var title: String? = null
+    var body = mutableListOf<String>()
+
+    fun flush() {
+        title?.let { sections += ChangelogSection(it, body.toList()) }
+        body = mutableListOf()
     }
-    return lines.subList(picked.first().index, end).joinToString("\n").trim()
+    source.lines().forEach { line ->
+        if (line.startsWith("## ")) {
+            flush()
+            title = line.removePrefix("## ").trim()
+        } else if (title != null) {
+            body += line
+        }
+    }
+    flush()
+    // 没有任何 `## ` 的极端情况：整份当一个无标题段，至少内容不丢。
+    if (sections.isEmpty()) {
+        val all = source.lines().filter { it.isNotBlank() }
+        if (all.isNotEmpty()) sections += ChangelogSection("", all)
+    }
+    return sections.take(limit).map { s -> s.copy(body = s.body.dropWhile { it.isBlank() }.dropLastWhile { it.isBlank() }) }
+}
+
+/** 兼容旧调用：把分段再拼回 Markdown 文本（单测用）。 */
+internal fun recentChangelogSections(source: String, limit: Int = ChangelogVisibleSections): String =
+    parseChangelogSections(source, limit).joinToString("\n\n") { section ->
+        "## ${section.title}\n" + section.body.joinToString("\n")
+    }
+
+@Composable
+private fun ChangelogSectionCard(section: ChangelogSection, isLatest: Boolean) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    section.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isLatest) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            "最新",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+            }
+            section.body.forEach { line ->
+                val trimmed = line.trim()
+                when {
+                    trimmed.isEmpty() -> Unit
+                    trimmed.startsWith("### ") -> Text(
+                        trimmed.removePrefix("### "),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                    trimmed.startsWith("- ") || trimmed.startsWith("* ") -> Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .padding(top = 7.dp)
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant),
+                        )
+                        Text(
+                            inlineLightMarkdown(trimmed.removePrefix("- ").removePrefix("* ")),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    else -> Text(
+                        inlineLightMarkdown(trimmed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
 }
