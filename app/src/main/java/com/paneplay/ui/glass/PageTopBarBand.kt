@@ -128,20 +128,15 @@ internal fun PageTopBarBand(
         // 以前玻璃是**兄弟节点**、遮罩 Box 是空的 —— DstIn 拿渐变乘一张空图，渐变永不生效，
         // 底边折射满强度，于是页看起来「折射跑到下顶点」（用户 2026-11-18 报：全部会话/设置子页
         // 折射在下顶点，与视频库相反）。子节点化后上下观感与视频库一致。
-        // 状态栏那一条用**纯背景色实心**：玻璃若铺到这里，它的顶边就落在图层边界上（上方没有
-        // 像素可采），滚动时模糊核在边界取值不稳 —— 真机表现为最上一条一明一暗地闪
-        // （2026-12-10 录屏逐帧量到 y0~20 单帧差 10~13/255）。实色铺满后顶边不再有模糊边界。
+        TopBarGlassLayer(backdrop, tuning, surfaceAlpha, Modifier.matchParentSize())
+        // 顶边 2dp 盖一条背景色：模糊的采样层顶边就是图层边界（上方没有像素可采），滚动时
+        // 模糊核在边界取值不稳，真机表现为最上面一两条一明一暗地闪（2026-12-10 录屏逐帧量到
+        // y0~20 单帧差 10~13/255）。只盖这两行，玻璃仍覆盖状态栏。
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(statusBarInset)
+                .height(2.dp)
                 .background(MaterialTheme.colorScheme.background),
-        )
-        TopBarGlassLayer(
-            backdrop,
-            tuning,
-            surfaceAlpha,
-            Modifier.matchParentSize().padding(top = statusBarInset),
         )
         bar(Modifier.padding(top = statusBarInset))
     }
