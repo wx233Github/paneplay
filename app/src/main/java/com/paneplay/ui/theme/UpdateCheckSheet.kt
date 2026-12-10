@@ -31,14 +31,24 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.paneplay.diagnostics.RuntimeLog
 import com.paneplay.update.UpdateInfo
 import java.io.File
 import java.util.Locale
@@ -65,13 +75,12 @@ fun UpdateCheckSheet(
 ) {
     if (!open) return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    // sheetGesturesEnabled = false：关掉抽屉自带的滑动（M3 1.4 起提供）。否则它在 nested scroll
-    // 的 onPreScroll 里先把纵向增量吃掉，备注框滚到顶/底后剩下的拖动就会带着整个抽屉走
-    // （用户连报三次的真机缺陷）。关掉后纵向手势全部交给内容；关闭靠点遮罩 / 「稍后」/ 返回。
+    // 手势恢复开启（用户不接受「抽屉不能下滑关闭」）：下滑关闭重新可用。
+    // 备注框内下滑不再带动抽屉，改由 NotesCard 的 nestedScroll 截住到边后的纵向位移；
+    // 抽屉仍可从页头/按钮等非备注区下滑关闭。
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        sheetGesturesEnabled = false,
     ) {
         when (status) {
             is UpdateStatus.Available -> AvailableContent(
@@ -271,6 +280,28 @@ private fun SizeLine(bytes: Long) {
 @Composable
 private fun NotesCard(notes: String, modifier: Modifier = Modifier) {
     val notesScroll = rememberScrollState()
+    // 备注框到顶/底后，剩余纵向位移在这里截住，不再冒泡给抽屉的 nested-scroll 通道（避免带起整个抽屉）。
+    // pre 阶段仅在「该方向已到边界」时才吃：无条件预消费会把备注框自身的滚动一起吃掉，等于禁滚。
+    val swallowSheetDrag = remember(notesScroll) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                val atEdge = if (available.y > 0f) {
+                    !notesScroll.canScrollBackward
+                } else {
+                    !notesScroll.canScrollForward
+                }
+                return if (atEdge) Offset(0f, available.y) else Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset =
+                if (source == NestedScrollSource.UserInput) Offset(0f, available.y) else Offset.Zero
+        }
+    }
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -278,6 +309,30 @@ private fun NotesCard(notes: String, modifier: Modifier = Modifier) {
     ) {
         Column(
             modifier = Modifier
+                .nestedScroll(swallowSheetDrag)
+                // 取证（2026-12-10）：只观察不消费。Initial 阶段记录事件类型、该 change 是否已被消费、
+                // 本次位移与本备注框能否继续上下滚，用来判定到底是谁在抢这次手势。绝对不 consume。
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull() ?: continue
+                            val type = when (event.type) {
+                                PointerEventType.Press -> "Press"
+                                PointerEventType.Move -> "Move"
+                                PointerEventType.Release -> "Release"
+                                else -> event.type.toString()
+                            }
+                            RuntimeLog.log(
+                                "sheetdrag: $type consumed=${change.isConsumed} " +
+                                    "dy=${change.positionChange().y} " +
+                                    "back=${notesScroll.canScrollBackward} " +
+                                    "fwd=${notesScroll.canScrollForward} " +
+                                    "scroll=${notesScroll.value}",
+                            )
+                        }
+                    }
+                }
                 .verticalScroll(notesScroll)
                 .padding(14.dp),
         ) {
