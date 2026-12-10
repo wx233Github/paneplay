@@ -180,10 +180,14 @@ private const val PlayerPanelPageFadeMs = 150
 /** 卡片标题栏里返回键的触点（与顶栏控件同尺寸）。 */
 private val PlayerPanelBackButtonSize = 40.dp
 
-/** 播放速度范围与步进：范围 0.2×~4.0×，圆形 −/＋ 每次 0.25×（2026-12-10 用户拍板）。 */
-private const val PlayerSpeedMin = 0.2f
-private const val PlayerSpeedMax = 4f
+/** 播放速度范围与步进：范围 0.1×~8.0×，圆形 −/＋ 每次 0.25×，落点统一吸附到 0.1×（2026-12-10 用户拍板）。 */
+private const val PlayerSpeedMin = 0.1f
+private const val PlayerSpeedMax = 8f
 private const val PlayerSpeedStep = 0.25f
+
+/** 速度吸附到 0.1× 的整数倍：拖动与步进都走它，避免出现 2.61× 这类两位小数。 */
+private fun snapSpeed(value: Float): Float =
+    ((value * 10).roundToInt() / 10f).coerceIn(PlayerSpeedMin, PlayerSpeedMax)
 
 /**
  * 播放页浮动卡片当前停在哪一页。
@@ -453,12 +457,13 @@ private fun PlayerPanelCard(
                 modifier = Modifier
                     .align(
                         when {
-                            compact -> Alignment.Center
+                            compact -> Alignment.BottomCenter
                             landscape -> Alignment.CenterEnd
                             else -> Alignment.BottomCenter
                         },
                     )
-                    .padding(bottom = if (compact) 0.dp else animatedImeBottom)
+                    // 紧凑弹窗贴底但不高到屏幕最底：底部留 32dp
+                    .padding(bottom = if (compact) 32.dp else animatedImeBottom)
                     .then(
                         when {
                             compact -> Modifier.widthIn(max = 320.dp).fillMaxWidth()
@@ -1110,7 +1115,7 @@ private fun PlaylistScrollRail(state: LazyListState, itemCount: Int, modifier: M
 @Composable
 private fun PlayerSpeedContent(speed: Float, onSpeedChange: (Float) -> Unit) {
     fun setSpeed(value: Float) {
-        onSpeedChange(((value * 100).roundToInt() / 100f).coerceIn(PlayerSpeedMin, PlayerSpeedMax))
+        onSpeedChange(snapSpeed(value))
     }
 
     Column(
@@ -1186,7 +1191,7 @@ private fun PlayerSpeedHeader(onReset: () -> Unit, onClose: () -> Unit) {
 }
 
 /**
- * 播放速度横向刻度尺：0.2×~4.0× 线性映射，每 0.2 一小刻度、每 1.0 一大刻度并标数字（0.2/1/2/3/4）；
+ * 播放速度横向刻度尺：0.1×~8.0× 线性映射，小刻度每 0.5、大刻度每 1.0，数字只标 0.1/2/4/6/8；
  * 当前值处一根 2dp 竖线 + 上方气泡显示数值。整条可横向拖拽，走 [onSpeedChange] 实时改速度。
  *
  * 用 Canvas + TextMeasurer 直接量字定位，避免标签宽度未知时靠估算偏移（窄屏/大字阶会错位）。
@@ -1203,14 +1208,14 @@ private fun PlayerSpeedRuler(speed: Float, onSpeedChange: (Float) -> Unit) {
         color = onPrimary,
         fontWeight = FontWeight.SemiBold,
     )
-    val labels = listOf(0.2f to "0.2", 1f to "1", 2f to "2", 3f to "3", 4f to "4")
+    val labels = listOf(0.1f to "0.1", 2f to "2", 4f to "4", 6f to "6", 8f to "8")
 
     Canvas(
         Modifier
             .fillMaxWidth()
             .height(84.dp)
             .pointerInput(Unit) {
-                // 按住整条任意位置横向拖动即改值（0.2~4.0 线性映射）。
+                // 按住整条任意位置横向拖动即改值（0.1~8.0 线性映射）。
                 detectHorizontalDragGestures { change, _ ->
                     val w = size.width.toFloat()
                     if (w > 0f) {
@@ -1234,11 +1239,17 @@ private fun PlayerSpeedRuler(speed: Float, onSpeedChange: (Float) -> Unit) {
             end = Offset(size.width, railY),
             strokeWidth = 2.dp.toPx(),
         )
-        // 刻度：每 0.2 一格；1.0 的整数倍为大刻度
-        var tick = PlayerSpeedMin
+        // 刻度：小刻度每 0.5，整数处为大刻度；起点 0.1 补一个短刻度
+        drawLine(
+            color = tickColor.copy(alpha = 0.4f),
+            start = Offset(xOf(PlayerSpeedMin), railY - 4.dp.toPx()),
+            end = Offset(xOf(PlayerSpeedMin), railY + 4.dp.toPx()),
+            strokeWidth = 1.dp.toPx(),
+        )
+        var tick = 0.5f
         while (tick <= PlayerSpeedMax + 0.001f) {
             val x = xOf(tick)
-            val isLarge = tick >= 1f && abs(tick - tick.roundToInt()) < 0.001f
+            val isLarge = abs(tick - tick.roundToInt()) < 0.001f
             val half = if (isLarge) 8.dp.toPx() else 4.dp.toPx()
             drawLine(
                 color = if (isLarge) primary.copy(alpha = 0.7f) else tickColor.copy(alpha = 0.4f),
@@ -1246,7 +1257,7 @@ private fun PlayerSpeedRuler(speed: Float, onSpeedChange: (Float) -> Unit) {
                 end = Offset(x, railY + half),
                 strokeWidth = 1.dp.toPx(),
             )
-            tick += 0.2f
+            tick += 0.5f
         }
         // 数字标签
         labels.forEach { (value, label) ->
@@ -1309,8 +1320,6 @@ private fun PlayerSpeedStepButton(
     }
 }
 
-/** `1.0×` / `1.25×` —— 与参考实现的 `speed.round(2).toString()` 同精度，只是带上单位。 */
-private fun speedText(speed: Float): String {
-    val rounded = (speed * 100).roundToInt() / 100f
-    return "$rounded×"
-}
+/** `1.0×` / `2.6×` —— 固定 1 位小数（数值已在入口吸附到 0.1×）。 */
+private fun speedText(speed: Float): String =
+    String.format(java.util.Locale.US, "%.1f×", (speed * 10).roundToInt() / 10f)

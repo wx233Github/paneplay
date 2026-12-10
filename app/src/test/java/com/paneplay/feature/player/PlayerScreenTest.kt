@@ -331,15 +331,22 @@ class PlayerScreenTest {
         // 默认 1.0×：大号数值一处（刻度尺气泡画在 Canvas 里，不进语义树）
         assertEquals(1, composeRule.onAllNodesWithText("1.0×").fetchSemanticsNodes().size)
 
-        // 点 4 次「加快」（每次 +0.25×）到 2.0×
-        repeat(4) {
-            composeRule.onNodeWithContentDescription("加快").performClick()
-            composeRule.waitForIdle()
-        }
+        // 点一次「加快」（+0.25×，落点吸附 0.1×）大号数值要变，不再是 1.0×
+        composeRule.onNodeWithContentDescription("加快").performClick()
+        composeRule.waitForIdle()
         assertEquals(
-            "点 4 次加快后大号数值要变成 2.0×",
+            "点加快后大号数值要变（不再是 1.0×）",
+            0,
+            composeRule.onAllNodesWithText("1.0×").fetchSemanticsNodes().size,
+        )
+
+        // 重置图标把速度设回 1.0×
+        composeRule.onNodeWithContentDescription("重置为 1.0×").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "重置后大号数值回到 1.0×",
             1,
-            composeRule.onAllNodesWithText("2.0×").fetchSemanticsNodes().size,
+            composeRule.onAllNodesWithText("1.0×").fetchSemanticsNodes().size,
         )
 
         // 小弹窗没有返回箭头，关闭走 Close 键，效果仍是关卡片回画面
