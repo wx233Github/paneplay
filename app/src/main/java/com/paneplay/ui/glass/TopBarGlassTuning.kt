@@ -35,13 +35,13 @@ import androidx.compose.ui.unit.dp
 data class TopBarGlassTuning(
     // 2026-11-18 用户报「模糊对字体无效果」：带子下滚过的文字在 5dp 下仍清晰可读，
     // 调到 20dp 让文字明显糊掉（仍是库建议的 <30dp 上限内，滚动拖影可接受）。
-    val blurDp: Float = 20f,
+    val blurDp: Float = 8f,
     val veilAlpha: Float = 0.05f,
     val brightness: Float = 0f,
     val contrast: Float = 1.00f,
     val saturation: Float = 1.00f,
-    val lensBandDp: Float = 0f,
-    val lensAmountDp: Float = 0f,
+    val lensBandDp: Float = 8f,
+    val lensAmountDp: Float = 5f,
     val rimAlpha: Float = 0f,
     val innerShadowAlpha: Float = 0f,
     val fadeFraction: Float = 0.14f,
@@ -52,7 +52,8 @@ data class TopBarGlassTuning(
 
     companion object {
         /**
-         * 定稿值（`20dp / 5% / 0% / 100% / 100% / 0+0dp / 0% / 0% / 14%`）。
+         * 定稿值（`8dp / 5% / 0% / 100% / 100% / 8+5dp / 0% / 0% / 14%`）。
+         * 2026-12-10 晚用户定：模糊 8dp、折射 8+5dp（此前 20dp/0+0dp 是迁移临时值）。
          * 2026-12-10 用户实报「整窗页顶栏比页面背景亮 8~10/255」：整窗页带子 surfaceAlpha 恒 1，
          * 本档原 contrast=1.10 又把接近白(≈245)的背景推过 255。故本档降为 contrast=1.00、
          * saturation=1.00、fadeFraction=0.14（fade 加大让底边更早化开），brightness 维持 0。

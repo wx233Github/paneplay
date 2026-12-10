@@ -3635,7 +3635,7 @@ class MainActivity :
         // 版本号升到 2：已装过 r140（version=1）的机器也会命中，重新拿到 saturation=1.00。
         // 顺序要求：必须先迁移再读——apply() 会同步更新内存缓存，下面的 getFloat 才能读到新默认，不会被旧键盖回去。
         // 只迁这一次：之后用户自己调的值按原样保留（version 已为 2，不再覆盖）。
-        if (prefs.getInt(TOP_BAR_TUNING_VERSION_KEY, 0) < 2) {
+        if (prefs.getInt(TOP_BAR_TUNING_VERSION_KEY, 0) < 3) {
             val d = TopBarGlassTuning.Default
             prefs.edit()
                 .putFloat(TOP_BAR_TUNING_BLUR_KEY, d.blurDp)
@@ -3648,7 +3648,7 @@ class MainActivity :
                 .putFloat(TOP_BAR_TUNING_RIM_KEY, d.rimAlpha)
                 .putFloat(TOP_BAR_TUNING_INNER_SHADOW_KEY, d.innerShadowAlpha)
                 .putFloat(TOP_BAR_TUNING_FADE_KEY, d.fadeFraction)
-                .putInt(TOP_BAR_TUNING_VERSION_KEY, 2)
+                .putInt(TOP_BAR_TUNING_VERSION_KEY, 3)
                 .apply()
         }
         // 顶栏玻璃九维参数：缺哪个就用 Default 里那个（Default 就是定稿值）
