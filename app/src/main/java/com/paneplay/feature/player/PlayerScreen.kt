@@ -55,6 +55,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -974,8 +975,21 @@ private fun PlayerControlsBottomBar(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         // 进度条：拖动只发预览、抬手才提交（工作区同一条口径）
+        // material3 1.5 的值重载不再收 track/thumb，只能走 state 重载；播放推进与拖动预览都从
+        // `dragPositionMs ?: positionMs` 来，故非拖动时把状态同步过去，拖动中不插手（否则会抢回拇指）。
+        val seekFraction = PlayerSeekPolicy.fractionFor(positionMs, durationMs)
+        val seekSliderState = rememberSliderState(
+            value = seekFraction,
+            steps = 0,
+            trackRange = 0f..1f,
+        )
+        androidx.compose.runtime.SideEffect {
+            if (!seekSliderState.isDragging && seekSliderState.value != seekFraction) {
+                seekSliderState.value = seekFraction
+            }
+        }
         Slider(
-            value = PlayerSeekPolicy.fractionFor(positionMs, durationMs),
+            state = seekSliderState,
             onValueChange = onSeekValueChange,
             onValueChangeFinished = onSeekFinished,
             enabled = durationMs > 0L,

@@ -74,6 +74,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1123,11 +1124,20 @@ private fun PlayerSpeedContent(speed: Float, onSpeedChange: (Float) -> Unit) {
             )
         }
         // 与底栏进度条同一口径：不要 M3 默认在轨道末端画的那颗 stop indicator
-        // （在这张浅色卡片上看起来像一粒掉出来的像素）
-        Slider(
+        // （在这张浅色卡片上看起来像一粒掉出来的像素）。
+        // material3 1.5 的值重载不再收 track，只能走 state 重载；外部（预设/步进键）改 speed 时
+        // 把状态同步过去，否则滑块的视觉位置会留在原处。
+        val speedSliderState = rememberSliderState(
             value = speed,
+            steps = 0,
+            trackRange = PlayerSpeedMin..PlayerSpeedMax,
+        )
+        LaunchedEffect(speed) {
+            if (speedSliderState.value != speed) speedSliderState.value = speed
+        }
+        Slider(
+            state = speedSliderState,
             onValueChange = { setSpeed(it) },
-            valueRange = PlayerSpeedMin..PlayerSpeedMax,
             track = { sliderState ->
                 SliderDefaults.Track(
                     sliderState = sliderState,
