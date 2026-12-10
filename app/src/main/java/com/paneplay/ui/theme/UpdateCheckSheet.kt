@@ -1,8 +1,5 @@
 package com.paneplay.ui.theme
 
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,8 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import com.paneplay.update.UpdateInfo
 import java.io.File
 import java.util.Locale
-import kotlin.math.abs
 
 /**
  * 「检查更新」底部抽屉（方案 C）。
@@ -71,7 +65,14 @@ fun UpdateCheckSheet(
 ) {
     if (!open) return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    // sheetGesturesEnabled = false：关掉抽屉自带的滑动（M3 1.4 起提供）。否则它在 nested scroll
+    // 的 onPreScroll 里先把纵向增量吃掉，备注框滚到顶/底后剩下的拖动就会带着整个抽屉走
+    // （用户连报三次的真机缺陷）。关掉后纵向手势全部交给内容；关闭靠点遮罩 / 「稍后」/ 返回。
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        sheetGesturesEnabled = false,
+    ) {
         when (status) {
             is UpdateStatus.Available -> AvailableContent(
                 info = status.info,
@@ -277,7 +278,6 @@ private fun NotesCard(notes: String, modifier: Modifier = Modifier) {
     ) {
         Column(
             modifier = Modifier
-                .blockSheetDragAtBoundary(notesScroll)
                 .verticalScroll(notesScroll)
                 .padding(14.dp),
         ) {
@@ -285,51 +285,6 @@ private fun NotesCard(notes: String, modifier: Modifier = Modifier) {
         }
     }
 }
-
-/**
- * 备注框滚到顶/底之后，把剩下的纵向拖动**吃掉**，免得带起整个抽屉。
- *
- * 为什么不用 `nestedScroll` 与空操作 `draggable`（都试过，边界仍然带动抽屉）：
- * - 抽屉的拖动是指针级 `draggable`，不经 nested scroll，`onPostScroll` 收不到它；
- * - 空 `rememberDraggableState` 的 `draggable` 与 `verticalScroll` 挂同一节点抢 touch slop，
- *   竖向滚动先消费掉 move，它永远轮不到越界那一刻。
- *
- * 这里挂在 `verticalScroll` **外层**：Main 阶段子级先处理，滚动能吃就吃；只有滚动已到边界、
- * 这次 move 还没人消费时，才由这里 consume —— 抽屉的 `draggable` 越过 slop 时看到
- * `isConsumed` 就取消，面板不再跟着动。方向每个 move 重算，回头拖时能立刻交还给滚动。
- */
-private fun Modifier.blockSheetDragAtBoundary(scroll: ScrollState): Modifier = pointerInput(scroll) {
-    val slop = viewConfiguration.touchSlop
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        val startY = down.position.y
-        var passedSlop = false
-        while (true) {
-            val event = awaitPointerEvent()
-            val change = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
-            if (change.changedToUpIgnoreConsumed()) return@awaitEachGesture
-            val y = change.position.y
-            if (!passedSlop && abs(y - startY) > slop) passedSlop = true
-            if (passedSlop &&
-                !change.isConsumed &&
-                blocksSheetDrag(startY, y, scroll.canScrollBackward, scroll.canScrollForward)
-            ) {
-                change.consume()
-            }
-        }
-    }
-}
-
-/**
- * 这次拖动是否该被备注卡吃掉（而不是交给抽屉）：手指下移是「想看上面的内容」，需要能往回滚；
- * 上移需要能继续往下滚。对应方向已到头才吃。
- */
-internal fun blocksSheetDrag(
-    startY: Float,
-    y: Float,
-    canScrollBackward: Boolean,
-    canScrollForward: Boolean,
-): Boolean = if (y > startY) !canScrollBackward else !canScrollForward
 
 private fun formatMb(bytes: Long): String {
     if (bytes <= 0L) return "—"
