@@ -755,7 +755,7 @@ internal fun VideoLibraryTab(
                                     Box(
                                         Modifier
                                             .fillMaxSize()
-                                            // 上层在场时**吃掉自己没被用到的指针事件**：两层同时在场，
+                                            // 上层在场时把它变成**指针命中点**：两层同时在场，
                                             // 上层空白处（标题行右侧、列表下方）否则会把点击穿给下层总览，
                                             // 命中那个坐标上恰好存在的文件夹行 —— 真机图一→图二就是这么来的。
                                             .blockPointerFallThrough()
