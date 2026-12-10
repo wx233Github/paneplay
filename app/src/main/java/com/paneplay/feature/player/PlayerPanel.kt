@@ -1217,7 +1217,7 @@ private fun PlayerSpeedRuler(speed: Float, onSpeedChange: (Float) -> Unit) {
     Canvas(
         Modifier
             .fillMaxWidth()
-            .height(66.dp)
+            .height(84.dp)
             // 点击定位：点哪跳哪（0.1~8.0 线性映射）。
             .pointerInput(Unit) {
                 detectTapGestures { position ->
