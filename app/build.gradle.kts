@@ -55,6 +55,8 @@ android {
         // 构建时刻的生成目录（`generateBuildStamp` 每次构建重写，见文件末尾）
         // AGP 不接受 Provider，只能给静态路径（任务依赖由末尾的 preBuild dependsOn 提供）
         res.srcDir(File(layout.buildDirectory.get().asFile, "generated/buildStampRes"))
+        // 更新日志：打包时把仓库根 CHANGELOG.md 复制进 assets（见文件末尾 syncChangelogAsset）
+        assets.srcDir(File(layout.buildDirectory.get().asFile, "generated/changelogAssets"))
     }
 
     splits {
@@ -222,3 +224,14 @@ tasks.named("preBuild") { dependsOn(generateBuildStamp) }
 tasks.withType<Test>().configureEach {
     maxHeapSize = providers.gradleProperty("unitTestMaxHeap").getOrElse("1g")
 }
+
+/**
+ * 更新日志进 APK：把仓库根 `CHANGELOG.md` 同步到 assets，供「关于 → 更新日志」读。
+ * 用 Sync 保证改了就更新、删了就清掉；`preBuild` 依赖它，打包前一定跑过。
+ */
+val syncChangelogAsset = tasks.register<Sync>("syncChangelogAsset") {
+    from(rootProject.file("CHANGELOG.md"))
+    into(layout.buildDirectory.dir("generated/changelogAssets"))
+}
+
+tasks.named("preBuild") { dependsOn(syncChangelogAsset) }

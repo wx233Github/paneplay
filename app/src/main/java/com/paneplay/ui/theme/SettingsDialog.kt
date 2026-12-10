@@ -1702,6 +1702,7 @@ private fun AboutGlowBackdrop(modifier: Modifier = Modifier) {
 @Composable
 private fun AboutSection(about: SettingsAboutArgs) {
     var showLicenses by remember { mutableStateOf(false) }
+    var showChangelog by remember { mutableStateOf(false) }
     var channelMenuOpen by remember { mutableStateOf(false) }
     // 「已是最新」反馈（2026-12-08 定方案 C）：状态变为 UpToDate 时**行尾文字淡入**，
     // 约 2 秒后淡出回箭头。原先整行染 tertiaryContainer 高亮已删除——底色会被读成
@@ -1798,6 +1799,12 @@ private fun AboutSection(about: SettingsAboutArgs) {
         }
 
         AboutGroupCard("更新") {
+            AboutRow(
+                title = "更新日志",
+                value = "版本变更记录",
+                onClick = { showChangelog = true },
+                trailing = { SettingsRowChevron() },
+            )
             val status = about.updateStatus
             val hasUpdate = status is UpdateStatus.Available ||
                 status is UpdateStatus.Downloading ||
@@ -1893,6 +1900,9 @@ private fun AboutSection(about: SettingsAboutArgs) {
             },
             confirmButton = { TextButton(onClick = { showLicenses = false }) { Text("关闭") } },
         )
+    }
+    if (showChangelog) {
+        ChangelogDialog(onDismiss = { showChangelog = false })
     }
 }
 
