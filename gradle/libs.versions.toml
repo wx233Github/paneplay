@@ -1,21 +1,21 @@
 [versions]
 agp = "9.2.0"
-kotlin = "2.4.20"
-composeBom = "2026.08.00"
+kotlin = "2.5.0"
+composeBom = "2026.12.00"
 activityCompose = "1.10.0"
-coreKtx = "1.15.0"
-lifecycle = "2.8.7"
+coreKtx = "1.19.1"
+lifecycle = "2.11.1"
 media3 = "1.11.1"
 # FFmpeg 扩展渲染器（软解兜底 + ASS 字幕真渲染）：版本号 = media3 版本 + 库自身修订号。
 # 必须与 media3 严格对齐 —— 它 extends media3 的 DefaultRenderersFactory / DecoderVideoRenderer，
 # 跨版本会在运行期 NoSuchMethodError。
-nextlib = "1.11.1-0.18.0"
+nextlib = "1.11.1-0.19.0"
 junit = "4.13.2"
-roborazzi = "1.72.0"
+roborazzi = "1.81.0"
 materialKolor = "5.0.1"
 backdrop = "2.0.1"
 robolectric = "4.16"
-androidxTestJunit = "1.2.1"
+androidxTestJunit = "1.3.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }

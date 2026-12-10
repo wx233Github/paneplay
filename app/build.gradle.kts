@@ -17,6 +17,8 @@ val selectedAbis = targetAbi?.let { listOf(it) } ?: allAbis
 android {
     namespace = "com.paneplay"
     compileSdk = 37
+    // Compose 1.13（foundation/ui）要求编译期 API 37.1；只抬编译期，targetSdk 不动。
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.paneplay"
@@ -220,4 +222,3 @@ tasks.named("preBuild") { dependsOn(generateBuildStamp) }
 tasks.withType<Test>().configureEach {
     maxHeapSize = providers.gradleProperty("unitTestMaxHeap").getOrElse("1g")
 }
-
