@@ -1,8 +1,8 @@
 [versions]
-agp = "9.2.0"
+agp = "9.5.3"
 kotlin = "2.5.0"
 composeBom = "2026.12.00"
-activityCompose = "1.10.0"
+activityCompose = "1.13.0"
 coreKtx = "1.19.1"
 lifecycle = "2.11.1"
 media3 = "1.11.1"
@@ -13,8 +13,8 @@ nextlib = "1.11.1-0.19.0"
 junit = "4.13.2"
 roborazzi = "1.81.0"
 materialKolor = "5.0.1"
-backdrop = "2.0.1"
-robolectric = "4.16"
+backdrop = "2.0.2"
+robolectric = "4.18.1"
 androidxTestJunit = "1.3.0"
 
 [libraries]
