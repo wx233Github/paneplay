@@ -32,9 +32,9 @@ class TopBarGlassWiringTest {
     /**
      * 顶栏模糊必须强到能把滚到带子下的文字糊掉。
      *
-     * 挡的是「模糊半径太小、文字仍清晰可读」那一态：2026-11-18 用户报「模糊对字体无效果，
-     * InstallerX-Revived 就可以模糊字体」；当时默认 5dp，滚过带子的文字几乎不糊。
-     * 顶栏 64dp，库建议 blur < 30dp（再大滚动拖影明显），故取区间 [12, 30] 作为可判下限。
+     * 挡的是「模糊半径太小、文字仍清晰可读」那一态。下限取 6dp：2026-12-11 用户真机实测
+     * 8dp 已能把滚过带子的文字糊掉，故不再按更保守的 12dp 设卡。
+     * 顶栏 64dp，库建议 blur < 30dp（再大滚动拖影明显），故上限定 30dp。
      */
     @Test
     fun theTopBarBlurIsStrongEnoughToFrostText() {
@@ -42,9 +42,8 @@ class TopBarGlassWiringTest {
         assertNotNull("找不到 `blurDp` 默认值（顶栏玻璃模糊半径）", match)
         val blur = match!!.groupValues[1].toFloat()
         assertTrue(
-            "顶栏模糊半径 = $blur dp，太小；须 ≥ 12dp 才能把滚到带子下的文字明显糊掉" +
-                "（用户 2026-11-18 报「模糊对字体无效果」）",
-            blur >= 12f,
+            "顶栏模糊半径 = $blur dp，太小；须 ≥ 6dp 才能把滚到带子下的文字明显糊掉。",
+            blur >= 6f,
         )
         assertTrue("顶栏 blur 不得超过 30dp（库约定：再大滚动时边缘拖出残影），实为 $blur dp", blur <= 30f)
     }

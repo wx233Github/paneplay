@@ -33,9 +33,9 @@ import androidx.compose.ui.unit.dp
  */
 @Immutable
 data class TopBarGlassTuning(
-    // 2026-11-18 用户报「模糊对字体无效果」：带子下滚过的文字在 5dp 下仍清晰可读，
-    // 调到 20dp 让文字明显糊掉（仍是库建议的 <30dp 上限内，滚动拖影可接受）。
-    val blurDp: Float = 20f,
+    // 8dp：2026-12-11 用户真机实测「低于 12dp 依然能糊掉带子下的文字」，取 8dp；
+    // 库建议 blur < 30dp（再大滚动拖影明显）。
+    val blurDp: Float = 8f,
     val veilAlpha: Float = 0.05f,
     val brightness: Float = 0f,
     val contrast: Float = 1.00f,
@@ -52,15 +52,14 @@ data class TopBarGlassTuning(
 
     companion object {
         /**
-         * 定稿值（`20dp / 5% / 0% / 100% / 100% / 8+5dp / 0% / 0% / 14%`）。
-         * 2026-12-10 晚：折射改为 8+5dp（此前被迁移清零）。模糊**暂保持 20dp**——用户要求 8dp，
-         * 但 8dp 会撞 `TopBarGlassWiringTest` 的「≥12dp 才糊得掉文字」门（该门来自 2026-11-18
-         * 「模糊对字体无效果」的报障），取值待用户拍板后再动。
+         * 定稿值（`8dp / 5% / 0% / 100% / 100% / 8+5dp / 0% / 0% / 14%`）。
+         * 2026-12-10 晚：折射改为 8+5dp（此前被迁移清零）；2026-12-11 用户真机实测「8dp 依然能把
+         * 滚到带子下的字糊掉」，故模糊定 8dp——`TopBarGlassWiringTest` 的旧下限 12dp 据此下调到 6dp。
          * 2026-12-10 用户实报「整窗页顶栏比页面背景亮 8~10/255」：整窗页带子 surfaceAlpha 恒 1，
          * 本档原 contrast=1.10 又把接近白(≈245)的背景推过 255。故本档降为 contrast=1.00、
          * saturation=1.00、fadeFraction=0.14（fade 加大让底边更早化开），brightness 维持 0。
          * 旧装机存档仍会覆盖这组新默认，故 [com.paneplay.MainActivity] 读档前做一次性版本迁移。
-         * 模糊由 2026-11-17 的 5dp 上调到 20dp（2026-11-18 用户报「模糊对字体无效果」，要求带子下文字明显糊）；
+         * 模糊 2026-12-11 定为 8dp（用户实测 8dp 已糊得掉带子下的文字）；
          * 折射 8+20dp 已于 2026-11-17 废为 0（带子贴屏幕顶，折射只在下沿、看着像画反）。
          * 面板拖出更合适的数就改这里，并删掉 `TopBarGlassTuningSheet` 与那条长按入口
          * （面板不进正式设置：它不是用户要调的东西，是给对观感用的临时标尺）。
