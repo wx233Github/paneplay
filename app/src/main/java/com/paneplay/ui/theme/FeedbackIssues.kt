@@ -16,7 +16,6 @@ object FeedbackIssues {
     fun newIssueUrl(buildLabel: String, deviceLabel: String): String {
         val body = buildString {
             appendLine("### 现象")
-            appendLine("（发生了什么？期望是什么？）")
             appendLine()
             appendLine("### 复现步骤")
             appendLine("1. ")
