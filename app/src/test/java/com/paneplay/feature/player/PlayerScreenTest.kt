@@ -318,7 +318,7 @@ class PlayerScreenTest {
         )
     }
 
-    /** 「倍速」页：点预设要真的把倍速改掉（大号数值跟着变），返回键回根菜单。 */
+    /** 「倍速」页：点「加快」要真的把倍速改掉（大号数值跟着变），关闭键关卡片回画面。 */
     @Test
     fun speedPageChangesThePlaybackSpeedAndGoesBack() {
         show()
@@ -328,22 +328,25 @@ class PlayerScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("播放速度").assertIsDisplayed()
 
-        // 默认 1.0×：大号数值与那枚选中 chip 各一处
-        assertEquals(2, composeRule.onAllNodesWithText("1.0×").fetchSemanticsNodes().size)
+        // 默认 1.0×：大号数值一处（刻度尺气泡画在 Canvas 里，不进语义树）
+        assertEquals(1, composeRule.onAllNodesWithText("1.0×").fetchSemanticsNodes().size)
 
-        composeRule.onNodeWithText("2.0×").performClick()
-        composeRule.waitForIdle()
+        // 点 4 次「加快」（每次 +0.25×）到 2.0×
+        repeat(4) {
+            composeRule.onNodeWithContentDescription("加快").performClick()
+            composeRule.waitForIdle()
+        }
         assertEquals(
-            "点 2.0× 预设后大号数值要变成 2.0×（与 chip 各一处）",
-            2,
+            "点 4 次加快后大号数值要变成 2.0×",
+            1,
             composeRule.onAllNodesWithText("2.0×").fetchSemanticsNodes().size,
         )
 
-        // 返回键是**关卡片回画面**，不是回「更多」页（用户 2026-11-06：子页返回落到菜单页不是他要的）
-        composeRule.onNodeWithContentDescription("关闭卡片").performClick()
+        // 小弹窗没有返回箭头，关闭走 Close 键，效果仍是关卡片回画面
+        composeRule.onNodeWithContentDescription("关闭").performClick()
         composeRule.waitForIdle()
         assertEquals(
-            "子页返回必须把卡片整个关掉",
+            "关闭键必须把卡片整个关掉",
             0,
             composeRule.onAllNodesWithText("播放速度").fetchSemanticsNodes().size,
         )

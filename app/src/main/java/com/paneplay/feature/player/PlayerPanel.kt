@@ -14,19 +14,19 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -51,12 +51,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -64,17 +63,12 @@ import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,6 +84,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -103,7 +98,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -183,13 +180,10 @@ private const val PlayerPanelPageFadeMs = 150
 /** 卡片标题栏里返回键的触点（与顶栏控件同尺寸）。 */
 private val PlayerPanelBackButtonSize = 40.dp
 
-/** 播放速度范围与步进（参考实现 `minValue = 0.2f`..`maxValue = 4.0f`、`stepSize = 0.01f`）。 */
+/** 播放速度范围与步进：范围 0.2×~4.0×，圆形 −/＋ 每次 0.25×（2026-12-10 用户拍板）。 */
 private const val PlayerSpeedMin = 0.2f
 private const val PlayerSpeedMax = 4f
-private const val PlayerSpeedStep = 0.01f
-
-/** 倍速面板的十枚预设（参考实现 `PlaybackSpeedSelectorContent` 的 chips）。 */
-private val PlayerSpeedPresets = listOf(0.2f, 0.5f, 0.75f, 1f, 1.5f, 2f, 2.5f, 3f, 3.5f, 4f)
+private const val PlayerSpeedStep = 0.25f
 
 /**
  * 播放页浮动卡片当前停在哪一页。
@@ -327,6 +321,17 @@ internal fun PlayerPanel(
                 }
             }
         },
+        compact = shown == PlayerPanelRoute.PlaybackSpeed,
+        headerContent = if (shown == PlayerPanelRoute.PlaybackSpeed) {
+            {
+                PlayerSpeedHeader(
+                    onReset = { onSpeedChange(1f) },
+                    onClose = onDismiss,
+                )
+            }
+        } else {
+            null
+        },
     ) {
         AnimatedContent(
             targetState = shown,
@@ -371,6 +376,10 @@ private fun PlayerPanelCard(
     onBack: (() -> Unit)?,
     onDismiss: () -> Unit,
     headerActions: (@Composable RowScope.() -> Unit)? = null,
+    /** 紧凑弹窗模式：内容自适应高度的圆角小卡片（宽约 320dp、居中），用于播放速度页。 */
+    compact: Boolean = false,
+    /** 紧凑模式下的自定义标题栏；为 null 时用默认 [PlayerPanelHeader]。 */
+    headerContent: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
@@ -442,24 +451,31 @@ private fun PlayerPanelCard(
                     targetOffsetY = { it / PlayerPanelExitOffsetDivisor },
                 ) + fadeOut(animationSpec = tween(PlayerPanelExitMs)),
                 modifier = Modifier
-                    .align(if (landscape) Alignment.CenterEnd else Alignment.BottomCenter)
-                    .padding(bottom = animatedImeBottom)
-                    .then(
-                        if (landscape) {
-                            Modifier
-                                .fillMaxWidth(PlayerPanelLandscapeWidthFraction)
-                                .widthIn(max = PlayerPanelMaxLandscapeWidth)
-                        } else {
-                            Modifier.fillMaxWidth()
+                    .align(
+                        when {
+                            compact -> Alignment.Center
+                            landscape -> Alignment.CenterEnd
+                            else -> Alignment.BottomCenter
                         },
                     )
-                    // D 方案：高度按行数算，不再写死 45% / 铺满
-                    .height(cardHeightDp.dp),
+                    .padding(bottom = if (compact) 0.dp else animatedImeBottom)
+                    .then(
+                        when {
+                            compact -> Modifier.widthIn(max = 320.dp).fillMaxWidth()
+                            landscape ->
+                                Modifier
+                                    .fillMaxWidth(PlayerPanelLandscapeWidthFraction)
+                                    .widthIn(max = PlayerPanelMaxLandscapeWidth)
+                            else -> Modifier.fillMaxWidth()
+                        },
+                    )
+                    // 紧凑弹窗高度随内容；常规卡片按行数算（D 方案），不再写死 45% / 铺满
+                    .then(if (compact) Modifier else Modifier.height(cardHeightDp.dp)),
             ) {
                 val shape = RoundedCornerShape(PlayerPanelCornerRadius)
                 Column(
                     Modifier
-                        .fillMaxSize()
+                        .then(if (compact) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
                         // 高度门要能量到实物尺寸（`PlayerPanelHeightTest` 只算数，量不到布局）
                         .testTag(PlayerPanelCardTag)
                         // 分层照 Material 3 的模态底面板来做：容器色位 + 遮罩，不靠投影。
@@ -481,12 +497,16 @@ private fun PlayerPanelCard(
                             onClick = {},
                         ),
                 ) {
-                    PlayerPanelHeader(
-                        title = title,
-                        trailing = trailing,
-                        onBack = onBack,
-                        actions = headerActions,
-                    )
+                    if (headerContent != null) {
+                        headerContent()
+                    } else {
+                        PlayerPanelHeader(
+                            title = title,
+                            trailing = trailing,
+                            onBack = onBack,
+                            actions = headerActions,
+                        )
+                    }
                     content()
                 }
             }
@@ -1078,13 +1098,15 @@ private fun PlaylistScrollRail(state: LazyListState, itemCount: Int, modifier: M
 }
 
 /**
- * 倍速页：步进键 + 数值、滑杆与复位、十枚预设。
+ * 倍速页：小弹窗内的「大号当前值 + −/＋ 圆钮 + 横向刻度尺」。
+ *
+ * 2026-12-10 用户拍板：去掉原来的 M3 Slider 与 11 枚预设胶囊，改成一条可拖拽的横向刻度尺；
+ * 面板本体是小弹窗（见 [PlayerPanelCard] 的 compact 模式），标题栏里的重置图标由 [PlayerSpeedHeader] 画。
  *
  * 参考实现这一页还有「跳过静音」开关，我们不搬：`skipSilenceEnabled` 不在
  * `androidx.media3.common.Player` 接口上（只有 `ExoPlayer` 有），而本页拿的是
  * 跨进程的 `MediaController`，够不到这个开关。
  */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun PlayerSpeedContent(speed: Float, onSpeedChange: (Float) -> Unit) {
     fun setSpeed(value: Float) {
@@ -1093,12 +1115,11 @@ private fun PlayerSpeedContent(speed: Float, onSpeedChange: (Float) -> Unit) {
 
     Column(
         Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        // 大号当前值 + 两侧圆形步进键
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1111,7 +1132,9 @@ private fun PlayerSpeedContent(speed: Float, onSpeedChange: (Float) -> Unit) {
             )
             Text(
                 text = speedText(speed),
-                style = MaterialTheme.typography.titleLarge,
+                // 等宽数字：拖动时数值宽度不跳（等价 font-variant-numeric: tabular-nums）
+                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f),
@@ -1123,43 +1146,137 @@ private fun PlayerSpeedContent(speed: Float, onSpeedChange: (Float) -> Unit) {
                 onClick = { setSpeed(speed + PlayerSpeedStep) },
             )
         }
-        // 与底栏进度条同一口径：不要 M3 默认在轨道末端画的那颗 stop indicator
-        // （在这张浅色卡片上看起来像一粒掉出来的像素）。
-        // material3 1.5 的值重载不再收 track，只能走 state 重载；外部（预设/步进键）改 speed 时
-        // 把状态同步过去，否则滑块的视觉位置会留在原处。
-        val speedSliderState = rememberSliderState(
-            value = speed,
-            steps = 0,
-            trackRange = PlayerSpeedMin..PlayerSpeedMax,
+        PlayerSpeedRuler(speed = speed, onSpeedChange = { setSpeed(it) })
+    }
+}
+
+/** 速度小弹窗的标题栏：左「播放速度」，右「重置为 1.0×」与「关闭」。 */
+@Composable
+private fun PlayerSpeedHeader(onReset: () -> Unit, onClose: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "播放速度",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
         )
-        LaunchedEffect(speed) {
-            if (speedSliderState.value != speed) speedSliderState.value = speed
+        IconButton(onClick = onReset, modifier = Modifier.size(PlayerPanelHeaderActionSize)) {
+            Icon(
+                Icons.Filled.RestartAlt,
+                contentDescription = "重置为 1.0×",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
         }
-        Slider(
-            state = speedSliderState,
-            onValueChange = { setSpeed(it) },
-            track = { sliderState ->
-                SliderDefaults.Track(
-                    sliderState = sliderState,
-                    drawStopIndicator = null,
-                )
+        IconButton(onClick = onClose, modifier = Modifier.size(PlayerPanelHeaderActionSize)) {
+            Icon(
+                Icons.Outlined.Close,
+                contentDescription = "关闭",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 播放速度横向刻度尺：0.2×~4.0× 线性映射，每 0.2 一小刻度、每 1.0 一大刻度并标数字（0.2/1/2/3/4）；
+ * 当前值处一根 2dp 竖线 + 上方气泡显示数值。整条可横向拖拽，走 [onSpeedChange] 实时改速度。
+ *
+ * 用 Canvas + TextMeasurer 直接量字定位，避免标签宽度未知时靠估算偏移（窄屏/大字阶会错位）。
+ */
+@Composable
+private fun PlayerSpeedRuler(speed: Float, onSpeedChange: (Float) -> Unit) {
+    val railColor = MaterialTheme.colorScheme.primaryContainer
+    val primary = MaterialTheme.colorScheme.primary
+    val tickColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val textMeasurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(color = tickColor)
+    val bubbleStyle = MaterialTheme.typography.labelMedium.copy(
+        color = onPrimary,
+        fontWeight = FontWeight.SemiBold,
+    )
+    val labels = listOf(0.2f to "0.2", 1f to "1", 2f to "2", 3f to "3", 4f to "4")
+
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(84.dp)
+            .pointerInput(Unit) {
+                // 按住整条任意位置横向拖动即改值（0.2~4.0 线性映射）。
+                detectHorizontalDragGestures { change, _ ->
+                    val w = size.width.toFloat()
+                    if (w > 0f) {
+                        val fraction = (change.position.x / w).coerceIn(0f, 1f)
+                        onSpeedChange(
+                            PlayerSpeedMin + fraction * (PlayerSpeedMax - PlayerSpeedMin),
+                        )
+                    }
+                }
             },
+    ) {
+        val railY = size.height * 0.55f
+
+        fun xOf(value: Float): Float =
+            (value - PlayerSpeedMin) / (PlayerSpeedMax - PlayerSpeedMin) * size.width
+
+        // 轨道
+        drawLine(
+            color = railColor,
+            start = Offset(0f, railY),
+            end = Offset(size.width, railY),
+            strokeWidth = 2.dp.toPx(),
         )
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            // 选中判据用「百分之一为单位的整数」比，别比格式化后的字符串
-            val currentHundredths = (speed * 100).roundToInt()
-            PlayerSpeedPresets.forEach { preset ->
-                FilterChip(
-                    selected = currentHundredths == (preset * 100).roundToInt(),
-                    onClick = { setSpeed(preset) },
-                    label = { Text(speedText(preset)) },
-                )
-            }
+        // 刻度：每 0.2 一格；1.0 的整数倍为大刻度
+        var tick = PlayerSpeedMin
+        while (tick <= PlayerSpeedMax + 0.001f) {
+            val x = xOf(tick)
+            val isLarge = tick >= 1f && abs(tick - tick.roundToInt()) < 0.001f
+            val half = if (isLarge) 8.dp.toPx() else 4.dp.toPx()
+            drawLine(
+                color = if (isLarge) primary.copy(alpha = 0.7f) else tickColor.copy(alpha = 0.4f),
+                start = Offset(x, railY - half),
+                end = Offset(x, railY + half),
+                strokeWidth = 1.dp.toPx(),
+            )
+            tick += 0.2f
         }
+        // 数字标签
+        labels.forEach { (value, label) ->
+            val layout = textMeasurer.measure(label, labelStyle)
+            val left = (xOf(value) - layout.size.width / 2f)
+                .coerceIn(0f, size.width - layout.size.width)
+            drawText(layout, topLeft = Offset(left, railY + 12.dp.toPx()))
+        }
+        // 当前值：竖线 + 气泡
+        val cx = xOf(speed.coerceIn(PlayerSpeedMin, PlayerSpeedMax))
+        drawLine(
+            color = primary,
+            start = Offset(cx, railY - 6.dp.toPx()),
+            end = Offset(cx, railY + 10.dp.toPx()),
+            strokeWidth = 2.dp.toPx(),
+        )
+        val bubble = textMeasurer.measure(speedText(speed), bubbleStyle)
+        val padH = 9.dp.toPx()
+        val padV = 3.dp.toPx()
+        val bubbleW = bubble.size.width + padH * 2
+        val bubbleH = bubble.size.height + padV * 2
+        val bubbleLeft = (cx - bubbleW / 2f).coerceIn(0f, size.width - bubbleW)
+        val bubbleTop = railY - 18.dp.toPx() - bubbleH
+        drawRoundRect(
+            color = primary,
+            topLeft = Offset(bubbleLeft, bubbleTop),
+            size = Size(bubbleW, bubbleH),
+            cornerRadius = CornerRadius(bubbleH / 2f),
+        )
+        drawText(bubble, topLeft = Offset(bubbleLeft + padH, bubbleTop + padV))
     }
 }
 
