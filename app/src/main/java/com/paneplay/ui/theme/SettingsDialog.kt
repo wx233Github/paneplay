@@ -1858,13 +1858,6 @@ private fun AboutSection(about: SettingsAboutArgs) {
                 trailing = { SettingsRowChevron() },
             )
             AboutRow(
-                title = "已有反馈",
-                value = "查看 Issues 列表",
-                dividerAbove = true,
-                onClick = { uriHandler.openUri(FeedbackIssues.LIST_URL) },
-                trailing = { SettingsRowChevron() },
-            )
-            AboutRow(
                 title = "致谢",
                 value = "开源组件与贡献者",
                 dividerAbove = true,
