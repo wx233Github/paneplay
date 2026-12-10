@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,7 @@ internal fun TopBarGlassLayer(
     tuning: TopBarGlassTuning,
     surfaceAlpha: Float,
     modifier: Modifier = Modifier,
+    blurTileMode: TileMode = TileMode.Clamp,
 ) {
     Box(
         modifier
@@ -88,6 +90,7 @@ internal fun TopBarGlassLayer(
                     if (backdrop != null) {
                         Modifier.glassSurface(
                             spec = tuning.spec,
+                            blurTileMode = blurTileMode,
                             backdrop = backdrop,
                             shape = RoundedCornerShape(0.dp),
                             surfaceColor = MaterialTheme.colorScheme.background,
@@ -128,15 +131,14 @@ internal fun PageTopBarBand(
         // 以前玻璃是**兄弟节点**、遮罩 Box 是空的 —— DstIn 拿渐变乘一张空图，渐变永不生效，
         // 底边折射满强度，于是页看起来「折射跑到下顶点」（用户 2026-11-18 报：全部会话/设置子页
         // 折射在下顶点，与视频库相反）。子节点化后上下观感与视频库一致。
-        TopBarGlassLayer(backdrop, tuning, surfaceAlpha, Modifier.matchParentSize())
-        // 顶边 2dp 盖一条背景色：模糊的采样层顶边就是图层边界（上方没有像素可采），滚动时
-        // 模糊核在边界取值不稳，真机表现为最上面一两条一明一暗地闪（2026-12-10 录屏逐帧量到
-        // y0~20 单帧差 10~13/255）。只盖这两行，玻璃仍覆盖状态栏。
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .background(MaterialTheme.colorScheme.background),
+        // Decal 采样：边界外取透明、边缘自然淡出，不再「过度强调贴边像素」（顶边闪烁的根因）。
+        // 之前用「最上 2dp 盖一条背景色」是治症状，且与玻璃有色差 → 用户看到的「缝」；已删。
+        TopBarGlassLayer(
+            backdrop,
+            tuning,
+            surfaceAlpha,
+            Modifier.matchParentSize(),
+            blurTileMode = TileMode.Decal,
         )
         bar(Modifier.padding(top = statusBarInset))
     }

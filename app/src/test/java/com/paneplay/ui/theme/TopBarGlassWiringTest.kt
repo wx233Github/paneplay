@@ -48,6 +48,18 @@ class TopBarGlassWiringTest {
         assertTrue("顶栏 blur 不得超过 30dp（库约定：再大滚动时边缘拖出残影），实为 $blur dp", blur <= 30f)
     }
 
+    /**
+     * 通栏带子必须用 Decal 采样：Clamp 会在带子顶边反复放大贴边像素，滚动时顶边一明一暗地闪
+     * （2026-12-10 录屏逐帧量到 y0~20 单帧差 10~13/255）。改用 Decal 后边界淡出，不再闪。
+     */
+    @Test
+    fun thePageTopBarBandBlursWithDecalEdge() {
+        assertTrue(
+            "通栏带子必须传 blurTileMode = TileMode.Decal（否则顶边闪烁会复发）",
+            stripComments(shared).hasSnippet("blurTileMode = TileMode.Decal"),
+        )
+    }
+
     @Test
     fun theHomeTopBarSamplesTheContentUnderIt() {
         val code = stripComments(home)
