@@ -17,7 +17,7 @@ Android 端**多路视频同框同步观察**工具「PanePlay」：把参考（
 |----|------|
 | UI | Jetpack Compose + Material 3（BOM 版本见 `gradle/libs.versions.toml`，**跟随官方最新稳定版**；新 API 与实验 API 按收益评估后可用）；主题 token 规则见 §4「设计来源与视觉方向」 |
 | 播放 | Media3 ExoPlayer，每路一个播放器；视频表面按内容分流：SDR → `TextureView`，非 SDR（HDR/DV）→ `SurfaceView` |
-| 构建 | AGP 9.2.0 / Kotlin 2.4.20 / Gradle 9.4.1 / JDK 17 / compileSdk 37.1 / targetSdk 35 / minSdk 29 |
+| 构建 | AGP 9.2.0 / Kotlin 2.4.20 / Gradle 9.4.1 / JDK 17 / compileSdk 37 / targetSdk 35 / minSdk 29 |
 
 ## 2. 项目结构
 

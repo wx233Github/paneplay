@@ -2,10 +2,6 @@
 agp = "9.2.0"
 kotlin = "2.4.20"
 composeBom = "2026.08.00"
-# foundation 单独提到 1.13.1：1.12.0 有 Pager×竖向滚动的嵌套滚动回归（google issuetracker 532946466），
-# 修复开关（isDraggableInitialPassConsumptionFixEnabled / isAbsorbNonGestureNestedScrollInPagerFixEnabled）
-# 只在 1.13+ 存在且默认开启。material3 仍锁 BOM 的 1.4.0，避免 1.5.0 的组件形态变化打乱已定稿的观感。
-composeFoundation = "1.13.1"
 activityCompose = "1.10.0"
 coreKtx = "1.15.0"
 lifecycle = "2.8.7"
@@ -27,7 +23,6 @@ androidx-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtim
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { module = "androidx.compose.ui:ui" }
-androidx-compose-foundation = { module = "androidx.compose.foundation:foundation", version.ref = "composeFoundation" }
 androidx-compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }

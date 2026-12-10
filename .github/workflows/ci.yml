@@ -28,7 +28,7 @@ env:
   # 仓里是 768m（本机内存上限逼的），CI 机器不用那么抠。
   # 用命令行 -D 覆盖：实测会以该值重启 daemon（本机验过）。
   GRADLE_JVMARGS: -Xmx3g -Dfile.encoding=UTF-8
-  SDK_PLATFORM: platforms;android-37.1
+  SDK_PLATFORM: platforms;android-37.0
   SDK_BUILD_TOOLS: build-tools;36.0.0
 
 jobs:
