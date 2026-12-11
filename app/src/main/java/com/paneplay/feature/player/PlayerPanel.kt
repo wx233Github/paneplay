@@ -468,7 +468,7 @@ private fun PlayerPanelCard(
                     .padding(bottom = if (compact) 32.dp else animatedImeBottom)
                     .then(
                         when {
-                            compact -> Modifier.widthIn(max = 320.dp).fillMaxWidth()
+                            compact -> Modifier.widthIn(max = 340.dp).fillMaxWidth()
                             landscape ->
                                 Modifier
                                     .fillMaxWidth(PlayerPanelLandscapeWidthFraction)
@@ -1207,8 +1207,8 @@ private fun PlayerSpeedRuler(speed: Float, onSpeedChange: (Float) -> Unit) {
     val tickColor = MaterialTheme.colorScheme.onSurfaceVariant
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     val textMeasurer = rememberTextMeasurer()
-    val labelStyle = MaterialTheme.typography.labelSmall.copy(color = tickColor)
-    val bubbleStyle = MaterialTheme.typography.labelMedium.copy(
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(color = tickColor)
+    val bubbleStyle = MaterialTheme.typography.labelLarge.copy(
         color = onPrimary,
         fontWeight = FontWeight.SemiBold,
     )
@@ -1217,7 +1217,7 @@ private fun PlayerSpeedRuler(speed: Float, onSpeedChange: (Float) -> Unit) {
     Canvas(
         Modifier
             .fillMaxWidth()
-            .height(84.dp)
+            .height(96.dp)
             // 点击定位：点哪跳哪（0.1~8.0 线性映射）。
             .pointerInput(Unit) {
                 detectTapGestures { position ->
@@ -1259,7 +1259,7 @@ private fun PlayerSpeedRuler(speed: Float, onSpeedChange: (Float) -> Unit) {
             color = railColor,
             start = Offset(0f, railY),
             end = Offset(size.width, railY),
-            strokeWidth = 2.dp.toPx(),
+            strokeWidth = 3.dp.toPx(),
         )
         // 刻度：小刻度每 0.5，整数处为大刻度；起点 0.1 补一个短刻度
         drawLine(
@@ -1272,7 +1272,7 @@ private fun PlayerSpeedRuler(speed: Float, onSpeedChange: (Float) -> Unit) {
         while (tick <= PlayerSpeedMax + 0.001f) {
             val x = xOf(tick)
             val isLarge = abs(tick - tick.roundToInt()) < 0.001f
-            val half = if (isLarge) 8.dp.toPx() else 4.dp.toPx()
+            val half = if (isLarge) 10.dp.toPx() else 6.dp.toPx()
             drawLine(
                 color = if (isLarge) primary.copy(alpha = 0.7f) else tickColor.copy(alpha = 0.4f),
                 start = Offset(x, railY - half),
@@ -1286,7 +1286,7 @@ private fun PlayerSpeedRuler(speed: Float, onSpeedChange: (Float) -> Unit) {
             val layout = textMeasurer.measure(label, labelStyle)
             val left = (xOf(value) - layout.size.width / 2f)
                 .coerceIn(0f, size.width - layout.size.width)
-            drawText(layout, topLeft = Offset(left, railY + 12.dp.toPx()))
+            drawText(layout, topLeft = Offset(left, railY + 14.dp.toPx()))
         }
         // 当前值：竖线 + 气泡
         val cx = xOf(speed.coerceIn(PlayerSpeedMin, PlayerSpeedMax))

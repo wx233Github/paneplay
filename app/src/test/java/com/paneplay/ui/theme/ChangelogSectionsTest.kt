@@ -37,12 +37,9 @@ class ChangelogSectionsTest {
 
     @Test
     fun keepsOnlyTheNewestSections() {
-        val out = recentChangelogSections(sample, limit = 3)
-        assertTrue("必须包含未发布段", out.contains("## 未发布"))
-        assertTrue(out.contains("## 12-10"))
-        assertTrue(out.contains("## 12-09"))
-        assertTrue("第 4 段起要截掉", !out.contains("## 12-08"))
-        assertEquals(3, out.lines().count { it.startsWith("## ") })
+        val sections = parseChangelogSections(sample, limit = 3)
+        assertEquals(3, sections.size)
+        assertEquals(listOf("未发布", "12-10", "12-09"), sections.map { it.title })
     }
 
     @Test

@@ -171,17 +171,11 @@ internal fun parseChangelogSections(source: String, limit: Int = ChangelogVisibl
     return sections.take(limit).map { s -> s.copy(body = s.body.dropWhile { it.isBlank() }.dropLastWhile { it.isBlank() }) }
 }
 
-/** 兼容旧调用：把分段再拼回 Markdown 文本（单测用）。 */
-internal fun recentChangelogSections(source: String, limit: Int = ChangelogVisibleSections): String =
-    parseChangelogSections(source, limit).joinToString("\n\n") { section ->
-        "## ${section.title}\n" + section.body.joinToString("\n")
-    }
-
 @Composable
 private fun ChangelogSectionCard(section: ChangelogSection, isLatest: Boolean) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
