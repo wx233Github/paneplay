@@ -99,9 +99,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -479,29 +476,15 @@ private fun SettingsLayer(
     // 「乙 滚动感知」：静止在顶部时页头没有带子，内容滚到它下面才淡入（纪律与首页 `topBarSurfaceAlpha` 一致）。
     // 设置页此前把内容整体 `padding(top=带高)` 顶到带子下方 → 采样层只采到纯背景，玻璃永远糊不到东西，
     // 用户 2026-11-17 报的「设置子页顶栏没有模糊 / 顶部一条主色泛光」根因都在这里。
-    var topBarScrollPx by remember { mutableStateOf(0f) }
     val topBarSurfaceAlpha by animateFloatAsState(
         targetValue = 1f, // 恒不透明：设置页内容会快速穿过带子，滚动淡入的空窗会让标题透出（用户 2026-11-24 报，模糊档同样存在）
         animationSpec = tween(180),
         label = "settingsTopBarSurfaceAlpha",
     )
-    val topBarScrollConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                // 手指上拖 = 内容上移（available.y < 0）→ 累计滚动深度；往回拖按反方向回收。
-                topBarScrollPx = (topBarScrollPx - available.y).coerceAtLeast(0f)
-                return Offset.Zero
-            }
-        }
-    }
-    // 取证（2026-12-10）：整窗带子「顶部透字」需要判定带子是不是从 y=0 铺起、statusBarInset 是不是 0。
-    // 只在首次布局记一行，不消费事件、不改布局。
-    val topBandLogged = remember { mutableStateOf(false) }
     Box(modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
-                .nestedScroll(topBarScrollConnection)
                 .topBarGlassRecorder(topBarGlassMode, bandBackdrop),
         ) {
             Scaffold(
@@ -546,15 +529,6 @@ private fun SettingsLayer(
             tuning = topBarTuning,
             statusBarInset = statusBarInset,
             surfaceAlpha = topBarSurfaceAlpha,
-            modifier = Modifier.onGloballyPositioned { coords ->
-                if (!topBandLogged.value) {
-                    topBandLogged.value = true
-                    RuntimeLog.log(
-                        "topband: insetDp=${statusBarInset.value} " +
-                            "y=${coords.positionInRoot().y} h=${coords.size.height}",
-                    )
-                }
-            },
         ) { barModifier ->
             TopAppBar(
                 modifier = barModifier,

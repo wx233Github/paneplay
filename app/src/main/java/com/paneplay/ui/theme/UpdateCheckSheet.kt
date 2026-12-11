@@ -40,15 +40,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.paneplay.diagnostics.RuntimeLog
 import com.paneplay.update.UpdateInfo
 import java.io.File
 import java.util.Locale
@@ -310,29 +305,6 @@ private fun NotesCard(notes: String, modifier: Modifier = Modifier) {
         Column(
             modifier = Modifier
                 .nestedScroll(swallowSheetDrag)
-                // 取证（2026-12-10）：只观察不消费。Initial 阶段记录事件类型、该 change 是否已被消费、
-                // 本次位移与本备注框能否继续上下滚，用来判定到底是谁在抢这次手势。绝对不 consume。
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull() ?: continue
-                            val type = when (event.type) {
-                                PointerEventType.Press -> "Press"
-                                PointerEventType.Move -> "Move"
-                                PointerEventType.Release -> "Release"
-                                else -> event.type.toString()
-                            }
-                            RuntimeLog.log(
-                                "sheetdrag: $type consumed=${change.isConsumed} " +
-                                    "dy=${change.positionChange().y} " +
-                                    "back=${notesScroll.canScrollBackward} " +
-                                    "fwd=${notesScroll.canScrollForward} " +
-                                    "scroll=${notesScroll.value}",
-                            )
-                        }
-                    }
-                }
                 .verticalScroll(notesScroll)
                 .padding(14.dp),
         ) {
