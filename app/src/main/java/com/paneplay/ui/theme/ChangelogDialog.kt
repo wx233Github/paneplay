@@ -25,7 +25,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +39,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.paneplay.update.ReleaseNote
+import com.paneplay.update.ReleaseNotesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 「关于 → 更新日志」。
@@ -49,11 +57,21 @@ import androidx.compose.ui.window.DialogProperties
 internal fun ChangelogDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    val sections = remember {
-        val raw = runCatching {
-            context.assets.open("CHANGELOG.md").bufferedReader().use { it.readText() }
+    // 数据源优先 GitHub Releases（版本号 + 构建时间 + 说明都准确）；网络失败回退 APK 内置 CHANGELOG。
+    var sections by remember { mutableStateOf<List<ChangelogSection>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        val remote = runCatching {
+            withContext(Dispatchers.IO) { ReleaseNotesApi.fetch(ChangelogVisibleSections) }
         }.getOrNull()
-        raw?.let { parseChangelogSections(it, ChangelogVisibleSections) }.orEmpty()
+        sections = if (!remote.isNullOrEmpty()) {
+            remote.map { it.toSection() }
+        } else {
+            runCatching {
+                context.assets.open("CHANGELOG.md").bufferedReader().use { it.readText() }
+            }.getOrNull()?.let { parseChangelogSections(it, ChangelogVisibleSections) }.orEmpty()
+        }
+        loading = false
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -128,6 +146,16 @@ internal fun ChangelogDialog(onDismiss: () -> Unit) {
             }
         }
     }
+}
+
+/** 把一条 GitHub 发布记录折成「版本段」：标题取 r 编号 + 构建日期（tag 形如 ci-20261211-0421-app-...-r153）。 */
+internal fun ReleaseNote.toSection(): ChangelogSection {
+    val rev = Regex("-r(\\d+)$").find(tagName)?.groupValues?.get(1)
+    val date = Regex("(\\d{4})(\\d{2})(\\d{2})-(\\d{2})(\\d{2})").find(tagName)?.let {
+        "${it.groupValues[2]}-${it.groupValues[3]} ${it.groupValues[4]}:${it.groupValues[5]}"
+    }
+    val title = listOfNotNull(rev?.let { "r$it" }, date).joinToString(" · ")
+    return ChangelogSection(title.ifBlank { tagName }, body.lines())
 }
 
 /** 一个版本段：`## ` 标题 + 其下的正文行。 */
@@ -209,8 +237,8 @@ private fun ChangelogSectionCard(section: ChangelogSection, isLatest: Boolean) {
                 val trimmed = line.trim()
                 when {
                     trimmed.isEmpty() -> Unit
-                    trimmed.startsWith("### ") -> Text(
-                        trimmed.removePrefix("### "),
+                    trimmed.startsWith("### ") || trimmed.startsWith("## ") -> Text(
+                        trimmed.removePrefix("### ").removePrefix("## "),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp),

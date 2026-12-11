@@ -210,3 +210,43 @@ object UpdateInstaller {
         context.startActivity(intent)
     }
 }
+
+/** 一条发布记录（「关于 → 更新日志」用，直接来自 GitHub Releases）。 */
+data class ReleaseNote(
+    val tagName: String,
+    val publishedAt: String,
+    val body: String
+)
+
+/**
+ * 拉取发布列表（新→旧）。与 [UpdateChecker] 同源、同 User-Agent；只取渲染需要的三个字段。
+ * 网络或解析失败直接抛异常，由调用方回退到 APK 内置的 CHANGELOG。
+ */
+object ReleaseNotesApi {
+    fun fetch(limit: Int = 12): List<ReleaseNote> {
+        val conn = (URL("https://api.github.com/repos/wx233Github/paneplay/releases?per_page=$limit").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8000
+            readTimeout = 8000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "PanePlay")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw RuntimeException("HTTP $code")
+            val arr = JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
+            val out = ArrayList<ReleaseNote>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                if (o.optBoolean("draft")) continue
+                out += ReleaseNote(
+                    tagName = o.optString("tag_name"),
+                    publishedAt = o.optString("published_at"),
+                    body = o.optString("body"),
+                )
+            }
+            return out
+        } finally {
+            conn.disconnect()
+        }
+    }
+}
