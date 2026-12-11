@@ -31,15 +31,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -275,28 +270,6 @@ private fun SizeLine(bytes: Long) {
 @Composable
 private fun NotesCard(notes: String, modifier: Modifier = Modifier) {
     val notesScroll = rememberScrollState()
-    // 备注框到顶/底后，剩余纵向位移在这里截住，不再冒泡给抽屉的 nested-scroll 通道（避免带起整个抽屉）。
-    // pre 阶段仅在「该方向已到边界」时才吃：无条件预消费会把备注框自身的滚动一起吃掉，等于禁滚。
-    val swallowSheetDrag = remember(notesScroll) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput) return Offset.Zero
-                val atEdge = if (available.y > 0f) {
-                    !notesScroll.canScrollBackward
-                } else {
-                    !notesScroll.canScrollForward
-                }
-                return if (atEdge) Offset(0f, available.y) else Offset.Zero
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset =
-                if (source == NestedScrollSource.UserInput) Offset(0f, available.y) else Offset.Zero
-        }
-    }
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -304,7 +277,6 @@ private fun NotesCard(notes: String, modifier: Modifier = Modifier) {
     ) {
         Column(
             modifier = Modifier
-                .nestedScroll(swallowSheetDrag)
                 .verticalScroll(notesScroll)
                 .padding(14.dp),
         ) {
