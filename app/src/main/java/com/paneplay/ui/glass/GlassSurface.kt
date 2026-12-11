@@ -3,7 +3,6 @@ package com.paneplay.ui.glass
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.unit.Dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -144,15 +143,6 @@ internal fun Modifier.glassSurface(
      */
     rimAlpha: Float? = null,
     innerShadowAlpha: Float? = null,
-    /**
-     * 模糊的边界采样模式。默认 [TileMode.Clamp]（库的默认值：边界外取最近像素）。
-     *
-     * **通栏页头必须传 [TileMode.Decal]**：页头带子的顶边就是采样层的边界，`Clamp` 会把那几行
-     * 「贴边像素」反复放大，内容一滚就一明一暗地闪（2026-12-10 录屏逐帧量到 y0~20 单帧差 10~13/255）。
-     * `Decal` 让边界外取透明、边缘自然淡出，与官方 `BlurredEdgeTreatment.Unbounded` 等价。
-     * 其余玻璃件（胶囊/面板/滑块）保持 Clamp，不动既有观感。
-     */
-    blurTileMode: TileMode = TileMode.Clamp,
 ): Modifier = this.drawBackdrop(
     backdrop = backdrop,
     shape = { shape },
@@ -162,7 +152,7 @@ internal fun Modifier.glassSurface(
         } else {
             colorControls(brightness, contrast, saturation ?: 1f)
         }
-        blur(spec.blur.toPx(), blurTileMode)
+        blur(spec.blur.toPx())
         lens(spec.band.toPx(), (lensAmount ?: spec.amount).toPx())
     },
     // `null` = 没指定 → 库默认（胶囊/滑块外壳依赖它）；`0f` = 明确不画（顶栏调参面板的 0%）。

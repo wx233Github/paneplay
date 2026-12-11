@@ -13,7 +13,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -58,7 +57,6 @@ internal fun TopBarGlassLayer(
     tuning: TopBarGlassTuning,
     surfaceAlpha: Float,
     modifier: Modifier = Modifier,
-    blurTileMode: TileMode = TileMode.Clamp,
 ) {
     Box(
         modifier
@@ -90,7 +88,6 @@ internal fun TopBarGlassLayer(
                     if (backdrop != null) {
                         Modifier.glassSurface(
                             spec = tuning.spec,
-                            blurTileMode = blurTileMode,
                             backdrop = backdrop,
                             shape = RoundedCornerShape(0.dp),
                             surfaceColor = MaterialTheme.colorScheme.background,
@@ -131,14 +128,19 @@ internal fun PageTopBarBand(
         // 以前玻璃是**兄弟节点**、遮罩 Box 是空的 —— DstIn 拿渐变乘一张空图，渐变永不生效，
         // 底边折射满强度，于是页看起来「折射跑到下顶点」（用户 2026-11-18 报：全部会话/设置子页
         // 折射在下顶点，与视频库相反）。子节点化后上下观感与视频库一致。
-        // Decal 采样：边界外取透明、边缘自然淡出，不再「过度强调贴边像素」（顶边闪烁的根因）。
-        // 之前用「最上 2dp 盖一条背景色」是治症状，且与玻璃有色差 → 用户看到的「缝」；已删。
-        TopBarGlassLayer(
-            backdrop,
-            tuning,
-            surfaceAlpha,
-            Modifier.matchParentSize(),
-            blurTileMode = TileMode.Decal,
+        // 采样保持 Clamp（Decal 会让边缘淡出=透字，2026-12-11 真机否掉）。
+        // 顶边那 2~3 行的抖动，用**8dp 竖向渐变**（背景色→透明）盖过去：渐变没有硬边，所以不会出「缝」，
+        // 又因为上方是不透明的背景色，也不会透字。
+        TopBarGlassLayer(backdrop, tuning, surfaceAlpha, Modifier.matchParentSize())
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background.copy(alpha = 0f)),
+                    ),
+                ),
         )
         bar(Modifier.padding(top = statusBarInset))
     }

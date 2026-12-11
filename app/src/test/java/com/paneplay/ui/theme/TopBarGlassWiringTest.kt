@@ -49,14 +49,19 @@ class TopBarGlassWiringTest {
     }
 
     /**
-     * 通栏带子必须用 Decal 采样：Clamp 会在带子顶边反复放大贴边像素，滚动时顶边一明一暗地闪
-     * （2026-12-10 录屏逐帧量到 y0~20 单帧差 10~13/255）。改用 Decal 后边界淡出，不再闪。
+     * 通栏带子：必须在顶部盖 8dp 竖向渐变（背景色→透明）压住顶边的抖动。
+     * 2026-12-11 真机否掉了 TileMode.Decal（边缘淡出会透字），故采样保持 Clamp、只做渐变遮盖。
      */
     @Test
-    fun thePageTopBarBandBlursWithDecalEdge() {
+    fun thePageTopBarBandFadesTheTopEdgeInsteadOfUsingDecal() {
+        val code = stripComments(shared)
         assertTrue(
-            "通栏带子必须传 blurTileMode = TileMode.Decal（否则顶边闪烁会复发）",
-            stripComments(shared).hasSnippet("blurTileMode = TileMode.Decal"),
+            "通栏带子顶部必须用竖向渐变遮盖（否则顶边闪烁会复发）",
+            code.hasSnippet("Brush.verticalGradient"),
+        )
+        assertTrue(
+            "不要改回 TileMode.Decal：边缘淡出会让顶栏透字（2026-12-11 真机否掉）",
+            !code.hasSnippet("TileMode.Decal"),
         )
     }
 

@@ -40,8 +40,8 @@ data class TopBarGlassTuning(
     val brightness: Float = 0f,
     val contrast: Float = 1.00f,
     val saturation: Float = 1.00f,
-    val lensBandDp: Float = 8f,
-    val lensAmountDp: Float = 5f,
+    val lensBandDp: Float = 0f,
+    val lensAmountDp: Float = 0f,
     val rimAlpha: Float = 0f,
     val innerShadowAlpha: Float = 0f,
     val fadeFraction: Float = 0.14f,
@@ -52,8 +52,8 @@ data class TopBarGlassTuning(
 
     companion object {
         /**
-         * 定稿值（`8dp / 5% / 0% / 100% / 100% / 8+5dp / 0% / 0% / 14%`）。
-         * 2026-12-10 晚：折射改为 8+5dp（此前被迁移清零）；2026-12-11 用户真机实测「8dp 依然能把
+         * 定稿值（`8dp / 5% / 0% / 100% / 100% / 0+0dp / 0% / 0% / 14%`）。
+         * 2026-12-11 用户定：折射归 0（8+5dp 会让顶栏边缘起亮边/透字）；同日用户真机实测「8dp 依然能把
          * 滚到带子下的字糊掉」，故模糊定 8dp——`TopBarGlassWiringTest` 的旧下限 12dp 据此下调到 6dp。
          * 2026-12-10 用户实报「整窗页顶栏比页面背景亮 8~10/255」：整窗页带子 surfaceAlpha 恒 1，
          * 本档原 contrast=1.10 又把接近白(≈245)的背景推过 255。故本档降为 contrast=1.00、
