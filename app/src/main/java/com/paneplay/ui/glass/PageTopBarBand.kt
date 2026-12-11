@@ -135,10 +135,14 @@ internal fun PageTopBarBand(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(8.dp)
+                // 5dp、起始 0.72 不透明度：只压住最上面那一两行的抖动。之前 8dp 全不透明会读成「顶点泛白」。
+                .height(5.dp)
                 .background(
                     Brush.verticalGradient(
-                        listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background.copy(alpha = 0f)),
+                        listOf(
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                            MaterialTheme.colorScheme.background.copy(alpha = 0f),
+                        ),
                     ),
                 ),
         )
