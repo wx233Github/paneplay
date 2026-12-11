@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +52,10 @@ import com.paneplay.ui.glass.ToolbarGlassMode
  *   只作用在玻璃层，不淡化页头文字。
  * @param bar 页头内容。传入的 `Modifier` 已带状态栏上内边距，直接交给 `TopAppBar(modifier = …)`。
  */
+
+/** 通栏带子向上多画的余量：模糊边界挪到屏幕外，顶边不再闪、也不需要遮盖。 */
+private val TopBarTopBleed = 3.dp
+
 @Composable
 internal fun TopBarGlassLayer(
     backdrop: LayerBackdrop?,
@@ -117,11 +122,14 @@ internal fun PageTopBarBand(
     surfaceAlpha: Float = 1f,
     bar: @Composable (Modifier) -> Unit,
 ) {
+    // 顶边再往上多画 [TopBarTopBleed]：模糊的采样边界被挪到屏幕外，屏幕上看到的第一行采的是真实像素，
+    // 于是既不会「顶点闪烁」，也不需要任何实色/渐变遮盖（那些都会被读成泛白或缝）。
     Box(
         modifier
             .zIndex(1f)
+            .offset(y = -TopBarTopBleed)
             .fillMaxWidth()
-            .height(TopBarGlassHeight + statusBarInset),
+            .height(TopBarGlassHeight + statusBarInset + TopBarTopBleed),
     ) {
         // 玻璃必须是**遮罩 Box 的子节点**：离屏层里先画出真正的玻璃，再乘 DstIn 竖向渐变，
         // 底边的折射/厚度才被渐隐掉，只剩上边缘那一圈（与首页 `HomeScreen` 一致）。

@@ -49,18 +49,18 @@ class TopBarGlassWiringTest {
     }
 
     /**
-     * 通栏带子：必须在顶部盖 8dp 竖向渐变（背景色→透明）压住顶边的抖动。
-     * 2026-12-11 真机否掉了 TileMode.Decal（边缘淡出会透字），故采样保持 Clamp、只做渐变遮盖。
+     * 通栏带子：整条向上多画 TopBarTopBleed，把模糊采样边界挪到屏幕外。
+     * 这是唯一同时满足「不闪 / 不透字 / 不出缝」的做法：Decal 会透字，实色或渐变遮盖会泛白/出缝。
      */
     @Test
-    fun thePageTopBarBandFadesTheTopEdgeInsteadOfUsingDecal() {
+    fun thePageTopBarBandBleedsAboveTheScreen() {
         val code = stripComments(shared)
         assertTrue(
-            "通栏带子顶部必须用竖向渐变遮盖（否则顶边闪烁会复发）",
-            code.hasSnippet("Brush.verticalGradient"),
+            "通栏带子必须向上多画 TopBarTopBleed（否则顶边闪烁会复发）",
+            code.hasSnippet("offset(y = -TopBarTopBleed)"),
         )
         assertTrue(
-            "不要改回 TileMode.Decal：边缘淡出会让顶栏透字（2026-12-11 真机否掉）",
+            "不要改回 TileMode.Decal（边缘淡出会透字）",
             !code.hasSnippet("TileMode.Decal"),
         )
     }
