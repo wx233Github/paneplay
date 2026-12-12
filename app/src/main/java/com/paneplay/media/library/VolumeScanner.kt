@@ -87,6 +87,12 @@ object VolumeScanner {
         roots: List<File>,
         ignoreNoMedia: Boolean = false,
         indexHidden: Boolean = true,
+        /**
+         * 内容复核（是否真的读得出视频轨）。抽成形参是为了让扫描规则的测试不依赖
+         * `MediaMetadataRetriever`：Robolectric 下它读不了临时目录里的假文件，会一律判死。
+         * 生产路径一律用默认值 [VideoPlayabilityProbe.isPlayable]。
+         */
+        isPlayable: (File) -> Boolean = VideoPlayabilityProbe::isPlayable,
     ): List<LibraryVideo> {
         val result = ArrayList<LibraryVideo>()
         val seenPaths = HashSet<String>()
@@ -126,7 +132,7 @@ object VolumeScanner {
                         if (!VideoAdmission.admits(name, child.absolutePath)) continue
                         // 内容复核：扩展名像视频、但容器损坏或没有视频轨的文件不进库
                         // （用户 2026-12-12 报：这类文件在库里点开不能播、媒体信息也读不到）。
-                        if (!VideoPlayabilityProbe.isPlayable(child)) {
+                        if (!isPlayable(child)) {
                             droppedUnplayable++
                             continue
                         }

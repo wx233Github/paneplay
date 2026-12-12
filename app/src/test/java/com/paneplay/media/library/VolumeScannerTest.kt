@@ -36,8 +36,9 @@ class VolumeScannerTest {
 
     // 2026-11-17 语义反转：`indexHidden` 缺省 **true = 默认收录隐藏项**（界面上「隐藏文件/目录」
     // 开关打开才传 false）。判据名里的「默认」跟着这条缺省值走。
+    // 扫描规则的测试不碰真解码：内容复核一律放行（专项见 `unplayableFileIsDropped`）。
     private fun scan(ignoreNoMedia: Boolean = false, indexHidden: Boolean = true) =
-        VolumeScanner.scanRoots(listOf(temp.root), ignoreNoMedia, indexHidden)
+        VolumeScanner.scanRoots(listOf(temp.root), ignoreNoMedia, indexHidden, isPlayable = { true })
 
     private fun names(ignoreNoMedia: Boolean = false, indexHidden: Boolean = true) =
         scan(ignoreNoMedia, indexHidden).map { it.displayName }.toSet()
@@ -91,6 +92,23 @@ class VolumeScannerTest {
             "打开「忽略 .nomedia 目录」后整棵跳过",
             "fromNoMedia.mp4" in names(ignoreNoMedia = true),
         )
+    }
+
+    /**
+     * 扩展名像视频、但内容读不出视频轨的文件不进库（用户 2026-12-12 报：这类文件点开不能播、
+     * 媒体信息也没有）。判据只看内容复核的结论，与扩展名无关。
+     */
+    @Test
+    fun unplayableFileIsDropped() {
+        file("Movies/good.mp4")
+        file("Movies/broken.mp4")
+
+        val rows = VolumeScanner.scanRoots(
+            listOf(temp.root),
+            isPlayable = { it.name != "broken.mp4" },
+        )
+
+        assertEquals(listOf("good.mp4"), rows.map { it.displayName })
     }
 
     @Test
