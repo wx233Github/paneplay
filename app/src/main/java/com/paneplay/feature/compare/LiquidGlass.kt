@@ -28,6 +28,7 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.isRenderEffectSupported
 import com.kyant.backdrop.isRuntimeShaderSupported
+import com.kyant.backdrop.shadow.Shadow
 import com.paneplay.diagnostics.RuntimeLog
 import com.paneplay.ui.glass.GlassShadow
 import com.paneplay.ui.glass.GlassSpec
@@ -372,6 +373,12 @@ internal fun Modifier.toolbarGlass(
     backdrop: Backdrop,
     shape: Shape,
     surfaceColor: Color,
+    /**
+     * 是否画投影。默认画（库默认 [GlassShadow]）；**工具栏胶囊传 false** ——
+     * 用户 2026-12-13 报「工具栏四角有阴影」：胶囊浮在视频上，四角那圈暗影看着像脏边，
+     * 而边缘的高光已经把它和画面分开了，不需要投影。
+     */
+    drawShadow: Boolean = true,
 ): Modifier = this.drawBackdrop(
     backdrop = backdrop,
     // shape 由调用方在**组合期**读 MaterialTheme.shapes.large 后传入：`shape` 参数是
@@ -384,7 +391,7 @@ internal fun Modifier.toolbarGlass(
         blur(mode.blurRadius.toPx())
         lens(mode.refractionBand.toPx(), mode.refractionAmount.toPx())
     },
-    shadow = { GlassShadow },
+    shadow = { if (drawShadow) GlassShadow else Shadow(alpha = 0f) },
     onDrawSurface = { drawRect(surfaceColor.copy(alpha = GlassSurfaceAlpha)) },
 )
 

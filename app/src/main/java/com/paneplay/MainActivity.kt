@@ -2747,6 +2747,10 @@ class MainActivity :
         val granted = AllFilesAccess.isGranted(this)
         if (granted == libraryAllFilesAccess) return
         libraryAllFilesAccess = granted
+        // 记一行：用户从系统设置返回后到底「应用观察到了变化」还是「进程被系统杀了重来」，
+        // 只看列表刷没刷是分不出来的（用户 2026-12-13 问过这个）。日志不跨重启，
+        // 所以若这段没出现、而日志里出现新的 `boot:`，那就是进程被杀了。
+        RuntimeLog.log("lib:allfiles granted=$granted")
         // 从「没有」变「有」必须重扫一次：扫描分支是按权限门控的，不重扫列表一行都不会多
         if (libraryPermissionGranted) refreshLibrary()
     }

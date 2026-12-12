@@ -202,7 +202,8 @@ internal fun ToolbarCapsule(
                 shape = capsuleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 0.dp,
-                shadowElevation = 3.dp,
+                // 不画投影（用户 2026-12-13）：四角那圈暗影看着像脏边；玻璃分支同样关掉（见下方 toolbarGlass）。
+                shadowElevation = 0.dp,
             ) {
                 content()
             }
@@ -215,6 +216,8 @@ internal fun ToolbarCapsule(
                     backdrop = glassBackdrop,
                     shape = capsuleShape,
                     surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    // 与默认档同一口径：不画投影。
+                    drawShadow = false,
                 ),
             ) {
                 content()
