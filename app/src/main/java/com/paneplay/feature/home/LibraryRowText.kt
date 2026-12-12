@@ -37,15 +37,6 @@ import kotlinx.coroutines.withContext
  * （见 [thumbnailProgressFraction] 与 `LibraryVideoThumbnail`）。网格格本来不画副标题，
  * 写成文字时这一项在网格布局下等于失效。
  */
-internal fun libraryRowSubtitle(
-    video: LibraryVideo,
-    fields: Set<LibraryDisplayField>,
-    frameRate: Float? = null,
-    resolution: Pair<Int, Int>? = null,
-): String? =
-    libraryRowSubtitleItems(video, fields, frameRate, resolution)
-        .takeIf { it.isNotEmpty() }
-        ?.joinToString(" ") { it.text }
 
 /** 副标题里的一项：字段 + 文案。图标排版（方案 H）要用字段选图标，故不能只给字符串。 */
 internal data class LibrarySubtitleItem(
@@ -89,27 +80,6 @@ internal fun libraryRowSubtitleItems(
         )
     }
 }
-
-/** 分组排版（方案 E）第二行：**文件信息**（大小 / 日期 / 路径）。 */
-internal fun libraryRowSubtitleFile(
-    video: LibraryVideo,
-    fields: Set<LibraryDisplayField>,
-): List<String> = libraryRowSubtitleItems(video, fields)
-    .filter { it.field in GroupedFileFields }
-    .map { it.text }
-
-/** 分组排版（方案 E）第一行：**技术参数**（分辨率 / 帧率）。 */
-internal fun libraryRowSubtitleTech(
-    fields: Set<LibraryDisplayField>,
-    frameRate: Float?,
-    resolution: Pair<Int, Int>?,
-    video: LibraryVideo,
-): List<String> = libraryRowSubtitleItems(video, fields, frameRate, resolution)
-    .filter { it.field in GroupedTechFields }
-    .map { it.text }
-
-private val GroupedTechFields = setOf(LibraryDisplayField.RESOLUTION, LibraryDisplayField.FRAME_RATE)
-private val GroupedFileFields = setOf(LibraryDisplayField.SIZE, LibraryDisplayField.DATE, LibraryDisplayField.PATH)
 
 /**
  * 行的**标题**：默认只显示文件名（去掉扩展名），开了「扩展名」显示项才在后面直接接上 `.MKV`。
