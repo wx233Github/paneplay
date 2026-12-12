@@ -14,7 +14,13 @@ import java.util.concurrent.ConcurrentHashMap
  * 为什么不用「MediaStore 有没有索引」代替：只有拿到「所有文件访问」才走文件系统扫描，
  * 补的正是 MediaStore 结构上看不到的文件；系统没索引的文件，也就没有系统替我们验过。
  *
- * 判据（与 AOSP MediaProvider 的扫描口径一致：它也是逐文件 `MediaMetadataRetriever` 读元数据）：
+ * 读法与 AOSP 一致，**判定不同**（`MediaProvider/scan/ModernMediaScanner.scanItemVideo` 已核实）：
+ * 它同样逐文件 `MediaMetadataRetriever` + `FileInputStream.getFD()`，但读失败只
+ * `logTroubleScanning` 记一条日志、**照样建行** —— 所以系统库里本来就存在「没有媒体信息」的行，
+ * 用户看到的那几条多半就是从 MediaStore 来的。系统库是全局索引、宁滥勿缺；
+ * 我们是**播放选择器**，列出来就是要能播，故读不出来即剔除。
+ *
+ * 判据：
  * - `METADATA_KEY_HAS_VIDEO == "yes"`，或宽高至少一项 > 0 —— 有视频轨才算视频；
  * - 读不出来（`setDataSource` 抛异常 = 容器损坏 / 不认识的格式）→ **不收**。
  *
