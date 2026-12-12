@@ -350,6 +350,12 @@ internal const val NewRowFlashHoldProgress = 0.5f
 internal const val NewRowHighlightTimeoutMs = 3_000L
 
 /**
+ * 「N 个新视频 · 点此查看」胶囊的自动收起时间（用户 2026-12-12 要求按时间隐藏）。
+ * 8 秒：够看清数量并决定点不点，又不会长期挡住列表顶部。
+ */
+internal const val NewChipAutoHideMs = 8_000L
+
+/**
  * 骨架 → 内容的**交接淡入**（用户 2026-10-30 拍板随方案 D 一起加）。
  *
  * 只在「骨架刚刚消失」那一拍播一次。首帧就有缓存播种的那一档**不播** ——
