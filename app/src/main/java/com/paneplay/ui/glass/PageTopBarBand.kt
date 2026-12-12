@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -52,9 +51,6 @@ import com.paneplay.ui.glass.ToolbarGlassMode
  *   只作用在玻璃层，不淡化页头文字。
  * @param bar 页头内容。传入的 `Modifier` 已带状态栏上内边距，直接交给 `TopAppBar(modifier = …)`。
  */
-
-/** 通栏带子向上多画的余量：模糊边界挪到屏幕外，顶边不再闪、也不需要遮盖。 */
-private val TopBarTopBleed = 3.dp
 
 @Composable
 internal fun TopBarGlassLayer(
@@ -122,38 +118,23 @@ internal fun PageTopBarBand(
     surfaceAlpha: Float = 1f,
     bar: @Composable (Modifier) -> Unit,
 ) {
-    // 顶边再往上多画 [TopBarTopBleed]：模糊的采样边界被挪到屏幕外，屏幕上看到的第一行采的是真实像素，
-    // 于是既不会「顶点闪烁」，也不需要任何实色/渐变遮盖（那些都会被读成泛白或缝）。
+    // 结构与视频库那条带子（`HomeScreen` 里的 `TopBarGlassLayer(...)`）保持一致：
+    // 整条带子 = 状态栏 + 64dp，玻璃铺满、不加任何额外遮盖层。
+    // 历次「顶点闪烁」的修法（Decal 采样 / 2dp 实色 / 8dp 与 5dp 渐变 / 向上多画 3dp）都已撤回：
+    // 前两者会透字或出缝，渐变会在玻璃不画时（全部会话静止在顶部 surfaceAlpha=0）仍盖出一条白边
+    // —— 那正是「全部会话泛白」的来源；上探则会把采样坐标整体挪 3dp，采样落回边界反而透字。
     Box(
         modifier
             .zIndex(1f)
-            .offset(y = -TopBarTopBleed)
             .fillMaxWidth()
-            .height(TopBarGlassHeight + statusBarInset + TopBarTopBleed),
+            .height(TopBarGlassHeight + statusBarInset),
     ) {
         // 玻璃必须是**遮罩 Box 的子节点**：离屏层里先画出真正的玻璃，再乘 DstIn 竖向渐变，
         // 底边的折射/厚度才被渐隐掉，只剩上边缘那一圈（与首页 `HomeScreen` 一致）。
         // 以前玻璃是**兄弟节点**、遮罩 Box 是空的 —— DstIn 拿渐变乘一张空图，渐变永不生效，
         // 底边折射满强度，于是页看起来「折射跑到下顶点」（用户 2026-11-18 报：全部会话/设置子页
         // 折射在下顶点，与视频库相反）。子节点化后上下观感与视频库一致。
-        // 采样保持 Clamp（Decal 会让边缘淡出=透字，2026-12-11 真机否掉）。
-        // 顶边那 2~3 行的抖动，用**8dp 竖向渐变**（背景色→透明）盖过去：渐变没有硬边，所以不会出「缝」，
-        // 又因为上方是不透明的背景色，也不会透字。
         TopBarGlassLayer(backdrop, tuning, surfaceAlpha, Modifier.matchParentSize())
-        Box(
-            Modifier
-                .fillMaxWidth()
-                // 5dp、起始 0.72 不透明度：只压住最上面那一两行的抖动。之前 8dp 全不透明会读成「顶点泛白」。
-                .height(5.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
-                            MaterialTheme.colorScheme.background.copy(alpha = 0f),
-                        ),
-                    ),
-                ),
-        )
         bar(Modifier.padding(top = statusBarInset))
     }
 }

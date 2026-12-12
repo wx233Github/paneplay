@@ -49,15 +49,23 @@ class TopBarGlassWiringTest {
     }
 
     /**
-     * 通栏带子：整条向上多画 TopBarTopBleed，把模糊采样边界挪到屏幕外。
-     * 这是唯一同时满足「不闪 / 不透字 / 不出缝」的做法：Decal 会透字，实色或渐变遮盖会泛白/出缝。
+     * 通栏带子与视频库那条同构：玻璃铺满、**不叠任何遮盖层、不做上探**。
+     *
+     * 历次补丁的副作用都已真机确认：Decal 采样与上探会透字，实色遮盖会出「缝」，
+     * 渐变遮盖在 `surfaceAlpha=0`（全部会话静止在顶部）时仍会画出一条白边 → 泛白。
      */
     @Test
-    fun thePageTopBarBandBleedsAboveTheScreen() {
+    fun thePageTopBarBandKeepsNoExtraCoverLayer() {
         val code = stripComments(shared)
+        // 玻璃自身的底边软边渐变（TopBarGlassLayer 里）是正当用法，这里禁的是**额外叠的遮盖层**：
+        // 历次补丁分别用 5dp / 8dp 渐变条盖在最上面，surfaceAlpha=0 时仍会画出白边 → 泛白。
         assertTrue(
-            "通栏带子必须向上多画 TopBarTopBleed（否则顶边闪烁会复发）",
-            code.hasSnippet("offset(y = -TopBarTopBleed)"),
+            "通栏带子不得再叠一条渐变遮盖（surfaceAlpha=0 时会画出白边）",
+            !code.hasSnippet("copy(alpha = 0.72f)") && !code.hasSnippet("height(5.dp)"),
+        )
+        assertTrue(
+            "通栏带子不得向上多画（采样坐标会整体偏移 → 透字）",
+            !code.hasSnippet("TopBarTopBleed"),
         )
         assertTrue(
             "不要改回 TileMode.Decal（边缘淡出会透字）",
