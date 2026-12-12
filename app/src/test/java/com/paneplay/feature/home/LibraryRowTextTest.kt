@@ -41,6 +41,25 @@ class LibraryRowTextTest {
         height = height,
     )
 
+    /** 标题默认只显示文件名（去掉扩展名）；开了「扩展名」才在标题后面补一个浅色尾巴。 */
+    @Test
+    fun titleDropsExtensionByDefaultAndAppendsItWhenEnabled() {
+        val v = video(name = "存在感 07.mkv")
+
+        assertEquals("默认标题只留文件名", "存在感 07", libraryRowTitle(v, LibraryDisplayField.DEFAULT).text)
+
+        val withExtension = libraryRowTitle(v, LibraryDisplayField.DEFAULT + LibraryDisplayField.EXTENSION)
+        assertEquals("扩展名跟在标题后面", "存在感 07  MKV", withExtension.text)
+    }
+
+    /** 扩展名从副标题搬到标题后：副标题里不得再出现它，否则同一个文件说两遍。 */
+    @Test
+    fun extensionIsNoLongerPartOfTheSubtitle() {
+        val v = video(name = "movie.mkv")
+        val subtitle = libraryRowSubtitle(v, setOf(LibraryDisplayField.EXTENSION))
+        assertNull("只开扩展名时副标题应为空", subtitle)
+    }
+
     @Test
     fun defaultFieldsProduceTheSameTextAsBeforeTheRefactor() {
         val v = video()
@@ -82,8 +101,9 @@ class LibraryRowTextTest {
     fun extensionResolutionAndPathComeFromTheRowItself() {
         val v = video(name = "clip.MKV", folder = "A/B", width = 3840, height = 2160)
 
+        // 扩展名已搬到标题后面（用户 2026-12-12），副标题只剩分辨率与路径。
         assertEquals(
-            "MKV · 3840×2160 · A/B",
+            "3840×2160 · A/B",
             libraryRowSubtitle(
                 v,
                 setOf(

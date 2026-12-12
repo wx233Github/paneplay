@@ -8,6 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
 import com.paneplay.media.library.DurationBackfill
 import com.paneplay.media.library.LibraryFolderPath
 import com.paneplay.media.library.LibraryVideo
@@ -46,7 +51,6 @@ internal fun libraryRowSubtitle(
         if (LibraryDisplayField.DATE in fields) DisplayFormat.date(video.dateModifiedMs)?.let(::add)
         // 帧率紧跟日期：用户给的示例就是「292.3MB · 2026/9/25 · 24fps」
         if (LibraryDisplayField.FRAME_RATE in fields) frameRateText(frameRate)?.let(::add)
-        if (LibraryDisplayField.EXTENSION in fields) extensionOf(video.displayName)?.let(::add)
         if (LibraryDisplayField.RESOLUTION in fields) {
             val w = resolution?.first ?: video.width
             val h = resolution?.second ?: video.height
@@ -57,6 +61,32 @@ internal fun libraryRowSubtitle(
         }
     }
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+/**
+ * 行的**标题**：默认只显示文件名（去掉扩展名），开了「扩展名」显示项才在后面补一个浅色 `.MKV`。
+ *
+ * 为什么扩展名从副标题搬到标题后面（用户 2026-12-12）：副标题那一串是体积/日期/分辨率，
+ * 扩展名混在里面既不像同一类信息、也离文件名太远；它本来就是文件名的组成部分。
+ *
+ * 为什么默认去掉扩展名：以前标题带 `.mkv`、副标题再显示一次 `MKV`，同一件事出现两遍；
+ * 而且绝大多数文件扩展名对使用者没有信息量。
+ */
+internal fun libraryRowTitle(video: LibraryVideo, fields: Set<LibraryDisplayField>): AnnotatedString {
+    val name = video.displayName
+    val extension = extensionOf(name)
+    val base = if (extension != null && name.lastIndexOf('.') > 0) {
+        name.substring(0, name.lastIndexOf('.'))
+    } else {
+        name
+    }
+    return buildAnnotatedString {
+        append(base)
+        if (LibraryDisplayField.EXTENSION in fields && extension != null) {
+            // 与标题同基线、字号小一档、颜色更淡：看得出是同一个文件名的尾巴，又不抢标题。
+            withStyle(SpanStyle(fontSize = 11.sp)) { append("  $extension") }
+        }
+    }
 }
 
 /**
@@ -84,7 +114,7 @@ internal fun frameRateText(frameRate: Float?): String? {
 }
 
 /** 扩展名大写（`movie.mp4` → `MP4`）。无扩展名（没有点、或以点结尾）时返回 null。 */
-private fun extensionOf(displayName: String): String? {
+internal fun extensionOf(displayName: String): String? {
     val dot = displayName.lastIndexOf('.')
     if (dot <= 0 || dot == displayName.lastIndex) return null
     return displayName.substring(dot + 1).uppercase()

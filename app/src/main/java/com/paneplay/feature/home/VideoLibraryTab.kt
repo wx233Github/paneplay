@@ -99,6 +99,7 @@ import com.paneplay.ui.gesture.blockPointerFallThrough
 import com.paneplay.ui.theme.DrillScrimMaxAlpha
 import com.paneplay.ui.theme.ListRowSubtitleTextStyle
 import com.paneplay.ui.theme.ListRowTitleTextStyle
+import com.paneplay.ui.theme.NewChipAutoHideMs
 import com.paneplay.ui.theme.NewRowFlashHoldProgress
 import com.paneplay.ui.theme.NewRowHighlightTimeoutMs
 import com.paneplay.ui.theme.PanePlaySwitch
@@ -533,6 +534,13 @@ internal fun VideoLibraryTab(
             pendingNewUris = addedUris
             jumpedNewUris = emptySet()
         }
+    }
+    // 胶囊按时间自动收起（用户 2026-12-12）：一直挂着会挡住列表顶部，而用户往往已经看见了新增行。
+    // 只有新的 addedUris 到来才重新计时（上面的 LaunchedEffect 会换 key 重启本效果）。
+    LaunchedEffect(pendingNewUris) {
+        if (pendingNewUris.isEmpty()) return@LaunchedEffect
+        delay(NewChipAutoHideMs)
+        pendingNewUris = emptySet()
     }
     val currentAddedUris = rememberUpdatedState(addedUris)
     LaunchedEffect(overviewListState, overviewGridState) {
@@ -1360,7 +1368,7 @@ internal fun LibraryVideoRow(
         }
         Column(Modifier.weight(1f)) {
             Text(
-                video.displayName,
+                libraryRowTitle(video, fields),
                 style = ListRowTitleTextStyle,
                 // 强调只用颜色（字重唯一真源在 Type.kt，不就地写字重）
                 color = if (highlighted) MaterialTheme.colorScheme.primary
@@ -1374,7 +1382,8 @@ internal fun LibraryVideoRow(
                     subtitle,
                     style = ListRowSubtitleTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    // 显示内容可以折两行（用户 2026-12-12）：项开得多时一行放不下，省略号会吃掉末尾几项。
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -1424,7 +1433,7 @@ private fun LibraryVideoTile(
                 )
             }
             Text(
-                video.displayName,
+                libraryRowTitle(video, fields),
                 style = ListRowTitleTextStyle,
                 color = if (highlighted) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurface,
@@ -1437,7 +1446,7 @@ private fun LibraryVideoTile(
                     subtitle,
                     style = ListRowSubtitleTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
