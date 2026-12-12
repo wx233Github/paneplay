@@ -52,6 +52,58 @@ class LibraryRowTextTest {
         assertEquals("扩展名跟在标题后面", "存在感 07  MKV", withExtension.text)
     }
 
+    /** 分组排版的两行内容：第一行技术参数（分辨率 帧率），第二行文件信息（大小 日期 路径）。 */
+    @Test
+    fun groupedStyleSplitsTechAndFileIntoTwoGroups() {
+        val v = video(name = "clip.mkv", size = 1_000_000L, date = 1_700_000_000_000L, folder = "A/B")
+
+        assertEquals(
+            listOf("3840×2160", "24fps"),
+            libraryRowSubtitleTech(
+                setOf(LibraryDisplayField.RESOLUTION, LibraryDisplayField.FRAME_RATE),
+                frameRate = 24f,
+                resolution = 3840 to 2160,
+                video = v,
+            ),
+        )
+        assertEquals(
+            listOf(
+                DisplayFormat.size(v.sizeBytes),
+                DisplayFormat.date(v.dateModifiedMs),
+                "A/B",
+            ),
+            libraryRowSubtitleFile(
+                v,
+                setOf(LibraryDisplayField.SIZE, LibraryDisplayField.DATE, LibraryDisplayField.PATH),
+            ),
+        )
+        // 两组拼起来（忽略分隔符）必须与紧凑档同一批信息，不能多也不能少
+        val flat = libraryRowSubtitle(
+            v,
+            setOf(
+                LibraryDisplayField.SIZE,
+                LibraryDisplayField.DATE,
+                LibraryDisplayField.PATH,
+                LibraryDisplayField.RESOLUTION,
+                LibraryDisplayField.FRAME_RATE,
+            ),
+            frameRate = 24f,
+            resolution = 3840 to 2160,
+        )
+        val grouped = (
+            libraryRowSubtitleFile(
+                v,
+                setOf(LibraryDisplayField.SIZE, LibraryDisplayField.DATE, LibraryDisplayField.PATH),
+            ) + libraryRowSubtitleTech(
+                setOf(LibraryDisplayField.RESOLUTION, LibraryDisplayField.FRAME_RATE),
+                frameRate = 24f,
+                resolution = 3840 to 2160,
+                video = v,
+            )
+        ).sorted()
+        assertEquals("两档信息必须一致（只是分行不同）", flat!!.split(" ").sorted(), grouped)
+    }
+
     /** 扩展名从副标题搬到标题后：副标题里不得再出现它，否则同一个文件说两遍。 */
     @Test
     fun extensionIsNoLongerPartOfTheSubtitle() {
@@ -66,7 +118,7 @@ class LibraryRowTextTest {
 
         // 默认集合 = 缩略图 + 时长 + 大小 + 日期；副标题只有后两项参与
         assertEquals(
-            "${DisplayFormat.size(v.sizeBytes)} · ${DisplayFormat.date(v.dateModifiedMs)}",
+            "${DisplayFormat.size(v.sizeBytes)} ${DisplayFormat.date(v.dateModifiedMs)}",
             libraryRowSubtitle(v, LibraryDisplayField.DEFAULT),
         )
     }
@@ -103,7 +155,7 @@ class LibraryRowTextTest {
 
         // 扩展名已搬到标题后面（用户 2026-12-12），副标题只剩分辨率与路径。
         assertEquals(
-            "3840×2160 · A/B",
+            "3840×2160 A/B",
             libraryRowSubtitle(
                 v,
                 setOf(
@@ -186,12 +238,12 @@ class LibraryRowTextTest {
         assertEquals("24fps", libraryRowSubtitle(video(), fields, frameRate = 24f))
     }
 
-    /** 帧率的位置在**日期之后**（用户给的示例：`292.3MB · 2026/9/25 · 24fps`）。 */
+    /** 帧率的位置在**日期之后**（用户给的示例：`292.3MB 2026/9/25 24fps`，分隔符已由 `·` 改空格）。 */
     @Test
     fun frameRateSitsRightAfterTheDate() {
         val v = video()
         assertEquals(
-            "${DisplayFormat.size(v.sizeBytes)} · ${DisplayFormat.date(v.dateModifiedMs)} · 24fps",
+            "${DisplayFormat.size(v.sizeBytes)} ${DisplayFormat.date(v.dateModifiedMs)} 24fps",
             libraryRowSubtitle(
                 v,
                 setOf(

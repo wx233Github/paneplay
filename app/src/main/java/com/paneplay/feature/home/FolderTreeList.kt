@@ -52,6 +52,8 @@ internal fun FolderTreeList(
     selecting: Boolean,
     selectedUris: Set<String>,
     fields: Set<LibraryDisplayField>,
+    /** 副标题排版（临时 A/B，见 [LibrarySubtitleStyle]）。 */
+    subtitleStyle: LibrarySubtitleStyle,
     onToggleFolder: (String) -> Unit,
     onOpenVideo: (LibraryVideo) -> Unit,
     onToggleSelect: (LibraryVideo) -> Unit,
@@ -100,6 +102,7 @@ internal fun FolderTreeList(
                         video = row.video,
                         selected = row.video.uri.toString() in selectedUris,
                         fields = fields,
+                        subtitleStyle = subtitleStyle,
                         indent = TreeIndentStep * row.depth,
                         flash = if (row.video.uri.toString() in newUris) newRowFlashAlpha else null,
                         // 与列表/网格共用同一判定（32：这里曾漏掉 selecting，点击会直接播放）

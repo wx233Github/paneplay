@@ -75,6 +75,8 @@ data class LibraryUiState(
      * 与重构前的行长相一致）。
      */
     val displayFields: Set<LibraryDisplayField> = LibraryDisplayField.DEFAULT,
+    /** 副标题排版（临时 A/B 项，见 [LibrarySubtitleStyle]；真机定稿后删掉另一档）。 */
+    val subtitleStyle: LibrarySubtitleStyle = LibrarySubtitleStyle.DEFAULT,
     /**
      * URI 字符串 → 最近播放位置（毫秒）。只为 [LibraryDisplayField.PROGRESS] 那一项服务。
      *
@@ -119,6 +121,8 @@ data class LibraryCallbacks(
     val onSortChange: (VideoSort) -> Unit,
     /** 行内显示项（多选，整份替换）。 */
     val onDisplayFieldsChange: (Set<LibraryDisplayField>) -> Unit,
+    /** 副标题排版（临时 A/B 项，定稿后删）。 */
+    val onSubtitleStyleChange: (LibrarySubtitleStyle) -> Unit,
     /** 「显示范围」白名单（整份替换；空集合 = 恢复「不限范围」）。 */
     val onScopeIncludedChange: (Set<String>) -> Unit,
     /** 「管理文件夹」黑名单（整份替换）。 */

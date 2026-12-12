@@ -97,6 +97,9 @@ import com.paneplay.ui.AppDropdownMenu
 import com.paneplay.ui.format.DisplayFormat
 import com.paneplay.ui.gesture.blockPointerFallThrough
 import com.paneplay.ui.theme.DrillScrimMaxAlpha
+import com.paneplay.ui.theme.ListRowSubtitleCompactTextStyle
+import com.paneplay.ui.theme.ListRowSubtitleFileTextStyle
+import com.paneplay.ui.theme.ListRowSubtitleTechTextStyle
 import com.paneplay.ui.theme.ListRowSubtitleTextStyle
 import com.paneplay.ui.theme.ListRowTitleTextStyle
 import com.paneplay.ui.theme.NewChipAutoHideMs
@@ -708,6 +711,7 @@ internal fun VideoLibraryTab(
                             selecting = selecting,
                             selectedUris = selectedUris,
                             fields = state.displayFields,
+                            subtitleStyle = state.subtitleStyle,
                             recentPositions = state.recentPositions,
                             onOpenVideo = { video -> capturePreOpenScroll(); callbacks.onOpenVideo(video, visible) },
                             onToggleSelect = onToggleSelect,
@@ -819,6 +823,7 @@ internal fun VideoLibraryTab(
                                 selecting = selecting,
                                 selectedUris = selectedUris,
                                 fields = state.displayFields,
+                                subtitleStyle = state.subtitleStyle,
                                 onToggleFolder = { path ->
                                     // 折叠时把子孙的展开态一并丢掉：留着的话再次展开父目录，
                                     // 深处的子目录会「自己又开着」，看起来像状态错乱。
@@ -977,6 +982,8 @@ private fun VideoGridOrList(
     selectedUris: Set<String>,
     /** 行内显示项。 */
     fields: Set<LibraryDisplayField>,
+    /** 副标题排版（临时 A/B，见 [LibrarySubtitleStyle]）。 */
+    subtitleStyle: LibrarySubtitleStyle,
     /** URI → 最近播放位置（宿主从最近播放记录里取好传进来；查不到 = 没看过）。 */
     recentPositions: Map<String, Long>,
     onOpenVideo: (LibraryVideo) -> Unit,
@@ -1024,6 +1031,7 @@ private fun VideoGridOrList(
                         video = video,
                         selected = video.uri.toString() in selectedUris,
                         fields = fields,
+                        subtitleStyle = subtitleStyle,
                         progressMs = recentPositions[video.uri.toString()],
                         highlighted = video.uri.toString() == lastPlayedUri,
                         flash = if (video.uri.toString() in newUris) newRowFlashAlpha else null,
@@ -1052,6 +1060,7 @@ private fun VideoGridOrList(
                         selected = video.uri.toString() in selectedUris,
                         highlighted = video.uri.toString() == lastPlayedUri,
                         fields = fields,
+                        subtitleStyle = subtitleStyle,
                         progressMs = recentPositions[video.uri.toString()],
                         flash = if (video.uri.toString() in newUris) newRowFlashAlpha else null,
                         onClick = { rowClick(video) },
@@ -1182,6 +1191,7 @@ private fun FolderContent(
                 selecting = selecting,
                 selectedUris = selectedUris,
                 fields = state.displayFields,
+                subtitleStyle = state.subtitleStyle,
                 recentPositions = state.recentPositions,
                 onOpenVideo = { video -> callbacks.onOpenVideo(video, folderVideos) },
                 onToggleSelect = onToggleSelect,
@@ -1314,6 +1324,7 @@ internal fun LibraryVideoRow(
     video: LibraryVideo,
     selected: Boolean,
     fields: Set<LibraryDisplayField>,
+    subtitleStyle: LibrarySubtitleStyle,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     /** 左侧缩进（树形目录按层级传；其它形态为 0）。 */
@@ -1377,15 +1388,70 @@ internal fun LibraryVideoRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            libraryRowSubtitle(video, fields, frameRate, resolution = rememberEffectiveResolution(video))?.let { subtitle ->
-                Text(
-                    subtitle,
-                    style = ListRowSubtitleTextStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    // 显示内容可以折两行（用户 2026-12-12）：项开得多时一行放不下，省略号会吃掉末尾几项。
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            LibraryRowSubtitle(
+                video = video,
+                fields = fields,
+                style = subtitleStyle,
+                frameRate = frameRate,
+                resolution = rememberEffectiveResolution(video),
+            )
+        }
+    }
+}
+
+/**
+ * 行/格的副标题（两套排版共用一枚，见 [LibrarySubtitleStyle]）。
+ *
+ * - [LibrarySubtitleStyle.COMPACT]：一行，13sp + `outline`（比标题小一档、颜色更浅），
+ *   项多时最多折两行；
+ * - [LibrarySubtitleStyle.GROUPED]：固定两行 —— 第一行技术参数（分辨率 帧率，`onSurfaceVariant`）、
+ *   第二行文件信息（大小 日期 路径，`outline`）。每行只占一行，行高不随项数变化。
+ *
+ * 两套都不再用 `·` 分隔（用户 2026-12-13：折行后点号像正文的续行）。
+ */
+@Composable
+private fun LibraryRowSubtitle(
+    video: LibraryVideo,
+    fields: Set<LibraryDisplayField>,
+    style: LibrarySubtitleStyle,
+    frameRate: Float?,
+    resolution: Pair<Int, Int>?,
+) {
+    when (style) {
+        LibrarySubtitleStyle.COMPACT -> {
+            val text = libraryRowSubtitle(video, fields, frameRate, resolution) ?: return
+            Text(
+                text,
+                style = ListRowSubtitleCompactTextStyle,
+                color = MaterialTheme.colorScheme.outline,
+                // 项开得多时一行放不下（用户 2026-12-12），省略号会吃掉末尾几项。
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        LibrarySubtitleStyle.GROUPED -> {
+            val tech = libraryRowSubtitleTech(fields, frameRate, resolution, video)
+            val file = libraryRowSubtitleFile(video, fields)
+            if (tech.isEmpty() && file.isEmpty()) return
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                if (tech.isNotEmpty()) {
+                    Text(
+                        tech.joinToString(" "),
+                        style = ListRowSubtitleTechTextStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (file.isNotEmpty()) {
+                    Text(
+                        file.joinToString(" "),
+                        style = ListRowSubtitleFileTextStyle,
+                        color = MaterialTheme.colorScheme.outline,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -1400,6 +1466,7 @@ private fun LibraryVideoTile(
     /** 「最近播放」高亮：与列表行同一着色口径（primary 色标题）。 */
     highlighted: Boolean = false,
     fields: Set<LibraryDisplayField>,
+    subtitleStyle: LibrarySubtitleStyle,
     progressMs: Long? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -1440,16 +1507,14 @@ private fun LibraryVideoTile(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            // 网格格补副标题（体积/时长/日期/分辨率等，与列表行同一份口径 `libraryRowSubtitle`）。
-            libraryRowSubtitle(video, fields, resolution = rememberEffectiveResolution(video))?.let { subtitle ->
-                Text(
-                    subtitle,
-                    style = ListRowSubtitleTextStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            // 网格格补副标题（与列表行同一枚组件、同一份数据口径）。
+            LibraryRowSubtitle(
+                video = video,
+                fields = fields,
+                style = subtitleStyle,
+                frameRate = null,
+                resolution = rememberEffectiveResolution(video),
+            )
         }
     }
 }

@@ -123,6 +123,18 @@ internal fun DisplayModeSheet(
                     )
                 }
             }
+
+            // 副标题排版：**临时 A/B 开关**（用户 2026-12-13 要求两版并存、真机实测后再定稿）。
+            // 定稿后连同没选中的那一档、`LibrarySubtitleStyle` 枚举与本段一起删。
+            DisplayChoiceSection("副标题排版（临时，用于对比）") {
+                LibrarySubtitleStyle.entries.forEach { style ->
+                    ChoiceBlock(
+                        label = style.label,
+                        selected = state.subtitleStyle == style,
+                        onClick = { callbacks.onSubtitleStyleChange(style) },
+                    )
+                }
+            }
         }
     }
 }

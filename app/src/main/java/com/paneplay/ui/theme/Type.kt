@@ -42,6 +42,20 @@ val ListRowTitleTextStyle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, font
 val ListRowSubtitleTextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal)
 
 /**
+ * 副标题「紧凑」档（[com.paneplay.feature.home.LibrarySubtitleStyle.COMPACT]）：13sp / Normal。
+ *
+ * 与标题（16sp Medium）拉开一档靠**字号 + 颜色**同时生效（颜色见调用点的 `outline`）。
+ * **临时定义**：两版 A/B 定稿后，没被选中的那一档连同本样式一起删。
+ */
+val ListRowSubtitleCompactTextStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal)
+
+/** 副标题「分组」档第一行（技术参数：分辨率 / 帧率）：14sp / Medium，比第二行更实。 */
+val ListRowSubtitleTechTextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+
+/** 副标题「分组」档第二行（文件信息：大小 / 日期 / 路径）：13sp / Normal，更浅。 */
+val ListRowSubtitleFileTextStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal)
+
+/**
  * 面板玻璃档下、卡上文字的**光晕（halo）**。见 [withTextHalo]。
  *
  * ## 为什么用光晕而不是加实卡面

@@ -37,6 +37,30 @@ enum class LibraryViewMode(
 }
 
 /**
+ * 列表行**副标题的排版**（2026-12-13 用户要求两版并存、真机实测后再定稿）。
+ *
+ * 两版都把分隔符 `·` 去掉了（折行后点号像正文续行），差别在**怎么分行**：
+ * - [COMPACT]：一行，13sp、更浅的灰 —— 改动最小，信息仍可能折成两行；
+ * - [GROUPED]：固定两行，第一行技术参数（分辨率 帧率）、第二行文件信息（大小 日期 路径）且更浅。
+ *
+ * **这是临时选项**：定稿后删掉另一档与本枚举（连同设置里的那一行）。
+ */
+enum class LibrarySubtitleStyle(
+    val label: String
+) {
+    COMPACT("紧凑"),
+    GROUPED("分组"),
+    ;
+
+    companion object {
+        val DEFAULT = COMPACT
+
+        fun fromStoredValue(raw: String?): LibrarySubtitleStyle =
+            entries.firstOrNull { it.name == raw } ?: DEFAULT
+    }
+}
+
+/**
  * 视频库的内容组织方式（**浏览模式**）。缺省**视频**（进首页即可看到全部视频）。
  *
  * 与 [LibraryViewMode] **正交**：一个是「怎么分组」，一个是「排成列表还是网格」，
@@ -189,6 +213,19 @@ class LibraryUiPreferences(
     }
 
     /**
+     * 副标题排版（[LibrarySubtitleStyle]）。
+     *
+     * **临时键**：两版并存只为真机实测对比，定稿后连同枚举与设置里那一行一起删。
+     * 未知值回落 [LibrarySubtitleStyle.DEFAULT]（改枚举名的既有纪律）。
+     */
+    fun subtitleStyle(): LibrarySubtitleStyle =
+        LibrarySubtitleStyle.fromStoredValue(preferences.getString(KEY_SUBTITLE_STYLE, null))
+
+    fun setSubtitleStyle(style: LibrarySubtitleStyle) {
+        preferences.edit().putString(KEY_SUBTITLE_STYLE, style.name).apply()
+    }
+
+    /**
      * 「显示范围」：**只**显示这些目录（含子孙）。空集合 = 不限制（默认）。
      *
      * 语义是**过滤**而不是"不扫描"：主源是系统 MediaStore，我们控制不了它的索引范围
@@ -255,6 +292,9 @@ class LibraryUiPreferences(
 
         /** 行内显示项（`LibraryDisplayField` 名字的逗号串；键不存在 = 默认集合）。 */
         const val KEY_DISPLAY_FIELDS = "library_display_fields"
+
+        /** 副标题排版（临时键，见 [LibrarySubtitleStyle]；定稿后删）。 */
+        const val KEY_SUBTITLE_STYLE = "library_subtitle_style"
 
         /** 目录白名单（「显示范围」）与黑名单（「管理文件夹」）：换行分隔的目录路径集合。 */
         const val KEY_SCOPE_INCLUDED = "library_scope_included"

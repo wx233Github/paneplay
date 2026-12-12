@@ -9,10 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.sp
 import com.paneplay.media.library.DurationBackfill
 import com.paneplay.media.library.LibraryFolderPath
 import com.paneplay.media.library.LibraryVideo
@@ -45,11 +42,11 @@ internal fun libraryRowSubtitle(
     fields: Set<LibraryDisplayField>,
     frameRate: Float? = null,
     resolution: Pair<Int, Int>? = null,
-): String? {
-    val parts = buildList {
+): String? =
+    buildList {
         if (LibraryDisplayField.SIZE in fields) DisplayFormat.size(video.sizeBytes)?.let(::add)
         if (LibraryDisplayField.DATE in fields) DisplayFormat.date(video.dateModifiedMs)?.let(::add)
-        // 帧率紧跟日期：用户给的示例就是「292.3MB · 2026/9/25 · 24fps」
+        // 帧率紧跟日期：用户给的示例就是「292.3MB 2026/9/25 24fps」
         if (LibraryDisplayField.FRAME_RATE in fields) frameRateText(frameRate)?.let(::add)
         if (LibraryDisplayField.RESOLUTION in fields) {
             val w = resolution?.first ?: video.width
@@ -60,7 +57,33 @@ internal fun libraryRowSubtitle(
             add(video.folderPath.ifEmpty { LibraryFolderPath.ROOT_NAME })
         }
     }
-    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+        // 分隔符由「 · 」改成空格（用户 2026-12-13）：折行后点号像正文的续行，观感更糊。
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" ")
+
+/** 副标题里的**文件信息**（大小 / 日期 / 路径）。分组排版（方案 E）把这一组放第二行。 */
+internal fun libraryRowSubtitleFile(
+    video: LibraryVideo,
+    fields: Set<LibraryDisplayField>,
+): List<String> = buildList {
+    if (LibraryDisplayField.SIZE in fields) DisplayFormat.size(video.sizeBytes)?.let(::add)
+    if (LibraryDisplayField.DATE in fields) DisplayFormat.date(video.dateModifiedMs)?.let(::add)
+    if (LibraryDisplayField.PATH in fields) add(video.folderPath.ifEmpty { LibraryFolderPath.ROOT_NAME })
+}
+
+/** 副标题里的**技术参数**（分辨率 / 帧率）。分组排版（方案 E）把这一组放第一行、颜色更深一档。 */
+internal fun libraryRowSubtitleTech(
+    fields: Set<LibraryDisplayField>,
+    frameRate: Float?,
+    resolution: Pair<Int, Int>?,
+    video: LibraryVideo,
+): List<String> = buildList {
+    if (LibraryDisplayField.RESOLUTION in fields) {
+        val w = resolution?.first ?: video.width
+        val h = resolution?.second ?: video.height
+        if (w > 0 && h > 0) add("$w×$h")
+    }
+    if (LibraryDisplayField.FRAME_RATE in fields) frameRateText(frameRate)?.let(::add)
 }
 
 /**
@@ -82,10 +105,8 @@ internal fun libraryRowTitle(video: LibraryVideo, fields: Set<LibraryDisplayFiel
     }
     return buildAnnotatedString {
         append(base)
-        if (LibraryDisplayField.EXTENSION in fields && extension != null) {
-            // 与标题同基线、字号小一档、颜色更淡：看得出是同一个文件名的尾巴，又不抢标题。
-            withStyle(SpanStyle(fontSize = 11.sp)) { append("  $extension") }
-        }
+        // 扩展名**不做任何特殊处理**（用户 2026-12-13）：与标题同字体、同字号、同颜色，只空一格。
+        if (LibraryDisplayField.EXTENSION in fields && extension != null) append("  $extension")
     }
 }
 

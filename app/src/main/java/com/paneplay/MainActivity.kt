@@ -86,6 +86,7 @@ import com.paneplay.feature.home.HomeTopBarGlass
 import com.paneplay.feature.home.LibraryCallbacks
 import com.paneplay.feature.home.LibraryContentMode
 import com.paneplay.feature.home.LibraryDisplayField
+import com.paneplay.feature.home.LibrarySubtitleStyle
 import com.paneplay.feature.home.LibraryUiPreferences
 import com.paneplay.feature.home.LibraryUiState
 import com.paneplay.feature.home.LibraryViewMode
@@ -1881,6 +1882,9 @@ class MainActivity :
     /** 行内显示项（缺省 = 与重构前观感一致，见 `LibraryDisplayField.DEFAULT`）。 */
     private var libraryDisplayFields by mutableStateOf(LibraryDisplayField.DEFAULT)
 
+    /** 副标题排版（**临时 A/B 项**，用户真机实测后定稿并删除另一档）。 */
+    private var librarySubtitleStyle by mutableStateOf(LibrarySubtitleStyle.DEFAULT)
+
     /** 「显示范围」白名单（空 = 不限范围）与「管理文件夹」黑名单。两个键都存目录路径集合。 */
     private var libraryScopeIncluded by mutableStateOf(emptySet<String>())
     private var libraryScopeExcluded by mutableStateOf(emptySet<String>())
@@ -2522,6 +2526,12 @@ class MainActivity :
         libraryUiPreferences?.setDisplayFields(fields)
     }
 
+    /** 副标题排版（临时 A/B 项）。 */
+    private fun persistLibrarySubtitleStyle(style: LibrarySubtitleStyle) {
+        librarySubtitleStyle = style
+        libraryUiPreferences?.setSubtitleStyle(style)
+    }
+
     /** 「显示范围」白名单（整份替换；空集合 = 不限范围）。 */
     private fun persistLibraryScopeIncluded(paths: Set<String>) {
         libraryScopeIncluded = paths
@@ -2935,6 +2945,7 @@ class MainActivity :
             onContentModeChange = ::persistLibraryContentMode,
             onSortChange = ::persistLibrarySort,
             onDisplayFieldsChange = ::persistLibraryDisplayFields,
+            onSubtitleStyleChange = ::persistLibrarySubtitleStyle,
             onScopeIncludedChange = ::persistLibraryScopeIncluded,
             onScopeExcludedChange = ::persistLibraryScopeExcluded,
             onIndexHiddenChange = { value -> persistLibraryIndexHidden(value) },
@@ -3700,6 +3711,7 @@ class MainActivity :
             libraryContentMode = prefs.contentMode()
             librarySort = prefs.sort()
             libraryDisplayFields = prefs.displayFields()
+            librarySubtitleStyle = prefs.subtitleStyle()
             libraryScopeIncluded = prefs.scopeIncluded()
             libraryScopeExcluded = prefs.scopeExcluded()
             libraryIndexHidden = prefs.indexHidden()
@@ -4435,6 +4447,7 @@ class MainActivity :
                             contentMode = libraryContentMode,
                             sort = librarySort,
                             displayFields = libraryDisplayFields,
+                            subtitleStyle = librarySubtitleStyle,
                             scopeIncluded = libraryScopeIncluded,
                             scopeExcluded = libraryScopeExcluded,
                             // 「播放进度」显示项的数据：与历史页同一份最近播放记录，宿主取好打成表。
