@@ -112,17 +112,27 @@ class HomeShellWiringLibraryTest : HomeShellWiringSupport() {
             functionBody(main, "onResume").hasSnippet("syncAllFilesAccess()") &&
                 main.hasSnippet("private fun syncAllFilesAccess()"),
         )
-        // 2026-12-06：入口从顶栏溢出菜单迁到「设置 → 媒体库组」的末条（用户已看入口设计图）。
-        // 三条判据缺一不可：① 媒体库组里真有这行；② 只在未授权时出现；③ 点击真的回调宿主。
+        // 2026-12-13 用户改口径：这一行由「未授权才出现的入口」改成**常显开关**（方案甲）——
+        // 以前授权后整行消失，用户看不到自己授没授、也没法撤销。
+        // 三条判据缺一不可：① 媒体库组里真有一行开关；② 开关状态接的是真实授权态（不是写死）；
+        // ③ 状态变化真的回调宿主（开/关都只是把用户送到系统设置，Android 没有应用自撤销的 API）。
+        val settingsCode = stripComments(File("src/main/java/com/paneplay/ui/theme/SettingsDialog.kt").readText())
         assertTrue(
-            "设置 → 媒体库组必须有「允许所有文件访问」入口行（未授权时）",
-            stripComments(File("src/main/java/com/paneplay/ui/theme/SettingsDialog.kt").readText())
-                .hasSnippet("SettingsLinkRow(Icons.Outlined.Settings, \"允许所有文件访问\""),
+            "设置 → 媒体库组必须有「所有文件访问」开关行",
+            settingsCode.hasSnippet("SettingsSwitchRow(") &&
+                settingsCode.hasSnippet("\"所有文件访问\""),
         )
         assertTrue(
-            "入口必须挂在「未授权」分支上：已授权还显示，就是一个点了没反应的入口",
-            stripComments(File("src/main/java/com/paneplay/ui/theme/SettingsDialog.kt").readText())
-                .hasSnippet("if (showAllFiles)"),
+            "开关必须接真实授权态（写死 true/false 会让用户看到假的开关）",
+            settingsCode.hasSnippet("checked = allFilesAccess"),
+        )
+        assertTrue(
+            "开关变化必须回调宿主，且只在状态真的要变时跳转",
+            settingsCode.hasSnippet("onChange = { want -> if (want != allFilesAccess) onRequestAllFilesAccess() }"),
+        )
+        assertTrue(
+            "这一行必须常显：不得再挂回「未授权才出现」的分支（授权后消失正是本次要修的问题）",
+            !settingsCode.hasSnippet("if (showAllFiles)"),
         )
         assertTrue(
             "宿主必须把回调接上（否则点了没反应）",

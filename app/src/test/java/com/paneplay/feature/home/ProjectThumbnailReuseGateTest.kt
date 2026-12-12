@@ -64,20 +64,18 @@ class ProjectThumbnailReuseGateTest {
     @Test
     fun allFilesAccessEntryIsRenderedInLibrary() {
         assertTrue(
-            "设置 → 媒体库组必须有「允许所有文件访问」入口行（未授权时）",
-            settingsDialog.hasSnippet("SettingsLinkRow(Icons.Outlined.Settings, \"允许所有文件访问\""),
+            "设置 → 媒体库组必须有「所有文件访问」开关行（2026-12-13 由入口行改成常显开关）",
+            settingsDialog.hasSnippet("SettingsSwitchRow(") &&
+                settingsDialog.hasSnippet("\"所有文件访问\""),
         )
         assertTrue(
-            "入口仅在未授权时显示",
-            settingsDialog.hasSnippet("if (showAllFiles)"),
+            "开关状态必须接真实授权态，且变化时回调宿主（Android 无应用自撤销的 API，开/关都跳系统设置）",
+            settingsDialog.hasSnippet("checked = allFilesAccess") &&
+                settingsDialog.hasSnippet("if (want != allFilesAccess) onRequestAllFilesAccess()"),
         )
         assertTrue(
-            "点击入口要把用户送去系统设置页",
-            settingsDialog.hasSnippet("onRequestAllFilesAccess"),
-        )
-        assertTrue(
-            "入口正文要说明依赖该权限的用途（隐藏目录与 .nomedia 目录的视频）",
-            settingsDialog.hasSnippet("隐藏目录和 .nomedia 目录里的视频，授权后才能扫描到。"),
+            "副标题要说明依赖该权限的用途（隐藏目录与 .nomedia 目录的视频）",
+            settingsDialog.hasSnippet("隐藏目录与 .nomedia 目录里的视频也能扫到"),
         )
         assertFalse(
             "入口不应再在视频库溢出菜单/页面里重复一条（避免同一动作两个入口）",

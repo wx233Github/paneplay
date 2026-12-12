@@ -489,7 +489,15 @@ private fun SettingsLayer(
         ) {
             Scaffold(
                 // 顶边由带子让（下面内容用首段 Spacer 让出）。
-                containerColor = MaterialTheme.colorScheme.background,
+                // 页面底：浅色系取「卡片灰」、深色系取原来的 background（见 `cardPageSurfaceSwap`）。
+                // 用户 2026-12-13 定：浅色下走「浅灰打底 + 纯白卡片」（iOS / 多数国产 App 那一派），
+                // **只交换有卡片的页面** —— 视频库/历史/收藏这些纯列表页维持白底，
+                // 弹窗（色板/更新日志/更新抽屉）也仍是「弹窗面 + 卡片」的原关系。
+                containerColor = if (cardPageSurfaceSwap(MaterialTheme.colorScheme)) {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                } else {
+                    MaterialTheme.colorScheme.background
+                },
                 // 底边自己让：本页铺到窗口底（宿主 pager 不再替它让导航条，见 `HomeScreen`
                 // 外层 Box 的注释），`containerColor` 铺满整页、只有滚动内容停在小白条之上。
                 // 这样二级页返回的圆角裁剪（`PredictivePageBackHost` 前景页边界）才包住小白条
@@ -741,7 +749,13 @@ private fun SettingsSegment(
     content: @Composable () -> Unit,
 ) {
     val shape = segmentShape(index, count)
-    val color = MaterialTheme.colorScheme.surfaceContainerHigh
+    // 卡片：浅色系取纯白（页面底已换成浅灰，卡片比底亮一档才浮得起来）；
+    // 深色系维持原来的「卡片灰」，页面底仍是 background。
+    val color = if (cardPageSurfaceSwap(MaterialTheme.colorScheme)) {
+        MaterialTheme.colorScheme.surface
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
     // 内边距只有这一套：行高由内容撑（标题 bodyLarge 24dp + 副标题 bodySmall 16dp = 40dp，
     // 加 2×12 得 64dp，与参考图实测 65.2dp 对齐）。此前首页 18/16、开关行 minHeight 48 + 2、
     // 诊断行 6dp 三套规格并存，同一屏里段高从 32.5 到 93.5dp 不等——「尺寸不统一」即由此而来。
@@ -792,9 +806,11 @@ private fun LibrarySection(
 ) {
     // 缩略图取帧策略已写死为「时长 50% 处 + 避黑自愈」（见 ThumbnailFramePolicy），
     // 不再暴露设置界面（用户 2026-11-18 定案：去掉三选一与帧位置滑块）。
-    // 未获「所有文件访问」时，组内末条多一个入口：系统对此权限无运行时弹窗，只能送用户去系统设置。
-    val showAllFiles = !allFilesAccess
-    val count = if (showAllFiles) 3 else 2
+    //
+    // 「所有文件访问」常显为**开关**（用户 2026-12-13 定，方案甲）：以前授权后整行消失，
+    // 用户看不到自己授没授、也没法撤销。开关的开/关**都只是把用户送到系统设置页** ——
+    // Android 没有应用自己撤销该权限的 API，返回后由 `onResume` 刷新真实状态。
+    val count = 3
     AppearanceGroupCard(AppearanceGroup("扫描来源", "", segments = count), firstInPage = true) {
         SettingsSegment(index = 0, count = count) {
             SettingsLinkRow(Icons.Outlined.FolderOpen, "显示范围", "只显示指定目录里的视频", onOpenScope)
@@ -802,10 +818,19 @@ private fun LibrarySection(
         SettingsSegment(index = 1, count = count) {
             SettingsLinkRow(Icons.Outlined.CreateNewFolder, "管理文件夹", "排除不想在媒体库里看到的目录", onManageFolders)
         }
-        if (showAllFiles) {
-            SettingsSegment(index = 2, count = count) {
-                SettingsLinkRow(Icons.Outlined.Settings, "允许所有文件访问", "隐藏目录和 .nomedia 目录里的视频，授权后才能扫描到。", onRequestAllFilesAccess)
-            }
+        SettingsSegment(index = 2, count = count) {
+            SettingsSwitchRow(
+                icon = Icons.Outlined.Settings,
+                title = "所有文件访问",
+                hint = if (allFilesAccess) {
+                    "已允许，隐藏目录与 .nomedia 目录里的视频也能扫到"
+                } else {
+                    "未允许，只能扫到系统索引里的视频"
+                },
+                checked = allFilesAccess,
+                // 只在**状态真的要变**时跳转：已授权时再点「开」不该弹系统页。
+                onChange = { want -> if (want != allFilesAccess) onRequestAllFilesAccess() },
+            )
         }
     }
 }
@@ -1945,7 +1970,12 @@ private fun AboutGroupCard(title: String, content: @Composable () -> Unit) {
         )
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            // 同上：与 `SettingsSegment` 保持同一口径（浅色系纯白、深色系卡片灰）。
+            color = if (cardPageSurfaceSwap(MaterialTheme.colorScheme)) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column { content() }

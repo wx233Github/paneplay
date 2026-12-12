@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.materialkolor.ktx.animateColorScheme
@@ -228,6 +229,15 @@ private val NeutralPureWhiteScheme = lightColorScheme(
 
 /** 当前配色是否为「主色调 + 莫奈都关」的纯白档（用结构相等判断；纯白档不会叠主色调染色）。 */
 internal fun isNeutralPureWhiteScheme(scheme: ColorScheme): Boolean = scheme == NeutralPureWhiteScheme
+
+/**
+ * 卡片页是否走「浅灰打底 + 纯白卡片」（iOS / 多数国产 App 那一派，用户 2026-12-13 定）。
+ *
+ * 判据取**页面底色的相对亮度**：浅色系（浅色 / 纯白 / 奶油）才交换；
+ * 深色与 AMOLED **不交换** —— 那一派在深色下仍是「深底 + 略亮卡片」，
+ * 交换会让卡片比页面还暗，等于把层次画反（AMOLED 的页面底必须仍是近纯黑）。
+ */
+internal fun cardPageSurfaceSwap(scheme: ColorScheme): Boolean = scheme.background.luminance() > 0.5f
 
 @Composable
 fun PanePlayTheme(
