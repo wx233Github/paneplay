@@ -39,21 +39,22 @@ enum class LibraryViewMode(
 /**
  * 列表行**副标题的排版**（2026-12-13 用户要求两版并存、真机实测后再定稿）。
  *
- * 两版都把分隔符 `·` 去掉了（折行后点号像正文续行），差别在**怎么分行**：
- * - [COMPACT]：一行，13sp、更浅的灰 —— 改动最小，信息仍可能折成两行；
- * - [GROUPED]：固定两行，第一行技术参数（分辨率 帧率）、第二行文件信息（大小 日期 路径）且更浅。
+ * 两版都把分隔符 `·` 去掉了（折行后点号像正文续行），差别在**怎么分段**：
+ * - [GROUPED]（方案 E）：固定两行 —— 第一行技术参数（分辨率 帧率）、第二行文件信息
+ *   （大小 日期 路径）；
+ * - [ICON]（方案 H）：一项一枚小图标（无底色无边框），靠图标分段，项多时自动换行。
  *
- * **这是临时选项**：定稿后删掉另一档与本枚举（连同设置里的那一行）。
+ * **这是临时选项**：定稿后删掉另一档与本枚举（连同「显示方式」面板里的那一行）。
  */
 enum class LibrarySubtitleStyle(
     val label: String
 ) {
-    COMPACT("紧凑"),
     GROUPED("分组"),
+    ICON("图标"),
     ;
 
     companion object {
-        val DEFAULT = COMPACT
+        val DEFAULT = GROUPED
 
         fun fromStoredValue(raw: String?): LibrarySubtitleStyle =
             entries.firstOrNull { it.name == raw } ?: DEFAULT

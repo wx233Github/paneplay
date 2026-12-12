@@ -49,7 +49,51 @@ class LibraryRowTextTest {
         assertEquals("默认标题只留文件名", "存在感 07", libraryRowTitle(v, LibraryDisplayField.DEFAULT).text)
 
         val withExtension = libraryRowTitle(v, LibraryDisplayField.DEFAULT + LibraryDisplayField.EXTENSION)
-        assertEquals("扩展名跟在标题后面", "存在感 07  MKV", withExtension.text)
+        assertEquals("扩展名直接接在标题后（不加空格）", "存在感 07.MKV", withExtension.text)
+    }
+
+    /** 图标排版（方案 H）按同一份条目渲染：字段与文案一一对应，顺序与枚举声明一致。 */
+    @Test
+    fun iconStyleItemsFollowTheDeclaredOrder() {
+        val v = video(name = "clip.mkv", folder = "A/B")
+        val items = libraryRowSubtitleItems(
+            v,
+            setOf(
+                LibraryDisplayField.PATH,
+                LibraryDisplayField.RESOLUTION,
+                LibraryDisplayField.SIZE,
+                LibraryDisplayField.FRAME_RATE,
+                LibraryDisplayField.DATE,
+            ),
+            frameRate = 24f,
+            resolution = 3840 to 2160,
+        )
+        assertEquals(
+            listOf(
+                LibraryDisplayField.SIZE,
+                LibraryDisplayField.DATE,
+                LibraryDisplayField.FRAME_RATE,
+                LibraryDisplayField.RESOLUTION,
+                LibraryDisplayField.PATH,
+            ),
+            items.map { it.field },
+        )
+        // 与紧凑档拼出来的字符串必须完全一致（同一份数据、只是分段方式不同）
+        assertEquals(
+            libraryRowSubtitle(
+                v,
+                setOf(
+                    LibraryDisplayField.SIZE,
+                    LibraryDisplayField.DATE,
+                    LibraryDisplayField.FRAME_RATE,
+                    LibraryDisplayField.RESOLUTION,
+                    LibraryDisplayField.PATH,
+                ),
+                frameRate = 24f,
+                resolution = 3840 to 2160,
+            ),
+            items.joinToString(" ") { it.text },
+        )
     }
 
     /** 分组排版的两行内容：第一行技术参数（分辨率 帧率），第二行文件信息（大小 日期 路径）。 */
@@ -57,8 +101,9 @@ class LibraryRowTextTest {
     fun groupedStyleSplitsTechAndFileIntoTwoGroups() {
         val v = video(name = "clip.mkv", size = 1_000_000L, date = 1_700_000_000_000L, folder = "A/B")
 
+        // 顺序沿用既有扁平口径（帧率紧跟日期），分组只是把它拆到另一行，不重排。
         assertEquals(
-            listOf("3840×2160", "24fps"),
+            listOf("24fps", "3840×2160"),
             libraryRowSubtitleTech(
                 setOf(LibraryDisplayField.RESOLUTION, LibraryDisplayField.FRAME_RATE),
                 frameRate = 24f,

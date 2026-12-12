@@ -43,51 +43,76 @@ internal fun libraryRowSubtitle(
     frameRate: Float? = null,
     resolution: Pair<Int, Int>? = null,
 ): String? =
-    buildList {
-        if (LibraryDisplayField.SIZE in fields) DisplayFormat.size(video.sizeBytes)?.let(::add)
-        if (LibraryDisplayField.DATE in fields) DisplayFormat.date(video.dateModifiedMs)?.let(::add)
-        // 帧率紧跟日期：用户给的示例就是「292.3MB 2026/9/25 24fps」
-        if (LibraryDisplayField.FRAME_RATE in fields) frameRateText(frameRate)?.let(::add)
-        if (LibraryDisplayField.RESOLUTION in fields) {
-            val w = resolution?.first ?: video.width
-            val h = resolution?.second ?: video.height
-            if (w > 0 && h > 0) add("$w×$h")
-        }
-        if (LibraryDisplayField.PATH in fields) {
-            add(video.folderPath.ifEmpty { LibraryFolderPath.ROOT_NAME })
-        }
-    }
-        // 分隔符由「 · 」改成空格（用户 2026-12-13）：折行后点号像正文的续行，观感更糊。
+    libraryRowSubtitleItems(video, fields, frameRate, resolution)
         .takeIf { it.isNotEmpty() }
-        ?.joinToString(" ")
+        ?.joinToString(" ") { it.text }
 
-/** 副标题里的**文件信息**（大小 / 日期 / 路径）。分组排版（方案 E）把这一组放第二行。 */
+/** 副标题里的一项：字段 + 文案。图标排版（方案 H）要用字段选图标，故不能只给字符串。 */
+internal data class LibrarySubtitleItem(
+    val field: LibraryDisplayField,
+    val text: String
+)
+
+/**
+ * 副标题的全部条目，**按枚举声明顺序**（大小 / 日期 / 帧率 / 分辨率 / 路径）。
+ *
+ * 三套排版（紧凑、分组、图标）都从这一份数据渲染，保证「同一组开关在三套里信息量一致」——
+ * 各写一遍迟早漂移。分隔符由调用方决定（现在一律空格，用户 2026-12-13 去掉 `·`）。
+ */
+internal fun libraryRowSubtitleItems(
+    video: LibraryVideo,
+    fields: Set<LibraryDisplayField>,
+    frameRate: Float? = null,
+    resolution: Pair<Int, Int>? = null,
+): List<LibrarySubtitleItem> = buildList {
+    if (LibraryDisplayField.SIZE in fields) {
+        DisplayFormat.size(video.sizeBytes)?.let { add(LibrarySubtitleItem(LibraryDisplayField.SIZE, it)) }
+    }
+    if (LibraryDisplayField.DATE in fields) {
+        DisplayFormat.date(video.dateModifiedMs)?.let { add(LibrarySubtitleItem(LibraryDisplayField.DATE, it)) }
+    }
+    // 帧率紧跟日期：用户给的示例就是「292.3MB 2026/9/25 24fps」
+    if (LibraryDisplayField.FRAME_RATE in fields) {
+        frameRateText(frameRate)?.let { add(LibrarySubtitleItem(LibraryDisplayField.FRAME_RATE, it)) }
+    }
+    if (LibraryDisplayField.RESOLUTION in fields) {
+        val w = resolution?.first ?: video.width
+        val h = resolution?.second ?: video.height
+        if (w > 0 && h > 0) add(LibrarySubtitleItem(LibraryDisplayField.RESOLUTION, "$w×$h"))
+    }
+    if (LibraryDisplayField.PATH in fields) {
+        add(
+            LibrarySubtitleItem(
+                LibraryDisplayField.PATH,
+                video.folderPath.ifEmpty { LibraryFolderPath.ROOT_NAME },
+            ),
+        )
+    }
+}
+
+/** 分组排版（方案 E）第二行：**文件信息**（大小 / 日期 / 路径）。 */
 internal fun libraryRowSubtitleFile(
     video: LibraryVideo,
     fields: Set<LibraryDisplayField>,
-): List<String> = buildList {
-    if (LibraryDisplayField.SIZE in fields) DisplayFormat.size(video.sizeBytes)?.let(::add)
-    if (LibraryDisplayField.DATE in fields) DisplayFormat.date(video.dateModifiedMs)?.let(::add)
-    if (LibraryDisplayField.PATH in fields) add(video.folderPath.ifEmpty { LibraryFolderPath.ROOT_NAME })
-}
+): List<String> = libraryRowSubtitleItems(video, fields)
+    .filter { it.field in GroupedFileFields }
+    .map { it.text }
 
-/** 副标题里的**技术参数**（分辨率 / 帧率）。分组排版（方案 E）把这一组放第一行、颜色更深一档。 */
+/** 分组排版（方案 E）第一行：**技术参数**（分辨率 / 帧率）。 */
 internal fun libraryRowSubtitleTech(
     fields: Set<LibraryDisplayField>,
     frameRate: Float?,
     resolution: Pair<Int, Int>?,
     video: LibraryVideo,
-): List<String> = buildList {
-    if (LibraryDisplayField.RESOLUTION in fields) {
-        val w = resolution?.first ?: video.width
-        val h = resolution?.second ?: video.height
-        if (w > 0 && h > 0) add("$w×$h")
-    }
-    if (LibraryDisplayField.FRAME_RATE in fields) frameRateText(frameRate)?.let(::add)
-}
+): List<String> = libraryRowSubtitleItems(video, fields, frameRate, resolution)
+    .filter { it.field in GroupedTechFields }
+    .map { it.text }
+
+private val GroupedTechFields = setOf(LibraryDisplayField.RESOLUTION, LibraryDisplayField.FRAME_RATE)
+private val GroupedFileFields = setOf(LibraryDisplayField.SIZE, LibraryDisplayField.DATE, LibraryDisplayField.PATH)
 
 /**
- * 行的**标题**：默认只显示文件名（去掉扩展名），开了「扩展名」显示项才在后面补一个浅色 `.MKV`。
+ * 行的**标题**：默认只显示文件名（去掉扩展名），开了「扩展名」显示项才在后面直接接上 `.MKV`。
  *
  * 为什么扩展名从副标题搬到标题后面（用户 2026-12-12）：副标题那一串是体积/日期/分辨率，
  * 扩展名混在里面既不像同一类信息、也离文件名太远；它本来就是文件名的组成部分。
@@ -106,7 +131,7 @@ internal fun libraryRowTitle(video: LibraryVideo, fields: Set<LibraryDisplayFiel
     return buildAnnotatedString {
         append(base)
         // 扩展名**不做任何特殊处理**（用户 2026-12-13）：与标题同字体、同字号、同颜色，只空一格。
-        if (LibraryDisplayField.EXTENSION in fields && extension != null) append("  $extension")
+        if (LibraryDisplayField.EXTENSION in fields && extension != null) append(".$extension")
     }
 }
 

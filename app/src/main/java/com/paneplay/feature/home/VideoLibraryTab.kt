@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +41,12 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.SdStorage
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -97,7 +105,6 @@ import com.paneplay.ui.AppDropdownMenu
 import com.paneplay.ui.format.DisplayFormat
 import com.paneplay.ui.gesture.blockPointerFallThrough
 import com.paneplay.ui.theme.DrillScrimMaxAlpha
-import com.paneplay.ui.theme.ListRowSubtitleCompactTextStyle
 import com.paneplay.ui.theme.ListRowSubtitleFileTextStyle
 import com.paneplay.ui.theme.ListRowSubtitleTechTextStyle
 import com.paneplay.ui.theme.ListRowSubtitleTextStyle
@@ -1402,14 +1409,18 @@ internal fun LibraryVideoRow(
 /**
  * 行/格的副标题（两套排版共用一枚，见 [LibrarySubtitleStyle]）。
  *
- * - [LibrarySubtitleStyle.COMPACT]：一行，13sp + `outline`（比标题小一档、颜色更浅），
- *   项多时最多折两行；
- * - [LibrarySubtitleStyle.GROUPED]：固定两行 —— 第一行技术参数（分辨率 帧率，`onSurfaceVariant`）、
- *   第二行文件信息（大小 日期 路径，`outline`）。每行只占一行，行高不随项数变化。
+ * - [LibrarySubtitleStyle.GROUPED]（方案 E）：固定两行 —— 第一行技术参数（分辨率 帧率，
+ *   正常文字色）、第二行文件信息（大小 日期 路径，浅一档）。每行只占一行，行高不随项数变化。
+ * - [LibrarySubtitleStyle.ICON]（方案 H）：一项一枚小图标 + 文字，靠图标分段、项多时自动换行。
  *
  * 两套都不再用 `·` 分隔（用户 2026-12-13：折行后点号像正文的续行）。
+ * **字色不发灰**：第二行用 `onSurfaceVariant`（不是 `outline`）—— 后者在灰底白卡下看着像禁用态。
  */
+private val GroupedTechFields = setOf(LibraryDisplayField.RESOLUTION, LibraryDisplayField.FRAME_RATE)
+private val GroupedFileFields = setOf(LibraryDisplayField.SIZE, LibraryDisplayField.DATE, LibraryDisplayField.PATH)
+
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun LibraryRowSubtitle(
     video: LibraryVideo,
     fields: Set<LibraryDisplayField>,
@@ -1417,28 +1428,18 @@ private fun LibraryRowSubtitle(
     frameRate: Float?,
     resolution: Pair<Int, Int>?,
 ) {
+    val items = libraryRowSubtitleItems(video, fields, frameRate, resolution)
+    if (items.isEmpty()) return
     when (style) {
-        LibrarySubtitleStyle.COMPACT -> {
-            val text = libraryRowSubtitle(video, fields, frameRate, resolution) ?: return
-            Text(
-                text,
-                style = ListRowSubtitleCompactTextStyle,
-                color = MaterialTheme.colorScheme.outline,
-                // 项开得多时一行放不下（用户 2026-12-12），省略号会吃掉末尾几项。
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
         LibrarySubtitleStyle.GROUPED -> {
-            val tech = libraryRowSubtitleTech(fields, frameRate, resolution, video)
-            val file = libraryRowSubtitleFile(video, fields)
-            if (tech.isEmpty() && file.isEmpty()) return
+            val tech = items.filter { it.field in GroupedTechFields }.map { it.text }
+            val file = items.filter { it.field in GroupedFileFields }.map { it.text }
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 if (tech.isNotEmpty()) {
                     Text(
                         tech.joinToString(" "),
                         style = ListRowSubtitleTechTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1447,14 +1448,46 @@ private fun LibraryRowSubtitle(
                     Text(
                         file.joinToString(" "),
                         style = ListRowSubtitleFileTextStyle,
-                        color = MaterialTheme.colorScheme.outline,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
+        LibrarySubtitleStyle.ICON -> FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            items.forEach { item ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        displayFieldIcon(item.field),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        item.text,
+                        style = ListRowSubtitleFileTextStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
     }
+}
+
+/** 图标档每一项的图标（无底色、无边框，只有图形本身）。 */
+private fun displayFieldIcon(field: LibraryDisplayField): ImageVector = when (field) {
+    LibraryDisplayField.SIZE -> Icons.Outlined.SdStorage
+    LibraryDisplayField.DATE -> Icons.Outlined.CalendarToday
+    LibraryDisplayField.FRAME_RATE -> Icons.Outlined.Speed
+    LibraryDisplayField.RESOLUTION -> Icons.Outlined.AspectRatio
+    LibraryDisplayField.PATH -> Icons.Outlined.FolderOpen
+    else -> Icons.Outlined.Info
 }
 
 /** 网格格：缩略图 + 名称两行 + 副标题（同列表行口径；用户 2026-11-17 要求格子里也显示内容信息）。 */
