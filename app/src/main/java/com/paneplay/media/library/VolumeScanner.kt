@@ -91,6 +91,7 @@ object VolumeScanner {
         val result = ArrayList<LibraryVideo>()
         val seenPaths = HashSet<String>()
         var skippedByLimit = false
+        var droppedUnplayable = 0
 
         for (root in roots) {
             if (result.size >= MAX_FILES) {
@@ -123,6 +124,12 @@ object VolumeScanner {
                         // 视频准入（回收站残留 / 已知容器 / `.ts` 家族内容复核）统一在 VideoAdmission 判定，
                         // 规则只此一处（评审候选 8）。
                         if (!VideoAdmission.admits(name, child.absolutePath)) continue
+                        // 内容复核：扩展名像视频、但容器损坏或没有视频轨的文件不进库
+                        // （用户 2026-12-12 报：这类文件在库里点开不能播、媒体信息也读不到）。
+                        if (!VideoPlayabilityProbe.isPlayable(child)) {
+                            droppedUnplayable++
+                            continue
+                        }
                         val path = child.absolutePath
                         if (!seenPaths.add(path)) continue
                         result += rowFor(child, path, root)
@@ -133,6 +140,9 @@ object VolumeScanner {
 
         if (skippedByLimit) {
             RuntimeLog.log("lib:scan limit=$MAX_FILES reached（目录树过大，先给出前 $MAX_FILES 条）")
+        }
+        if (droppedUnplayable > 0) {
+            RuntimeLog.log("lib:scan dropped=$droppedUnplayable（扩展名像视频但读不出视频轨）")
         }
         return result
     }

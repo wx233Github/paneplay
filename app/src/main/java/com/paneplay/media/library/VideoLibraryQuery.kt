@@ -347,10 +347,22 @@ object VideoLibraryQuery {
             else -> trashFree
         }
         // TS 家族按容器内容复核（扩展名不可信）；读不到文件头不代表不是视频，保留。
-        val verified = if (AllFilesAccess.isGranted(context)) {
+        val containerChecked = if (AllFilesAccess.isGranted(context)) {
             live.filter { looksLikeRealVideoContainer(it) }
         } else {
             live
+        }
+        // 媒体信息全无的行（时长与宽高都为 0）再做一次内容复核：这类行多半是「扩展名像视频、
+        // 内容其实是别的格式 / 已损坏」——点开不能播（用户 2026-12-12 报）。
+        // 只对这一小撮行开文件，正常行一行都不多花（有媒体信息的行系统已经替我们验过）。
+        val verified = if (AllFilesAccess.isGranted(context)) {
+            containerChecked.filter { row ->
+                if (row.durationMs > 0L || row.width > 0 || row.height > 0) return@filter true
+                val path = row.filePath ?: return@filter true
+                VideoPlayabilityProbe.isPlayable(File(path))
+            }
+        } else {
+            containerChecked
         }
         return Refined(verified, live.size)
     }
