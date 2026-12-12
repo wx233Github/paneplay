@@ -68,12 +68,12 @@ class LibraryBackNavigationTest {
         showHome(predictiveBackEnabled = true)
 
         composeRule.onNodeWithText("Movies").performClick()
-        composeRule.onNodeWithText("春日影像.mp4").assertExists()
+        composeRule.onNodeWithText("春日影像").assertExists()
 
         pressSystemBack()
 
         // 回到总览：文件夹内容消失、总览的另一个目录还在；且**没有退到桌面**
-        composeRule.onNodeWithText("春日影像.mp4").assertDoesNotExist()
+        composeRule.onNodeWithText("春日影像").assertDoesNotExist()
         composeRule.onNodeWithText("Download").assertExists()
         assertFalse("返回文件夹不得退出 App", composeRule.activity.isFinishing)
     }
@@ -169,7 +169,7 @@ class LibraryBackNavigationTest {
         composeRule.waitForIdle()
         assertEquals("前置：搜索框里应看得到刚输入的字", 1, visibleTextCount("春日"))
 
-        composeRule.onNodeWithText("春日影像.mp4").performTouchInput { longClick() }
+        composeRule.onNodeWithText("春日影像").performTouchInput { longClick() }
         composeRule.waitForIdle()
 
         assertEquals("顶栏必须切到选择态", 1, visibleTextCount("已选择 1"))
@@ -196,7 +196,7 @@ class LibraryBackNavigationTest {
     fun backExitsSelectionInsteadOfLeavingTheApp() {
         showHome(contentMode = LibraryContentMode.FLAT)
 
-        composeRule.onNodeWithText("春日影像.mp4").performTouchInput { longClick() }
+        composeRule.onNodeWithText("春日影像").performTouchInput { longClick() }
         composeRule.waitForIdle()
         assertEquals("前置：已进入选择态", 1, visibleTextCount("已选择 1"))
 
@@ -223,12 +223,12 @@ class LibraryBackNavigationTest {
         // 进文件夹：总览态看不见视频行，内容态才看得见
         composeRule.onNodeWithText("Movies").performClick()
         composeRule.waitForIdle()
-        assertEquals("前置：进文件夹后必须看得到里面的视频", 1, visibleTextCount("春日影像.mp4"))
-        assertEquals("前置：另一文件夹的视频不应出现在这里", 0, visibleTextCount("海边夏日.mp4"))
+        assertEquals("前置：进文件夹后必须看得到里面的视频", 1, visibleTextCount("春日影像"))
+        assertEquals("前置：另一文件夹的视频不应出现在这里", 0, visibleTextCount("海边夏日"))
 
         pressSystemBack()
 
-        assertEquals("返回必须回到文件夹总览（视频行消失）", 0, visibleTextCount("春日影像.mp4"))
+        assertEquals("返回必须回到文件夹总览（视频行消失）", 0, visibleTextCount("春日影像"))
         assertEquals("总览里两个文件夹都该在", 1, visibleTextCount("Movies"))
         assertEquals("总览里两个文件夹都该在", 1, visibleTextCount("Download"))
         assertFalse(

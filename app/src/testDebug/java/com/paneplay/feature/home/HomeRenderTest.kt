@@ -385,12 +385,15 @@ class HomeRenderTest {
         shoot("home-display-sheet-320-font200")
     }
 
+    /** 视频库行的标题默认不带扩展名（用户在「显示内容」里开了「扩展名」才有），定位节点要照此取。 */
+    private fun rowTitle(fileName: String): String = fileName.substringBeforeLast('.')
+
     /** 视频信息面板：长按进选择态后点顶栏「视频信息」（Robolectric 无真容器 → 出的是失败态）。 */
     @Test
     fun videoInfoSheet() {
         library = LibraryUiState(permissionGranted = true, videos = videos)
         show()
-        composeRule.onNodeWithText(videos.first().displayName).performTouchInput { longClick() }
+        composeRule.onNodeWithText(rowTitle(videos.first().displayName)).performTouchInput { longClick() }
         composeRule.onNodeWithContentDescription("视频信息").performClick()
         shoot("home-video-info-390")
     }
@@ -610,9 +613,9 @@ class HomeRenderTest {
     fun homeSelectionDockTwoRows() {
         library = LibraryUiState(permissionGranted = true, videos = videos)
         show()
-        composeRule.onNodeWithText("春日影像_最终版_4K60.mp4").performTouchInput { longClick() }
+        composeRule.onNodeWithText("春日影像_最终版_4K60").performTouchInput { longClick() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("夜幕下的城市延时摄影.mkv").performClick()
+        composeRule.onNodeWithText("夜幕下的城市延时摄影").performClick()
         composeRule.waitForIdle()
         shoot("home-selection-2-390")
     }
@@ -622,11 +625,11 @@ class HomeRenderTest {
     fun homeSelectionDockFourRows() {
         library = LibraryUiState(permissionGranted = true, videos = videos)
         show()
-        composeRule.onNodeWithText("春日影像_最终版_4K60.mp4").performTouchInput { longClick() }
+        composeRule.onNodeWithText("春日影像_最终版_4K60").performTouchInput { longClick() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("夜幕下的城市延时摄影.mkv").performClick()
-        composeRule.onNodeWithText("海边夏日.mp4").performClick()
-        composeRule.onNodeWithText("会议记录_2.mp4").performClick()
+        composeRule.onNodeWithText("夜幕下的城市延时摄影").performClick()
+        composeRule.onNodeWithText("海边夏日").performClick()
+        composeRule.onNodeWithText("会议记录_2").performClick()
         composeRule.waitForIdle()
         shoot("home-selection-4-390")
     }
@@ -878,7 +881,7 @@ class HomeRenderTest {
     fun videoInfoSheetAtNarrowAndLargeFont() {
         library = LibraryUiState(permissionGranted = true, videos = videos)
         show(fontScale = 2f)
-        composeRule.onNodeWithText(videos.first().displayName).performTouchInput { longClick() }
+        composeRule.onNodeWithText(rowTitle(videos.first().displayName)).performTouchInput { longClick() }
         composeRule.onNodeWithContentDescription("视频信息").performClick()
         shoot("home-video-info-320-font200")
     }
@@ -956,7 +959,7 @@ class HomeRenderTest {
     fun homeSelectionMenu() {
         library = LibraryUiState(permissionGranted = true, videos = videos)
         show()
-        composeRule.onNodeWithText("春日影像_最终版_4K60.mp4").performTouchInput { longClick() }
+        composeRule.onNodeWithText("春日影像_最终版_4K60").performTouchInput { longClick() }
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("更多操作").performClick()
         composeRule.waitForIdle()
@@ -969,7 +972,7 @@ class HomeRenderTest {
     fun homeSelectionMenuFont200Narrow() {
         library = LibraryUiState(permissionGranted = true, videos = videos)
         show(fontScale = 2f)
-        composeRule.onNodeWithText("春日影像_最终版_4K60.mp4").performTouchInput { longClick() }
+        composeRule.onNodeWithText("春日影像_最终版_4K60").performTouchInput { longClick() }
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("更多操作").performClick()
         composeRule.waitForIdle()

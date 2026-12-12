@@ -235,8 +235,8 @@ class HomeShellTest {
             ),
         )
 
-        composeRule.onNodeWithText("in-movies.mp4").assertDoesNotExist()
-        composeRule.onNodeWithText("in-download.mp4").assertExists()
+        composeRule.onNodeWithText("in-movies").assertDoesNotExist()
+        composeRule.onNodeWithText("in-download").assertExists()
     }
 
     /**
@@ -258,7 +258,7 @@ class HomeShellTest {
         showHome(library = LibraryUiState(permissionGranted = true, videos = videos))
 
         // 选 1 个 → 可用，点开面板（面板两种态都要有内容，不许空白）
-        composeRule.onNodeWithText("a.mp4").performTouchInput { longClick() }
+        composeRule.onNodeWithText("a").performTouchInput { longClick() }
         composeRule.onNodeWithContentDescription("视频信息").assertIsEnabled().performClick()
         composeRule.onNodeWithText("文件").assertExists()
         composeRule.onNodeWithText("视频轨道").assertExists()
@@ -349,8 +349,8 @@ class HomeShellTest {
         val videos = listOf(testLibraryVideo(1, "a.mp4"), testLibraryVideo(2, "b.mp4"))
         showHome(library = LibraryUiState(permissionGranted = true, videos = videos))
 
-        composeRule.onNodeWithText("a.mp4").performTouchInput { longClick() }
-        composeRule.onNodeWithText("b.mp4").performTouchInput { longClick() }
+        composeRule.onNodeWithText("a").performTouchInput { longClick() }
+        composeRule.onNodeWithText("b").performTouchInput { longClick() }
 
         composeRule.onNodeWithContentDescription("视频信息").assertIsNotEnabled()
     }
@@ -504,13 +504,13 @@ class HomeShellTest {
     fun enteringAndLeavingModalTopBarsNeverMovesTheList() {
         val videos = listOf(testLibraryVideo(1, "a.mp4"), testLibraryVideo(2, "b.mp4"))
         showHome(library = LibraryUiState(permissionGranted = true, videos = videos))
-        val normalTop = rowNode("a.mp4").getUnclippedBoundsInRoot().top
+        val normalTop = rowNode("a").getUnclippedBoundsInRoot().top
 
-        longPressRow("a.mp4")
+        longPressRow("a")
         assertEquals(
             "进选择态不许把列表推下去（模态顶栏只该盖在页面顶栏上，不该占位）",
             normalTop.value,
-            rowNode("a.mp4").getUnclippedBoundsInRoot().top.value,
+            rowNode("a").getUnclippedBoundsInRoot().top.value,
             1f,
         )
 
@@ -519,7 +519,7 @@ class HomeShellTest {
         assertEquals(
             "退出选择态不许把列表推一下（这是用户报的「闪一下」）",
             normalTop.value,
-            rowNode("a.mp4").getUnclippedBoundsInRoot().top.value,
+            rowNode("a").getUnclippedBoundsInRoot().top.value,
             1f,
         )
 
@@ -530,7 +530,7 @@ class HomeShellTest {
         assertEquals(
             "进出搜索态同样不许推动列表",
             normalTop.value,
-            rowNode("a.mp4").getUnclippedBoundsInRoot().top.value,
+            rowNode("a").getUnclippedBoundsInRoot().top.value,
             1f,
         )
     }
@@ -640,7 +640,7 @@ class HomeShellTest {
 
         composeRule.onNodeWithText("文件夹50").performClick()
         composeRule.waitForIdle()
-        assertEquals("前置：必须真的进了文件夹（看得到它里面的视频）", 1, visibleTextCount("视频50.mp4"))
+        assertEquals("前置：必须真的进了文件夹（看得到它里面的视频）", 1, visibleTextCount("视频50"))
 
         composeRule.onNodeWithContentDescription("返回文件夹列表").performClick()
         composeRule.waitForIdle()
@@ -653,7 +653,7 @@ class HomeShellTest {
     fun defaultTabIsTheVideoLibraryNotTheSessionList() {
         showHome(library = grantedLibrary)
 
-        assertEquals("默认 tab 必须是视频库：列表里看得到视频名", 1, visibleTextCount("影片甲.mp4"))
+        assertEquals("默认 tab 必须是视频库：列表里看得到视频名", 1, visibleTextCount("影片甲"))
         assertEquals("默认 tab 下不该看到会话列表（旧首页退到第二项）", 0, visibleTextCount("会话一"))
     }
 
@@ -662,11 +662,11 @@ class HomeShellTest {
         showHome(library = grantedLibrary)
 
         clickTab("历史")
-        assertEquals("切到历史播放后，视频库的内容不能跟过来", 0, visibleTextCount("影片甲.mp4"))
+        assertEquals("切到历史播放后，视频库的内容不能跟过来", 0, visibleTextCount("影片甲"))
         assertEquals("历史播放页默认落在「播放记录」那一栏", 1, visibleTextCount("播放记录"))
 
         clickTab("视频")
-        assertEquals("点底栏「视频」必须切回视频库", 1, visibleTextCount("影片甲.mp4"))
+        assertEquals("点底栏「视频」必须切回视频库", 1, visibleTextCount("影片甲"))
         assertEquals("切回后历史播放页不留在画面里", 0, visibleTextCount("播放记录"))
     }
 
@@ -739,7 +739,7 @@ class HomeShellTest {
 
         assertEquals("前置：非选择态底栏是 tab 栏（M3 给它挂 SelectableGroup）", 1, selectableGroupCount())
 
-        longPressRow("影片甲.mp4")
+        longPressRow("影片甲")
 
         assertEquals("长按后顶栏必须报出已选条数", 1, visibleTextCount("已选择 1"))
         assertEquals(
@@ -755,13 +755,13 @@ class HomeShellTest {
     fun selectionModeTogglesAndRemovalDropsTheStartButton() {
         showHome(library = grantedLibrary)
 
-        longPressRow("影片甲.mp4")
-        clickRow("影片乙.mp4")
+        longPressRow("影片甲")
+        clickRow("影片乙")
         assertEquals("选择态里再点一行必须切换成选中（不是打开播放）", 1, visibleTextCount("已选择 2"))
         assertEquals("两路必须出开始键", 1, visibleTextCount("开始"))
 
         // 选择栏上的胶囊可移除：点它（此时行点击也算切换，这里直接点行更稳）
-        clickRow("影片乙.mp4")
+        clickRow("影片乙")
         assertEquals("取消一个后必须只剩一路", 1, visibleTextCount("已选择 1"))
         assertEquals("掉回一路后开始键必须自己消失", 0, visibleTextCount("开始"))
         assertEquals("此时应退回「再选一个」读数", 1, visibleTextCount("再选一个"))
@@ -771,8 +771,8 @@ class HomeShellTest {
     fun startPassesExactlyTheSelectedVideos() {
         showHome(library = grantedLibrary)
 
-        longPressRow("影片甲.mp4")
-        clickRow("影片乙.mp4")
+        longPressRow("影片甲")
+        clickRow("影片乙")
         composeRule.onNodeWithText("开始").performClick()
         composeRule.waitForIdle()
 
@@ -788,8 +788,8 @@ class HomeShellTest {
     fun selectionIsCappedAtTheSharedComparisonLimit() {
         showHome(library = fiveVideos)
 
-        longPressRow("影片1.mp4")
-        for (index in 2..5) clickRow("影片$index.mp4")
+        longPressRow("影片1")
+        for (index in 2..5) clickRow("影片$index")
 
         assertEquals("上限之外的第 5 路必须加不进去", 1, visibleTextCount("已选择 4"))
         assertEquals(
@@ -824,8 +824,8 @@ class HomeShellTest {
         composeRule.onNode(hasSetTextAction()).performTextInput("乙")
         composeRule.waitForIdle()
 
-        assertEquals("搜索必须按子串过滤掉不命中项", 0, visibleTextCount("影片甲.mp4"))
-        assertEquals("命中项必须留着", 1, visibleTextCount("影片乙.mp4"))
+        assertEquals("搜索必须按子串过滤掉不命中项", 0, visibleTextCount("影片甲"))
+        assertEquals("命中项必须留着", 1, visibleTextCount("影片乙"))
 
         composeRule.onNode(hasSetTextAction()).performTextInput("不存在的东西")
         composeRule.waitForIdle()
@@ -845,8 +845,8 @@ class HomeShellTest {
         composeRule.onNodeWithContentDescription("退出搜索").performClick()
         composeRule.waitForIdle()
 
-        assertEquals("退出搜索后关键词必须一并清掉（不只是收起输入框）", 1, visibleTextCount("影片甲.mp4"))
-        assertEquals("命中项也还在", 1, visibleTextCount("影片乙.mp4"))
+        assertEquals("退出搜索后关键词必须一并清掉（不只是收起输入框）", 1, visibleTextCount("影片甲"))
+        assertEquals("命中项也还在", 1, visibleTextCount("影片乙"))
     }
 
     /**
@@ -874,9 +874,9 @@ class HomeShellTest {
         assertEquals(
             "平铺列表看不到文件夹名，故不得因「文件夹名含关键词」把无关文件搜出来",
             0,
-            visibleTextCount("Interstellar.mkv"),
+            visibleTextCount("Interstellar"),
         )
-        assertEquals("文件名命中项必须留着", 1, visibleTextCount("春日影像.mp4"))
+        assertEquals("文件名命中项必须留着", 1, visibleTextCount("春日影像"))
     }
 
     /** 文件夹总览那一层反过来：必须能按文件夹名命中（否则「找某个文件夹」只能靠翻）。 */
@@ -1052,6 +1052,7 @@ class HomeShellTest {
         showHome(recentVideos = recentVideos)
         clickTab("历史")
 
+        // 历史页的行不是视频库行：标题仍是完整文件名（含扩展名）。
         composeRule.onNodeWithText("前天看的片子.mp4").performClick()
         composeRule.waitForIdle()
 
@@ -1096,10 +1097,10 @@ class HomeShellTest {
         composeRule.onAllNodesWithContentDescription("展开").onFirst().performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("a.mp4").performTouchInput { longClick() }
+        composeRule.onNodeWithText("a").performTouchInput { longClick() }
         composeRule.onNodeWithText("已选择 1").assertExists()
 
-        composeRule.onNodeWithText("b.mp4").performTouchInput { click() }
+        composeRule.onNodeWithText("b").performTouchInput { click() }
 
         assertEquals("选择态里点第二个视频不得触发播放（树形曾漏掉这条判断）", emptyList<String>(), opened)
         composeRule.onNodeWithText("已选择 2").assertExists()
@@ -1133,7 +1134,7 @@ class HomeShellTest {
             favoriteCallbacks = testFavoriteCallbacks(onDelete = { deleted += it }),
         )
 
-        composeRule.onNodeWithText("a.mp4").performTouchInput { longClick() }
+        composeRule.onNodeWithText("a").performTouchInput { longClick() }
         composeRule.onNodeWithContentDescription("取消收藏").assertExists()
         composeRule.onNodeWithContentDescription("取消收藏").performClick()
 
@@ -1153,7 +1154,7 @@ class HomeShellTest {
             library = LibraryUiState(permissionGranted = true, videos = listOf(testLibraryVideo(1, "a.mp4"))),
             onFavoriteVideos = { added += it.size },
         )
-        composeRule.onNodeWithText("a.mp4").performTouchInput { longClick() }
+        composeRule.onNodeWithText("a").performTouchInput { longClick() }
         composeRule.onNodeWithContentDescription("收藏").performClick()
 
         assertEquals("未收藏时点应是加入收藏", 1, added)
